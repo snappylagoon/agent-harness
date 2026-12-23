@@ -26,6 +26,7 @@ import * as providersOllama from "@agent-harness/plugin-providers/Ollama";
 import * as providersOpenai from "@agent-harness/plugin-providers/Openai";
 import * as providersOpenrouter from "@agent-harness/plugin-providers/Openrouter";
 import * as providersStress from "@agent-harness/plugin-providers/Stress";
+import * as providersStressDoor from "@agent-harness/plugin-providers/StressDoor";
 import * as promptsDirectory from "@agent-harness/plugin-prompts/Directory";
 import * as promptsTools from "@agent-harness/plugin-prompts/Tools";
 import * as userPromptsDirectory from "@agent-harness/plugin-prompts/UserDirectory";
@@ -109,6 +110,7 @@ export const BUNDLED_MODULES: Readonly<Record<string, object>> = {
   "@agent-harness/plugin-providers/Openai": providersOpenai,
   "@agent-harness/plugin-providers/Openrouter": providersOpenrouter,
   "@agent-harness/plugin-providers/Stress": providersStress,
+  "@agent-harness/plugin-providers/StressDoor": providersStressDoor,
   "@agent-harness/plugin-prompts/Directory": promptsDirectory,
   "@agent-harness/plugin-prompts/Tools": promptsTools,
   "@agent-harness/plugin-prompts/UserDirectory": userPromptsDirectory,

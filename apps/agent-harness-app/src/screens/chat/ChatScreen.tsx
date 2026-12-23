@@ -422,7 +422,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
     const ready = pendingScrolls.filter(({ scope, target }) =>
       scope === sendScope && visible && hasSentMessage(target, rendered, stored, liveWithUser),
     );
-    if (ready.length > 0) scroller.current?.scrollToEndNow();
+    if (ready.length > 0) scroller.current?.scrollToSent();
     if (ready.length > 0 || pendingScrolls.some(({ scope }) => scope !== sendScope)) {
       setPendingScrolls((current) => current.filter((entry) => entry.scope === sendScope && !ready.includes(entry)));
     }

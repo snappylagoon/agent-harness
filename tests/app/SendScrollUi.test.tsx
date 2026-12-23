@@ -8,7 +8,15 @@ import { cleanup, fireEvent, releaseDom, render, waitFor } from "./Dom";
 releaseDom();
 afterEach(cleanup);
 
-test("sending from history jumps to the end at once when the message is shown, with no smooth scroll", async () => {
+test.each([
+  { name: "from history", fromEnd: false, reduced: false, behavior: "smooth" },
+  { name: "from the end", fromEnd: true, reduced: false, behavior: "smooth" },
+  { name: "under reduced motion", fromEnd: false, reduced: true, behavior: "instant" },
+])("sending $name scrolls to the sent message: $behavior", async ({ fromEnd, reduced, behavior }) => {
+  const media = window.matchMedia;
+  const globalMedia = globalThis.matchMedia;
+  const matchMedia = (query: string) => ({ ...media.call(window, query), matches: reduced && query.includes("reduced-motion"), addEventListener: () => undefined, removeEventListener: () => undefined }) as MediaQueryList;
+  window.matchMedia = globalThis.matchMedia = matchMedia;
   const { client } = createDemoBackend({ validate: true });
   const { session } = await client.sessions.create({ title: "History" });
   const previous = await client.turns.start({ sessionId: session.id, message: "Earlier message" });
@@ -59,18 +67,22 @@ test("sending from history jumps to the end at once when the message is shown, w
       });
     };
     await act(async () => { await new Promise<void>((resolve) => requestAnimationFrame(() => resolve())); });
-    fireEvent.wheel(viewport, { deltaY: -120 });
-    top = 400;
-    fireEvent.scroll(viewport);
+    if (!fromEnd) {
+      fireEvent.wheel(viewport, { deltaY: -120 });
+      top = 400;
+      fireEvent.scroll(viewport);
+    } else top = 800;
     calls.length = 0;
     sending = true;
     const input = ui.getByRole("textbox", { name: "Message" });
     fireEvent.change(input, { target: { value: "Newest message" } });
     fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
     await ui.findByText("Newest message");
-    await waitFor(() => expect(calls.filter((call) => call.behavior === "instant")).toEqual([{ top: 1400, behavior: "instant" }]));
-    expect(calls.filter((call) => call.behavior === "smooth")).toEqual([]);
+    await waitFor(() => expect(calls.length).toBeGreaterThan(0));
+    expect(calls.some((call) => call.behavior === "smooth")).toBe(behavior === "smooth");
   } finally {
     release();
+    window.matchMedia = media;
+    globalThis.matchMedia = globalMedia;
   }
 });

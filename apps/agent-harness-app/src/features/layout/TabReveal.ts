@@ -33,7 +33,7 @@ export function revealActiveTab(strip: HTMLElement, smooth: boolean): RevealResu
   return "centered";
 }
 
-const reducedMotion = (): boolean => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const reducedMotion = (): boolean => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function bindTabReveal(root: HTMLElement): () => void {
   let pending = false;

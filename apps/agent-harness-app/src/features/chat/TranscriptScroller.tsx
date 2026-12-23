@@ -5,6 +5,7 @@ import { MessageScroller, MessageScrollerButton, MessageScrollerProvider, Messag
 import { Button } from "@/components/ui/button";
 import { TranscriptJumpProvider } from "./TranscriptJump";
 import { boxTakesWheel } from "../../lib/Clamp";
+import { reducedMotion } from "../layout/TabReveal";
 import { useOpenSettle } from "./useOpenSettle";
 import { END_EDGE, FOLLOWING, FollowEventType, FollowKind, followingOf, reduceFollow } from "./ScrollFollow";
 import type { FollowEvent, FollowState } from "./ScrollFollow";
@@ -24,8 +25,8 @@ type Props = {
 
 export type TranscriptScrollerHandle = {
   readonly scrollToEnd: () => void;
-  /** Jump to the end at once, with no animation: the sent message sits at the top of the free area. */
-  readonly scrollToEndNow: () => void;
+  /** Animate to the end after a send, so the sent message rises to the top of the free area. At once under reduced motion. */
+  readonly scrollToSent: () => void;
   readonly cancel: () => void;
 };
 
@@ -44,6 +45,8 @@ export { useTranscriptJump } from "./TranscriptJump";
 
 const distanceOf = (viewport: HTMLElement): number => viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
 const END_RETRY_FRAMES = 10;
+/** A streaming reply keeps moving the end: an animated jump that has not caught it by now finishes at once. */
+export const END_ANIMATION_MS = 1500;
 const scrollableOf =(viewport: HTMLElement): boolean => viewport.scrollHeight - viewport.clientHeight > END_EDGE;
 const JumpDirection = { Start: "start", End: "end" } as const;
 type JumpDirection = (typeof JumpDirection)[keyof typeof JumpDirection];
@@ -241,7 +244,7 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
 
   useImperativeHandle(handle, () => ({
     scrollToEnd: () => onPress(JumpDirection.End),
-    scrollToEndNow,
+    scrollToSent: () => (reducedMotion() ? scrollToEndNow() : onPress(JumpDirection.End)),
     cancel: cancelByInput,
   }), [cancelByInput, onPress, scrollToEndNow]);
 
@@ -286,14 +289,21 @@ function ScrollControls({ jump, phase, viewport, onEndSettled, onPress, endStyle
     if (jump.direction === JumpDirection.Start) { scrollToStart({ behavior: "smooth" }); return; }
     const node = viewport.current;
     if (node === null) return;
-    const settle = () => {
-      if (distanceOf(node) > END_EDGE) { scrollToEnd({ behavior: "smooth" }); return; }
+    let limit: ReturnType<typeof setTimeout> | null = null;
+    const arrive = () => {
+      if (limit !== null) clearTimeout(limit);
       node.removeEventListener("scrollend", settle);
       onEndSettled();
     };
+    const settle = () => {
+      if (distanceOf(node) > END_EDGE) { scrollToEnd({ behavior: "smooth" }); return; }
+      arrive();
+    };
     node.addEventListener("scrollend", settle);
+    limit = setTimeout(() => { scrollToEnd({ behavior: "instant" }); arrive(); }, END_ANIMATION_MS);
     settle();
     return () => {
+      if (limit !== null) clearTimeout(limit);
       node.removeEventListener("scrollend", settle);
       if (distanceOf(node) > END_EDGE) node.scrollTo({ top: node.scrollTop, behavior: "instant" });
     };

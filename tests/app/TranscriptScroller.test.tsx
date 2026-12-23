@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, releaseDom, render, waitFor } from "./Dom";
 import { act } from "react";
-import { TranscriptScroller } from "@agent-harness/app/features/chat/TranscriptScroller";
+import { END_ANIMATION_MS, TranscriptScroller } from "@agent-harness/app/features/chat/TranscriptScroller";
 import { MessageScrollerContent } from "@agent-harness/app/components/ui/message-scroller";
 
 releaseDom();
@@ -55,6 +55,12 @@ describe("transcript jump buttons", () => {
     await waitFor(() => expect(ui.calls).toEqual([{ top: 800, behavior: "smooth" }, { top: 1200, behavior: "smooth" }]));
     ui.finish(1200);
     await waitFor(() => expect(ui.end.getAttribute("data-active")).toBe("false"));
+  });
+
+  test("a bottom jump that never arrives finishes at once", async () => {
+    const ui = await mounted(400, 1000, true);
+    fireEvent.click(ui.end);
+    await waitFor(() => expect(ui.calls.at(-1)).toEqual({ top: 800, behavior: "instant" }), { timeout: END_ANIMATION_MS + 1000 });
   });
 
   test("user input cancels a bottom jump and stale scrollend cannot restart it", async () => {

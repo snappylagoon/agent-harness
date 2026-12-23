@@ -1,4 +1,4 @@
-import { ArrowRightIcon, GripVerticalIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import { ArrowUpRightIcon, GripVerticalIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import type { DragEvent, KeyboardEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -111,24 +111,24 @@ function Row({ item, steerable, queue, onEdit, place }: { item: QueueItem; steer
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
           {steerable ? (
-            <>
-              <Tip label="Steer: stop the running command and answer now">
-                <Button type="button" variant="ghost" size="icon-xs" aria-label="Steer message" disabled={off} onClick={() => void queue.steer(id)}>
-                  <ArrowRightIcon />
-                </Button>
-              </Tip>
-              <Tip label="Edit">
-                <Button type="button" variant="ghost" size="icon-xs" aria-label="Edit message" disabled={off} onClick={() => onEdit(id)}>
-                  <PencilIcon />
-                </Button>
-              </Tip>
-            </>
+            <Tip label="Edit">
+              <Button type="button" variant="ghost" size="icon-xs" aria-label="Edit message" disabled={off} onClick={() => onEdit(id)}>
+                <PencilIcon />
+              </Button>
+            </Tip>
           ) : null}
           <Tip label="Delete">
             <Button type="button" variant="ghost" size="icon-xs" aria-label="Delete message" disabled={off} onClick={() => void queue.remove(id)}>
               <Trash2Icon />
             </Button>
           </Tip>
+          {steerable ? (
+            <Tip label="Steer: stop the running command and answer now">
+              <Button type="button" variant="ghost" size="icon-xs" aria-label="Steer message" disabled={off} onClick={() => void queue.steer(id)}>
+                <ArrowUpRightIcon />
+              </Button>
+            </Tip>
+          ) : null}
         </div>
       </div>
       {item.failure === null ? null : (

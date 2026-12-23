@@ -7,6 +7,16 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added **agent timers** (core, sessions, storage, host, protocol, CLI): a stored schedule (`at`, `every`, `cron`) that wakes a session with a message, an exact tool list and an access level, through the trusted wake path. New table `agent_timers`; protocol methods `timers.create`, `timers.list`, `timers.get`, `timers.pause`, `timers.resume`, `timers.cancel` (REST under `/api/v1/harness/sessions/{session_id}/timers` and `/api/v1/harness/timers/{timer_id}`); error code `timer_not_found`; host loop `timers` (`loops.timers`); bus events `timer.created` and `timer.updated`; CLI `agha timer create|ls|show|pause|resume|cancel`; plugin `@agent-harness/plugin-tools/Timers` (tool `timer`). See docs/TIMERS.md.
+
+- Fixed **a question that a running turn holds** (sessions): the waiting list showed an `ask_user_question` as an approval, and an answer of the wrong kind was ignored for ever. The held question now has the id `ask:<tool_use_id>` and is listed as a question; an answer of the wrong kind is refused with `invalid_answer`.
+
+- Fixed **turns whose worker died** (host, sessions): a worker id is `<hostname>-<pid>`; a turn of a dead local process is now closed by the recovery sweep at the start of the host, so a Stop or a queued message is no longer stuck behind it.
+
+- Fixed **replay of reasoning to a model that always thinks** (agent): Anthropic-signed reasoning blocks are left out of the replayed history for such a model, because a signature binds to the system text, the tool set and the earlier messages, so a changed tool set no longer makes the request fail.
+
+- Fixed **thinking for a model behind an Anthropic-compatible gateway whose id is not a Claude id** (core): the Messages converter sent no `thinking` field for such a model and refused reasoning when it was asked, so its reasoning text never reached the transcript. It now asks in the budget form (`thinking: {type: enabled, budget_tokens}`) when reasoning is asked. A discovered model that the capability probe found able to think resolves with the provider's own `parameters` kept (they were replaced by `reasoning` alone, so a tool call was refused) and with `off` among its efforts (without it the model failed to resolve). See docs/CONVERTERS.md, Anthropic Messages.
+
 - Changed **hook sounds** follow only their own settings: an unread or merged notice no longer silences them, **When focused** is on by default for finished and failed turns, questions and approvals, a sub-agent's finished turn makes no finished-turn sound, and viewing a session marks its notices read. **Hooks** moved to **Settings > Hooks** (`?tab=hooks`; `?tab=session-hooks` still opens it).
 
 - Added **preview from attachment pills** (app): pressing an image or file pill in the text of a sent or queued message opens the attachment viewer.

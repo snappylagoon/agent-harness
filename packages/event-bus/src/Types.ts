@@ -46,6 +46,8 @@ export const EventType = {
   JobStarted: "job.started",
   JobFinished: "job.finished",
   JobFailed: "job.failed",
+  TimerCreated: "timer.created",
+  TimerUpdated: "timer.updated",
   DelegateStarted: "delegate.started",
   DelegateFinished: "delegate.finished",
   ApprovalAsked: "approval.asked",

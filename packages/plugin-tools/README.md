@@ -8,7 +8,7 @@ This folder is shaped like a plugin repo. It can move to its own repo later. The
 
 The code declares these plugins. See `src/` for the exact definitions.
 
-- `tools-builtin`, `tools-files`, `tools-issues`, `tools-memory`, `tools-runtime`, `tools-delegates`, `delegate-talk`: inject `tools` (some also `embedding`); capability `contribute_tools`.
+- `tools-builtin`, `tools-files`, `tools-issues`, `tools-memory`, `tools-timers`, `tools-runtime`, `tools-delegates`, `delegate-talk`: inject `tools` (some also `embedding`); capability `contribute_tools`.
 
 ## Layout
 

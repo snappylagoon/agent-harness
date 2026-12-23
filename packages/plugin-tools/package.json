@@ -13,6 +13,7 @@
     "./DelegateTalk": "./src/DelegateTalk.ts",
     "./Local": "./src/Local.ts",
     "./Memory": "./src/Memory.ts",
+    "./Timers": "./src/Timers.ts",
     "./Runtime": "./src/Runtime.ts",
     "./Worktrees": "./src/Worktrees.ts",
     "./*": {

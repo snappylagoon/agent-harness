@@ -17,6 +17,7 @@ export type { ComputerProfileName, ComputerProfileStatus } from "./ComputerProfi
 export { withLayerPermissions, withTypeLimits } from "./Runtime";
 export { type FileToolsInit, fileTools } from "./FileTools";
 export { ISSUE_READ_DESCRIPTION, ISSUE_REVIEW_DESCRIPTION, type IssueToolsInit, issueTools } from "./IssueTools";
+export { TIMER_TOOL, TimerOp, type TimerToolsInit, timerTools } from "./TimerTools";
 export {
   WORKTREE_LEAD,
   WORKTREE_READ,

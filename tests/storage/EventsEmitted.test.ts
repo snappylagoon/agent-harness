@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 
 import { AiJobState } from "@agent-harness/agent/tools/Jobs";
+import { type Timer, TimerState } from "@agent-harness/core";
 import { EventType } from "../../packages/event-bus/src";
 import {
   MemoryChangeAction,
@@ -60,7 +61,30 @@ type Row = {
   keys: string[];
 };
 
+const timerRow = (id: string, sessionId: string): Timer => ({
+  id, tenant: "default", sessionId, name: id, schedule: { kind: "every", every_seconds: 600 }, template: "t", tools: [], access: "read", state: TimerState.Active,
+  nextDueAt: START, lastFiredAt: null, fireCount: 0, failures: 0, error: null, createdBy: "ann", createdAt: START, updatedAt: START,
+});
+
 const ROWS: Row[] = [
+  {
+    name: "timer add",
+    run: async (u, s) => await u.timers.add(timerRow("tm_add", s.session.id)),
+    type: EventType.TimerCreated,
+    subject: () => "tm_add",
+    keys: ["timer_id", "session_id", "status", "fire_count"],
+  },
+  {
+    name: "timer move",
+    run: async (u, s) => {
+      const before = timerRow("tm_move", s.session.id);
+      await u.timers.add(before);
+      await u.timers.move({ ...before, fireCount: 1 }, { state: TimerState.Active, nextDueAt: START });
+    },
+    type: EventType.TimerUpdated,
+    subject: () => "tm_move",
+    keys: ["timer_id", "session_id", "status", "fire_count"],
+  },
   { name: "session save", run: async (u, s) => await u.sessions.save(s.session), type: EventType.SessionUpdated, subject: (s) => s.session.id, keys: ["session_id"] },
   { name: "session move", run: async (u, s) => void (await u.sessions.move(s.session, SessionMoveKind.Suspend)), type: EventType.SessionUpdated, subject: (s) => s.session.id, keys: ["session_id"] },
   { name: "session title", run: async (u, s) => await u.sessions.setTitle(s.session.id, "T", null), type: EventType.SessionUpdated, subject: (s) => s.session.id, keys: ["session_id", "title"] },

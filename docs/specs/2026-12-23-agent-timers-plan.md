@@ -1,6 +1,6 @@
 # Agent timers: plan
 
-Status: Partly built on `feature/agent-timers`: steps t0 to t4 are built (how it works: [TIMERS.md](../TIMERS.md)); t5 is built except the `timer` agent tool (protocol, REST and CLI are done); bus events and t6 are not.
+Status: Built on `feature/agent-timers` (t0 to t6; how it works: [TIMERS.md](../TIMERS.md)). Differences from this plan: the events are `timer.created` and `timer.updated` only (a firing is an update; there is no delete); the agent tool does not check that its tools are a subset of the caller's.
 
 ## Context
 
@@ -72,7 +72,7 @@ Invariants: a timer fires at most once for one `due_at` (the idempotency key is 
 - **Storage**: entity `AgentTimer`, table `agent_timers` (`id`, `tenant`, `session_id`, `name`, `schedule` json, `template`, `tools` json, `access`, `state`, `next_due_at`, `last_fired_at`, `fire_count`, `failures`, `error`, `created_by`, `created_at`, `updated_at`), index on `(state, next_due_at)`; repository `timers` on the unit of work; no `SCHEMA_VERSION` change (a new table is created at open).
 - **Service**: `packages/sessions/src/services/Timers.ts` (`createTimer`, `listTimers`, `getTimer`, `pauseTimer`, `resumeTimer`, `cancelTimer`, `fireDueTimers`).
 - **Loop**: `HostLoop.Timers`, every `loops.timers.everySeconds` (default 15), started by `Host.start` when `loops.timers` is given (the API program gives it). `fireDueTimers` reads the due rows, starts each wake through `startTurnTrusted` with `wakeMetadata` and the key above with no unit open, then writes the new state with a compare-and-set on `state` and `next_due_at`; a refused wake keeps the time and is retried at the next tick.
-- **Events** (not built; they touch the event registries, so they come with t5): `timer.created`, `timer.fired`, `timer.updated` (state change), `timer.deleted` in the transactional bus path (`EventType`), so the app can refresh its list.
+- **Events** (built as `timer.created` and `timer.updated`; `timer.fired` and `timer.deleted` were folded in): in the transactional bus path (`EventType`), so the app can refresh its list.
 - **Host methods** and the protocol: `timers.create`, `timers.list`, `timers.get`, `timers.pause`, `timers.resume`, `timers.cancel` (REST under `/api/v1/timers`, scope `timers:write` and `timers:read`).
 - **Agent tool**: `timer` (actions `create`, `list`, `cancel`) so an agent can set its own timer; the `tools` it grants must be a subset of the tools the calling agent has; `session_id` defaults to the caller's session; creating one asks the person (a write tool).
 - **CLI**: `agha timer create|list|pause|resume|cancel`.

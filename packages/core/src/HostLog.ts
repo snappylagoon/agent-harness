@@ -10,6 +10,7 @@ export const HostLogKind = {
   HostStop: "host_stop",
   Crash: "crash",
   LoopLag: "loop_lag",
+  LoopStall: "loop_stall",
   SlowRequest: "slow_request",
   SlowTransaction: "slow_transaction",
   LeaseWait: "lease_wait",
@@ -34,6 +35,7 @@ export type HostLogKind = (typeof HostLogKind)[keyof typeof HostLogKind];
 
 export const HostLogThresholdMs = {
   LoopLag: 200,
+  LoopStall: 2_000,
   SlowRequest: 500,
   SlowTransaction: 200,
   LeaseWait: 500,

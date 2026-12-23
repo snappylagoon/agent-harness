@@ -23,6 +23,7 @@ describe("findWorker", () => {
   test.each([
     [WorkerId.Grep, "GrepWorker.js"],
     [WorkerId.Extractor, "Worker.js"],
+    [WorkerId.StallWatchdog, "StallWatchdogWorker.js"],
   ])("%s: finds %s beside a script bundle", (id, file) => {
     const url = touch(file);
     expect(findWorker(id, from, {})).toBe(url);

@@ -12,6 +12,7 @@ import { ALLOW_DOWNGRADE_ENV, PreflightNotToleratedError, preflight, readDeploym
 import { startApiServer } from "./Server";
 import { SERVER_VERSION } from "./Version";
 import { RequestTracker } from "./Requests";
+import { startStallWatchdog } from "@agent-harness/core/StallWatchdog";
 import { installCrashHandlers, startVitals } from "./Vitals";
 import type { ApiServer } from "./Server";
 import { DEPLOYMENT_BOOTSTRAP_ENV, DEPLOYMENT_GENERATION_ENV, DEPLOYMENT_RECEIPT_ENV, DeploymentAdmission, DeploymentPurpose } from "./DeploymentAdmission";
@@ -292,12 +293,14 @@ export async function serve(argv: readonly string[], env: Record<string, string 
       ended = true;
       hostLog(HostLogLevel.Info, HostLogKind.HostStop, { version: SERVER_VERSION, pid: process.pid });
       stopVitals();
+      stopStallWatchdog();
       removeCrashHandlers();
       flushHostLog();
       tee.restore();
     }
   };
   const stopVitals = startVitals({ requests });
+  const stopStallWatchdog = startStallWatchdog({ logFile: join(logsDir, "host.log") });
   void server.closed.then(end);
   const stop = server.stop.bind(server);
   (server as { stop: () => Promise<void> }).stop = async () => {

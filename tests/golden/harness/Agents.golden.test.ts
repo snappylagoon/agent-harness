@@ -29,7 +29,7 @@ const SECRET = "tangerine-7731";
 const LOOKUP = "version: 1\nagent: lookup\ndescription: Reads a file of the working folder and returns what it holds\ninstructions: Read the file you are asked for with file_read and reply with its content only.\ntools: { enabled: [file_read] }\n";
 const SCRIBE = "version: 1\nagent: scribe\ndescription: Writes a file in the working folder\ninstructions: Write the file you are asked for with file_write, then reply done.\ntools: { enabled: [file_write] }\n";
 
-const LEAD_INSTRUCTIONS = "You are a lead. You never read or write files yourself: you hand every file task to the sub-agent tools named agent_* (agent_lookup, agent_scribe), never ask the user a question, then end your turn: a delegation runs in the background and its result arrives later.";
+const LEAD_INSTRUCTIONS = "You are a lead. You never read or write files yourself: you hand every file task to a sub-agent with agent_start (agents lookup and scribe), never ask the user a question, then end your turn: a delegation runs in the background and its result arrives later.";
 const LEAD = `version: 1\nagent: lead\ndescription: Hands each task to a sub-agent\ninstructions: ${JSON.stringify(LEAD_INSTRUCTIONS)}\ntools: { enabled: [] }\ndelegates: [lookup, scribe]\n`;
 
 const options = (files: Record<string, string> = {}): HarnessOptions => ({
@@ -85,8 +85,8 @@ liveSuite(goldenLabel("G20"), () => {
     "the lead delegates a lookup: the sub-agent returns the planted value, and its session hangs from the lead's turn",
     async () => {
       await withHarness(options({ "secret.txt": SECRET }), async (h) => {
-        const { sessionId, turnId } = await lead(h, "Use agent_lookup to read secret.txt and tell me what it holds.");
-        expect(resultsOf(await h.events(sessionId), "agent_lookup")).not.toHaveLength(0);
+        const { sessionId, turnId } = await lead(h, "Use agent_start with the agent lookup to read secret.txt and tell me what it holds.");
+        expect(resultsOf(await h.events(sessionId), "agent_start")).not.toHaveLength(0);
 
         const kids = await children(h, sessionId);
         expect(kids).toHaveLength(1);
@@ -106,11 +106,11 @@ liveSuite(goldenLabel("G20"), () => {
     "two sub-agents in one turn: two child sessions with the same parent turn",
     async () => {
       await withHarness(options({ "a.txt": "alpha-1", "b.txt": "beta-2" }), async (h) => {
-        const { sessionId, turnId } = await lead(h, "Your first reply must make two agent_lookup tool calls together, in parallel in that one reply: one for a.txt and one for b.txt. Do not wait for the first before making the second.", 2);
+        const { sessionId, turnId } = await lead(h, "Your first reply must be one agent_start call with two lookup entries: one for a.txt and one for b.txt.", 2);
         const kids = await children(h, sessionId);
         expect(kids.filter((kid) => kid.parentTurnId === turnId).length).toBeGreaterThanOrEqual(2);
         expect(kids.every((kid) => kid.parentSessionId === sessionId)).toBe(true);
-        expect(resultsOf(await h.events(sessionId), "agent_lookup").length).toBeGreaterThanOrEqual(2);
+        expect(resultsOf(await h.events(sessionId), "agent_start").length).toBeGreaterThanOrEqual(1);
         await settleDelegations(h, [sessionId, ...kids.map((kid) => kid.id)], G20_MANIFEST);
       });
     },
@@ -121,7 +121,7 @@ liveSuite(goldenLabel("G20"), () => {
     "a sub-agent's write is approved at the lead: the ask is recorded and the file is on disk",
     async () => {
       await withHarness(options(), async (h) => {
-        const { sessionId } = await lead(h, "Use agent_scribe to write the file note.txt with the text hello-golden.");
+        const { sessionId } = await lead(h, "Use agent_start with the agent scribe to write the file note.txt with the text hello-golden.");
         const kids = await children(h, sessionId);
         expect(kids.length).toBeGreaterThanOrEqual(1);
         expect(h.approvals.map((ask) => ask.tool)).toContain("file_write");

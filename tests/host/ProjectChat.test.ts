@@ -175,7 +175,7 @@ async function offered(host: IHost, sessionId: string): Promise<string[]> {
   for (;;) {
     const got = await host.getTurn({ caller: ann, sessionId, turnId: out.turn!.id });
     if (!["pending", "running"].includes(got.turn.state)) {
-      return (binding.requests.slice(before).at(-1)?.tools ?? []).map((tool) => tool.function.name).filter((name) => name.startsWith("agent_")).sort();
+      return (binding.requests.slice(before).at(-1)?.tools ?? []).map((tool) => tool.function.name).filter((name) => name === "agent_list" || name === "agent_start").sort();
     }
     if (Date.now() > stop) {
       throw new Error("STALE: the turn did not end");
@@ -199,16 +199,16 @@ describe("the agent of a chat made in a project", () => {
 });
 
 describe("the delegates of a chat", () => {
-  test("a project chat of the orchestrator is offered its allowlist, never itself, without the host option", async () => {
+  test("a project chat of the orchestrator is offered the start tools, without the host option", async () => {
     const host = await open();
     const { session } = await host.createSession({ caller: ann, agent: "orchestrator", project: await projectOf(host) });
-    expect(await offered(host, session.id)).toEqual(["agent_builder", "agent_explorer", "agent_reviewer"]);
+    expect(await offered(host, session.id)).toEqual(["agent_list", "agent_start"]);
   });
 
-  test("a chat outside a project is offered the orchestrator's allowlist too", async () => {
+  test("a chat outside a project is offered the start tools too", async () => {
     const host = await open();
     const { session } = await host.createSession({ caller: ann, agent: "orchestrator" });
-    expect(await offered(host, session.id)).toEqual(["agent_builder", "agent_explorer", "agent_reviewer"]);
+    expect(await offered(host, session.id)).toEqual(["agent_list", "agent_start"]);
   });
 
   test.each([

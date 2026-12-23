@@ -22,7 +22,8 @@ const AGENTS = {
   needy: "version: 1\nagent: needy\ndescription: Needs\ninstructions: NEED\nskills: [ghost]\nmcp: [absent]\n",
 };
 
-async function open(extra: { readonly catalogDelegates?: boolean } = {}): Promise<IHost> {
+async function open(extra: { readonly catalogDelegates?: boolean; readonly replies?: readonly unknown[] } = {}): Promise<IHost> {
+  const { replies = ["ok"], ...hostExtra } = extra;
   const dir = mkdtempSync(join(tmpdir(), "host-session-agents-"));
   dirs.push(dir);
   for (const name of ["alpha", "beta"]) {
@@ -32,14 +33,14 @@ async function open(extra: { readonly catalogDelegates?: boolean } = {}): Promis
   const host = await createHost({
     plugins: [
       { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: `libsql:${dir.replaceAll("\\", "/")}/host.db` } },
-      { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: ["ok"] } },
+      { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies } },
       { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
       { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
       { id: "builtin", module: "@agent-harness/plugin-tools/Builtin", options: { root: dir, tools: [...FILES] } },
       { id: "skills", module: "@agent-harness/plugin-skills/Directory", options: { directory: join(dir, "skills") } },
     ] as never,
     agent: { model: "fake:scripted", instructions: "HOST OWN" },
-    ...extra,
+    ...hostExtra,
     embedding: "none",
     loops: { embedding: false, files: false, recovery: false, turns: false } as never,
   });
@@ -94,10 +95,10 @@ async function ask(host: IHost, sessionId: string): Promise<{ sent: Sent; revisi
 
 describe("the catalogue as delegates", () => {
   test.each([
-    ["no catalogDelegates option: a bound lead is offered its allowlist all the same", false, "lead", ["agent_reviewer", "agent_writer"]],
+    ["no catalogDelegates option: a bound lead is offered the start tools all the same", false, "lead", ["agent_list", "agent_start"]],
     ["an unbound lead", true, null, []],
-    ["a lead with no delegates", true, "loner", []],
-    ["a lead with an allowlist: only those, never itself, never one the host cannot run", true, "lead", ["agent_reviewer", "agent_writer"]],
+    ["a lead with no delegates list", false, "loner", ["agent_list", "agent_start"]],
+    ["a lead with an allowlist", true, "lead", ["agent_list", "agent_start"]],
   ])("%s: the model is offered %p", async (_name, catalogDelegates, lead, offered) => {
     const host = await open({ catalogDelegates });
     const sessionId = await sessionOf(host);
@@ -105,7 +106,7 @@ describe("the catalogue as delegates", () => {
       await host.bindSessionAgent({ caller: ann, sessionId, agentId: lead });
     }
     const { sent } = await ask(host, sessionId);
-    expect(sent.tools.filter((name) => name.startsWith("agent_")).sort()).toEqual(offered);
+    expect(sent.tools.filter((name) => name === "agent_list" || name === "agent_start").sort()).toEqual(offered);
   });
 
   test("every offered delegate runs in the background", async () => {
@@ -113,11 +114,33 @@ describe("the catalogue as delegates", () => {
     const root = host.kernel.root;
     const placeholder = {} as never;
     const offered = catalogDelegates(root, placeholder, new Set(), { id: "lead", delegates: ["lead", "reviewer", "writer"] }, undefined, () => ({}));
-    expect(offered.map((delegate) => [delegate.name, delegate.background])).toEqual([["agent_reviewer", true], ["agent_writer", true]]);
+    expect(offered.map((delegate) => [delegate.name, delegate.background])).toEqual([["agent_reviewer", true], ["agent_writer", true], ["agent_lead", true]]);
+  });
+
+  test("a lead with no allowlist can start every agent the host can run, itself included", async () => {
+    const host = await open();
+    const made = catalogDelegates(host.kernel.root, {} as never, new Set(), { id: "loner", delegates: [] }, undefined, () => ({}));
+    expect(made.map((delegate) => delegate.agentId)).toEqual(expect.arrayContaining(["lead", "loner", "reviewer", "writer"]));
   });
 });
 
 const sessionOf = async (host: IHost): Promise<string> => (await host.createSession({ caller: ann })).session.id;
+
+describe("agent_start", () => {
+  test("starts one child session and one job for each entry, each with its own call id", async () => {
+    const input = { agents: [{ agent: "reviewer", task: "a" }, { agent: "writer", task: "b" }] };
+    const host = await open({ replies: [{ tools: [{ name: "agent_start", input }] }, "ok"] });
+    const sessionId = await sessionOf(host);
+    await host.bindSessionAgent({ caller: ann, sessionId, agentId: "lead" });
+    await ask(host, sessionId);
+    const children = await host.withEnv((env) => env.uow.sessions.childrenOf(sessionId));
+    expect(children.map((child) => [child.agentRef, child.parentCallId?.replace(/^.*#/, "#")]).sort()).toEqual([["reviewer", "#0"], ["writer", "#1"]]);
+    const stop = Date.now() + 20_000;
+    const jobs = async () => await host.withEnv((env) => env.uow.jobs.listBySession(sessionId));
+    while ((await jobs()).some((job) => job.state === "running") && Date.now() < stop) await new Promise((resolve) => setTimeout(resolve, 20));
+    expect((await jobs()).map((job) => [job.tool, job.state]).sort()).toEqual([["agent_reviewer", "succeeded"], ["agent_writer", "succeeded"]]);
+  });
+});
 
 describe("a turn of a bound session", () => {
   test("with no binding it runs as the host's one agent: every skill, every tool, no agent instructions", async () => {

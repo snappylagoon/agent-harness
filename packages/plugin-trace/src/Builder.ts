@@ -837,7 +837,7 @@ export async function buildSessionTrace(source: ITraceSource, sessionId: string)
       });
     }
     for (const child of await uow.sessions.childrenOf(session.id)) {
-      await walk(child, child.parentCallId === null || child.parentTurnId === null ? sessionNode : `tool_call:${child.parentTurnId}:${child.parentCallId}`);
+      await walk(child, child.parentCallId === null || child.parentTurnId === null ? sessionNode : `tool_call:${child.parentTurnId}:${child.parentCallId.replace(/#\d+$/, "")}`);
     }
   };
   await walk(root, null);

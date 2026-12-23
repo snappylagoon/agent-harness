@@ -11,11 +11,22 @@ const ISSUE_FIRST = `create the issue with ${ISSUE_WRITE} (op create), then dele
 type Block = { readonly decision: typeof HookDecisionKind.Block; readonly reason: string };
 const block = (reason: string): Block => ({ decision: HookDecisionKind.Block, reason });
 
-export async function issueGateDecision(input: {
+type GateRequest = {
   readonly toolInput: unknown;
   readonly sessionId: string | null;
   readonly lookups: IHookLookups;
-}): Promise<Block | null> {
+};
+
+export async function issueGateDecision(input: GateRequest): Promise<Block | null> {
+  const entries = (input.toolInput as { agents?: unknown } | null | undefined)?.agents;
+  for (const toolInput of Array.isArray(entries) ? entries : [input.toolInput]) {
+    const blocked = await entryDecision({ ...input, toolInput });
+    if (blocked !== null) return blocked;
+  }
+  return null;
+}
+
+async function entryDecision(input: GateRequest): Promise<Block | null> {
   if (input.sessionId === null) {
     return null;
   }

@@ -23,7 +23,7 @@ import { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS, OVER_RATIO } from "@agent-harne
 import { Compact, GENERATE } from "@agent-harness/agent/default/nodes/index";
 import type { AiTokenCounter } from "@agent-harness/core/Tokens";
 import { INTERNAL_HARNESS_NAME } from "@agent-harness/agent/harness/Internal";
-import { APPLY_CHECKPOINTS, OPERATIONS } from "@agent-harness/core";
+import { AGENT_LIST, AGENT_START, APPLY_CHECKPOINTS, OPERATIONS } from "@agent-harness/core";
 import type { ApplyCheckpoints, McpLoading } from "@agent-harness/core";
 import { SKILLS_TOOL } from "@agent-harness/agent/SkillsTool";
 import { AiPromptSchema } from "@agent-harness/core/Prompt";
@@ -212,7 +212,7 @@ export async function registryAgent(ctx: Context, spec: IRegistryAgentSpec): Pro
     delegates,
   });
   if (spec.provenance !== false) {
-    agent.onEvent(provenanceSink(ctx, ctx.harnessRouter.route(harnessId).id, delegates.map((delegate) => delegate.name)));
+    agent.onEvent(provenanceSink(ctx, ctx.harnessRouter.route(harnessId).id, delegates.flatMap((delegate) => (delegate.grouped === true ? [delegate.name, AGENT_LIST, AGENT_START] : [delegate.name]))));
   }
   return agent;
 }

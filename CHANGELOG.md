@@ -7,6 +7,7 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Sub-agents are started with `agent_list` and `agent_start` (one call can start up to 10) in place of one `agent_<id>` tool for each agent. A bound chat can start every catalog agent, itself included, unless its `delegates` list narrows them; sub-agents still cannot start sub-agents. The `agha-orchestrator` skill loads the four agent tools (docs/AGENTS.md).
 - Changed **hook sounds** follow only their own settings: an unread or merged notice no longer silences them, **When focused** is on by default for finished and failed turns, questions and approvals, a sub-agent's finished turn makes no finished-turn sound, and viewing a session marks its notices read. **Hooks** moved to **Settings > Hooks** (`?tab=hooks`; `?tab=session-hooks` still opens it).
 
 - Added **preview from attachment pills** (app): pressing an image or file pill in the text of a sent or queued message opens the attachment viewer.

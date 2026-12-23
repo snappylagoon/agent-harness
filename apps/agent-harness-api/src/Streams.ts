@@ -1,4 +1,5 @@
 import type { AiCaller } from "@agent-harness/core";
+import { CounterName, registerCounter } from "@agent-harness/core/Counters";
 import { canViewSession } from "@agent-harness/host";
 import type { DomainChange, IHost } from "@agent-harness/host";
 import { METHODS, toWire, WireErrorCode } from "@agent-harness/protocol";
@@ -16,6 +17,7 @@ export type StreamItem = {
 
 export async function* hostEvents(host: IHost, signal: AbortSignal | undefined): AsyncGenerator<StreamItem, void, undefined> {
   const buffer: unknown[] = [];
+  const stopCounter = registerCounter(CounterName.HostEventsBuffered, () => buffer.length);
   let wake: (() => void) | null = null;
   const off = host.onEvent((event) => {
     if (event.kind === "audit" || event.kind === "note_skipped") {
@@ -49,6 +51,7 @@ export async function* hostEvents(host: IHost, signal: AbortSignal | undefined):
     }
   } finally {
     off();
+    stopCounter();
   }
 }
 

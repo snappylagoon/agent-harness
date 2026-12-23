@@ -18,7 +18,7 @@ describe("ProjectContextNotice", () => {
   test("each context file and skill is a link that names what to open", () => {
     const opened: unknown[] = [];
     const view = render(<ProjectContextCard summary={{ contextFiles: ["AGENTS.md"], skills: ["orca-cli"] }} onOpen={(ref) => opened.push(ref)} />);
-    const card = view.getByRole("region", { name: "Project Context" });
+    const card = view.getByRole("region", { name: "Project context" });
     fireEvent.click(within(card).getByRole("button", { name: "AGENTS.md" }));
     fireEvent.click(within(card).getByRole("button", { name: "orca-cli" }));
     expect(opened).toEqual([{ kind: "context_file", name: "AGENTS.md" }, { kind: "skill", name: "orca-cli" }]);

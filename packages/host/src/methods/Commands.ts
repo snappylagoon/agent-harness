@@ -461,8 +461,19 @@ export type SkillDetailed = SkillListed & {
   readonly body: string;
   readonly userInvocable: boolean;
   readonly allowedTools: readonly string[];
+  readonly skillMd: string | null;
+  readonly files: Readonly<Record<string, string>>;
   readonly references: ISkillReferences;
 };
+
+function sourceOf(entry: object, editable: boolean): { readonly skillMd: string | null; readonly files: Record<string, string> } {
+  const folder = (entry as Partial<ISkillFolderEntry>).directory;
+  const path = folder === undefined ? null : join(folder, "SKILL.md");
+  if (!editable || folder === undefined || path === null || !existsSync(path)) {
+    return { skillMd: null, files: {} };
+  }
+  return { skillMd: readFileSync(path, "utf8"), files: readSkillFiles(folder).files };
+}
 
 export async function getSkill(host: IHost, name: string, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<SkillDetailed> {
   const scoped = await referenceScopeOf(host, input);
@@ -493,6 +504,7 @@ function skillDetailed(host: IHost, name: string, scoped: ReferenceScope, sessio
     body: entry.render(),
     userInvocable: entry.userInvocable !== false,
     allowedTools: [...(entry.allowedTools ?? [])],
+    ...sourceOf(entry, folderOrigin === undefined && origin === SkillOrigin.User),
     references,
   };
 }

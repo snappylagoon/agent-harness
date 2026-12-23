@@ -9,6 +9,7 @@ import { chatsNewRoute, chatsRoute, chatsSessionRoute, projectNewRoute, projectR
 import { searchRoute } from "./screens/search/route";
 import { sessionsAllRoute, sessionsRoute } from "./screens/sessions/route";
 import { settingsRoute } from "./screens/settings/route";
+import { skillRoute } from "./screens/skills/route";
 import { tracesRoute } from "./screens/traces/route";
 
 export const routes: readonly RouteDef[] = [
@@ -30,6 +31,7 @@ export const routes: readonly RouteDef[] = [
   searchRoute,
   sessionsRoute,
   settingsRoute,
+  skillRoute,
   tracesRoute,
 ];
 

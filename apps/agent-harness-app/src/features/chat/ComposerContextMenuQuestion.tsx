@@ -1,5 +1,5 @@
-import { FolderOpenIcon, MessageCircleQuestionIcon } from "lucide-react";
-import { useReducer } from "react";
+import { ChevronLeftIcon, ChevronRightIcon, FolderOpenIcon, MessageCircleQuestionIcon } from "lucide-react";
+import { useReducer, useState } from "react";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemHeader, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { messageOf } from "../../lib/Errors";
 import { native } from "../../native/Native";
-import { AnswerEventType, AnswerPhase, PathKind, QuestionKind, START_ANSWER, choiceFor, readyToAnswer, reduceAnswer, repliesOf } from "./ComposerContextMenuAsk";
+import { AnswerEventType, AnswerPhase, PathKind, QuestionKind, START_ANSWER, choiceFor, questionAnswered, readyToAnswer, reduceAnswer, repliesOf } from "./ComposerContextMenuAsk";
 import type { AskQuestion, QuestionAsk, Reply } from "./ComposerContextMenuAsk";
 
 
@@ -24,6 +24,22 @@ export function ComposerContextMenuQuestion({ ask, onAnswer, onFolderChosen }: C
   const [state, send] = useReducer(reduceAnswer, START_ANSWER);
   const busy = state.phase === AnswerPhase.Submitting;
   const ready = readyToAnswer(ask, state);
+  const [page, setPage] = useState(0);
+  const last = Math.max(0, ask.questions.length - 1);
+  const at = Math.min(page, last);
+  const current = ask.questions[at];
+  const hasNext = at < last;
+  const canNext = current === undefined || questionAnswered(current, state);
+  const go = (to: number): void => setPage(Math.max(0, Math.min(last, to)));
+  const enter = (): void => {
+    if (hasNext) {
+      if (canNext) {
+        go(at + 1);
+      }
+    } else {
+      void submit();
+    }
+  };
 
   const submit = async (): Promise<void> => {
     if (!ready || busy) {
@@ -77,7 +93,7 @@ export function ComposerContextMenuQuestion({ ask, onAnswer, onFolderChosen }: C
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                 event.preventDefault();
-                void submit();
+                enter();
               }
             }}
           />
@@ -135,7 +151,7 @@ export function ComposerContextMenuQuestion({ ask, onAnswer, onFolderChosen }: C
           placeholder={question.options.length === 0 ? "Your answer" : "Or answer in your own words"}
           value={choice.custom}
           className="h-8"
-          onChange={(event) => send({ type: AnswerEventType.Typed, question: question.id, text: event.target.value })}
+          onChange={(event) => send({ type: AnswerEventType.Typed, question: question.id, text: event.target.value, multiple: question.multiple })}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.nativeEvent.isComposing) {
               event.preventDefault();
@@ -157,15 +173,37 @@ export function ComposerContextMenuQuestion({ ask, onAnswer, onFolderChosen }: C
           <ItemTitle>{ask.title === "" ? "The model has a question" : ask.title}</ItemTitle>
           {ask.description === "" ? null : <ItemDescription>{ask.description}</ItemDescription>}
         </ItemContent>
+        {ask.questions.length > 1 ? (
+          <ItemActions className="ml-auto">
+            <Button type="button" variant="ghost" size="icon-sm" aria-label="Previous question" disabled={at === 0 || busy} onClick={() => go(at - 1)}>
+              <ChevronLeftIcon />
+            </Button>
+            <span className="text-xs text-muted-foreground" aria-live="polite">{`${at + 1} / ${ask.questions.length}`}</span>
+            <Button type="button" variant="ghost" size="icon-sm" aria-label="Next question" disabled={!hasNext || !canNext || busy} onClick={() => go(at + 1)}>
+              <ChevronRightIcon />
+            </Button>
+          </ItemActions>
+        ) : null}
       </ItemHeader>
-      <div className={`flex max-h-64 flex-col gap-3 overflow-y-auto pr-1 ${scrollbar}`}>{ask.questions.map(field)}</div>
+      <div className={`flex max-h-64 flex-col gap-3 overflow-y-auto pr-1 ${scrollbar}`}>{current === undefined ? null : field(current)}</div>
       {state.message === null ? null : <ProblemAlert message={state.message} />}
       <ItemFooter>
-        <span className="text-xs text-muted-foreground">{ready ? "" : "Answer the questions that are not marked optional."}</span>
+        <span className="text-xs text-muted-foreground">{hasNext ? (canNext ? "" : "Answer this question to continue.") : ready ? "" : "Answer the questions that are not marked optional."}</span>
         <ItemActions>
-          <Button type="button" disabled={!ready || busy} onClick={() => void submit()}>
-            Send answers
-          </Button>
+          {at > 0 ? (
+            <Button type="button" variant="outline" disabled={busy} onClick={() => go(at - 1)}>
+              Previous
+            </Button>
+          ) : null}
+          {hasNext ? (
+            <Button type="button" disabled={!canNext || busy} onClick={() => go(at + 1)}>
+              Next
+            </Button>
+          ) : (
+            <Button type="button" disabled={!ready || busy} onClick={() => void submit()}>
+              Send answers
+            </Button>
+          )}
         </ItemActions>
       </ItemFooter>
     </Item>

@@ -88,6 +88,8 @@ const SkillDetail = SkillView.extend({
   body: str.meta({ description: "What the skill tells the model to do: its instructions, as the model reads them (a skill with parameters is shown as its template)" }),
   user_invocable: z.boolean().meta({ description: "A person may call it with `$name` or `/name`" }),
   allowed_tools: z.array(str).meta({ description: "The `allowed-tools` of its front matter: recorded, never a grant" }),
+  skill_md: str.nullable().meta({ description: "The raw SKILL.md (front matter and body) of an editable skill, the `skill_md` a write sends back; null for a skill that is not editable" }),
+  files: z.record(str, str).meta({ description: "The text files beside an editable skill's SKILL.md, by path; empty for a skill that is not editable" }),
   references: SkillReferences.meta({ description: "What the skill refers to, against the live registry. With a `session_id`, `found` means on in that session and `disabled` off in it; with none, a mounted tool is `found`" }),
 });
 

@@ -506,7 +506,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
       if (skill === undefined) {
         throw fail("skill_not_found", `no skill named '${String(params.name)}' is mounted`);
       }
-      return { skill: { ...skill, ...countsOf(skill.name), scope: null, linkedTools: [], ...skillTokensOf(skill.name, skill.description), references: referencesOf(skill.name), body: skillBodyOf(skill.name), userInvocable: true, allowedTools: skill.name === "pdf-report" ? ["write_note", "write_file"] : [] } };
+      return { skill: { ...skill, ...countsOf(skill.name), scope: null, linkedTools: [], ...skillTokensOf(skill.name, skill.description), references: referencesOf(skill.name), body: skillBodyOf(skill.name), userInvocable: true, allowedTools: skill.name === "pdf-report" ? ["write_note", "write_file"] : [], skillMd: null, files: {} } };
     },
     "skills.put": (params) => {
       if (!context.operator) {
@@ -518,7 +518,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
       }
       const content = { name, skillMd, files };
       const version = versions.record("skill", name, content, "app", note ?? null);
-      const skill = { name, description: "", loading: "on_demand", plugin: null, inputs: [], origin: "user", editable: true, referenceCount: 0, brokenCount: 0, ...skillTokensOf(name, "", skillMd, Object.values(files).join("\n")), references: { tools: [], mcpServers: [] }, body: skillMd, userInvocable: true, allowedTools: [] };
+      const skill = { name, description: "", loading: "on_demand", plugin: null, inputs: [], origin: "user", editable: true, referenceCount: 0, brokenCount: 0, ...skillTokensOf(name, "", skillMd, Object.values(files).join("\n")), references: { tools: [], mcpServers: [] }, body: skillMd, userInvocable: true, allowedTools: [], skillMd, files };
       return { skill, contentHash: hashOf(content), version };
     },
     "skills.export": (params) => {

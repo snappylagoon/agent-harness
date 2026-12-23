@@ -1,5 +1,5 @@
 import { LabelTargetKind } from "@agent-harness/protocol/Labels";
-import { CopyPlusIcon, DownloadIcon, HistoryIcon, TriangleAlertIcon } from "lucide-react";
+import { CopyPlusIcon, DownloadIcon, ExternalLinkIcon, HistoryIcon, TriangleAlertIcon } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { WireErrorCode, isAgentError } from "@agent-harness/client-sdk";
 import { useRef, useState } from "react";
@@ -37,6 +37,7 @@ import { originLabel } from "../../features/chat/AgentPicker";
 import type { AddKind, Contents, InstallScope, MarketplaceState, SkillRow } from "../../features/settings/Skills";
 import { ESTIMATE_NOTE, alwaysInContext, skillTokensTitle, skillTotals, tokensLabel } from "../../features/tokens/Tokens";
 import { messageOf } from "../../lib/Errors";
+import { navigate } from "../../router/Router";
 import { notifyError, notifySuccess } from "../../lib/Toast";
 
 
@@ -112,10 +113,15 @@ function SkillExtras({ skill, taken, onHistory }: { skill: ListedSkill; taken: r
     },
     onError: (error) => notifyError(messageOf(error)),
   });
-  return skill.editable ? (
-    <SettingsAction icon={HistoryIcon} label="History" variant="ghost" aria-label={`History of ${skill.name}`} onClick={() => onHistory(skill.name)} />
-  ) : (
-    <SettingsAction icon={CopyPlusIcon} label="Copy to my skills" variant="ghost" aria-label={`Copy ${skill.name} to my skills`} disabled={copy.isPending} onClick={() => copy.mutate()} />
+  return (
+    <>
+      <SettingsAction icon={ExternalLinkIcon} label={skill.editable ? "Edit" : "Open"} variant="ghost" aria-label={`Open ${skill.name} as a page`} onClick={() => navigate(`/skills/${encodeURIComponent(skill.name)}`)} />
+      {skill.editable ? (
+        <SettingsAction icon={HistoryIcon} label="History" variant="ghost" aria-label={`History of ${skill.name}`} onClick={() => onHistory(skill.name)} />
+      ) : (
+        <SettingsAction icon={CopyPlusIcon} label="Copy to my skills" variant="ghost" aria-label={`Copy ${skill.name} to my skills`} disabled={copy.isPending} onClick={() => copy.mutate()} />
+      )}
+    </>
   );
 }
 

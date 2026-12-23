@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { FileTextIcon, SparklesIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
 import type { MethodResult } from "@agent-harness/client-sdk";
 import { ProjectContextKind } from "@agent-harness/protocol/ProjectContextKind";
@@ -8,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
+import { inspect } from "../inspect/Inspect";
+import { useFadeScroll } from "../../lib/useFadeScroll";
 import { resolveViewer } from "../viewer/Registry";
 import { SuspendedCodeViewer } from "../viewer/LazyCodeViewer";
 
@@ -19,42 +22,37 @@ export function hasProjectContext(summary: ProjectContextSummary | null | undefi
   return summary != null && (summary.contextFiles.length > 0 || summary.skills.length > 0);
 }
 
-function ContextLink({ name, onOpen }: { readonly name: string; readonly onOpen: () => void }) {
+function ContextRow({ icon, name, onOpen }: { readonly icon: ReactNode; readonly name: string; readonly onOpen: () => void }) {
   return (
-    <Button type="button" variant="link" size="xs" className="h-auto p-0 font-mono whitespace-normal" onClick={onOpen}>
-      {name}
+    <Button type="button" variant="ghost" size="sm" className="h-8 w-full justify-start gap-2 px-2 font-mono text-xs font-normal text-muted-foreground hover:text-foreground" onClick={onOpen}>
+      <span aria-hidden className="shrink-0">{icon}</span>
+      <span className="min-w-0 truncate">{name}</span>
     </Button>
   );
 }
 
 export function ProjectContextCard({ summary, onOpen }: { readonly summary: ProjectContextSummary; readonly onOpen: (ref: ProjectContextRef) => void }) {
+  const fade = useFadeScroll<HTMLUListElement>({ gutter: "auto" });
   if (!hasProjectContext(summary)) {
     return null;
   }
   return (
-    <section aria-label="Project Context" data-slot="project-context-notice" className="flex w-full flex-col gap-2 rounded-lg border bg-muted/30 px-3.5 py-2.5 text-xs text-muted-foreground">
-      <div className="font-medium text-foreground">Project Context</div>
+    <section aria-label="Project context" data-slot="project-context-notice" className="flex w-full flex-col gap-1">
       {summary.contextFiles.length > 0 ? (
-        <div className="flex flex-col items-start gap-0.5">
-          <span className="font-mono text-[11px] text-muted-foreground">[Context]</span>
+        <div className="flex flex-wrap items-center gap-x-2">
           {summary.contextFiles.map((file) => (
-            <span key={file} className="pl-2">
-              <ContextLink name={file} onOpen={() => onOpen({ kind: ProjectContextKind.ContextFile, name: file })} />
-            </span>
+            <ContextRow key={file} icon={<FileTextIcon className="size-3.5" />} name={file} onOpen={() => onOpen({ kind: ProjectContextKind.ContextFile, name: file })} />
           ))}
         </div>
       ) : null}
       {summary.skills.length > 0 ? (
-        <div className="flex flex-col gap-0.5">
-          <span className="font-mono text-[11px] text-muted-foreground">[Skills]</span>
-          <ul className="flex flex-wrap gap-x-3 gap-y-1 pl-2">
-            {summary.skills.map((skill) => (
-              <li key={skill}>
-                <ContextLink name={skill} onOpen={() => onOpen({ kind: ProjectContextKind.Skill, name: skill })} />
-              </li>
-            ))}
-          </ul>
-        </div>
+        <ul ref={fade.ref} onScroll={fade.onScroll} style={fade.style} {...fade.attributes} aria-label="Skills" className="flex max-h-40 flex-col overflow-y-auto">
+          {summary.skills.map((skill) => (
+            <li key={skill}>
+              <ContextRow icon={<SparklesIcon className="size-3.5" />} name={skill} onOpen={() => onOpen({ kind: ProjectContextKind.Skill, name: skill })} />
+            </li>
+          ))}
+        </ul>
       ) : null}
     </section>
   );
@@ -93,6 +91,8 @@ function ProjectContextViewer({ projectId, item }: { readonly projectId: string;
 export function NewSessionProjectContextNotice({ projectId }: { readonly projectId: string | null }) {
   const client = useClient();
   const [opened, setOpened] = useState<ProjectContextRef | null>(null);
+  /** A skill opens in the shared skill viewer (the inspect dialog); a context file opens its text. */
+  const open = (ref: ProjectContextRef): void => (ref.kind === ProjectContextKind.Skill ? inspect({ kind: "skill", name: ref.name }) : setOpened(ref));
   const project = useQuery({
     queryKey: keys.projects.get(projectId ?? ""),
     queryFn: () => client.projects.get({ projectId: projectId! }),
@@ -104,7 +104,7 @@ export function NewSessionProjectContextNotice({ projectId }: { readonly project
   }
   return (
     <>
-      <ProjectContextCard summary={project.data.projectContext} onOpen={setOpened} />
+      <ProjectContextCard summary={project.data.projectContext} onOpen={open} />
       <Dialog open={opened !== null} onOpenChange={(open) => { if (!open) setOpened(null); }}>
         {opened === null ? null : (
           <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col sm:max-w-3xl" aria-describedby={undefined}>

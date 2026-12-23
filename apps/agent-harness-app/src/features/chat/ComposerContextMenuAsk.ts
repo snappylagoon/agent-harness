@@ -116,7 +116,7 @@ export const START_ANSWER: AnswerState = { phase: AnswerPhase.Editing, duration:
 export const AnswerEventType = { Chose: "chose", Typed: "typed", Remember: "remember", Submit: "submit", Settled: "settled", Rejected: "rejected" } as const;
 export type AnswerEvent =
   | { readonly type: typeof AnswerEventType.Chose; readonly question: string; readonly option: string; readonly multiple: boolean }
-  | { readonly type: typeof AnswerEventType.Typed; readonly question: string; readonly text: string }
+  | { readonly type: typeof AnswerEventType.Typed; readonly question: string; readonly text: string; readonly multiple?: boolean }
   | { readonly type: typeof AnswerEventType.Remember; readonly duration: AnswerDuration }
   | { readonly type: typeof AnswerEventType.Submit; readonly ready: boolean }
   | { readonly type: typeof AnswerEventType.Settled }
@@ -131,10 +131,14 @@ function edit(state: AnswerState, event: AnswerEvent): AnswerState {
       const now = choiceOf(state, event.question);
       const has = now.chosen.includes(event.option);
       const chosen = event.multiple ? (has ? now.chosen.filter((id) => id !== event.option) : [...now.chosen, event.option]) : has ? [] : [event.option];
-      return withChoice(state, event.question, { ...now, chosen });
+      // A single-choice question takes one answer: an option, or the person's own.
+      return withChoice(state, event.question, { chosen, custom: event.multiple || chosen.length === 0 ? now.custom : "" });
     }
-    case AnswerEventType.Typed:
-      return withChoice(state, event.question, { ...choiceOf(state, event.question), custom: event.text });
+    case AnswerEventType.Typed: {
+      const now = choiceOf(state, event.question);
+      const single = event.multiple === false && event.text.trim() !== "";
+      return withChoice(state, event.question, { chosen: single ? [] : now.chosen, custom: event.text });
+    }
     case AnswerEventType.Remember:
       return { ...state, phase: AnswerPhase.Editing, message: null, duration: event.duration };
     case AnswerEventType.Submit:
@@ -162,12 +166,17 @@ export function reduceAnswer(state: AnswerState, event: AnswerEvent): AnswerStat
   }
 }
 
+export function questionAnswered(question: AskQuestion, state: AnswerState): boolean {
+  const choice = choiceOf(state, question.id);
+  return !question.required || question.kind === QuestionKind.Path || choice.chosen.length > 0 || choice.custom.trim() !== "";
+}
+
 export function readyToAnswer(ask: OpenAsk, state: AnswerState): boolean {
   switch (ask.kind) {
     case AskKind.Approval:
       return true;
     case AskKind.Question:
-      return ask.questions.every((question) => !question.required || question.kind === QuestionKind.Path || choiceOf(state, question.id).chosen.length > 0 || choiceOf(state, question.id).custom.trim() !== "");
+      return ask.questions.every((question) => questionAnswered(question, state));
     default:
       return assertNever(ask, "ask kind");
   }

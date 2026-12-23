@@ -137,6 +137,14 @@ describe("answering: editing, submitting, failed", () => {
     expect(readyToAnswer(approval, START_ANSWER)).toBe(true);
     expect(repliesOf(question, edited([chose("q1", "red"), { type: AnswerEventType.Typed, question: "q1", text: " why not " }]))).toEqual([{ questionId: "q1", chosen: ["red"], custom: "why not" }]);
   });
+
+  test.each<[string, readonly AnswerEvent[], readonly string[], string]>([
+    ["typing after a choice drops the choice", [chose("q1", "red"), { type: AnswerEventType.Typed, question: "q1", text: "green", multiple: false }], [], "green"],
+    ["choosing after typing drops the text", [{ type: AnswerEventType.Typed, question: "q1", text: "green", multiple: false }, chose("q1", "red")], ["red"], ""],
+    ["a multiple question keeps both", [chose("q1", "red", true), { type: AnswerEventType.Typed, question: "q1", text: "green", multiple: true }], ["red"], "green"],
+  ])("a single answer: %s", (_name, events, chosen, custom) => {
+    expect(edited(events).choices["q1"]).toEqual({ chosen, custom });
+  });
 });
 
 describe("the small version in the tool's trace", () => {

@@ -87,6 +87,30 @@ describe("a folder path pasted into the composer", () => {
   });
 });
 
+describe("the question pages", () => {
+  const two = questionAskOf(
+    { askId: "ask:p1", callId: "c1", turnId: "t1" },
+    { questions: [{ id: "a", title: "First?", options: [{ id: "x", title: "X" }] }, { id: "b", title: "Second?", options: [{ id: "y", title: "Y" }] }] },
+  );
+
+  test("one question per page, Next until the last, then Send answers", async () => {
+    const answers: (readonly Reply[])[] = [];
+    const view = render(<ComposerContextMenuQuestion ask={two} onAnswer={async (replies) => void answers.push(replies)} />);
+    expect(view.queryByText("Second?")).toBeNull();
+    expect((view.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(view.getByRole("radio", { name: "X" }));
+    fireEvent.click(view.getByRole("button", { name: "Next" }));
+    expect(view.queryByText("First?")).toBeNull();
+    fireEvent.click(view.getByRole("radio", { name: "Y" }));
+    fireEvent.click(view.getByRole("button", { name: "Previous question" }));
+    expect(view.getByText("First?")).toBeTruthy();
+    fireEvent.click(view.getByRole("button", { name: "Next question" }));
+    fireEvent.click(view.getByRole("button", { name: "Send answers" }));
+    await waitFor(() => expect(answers).toEqual([[{ questionId: "a", chosen: ["x"] }, { questionId: "b", chosen: ["y"] }]]));
+    view.unmount();
+  });
+});
+
 describe("the path question", () => {
   const ask = (kind: PathKind): QuestionAsk =>
     questionAskOf(

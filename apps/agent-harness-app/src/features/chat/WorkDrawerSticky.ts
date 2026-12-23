@@ -43,6 +43,19 @@ export function isDrawerTopAboveViewport(
   return drawerRectTop < viewportRectTop + viewportPaddingTop - 1;
 }
 
+/** The most room a drawer leaves for what follows it in its turn: the footer row (Stop, actions), not a whole answer. */
+export const DRAWER_TAIL_MAX = 96;
+/** Set on an open drawer; the height cap of its steps list takes it off (`WorkDrawer.tsx`). */
+export const DRAWER_TAIL = "--work-drawer-after";
+
+/**
+ * How tall the rest of the turn is under a drawer. The steps list leaves this room, so that at the end of the chat
+ * the whole drawer fits and its header does not stick over the first steps.
+ */
+export function drawerTail(drawerBottom: number, contentBottoms: readonly number[]): number {
+  return Math.min(DRAWER_TAIL_MAX, Math.max(0, Math.ceil(Math.max(drawerBottom, ...contentBottoms) - drawerBottom)));
+}
+
 export function findWorkDrawerViewport(element: HTMLElement): HTMLElement | null {
   const marked = element.closest<HTMLElement>(VIEWPORT_SELECTOR);
   if (marked !== null) return marked;
@@ -78,6 +91,8 @@ export function useStickyWorkDrawer(open: boolean): {
     if (root === null || trigger === null) return;
     const viewport = findWorkDrawerViewport(root);
     if (viewport === null) return;
+    const turn = root.closest<HTMLElement>("article");
+    const content = root.closest<HTMLElement>("[data-slot=message-scroller-content]");
 
     let frame: number | null = null;
     const measure = (): void => {
@@ -86,6 +101,11 @@ export function useStickyWorkDrawer(open: boolean): {
       const nextTop = -paddingTop;
       setStickyTop((previous) => (previous === nextTop ? previous : nextTop));
       const bounds = root.getBoundingClientRect();
+      if (turn !== null) {
+        const padding = content === null ? 0 : Number.parseFloat(getComputedStyle(content).paddingBottom) || 0;
+        const bottoms = Array.from(turn.children, (child) => child.getBoundingClientRect().bottom);
+        root.style.setProperty(DRAWER_TAIL, `${drawerTail(bounds.bottom, [Math.max(bounds.bottom, ...bottoms) + padding])}px`);
+      }
       const triggerHeight = trigger.getBoundingClientRect().height;
       const viewportTop = viewport.getBoundingClientRect().top;
       const nextPosition = headerPosition(bounds.top, bounds.bottom, triggerHeight, viewportTop);
@@ -101,6 +121,7 @@ export function useStickyWorkDrawer(open: boolean): {
     observer?.observe(root);
     observer?.observe(trigger);
     observer?.observe(viewport);
+    if (turn !== null) observer?.observe(turn);
     measure();
 
     return () => {

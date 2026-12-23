@@ -6,6 +6,7 @@ import { newId } from "@agent-harness/core/Ids";
 import { type AiMessage, AiMessageSchema, AiRole } from "@agent-harness/core/Messages";
 import { SessionRefused } from "../Errors";
 import {
+  DEFAULT_QUEUE_COALESCE,
   QueueEditOutcome,
   RequestEventKind,
   type SessionRequest,
@@ -81,7 +82,7 @@ export async function drainQueue(
   }
   const settings = await loadRunSettings(env, session);
   const group: SessionRequest[] = [first];
-  if (settings.config.queue?.coalesce !== false && !first.options["external_ref"]) {
+  if ((settings.config.queue?.coalesce ?? DEFAULT_QUEUE_COALESCE) && !first.options["external_ref"]) {
     for (const request of live.slice(1)) {
       if (request.authorId !== first.authorId || request.authorKind !== first.authorKind) {
         break;
@@ -134,7 +135,8 @@ export async function drainQueue(
       request.reason = error.code;
       await uow.requests.move(request, RequestEventKind.Drop);
     }
-    return null;
+    // The refused message is gone; the next one in line takes its turn.
+    return await drainQueue(env, session);
   }
   for (const request of group.slice(0, -1)) {
     request.coalescedIntoId = survivor.id;

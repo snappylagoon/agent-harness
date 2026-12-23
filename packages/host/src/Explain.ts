@@ -12,7 +12,7 @@ import {
   DEFAULT_USER_PROMPTS_DISABLED,
   DEFAULT_USER_PROMPTS_ENABLED,
   DEFAULT_USER_PROMPTS_WORKSPACE,
-  DEFAULT_QUEUE_DEPTH,
+  DEFAULT_QUEUE_COALESCE, DEFAULT_QUEUE_DEPTH,
   DEFAULT_QUEUE_EDIT_LEASE_SECONDS,
   DEFAULT_QUEUE_TTL_SECONDS,
   SessionConfigSchema,
@@ -138,7 +138,7 @@ export function codeDefaults(): ReadonlyMap<string, unknown> {
     }
     out.set("queue.maxDepth", DEFAULT_QUEUE_DEPTH);
     out.set("queue.ttlSeconds", DEFAULT_QUEUE_TTL_SECONDS);
-    out.set("queue.coalesce", true);
+    out.set("queue.coalesce", DEFAULT_QUEUE_COALESCE);
     out.set("queue.editLeaseSeconds", DEFAULT_QUEUE_EDIT_LEASE_SECONDS);
     out.set("commands.enabled", DEFAULT_COMMANDS_ENABLED);
     out.set("commands.disabled", DEFAULT_COMMANDS_DISABLED);

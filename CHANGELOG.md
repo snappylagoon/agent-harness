@@ -7,6 +7,10 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Fixed the **feather of the working trace** (app): the steps list leaves room for the rows under it, and the "Working" header fades what is below it only while steps are under it, so a list at its top has no top feather.
+
+- Changed **queued messages are sent one at a time**: the session setting `queue.coalesce` now defaults to `false`, so each queued message is its own turn, in queue order (`true` restores the merging of consecutive messages of one author). A queued message the session refuses is dropped alone and the next one is tried.
+
 - Added **reorder of the queued messages**: the method `turns.queue.move` (`POST /api/v1/harness/sessions/{session_id}/queue/{request_id}/move`, scope `turns:run`; `{ session_id, request_id, before_request_id | null }` answers `{ moved }`; `queue_locked` and `request_not_queued`), the host method `moveQueued`, the repository method `requests.resequence` and the `turn_queue.changed` change `moved`. The queued messages trade their existing `seq` values; no schema change. The chat queue card sorts its **Queued** group by drag and drop or Alt+ArrowUp and Alt+ArrowDown on a new **Move message** handle (app).
 
 - Added **Ctrl/Cmd+Enter steers a running turn** (app): in the chat composer the key now calls `turns.steer` (`mode: inject`, `whenIdle: next_turn`) while a turn runs, like the Steer button on a queued row; Enter still queues, and when idle both keys send. If the server cannot steer, it queues or sends the message as before and a short notice says so. `ComposerSlotContext.send` takes an optional fourth argument `SendDelivery` (`queue` or `steer`). The running placeholder now reads "Enter to queue, Ctrl+Enter to steer". The demo backend answers `turns.steer`.

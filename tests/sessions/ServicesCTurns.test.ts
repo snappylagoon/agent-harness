@@ -128,9 +128,10 @@ describe("startTurn and executeTurn: a turn is claimed once", () => {
 });
 
 describe("the queue drains in order, at the boundary", () => {
-  test("messages sent while a turn is pending wait, consecutive ones of an author become one turn, in order", async () => {
+  test("with coalescing on, waiting messages of one author become one turn, in order", async () => {
     const generator = new ScriptedGenerator(answer("first"), answer("second"));
     const { env, session, uow } = await freshEnv(generator);
+    await uow.sessionTypes.addSettings(newSessionTypeSettings({ sessionType: session.sessionType, version: 1, config: { queue: { coalesce: true } } }));
     const started = await startTurn(env, { caller: ann, sessionId: session.id, message: "start" });
     await uow.commit();
 
@@ -153,10 +154,9 @@ describe("the queue drains in order, at the boundary", () => {
     expect(said).toBe("b\nc");
   });
 
-  test("with coalescing off each message is its own turn, drained one at a time in the order sent", async () => {
+  test("by default each message is its own turn, drained one at a time in the order sent", async () => {
     const generator = new ScriptedGenerator(answer("a"), answer("b"), answer("c"));
     const { env, session, uow } = await freshEnv(generator);
-    await uow.sessionTypes.addSettings(newSessionTypeSettings({ sessionType: session.sessionType, version: 1, config: { queue: { coalesce: false } } }));
     const started = await startTurn(env, { caller: ann, sessionId: session.id, message: "start" });
     await uow.commit();
     await sendMessage(env, { caller: ann, sessionId: session.id, message: "second" });
@@ -171,6 +171,20 @@ describe("the queue drains in order, at the boundary", () => {
     expect(third?.nextTurn).toBeNull();
     const said = generator.requests.map((request) => chatSaid(request).at(-1)?.text);
     expect(said).toEqual(["start", "second", "third"]);
+  });
+
+  test("a refused message does not strand the ones behind it: each is tried in turn", async () => {
+    const { env, session, uow } = await freshEnv(new ScriptedGenerator(answer("ok")));
+    await uow.sessionTypes.addSettings(newSessionTypeSettings({ sessionType: session.sessionType, version: 1, config: { limits: { maxTurns: 1 } } }));
+    const started = await startTurn(env, { caller: ann, sessionId: session.id, message: "start" });
+    await uow.commit();
+    await sendMessage(env, { caller: ann, sessionId: session.id, message: "second" });
+    await sendMessage(env, { caller: ann, sessionId: session.id, message: "third" });
+    await uow.commit();
+
+    await executeTurn(env, { turnId: started.turn.id, worker: "w1" });
+    const queue = await listQueue(env, { caller: ann, sessionId: session.id, all: true });
+    expect(queue.items.map((item) => [item.state, item.reason])).toEqual([["dropped", "limit_reached"], ["dropped", "limit_reached"]]);
   });
 
   test("a retried send is one request, and a withdrawn one never becomes a turn", async () => {

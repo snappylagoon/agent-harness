@@ -53,6 +53,8 @@ export const SessionQueueSettingsSchema = sparseObject({
 }).readonly();
 
 export const DEFAULT_QUEUE_DEPTH = 20;
+/** Each queued message is its own turn; `queue.coalesce: true` opts a session into merging them. */
+export const DEFAULT_QUEUE_COALESCE = false;
 export const DEFAULT_QUEUE_TTL_SECONDS = 86_400.0;
 export const DEFAULT_QUEUE_EDIT_LEASE_SECONDS = 120;
 

@@ -29,11 +29,11 @@ const STICKY_TRIGGER = "-my-1.5 py-1.5 data-[stuck=true]:sticky data-[stuck=true
 /**
  * The panel opens and closes by its height (`--collapsible-panel-height` is `auto` while it rests, so the steps can still grow).
  * The cap sits on the steps list, not on a flex chain above it: a list that may shrink measures as empty while the panel is still 0 tall, and the open would not animate.
- * The cap is the free area above the composer, less the header row.
+ * The cap is the free area above the composer, less the header row and the turn's rows under the drawer.
  * `duration-200` is `DRAWER_ANIMATION_MS`: the transcript holds its scroll anchoring that long (`holdScrollAnchor`).
  */
 export const ANIMATED_PANEL = "min-w-0 overflow-hidden h-(--collapsible-panel-height) transition-[height] duration-200 ease-out motion-reduce:transition-none data-starting-style:h-0 data-ending-style:h-0";
-const CAPPED_STEPS = "flex max-h-[calc(var(--transcript-avail)-1.5rem)] min-w-0 flex-col gap-2 overflow-y-auto pt-2";
+const CAPPED_STEPS = "flex max-h-[calc(var(--transcript-avail)-1.5rem-var(--work-drawer-after,0px))] min-w-0 flex-col gap-2 overflow-y-auto pt-2";
 const AT_BOTTOM = 8;
 
 /** While the work runs, keep the newest step in view inside the capped drawer, unless the reader scrolled up. */

@@ -59,8 +59,11 @@
   -webkit-mask-size: auto !important;
 }
 
-/* The stuck "Working / Worked for" header carries the top feather itself; the panel's fades out as it takes over. */
-[data-slot="work-drawer-trigger"][data-stuck="true"]::after {
+/*
+ * The stuck "Working / Worked for" header carries the top feather itself; the panel's fades out as it takes over.
+ * Only while steps are under it: a header still in its place would fade the first steps of a list that is at its top.
+ */
+[data-slot="work-drawer-trigger"][data-stuck="true"]:not([data-header-position="flow"])::after {
   content: "";
   position: absolute;
   inset-inline: 0;

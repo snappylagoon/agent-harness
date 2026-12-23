@@ -247,7 +247,7 @@ describe("the drain is held while a lease lives", () => {
     expect(released.turn?.state).toBe("pending");
     const states = Object.values(await w.states());
     expect(states.filter((s) => s === SessionRequestState.Applied)).toHaveLength(1);
-    expect(states.filter((s) => s === SessionRequestState.Coalesced)).toHaveLength(2);
+    expect(states.filter((s) => s === SessionRequestState.Queued)).toHaveLength(2);
   });
 
   test("a message sent to an idle session while leased waits", async () => {
@@ -279,7 +279,7 @@ describe("the drain is held while a lease lives", () => {
     expect(await w.uow.queueLeases.ofSession(w.session.id)).toBeNull();
   });
 
-  test("coalescing takes the edited text", async () => {
+  test("the drain takes the edited text", async () => {
     const w = await busy();
     const { leaseId } = await beginQueueEdit(w.env, { ...w.of, requestId: w.ids[0]! });
     await commitQueueEdit(w.env, { ...w.of, requestId: w.ids[0]!, leaseId, message: "uno" });

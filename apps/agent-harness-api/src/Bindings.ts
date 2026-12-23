@@ -677,6 +677,12 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "jobs.list": async (c, p) => pageOf(await c.host.listJobs({ caller: who(c), sessionId: p.sessionId, states: p.states, limit: p.limit })),
   "jobs.get": (c, p) => c.host.getJob({ caller: who(c), jobId: p.jobId }),
   "jobs.cancel": (c, p) => c.host.cancelJob({ caller: who(c), jobId: p.jobId }),
+  "timers.create": (c, p) => c.host.createTimer({ caller: who(c), sessionId: p.sessionId, name: p.name, schedule: p.schedule, template: p.template, tools: p.tools, access: p.access }),
+  "timers.list": async (c, p) => ({ items: await c.host.listTimers({ caller: who(c), sessionId: p.sessionId, ...(p.state === undefined ? {} : { state: p.state }) }) }),
+  "timers.get": (c, p) => c.host.getTimer({ caller: who(c), timerId: p.timerId }),
+  "timers.pause": (c, p) => c.host.pauseTimer({ caller: who(c), timerId: p.timerId }),
+  "timers.resume": (c, p) => c.host.resumeTimer({ caller: who(c), timerId: p.timerId }),
+  "timers.cancel": (c, p) => c.host.cancelTimer({ caller: who(c), timerId: p.timerId }),
 
   "events.read": (c, p) => (requireEventScopes(c, p.types), c.host.readEvents({ caller: who(c), types: p.types, after: p.after, limit: p.limit }).then((page) => ({ events: page.events, floor: page.floor, head: page.head }))),
 

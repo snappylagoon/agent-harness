@@ -45,7 +45,7 @@ export async function createTimer(env: SessionEnv, input: CreateTimerInput): Pro
   }
   const limit = input.maxPerSession ?? DEFAULT_MAX_TIMERS_PER_SESSION;
   if ((await env.uow.timers.countOpen(session.tenant, session.id)) >= limit) {
-    throw new SessionRefused("timer_limit", `this session has ${limit} timers that are active or paused: cancel one first`);
+    throw new SessionRefused("limit_reached", `this session has ${limit} timers that are active or paused: cancel one first`);
   }
   const timer: Timer = {
     id: newId(), tenant: session.tenant, sessionId: session.id, name, schedule: input.schedule, template: input.template, tools: [...input.tools], access: input.access,

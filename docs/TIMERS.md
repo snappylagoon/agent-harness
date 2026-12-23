@@ -24,7 +24,7 @@ The message of a firing is `template`, a blank line, and one line of JSON: `{"ti
 - **Missed times.** A recurring timer that was missed fires once and then moves to the next match after now. An `at` timer more than `graceSeconds` (3600) late is closed `done` with `error: "missed"` and does not fire.
 - **A refused wake** (session gone, closed, or the owner may not run in it) keeps the time and tries again at the next tick. `maxFailures` (3) in a row fail the timer; a wake that works clears the count.
 - **Pause and resume.** A paused timer does not fire. Resume computes the next time from now: a paused timer does not catch up.
-- **Limits.** 20 timers per session that are `active` or `paused` (`timer_limit`); `every` below 60 s is refused by the schema; the person must be allowed to run in the session (`SessionAction.Run`), at create and at each firing.
+- **Limits.** 20 timers per session that are `active` or `paused` (`limit_reached`); `every` below 60 s is refused by the schema; the person must be allowed to run in the session (`SessionAction.Run`), at create and at each firing.
 
 ## Where it is
 

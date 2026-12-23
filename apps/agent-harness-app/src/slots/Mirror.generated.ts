@@ -147,6 +147,12 @@ export const REPLACEABLE_PANES: readonly string[] = ["chat", "terminal", "browse
 
 /** The scope each method of the catalogue needs, by dotted wire name (`sessions.list`): what `api.client` of a module is narrowed by. */
 export const METHOD_SCOPES: Readonly<Record<string, string>> = {
+  "timers.create": "turns:run",
+  "timers.list": "sessions:read",
+  "timers.get": "sessions:read",
+  "timers.pause": "turns:run",
+  "timers.resume": "turns:run",
+  "timers.cancel": "turns:run",
   "client.log": "notifications:write",
   "browser.grants.list": "browser:read",
   "browser.grants.create": "browser:authorize",

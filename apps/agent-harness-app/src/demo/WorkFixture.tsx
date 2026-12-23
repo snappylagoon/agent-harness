@@ -216,7 +216,7 @@ function RailFixture({ count }: { count: number }) {
               viewportClassName="pt-6 px-4 @xl/chat:px-6 @3xl/chat:px-8"
               viewportStyle={{ paddingBottom: 96 }}
               buttonStyle={{ bottom: 96 + 16 }}
-              overlay={<MessageRail marks={railMarksOf(turns)} inset={96} onReveal={() => undefined} />}
+              overlay={<MessageRail marks={railMarksOf(turns)} inset={96} messageIdOf={(turnId) => turnId} onReveal={() => undefined} />}
             >
               <MessageScrollerContent className="mx-auto flex w-full max-w-3xl flex-col gap-6">
                 {turns.map((view) => (

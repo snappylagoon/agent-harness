@@ -8,7 +8,7 @@ import type { FollowEvent } from "./ScrollFollow";
 
 export const JumpTarget = { User: "user", Assistant: "assistant" } as const;
 export type JumpTarget = (typeof JumpTarget)[keyof typeof JumpTarget];
-export type Jump = { readonly turnId: string; readonly target: JumpTarget };
+export type Jump = { readonly messageId: string; readonly target: JumpTarget };
 
 export const FINAL_ANCHOR = "final";
 
@@ -17,10 +17,10 @@ export const WAIT_FRAMES = 30;
 const TOLERANCE = 1;
 const STABLE_FRAMES = 2;
 
-const messageSelector = (turnId: string): string => `[data-message-id="${CSS.escape(turnId)}"]`;
+const messageSelector = (messageId: string): string => `[data-message-id="${CSS.escape(messageId)}"]`;
 
 export function targetOf(viewport: HTMLElement, jump: Jump): HTMLElement | null {
-  const item = viewport.querySelector<HTMLElement>(messageSelector(jump.turnId));
+  const item = viewport.querySelector<HTMLElement>(messageSelector(jump.messageId));
   if (item === null || jump.target === JumpTarget.User) return item;
   return item.querySelector<HTMLElement>(`[data-anchor="${FINAL_ANCHOR}"]`);
 }
@@ -92,9 +92,9 @@ export function TranscriptJumpProvider({ viewport, dispatch, children }: { reado
       dispatch({ type: FollowEventType.JumpedAway });
       cancel.current?.();
       const start = (): void => {
-        const item = element.querySelector<HTMLElement>(messageSelector(jump.turnId));
+        const item = element.querySelector<HTMLElement>(messageSelector(jump.messageId));
         const reachable = item !== null && offsetOf(element, item) + element.scrollTop <= element.scrollHeight - element.clientHeight + TOLERANCE;
-        if (reachable) scrollToMessage(jump.turnId, { align: "start", behavior: "auto" });
+        if (reachable) scrollToMessage(jump.messageId, { align: "start", behavior: "auto" });
         else scrollToEnd({ behavior: "auto" });
       };
       cancel.current = land({ viewport: element, jump, start });

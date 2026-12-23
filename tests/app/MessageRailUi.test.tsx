@@ -73,15 +73,15 @@ describe("the anchor of the final message", () => {
     fireEvent.click(container.querySelector("[data-slot=work-drawer-trigger]")!);
     expect(getByText("First I look around.")).toBeDefined();
     expect(container.querySelectorAll(`[data-anchor="${FINAL_ANCHOR}"]`)).toHaveLength(1);
-    const target = targetOf(container as HTMLElement, { turnId: "t1", target: JumpTarget.Assistant });
+    const target = targetOf(container as HTMLElement, { messageId: "t1", target: JumpTarget.Assistant });
     expect(target?.textContent).toBe("All done here.");
     expect(target?.closest("[data-slot=work-drawer-content]")).toBeNull();
-    expect(targetOf(container as HTMLElement, { turnId: "t1", target: JumpTarget.User })?.getAttribute("data-message-id")).toBe("t1");
+    expect(targetOf(container as HTMLElement, { messageId: "t1", target: JumpTarget.User })?.getAttribute("data-message-id")).toBe("t1");
   });
 
   test("a turn without a final message has no anchor", () => {
     const { container } = draw(view({ parts: [{ kind: "text", text: "Looking." }, { kind: "tool", callId: "c1" }] }));
-    expect(targetOf(container as HTMLElement, { turnId: "t1", target: JumpTarget.Assistant })).toBeNull();
+    expect(targetOf(container as HTMLElement, { messageId: "t1", target: JumpTarget.Assistant })).toBeNull();
   });
 });
 
@@ -93,11 +93,11 @@ describe("the rail", () => {
     jumps.length = 0;
     revealed.length = 0;
   });
-  const draw = (count = turns.length) =>
+  const draw = (count = turns.length, messageIdOf = (turnId: string) => turnId) =>
     render(
       <MessageScrollerProvider>
         <TranscriptJumpContext.Provider value={{ jumpTo: (jump) => jumps.push(jump), forwardWheel: () => undefined }}>
-          <MessageRail marks={railMarksOf(turns.slice(0, count))} inset={0} onReveal={(turnId) => revealed.push(turnId)} />
+          <MessageRail marks={railMarksOf(turns.slice(0, count))} inset={0} messageIdOf={messageIdOf} onReveal={(turnId) => revealed.push(turnId)} />
         </TranscriptJumpContext.Provider>
       </MessageScrollerProvider>,
     );
@@ -109,7 +109,7 @@ describe("the rail", () => {
     const tree = (liveMark: RailMark | null) => (
       <MessageScrollerProvider>
         <TranscriptJumpContext.Provider value={{ jumpTo: () => undefined, forwardWheel: () => undefined }}>
-          <MessageRail marks={marks} liveMark={liveMark} inset={0} onReveal={() => undefined} />
+          <MessageRail marks={marks} liveMark={liveMark} inset={0} messageIdOf={(turnId) => turnId} onReveal={() => undefined} />
         </TranscriptJumpContext.Provider>
       </MessageScrollerProvider>
     );
@@ -141,7 +141,7 @@ describe("the rail", () => {
     expect(card()!.textContent).toContain("Second question");
     expect(card()!.textContent).toContain("Second answer.");
     fireEvent.click(card()!.querySelector("[data-target=assistant]")!);
-    expect(jumps).toEqual([{ turnId: "b", target: JumpTarget.Assistant }]);
+    expect(jumps).toEqual([{ messageId: "b", target: JumpTarget.Assistant }]);
     expect(revealed).toEqual(["b"]);
     await waitUntilGone(card);
   });
@@ -157,8 +157,15 @@ describe("the rail", () => {
   test("a press on a tick jumps to the You message and opens no card", () => {
     draw();
     fireEvent.click(ticks()[0]!);
-    expect(jumps).toEqual([{ turnId: "a", target: JumpTarget.User }]);
+    expect(jumps).toEqual([{ messageId: "a", target: JumpTarget.User }]);
     expect(card()).toBeNull();
+  });
+
+  test("a press jumps to the row under its own id and reveals by turn id", () => {
+    draw(turns.length, (turnId) => (turnId === "b" ? "branch:1" : turnId));
+    fireEvent.click(ticks()[1]!);
+    expect(jumps).toEqual([{ messageId: "branch:1", target: JumpTarget.User }]);
+    expect(revealed).toEqual(["b"]);
   });
 
   test("a touch hover opens nothing", async () => {
@@ -207,7 +214,7 @@ describe("the landing of a jump", () => {
     const api = { frame: (callback: () => void) => queue.push(callback), cancelFrame: () => queue.splice(0) };
     return { viewport, item, run, queue, api };
   };
-  const jump: Jump = { turnId: "t1", target: JumpTarget.User };
+  const jump: Jump = { messageId: "t1", target: JumpTarget.User };
 
   test("settles on the target even when what is above grows while it lands, then stops", () => {
     const { viewport, run, queue, api } = world((frame) => (frame >= 2 ? 300 : 0));

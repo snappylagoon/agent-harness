@@ -4,7 +4,7 @@ import type { KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from
 import { useMessageScrollerScrollable, useMessageScrollerVisibility } from "@/components/ui/message-scroller";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { activeIndexesOf, sampleOf, tickCapacityOf } from "./MessageRail";
-import type { RailMark } from "./MessageRail";
+import type { MessageIdOf, RailMark } from "./MessageRail";
 import { IDLE, RailEventType, RailKind, isOpen, previewedOf, reduceRail } from "./MessageRailState";
 import { JumpTarget, useTranscriptJump } from "./TranscriptJump";
 
@@ -18,6 +18,7 @@ type Props = {
   readonly marks: readonly RailMark[];
   readonly liveMark?: RailMark | null;
   readonly inset: number;
+  readonly messageIdOf: MessageIdOf;
   readonly onReveal: (turnId: string) => void;
 };
 
@@ -29,7 +30,7 @@ const focusVisible = (element: HTMLElement): boolean => {
   }
 };
 
-export function MessageRail({ marks, liveMark, inset, onReveal }: Props): ReactNode {
+export function MessageRail({ marks, liveMark, inset, messageIdOf, onReveal }: Props): ReactNode {
   const { jumpTo, forwardWheel } = useTranscriptJump();
   const { visibleMessageIds } = useMessageScrollerVisibility();
   const scrollable = useMessageScrollerScrollable();
@@ -85,7 +86,7 @@ export function MessageRail({ marks, liveMark, inset, onReveal }: Props): ReactN
   );
 
   const indexOf = useCallback((turnId: string | null): number => (turnId === null ? -1 : marks.findIndex((mark) => mark.turnId === turnId)), [marks]);
-  const actives = useMemo(() => activeIndexesOf(marks, visibleMessageIds, !scrollable.end), [marks, visibleMessageIds, scrollable.end]);
+  const actives = useMemo(() => activeIndexesOf(marks, visibleMessageIds, !scrollable.end, messageIdOf), [marks, visibleMessageIds, scrollable.end, messageIdOf]);
   const active = actives[0] ?? -1;
   const stopId = focused !== null && indexOf(focused) >= 0 ? focused : (marks[active]?.turnId ?? null);
   const drawn = useMemo(
@@ -154,7 +155,7 @@ export function MessageRail({ marks, liveMark, inset, onReveal }: Props): ReactN
 
   const reach = (turnId: string, target: JumpTarget): void => {
     onReveal(turnId);
-    jumpTo({ turnId, target });
+    jumpTo({ messageId: messageIdOf(turnId), target });
   };
   const pick = (turnId: string, target: JumpTarget): void => {
     clearTimers();

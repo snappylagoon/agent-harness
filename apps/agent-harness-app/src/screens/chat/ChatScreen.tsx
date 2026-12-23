@@ -407,7 +407,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
     const current = liveView?.turnId === view.turnId ? liveView : view;
     return first !== null && heldFirst?.id === current.turnId ? withFirstText(current, first.text) : current;
   };
-  const slotKey = (turnId: string): string => slotOf(turnId, firstRef.current, heldFirst?.id ?? null) ?? slotKeyOf(regen.state, turnId);
+  const slotKey = useCallback((turnId: string): string => slotOf(turnId, firstRef.current, heldFirst?.id ?? null) ?? slotKeyOf(regen.state, turnId), [first, heldFirst, regen.state]);
 
   const modelName = useCallback((address: string): string => offerings.data?.find((offering) => offering.address === address)?.name ?? address, [offerings.data]);
 
@@ -539,7 +539,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
       <div className="flex min-h-0 flex-1">
         { }
         <div className="chat-transcript-column relative flex min-w-0 flex-1 flex-col">
-        <TranscriptScroller handle={scroller} ready={isLoaded(transcriptState) && editorReady} className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} liveMark={liveView === null ? null : railMarkOf(presented(liveView), railAgentRefs)} inset={dock.height} onReveal={revealTurn} />}>
+        <TranscriptScroller handle={scroller} ready={isLoaded(transcriptState) && editorReady} className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} liveMark={liveView === null ? null : railMarkOf(presented(liveView), railAgentRefs)} inset={dock.height} messageIdOf={slotKey} onReveal={revealTurn} />}>
               <MessageScrollerContent>
                 <ThreadNotice mode={mode} message={transcript.error === null ? "" : messageOf(transcript.error)} onRetry={() => void transcript.refetch()} />
                 <Slot slot={UiSlot.ChatThreadBefore} ctx={slotContext} />

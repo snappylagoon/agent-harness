@@ -139,15 +139,23 @@ describe("the active marks", () => {
     ["nothing in view yet is the first", [], false, [0]],
     ["a turn that is not a mark is skipped", ["x", "c"], false, [2]],
   ])("%s", (_name, visible, atEnd, expected) => {
-    expect(activeIndexesOf(marks, visible, atEnd)).toEqual(expected);
+    expect(activeIndexesOf(marks, visible, atEnd, (turnId) => turnId)).toEqual(expected);
+  });
+
+  test.each([
+    ["a regenerated turn", "c", "branch:1"],
+    ["the first message of a new chat", "a", "first-slot:ref"],
+  ])("%s is matched by the id its row carries", (_name, renamed, rowId) => {
+    const messageIdOf = (turnId: string) => (turnId === renamed ? rowId : turnId);
+    expect(activeIndexesOf(marks, [rowId], false, messageIdOf)).toEqual([marks.findIndex((mark) => mark.turnId === renamed)]);
   });
 
   test("the first active mark is where the keyboard enters", () => {
-    expect(activeIndexOf(marks, ["b", "c"], false)).toBe(1);
+    expect(activeIndexOf(marks, ["b", "c"], false, (turnId) => turnId)).toBe(1);
   });
 
   test("no marks, no active", () => {
-    expect(activeIndexesOf([], ["a"], true)).toEqual([]);
-    expect(activeIndexOf([], ["a"], true)).toBe(-1);
+    expect(activeIndexesOf([], ["a"], true, (turnId) => turnId)).toEqual([]);
+    expect(activeIndexOf([], ["a"], true, (turnId) => turnId)).toBe(-1);
   });
 });

@@ -180,6 +180,9 @@ export const messages: Messages = {
   "app.composer.commands": [
     "Côômmáánds"
   ],
+  "app.composer.councilMembers": [
+    "Côôüüncïïl mëëmbëërs"
+  ],
   "app.composer.dictationBackpressure": [
     "Thëë spëëëëch ëëngïïnëë côôüüld nôôt këëëëp üüp wïïth thëë rëëcôôrdïïng. Try áágááïïn, ôôr pïïck áá fáástëër môôdëël ïïn Sëëttïïngs > Vôôïïcëë."
   ],
@@ -307,6 +310,9 @@ export const messages: Messages = {
   "app.composer.editHint": [
     "ËËdïïtïïng áá qüüëëüüëëd mëëssáágëë. ËËntëër tôô sáávëë, ËËsc tôô cááncëël"
   ],
+  "app.composer.editingQueued": [
+    "ËËdïïtïïng áá qüüëëüüëëd mëëssáágëë"
+  ],
   "app.composer.files": [
     "Fïïlëës tôô ááttáách"
   ],
@@ -327,6 +333,9 @@ export const messages: Messages = {
     [
       "size"
     ]
+  ],
+  "app.composer.prompts": [
+    "Prôômpts"
   ],
   "app.composer.queue": [
     "Qüüëëüüëë mëëssáágëë"
@@ -363,6 +372,18 @@ export const messages: Messages = {
   ],
   "app.composer.sendTip": [
     "Sëënd (ËËntëër)"
+  ],
+  "app.composer.sendToCouncil": [
+    "Sëënd tôô Côôüüncïïl"
+  ],
+  "app.composer.sessionChat": [
+    "Cháát"
+  ],
+  "app.composer.sessionCouncil": [
+    "Côôüüncïïl"
+  ],
+  "app.composer.sessionType": [
+    "Sëëssïïôôn typëë"
   ],
   "app.composer.skills": [
     "Skïïlls"

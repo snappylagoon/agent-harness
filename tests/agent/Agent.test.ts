@@ -262,7 +262,7 @@ describe("AiAgent: tools and approvals", () => {
     const response = await agent.request("hi");
     expect(response.status).toBe("completed");
     expect(chatToolNames(generator.requests[0]!)).toEqual(["skills"]);
-    expect(chatSystemText(generator.requests[0]!)).toContain("<name>billing</name>");
+    expect(chatSystemText(generator.requests[0]!)).toContain("- name: billing");
     expect(chatToolResults(generator.requests[1]!)[0]).toBe("Billing instructions.");
   });
 });

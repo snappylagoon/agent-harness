@@ -63,7 +63,8 @@ describe("the order of a turn", () => {
     );
     const triggers = [...ui.container.querySelectorAll<HTMLButtonElement>("[data-slot=work-drawer-trigger]")];
     expect(triggers).toHaveLength(2);
-    fireEvent.click(triggers[0]!);
+    // Each "Worked for" section keeps its own state: open both to read the turn in full.
+    for (const trigger of triggers) fireEvent.click(trigger);
     expect(triggers.every((trigger) => trigger.getAttribute("aria-expanded") === "true")).toBe(true);
 
     const content = ui.container.textContent ?? "";

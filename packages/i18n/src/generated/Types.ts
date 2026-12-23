@@ -42,6 +42,7 @@ export interface MessageValues {
   "app.composer.cancelEditTip": {  };
   "app.composer.cancelSend": {  };
   "app.composer.commands": {  };
+  "app.composer.councilMembers": {  };
   "app.composer.dictationBackpressure": {  };
   "app.composer.dictationCancel": {  };
   "app.composer.dictationCopied": {  };
@@ -79,11 +80,13 @@ export interface MessageValues {
   "app.composer.dictationUnavailableNoEngine": {  };
   "app.composer.dictationUnavailableUnsupportedPlatform": {  };
   "app.composer.editHint": {  };
+  "app.composer.editingQueued": {  };
   "app.composer.files": {  };
   "app.composer.inspectFile": { "name": string | number };
   "app.composer.loading": {  };
   "app.composer.message": {  };
   "app.composer.pastedTextSize": { "size": string | number };
+  "app.composer.prompts": {  };
   "app.composer.queue": {  };
   "app.composer.queueHint": {  };
   "app.composer.queueTip": {  };
@@ -94,6 +97,10 @@ export interface MessageValues {
   "app.composer.send": {  };
   "app.composer.sendHint": {  };
   "app.composer.sendTip": {  };
+  "app.composer.sendToCouncil": {  };
+  "app.composer.sessionChat": {  };
+  "app.composer.sessionCouncil": {  };
+  "app.composer.sessionType": {  };
   "app.composer.skills": {  };
   "app.composer.stop": {  };
   "app.composer.viewAttachments": {  };

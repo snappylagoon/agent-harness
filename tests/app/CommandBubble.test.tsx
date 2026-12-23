@@ -48,6 +48,8 @@ test("the queue panel shows the line typed for a queued prompt command, not its 
     queued: [{ entry: { id: "r1", content: { role: "user", content: parts } }, ui: { kind: "queued" }, failure: null }],
     depth: 1,
     mode: { kind: PanelKind.Idle },
+    sort: { kind: "idle" },
+    sortable: false,
   };
   const ui = render(<QueuePanel queue={queue as never} onEdit={() => undefined} />);
   expect(Array.from(ui.container.querySelectorAll("[data-slot=queue-item] p")).map((one) => one.textContent)).toEqual([LINE]);

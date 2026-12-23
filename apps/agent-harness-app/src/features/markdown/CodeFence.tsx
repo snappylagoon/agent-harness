@@ -11,6 +11,11 @@ type LoadState = { kind: typeof LoadState.Loading } | { kind: typeof LoadState.R
 // The editor module is loaded once: after that, every code block starts as the editor, so it is drawn once and keeps its height.
 let loaded: ComponentType<CodeFenceProps> | null = null;
 
+/** For tests: the next code block starts as plain text again, as the first one of a fresh app does. */
+export function forgetCodeEditor(): void {
+  loaded = null;
+}
+
 /** Starts loading the code editor before a code block needs it; resolves when it is ready (or has failed: a block then shows plain text). */
 export function preloadCodeEditor(): Promise<void> {
   if (loaded !== null) return Promise.resolve();

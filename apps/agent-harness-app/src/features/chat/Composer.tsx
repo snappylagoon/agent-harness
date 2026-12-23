@@ -690,7 +690,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
       <FolderPathNotices paths={folderPaths} />
       {blocked === undefined ? null : <ProblemAlert message={`${blocked} Remove it or change the model before sending. Other session limits are validated on Send.`} />}
       {editing === null ? null : (
-        <p role="status" data-slot="editing-banner" className="mb-2 text-xs text-muted-foreground">Editing a queued message</p>
+        <p role="status" data-slot="editing-banner" className="mb-2 text-xs text-muted-foreground">{engine.t("app.composer.editingQueued")}</p>
       )}
       <InputGroup
         ref={setAnchor}
@@ -772,7 +772,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
             <ComposerMenu sessionId={sessionId} plus={plus} onPlus={dispatchPlus} onChoose={chooseFromMenu} onAttachFiles={() => void pick()} onAddFolder={() => openModal(ComposerModalKind.Folders, true)} {...(onViewAttachments === undefined ? {} : { onViewAttachments })} />
             <PermissionSelector sessionId={sessionId} />
             {sessionId === null && council.available && onSessionTypeChange !== undefined ? (
-              <div role="group" aria-label="Session type" className="flex items-center gap-0.5">
+              <div role="group" aria-label={engine.t("app.composer.sessionType")} className="flex items-center gap-0.5">
                 <InputGroupButton
                   type="button"
                   size="xs"
@@ -784,7 +784,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
                     onSessionTypeChange(null);
                   }}
                 >
-                  Chat
+                  {engine.t("app.composer.sessionChat")}
                 </InputGroupButton>
                 <InputGroupButton
                   type="button"
@@ -794,14 +794,14 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
                   disabled={readOnly || pending !== null}
                   onClick={() => onSessionTypeChange(COUNCIL_SESSION_TYPE)}
                 >
-                  Council
+                  {engine.t("app.composer.sessionCouncil")}
                 </InputGroupButton>
               </div>
             ) : null}
           </div>
           <div className={FOOTER_END}>
             {sessionId === null ? null : <ContextMeter sessionId={sessionId} timelineId={timelineId} window={contextWindow} open={popup.kind === PopupKind.Meter} onOpenChange={meterOpen} />}
-            {continuousCouncil ? <InputGroupButton type="button" aria-expanded={councilOpen} disabled={!council.available || pending !== null} onClick={() => { if (councilOpen) council.reset(); else council.open(); }}>Council members</InputGroupButton>
+            {continuousCouncil ? <InputGroupButton type="button" aria-expanded={councilOpen} disabled={!council.available || pending !== null} onClick={() => { if (councilOpen) council.reset(); else council.open(); }}>{engine.t("app.composer.councilMembers")}</InputGroupButton>
               : <ModelSelector sessionId={sessionId} labels={labels} {...(draftModel === undefined ? {} : { draft: draftModel })} {...(draftHarness === undefined ? {} : { draftHarness })} />}
             <DictationButton dictation={dictation} />
             {controls.cancelEdit === "hidden" ? null : (
@@ -828,8 +828,8 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
             {controls.stop && onStop !== undefined ? <ComposerStop onStop={onStop} /> : null}
             {pending !== PendingKind.Send && pending !== PendingKind.Queue ? null : <InputGroupButton type="button" aria-label={engine.t("app.composer.cancelSend")} onClick={() => boxSendStore(boxId).abort?.abort()}>{engine.t("app.composer.cancelSend")}</InputGroupButton>}
             {councilMode && continuousCouncil && sessionId !== null ? null : councilMode ? (
-              <Tip label="Send to Council">
-                <InputGroupButton type="submit" variant="default" size="icon-sm" aria-label="Send to Council" className="rounded-(--composer-action-radius)" disabled={readOnly || pending !== null || !council.ready || draft.trim() === ""}>
+              <Tip label={engine.t("app.composer.sendToCouncil")}>
+                <InputGroupButton type="submit" variant="default" size="icon-sm" aria-label={engine.t("app.composer.sendToCouncil")} className="rounded-(--composer-action-radius)" disabled={readOnly || pending !== null || !council.ready || draft.trim() === ""}>
                   <ArrowUpIcon />
                 </InputGroupButton>
               </Tip>

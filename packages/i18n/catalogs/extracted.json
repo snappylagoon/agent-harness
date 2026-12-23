@@ -167,6 +167,10 @@
     "message": "Commands",
     "comment": "Composer submenu label and accessible group name."
   },
+  "app.composer.councilMembers": {
+    "message": "Council members",
+    "comment": "Label of the button that opens the Council member list."
+  },
   "app.composer.dictationBackpressure": {
     "message": "The speech engine could not keep up with the recording. Try again, or pick a faster model in Settings > Voice.",
     "comment": "Error toast when the audio waited too long to be processed and the recording was ended."
@@ -315,6 +319,10 @@
     "message": "Editing a queued message. Enter to save, Esc to cancel",
     "comment": "Queued edit placeholder."
   },
+  "app.composer.editingQueued": {
+    "message": "Editing a queued message",
+    "comment": "Status line above the composer while a queued message is edited."
+  },
   "app.composer.files": {
     "message": "Files to attach",
     "comment": "Accessible name of staged attachments."
@@ -334,6 +342,10 @@
   "app.composer.pastedTextSize": {
     "message": "Pasted text · {size}",
     "comment": "Complete attachment description; size is formatted bytes."
+  },
+  "app.composer.prompts": {
+    "message": "Prompts",
+    "comment": "Composer submenu label of the prompt library."
   },
   "app.composer.queue": {
     "message": "Queue message",
@@ -374,6 +386,22 @@
   "app.composer.sendTip": {
     "message": "Send (Enter)",
     "comment": "Composer action tooltip."
+  },
+  "app.composer.sendToCouncil": {
+    "message": "Send to Council",
+    "comment": "Tooltip and accessible name of the send button in Council mode."
+  },
+  "app.composer.sessionChat": {
+    "message": "Chat",
+    "comment": "Label of the button that starts an ordinary chat."
+  },
+  "app.composer.sessionCouncil": {
+    "message": "Council",
+    "comment": "Label of the button that starts a Council session."
+  },
+  "app.composer.sessionType": {
+    "message": "Session type",
+    "comment": "Accessible name of the group that picks Chat or Council for a new session."
   },
   "app.composer.skills": {
     "message": "Skills",

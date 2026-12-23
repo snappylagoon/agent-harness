@@ -104,8 +104,8 @@ providers:
     connection: { region: us-east-1, profile: root-dev }
     model_defaults: { overrides: { defaults: { max_output_tokens: 32768 } } }
     models:
-      # Qwen3 Coder Next is served in no EU region: it is called in us-east-1.
-      - { id: qwen.qwen3-coder-next, lab_model: qwen/qwen3-coder-next, key: qwen3coder, context_length: 256000, max_prompt_tokens: 256000, max_completion_tokens: 16000, pricing: { prompt: "0.0000005", completion: "0.0000012" } }
+      # Qwen3 Coder Next is served in no EU region: it is called in us-east-1. Its output ceiling of 16,000 is below the provider default, so it names its own.
+      - { id: qwen.qwen3-coder-next, lab_model: qwen/qwen3-coder-next, key: qwen3coder, context_length: 256000, max_prompt_tokens: 256000, max_completion_tokens: 16000, pricing: { prompt: "0.0000005", completion: "0.0000012" }, overrides: { defaults: { max_output_tokens: 16000 } } }
 
   - id: bedrock-eu-north
     protocol: bedrock_converse

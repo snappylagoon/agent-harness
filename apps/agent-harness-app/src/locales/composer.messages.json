@@ -62,5 +62,12 @@
   { "id": "app.composer.dictationUnavailableUnsupportedPlatform", "message": "Dictation is not supported on this platform.", "comment": "Reason shown in settings when dictation is not available." },
   { "id": "app.composer.dictationUnavailableNoEngine", "message": "No speech engine is available for this platform.", "comment": "Reason shown in settings when dictation is not available." },
   { "id": "app.composer.dictationUnavailableInsecure", "message": "The microphone needs a secure connection (HTTPS or localhost).", "comment": "Reason shown in settings when dictation is not available." },
-  { "id": "app.composer.dictationUnavailableNoCapture", "message": "This app cannot capture the microphone here.", "comment": "Reason shown in settings when dictation is not available." }
+  { "id": "app.composer.dictationUnavailableNoCapture", "message": "This app cannot capture the microphone here.", "comment": "Reason shown in settings when dictation is not available." },
+  { "id": "app.composer.editingQueued", "message": "Editing a queued message", "comment": "Status line above the composer while a queued message is edited." },
+  { "id": "app.composer.sessionType", "message": "Session type", "comment": "Accessible name of the group that picks Chat or Council for a new session." },
+  { "id": "app.composer.sessionChat", "message": "Chat", "comment": "Label of the button that starts an ordinary chat." },
+  { "id": "app.composer.sessionCouncil", "message": "Council", "comment": "Label of the button that starts a Council session." },
+  { "id": "app.composer.councilMembers", "message": "Council members", "comment": "Label of the button that opens the Council member list." },
+  { "id": "app.composer.sendToCouncil", "message": "Send to Council", "comment": "Tooltip and accessible name of the send button in Council mode." },
+  { "id": "app.composer.prompts", "message": "Prompts", "comment": "Composer submenu label of the prompt library." }
 ]

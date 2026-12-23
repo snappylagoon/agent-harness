@@ -202,7 +202,7 @@ describe("toContext", () => {
       throw new Error("expected a context");
     }
     const text = aiMessageText(sent.system!);
-    expect(text).toContain("<name>big</name>");
+    expect(text).toContain("- name: big");
     expect(text).not.toContain("secret body");
   });
 

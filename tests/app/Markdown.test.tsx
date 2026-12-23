@@ -1,9 +1,13 @@
 import "./DomRegister";
-import { describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { forgetCodeEditor } from "@agent-harness/app/features/markdown/CodeFence";
 import { Markdown } from "@agent-harness/app/features/markdown/Markdown";
 import { safeLinkUrl } from "@agent-harness/app/features/markdown/Sanitize";
+
+// Another test file may have loaded the code editor already; a static render must start as the first block of a fresh app does.
+beforeEach(forgetCodeEditor);
 
 const MALICIOUS = [
   "<script>alert('xss')</script>",

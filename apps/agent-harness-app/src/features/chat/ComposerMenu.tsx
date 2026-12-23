@@ -108,7 +108,7 @@ export function ComposerMenu({ sessionId, onAttachFiles, onViewAttachments, onAd
             }}
           />
         </Sub>
-        <Sub sub="prompts" label="Prompts" icon={<PromptIcon />} hint={<Kbd>!</Kbd>} plus={plus} onPlus={onPlus}>
+        <Sub sub="prompts" label={engine.t("app.composer.prompts")} icon={<PromptIcon />} hint={<Kbd>!</Kbd>} plus={plus} onPlus={onPlus}>
           <PromptsList sessionId={sessionId} onChoose={onChoose} />
         </Sub>
         <Sub sub="commands" label={engine.t("app.composer.commands")} icon={<CommandIcon />} hint={<Kbd>/</Kbd>} plus={plus} onPlus={onPlus}>

@@ -47,6 +47,8 @@ const rowsOf = () => [...document.querySelectorAll("[data-harness]")].map((el) =
 describe("HarnessesTab", () => {
   test("advertised harness model cards show their sourced token limits", async () => {
     world();
+    await waitFor(() => expect(document.querySelector("[data-harness-models=claude_code] button")).not.toBeNull());
+    fireEvent.click(document.querySelector("[data-harness-models=claude_code] button")!);
     await waitFor(() => expect(document.querySelector('[aria-label="Claude Code models"]')?.textContent).toContain("Sonnet"));
     const limits = document.querySelector('[aria-label="Claude Code models"] [aria-label="Token limits"]');
     expect(limits?.textContent).toContain("Context1,000,000");

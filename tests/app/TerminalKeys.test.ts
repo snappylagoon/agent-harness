@@ -28,7 +28,7 @@ describe("terminal key capture", () => {
   test("every chord of the dock keymap reaches the app", () => {
     for (const binding of DOCK_KEYMAP) {
       const parts = binding.keys.split("+");
-      const event = key(parts[parts.length - 1]!, { ctrl: true, alt: true, shift: parts.includes("Shift") });
+      const event = key(parts[parts.length - 1]!, { ctrl: parts.includes("Ctrl"), alt: parts.includes("Alt"), shift: parts.includes("Shift") });
       expect(routeKey(event, NO_ESCAPE, 0).to).toBe("app");
     }
   });

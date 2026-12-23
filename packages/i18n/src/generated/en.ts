@@ -180,6 +180,9 @@ export const messages: Messages = {
   "app.composer.commands": [
     "Commands"
   ],
+  "app.composer.councilMembers": [
+    "Council members"
+  ],
   "app.composer.dictationBackpressure": [
     "The speech engine could not keep up with the recording. Try again, or pick a faster model in Settings > Voice."
   ],
@@ -307,6 +310,9 @@ export const messages: Messages = {
   "app.composer.editHint": [
     "Editing a queued message. Enter to save, Esc to cancel"
   ],
+  "app.composer.editingQueued": [
+    "Editing a queued message"
+  ],
   "app.composer.files": [
     "Files to attach"
   ],
@@ -327,6 +333,9 @@ export const messages: Messages = {
     [
       "size"
     ]
+  ],
+  "app.composer.prompts": [
+    "Prompts"
   ],
   "app.composer.queue": [
     "Queue message"
@@ -363,6 +372,18 @@ export const messages: Messages = {
   ],
   "app.composer.sendTip": [
     "Send (Enter)"
+  ],
+  "app.composer.sendToCouncil": [
+    "Send to Council"
+  ],
+  "app.composer.sessionChat": [
+    "Chat"
+  ],
+  "app.composer.sessionCouncil": [
+    "Council"
+  ],
+  "app.composer.sessionType": [
+    "Session type"
   ],
   "app.composer.skills": [
     "Skills"

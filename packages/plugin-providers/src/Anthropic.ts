@@ -14,7 +14,7 @@ export const AnthropicOptionsSchema = z.strictObject({
 });
 export type AnthropicOptions = z.infer<typeof AnthropicOptionsSchema>;
 
-function fileModelsCache(dir: string): DiscoveredModelCache {
+export function fileModelsCache(dir: string): DiscoveredModelCache {
   const pathOf = (providerId: string): string => join(dir, `${providerId}-models.json`);
   return {
     read(providerId): readonly DiscoveredAnthropicModel[] {
@@ -33,6 +33,8 @@ function fileModelsCache(dir: string): DiscoveredModelCache {
           ...(model.displayName === undefined ? {} : { display_name: model.displayName }),
           ...(model.maxInputTokens === undefined ? {} : { max_input_tokens: model.maxInputTokens }),
           ...(model.maxOutputTokens === undefined ? {} : { max_tokens: model.maxOutputTokens, max_output_tokens: model.maxOutputTokens }),
+          // What a probe found stays in the file: discovery reads it back to offer reasoning, and a write without it would erase it.
+          ...(model.capabilities === undefined ? {} : { capabilities: model.capabilities }),
         })),
       };
       const tmp = `${filePath}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;

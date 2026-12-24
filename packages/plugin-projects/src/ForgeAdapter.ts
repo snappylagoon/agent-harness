@@ -41,6 +41,8 @@ export const ForgeErrorCode = {
   BadOutput: "bad_output",
   TimedOut: "timed_out",
   NoBranch: "no_branch",
+  RateLimited: "rate_limited",
+  NotFound: "not_found",
 } as const;
 export type ForgeErrorCode = (typeof ForgeErrorCode)[keyof typeof ForgeErrorCode];
 

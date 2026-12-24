@@ -1,0 +1,269 @@
+{
+  "ok": true,
+  "stale": null,
+  "resultPath": "C:\\Users\\user\\AppData\\Local\\Temp\\agent-harness-stress-run-BEFtUI\\result.json",
+  "args": {
+    "sessions": 0,
+    "personas": "spammer=4",
+    "durationS": 20,
+    "seed": "1",
+    "profile": "stress-mock-wide",
+    "transcriptMessages": 1000,
+    "transcriptSessions": 2,
+    "repoFiles": 1000,
+    "ui": 0
+  },
+  "personas": [
+    {
+      "id": "spammer-1",
+      "name": "spammer",
+      "final": "stopped",
+      "cycles": 0,
+      "stats": {
+        "turnsCompleted": 0,
+        "turnsFailed": 0,
+        "turnsStale": 0,
+        "sent": 8,
+        "tolerated": 0,
+        "unexpected": 0,
+        "refusals": 0,
+        "gaps": 0
+      }
+    },
+    {
+      "id": "spammer-2",
+      "name": "spammer",
+      "final": "stopped",
+      "cycles": 0,
+      "stats": {
+        "turnsCompleted": 0,
+        "turnsFailed": 0,
+        "turnsStale": 0,
+        "sent": 8,
+        "tolerated": 0,
+        "unexpected": 0,
+        "refusals": 0,
+        "gaps": 0
+      }
+    },
+    {
+      "id": "spammer-3",
+      "name": "spammer",
+      "final": "stopped",
+      "cycles": 0,
+      "stats": {
+        "turnsCompleted": 0,
+        "turnsFailed": 0,
+        "turnsStale": 0,
+        "sent": 8,
+        "tolerated": 0,
+        "unexpected": 0,
+        "refusals": 0,
+        "gaps": 0
+      }
+    },
+    {
+      "id": "spammer-4",
+      "name": "spammer",
+      "final": "stopped",
+      "cycles": 0,
+      "stats": {
+        "turnsCompleted": 0,
+        "turnsFailed": 0,
+        "turnsStale": 0,
+        "sent": 8,
+        "tolerated": 0,
+        "unexpected": 0,
+        "refusals": 0,
+        "gaps": 0
+      }
+    }
+  ],
+  "totals": {
+    "turnsCompleted": 0,
+    "turnsFailed": 0,
+    "turnsStale": 0,
+    "sent": 32,
+    "tolerated": 0,
+    "unexpected": 0,
+    "refusals": 0,
+    "gaps": 0
+  },
+  "metrics": {
+    "ops": {
+      "sessions.create": {
+        "count": 4,
+        "p50": 801.954700000002,
+        "p90": 1232.232299999916,
+        "p95": 1232.232299999916,
+        "p99": 1232.232299999916,
+        "max": 1232.232299999916,
+        "errors": 0
+      },
+      "turns.cancel": {
+        "count": 4,
+        "p50": 29.46880000003148,
+        "p90": 100.74459999997634,
+        "p95": 100.74459999997634,
+        "p99": 100.74459999997634,
+        "max": 100.74459999997634,
+        "errors": 0
+      },
+      "turns.queue.list": {
+        "count": 214,
+        "p50": 8.37120000005234,
+        "p90": 91.88050000008661,
+        "p95": 124.91720000002533,
+        "p99": 279.63240000000224,
+        "max": 425.05429999995977,
+        "errors": 0
+      },
+      "turns.queue.move": {
+        "count": 4,
+        "p50": 96.48130000010133,
+        "p90": 153.26939999999013,
+        "p95": 153.26939999999013,
+        "p99": 153.26939999999013,
+        "max": 153.26939999999013,
+        "errors": 0
+      },
+      "turns.queue.withdraw": {
+        "count": 4,
+        "p50": 118.72320000000764,
+        "p90": 232.60529999993742,
+        "p95": 232.60529999993742,
+        "p99": 232.60529999993742,
+        "max": 232.60529999993742,
+        "errors": 0
+      },
+      "turns.start": {
+        "count": 32,
+        "p50": 90.89590000000317,
+        "p90": 956.4451000000117,
+        "p95": 1229.7156999999424,
+        "p99": 1304.0977999999886,
+        "max": 1304.0977999999886,
+        "errors": 0
+      }
+    },
+    "errorsByCode": {},
+    "hostRss": {
+      "samples": 4,
+      "lastMb": 8.8359375,
+      "maxMb": 8.8828125
+    },
+    "hostLog": {
+      "lines": 21,
+      "byKind": {
+        "loop_lag": 4,
+        "session_started": 4,
+        "turn_failed": 4,
+        "turn_finished": 4,
+        "git_call": 3,
+        "git_queue": 2
+      },
+      "loopLag": {
+        "count": 4,
+        "p50": 484,
+        "p90": 1166,
+        "p95": 1166,
+        "p99": 1166,
+        "max": 1166
+      },
+      "loopLagInFlightMax": 0,
+      "loopStall": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "leaseWait": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "leaseWaitOutcomes": {},
+      "leaseHeld": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "gitQueue": {
+        "count": 2,
+        "p50": 1160,
+        "p90": 1463,
+        "p95": 1463,
+        "p99": 1463,
+        "max": 1463
+      },
+      "gitQueueMaxQueued": 1,
+      "gitQueueTimedOut": 0,
+      "slowTransaction": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "slowTransactionMaxStatements": null,
+      "sqlBusy": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "sqlBusyRetriesSum": 0,
+      "sqlBusyRetriesMax": null,
+      "sqlBusyOutcomes": {},
+      "slowRequest": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "slowRequestStatus": {},
+      "sqlMs": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "awaitMs": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "syncRunningMax": null,
+      "memory": {
+        "samples": 0,
+        "rssMbLast": null,
+        "rssMbMax": null,
+        "heapUsedMbLast": null,
+        "heapUsedMbMax": null,
+        "heapSlopeMbPerHour": null
+      }
+    }
+  },
+  "elapsedS": 54.6,
+  "hostPid": 28640,
+  "hostStopped": true,
+  "ui": null
+}

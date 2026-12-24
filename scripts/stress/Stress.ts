@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
 
+import { HostLogKind } from "@agent-harness/core/HostLog";
 import { createDriver } from "./Driver";
 import { MetricsCollector } from "./Metrics";
 import type { MetricsSummary } from "./Metrics";
@@ -110,6 +111,8 @@ export type StressResult = {
   readonly hostStopped: boolean;
   /** The UI probe report, or `{ skipped: true, reason }`; null when `--ui` is 0. */
   readonly ui: UiResult | null;
+  /** The host log lines that explain a break (loop lag and stall, lease, git queue, SQL busy, slow transactions and requests, memory, crash). Kept for the raw report; not written to `result.json`. */
+  readonly hostLogEvidence?: readonly string[];
 };
 
 const elapsed = (start: number): number => Math.round((Date.now() - start) / 100) / 10;
@@ -169,6 +172,7 @@ export async function runStress(options: StressRunOptions): Promise<StressResult
   let reports: PersonaReport[] = [];
   let failed = false;
   let metricsOut: MetricsSummary = new MetricsCollector().summary();
+  let hostLogEvidence: readonly string[] = [];
   try {
     log(`stress: waiting for the run lock`);
     lock = await acquireStressLock({ timeoutMs: options.lockTimeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS, log, ...(options.lockPath === undefined ? {} : { path: options.lockPath }) });
@@ -231,6 +235,7 @@ export async function runStress(options: StressRunOptions): Promise<StressResult
     await stopUi();
     collector.stop();
     metricsOut = collector.summary();
+    hostLogEvidence = (collector.hostLog?.lines ?? []).filter(isEvidenceLine);
     for (const line of collector.format()) log(line);
     await driver.close().catch(() => undefined);
   } catch (error) {
@@ -260,7 +265,19 @@ export async function runStress(options: StressRunOptions): Promise<StressResult
   writeFileSync(resultPath, JSON.stringify(result, null, 2));
   log(`stress: turns completed=${totals.turnsCompleted} stale=${totals.turnsStale} unexpected errors=${totals.unexpected} tolerated=${totals.tolerated} in ${result.elapsedS} s`);
   log(`stress: result ${resultPath}`);
-  return result;
+  return { ...result, hostLogEvidence };
+}
+
+const EVIDENCE_KINDS: readonly string[] = [HostLogKind.LoopLag, HostLogKind.LoopStall, HostLogKind.LeaseWait, HostLogKind.LeaseHeld, HostLogKind.GitQueue, HostLogKind.SqlBusy, HostLogKind.SlowTransaction, HostLogKind.SlowRequest, HostLogKind.Memory, HostLogKind.Crash];
+
+/** True for a host log line of a kind that explains a break. */
+function isEvidenceLine(raw: string): boolean {
+  try {
+    const kind = (JSON.parse(raw) as { kind?: unknown }).kind;
+    return typeof kind === "string" && EVIDENCE_KINDS.includes(kind);
+  } catch {
+    return false;
+  }
 }
 
 async function main(): Promise<void> {

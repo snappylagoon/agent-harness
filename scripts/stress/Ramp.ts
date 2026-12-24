@@ -1,5 +1,6 @@
 // `bun run stress:ramp` and `bun run stress:soak` (docs/STRESS.md, "Commands"). The ramp searches the breaking point of each scenario; the soak is one long run of R11.
 import { spawnSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
 
@@ -151,12 +152,22 @@ export function outcomeOf(n: number, result: StressResult, verdicts: readonly Bu
   return { n, verdicts, stale: result.stale === null ? null : `${STALE_PREFIX} ${result.stale}`, hostDead: result.stale !== null || !result.hostStopped };
 }
 
+/** Keeps the full result of one step (the host log digest, the error codes, the personas) next to the raw report: the report rows alone do not hold the evidence. */
+export function saveStepResult(rawDir: string, label: string, result: StressResult): void {
+  mkdirSync(join(rawDir, "steps"), { recursive: true });
+  const { hostLogEvidence, ...rest } = result;
+  writeFileSync(join(rawDir, "steps", `${label}.json`), JSON.stringify(rest, null, 2));
+  if (hostLogEvidence !== undefined && hostLogEvidence.length > 0) writeFileSync(join(rawDir, "steps", `${label}.host.jsonl`), `${hostLogEvidence.join("\n")}\n`);
+}
+
 /** Runs the plan: the search of each scenario, then the report. One host at a time (`runStress` holds the run lock). */
 export async function runRamp(args: RampArgs, deps: RampDeps): Promise<RampOutcome> {
   const now = deps.now ?? Date.now;
   const started = now();
   const wallMs = args.wallMinutes * 60_000;
   const plan = buildPlan(args);
+  const stamp = new Date(started).toISOString().replace(/[:.]/g, "-");
+  const rawDir = deps.rawDir ?? join(import.meta.dir, "..", "..", "work", "stress", `${args.name}-${stamp}`);
   const scenarios: ReportScenario[] = [];
   const notRun: string[] = [];
   const staleSteps: string[] = [];
@@ -181,6 +192,7 @@ export async function runRamp(args: RampArgs, deps: RampDeps): Promise<RampOutco
       deps.log(`ramp: ${scenario.short} ${planned.steps.find((s) => s.n === n)?.label ?? `n=${n}`}`);
       const result = await deps.run({ ...runArgs, ...(deps.signal === undefined ? {} : { signal: deps.signal }), log: deps.log });
       const verdicts = evaluateBudgets(result, deps.budgets);
+      saveStepResult(rawDir, `${scenario.short}-N${n}-${steps.length}`, result);
       steps.push(toReportStep(n, result, verdicts));
       if (result.ui !== null) lastUi = result.ui;
       if (result.stale !== null) {
@@ -206,8 +218,6 @@ export async function runRamp(args: RampArgs, deps: RampDeps): Promise<RampOutco
 
   const allVerdicts = scenarios.flatMap((s) => s.steps.flatMap((step) => step.verdicts));
   const verdict: Level = worstOutcome(allVerdicts);
-  const stamp = new Date(started).toISOString().replace(/[:.]/g, "-");
-  const rawDir = deps.rawDir ?? join(import.meta.dir, "..", "..", "work", "stress", `${args.name}-${stamp}`);
   const command = `bun run stress:${args.mode === RampMode.Soak ? "soak" : "ramp"} ${process.argv.slice(2).join(" ")}`.trim();
   const markdown = renderReport({
     title: `Stress ${args.mode}: ${args.name}`,
@@ -264,6 +274,8 @@ async function main(): Promise<void> {
     log(`soak: R11 for ${args.hours} h at 50% of N=${args.ofBreakingPoint} (progress every 10 s)`);
     const result = await runStress({ ...runArgs, exitOnStale: true, signal: abort.signal, log });
     const verdicts = evaluateBudgets(result, budgets, { soak: true });
+    const soakRawDir = join(import.meta.dir, "..", "..", "work", "stress", `${args.name}-${new Date().toISOString().replace(/[:.]/g, "-")}`);
+    saveStepResult(soakRawDir, `R11-N${args.ofBreakingPoint}-0`, result);
     for (const v of verdicts) log(`soak: ${v.id} ${v.outcome} value=${v.value} limit=${v.limit}`);
     const scenario = SCENARIOS[Ids.R11];
     const written = writeReport({
@@ -284,7 +296,7 @@ async function main(): Promise<void> {
         scenarios: [{ id: scenario.id, title: scenario.title, steps: [toReportStep(args.ofBreakingPoint, result, verdicts)] }],
         ui: result.ui,
       }),
-      raw: { dir: join(import.meta.dir, "..", "..", "work", "stress", `${args.name}-${new Date().toISOString().replace(/[:.]/g, "-")}`), report: { args, verdicts, resultPath: result.resultPath } },
+      raw: { dir: soakRawDir, report: { args, verdicts, resultPath: result.resultPath } },
     });
     log(`soak: report ${written.markdownPath}`);
     if (result.stale !== null) log(`${STALE_PREFIX} ${result.stale}`);

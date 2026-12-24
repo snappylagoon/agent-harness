@@ -111,11 +111,11 @@ Design: [stress test design](investigations/2026-12-23-stress-test-design.md). S
 | x3 (built 2026-12-23: `plugin-providers/Stress.ts`, `StressScript.ts`, docs/PLUGINS.md) | `stress` mock provider: latency, deltas, thinking, tool calls, sub-agents, questions, approvals, faults (429, 500, `ValidationException`, stream cut, hang); wide limits for the 4-stream and 3-delegate caps | A |
 | x4 (built 2026-12-23: `scripts/stress/{Spawn,Metrics,Driver,Persona,Stress}.ts`, `bun run stress`, `tests/scripts/StressCore.test.ts`, `StressPersona.test.ts`, `StressSmoke.test.ts`, docs/STRESS.md) | Breadth runner and the personas `typist`, `spammer`, `fanout`, `answerer` | C |
 | x5 (built 2026-12-24: `scripts/stress/{Persona,Fixtures,Seed,Driver,Stress}.ts`, `tests/scripts/StressPersona.test.ts`, `StressFixtures.test.ts`, `StressSmoke.test.ts`, docs/STRESS.md) | Personas `reader`, `tabber`, `gitter`, `churner`; repo fixtures; long-transcript seeder | C |
-| x6 (built 2026-12-24: `scripts/stress/{Scenarios,Ramp,Budgets,Search,Report}.ts`, `scripts/stress/budgets.json`, `package.json` scripts `stress:ramp` and `stress:soak`, `tests/scripts/StressScenarios.test.ts`, docs/STRESS.md; R9 faults not built: no persona option selects a fault mix; no baseline report yet) | Scenarios R1 to R12 (1 to 128 sessions, soak), budgets, breaking-point search, report; `docs/STRESS.md` | D |
+| x6 (built 2026-12-24: `scripts/stress/{Scenarios,Ramp,Budgets,Search,Report}.ts`, `scripts/stress/budgets.json`, `package.json` scripts `stress:ramp` and `stress:soak`, `tests/scripts/StressScenarios.test.ts`, docs/STRESS.md; R9 faults not built: no persona option selects a fault mix; the baseline is in [the x10 report](reports/2026-12-23-host-scale-baseline.md)) | Scenarios R1 to R12 (1 to 128 sessions, soak), budgets, breaking-point search, report; `docs/STRESS.md` | D |
 | x7 (built 2026-12-24: `scripts/stress/Ui.ts`, `--ui K` of `bun run stress`, `tests/scripts/StressUi.test.ts`, docs/STRESS.md) | Browser UI probes (error boundary, navigation failure screen, long tasks) | E |
 | x8 (built 2026-12-24: `scripts/stress/App.ts`, `AppLive.ps1`, `bun run stress:app`, `tests/scripts/StressApp.test.ts`, docs/STRESS.md; live desktop run pending: needs a dedicated worktree and a multi-minute Rust build) | `stress:app`: full desktop in its own worktree through `app:desktop:parallel`, with `--nice` | F |
 | x9 (built 2026-12-24: `tests/golden/host/Stress.golden.test.ts` as G68 because G66 and G67 were taken, app tier, advisory and not yet calibrated; `Steps.ts` passes `advisory` for app steps; `scripts/golden/path-map.json` rows; docs/GOLDEN.md, docs/STRESS.md; no stress number is claimed; no fault mix: R9 not built) | One offline golden smoke step (about 3 minutes); ramps and soak stay on demand | D |
-| x10 | First baseline, tune budgets, report in `docs/specs/reports/` | serial |
+| x10 (built 2026-12-24: baseline report, calibrated budgets: [report](reports/2026-12-23-host-scale-baseline.md), raw data in `reports/data/2026-12-23-host-scale-baseline/`, `scripts/stress/budgets.json`, docs/STRESS.md) | First baseline, tune budgets, report in `docs/specs/reports/` | serial |
 
 Rules for the run: use a dedicated worktree (for example `agent-harness-worktrees/stress`); never run `--stop` from the main checkout; the stress profile is never the user's profile. The first managed build in that worktree takes many minutes.
 
@@ -124,9 +124,9 @@ Rules for the run: use a dedicated worktree (for example `agent-harness-worktree
 1. l1, b1, s4 (measure first; small).
 2. b3, b2 (the stuck Delete and the lease).
 3. x0 to x3, then x4 to x6 (a stress run gives a baseline before the bigger changes).
-4. Run the baseline (x10). Rank the rest by what breaks first.
-5. c1 to c4, s1, s3, s5, then l2, b4 to b8, s2, s6.
-6. b9, c5 and c6 only if the baseline still shows lag.
+4. Baseline run (x10, built 2026-12-24). Ranked by what broke first (details in the [report](reports/2026-12-23-host-scale-baseline.md)): b2 and b3 first (the lease is held while it awaits git, sqlMs=10 of 5001 ms held), then a proposed step b10 (no lease held across a git await in `projects.create` and `projects.workspaces.create`).
+5. Then c3, c2, c4, then l2 (feed counters grow without bound), s1, s5, s3, c1 (measure first). Lower: b4, b5, b7 (SQL is not the cost). Defer: b6 (R7 never broke), b8 (`sql_busy` 0 lines), b9, s2, s6, c5, c6. Before any fix for `loop_lag_max_ms` (breaks at about 13 sessions, no labelled cause): an A/B with the driver at another priority and a host CPU profile.
+6. b9, c5 and c6 only if the lag stays after steps 4 and 5.
 
 ## Open
 

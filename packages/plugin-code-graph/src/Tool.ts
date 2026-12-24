@@ -118,7 +118,7 @@ export function codeGraphToolEntry(
     description: CODE_GRAPH_TOOL_DESCRIPTION,
     access: "read",
     inputSchema: CODE_GRAPH_INPUT_SCHEMA,
-    handler(input: Record<string, unknown>, call: IToolCall): string {
+    handler(input: Record<string, unknown>, call: IToolCall): Promise<string> {
       const conversationId =
         (call.extras as { readonly conversationId?: string | null } | undefined)?.conversationId ?? null;
       const targets = resolveTargets(conversationId);
@@ -180,11 +180,11 @@ export function codeGraphToolEntry(
         }
 
         default:
-          return formatGuidanceOutput({
+          return Promise.resolve(formatGuidanceOutput({
             op: rawOp,
             reason: "invalid_op",
             message: `Unknown op "${rawOp}". Valid operations: ${CODE_GRAPH_OPS.join(", ")}.`,
-          });
+          }));
       }
     },
   };

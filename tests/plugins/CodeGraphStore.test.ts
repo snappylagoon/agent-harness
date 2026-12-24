@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { EdgeKind, EdgeProvenance, ParseStatus, SymbolKind } from "../../packages/plugin-code-graph/src/Names";
-import { SqliteGraphStore } from "../../packages/plugin-code-graph/src/store/SqliteGraphStore";
+import { CodeGraphService } from "../../packages/plugin-code-graph/src/CodeGraphService";
+import { gitCheckoutIdentity, SqliteGraphStore } from "../../packages/plugin-code-graph/src/store/SqliteGraphStore";
 import type { ExtractedFile, ExtractedImport, ExtractedRef, ExtractedSymbol } from "../../packages/plugin-code-graph/src/Types";
 
 function sha256(text: string): string {
@@ -191,7 +192,7 @@ describe("SqliteGraphStore + Resolver", () => {
     }
   });
 
-  test("(a) cold index + cross-file import & barrel re-export + FTS5 punctuation-safe search + name_segments", () => {
+  test("(a) cold index + cross-file import & barrel re-export + FTS5 punctuation-safe search + name_segments", async () => {
     const work = makeTempDir("cg-store-cold-");
     const repoDir = join(work, "repo");
     const dbPath = join(work, "db", "graph.sqlite");
@@ -216,7 +217,7 @@ describe("SqliteGraphStore + Resolver", () => {
 
     const store = new SqliteGraphStore(dbPath);
     try {
-      const res = store.indexCheckout({
+      const res = await store.indexCheckout({
         rootPath: repoDir,
         checkoutId: "co-main",
         extractorVersion: "v1",
@@ -271,7 +272,7 @@ describe("SqliteGraphStore + Resolver", () => {
     }
   });
 
-  test("(b) holdsSecrets excludes .env & secrets.json from checkout_files and symbol_nodes", () => {
+  test("(b) holdsSecrets excludes .env & secrets.json from checkout_files and symbol_nodes", async () => {
     const work = makeTempDir("cg-store-secrets-");
     const repoDir = join(work, "repo");
     const dbPath = join(work, "graph.sqlite");
@@ -291,7 +292,7 @@ describe("SqliteGraphStore + Resolver", () => {
     const extractedPaths: string[] = [];
     const store = new SqliteGraphStore(dbPath);
     try {
-      const res = store.indexCheckout({
+      const res = await store.indexCheckout({
         rootPath: repoDir,
         checkoutId: "co-sec",
         extractorVersion: "v1",
@@ -314,7 +315,7 @@ describe("SqliteGraphStore + Resolver", () => {
     }
   });
 
-  test("(c) worktree file_blobs cache sharing across 2 checkouts avoids re-extracting unchanged files", () => {
+  test("(c) worktree file_blobs cache sharing across 2 checkouts avoids re-extracting unchanged files", async () => {
     const work = makeTempDir("cg-store-wt-");
     const wt1 = join(work, "wt1");
     const wt2 = join(work, "wt2");
@@ -344,7 +345,7 @@ describe("SqliteGraphStore + Resolver", () => {
     const store = new SqliteGraphStore(sharedDbPath);
     try {
       let wt1Extracts = 0;
-      const res1 = store.indexCheckout({
+      const res1 = await store.indexCheckout({
         rootPath: wt1,
         checkoutId: "wt-1",
         extractorVersion: "v1",
@@ -357,7 +358,7 @@ describe("SqliteGraphStore + Resolver", () => {
       expect(wt1Extracts).toBe(2);
 
       const wt2ExtractedPaths: string[] = [];
-      const res2 = store.indexCheckout({
+      const res2 = await store.indexCheckout({
         rootPath: wt2,
         checkoutId: "wt-2",
         extractorVersion: "v1",
@@ -382,7 +383,7 @@ describe("SqliteGraphStore + Resolver", () => {
     }
   });
 
-  test("(d) body-local edit preserves surfaceSha and reports earlyCutoff: true", () => {
+  test("(d) body-local edit preserves surfaceSha and reports earlyCutoff: true", async () => {
     const work = makeTempDir("cg-store-cutoff-");
     const repoDir = join(work, "repo");
     const dbPath = join(work, "graph.sqlite");
@@ -400,7 +401,7 @@ describe("SqliteGraphStore + Resolver", () => {
 
     const store = new SqliteGraphStore(dbPath);
     try {
-      const initial = store.indexCheckout({
+      const initial = await store.indexCheckout({
         rootPath: repoDir,
         checkoutId: "co-cutoff",
         extractorVersion: "v1",
@@ -424,7 +425,7 @@ describe("SqliteGraphStore + Resolver", () => {
       const future = new Date(Date.now() + 5_000);
       utimesSync(absTarget, future, future);
 
-      const bodyEditRes = store.indexCheckout({
+      const bodyEditRes = await store.indexCheckout({
         rootPath: repoDir,
         checkoutId: "co-cutoff",
         extractorVersion: "v1",
@@ -448,7 +449,7 @@ describe("SqliteGraphStore + Resolver", () => {
       const future2 = new Date(Date.now() + 10_000);
       utimesSync(absTarget, future2, future2);
 
-      const sigEditRes = store.indexCheckout({
+      const sigEditRes = await store.indexCheckout({
         rootPath: repoDir,
         checkoutId: "co-cutoff",
         extractorVersion: "v1",
@@ -460,7 +461,7 @@ describe("SqliteGraphStore + Resolver", () => {
     }
   });
 
-  test("(e) corrupt SQLite DB auto-recovers cleanly on open", () => {
+  test("(e) corrupt SQLite DB auto-recovers cleanly on open", async () => {
     const work = makeTempDir("cg-store-corrupt-");
     const repoDir = join(work, "repo");
     const dbPath = join(work, "corrupt.sqlite");
@@ -476,7 +477,7 @@ describe("SqliteGraphStore + Resolver", () => {
 
     const store = new SqliteGraphStore(dbPath);
     try {
-      const res = store.indexCheckout({
+      const res = await store.indexCheckout({
         rootPath: repoDir,
         checkoutId: "co-recovered",
         extractorVersion: "v1",
@@ -487,6 +488,99 @@ describe("SqliteGraphStore + Resolver", () => {
       expect(found.length).toBe(1);
     } finally {
       store.close();
+    }
+  });
+});
+
+async function git(cwd: string, ...args: string[]): Promise<string> {
+  const proc = Bun.spawn(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, stdout: "pipe", stderr: "ignore" });
+  const out = await new Response(proc.stdout).text();
+  await proc.exited;
+  return out.trim();
+}
+
+describe("code graph indexing stays off the main loop", () => {
+  const tempDirs: string[] = [];
+
+  function makeTempDir(prefix: string): string {
+    const dir = mkdtempSync(join(tmpdir(), prefix));
+    tempDirs.push(dir);
+    return dir;
+  }
+
+  afterEach(() => {
+    while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });
+  });
+
+  test("gitCheckoutIdentity reads the head and the common git dir of a repository", async () => {
+    const repo = makeTempDir("cg-id-git-");
+    writeRepoFiles(repo, { "a.ts": "export const a = 1;\n" });
+    await git(repo, "init", "-q");
+    await git(repo, "add", ".");
+    await git(repo, "commit", "-q", "-m", "init");
+    const head = await git(repo, "rev-parse", "HEAD");
+
+    const id = await gitCheckoutIdentity(repo);
+
+    expect(id.headSha).toBe(head);
+    expect(id.commonGitDir?.endsWith("/.git")).toBe(true);
+  });
+
+  test("gitCheckoutIdentity falls back to a path hash for a folder that is not a git repository", async () => {
+    const dir = makeTempDir("cg-id-plain-");
+
+    const id = await gitCheckoutIdentity(dir);
+
+    expect(id.headSha).toBeNull();
+    expect(id.commonGitDir).toBeNull();
+    expect(id.checkoutId).toBe(id.familyId);
+    expect(id.checkoutId).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  test("indexing a few hundred files leaves the event loop free (max tick gap under 50 ms)", async () => {
+    const work = makeTempDir("cg-yield-");
+    const repoDir = join(work, "repo");
+    const files: Record<string, string> = {};
+    for (let i = 0; i < 600; i++) {
+      const body = Array.from({ length: 40 }, (_, n) => `export function fn_${i}_${n}(x: number) {\n  return fn_${i}_${(n + 1) % 40}(x + ${n});\n}`).join("\n");
+      files[`src/d${i % 20}/f${i}.ts`] = body;
+    }
+    writeRepoFiles(repoDir, files);
+
+    const store = new SqliteGraphStore(join(work, "db", "graph.sqlite"));
+    let maxGap = 0;
+    let last = performance.now();
+    const ticker = setInterval(() => {
+      const now = performance.now();
+      maxGap = Math.max(maxGap, now - last);
+      last = now;
+    }, 1);
+    try {
+      const res = await store.indexCheckout({ rootPath: repoDir, checkoutId: "co-big", extractorVersion: "v1", extract: testExtract });
+      expect(res.snapshot.fileCount).toBe(600);
+    } finally {
+      clearInterval(ticker);
+      store.close();
+    }
+
+    expect(maxGap).toBeLessThan(50);
+  }, 60_000);
+
+  test.each([
+    { callers: 2, builds: 1 },
+    { callers: 5, builds: 1 },
+  ])("$callers concurrent callers for one root share $builds build", async ({ callers, builds }) => {
+    const work = makeTempDir("cg-inflight-");
+    const repoDir = join(work, "repo");
+    writeRepoFiles(repoDir, { "src/a.ts": "export function a() {\n  return 1;\n}\n" });
+    const service = new CodeGraphService(join(work, "data"));
+    try {
+      const results = await Promise.all(Array.from({ length: callers }, () => service.ensureIndexed(repoDir)));
+
+      expect(new Set(results.map((r) => r.snapshot.builtAt)).size).toBe(builds);
+      expect(new Set(results.map((r) => r.snapshot)).size).toBe(builds);
+    } finally {
+      service.dispose();
     }
   });
 });

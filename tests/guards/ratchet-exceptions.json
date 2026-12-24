@@ -167,8 +167,6 @@
     "apps/agent-harness-api/src/Version.ts": 1,
     "packages/agent/src/tools/WindowsEnvironment.ts": 1,
     "packages/harnesses/src/availability/Probe.ts": 1,
-    "packages/plugin-code-graph/src/CodeGraphService.ts": 1,
-    "packages/plugin-code-graph/src/store/SqliteGraphStore.ts": 1,
     "packages/plugin-projects/src/Git.ts": 2,
     "packages/plugin-projects/src/UserEnv.ts": 1,
     "packages/plugin-skills/src/Directory.ts": 1,

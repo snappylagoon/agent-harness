@@ -1,4 +1,6 @@
 
+import { CANCELED_TEXT } from "@agent-harness/agent/default/nodes/Close";
+import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { AiCauseCode, type AiTurnCause, VOCABULARY, exceptionCause, safeCause, turnCause } from "@agent-harness/agent/records/Cause";
 import { SessionTurnState, type SessionTurn, TurnEventKind, sessionTurnStateTerminal } from "../records";
 import type { TraceWriter } from "../Trace";
@@ -11,6 +13,7 @@ import { afterTurnEnded } from "./QueueDrain";
 import { cancelCheckpoint } from "./SessionCheckpoints";
 import { resolveMemoriesByStatement } from "./SessionMemoryResolution";
 import { type SessionEnv, sessionEmbeddingOf } from "./Support";
+import { closeOpenCalls } from "./TurnCalls";
 import { CONNECTION_LOST } from "./TurnTypes";
 import { endFeed, finishTrace, lostConnection } from "./TurnClose";
 
@@ -105,6 +108,11 @@ async function abandon(
       const to = cancelled ? SessionTurnState.Canceled : SessionTurnState.Failed;
       const cause = safeCause(() => abandonedCause(env, turn, error, cancelled), { where: "turn_runner.abandon" });
       writeCause(turn, cause, { where: "turn_runner.abandon", screen: env.screen });
+      await closeOpenCalls(env, turn, {
+        code: cancelled ? AiErrorCode.Canceled : AiErrorCode.Failed,
+        reason: cause.message || CANCELED_TEXT,
+        failed: !cancelled,
+      });
       turn.endedAt = env.clock.now();
       await settleTurn(env.uow, turn, { spent: null, at: turn.endedAt, offering: offeringPricesOf(env.client) });
       if (!(await env.uow.turns.move(turn, { kind: TurnEventKind.End, to }))) {

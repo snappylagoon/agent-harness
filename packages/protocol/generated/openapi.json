@@ -94718,6 +94718,7 @@
                   "turn_lost",
                   "worker_lost",
                   "connection_lost",
+                  "database_busy",
                   "canceled_by_user",
                   "canceled_by_session",
                   "canceled_by_system",

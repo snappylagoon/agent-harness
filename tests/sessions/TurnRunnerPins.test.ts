@@ -8,6 +8,7 @@ import { SessionTurnState, newSessionTurn } from "@agent-harness/sessions/record
 import { generate } from "@agent-harness/sessions/services/SessionGeneration";
 import {
   CONNECTION_LOST,
+  DATABASE_BUSY,
   abandonedCause,
   ensureCanRun,
   newTurnRequest,
@@ -47,7 +48,7 @@ describe("the request stored on a turn", () => {
 });
 
 describe("why a turn that threw ended", () => {
-  const env = (lost: boolean) => ({ uow: { lostConnection: () => lost } }) as never;
+  const env = (lost: boolean, busy = false) => ({ uow: { lostConnection: () => lost, leaseTimeout: () => busy } }) as never;
   const turn = (init: object = {}) => newSessionTurn({ sessionId: "s", originTimelineId: "t", depth: 1, ...init });
   const cases: [string, boolean, boolean, object, unknown, string][] = [
     ["a cause the error carries", false, false, {}, Object.assign(new Error("x"), { turnCause: { code: "runtime_lost" } }), "runtime_lost"],
@@ -59,6 +60,18 @@ describe("why a turn that threw ended", () => {
   ];
   test.each(cases)("%s", (_name, lost, cancelled, init, error, code) => {
     expect(abandonedCause(env(lost), turn(init), error, cancelled).code).toBe(code);
+  });
+
+  const busyCases: [string, boolean][] = [
+    ["a lease timeout", false],
+    ["a lease timeout that the driver check also takes for a lost connection", true],
+  ];
+  test.each(busyCases)("%s is a busy database, not a lost connection", (_name, lost) => {
+    expect(abandonedCause(env(lost, true), turn(), new Error("waited 15000 ms"), false).code).toBe(AiCauseCode.DatabaseBusy);
+  });
+
+  test("a busy database is told in words", () => {
+    expect(abandonedCause(env(false, true), turn(), new Error("waited"), false).message).toBe(DATABASE_BUSY);
   });
 
   test("a lost connection is told in words, not in the driver's", () => {

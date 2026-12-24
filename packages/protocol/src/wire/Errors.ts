@@ -163,7 +163,7 @@ export const CAUSE_CODES = [
   "budget_steps", "budget_tokens", "budget_cost", "budget_seconds", "output_truncated", "context_window_exceeded", "content_filter",
   "model_refused_request", "model_throttled", "model_unavailable", "model_stream_incomplete", "approval_timeout", "approval_declined",
   "approver_failed", "denied_by_rule", "question_expired", "ask_failed", "tools_unavailable", "runtime_unavailable", "runtime_rejected",
-  "placement_refused", "no_runtime", "turn_lost", "worker_lost", "connection_lost", "canceled_by_user", "canceled_by_session",
+  "placement_refused", "no_runtime", "turn_lost", "worker_lost", "connection_lost", "database_busy", "canceled_by_user", "canceled_by_session",
   "canceled_by_system", "invalid_request", "invalid_context", "harness_unsupported", "internal_error", "routing_failed",
 ] as const;
 

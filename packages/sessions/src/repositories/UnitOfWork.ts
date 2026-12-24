@@ -106,4 +106,7 @@ export interface ISessionUnitOfWork extends AsyncDisposable {
   rollback(): Promise<void>;
 
   lostConnection(error: unknown): boolean;
+
+  /** True when the error is a lease timeout: the database was busy, the connection was not lost. */
+  leaseTimeout(error: unknown): boolean;
 }

@@ -31,6 +31,8 @@ A publisher passes a `NewEvent` (no `seq`; `id` and `time` optional); `completeE
 | session summaries | `session.summary_stored` (a checkpoint summary row was stored: `session_id`, `timeline_id`, `summary_id`, `revision`, `tenant`, `owner_id`; subject the session id; published by the session summary repository in the transaction that adds the row; a `sessions:read` event) |
 | session branch | `session.branch_switched` (a repo folder of a session was switched to another git branch; `session_id`, `repo`, `from`, `to`; null on a detached head) |
 | git working tree | `git.working_tree_changed` (a stage, unstage, discard, commit or sync of a repo folder; `repo`, and `session_id` or `project_id` (with `workspace` or null) as the target of the call; scope `projects:read`) |
+| forge pull request | `forge.pr_changed` (the host forge watcher read a watched pull request and its checks or threads changed; `repo`, `provider`, `number`, `revision` that only grows per watch; the first read sets the baseline and publishes nothing; scope `projects:read`) |
+| forge issues | `forge.issues_changed` (the issue list of a repo changed; `repo`, `provider`, `revision`; scope `projects:read`) |
 | turns | `turn.started`, `turn.ended`, `turn.failed`, `turn.cancelled`, `turn.waiting` |
 | turn changes | `turn_changes.recorded` (the end-of-turn snapshot is taken; `session_id`, `turn_id`, `files`), `turn_changes.undone` (the audit record of an undo; `session_id`, `turn_id`, `after`, `files`, `caller`) |
 | jobs and delegates | `job.started`, `job.finished`, `job.failed`, `delegate.started`, `delegate.finished` |

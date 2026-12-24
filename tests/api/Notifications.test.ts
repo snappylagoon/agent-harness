@@ -58,11 +58,12 @@ describe("the inbox and the OS notice", () => {
     expect(inbox.items.find((item) => item.session_id === sessionId)).toMatchObject({ kind: "approval_needed", title: expect.any(String), seen_at: null });
   });
 
-  test("a client with the chat focused: no row and no notice", async () => {
+  test("a client with the chat focused: no row and no OS notice, only the default sound", async () => {
     const sessionId = await sessionOf();
     await present("looking", true, sessionId);
     const { created } = await waiting(sessionId);
-    expect(created).toHaveLength(0);
+    expect(created).toHaveLength(1);
+    expect(created[0]!.data).toMatchObject({ kind: "approval_needed", os_client_id: null, sound: "sound_default", sound_client_id: "looking" });
     expect((await list()).items.filter((item) => item.session_id === sessionId)).toHaveLength(0);
     await present("looking", true, null);
   });
@@ -170,6 +171,7 @@ describe("per person", () => {
     const sessionId = await sessionOf(ANN);
     await present("focused-win", true, sessionId);
     const bus = await running.host.bus();
+    await set(ANN, { turn_finished: { sound_when_focused: false } });
     const start1 = await bus.head();
     await bus.publish({ type: EventType.TurnEnded, source: "test", subject: sessionId, data: { session_id: sessionId, turn_id: "t-done-1", state: "final_answer", outcome: "final_answer" } });
     await Bun.sleep(200);

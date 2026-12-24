@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
 
 import { mergeMessageReferences, splitMessageText } from "@agent-harness/app/features/chat/MessageChips";
+import { issueLinkToken, referencesForSend } from "@agent-harness/app/features/editor/ReferenceTokens";
 import type { MessageSegment } from "@agent-harness/app/features/chat/MessageChips";
 
 const known = { skills: new Set(["review"]), prompts: new Set(["delegate"]), paths: new Set(["src/a.ts", "my docs/x.md", "src"]), folders: new Set(["src"]) };
 const t = (text: string): MessageSegment => ({ type: "text", text });
-const chip = (kind: "skill" | "prompt" | "file" | "folder", id: string, label: string, raw: string): MessageSegment => ({ type: "chip", kind, id, label, raw });
+const chip = (kind: "skill" | "prompt" | "file" | "folder" | "issue", id: string, label: string, raw: string): MessageSegment => ({ type: "chip", kind, id, label, raw });
 
 test.each<[string, string, readonly MessageSegment[]]>([
   ["empty text", "", []],
@@ -55,4 +56,21 @@ test("persisted message references hydrate @file, @folder and !prompt chips and 
     t(" "),
     { type: "attachment", attachmentKind: "File", number: 2, name: "spec.pdf", label: "spec.pdf", raw: "[spec.pdf](attachment:f2)", fileId: "f2" },
   ]);
+});
+
+test.each<[string, readonly { kind: string; id: string }[] | undefined]>([
+  ["persisted references", [{ kind: "issue", id: "owner/repo#41" }]],
+  ["a missing references array", undefined],
+])("an issue chip renders with %s", (_name, references) => {
+  const text = "fix [Login bug](issue:owner/repo#41) please";
+  const segments = splitMessageText(text, mergeMessageReferences(known, references as never));
+  expect(segments).toEqual([t("fix "), chip("issue", "owner/repo#41", "Login bug", "[Login bug](issue:owner/repo#41)"), t(" please")]);
+});
+
+test("an issue token round trips send and reload to the same chip", () => {
+  const raw = issueLinkToken("owner/repo#41", "Login [bug]");
+  const sent = referencesForSend(raw, known);
+  const segments = splitMessageText(raw, mergeMessageReferences(known, sent));
+  expect(segments).toEqual([chip("issue", "owner/repo#41", "Login [bug]", raw)]);
+  expect(sent).toEqual([{ kind: "issue", id: "owner/repo#41", label: "Login [bug]" }]);
 });

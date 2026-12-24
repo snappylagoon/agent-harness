@@ -45,6 +45,8 @@
     "eval:decisions": "bun scripts/EvaluateDecisions.ts",
     "golden": "bun scripts/Golden.ts",
     "stress": "bun scripts/stress/Stress.ts",
+    "stress:ramp": "bun scripts/stress/Ramp.ts",
+    "stress:soak": "bun scripts/stress/Ramp.ts --soak",
     "bench": "bun scripts/Bench.ts",
     "bus:measure": "bun scripts/BusMeasure.ts",
     "golden:fast": "bun scripts/Golden.ts --tier=fast",

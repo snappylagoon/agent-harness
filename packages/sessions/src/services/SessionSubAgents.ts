@@ -112,6 +112,14 @@ class ScopedDelegateSource implements IAgentSource {
   }
 }
 
+/**
+ * Let the event loop turn once. The storage driver is synchronous, so every await of a delegate start is a microtask:
+ * N children that start together would run as one busy stretch of the main thread (1 s at N = 4). A timer turn is used,
+ * not setImmediate: the host timers (loop lag, leases, turn loops) only run between timer turns. Call it only between
+ * whole units of work: no open transaction of the caller and no lease held.
+ */
+const yieldToLoop = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
+
 export class SessionDelegateRunner implements IAiDelegateRunner {
   constructor(
     private readonly env: SessionEnv,
@@ -130,6 +138,7 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
    * The reserve call is synchronous and follows the root lookup with no await between, so a burst cannot pass the cap.
    */
   async run(input: Parameters<IAiDelegateRunner["run"]>[0]): Promise<AiDelegateRun> {
+    await yieldToLoop();
     const rootId = treeRootOf.get(this.parentSessionId) ?? (await this.resolveRoot());
     const taken = treeSlots.reserve(rootId, maxLiveSubagentsPerTree());
     if (isTreeFull(taken)) {
@@ -360,6 +369,7 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
         slot = await slots.acquire(limit, input.signal);
         logDelegateWait({ chat: this.parentSessionId, delegate: input.delegate.name, waitedMs: slot?.waitedMs ?? 0, running: slots.running, waiting: slots.waiting, limit });
       }
+      await yieldToLoop();
       const run = this.turns.executeTurn(childEnv, { turnId: started.turn.id, worker: childEnv.worker });
       stop = (): void => {
         void this.cancelChild(childEnv, caller, child, started.turn.id, run.cancel("the lead was stopped"));

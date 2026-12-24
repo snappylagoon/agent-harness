@@ -69,6 +69,8 @@ A delegate run through a session host is a **child session**: a real session row
 lead's caller) with its own timeline, turns, messages, tool calls, events, usage and trace. It links back with
 `parentSessionId`, `parentTurnId` and `parentCallId`. Everything that reads a session reads it (history, feed, trace, usage).
 
+**Start.** `SessionDelegateRunner.run` lets the event loop turn once (one timer turn, `yieldToLoop`) before it reads anything, and once more after the child turn is committed and before it runs it. The storage driver is synchronous, so without these two points the N children of one tool batch start as one busy stretch of the main thread (1 s at N = 4) that starves the timers of the host. The yields sit between whole units of work: no transaction of the caller is open and no lease is held.
+
 A child inherits the parent turn's effective permission grant, including restrictions on that turn, in its session settings.
 Explicit child restrictions can narrow that grant; a child cannot widen a manual parent to Full access or discard parent ask,
 deny, denied-command or read-only shell rules. A Full access child can create and edit files and run shell writes in its

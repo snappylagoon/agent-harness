@@ -1,0 +1,29 @@
+{"t":"2026-12-24T11:03:19.606Z","level":"warn","kind":"slow_transaction","pid":44436,"label":"host.withEnv","ms":438,"statements":32}
+{"t":"2026-12-24T11:03:21.548Z","level":"warn","kind":"slow_transaction","pid":44436,"label":"bus (event log)","ms":305,"statements":3}
+{"t":"2026-12-24T11:03:21.706Z","level":"warn","kind":"loop_lag","pid":44436,"driftMs":1094,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:03:22.681Z","level":"warn","kind":"loop_lag","pid":44436,"driftMs":446,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:03:27.101Z","level":"warn","kind":"loop_stall","pid":44436,"lateMs":2214,"thresholdMs":2000,"recovered":false,"syncRunning":null,"syncRecent":[{"label":"git (version)","ms":120},{"label":"git (version)","ms":191}]}
+{"t":"2026-12-24T11:03:24.637Z","level":"warn","kind":"loop_lag","pid":44436,"driftMs":318,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:03:27.471Z","level":"warn","kind":"loop_stall","pid":44436,"lateMs":2584,"thresholdMs":2000,"recovered":true,"syncRunning":{"label":"git (version)","runningMs":191},"syncRecent":[{"label":"git (version)","ms":120},{"label":"git (version)","ms":191}]}
+{"t":"2026-12-24T11:03:27.326Z","level":"warn","kind":"loop_lag","pid":44436,"driftMs":2590,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:03:28.129Z","level":"warn","kind":"loop_lag","pid":44436,"driftMs":702,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:03:29.024Z","level":"warn","kind":"loop_lag","pid":44436,"driftMs":692,"inFlight":1,"ops":[{"op":"POST /api/v1/harness/sessions/4ce8416c-3463-4c73-a512-af9a24e5b858/approvals/ask%3Acall_0_0/answer","ms":36}]}
+{"t":"2026-12-24T11:03:29.089Z","level":"warn","kind":"slow_transaction","pid":44436,"label":"turn.execute","ms":478,"statements":20}
+{"t":"2026-12-24T11:03:29.447Z","level":"warn","kind":"loop_lag","pid":44436,"driftMs":324,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:03:30.061Z","level":"warn","kind":"loop_lag","pid":44436,"driftMs":514,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:03:30.435Z","level":"warn","kind":"loop_lag","pid":44436,"driftMs":273,"inFlight":1,"ops":[{"op":"GET /api/v1/harness/sessions/1d4f90d5-af06-49ab-9f91-62fca8b28a81/jobs","ms":165}]}
+{"t":"2026-12-24T11:03:30.543Z","level":"warn","kind":"slow_transaction","pid":44436,"label":"turn.execute","ms":336,"statements":18}
+{"t":"2026-12-24T11:03:30.984Z","level":"warn","kind":"loop_lag","pid":44436,"driftMs":449,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:03:33.031Z","level":"warn","kind":"loop_lag","pid":44436,"driftMs":1947,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:03:33.576Z","level":"warn","kind":"loop_lag","pid":44436,"driftMs":445,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:03:34.096Z","level":"warn","kind":"loop_lag","pid":44436,"driftMs":420,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:03:34.471Z","level":"warn","kind":"loop_lag","pid":44436,"driftMs":266,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:03:35.336Z","level":"warn","kind":"loop_lag","pid":44436,"driftMs":774,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:03:35.957Z","level":"warn","kind":"loop_lag","pid":44436,"driftMs":521,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:03:36.604Z","level":"warn","kind":"loop_lag","pid":44436,"driftMs":546,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:03:37.087Z","level":"warn","kind":"loop_lag","pid":44436,"driftMs":383,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:03:37.399Z","level":"warn","kind":"loop_lag","pid":44436,"driftMs":212,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:03:38.473Z","level":"warn","kind":"loop_lag","pid":44436,"driftMs":268,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:03:38.917Z","level":"warn","kind":"loop_lag","pid":44436,"driftMs":344,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:03:40.035Z","level":"warn","kind":"loop_lag","pid":44436,"driftMs":546,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:03:40.325Z","level":"warn","kind":"slow_transaction","pid":44436,"label":"turn.execute","ms":222,"statements":12}

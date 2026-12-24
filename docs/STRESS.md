@@ -27,6 +27,7 @@
 | `--duration S` | 30 | Seconds the personas run |
 | `--seed X` | 1 | Seed of all random draws (think times, picks). A persona draws from `seed:persona-id` |
 | `--profile NAME` | `stress-mock-wide` | Model profile folder under `config/profiles/` |
+| `--ui K` | 0 (off) | Open K browser pages for the UI probes (see Browser UI probes) |
 
 Example: `bun run stress --sessions 8 --duration 20`.
 
@@ -58,9 +59,20 @@ The last line is `stress: result <path>`. The file `result.json` there has:
 
 Exit codes: 0 clean, 1 unexpected errors, 2 a stale step, 64 bad arguments.
 
+## Browser UI probes
+
+`--ui K` opens K pages in Edge (through `playwright-core`) on the app in browser mode (`<vite>/?api=<host url>&token=<token>`) while the personas run. It is optional. Without Edge or `playwright-core` the run prints `stress: ui probes skipped: <reason>` and goes on; a skipped probe never fails a run. Manual use: `bun scripts/stress/Ui.ts --host-url U --token T --pages K --duration S`.
+
+- The app is served by `bun run --cwd apps/agent-harness-app dev` on a free port at below-normal priority. If it does not answer in 60 seconds the probe prints `STALE: ui server`, stops it and is skipped. Only the pid it started (and its tree) is stopped.
+- Each page runs an in-page probe (`scripts/stress/Ui.ts`, `probeScript`): long tasks (`PerformanceObserver`), a frame-time ring (`requestAnimationFrame`), the DOM node count, the JS heap (null when the browser has none), `window.__freezeProbe.verdict()` when present, and a detector (every 500 ms) of the failure screens: the error boundary (`The app stopped working`), the navigation failure (role `alert` with `The workspace could not be loaded.` or `This session or project no longer exists.`, and the buttons `Retry` and `Open Chats`) and the plugin page placeholder (`stopped working.`). A screen counts once each time it appears.
+- Light actions (open Chats) run every 3 seconds; a missing control is ignored.
+- Budgets per page: 0 failure-screen hits (FAIL); frame p95 below 50 ms and p99 below 100 ms (WARN); long tasks over 200 ms below 5 per minute (WARN); longest long task below 1000 ms (FAIL). A failure screen hit or a FAIL row saves a screenshot in the run folder (next to `result.json`); the paths are in `ui.screenshots`.
+- `result.json` has `ui`: the report (`ok`, `pages` with `summary`, `budget` and `level`, `screenshots`, `failureScreenHits`), `{ skipped: true, reason }`, or null when `--ui` is 0. Failure screen hits count as unexpected errors for `ok`.
+- The probe stops the browser and the Vite server at the end, also after an abort or a stale step.
+
 ## `STALE:` lines
 
-A step that does not end prints `STALE: <step>` and the run goes on to clean up. The steps are `lock`, `host`, `health`, `personas`, `drain` and `stop`. A hard timeout (duration plus the lock timeout plus 180 seconds) prints `STALE: <step>`, stops the host, releases the lock and exits with code 2. A turn that does not end in 60 seconds prints `STALE: turn <id> of session <id> did not end ...` and counts as `turnsStale`.
+A step that does not end prints `STALE: <step>` and the run goes on to clean up. The UI probe adds the line `STALE: ui server`. The steps are `lock`, `host`, `health`, `personas`, `drain` and `stop`. A hard timeout (duration plus the lock timeout plus 180 seconds) prints `STALE: <step>`, stops the host, releases the lock and exits with code 2. A turn that does not end in 60 seconds prints `STALE: turn <id> of session <id> did not end ...` and counts as `turnsStale`.
 
 ## Tests
 

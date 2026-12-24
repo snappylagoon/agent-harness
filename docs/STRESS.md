@@ -144,6 +144,53 @@ To tune: edit the file, or pass another file with `--budgets PATH` (same format)
 
 A ramp writes `docs/specs/reports/<date>-stress-<name>.md` (or `--report-dir`) and the raw data `work/stress/<name>-<time>/report.json`. The report has the commit, the machine, what could not be run (unavailable scenarios and parts not built), the ops table and the verdict rows of every step, the breaking point of each scenario and the UI probe. A report added to `docs/specs/reports/` needs a row in `docs/specs/README.md`. The per-run `result.json` stays in the OS temp folder (see Reading the result).
 
+## Full desktop: `bun run stress:app`
+
+`bun run stress:app` (`scripts/stress/App.ts`) runs the whole desktop app, not only the host. It starts one isolated parallel instance of the checkout it is run from through `scripts/DesktopParallel.ts` with the `stress-mock` profile, then for a soak time it samples the processes of the instance and probes the window with UI Automation. At the end it stops only that instance. It drives no load by itself (see Pending live gates).
+
+**Use a dedicated worktree.** The run refuses the main checkout, an instance whose data folder is the default one, and a checkout that runs a non-parallel app (your own app). Example (PowerShell):
+
+```
+git worktree add -b stress C:/Users/<you>/orca/agent-harness-worktrees/stress
+cd C:/Users/<you>/orca/agent-harness-worktrees/stress
+bun install
+bun run stress:app -- --dry-run     # review the plan: nothing is started
+bun run stress:app -- --name stress --duration 600
+```
+
+The first managed build in that worktree takes many minutes (Rust and the sidecar). Run it in the background with a log and read the tail. A log that did not grow for 2 minutes is stale.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--name SLUG` | `stress` | The instance (1 to 24 characters of `a-z`, `0-9`, `-`). Its data folder is `%APPDATA%\com.agentharness.desktop-<slug>` |
+| `--duration S` | 60 | Soak time after the window is ready |
+| `--no-nice` | nice is on | Without it, every process of the instance goes to below normal priority |
+| `--dry-run` | off | Prints the plan, runs the isolation check and `DesktopParallel --dry-run`, starts nothing, takes no lock |
+| `--keep` | off | Does not stop the instance at the end |
+| `--stop` | off | Only stops this instance and exits |
+| `--probe-every S` | 30 | UI Automation probe interval |
+| `--sample-every S` | 5 | Process sample interval |
+| `--ready-timeout-min M` | 30 | Wait for the window; then `STALE: ready` |
+| `--no-uia` | probe is on | Turns the probe off |
+| `--model-profile NAME` | `stress-mock` | The model profile of the instance (the stress door profile) |
+
+What it does, in order: the checkout gate; `DesktopParallel --check`; the run lock (the same file as `bun run stress`, so a host run and a desktop run never overlap); `DesktopParallel --name <slug> --model-profile stress-mock` as a child process with its log in the temp folder; the run record `%LOCALAPPDATA%\agent-harness-parallel\<slug>\run.json`; the soak loop; the stop; the result.
+
+- **`--nice`.** Rust and webview children appear late, so on every sample tick the processes of the instance (the process tree of the recorded pid plus the processes whose command line names its data folder, never this process) that were not yet lowered go to below normal priority. The number is printed.
+- **Sampler.** Each tick takes the memory of every process of the instance and sums it per class: `host` (`agent-harness-api` sidecar), `webview` (`msedgewebview2.exe`), `shell` (`agent-harness-app.exe`), `other`. At the end it prints max, last and slope in MB per hour per class and PASS/FAIL lines against the budgets: webview RSS below 1.5 GB, slope below 30 MB/h for host and webview. A slope over less than 10 minutes is printed as SKIP. It also digests `<data>/logs/host.log` like `bun run stress`.
+- **UIA probe.** `scripts/stress/AppLive.ps1` finds the window `Agent Harness [<slug>]` of the shell process and one visible element (the `New session` link), and prints one JSON line with the time in ms. It never clicks, types or takes the foreground. Each call has a 20 s limit. Three failures in a row are the verdict FAIL `window not responding` (not stale).
+- **Stop scope.** It runs `bun scripts/DesktopParallel.ts --name <slug> --stop`: the process tree of the recorded pid and the processes naming the data folder. It never calls `stopStaleDesktop` and never stops a process by image name. It runs in a `finally`, on SIGINT and SIGTERM and after errors, unless `--keep`. The data folder is kept.
+- **Result.** `agent-harness-stress-app-<slug>-<time>/result.json` in the temp folder: RSS summaries, probe latencies, the verdict rows and the host log digest.
+- **Exit codes.** 0 pass, 1 a FAIL row or a refusal, 2 stale (`STALE: ready`, or the lock), 64 bad arguments, 130 interrupted.
+
+The stress door file `<data>/stress/driver.json` is only checked for (present or absent); its token is never read or printed.
+
+**Pending live gates (not run in the step that built this):**
+
+- A first managed build and a real `stress:app` run in a dedicated worktree. It takes many minutes and was NOT run; the numbers above are therefore unmeasured.
+- Driving personas through `driver.json` in desktop mode. The wrapper does not drive load yet.
+- A run of `AppLive.ps1` against a real window (the element name `New session` comes from `scripts/browser-live/Drive.ps1`).
+
 ## Commands
 
 | Command | What it does |
@@ -152,11 +199,13 @@ A ramp writes `docs/specs/reports/<date>-stress-<name>.md` (or `--report-dir`) a
 | `bun run stress:ramp [--scenario R1\|R1,R3\|all] [--step-duration S] [--wall-minutes M] [--budgets PATH] [--report-dir DIR] [--name NAME] [--seed X] [--profile NAME] [--dry-run]` | The search of each scenario. Default: R1 to R10 (R9 is listed as not run). `all` adds R12. Step 30 s, wall limit 90 min. `--dry-run` prints the planned steps and exits |
 | `bun run stress:soak [--hours H] [--of-breaking-point N] [...]` | R11 as one run of H hours (default 1) at half of N sessions (default 16), judged with the heap slope row. Same entry file as the ramp (`Ramp.ts --soak`) |
 
+| `bun run stress:app [flags]` | The full desktop in a dedicated worktree (see Full desktop) |
+
 Run the ramp and the soak in the background with a log, and read its tail every 30 to 60 seconds: `bun run stress:ramp > work/ramp.log 2>&1 &`. A log that has not grown for 2 minutes is stale: stop only the process you started, by pid. A stale step prints `STALE: <scenario> N=<n> <step>`, ends the ramp and exits 2. Exit codes: 0 pass, 1 a budget FAIL, 2 stale, 64 bad arguments, 130 interrupted. Only one run holds the host at a time (the run lock). Never run these against the desktop app: they start their own isolated host.
 
 ## Tests
 
-`tests/scripts/StressScenarios.test.ts` covers the scenario table (a ladder or a reason for each id, `argsFor` of representative steps), the ramp arguments, the dry-run plan, a ramp with a fake runner (pass, budget fail, stale) and the isolation check of `Ramp.ts`. `tests/scripts/StressPersona.test.ts` holds the transition tables (all eight personas), the options and the flags. `tests/scripts/StressFixtures.test.ts` covers the fixtures and the seeder. `tests/scripts/StressSmoke.test.ts` runs a 1-session and an 8-session run of 8 seconds against the real host with the mock model, and one run of the four new personas (seeded transcript, 100-file repo); it checks that turns completed, that no unexpected error happened, and that the host is stopped and the lock released.
+`tests/scripts/StressApp.test.ts` covers the arguments, the checkout gate (main checkout, foreign app, dedicated worktree), the nice targets with fake process lists, the process classes, the budget rows, the probe line and the failures in a row, the stop plan and the dry-run text (no real process). `tests/scripts/StressScenarios.test.ts` covers the scenario table (a ladder or a reason for each id, `argsFor` of representative steps), the ramp arguments, the dry-run plan, a ramp with a fake runner (pass, budget fail, stale) and the isolation check of `Ramp.ts`. `tests/scripts/StressPersona.test.ts` holds the transition tables (all eight personas), the options and the flags. `tests/scripts/StressFixtures.test.ts` covers the fixtures and the seeder. `tests/scripts/StressSmoke.test.ts` runs a 1-session and an 8-session run of 8 seconds against the real host with the mock model, and one run of the four new personas (seeded transcript, 100-file repo); it checks that turns completed, that no unexpected error happened, and that the host is stopped and the lock released.
 
 ## Known limit
 

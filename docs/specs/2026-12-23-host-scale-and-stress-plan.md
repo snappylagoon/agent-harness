@@ -113,7 +113,7 @@ Design: [stress test design](investigations/2026-12-23-stress-test-design.md). S
 | x5 (built 2026-12-24: `scripts/stress/{Persona,Fixtures,Seed,Driver,Stress}.ts`, `tests/scripts/StressPersona.test.ts`, `StressFixtures.test.ts`, `StressSmoke.test.ts`, docs/STRESS.md) | Personas `reader`, `tabber`, `gitter`, `churner`; repo fixtures; long-transcript seeder | C |
 | x6 (built 2026-12-24: `scripts/stress/{Scenarios,Ramp,Budgets,Search,Report}.ts`, `scripts/stress/budgets.json`, `package.json` scripts `stress:ramp` and `stress:soak`, `tests/scripts/StressScenarios.test.ts`, docs/STRESS.md; R9 faults not built: no persona option selects a fault mix; no baseline report yet) | Scenarios R1 to R12 (1 to 128 sessions, soak), budgets, breaking-point search, report; `docs/STRESS.md` | D |
 | x7 (built 2026-12-24: `scripts/stress/Ui.ts`, `--ui K` of `bun run stress`, `tests/scripts/StressUi.test.ts`, docs/STRESS.md) | Browser UI probes (error boundary, navigation failure screen, long tasks) | E |
-| x8 | `stress:app`: full desktop in its own worktree through `app:desktop:parallel`, with `--nice` | F |
+| x8 (built 2026-12-24: `scripts/stress/App.ts`, `AppLive.ps1`, `bun run stress:app`, `tests/scripts/StressApp.test.ts`, docs/STRESS.md; live desktop run pending: needs a dedicated worktree and a multi-minute Rust build) | `stress:app`: full desktop in its own worktree through `app:desktop:parallel`, with `--nice` | F |
 | x9 | One offline golden smoke step (about 3 minutes); ramps and soak stay on demand | D |
 | x10 | First baseline, tune budgets, report in `docs/specs/reports/` | serial |
 

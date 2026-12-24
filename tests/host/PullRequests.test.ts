@@ -9,9 +9,13 @@ import { EventType } from "@agent-harness/event-bus";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import type { GitHost } from "@agent-harness/host/methods/Git";
-import { createForgeStack, gitPrChecks, gitPrComment, gitPrComments, gitPrCreate, gitPrCurrent, gitPrDetail, gitPrMerge, gitPrResolveThread, gitPrUpdateBranch } from "@agent-harness/host/methods/PullRequests";
-import { ForgeError, ForgeErrorCode, GitPriority } from "@agent-harness/plugin-projects";
-import type { ForgeAdapter, IPr } from "@agent-harness/plugin-projects";
+import { createForgeStack, gitPrChecks, gitPrComment, gitPrComments, gitPrCreate, gitPrCurrent, gitPrDetail, gitPrMerge, gitPrResolveThread, gitPrUnwatch, gitPrUpdateBranch, gitPrWatch, disposeForgePrWatch } from "@agent-harness/host/methods/PullRequests";
+import { forgeWatchOf } from "@agent-harness/host/methods/ForgeWatchService";
+import { FORGE_WATCH } from "@agent-harness/host/methods/ForgeWatcher";
+import type { IClock } from "@agent-harness/host/taskfolders";
+import { ProviderId } from "@agent-harness/core";
+import { ForgeError, ForgeErrorCode, GITHUB_CAPABILITIES, GitPriority } from "@agent-harness/plugin-projects";
+import type { ChangeRequestProvider, ForgeAdapter, IPr } from "@agent-harness/plugin-projects";
 
 setDefaultTimeout(60_000);
 
@@ -71,7 +75,8 @@ const record = (name: string) => async (...args: unknown[]): Promise<void> => {
   calls.push(`${name}:${JSON.stringify(args.slice(1))}`);
   if (failWith !== null) throw failWith;
 };
-const forge: ForgeAdapter = {
+type Forge = ForgeAdapter & ChangeRequestProvider;
+const legacy: ForgeAdapter = {
   currentPr: async () => ({ status: "ok", pr: PR }),
   listChecks: async () => [{ id: "1", name: "unit", status: "completed", conclusion: "success" }],
   listComments: async () => [],
@@ -84,6 +89,16 @@ const forge: ForgeAdapter = {
   mergePr: record("merge"),
   postComment: record("comment"),
   resolveThread: record("resolve"),
+};
+/** The legacy adapter methods seen through the provider interface, as the gh adapter does. */
+const forge: Forge = {
+  ...legacy,
+  id: ProviderId.Github,
+  capabilities: GITHUB_CAPABILITIES,
+  current: (repo) => legacy.currentPr(repo.dir ?? repo.repo),
+  detail: (repo, number) => legacy.prDetail(repo.dir ?? repo.repo, number),
+  create: (repo, input) => legacy.createPr(repo.dir ?? repo.repo, input),
+  merge: (repo, input) => legacy.mergePr(repo.dir ?? repo.repo, input),
 };
 
 const input = (extra: object = {}): never => ({ caller: ann, target: { get sessionId() { return sessionId; } }, repo: folder, forge, prNumber: 7, ...extra }) as never;
@@ -120,7 +135,7 @@ describe("git.pr.* host", () => {
 
   test("detail returns the pull request, checks and threads from one forge call", async () => {
     detailCalls = 0;
-    const detail = await gitPrDetail(hostLike(), input());
+    const detail = await gitPrDetail(hostLike(), input({ forge: { ...forge } }));
     expect([detail.pr, detail.checks.map((check) => check.name), detail.threads]).toEqual([PR, ["unit"], []]);
     expect(detailCalls).toBe(1);
   });
@@ -169,12 +184,85 @@ describe("git.pr.* host", () => {
   });
 });
 
+describe("git.pr.watch host", () => {
+  const timers: { at: number; run: () => void; id: number }[] = [];
+  let now = 0;
+  let nextId = 0;
+  const clock: IClock = {
+    now: () => now,
+    setTimer: (run, ms) => { const id = ++nextId; timers.push({ at: now + ms, run, id }); return id; },
+    clearTimer: (handle) => { const at = timers.findIndex((one) => one.id === handle); if (at >= 0) timers.splice(at, 1); },
+  };
+  const advance = (ms: number): void => {
+    const end = now + ms;
+    for (;;) {
+      const due = timers.filter((one) => one.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (due === undefined) break;
+      timers.splice(timers.indexOf(due), 1);
+      now = Math.max(now, due.at);
+      due.run();
+    }
+    now = end;
+  };
+  let state: IPr["state"] = "OPEN";
+  const watchForge: Forge = { ...forge, detail: async () => ({ pr: { ...PR, state }, checks: [], threads: [], stack: null }) };
+  let gh: GitHost;
+  beforeAll(() => { gh = hostLike(); });
+  const watchInput = (clientId: string) => input({ forge: watchForge, clientId, watch: { clock, random: () => 0.5 } });
+  const key = () => ({ provider: "github", repo: folder, number: 7 });
+  const until = async (done: () => boolean): Promise<void> => {
+    for (let i = 0; i < 400 && !done(); i++) await Bun.sleep(5);
+    expect(done()).toBe(true);
+  };
+
+  afterAll(() => disposeForgePrWatch(gh));
+
+  test("watch returns ok; a second client shares the one watch; the last unwatch stops it after 30 s", async () => {
+    expect(await gitPrWatch(gh, watchInput("c1"))).toMatchObject({ ok: true });
+    await gitPrWatch(gh, watchInput("c2"));
+    const service = forgeWatchOf(gh);
+    expect(service.watcher.size()).toBe(1);
+    await until(() => service.watcher.revisionOf(key()) === 1);
+    expect(await gitPrUnwatch(gh, watchInput("c1"))).toEqual({ ok: true });
+    advance(FORGE_WATCH.stopDelay + 1);
+    expect(service.watcher.size()).toBe(1);
+    await gitPrUnwatch(gh, watchInput("c2"));
+    advance(FORGE_WATCH.stopDelay + 1);
+    expect(service.watcher.size()).toBe(0);
+  });
+
+  test("a changed detail publishes forge.pr_changed once with revision 2", async () => {
+    seen.length = 0;
+    state = "OPEN";
+    await gitPrWatch(gh, watchInput("c3"));
+    const service = forgeWatchOf(gh);
+    await until(() => service.watcher.revisionOf(key()) === 1);
+    expect(seen.filter((event) => event.type === EventType.ForgePrChanged)).toEqual([]);
+    state = "MERGED";
+    await gitPrMerge(gh, input({ forge: watchForge, method: "merge" }));
+    await until(() => seen.some((event) => event.type === EventType.ForgePrChanged));
+    const changes = seen.filter((event) => event.type === EventType.ForgePrChanged);
+    expect(changes).toHaveLength(1);
+    expect(changes[0]!.data).toMatchObject({ repo: folder, provider: "github", number: 7, revision: 2 });
+  });
+
+  test("a write on a pull request without a watch publishes no forge event", async () => {
+    seen.length = 0;
+    await gitPrMerge(gh, input({ forge: { ...forge }, method: "merge" }));
+    expect(seen.some((event) => event.type === EventType.ForgePrChanged)).toBe(false);
+  });
+
+  test("watch refuses a repo outside the target", async () => {
+    expect(await refusal(gitPrWatch(gh, input({ forge: watchForge, clientId: "c9", repo: join(base, "elsewhere") })))).toBe(AiErrorCode.InvalidInput);
+  });
+});
+
 describe("forge stack cache", () => {
   const ctl = new AbortController().signal;
   const make = () => {
     let clock = 1_000;
     let reads = 0;
-    const counted: ForgeAdapter = { ...forge, currentPr: async () => { reads += 1; return { status: "ok", pr: PR }; } };
+    const counted: Forge = { ...forge, current: async () => { reads += 1; return { status: "ok", pr: PR }; } };
     const stack = createForgeStack({ adapter: counted, now: () => clock });
     return { stack, reads: () => reads, advance: (ms: number) => { clock += ms; } };
   };

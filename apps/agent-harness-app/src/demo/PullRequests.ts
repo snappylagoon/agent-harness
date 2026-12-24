@@ -1,6 +1,7 @@
 import type { Script } from "@agent-harness/client-sdk/testing";
 import { fail } from "@agent-harness/client-sdk/testing";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
+import { ProviderId } from "@agent-harness/core/Projects";
 import { EventType } from "@agent-harness/event-bus";
 
 import type { DemoContext } from "./Context";
@@ -115,6 +116,16 @@ export function createPullRequests(context: DemoContext): Script {
     const data = "sessionId" in target ? { session_id: target.sessionId, repo } : { project_id: target.projectId, workspace: target.workspace ?? null, repo };
     context.publish?.(EventType.GitWorkingTreeChanged, "sessionId" in target ? target.sessionId : target.projectId, data);
   };
+  /** The watches of the demo: one per repo folder and number, with the clients that hold it and its revision. */
+  const watches = new Map<string, { clients: Set<string>; revision: number }>();
+  const watchKey = (repo: string, number: number): string => `${repo}\u0000${number}`;
+  /** A watched pull request changed (a check completed, a comment arrived): the revision rises and forge.pr_changed is published. */
+  const changed = (target: Target, repo: string, number: number): void => {
+    const watch = watches.get(watchKey(repo, number));
+    if (watch === undefined || watch.clients.size === 0) return;
+    watch.revision += 1;
+    context.publish?.(EventType.ForgePrChanged, "sessionId" in target ? target.sessionId : target.projectId, { repo, provider: ProviderId.Github, number, revision: watch.revision });
+  };
   const ensure = (path: string, branch: string | null): Pr | undefined => {
     if (!prs.has(path) && !endsWith(path, DEMO_NO_PR_SUFFIX)) prs.set(path, demoPr(branch === null || branch === "main" ? "feature/search" : branch));
     return prs.get(path);
@@ -133,6 +144,20 @@ export function createPullRequests(context: DemoContext): Script {
       const { target, repo, prNumber } = params as { target: Target; repo: string; prNumber: number };
       const pr = prOf(target, repo, prNumber);
       return { pr: wirePr(pr), checks: pr.checks, threads: pr.threads };
+    },
+    "git.pr.watch": (params) => {
+      const { target, repo, prNumber, clientId } = params as { target: Target; repo: string; prNumber: number; clientId: string };
+      prOf(target, repo, prNumber);
+      const watch = watches.get(watchKey(repo, prNumber)) ?? { clients: new Set<string>(), revision: 1 };
+      watch.clients.add(clientId);
+      watches.set(watchKey(repo, prNumber), watch);
+      return { ok: true, revision: watch.revision };
+    },
+    "git.pr.unwatch": (params) => {
+      const { target, repo, prNumber, clientId } = params as { target: Target; repo: string; prNumber: number; clientId: string };
+      prOf(target, repo, prNumber);
+      watches.get(watchKey(repo, prNumber))?.clients.delete(clientId);
+      return { ok: true };
     },
     "git.pr.checks": (params) => {
       const { target, repo, prNumber } = params as { target: Target; repo: string; prNumber: number };
@@ -166,6 +191,7 @@ export function createPullRequests(context: DemoContext): Script {
       if (pr.state === "MERGED" || pr.state === "CLOSED") throw fail(AiErrorCode.GitFailed, "the pull request is not open");
       pr.state = "MERGED";
       announce(target, repo);
+      changed(target, repo, prNumber);
       return { ok: true };
     },
     "git.pr.comment": (params) => {
@@ -179,6 +205,7 @@ export function createPullRequests(context: DemoContext): Script {
         if (thread === undefined) throw fail(AiErrorCode.InvalidInput, "no such review thread");
         thread.comments.push(added);
       }
+      changed(target, repo, prNumber);
       return { ok: true };
     },
     "git.pr.resolve_thread": (params) => {

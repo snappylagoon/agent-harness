@@ -42,6 +42,10 @@ export class ForgeWatchService {
     return this.watcher.watch(key, clientId);
   }
 
+  refresh(key: IForgeWatchKey): void {
+    this.watcher.refresh(key);
+  }
+
   unwatch(key: IForgeWatchKey, clientId: string): void {
     this.watcher.unwatch(key, clientId);
   }

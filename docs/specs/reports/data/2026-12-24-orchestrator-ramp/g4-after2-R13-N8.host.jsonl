@@ -1,0 +1,17 @@
+{"t":"2026-12-24T12:11:46.942Z","level":"warn","kind":"loop_lag","pid":26324,"driftMs":335,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:11:51.075Z","level":"warn","kind":"loop_lag","pid":26324,"driftMs":491,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:11:52.254Z","level":"warn","kind":"slow_transaction","pid":26324,"label":"bus (event log)","ms":381,"statements":3}
+{"t":"2026-12-24T12:11:52.281Z","level":"warn","kind":"loop_lag","pid":26324,"driftMs":1106,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:11:53.039Z","level":"warn","kind":"loop_lag","pid":26324,"driftMs":437,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:11:54.107Z","level":"warn","kind":"loop_lag","pid":26324,"driftMs":413,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:11:54.443Z","level":"warn","kind":"loop_lag","pid":26324,"driftMs":236,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:11:54.751Z","level":"warn","kind":"loop_lag","pid":26324,"driftMs":208,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:11:56.123Z","level":"warn","kind":"loop_lag","pid":26324,"driftMs":209,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:11:56.447Z","level":"warn","kind":"loop_lag","pid":26324,"driftMs":224,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:11:56.802Z","level":"warn","kind":"loop_lag","pid":26324,"driftMs":255,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:11:57.572Z","level":"warn","kind":"loop_lag","pid":26324,"driftMs":305,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:11:58.849Z","level":"warn","kind":"loop_lag","pid":26324,"driftMs":602,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:11:59.257Z","level":"warn","kind":"slow_transaction","pid":26324,"label":"turn.execute","ms":220,"statements":12}
+{"t":"2026-12-24T12:11:59.876Z","level":"warn","kind":"loop_lag","pid":26324,"driftMs":609,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:12:01.467Z","level":"warn","kind":"loop_lag","pid":26324,"driftMs":547,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:12:01.965Z","level":"warn","kind":"loop_lag","pid":26324,"driftMs":398,"inFlight":0,"ops":[]}

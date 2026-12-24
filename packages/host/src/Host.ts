@@ -141,7 +141,7 @@ import { secretsToolRedactor } from "./ToolScreen";
 import { NOTE_SOURCES, composeNotes } from "./Notes";
 import { runningChildren } from "@agent-harness/sessions";
 import { ProjectBindings, loadBinding, projectHarnessCwd, repoPathOf } from "./ProjectBinding";
-import { renderProjectContextInstructions, scanProjectContext, scanRootsForSession, summarizeProjectContext } from "./ProjectContext";
+import { renderProjectContextInstructions, scanProjectContext, scanProjectContextCached, scanRootsForSession, summarizeProjectContext } from "./ProjectContext";
 import type { ProjectContextScan, ProjectContextSummaryView } from "./ProjectContext";
 import { hostCommentIssue, hostCreateIssue, hostGetIssue, hostListIssueEvents, hostListIssues, hostUpdateIssue, hostCreateMilestone, hostListMilestones, hostUpdateMilestone } from "./methods/Issues";
 import * as pluginData from "./methods/PluginData";
@@ -1129,6 +1129,9 @@ export type CreatedApiToken = {
 
 const HOST_CALLER = AiCallerSchema.parse({ id: "host", kind: AiCallerKind.Service });
 
+/** A turn of the loop between the steps of one agent build (no unit of work is open there), so a batch of builds does not hold the loop for one long stretch. */
+const yieldBetweenBuildSteps = (): Promise<void> => new Promise((done) => setImmediate(done));
+
 export function registryAgentSource(
   root: IKernel["root"],
   agent: HostAgent,
@@ -1183,10 +1186,11 @@ export function registryAgentSource(
       const shell = folder === null ? null : sessionShell(root, agent.tools, enabled);
       const redact = (text: string): string => scrubPatterns(liveRedactor(root)?.scrub(text) ?? text).text;
       const chatFolders = folder === null ? null : bindings?.chats.get(session.id) ?? [];
-      const scannedContext = scanProjectContext({
+      const scannedContext = scanProjectContextCached({
         roots: scanRootsForSession({ project, folders: chatFolders, workspace: folder }),
         redact,
       });
+      await yieldBetweenBuildSteps();
       const prompt = readSystemPrompt(systemPrompt);
       const sessionText = bound === null ? null : config.instructions?.text;
       const projectContextText = renderProjectContextInstructions(scannedContext.contextFiles);
@@ -1210,6 +1214,7 @@ export function registryAgentSource(
         { session, settings: config, folders: chatFolders, project, shell, now: () => new Date(), git: createGitReader(), workspace: folder, redact, system: readSystemInfo(), ...(meterOf === undefined ? {} : { meter: meterOf(session) }), ...(readChildren === undefined ? {} : { runningChildren: readChildren }) },
         { onSkip: onNoteSkipped },
       );
+      await yieldBetweenBuildSteps();
       if (options.services !== undefined) { noteBrowserTurn(session, options.services); noteComputerTurn(session, options.services); }
       const catalogue = options.services === undefined ? undefined : await automationCatalogueTools(session, options.services, tools);
       const reserved = new Set<string>();

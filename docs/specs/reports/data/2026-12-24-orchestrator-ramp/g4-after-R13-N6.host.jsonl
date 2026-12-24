@@ -1,0 +1,47 @@
+{"t":"2026-12-24T12:05:04.400Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":315,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:05.297Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":688,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:05.806Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":227,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:06.328Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":422,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:08.125Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":411,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:09.535Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":382,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:10.749Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":1114,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:12.190Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":1341,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:13.100Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":809,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:13.453Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":254,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:13.526Z","level":"warn","kind":"slow_transaction","pid":19376,"label":"turn.execute","ms":726,"statements":18}
+{"t":"2026-12-24T12:05:13.734Z","level":"warn","kind":"slow_transaction","pid":19376,"label":"turn.execute","ms":202,"statements":54}
+{"t":"2026-12-24T12:05:13.962Z","level":"warn","kind":"slow_transaction","pid":19376,"label":"turn.execute","ms":205,"statements":10}
+{"t":"2026-12-24T12:05:14.312Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":759,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:15.056Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":413,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:15.451Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":295,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:17.641Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":1555,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:18.243Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":501,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:18.550Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":208,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:19.271Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":620,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:19.750Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":379,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:20.151Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":302,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:20.624Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":373,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:21.259Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":397,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:21.913Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":554,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:22.647Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":635,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:23.051Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":304,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:23.634Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":484,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:24.322Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":587,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:24.649Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":228,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:25.086Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":336,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:25.935Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":749,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:27.153Z","level":"warn","kind":"slow_transaction","pid":19376,"label":"bus (event log)","ms":305,"statements":3}
+{"t":"2026-12-24T12:05:27.521Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":1486,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:27.990Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":369,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:28.285Z","level":"warn","kind":"git_queue","pid":19376,"op":"--git-dir","lane":"snapshot","waitMs":1121,"queued":0}
+{"t":"2026-12-24T12:05:28.304Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":214,"inFlight":1,"ops":[{"op":"GET /api/v1/harness/sessions/997f468a-5efa-4805-a30f-a31d05f4f55f/jobs","ms":22}]}
+{"t":"2026-12-24T12:05:28.549Z","level":"warn","kind":"slow_transaction","pid":19376,"label":"turn.execute","ms":302,"statements":13}
+{"t":"2026-12-24T12:05:28.958Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":327,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:29.460Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":403,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:30.110Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":550,"inFlight":1,"ops":[{"op":"GET /api/v1/harness/sessions/997f468a-5efa-4805-a30f-a31d05f4f55f/jobs","ms":235}]}
+{"t":"2026-12-24T12:05:30.123Z","level":"warn","kind":"slow_transaction","pid":19376,"label":"turn.execute","ms":292,"statements":21}
+{"t":"2026-12-24T12:05:30.786Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":576,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:31.249Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":363,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:31.868Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":417,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:32.400Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":210,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T12:05:32.818Z","level":"warn","kind":"loop_lag","pid":19376,"driftMs":317,"inFlight":0,"ops":[]}

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { NOTE_SOURCES, NoteName, composeNotes } from "@agent-harness/host/Notes";
+import { NOTE_SOURCES, composeNotes } from "@agent-harness/host/Notes";
 import type { SessionNoteContext } from "@agent-harness/host/Notes";
 import { userNote } from "@agent-harness/host/UserNote";
 
@@ -30,21 +30,20 @@ describe("userNote", () => {
     ["both unknown tells nothing", {}, { name: null, email: null }, {}, null],
     ["no path: the setting only", { notes: { user: { name: "Bo" } } }, GIT, { workspace: null }, "name: Bo"],
     ["no path, no setting tells nothing", {}, GIT, { workspace: null }, null],
-    ["redaction applies", {}, GIT, { redact: (text) => text.replace("ada@x.io", "[redacted]") }, "name: Ada\nemail: [redacted]"],
   ];
   test.each(cases)("%s", async (_label, settings, git, over, expected) => {
     const note = await userNote(context(settings, git, over));
-    expect(note === null ? null : note.text).toBe(expected);
-    if (note !== null) expect(note.name).toBe(NoteName.User);
+    const told = note === null ? null : Object.entries(note.fields["user"] as object).map(([key, value]) => `${key}: ${value}`).join("\n");
+    expect(told).toBe(expected);
   });
 });
 
 describe("the user note gate", () => {
   test.each([
-    ["unset: no user note", {}, []],
-    ["enabled names user: the note", { notes: { enabled: ["user"] } }, [NoteName.User]],
+    ["unset: no user note", {}, false],
+    ["enabled names user: the note", { notes: { enabled: ["user"] } }, true],
   ] as const)("%s", async (_label, settings, expected) => {
     const notes = await composeNotes(NOTE_SOURCES, context(settings, GIT));
-    expect(notes.filter((entry) => entry.name === NoteName.User).map((entry) => entry.name)).toEqual([...expected]);
+    expect(/^user:/m.test(notes[0]!.text)).toBe(expected);
   });
 });

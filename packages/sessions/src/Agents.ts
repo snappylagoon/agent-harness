@@ -1,5 +1,5 @@
 
-import type { AiAgent } from "@agent-harness/agent/Agent";
+import type { AiAgent } from "@agent-harness/agent";
 import type { AiEventSink } from "@agent-harness/agent/events/Emitter";
 import type { Session } from "./records/Session";
 import type { SessionAgent } from "./records/SessionAgent";

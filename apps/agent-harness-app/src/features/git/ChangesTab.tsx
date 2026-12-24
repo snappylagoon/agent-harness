@@ -20,6 +20,7 @@ import { dockScope } from "../layout/useDockKeys";
 import { openGitDiff } from "../layout/Layout";
 import type { GitDiffScope } from "../layout/Layout";
 import { updateLayout } from "../layout/LayoutStore";
+import { Tip, TooltipGroup } from "../sidebar/Tip";
 import { pathLabel } from "../workspaces/ProjectCheckouts";
 import { GitHistory } from "../workspaces/GitHistory";
 import { BranchSwitcher } from "./BranchSwitcher";
@@ -157,17 +158,27 @@ export function ChangesTab({ projectId, target, branches, repoPath, onRepo, hist
     return (
       <section key={section} aria-label={heading} data-section={section}>
         <div className="flex h-(--chrome-height) items-center gap-1 pr-1">
-          <Button type="button" variant="ghost" aria-expanded={!collapsed} className="h-(--chrome-height) min-w-0 flex-1 justify-start gap-1 rounded-none px-2 text-xs font-medium tracking-wide"
-            onClick={() => dispatch({ kind: GitPanelEventKind.SectionToggled, section })}>
-            {collapsed ? <ChevronRightIcon aria-hidden /> : <ChevronDownIcon aria-hidden />}{heading} <span data-slot="section-count">{list.length}</span>
-          </Button>
-          <Button type="button" variant="ghost" size="xs" onClick={() => open(staged ? "staged" : "unstaged")}>View all diff<span className="sr-only"> of {heading.toLowerCase()}</span></Button>
+          <Tip label={collapsed ? "Expand section" : "Collapse section"}>
+            <Button type="button" variant="ghost" aria-expanded={!collapsed} className="h-(--chrome-height) min-w-0 flex-1 justify-start gap-1 rounded-none px-2 text-xs font-medium tracking-wide"
+              onClick={() => dispatch({ kind: GitPanelEventKind.SectionToggled, section })}>
+              {collapsed ? <ChevronRightIcon aria-hidden /> : <ChevronDownIcon aria-hidden />}{heading} <span data-slot="section-count">{list.length}</span>
+            </Button>
+          </Tip>
+          <Tip label={`Open the diff of all ${staged ? "staged" : "unstaged"} changes`}>
+            <Button type="button" variant="ghost" size="xs" onClick={() => open(staged ? "staged" : "unstaged")}>View all diff<span className="sr-only"> of {heading.toLowerCase()}</span></Button>
+          </Tip>
           {staged ? (
-            <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label="Unstage all" onClick={() => void run((api) => api.unstage())}><MinusIcon aria-hidden /></Button>
+            <Tip label="Unstage all">
+              <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label="Unstage all" onClick={() => void run((api) => api.unstage())}><MinusIcon aria-hidden /></Button>
+            </Tip>
           ) : (
             <>
-              <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label="Discard all changes" onClick={() => askDiscard(list.map((file) => file.path), "all changes")}><Undo2Icon aria-hidden /></Button>
-              <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label="Stage all" onClick={() => void run((api) => api.stage())}><PlusIcon aria-hidden /></Button>
+              <Tip label="Discard all changes">
+                <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label="Discard all changes" onClick={() => askDiscard(list.map((file) => file.path), "all changes")}><Undo2Icon aria-hidden /></Button>
+              </Tip>
+              <Tip label="Stage all">
+                <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label="Stage all" onClick={() => void run((api) => api.stage())}><PlusIcon aria-hidden /></Button>
+              </Tip>
             </>
           )}
         </div>
@@ -188,6 +199,7 @@ export function ChangesTab({ projectId, target, branches, repoPath, onRepo, hist
   };
 
   return (
+    <TooltipGroup>
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       {branchRepos.length > 1 ? (
         <div role="group" aria-label="Repository" className="flex h-(--chrome-height) shrink-0 items-center gap-1 overflow-x-auto border-b px-2">
@@ -204,17 +216,23 @@ export function ChangesTab({ projectId, target, branches, repoPath, onRepo, hist
           <BranchSwitcher projectId={projectId} target={target} branches={branches} repoPath={repoPath} />
         </div>
         {pr?.status === "ok" ? (
-          <Button type="button" size="sm" variant="outline" data-slot="pr-pill" className="h-(--chrome-control-height) shrink-0 gap-1" aria-label={`Open pull request #${pr.pr.number}`} onClick={onOpenPr}>
-            <GitPullRequestIcon aria-hidden />#{pr.pr.number}
-          </Button>
+          <Tip label="Open the pull request">
+            <Button type="button" size="sm" variant="outline" data-slot="pr-pill" className="h-(--chrome-control-height) shrink-0 gap-1" aria-label={`Open pull request #${pr.pr.number}`} onClick={onOpenPr}>
+              <GitPullRequestIcon aria-hidden />#{pr.pr.number}
+            </Button>
+          </Tip>
         ) : pr?.status === "none" ? (
-          <Button type="button" size="sm" className="h-(--chrome-control-height) shrink-0 gap-1" onClick={onOpenPr}>
-            <GitPullRequestCreateIcon aria-hidden />Create PR
-          </Button>
+          <Tip label="Create a pull request for this branch">
+            <Button type="button" size="sm" className="h-(--chrome-control-height) shrink-0 gap-1" onClick={onOpenPr}>
+              <GitPullRequestCreateIcon aria-hidden />Create PR
+            </Button>
+          </Tip>
         ) : null}
-        <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height) shrink-0" aria-label="Refresh" onClick={() => void refreshAll()}>
-          <RefreshCwIcon aria-hidden />
-        </Button>
+        <Tip label="Refresh">
+          <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height) shrink-0" aria-label="Refresh" onClick={() => void refreshAll()}>
+            <RefreshCwIcon aria-hidden />
+          </Button>
+        </Tip>
       </div>
       {repo === undefined ? null : <p data-slot="git-upstream" className="shrink-0 truncate border-b px-3 py-1 text-xs text-muted-foreground" title={upstreamText(repo)}>{upstreamText(repo)}</p>}
       {notice === null ? null : <p role="alert" className="shrink-0 border-b px-3 py-1 text-xs text-destructive">{notice}</p>}
@@ -227,11 +245,13 @@ export function ChangesTab({ projectId, target, branches, repoPath, onRepo, hist
             onStageAll={() => void run((api) => api.stage())} onCommit={askCommit} />
           <div role="toolbar" aria-label="Changes toolbar" className="flex h-(--chrome-height) shrink-0 items-center gap-1 border-b px-2">
             <DropdownMenu>
-              <DropdownMenuTrigger render={<Button type="button" variant="outline" size="sm" className="h-(--chrome-control-height) min-w-0 gap-1" aria-label={`Filter: ${filterLabel(panel.filter)}`} />}>
-                <span className="truncate">{filterLabel(panel.filter)}</span>
-                <Badge variant="secondary" data-slot="filter-count">{filterCount(files, panel.filter)}</Badge>
-                <ChevronDownIcon aria-hidden />
-              </DropdownMenuTrigger>
+              <Tip label="Filter changes">
+                <DropdownMenuTrigger render={<Button type="button" variant="outline" size="sm" className="h-(--chrome-control-height) min-w-0 gap-1" aria-label={`Filter: ${filterLabel(panel.filter)}`} />}>
+                  <span className="truncate">{filterLabel(panel.filter)}</span>
+                  <Badge variant="secondary" data-slot="filter-count">{filterCount(files, panel.filter)}</Badge>
+                  <ChevronDownIcon aria-hidden />
+                </DropdownMenuTrigger>
+              </Tip>
               <DropdownMenuContent align="start" aria-label="Filter changes">
                 <DropdownMenuRadioGroup value={panel.filter} onValueChange={(value) => { if (isFilter(value)) dispatch({ kind: GitPanelEventKind.FilterChanged, filter: value }); }}>
                   {FILTERS.map((one) => <DropdownMenuRadioItem key={one} value={one}>{filterLabel(one)} ({filterCount(files, one)})</DropdownMenuRadioItem>)}
@@ -239,11 +259,19 @@ export function ChangesTab({ projectId, target, branches, repoPath, onRepo, hist
               </DropdownMenuContent>
             </DropdownMenu>
             <span className="min-w-0 flex-1" />
-            <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label="Search changes" aria-pressed={panel.search !== null} onClick={() => dispatch({ kind: GitPanelEventKind.SearchToggled })}><SearchIcon aria-hidden /></Button>
-            <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label="List view" aria-pressed={panel.mode === GitViewMode.List} onClick={() => dispatch({ kind: GitPanelEventKind.ModeChanged, mode: GitViewMode.List })}><ListIcon aria-hidden /></Button>
-            <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label="Tree view" aria-pressed={panel.mode === GitViewMode.Tree} onClick={() => dispatch({ kind: GitPanelEventKind.ModeChanged, mode: GitViewMode.Tree })}><ListTreeIcon aria-hidden /></Button>
+            <Tip label="Search changes">
+              <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label="Search changes" aria-pressed={panel.search !== null} onClick={() => dispatch({ kind: GitPanelEventKind.SearchToggled })}><SearchIcon aria-hidden /></Button>
+            </Tip>
+            <Tip label="List view">
+              <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label="List view" aria-pressed={panel.mode === GitViewMode.List} onClick={() => dispatch({ kind: GitPanelEventKind.ModeChanged, mode: GitViewMode.List })}><ListIcon aria-hidden /></Button>
+            </Tip>
+            <Tip label="Tree view">
+              <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label="Tree view" aria-pressed={panel.mode === GitViewMode.Tree} onClick={() => dispatch({ kind: GitPanelEventKind.ModeChanged, mode: GitViewMode.Tree })}><ListTreeIcon aria-hidden /></Button>
+            </Tip>
             <DropdownMenu>
-              <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label="More changes actions" />}><EllipsisIcon aria-hidden /></DropdownMenuTrigger>
+              <Tip label="More actions">
+                <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label="More changes actions" />}><EllipsisIcon aria-hidden /></DropdownMenuTrigger>
+              </Tip>
               <DropdownMenuContent align="end" className="w-44" aria-label="Changes actions">
                 <DropdownMenuItem onClick={() => void run((api) => api.stage())}>Stage all</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => void run((api) => api.unstage())}>Unstage all</DropdownMenuItem>
@@ -286,12 +314,15 @@ export function ChangesTab({ projectId, target, branches, repoPath, onRepo, hist
         </AlertDialogContent>
       </AlertDialog>
       <section aria-label="History" className="border-t">
-        <Button type="button" variant="ghost" aria-expanded={historyExpanded} className="h-(--chrome-height) w-full justify-start gap-1 rounded-none px-2 text-xs font-medium tracking-wide"
-          onClick={() => onHistoryExpanded(!historyExpanded)}>
-          {historyExpanded ? <ChevronDownIcon aria-hidden /> : <ChevronRightIcon aria-hidden />}HISTORY
-        </Button>
+        <Tip label={historyExpanded ? "Hide history" : "Show history"}>
+          <Button type="button" variant="ghost" aria-expanded={historyExpanded} className="h-(--chrome-height) w-full justify-start gap-1 rounded-none px-2 text-xs font-medium tracking-wide"
+            onClick={() => onHistoryExpanded(!historyExpanded)}>
+            {historyExpanded ? <ChevronDownIcon aria-hidden /> : <ChevronRightIcon aria-hidden />}HISTORY
+          </Button>
+        </Tip>
         {historyExpanded ? ("sessionId" in history ? <GitHistory key={history.sessionId} sessionId={history.sessionId} {...(history.title === undefined ? {} : { title: history.title })} /> : <GitHistory key={history.projectId} projectId={history.projectId} />) : null}
       </section>
     </div>
+    </TooltipGroup>
   );
 }

@@ -1,10 +1,8 @@
-import type { AiTurnNote } from "@agent-harness/agent";
-
 import { pathsOf } from "./GitNote";
-import { NoteName } from "./NoteName";
+import type { NoteSection } from "./NoteSection";
 import type { SessionNoteContext } from "./Notes";
 
-export async function userNote(context: SessionNoteContext): Promise<AiTurnNote | null> {
+export async function userNote(context: SessionNoteContext): Promise<NoteSection | null> {
   const set = context.settings.notes?.user;
   let name = set?.name ?? null;
   let email = set?.email ?? null;
@@ -14,9 +12,8 @@ export async function userNote(context: SessionNoteContext): Promise<AiTurnNote 
     name ??= git.name;
     email ??= git.email;
   }
-  const lines = [...(name === null ? [] : [`name: ${name}`]), ...(email === null ? [] : [`email: ${email}`])];
-  if (lines.length === 0) {
+  if (name === null && email === null) {
     return null;
   }
-  return { name: NoteName.User, text: context.redact(lines.join("\n")), idle: false };
+  return { fields: { user: { ...(name === null ? {} : { name }), ...(email === null ? {} : { email }) } } };
 }

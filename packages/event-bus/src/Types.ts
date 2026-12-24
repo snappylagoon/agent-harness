@@ -28,6 +28,8 @@ export const EventType = {
   ProjectWorktreesChanged: "project.worktrees_changed",
   ProjectBranchSwitched: "project.branch_switched",
   GitWorkingTreeChanged: "git.working_tree_changed",
+  ForgePrChanged: "forge.pr_changed",
+  ForgeIssuesChanged: "forge.issues_changed",
   SessionCreated: "session.created",
   SessionUpdated: "session.updated",
   SessionDeleted: "session.deleted",
@@ -174,4 +176,12 @@ export interface GitWorkingTreeChangedPayload {
   readonly session_id?: string;
   readonly project_id?: string;
   readonly workspace?: string | null;
+}
+
+/** Data of `forge.pr_changed` and `forge.issues_changed`: the repo folder, the provider id, the pull request number (PR events) and a revision that only grows per watch. */
+export interface ForgeChangedPayload {
+  readonly repo: string;
+  readonly provider: string;
+  readonly number?: number;
+  readonly revision: number;
 }

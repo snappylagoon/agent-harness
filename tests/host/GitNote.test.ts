@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { yamlText } from "@agent-harness/core";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,10 +8,9 @@ import { join } from "node:path";
 import { aiMessageWithTurnNotes } from "@agent-harness/agent/TurnNote";
 import { AiRole } from "@agent-harness/core/Messages";
 import type { AiMessage } from "@agent-harness/core/Messages";
-import { GIT_NOTE_HEADER, forgetGitSnapshot, gitNote, isSecretPath, renderGitNote } from "@agent-harness/host/GitNote";
+import { GIT_NOTE_HEADER, forgetGitSnapshot, gitNote, gitSection, isSecretPath } from "@agent-harness/host/GitNote";
 import { createGitReader } from "@agent-harness/host/GitReader";
 import type { GitRepoState } from "@agent-harness/host/GitReader";
-import { NoteName } from "@agent-harness/host/Notes";
 import type { SessionNoteContext } from "@agent-harness/host/Notes";
 import { GitError } from "@agent-harness/plugin-projects";
 
@@ -43,27 +43,29 @@ const context = (read: (path: string) => GitRepoState | null, over: Partial<Sess
 });
 const user = (text: string): AiMessage => ({ role: AiRole.USER, content: [{ kind: "text", text }] }) as unknown as AiMessage;
 
-describe("renderGitNote", () => {
-  test("the lines in a fixed order", () => {
-    const text = renderGitNote([repo({ changes: [" M a.ts"] })]);
-    expect(text).toBe(
-      `${GIT_NOTE_HEADER}\nrepo: api (/r/api)\n  branch: main\n  default_branch: main\n  user_name: Ada\n  status:\n     M a.ts\n  recent_commits:\n    bbbbbbb first`,
-    );
+const render = (repos: readonly GitRepoState[]): string => yamlText(gitSection(repos).fields);
+
+describe("gitSection", () => {
+  test("the facts of a repo, after the snapshot warning", () => {
+    expect(gitSection([repo({ changes: [" M a.ts"] })]).fields).toEqual({
+      git_snapshot: GIT_NOTE_HEADER,
+      repos: [{ name: "api", path: "/r/api", branch: "main", default_branch: "main", user_name: "Ada", status: [" M a.ts"], recent_commits: ["bbbbbbb first"] }],
+    });
   });
 
   test.each([
-    ["branch", { branch: null }, "\n  branch:"],
+    ["branch", { branch: null }, " branch:"],
     ["default_branch", { defaultBranch: null }, "default_branch:"],
     ["user_name", { userName: null }, "user_name:"],
     ["recent_commits", { commits: [] }, "recent_commits:"],
     ["status when clean", { changes: [] }, "status:"],
   ] as const)("a null %s is left out", (_label, over, line) => {
-    expect(renderGitNote([repo(over)])).not.toContain(line);
+    expect(render([repo(over)])).not.toContain(line);
   });
 
   test("status over the cap tells 20 lines and the rest as a count", () => {
     const status = Array.from({ length: 23 }, (_unused, index) => ` M f${index}.ts`);
-    const text = renderGitNote([repo({ changes: status })]);
+    const text = render([repo({ changes: status })]);
     expect(text).toContain(" M f19.ts");
     expect(text).not.toContain(" M f20.ts");
     expect(text).toContain("... and 3 more");
@@ -71,14 +73,14 @@ describe("renderGitNote", () => {
 
   test("a subject is cut at 100 characters and commits at 5", () => {
     const commits = Array.from({ length: 7 }, (_unused, index) => ({ sha: `${index}`.repeat(40), subject: "x".repeat(150) }));
-    const text = renderGitNote([repo({ commits })]);
-    expect(text).toContain(`0000000 ${"x".repeat(100)}\n`);
+    const text = render([repo({ commits })]);
+    expect(text).toContain(`0000000 ${"x".repeat(100)}`);
     expect(text).not.toContain("x".repeat(101));
     expect(text).not.toContain("5555555");
   });
 
   test("secret paths are left out and do not count", () => {
-    const text = renderGitNote([repo({ changes: [" M .env", "?? deploy/server.pem", " M a.ts"] })]);
+    const text = render([repo({ changes: [" M .env", "?? deploy/server.pem", " M a.ts"] })]);
     expect(text).toContain(" M a.ts");
     expect(text).not.toContain(".env");
     expect(text).not.toContain(".pem");
@@ -108,7 +110,7 @@ describe("the snapshot rule", () => {
   const turn = (state: GitRepoState, ctx: SessionNoteContext, history: readonly AiMessage[]) => {
     const state2 = state;
     const c = { ...ctx, git: { read: async () => state2, identity: async () => ({ name: null, email: null }) } };
-    return gitNote(c).then((note) => aiMessageWithTurnNotes(user("hi"), history, note));
+    return gitNote(c).then((section) => aiMessageWithTurnNotes(user("hi"), history, { name: "system_reminder", text: yamlText(section!.fields).trimEnd(), idle: false, sections: { always: [], idle: [] } }));
   };
 
   test.each([
@@ -120,13 +122,6 @@ describe("the snapshot rule", () => {
     const first = await turn(repo(), base, []);
     expect(first.content.length).toBe(2);
     expect((await turn(next, base, [first])).content.length).toBe(parts);
-  });
-
-  test("redaction is applied to the told text", async () => {
-    const secret = context(() => repo({ commits: [{ sha: "d".repeat(40), subject: "rotate ghp_SECRET" }] }), { redact: (text) => text.replace("ghp_SECRET", "[redacted]") });
-    const note = await gitNote(secret);
-    expect(note?.text).toContain("rotate [redacted]");
-    expect(note?.text).not.toContain("ghp_SECRET");
   });
 });
 
@@ -146,7 +141,7 @@ describe("which repos", () => {
     );
     const note = await gitNote(ctx);
     expect(asked).toEqual(["/r/api", "/r/b", "/r/api"]);
-    expect(note?.text.match(/^repo: /gm)?.length).toBe(2);
+    expect((note?.fields["repos"] as unknown[]).length).toBe(2);
   });
 
   test("a project session reads the repo paths, or the task folder worktrees when one is active", async () => {
@@ -210,14 +205,14 @@ describe("the real reader on a temp repo", () => {
     try {
       const ctx = { ...context(() => null, { workspace: dir }), git: real };
       const first = await gitNote(ctx);
-      expect(first?.text).toContain("  branch: main");
-      expect(first?.text).toContain("first commit");
+      expect(yamlText(first!.fields)).toContain("branch: main");
+      expect(yamlText(first!.fields)).toContain("first commit");
       writeFileSync(join(dir, "a.txt"), "2");
-      expect((await gitNote(ctx))?.text).toBe(first?.text);
+      expect(yamlText((await gitNote(ctx))!.fields)).toBe(yamlText(first!.fields));
       git(dir, "commit", "-am", "second commit");
       const third = await gitNote(ctx);
-      expect(third?.text).not.toBe(first?.text);
-      expect(third?.text).toContain("second commit");
+      expect(yamlText(third!.fields)).not.toBe(yamlText(first!.fields));
+      expect(yamlText(third!.fields)).toContain("second commit");
     } finally {
       restore();
       forgetGitSnapshot(String(0));
@@ -244,12 +239,5 @@ describe("the real reader on a temp repo", () => {
     });
     const state = await broken.read(dir);
     expect(state).toMatchObject({ branch: "main", head: null, changes: [], commits: [], viaMarker: true });
-  });
-});
-
-describe("the note name", () => {
-  test("is the shared constant", async () => {
-    const note = await gitNote(context(() => repo()));
-    expect(note?.name).toBe(NoteName.Git);
   });
 });

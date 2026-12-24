@@ -289,7 +289,7 @@ describe("the reference folders of a session", () => {
 
   test("the project note names them only when there are some", () => {
     const binding = bindings().get("s1")!;
-    expect(projectNote(binding).text).not.toContain("Reference folders");
-    expect(projectNote(binding, [ref]).text).toContain(`Reference folders you may read, not change: ${ref}.`);
+    expect(projectNote(binding).fields["project"]).not.toHaveProperty("read_only_reference_folders");
+    expect(projectNote(binding, [ref]).fields["project"]).toHaveProperty("read_only_reference_folders", [ref]);
   });
 });

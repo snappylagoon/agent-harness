@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { yamlText } from "@agent-harness/core";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -152,9 +153,8 @@ describe("what the model can do in a given folder", () => {
     await opened.host.addWorkspaceFolder({ caller: root, path: opened.given, access: "full" });
     await opened.host.addWorkspaceFolder({ caller: root, path: other, access: "ask" });
     const folders = opened.host.listWorkspaceFolders().items;
-    const note = foldersNote(folders).text;
-    expect(note).toContain(`${opened.given} (folder access: full)`);
-    expect(note).toContain(`${other} (folder access: ask)`);
+    const note = yamlText(foldersNote(folders).fields);
+    expect(foldersNote(folders).fields["folders"]).toEqual(expect.arrayContaining([{ path: opened.given, access: "full" }, { path: other, access: "ask" }]));
     expect(note).toContain("You cannot access anything outside your working folder and these folders");
     expect(workspaceNote("/work/s1")).not.toContain(opened.given);
   });

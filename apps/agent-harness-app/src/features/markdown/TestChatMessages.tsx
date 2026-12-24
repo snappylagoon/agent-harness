@@ -6,6 +6,9 @@ import { Tip } from "../sidebar/Tip";
 const longCode = Array.from({ length: 10 }, (_, index) => `function example${index}() {\n  const values = [1, 2, 3];\n  return values.map(value => {\n    return value * ${index + 1};\n  });\n}`).join("\n\n");
 const longRows = Array.from({ length: 35 }, (_, index) => `| Row ${index + 1} | ${index % 2 === 0 ? "Supported" : "Pending"} | A table row for scrolling and sticky-header checks |`).join("\n");
 
+const SAMPLE_IMAGE_URL = "https://example.com/image.png";
+const previewImageUrl = (): string => typeof window === "undefined" ? SAMPLE_IMAGE_URL : new URL("/markdown-visual-preview.svg", window.location.href).href;
+
 export const TEST_CHAT_MESSAGES = [
   "# Markdown test messages\n\nLocal preview: these samples are not sent to a model or saved in your conversation. Run `/test-chat-messages` again to show them, including from a fresh chat.",
   "## Ordinary Markdown\n\nA paragraph with **bold**, *italic*, ~~strikethrough~~, `inline code`, a [safe link](https://streamdown.ai), and a literal image placeholder: ![sample](https://example.com/image.png).\n\n### Lists\n\n- First item\n- Second item\n  - Nested item\n\n1. Ordered item\n2. Another item\n\n- [x] Completed task\n- [ ] Pending task\n\n> A blockquote with **formatting**.\n\n---",

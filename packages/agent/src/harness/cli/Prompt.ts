@@ -8,6 +8,8 @@ import { recalledIn, summariesOf } from "../../records/Messages";
 import { recalledText } from "../../records/Recall";
 import { aiSkillRender, aiSkillRendersWithoutInputs } from "../../skills/Skill";
 
+import { AI_SYSTEM_REMINDER, aiToldSections, aiTurnNotePart } from "../../TurnNote";
+
 const UNKNOWN_MODEL_REPLAY_TOKENS = 60_000;
 
 export type CliReplayLimits = {
@@ -39,6 +41,10 @@ function latestTurnNotes(messages: readonly AiMessage[]): string[] {
         latest.set(name, part.text);
       }
     }
+  }
+  if (latest.has(AI_SYSTEM_REMINDER)) {
+    const text = [...aiToldSections(messages, AI_SYSTEM_REMINDER).values()].join("\n");
+    latest.set(AI_SYSTEM_REMINDER, aiTurnNotePart({ name: AI_SYSTEM_REMINDER, text, idle: false }));
   }
   return [...latest.values()];
 }

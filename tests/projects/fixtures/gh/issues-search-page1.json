@@ -1,0 +1,83 @@
+{
+  "data": {
+    "search": {
+      "issueCount": 3,
+      "pageInfo": {
+        "hasNextPage": true,
+        "endCursor": "Y3Vyc29yOjI="
+      },
+      "nodes": [
+        {
+          "id": "I_kwDO1",
+          "number": 1,
+          "title": "Issue 1",
+          "url": "https://github.com/acme/app/issues/1",
+          "state": "OPEN",
+          "createdAt": "2026-12-01T09:00:00Z",
+          "updatedAt": "2026-12-21T10:00:00Z",
+          "closedAt": null,
+          "author": {
+            "login": "ana"
+          },
+          "assignees": {
+            "nodes": [
+              {
+                "login": "bo"
+              }
+            ]
+          },
+          "labels": {
+            "nodes": [
+              {
+                "name": "bug"
+              },
+              {
+                "name": "good first issue"
+              }
+            ]
+          },
+          "comments": {
+            "totalCount": 4
+          },
+          "milestone": {
+            "title": "v1"
+          }
+        },
+        {
+          "id": "I_kwDO2",
+          "number": 2,
+          "title": "Issue 2",
+          "url": "https://github.com/acme/app/issues/2",
+          "state": "OPEN",
+          "createdAt": "2026-12-01T09:00:00Z",
+          "updatedAt": "2026-12-22T10:00:00Z",
+          "closedAt": null,
+          "author": {
+            "login": "ana"
+          },
+          "assignees": {
+            "nodes": [
+              {
+                "login": "bo"
+              }
+            ]
+          },
+          "labels": {
+            "nodes": [
+              {
+                "name": "bug"
+              },
+              {
+                "name": "good first issue"
+              }
+            ]
+          },
+          "comments": {
+            "totalCount": 4
+          },
+          "milestone": null
+        }
+      ]
+    }
+  }
+}

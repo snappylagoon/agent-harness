@@ -7,6 +7,7 @@ import type { AiPermissionSettings } from "@agent-harness/agent";
 import { ProjectKind, ProjectRepoKind } from "@agent-harness/core";
 import { BUILTIN_HOOKS } from "../../packages/host/src/BuiltinHooks";
 import { projectNote } from "../../packages/host/src/ProjectBinding";
+import { composeNotes, type SessionNoteContext } from "../../packages/host/src/Notes";
 import { foldersNote } from "../../packages/host/src/Workspace";
 import { permissionWordingTexts } from "../support/PermissionWording";
 import { answer, ScriptedGenerator, toolCall } from "./EngineSupport";
@@ -42,8 +43,8 @@ async function bareWrite(options: {
   const model = new ScriptedGenerator(toolCall(tool, { input }), answer("done"));
   const child = new AiAgent("child", {
     model: "test:m", client: model, tools: runtime, settings: { permissions: options.child ?? {} },
-    note: [projectNote({ projectId: "fixture", name: "Fixture", kind: ProjectKind.Folder, folder: root, workspace: null,
-      repos: [{ name: "linked", path: linked, kind: ProjectRepoKind.Folder, branch: null, remotes: [], access: WorkspaceAccess.Ask }] }), foldersNote(folders)],
+    note: await composeNotes([{ name: "project", build: async () => projectNote({ projectId: "fixture", name: "Fixture", kind: ProjectKind.Folder, folder: root, workspace: null,
+      repos: [{ name: "linked", path: linked, kind: ProjectRepoKind.Folder, branch: null, remotes: [], access: WorkspaceAccess.Ask }] }) }, { name: "folders", build: async () => foldersNote(folders) }], { redact: (text: string) => text } as SessionNoteContext),
   });
   let asks = 0;
   const parent = new AiAgent("parent", {
@@ -79,7 +80,7 @@ describe("generated permission guidance", () => {
 
   test("a full-access child receives the generated notes and descriptions before an actual linked-folder write", async () => {
     const result = await bareWrite({ linked: true });
-    expect(result.shown).toContain("folder access: ask");
+    expect(result.shown).toContain("access: ask");
     expect(result.shown).toContain("Active permissions, explicit rules and safety guards");
     expect([result.asks, result.content]).toEqual([0, "after"]);
   });

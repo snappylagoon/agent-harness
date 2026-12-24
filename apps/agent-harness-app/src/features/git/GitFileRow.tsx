@@ -2,6 +2,7 @@ import { ChevronDownIcon, ChevronRightIcon, FileIcon, MinusIcon, PlusIcon, Undo2
 
 import { Button } from "@/components/ui/button";
 
+import { Tip } from "../sidebar/Tip";
 import type { GitFile } from "../../client/Git";
 import { GitSection, dirOf, nameOf, statusLetter, statusWord } from "./GitPanelState";
 import type { GitRow } from "./GitPanelState";
@@ -46,11 +47,17 @@ export function GitRowView({ row, section, onOpen, onToggleFolder, onStage, onUn
       )}
       <span className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100">
         {staged ? (
-          <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label={`Unstage ${file.path}`} onClick={() => onUnstage(file)}><MinusIcon aria-hidden /></Button>
+          <Tip label="Unstage file">
+            <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label={`Unstage ${file.path}`} onClick={() => onUnstage(file)}><MinusIcon aria-hidden /></Button>
+          </Tip>
         ) : (
           <>
-            <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label={`Discard changes to ${file.path}`} onClick={() => onDiscard(file)}><Undo2Icon aria-hidden /></Button>
-            <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label={`Stage ${file.path}`} onClick={() => onStage(file)}><PlusIcon aria-hidden /></Button>
+            <Tip label="Discard changes">
+              <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label={`Discard changes to ${file.path}`} onClick={() => onDiscard(file)}><Undo2Icon aria-hidden /></Button>
+            </Tip>
+            <Tip label="Stage file">
+              <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label={`Stage ${file.path}`} onClick={() => onStage(file)}><PlusIcon aria-hidden /></Button>
+            </Tip>
           </>
         )}
       </span>

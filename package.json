@@ -49,6 +49,7 @@
     "stress:soak": "bun scripts/stress/Ramp.ts --soak",
     "stress:orch": "bun scripts/stress/Orch.ts",
     "stress:app": "bun scripts/stress/App.ts",
+    "stress:forge": "bun scripts/stress/ForgeLoad.ts",
     "bench": "bun scripts/Bench.ts",
     "bus:measure": "bun scripts/BusMeasure.ts",
     "golden:fast": "bun scripts/Golden.ts --tier=fast",

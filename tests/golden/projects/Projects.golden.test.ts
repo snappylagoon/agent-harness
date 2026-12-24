@@ -12,7 +12,7 @@ import { consumerRows } from "@agent-harness/api/ConsumerPlugins";
 import { EXIT } from "@agent-harness/cli";
 import { AiErrorCode, ForgeId, PROJECTS_ENV, ProjectKind, ProjectRepoKind, ProjectRole } from "@agent-harness/core";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
-import { PROJECT_NOTE } from "@agent-harness/host/ProjectBinding";
+import { NoteName } from "@agent-harness/host/NoteName";
 import { hashStaticToken, newApiToken } from "@agent-harness/plugin-auth";
 import { HARNESS_PREFIX, Scope, WireErrorCode } from "@agent-harness/protocol";
 import { SessionState } from "@agent-harness/sessions";
@@ -64,7 +64,7 @@ afterAll(() => {
 
 async function projectNotes(world: LiveHost, sessionId: string): Promise<string[][]> {
   const { host, caller } = world;
-  const open = `<note name="${PROJECT_NOTE}">`;
+  const open = `<note name="${NoteName.SystemReminder}">`;
   const perTurn: string[][] = [];
   for (const turn of (await host.listTurns({ caller, sessionId })).items) {
     const { messages } = await host.getTurn({ caller, sessionId, turnId: turn.id });
@@ -114,17 +114,17 @@ describe.skipIf(!live)(goldenLabel("G60a"), () => {
 
     const [notes] = await projectNotes(host(), sessionId);
     expect(notes).toHaveLength(1);
-    const lines = (notes as string[])[0]!.split(";").map((line) => line.trim());
-    const lineOf = (name: string): string => lines.find((line) => line.includes(`${name}: `)) ?? "";
-    expect(lineOf("api")).toContain(`[${ForgeId.Github}]`);
-    expect(lineOf("api")).toContain("branch main");
-    expect(lineOf("web")).toContain("remotes none");
-    expect(lineOf("web")).not.toContain("[");
-    expect(notes![0]).toContain(`"${made.project.name}" (kind ${ProjectKind.Coding})`);
+    const told = (notes as string[])[0]!;
+    const entryOf = (name: string): string => told.split("\n  - name: ").find((entry) => entry.startsWith(name + "\n")) ?? "";
+    expect(entryOf("api")).toContain(`[${ForgeId.Github}]`);
+    expect(entryOf("api")).toContain("branch: main");
+    expect(entryOf("web")).toContain("remotes: []");
+    expect(told).toContain(`name: ${made.project.name}`);
+    expect(told).toContain(`kind: ${ProjectKind.Coding}`);
 
     const second = await askAndWait(host(), sessionId, "Say done.");
     expect(second.state).toBe(FINAL_ANSWER);
-    expect((await projectNotes(host(), sessionId)).map((found) => found.length)).toEqual([1, 0]);
+    expect((await projectNotes(host(), sessionId))[1]![0]).not.toContain("project:");
 
     await assertJournal({ host: host().host, caller, sessionIds: [sessionId], manifest, allow: [] });
   }, TEST_TIMEOUT_MS);
@@ -174,7 +174,7 @@ describe.skipIf(!live)(goldenLabel("G60b"), () => {
     expect(written?.state).toBe(AiToolCallState.Succeeded);
     const [notes] = await projectNotes(host(), w.sessionId);
     expect(notes?.[0]).toContain(w.tree("api"));
-    expect(notes?.[0]).not.toContain(`api: ${w.api} `);
+    expect(notes?.[0]).not.toContain(`path: ${w.api}\n`);
     await assertJournal({ host: host().host, caller: host().caller, sessionIds: [w.sessionId], manifest: manifestB, allow: [] });
   }, TEST_TIMEOUT_MS);
 

@@ -1,5 +1,5 @@
 import { DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT, canonicalAgentId } from "@agent-harness/client-sdk";
-import { BotIcon, CompassIcon, FileDiffIcon, FileIcon, GlobeIcon, HammerIcon, KanbanIcon, MessageCircle, PlugIcon, RobotArmIcon, ScanSearchIcon, SquareTerminalIcon, UsersIcon } from "lucide-react";
+import { BotIcon, CompassIcon, FileDiffIcon, FileIcon, GlobeIcon, HammerIcon, KanbanIcon, MessageCircle, PlugIcon, ScanSearchIcon, SquareTerminalIcon, UsersIcon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { PaneKind } from "./Constants";

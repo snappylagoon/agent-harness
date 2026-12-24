@@ -5,7 +5,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { runGitAsync, samePath } from "@agent-harness/plugin-projects";
 import type { GitRunnerLike } from "@agent-harness/plugin-projects";
-import type { IPr, IPrCheck, IPrThread, PrCurrent } from "@agent-harness/plugin-projects";
+import type { CommentPage, IPr, IPrCheck, IPrThread, IssueDetail, PrCurrent, PrDetail } from "@agent-harness/plugin-projects";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { hostname } from "node:os";
 import { createManagedExecutor } from "@agent-harness/playwright-runner";
@@ -107,8 +107,10 @@ import type { BranchHistory, BranchesInput, BranchesListOutput, BranchesSwitchIn
 import type { BranchChangesDiffOutput, BranchChangesListOutput } from "./methods/BranchChanges";
 import { gitCommit, gitCommitMessage, gitCreateBranch, gitDiff, gitDiscard, gitStage, gitStatus, gitSync, gitUnstage } from "./methods/Git";
 import type { GitCommitInput, GitCommitMessageInput, GitCreateBranchInput, GitDiffInput, GitDiffOutput, GitDiscardInput, GitPathsInput, GitRepoStatusOutput, GitStatusInput, GitSyncInput } from "./methods/Git";
-import { gitPrChecks, gitPrComment, gitPrComments, gitPrCreate, gitPrCurrent, gitPrMerge, gitPrResolveThread, gitPrUpdateBranch } from "./methods/PullRequests";
-import type { GitPrBase, GitPrCommentInput, GitPrCreateInput, GitPrMergeInput, GitPrNumberInput, GitPrOk, GitPrResolveInput } from "./methods/PullRequests";
+import { gitPrChecks, gitPrComment, gitPrComments, gitPrCreate, gitPrCurrent, gitPrDetail, gitPrMerge, gitPrResolveThread, gitPrUnwatch, gitPrUpdateBranch, gitPrWatch, disposeForgePrWatch } from "./methods/PullRequests";
+import { gitIssuesComments, gitIssuesGet, gitIssuesList } from "./methods/ForgeIssues";
+import type { GitIssuesCommentsInput, GitIssuesGetInput, GitIssuesListInput, GitIssuesListOutput } from "./methods/ForgeIssues";
+import type { GitPrBase, GitPrCommentInput, GitPrCreateInput, GitPrMergeInput, GitPrNumberInput, GitPrOk, GitPrResolveInput, GitPrWatchInput, GitPrWatchOk } from "./methods/PullRequests";
 import { RepoMode, removeTurnCheckpoints } from "./methods/TurnCheckpoints";
 import type { TrackedRepos } from "./methods/TurnCheckpoints";
 import { startTurnSnapshots, turnChangesDiff, turnChangesList, turnChangesUndo } from "./methods/TurnChanges";
@@ -1077,12 +1079,18 @@ export interface IHost {
   gitCommitMessage(input: GitCommitMessageInput): Promise<{ readonly message: string }>;
   gitPrCurrent(input: GitPrBase): Promise<PrCurrent>;
   gitPrChecks(input: GitPrNumberInput): Promise<{ readonly checks: readonly IPrCheck[] }>;
+  gitPrDetail(input: GitPrNumberInput): Promise<PrDetail>;
+  gitPrWatch(input: GitPrWatchInput): Promise<GitPrWatchOk>;
+  gitPrUnwatch(input: GitPrWatchInput): Promise<GitPrOk>;
   gitPrComments(input: GitPrNumberInput): Promise<{ readonly threads: readonly IPrThread[] }>;
   gitPrCreate(input: GitPrCreateInput): Promise<IPr>;
   gitPrUpdateBranch(input: GitPrNumberInput): Promise<GitPrOk>;
   gitPrMerge(input: GitPrMergeInput): Promise<GitPrOk>;
   gitPrComment(input: GitPrCommentInput): Promise<GitPrOk>;
   gitPrResolveThread(input: GitPrResolveInput): Promise<GitPrOk>;
+  gitIssuesList(input: GitIssuesListInput): Promise<GitIssuesListOutput>;
+  gitIssuesGet(input: GitIssuesGetInput): Promise<IssueDetail>;
+  gitIssuesComments(input: GitIssuesCommentsInput): Promise<CommentPage>;
   listMcpServers(): { readonly items: readonly McpServerListed[] };
   connectMcpServer(input: ConnectMcpInput): Promise<McpServerListed>;
   disconnectMcpServer(serverId: string): Promise<McpServerListed>;
@@ -2463,6 +2471,7 @@ class Host implements IHost {
     this.stopScriptToolsWatch();
     disposeStatusService(this);
     disposeWorktreeWatch(this);
+    disposeForgePrWatch(this);
     await this.harnessesState?.stop();
     await this.closeAllTerminals();
     await this.runner.stop();
@@ -3953,12 +3962,18 @@ class Host implements IHost {
   gitCommitMessage(input: GitCommitMessageInput) { return gitCommitMessage(this, input); }
   gitPrCurrent(input: GitPrBase) { return gitPrCurrent(this, input); }
   gitPrChecks(input: GitPrNumberInput) { return gitPrChecks(this, input); }
+  gitPrDetail(input: GitPrNumberInput) { return gitPrDetail(this, input); }
+  gitPrWatch(input: GitPrWatchInput) { return gitPrWatch(this, input); }
+  gitPrUnwatch(input: GitPrWatchInput) { return gitPrUnwatch(this, input); }
   gitPrComments(input: GitPrNumberInput) { return gitPrComments(this, input); }
   gitPrCreate(input: GitPrCreateInput) { return gitPrCreate(this, input); }
   gitPrUpdateBranch(input: GitPrNumberInput) { return gitPrUpdateBranch(this, input); }
   gitPrMerge(input: GitPrMergeInput) { return gitPrMerge(this, input); }
   gitPrComment(input: GitPrCommentInput) { return gitPrComment(this, input); }
   gitPrResolveThread(input: GitPrResolveInput) { return gitPrResolveThread(this, input); }
+  gitIssuesList(input: GitIssuesListInput) { return gitIssuesList(this, input); }
+  gitIssuesGet(input: GitIssuesGetInput) { return gitIssuesGet(this, input); }
+  gitIssuesComments(input: GitIssuesCommentsInput) { return gitIssuesComments(this, input); }
 
   async sessionGitFolders(sessionId: string, uow?: ISessionUnitOfWork): Promise<readonly string[]> {
     const session = uow === undefined ? await this.withEnv((env) => env.uow.sessions.get(sessionId)) : await uow.sessions.get(sessionId);

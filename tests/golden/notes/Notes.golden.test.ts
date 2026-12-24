@@ -71,12 +71,10 @@ describe.skipIf(!live)(goldenLabel("G61"), () => {
 
     const first = await askAndWait(live, sessionId, "From the notes at the start of this conversation alone, without running any tool, tell me the git branch and the shell. Answer with the branch name and the shell name.");
 
-    const [environment] = await notesNamed(live, sessionId, NoteName.Environment);
-    const [gitNotes] = await notesNamed(live, sessionId, NoteName.Git);
-    expect(environment).toHaveLength(1);
-    expect(gitNotes).toHaveLength(1);
-    expect(gitNotes![0]).toContain(branch);
-    const shellLine = environment![0]!.split("\n").find((line) => line.trim().startsWith("shell:"));
+    const [reminders] = await notesNamed(live, sessionId, NoteName.SystemReminder);
+    expect(reminders).toHaveLength(1);
+    expect(reminders![0]).toContain(branch);
+    const shellLine = reminders![0]!.split("\n").find((line) => line.trim().startsWith("shell:"));
     expect(shellLine).toBeDefined();
     const shell = basename(shellLine!.split(":").slice(1).join(":").trim().replaceAll("\\", "/")).replace(/\.exe$/i, "");
     expect(shell).not.toBe("");
@@ -88,9 +86,10 @@ describe.skipIf(!live)(goldenLabel("G61"), () => {
 
     const second = await askAndWait(live, sessionId, "Say done.");
     expect(second.state).toBe(FINAL_ANSWER);
-    for (const name of [NoteName.Environment, NoteName.Git]) {
-      expect((await notesNamed(live, sessionId, name)).map((found) => found.length)).toEqual([1, 0]);
-    }
+    const later = (await notesNamed(live, sessionId, NoteName.SystemReminder))[1]!;
+    expect(later).toHaveLength(1);
+    expect(later[0]).not.toContain("environment:");
+    expect(later[0]).not.toContain("repos:");
 
     await assertJournal({ host, caller, sessionIds: [sessionId], manifest, allow: [] });
   }, TEST_TIMEOUT_MS);

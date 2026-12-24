@@ -96,6 +96,14 @@ await runSpec("dock-fit", async (checks) => {
   await page.reload();
   await panes(page).first().waitFor({ state: "visible", timeout: 60_000 });
 
+  await checks.check("the right sidebar's first line meets the chat header's", async () => {
+    const show = page.getByRole("button", { name: "Show the right sidebar" });
+    if (await show.count() > 0) await show.first().click();
+    await page.locator('[data-surface="sidebar-right"]').getByRole("tab", { name: "Inspect", exact: true }).click();
+    await page.locator("[data-slot=right-sidebar-body] .border-b").first().waitFor({ state: "visible", timeout: 10_000 });
+    await fits(page, 1, "right sidebar open");
+    await page.getByRole("button", { name: "Hide the right sidebar" }).click();
+  });
   await checks.check("1365 px, the widest sidebar, 2 panes fit", async () => {
     await dropRightOf(page, "Fit two", one);
     await fits(page, 2, "1365 px, 2 panes");

@@ -1,0 +1,56 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "number": 7,
+        "title": "Add x",
+        "url": "https://github.com/acme/app/pull/7",
+        "state": "OPEN",
+        "isDraft": false,
+        "author": { "login": "ana" },
+        "headRefName": "feature/x",
+        "baseRefName": "main",
+        "updatedAt": "2026-12-20T10:00:00Z",
+        "closingIssuesReferences": { "nodes": [{ "number": 3, "url": "https://github.com/acme/app/issues/3" }] },
+        "mergeable": "MERGEABLE",
+        "mergeStateStatus": "UNSTABLE",
+        "reviewDecision": "CHANGES_REQUESTED",
+        "commits": {
+          "nodes": [
+            {
+              "commit": {
+                "statusCheckRollup": {
+                  "state": "FAILURE",
+                  "contexts": {
+                    "nodes": [
+                      { "__typename": "CheckRun", "name": "build", "status": "COMPLETED", "conclusion": "SUCCESS", "detailsUrl": "https://ci/1", "startedAt": "2026-12-20T10:00:00Z", "completedAt": "2026-12-20T10:01:30Z", "checkSuite": { "app": { "name": "GitHub Actions" }, "workflowRun": { "workflow": { "name": "CI" } } } },
+                      { "__typename": "CheckRun", "name": "lint", "status": "COMPLETED", "conclusion": "FAILURE", "detailsUrl": "https://ci/2", "startedAt": "2026-12-20T10:00:00Z", "completedAt": "2026-12-20T10:00:20Z", "checkSuite": { "app": { "name": "GitHub Actions" }, "workflowRun": { "workflow": { "name": "CI" } } } },
+                      { "__typename": "CheckRun", "name": "e2e", "status": "IN_PROGRESS", "conclusion": null, "detailsUrl": "https://ci/3", "startedAt": "2026-12-20T10:00:00Z", "completedAt": null, "checkSuite": { "app": { "name": "GitHub Actions" }, "workflowRun": { "workflow": { "name": "CI" } } } },
+                      { "__typename": "StatusContext", "context": "legacy/deploy", "state": "SUCCESS", "targetUrl": "https://ci/4", "createdAt": "2026-12-20T10:00:00Z" }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "reviewThreads": {
+          "pageInfo": { "hasNextPage": false, "endCursor": "Y1" },
+          "nodes": [
+            { "id": "T1", "isResolved": false, "isOutdated": false, "path": "src/a.ts", "line": 12, "comments": { "nodes": [
+              { "id": "C1", "body": "fix this", "createdAt": "c", "updatedAt": "u", "url": "https://x/C1", "author": { "login": "bob", "avatarUrl": "https://a/bob", "__typename": "User" }, "reactionGroups": [{ "content": "THUMBS_UP", "reactors": { "totalCount": 2 } }] },
+              { "id": "C2", "body": "done", "createdAt": "c", "updatedAt": "u", "url": "https://x/C2", "author": { "login": "ana", "avatarUrl": "https://a/ana", "__typename": "User" }, "reactionGroups": [] }
+            ] } },
+            { "id": "T2", "isResolved": true, "isOutdated": true, "path": "src/b.ts", "line": null, "comments": { "nodes": [
+              { "id": "C3", "body": "nit", "createdAt": "c", "updatedAt": "u", "url": "https://x/C3", "author": { "login": "copilot-pull-request-reviewer", "avatarUrl": "https://a/c", "__typename": "Bot" }, "reactionGroups": [] }
+            ] } }
+          ]
+        },
+        "comments": { "nodes": [
+          { "id": "I1", "body": "coverage", "createdAt": "c", "updatedAt": "u", "url": "https://x/I1", "author": { "login": "ci[bot]", "avatarUrl": "https://a/ci", "__typename": "Bot" }, "reactionGroups": [] }
+        ] }
+      }
+    },
+    "rateLimit": { "remaining": 4990, "resetAt": "2026-12-24T12:00:00Z" }
+  }
+}

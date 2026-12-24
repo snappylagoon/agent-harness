@@ -359,6 +359,10 @@
     "message": "Queue (Enter)",
     "comment": "Composer action tooltip."
   },
+  "app.composer.queuedAttachments": {
+    "message": "Queued message attachments",
+    "comment": "Accessible name of the attachments of a queued message while it is edited in the composer."
+  },
   "app.composer.removeAttachment": {
     "message": "Remove attachment {name}",
     "comment": "Accessible name of the round remove button on an image preview; name is an unchanged filename."
@@ -458,6 +462,202 @@
   "app.format.years": {
     "message": "{count}y",
     "comment": "Compact age in years, e.g. 1y."
+  },
+  "app.issues.assignedTo": {
+    "message": "Assigned to {names}",
+    "comment": "Assignees of an issue; names is a list of user names."
+  },
+  "app.issues.assigneeLabel": {
+    "message": "Assignee",
+    "comment": "Accessible name and placeholder of the assignee filter (a user name)."
+  },
+  "app.issues.authorLabel": {
+    "message": "Author",
+    "comment": "Accessible name and placeholder of the author filter (a user name)."
+  },
+  "app.issues.backToList": {
+    "message": "Back to issues",
+    "comment": "Button that returns from an issue to the list."
+  },
+  "app.issues.backToProject": {
+    "message": "Back to project",
+    "comment": "Button of the Issues screen that returns to the project."
+  },
+  "app.issues.bot": {
+    "message": "BOT",
+    "comment": "Badge on a comment written by an automated account."
+  },
+  "app.issues.commentCount": {
+    "message": "{count, plural, one {# comment} other {# comments}}",
+    "comment": "Number of comments of an issue; count is numeric."
+  },
+  "app.issues.comments": {
+    "message": "Comments",
+    "comment": "Heading of the comments of an issue."
+  },
+  "app.issues.commentsFailed": {
+    "message": "The comments could not be loaded.",
+    "comment": "Error text when the comments of an issue fail to load."
+  },
+  "app.issues.commentsLoading": {
+    "message": "Loading comments…",
+    "comment": "Status text while the comments of an issue load."
+  },
+  "app.issues.copyLink": {
+    "message": "Copy link",
+    "comment": "Button that copies the web address of the issue."
+  },
+  "app.issues.detailFailed": {
+    "message": "The issue could not be loaded.",
+    "comment": "Error text when one issue fails to load."
+  },
+  "app.issues.detailLoading": {
+    "message": "Loading issue…",
+    "comment": "Status text while one issue loads."
+  },
+  "app.issues.empty": {
+    "message": "No issues match.",
+    "comment": "Text of an empty list of issues."
+  },
+  "app.issues.failed": {
+    "message": "The issues could not be loaded.",
+    "comment": "Error text when the list of issues fails to load."
+  },
+  "app.issues.labelsLabel": {
+    "message": "Labels",
+    "comment": "Accessible name and placeholder of the label filter; a comma separated list of labels."
+  },
+  "app.issues.linkCopied": {
+    "message": "Link copied",
+    "comment": "Status text after the web address of an issue was copied."
+  },
+  "app.issues.listLabel": {
+    "message": "Issues",
+    "comment": "Accessible name of the list of issues."
+  },
+  "app.issues.loadMore": {
+    "message": "Load more comments",
+    "comment": "Button that loads the next page of comments."
+  },
+  "app.issues.loading": {
+    "message": "Loading issues…",
+    "comment": "Status text while the list of issues loads."
+  },
+  "app.issues.milestone": {
+    "message": "Milestone {name}",
+    "comment": "Milestone of an issue; name is the milestone title."
+  },
+  "app.issues.next": {
+    "message": "Next",
+    "comment": "Button that shows the next page of issues."
+  },
+  "app.issues.noBody": {
+    "message": "No description.",
+    "comment": "Text when an issue has no description."
+  },
+  "app.issues.noComments": {
+    "message": "No comments yet.",
+    "comment": "Text when an issue has no comments."
+  },
+  "app.issues.noRepo": {
+    "message": "No Git repository.",
+    "comment": "Text when the target has no Git repository to read issues from."
+  },
+  "app.issues.openFullWidth": {
+    "message": "Open full width",
+    "comment": "Button that opens the Issues screen in the main area."
+  },
+  "app.issues.openOnProvider": {
+    "message": "Open on provider",
+    "comment": "Button that opens the issue on the website of its tracker."
+  },
+  "app.issues.previous": {
+    "message": "Previous",
+    "comment": "Button that shows the previous page of issues."
+  },
+  "app.issues.reasonAuthRequired": {
+    "message": "The GitHub CLI is not signed in. Run `gh auth login` in a terminal, then refresh.",
+    "comment": "Why issues are unavailable: the GitHub command line tool is not signed in."
+  },
+  "app.issues.reasonCliMissing": {
+    "message": "The GitHub CLI (`gh`) is not installed. Install it from https://cli.github.com, then refresh.",
+    "comment": "Why issues are unavailable: the GitHub command line tool is missing."
+  },
+  "app.issues.reasonNoRemote": {
+    "message": "This repository has no remote. Add one (for example `git remote add origin <url>`) to read its issues.",
+    "comment": "Why issues are unavailable: the repository has no remote."
+  },
+  "app.issues.reasonUnsupportedForge": {
+    "message": "Issues are supported for GitHub remotes only.",
+    "comment": "Why issues are unavailable: the remote is not a supported provider."
+  },
+  "app.issues.referenceInChat": {
+    "message": "Reference in chat",
+    "comment": "Button that adds a reference to the issue to the chat draft."
+  },
+  "app.issues.refresh": {
+    "message": "Refresh",
+    "comment": "Button that reloads the issues."
+  },
+  "app.issues.retry": {
+    "message": "Try again",
+    "comment": "Button that retries a failed load."
+  },
+  "app.issues.searchLabel": {
+    "message": "Search issues",
+    "comment": "Accessible name of the issue search box."
+  },
+  "app.issues.searchPlaceholder": {
+    "message": "Search issues…",
+    "comment": "Placeholder of the issue search box."
+  },
+  "app.issues.sortComments": {
+    "message": "Most commented",
+    "comment": "Sort value: most comments first."
+  },
+  "app.issues.sortCreated": {
+    "message": "Newest",
+    "comment": "Sort value: most recently created first."
+  },
+  "app.issues.sortLabel": {
+    "message": "Sort",
+    "comment": "Accessible name of the issue sort selector."
+  },
+  "app.issues.sortUpdated": {
+    "message": "Recently updated",
+    "comment": "Sort value: most recently updated first."
+  },
+  "app.issues.staleLine": {
+    "message": "Showing earlier data. The refresh failed: {error}",
+    "comment": "Line shown above the list when a refresh failed; error is the failure text."
+  },
+  "app.issues.startSession": {
+    "message": "Start session",
+    "comment": "Button that opens a new session draft with the issue as its text. Nothing is sent."
+  },
+  "app.issues.stateAll": {
+    "message": "All",
+    "comment": "State filter value: open and closed issues."
+  },
+  "app.issues.stateClosed": {
+    "message": "Closed",
+    "comment": "Issue state and state filter value: the issue is closed."
+  },
+  "app.issues.stateLabel": {
+    "message": "State",
+    "comment": "Accessible name of the issue state filter."
+  },
+  "app.issues.stateOpen": {
+    "message": "Open",
+    "comment": "Issue state and state filter value: the issue is open."
+  },
+  "app.issues.tab": {
+    "message": "Issues",
+    "comment": "Label of the Issues tab of the right sidebar and the title of the Issues screen."
+  },
+  "app.issues.unavailable": {
+    "message": "Issues are not available for this repository.",
+    "comment": "Heading of the unavailable state; the reason and detail follow."
   },
   "app.notifications.dismiss": {
     "message": "Dismiss {title}",

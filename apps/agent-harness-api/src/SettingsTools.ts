@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import { AiToolAccess, AiToolErrorKind, AiToolFailure, LocalRuntime } from "@agent-harness/agent";
-import { AiToolApproval } from "@agent-harness/agent/tools/Contract";
-import type { AiToolContext } from "@agent-harness/agent/tools/Local";
+import { AiToolApproval } from "@agent-harness/agent";
+import type { AiToolContext } from "@agent-harness/agent";
 import { LEGACY_PROJECT_AGENT, canonicalAgentId, checkAgent, parseAgentYaml, sessionIdOfConversation, type AgentDefinition, type AiCaller } from "@agent-harness/core";
 import type { IHost } from "@agent-harness/host";
 import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_ID, COUNCIL_ROSTER_ID, CouncilCollection } from "@agent-harness/plugin-council";

@@ -1,7 +1,7 @@
 import type { IKernel, IPluginRowInput } from "@agent-harness/kernel";
-import { NoteName } from "./NoteName";
+import type { NoteSection } from "./NoteSection";
 import { AiSkillSchema } from "@agent-harness/agent";
-import type { AgentTerminalPort, AiSkill, AiTurnNote, TaskCheckout, ToolCallContext, WorkspaceFolder } from "@agent-harness/agent";
+import type { AgentTerminalPort, AiSkill, TaskCheckout, ToolCallContext, WorkspaceFolder } from "@agent-harness/agent";
 
 
 export const WORKSPACE_PART = "workspace";
@@ -37,33 +37,31 @@ export function sessionShell(root: IKernel["root"], ...enabled: (readonly string
 
 export type GivenFolder = { readonly path: string; readonly access: "ask" | "full" };
 
-export const FOLDERS_NOTE = NoteName.Folders;
 
 export function workspaceNote(path: string, project = false, shell: string | null = null): string {
   if (shell !== null) {
-    const where = project ? `the folder of the project you work in: the note named "project" lists the project's repos, which you can also use as a \`workdir\`` : "your own for this session";
-    return `Your working folder is ${path} (${where}). Commands run there (shell: ${shell}). Folders you may also use are the ones a note named "${FOLDERS_NOTE}" gives you (the latest such note in the conversation is the list)${project ? " and the project's repos" : ""}, as the \`workdir\` of a command; a \`workdir\` outside these folders is refused.`.replaceAll("$", "$");
+    const where = project ? `the folder of the project you work in: the \`repos\` of the system_reminder note list the project's repos, which you can also use as a \`workdir\`` : "your own for this session";
+    return `Your working folder is ${path} (${where}). Commands run there (shell: ${shell}). Folders you may also use are the ones the \`folders\` of the system_reminder note give you (the latest value in the conversation is the list)${project ? " and the project's repos" : ""}, as the \`workdir\` of a command; a \`workdir\` outside these folders is refused.`.replaceAll("$", "$");
   }
-  const own = project ? `Your working folder for this session is ${path}, the folder of the project you work in: the note named "project" lists the project's repos, which you can also reach by absolute path.` : `Your working folder for this session is ${path}.`;
-  return `${own} File tools take paths relative to it. Outside it you can reach only the folders a note named "${FOLDERS_NOTE}" gives you (the latest such note in the conversation is the list)${project ? " and the project's repos" : "; with no such note you cannot access anything outside it"}.`.replaceAll("$", "$$$$");
+  const own = project ? `Your working folder for this session is ${path}, the folder of the project you work in: the \`repos\` of the system_reminder note list the project's repos, which you can also reach by absolute path.` : `Your working folder for this session is ${path}.`;
+  return `${own} File tools take paths relative to it. Outside it you can reach only the folders the \`folders\` of the system_reminder note give you (the latest value in the conversation is the list)${project ? " and the project's repos" : "; with no such list you cannot access anything outside it"}.`.replaceAll("$", "$$$$");
 }
 
 export function workspaceSkill(path: string, project = false, shell: string | null = null): AiSkill {
   return AiSkillSchema.parse({ name: WORKSPACE_PART, description: "The session's working folder", template: workspaceNote(path, project, shell), directory: "", loading: "inline" });
 }
 
-export function foldersNote(folders: readonly GivenFolder[], shell: string | null = null): AiTurnNote {
-  const list = [...folders]
-    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
-    .map((folder) => `${folder.path} (folder access: ${folder.access})`)
-    .join("; ");
+export function foldersNote(folders: readonly GivenFolder[]): NoteSection {
+  const list = [...folders].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)).map((folder) => ({ path: folder.path, access: folder.access }));
   return {
-    name: FOLDERS_NOTE,
-    idle: folders.length === 0,
-    text:
-      folders.length === 0
-        ? "You were given no folders besides your working folder: you cannot access anything outside it. This replaces any earlier list."
-        : `Besides your working folder you were given these folders, which you name by absolute path${shell === null ? "" : " (as the workdir of a command)"}: ${list}. Active permissions and explicit rules decide approval; folder access is the fallback, and safety guards still apply. You cannot access anything outside your working folder and these folders. This list replaces any earlier one.`,
+    fields: {
+      folders: list,
+      folders_rule:
+        list.length === 0
+          ? "You were given no folders besides your working folder: you cannot access anything outside it."
+          : "Name these folders by absolute path. Active permissions and explicit rules decide approval; folder access is the fallback, and safety guards still apply. You cannot access anything outside your working folder and these folders.",
+    },
+    ...(list.length === 0 ? { idle: ["folders", "folders_rule"] } : {}),
   };
 }
 

@@ -1,7 +1,7 @@
 import { definePlugin } from "@agent-harness/kernel";
 import { z } from "zod";
 
-import { BEDROCK_CONVERSE } from "@agent-harness/core/bindings/index";
+import { BEDROCK_CONVERSE } from "@agent-harness/core";
 import { serveProtocols } from "./Serve";
 
 export const BedrockOptionsSchema = z.strictObject({});

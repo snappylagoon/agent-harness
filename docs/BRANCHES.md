@@ -63,7 +63,11 @@ The **Changes** sub-tab of the right sidebar Git tab (`features/git/ChangesTab.t
 
 ## Pull requests (PR tab)
 
-The **PR** sub-tab of the Git tab (`features/git/PrTab.tsx`) shows the pull request of the branch that is checked out in the target (the focused session, else the project). It calls the `git.pr.*` methods through `client/PullRequests.ts`; the host reaches the forge through a `ForgeAdapter`, and the first one is `GhCliForgeAdapter` (it runs `gh` with the reconstructed user env and no prompts). The target is the same `GitTarget` as `git.*`.
+The **PR** sub-tab of the Git tab (`features/git/PrTab.tsx`) shows the pull request of the branch that is checked out in the target (the focused session, else the project). It calls the `git.pr.*` methods through `client/PullRequests.ts` (`git.pr.current` is the slim read with zero comment counts; `git.pr.detail` returns the pull request, its checks and its threads from one forge read); the host reaches the forge through a `ForgeAdapter`, and the first one is `GhCliForgeAdapter` (it runs `gh` with the reconstructed user env and no prompts). The target is the same `GitTarget` as `git.*`.
+
+The provider interfaces behind `ForgeAdapter` are in [FORGES.md](FORGES.md).
+
+Every `gh` child first takes a slot of the forge class in the git scheduler (`scheduleForge`; reads at Normal priority, writes at Interactive and never dropped by the queue cap). A call takes an optional `{ priority, signal }`: a call aborted while it waits never spawns, and one aborted while it runs kills the whole process tree (`killProcessTree`: `taskkill /T /F` on Windows, a SIGKILL to the process group elsewhere; a timeout does the same). An aborted call fails with `ForgeErrorCode.Aborted` and frees its slot; a background read refused by a full queue fails with `ForgeErrorCode.Busy`.
 
 - **Pill.** The Changes tab shows a `#<number>` pill when the branch has an open pull request, or **Create PR** when it has none and `gh` is usable. Both jump to the PR sub-tab. The PR sub-tab has a dot while the open pull request has a failing check or an unresolved review thread.
 - **Unavailable.** `no_remote`, `unsupported_forge`, `cli_missing` and `auth_required` show a setup text and Refresh. The tab runs no `gh auth` flow.

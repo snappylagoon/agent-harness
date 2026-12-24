@@ -278,6 +278,9 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
   );
 }
 
+/** The middle of the messages and the composer: the scroll area less its scrollbar. */
+const CENTERED: CSSProperties = { insetInlineStart: "calc(50% - var(--scrollbar-gutter, 0px) / 2)" };
+
 function ScrollControls({ jump, phase, viewport, onEndSettled, onPress, endStyle }: { readonly jump: ScrollJump | null; readonly phase: FollowKind; readonly viewport: RefObject<HTMLDivElement | null>; readonly onEndSettled: () => void; readonly onPress: (direction: JumpDirection) => void; readonly endStyle?: CSSProperties }) {
   const { scrollToStart, scrollToEnd } = useMessageScroller();
   const scrollable = useMessageScrollerScrollable();
@@ -317,6 +320,7 @@ function ScrollControls({ jump, phase, viewport, onEndSettled, onPress, endStyle
           return <Button {...props} variant="secondary" size="icon-sm" data-active={visible ? "true" : "false"} inert={!visible} aria-hidden={!visible} />;
         }}
         className="rounded-full shadow-sm"
+        style={CENTERED}
         onClick={(event) => {
           event.preventDefault();
           onPress(JumpDirection.Start);
@@ -324,7 +328,7 @@ function ScrollControls({ jump, phase, viewport, onEndSettled, onPress, endStyle
       />
       <MessageScrollerButton
         className="rounded-full shadow-sm"
-        style={endStyle}
+        style={{ ...CENTERED, ...endStyle }}
         onClick={(event) => {
           event.preventDefault();
           onPress(JumpDirection.End);

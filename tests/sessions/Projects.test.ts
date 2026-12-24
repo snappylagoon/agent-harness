@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { AiErrorCode, ProjectKind, ProjectRepoKind, ProjectRepoProbe } from "@agent-harness/core";
+import { AiErrorCode, ProjectKind, ProviderId, ProjectRepoKind, ProjectRepoProbe } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { GitError, runGit } from "@agent-harness/plugin-projects";
 import type { GitRunner } from "@agent-harness/plugin-projects";
@@ -75,6 +75,22 @@ describe("kind of a project", () => {
     const { project } = await service.create(ann, { name: "Demo", repos: [gitRepo("a")] });
     expect((await service.update(ann, project.id, { kind: ProjectKind.Folder })).project.kind).toBe(ProjectKind.Folder);
     await service.addRepo(ann, project.id, { path: plainFolder("b") });
+    expect((await service.get(ann, project.id)).project.kind).toBe(ProjectKind.Folder);
+    expect((await service.update(ann, project.id, { kind: null })).project.kind).toBe(ProjectKind.Coding);
+  });
+
+  test("a tracker pin is set, read back, cleared, and keeps the pinned kind", async () => {
+    const { service } = world();
+    const { project } = await service.create(ann, { name: "Demo", repos: [gitRepo("a")] });
+    expect((await service.get(ann, project.id)).tracker).toBeNull();
+    const tracker = { provider: ProviderId.Github, project: "acme/app" };
+    await service.update(ann, project.id, { kind: ProjectKind.Folder });
+    expect((await service.update(ann, project.id, { tracker })).tracker).toEqual(tracker);
+    const read = await service.get(ann, project.id);
+    expect(read.tracker).toEqual(tracker);
+    expect(read.project.kind).toBe(ProjectKind.Folder);
+    expect((await service.update(ann, project.id, { name: "Renamed" })).tracker).toEqual(tracker);
+    expect((await service.update(ann, project.id, { tracker: null })).tracker).toBeNull();
     expect((await service.get(ann, project.id)).project.kind).toBe(ProjectKind.Folder);
     expect((await service.update(ann, project.id, { kind: null })).project.kind).toBe(ProjectKind.Coding);
   });

@@ -32,6 +32,15 @@ export const inspectShellSurfaces = `(() => {
     const inset=(parseFloat(style.getPropertyValue('--chrome-height'))-parseFloat(style.getPropertyValue('--chrome-control-height')))/2;
     if (Math.abs(parseFloat(style.paddingInlineStart)-inset)>0.1 || Math.abs(parseFloat(style.paddingInlineEnd)-inset)>0.1) problems.push('unequal chat header inset at ' + innerWidth);
   }
+  // The first row of the right sidebar ends on the same line as the chat header beside it.
+  const row = document.querySelector('[data-slot=right-sidebar-body] .border-b');
+  if (row && visible(row)) {
+    const line = row.getBoundingClientRect();
+    for (const header of [...document.querySelectorAll('.chat-header')].filter(visible)) {
+      const h = header.getBoundingClientRect();
+      if (Math.abs(h.top - line.top) < 4 && Math.abs(h.bottom - line.bottom) > 0.1) problems.push('right sidebar line off the chat header by ' + (h.bottom - line.bottom).toFixed(3) + 'px');
+    }
+  }
   {
     for (const footer of document.querySelectorAll('.desktop-shell [data-slot=sidebar-footer]')) {
       if (parseFloat(getComputedStyle(footer).borderTopWidth)) problems.push('left footer separator');

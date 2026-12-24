@@ -8,7 +8,7 @@ import { LINEAGE_ORIGINS } from "../Lineage";
 import { ProjectContextKind } from "../ProjectContextKind";
 import { TASK_FOLDER_ERROR_REASONS } from "../TaskFolderErrorReason";
 import { Id, Timestamp } from "../wire/Primitives";
-import { Project, ProjectDetail, ProjectKind, ProjectPerson, ProjectRepo, ProjectRole, ProjectSummary, Session, LineageRef, SharedFolder, Workspace, WorkspaceCreated, WorkspaceLineage, WorkspaceStatus } from "../wire/Views";
+import { Project, ProjectDetail, ProjectKind, ProjectPerson, ProjectRepo, ProjectRole, ProjectSummary, Session, TrackerPin, LineageRef, SharedFolder, Workspace, WorkspaceCreated, WorkspaceLineage, WorkspaceStatus } from "../wire/Views";
 
 const str = z.string();
 const projectId = Id.meta({ description: "The project's id or its slug" });
@@ -136,11 +136,12 @@ export const projects = methodsOf([
     method: "projects.update",
     transport: "rest",
     rest: { verb: "PATCH", route: `${HARNESS_PREFIX}/projects/{project_id}`, status: 200 },
-    summary: "Rename a project (its slug and folder stay) or pin its kind; a write over a copy that is out of date is refused",
+    summary: "Rename a project (its slug and folder stay), pin its kind or pin its issue tracker; a write over a copy that is out of date is refused",
     params: z.strictObject({
       project_id: projectId,
       name: str.min(1).optional(),
       kind: ProjectKind.nullable().optional().meta({ description: "A kind to pin; null removes the pin, so the kind follows the repos again" }),
+      tracker: TrackerPin.nullable().optional().meta({ description: "The issue tracker to pin for the project; null removes the pin, so the remote of the repo is used. A pinned kind stays when only the tracker changes" }),
       expected_updated_at: Timestamp.optional().meta({ description: "The `updated_at` the caller read; another write since then is `project_conflict`. Left out: the stored one" }),
     }),
     result: ProjectDetail,

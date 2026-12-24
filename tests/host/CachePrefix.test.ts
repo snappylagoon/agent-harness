@@ -1,3 +1,5 @@
+import { FolderScope } from "@agent-harness/core";
+import { WorkspaceAccess } from "@agent-harness/agent";
 import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,7 +28,7 @@ afterEach(async () => {
   }
 });
 
-test("turn N+1 starts with turn N's request and its answer, though another session gave a folder in between", async () => {
+test("turn N+1 starts with turn N's request and its answer, though a folder was given to the chat in between", async () => {
   const dir = mkdtempSync(join(tmpdir(), "host-cache-prefix-"));
   dirs.push(dir);
   const given = join(dir, "given");
@@ -51,7 +53,7 @@ test("turn N+1 starts with turn N's request and its answer, though another sessi
 
   const { session } = await host.createSession({ caller });
   await host.generate({ caller, sessionId: session.id, message: "one" });
-  await host.addWorkspaceFolder({ caller, path: given, access: "ask" });
+  await host.addSessionFolder({ caller, sessionId: session.id, scope: FolderScope.Chat, path: given, access: WorkspaceAccess.Ask });
   await host.generate({ caller, sessionId: session.id, message: "two" });
 
   const binding = host.kernel.root.providers.require("fake").factory() as unknown as FakeBinding;
@@ -64,6 +66,6 @@ test("turn N+1 starts with turn N's request and its answer, though another sessi
   expect(json(second.tools)).toBe(json(first.tools));
   expect(json(second.messages.slice(0, first.messages.length))).toBe(json(first.messages));
   expect(second.messages).toHaveLength(first.messages.length + 2);
-  expect(JSON.stringify(second.messages.at(-1))).toContain(given.replaceAll("\\", "\\\\"));
-  expect(JSON.stringify(first.messages.slice(1))).not.toContain("workspace_folders");
+  expect(JSON.stringify(second.messages.at(-1))).toContain(JSON.stringify(JSON.stringify(given).slice(1, -1)).slice(1, -1));
+  expect(JSON.stringify(first.messages.slice(1))).not.toContain("folders_rule");
 });

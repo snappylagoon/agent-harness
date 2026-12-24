@@ -1,3 +1,5 @@
+import { AI_SYSTEM_REMINDER } from "@agent-harness/agent";
+
 export const NoteName = {
   Folders: "workspace_folders",
   Project: "project",
@@ -5,7 +7,7 @@ export const NoteName = {
   Git: "git",
   User: "user",
   Meter: "meter",
-  SystemReminder: "system_reminder",
+  SystemReminder: AI_SYSTEM_REMINDER,
 } as const;
 export type NoteName = (typeof NoteName)[keyof typeof NoteName];
 

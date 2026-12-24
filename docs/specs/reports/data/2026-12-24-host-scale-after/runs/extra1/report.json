@@ -1,0 +1,1286 @@
+{
+  "args": {
+    "mode": "ramp",
+    "scenarios": [
+      "r6_questions",
+      "r8_sockets",
+      "r12_ui"
+    ],
+    "stepDurationS": 20,
+    "wallMinutes": 35,
+    "budgetsPath": "C:\\Users\\user\\orca\\agent-harness-worktrees\\hs-x11-x11-run\\scripts\\stress\\budgets.json",
+    "reportDir": "C:\\Users\\user\\AppData\\Local\\Temp/x11-reports",
+    "name": "extra1",
+    "seed": "1",
+    "profile": "stress-mock-wide",
+    "dryRun": false,
+    "hours": 1,
+    "ofBreakingPoint": 16
+  },
+  "notRun": [
+    "R6 part not built: pending approvals (`approval_bash`): only held questions are raised",
+    "R8 part not built: a fixed subscriber count: the streams of one tabber vary per cycle"
+  ],
+  "staleSteps": [],
+  "scenarios": [
+    {
+      "id": "r6_questions",
+      "title": "Questions and approvals",
+      "steps": [
+        {
+          "n": 5,
+          "elapsedS": 43.8,
+          "ops": {
+            "approvals.waiting": {
+              "count": 324,
+              "p50": 2.9351000000006024,
+              "p90": 34.65660000000025,
+              "p95": 77.4461999999985,
+              "p99": 448.8237000000008,
+              "max": 825.1685999999991,
+              "errors": 0
+            },
+            "jobs.list": {
+              "count": 29,
+              "p50": 6.677899999998772,
+              "p90": 112.09629999999925,
+              "p95": 123.42669999999998,
+              "p99": 277.3006999999998,
+              "max": 277.3006999999998,
+              "errors": 0
+            },
+            "sessions.create": {
+              "count": 6,
+              "p50": 684.3526999999995,
+              "p90": 1242.009399999999,
+              "p95": 1242.009399999999,
+              "p99": 1242.009399999999,
+              "max": 1242.009399999999,
+              "errors": 0
+            },
+            "turn_complete": {
+              "count": 4,
+              "p50": 10.854899999998452,
+              "p90": 13.203600000000733,
+              "p95": 13.203600000000733,
+              "p99": 13.203600000000733,
+              "max": 13.203600000000733,
+              "errors": 0
+            },
+            "turns.get": {
+              "count": 4,
+              "p50": 8.721099999998842,
+              "p90": 23.195199999998295,
+              "p95": 23.195199999998295,
+              "p99": 23.195199999998295,
+              "max": 23.195199999998295,
+              "errors": 0
+            },
+            "turns.start": {
+              "count": 10,
+              "p50": 66.67770000000019,
+              "p90": 149.1882000000005,
+              "p95": 868.8325000000004,
+              "p99": 868.8325000000004,
+              "max": 868.8325000000004,
+              "errors": 0
+            }
+          },
+          "verdicts": [
+            {
+              "id": "loop_lag_max_ms",
+              "level": "fail",
+              "value": 728,
+              "limit": 1000,
+              "outcome": "PASS"
+            },
+            {
+              "id": "loop_lag_p99_ms",
+              "level": "warn",
+              "value": 728,
+              "limit": 1300,
+              "outcome": "PASS"
+            },
+            {
+              "id": "loop_lag_lines_per_min",
+              "level": "warn",
+              "value": 4.109589041095891,
+              "limit": 18,
+              "outcome": "PASS"
+            },
+            {
+              "id": "lease_wait_timeouts",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "slow_transaction_p99_ms",
+              "level": "warn",
+              "value": 220,
+              "limit": 5000,
+              "outcome": "PASS"
+            },
+            {
+              "id": "slow_transaction_per_min",
+              "level": "warn",
+              "value": 5.47945205479452,
+              "limit": 48,
+              "outcome": "PASS"
+            },
+            {
+              "id": "sql_busy_gave_up",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "git_queue_timed_out",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "crash",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "host_rss_max_mb",
+              "level": "warn",
+              "value": 8.671875,
+              "limit": 1100,
+              "outcome": "PASS"
+            },
+            {
+              "id": "unexpected_errors",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "error_rate_pct",
+              "level": "warn",
+              "value": 0,
+              "limit": 1,
+              "outcome": "PASS"
+            }
+          ],
+          "stale": null
+        },
+        {
+          "n": 10,
+          "elapsedS": 40.2,
+          "ops": {
+            "approvals.waiting": {
+              "count": 530,
+              "p50": 2.7980999999999767,
+              "p90": 40.984199999998964,
+              "p95": 117.44740000000456,
+              "p99": 492.5558000000019,
+              "max": 684.0919999999969,
+              "errors": 0
+            },
+            "jobs.list": {
+              "count": 29,
+              "p50": 4.436900000000605,
+              "p90": 117.86099999999715,
+              "p95": 148.25130000000354,
+              "p99": 443.94390000000567,
+              "max": 443.94390000000567,
+              "errors": 0
+            },
+            "sessions.create": {
+              "count": 11,
+              "p50": 629.8256000000038,
+              "p90": 905.2534999999989,
+              "p95": 963.3055999999997,
+              "p99": 963.3055999999997,
+              "max": 963.3055999999997,
+              "errors": 0
+            },
+            "turn_complete": {
+              "count": 5,
+              "p50": 13.52429999999731,
+              "p90": 9907.492599999998,
+              "p95": 9907.492599999998,
+              "p99": 9907.492599999998,
+              "max": 9907.492599999998,
+              "errors": 0
+            },
+            "turns.get": {
+              "count": 5,
+              "p50": 20.769799999994575,
+              "p90": 50.11779999999999,
+              "p95": 50.11779999999999,
+              "p99": 50.11779999999999,
+              "max": 50.11779999999999,
+              "errors": 0
+            },
+            "turns.start": {
+              "count": 16,
+              "p50": 29.183499999999185,
+              "p90": 254.5448000000033,
+              "p95": 726.6806999999972,
+              "p99": 726.6806999999972,
+              "max": 726.6806999999972,
+              "errors": 0
+            }
+          },
+          "verdicts": [
+            {
+              "id": "loop_lag_max_ms",
+              "level": "fail",
+              "value": 694,
+              "limit": 1000,
+              "outcome": "PASS"
+            },
+            {
+              "id": "loop_lag_p99_ms",
+              "level": "warn",
+              "value": 694,
+              "limit": 1300,
+              "outcome": "PASS"
+            },
+            {
+              "id": "loop_lag_lines_per_min",
+              "level": "warn",
+              "value": 2.9850746268656714,
+              "limit": 18,
+              "outcome": "PASS"
+            },
+            {
+              "id": "lease_wait_timeouts",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "slow_transaction_p99_ms",
+              "level": "warn",
+              "value": 218,
+              "limit": 5000,
+              "outcome": "PASS"
+            },
+            {
+              "id": "slow_transaction_per_min",
+              "level": "warn",
+              "value": 7.462686567164178,
+              "limit": 48,
+              "outcome": "PASS"
+            },
+            {
+              "id": "sql_busy_gave_up",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "git_queue_timed_out",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "crash",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "host_rss_max_mb",
+              "level": "warn",
+              "value": 8.7265625,
+              "limit": 1100,
+              "outcome": "PASS"
+            },
+            {
+              "id": "unexpected_errors",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "error_rate_pct",
+              "level": "warn",
+              "value": 0,
+              "limit": 1,
+              "outcome": "PASS"
+            }
+          ],
+          "stale": null
+        },
+        {
+          "n": 25,
+          "elapsedS": 39.3,
+          "ops": {
+            "approvals.waiting": {
+              "count": 1225,
+              "p50": 60.3637999999919,
+              "p90": 203.4018999999971,
+              "p95": 819.4774999999936,
+              "p99": 2127.4801000000007,
+              "max": 3178.2632000000012,
+              "errors": 0
+            },
+            "jobs.list": {
+              "count": 68,
+              "p50": 91.78750000000582,
+              "p90": 816.2461000000039,
+              "p95": 1169.7253999999957,
+              "p99": 2912.859500000006,
+              "max": 2912.859500000006,
+              "errors": 0
+            },
+            "sessions.create": {
+              "count": 28,
+              "p50": 1461.4985999999917,
+              "p90": 2326.2296999999962,
+              "p95": 2406.7906999999977,
+              "p99": 2466.880799999999,
+              "max": 2466.880799999999,
+              "errors": 0
+            },
+            "turn_complete": {
+              "count": 18,
+              "p50": 146.41799999999057,
+              "p90": 249.45500000000175,
+              "p95": 2776.4572999999946,
+              "p99": 2776.4572999999946,
+              "max": 2776.4572999999946,
+              "errors": 0
+            },
+            "turns.get": {
+              "count": 18,
+              "p50": 106.58620000000519,
+              "p90": 119.33440000000701,
+              "p95": 122.01959999999963,
+              "p99": 122.01959999999963,
+              "max": 122.01959999999963,
+              "errors": 0
+            },
+            "turns.start": {
+              "count": 46,
+              "p50": 52.29679999999644,
+              "p90": 2830.8359999999957,
+              "p95": 2851.027799999996,
+              "p99": 3229.0945000000065,
+              "max": 3229.0945000000065,
+              "errors": 0
+            }
+          },
+          "verdicts": [
+            {
+              "id": "loop_lag_max_ms",
+              "level": "fail",
+              "value": 2130,
+              "limit": 1000,
+              "outcome": "FAIL"
+            },
+            {
+              "id": "loop_lag_p99_ms",
+              "level": "warn",
+              "value": 2130,
+              "limit": 1300,
+              "outcome": "WARN"
+            },
+            {
+              "id": "loop_lag_lines_per_min",
+              "level": "warn",
+              "value": 10.68702290076336,
+              "limit": 18,
+              "outcome": "PASS"
+            },
+            {
+              "id": "lease_wait_timeouts",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "lease_wait_max_ms",
+              "level": "warn",
+              "value": 2156,
+              "limit": 19000,
+              "outcome": "PASS"
+            },
+            {
+              "id": "slow_transaction_p99_ms",
+              "level": "warn",
+              "value": 225,
+              "limit": 5000,
+              "outcome": "PASS"
+            },
+            {
+              "id": "slow_transaction_per_min",
+              "level": "warn",
+              "value": 21.37404580152672,
+              "limit": 48,
+              "outcome": "PASS"
+            },
+            {
+              "id": "sql_busy_gave_up",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "git_queue_timed_out",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "slow_request_p99_ms",
+              "level": "warn",
+              "value": 2169,
+              "limit": 17000,
+              "outcome": "PASS"
+            },
+            {
+              "id": "crash",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "host_rss_max_mb",
+              "level": "warn",
+              "value": 8.7265625,
+              "limit": 1100,
+              "outcome": "PASS"
+            },
+            {
+              "id": "unexpected_errors",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "error_rate_pct",
+              "level": "warn",
+              "value": 0,
+              "limit": 1,
+              "outcome": "PASS"
+            }
+          ],
+          "stale": null
+        }
+      ],
+      "search": {
+        "largestPassing": 10,
+        "firstFailing": 25,
+        "band": null,
+        "firstViolated": {
+          "id": "loop_lag_max_ms",
+          "level": "fail",
+          "value": 2130,
+          "limit": 1000,
+          "outcome": "FAIL"
+        },
+        "stoppedBy": "breaking_point",
+        "steps": [
+          {
+            "n": 5,
+            "verdicts": [
+              {
+                "id": "loop_lag_max_ms",
+                "level": "fail",
+                "value": 728,
+                "limit": 1000,
+                "outcome": "PASS"
+              },
+              {
+                "id": "loop_lag_p99_ms",
+                "level": "warn",
+                "value": 728,
+                "limit": 1300,
+                "outcome": "PASS"
+              },
+              {
+                "id": "loop_lag_lines_per_min",
+                "level": "warn",
+                "value": 4.109589041095891,
+                "limit": 18,
+                "outcome": "PASS"
+              },
+              {
+                "id": "lease_wait_timeouts",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "slow_transaction_p99_ms",
+                "level": "warn",
+                "value": 220,
+                "limit": 5000,
+                "outcome": "PASS"
+              },
+              {
+                "id": "slow_transaction_per_min",
+                "level": "warn",
+                "value": 5.47945205479452,
+                "limit": 48,
+                "outcome": "PASS"
+              },
+              {
+                "id": "sql_busy_gave_up",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "git_queue_timed_out",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "crash",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "host_rss_max_mb",
+                "level": "warn",
+                "value": 8.671875,
+                "limit": 1100,
+                "outcome": "PASS"
+              },
+              {
+                "id": "unexpected_errors",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "error_rate_pct",
+                "level": "warn",
+                "value": 0,
+                "limit": 1,
+                "outcome": "PASS"
+              }
+            ],
+            "stale": null,
+            "hostDead": false
+          },
+          {
+            "n": 10,
+            "verdicts": [
+              {
+                "id": "loop_lag_max_ms",
+                "level": "fail",
+                "value": 694,
+                "limit": 1000,
+                "outcome": "PASS"
+              },
+              {
+                "id": "loop_lag_p99_ms",
+                "level": "warn",
+                "value": 694,
+                "limit": 1300,
+                "outcome": "PASS"
+              },
+              {
+                "id": "loop_lag_lines_per_min",
+                "level": "warn",
+                "value": 2.9850746268656714,
+                "limit": 18,
+                "outcome": "PASS"
+              },
+              {
+                "id": "lease_wait_timeouts",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "slow_transaction_p99_ms",
+                "level": "warn",
+                "value": 218,
+                "limit": 5000,
+                "outcome": "PASS"
+              },
+              {
+                "id": "slow_transaction_per_min",
+                "level": "warn",
+                "value": 7.462686567164178,
+                "limit": 48,
+                "outcome": "PASS"
+              },
+              {
+                "id": "sql_busy_gave_up",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "git_queue_timed_out",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "crash",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "host_rss_max_mb",
+                "level": "warn",
+                "value": 8.7265625,
+                "limit": 1100,
+                "outcome": "PASS"
+              },
+              {
+                "id": "unexpected_errors",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "error_rate_pct",
+                "level": "warn",
+                "value": 0,
+                "limit": 1,
+                "outcome": "PASS"
+              }
+            ],
+            "stale": null,
+            "hostDead": false
+          },
+          {
+            "n": 25,
+            "verdicts": [
+              {
+                "id": "loop_lag_max_ms",
+                "level": "fail",
+                "value": 2130,
+                "limit": 1000,
+                "outcome": "FAIL"
+              },
+              {
+                "id": "loop_lag_p99_ms",
+                "level": "warn",
+                "value": 2130,
+                "limit": 1300,
+                "outcome": "WARN"
+              },
+              {
+                "id": "loop_lag_lines_per_min",
+                "level": "warn",
+                "value": 10.68702290076336,
+                "limit": 18,
+                "outcome": "PASS"
+              },
+              {
+                "id": "lease_wait_timeouts",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "lease_wait_max_ms",
+                "level": "warn",
+                "value": 2156,
+                "limit": 19000,
+                "outcome": "PASS"
+              },
+              {
+                "id": "slow_transaction_p99_ms",
+                "level": "warn",
+                "value": 225,
+                "limit": 5000,
+                "outcome": "PASS"
+              },
+              {
+                "id": "slow_transaction_per_min",
+                "level": "warn",
+                "value": 21.37404580152672,
+                "limit": 48,
+                "outcome": "PASS"
+              },
+              {
+                "id": "sql_busy_gave_up",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "git_queue_timed_out",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "slow_request_p99_ms",
+                "level": "warn",
+                "value": 2169,
+                "limit": 17000,
+                "outcome": "PASS"
+              },
+              {
+                "id": "crash",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "host_rss_max_mb",
+                "level": "warn",
+                "value": 8.7265625,
+                "limit": 1100,
+                "outcome": "PASS"
+              },
+              {
+                "id": "unexpected_errors",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "error_rate_pct",
+                "level": "warn",
+                "value": 0,
+                "limit": 1,
+                "outcome": "PASS"
+              }
+            ],
+            "stale": null,
+            "hostDead": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "r8_sockets",
+      "title": "Sockets",
+      "steps": [
+        {
+          "n": 50,
+          "elapsedS": 37.9,
+          "ops": {
+            "sessions.create": {
+              "count": 50,
+              "p50": 1961.695200000002,
+              "p90": 2954.054500000013,
+              "p95": 3105.790200000003,
+              "p99": 3221.3735000000015,
+              "max": 3221.3735000000015,
+              "errors": 0
+            },
+            "sessions.watch": {
+              "count": 3268,
+              "p50": 301.95479999999225,
+              "p90": 451.68189999999595,
+              "p95": 451.9121000000159,
+              "p99": 452.1195000000007,
+              "max": 459.8365000000049,
+              "errors": 287
+            },
+            "turns.follow": {
+              "count": 924,
+              "p50": 302.2228000000032,
+              "p90": 451.68210000000545,
+              "p95": 451.80239999998594,
+              "p99": 453.64609999998356,
+              "max": 453.79120000000694,
+              "errors": 84
+            },
+            "turns.start": {
+              "count": 229,
+              "p50": 2551.1444000000047,
+              "p90": 4606.6333999999915,
+              "p95": 5434.690900000016,
+              "p99": 5720.292799999996,
+              "max": 5792.062000000005,
+              "errors": 0
+            }
+          },
+          "verdicts": [
+            {
+              "id": "loop_lag_max_ms",
+              "level": "fail",
+              "value": 5169,
+              "limit": 1000,
+              "outcome": "FAIL"
+            },
+            {
+              "id": "loop_lag_p99_ms",
+              "level": "warn",
+              "value": 5169,
+              "limit": 1300,
+              "outcome": "WARN"
+            },
+            {
+              "id": "loop_lag_lines_per_min",
+              "level": "warn",
+              "value": 7.9155672823219,
+              "limit": 18,
+              "outcome": "PASS"
+            },
+            {
+              "id": "lease_wait_timeouts",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "slow_transaction_per_min",
+              "level": "warn",
+              "value": 0,
+              "limit": 48,
+              "outcome": "PASS"
+            },
+            {
+              "id": "sql_busy_gave_up",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "git_queue_timed_out",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "crash",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "host_rss_max_mb",
+              "level": "warn",
+              "value": 8.73046875,
+              "limit": 1100,
+              "outcome": "PASS"
+            },
+            {
+              "id": "unexpected_errors",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "error_rate_pct",
+              "level": "warn",
+              "value": 8.297919928427646,
+              "limit": 1,
+              "outcome": "WARN"
+            }
+          ],
+          "stale": null
+        }
+      ],
+      "search": {
+        "largestPassing": null,
+        "firstFailing": 50,
+        "band": null,
+        "firstViolated": {
+          "id": "loop_lag_max_ms",
+          "level": "fail",
+          "value": 5169,
+          "limit": 1000,
+          "outcome": "FAIL"
+        },
+        "stoppedBy": "breaking_point",
+        "steps": [
+          {
+            "n": 50,
+            "verdicts": [
+              {
+                "id": "loop_lag_max_ms",
+                "level": "fail",
+                "value": 5169,
+                "limit": 1000,
+                "outcome": "FAIL"
+              },
+              {
+                "id": "loop_lag_p99_ms",
+                "level": "warn",
+                "value": 5169,
+                "limit": 1300,
+                "outcome": "WARN"
+              },
+              {
+                "id": "loop_lag_lines_per_min",
+                "level": "warn",
+                "value": 7.9155672823219,
+                "limit": 18,
+                "outcome": "PASS"
+              },
+              {
+                "id": "lease_wait_timeouts",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "slow_transaction_per_min",
+                "level": "warn",
+                "value": 0,
+                "limit": 48,
+                "outcome": "PASS"
+              },
+              {
+                "id": "sql_busy_gave_up",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "git_queue_timed_out",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "crash",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "host_rss_max_mb",
+                "level": "warn",
+                "value": 8.73046875,
+                "limit": 1100,
+                "outcome": "PASS"
+              },
+              {
+                "id": "unexpected_errors",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "error_rate_pct",
+                "level": "warn",
+                "value": 8.297919928427646,
+                "limit": 1,
+                "outcome": "WARN"
+              }
+            ],
+            "stale": null,
+            "hostDead": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "r12_ui",
+      "title": "UI under load",
+      "steps": [
+        {
+          "n": 1,
+          "elapsedS": 79.6,
+          "ops": {
+            "sessions.create": {
+              "count": 16,
+              "p50": 1304.854400000011,
+              "p90": 2006.2684000000008,
+              "p95": 2165.6820000000007,
+              "p99": 2165.6820000000007,
+              "max": 2165.6820000000007,
+              "errors": 0
+            },
+            "turn_complete": {
+              "count": 18,
+              "p50": 3188.7014999999956,
+              "p90": 9546.449300000007,
+              "p95": 9835.922700000025,
+              "p99": 9835.922700000025,
+              "max": 9835.922700000025,
+              "errors": 0
+            },
+            "turns.get": {
+              "count": 18,
+              "p50": 59.53859999999986,
+              "p90": 74.71349999998347,
+              "p95": 184.226399999985,
+              "p99": 184.226399999985,
+              "max": 184.226399999985,
+              "errors": 0
+            },
+            "turns.start": {
+              "count": 30,
+              "p50": 148.24689999999828,
+              "p90": 1147.9470000000147,
+              "p95": 1536.3632999999973,
+              "p99": 1749.4570999999996,
+              "max": 1749.4570999999996,
+              "errors": 0
+            }
+          },
+          "verdicts": [
+            {
+              "id": "loop_lag_max_ms",
+              "level": "fail",
+              "value": 1619,
+              "limit": 1000,
+              "outcome": "FAIL"
+            },
+            {
+              "id": "loop_lag_p99_ms",
+              "level": "warn",
+              "value": 1619,
+              "limit": 1300,
+              "outcome": "WARN"
+            },
+            {
+              "id": "loop_lag_lines_per_min",
+              "level": "warn",
+              "value": 6.78391959798995,
+              "limit": 18,
+              "outcome": "PASS"
+            },
+            {
+              "id": "lease_wait_timeouts",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "lease_wait_max_ms",
+              "level": "warn",
+              "value": 656,
+              "limit": 19000,
+              "outcome": "PASS"
+            },
+            {
+              "id": "slow_transaction_p99_ms",
+              "level": "warn",
+              "value": 313,
+              "limit": 5000,
+              "outcome": "PASS"
+            },
+            {
+              "id": "slow_transaction_per_min",
+              "level": "warn",
+              "value": 10.552763819095478,
+              "limit": 48,
+              "outcome": "PASS"
+            },
+            {
+              "id": "sql_busy_gave_up",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "git_queue_timed_out",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "crash",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "host_rss_max_mb",
+              "level": "warn",
+              "value": 379,
+              "limit": 1100,
+              "outcome": "PASS"
+            },
+            {
+              "id": "unexpected_errors",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            },
+            {
+              "id": "error_rate_pct",
+              "level": "warn",
+              "value": 0,
+              "limit": 1,
+              "outcome": "PASS"
+            },
+            {
+              "id": "ui_failure_screens",
+              "level": "fail",
+              "value": 0,
+              "limit": 0,
+              "outcome": "PASS"
+            }
+          ],
+          "stale": null
+        }
+      ],
+      "search": {
+        "largestPassing": null,
+        "firstFailing": 1,
+        "band": null,
+        "firstViolated": {
+          "id": "loop_lag_max_ms",
+          "level": "fail",
+          "value": 1619,
+          "limit": 1000,
+          "outcome": "FAIL"
+        },
+        "stoppedBy": "breaking_point",
+        "steps": [
+          {
+            "n": 1,
+            "verdicts": [
+              {
+                "id": "loop_lag_max_ms",
+                "level": "fail",
+                "value": 1619,
+                "limit": 1000,
+                "outcome": "FAIL"
+              },
+              {
+                "id": "loop_lag_p99_ms",
+                "level": "warn",
+                "value": 1619,
+                "limit": 1300,
+                "outcome": "WARN"
+              },
+              {
+                "id": "loop_lag_lines_per_min",
+                "level": "warn",
+                "value": 6.78391959798995,
+                "limit": 18,
+                "outcome": "PASS"
+              },
+              {
+                "id": "lease_wait_timeouts",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "lease_wait_max_ms",
+                "level": "warn",
+                "value": 656,
+                "limit": 19000,
+                "outcome": "PASS"
+              },
+              {
+                "id": "slow_transaction_p99_ms",
+                "level": "warn",
+                "value": 313,
+                "limit": 5000,
+                "outcome": "PASS"
+              },
+              {
+                "id": "slow_transaction_per_min",
+                "level": "warn",
+                "value": 10.552763819095478,
+                "limit": 48,
+                "outcome": "PASS"
+              },
+              {
+                "id": "sql_busy_gave_up",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "git_queue_timed_out",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "crash",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "host_rss_max_mb",
+                "level": "warn",
+                "value": 379,
+                "limit": 1100,
+                "outcome": "PASS"
+              },
+              {
+                "id": "unexpected_errors",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              },
+              {
+                "id": "error_rate_pct",
+                "level": "warn",
+                "value": 0,
+                "limit": 1,
+                "outcome": "PASS"
+              },
+              {
+                "id": "ui_failure_screens",
+                "level": "fail",
+                "value": 0,
+                "limit": 0,
+                "outcome": "PASS"
+              }
+            ],
+            "stale": null,
+            "hostDead": false
+          }
+        ]
+      }
+    }
+  ]
+}

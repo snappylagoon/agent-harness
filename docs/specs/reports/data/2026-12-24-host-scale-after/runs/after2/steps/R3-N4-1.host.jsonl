@@ -1,0 +1,17 @@
+{"t":"2026-12-24T05:22:18.483Z","level":"warn","kind":"loop_lag","pid":44580,"driftMs":360,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T05:22:20.851Z","level":"warn","kind":"loop_lag","pid":44580,"driftMs":215,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T05:22:21.523Z","level":"warn","kind":"loop_lag","pid":44580,"driftMs":448,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T05:22:21.726Z","level":"warn","kind":"slow_transaction","pid":44580,"label":"turns.claim","ms":219,"statements":12}
+{"t":"2026-12-24T05:22:21.940Z","level":"warn","kind":"slow_transaction","pid":44580,"label":"turn.execute","ms":214,"statements":12}
+{"t":"2026-12-24T05:22:22.148Z","level":"warn","kind":"slow_transaction","pid":44580,"label":"turn.execute","ms":208,"statements":12}
+{"t":"2026-12-24T05:22:22.149Z","level":"warn","kind":"lease_wait","pid":44580,"label":"turn.execute","outcome":"granted","waitedMs":642,"holder":"turns.claim","holderHeldMs":648}
+{"t":"2026-12-24T05:22:22.360Z","level":"warn","kind":"slow_transaction","pid":44580,"label":"turn.execute","ms":211,"statements":25}
+{"t":"2026-12-24T05:22:23.136Z","level":"warn","kind":"slow_transaction","pid":44580,"label":"turn.execute","ms":217,"statements":12}
+{"t":"2026-12-24T05:22:23.745Z","level":"warn","kind":"slow_transaction","pid":44580,"label":"turn.execute","ms":219,"statements":12}
+{"t":"2026-12-24T05:22:25.029Z","level":"warn","kind":"slow_transaction","pid":44580,"label":"turn.execute","ms":217,"statements":12}
+{"t":"2026-12-24T05:22:27.706Z","level":"warn","kind":"slow_transaction","pid":44580,"label":"turn.execute","ms":219,"statements":12}
+{"t":"2026-12-24T05:22:29.246Z","level":"warn","kind":"slow_transaction","pid":44580,"label":"turn.execute","ms":218,"statements":12}
+{"t":"2026-12-24T05:22:30.377Z","level":"warn","kind":"slow_transaction","pid":44580,"label":"turn.execute","ms":224,"statements":24}
+{"t":"2026-12-24T05:22:31.132Z","level":"warn","kind":"slow_transaction","pid":44580,"label":"turn.execute","ms":219,"statements":12}
+{"t":"2026-12-24T05:22:31.531Z","level":"warn","kind":"git_queue","pid":44580,"op":"--git-dir","lane":"snapshot","waitMs":2606,"queued":0}
+{"t":"2026-12-24T05:22:31.586Z","level":"warn","kind":"git_queue","pid":44580,"op":"--git-dir","lane":"snapshot","waitMs":1516,"queued":1}

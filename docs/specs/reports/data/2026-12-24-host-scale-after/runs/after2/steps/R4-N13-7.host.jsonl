@@ -1,0 +1,17 @@
+{"t":"2026-12-24T05:31:22.414Z","level":"warn","kind":"loop_lag","pid":34320,"driftMs":385,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T05:31:24.028Z","level":"warn","kind":"loop_lag","pid":34320,"driftMs":1338,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T05:31:25.271Z","level":"warn","kind":"loop_lag","pid":34320,"driftMs":1143,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T05:31:25.731Z","level":"warn","kind":"loop_lag","pid":34320,"driftMs":360,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T05:31:28.321Z","level":"warn","kind":"slow_transaction","pid":34320,"label":"turn.execute","ms":214,"statements":12}
+{"t":"2026-12-24T05:31:30.091Z","level":"warn","kind":"slow_transaction","pid":34320,"label":"turn.execute","ms":215,"statements":12}
+{"t":"2026-12-24T05:31:30.301Z","level":"warn","kind":"slow_transaction","pid":34320,"label":"turn.execute","ms":210,"statements":12}
+{"t":"2026-12-24T05:31:31.847Z","level":"warn","kind":"slow_transaction","pid":34320,"label":"turn.execute","ms":218,"statements":12}
+{"t":"2026-12-24T05:31:32.321Z","level":"warn","kind":"slow_transaction","pid":34320,"label":"turn.execute","ms":214,"statements":12}
+{"t":"2026-12-24T05:31:34.546Z","level":"warn","kind":"slow_transaction","pid":34320,"label":"turn.execute","ms":216,"statements":12}
+{"t":"2026-12-24T05:31:34.761Z","level":"warn","kind":"slow_transaction","pid":34320,"label":"turn.execute","ms":214,"statements":12}
+{"t":"2026-12-24T05:31:35.233Z","level":"warn","kind":"slow_transaction","pid":34320,"label":"turn.execute","ms":221,"statements":12}
+{"t":"2026-12-24T05:31:36.161Z","level":"warn","kind":"slow_transaction","pid":34320,"label":"turn.execute","ms":217,"statements":12}
+{"t":"2026-12-24T05:31:38.025Z","level":"warn","kind":"slow_transaction","pid":34320,"label":"turn.execute","ms":215,"statements":12}
+{"t":"2026-12-24T05:31:39.313Z","level":"warn","kind":"slow_transaction","pid":34320,"label":"turn.execute","ms":217,"statements":12}
+{"t":"2026-12-24T05:31:40.019Z","level":"warn","kind":"slow_transaction","pid":34320,"label":"turn.execute","ms":217,"statements":12}
+{"t":"2026-12-24T05:31:41.038Z","level":"warn","kind":"slow_transaction","pid":34320,"label":"turn.execute","ms":216,"statements":12}

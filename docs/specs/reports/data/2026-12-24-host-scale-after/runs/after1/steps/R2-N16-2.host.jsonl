@@ -1,0 +1,16 @@
+{"t":"2026-12-24T04:42:36.672Z","level":"warn","kind":"loop_lag","pid":16000,"driftMs":206,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T04:42:38.306Z","level":"warn","kind":"loop_lag","pid":16000,"driftMs":1533,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T04:42:38.867Z","level":"warn","kind":"loop_lag","pid":16000,"driftMs":463,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T04:42:40.582Z","level":"warn","kind":"loop_lag","pid":16000,"driftMs":210,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T04:42:41.966Z","level":"warn","kind":"loop_lag","pid":16000,"driftMs":218,"inFlight":15,"ops":[{"op":"GET /api/v1/harness/sessions/5b7f5745-b530-4b30-9124-f909eeb1498a/jobs","ms":16},{"op":"GET /api/v1/harness/sessions/c1a5c7e0-bd2e-497f-aa57-519a4fddfad3/jobs","ms":14},{"op":"GET /api/v1/harness/sessions/80ba106d-61d2-4b1b-8c87-974c51da2d65/jobs","ms":13},{"op":"GET /api/v1/harness/sessions/6864fd37-2851-451e-9a17-bba47bb08839/jobs","ms":12},{"op":"GET /api/v1/harness/sessions/06ed1a71-0459-430b-9b14-d4e2a0126cfc/jobs","ms":12},{"op":"GET /api/v1/harness/sessions/81646208-853f-4818-9ecb-2ab9453fb8ff/jobs","ms":11},{"op":"GET /api/v1/harness/sessions/14a79d12-5a89-440a-bfcc-d326906446f9/jobs","ms":11},{"op":"GET /api/v1/harness/sessions/be9dcaee-33cc-4260-ad3c-b3cdb403a559/jobs","ms":10},{"op":"GET /api/v1/harness/sessions/d6abdbaf-9c16-4b9c-8805-a33b97cd23c4/jobs","ms":10},{"op":"GET /api/v1/harness/sessions/72bb5e89-d908-4fd0-ad9d-b43255a0dc25/jobs","ms":9}]}
+{"t":"2026-12-24T04:42:42.396Z","level":"warn","kind":"loop_lag","pid":16000,"driftMs":202,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T04:42:45.083Z","level":"warn","kind":"slow_transaction","pid":16000,"label":"turn.execute","ms":224,"statements":12}
+{"t":"2026-12-24T04:42:45.565Z","level":"warn","kind":"slow_transaction","pid":16000,"label":"turn.execute","ms":209,"statements":12}
+{"t":"2026-12-24T04:42:45.962Z","level":"warn","kind":"slow_transaction","pid":16000,"label":"turn.execute","ms":213,"statements":12}
+{"t":"2026-12-24T04:42:46.555Z","level":"warn","kind":"slow_transaction","pid":16000,"label":"turn.execute","ms":213,"statements":12}
+{"t":"2026-12-24T04:42:46.766Z","level":"warn","kind":"slow_transaction","pid":16000,"label":"turn.execute","ms":211,"statements":12}
+{"t":"2026-12-24T04:42:47.548Z","level":"warn","kind":"slow_transaction","pid":16000,"label":"turn.execute","ms":218,"statements":12}
+{"t":"2026-12-24T04:42:51.668Z","level":"warn","kind":"slow_transaction","pid":16000,"label":"turn.execute","ms":227,"statements":12}
+{"t":"2026-12-24T04:42:53.848Z","level":"warn","kind":"slow_transaction","pid":16000,"label":"turn.execute","ms":207,"statements":12}
+{"t":"2026-12-24T04:42:54.630Z","level":"warn","kind":"slow_transaction","pid":16000,"label":"turn.execute","ms":216,"statements":12}
+{"t":"2026-12-24T04:42:56.113Z","level":"warn","kind":"slow_transaction","pid":16000,"label":"turn.execute","ms":215,"statements":12}

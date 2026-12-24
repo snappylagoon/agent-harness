@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
+import { Tip } from "../sidebar/Tip";
 import type { GitPrComment, GitPrThread } from "../../client/PullRequests";
 import { formatRelative } from "../../lib/Format";
 import { CommentsFilter } from "../issues/CommentsFilter";
@@ -109,8 +110,12 @@ export function PrComments({ threads, load, state, dispatch, actions, busy }: {
         <Button type="button" variant="ghost" aria-expanded={expanded} className="h-(--chrome-height) min-w-0 flex-1 justify-start gap-1 rounded-none px-2 text-xs font-medium tracking-wide" onClick={() => setExpanded(!expanded)}>
           {expanded ? <ChevronDownIcon aria-hidden /> : <ChevronRightIcon aria-hidden />}COMMENTS <span data-slot="comments-count">{filterCount(threads, PrFilter.All)}</span>
         </Button>
-        <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label="Summarize comments with AI" onClick={actions.onSummarize}><SparklesIcon aria-hidden /></Button>
-        <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label="New comment" onClick={() => dispatch({ kind: PrTabEventKind.ComposerOpened })}><PlusIcon aria-hidden /></Button>
+        <Tip label="Summarize comments with AI">
+          <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label="Summarize comments with AI" onClick={actions.onSummarize}><SparklesIcon aria-hidden /></Button>
+        </Tip>
+        <Tip label="New comment">
+          <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label="New comment" onClick={() => dispatch({ kind: PrTabEventKind.ComposerOpened })}><PlusIcon aria-hidden /></Button>
+        </Tip>
       </div>
       {!expanded ? null : (
         <>

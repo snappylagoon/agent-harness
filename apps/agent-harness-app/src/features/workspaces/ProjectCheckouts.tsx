@@ -4,6 +4,7 @@ import { GitBranchIcon, GitForkIcon, MonitorIcon } from "lucide-react";
 import { FadeText } from "@/components/ui/fade-text";
 import type { MethodResult } from "@agent-harness/client-sdk";
 
+import { Tip } from "../sidebar/Tip";
 import { useClient } from "../../client/ClientProvider";
 import { projectGitBranchesApi } from "../../client/GitBranches";
 import type { GitBranchList } from "../../client/GitBranches";
@@ -99,11 +100,11 @@ export function CheckoutSummary({ checkout, onHistory, branchLast = false, branc
   ].filter(Boolean).join("\n");
   const branch = branches.length === 0 ? null : onHistory === undefined
     ? <span className={`flex min-w-0 flex-1 items-center gap-1 ${branchTone}`}><GitBranchIcon aria-hidden className="size-3 shrink-0" /><span className="truncate"><span className="sr-only">Branch </span>{branches.join(", ")}</span></span>
-    : <button type="button" aria-label={`Open Git history: ${branches.join(", ")}`} onClick={onHistory}
+    : <Tip label="Open Git history"><button type="button" aria-label={`Open Git history: ${branches.join(", ")}`} onClick={onHistory}
         className={`flex min-h-6 min-w-0 flex-1 items-center gap-1 rounded-sm text-left ${branchTone} hover:underline focus-visible:outline focus-visible:outline-offset-[-1px]`}>
         <GitBranchIcon aria-hidden className="size-3 shrink-0" />
         <FadeText className="min-w-0">{branches.join(", ")}</FadeText>
-      </button>;
+      </button></Tip>;
   return (
     <span data-slot="project-checkout" className="flex min-w-0 items-center gap-1.5 overflow-hidden text-xs text-muted-foreground" title={heading}>
       {workspace === null ? null : <span className="flex min-w-0 flex-1 items-center gap-1"><MonitorIcon aria-hidden className="size-3 shrink-0" /><span className="truncate"><span className="sr-only">Workspace </span>{workspace}</span></span>}

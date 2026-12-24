@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DocumentView, DocumentViewSwitch, YamlPreview } from "@/components/ui/document-view";
+import { Tip } from "../sidebar/Tip";
 
 
 
@@ -20,17 +21,19 @@ export type DetailBlock = { readonly label: string; readonly text: string; reado
 function CopyButton({ text, label }: { readonly text: string; readonly label: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-xs"
-      aria-label={copied ? `Copied ${label}` : `Copy ${label}`}
-      onClick={() => {
-        void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => undefined);
-      }}
-    >
-      {copied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
-    </Button>
+    <Tip label={copied ? `Copied ${label}` : `Copy ${label}`}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        aria-label={copied ? `Copied ${label}` : `Copy ${label}`}
+        onClick={() => {
+          void navigator.clipboard?.writeText(text).then(() => setCopied(true), () => undefined);
+        }}
+      >
+        {copied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
+      </Button>
+    </Tip>
   );
 }
 

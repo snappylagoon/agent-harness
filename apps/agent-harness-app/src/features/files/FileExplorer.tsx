@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDownIcon, ChevronRightIcon, ChevronsDownUpIcon, LinkIcon, MoreHorizontalIcon, RefreshCwIcon, SearchIcon } from "lucide-react";
+import { Tip } from "../sidebar/Tip";
 import { PathKind, fileIconFor } from "../kinds/KindIcons";
 import type { KeyboardEvent } from "react";
 import { useEffect, useReducer, useRef, useState } from "react";
@@ -131,12 +132,14 @@ export function FileExplorer({ projectId, sessionId }: { readonly projectId: str
     <div data-slot="file-explorer" className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-(--chrome-height) shrink-0 items-center gap-0.5 px-1">
         <DropdownMenu>
-          <DropdownMenuTrigger
-            render={<Button type="button" variant="ghost" size="sm" className="h-(--chrome-control-height) min-w-0 flex-1 justify-start gap-1 px-2 font-medium" aria-label="Folder" title={state.root ?? "No folder"} disabled={list.length === 0} />}
-          >
-            <span className="min-w-0 truncate">{rootName === "" ? "No folder" : rootName}</span>
-            <ChevronDownIcon className="shrink-0 opacity-60" />
-          </DropdownMenuTrigger>
+          <Tip label={state.root ?? "No folder"}>
+            <DropdownMenuTrigger
+              render={<Button type="button" variant="ghost" size="sm" className="h-(--chrome-control-height) min-w-0 flex-1 justify-start gap-1 px-2 font-medium" aria-label="Folder" disabled={list.length === 0} />}
+            >
+              <span className="min-w-0 truncate">{rootName === "" ? "No folder" : rootName}</span>
+              <ChevronDownIcon className="shrink-0 opacity-60" />
+            </DropdownMenuTrigger>
+          </Tip>
           <DropdownMenuContent className="min-w-56">
             <DropdownMenuRadioGroup value={state.root ?? ""} onValueChange={(root) => dispatch({ type: FileTreeEventKind.SelectRoot, root })}>
               {list.map((root) => (
@@ -157,9 +160,11 @@ export function FileExplorer({ projectId, sessionId }: { readonly projectId: str
           <RefreshCwIcon />
         </IconButton>
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-sm" className="size-(--chrome-control-height) shrink-0" aria-label="More" title="More" />}>
-            <MoreHorizontalIcon />
-          </DropdownMenuTrigger>
+          <Tip label="More">
+            <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-sm" className="size-(--chrome-control-height) shrink-0" aria-label="More" />}>
+              <MoreHorizontalIcon />
+            </DropdownMenuTrigger>
+          </Tip>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onClick={copyPath}>Copy path</DropdownMenuItem>
             <DropdownMenuCheckboxItem checked={state.showHidden} onCheckedChange={() => dispatch({ type: FileTreeEventKind.ToggleHidden })}>
@@ -194,9 +199,11 @@ export function FileExplorer({ projectId, sessionId }: { readonly projectId: str
 
 function IconButton({ label, pressed, onClick, children }: { readonly label: string; readonly pressed?: boolean; readonly onClick: () => void; readonly children: React.ReactNode }) {
   return (
-    <Button type="button" variant="ghost" size="icon-sm" className="size-(--chrome-control-height) shrink-0" aria-label={label} title={label} {...(pressed === undefined ? {} : { "aria-pressed": pressed })} onClick={onClick}>
-      {children}
-    </Button>
+    <Tip label={label}>
+      <Button type="button" variant="ghost" size="icon-sm" className="size-(--chrome-control-height) shrink-0" aria-label={label} {...(pressed === undefined ? {} : { "aria-pressed": pressed })} onClick={onClick}>
+        {children}
+      </Button>
+    </Tip>
   );
 }
 

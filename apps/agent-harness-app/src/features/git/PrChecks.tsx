@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 
+import { Tip } from "../sidebar/Tip";
 import { native } from "../../native/Native";
 import type { GitPr, GitPrCheck } from "../../client/PullRequests";
 import { formatRelative } from "../../lib/Format";
@@ -34,7 +35,9 @@ export function FailingChecksCallout({ failing, onFix }: { readonly failing: num
     <div role="status" data-slot="pr-failing" className="flex shrink-0 items-center gap-2 border-b bg-destructive/10 px-3 py-2 text-xs text-destructive">
       <XCircleIcon aria-hidden className="size-4 shrink-0" />
       <span className="min-w-0 flex-1 truncate" title={failingChecksText(failing)}>{failingChecksText(failing)}</span>
-      <Button type="button" size="xs" variant="outline" className="shrink-0 gap-1" onClick={onFix}><SparklesIcon aria-hidden />Fix</Button>
+      <Tip label="Ask AI to fix the failing checks">
+        <Button type="button" size="xs" variant="outline" className="shrink-0 gap-1" onClick={onFix}><SparklesIcon aria-hidden />Fix</Button>
+      </Tip>
     </div>
   );
 }
@@ -58,7 +61,9 @@ export function PrChecks({ pr, checks, state }: { readonly pr: GitPr; readonly c
                 <span className="shrink-0 text-muted-foreground">{durationText(check.durationMs)}</span>
                 <span className="shrink-0 text-muted-foreground">{check.completedAt === undefined ? "" : formatRelative(check.completedAt)}</span>
                 {check.detailsUrl === undefined ? null : (
-                  <Button type="button" variant="ghost" size="icon-sm" className="shrink-0" aria-label={`Open ${check.name} details`} onClick={() => openOutside(check.detailsUrl!)}><ExternalLinkIcon aria-hidden /></Button>
+                  <Tip label="Open check details">
+                    <Button type="button" variant="ghost" size="icon-sm" className="shrink-0" aria-label={`Open ${check.name} details`} onClick={() => openOutside(check.detailsUrl!)}><ExternalLinkIcon aria-hidden /></Button>
+                  </Tip>
                 )}
               </li>
             ))}

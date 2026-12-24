@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
+import { Tip } from "../sidebar/Tip";
 import type { GitPr, GitPrMergeMethod, GitPrStack, GitPrStackMember } from "../../client/PullRequests";
 import { formatRelative } from "../../lib/Format";
 import { BranchPhase, MergePhase, PrTabEventKind, canUpdateBranch, mergeGate, mergeMethodLabel } from "./PrTabState";
@@ -66,9 +67,13 @@ export function PrHeader({ pr, stack = null, onOpenStackPr, refreshing, onRefres
         <span className="font-mono text-sm font-medium">#{pr.number}</span>
         <Badge variant={pr.state === "OPEN" ? "default" : "secondary"} data-slot="pr-state">{pr.state}</Badge>
         <span className="min-w-0 flex-1" />
-        <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height) shrink-0" aria-label="Refresh pull request" disabled={refreshing} onClick={onRefresh}><RefreshCwIcon aria-hidden /></Button>
+        <Tip label="Refresh pull request">
+          <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height) shrink-0" aria-label="Refresh pull request" disabled={refreshing} onClick={onRefresh}><RefreshCwIcon aria-hidden /></Button>
+        </Tip>
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height) shrink-0" aria-label="More pull request actions" />}><EllipsisIcon aria-hidden /></DropdownMenuTrigger>
+          <Tip label="More pull request actions">
+            <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height) shrink-0" aria-label="More pull request actions" />}><EllipsisIcon aria-hidden /></DropdownMenuTrigger>
+          </Tip>
           <DropdownMenuContent align="end" className="w-44" aria-label="Pull request actions">
             <DropdownMenuItem onClick={() => openOutside(pr.url)}>Open in browser</DropdownMenuItem>
             <DropdownMenuItem onClick={() => copy(pr.url)}>Copy URL</DropdownMenuItem>
@@ -112,7 +117,9 @@ export function PrActions({ pr, state, dispatch, onUpdateBranch, onMerge }: {
           <Button type="button" size="sm" className="h-(--chrome-control-height) gap-1 rounded-r-none" disabled={!gate.available} title={gate.available ? undefined : gate.reason}
             onClick={() => dispatch({ kind: PrTabEventKind.MergeRequested })}><GitMergeIcon aria-hidden />{mergeMethodLabel(method)}</Button>
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button type="button" size="icon" className="size-(--chrome-control-height) rounded-l-none border-l" aria-label="Choose merge method" disabled={!gate.available} />}><ChevronDownIcon aria-hidden /></DropdownMenuTrigger>
+            <Tip label="Choose merge method">
+              <DropdownMenuTrigger render={<Button type="button" size="icon" className="size-(--chrome-control-height) rounded-l-none border-l" aria-label="Choose merge method" disabled={!gate.available} />}><ChevronDownIcon aria-hidden /></DropdownMenuTrigger>
+            </Tip>
             <DropdownMenuContent align="end" aria-label="Merge method">
               {METHODS.map((one) => <DropdownMenuItem key={one} onClick={() => dispatch({ kind: PrTabEventKind.MethodChanged, method: one })}>{mergeMethodLabel(one)}</DropdownMenuItem>)}
             </DropdownMenuContent>

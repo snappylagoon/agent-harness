@@ -3,6 +3,7 @@ import { GitBranchIcon, GitCommitHorizontalIcon, RefreshCwIcon } from "lucide-re
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Tip } from "../sidebar/Tip";
 import { useClient } from "../../client/ClientProvider";
 import { projectGitHistoryQuery } from "../../client/GitBranches";
 import type { GitHistory as GitHistoryData } from "../../client/GitBranches";
@@ -31,9 +32,11 @@ export function GitHistory({ title, ...target }: GitHistoryProps) {
     <div className="space-y-4 p-3">
       <header className="flex items-center justify-between gap-2">
         <h2 className="min-w-0 truncate text-sm font-medium" title={title}>{title ?? "Git history"}</h2>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="Refresh Git history" disabled={history.isFetching} onClick={() => void history.refetch()}>
-          <RefreshCwIcon aria-hidden />
-        </Button>
+        <Tip label="Refresh Git history">
+          <Button type="button" variant="ghost" size="icon-sm" aria-label="Refresh Git history" disabled={history.isFetching} onClick={() => void history.refetch()}>
+            <RefreshCwIcon aria-hidden />
+          </Button>
+        </Tip>
       </header>
       {history.isPending ? <p role="status" className="text-sm text-muted-foreground">Loading Git history…</p> : null}
       {history.isError ? <p role="alert" className="text-sm text-destructive">Could not read Git history.</p> : null}

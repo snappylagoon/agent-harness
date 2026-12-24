@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Input } from "@/components/ui/input";
 
+import { Tip } from "../sidebar/Tip";
 import type { GitIssuesPage } from "../../client/Issues";
 import { IssueSortKey, IssueStateFilter, issueCountLabel } from "./IssuesState";
 import type { IssueCapabilityFlags, IssuesFilterState } from "./IssuesState";
@@ -51,7 +52,9 @@ export function IssuesToolbar({ filter, flags, page, refreshing, trailing, onCha
     <div data-slot="issues-toolbar" className="flex shrink-0 flex-col border-b">
       <div className="flex h-(--chrome-height) min-w-0 items-center gap-1 px-2">
         {flags?.canSearch === true ? <DebouncedInput value={filter.query} label={t("app.issues.searchLabel")} onCommit={(query) => onChange({ query })} className="flex-1" /> : <span className="flex-1" />}
-        <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label={t("app.issues.refresh")} disabled={refreshing} onClick={onRefresh}><RefreshCwIcon aria-hidden className={refreshing ? "animate-spin" : ""} /></Button>
+        <Tip label={t("app.issues.refresh")}>
+          <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height)" aria-label={t("app.issues.refresh")} disabled={refreshing} onClick={onRefresh}><RefreshCwIcon aria-hidden className={refreshing ? "animate-spin" : ""} /></Button>
+        </Tip>
         {trailing}
       </div>
       <div className="flex h-(--chrome-height) min-w-0 items-center gap-1 overflow-x-auto px-2 whitespace-nowrap">

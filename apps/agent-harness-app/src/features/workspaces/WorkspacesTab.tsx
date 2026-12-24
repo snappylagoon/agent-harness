@@ -4,6 +4,7 @@ import { FolderOpenIcon, GitForkIcon, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useReducer, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Tip } from "../sidebar/Tip";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
@@ -51,22 +52,26 @@ function Row({ row, workspace, onRemove }: { readonly row: WorkspaceRow; readonl
         <span className="shrink-0 text-xs text-muted-foreground" title="Sessions in this workspace">
           {row.sessionCount}
         </span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="h-(--chrome-control-height) w-(--chrome-control-height) shrink-0"
-          aria-label={`Remove workspace ${row.name}`}
-          onClick={() => onRemove(row.name)}
-        >
-          <Trash2 aria-hidden />
-        </Button>
+        <Tip label="Remove workspace">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-(--chrome-control-height) w-(--chrome-control-height) shrink-0"
+            aria-label={`Remove workspace ${row.name}`}
+            onClick={() => onRemove(row.name)}
+          >
+            <Trash2 aria-hidden />
+          </Button>
+        </Tip>
       </div>
       {trees.map((repo) => (
         <div key={repo.name} className="flex min-w-0 items-center gap-1.5 px-2 pl-4 text-xs text-muted-foreground">
           <GitForkIcon aria-hidden className="size-3 shrink-0" />
           <span className="min-w-0 flex-1 truncate" title={repo.path}>{repo.path}</span>
-          <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height) shrink-0" aria-label={`Open ${repo.name} worktree in ${row.name}`} onClick={() => void native.openPath(repo.path)}><FolderOpenIcon aria-hidden /></Button>
+          <Tip label="Open worktree folder">
+            <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height) shrink-0" aria-label={`Open ${repo.name} worktree in ${row.name}`} onClick={() => void native.openPath(repo.path)}><FolderOpenIcon aria-hidden /></Button>
+          </Tip>
         </div>
       ))}
     </li>

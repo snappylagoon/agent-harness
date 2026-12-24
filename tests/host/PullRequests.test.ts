@@ -15,7 +15,7 @@ import { FORGE_WATCH } from "@agent-harness/host/methods/ForgeWatcher";
 import type { IClock } from "@agent-harness/host/taskfolders";
 import { ProviderId } from "@agent-harness/core";
 import { ForgeError, ForgeErrorCode, GITHUB_CAPABILITIES, GitPriority } from "@agent-harness/plugin-projects";
-import type { ChangeRequestProvider, ForgeAdapter, IPr } from "@agent-harness/plugin-projects";
+import type { ChangeRequestProvider, ForgeAdapter, IPostComment, IPr, RepoRef } from "@agent-harness/plugin-projects";
 
 setDefaultTimeout(60_000);
 
@@ -91,6 +91,7 @@ const legacy: ForgeAdapter = {
   resolveThread: record("resolve"),
 };
 /** The legacy adapter methods seen through the provider interface, as the gh adapter does. */
+const at = (repo: string | RepoRef): string => (typeof repo === "string" ? repo : repo.dir ?? repo.repo);
 const forge: Forge = {
   ...legacy,
   id: ProviderId.Github,
@@ -99,6 +100,9 @@ const forge: Forge = {
   detail: (repo, number) => legacy.prDetail(repo.dir ?? repo.repo, number),
   create: (repo, input) => legacy.createPr(repo.dir ?? repo.repo, input),
   merge: (repo, input) => legacy.mergePr(repo.dir ?? repo.repo, input),
+  updateBranch: (repo: string | RepoRef, number: number) => legacy.updateBranch(at(repo), number),
+  postComment: (repo: string | RepoRef, input: IPostComment) => legacy.postComment(at(repo), input),
+  resolveThread: (repo: string | RepoRef, threadId: string, resolved: boolean) => legacy.resolveThread(at(repo), threadId, resolved),
 };
 
 const input = (extra: object = {}): never => ({ caller: ann, target: { get sessionId() { return sessionId; } }, repo: folder, forge, prNumber: 7, ...extra }) as never;

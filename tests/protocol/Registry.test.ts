@@ -171,7 +171,7 @@ describe("the error table", () => {
   });
 
   test("the AiErrorCode list is the core's: the document's 62 plus the codes added since", () => {
-    expect([...AI_ERROR_CODES].sort()).toEqual(Object.values(AiErrorCode).sort());
+    expect([...(AI_ERROR_CODES as readonly string[])].sort()).toEqual(Object.values(AiErrorCode).sort());
     const documentedCodes = documentedAiErrorCodes();
     expect(documentedCodes).toHaveLength(62);
     expect(documentedCodes.filter((code) => !AI_ERROR_CODES.includes(code as never))).toEqual([]);

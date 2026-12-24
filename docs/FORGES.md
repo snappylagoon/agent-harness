@@ -87,12 +87,21 @@ Every provider call takes an `AbortSignal`. When it aborts, the call rejects wit
 
 ## Add a provider
 
-1. Add the id to `ProviderId` in core when it is new (GitLab is already there; Linear and Jira are there).
-2. Write a `ForgeTransport`, or reuse one. Tests use a fake transport. Never start a real CLI in a test.
-3. Write a class that implements `ChangeRequestProvider`, `IssueTracker` or both. Set `id` and a full `capabilities` object.
-4. Register it: `registry.register({ changeRequests, tracker, hosts: ["gitlab.com"] })`. Hosts are lower case.
-5. Run the conformance suite (below).
-6. Add its host to the remote detection (`Remotes.ts`) when it is a code host.
+Use this list for GitLab, Linear or Jira. GitHub through `gh` is the model.
+
+1. **Id.** Add the id to `ProviderId` in core when it is new. GitLab, Linear and Jira are already there. `ForgeId` (the project remote wire value) changes only for a code host.
+2. **Transport.** Write a `ForgeTransport` (`run(request, signal)`), or reuse one. A CLI transport must run its child through `admitForgeCall` (priority, abort and process-tree kill, see "Admission"). An HTTP transport must pass the signal to `fetch`. Tests use a fake transport. Never start a real CLI or make a real network call in a test.
+3. **Interfaces.** Write a class that implements `ChangeRequestProvider` (code hosts), `IssueTracker` (issue trackers) or both. Linear and Jira implement only `IssueTracker`.
+   - Set `id` and a full `ProviderCapabilities` object: every key of `PROVIDER_CAPABILITY_KEYS`, true or false. Set a key false when the host cannot do it. The UI then hides the feature. If a feature needs a new difference, add a key in core and set it in every provider.
+   - Each call takes a `RepoRef` or `TrackerSource` and an `AbortSignal`. When the signal aborts, the call rejects with the signal reason and the child or request stops.
+   - `IssueTracker.list` pages with an opaque cursor: return `nextCursor` only when more items exist. `comments` pages the same way.
+   - `IssueRef.key` is the human key of the provider (`#12`, `ENG-12`). The app builds branch names and reference pills from it. It never parses the provider name.
+4. **Error codes.** Map every provider failure to a `ForgeErrorCode`: a missing tool is `cli_missing`, a missing sign-in is `auth_required`, a throttle is `rate_limited` (also pass the limit to the cache with the `rateLimit` option), an unknown item is `not_found`, an answer that does not parse is `bad_output`, a timeout is `timed_out`, any other failure is `cli_failed`. Return `{ status: "unavailable", reason, detail }` (not a throw) for `no_remote`, `unsupported_forge`, `cli_missing` and `auth_required` on `current` and `list`.
+5. **Registry entry.** Register it once per host: `registry.register({ changeRequests, tracker, hosts: ["gitlab.com"] })`. Hosts are lower case. A tracker that is not a code host (Linear, Jira) has no `hosts`: a project reaches it through its `tracker` setting (`provider`, `host`, `project`).
+6. **Remote detection.** For a code host, add the host to `forgeOf` in `Remotes.ts` (`docs/PROJECTS.md`, "Remotes and forges") and to the `ForgeId` list in core.
+7. **Cache and host.** Wrap the provider in `CachedChangeRequestProvider` or `CachedIssueTracker` in `createForgeStack` (`PullRequests.ts`). The cache key already includes the host.
+8. **Conformance.** Call the suite for it (see below), and add parse tests with recorded fixtures in `tests/projects/fixtures/<tool>/`.
+9. **Docs.** Add its row to the "Names" table above and say what it does not support.
 
 ## Conformance suite
 
@@ -106,7 +115,7 @@ The suite checks: id and full capability set, status values, "unavailable" as a 
 runIssueTrackerConformance("gitlab", () => ({ provider, source, knownRef, missingRef, makeUnavailable }));
 ```
 
-Run it with `bun test tests/projects/ProviderConformance.test.ts`. The registry has its own test, `tests/projects/ProviderRegistry.test.ts`.
+For a code host add `runChangeRequestConformance("gitlab", () => ({ ... }))` the same way. Run it with `bun test tests/projects/ProviderConformance.test.ts`. The registry has its own test, `tests/projects/ProviderRegistry.test.ts`.
 
 ## Cache
 
@@ -143,3 +152,53 @@ The host builds one shared stack with `createForgeStack` (`packages/host/src/met
 - Lease: a client id that is not renewed within 10 minutes is dropped. The app renews by calling `git.pr.watch` again on mount or when the window is visible again. A call on an existing watch does one read when the data is older than the cadence.
 - The last client leaving (or its lease ending) stops the watch after 30 s.
 - The service lives per host (`forgeWatchOf`, `packages/host/src/methods/ForgeWatchService.ts`) and is disposed with the host.
+
+## Admission
+
+Every `gh` child goes through the git admission scheduler (`GitScheduler.ts`). The forge has its own class, so a slow `gh` never holds a git slot, and a busy git queue never holds a `gh` call.
+
+- **Class and budget.** `GitClass.Forge` has `GIT_BUDGETS.forge` = 4 slots. One more reserve slot (`GIT_INTERACTIVE_RESERVE`) is for an `Interactive` call only.
+- **Priority tiers.** `GitPriority` has `Background`, `Normal` and `Interactive`. A free slot goes to the waiting call with the highest rank: tier plus one per 15 s waited. Equal rank is first in, first out. The host methods that a person waits for (`git.pr.current`, `git.pr.checks`, `git.pr.comments`) read as `Interactive`. The watcher reads as `Normal`.
+- **Entry points.** `scheduleForge(request, signal)` in `GitAsync.ts` takes a slot in the forge class and returns `release`. `admitForgeCall` (`GhCliForgeAdapter.ts`) wraps it. The adapter takes the scheduler as the option `schedule`, so a test injects a fake.
+- **Queue cap.** When 32 `Background` reads already wait, a new `Background` read fails at once with `GitQueueFull`. A `Normal` or `Interactive` call and any write is never dropped.
+- **Abort and kill.** An abort takes a waiting call out of the queue (`GitScheduleAborted`). For a running child, `killProcessTree` kills the child and its children: `taskkill /pid <pid> /T /F` on Windows, a SIGKILL to the process group elsewhere. The slot is released when the child has exited.
+- **Counter.** `forgeQueueDepth()` is the number of forge calls that wait. The `memory` log line shows it as `forgeQueueDepth`. `gitQueueDepth` does not count it (`docs/LOGGING.md`).
+- **Windows.** The runner passes the rebuilt user environment (`UserEnv.ts`) to `gh`.
+
+## Events
+
+Two event types tell clients that forge data changed (`packages/event-bus/src/Types.ts`; `docs/EVENT_BUS.md`).
+
+| Event type (`EventType`) | Payload | Published by |
+|---|---|---|
+| `forge.pr_changed` (`ForgePrChanged`) | `repo`, `provider`, `number`, `revision` | The forge watcher, only when the value of a watched pull request changed. |
+| `forge.issues_changed` (`ForgeIssuesChanged`) | `repo`, `provider`, `revision` | Reserved for an issue list change. The type and the client invalidation exist. No host code publishes it yet: the issue list refreshes on window focus, on the Refresh button and when the cache entry expires. |
+
+- Scope: `projects:read`. The payload has ids and counters only, never a title or a body.
+- `revision` grows by one per real change of one watch. A client ignores a revision that is not higher than the one it holds (`features/events/ForgeRevisions.ts`).
+- A write through `CachedChangeRequestProvider` (create, merge, comment) invalidates the `pr.` prefix of the repo. The cache `publish` callback then wakes the watcher for each watched pull request under it.
+- **Client path.** The app has one event handler, not one subscription per component. `features/events/invalidation/projects.ts` maps `ForgePrChanged` to `keys.git.pr.all` and `ForgeIssuesChanged` to `keys.git.issues.all`. The mapped queries refetch. A refetch reads the host cache, so it is cheap.
+
+## Issues: what is built
+
+The issue scope is read-only. There is no commenting, no closing and no state change.
+
+| Method | Result |
+|---|---|
+| `git.issues.list` | `ok` with `items`, `next_cursor`, `total`, `capabilities` and the `source` used, or `unavailable` with a `reason`. Params: `target`, `repo`, optional `source`, `query`, `state`, `assignee`, `labels`, `author`, `sort`, `cursor`, `limit`. |
+| `git.issues.get` | One issue with its body. |
+| `git.issues.comments` | One page of comments with `is_bot`, and `next_cursor`. |
+
+- **Source.** A call without `source` uses the `tracker` setting of the project (`update({ tracker: { provider, host?, project } })`, `docs/PROJECTS.md`), else the `origin` remote of the repo. A tracker setting may name a provider that is not the code host.
+- **App.** The Issues tab and the full-width screen show a list and a detail (`docs/APP.md`, "Issues view"). From an issue, **Start session** opens the new session draft of the project with the title, the link, the key, the body and a suggested worktree and branch name (`features/issues/IssueHandoff.ts`). **Reference in chat** adds an `issue:` pill to the focused draft. Neither sends anything.
+- **PR chip links.** A linked issue chip in the PR header opens the Issues tab on that issue (`IssueFocusRequest.ts`).
+- **Demo.** `apps/agent-harness-app/src/demo/ForgeIssues.ts` and `demo/PullRequests.ts` answer the same methods for the demo backend.
+- **Not built.** Comment on an issue, close or reopen it, a tracker setting screen in the app, and a REST transport for GitHub.
+
+## Client state
+
+Each flow has one owner, as a discriminated union with a pure reducer. An event that does not fit the phase changes nothing. A transition table test covers each.
+
+- **PR tab.** `features/git/PrTabState.ts` has one phase per flow (composer, reply, create, merge, update branch). Server data (the pull request, checks, threads) stays in the query cache, not in this state. `PrLoadState.ts` holds the load phase of the tab. The tab reads the watch revision from `ForgeRevisions.ts`.
+- **Issues view.** `features/issues/IssuesState.ts` has `LoadState` (`idle`, `loading`, `ready`, `refreshing`, `error`, `unavailable`) and `reduceIssuesView` for the filter, the cursor stack, the selected issue and the comments filter. `IssueFocusRequest.ts` holds the request that selects an issue (`Idle` or `Pending`).
+- **Capabilities only.** The UI reads `ProviderCapabilities` from the answer (`issueCapabilityFlags`). It never compares a provider id. Tests: `tests/app/IssuesState.test.ts`, `tests/app/IssueFocusRequest.test.ts`.

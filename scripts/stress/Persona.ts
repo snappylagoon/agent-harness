@@ -5,6 +5,7 @@ import { ASK_USER_QUESTION } from "@agent-harness/agent";
 import { WireTurnState } from "@agent-harness/client-sdk";
 import { STRESS_ASK_INPUT, STRESS_ORCH_DEFAULT_ASK_SHARE, StressContinue, mulberry32 } from "@agent-harness/plugin-providers/StressScript";
 
+import { ORCH_LEAD_AGENT } from "./Agents";
 import { isAgentError } from "./Driver";
 import type { Driver } from "./Driver";
 
@@ -116,6 +117,8 @@ export type PersonaOptions = {
   readonly askShare: number;
   /** Orch: the longest wait for the lead turn and, after it, for the children to end. */
   readonly childTimeoutMs: number;
+  /** Answerer: send the wrong-kind answer first and the second answer twice (R6). Off beside an orch lead (R13): the answerer then only answers. */
+  readonly answerChecks: boolean;
 };
 
 export type CountRange = { readonly min: number; readonly max: number };
@@ -138,6 +141,7 @@ const BASE: PersonaOptions = {
   children: 0,
   askShare: STRESS_ORCH_DEFAULT_ASK_SHARE,
   childTimeoutMs: ORCH_CHILD_TIMEOUT_MS,
+  answerChecks: true,
 };
 
 export const DEFAULT_PERSONA_OPTIONS: Readonly<Record<PersonaName, PersonaOptions>> = {
@@ -429,7 +433,7 @@ export async function runPersona(id: string, name: PersonaName, options: Persona
   let gitCycle = 0;
   let streamCursors: { sessionId: string | null; turnId: string | null; cursor: string | null }[] = [];
 
-  const ensureSession = async (): Promise<string> => (sessionId ??= (await driver.createSession({ title: id })).id);
+  const ensureSession = async (): Promise<string> => (sessionId ??= (await driver.createSession({ title: id, ...(name === PersonaName.Orch ? { agent: ORCH_LEAD_AGENT } : {}) })).id);
 
   async function send(): Promise<PersonaEvent> {
     // The churner makes a new session in every cycle: the last one was deleted.
@@ -516,8 +520,8 @@ export async function runPersona(id: string, name: PersonaName, options: Persona
     const item = pick(rng, waiting.items);
     if (item === undefined) return false;
     await sleep(drawMs(rng, options.answerDelay), signal);
-    const wrongKind = answered === 0;
-    const twice = answered === 1;
+    const wrongKind = options.answerChecks && answered === 0;
+    const twice = options.answerChecks && answered === 1;
     answered += 1;
     const isQuestion = item.kind === "question";
     const sessionIdOf = item.sessionId;

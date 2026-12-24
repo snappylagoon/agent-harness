@@ -1,0 +1,11 @@
+{"t":"2026-12-24T10:05:36.297Z","level":"warn","kind":"loop_lag","pid":35332,"driftMs":238,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:05:38.919Z","level":"warn","kind":"loop_lag","pid":35332,"driftMs":900,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:05:41.265Z","level":"warn","kind":"loop_lag","pid":35332,"driftMs":257,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:05:41.594Z","level":"warn","kind":"slow_transaction","pid":35332,"label":"turn.execute","ms":223,"statements":12}
+{"t":"2026-12-24T10:05:41.917Z","level":"warn","kind":"loop_lag","pid":35332,"driftMs":307,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:05:44.000Z","level":"warn","kind":"loop_lag","pid":35332,"driftMs":400,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:05:44.267Z","level":"warn","kind":"slow_transaction","pid":35332,"label":"turn.execute","ms":221,"statements":12}
+{"t":"2026-12-24T10:05:44.626Z","level":"warn","kind":"loop_lag","pid":35332,"driftMs":317,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:05:49.473Z","level":"warn","kind":"git_queue","pid":35332,"op":"--git-dir","lane":"snapshot","waitMs":2014,"queued":0}
+{"t":"2026-12-24T10:05:49.771Z","level":"warn","kind":"slow_transaction","pid":35332,"label":"turn.execute","ms":211,"statements":12}
+{"t":"2026-12-24T10:05:55.466Z","level":"warn","kind":"slow_transaction","pid":35332,"label":"turn.execute","ms":222,"statements":12}

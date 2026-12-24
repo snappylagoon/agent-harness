@@ -116,6 +116,13 @@ function stringField(source: unknown, key: string): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
+/** The text from the first line that starts with the control marker, or undefined. A project chat puts a note block before the person's text, so the control line is not always the first line. */
+export function controlTail(text: string | undefined): string | undefined {
+  if (text === undefined) return undefined;
+  const at = text.search(/(^|\n)[ \t]*@stress/);
+  return at < 0 ? undefined : text.slice(text.indexOf("@stress", at));
+}
+
 export class StressBinding implements IAiBinding {
   readonly shape = BINDING_SHAPE_CHAT;
 
@@ -135,7 +142,7 @@ export class StressBinding implements IAiBinding {
   private inspect(request: ChatRequest): { controlText: string | undefined; sessionId: string; metadataScript: unknown } {
     const messages = request.messages as unknown as MessageLike[];
     const users = messages.filter((message) => message.role === "user").map((message) => textOfContent(message.content));
-    const controlText = users.find((text) => text?.trimStart().startsWith("@stress")) ?? users[0];
+    const controlText = users.map(controlTail).find((text) => text !== undefined) ?? users[0];
     const metadata = (request as { metadata?: unknown }).metadata;
     const explicit = stringField(request, "session_id") ?? stringField(request, "user") ?? stringField(metadata, "session_id");
     const sessionId = explicit ?? `first:${stressHash(users[0] ?? "").toString(16)}`;

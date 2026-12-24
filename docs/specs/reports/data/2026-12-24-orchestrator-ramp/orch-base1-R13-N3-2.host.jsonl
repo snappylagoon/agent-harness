@@ -1,0 +1,17 @@
+{"t":"2026-12-24T10:02:54.484Z","level":"warn","kind":"loop_lag","pid":22208,"driftMs":429,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:02:54.994Z","level":"warn","kind":"loop_lag","pid":22208,"driftMs":225,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:02:57.222Z","level":"warn","kind":"loop_lag","pid":22208,"driftMs":981,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:02:58.542Z","level":"warn","kind":"loop_lag","pid":22208,"driftMs":282,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:02:58.980Z","level":"warn","kind":"loop_lag","pid":22208,"driftMs":205,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:02:59.583Z","level":"warn","kind":"loop_lag","pid":22208,"driftMs":227,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:03:00.036Z","level":"warn","kind":"slow_transaction","pid":22208,"label":"turn.execute","ms":241,"statements":12}
+{"t":"2026-12-24T10:03:00.407Z","level":"warn","kind":"loop_lag","pid":22208,"driftMs":376,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:03:02.748Z","level":"warn","kind":"loop_lag","pid":22208,"driftMs":319,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:03:03.025Z","level":"warn","kind":"slow_transaction","pid":22208,"label":"turn.execute","ms":226,"statements":12}
+{"t":"2026-12-24T10:03:03.338Z","level":"warn","kind":"loop_lag","pid":22208,"driftMs":281,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:03:04.074Z","level":"warn","kind":"loop_lag","pid":22208,"driftMs":207,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:03:04.385Z","level":"warn","kind":"slow_transaction","pid":22208,"label":"turns.claim","ms":222,"statements":12}
+{"t":"2026-12-24T10:03:05.468Z","level":"warn","kind":"slow_transaction","pid":22208,"label":"turns.claim","ms":223,"statements":12}
+{"t":"2026-12-24T10:03:07.171Z","level":"warn","kind":"git_queue","pid":22208,"op":"--git-dir","lane":"snapshot","waitMs":2063,"queued":0}
+{"t":"2026-12-24T10:03:07.253Z","level":"warn","kind":"git_queue","pid":22208,"op":"--git-dir","lane":"snapshot","waitMs":1211,"queued":1}
+{"t":"2026-12-24T10:03:08.508Z","level":"warn","kind":"slow_transaction","pid":22208,"label":"turn.execute","ms":221,"statements":12}

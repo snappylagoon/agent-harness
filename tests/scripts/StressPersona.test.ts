@@ -117,6 +117,14 @@ test("--sessions is the typist count and --personas rows replace rows of the sam
   expect(personaRowsOf({ sessions: 1, personas: "typist=2,answerer=1", children: 0 }).map((r) => [r.name, r.count])).toEqual([["typist", 2], ["answerer", 1]]);
 });
 
+test.each([
+  ["with an orch lead the answerer only answers", "orch=1,answerer=1", false],
+  ["without an orch lead the answerer keeps its checks", "typist=1,answerer=1", true],
+])("%s", (_name, personas, checks) => {
+  const answerer = personaRowsOf({ sessions: 1, personas, children: 0 }).find((r) => r.name === "answerer");
+  expect(answerer?.options.answerChecks).toBe(checks);
+});
+
 test("--children sets the lead child count of the orch row only", () => {
   const rows = personaRowsOf({ sessions: 0, personas: "orch=1,answerer=1", children: 12 });
   expect(rows.map((r) => [r.name, r.options.children])).toEqual([["orch", 12], ["answerer", 0]]);

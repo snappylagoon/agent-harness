@@ -113,7 +113,7 @@ export function createDriver(options: DriverOptions) {
       return { name: made.name, path: made.path };
     },
 
-    async createSession(input: { readonly project?: string; readonly workspace?: string; readonly title?: string } = {}): Promise<{ id: string }> {
+    async createSession(input: { readonly project?: string; readonly workspace?: string; readonly title?: string; readonly agent?: string } = {}): Promise<{ id: string }> {
       const made = await timed("sessions.create", () => client.sessions.create({ ...input }));
       return { id: made.session.id };
     },

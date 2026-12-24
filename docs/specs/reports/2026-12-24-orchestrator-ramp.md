@@ -363,3 +363,49 @@ The three runs ran in different machine load: the spread of the same code is lar
 3. The ramp still breaks by `loop_lag_max_ms` at N = 6 to 8 under load; the lag at that N is 1.1 to 1.5 s.
 4. The sidecar does not exit after stdin closes (`STALE: the sidecar did not exit after its stdin closed` is printed at each step; the harness kills it; unchanged).
 5. Machine load hides the speed rows; the target check needs a quiet machine.
+
+### Round 5
+
+Code: branch `step/g5-g5-round5` (from `step/g5`, integration tip `952a8664b` with rounds 3 and 4). Same seed and commands, from N = 2 up to N = 8, mock model, below-normal priority, isolated temp data dir, run lock. Raw data: `data/2026-12-24-orchestrator-ramp/g5-*` (report of each run; the before run has only N = 2 and N = 3, see below).
+
+Load of the machine: shared with other agents of the swarm and the user's app; load was high during the before run (loop lag p99 4582 ms at N = 3, the highest of all rounds) and lower during the after run. The speed rows are not comparable between the two runs. Light mode: one run of each.
+
+#### Target check on the code of round 4 (g5-before)
+
+| N | Result | Wall ms | Lag p99 ms |
+|---|---|---|---|
+| 2 | PASS | 8394 | 554 |
+| 3 | FAIL (loop_lag_max_ms) | 12282 | 4582 |
+
+B = 2 on this run, caused by a machine stall (p99 4.6 s at N = 3, a 90 s step), not by the code: the target is **not met** on this run. One fix round was done.
+
+#### Finding: the rest of the child build repeats pure work per child
+
+- Symptom (open cause 1 of round 4): between the two yields of round 4 and `registryAgent`, each child still runs synchronous work in one stretch.
+- Evidence (code read, no timing marks in light mode): in `agentFor` (`packages/host/src/Host.ts`) every child (a) runs `AiSkillSchema.parse` for each scanned skill, from a scan that is now shared by the whole batch (round 4 cache), so the result is identical for all N children; (b) calls `readSystemInfo()` (`os.version()`, `Intl.DateTimeFormat().resolvedOptions()`), a value that does not change within a batch; (c) runs from the last yield of round 4 (before `automationCatalogueTools`) through the plugin tools and `registryAgent` with only awaits that may complete without a turn of the loop. `createGitReader()` is not synchronous work (it spawns git asynchronously), so it was left unchanged. The size of each part was not measured.
+- Root cause: pure work that depends only on the shared scan (or on nothing) is repeated per child, and `registryAgent` starts in the same stretch as the skill validation.
+- Patch: in `packages/host/src/ProjectContext.ts`, `memoByScan` (a value computed once per scan object, in a `WeakMap`, so it lives as long as the cached scan) and `createTtlValue` (one read per `SCAN_CACHE_TTL_MS`). In `Host.ts`, `folderSkillsOfScan` (the validated folder skills, per scan) and `systemInfoCached` replace the per-child work; `yieldBetweenBuildSteps()` is added before the skills are built and `registryAgent` runs (no transaction, lease or `reading` unit is open there). The note text, the skills and the agent are the same as before; the system info can be up to 3 s old.
+- Test: `tests/host/BuildMemo.test.ts`, two tables (5 cases) with a counter and an injected clock, no timers (children of one scan compute once; two scans twice; one batch reads the system once; a read just inside the TTL reuses; a read at the TTL reads again). The helpers are new with the patch, so the test cannot run before it. `bun test tests/host/BuildMemo.test.ts tests/host/ScanCache.test.ts`: 10 pass, 0 fail.
+
+#### Ramp numbers
+
+| Run | Code | B (largest passing N) | First failing N | First violated | Wall at N = 3 ms | Lag p99 at N = 3 ms |
+|---|---|---|---|---|---|---|
+| g5-before | round 4 | 2 | 3 | loop_lag_max_ms (p99 4582 ms) | 12282 | 4582 |
+| g5-after | round 5 | >= 8 (no failing step up to N = 8) | - | - | 8554 | 417 |
+
+After run per step: N = 2 7355 ms / p99 423; N = 3 8554 / 417; N = 4 10843 / 535; N = 5 12324 / 544; N = 6 12763 / 593; N = 7 14931 / 643; N = 8 16824 / 722.
+
+The two runs ran in very different machine load, so the gain is not proven: the before run was hit by a machine stall. The after run is in the range of the best earlier runs (g4-before: wall 9128 / p99 625 at N = 3; g4-after: 8926 / 434).
+
+#### Target
+
+**Partly met on the after run, not proven.** B >= 8 (target 6) and lag p99 at N = 3 417 ms (target 540) are met; wall at N = 3 8554 ms is not (target 5171 ms). The before run did not meet any part (B = 2, under a machine stall). A single run each cannot separate the patch from the load; a quiet-machine rerun with three runs per side is needed in the final stage.
+
+#### Open causes after round 5
+
+1. The wall time at N = 3 stays at about 8.5 s even in a quieter minute (target 5.2 s): the turn time is bound by the `turn.execute` transactions and the mock model steps, not by the child build alone.
+2. `turn.execute` transactions of 210 to 400 ms with 12 to 18 statements are one stretch each (a transaction is open); one `slow_transaction` of 4246 ms was seen in the before run under the machine stall.
+3. The size of each part of the child build (notes, plugin tools, `registryAgent`) is still not measured with marks.
+4. The sidecar does not exit after stdin closes (`STALE: the sidecar did not exit after its stdin closed`; the harness kills it; unchanged).
+5. Machine load hides the speed rows; a quiet-machine rerun is needed.

@@ -88,6 +88,9 @@ enum DesktopState {
     },
     Registered {
         registration: Registration,
+        // Kept so a dead host can be bootstrapped again (host_restart).
+        #[cfg(windows)]
+        installation: crate::desktop_bootstrap::DesktopInstall,
         #[cfg(windows)]
         _pins: Vec<crate::reviewed_artifact::PinnedArtifact>,
     },
@@ -193,22 +196,46 @@ impl NativeDesktopState {
             }
             DesktopState::Registered { registration, .. } => return Ok(registration.clone()),
             #[cfg(windows)]
-            DesktopState::Installed {
-                installation: install,
-                ..
-            } => {
+            DesktopState::Installed { installation, .. } => {
+                let installation = installation.clone();
                 let (registration, pins) = crate::desktop_bootstrap::bootstrap(
-                    install,
+                    &installation,
                     std::time::Instant::now() + std::time::Duration::from_secs(30),
                 )
                 .map_err(|_| "managed_desktop_reviewed_bootstrap_unconfirmed")?;
                 *state = DesktopState::Registered {
                     registration: registration.clone(),
+                    installation,
                     _pins: pins,
                 };
                 Ok(registration)
             }
         }
+    }
+    /// The host (owner + engine) of `dead` has exited. Retire its registration and
+    /// bootstrap a fresh host. Refused when the state is Closed (a deliberate quit)
+    /// or when `dead` is no longer the current registration.
+    #[cfg(windows)]
+    fn restart_registration(&self, dead: &Registration) -> Result<Registration, String> {
+        let mut state = self.state.lock().map_err(|_| "managed_desktop_unavailable")?;
+        let DesktopState::Registered { registration, installation, _pins } = &mut *state else {
+            return Err("managed_desktop_restart_refused".into());
+        };
+        if registration != dead {
+            return Err("managed_desktop_restart_refused".into());
+        }
+        // The owner is gone. A failed retirement is not fatal: bootstrap decides on the file.
+        let _ = crate::desktop_bootstrap::retire_registration(&installation.deployment_root, dead);
+        let (fresh, pins) = crate::desktop_bootstrap::bootstrap(
+            installation,
+            std::time::Instant::now() + std::time::Duration::from_secs(30),
+        )
+        .map_err(|_| "managed_desktop_reviewed_bootstrap_unconfirmed")?;
+        *registration = fresh.clone();
+        *_pins = pins;
+        // The old browser watcher ended with the old owner: allow a new one.
+        self.browser_watcher.store(false, Ordering::SeqCst);
+        Ok(fresh)
     }
 }
 fn trusted(window: &WebviewWindow) -> Result<(), String> {
@@ -500,6 +527,35 @@ pub enum DesktopEvent {
     Offer { revision: u64, offer: Offer },
     Released { revision: u64, offer: Offer },
     Failed { code: String },
+    /// The host was replaced by a fresh owner and engine. Revisions restart at 1.
+    Restarted,
+}
+/// Wait the guard's backoff, then restart the host. None means: give up (guard
+/// exhausted, disconnect during the wait, state Closed or bootstrap failed).
+#[cfg(windows)]
+fn restart_host(
+    app: &tauri::AppHandle,
+    epoch: &AtomicU64,
+    generation: u64,
+    guard: &mut crate::host_restart::RestartGuard,
+    dead: &Registration,
+) -> Option<Registration> {
+    use crate::host_restart::Decision;
+    use std::time::{Duration, Instant};
+    let Decision::Restart { after } = guard.on_exit(Instant::now()) else {
+        return None;
+    };
+    let until = Instant::now() + after;
+    while Instant::now() < until {
+        if epoch.load(Ordering::SeqCst) != generation {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(100).min(until - Instant::now()));
+    }
+    if epoch.load(Ordering::SeqCst) != generation {
+        return None;
+    }
+    app.state::<NativeDesktopState>().restart_registration(dead).ok()
 }
 #[tauri::command]
 pub async fn managed_desktop_connect(
@@ -519,15 +575,41 @@ pub async fn managed_desktop_connect(
         std::thread::spawn(move || {
             use crate::supervisor::windows_owner::{private_owner_request, ProcessIdentity};
             use std::time::{Duration, Instant};
-            let Ok(birth) = registration.owner.created_at.parse() else {
-                return;
-            };
-            let owner = ProcessIdentity {
-                pid: registration.owner.pid,
-                created_at: birth,
-            };
+            let mut registration = registration;
+            let mut guard = crate::host_restart::RestartGuard::new();
             let mut cursor = 0;
             while epoch.load(Ordering::SeqCst) == generation {
+                let Ok(birth) = registration.owner.created_at.parse() else {
+                    return;
+                };
+                let owner = ProcessIdentity {
+                    pid: registration.owner.pid,
+                    created_at: birth,
+                };
+                // The host died or answered badly: restart it, or give up with Failed.
+                macro_rules! host_exited {
+                    () => {{
+                        match restart_host(&app, &epoch, generation, &mut guard, &registration) {
+                            Some(fresh) => {
+                                registration = fresh;
+                                cursor = 0;
+                                ensure_browser_watcher(app.clone(), registration.clone());
+                                if facts.send(DesktopEvent::Restarted).is_err() {
+                                    break;
+                                }
+                                continue;
+                            }
+                            None => {
+                                if epoch.load(Ordering::SeqCst) == generation {
+                                    let _ = facts.send(DesktopEvent::Failed {
+                                        code: "owner_unconfirmed".into(),
+                                    });
+                                }
+                                break;
+                            }
+                        }
+                    }};
+                }
                 let reply = private_owner_request(
                     &format!("{}-desktop", registration.pipe_name),
                     &owner,
@@ -545,10 +627,7 @@ pub async fn managed_desktop_connect(
                             .and_then(|value| unhex(value).ok())
                             .and_then(|value| serde_json::from_str::<DesktopEvent>(&value).ok());
                         let Some(event) = event else {
-                            let _ = facts.send(DesktopEvent::Failed {
-                                code: "owner_unconfirmed".into(),
-                            });
-                            break;
+                            host_exited!();
                         };
                         let revision = match &event {
                             DesktopEvent::Offer { revision, offer }
@@ -559,10 +638,7 @@ pub async fn managed_desktop_connect(
                                 *revision
                             }
                             _ => {
-                                let _ = facts.send(DesktopEvent::Failed {
-                                    code: "owner_unconfirmed".into(),
-                                });
-                                break;
+                                host_exited!();
                             }
                         };
                         if revision <= cursor {
@@ -587,10 +663,7 @@ pub async fn managed_desktop_connect(
                         if released{eprintln!("fixture_managed_event released");}
                     }
                     Err(_) => {
-                        let _ = facts.send(DesktopEvent::Failed {
-                            code: "owner_unconfirmed".into(),
-                        });
-                        break;
+                        host_exited!();
                     }
                 }
             }

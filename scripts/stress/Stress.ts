@@ -6,8 +6,11 @@ import { join } from "node:path";
 import { createDriver } from "./Driver";
 import { MetricsCollector } from "./Metrics";
 import type { MetricsSummary } from "./Metrics";
+import { REPO_SIZE_SMALL, makeRepoFixture } from "./Fixtures";
+import type { RepoFixture } from "./Fixtures";
 import { DEFAULT_PERSONA_OPTIONS, PersonaName, parsePersonaTable, runPersona, totalStats } from "./Persona";
-import type { PersonaReport, PersonaRow, PersonaStats } from "./Persona";
+import type { PersonaReport, PersonaRow, PersonaStats, PersonaWorld } from "./Persona";
+import { seedTranscriptSessions } from "./Seed";
 import { STRESS_PROFILE, acquireStressLock, startStressHost } from "./Spawn";
 import type { StressHost, StressLock } from "./Spawn";
 
@@ -15,6 +18,9 @@ export const STALE_PREFIX = "STALE:";
 export const DEFAULT_DURATION_S = 30;
 export const DEFAULT_LOCK_TIMEOUT_MS = 120_000;
 export const PROGRESS_EVERY_MS = 10_000;
+/** The messages of one seeded transcript by default; the ramp value is 10000. */
+export const DEFAULT_TRANSCRIPT_MESSAGES = 1000;
+export const DEFAULT_TRANSCRIPT_SESSIONS = 2;
 const DRAIN_TIMEOUT_MS = 30_000;
 const HARD_TIMEOUT_SLACK_MS = 180_000;
 
@@ -28,9 +34,17 @@ export type StressArgs = {
   readonly durationS: number;
   readonly seed: string;
   readonly profile: string;
+  /** Reader: messages in each seeded session. */
+  readonly transcriptMessages: number;
+  /** Reader: seeded sessions. */
+  readonly transcriptSessions: number;
+  /** Gitter: files in the repo fixture. */
+  readonly repoFiles: number;
 };
 
-const USAGE = "usage: bun run stress [--sessions N] [--personas typist=2,spammer=1,fanout=1,answerer=1] [--duration S] [--seed X] [--profile NAME]";
+const USAGE =
+  "usage: bun run stress [--sessions N] [--personas typist=2,spammer=1,fanout=1,answerer=1,reader=1,tabber=1,gitter=1,churner=1] [--duration S] [--seed X] [--profile NAME] [--transcript-messages N] [--transcript-sessions N] [--repo-files N]";
+const FLAGS = ["sessions", "personas", "duration", "seed", "profile", "transcript-messages", "transcript-sessions", "repo-files"];
 
 /** Parses the command line. Throws a message with the usage on a bad flag or value. */
 export function parseArgs(argv: readonly string[]): StressArgs {
@@ -39,7 +53,7 @@ export function parseArgs(argv: readonly string[]): StressArgs {
     const flag = argv[i]!;
     const inline = flag.indexOf("=");
     const key = flag.startsWith("--") ? (inline < 0 ? flag.slice(2) : flag.slice(2, inline)) : "";
-    if (!["sessions", "personas", "duration", "seed", "profile"].includes(key)) throw new Error(`unknown argument "${flag}"\n${USAGE}`);
+    if (!FLAGS.includes(key)) throw new Error(`unknown argument "${flag}"\n${USAGE}`);
     const value = inline < 0 ? argv[(i += 1)] : flag.slice(inline + 1);
     if (value === undefined || value === "") throw new Error(`missing value for --${key}\n${USAGE}`);
     values.set(key, value);
@@ -51,7 +65,11 @@ export function parseArgs(argv: readonly string[]): StressArgs {
     if (!Number.isInteger(n) || n < min) throw new Error(`--${key} must be a whole number of at least ${min}\n${USAGE}`);
     return n;
   };
-  return { sessions: whole("sessions", 1, 0), personas: values.get("personas"), durationS: whole("duration", DEFAULT_DURATION_S, 1), seed: values.get("seed") ?? "1", profile: values.get("profile") ?? STRESS_PROFILE };
+  return { sessions: whole("sessions", 1, 0), personas: values.get("personas"), durationS: whole("duration", DEFAULT_DURATION_S, 1), seed: values.get("seed") ?? "1", profile: values.get("profile") ?? STRESS_PROFILE,
+    transcriptMessages: whole("transcript-messages", DEFAULT_TRANSCRIPT_MESSAGES, 1),
+    transcriptSessions: whole("transcript-sessions", DEFAULT_TRANSCRIPT_SESSIONS, 1),
+    repoFiles: whole("repo-files", REPO_SIZE_SMALL, 1),
+  };
 }
 
 /** The persona table of a run: `--sessions` is the typist count; `--personas` rows replace the rows of the same name. */
@@ -103,6 +121,8 @@ export async function runStress(options: StressRunOptions): Promise<StressResult
   let lock: StressLock | undefined;
   let host: StressHost | undefined;
   let hostStopped = false;
+  let repo: RepoFixture | undefined;
+  let world: PersonaWorld = { transcriptSessionIds: [], repoPaths: [] };
 
   const cleanup = async (): Promise<void> => {
     if (host !== undefined && !hostStopped) {
@@ -113,6 +133,7 @@ export async function runStress(options: StressRunOptions): Promise<StressResult
         log(`stress: stopping the host failed: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
+    await repo?.dispose().catch((error: unknown) => log(`stress: removing the repo fixture failed: ${error instanceof Error ? error.message : String(error)}`));
     lock?.release();
   };
 
@@ -132,7 +153,24 @@ export async function runStress(options: StressRunOptions): Promise<StressResult
     lock = await acquireStressLock({ timeoutMs: options.lockTimeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS, log, ...(options.lockPath === undefined ? {} : { path: options.lockPath }) });
     step = RunStep.Host;
     log(`stress: starting the host (profile ${options.profile}, mock model, below-normal priority)`);
-    host = await startStressHost({ id: `run${process.pid}`, profile: options.profile });
+    const names = new Set(personaRowsOf(options).map((row) => row.name));
+    if (names.has(PersonaName.Gitter)) {
+      repo = await makeRepoFixture({ files: options.repoFiles, log });
+      world = { ...world, repoPaths: [repo.path] };
+    }
+    host = await startStressHost({
+      id: `run${process.pid}`,
+      profile: options.profile,
+      ...(names.has(PersonaName.Reader)
+        ? {
+            prepare: async (dirs) => {
+              log(`stress: seeding ${options.transcriptSessions} sessions of about ${options.transcriptMessages} messages`);
+              const seeded = await seedTranscriptSessions({ dataDir: dirs.data, sessions: options.transcriptSessions, messages: options.transcriptMessages });
+              world = { ...world, transcriptSessionIds: seeded.sessionIds };
+            },
+          }
+        : {}),
+    });
     log(`stress: host pid ${host.pid} on port ${host.port}, data ${host.dataDir}`);
     step = RunStep.Health;
     const collector = new MetricsCollector({ hostLogPath: host.hostLogPath, pid: host.pid });
@@ -147,7 +185,7 @@ export async function runStress(options: StressRunOptions): Promise<StressResult
     const timer = setTimeout(() => run.abort(), options.durationS * 1000);
     stop.signal.addEventListener("abort", () => run.abort(), { once: true });
     const running = plan.map(({ id, row }) =>
-      runPersona(id, row.name, options.think === undefined ? row.options : { ...row.options, think: options.think }, { driver, signal: run.signal, seed: options.seed, log }),
+      runPersona(id, row.name, options.think === undefined ? row.options : { ...row.options, think: options.think }, { driver, signal: run.signal, seed: options.seed, log, world }),
     );
     const settled = Promise.all(running);
     const progress = setInterval(() => log(`stress: t=${elapsed(started)} s, ops=${collector.summary().ops["turn_complete"]?.count ?? 0} turns completed`), options.progressEveryMs ?? PROGRESS_EVERY_MS);
@@ -180,7 +218,7 @@ export async function runStress(options: StressRunOptions): Promise<StressResult
     ok: stale === null && !failed && totals.unexpected === 0,
     stale,
     resultPath,
-    args: { sessions: options.sessions, personas: options.personas, durationS: options.durationS, seed: options.seed, profile: options.profile },
+    args: { sessions: options.sessions, personas: options.personas, durationS: options.durationS, seed: options.seed, profile: options.profile, transcriptMessages: options.transcriptMessages, transcriptSessions: options.transcriptSessions, repoFiles: options.repoFiles },
     personas: reports.map((r) => ({ id: r.id, name: r.name, final: r.final.state, cycles: r.final.cycles, stats: r.stats })),
     totals,
     metrics: metricsOut,

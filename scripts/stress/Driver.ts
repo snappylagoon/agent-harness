@@ -1,5 +1,6 @@
-import { AgentError, WireTurnState, createClient, isAgentError } from "@agent-harness/client-sdk";
-import type { AgentClient } from "@agent-harness/client-sdk";
+import { SearchMode } from "@agent-harness/core/SearchMode";
+import { AgentError, WireTurnState, asGap, createClient, isAgentError } from "@agent-harness/client-sdk";
+import type { AgentClient, EventStream } from "@agent-harness/client-sdk";
 import { STRESS_CONTROL_MARKER } from "@agent-harness/plugin-providers/StressScript";
 
 import { MetricsCollector, errorCodeOf } from "./Metrics";
@@ -27,6 +28,18 @@ export type StartedTurn = { readonly requestId: string; readonly turnId: string 
 export type FollowedTurn = { readonly turnId: string; readonly state: string; readonly timedOut: boolean; readonly events: number };
 export type DriverOptions = { readonly url: string; readonly token: string; readonly metrics?: MetricsCollector; readonly log?: (line: string) => void };
 
+/** A stream read in the background. `kill` drops it from the client side at once, without waiting for the end of its feed. */
+export type StreamTap = {
+  cursor(): string | null;
+  events(): number;
+  gaps(): number;
+  kill(): Promise<void>;
+  /** Ends when the stream ended, failed or was killed. */
+  readonly done: Promise<void>;
+};
+export type TranscriptPage = { readonly turns: number; readonly nextCursor: string | null };
+export type PageOf = { readonly items: number; readonly nextCursor: string | null };
+
 export type Driver = ReturnType<typeof createDriver>;
 
 export function createDriver(options: DriverOptions) {
@@ -34,6 +47,40 @@ export function createDriver(options: DriverOptions) {
   const log = options.log ?? ((line: string) => console.error(line));
   const client: AgentClient = createClient({ baseUrl: options.url, token: options.token });
   const timed = <T>(op: string, run: () => Promise<T>): Promise<T> => metrics.time(op, run);
+
+  /** Reads a stream in the background and records its life as one metric of the op name. */
+  function tap(op: string, open: (signal: AbortSignal) => EventStream<unknown>): StreamTap {
+    const guard = new AbortController();
+    let stream: EventStream<unknown> | undefined;
+    let events = 0;
+    let gaps = 0;
+    const start = performance.now();
+    const done = (async (): Promise<void> => {
+      let code: string | undefined;
+      try {
+        stream = open(guard.signal);
+        for await (const event of stream) {
+          events += 1;
+          if (asGap(event) !== null) gaps += 1;
+        }
+      } catch (error) {
+        if (!guard.signal.aborted) code = errorCodeOf(error);
+      } finally {
+        metrics.record(op, performance.now() - start, code);
+      }
+    })();
+    return {
+      cursor: () => stream?.cursor ?? null,
+      events: () => events,
+      gaps: () => gaps,
+      async kill() {
+        guard.abort();
+        await stream?.close().catch(() => undefined);
+        await done;
+      },
+      done,
+    };
+  }
 
   async function waitHealthy(timeoutMs = DEFAULT_HEALTHY_TIMEOUT_MS, pollMs = 200): Promise<void> {
     const deadline = Date.now() + timeoutMs;
@@ -158,6 +205,45 @@ export function createDriver(options: DriverOptions) {
 
     deleteSession(sessionId: string) {
       return timed("sessions.delete", () => client.sessions.delete({ sessionId }));
+    },
+
+    async transcriptPage(sessionId: string, limit: number, cursor?: string): Promise<TranscriptPage> {
+      const page = await timed("sessions.transcript", () => client.sessions.transcript({ sessionId, order: "desc", lean: true, limit, ...(cursor === undefined ? {} : { cursor }) }));
+      return { turns: page.items.length, nextCursor: page.nextCursor };
+    },
+
+    async sessionsPage(limit: number, cursor?: string): Promise<PageOf> {
+      const page = await timed("sessions.list", () => client.sessions.list({ limit, ...(cursor === undefined ? {} : { cursor }) }));
+      return { items: page.items.length, nextCursor: page.nextCursor ?? null };
+    },
+
+    async searchHistory(query: string): Promise<number> {
+      const found = await timed("history.search", () => client.history.search({ mode: SearchMode.Keyword, query }));
+      return found.hits.length;
+    },
+
+    /** Watches the sessions (all of them, or one), resuming after a cursor. */
+    watchSessions(after?: string, sessionId?: string): StreamTap {
+      return tap("sessions.watch", (signal) => client.sessions.watch({ ...(sessionId === undefined ? {} : { sessionId }), ...(after === undefined ? {} : { after }) }, { signal }));
+    },
+
+    /** Follows the feed of a turn, resuming after a seq. */
+    followFeed(sessionId: string, turnId: string, after?: string): StreamTap {
+      return tap("turns.follow", (signal) => client.turns.follow({ sessionId, turnId, ...(after === undefined ? {} : { after }) }, { signal }));
+    },
+
+    async workspacesList(projectId: string): Promise<number> {
+      const page = await timed("projects.workspaces.list", () => client.projects.workspaces.list({ projectId }));
+      return page.items.length;
+    },
+
+    async workspacesStatus(projectId: string): Promise<number> {
+      const page = await timed("projects.workspaces.status", () => client.projects.workspaces.status({ projectId }));
+      return page.items.length;
+    },
+
+    removeWorkspace(projectId: string, name: string) {
+      return timed("projects.workspaces.remove", () => client.projects.workspaces.remove({ projectId, name }));
     },
 
     close(): Promise<void> {

@@ -110,7 +110,7 @@ Design: [stress test design](investigations/2026-12-23-stress-test-design.md). S
 | x2 (profiles built 2026-12-23: `config/profiles/stress-mock/`, `stress-mock-wide/`, `tests/guards/StressDoorOnlyInStressProfiles.test.ts`, `tests/scripts/StressProfiles.test.ts`, docs/MODELS.md) | Stress door (driver token file) and the `stress-mock` and `stress-mock-wide` profiles | A |
 | x3 (built 2026-12-23: `plugin-providers/Stress.ts`, `StressScript.ts`, docs/PLUGINS.md) | `stress` mock provider: latency, deltas, thinking, tool calls, sub-agents, questions, approvals, faults (429, 500, `ValidationException`, stream cut, hang); wide limits for the 4-stream and 3-delegate caps | A |
 | x4 (built 2026-12-23: `scripts/stress/{Spawn,Metrics,Driver,Persona,Stress}.ts`, `bun run stress`, `tests/scripts/StressCore.test.ts`, `StressPersona.test.ts`, `StressSmoke.test.ts`, docs/STRESS.md) | Breadth runner and the personas `typist`, `spammer`, `fanout`, `answerer` | C |
-| x5 | Personas `reader`, `tabber`, `gitter`, `churner`; repo fixtures; long-transcript seeder | C |
+| x5 (built 2026-12-24: `scripts/stress/{Persona,Fixtures,Seed,Driver,Stress}.ts`, `tests/scripts/StressPersona.test.ts`, `StressFixtures.test.ts`, `StressSmoke.test.ts`, docs/STRESS.md) | Personas `reader`, `tabber`, `gitter`, `churner`; repo fixtures; long-transcript seeder | C |
 | x6 | Scenarios R1 to R12 (1 to 128 sessions, soak), budgets, breaking-point search, report; `docs/STRESS.md` | D |
 | x7 | Browser UI probes (error boundary, navigation failure screen, long tasks) | E |
 | x8 | `stress:app`: full desktop in its own worktree through `app:desktop:parallel`, with `--nice` | F |

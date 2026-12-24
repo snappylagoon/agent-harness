@@ -124,6 +124,7 @@ export const SessionTurnEntity: EntitySchema<any> = table(
     startedAt: epoch("started_at"),
     endedAt: epoch("ended_at"),
     lastEventAt: epoch("last_event_at"),
+    lastAppliedSeq: integer("last_applied_seq", { default: 0 }),
     model: nullableText("model"),
     harness: nullableText("harness"),
     snapshot: json("snapshot"),
@@ -168,7 +169,7 @@ export const SessionJobEntity: EntitySchema<any> = table(
   "session_jobs",
   {
     id: text("id", { primary: true }),
-    sessionId: reference(() => SessionEntity, "session_id"),
+    sessionId: reference(() => SessionEntity, "session_id", { index: false }),
     turnId: text("turn_id"),
     callId: text("call_id"),
     tool: text("tool"),

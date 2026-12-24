@@ -12,6 +12,7 @@ import type { IStorage, StorageCapabilities, StorageOptions } from "../../Storag
 import { busy } from "./Begin";
 import { ENTITIES } from "./Entities";
 import { ensureOpenTurnIndex, missingHotIndexes } from "./Indexes";
+import { migrateAppliedSeq } from "./Migrations";
 import { SCHEMA_VERSION, SchemaTooNewError, addColumnStatements, parseSchemaPlan, readSchemaVersion, writeSchemaVersion } from "./SchemaVersion";
 import type { SchemaChangePlan } from "./SchemaVersion";
 import { ConnectionTransactions, MikroUnit } from "./Unit";
@@ -72,6 +73,9 @@ export class MikroStorage implements IStorage {
       throw new SchemaTooNewError(stored, SCHEMA_VERSION);
     }
     await this.makeTables();
+    if (versioned) {
+      await migrateAppliedSeq(connection);
+    }
     const labelsUnit = new MikroUnit(this.mikro.em.fork() as SqlEntityManager, this.options.clock ?? new SystemClock(), this.dialect, this.options.schema ?? null, null, this.connectionTransactions);
     try {
       await migrateIssueLabels(labelsUnit);

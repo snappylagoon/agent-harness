@@ -3,7 +3,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 
 import { HARNESS_NAME } from "@agent-harness/core";
-import { GitError, runGit as sharedGit } from "@agent-harness/plugin-projects/Git";
+import { GitError, runGitAsync } from "@agent-harness/plugin-projects";
 
 import { bundleContents, manifestOf, readManifest } from "./Bundle";
 import type { IBundleContents } from "./Bundle";
@@ -107,14 +107,14 @@ export function writeJson(path: string, value: unknown): void {
 }
 
 
-export type GitRunner = (args: readonly string[], cwd?: string) => string;
+export type GitRunner = (args: readonly string[], cwd?: string) => Promise<string>;
 
 /** Clone and pull can take minutes; the shared blocking default is short, so this caller names its own limit. */
 export const MARKETPLACE_GIT_TIMEOUT_MS = 120_000;
 
-export const runGit: GitRunner = (args, cwd) => {
+export const runGit: GitRunner = async (args, cwd) => {
   try {
-    return sharedGit(args, cwd, { timeoutMs: MARKETPLACE_GIT_TIMEOUT_MS });
+    return await runGitAsync(args, cwd, { timeoutMs: MARKETPLACE_GIT_TIMEOUT_MS });
   } catch (error) {
     if (error instanceof GitError) throw new MarketplaceError(MarketplaceErrorCode.GitFailed, error.message, { args: [...args] });
     throw error;
@@ -192,8 +192,8 @@ export const safeKey = (text: string): string => text.replace(/[^A-Za-z0-9._-]/g
 export class MarketplaceStore {
   private readonly git: GitRunner;
 
-  run(args: readonly string[], cwd?: string): string {
-    return this.git(args, cwd);
+  async run(args: readonly string[], cwd?: string): Promise<string> {
+    return await this.git(args, cwd);
   }
 
   get stateDir(): string {
@@ -284,7 +284,7 @@ export class MarketplaceStore {
   }
 
 
-  addMarketplace(source: string): { readonly name: string; readonly plugins: number } {
+  async addMarketplace(source: string): Promise<{ readonly name: string; readonly plugins: number }> {
     const local = resolve(source);
     let kind: "directory" | "git";
     let id: string;
@@ -308,7 +308,7 @@ export class MarketplaceStore {
     let temp: string | null = null;
     if (kind === "git") {
       temp = this.tempDir();
-      this.git(["clone", "--depth", "1", gitUrl, temp]);
+      await this.git(["clone", "--depth", "1", gitUrl, temp]);
       location = temp;
     }
     try {
@@ -357,10 +357,10 @@ export class MarketplaceStore {
     return Object.entries(this.marketplaces().marketplaces).map(([name, one]) => ({ name, source: one.source, kind: one.kind, plugins: this.readCatalogue(one.location).plugins.length }));
   }
 
-  updateMarketplace(name: string): { readonly name: string; readonly plugins: number } {
+  async updateMarketplace(name: string): Promise<{ readonly name: string; readonly plugins: number }> {
     const one = this.marketplace(name);
     if (one.kind === "git") {
-      this.git(["pull", "--ff-only"], one.location);
+      await this.git(["pull", "--ff-only"], one.location);
     }
     this.changed();
     return { name, plugins: this.readCatalogue(one.location).plugins.length };
@@ -424,7 +424,7 @@ export class MarketplaceStore {
   }
 
   /** Put the bundle `entry` names into a new temp folder; returns it, the commit it is at (git sources) and an id of the source for the policy. */
-  private materialize(entry: z.infer<typeof CatalogueSchema>["plugins"][number], root: string): { dir: string; commit: string | null; sourceId: string } {
+  private async materialize(entry: z.infer<typeof CatalogueSchema>["plugins"][number], root: string): Promise<{ dir: string; commit: string | null; sourceId: string }> {
     const source = entry.source;
     const target = this.tempDir();
     try {
@@ -446,11 +446,11 @@ export class MarketplaceStore {
       this.allowed(sourceId);
       const clone = this.tempDir();
       try {
-        this.git(["clone", ...(source.sha === undefined ? ["--depth", "1"] : []), ...(source.ref === undefined ? [] : ["--branch", source.ref]), url, clone]);
+        await this.git(["clone", ...(source.sha === undefined ? ["--depth", "1"] : []), ...(source.ref === undefined ? [] : ["--branch", source.ref]), url, clone]);
         if (source.sha !== undefined) {
-          this.git(["checkout", "--detach", source.sha], clone);
+          await this.git(["checkout", "--detach", source.sha], clone);
         }
-        const commit = this.git(["rev-parse", "HEAD"], clone);
+        const commit = await this.git(["rev-parse", "HEAD"], clone);
         if (source.sha !== undefined && !commit.startsWith(source.sha) && !source.sha.startsWith(commit)) {
           throw new MarketplaceError(MarketplaceErrorCode.PinMismatch, `${sourceId} is at ${commit}, not the pinned ${source.sha}`, { commit, sha: source.sha });
         }
@@ -470,14 +470,14 @@ export class MarketplaceStore {
     }
   }
 
-  private fetched(spec: string, trusted: boolean): { key: string; version: string; commit: string | null; contents: IBundleContents; installPath: string; sourceId: string; temp: string } {
+  private async fetched(spec: string, trusted: boolean): Promise<{ key: string; version: string; commit: string | null; contents: IBundleContents; installPath: string; sourceId: string; temp: string }> {
     const { plugin, marketplace } = parseSpec(spec);
     const { plugin: entry, root } = this.entryOf(spec);
     const installation = (entry["policy"] as { installation?: unknown } | undefined)?.installation;
     if (installation !== undefined && installation !== "AVAILABLE") {
       throw new MarketplaceError(MarketplaceErrorCode.Invalid, `${spec} is ${String(installation)} in its catalogue's policy, not AVAILABLE`, { spec });
     }
-    const { dir, commit, sourceId } = this.materialize(entry, root);
+    const { dir, commit, sourceId } = await this.materialize(entry, root);
     try {
       if (manifestOf(dir) === null) {
         writeEntryManifest(dir, entry);
@@ -504,16 +504,17 @@ export class MarketplaceStore {
     }
   }
 
-  inspect(spec: string): { readonly spec: string; readonly source: string; readonly commit: string | null; readonly version: string; readonly contents: IBundleContents } {
-    const got = this.fetched(spec, true);
+  async inspect(spec: string): Promise<{ readonly spec: string; readonly source: string; readonly commit: string | null; readonly version: string; readonly contents: IBundleContents }> {
+    const got = await this.fetched(spec, true);
     rmSync(got.temp, { recursive: true, force: true });
     return { spec, source: got.sourceId, commit: got.commit, version: got.version, contents: got.contents };
   }
 
-  install(spec: string, options: { readonly scope?: Scope; readonly trusted?: boolean } = {}): IInstallResult {
+  async install(spec: string, options: { readonly scope?: Scope; readonly trusted?: boolean } = {}): Promise<IInstallResult> {
     const scope = options.scope ?? Scope.User;
+    this.installedIn(scope);
+    const got = await this.fetched(spec, options.trusted === true);
     const state = this.installedIn(scope);
-    const got = this.fetched(spec, options.trusted === true);
     if (existsSync(got.installPath)) {
       rmSync(got.temp, { recursive: true, force: true });
     } else {
@@ -530,12 +531,12 @@ export class MarketplaceStore {
     return { spec, scope, version: got.version, commit: got.commit, installPath: got.installPath, contents: got.contents, changed: before?.key !== got.key };
   }
 
-  update(spec: string, options: { readonly scope?: Scope; readonly trusted?: boolean } = {}): IInstallResult {
+  async update(spec: string, options: { readonly scope?: Scope; readonly trusted?: boolean } = {}): Promise<IInstallResult> {
     const scope = options.scope ?? this.scopeOf(spec);
     if (this.installedIn(scope).plugins[spec] === undefined) {
       throw new MarketplaceError(MarketplaceErrorCode.NotFound, `${spec} is not installed in the ${scope} scope`, { spec, scope });
     }
-    return this.install(spec, { scope, ...(options.trusted === undefined ? {} : { trusted: options.trusted }) });
+    return await this.install(spec, { scope, ...(options.trusted === undefined ? {} : { trusted: options.trusted }) });
   }
 
   private scopeOf(spec: string): Scope {

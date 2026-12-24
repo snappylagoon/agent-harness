@@ -54,9 +54,12 @@ function useFollowBottom(box: RefObject<HTMLDivElement | null>, enabled: boolean
   }, [box, enabled]);
 }
 
+/** How far the header reaches over the list below it: the bottom half of `-my-1.5 py-1.5` (`STICKY_TRIGGER`). */
+const HEADER_OVERLAP = 6;
+
 /** The scrolling list of steps: it feathers its top and bottom edges while there is more to see. */
 function WorkSteps({ stepsRef, children }: { readonly stepsRef?: RefObject<HTMLDivElement | null>; readonly children: ReactNode }): ReactNode {
-  const fade = useFadeScroll<HTMLDivElement>({ ref: stepsRef, gutter: "auto" });
+  const fade = useFadeScroll<HTMLDivElement>({ ref: stepsRef, gutter: "auto", inset: HEADER_OVERLAP });
   return (
     <div ref={fade.ref} onScroll={fade.onScroll} style={fade.style} {...fade.attributes} role="region" aria-label="Work steps" data-scrolling className={CAPPED_STEPS}>
       {children}

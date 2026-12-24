@@ -1,8 +1,9 @@
-import { afterEach, expect, test } from "bun:test";
+import { beforeEach, expect, test } from "bun:test";
 
 import { CounterName, readCounters, registerCounter, resetCountersForTests } from "@agent-harness/core/Counters";
 
-afterEach(resetCountersForTests);
+// Owners such as Trace and GitAsync register at import time in the same process: start every test empty.
+beforeEach(resetCountersForTests);
 
 test("a registered counter is read by name", () => {
   registerCounter(CounterName.FeedChannels, () => 3);

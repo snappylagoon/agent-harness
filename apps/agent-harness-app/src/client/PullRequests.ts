@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 
 import type { AgentClient, MethodParams, MethodResult } from "@agent-harness/client-sdk";
+import { newId } from "@agent-harness/core/BrowserInput";
 
 import { useClient } from "./ClientProvider";
 import type { GitTarget } from "./Git";
@@ -66,7 +67,7 @@ export function gitPrActions(client: AgentClient, target: GitTarget, repo: strin
 }
 
 /** One stable random id per app instance (a page load): the host counts the watchers of a pull request by it. */
-export const PR_WATCH_CLIENT_ID = `app-${typeof crypto === "undefined" ? Math.random().toString(36).slice(2) : crypto.randomUUID()}`;
+export const PR_WATCH_CLIENT_ID = `app-${newId()}`;
 /** A window hidden this long releases its watches; it watches again when it is visible. */
 export const PR_WATCH_HIDDEN_MS = 6 * 60_000;
 

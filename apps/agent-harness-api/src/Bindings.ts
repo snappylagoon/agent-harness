@@ -460,8 +460,8 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "git.pr.current": (c, p) => c.host.gitPrCurrent({ caller: who(c), target: gitTarget(p.target), repo: p.repo }),
   "git.pr.checks": (c, p) => c.host.gitPrChecks({ caller: who(c), target: gitTarget(p.target), repo: p.repo, prNumber: p.prNumber }),
   "git.pr.detail": async (c, p) => {
-    const { pr, checks, threads } = await c.host.gitPrDetail({ caller: who(c), target: gitTarget(p.target), repo: p.repo, prNumber: p.prNumber });
-    return { pr, checks, threads };
+    const { pr, checks, threads, stack } = await c.host.gitPrDetail({ caller: who(c), target: gitTarget(p.target), repo: p.repo, prNumber: p.prNumber });
+    return { pr, checks, threads, stack };
   },
   "git.pr.watch": (c, p) => c.host.gitPrWatch({ caller: who(c), target: gitTarget(p.target), repo: p.repo, prNumber: p.prNumber, clientId: p.clientId }),
   "git.pr.unwatch": (c, p) => c.host.gitPrUnwatch({ caller: who(c), target: gitTarget(p.target), repo: p.repo, prNumber: p.prNumber, clientId: p.clientId }),

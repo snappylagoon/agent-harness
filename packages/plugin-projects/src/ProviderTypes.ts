@@ -1,5 +1,5 @@
 import type { ProviderCapabilityKey, ProviderId } from "@agent-harness/core";
-import type { ForgeUnavailableReason, IPr, IPrCheck, IPrThread } from "./ForgeAdapter";
+import type { ForgeUnavailableReason, IPr, IPrCheck, IPrThread, PrState } from "./ForgeAdapter";
 
 /** Provider-neutral types shared by change-request providers and issue trackers. No provider name is tested outside a provider. */
 
@@ -8,7 +8,7 @@ export type ProviderCapabilities = { readonly [K in ProviderCapabilityKey]: bool
 export const GITHUB_CAPABILITIES: ProviderCapabilities = {
   checks: true,
   reviewThreads: true,
-  stack: false,
+  stack: true,
   resolveThread: true,
   issueSearch: true,
   issueComment: false,
@@ -96,9 +96,25 @@ export interface CommentPage {
   readonly nextCursor?: string;
 }
 
-/** Placeholder for stacked changes; filled in by the stack step. */
+/** One change request of a stack. `isCurrent` marks the change request the detail read is about. */
+export interface PrStackMember {
+  readonly number: number;
+  readonly title: string;
+  readonly state: PrState;
+  readonly url: string;
+  readonly headRef: string;
+  readonly baseRef: string;
+  readonly isCurrent: boolean;
+}
+
+/** A chain of change requests where each one targets the branch of the one before it. Root first. A stack has two or more members. */
 export interface PrStack {
-  readonly members: readonly number[];
+  /** The number of the root change request. */
+  readonly key: string;
+  readonly members: readonly PrStackMember[];
+  /** 1-based index of the current change request in `members`. */
+  readonly position: number;
+  readonly size: number;
 }
 
 export interface PrDetail {

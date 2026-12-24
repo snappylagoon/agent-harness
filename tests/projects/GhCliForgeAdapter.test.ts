@@ -167,6 +167,7 @@ describe("detail", () => {
     expect(gitCalls).toHaveLength(0);
     expect(calls[0]?.args).toEqual(expect.arrayContaining(["api", "graphql", "-f", "owner=acme", "-f", "name=app", "-F", "number=7"]));
     expect(calls[0]?.args.find((a) => a.startsWith("query="))).toContain("rateLimit");
+    expect(calls[0]?.args.find((a) => a.startsWith("query="))).toContain("stackCandidates:pullRequests(first:100");
     expect(detail.pr.counts).toMatchObject({ passing: 2, failing: 1, pending: 1, unresolvedThreads: 1, totalComments: 4 });
     expect(detail.checks).toHaveLength(4);
     expect(detail.threads).toHaveLength(3);

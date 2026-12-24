@@ -65,7 +65,7 @@ bun run app:desktop:parallel -- --name stress --model-profile stress-mock --dry-
 bun run app:desktop:parallel -- --name stress --model-profile stress-mock
 ```
 
-Proposed wrapper (new, section 5 step S6): `bun run stress:app -- --name stress [--tier=smoke|ramp|soak] [--no-ui] [--keep]`. It does: assert the worktree and the isolation rules above, set `AGENT_HARNESS_MODEL_PROFILE=stress-mock`, `AGENT_HARNESS_STRESS_TOKEN` (random, kept in the state folder), run DesktopParallel, wait for the engine, run the driver, collect the report, then `--stop`. Equivalent via the local folder: `bun run local app-stress` (a thin `local/scripts/app-stress.ts` calling the same). Prefer `stress:app` because it is tracked and testable; `local/` is ignored by git.
+Wrapper (built in step x8, `scripts/stress/App.ts`): `bun run stress:app -- --name stress [--duration S] [--no-nice] [--keep] [--stop] [--dry-run] [--probe-every S] [--sample-every S] [--ready-timeout-min M] [--no-uia] [--model-profile NAME]`. It asserts the worktree and the isolation rules above, takes the stress run lock, runs `DesktopParallel --model-profile stress-mock` as a child process, samples the process tree per class, probes the window with UI Automation and then stops only that instance. It does not drive load yet: the driver token file `<data>/stress/driver.json` is only checked for (pending live gate). See docs/STRESS.md, "Full desktop".
 
 Stop only this instance: `bun run app:desktop:parallel -- --name stress --stop` (after S0). The state folder `%LOCALAPPDATA%\agent-harness-parallel\stress\run.json` holds the pid; the wrapper also installs a `finally` that stops it and removes only `<APPDATA>\com.agentharness.desktop-stress` when `--clean` is given.
 
@@ -280,7 +280,7 @@ Sizes: S under 0.5 day, M 0.5 to 1.5 days, L 2 to 4 days. One person; a swarm ca
 | S5 | Personas `reader`, `tabber`, `gitter`, `churner`; repo fixtures (1k and 20k files); long-transcript seeder (from `tests/support/LongSession.ts`) | `scripts/stress/Persona.ts` (all personas live in this one file), `scripts/stress/{Fixtures,Seed}.ts` | M (built 2026-12-24) | S4 | C |
 | S6 | Scenarios R1 to R12, budgets file, breaking-point search, report writer, `bun run stress*` scripts, `docs/STRESS.md`, index rows | `scripts/stress/{Scenarios,Ramp,Budgets,Search,Report}.ts`, `package.json`, docs | L (built 2026-12-24) | S4, S5 | D |
 | S7 (built) | Browser UI probes: Playwright pages, in-page probes, failure-screen detectors, screenshots | `scripts/stress/Ui.ts`, `tests/e2e/` reuse of Edge launcher | M | S4 | E |
-| S8 | Full desktop wrapper `stress:app`: worktree check, DesktopParallel with stress profile, UIA liveness probe, process sampler | `scripts/stress/App.ts`, `scripts/browser-live/` reuse | M | S0, S2, S6 | F |
+| S8 (built 2026-12-24; live run pending) | Full desktop wrapper `stress:app`: worktree check, DesktopParallel with stress profile, UIA liveness probe, process sampler | `scripts/stress/App.ts`, `scripts/browser-live/` reuse | M | S0, S2, S6 | F |
 | S9 | Golden smoke step G66, path-map rows, calibration run, advisory flag | `tests/golden/host/Stress.golden.test.ts`, `scripts/golden/path-map.json` | S | S6, S7 | D |
 | S10 | First baseline run, tune budgets, write the first report in `docs/specs/reports/` | report | M | all | serial |
 

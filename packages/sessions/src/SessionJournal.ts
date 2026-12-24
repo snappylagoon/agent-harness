@@ -19,7 +19,7 @@ import {
 } from "@agent-harness/agent/events/Kinds";
 import type { AiToolCall } from "@agent-harness/agent/tools/Call";
 import { AsyncLock } from "@agent-harness/core/Async";
-import { isOperationId, type AiMessage, type AiContextComponent } from "@agent-harness/core";
+import { assertNever, isOperationId, type AiMessage, type AiContextComponent } from "@agent-harness/core";
 import type { OperationAttempt, OperationRun } from "@agent-harness/core/operations/Run";
 import type { AiUsage } from "@agent-harness/core/generation/index";
 import { SessionConflict } from "./Errors";
@@ -183,6 +183,8 @@ export class SessionJournal implements IAiPricer {
         this.disarm();
         await this.write(action.events);
         return;
+      default:
+        return assertNever(action, "batch action");
     }
   }
 

@@ -13,7 +13,7 @@ import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
 import { openFile } from "../files/OpenFile";
 import { pathLabel } from "../workspaces/ProjectCheckouts";
-import { FailingChecksCallout, PrChecks } from "./PrChecks";
+import { FailingChecksCallout, PrChecks, openOutside } from "./PrChecks";
 import { PrComments } from "./PrComments";
 import type { CommentActions } from "./PrComments";
 import { PrCreate } from "./PrCreate";
@@ -124,7 +124,7 @@ export function PrTab({ projectId, sessionId, target, repoPath, branch }: {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <PrHeader pr={open} refreshing={isBusy(load) || current.isFetching} onRefresh={() => void refresh()} />
+      <PrHeader pr={open} stack={held?.stack ?? null} onOpenStackPr={(member) => openOutside(member.url)} refreshing={isBusy(load) || current.isFetching} onRefresh={() => void refresh()} />
       <PrActions pr={open} state={state} dispatch={dispatch}
         onUpdateBranch={() => {
           dispatch({ kind: PrTabEventKind.UpdateBranchStarted });

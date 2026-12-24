@@ -83,6 +83,23 @@ const wirePr = (pr: Pr, slim = false) => ({
   counts: slim ? { ...countsOf(pr), unresolvedThreads: 0, totalComments: 0, humanComments: 0, botComments: 0 } : countsOf(pr),
 });
 
+/** The stack of the demo: #1788 has four pull requests and the demo pull request is the 2nd. */
+export const DEMO_STACK_KEY = "1788";
+const demoStack = (pr: Pr) => {
+  const member = (number: number, title: string, state: Pr["state"], headRef: string, baseRef: string) => ({ number, title, url: `https://github.example/demo/app/pull/${number}`, state, headRef, baseRef, isCurrent: number === pr.number });
+  return {
+    key: DEMO_STACK_KEY,
+    members: [
+      member(1788, "Add the search index", "MERGED", "stack/index", "main"),
+      member(pr.number, pr.title, pr.state, pr.headRef, "stack/index"),
+      member(1790, "Add the search filters", "OPEN", "stack/filters", pr.headRef),
+      member(1791, "Add the search shortcuts", "OPEN", "stack/filters-2", "stack/filters"),
+    ],
+    position: 2,
+    size: 4,
+  };
+};
+
 /** The repo and forge checks the forge demos share (pull requests, issues): the repo must be a folder of the target; a no-forge folder has no remote. */
 export function repoGuard(context: DemoContext) {
   const reposOf = (target: Target): { path: string; branch: string | null }[] =>
@@ -143,7 +160,7 @@ export function createPullRequests(context: DemoContext): Script {
     "git.pr.detail": (params) => {
       const { target, repo, prNumber } = params as { target: Target; repo: string; prNumber: number };
       const pr = prOf(target, repo, prNumber);
-      return { pr: wirePr(pr), checks: pr.checks, threads: pr.threads };
+      return { pr: wirePr(pr), checks: pr.checks, threads: pr.threads, stack: demoStack(pr) };
     },
     "git.pr.watch": (params) => {
       const { target, repo, prNumber, clientId } = params as { target: Target; repo: string; prNumber: number; clientId: string };

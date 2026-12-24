@@ -33,6 +33,8 @@
   { "id":"app.issues.backToProject", "message":"Back to project", "comment":"Button of the Issues screen that returns to the project." },
   { "id":"app.issues.listLabel", "message":"Issues", "comment":"Accessible name of the list of issues." },
   { "id":"app.issues.openOnProvider", "message":"Open on provider", "comment":"Button that opens the issue on the website of its tracker." },
+  { "id":"app.issues.startSession", "message":"Start session", "comment":"Button that opens a new session draft with the issue as its text. Nothing is sent." },
+  { "id":"app.issues.referenceInChat", "message":"Reference in chat", "comment":"Button that adds a reference to the issue to the chat draft." },
   { "id":"app.issues.copyLink", "message":"Copy link", "comment":"Button that copies the web address of the issue." },
   { "id":"app.issues.linkCopied", "message":"Link copied", "comment":"Status text after the web address of an issue was copied." },
   { "id":"app.issues.detailLoading", "message":"Loading issue…", "comment":"Status text while one issue loads." },

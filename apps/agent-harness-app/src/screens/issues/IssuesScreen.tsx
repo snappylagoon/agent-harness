@@ -20,7 +20,7 @@ export function IssuesScreen({ projectId }: { readonly projectId: string }) {
         <Button type="button" variant="ghost" size="xs" className="h-(--chrome-control-height) gap-1" onClick={() => navigate(workspacePath({ kind: LayoutScopeKind.Project, id: projectId }))}><ArrowLeftIcon aria-hidden />{engine.t("app.issues.backToProject")}</Button>
         <h1 className="min-w-0 truncate text-sm font-medium">{engine.t("app.issues.tab")}</h1>
       </header>
-      <IssuesView target={scope.target} repo={scope.pending ? null : scope.repo} layout={IssuesLayout.Wide} />
+      <IssuesView target={scope.target} repo={scope.pending ? null : scope.repo} layout={IssuesLayout.Wide} scope={{ projectId }} />
     </main>
   );
 }

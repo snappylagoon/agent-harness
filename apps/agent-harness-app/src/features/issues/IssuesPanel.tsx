@@ -25,5 +25,5 @@ export function IssuesPanel({ projectId, sessionId }: { readonly projectId: stri
   const { engine } = useLocalization();
   const scope = useIssuesScope(projectId, sessionId);
   if (scope.pending) return <p role="status" className="px-3 py-4 text-sm text-muted-foreground">{engine.t("app.issues.loading")}</p>;
-  return <IssuesView target={scope.target} repo={scope.repo} layout={IssuesLayout.Compact} onOpenFullWidth={() => navigate(pathFor(ISSUES_ROUTE, { projectId }))} />;
+  return <IssuesView target={scope.target} repo={scope.repo} layout={IssuesLayout.Compact} scope={{ projectId, sessionId }} onOpenFullWidth={() => navigate(pathFor(ISSUES_ROUTE, { projectId }))} />;
 }

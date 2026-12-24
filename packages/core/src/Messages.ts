@@ -455,12 +455,15 @@ export const AiContextReferenceSchema = z
   .readonly();
 export type AiContextReference = z.infer<typeof AiContextReferenceSchema>;
 
+const MESSAGE_ID_SCHEMA = z.string().min(1).nullable().default(null);
+const MESSAGE_CALLER_SCHEMA = AiCallerSchema.nullable().default(null);
+
 export const AiMessageSchema = z
   .strictObject({
-    id: z.string().min(1).nullable().default(null),
+    id: MESSAGE_ID_SCHEMA,
     role: AiRoleSchema,
     content: z.array(AiContentSchema).min(1).readonly(),
-    caller: AiCallerSchema.nullable().default(null),
+    caller: MESSAGE_CALLER_SCHEMA,
     references: z.array(AiContextReferenceSchema).readonly().optional(),
   })
   .superRefine((message, ctx) => {
@@ -501,8 +504,9 @@ export function aiMessageFromText(
   });
 }
 
+/** The id and the caller are fields of their own: no rule of the message looks at them, so a change parses only that field and shares the content that was already parsed. */
 export function aiMessageWithId(message: AiMessage, id: string): AiMessage {
-  return AiMessageSchema.parse({ ...message, id });
+  return Object.freeze({ ...message, id: MESSAGE_ID_SCHEMA.parse(id) });
 }
 
 export function aiMessageWithOrigin(message: AiMessage, origin: string): AiMessage {
@@ -514,7 +518,7 @@ export function aiMessageWithOrigin(message: AiMessage, origin: string): AiMessa
 }
 
 export function aiMessageWithCaller(message: AiMessage, caller: AiCaller | null): AiMessage {
-  return AiMessageSchema.parse({ ...message, caller });
+  return Object.freeze({ ...message, caller: MESSAGE_CALLER_SCHEMA.parse(caller) });
 }
 
 export function aiMessageWithReferences(message: AiMessage, references: readonly AiContextReference[]): AiMessage {

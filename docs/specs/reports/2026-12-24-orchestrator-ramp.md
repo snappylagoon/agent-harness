@@ -1,6 +1,6 @@
 # Orchestrator ramp: sub-agents per orchestrator, round by round
 
-Status: in progress (round 0 baseline measured by step g0; rounds 1 to 6 appended; the target is partly met after round 6: capacity B >= 8 and the loop lag p99 at N = 3 are within the target, the wall at N = 3 (6.3 to 7.0 s against 5.2 s) is not; one after run failed at N = 2 and is not explained).
+Status: in progress (round 0 baseline measured by step g0; rounds 1 to 7 appended; the target is partly met after round 7: capacity B >= 8 and the loop lag p99 at N = 3 are within the target, the wall at N = 3 (median 6.6 s against 5.2 s) is not; the failure at N = 2 seen once in round 6 did not come back in 15 steps and is not explained).
 
 Plan: user request of 2026-12-23, "stress test an orchestrator with many sub agents; increase by one until it crashes, read the logs, find the root cause, patch, repeat, until performance is up 80 percent". How to run: [docs/STRESS.md](../../STRESS.md), section "Orchestrator ramp". Raw data: [data/2026-12-24-orchestrator-ramp](data/2026-12-24-orchestrator-ramp/).
 
@@ -462,3 +462,54 @@ Reading: on the same seed the wall is lower at every N in both complete after ru
 3. Process spawn blocks the main thread (38 samples of native `spawn` in the window; `GitAsync.start`, about 25 to 50 ms for each git call on this Windows machine) and the turn snapshots run about 8 git calls for each checkpoint, two checkpoints for each turn; the run without snapshots was about 1 s faster at N = 3.
 4. The sidecar does not exit after stdin closes (`STALE: the sidecar did not exit after its stdin closed`; the harness kills it; unchanged). This also blocks `bun --cpu-prof` profiles without a local patch.
 5. Machine load hides the speed rows; a quiet-machine rerun with three runs per side is needed.
+
+### Round 7
+
+Code: branch `step/g7-g7-round7` (from `step/g7`, integration tip `5746a9f9c` with rounds 1 to 6). Same seed and commands (`--seed 1 --step-duration 20`), mock model, below-normal priority, isolated temp data dir, run lock, one run at a time. Raw data: `data/2026-12-24-orchestrator-ramp/g7-*` (the report of each run). Light mode: scoped tests only.
+
+Load of the machine: moderate and not constant (other agents of the swarm and the user's app run on it). The before runs and the after runs were taken one after the other in the same hour, so the load is similar but not equal; the noise is 10 to 15 percent.
+
+#### Target check on the code of round 6 (g7-before, g7-before-n3-r2, g7-before-n3-r3)
+
+| N | Result | Wall ms | Lag p99 ms |
+|---|---|---|---|
+| 2 | PASS | 6463 | 430 |
+| 3 (ramp) | PASS | 7168 | 430 |
+| 3 (repeat 2) | PASS | 7052 | 352 |
+| 3 (repeat 3) | PASS | 7493 | 653 |
+| 4 | PASS | 8938 | 502 |
+
+At N = 3 the median wall is **7168 ms** (target 5171 ms) and the median lag p99 is 430 ms (target 540 ms; the third repeat saw 653 ms). B >= 8 stays as in round 6. The wall target is **not met**; one fix round was done.
+
+#### Finding: every model step parses each message it makes two or three more times
+
+- Symptom: after round 6 the main thread is still saturated while the children run, and zod parsing of messages was the second largest block of self time in the round 6 profile (128 of 942 samples, `core/src/Messages.ts`).
+- Evidence (candidates checked first): (a) the extra `select changes()` of `wrapWriteCount` is **not** run on the host path: the libSQL driver (`cacheQueries` in `packages/storage-mikro-libsql/src/Driver.ts`) answers every plain write with `numAffectedRows: changes`, and `wrapWriteCount` returns at once when that field is set, so the candidate costs nothing there and is dropped. (b) `aiMessageWithId` and `aiMessageWithCaller` (called for each message the model step and the user turn make: `agent/src/default/nodes/Generate.ts`, `engine/Transcript.ts`, `Turn.ts`, `Run.ts`, `core/src/Client.ts`) parsed the whole message again with `AiMessageSchema`, content parts included (a tool result can be large), to change one field that no rule of the message reads. (c) The git snapshot calls were not changed in this round: the round 6 measure (about 1 s at N = 3) stays open.
+- Root cause: the two helpers rebuilt the message through the full schema, so each id or caller change cost one full content parse; a step makes the id and (for a call from a caller) the caller change on every message.
+- Patch (`packages/core/src/Messages.ts`, one file): the two fields get their own schema constants (`MESSAGE_ID_SCHEMA`, `MESSAGE_CALLER_SCHEMA`), the same ones the message schema uses; `aiMessageWithId` and `aiMessageWithCaller` parse only the new value, share the content that was parsed already, and return a frozen message equal to the one the full parse gives. An empty id or a caller without an id is still refused.
+- Test: `tests/core/MessageFastPath.test.ts` (5 tests: three changes with the spy on `AiMessageSchema.parse` counting full parses and a comparison with the full parse, and two refusals). Before the patch: 3 fail (2 full parses for each change), 2 pass (the refusals); after the patch: 5 pass. With `tests/core/Messages.test.ts` (the existing tests of the same functions) and `tests/agent/ContextFastPath.test.ts`: 37 pass and 5 pass, 0 fail.
+
+#### Ramp numbers
+
+| Run | Code | B (largest passing N) | First failing N | Wall at N = 3 ms | Lag p99 at N = 3 ms |
+|---|---|---|---|---|---|
+| g7-before (3 runs) | round 6 | >= 4 (ramp N = 2 to 4) | - | 7168 (median of 7168, 7052, 7493) | 430 (median of 430, 352, 653) |
+| g7-after (ramp N = 2 to 8) | round 7 | >= 8 | - | 6604 | 370 |
+| g7-n3-1, g7-n3-2 | round 7 | - | - | 7521, 5957 | 456, 228 |
+
+After, median of the three N = 3 steps: wall **6604 ms**, lag p99 370 ms. Per step of g7-after (wall ms / lag p99 ms): N = 2 6020 / 345, 3 6604 / 370, 4 8257 / 400, 5 8797 / 415, 6 9575 / 557, 7 10738 / 449, 8 12520 / 546. Before (g7-before): N = 2 6463 / 430, 3 7168 / 430, 4 8938 / 502. Same-seed steps are lower at every N that both runs have (N = 2 to 4: 7 to 8 percent), and the gain at N = 3 on the medians is 8 percent; the spread of the three after steps (5957 to 7521 ms) is larger than the gain, so the gain is small and not proven.
+
+N = 2 repeats after the patch (g7-n2-1 to g7-n2-6): 4953, 5586, 4776, 6394, 5455 and 5726 ms, all PASS (children 2/2). Together with the N = 2 step of g7-after and the one of g7-before, 8 of 8 N = 2 steps passed. **The failure of g6-after2 did not come back** (0 of 8 here, 0 of 15 since round 6); no host log of a failing step exists, so its root cause is still unknown.
+
+#### Target
+
+**Partly met, as after round 6.** Capacity B >= 6 is met (B >= 8). Lag p99 at N = 3 is met (median 370 ms against 540 ms). The wall at N = 3 is **not met**: median 6604 ms (single steps 5957 to 7521 ms) against 5171 ms, that is 0.70 of the baseline 9401 ms where the target is 0.55.
+
+#### Open causes after round 7
+
+1. The main thread is saturated while the children run (round 6 profile): MikroORM and libSQL statements (about 30 percent of the samples), the other zod parsing (the read back of stored messages in `EntitiesRecords`, not changed here), and per-step units of the engine. Next candidate: parse a stored message once per read, or not at all for rows the host wrote itself.
+2. The extra `select changes()` of `wrapWriteCount` is ruled out (see above); no other statement-count fix is named yet. The SQL statements per child turn were not counted in this round.
+3. The turn snapshots run about 8 git calls for each checkpoint, two checkpoints for each turn (about 1 s at N = 3 in round 6); unchanged. Process spawn blocks the main thread (about 25 to 50 ms for each git call on this machine).
+4. The failure at N = 2 of g6-after2 is not reproduced and not explained (0 of 15 steps since round 6).
+5. The sidecar does not exit after stdin closes (`STALE: the sidecar ... did not exit after its stdin closed`; the harness kills it; unchanged); this blocks `bun --cpu-prof` profiles without a local patch.
+6. Machine load hides the speed rows; a quiet-machine rerun with three runs per side is for the final stage.

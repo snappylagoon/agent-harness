@@ -10,6 +10,8 @@ import { DEFAULT_PERSONA_OPTIONS, PersonaName, parsePersonaTable, runPersona, to
 import type { PersonaReport, PersonaRow, PersonaStats } from "./Persona";
 import { STRESS_PROFILE, acquireStressLock, startStressHost } from "./Spawn";
 import type { StressHost, StressLock } from "./Spawn";
+import { startUi } from "./Ui";
+import type { UiHandle, UiResult } from "./Ui";
 
 export const STALE_PREFIX = "STALE:";
 export const DEFAULT_DURATION_S = 30;
@@ -28,9 +30,11 @@ export type StressArgs = {
   readonly durationS: number;
   readonly seed: string;
   readonly profile: string;
+  /** Browser pages of the optional UI probes (0 = off). */
+  readonly ui: number;
 };
 
-const USAGE = "usage: bun run stress [--sessions N] [--personas typist=2,spammer=1,fanout=1,answerer=1] [--duration S] [--seed X] [--profile NAME]";
+const USAGE = "usage: bun run stress [--sessions N] [--personas typist=2,spammer=1,fanout=1,answerer=1] [--duration S] [--seed X] [--profile NAME] [--ui K]";
 
 /** Parses the command line. Throws a message with the usage on a bad flag or value. */
 export function parseArgs(argv: readonly string[]): StressArgs {
@@ -39,7 +43,7 @@ export function parseArgs(argv: readonly string[]): StressArgs {
     const flag = argv[i]!;
     const inline = flag.indexOf("=");
     const key = flag.startsWith("--") ? (inline < 0 ? flag.slice(2) : flag.slice(2, inline)) : "";
-    if (!["sessions", "personas", "duration", "seed", "profile"].includes(key)) throw new Error(`unknown argument "${flag}"\n${USAGE}`);
+    if (!["sessions", "personas", "duration", "seed", "profile", "ui"].includes(key)) throw new Error(`unknown argument "${flag}"\n${USAGE}`);
     const value = inline < 0 ? argv[(i += 1)] : flag.slice(inline + 1);
     if (value === undefined || value === "") throw new Error(`missing value for --${key}\n${USAGE}`);
     values.set(key, value);
@@ -51,7 +55,7 @@ export function parseArgs(argv: readonly string[]): StressArgs {
     if (!Number.isInteger(n) || n < min) throw new Error(`--${key} must be a whole number of at least ${min}\n${USAGE}`);
     return n;
   };
-  return { sessions: whole("sessions", 1, 0), personas: values.get("personas"), durationS: whole("duration", DEFAULT_DURATION_S, 1), seed: values.get("seed") ?? "1", profile: values.get("profile") ?? STRESS_PROFILE };
+  return { sessions: whole("sessions", 1, 0), personas: values.get("personas"), durationS: whole("duration", DEFAULT_DURATION_S, 1), seed: values.get("seed") ?? "1", profile: values.get("profile") ?? STRESS_PROFILE, ui: whole("ui", 0, 0) };
 }
 
 /** The persona table of a run: `--sessions` is the typist count; `--personas` rows replace the rows of the same name. */
@@ -85,6 +89,8 @@ export type StressResult = {
   readonly elapsedS: number;
   readonly hostPid: number | null;
   readonly hostStopped: boolean;
+  /** The UI probe report, or `{ skipped: true, reason }`; null when `--ui` is 0. */
+  readonly ui: UiResult | null;
 };
 
 const elapsed = (start: number): number => Math.round((Date.now() - start) / 100) / 10;
@@ -103,8 +109,22 @@ export async function runStress(options: StressRunOptions): Promise<StressResult
   let lock: StressLock | undefined;
   let host: StressHost | undefined;
   let hostStopped = false;
+  let ui: UiHandle | undefined;
+  let uiResult: UiResult | null = options.ui > 0 ? { skipped: true, reason: "the run ended before the probes started" } : null;
+
+  const stopUi = async (): Promise<void> => {
+    if (ui === undefined) return;
+    const handle = ui;
+    ui = undefined;
+    try {
+      uiResult = await handle.stop();
+    } catch (error) {
+      log(`stress: stopping the ui probes failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
 
   const cleanup = async (): Promise<void> => {
+    await stopUi();
     if (host !== undefined && !hostStopped) {
       try {
         await host.stop();
@@ -139,6 +159,13 @@ export async function runStress(options: StressRunOptions): Promise<StressResult
     const driver = createDriver({ url: host.url, token: host.token, metrics: collector, log });
     await driver.waitHealthy();
     collector.start();
+    if (options.ui > 0) {
+      const started = await startUi({ hostUrl: host.url, token: host.token, pages: options.ui, shotDir: runDir, log, signal: stop.signal });
+      if (started.skipped) {
+        log(`stress: ui probes skipped: ${started.reason}`);
+        uiResult = started;
+      } else ui = started;
+    }
     step = RunStep.Personas;
     const rows = personaRowsOf(options);
     const plan = rows.flatMap((row) => Array.from({ length: row.count }, (_, i) => ({ id: `${row.name}-${i + 1}`, row })));
@@ -162,6 +189,7 @@ export async function runStress(options: StressRunOptions): Promise<StressResult
       stale = RunStep.Drain;
       log(`${STALE_PREFIX} ${RunStep.Drain}: the personas did not end in ${DRAIN_TIMEOUT_MS} ms`);
     } else reports = drained;
+    await stopUi();
     collector.stop();
     metricsOut = collector.summary();
     for (const line of collector.format()) log(line);
@@ -175,18 +203,20 @@ export async function runStress(options: StressRunOptions): Promise<StressResult
     step = RunStep.Stop;
     await cleanup();
   }
+  const finalUi = uiResult as UiResult | null;
   const totals = totalStats(reports);
   const result: StressResult = {
-    ok: stale === null && !failed && totals.unexpected === 0,
+    ok: stale === null && !failed && totals.unexpected === 0 && (finalUi === null || finalUi.skipped || finalUi.failureScreenHits === 0),
     stale,
     resultPath,
-    args: { sessions: options.sessions, personas: options.personas, durationS: options.durationS, seed: options.seed, profile: options.profile },
+    args: { sessions: options.sessions, personas: options.personas, durationS: options.durationS, seed: options.seed, profile: options.profile, ui: options.ui },
     personas: reports.map((r) => ({ id: r.id, name: r.name, final: r.final.state, cycles: r.final.cycles, stats: r.stats })),
     totals,
     metrics: metricsOut,
     elapsedS: elapsed(started),
     hostPid: host?.pid ?? null,
     hostStopped,
+    ui: finalUi,
   };
   writeFileSync(resultPath, JSON.stringify(result, null, 2));
   log(`stress: turns completed=${totals.turnsCompleted} stale=${totals.turnsStale} unexpected errors=${totals.unexpected} tolerated=${totals.tolerated} in ${result.elapsedS} s`);

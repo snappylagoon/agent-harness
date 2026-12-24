@@ -147,27 +147,29 @@ export function RightSidebar() {
             </TooltipGroup>
             <WindowControlsSpace className="-mr-1" />
           </div>
-          {gitActive ? (
-            <div role="tabpanel" aria-label={GIT_TAB_LABEL} className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              <GitPanel key={projectId} projectId={projectId!} sessionId={sessionId} />
-            </div>
-          ) : inspectActive ? (
-            <div role="tabpanel" aria-label={INSPECT_TAB_LABEL} className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              <InspectPanel key={sessionId} sessionId={sessionId!} />
-            </div>
-          ) : childrenActive ? (
-            <div role="tabpanel" aria-label="Child sessions" className="min-h-0 flex-1 overflow-auto">
-              <ChildSessionsTable key={sessionId} projectId={projectId!} sessionId={sessionId!} />
-            </div>
-          ) : active === null ? (
-            <div role="tabpanel" aria-label="Files" className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              <FileExplorer key={`${projectId}:${sessionId ?? ""}`} projectId={projectId!} {...(sessionId === undefined ? {} : { sessionId })} />
-            </div>
-          ) : (
-            <div role={showTabs ? "tabpanel" : undefined} className="min-h-0 flex-1 overflow-auto px-1 py-3">
-              <SlotEntry key={sidebarEntryKey(active.id, ctx)} entry={active} ctx={ctx} position={{ index: 0, count: 1 }} />
-            </div>
-          )}
+          <div data-slot="right-sidebar-body" className="flex min-h-0 flex-1 flex-col">
+            {gitActive ? (
+              <div role="tabpanel" aria-label={GIT_TAB_LABEL} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                <GitPanel key={projectId} projectId={projectId!} sessionId={sessionId} />
+              </div>
+            ) : inspectActive ? (
+              <div role="tabpanel" aria-label={INSPECT_TAB_LABEL} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                <InspectPanel key={sessionId} sessionId={sessionId!} />
+              </div>
+            ) : childrenActive ? (
+              <div role="tabpanel" aria-label="Child sessions" className="min-h-0 flex-1 overflow-auto">
+                <ChildSessionsTable key={sessionId} projectId={projectId!} sessionId={sessionId!} />
+              </div>
+            ) : active === null ? (
+              <div role="tabpanel" aria-label="Files" className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                <FileExplorer key={`${projectId}:${sessionId ?? ""}`} projectId={projectId!} {...(sessionId === undefined ? {} : { sessionId })} />
+              </div>
+            ) : (
+              <div role={showTabs ? "tabpanel" : undefined} className="min-h-0 flex-1 overflow-auto px-1 py-3">
+                <SlotEntry key={sidebarEntryKey(active.id, ctx)} entry={active} ctx={ctx} position={{ index: 0, count: 1 }} />
+              </div>
+            )}
+          </div>
         </aside>
       </div>
       { }

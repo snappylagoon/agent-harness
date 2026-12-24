@@ -14,6 +14,11 @@
   border-width: 0;
 }
 
+/* The main body's top border pushes its header row down; the right sidebar reserves the same, so their lines meet. */
+.desktop-shell [data-slot="right-sidebar-body"] {
+  border-top: var(--surface-border-width) solid transparent;
+}
+
 .desktop-shell [data-slot="sidebar-footer"] {
   border-top-width: 0;
 }
@@ -27,7 +32,7 @@
 }
 
 .main-surface {
-  border: 1px solid var(--border);
+  border: var(--surface-border-width) solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--background);
 }

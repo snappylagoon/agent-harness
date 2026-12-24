@@ -41,4 +41,12 @@ Host methods: `createTimer`, `listTimers` (of one session), `getTimer`, `pauseTi
 
 Also built: the protocol methods and REST routes (`timers.create`, `list`, `get`, `pause`, `resume`, `cancel`; see [PROTOCOL_CATALOGUE](specs/PROTOCOL_CATALOGUE.md) 4.11a) and the CLI (`agha timer create|ls|show|pause|resume|cancel`).
 
-Not built yet: the `timer` agent tool and the bus events (`timer.*`). See the steps in the plan.
+## The `timer` agent tool
+
+The plugin `tools-timers` (`packages/plugin-tools/src/Timers.ts`, module `@agent-harness/plugin-tools/Timers`, tool code in `packages/sessions/src/TimerTools.ts`) gives the agent one tool, `timer`, with `op` `create`, `list` or `cancel`. It works on the timers of the chat the call runs in. Mount it with a plugins row (`{ id: "timers", module: "@agent-harness/plugin-tools/Timers" }`); it reads the `storage` seam. The tool is a write tool, so the person approves each call, and that approval is the one for the tools and the access of every firing (`create` answers with `approved`).
+
+Not enforced: that the `tools` of a timer are a subset of the tools of the caller. A tool does not see the turn's tool list, so the person's approval of the call is the gate.
+
+## Events
+
+The repository publishes `timer.created` (on `add`) and `timer.updated` (on every state or progress change, a firing too: `fire_count` goes up) in the transactional path. Payload: `timer_id`, `session_id`, `status` (the state), `fire_count`. See [EVENT_BUS.md](EVENT_BUS.md). The app has no timers screen yet, so it lists them in `NO_UI_EFFECT` (`features/events/invalidation`).

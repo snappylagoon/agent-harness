@@ -6,4 +6,6 @@ export { default as runtimeTools, tool } from "./Local";
 export type { IRuntimeToolsOptions } from "./Local";
 export { default as memoryTools } from "./Memory";
 export type { MemoryToolOptions } from "./Memory";
+export { default as timerTools } from "./Timers";
+export type { TimerToolOptions } from "./Timers";
 export { ToolCallFailed, registerRuntime, runtimeToolEntry } from "./Runtime";

@@ -7,7 +7,8 @@ export type TimerState = (typeof TimerState)[keyof typeof TimerState];
 export const TimerEventKind = { Due: "due", Pause: "pause", Resume: "resume", Cancel: "cancel", Delivered: "delivered", Refused: "refused" } as const;
 export type TimerEventKind = (typeof TimerEventKind)[keyof typeof TimerEventKind];
 
-export type Timer = {
+/** What was asked: who, when, what to say and what the woken turn may do. */
+type TimerPlan = {
   readonly id: string;
   readonly tenant: string;
   readonly sessionId: string;
@@ -18,16 +19,26 @@ export type Timer = {
   /** The exact tool list of the woken turn. */
   readonly tools: readonly string[];
   readonly access: PluginReactionAccess;
-  readonly state: TimerState;
-  readonly nextDueAt: Date | null;
-  readonly lastFiredAt: Date | null;
-  readonly fireCount: number;
-  readonly failures: number;
-  readonly error: string | null;
   readonly createdBy: string;
   readonly createdAt: Date;
   readonly updatedAt: Date;
 };
+
+/** Where the timer is: its state and the next time (null once it can no longer fire). */
+type TimerProgress = {
+  readonly state: TimerState;
+  readonly nextDueAt: Date | null;
+  readonly fireCount: number;
+  readonly failures: number;
+};
+
+/** What the last firings left behind: when it last fired, and the last refusal or the reason it closed. */
+type TimerLast = {
+  readonly lastFiredAt: Date | null;
+  readonly error: string | null;
+};
+
+export type Timer = TimerPlan & TimerProgress & TimerLast;
 
 export type TimerEvent =
   | { readonly kind: typeof TimerEventKind.Due; readonly now: Date }

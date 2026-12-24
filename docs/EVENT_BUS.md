@@ -34,6 +34,7 @@ A publisher passes a `NewEvent` (no `seq`; `id` and `time` optional); `completeE
 | turns | `turn.started`, `turn.ended`, `turn.failed`, `turn.cancelled`, `turn.waiting` |
 | turn changes | `turn_changes.recorded` (the end-of-turn snapshot is taken; `session_id`, `turn_id`, `files`), `turn_changes.undone` (the audit record of an undo; `session_id`, `turn_id`, `after`, `files`, `caller`) |
 | jobs and delegates | `job.started`, `job.finished`, `job.failed`, `delegate.started`, `delegate.finished` |
+| timers | `timer.created`, `timer.updated` (a state or progress change, so a firing too: `fire_count` goes up) |
 | approvals | `approval.asked`, `approval.settled` |
 | approval claims | `approval.claimed`, `approval.released` |
 | issues | `issue.created`, `issue.updated`, `issue.commented`, `issue.assigned` |
@@ -140,6 +141,7 @@ The host is the publisher (source `host`). Each repository write appends its eve
 | a steer accepted for a running or waiting turn | `turn.steered` | `session_id`, `turn_id`, `request_id`, `actor_id`, `actor_kind` |
 | a turn that starts waiting | `turn.waiting` | `session_id`, `turn_id`, `reason` (`approval`, `question`), `ask_id` |
 | the journal commits a request for a person | `session.question_asked`, `session.approval_asked` | `session_id`, `turn_id`, `state`, `ask_id` |
+| timer `add`, `move` | `timer.created`, `timer.updated` | `timer_id`, `session_id`, `status` (the state), `fire_count` |
 | job `add`, `finish`, `markLost` | `job.started`, `job.finished`, `job.failed` | `job_id`, `session_id`, `status` |
 | the same, for a job that started a sub-agent | `delegate.started`, `delegate.finished` | `session_id` (the child), `parent_session_id`, `job_id`, `status` |
 | approval ask `add`, `close` | `approval.asked`, `approval.settled` | `approval_id`, `session_id` (the root), `tool`, `decision?`; `approval.settled` also `actor_id`, `actor_kind` |

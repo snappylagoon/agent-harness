@@ -72,6 +72,7 @@ import * as uiPlugins from "@agent-harness/plugin-ui/Plugins";
 import * as uiTools from "@agent-harness/plugin-ui/Tools";
 import * as toolsLocal from "@agent-harness/plugin-tools/Local";
 import * as toolsMemory from "@agent-harness/plugin-tools/Memory";
+import * as toolsTimers from "@agent-harness/plugin-tools/Timers";
 import * as toolsRuntime from "@agent-harness/plugin-tools/Runtime";
 import * as traceArchive from "@agent-harness/plugin-trace/Archive";
 import { WorkerId, findWorker } from "@agent-harness/core/Workers";
@@ -154,6 +155,7 @@ export const BUNDLED_MODULES: Readonly<Record<string, object>> = {
   "@agent-harness/plugin-ui/Tools": uiTools,
   "@agent-harness/plugin-tools/Local": toolsLocal,
   "@agent-harness/plugin-tools/Memory": toolsMemory,
+  "@agent-harness/plugin-tools/Timers": toolsTimers,
   "@agent-harness/plugin-tools/Runtime": toolsRuntime,
   "@agent-harness/plugin-trace/Archive": traceArchive,
   "storage-mikro-libsql": libsql,

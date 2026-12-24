@@ -57,7 +57,7 @@ export const TOOL_TOPICS: readonly ToolTopicRow[] = [
   { topic: ToolTopic.McpSetup, name: "MCP setup", description: "Connect MCP servers", tools: ["mcp_install"], prefixes: [] },
   { topic: ToolTopic.Automation, name: "Automation", description: "Save and read automation scripts", tools: [], prefixes: ["automation_script_"] },
   { topic: ToolTopic.Questions, name: "Questions", description: "Ask the person a question", tools: ["ask_user_question"], prefixes: [] },
-  { topic: ToolTopic.Utilities, name: "Utilities", description: "Small helpers such as the time", tools: ["current_time"], prefixes: [] },
+  { topic: ToolTopic.Utilities, name: "Utilities", description: "Small helpers such as the time", tools: ["current_time", "timer"], prefixes: [] },
   { topic: ToolTopic.Other, name: "Other", description: "Tools of plugins this table does not know", tools: [], prefixes: [] },
 ];
 

@@ -143,24 +143,6 @@ async function deliverInto(env: SessionEnv, job: SessionJob): Promise<Delivered>
       joined: true,
     };
   }
-  if (current !== null && current.state !== SessionTurnState.Pending && !sessionTurnStateTerminal(current.state)) {
-    const steered = await steerMessage(env, {
-      caller,
-      sessionId: job.sessionId,
-      message: text,
-      mode: SessionRequestDisposition.Inject,
-      idempotencyKey: key,
-      externalRef: key,
-      metadata: jobTriggerMetadata(job, null),
-    });
-    if (steered.request.kind === SessionRequestKind.Steer) {
-      return { delivery: SessionJobDelivery.Steered, turnId: current.id };
-    }
-    return { delivery: SessionJobDelivery.NewTurn, turnId: steered.turn !== null ? steered.turn.id : null };
-  }
-  const onTimeline = origin !== null ? await uow.turns.onTimeline(origin.originTimelineId) : [];
-  const last = onTimeline[onTimeline.length - 1];
-  const continues = origin !== null && last !== undefined && last.id === origin.id ? origin.id : null;
   const hasSessionModel = typeof session.labels.model === "string" && session.labels.model.trim() !== "";
   const originReasoning = origin !== null ? reasoningOf(origin.snapshot["settings"]) : null;
   const fallbackSettings =
@@ -175,6 +157,25 @@ async function deliverInto(env: SessionEnv, job: SessionJob): Promise<Delivered>
             : AiAgentConfigSchema.parse({ generation: { text: { model: origin.model } } });
         })()
       : undefined;
+  if (current !== null && current.state !== SessionTurnState.Pending && !sessionTurnStateTerminal(current.state)) {
+    const steered = await steerMessage(env, {
+      caller,
+      sessionId: job.sessionId,
+      message: text,
+      mode: SessionRequestDisposition.Inject,
+      idempotencyKey: key,
+      externalRef: key,
+      metadata: jobTriggerMetadata(job, null),
+      ...(fallbackSettings === undefined ? {} : { settings: fallbackSettings }),
+    });
+    if (steered.request.kind === SessionRequestKind.Steer) {
+      return { delivery: SessionJobDelivery.Steered, turnId: current.id };
+    }
+    return { delivery: SessionJobDelivery.NewTurn, turnId: steered.turn !== null ? steered.turn.id : null };
+  }
+  const onTimeline = origin !== null ? await uow.turns.onTimeline(origin.originTimelineId) : [];
+  const last = onTimeline[onTimeline.length - 1];
+  const continues = origin !== null && last !== undefined && last.id === origin.id ? origin.id : null;
   const sent = await sendMessage(env, {
     caller,
     sessionId: job.sessionId,

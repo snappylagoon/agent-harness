@@ -35612,7 +35612,7 @@
     "/api/v1/harness/git/pr/current": {
       "post": {
         "operationId": "git_pr_current",
-        "summary": "The pull request of the checked out branch of one repo folder, found with the `gh` CLI: `ok` with the pull request, `none` when the branch has none, or `unavailable` with a reason (`no_remote`, `unsupported_forge`, `cli_missing`, `auth_required`)",
+        "summary": "The pull request of the checked out branch of one repo folder, found with the `gh` CLI: `ok` with the pull request, `none` when the branch has none, or `unavailable` with a reason (`no_remote`, `unsupported_forge`, `cli_missing`, `auth_required`). This is the slim read: the comment counts `counts.unresolved_threads`, `counts.total_comments`, `counts.human_comments` and `counts.bot_comments` are 0; take the full counts from `git.pr.detail`",
         "tags": [
           "git"
         ],
@@ -36180,6 +36180,525 @@
                       },
                       "required": [
                         "checks"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, project_forbidden, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "project_forbidden",
+              "session_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, session_not_found, worktree_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "session_not_found",
+              "worktree_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: git_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "git_failed"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, workspace_name_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "workspace_name_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/git/pr/detail": {
+      "post": {
+        "operationId": "git_pr_detail",
+        "summary": "The pull request, its CI checks and its review threads and issue comments, from one forge read; the pull request carries the full comment counts",
+        "tags": [
+          "git"
+        ],
+        "x-method": "git.pr.detail",
+        "x-transport": "rest",
+        "x-scope": "projects:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A session: its git folders"
+                          }
+                        },
+                        "required": [
+                          "session_id"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "project_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A project's id or its slug"
+                          },
+                          "workspace": {
+                            "description": "A task folder name; omit for the project root repos",
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "project_id"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Whose git folders: one session's, or a project's (its root repos or one task folder)"
+                  },
+                  "repo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "One of the folders of the target (the `path` of `git.status`)"
+                  },
+                  "pr_number": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "description": "The number of the pull request"
+                  }
+                },
+                "required": [
+                  "target",
+                  "repo",
+                  "pr_number"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "pr": {
+                          "type": "object",
+                          "properties": {
+                            "number": {
+                              "type": "integer",
+                              "exclusiveMinimum": 0,
+                              "description": "The number of the pull request"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "url": {
+                              "type": "string"
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "OPEN",
+                                "DRAFT",
+                                "MERGED",
+                                "CLOSED"
+                              ]
+                            },
+                            "author": {
+                              "type": "string"
+                            },
+                            "head_ref": {
+                              "type": "string"
+                            },
+                            "base_ref": {
+                              "type": "string"
+                            },
+                            "updated_at": {
+                              "type": "string"
+                            },
+                            "linked_issues": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "number": {
+                                    "type": "integer",
+                                    "exclusiveMinimum": 0,
+                                    "description": "The number of the pull request"
+                                  },
+                                  "url": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "number",
+                                  "url"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "mergeable": {
+                              "type": "string",
+                              "enum": [
+                                "MERGEABLE",
+                                "CONFLICTING",
+                                "UNKNOWN"
+                              ]
+                            },
+                            "merge_state_status": {
+                              "type": "string",
+                              "enum": [
+                                "BEHIND",
+                                "BLOCKED",
+                                "CLEAN",
+                                "DIRTY",
+                                "UNSTABLE",
+                                "DRAFT"
+                              ]
+                            },
+                            "review_decision": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "counts": {
+                              "type": "object",
+                              "properties": {
+                                "passing": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "failing": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "pending": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "unresolved_threads": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "total_comments": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "human_comments": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "bot_comments": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                }
+                              },
+                              "required": [
+                                "passing",
+                                "failing",
+                                "pending",
+                                "unresolved_threads",
+                                "total_comments",
+                                "human_comments",
+                                "bot_comments"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "title",
+                            "url",
+                            "state",
+                            "author",
+                            "head_ref",
+                            "base_ref",
+                            "updated_at",
+                            "linked_issues",
+                            "mergeable",
+                            "merge_state_status",
+                            "review_decision",
+                            "counts"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "checks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "queued",
+                                  "in_progress",
+                                  "completed"
+                                ]
+                              },
+                              "conclusion": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "success",
+                                      "failure",
+                                      "neutral",
+                                      "cancelled",
+                                      "skipped",
+                                      "timed_out",
+                                      "action_required"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "duration_ms": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "completed_at": {
+                                "type": "string"
+                              },
+                              "details_url": {
+                                "type": "string"
+                              },
+                              "app_name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "status",
+                              "conclusion"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "threads": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "review",
+                                  "issue"
+                                ]
+                              },
+                              "is_resolved": {
+                                "type": "boolean"
+                              },
+                              "is_outdated": {
+                                "type": "boolean"
+                              },
+                              "path": {
+                                "type": "string"
+                              },
+                              "line": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "comments": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "author": {
+                                      "type": "string"
+                                    },
+                                    "avatar_url": {
+                                      "type": "string"
+                                    },
+                                    "is_bot": {
+                                      "type": "boolean"
+                                    },
+                                    "body": {
+                                      "type": "string",
+                                      "description": "Untrusted text: render it as plain text or safe Markdown"
+                                    },
+                                    "created_at": {
+                                      "type": "string"
+                                    },
+                                    "updated_at": {
+                                      "type": "string"
+                                    },
+                                    "url": {
+                                      "type": "string"
+                                    },
+                                    "reactions": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "content": {
+                                            "type": "string"
+                                          },
+                                          "count": {
+                                            "type": "integer",
+                                            "minimum": 0
+                                          }
+                                        },
+                                        "required": [
+                                          "content",
+                                          "count"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "author",
+                                    "is_bot",
+                                    "body",
+                                    "created_at",
+                                    "updated_at",
+                                    "reactions"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "kind",
+                              "is_resolved",
+                              "is_outdated",
+                              "comments"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "pr",
+                        "checks",
+                        "threads"
                       ],
                       "additionalProperties": false
                     }

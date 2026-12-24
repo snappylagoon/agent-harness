@@ -63,7 +63,7 @@ The **Changes** sub-tab of the right sidebar Git tab (`features/git/ChangesTab.t
 
 ## Pull requests (PR tab)
 
-The **PR** sub-tab of the Git tab (`features/git/PrTab.tsx`) shows the pull request of the branch that is checked out in the target (the focused session, else the project). It calls the `git.pr.*` methods through `client/PullRequests.ts`; the host reaches the forge through a `ForgeAdapter`, and the first one is `GhCliForgeAdapter` (it runs `gh` with the reconstructed user env and no prompts). The target is the same `GitTarget` as `git.*`.
+The **PR** sub-tab of the Git tab (`features/git/PrTab.tsx`) shows the pull request of the branch that is checked out in the target (the focused session, else the project). It calls the `git.pr.*` methods through `client/PullRequests.ts` (`git.pr.current` is the slim read with zero comment counts; `git.pr.detail` returns the pull request, its checks and its threads from one forge read); the host reaches the forge through a `ForgeAdapter`, and the first one is `GhCliForgeAdapter` (it runs `gh` with the reconstructed user env and no prompts). The target is the same `GitTarget` as `git.*`.
 
 The provider interfaces behind `ForgeAdapter` are in [FORGES.md](FORGES.md).
 

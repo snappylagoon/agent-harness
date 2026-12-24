@@ -276,6 +276,7 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "git.commit_message": "projects:write",
   "git.pr.current": "projects:read",
   "git.pr.checks": "projects:read",
+  "git.pr.detail": "projects:read",
   "git.pr.comments": "projects:read",
   "git.pr.create": "projects:write",
   "git.pr.update_branch": "projects:write",

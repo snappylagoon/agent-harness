@@ -5,7 +5,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { runGitAsync, samePath } from "@agent-harness/plugin-projects";
 import type { GitRunnerLike } from "@agent-harness/plugin-projects";
-import type { IPr, IPrCheck, IPrThread, PrCurrent } from "@agent-harness/plugin-projects";
+import type { IPr, IPrCheck, IPrThread, PrCurrent, PrDetail } from "@agent-harness/plugin-projects";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { hostname } from "node:os";
 import { createManagedExecutor } from "@agent-harness/playwright-runner";
@@ -107,7 +107,7 @@ import type { BranchHistory, BranchesInput, BranchesListOutput, BranchesSwitchIn
 import type { BranchChangesDiffOutput, BranchChangesListOutput } from "./methods/BranchChanges";
 import { gitCommit, gitCommitMessage, gitCreateBranch, gitDiff, gitDiscard, gitStage, gitStatus, gitSync, gitUnstage } from "./methods/Git";
 import type { GitCommitInput, GitCommitMessageInput, GitCreateBranchInput, GitDiffInput, GitDiffOutput, GitDiscardInput, GitPathsInput, GitRepoStatusOutput, GitStatusInput, GitSyncInput } from "./methods/Git";
-import { gitPrChecks, gitPrComment, gitPrComments, gitPrCreate, gitPrCurrent, gitPrMerge, gitPrResolveThread, gitPrUpdateBranch } from "./methods/PullRequests";
+import { gitPrChecks, gitPrComment, gitPrComments, gitPrCreate, gitPrCurrent, gitPrDetail, gitPrMerge, gitPrResolveThread, gitPrUpdateBranch } from "./methods/PullRequests";
 import type { GitPrBase, GitPrCommentInput, GitPrCreateInput, GitPrMergeInput, GitPrNumberInput, GitPrOk, GitPrResolveInput } from "./methods/PullRequests";
 import { RepoMode, removeTurnCheckpoints } from "./methods/TurnCheckpoints";
 import type { TrackedRepos } from "./methods/TurnCheckpoints";
@@ -1076,6 +1076,7 @@ export interface IHost {
   gitCommitMessage(input: GitCommitMessageInput): Promise<{ readonly message: string }>;
   gitPrCurrent(input: GitPrBase): Promise<PrCurrent>;
   gitPrChecks(input: GitPrNumberInput): Promise<{ readonly checks: readonly IPrCheck[] }>;
+  gitPrDetail(input: GitPrNumberInput): Promise<PrDetail>;
   gitPrComments(input: GitPrNumberInput): Promise<{ readonly threads: readonly IPrThread[] }>;
   gitPrCreate(input: GitPrCreateInput): Promise<IPr>;
   gitPrUpdateBranch(input: GitPrNumberInput): Promise<GitPrOk>;
@@ -3943,6 +3944,7 @@ class Host implements IHost {
   gitCommitMessage(input: GitCommitMessageInput) { return gitCommitMessage(this, input); }
   gitPrCurrent(input: GitPrBase) { return gitPrCurrent(this, input); }
   gitPrChecks(input: GitPrNumberInput) { return gitPrChecks(this, input); }
+  gitPrDetail(input: GitPrNumberInput) { return gitPrDetail(this, input); }
   gitPrComments(input: GitPrNumberInput) { return gitPrComments(this, input); }
   gitPrCreate(input: GitPrCreateInput) { return gitPrCreate(this, input); }
   gitPrUpdateBranch(input: GitPrNumberInput) { return gitPrUpdateBranch(this, input); }

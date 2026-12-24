@@ -9,7 +9,7 @@ import { EventType } from "@agent-harness/event-bus";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import type { GitHost } from "@agent-harness/host/methods/Git";
-import { gitPrChecks, gitPrComment, gitPrComments, gitPrCreate, gitPrCurrent, gitPrMerge, gitPrResolveThread, gitPrUpdateBranch } from "@agent-harness/host/methods/PullRequests";
+import { gitPrChecks, gitPrComment, gitPrComments, gitPrCreate, gitPrCurrent, gitPrDetail, gitPrMerge, gitPrResolveThread, gitPrUpdateBranch } from "@agent-harness/host/methods/PullRequests";
 import { ForgeError, ForgeErrorCode } from "@agent-harness/plugin-projects";
 import type { ForgeAdapter, IPr } from "@agent-harness/plugin-projects";
 
@@ -66,6 +66,7 @@ const hostLike = (): GitHost => ({
 
 const PR = { number: 7, title: "t", url: "u", state: "OPEN", author: "a", headRef: "f", baseRef: "main", updatedAt: "now", linkedIssues: [], mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", reviewDecision: null, counts: { passing: 1, failing: 0, pending: 0, unresolvedThreads: 0, totalComments: 0, humanComments: 0, botComments: 0 } } as unknown as IPr;
 let failWith: Error | null = null;
+let detailCalls = 0;
 const record = (name: string) => async (...args: unknown[]): Promise<void> => {
   calls.push(`${name}:${JSON.stringify(args.slice(1))}`);
   if (failWith !== null) throw failWith;
@@ -74,6 +75,10 @@ const forge: ForgeAdapter = {
   currentPr: async () => ({ status: "ok", pr: PR }),
   listChecks: async () => [{ id: "1", name: "unit", status: "completed", conclusion: "success" }],
   listComments: async () => [],
+  prDetail: async () => {
+    detailCalls += 1;
+    return { pr: PR, checks: [{ id: "1", name: "unit", status: "completed", conclusion: "success" }], threads: [], stack: null };
+  },
   createPr: async (...args) => { await record("create")(...args); return PR; },
   updateBranch: record("update"),
   mergePr: record("merge"),
@@ -103,6 +108,7 @@ const reads = [
   ["current", (extra: object) => gitPrCurrent(hostLike(), input(extra))],
   ["checks", (extra: object) => gitPrChecks(hostLike(), input(extra))],
   ["comments", (extra: object) => gitPrComments(hostLike(), input(extra))],
+  ["detail", (extra: object) => gitPrDetail(hostLike(), input(extra))],
 ] as const;
 
 describe("git.pr.* host", () => {
@@ -110,6 +116,13 @@ describe("git.pr.* host", () => {
     expect(await gitPrCurrent(hostLike(), input())).toEqual({ status: "ok", pr: PR });
     expect((await gitPrChecks(hostLike(), input())).checks[0]?.name).toBe("unit");
     expect(await gitPrComments(hostLike(), input())).toEqual({ threads: [] });
+  });
+
+  test("detail returns the pull request, checks and threads from one forge call", async () => {
+    detailCalls = 0;
+    const detail = await gitPrDetail(hostLike(), input());
+    expect([detail.pr, detail.checks.map((check) => check.name), detail.threads]).toEqual([PR, ["unit"], []]);
+    expect(detailCalls).toBe(1);
   });
 
   test.each([...reads.map(([name, run]) => [name, run] as const), ...writes.map(([name, run]) => [name, run] as const)])("%s refuses a repo outside the target", async (_name, run) => {

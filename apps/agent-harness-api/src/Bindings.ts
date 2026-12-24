@@ -459,6 +459,10 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "git.commit_message": (c, p) => c.host.gitCommitMessage({ caller: who(c), target: gitTarget(p.target), repo: p.repo, ...(p.scope === undefined ? {} : { scope: p.scope }) }),
   "git.pr.current": (c, p) => c.host.gitPrCurrent({ caller: who(c), target: gitTarget(p.target), repo: p.repo }),
   "git.pr.checks": (c, p) => c.host.gitPrChecks({ caller: who(c), target: gitTarget(p.target), repo: p.repo, prNumber: p.prNumber }),
+  "git.pr.detail": async (c, p) => {
+    const { pr, checks, threads } = await c.host.gitPrDetail({ caller: who(c), target: gitTarget(p.target), repo: p.repo, prNumber: p.prNumber });
+    return { pr, checks, threads };
+  },
   "git.pr.comments": (c, p) => c.host.gitPrComments({ caller: who(c), target: gitTarget(p.target), repo: p.repo, prNumber: p.prNumber }),
   "git.pr.create": (c, p) => c.host.gitPrCreate({ caller: who(c), target: gitTarget(p.target), repo: p.repo, title: p.title, body: p.body, ...(p.base === undefined ? {} : { base: p.base }), ...(p.draft === undefined ? {} : { draft: p.draft }) }),
   "git.pr.update_branch": (c, p) => c.host.gitPrUpdateBranch({ caller: who(c), target: gitTarget(p.target), repo: p.repo, prNumber: p.prNumber }),

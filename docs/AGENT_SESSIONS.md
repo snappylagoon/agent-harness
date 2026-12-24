@@ -52,6 +52,8 @@ start (ensure, check history, write the turn as `pending` or already-claimed `ru
 build agent, run loop, close). The turn row and its timeline slot are **committed before the loop starts**, so `inFlight`
 guards the session.
 
+**Open calls in history.** `hydrateTurns` (`packages/sessions/src/Hydrate.ts`) closes, per ended turn and when the history is read, every tool call that has no result with an error result saying `the turn's process stopped before this call finished` (`TURN_ENDED_OPEN_CALL_REASON`, also the text `closeOpenCalls` writes). So the next turn after a failed or canceled turn that stopped mid-batch is never refused with `context_has_open_calls`. The repair is virtual: nothing is rewritten in storage.
+
 ```mermaid
 stateDiagram-v2
     [*] --> pending: createTurn, claimFor null

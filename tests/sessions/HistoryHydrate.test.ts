@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
+import type { AiMessage } from "@agent-harness/core/Messages";
+import { AiMessageSchema, AiRole, aiMessageFromText, aiMessageToolResults } from "@agent-harness/core/Messages";
 import { WINDOW_STEP_TURNS, estimatedTokens, fitHistory, fittedTurns } from "@agent-harness/sessions/Context";
 import type { HistoryOptions } from "@agent-harness/sessions/Context";
 import { SessionConflict } from "@agent-harness/sessions/Errors";
-import { hydrate, hydrateTurns } from "@agent-harness/sessions/Hydrate";
+import { TURN_ENDED_OPEN_CALL_REASON, hydrate, hydrateTurns } from "@agent-harness/sessions/Hydrate";
 import {
   HistoryStrategy,
   SessionTurnState,
@@ -54,6 +55,54 @@ describe("hydrate", () => {
     } catch (error) {
       expect((error as SessionConflict).code).toBe("history_ambiguous");
     }
+  });
+});
+
+function asking(turnId: string, sequence: number, ...ids: string[]): SessionMessage {
+  const content = ids.map((toolUseId) => ({ kind: "tool_use", toolUseId, name: "note", input: {} }));
+  return sessionMessageOf(turnId, sequence, AiMessageSchema.parse({ id: `${turnId}-ask-${sequence}`, role: AiRole.ASSISTANT, content }));
+}
+
+function answered(turnId: string, sequence: number, toolUseId: string): SessionMessage {
+  const content = [{ kind: "tool_result", toolUseId, output: "done", isError: false }];
+  return sessionMessageOf(turnId, sequence, AiMessageSchema.parse({ id: `${turnId}-res-${sequence}`, role: AiRole.TOOL, content }));
+}
+
+describe("hydrate closes the open calls of an ended turn", () => {
+  test.each([
+    ["one open call", ["call_a"], [], ["call_a"]],
+    ["every call of a batch open", ["call_a", "call_b", "call_c"], [], ["call_a", "call_b", "call_c"]],
+    ["a batch part answered", ["call_a", "call_b", "call_c"], ["call_a"], ["call_b", "call_c"]],
+  ])("%s", (_name, asked, done, open) => {
+    const turns = [ended("t1", 0)];
+    const messages = [stored("t1", 0, "u"), asking("t1", 1, ...asked), ...done.map((id, i) => answered("t1", 2 + i, id))];
+
+    const [[, group]] = hydrateTurns(turns, messages) as [[SessionTurn, AiMessage[]]];
+
+    expect(group).toHaveLength(messages.length + 1);
+    const closing = group[group.length - 1]!;
+    expect(closing.role).toBe(AiRole.TOOL);
+    expect(aiMessageToolResults(closing)).toEqual(
+      open.map((toolUseId) => ({ kind: "tool_result", toolUseId, output: TURN_ENDED_OPEN_CALL_REASON, isError: true })),
+    );
+  });
+
+  test("a turn with no open call is returned unchanged", () => {
+    const messages = [stored("t1", 0, "u"), asking("t1", 1, "call_a"), answered("t1", 2, "call_a")];
+    const [[, group]] = hydrateTurns([ended("t1", 0)], messages) as [[SessionTurn, AiMessage[]]];
+    expect(group).toHaveLength(3);
+    expect(group.map((message, index) => message === messages[index]?.message)).toEqual([true, true, true]);
+  });
+
+  test("each turn is closed on its own: a later turn never answers an earlier open call", () => {
+    const turns = [ended("t1", 0), ended("t2", 1)];
+    const messages = [asking("t1", 0, "call_a"), stored("t2", 0, "u2"), answered("t2", 1, "call_a")];
+
+    const [[, first], [, second]] = hydrateTurns(turns, messages) as [[SessionTurn, AiMessage[]], [SessionTurn, AiMessage[]]];
+
+    expect(first).toHaveLength(2);
+    expect(aiMessageToolResults(first[1]!).map((result) => result.toolUseId)).toEqual(["call_a"]);
+    expect(second).toHaveLength(2);
   });
 });
 

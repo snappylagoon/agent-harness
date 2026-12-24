@@ -105,7 +105,7 @@ export async function resolveGitDirs(repoPath: string, git: GitRunnerLike): Prom
   return { gitDir, commonDir: common || gitDir };
 }
 
-const same = (a: TaskFolderRepoStatus, b: TaskFolderRepoStatus): boolean =>
+export const same = (a: TaskFolderRepoStatus, b: TaskFolderRepoStatus): boolean =>
   a.repo === b.repo && a.branch === b.branch && a.headId === b.headId && a.dirtyCount === b.dirtyCount && a.ahead === b.ahead && a.behind === b.behind && a.base === b.base;
 
 export function statusChanged(previous: TaskFolderStatus | null, next: TaskFolderStatus): boolean {

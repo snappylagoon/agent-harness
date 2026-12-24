@@ -85,3 +85,74 @@ test("a repository nobody asked about for the park time is dropped, and the poll
   expect(timers).toHaveLength(0);
   watcher.dispose();
 });
+
+function fakeClock() {
+  let time = 0;
+  let nextId = 1;
+  const timers = new Map<number, { at: number; run: () => void }>();
+  return {
+    now: () => time,
+    setTimer: (run: () => void, ms: number) => (timers.set(nextId, { at: time + ms, run }), nextId++),
+    clearTimer: (handle: unknown) => void timers.delete(handle as number),
+    advance(ms: number): void {
+      const end = time + ms;
+      for (;;) {
+        const due = [...timers.entries()].filter(([, timer]) => timer.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
+        if (due === undefined) break;
+        timers.delete(due[0]);
+        time = due[1].at;
+        due[1].run();
+      }
+      time = end;
+    },
+  };
+}
+
+test("the safety poll doubles its wait while nothing changes, up to the cap", async () => {
+  const { commonDir } = await repo();
+  const clock = fakeClock();
+  const polls: number[] = [];
+  const watcher = new WorktreeAdminWatcher({ onChange: () => undefined, clock, watch: () => () => undefined, pollMs: 1_000, pollCapMs: 4_000, fingerprint: () => (polls.push(clock.now()), "same") });
+  watcher.track("p1", commonDir);
+  polls.length = 0;
+  clock.advance(20_000);
+  expect(polls).toEqual([1_000, 3_000, 7_000, 11_000, 15_000, 19_000]);
+  watcher.dispose();
+});
+
+test("a change, or a new track call, resets the safety poll to the base wait", async () => {
+  const { commonDir } = await repo();
+  const clock = fakeClock();
+  const polls: number[] = [];
+  let print = "a";
+  const watcher = new WorktreeAdminWatcher({ onChange: () => undefined, clock, watch: () => () => undefined, pollMs: 1_000, pollCapMs: 8_000, fingerprint: () => (polls.push(clock.now()), print) });
+  watcher.track("p1", commonDir);
+  clock.advance(3_000);
+  print = "b";
+  clock.advance(4_000);
+  polls.length = 0;
+  clock.advance(1_000);
+  expect(polls).toEqual([8_000]);
+  watcher.track("p1", commonDir);
+  polls.length = 0;
+  clock.advance(1_000);
+  expect(polls).toEqual([9_000]);
+  watcher.dispose();
+});
+
+test("a burst of worktree changes for one project publishes one event per window", async () => {
+  const { commonDir } = await repo();
+  const clock = fakeClock();
+  let count = 0;
+  const published: unknown[] = [];
+  const bus = { publish: async (event: unknown) => void published.push(event) } as unknown as Bus;
+  const service = new WorktreeWatchService({ tenant: "default", bus: async () => bus }, { clock, windowMs: 500, watcher: { clock, watch: () => () => undefined, pollMs: 100, fingerprint: () => String(count++) } });
+  service.watch("p1", [commonDir]);
+  clock.advance(450);
+  await new Promise((done) => setTimeout(done, 20));
+  expect(published).toHaveLength(0);
+  clock.advance(150);
+  await new Promise((done) => setTimeout(done, 20));
+  expect(published).toHaveLength(1);
+  service.dispose();
+});

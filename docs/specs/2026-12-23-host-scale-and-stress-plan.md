@@ -79,6 +79,10 @@ Goal: a UI click never waits behind agent writes.
 | c5 | Marketplace install and clone chain async | L |
 | c6 | Code graph indexing and spawns off the main thread | L |
 
+Status c2: host part built (shared status and one watch per directory with a reference count, file-name filter, 125 ms debounce, gap and backoff, visibility hook, worktree safety poll with backoff). Not measured yet: git_queue depth and git spawns per minute at 8 sessions, before and after, come from the stress harness in the final stage.
+
+Status c4: host part built (`project.worktrees_changed` coalesced to one event per project per 500 ms). The app part is in the other subtask. Not measured yet: the counts of `workspaces.list` calls and `worktrees_changed` events come from the stress harness in the final stage.
+
 ## Phase D: the memory leak
 
 Not proven. Candidates: `MemoryTurnFeed` (up to 10,000 deep-copied events per turn, kept for 256 turns), the trace writer (re-parses every line; leaks a buffer and a timer if a turn ends without `close()`), the unbounded `hostEvents` buffer, `AbortSignal.any` made on every bus read.

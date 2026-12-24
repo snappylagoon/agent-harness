@@ -1,4 +1,4 @@
-Status: Proposed (2026-12-24). Nothing built. Extends Phase 3 of the [unified right sidebar git panel plan](2026-12-21-unified-right-sidebar-git-panel-plan.md) (the PR tab, built) with: a stack bar, an Issues view, an async layer that keeps `gh` work off the host's critical path, and provider interfaces ready for GitLab, Linear and Jira. GitHub through the `gh` CLI is the only provider built.
+Status: Built (2026-12-24), steps f0 to f8: the provider interfaces and registry, the `gh` admission class (forge budget, priority, abort and process-tree kill), the cache, the watcher (`git.pr.watch`, `git.pr.unwatch`, `forge.pr_changed`), the stack bar, read-only GitHub issues (`git.issues.list`, `get`, `comments`), the Issues view, Start session from an issue and the `issue:` reference pill. GitHub through the `gh` CLI is the only provider. How it works is in [FORGES.md](../FORGES.md). Not built: comment on or close an issue, a REST transport, GitLab, Linear and Jira adapters, a tracker setting screen in the app, and a host publisher for `forge.issues_changed` (the type and the app invalidation exist). Load run: see reports/2026-12-24-forge-load.md. Extends Phase 3 of the [unified right sidebar git panel plan](2026-12-21-unified-right-sidebar-git-panel-plan.md) (the PR tab, built).
 
 # Forge PRs, CI, comments and issues: plan
 
@@ -182,5 +182,5 @@ Order: f0, f1, f2 first (they remove the load risk), then f3, f5, f6, f4, f7, f8
 - `gh api graphql` returns no ETag. If GraphQL cost proves high, the first change is a longer TTL for done checks, and the second is a REST transport.
 - `gh` on Windows needs the reconstructed user environment (`UserEnv.ts`); the scheduler change must keep passing it.
 - GitHub Enterprise hosts work through `--hostname`; the registry keys on host so two hosts do not share a cache entry.
-- To confirm: issue scope (section 5.1); whether a project may bind a tracker that is not its code host in the first release (the interface allows it; the setting UI could wait).
+- Answered: the issue scope is read-only browsing plus Start session and the `issue:` pill (no commenting or closing). A project may bind a tracker that is not its code host through `update({ tracker })`; the setting UI is not built.
 - Evidence gate: no model-facing text changes in this plan. If an agent tool for issues is added later, it needs a benchmark report first.

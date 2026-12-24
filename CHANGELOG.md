@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added **issue browsing** (protocol, host, sessions, API): `git.issues.list`, `git.issues.get` and `git.issues.comments` (REST `POST /api/v1/harness/git/issues/{list,get,comments}`, scope `projects:read`), read only, GitHub through the `gh` CLI. The tracker is the `source` of the call, else the new project setting `tracker` (`projects.update` `tracker`, `ProjectDetail.tracker`, kept in `project.json` beside the pinned kind), else the remote of the repo. New host methods `gitIssuesList`, `gitIssuesGet`, `gitIssuesComments`.
+
 - Added **agent timers** (core, sessions, storage, host, protocol, CLI): a stored schedule (`at`, `every`, `cron`) that wakes a session with a message, an exact tool list and an access level, through the trusted wake path. New table `agent_timers`; protocol methods `timers.create`, `timers.list`, `timers.get`, `timers.pause`, `timers.resume`, `timers.cancel` (REST under `/api/v1/harness/sessions/{session_id}/timers` and `/api/v1/harness/timers/{timer_id}`); error code `timer_not_found`; host loop `timers` (`loops.timers`); bus events `timer.created` and `timer.updated`; CLI `agha timer create|ls|show|pause|resume|cancel`; plugin `@agent-harness/plugin-tools/Timers` (tool `timer`). See docs/TIMERS.md.
 
 - Fixed **a question that a running turn holds** (sessions): the waiting list showed an `ask_user_question` as an approval, and an answer of the wrong kind was ignored for ever. The held question now has the id `ask:<tool_use_id>` and is listed as a question; an answer of the wrong kind is refused with `invalid_answer`.

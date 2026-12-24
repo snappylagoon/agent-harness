@@ -35,9 +35,22 @@ ProviderRegistry  ->  ChangeRequestProvider / IssueTracker
 | `IssueQuery` | `ProviderTypes.ts` | `text`, `state`, `assignee`, `labels`, `author`, `sort`, `cursor`, `limit`. `IssueState` and `IssueSort` are the shared enums. |
 | `IssuePage`, `CommentPage` | `ProviderTypes.ts` | `items` and an optional `nextCursor`. `IssuePage` also has an optional `total`. |
 | `PrDetail` | `ProviderTypes.ts` | One `IPr` with its `checks`, `threads` and `stack` (null until the stack step). |
+| `GhCliIssueTracker` | `GhCliIssueTracker.ts` | The GitHub `IssueTracker` (see "GitHub issue tracker"). |
 | `GithubChangeRequestProvider` | `GithubChangeRequestProvider.ts` | Adapts the existing `ForgeAdapter` (`GhCliForgeAdapter`) to `ChangeRequestProvider`. |
 
 `IPr`, `IPrCheck` and the `git.pr.*` methods keep their names.
+
+## GitHub issue tracker
+
+`GhCliIssueTracker` reads issues through the local `gh` CLI. It never spawns `gh` in a test: tests inject a `GhRunner`, as for `GhCliForgeAdapter`.
+
+- **One spawn per page.** `list` runs one `gh api graphql` call with an argument array (never a shell string): `-f query=`, `-f q=<search text>`, `-F first=<limit>` and `-f after=<cursor>` when there is one. A non-`github.com` host adds `--hostname`.
+- **Search text.** `renderIssueSearch(source, query)` (`IssueSearchQuery.ts`) is a pure function. It writes `repo:<project> is:issue`, then `is:open` or `is:closed` (state `all` adds nothing), `assignee:`, `author:`, one `label:` for each label (quoted when it has a space or quote), the `sort:` qualifier (default `updated-desc`) and the free text last.
+- **Cursor.** The cursor is the GraphQL `endCursor`. `nextCursor` is set only when `hasNextPage` is true. `total` is `issueCount`.
+- **Detail and comments.** `get` reads `repository.issue(number)`. `comments` reads `issue.comments(first: 30, after:)`. A comment has `isBot` (the same rule as PR comments: `__typename` Bot or a login that ends in `[bot]`). An unknown issue rejects with `not_found`.
+- **Unavailable is a value.** gh missing, gh not signed in, or a source that is not GitHub makes `list` return `{ status: "unavailable", reason, detail }`.
+- **Parsers.** `GhIssueParse.ts` has `parseIssueSearch`, `parseIssueDetail` and `parseIssueComments`. An unexpected shape throws `bad_output`.
+- **Fixtures.** Recorded output is in `tests/projects/fixtures/gh/`. `tests/projects/GhCliIssueTracker.test.ts` also runs the shared tracker conformance suite on it.
 
 ## Capabilities: the UI rule
 

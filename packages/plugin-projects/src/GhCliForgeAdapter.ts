@@ -173,7 +173,8 @@ const withSignal = (opts: IForgeCallOptions | undefined): { signal?: AbortSignal
 const readCall = (opts?: IForgeCallOptions): IGhCall => ({ write: false, priority: opts?.priority ?? GitPriority.Normal, ...withSignal(opts) });
 const writeCall = (opts?: IForgeCallOptions): IGhCall => ({ write: true, priority: opts?.priority ?? GitPriority.Interactive, ...withSignal(opts) });
 
-const failure = (args: readonly string[], result: IGhRunResult): ForgeError =>
+/** Maps a failed gh run to a ForgeError (timed_out, auth_required or cli_failed). */
+export const ghFailure = (args: readonly string[], result: IGhRunResult): ForgeError =>
   result.timedOut === true
     ? new ForgeError(ForgeErrorCode.TimedOut, `gh ${args[0] ?? ""} timed out`)
     : new ForgeError(AUTH_FAILURE.test(result.stderr) ? ForgeErrorCode.AuthRequired : ForgeErrorCode.CliFailed, `gh ${args.slice(0, 2).join(" ")} failed: ${result.stderr.trim() || `exit ${String(result.code)}`}`);
@@ -318,18 +319,11 @@ export class GhCliForgeAdapter implements ForgeAdapter {
     if (result.aborted === true) throw new ForgeError(ForgeErrorCode.Aborted, `gh ${args[0] ?? ""} was aborted`);
     if (result.code === 0 || (keepStdout && result.timedOut !== true && result.stdout.trim().startsWith("["))) return result.stdout;
     if (soft?.test(result.stderr)) return null;
-    throw failure(args, result);
+    throw ghFailure(args, result);
   }
 
-  /** Waits for a forge slot. A call aborted while it queues never spawns; a full queue refuses a background read. */
-  private async admit(call: IGhCall): Promise<() => void> {
-    try {
-      return await this.schedule({ priority: call.priority, write: call.write }, call.signal);
-    } catch (error) {
-      if (error instanceof GitScheduleAborted) throw new ForgeError(ForgeErrorCode.Aborted, "the call was aborted before it started");
-      if (error instanceof GitQueueFull) throw new ForgeError(ForgeErrorCode.Busy, "too many forge calls are waiting; try again");
-      throw error;
-    }
+  private admit(call: IGhCall): Promise<() => void> {
+    return admitForgeCall(this.schedule, { priority: call.priority, write: call.write }, call.signal);
   }
 
   private async softly<T>(work: Promise<T>): Promise<T | null> {
@@ -385,7 +379,18 @@ export class GhCliForgeAdapter implements ForgeAdapter {
   }
 }
 
-function unavailableReason(error: unknown): ForgeUnavailableReason | null {
+/** Waits for a forge slot. A call aborted while it queues never spawns; a full queue refuses a background read. */
+export async function admitForgeCall(schedule: typeof scheduleForge, request: { priority: GitPriority; write: boolean }, signal?: AbortSignal): Promise<() => void> {
+  try {
+    return await schedule(request, signal);
+  } catch (error) {
+    if (error instanceof GitScheduleAborted) throw new ForgeError(ForgeErrorCode.Aborted, "the call was aborted before it started");
+    if (error instanceof GitQueueFull) throw new ForgeError(ForgeErrorCode.Busy, "too many forge calls are waiting; try again");
+    throw error;
+  }
+}
+
+export function unavailableReason(error: unknown): ForgeUnavailableReason | null {
   if (!(error instanceof ForgeError)) return null;
   const map: Partial<Record<string, ForgeUnavailableReason>> = {
     [ForgeErrorCode.NoRemote]: ForgeUnavailableReason.NoRemote,

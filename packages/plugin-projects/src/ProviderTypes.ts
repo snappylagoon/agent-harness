@@ -71,6 +71,7 @@ export interface IssueDetail extends IssueSummary {
   readonly body: string;
   readonly createdAt: string;
   readonly milestone?: string;
+  readonly closedAt?: string;
 }
 
 export interface IssueComment {
@@ -78,6 +79,10 @@ export interface IssueComment {
   readonly author: string;
   readonly body: string;
   readonly createdAt: string;
+  readonly isBot: boolean;
+  readonly avatarUrl?: string;
+  readonly url?: string;
+  readonly updatedAt?: string;
 }
 
 export interface IssuePage {

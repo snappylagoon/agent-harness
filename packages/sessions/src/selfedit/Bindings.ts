@@ -40,7 +40,7 @@ export interface SelfEditBindingsInput {
   readonly credentialNames: Readonly<Record<string, readonly string[]>>;
   readonly watch: (jobId: string, changed: () => void) => () => void;
   readonly errorCount: (screenedOutput: string) => number;
-  readonly unitOfWork: () => Promise<ISessionUnitOfWork>;
+  readonly unitOfWork: (label?: string) => Promise<ISessionUnitOfWork>;
   readonly reservePolicy: () => Promise<() => Promise<void>>;
   readonly recovery?: SelfEditPreparationRecovery;
 }

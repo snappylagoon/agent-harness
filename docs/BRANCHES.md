@@ -65,6 +65,8 @@ The **Changes** sub-tab of the right sidebar Git tab (`features/git/ChangesTab.t
 
 The **PR** sub-tab of the Git tab (`features/git/PrTab.tsx`) shows the pull request of the branch that is checked out in the target (the focused session, else the project). It calls the `git.pr.*` methods through `client/PullRequests.ts`; the host reaches the forge through a `ForgeAdapter`, and the first one is `GhCliForgeAdapter` (it runs `gh` with the reconstructed user env and no prompts). The target is the same `GitTarget` as `git.*`.
 
+The provider interfaces behind `ForgeAdapter` are in [FORGES.md](FORGES.md).
+
 - **Pill.** The Changes tab shows a `#<number>` pill when the branch has an open pull request, or **Create PR** when it has none and `gh` is usable. Both jump to the PR sub-tab. The PR sub-tab has a dot while the open pull request has a failing check or an unresolved review thread.
 - **Unavailable.** `no_remote`, `unsupported_forge`, `cli_missing` and `auth_required` show a setup text and Refresh. The tab runs no `gh auth` flow.
 - **None.** The branch has no pull request: the form asks for a title, base branch, description and a draft switch. The base branch starts as the default branch: `gh repo view` gives it, and when that fails the host reads the local `refs/remotes/<remote>/HEAD`. The field is empty only when both fail.

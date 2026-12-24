@@ -53,6 +53,9 @@ const CLASS_OF: Readonly<Record<SessionTurnState, TurnStateClass>> = {
   [SessionTurnState.TimedOut]: TurnStateClass.Ended,
 };
 
+/** The metadata key of a delegate launch turn: the launcher (the sub-agent runner) runs that turn itself, so no worker loop claims it. */
+export const DELEGATED_BY_CALL = "delegated_by_call";
+
 export const SESSION_TURN_STATES: readonly SessionTurnState[] = Object.values(SessionTurnState);
 
 export function sessionTurnStateClass(state: SessionTurnState): TurnStateClass {

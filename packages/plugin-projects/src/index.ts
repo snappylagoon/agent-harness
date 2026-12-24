@@ -97,3 +97,11 @@ export type { ForgeAdapter, ICreatePr, IMergePr, IPostComment, IPr, IPrCheck, IP
 export { COMMENTS_QUERY, GH_PUSH_TIMEOUT_MS, GH_READ_TIMEOUT_MS, GH_WRITE_TIMEOUT_MS, GhCliForgeAdapter, REPLY_MUTATION, RESOLVE_MUTATION, UNRESOLVE_MUTATION, defaultGhRunner, ghCandidates, locateGh } from "./GhCliForgeAdapter";
 export type { GhRunner, IGhCliOptions, IGhRunOptions, IGhRunResult } from "./GhCliForgeAdapter";
 export { countsOf, parseChecks, parseThreads } from "./GhForgeParse";
+export { GITHUB_CAPABILITIES, IssueSort, IssueState } from "./ProviderTypes";
+export type { CommentPage, IssueComment, IssueDetail, IssueListResult, IssuePage, IssueQuery, IssueRef, IssueSummary, PrDetail, PrStack, ProviderCapabilities, ProviderUnavailable, RepoRef, TrackerSource } from "./ProviderTypes";
+export type { ForgeTransport, TransportRequest, TransportResponse } from "./ForgeTransport";
+export type { ChangeRequestProvider } from "./ChangeRequestProvider";
+export type { IssueTracker } from "./IssueTracker";
+export { ProviderRegistry, cacheKey } from "./ProviderRegistry";
+export type { IProviderRegistration } from "./ProviderRegistry";
+export { GithubChangeRequestProvider, abortable } from "./GithubChangeRequestProvider";

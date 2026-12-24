@@ -22,6 +22,14 @@ export const PROJECT_ROLES = Object.values(ProjectRole) as [ProjectRole, ...Proj
 export const ForgeId = { Github: "github", Gitlab: "gitlab", Bitbucket: "bitbucket" } as const;
 export type ForgeId = (typeof ForgeId)[keyof typeof ForgeId];
 
+/** Every provider (code host or issue tracker). ForgeId stays the project-remote wire; this adds trackers. */
+export const ProviderId = { ...ForgeId, Linear: "linear", Jira: "jira" } as const;
+export type ProviderId = (typeof ProviderId)[keyof typeof ProviderId];
+
+/** Capability keys a provider declares; the UI reads these instead of testing the provider id. */
+export const PROVIDER_CAPABILITY_KEYS = ["checks", "reviewThreads", "stack", "resolveThread", "issueSearch", "issueComment", "issueTransition", "labels", "milestones"] as const;
+export type ProviderCapabilityKey = (typeof PROVIDER_CAPABILITY_KEYS)[number];
+
 export const RepoSource = ProjectRepoSource;
 export type RepoSource = ProjectRepoSource;
 export const RepoKind = ProjectRepoKind;

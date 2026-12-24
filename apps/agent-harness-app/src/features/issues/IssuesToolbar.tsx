@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useLocalization } from "@agent-harness/i18n/react";
 
 import { Button } from "@/components/ui/button";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Input } from "@/components/ui/input";
 
 import type { GitIssuesPage } from "../../client/Issues";
@@ -54,12 +55,8 @@ export function IssuesToolbar({ filter, flags, page, refreshing, trailing, onCha
         {trailing}
       </div>
       <div className="flex h-(--chrome-height) min-w-0 items-center gap-1 overflow-x-auto px-2 whitespace-nowrap">
-        <select aria-label={t("app.issues.stateLabel")} className={SELECT} value={filter.state} onChange={(event) => onChange({ state: event.target.value as IssueStateFilter })}>
-          {Object.values(IssueStateFilter).map((one) => <option key={one} value={one}>{stateText[one]}</option>)}
-        </select>
-        <select aria-label={t("app.issues.sortLabel")} className={SELECT} value={filter.sort} onChange={(event) => onChange({ sort: event.target.value as IssueSortKey })}>
-          {Object.values(IssueSortKey).map((one) => <option key={one} value={one}>{sortText[one]}</option>)}
-        </select>
+        <ChoiceSelect aria-label={t("app.issues.stateLabel")} className={SELECT} value={filter.state} options={Object.values(IssueStateFilter).map((one) => ({ value: one, label: stateText[one] }))} onChange={(state) => onChange({ state })} />
+        <ChoiceSelect aria-label={t("app.issues.sortLabel")} className={SELECT} value={filter.sort} options={Object.values(IssueSortKey).map((one) => ({ value: one, label: sortText[one] }))} onChange={(sort) => onChange({ sort })} />
         <DebouncedInput value={filter.assignee} label={t("app.issues.assigneeLabel")} onCommit={(assignee) => onChange({ assignee: assignee.trim() })} className="w-28 shrink-0" />
         <DebouncedInput value={filter.author} label={t("app.issues.authorLabel")} onCommit={(author) => onChange({ author: author.trim() })} className="w-28 shrink-0" />
         {flags?.canFilterLabels === true ? <DebouncedInput value={filter.labels.join(", ")} label={t("app.issues.labelsLabel")} onCommit={(text) => onChange({ labels: splitLabels(text) })} className="w-32 shrink-0" /> : null}

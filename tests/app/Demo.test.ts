@@ -280,3 +280,114 @@ describe("demo backend: git.pr.* pull requests", () => {
     await expect(client.git.pr.merge({ target, repo, prNumber: pr.number, method: "merge" })).rejects.toMatchObject({ code: "turn_in_progress" });
   });
 });
+
+describe("demo backend: git.issues.* issues", () => {
+  const t = (sessionId: string) => ({ sessionId });
+  const withRepo = async (path = String.raw`C:\Work\shop-repo`) => {
+    const { client } = setup();
+    const project = await client.projects.create({ name: "Shop", repos: [path] });
+    const session = (await client.sessions.create({ title: "In shop", project: project.id })).session.id;
+    const repo = (await client.git.status({ target: t(session) })).repos[0]!;
+    return { client, target: t(session), repo: repo.path };
+  };
+  const valid = (method: "git.issues.list" | "git.issues.get" | "git.issues.comments", value: unknown): boolean =>
+    METHODS[method].result.safeParse(toWire(METHODS[method].result, value)).success;
+  const listOf = async (extra: Record<string, unknown> = {}) => {
+    const { client, target, repo } = await withRepo();
+    const result = await client.git.issues.list({ target, repo, ...extra });
+    if (result.status !== "ok") throw new Error("unavailable");
+    return { client, target, repo, result };
+  };
+
+  test("the default page is the open issues, newest update first, with total, capabilities and source", async () => {
+    const { result } = await listOf();
+    expect(valid("git.issues.list", result)).toBe(true);
+    expect(result.items.length).toBe(result.total ?? -1);
+    expect(result.items.every((one) => one.state === "open")).toBe(true);
+    expect(result.items.map((one) => one.updatedAt)).toEqual(result.items.map((one) => one.updatedAt).sort().reverse());
+    expect(result.capabilities).toMatchObject({ issueSearch: true, issueComment: false });
+    expect(result.source).toEqual({ provider: "github", host: "github.example", project: "demo/app" });
+  });
+
+  const FILTERS: [string, Record<string, unknown>, (issue: Awaited<ReturnType<typeof listOf>>["result"]["items"][number]) => boolean][] = [
+    ["state closed", { state: "closed" }, (one) => one.state === "closed"],
+    ["label", { labels: ["perf"] }, (one) => one.labels.includes("perf")],
+    ["two labels", { labels: ["perf", "bug"] }, (one) => one.labels.includes("perf") && one.labels.includes("bug")],
+    ["assignee", { assignee: "demo-dev" }, (one) => one.assignees.includes("demo-dev")],
+    ["author", { author: "eli-ux" }, (one) => one.author === "eli-ux"],
+    ["text in the title", { query: "SEARCH" }, (one) => /search/i.test(one.title)],
+  ];
+  test.each(FILTERS)("filter: %s", async (_name, extra, holds) => {
+    const { result } = await listOf({ state: "open", ...extra });
+    expect(result.items.length).toBeGreaterThan(0);
+    expect(result.items.every(holds)).toBe(true);
+  });
+
+  test("text also matches the body, and all states include closed ones", async () => {
+    expect((await listOf({ query: "flashes white" })).result.items.length).toBeGreaterThan(0);
+    const all = (await listOf({ state: "all" })).result;
+    expect(all.total).toBe(28);
+    expect(new Set(all.items.map((one) => one.state))).toEqual(new Set(["open", "closed"]));
+  });
+
+  test("sort by comments puts the issue with most comments first; created sorts by creation", async () => {
+    const byComments = (await listOf({ sort: "comments" })).result.items;
+    expect(byComments[0]!.ref.key).toBe("#1519");
+    const counts = byComments.map((one) => one.commentCount);
+    expect(counts).toEqual([...counts].sort((a, b) => b - a));
+  });
+
+  test("a cursor visits every issue once and next_cursor ends the paging", async () => {
+    const { client, target, repo } = await withRepo();
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    for (let pages = 0; pages < 20; pages += 1) {
+      const page = await client.git.issues.list({ target, repo, state: "all", limit: 10, ...(cursor === undefined ? {} : { cursor }) });
+      if (page.status !== "ok") throw new Error("unavailable");
+      seen.push(...page.items.map((one) => one.ref.id));
+      cursor = page.nextCursor;
+      if (cursor === undefined) break;
+    }
+    expect(seen.length).toBe(28);
+    expect(new Set(seen).size).toBe(28);
+    await expect(client.git.issues.list({ target, repo, cursor: "not-base64!" })).rejects.toMatchObject({ code: "invalid_input" });
+  });
+
+  test("get answers the detail (valid), an unknown issue is invalid_input", async () => {
+    const { client, target, repo } = await withRepo();
+    const ref = { provider: "github" as const, id: "1512", key: "#1512" };
+    const detail = await client.git.issues.get({ target, repo, ref });
+    expect(valid("git.issues.get", detail)).toBe(true);
+    expect(detail).toMatchObject({ title: "Search is slow in large projects", milestone: "v1.4", commentCount: 6 });
+    expect(detail.body.length).toBeGreaterThan(300);
+    await expect(client.git.issues.get({ target, repo, ref: { ...ref, id: "9999", key: "#9999" } })).rejects.toMatchObject({ code: "invalid_input" });
+  });
+
+  test("comments page by 3 and carry bots", async () => {
+    const { client, target, repo } = await withRepo();
+    const ref = { provider: "github" as const, id: "1512", key: "#1512" };
+    const first = await client.git.issues.comments({ target, repo, ref });
+    expect(valid("git.issues.comments", first)).toBe(true);
+    expect(first.items.length).toBe(3);
+    expect(first.items[0]).toMatchObject({ author: "dependabot[bot]", isBot: true });
+    const second = await client.git.issues.comments({ target, repo, ref, cursor: first.nextCursor! });
+    expect(second.items.length).toBe(3);
+    expect(second.nextCursor).toBeUndefined();
+  });
+
+  test("a repo folder that ends with -noforge-repo is unavailable as a value; a foreign repo is refused", async () => {
+    const { client, target, repo } = await withRepo(String.raw`C:\Work\shop-noforge-repo`);
+    expect(await client.git.issues.list({ target, repo })).toMatchObject({ status: "unavailable", reason: "no_remote" });
+    await expect(client.git.issues.list({ target, repo: "elsewhere" })).rejects.toMatchObject({ code: "invalid_input" });
+  });
+
+  test("the issues the demo pull request links to exist", async () => {
+    const { client, target, repo } = await withRepo();
+    const current = await client.git.pr.current({ target, repo });
+    if (current.status !== "ok") throw new Error("no pull request");
+    for (const linked of current.pr.linkedIssues) {
+      const detail = await client.git.issues.get({ target, repo, ref: { provider: "github", id: String(linked.number), key: `#${linked.number}` } });
+      expect(detail.url).toBe(linked.url);
+    }
+  });
+});

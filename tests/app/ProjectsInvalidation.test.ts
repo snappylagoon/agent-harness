@@ -13,7 +13,7 @@ import { sleep, until } from "./CountingClient";
 
 const saved = { ...busTiming };
 const stops: (() => void)[] = [];
-beforeEach(() => Object.assign(busTiming, { debounceMs: 20, worktreeDebounceMs: 60, firstPauseMs: 10, longestPauseMs: 20 }));
+beforeEach(() => Object.assign(busTiming, { debounceMs: 20, worktreeDebounceMs: 300, firstPauseMs: 10, longestPauseMs: 20 }));
 afterEach(() => {
   while (stops.length > 0) stops.pop()!();
   Object.assign(busTiming, saved);

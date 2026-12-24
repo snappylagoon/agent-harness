@@ -36,8 +36,11 @@ import type { ISessionUnitOfWork } from "./repositories/UnitOfWork";
 
 export const TALK_MAX_CHARS = 8000;
 
+/** The label prefix of the units a delegate talk tool opens: `delegate_talk.<tool>`. */
+const DELEGATE_TALK_UNIT = "delegate_talk";
+
 export type DelegateTalkToolsInit = {
-  readonly open: () => Promise<LookupUnit>;
+  readonly open: (label?: string) => Promise<LookupUnit>;
   readonly policy?: IAccessPolicy;
   readonly timeoutSeconds?: number;
   readonly scrub?: (text: string) => string;
@@ -149,22 +152,28 @@ export function delegateTalkTools(init: DelegateTalkToolsInit): IAiToolRuntime[]
     tool: string,
     caller: AiCaller | null,
     conversationId: string | null,
-    work: (ctx: { unit: LookupUnit; who: AiCaller; session: Session }) => Promise<string>,
+    work: (ctx: { unit: LookupUnit; who: AiCaller; session: Session; drop: () => Promise<void> }) => Promise<string>,
   ): Promise<string | AiToolError> {
     if (caller === null) {
       return aiToolError(AiToolErrorKind.Denied, "no_caller", "this call is for a person, and it named none", false);
     }
-    const unit = await init.open();
+    let unit: LookupUnit | null = null;
+    const drop = async (): Promise<void> => {
+      const held = unit;
+      unit = null;
+      if (held !== null) await held.release();
+    };
     try {
+      unit = await init.open(`${DELEGATE_TALK_UNIT}.${tool}`);
       const session = conversationId === null ? null : await unit.uow.sessions.get(sessionIdOfConversation(conversationId));
       if (session === null) {
         throw new SessionRefused(AiErrorCode.NoSession, `${tool} works from a session, and this call runs in none`);
       }
-      return await work({ unit, who: caller, session });
+      return await work({ unit, who: caller, session, drop });
     } catch (error) {
       return failure(tool, error);
     } finally {
-      await unit.release();
+      await drop();
     }
   }
 
@@ -199,24 +208,34 @@ export function delegateTalkTools(init: DelegateTalkToolsInit): IAiToolRuntime[]
   const tenantNow = (): string => (init.tenant === undefined ? "default" : typeof init.tenant === "function" ? init.tenant() : init.tenant);
 
   const look = validated(specs[AGENT_SESSION] as AiToolSpec, SessionSchema, (input, caller, where) =>
-    calling(AGENT_SESSION, caller, where.conversationId, async ({ unit, who, session }) => {
+    calling(AGENT_SESSION, caller, where.conversationId, async ({ unit, who, session, drop }) => {
       const target = input.target;
       if (target === undefined) {
         await loadSession(createSessionEnv({ uow: unit.uow, access: policy }), session.id, who, { action: SessionAction.View });
         return childListText(await listRunningChildren(unit.uow, session.id), new Date());
       }
       const stopped = () => where.signal?.aborted === true;
-      const env = createSessionEnv({ uow: unit.uow, access: policy });
-      const once = async () => {
+      const once = async (at: LookupUnit) => {
+        const env = createSessionEnv({ uow: at.uow, access: policy });
         const view = await readAgentSession(env, { target, caller: who, tenant: tenantNow(), last: input.last, before: input.before ?? null, detail: input.detail });
-        await unit.uow.commit();
+        await at.uow.commit();
         return { state: view.state, text: renderAgentSession(view, { detail: input.detail, scrub: clean }).text };
       };
       const deadline = Date.now() + (input.wait ?? 0) * 1000;
-      let now = await once();
-      while (now.state === AgentSessionState.Working && Date.now() < deadline && !stopped()) {
+      let now = await once(unit);
+      const waiting = (): boolean => now.state === AgentSessionState.Working && Date.now() < deadline && !stopped();
+      if (waiting()) {
+        // No unit stays open while the call sleeps: each poll opens its own short unit.
+        await drop();
+      }
+      while (waiting()) {
         await new Promise((resolve) => setTimeout(resolve, Math.min(poll, Math.max(1, deadline - Date.now()))));
-        now = await once();
+        const next = await init.open(`${DELEGATE_TALK_UNIT}.${AGENT_SESSION}`);
+        try {
+          now = await once(next);
+        } finally {
+          await next.release();
+        }
       }
       if (now.state === AgentSessionState.Working && (input.wait ?? 0) > 0) {
         return `${now.text}\nIt is still working: the wait ended. Ask again later with ${AGENT_SESSION}, or wait.`;

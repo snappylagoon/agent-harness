@@ -15,7 +15,7 @@ export const TimerToolOptionsSchema = z.strictObject({
 export type TimerToolOptions = z.input<typeof TimerToolOptionsSchema>;
 
 interface IStorageSeam {
-  unitOfWork(): Promise<ISessionUnitOfWork>;
+  unitOfWork(label?: string): Promise<ISessionUnitOfWork>;
 }
 
 function storageOf(ctx: Context): IStorageSeam {
@@ -33,7 +33,7 @@ export default definePlugin<TimerToolOptions>({
   async apply(ctx, options) {
     const given = TimerToolOptionsSchema.parse(options);
     const open = async (): Promise<LookupUnit> => {
-      const uow = await storageOf(ctx).unitOfWork();
+      const uow = await storageOf(ctx).unitOfWork("timers.open");
       return { uow, release: async () => await uow.commit() };
     };
     const runtimes = timerTools({ open, policy: liveAccess(ctx), ...(given.timeoutSeconds === undefined ? {} : { timeoutSeconds: given.timeoutSeconds }) });

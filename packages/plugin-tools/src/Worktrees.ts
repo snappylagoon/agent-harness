@@ -21,7 +21,7 @@ export const WorktreeToolOptionsSchema = z.strictObject({
 export type WorktreeToolOptions = z.input<typeof WorktreeToolOptionsSchema>;
 
 interface IStorageSeam {
-  unitOfWork(): Promise<ISessionUnitOfWork>;
+  unitOfWork(label?: string): Promise<ISessionUnitOfWork>;
 }
 
 function storageOf(ctx: Context): IStorageSeam {
@@ -44,7 +44,7 @@ export default definePlugin<WorktreeToolOptions>({
   async apply(ctx, options) {
     const given = WorktreeToolOptionsSchema.parse(options ?? {});
     const open = async (): Promise<LookupUnit> => {
-      const uow = await storageOf(ctx).unitOfWork();
+      const uow = await storageOf(ctx).unitOfWork("worktrees.open");
       return { uow, release: async () => await uow.commit() };
     };
     const runtimes = worktreeTools({

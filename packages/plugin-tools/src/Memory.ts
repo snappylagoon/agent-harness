@@ -34,7 +34,7 @@ export const MemoryToolOptionsSchema = z.strictObject({
 export type MemoryToolOptions = z.input<typeof MemoryToolOptionsSchema>;
 
 interface IStorageSeam {
-  unitOfWork(): Promise<ISessionUnitOfWork>;
+  unitOfWork(label?: string): Promise<ISessionUnitOfWork>;
 }
 
 function storageOf(ctx: Context): IStorageSeam {
@@ -75,7 +75,7 @@ export default definePlugin<MemoryToolOptions>({
         return { uow: turnUnit, release: async () => undefined };
       }
       const storage = storageOf(ctx);
-      const uow = await storage.unitOfWork();
+      const uow = await storage.unitOfWork("memory.open");
       return { uow, release: async () => await uow.commit() };
     };
     const runtimes = searchTools({

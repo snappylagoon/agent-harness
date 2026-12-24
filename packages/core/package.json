@@ -25,6 +25,7 @@
     "./Identity": "./src/Identity.ts",
     "./Workers": "./src/Workers.ts",
     "./HostLog": "./src/HostLog.ts",
+    "./StallWatchdog": "./src/StallWatchdog.ts",
     "./ProcessTree": "./src/ProcessTree.ts",
     "./SyncCalls": "./src/SyncCalls.ts",
     "./Counters": "./src/Counters.ts",

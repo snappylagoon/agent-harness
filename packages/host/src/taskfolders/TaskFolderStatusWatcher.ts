@@ -106,7 +106,8 @@ interface RepoShare {
   debounce: unknown;
   read: IRepoRead | null;
   lastRunMs: number;
-  lastEndAt: number | null;
+  /** -Infinity until the first run ends. */
+  lastEndAt: number;
   unchangedStreak: number;
 }
 
@@ -225,7 +226,7 @@ export class TaskFolderStatusWatcher {
     const key = normalizePath(repo.path);
     let share = this.repoShares.get(key);
     if (share === undefined) {
-      const created: RepoShare = { key, repo, subscribers: new Set(), dirs: [], listener: (file) => this.onFileEvent(created, file), state: IDLE, debounce: null, read: null, lastRunMs: 0, lastEndAt: null, unchangedStreak: 0 };
+      const created: RepoShare = { key, repo, subscribers: new Set(), dirs: [], listener: (file) => this.onFileEvent(created, file), state: IDLE, debounce: null, read: null, lastRunMs: 0, lastEndAt: Number.NEGATIVE_INFINITY, unchangedStreak: 0 };
       share = created;
       this.repoShares.set(key, share);
       const dirs = new Set([repo.gitDir, ...(repo.commonDir === undefined ? [] : [repo.commonDir])]);
@@ -326,7 +327,7 @@ export class TaskFolderStatusWatcher {
     }
     if (state.kind === "waiting") return;
     if (!this.hasLiveSubscriber(share)) return;
-    const wait = share.lastEndAt === null ? 0 : share.lastEndAt + this.gapOf(share) - this.clock.now();
+    const wait = share.lastEndAt + this.gapOf(share) - this.clock.now();
     if (wait <= 0) {
       this.start(share, reason).catch(() => undefined);
       return;

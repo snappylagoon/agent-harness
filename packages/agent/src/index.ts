@@ -398,3 +398,5 @@ export type { AiTreeFull, AiTreeReservation } from "./LaunchLimits";
 export { AiCliHost } from "./harness/cli/Host";
 export type { IAiCliNaming } from "./harness/cli/Host";
 export type { AiSlot } from "./Slots";
+export { AiToolApproval } from "./tools/Contract";
+export type { AiToolContext } from "./tools/Local";

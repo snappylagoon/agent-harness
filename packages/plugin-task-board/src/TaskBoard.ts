@@ -23,7 +23,7 @@ export const TaskBoardOptionsSchema = z.strictObject({
 export type TaskBoardOptions = z.input<typeof TaskBoardOptionsSchema>;
 
 interface IStorageSeam {
-  unitOfWork(): Promise<ISessionUnitOfWork>;
+  unitOfWork(label?: string): Promise<ISessionUnitOfWork>;
 }
 
 function storageOf(ctx: Context): IStorageSeam {
@@ -55,7 +55,7 @@ export default definePlugin<TaskBoardOptions>({
     });
 
     const open = async (): Promise<LookupUnit> => {
-      const uow = await storageOf(ctx).unitOfWork();
+      const uow = await storageOf(ctx).unitOfWork("task_board.open");
       return { uow, release: async () => await uow.commit() };
     };
 
@@ -65,7 +65,7 @@ export default definePlugin<TaskBoardOptions>({
       policy: liveAccess(ctx),
       scrub: (text) => scrubPatterns(text).text,
       reviewRequired: async (_projectId, sessionId) => {
-        const uow = await storageOf(ctx).unitOfWork();
+        const uow = await storageOf(ctx).unitOfWork("task_board.reviewRequired");
         try {
           return await reviewRequiredFor(uow, sessionId);
         } finally {

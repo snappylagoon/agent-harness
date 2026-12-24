@@ -1809,7 +1809,7 @@ class Host implements IHost {
       },
       searchTimeoutSeconds: options.searchTimeoutSeconds ?? null,
       client: this.client,
-      openUnitNow: () => (storage().capabilities.concurrentUnits ? () => lazyUnit(storage().unitOfWork()) : null),
+      openUnitNow: () => (storage().capabilities.concurrentUnits ? () => lazyUnit(storage().unitOfWork("host.open_unit_now")) : null),
     };
   }
 

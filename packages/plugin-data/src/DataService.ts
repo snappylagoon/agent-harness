@@ -164,7 +164,7 @@ export class DataService extends Service implements IDataService {
   }
 
   private open(): Promise<ISessionUnitOfWork> {
-    return storageOf(this.ctx as Context).unitOfWork();
+    return storageOf(this.ctx as Context).unitOfWork("data.service");
   }
 
   async collection(plugin: string, raw: unknown): Promise<PluginCollection> {

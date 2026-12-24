@@ -18,7 +18,7 @@ export const IssueToolOptionsSchema = z.strictObject({
 export type IssueToolOptions = z.input<typeof IssueToolOptionsSchema>;
 
 interface IStorageSeam {
-  unitOfWork(): Promise<ISessionUnitOfWork>;
+  unitOfWork(label?: string): Promise<ISessionUnitOfWork>;
 }
 
 function storageOf(ctx: Context): IStorageSeam {
@@ -37,7 +37,7 @@ export default definePlugin<IssueToolOptions>({
     const given = IssueToolOptionsSchema.parse(options);
     const open = async (): Promise<LookupUnit> => {
       const storage = storageOf(ctx);
-      const uow = await storage.unitOfWork();
+      const uow = await storage.unitOfWork("issues.open");
       return { uow, release: async () => await uow.commit() };
     };
     const runtimes = issueTools({
@@ -46,7 +46,7 @@ export default definePlugin<IssueToolOptions>({
       policy: liveAccess(ctx),
       scrub: (text) => scrubPatterns(text).text,
       reviewRequired: async (_projectId, sessionId) => {
-        const uow = await storageOf(ctx).unitOfWork();
+        const uow = await storageOf(ctx).unitOfWork("issues.reviewRequired");
         try {
           return await reviewRequiredFor(uow, sessionId);
         } finally {

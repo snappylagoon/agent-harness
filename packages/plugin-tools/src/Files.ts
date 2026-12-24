@@ -16,7 +16,7 @@ export const FileToolOptionsSchema = z.strictObject({
 export type FileToolOptions = z.input<typeof FileToolOptionsSchema>;
 
 interface IStorageSeam {
-  unitOfWork(): Promise<Awaited<ReturnType<FileToolsInit["open"]>>["uow"]>;
+  unitOfWork(label?: string): Promise<Awaited<ReturnType<FileToolsInit["open"]>>["uow"]>;
 }
 
 function storageOf(ctx: Context): IStorageSeam {
@@ -40,7 +40,7 @@ export default definePlugin<FileToolOptions>({
         return { uow: turnUnit, release: async () => undefined };
       }
       const storage = storageOf(ctx);
-      const uow = await storage.unitOfWork();
+      const uow = await storage.unitOfWork("files.open");
       return { uow, release: async () => await uow.commit() };
     };
     const runtimes = fileTools({

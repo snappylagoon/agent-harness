@@ -7,6 +7,9 @@ export const TURN_LOST = "turn_lost";
 export const CONNECTION_LOST =
   "the session-service lost its database connection while it held this turn: nothing of it was kept; ask again";
 
+export const DATABASE_BUSY =
+  "the database was busy for too long while this turn ran: nothing of it was kept; the turn can be asked again";
+
 export const INLINE = "inline";
 
 export type TurnResult = {

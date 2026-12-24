@@ -419,7 +419,7 @@ conformance suite and the session tests pass on it. `poolSize` is the pool's `ma
 their schema qualification; raw SQL spelled for SQLite (`json_extract`, `where 1`, camelCase aliases unquoted, NULLs first, the
 unqualified table names, backtick quoting); row locks and `SKIP LOCKED` (new: `lock` on reads, `lockClause` on raw selects);
 schema creation as one locked transaction; a unit per connection instead of one shared; a rollback on a connection the server ended
-(the entity manager keeps its dead transaction, so the unit continues on a new one); and `lostConnection` recognising `pg`'s "Client has
+(the entity manager keeps its dead transaction, so the unit continues on a new one); and `lostConnection` (false for a `LeaseTimeoutError`, even when its text looks like a lost connection) recognising `pg`'s "Client has
 encountered a connection error and is not queryable" and "terminating connection".
 
 **Shared units.** A `SessionEnv` with `openUnit: null` shares one unit between concurrent flows (a heartbeat beside a turn, a delegate

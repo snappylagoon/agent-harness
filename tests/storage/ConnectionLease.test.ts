@@ -7,6 +7,7 @@ import { HostLogKind, configureHostLog, flushHostLog, resetHostLogForTests } fro
 import { ConnectionTransactions, LeaseTimeoutError, MikroUnit, NestedLeaseError } from "@agent-harness/storage/orm/mikro/Unit";
 import { WAL_AUTOCHECKPOINT_PAGES, WAL_JOURNAL_SIZE_LIMIT_BYTES } from "@agent-harness/storage/orm/mikro/Begin";
 import type { MikroStorage } from "@agent-harness/storage/orm/mikro/Storage";
+import { MikroSessionUnitOfWork } from "@agent-harness/storage/orm/mikro/UnitOfWork";
 import { openStorage } from "@agent-harness/storage/Storage";
 
 const dirs: string[] = [];
@@ -173,5 +174,26 @@ describe("a file store", () => {
     } finally {
       await storage.close();
     }
+  });
+});
+
+describe("a lease timeout is not a lost connection", () => {
+  const timeout = (): LeaseTimeoutError => new LeaseTimeoutError("waiter", 5000, "holder", 4000);
+  // The owner methods use no state: a null this is enough.
+  const owner = MikroSessionUnitOfWork.prototype;
+  const ask = (error: unknown): { lease: boolean; lost: boolean } => ({
+    lease: owner.leaseTimeout.call(null, error),
+    lost: owner.lostConnection.call({ leaseTimeout: owner.leaseTimeout }, error),
+  });
+
+  test.each([
+    ["a lease timeout", timeout(), { lease: true, lost: false }],
+    ["a lease timeout as the cause of another error", new Error("outer", { cause: timeout() }), { lease: true, lost: false }],
+    ["a lease timeout whose text looks like a lost connection", Object.assign(timeout(), { message: "database connection closed" }), { lease: true, lost: false }],
+    ["a closed database", new Error("use a closed database"), { lease: false, lost: true }],
+    ["an ordinary error", new Error("boom"), { lease: false, lost: false }],
+    ["a value that is not an error", "database connection closed", { lease: false, lost: false }],
+  ])("%s", (_name, error, expected) => {
+    expect(ask(error)).toEqual(expected);
   });
 });

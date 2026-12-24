@@ -83,7 +83,7 @@ describe("CachedChangeRequestProvider", () => {
   });
 
   const writes: Array<[string, (p: CachedChangeRequestProvider) => Promise<unknown>]> = [
-    ["create", (p) => p.create(REPO, { title: "t", body: "", head: "h", base: "b", draft: false }, SIGNAL)],
+    ["create", (p) => p.create(REPO, { title: "t", body: "", base: "b", draft: false }, SIGNAL)],
     ["updateBranch", (p) => p.updateBranch(REPO, 1, SIGNAL)],
     ["merge", (p) => p.merge(REPO, { number: 1, method: "merge" } as never, SIGNAL)],
     ["postComment", (p) => p.postComment(REPO, { number: 1, body: "x" } as never, SIGNAL)],

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { ForgeErrorCode } from "@agent-harness/plugin-projects/ForgeAdapter";
+import type { IRateLimit } from "@agent-harness/plugin-projects/GhForgeParse";
 import { buildPrStack, parseDetail, parsePrView, parseRateLimit, parseRollupChecks, parseThreadPage } from "@agent-harness/plugin-projects/GhForgeParse";
 
 import { fixture, withNextPage } from "./helpers/Fixtures";
@@ -61,7 +62,7 @@ describe("parseThreadPage", () => {
 });
 
 describe("parseRateLimit", () => {
-  test.each<[name: string, text: string, expected: unknown]>([
+  test.each<[name: string, text: string, expected: IRateLimit | null]>([
     ["present", fixture("pr-detail.json"), { remaining: 4990, resetAt: "2026-12-24T12:00:00Z" }],
     ["absent", '{"data":{}}', null],
     ["unreadable", "nope", null],
@@ -103,7 +104,7 @@ describe("buildPrStack", () => {
   ])("%s", (_name, current, others, members, position) => {
     const stack = run(current, others);
     expect(stack?.members.map((m) => m.number) ?? null).toEqual(members);
-    if (stack !== null) expect([stack.position, stack.size, stack.key]).toEqual([position, members?.length, String(members?.[0])]);
+    if (stack !== null) expect([stack.position, stack.size, stack.key]).toEqual([position, members?.length ?? 0, String(members?.[0])]);
   });
 
   test("the detail answer carries the stack and tolerates missing or malformed candidates", () => {

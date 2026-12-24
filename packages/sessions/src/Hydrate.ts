@@ -1,8 +1,11 @@
 
+import { aiMessagesCloseOpenToolCalls } from "@agent-harness/core/generation/index";
 import type { AiMessage } from "@agent-harness/core/Messages";
 import { SessionConflict } from "./Errors";
 import type { SessionMessage } from "./records/Message";
 import { type SessionTurn, sessionTurnStateTerminal } from "./records/Turn";
+
+export const TURN_ENDED_OPEN_CALL_REASON = "the turn's process stopped before this call finished";
 
 export type TurnMessages = readonly [SessionTurn, readonly AiMessage[]];
 
@@ -37,7 +40,8 @@ export function hydrateTurns(turns: readonly SessionTurn[], messages: readonly S
       }
       seen.add(stored.id);
     }
-    grouped.push([turn, ordered.map((stored) => stored.message)]);
+    // Virtual repair on read: an ended turn never leaves a call open for the model; nothing is written.
+    grouped.push([turn, aiMessagesCloseOpenToolCalls(ordered.map((stored) => stored.message), TURN_ENDED_OPEN_CALL_REASON)]);
   }
   return grouped;
 }

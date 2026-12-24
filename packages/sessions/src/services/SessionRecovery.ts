@@ -13,6 +13,7 @@ import {
 } from "@agent-harness/core/Messages";
 import { AiToolCallState, aiToolCallMoved, aiToolCallStateTerminal } from "@agent-harness/agent/tools/Call";
 import { AiToolErrorKind } from "@agent-harness/agent/tools/Contract";
+import { TURN_ENDED_OPEN_CALL_REASON } from "../Hydrate";
 import { isCodingRequest } from "../Coding";
 import { type SessionTurn, SessionTurnState, sessionMessageOf, sessionToolCallApply, sessionTurnStateHeld, TurnEventKind } from "../records";
 import { logTurnEnd, writeCause } from "../TurnCause";
@@ -26,7 +27,6 @@ import { INLINE } from "./TurnRunner";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
 export const ABANDONED = "abandoned";
-const REASON = "the turn's process stopped before this call finished";
 
 export type RecoverStaleTurnsInput = {
   readonly idleForSeconds?: number;
@@ -66,7 +66,7 @@ export async function closeOpenCalls(
   options: { readonly code?: string; readonly reason?: string; readonly failed?: boolean } = {},
 ): Promise<number> {
   const code = options.code ?? ABANDONED;
-  const reason = options.reason ?? REASON;
+  const reason = options.reason ?? TURN_ENDED_OPEN_CALL_REASON;
   const failed = options.failed ?? true;
   const openIds = await openToolUseIds(env, turn);
   if (openIds.length === 0) {

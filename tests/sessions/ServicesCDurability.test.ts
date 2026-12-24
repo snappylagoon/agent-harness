@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { AiRole, AiMessageSchema, aiMessageFromText } from "@agent-harness/core/Messages";
 import { SessionState, SessionTurnState, sessionMessageOf } from "@agent-harness/sessions/records/index";
+import { TURN_ENDED_OPEN_CALL_REASON } from "@agent-harness/sessions/Hydrate";
 import { answerTurn } from "@agent-harness/sessions/services/SessionAnswers";
 import { requestCancel } from "@agent-harness/sessions/services/SessionCancel";
 import { generate } from "@agent-harness/sessions/services/SessionGeneration";
@@ -132,6 +133,31 @@ describe("recovery: a turn whose process is gone", () => {
 
     expect(swept.recovered).toEqual(closes ? [turn.id] : []);
     expect((await env.uow.turns.get(turn.id))!.state).toBe(closes ? SessionTurnState.Canceled : SessionTurnState.Running);
+  });
+
+  test("a failed turn that ended mid-batch does not block the next message: the model sees error results for the open calls", async () => {
+    const generator = new ScriptedGenerator(answer("carrying on"));
+    const env = await freshEnv(generator);
+    const turn = await seedTurn(env.uow, env.session, env.timeline, 0, { state: SessionTurnState.Failed, causeCode: "connection_lost" });
+    const ids = ["call_a", "call_b", "call_c"];
+    const asking = AiMessageSchema.parse({
+      id: "m-batch",
+      role: AiRole.ASSISTANT,
+      content: ids.map((toolUseId) => ({ kind: "tool_use", toolUseId, name: "note", input: {} })),
+    });
+    await env.uow.messages.append(sessionMessageOf(turn.id, 0, aiMessageFromText(AiRole.USER, "first", { id: "m-first" })));
+    await env.uow.messages.append(sessionMessageOf(turn.id, 1, asking));
+    await env.uow.commit();
+
+    const out = await generate(env.env, { caller: ann, sessionId: env.session.id, message: "go on" });
+
+    expect(out.turn.state).toBe(SessionTurnState.FinalAnswer);
+    const seen = JSON.stringify(generator.requests[0]?.messages);
+    for (const id of ids) {
+      expect(seen).toContain(id);
+    }
+    expect(seen).toContain(TURN_ENDED_OPEN_CALL_REASON);
+    expect(await env.uow.messages.ofTurns([turn.id])).toHaveLength(2);
   });
 
   test("a message queued behind a turn of a gone worker becomes the next turn once the sweep closes it", async () => {

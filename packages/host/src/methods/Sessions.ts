@@ -76,7 +76,7 @@ export async function listTimelinesOf(ctx: MethodsContext, input: ListTimelinesI
 }
 
 export async function measureContextOf(ctx: MethodsContext, input: MeasureSessionContextInput): Promise<MeasureSessionContextOutput> {
-  return await ctx.withEnv((env) => measureSessionContext(env, input));
+  return await ctx.withReadEnv((env) => measureSessionContext(env, input), "sessions.context.measure");
 }
 
 export async function listSubAgentSessionsOf(ctx: MethodsContext, input: ListSubAgentSessionsInput): Promise<SubAgentSession[]> {

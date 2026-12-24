@@ -1,0 +1,90 @@
+{
+  "name": "orch-base2",
+  "seed": "1",
+  "profile": "stress-mock-wide",
+  "from": 1,
+  "to": 32,
+  "stepDurationS": 20,
+  "largestPassing": 3,
+  "firstFailing": 4,
+  "firstViolated": "loop_lag_max_ms",
+  "stoppedBy": "breaking_point",
+  "steps": [
+    {
+      "n": 1,
+      "pass": true,
+      "firstViolated": null,
+      "wallMs": 5831,
+      "childrenSeen": 1,
+      "childrenDone": 1,
+      "loopLag": {
+        "p50": 397,
+        "p99": 484,
+        "max": 484
+      },
+      "leaseWait": {
+        "p99": null,
+        "max": null
+      },
+      "gitQueueMax": 0,
+      "rssMaxMb": 8.8828125
+    },
+    {
+      "n": 2,
+      "pass": true,
+      "firstViolated": null,
+      "wallMs": 7908,
+      "childrenSeen": 2,
+      "childrenDone": 2,
+      "loopLag": {
+        "p50": 251,
+        "p99": 780,
+        "max": 780
+      },
+      "leaseWait": {
+        "p99": null,
+        "max": null
+      },
+      "gitQueueMax": 0,
+      "rssMaxMb": 8.73046875
+    },
+    {
+      "n": 3,
+      "pass": true,
+      "firstViolated": null,
+      "wallMs": 8730,
+      "childrenSeen": 3,
+      "childrenDone": 3,
+      "loopLag": {
+        "p50": 307,
+        "p99": 900,
+        "max": 900
+      },
+      "leaseWait": {
+        "p99": null,
+        "max": null
+      },
+      "gitQueueMax": 0,
+      "rssMaxMb": 8.73046875
+    },
+    {
+      "n": 4,
+      "pass": false,
+      "firstViolated": "loop_lag_max_ms",
+      "wallMs": 9752,
+      "childrenSeen": 4,
+      "childrenDone": 3,
+      "loopLag": {
+        "p50": 273,
+        "p99": 1388,
+        "max": 1388
+      },
+      "leaseWait": {
+        "p99": null,
+        "max": null
+      },
+      "gitQueueMax": null,
+      "rssMaxMb": 8.7265625
+    }
+  ]
+}

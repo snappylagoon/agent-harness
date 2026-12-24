@@ -134,6 +134,8 @@ A step passes only when none of these rows fails (`orchVerdicts` in `scripts/str
 
 Every other `warn` row stays a warning. Per step the report has an `Orchestrator ramp` table (N, result, first violated row, orchestrator wall time, children done, loop lag p50, p99 and max, lease wait p99 and max, git queue max, host RSS max) and the raw dir gets `orch-summary.json` (the same numbers per step, the largest passing N, the first failing N and the row that broke first). Each step also keeps its full result under `steps/`.
 
+The lead is offered `agent_builder` only when its chat is bound to an agent with `delegates`. So a run with an `orch` persona writes two agents (`orchestrator` with `delegates: [builder]`, and `builder`, `scripts/stress/Agents.ts`) into an isolated agents folder (`AGENT_HARNESS_AGENTS_DIR`) and the persona creates its session with `agent: orchestrator`. Beside an `orch` lead the `answerer` only answers (no wrong-kind answer, no second answer: option `answerChecks`). The definition, the target and the measured rounds are in [the orchestrator ramp report](specs/reports/2026-12-24-orchestrator-ramp.md).
+
 ## Budgets
 
 The limits are calibrated on a baseline (see Calibration below). The rows are in `scripts/stress/budgets.json` (`id`, `metric`, `limit`, `level`); `scripts/stress/Budgets.ts` loads and evaluates them. A value above its limit gives WARN on a `warn` row and FAIL on a `fail` row. A budget with no data in a run is skipped. A stale run adds a failing `stale` row. The heap slope row applies only to a soak.

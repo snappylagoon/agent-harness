@@ -1,0 +1,10 @@
+{"t":"2026-12-24T10:06:17.368Z","level":"warn","kind":"loop_lag","pid":45740,"driftMs":476,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:06:20.755Z","level":"warn","kind":"loop_lag","pid":45740,"driftMs":1388,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:06:22.300Z","level":"warn","kind":"loop_lag","pid":45740,"driftMs":395,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:06:22.601Z","level":"warn","kind":"loop_lag","pid":45740,"driftMs":201,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:06:23.168Z","level":"warn","kind":"loop_lag","pid":45740,"driftMs":202,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:06:23.562Z","level":"warn","kind":"slow_transaction","pid":45740,"label":"turn.execute","ms":222,"statements":12}
+{"t":"2026-12-24T10:06:23.844Z","level":"warn","kind":"loop_lag","pid":45740,"driftMs":273,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:06:25.881Z","level":"warn","kind":"loop_lag","pid":45740,"driftMs":293,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:06:26.082Z","level":"warn","kind":"slow_transaction","pid":45740,"label":"turn.execute","ms":216,"statements":12}
+{"t":"2026-12-24T10:06:26.320Z","level":"warn","kind":"loop_lag","pid":45740,"driftMs":238,"inFlight":1,"ops":[{"op":"GET /api/v1/harness/sessions/6cbecfbe-a82e-41f8-86de-bc767f961690/jobs","ms":2}]}

@@ -17,6 +17,7 @@ import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
 import { native } from "../../native/Native";
+import { Tip } from "../sidebar/Tip";
 import { checkoutPathKey, pathLabel, useProjectWorkspaceList } from "../workspaces/ProjectCheckouts";
 import { BranchCreateEventKind, BranchCreatePhase, INITIAL_BRANCH_CREATE, gitFailureText, reduceBranchCreate } from "./GitPanelState";
 
@@ -69,11 +70,13 @@ export function BranchSwitcher({ projectId, target, branches, repoPath }: {
   const byName = new Map(repo.branches.map((row) => [row.name, row] as const));
   return (
     <Popover open={state.phase !== GitBranchPhase.Closed} onOpenChange={(open) => dispatch({ kind: open ? GitBranchEventKind.Opened : GitBranchEventKind.Closed })}>
-      <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className="h-(--chrome-control-height) min-w-0 max-w-full gap-1" aria-label={`Git branch: ${label}`} data-slot="branch-switcher" />}>
-        <GitBranchIcon aria-hidden />
-        <FadeText className="min-w-0">{label}</FadeText>
-        <ChevronDownIcon aria-hidden />
-      </PopoverTrigger>
+      <Tip label="Switch or create branch">
+        <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className="h-(--chrome-control-height) min-w-0 max-w-full gap-1" aria-label={`Git branch: ${label}`} data-slot="branch-switcher" />}>
+          <GitBranchIcon aria-hidden />
+          <FadeText className="min-w-0">{label}</FadeText>
+          <ChevronDownIcon aria-hidden />
+        </PopoverTrigger>
+      </Tip>
       <PopoverContent align="start" initialFocus={search} className="w-[min(22rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0">
         <div className="border-b p-2">
           <Input ref={search} placeholder={SEARCH_BRANCHES_TEXT} aria-label={SEARCH_BRANCHES_TEXT} value={state.phase === GitBranchPhase.Closed ? "" : state.query} onChange={(event) => dispatch({ kind: GitBranchEventKind.QueryChanged, query: event.target.value })} />
@@ -97,9 +100,11 @@ export function BranchSwitcher({ projectId, target, branches, repoPath }: {
                     <span className="max-w-32 shrink-0 truncate rounded-sm border px-1 text-xs leading-4 text-muted-foreground" title={path ?? undefined}>{location}</span>
                   </button>
                   {path === null ? null : (
-                    <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height) shrink-0" aria-label={`Open folder for ${row.name}`} onClick={() => void native.openPath(path)}>
-                      <FolderOpenIcon aria-hidden />
-                    </Button>
+                    <Tip label="Open folder">
+                      <Button type="button" variant="ghost" size="icon" className="size-(--chrome-control-height) shrink-0" aria-label={`Open folder for ${row.name}`} onClick={() => void native.openPath(path)}>
+                        <FolderOpenIcon aria-hidden />
+                      </Button>
+                    </Tip>
                   )}
                 </li>
               );

@@ -5,6 +5,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 
+import { Tip } from "../sidebar/Tip";
 import { GitPrimary, failureOf, isCommitting, isGenerating } from "./GitPanelState";
 import type { GitPanelState } from "./GitPanelState";
 
@@ -32,22 +33,30 @@ export function CommitComposer({ state, primary, canGenerate, onMessage, onGener
       <div className="relative">
         <Textarea aria-label={COMMIT_MESSAGE_TEXT} placeholder="Message" rows={3} className="min-h-16 resize-none pr-10" value={state.message} disabled={isCommitting(state)}
           onChange={(event) => onMessage(event.target.value)} />
-        <Button type="button" variant="ghost" size="icon" className="absolute top-1 right-1 size-(--chrome-control-height)" aria-label={GENERATE_MESSAGE_TEXT} disabled={!canGenerate || busy} onClick={onGenerate}>
-          {isGenerating(state) ? <Spinner aria-label="Generating" /> : <SparklesIcon aria-hidden />}
-        </Button>
+        <Tip label={GENERATE_MESSAGE_TEXT}>
+          <Button type="button" variant="ghost" size="icon" className="absolute top-1 right-1 size-(--chrome-control-height)" aria-label={GENERATE_MESSAGE_TEXT} disabled={!canGenerate || busy} onClick={onGenerate}>
+            {isGenerating(state) ? <Spinner aria-label="Generating" /> : <SparklesIcon aria-hidden />}
+          </Button>
+        </Tip>
       </div>
       <div role="group" aria-label="Commit" className="inline-flex w-full items-center rounded-lg bg-primary text-primary-foreground">
         {primary === GitPrimary.StageAll ? (
-          <Button type="button" size="sm" className="h-(--chrome-control-height) flex-1 rounded-r-none bg-transparent" disabled={busy} onClick={onStageAll}>+ {STAGE_ALL_TEXT}</Button>
+          <Tip label="Stage all changes">
+            <Button type="button" size="sm" className="h-(--chrome-control-height) flex-1 rounded-r-none bg-transparent" disabled={busy} onClick={onStageAll}>+ {STAGE_ALL_TEXT}</Button>
+          </Tip>
         ) : (
-          <Button type="button" size="sm" className="h-(--chrome-control-height) flex-1 rounded-r-none bg-transparent" disabled={busy || blank || !canCommit} onClick={() => onCommit("commit")}>
-            {isCommitting(state) ? <Spinner aria-label="Committing" /> : null}Commit
-          </Button>
+          <Tip label="Commit the staged changes">
+            <Button type="button" size="sm" className="h-(--chrome-control-height) flex-1 rounded-r-none bg-transparent" disabled={busy || blank || !canCommit} onClick={() => onCommit("commit")}>
+              {isCommitting(state) ? <Spinner aria-label="Committing" /> : null}Commit
+            </Button>
+          </Tip>
         )}
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button type="button" size="icon-sm" className="size-(--chrome-control-height) rounded-l-none bg-transparent" aria-label="More commit actions" disabled={busy} />}>
-            <ChevronDownIcon aria-hidden />
-          </DropdownMenuTrigger>
+          <Tip label="More commit actions">
+            <DropdownMenuTrigger render={<Button type="button" size="icon-sm" className="size-(--chrome-control-height) rounded-l-none bg-transparent" aria-label="More commit actions" disabled={busy} />}>
+              <ChevronDownIcon aria-hidden />
+            </DropdownMenuTrigger>
+          </Tip>
           <DropdownMenuContent align="end" className="w-56" aria-label="Commit actions">
             <DropdownMenuItem disabled={blank || primary !== GitPrimary.Commit} onClick={() => onCommit("commit_push")}>Commit &amp; Push</DropdownMenuItem>
             <DropdownMenuItem disabled={blank} onClick={() => onCommit("amend")}>Amend last commit</DropdownMenuItem>

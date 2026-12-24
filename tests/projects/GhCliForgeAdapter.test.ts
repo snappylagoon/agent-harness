@@ -2,8 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
 import { ForgeError, ForgeErrorCode } from "@agent-harness/plugin-projects/ForgeAdapter";
-import { GhCliForgeAdapter, ghCandidates, locateGh, REPLY_MUTATION, RESOLVE_MUTATION, UNRESOLVE_MUTATION } from "@agent-harness/plugin-projects/GhCliForgeAdapter";
+import { GhCliForgeAdapter, ghCandidates, killProcessTree, locateGh, REPLY_MUTATION, RESOLVE_MUTATION, UNRESOLVE_MUTATION } from "@agent-harness/plugin-projects/GhCliForgeAdapter";
 import type { GhRunner, IGhRunOptions, IGhRunResult } from "@agent-harness/plugin-projects/GhCliForgeAdapter";
+import { GitClass, GitPriority, GitScheduler } from "@agent-harness/plugin-projects/GitScheduler";
 import { remoteOf } from "@agent-harness/plugin-projects/Remotes";
 
 const GH = join("/bin", "gh");
@@ -341,5 +342,131 @@ describe("environment", () => {
     const adapter = new GhCliForgeAdapter({ run: async (exe, args, options) => (calls.push({ exe, args, options }), { code: 0, stdout: "[]", stderr: "" }), remotes: () => github, env: () => ({ Path: "/bin" }), exists: () => true, platform: "linux" });
     await adapter.listChecks("/repo", 7);
     expect(calls[0]?.options.env).toMatchObject({ GH_PROMPT_DISABLED: "1", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" });
+  });
+});
+
+/** A runner that holds every call until the test lets it go; the signal rejects the held call like a killed child. */
+function holding(scheduler: GitScheduler) {
+  const started: string[] = [];
+  const gates: Array<() => void> = [];
+  let active = 0;
+  let peak = 0;
+  const run: GhRunner = (_exe, args, options) =>
+    new Promise((resolve, reject) => {
+      started.push(args[2] ?? "");
+      active += 1;
+      peak = Math.max(peak, active);
+      const end = (): void => void (active -= 1);
+      gates.push(() => (end(), resolve({ code: 0, stdout: "[]", stderr: "" })));
+      options.signal?.addEventListener("abort", () => (end(), reject(new Error("killed"))), { once: true });
+    });
+  const adapter = new GhCliForgeAdapter({ run, remotes: () => github, env: () => ({ Path: "/bin" }), exists: () => true, platform: "linux", schedule: (request, signal) => scheduler.schedule({ cls: GitClass.Forge, ...request }, signal) });
+  return { adapter, started, gates, stats: () => ({ active, peak }) };
+}
+const settle = async (): Promise<void> => {
+  for (let n = 0; n < 5; n += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+};
+const outcome = (work: Promise<unknown>): Promise<string> => work.then(() => "ok", (error: unknown) => (error instanceof ForgeError ? error.code : String(error)));
+
+describe("scheduling and abort", () => {
+  test("50 reads never run more than 4 gh children at once", async () => {
+    const h = holding(new GitScheduler());
+    const all = Array.from({ length: 50 }, (_, n) => h.adapter.listChecks("/repo", n));
+    for (let round = 0; round < 60 && h.started.length < 50; round += 1) {
+      await settle();
+      h.gates.splice(0).forEach((open) => open());
+    }
+    await Promise.all(all);
+    expect(h.started.length).toBe(50);
+    expect(h.stats().peak).toBe(4);
+  });
+
+  test("an interactive read behind the flood starts before the queued normal ones", async () => {
+    const h = holding(new GitScheduler());
+    const normal = Array.from({ length: 8 }, (_, n) => h.adapter.listChecks("/repo", n));
+    await settle();
+    const urgent = h.adapter.listChecks("/repo", 99, { priority: GitPriority.Interactive });
+    await settle();
+    expect(h.started.slice(0, 5)).toEqual(["0", "1", "2", "3", "99"]);
+    h.gates.splice(0).forEach((open) => open());
+    await settle();
+    h.gates.splice(0).forEach((open) => open());
+    await settle();
+    h.gates.splice(0).forEach((open) => open());
+    await Promise.all([...normal, urgent]);
+  });
+
+  test("a background read is refused with busy when the queue is full", async () => {
+    const h = holding(new GitScheduler({ backgroundCap: 1 }));
+    const bg = { priority: GitPriority.Background };
+    const running = Array.from({ length: 4 }, (_, n) => h.adapter.listChecks("/repo", n));
+    await settle();
+    const queued = h.adapter.listChecks("/repo", 10, bg);
+    await settle();
+    expect(await outcome(h.adapter.listChecks("/repo", 11, bg))).toBe(ForgeErrorCode.Busy);
+    h.gates.splice(0).forEach((open) => open());
+    await settle();
+    h.gates.splice(0).forEach((open) => open());
+    await Promise.all([...running, queued]);
+  });
+
+  test("an abort while running rejects with aborted and frees the slot", async () => {
+    const scheduler = new GitScheduler({ budgets: { forge: 1 }, reserve: 0 });
+    const h = holding(scheduler);
+    const controller = new AbortController();
+    const first = outcome(h.adapter.listChecks("/repo", 1, { signal: controller.signal }));
+    await settle();
+    const second = h.adapter.listChecks("/repo", 2);
+    await settle();
+    expect(h.started).toEqual(["1"]);
+    controller.abort();
+    expect(await first).toBe(ForgeErrorCode.Aborted);
+    await settle();
+    expect(h.started).toEqual(["1", "2"]);
+    h.gates.splice(0).forEach((open) => open());
+    await second;
+  });
+
+  test("an abort while queued never calls the runner", async () => {
+    const h = holding(new GitScheduler({ budgets: { forge: 1 }, reserve: 0 }));
+    const blocker = h.adapter.listChecks("/repo", 1);
+    await settle();
+    const controller = new AbortController();
+    const waiting = outcome(h.adapter.listChecks("/repo", 2, { signal: controller.signal }));
+    await settle();
+    controller.abort();
+    expect(await waiting).toBe(ForgeErrorCode.Aborted);
+    h.gates.splice(0).forEach((open) => open());
+    await blocker;
+    expect(h.started).toEqual(["1"]);
+  });
+
+  test("a call that is already aborted never calls the runner", async () => {
+    const h = holding(new GitScheduler());
+    expect(await outcome(h.adapter.listChecks("/repo", 1, { signal: AbortSignal.abort() }))).toBe(ForgeErrorCode.Aborted);
+    expect(h.started).toEqual([]);
+  });
+});
+
+describe("killProcessTree", () => {
+  test.each([
+    { platform: "win32" as const, taskkill: ["taskkill", ["/pid", "42", "/T", "/F"]], group: null },
+    { platform: "linux" as const, taskkill: null, group: [-42, "SIGKILL"] },
+  ])("$platform", ({ platform, taskkill, group }) => {
+    const spawned: unknown[] = [];
+    const killed: unknown[] = [];
+    let direct = 0;
+    killProcessTree({ pid: 42, kill: () => ((direct += 1), true) }, platform, ((exe: string, args: string[]) => (spawned.push([exe, args]), {})) as never, (pid, signal) => killed.push([pid, signal]));
+    expect(spawned).toEqual(taskkill === null ? [] : [taskkill]);
+    expect(killed).toEqual(group === null ? [] : [group]);
+    expect(direct).toBe(0);
+  });
+
+  test("a failing group kill falls back to child.kill()", () => {
+    let direct = 0;
+    killProcessTree({ pid: 42, kill: () => ((direct += 1), true) }, "linux", undefined, () => {
+      throw new Error("ESRCH");
+    });
+    expect(direct).toBe(1);
   });
 });

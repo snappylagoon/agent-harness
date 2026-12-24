@@ -1,0 +1,101 @@
+import { expect, test } from "bun:test";
+
+import {
+  DEFAULT_PERSONA_OPTIONS,
+  INITIAL_SNAPSHOT,
+  PersonaCommandKind,
+  PersonaEventKind,
+  PersonaName,
+  PersonaState,
+  StopReason,
+  drawMs,
+  parsePersonaTable,
+  personaRng,
+  stepPersona,
+} from "../../scripts/stress/Persona";
+import type { PersonaEvent, PersonaSnapshot } from "../../scripts/stress/Persona";
+import { parseArgs, personaRowsOf } from "../../scripts/stress/Stress";
+
+const c = { failures: 0, cycles: 0 };
+const sent = (turnId: string | null): PersonaEvent => ({ kind: PersonaEventKind.Sent, turnId });
+const opts = { ...DEFAULT_PERSONA_OPTIONS, spammer: { ...DEFAULT_PERSONA_OPTIONS.spammer, burst: 2 }, answerer: { ...DEFAULT_PERSONA_OPTIONS.answerer, maxPolls: 2 } };
+const step = (name: PersonaName, snapshot: PersonaSnapshot, event: PersonaEvent) => stepPersona(name, opts[name], snapshot, event);
+
+type Row = [string, PersonaName, PersonaSnapshot, PersonaEvent, PersonaState, string];
+const TABLE: Row[] = [
+  ["typist starts by sending", PersonaName.Typist, INITIAL_SNAPSHOT, { kind: PersonaEventKind.Start }, PersonaState.Sending, PersonaCommandKind.Send],
+  ["typist follows a started turn", PersonaName.Typist, { state: PersonaState.Sending, sent: 0, turnId: null, ...c }, sent("t1"), PersonaState.Following, PersonaCommandKind.Follow],
+  ["typist does not wait for a queued turn", PersonaName.Typist, { state: PersonaState.Sending, sent: 0, turnId: null, ...c }, sent(null), PersonaState.Thinking, PersonaCommandKind.Think],
+  ["typist thinks after the turn ended", PersonaName.Typist, { state: PersonaState.Following, turnId: "t1", ...c }, { kind: PersonaEventKind.Followed, timedOut: false }, PersonaState.Thinking, PersonaCommandKind.Think],
+  ["typist sends again after thinking", PersonaName.Typist, { state: PersonaState.Thinking, ...c }, { kind: PersonaEventKind.Thought }, PersonaState.Sending, PersonaCommandKind.Send],
+  ["spammer sends the next message of the burst", PersonaName.Spammer, { state: PersonaState.Sending, sent: 0, turnId: null, ...c }, sent("t1"), PersonaState.Sending, PersonaCommandKind.Send],
+  ["spammer acts after the burst", PersonaName.Spammer, { state: PersonaState.Sending, sent: 1, turnId: "t1", ...c }, sent(null), PersonaState.Acting, PersonaCommandKind.Act],
+  ["spammer goes on with the next action", PersonaName.Spammer, { state: PersonaState.Acting, done: 0, turnId: "t1", ...c }, { kind: PersonaEventKind.Acted, more: true }, PersonaState.Acting, PersonaCommandKind.Act],
+  ["spammer thinks after its last action", PersonaName.Spammer, { state: PersonaState.Acting, done: 3, turnId: "t1", ...c }, { kind: PersonaEventKind.Acted, more: false }, PersonaState.Thinking, PersonaCommandKind.Think],
+  ["fanout cancels children after the send", PersonaName.Fanout, { state: PersonaState.Sending, sent: 0, turnId: null, ...c }, sent("t1"), PersonaState.Acting, PersonaCommandKind.Act],
+  ["fanout follows the parent after the cancels", PersonaName.Fanout, { state: PersonaState.Acting, done: 0, turnId: "t1", ...c }, { kind: PersonaEventKind.Acted, more: false }, PersonaState.Following, PersonaCommandKind.Follow],
+  ["answerer polls after its question turn started", PersonaName.Answerer, { state: PersonaState.Sending, sent: 0, turnId: null, ...c }, sent("t1"), PersonaState.Acting, PersonaCommandKind.Poll],
+  ["answerer polls again when nothing waits", PersonaName.Answerer, { state: PersonaState.Acting, done: 0, turnId: "t1", ...c }, { kind: PersonaEventKind.Polled, found: false }, PersonaState.Acting, PersonaCommandKind.Poll],
+  ["answerer follows its turn after an answer", PersonaName.Answerer, { state: PersonaState.Acting, done: 0, turnId: "t1", ...c }, { kind: PersonaEventKind.Polled, found: true }, PersonaState.Following, PersonaCommandKind.Follow],
+  ["answerer follows its turn after the last poll", PersonaName.Answerer, { state: PersonaState.Acting, done: 1, turnId: "t1", ...c }, { kind: PersonaEventKind.Polled, found: false }, PersonaState.Following, PersonaCommandKind.Follow],
+];
+
+test.each(TABLE)("%s", (_title, name, snapshot, event, state, command) => {
+  const next = step(name, snapshot, event);
+  expect(next.snapshot.state).toBe(state);
+  expect(next.command.kind).toBe(command);
+});
+
+const ALL = Object.values(PersonaName);
+
+test.each(ALL)("%s: a stale event changes nothing", (name) => {
+  const thinking: PersonaSnapshot = { state: PersonaState.Thinking, ...c };
+  const next = step(name, thinking, { kind: PersonaEventKind.Followed, timedOut: false });
+  expect(next.snapshot).toBe(thinking);
+  expect(next.command.kind).toBe(PersonaCommandKind.None);
+});
+
+test.each(ALL)("%s: a stop event is final and every later event is stale", (name) => {
+  const stopped = step(name, { state: PersonaState.Thinking, ...c }, { kind: PersonaEventKind.Stop });
+  expect(stopped.snapshot).toMatchObject({ state: PersonaState.Stopped, reason: StopReason.Requested });
+  const later = step(name, stopped.snapshot, { kind: PersonaEventKind.Thought });
+  expect(later.snapshot).toBe(stopped.snapshot);
+  expect(later.command.kind).toBe(PersonaCommandKind.None);
+});
+
+test.each(ALL)("%s: a failure retries after thinking, and enough failures in a row stop it", (name) => {
+  const retry = step(name, { state: PersonaState.Sending, sent: 0, turnId: null, failures: 0, cycles: 0 }, { kind: PersonaEventKind.Failed });
+  expect(retry.snapshot).toMatchObject({ state: PersonaState.Thinking, failures: 1 });
+  expect(retry.command.kind).toBe(PersonaCommandKind.Think);
+  const last = step(name, { state: PersonaState.Thinking, failures: opts[name].maxFailures - 1, cycles: 0 }, { kind: PersonaEventKind.Failed });
+  expect(last.snapshot).toMatchObject({ state: PersonaState.Stopped, reason: StopReason.TooManyFailures });
+});
+
+test("a turn that timed out counts as a failure, a good one clears the failures", () => {
+  const following: PersonaSnapshot = { state: PersonaState.Following, turnId: "t1", failures: 2, cycles: 1 };
+  expect(step(PersonaName.Typist, following, { kind: PersonaEventKind.Followed, timedOut: true }).snapshot).toMatchObject({ failures: 3, cycles: 1 });
+  expect(step(PersonaName.Typist, following, { kind: PersonaEventKind.Followed, timedOut: false }).snapshot).toMatchObject({ failures: 0, cycles: 2 });
+});
+
+test("the same seed and id draw the same think times", () => {
+  const draws = (seed: string) => Array.from({ length: 4 }, ((rng) => () => drawMs(rng, { minMs: 10, maxMs: 1000 }))(personaRng(seed, "typist-1")));
+  expect(draws("7")).toEqual(draws("7"));
+  expect(draws("7")).not.toEqual(draws("8"));
+});
+
+test("the persona table parses counts, a bare name and bad input", () => {
+  expect(parsePersonaTable("typist=2,spammer").map((r) => [r.name, r.count])).toEqual([["typist", 2], ["spammer", 1]]);
+  expect(() => parsePersonaTable("ghost=1")).toThrow("unknown persona");
+  expect(() => parsePersonaTable("typist=-1")).toThrow("bad count");
+});
+
+test("--sessions is the typist count and --personas rows replace rows of the same name", () => {
+  expect(personaRowsOf({ sessions: 8, personas: undefined }).map((r) => [r.name, r.count])).toEqual([["typist", 8]]);
+  expect(personaRowsOf({ sessions: 1, personas: "typist=2,answerer=1" }).map((r) => [r.name, r.count])).toEqual([["typist", 2], ["answerer", 1]]);
+});
+
+test("the arguments parse with defaults and refuse an unknown flag", () => {
+  expect(parseArgs([])).toMatchObject({ sessions: 1, durationS: 30, seed: "1", profile: "stress-mock-wide" });
+  expect(parseArgs(["--sessions", "8", "--duration=12"])).toMatchObject({ sessions: 8, durationS: 12 });
+  expect(() => parseArgs(["--nope", "1"])).toThrow("unknown argument");
+});

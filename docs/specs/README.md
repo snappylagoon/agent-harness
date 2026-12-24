@@ -217,6 +217,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 | [Agha research and code review](reports/2026-12-20-agha-research-review-skills.md) | Skill indexes and references, agent catalogue, and harness checks |
 | [Tool set and turn latency](reports/2026-12-22-tool-set-latency.md) | Measured: the Assistant takes 27 to 30 s on a small file task that Pi does in 10 to 12 s; file tools up front, facts after the turn and a hidden shell skill bring it to 16 s; the rest is noise at 3 runs |
 | [Progressive Codex workspace writes](reports/2026-12-21-codex-progressive-workspace-writes.md) | Session diagnosis and scratch checks for native sandbox and host Bash permissions |
+- [agent_list and agent_start merge](reports/2026-12-24-agent-start-merge.md)
 - [Agha as the only bundled agent](reports/2026-12-20-agha-only-agent.md)
 - [Assistant agent rename](reports/2026-12-20-assistant-agent-rename.md)
 - [Personality prompt separation](reports/2026-12-20-personality-prompts.md)

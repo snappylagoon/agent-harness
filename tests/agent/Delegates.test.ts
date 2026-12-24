@@ -106,6 +106,23 @@ describe("a delegate is a tool the lead calls", () => {
     }
   });
 
+  test("grouped delegates are offered as agent_list and agent_start, not as tools of their own", async () => {
+    const generator = new ScriptedGenerator(answer("ok"));
+    const researcher = agent("researcher", new ScriptedGenerator(answer("x")));
+    await ask(agent("lead", generator, { delegates: [{ name: "agent_researcher", agentId: "researcher", grouped: true, description: "Finds.", agent: researcher }] }));
+    const names = (generator.requests[0]!.tools as { function: { name: string } }[]).map((one) => one.function.name).sort();
+    expect(names).toEqual(["agent_list", "agent_start"]);
+  });
+
+  test("one agent_start call starts every entry with its own task, and names the one it cannot start", async () => {
+    const children = [new ScriptedGenerator(answer("first")), new ScriptedGenerator(answer("second"))];
+    const delegates = ["one", "two"].map((id, index) => ({ name: `agent_${id}`, agentId: id, grouped: true, description: "d", agent: agent(id, children[index]!) }));
+    const agents = [{ agent: "one", task: "a" }, { agent: "two", task: "b" }, { agent: "missing", task: "c" }];
+    const lead = agent("lead", new ScriptedGenerator(toolCall("agent_start", { input: { agents } }), answer("done")), { delegates });
+    expect((await ask(lead)).calls).toEqual([{ name: "agent_start", state: "succeeded" }]);
+    expect(children.map((child) => chatSaid(child.requests[0]!))).toEqual([[{ role: "user", text: "a" }], [{ role: "user", text: "b" }]]);
+  });
+
   test("a call without a task never starts the delegate", async () => {
     const child = new ScriptedGenerator(answer("never"));
     const lead = agent("lead", new ScriptedGenerator(toolCall("researcher", { input: {} }), answer("could not")), {

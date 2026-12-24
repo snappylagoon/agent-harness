@@ -9,13 +9,23 @@ const handle = (job: string, session: string, agent = "general-purpose") => `Sta
 const tool = (callId: string, name: string, output: string | null, input: Record<string, unknown> = {}): ToolView => ({ callId, toolUseId: callId, name, input, status: "succeeded", output, isError: false, askId: null, access: null, decidedBy: null, reason: null });
 const part = (callId: string): Part => ({ kind: "tool", callId });
 
+describe("an agent_start call", () => {
+  test("gives one row for each agent it started, with that agent's task", () => {
+    const output = ["one", "two"].map((id) => `Started job j_${id} for agent_${id}. Its session is s_${id}. It runs in the background and its result will arrive later.`).join("\n");
+    const call = { callId: "c", name: "agent_start", status: "succeeded", isError: false, output, input: { agents: [{ agent: "one", task: "a" }, { agent: "two", task: "b" }] } };
+    const view = { parts: [{ kind: "tool", callId: "c" }], tools: { c: call } } as unknown as Parameters<typeof delegationsOf>[0];
+    expect(delegationsOf(view).map((one) => [one.key, one.sessionId, one.task])).toEqual([["c#0", "s_one", "a"], ["c#1", "s_two", "b"]]);
+    expect(delegationGroupsOf(view).get(0)).toHaveLength(2);
+  });
+});
+
 describe("delegationsOf", () => {
   test("the delegating calls of a turn, in order, and no other tool", () => {
     const tools = { a: tool("a", "general-purpose", handle("j1", "s1"), { task: "Do A" }), b: tool("b", "lookup", "found 2"), c: tool("c", "researcher", handle("j2", "s2", "researcher")) };
     const parts: Part[] = [part("a"), part("b"), { kind: "text", text: "hi" }, part("c")];
     expect(delegationsOf({ parts, tools })).toEqual([
-      { callId: "a", sessionId: "s1", jobId: "j1", agentRef: "general-purpose", task: "Do A" },
-      { callId: "c", sessionId: "s2", jobId: "j2", agentRef: "researcher", task: "" },
+      { callId: "a", key: "a", sessionId: "s1", jobId: "j1", agentRef: "general-purpose", task: "Do A" },
+      { callId: "c", key: "c", sessionId: "s2", jobId: "j2", agentRef: "researcher", task: "" },
     ]);
   });
 
@@ -40,7 +50,9 @@ describe("agent tool action labels", () => {
     ["agent_session", { target: "s1", detail: "unknown" }, "Inspect agent session"],
     ["agent_session", { target: "" }, "Inspect agent session"],
     ["agent_session", { target: "s1", wait: "15" }, "Inspect agent session"],
-    ["agent_start", {}, null],
+    ["agent_start", {}, "Start agents"],
+    ["agent_start", { agents: [{ agent: "builder", task: "t" }] }, "Start Builder"],
+    ["agent_list", {}, null],
   ];
   test.each(cases)("%s with %p reads %s", (name, input, label) => {
     expect(agentToolLabel({ name, input })).toBe(label);

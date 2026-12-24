@@ -33,7 +33,7 @@ import type { BashView } from "./Adapter";
 import { stepsHint } from "../settings/TypeSettings";
 import { Slot, SlotEntry, useSlot } from "../../slots/Slot";
 import { UiSlot } from "../../slots/Slots";
-import { agentLabel, agentResultLabel, agentToolLabel, delegationGroupsOf, GroupKind, isAgentLaunchTool, reportLabel, requestInputOf } from "../subagents/Rows";
+import { agentLabel, agentResultLabel, agentToolLabel, delegationGroupsOf, GroupKind, isAgentLaunchTool, launchEntries, reportLabel, requestInputOf } from "../subagents/Rows";
 import { markOf, taskOf } from "../subagents/States";
 import { useDelegatesOfRoot } from "../subagents/useDelegates";
 import { taskLine } from "../sidebar/Agents";
@@ -91,11 +91,10 @@ function MessageAttachments({ attachments, align }: { readonly attachments: read
 }
 
 function LaunchBrief({ tool, turnId }: { readonly tool: ToolView; readonly turnId: string }): ReactNode {
-  const { issue, task } = tool.input;
-  const text = [
+  const text = launchEntries(tool.input).flatMap(({ issue, task }) => [
     typeof issue === "number" && Number.isInteger(issue) && issue > 0 ? `**Issue #${issue}**` : "",
     typeof task === "string" ? task.trim() : "",
-  ].filter(Boolean).join("\n\n");
+  ]).filter(Boolean).join("\n\n");
   return text === "" ? null : <BlockBubble text={text} meta={[]} clampKey={`${turnId}:${tool.callId}:brief`} />;
 }
 
@@ -188,7 +187,7 @@ export function ToolTrace({ tool, sessionId = "", turnId = "", disclosure, recip
 }
 
 function ForegroundAgentReply({ tool }: { readonly tool: ToolView }): ReactNode {
-  if (!isAgentLaunchTool(tool.name, tool.input) || tool.status !== "succeeded" || tool.isError || !tool.output || isBackgroundJobHandle(tool.output)) {
+  if (!isAgentLaunchTool(tool.name, tool.input) || Array.isArray(tool.input.agents) || tool.status !== "succeeded" || tool.isError || !tool.output || isBackgroundJobHandle(tool.output)) {
     return null;
   }
   const text = tool.output.replace(/ \(sub-agent session [^\s)]+\)$/, "");
@@ -292,9 +291,12 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
       { open, members },
       ...choices.filter((choice) => ![...choice.members].every((callId) => members.has(callId))),
     ]);
-  const launchDetails = (callId: string): ReactNode => {
+  const launchDetails = (key: string): ReactNode => {
+    const [callId = key, index = "0"] = key.split("#");
     const tool = view.tools[callId];
-    return tool === undefined ? null : <LaunchDetails tool={tool} turnId={view.turnId} failed={false} />;
+    if (tool === undefined) return null;
+    const input = launchEntries(tool.input)[Number(index)] ?? tool.input;
+    return <LaunchDetails tool={{ ...tool, callId: key, input }} turnId={view.turnId} failed={false} />;
   };
   const turn = { sessionId: sessionId ?? "", turnId: view.turnId, turnState: view.state, sessionType: sessionType ?? null, route: "chat" };
   const userRow = (message: (typeof view.userMessages)[number], index: number): ReactNode => {

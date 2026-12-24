@@ -120,6 +120,10 @@ export { DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT } from "@agent-harness/core
 
 export type CatalogLead = { readonly id: string | null; readonly delegates: readonly string[] };
 
+/** The catalog ids a lead may start: its `delegates` list, or every agent when it names none. */
+export const leadDelegateIds = (root: Root, lead: CatalogLead): readonly string[] =>
+  lead.delegates.length > 0 ? lead.delegates : root.agents.list().map(({ id }) => id);
+
 export function catalogLeadOf(bound: AgentOverlay | null): CatalogLead {
   if (bound === null) {
     return { id: null, delegates: [] };
@@ -137,12 +141,13 @@ export { CATALOG_DELEGATE_PREFIX } from "@agent-harness/core";
 
 export const catalogDelegateName = (id: string): string => `${CATALOG_DELEGATE_PREFIX}${id.replaceAll(/[^A-Za-z0-9_-]/g, "_")}`;
 
-export function catalogDelegates(root: Root, placeholder: AiAgent, taken: ReadonlySet<string>, lead: CatalogLead, maxRunning: number | undefined = undefined, optionsOf: (agentId: string) => IDelegateOptions): AiDelegate[] {
+export function catalogDelegates(root: Root, placeholder: AiAgent, taken: ReadonlySet<string>, lead: CatalogLead, maxRunning: number | undefined = undefined, optionsOf: (agentId: string) => IDelegateOptions, grouped = true): AiDelegate[] {
   const catalog = hostAgentCatalog(root);
   const out: AiDelegate[] = [];
   const allowed = new Set(lead.delegates.map(canonicalAgentId));
+  if (lead.id === null && allowed.size === 0) return out;
   for (const { id, entry } of root.agents.list()) {
-    if (id === (lead.id === null ? null : canonicalAgentId(lead.id)) || !allowed.has(id)) {
+    if (allowed.size > 0 && !allowed.has(id)) {
       continue;
     }
     const name = catalogDelegateName(id);
@@ -152,7 +157,7 @@ export function catalogDelegates(root: Root, placeholder: AiAgent, taken: Readon
       continue;
     }
     const definition = entry.definition as AgentDefinition;
-    out.push({ name, description: definition.description, agent: placeholder, agentId: id, background: true, ...(maxRunning === undefined ? {} : { maxRunning }), validateModel: modelRefusal(root), ...optionsOf(id), ...(definition.instructions === undefined ? {} : { instructions: definition.instructions }) });
+    out.push({ name, description: definition.description, agent: placeholder, agentId: id, grouped, background: true, ...(maxRunning === undefined ? {} : { maxRunning }), validateModel: modelRefusal(root), ...optionsOf(id), ...(definition.instructions === undefined ? {} : { instructions: definition.instructions }) });
   }
   return out;
 }

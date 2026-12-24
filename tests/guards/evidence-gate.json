@@ -35,7 +35,7 @@
   {"id": "agha_gated_review_skill", "kind": "instructions", "sha256": "3fa090740ccd036bcaa13c51b7518f9ee602cbed6d33caf85c84bae7008d0dd2", "report": "docs/specs/reports/2026-12-20-agha-only-agent.md"},
   {"id": "agha_index_skill", "kind": "instructions", "sha256": "a65f184baee3afffbbd1bd0cffb769688fa7f755ccf5c1305d72b07f6966ed38", "report": "docs/specs/reports/2026-12-21-codex-progressive-workspace-writes.md"},
   {"id": "agha_shell_files_skill", "kind": "instructions", "sha256": "f9db645fd7ef5188a12d97c6b6456cf3392cba07826afc9ab28b488d82049b4c", "report": "docs/specs/reports/2026-12-22-tool-set-latency.md"},
-  {"id": "agha_orchestrator_skill", "kind": "instructions", "sha256": "76b54224edc25a67fe7ae7644fdee7a0639114c221d74b9d806a4cba421c3468", "report": "docs/specs/reports/2026-12-20-agha-only-agent.md"},
+  {"id": "agha_orchestrator_skill", "kind": "instructions", "sha256": "3067687e28e90e39463cdf8e8b182158bd9db9deed71d50425973bf1b841776b", "report": "docs/specs/reports/2026-12-24-agent-start-merge.md"},
   {"id": "call_loaded_tool_description", "kind": "tool_description", "sha256": "55755b95ce8ced4c849eb81a9e42626bbf77467ad0dfb80eb8917dcf753011b7", "report": "docs/specs/reports/2026-12-20-agha-progressive-agent.md"},
   {"id": "agha_research_skill", "kind": "instructions", "sha256": "503aa7b6583ee2bfacc6dc1ca00bfd5c001c4a06af14116268c35652f072be37", "report": "docs/specs/reports/2026-12-20-agha-research-review-skills.md"},
   {"id": "agha_code_review_skill", "kind": "instructions", "sha256": "93606f66c1ef4839d5488246ae9ac9610de6b801e68eb7b5c47f36d1318e36b9", "report": "docs/specs/reports/2026-12-20-agha-only-agent.md"},

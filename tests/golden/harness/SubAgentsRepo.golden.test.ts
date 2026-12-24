@@ -42,7 +42,7 @@ const REVIEWER =
   "version: 1\nagent: reviewer\ndescription: Reviews a file of the working folder (read-only)\ninstructions: You only read. Read the file you are asked about with file_read op read. Your reply has exactly this shape and nothing else. First line is VERDICT with either approve or changes after the colon. Second line is the word FILE, a colon and the relative path of the file you reviewed. Then at most 3 lines starting with a dash.\ntools: { enabled: [file_read] }\n";
 
 const LEAD_INSTRUCTIONS =
-  "You are a lead. You never read, search or write files yourself: you hand each task to the sub-agent tools named agent_* (agent_explorer, agent_builder, agent_reviewer), call exactly the one asked for with a full brief, never ask the user a question (the task is complete as given: pick the sensible reading and go), then end your turn: a delegation runs in the background and its result arrives later.";
+  "You are a lead. You never read, search or write files yourself: you hand each task to a sub-agent with agent_start (agents explorer, builder, reviewer), start exactly the one asked for with a full brief, never ask the user a question (the task is complete as given: pick the sensible reading and go), then end your turn: a delegation runs in the background and its result arrives later.";
 const LEAD = `version: 1\nagent: lead\ndescription: Hands each task to a sub-agent\ninstructions: ${JSON.stringify(LEAD_INSTRUCTIONS)}\ntools: { enabled: [] }\ndelegates: [explorer, builder, reviewer]\n`;
 
 
@@ -157,7 +157,7 @@ async function delegateOnce(h: Harness, sessionId: string, profile: string, mess
 const verdictLines = (text: string): string[] => text.split("\n").filter((line) => /VERDICT:\s*(approve|changes)/i.test(line));
 
 const REVIEW_ASK = (what: string): string =>
-  `Use agent_reviewer to review ${SOURCE}: ${what} Tell the reviewer to reply in its fixed shape: a first line VERDICT: approve or VERDICT: changes, a second line FILE: and the path, then at most 3 dash lines. Report its verdict.`;
+  `Use agent_start with the agent reviewer to review ${SOURCE}: ${what} Tell the reviewer to reply in its fixed shape: a first line VERDICT: approve or VERDICT: changes, a second line FILE: and the path, then at most 3 dash lines. Report its verdict.`;
 
 liveSuite("G20b sub-agents on a real repository (mri)", () => {
   test(
@@ -172,7 +172,7 @@ liveSuite("G20b sub-agents on a real repository (mri)", () => {
         const sessionId = await newQuietSession(h);
         const known = new Set<string>();
 
-        const explorer = await delegate(h, sessionId, "explorer", "Use agent_explorer to find where the parser handles negated flags such as --no-flag (and boolean flags). Report the file and the code it named.", known);
+        const explorer = await delegate(h, sessionId, "explorer", "Use agent_start with the agent explorer to find where the parser handles negated flags such as --no-flag (and boolean flags). Report the file and the code it named.", known);
         const explored = toolsCalled(explorer.kidEvents);
         expect(explored.length).toBeGreaterThan(0);
         expect(explored.every((name) => READ_ONLY.has(name))).toBe(true);
@@ -183,7 +183,7 @@ liveSuite("G20b sub-agents on a real repository (mri)", () => {
         const symbols = ["no-", "toVal", "opts.boolean", "out[name] = false"].filter((symbol) => explorer.text.includes(symbol) && source.includes(symbol));
         expect(symbols.length).toBeGreaterThan(0);
 
-        const builder = await delegate(h, sessionId, "builder", `Use agent_builder to add a short comment (one to three lines starting with //) above the function toArr in ${SOURCE}, saying what it does. Nothing else may change.`, known);
+        const builder = await delegate(h, sessionId, "builder", `Use agent_start with the agent builder to add a short comment (one to three lines starting with //) above the function toArr in ${SOURCE}, saying what it does. Nothing else may change.`, known);
         const writes = toolsCalled(builder.kidEvents).filter((name) => WRITES.has(name));
         expect(writes).toHaveLength(1);
         expect(h.approvals.filter((ask) => WRITES.has(ask.tool))).toHaveLength(1);

@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Sub-agents are started with `agent_list` and `agent_start` (one call can start up to 10) in place of one `agent_<id>` tool for each agent. A bound chat can start every catalog agent, itself included, unless its `delegates` list narrows them; sub-agents still cannot start sub-agents. The `agha-orchestrator` skill loads the four agent tools (docs/AGENTS.md).
+
 - Added **issue browsing** (protocol, host, sessions, API): `git.issues.list`, `git.issues.get` and `git.issues.comments` (REST `POST /api/v1/harness/git/issues/{list,get,comments}`, scope `projects:read`), read only, GitHub through the `gh` CLI. The tracker is the `source` of the call, else the new project setting `tracker` (`projects.update` `tracker`, `ProjectDetail.tracker`, kept in `project.json` beside the pinned kind), else the remote of the repo. New host methods `gitIssuesList`, `gitIssuesGet`, `gitIssuesComments`.
 
 - Added **agent timers** (core, sessions, storage, host, protocol, CLI): a stored schedule (`at`, `every`, `cron`) that wakes a session with a message, an exact tool list and an access level, through the trusted wake path. New table `agent_timers`; protocol methods `timers.create`, `timers.list`, `timers.get`, `timers.pause`, `timers.resume`, `timers.cancel` (REST under `/api/v1/harness/sessions/{session_id}/timers` and `/api/v1/harness/timers/{timer_id}`); error code `timer_not_found`; host loop `timers` (`loops.timers`); bus events `timer.created` and `timer.updated`; CLI `agha timer create|ls|show|pause|resume|cancel`; plugin `@agent-harness/plugin-tools/Timers` (tool `timer`). See docs/TIMERS.md.

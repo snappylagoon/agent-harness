@@ -111,7 +111,7 @@ export function sourceWorkerHostOptions(config: SourceWorkerConfig, envelope: Pi
     }
   };
   scan(options);
-  return { ...options as HostOptions, ...installed, plugins: rows };
+  return { ...options as HostOptions, ...installed, plugins: rows, delegateToolPerAgent: true };
 }
 
 async function intentAt(reference: { path: string; digest: string }, directory: string): Promise<SelfEditOperationIntent> {

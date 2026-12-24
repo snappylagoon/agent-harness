@@ -1,7 +1,7 @@
 
 import type { AiAgent } from "./Agent";
 import type { AiAgentEvent } from "./events/Kinds";
-import { assertNever, type AiReasoningEffort } from "@agent-harness/core";
+import { AGENT_LIST, AGENT_START, AGENT_START_MAX, assertNever, type AiReasoningEffort } from "@agent-harness/core";
 import { AiTurnOutcome } from "./records/Outcome";
 import type { AiAgentResponse } from "./Response";
 import { aiAgentResponseOutputText } from "./Response";
@@ -42,6 +42,8 @@ export type AiDelegate = {
   readonly description: string;
   readonly agent: AiAgent;
   readonly agentId?: string;
+  /** Offered through agent_list and agent_start instead of as a tool of its own. */
+  readonly grouped?: boolean;
   readonly access?: AiToolAccess;
   readonly maxSteps?: number;
   readonly maxSeconds?: number;
@@ -127,6 +129,35 @@ export function delegateSchemaOf(delegate: Pick<AiDelegate, "issue" | "validateM
   };
 }
 
+function startSchemaOf(delegates: readonly AiDelegate[]) {
+  const has = (key: "issue" | "taskFolder" | "validateModel"): boolean => delegates.some((delegate) => delegate[key] !== undefined);
+  return {
+    type: "object",
+    properties: {
+      agents: {
+        type: "array",
+        minItems: 1,
+        maxItems: AGENT_START_MAX,
+        description: "The sub-agents to start, one entry each. They run at the same time, in the background.",
+        items: {
+          type: "object",
+          properties: {
+            agent: { type: "string", enum: delegates.map((delegate) => delegate.agentId ?? delegate.name), description: `An agent id, as ${AGENT_LIST} gives it.` },
+            task: TASK_PROPERTY,
+            ...(has("issue") ? { issue: ISSUE_PROPERTY } : {}),
+            ...(has("taskFolder") ? { task_folder: TASK_FOLDER_PROPERTY } : {}),
+            ...(has("validateModel") ? { model: MODEL_PROPERTY } : {}),
+          },
+          required: ["agent", "task"],
+          additionalProperties: false,
+        },
+      },
+    },
+    required: ["agents"],
+    additionalProperties: false,
+  };
+}
+
 const NAME = /^[A-Za-z0-9_-]{1,64}$/;
 
 export function delegationDepthOf(delegates: readonly AiDelegate[]): number {
@@ -168,8 +199,9 @@ export class AiDelegateRuntime implements IAiToolRuntime {
   }
 
   async tools(enabled: AiToolList): Promise<AiToolSpec[]> {
-    return [...this.byName.values()]
-      .filter((delegate) => enabled.every || enabled.names.has(delegate.name))
+    const grouped = this.grouped();
+    const listed = [...this.byName.values()]
+      .filter((delegate) => delegate.grouped !== true && (enabled.every || enabled.names.has(delegate.name)))
       .map((delegate) => {
         const access = delegate.access ?? AiToolAccess.Read;
         const seconds = delegate.maxSeconds;
@@ -180,13 +212,60 @@ export class AiDelegateRuntime implements IAiToolRuntime {
           ...(seconds === undefined ? {} : { timeoutSeconds: seconds + CANCEL_GRACE_SECONDS + 5 }),
         });
       });
+    if (grouped.length === 0) return listed;
+    const own = (name: string, description: string, inputSchema: Record<string, unknown>): AiToolSpec =>
+      AiToolSpecSchema.parse({ tool: { name, description, inputSchema }, access: AiToolAccess.Read, approval: approvalFor(AiToolAccess.Read, null) });
+    return [
+      ...listed,
+      own(AGENT_LIST, `List the agents you can start with ${AGENT_START}, with what each one is for.`, { type: "object", properties: {}, additionalProperties: false }),
+      own(AGENT_START, "Start one or more sub-agents in the background. Each result arrives later in this conversation. A sub-agent cannot start sub-agents.", startSchemaOf(grouped)),
+    ];
+  }
+
+  private grouped(): AiDelegate[] {
+    return [...this.byName.values()].filter((delegate) => delegate.grouped === true);
+  }
+
+  private async startMany(call: AiToolInvocation): Promise<AiToolOutcome> {
+    const entries = call.input["agents"];
+    if (!Array.isArray(entries) || entries.length === 0 || entries.length > AGENT_START_MAX) {
+      return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", `agents: give 1 to ${AGENT_START_MAX} entries of {agent, task}`);
+    }
+    const byId = new Map(this.grouped().map((delegate) => [delegate.agentId ?? delegate.name, delegate]));
+    const outcomes: AiToolOutcome[] = [];
+    for (const [index, entry] of entries.entries()) {
+      const { agent, ...input } = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
+      const delegate = typeof agent === "string" ? byId.get(agent) : undefined;
+      // Each child needs a call id of its own: its session and its job are keyed by it.
+      const callId = entries.length === 1 ? call.callId : `${call.callId}#${index}`;
+      outcomes.push(delegate === undefined
+        ? aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", `agent: '${String(agent)}' is not an agent you can start (see ${AGENT_LIST})`)
+        : await this.startOne(delegate, { ...call, callId, input: input as AiToolInvocation["input"] }));
+    }
+    if (outcomes.length === 1) return outcomes[0]!;
+    // One line for each entry, in order: the app pairs each line with its task.
+    const text = outcomes
+      .map((outcome) => (outcome.kind === "completed" ? String(outcome.output) : outcome.kind === "failed" ? outcome.error.message : "not started").replaceAll("\n", " "))
+      .join("\n");
+    return outcomes.some((outcome) => outcome.kind === "completed") ? aiToolCompleted(text) : aiToolFailedWith(AiToolErrorKind.Target, "not_started", text);
   }
 
   async invoke(call: AiToolInvocation): Promise<AiToolOutcome> {
+    const grouped = this.grouped();
+    if (grouped.length > 0 && call.tool === AGENT_LIST) {
+      return aiToolCompleted(grouped.map((delegate) => `- ${delegate.agentId ?? delegate.name}: ${delegate.description}`).join("\n"));
+    }
+    if (grouped.length > 0 && call.tool === AGENT_START) {
+      return await this.startMany(call);
+    }
     const delegate = this.byName.get(call.tool);
-    if (delegate === undefined || !call.enabled.names.has(call.tool)) {
+    if (delegate === undefined || delegate.grouped === true || !call.enabled.names.has(call.tool)) {
       return aiToolFailedWith(AiToolErrorKind.Denied, "not_enabled", `'${call.tool}' is not a sub-agent of this agent`);
     }
+    return await this.startOne(delegate, call);
+  }
+
+  private async startOne(delegate: AiDelegate, call: AiToolInvocation): Promise<AiToolOutcome> {
     const task = call.input["task"];
     if (typeof task !== "string" || task.trim() === "") {
       return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", "task: give the sub-agent a task, as text");

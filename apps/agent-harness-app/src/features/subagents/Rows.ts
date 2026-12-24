@@ -1,5 +1,5 @@
 import { canonicalAgentId, parseJobHandle } from "@agent-harness/client-sdk";
-import { AGENT_SESSION, AGENT_SESSION_MAX_WAIT_SECONDS, ASK_PARENT, CATALOG_DELEGATE_PREFIX, AgentSessionDetail, DELEGATE_TALK_TOOL_NAMES, SEND_MESSAGE } from "../../../../../packages/core/src/DelegateTalk";
+import { AGENT_SESSION, AGENT_START, AGENT_SESSION_MAX_WAIT_SECONDS, ASK_PARENT, CATALOG_DELEGATE_PREFIX, AgentSessionDetail, DELEGATE_TALK_TOOL_NAMES, SEND_MESSAGE } from "../../../../../packages/core/src/DelegateTalk";
 
 import type { ToolView } from "../../feed/Reducer";
 import type { TurnView } from "../../feed/TurnView";
@@ -10,7 +10,19 @@ const LAUNCH_TOOLS: ReadonlySet<string> = new Set(["agent_builder", "agent_explo
 const TALK_TOOLS: ReadonlySet<string> = new Set(DELEGATE_TALK_TOOL_NAMES);
 
 export function isAgentLaunchTool(name: string, input?: ToolView["input"]): boolean {
-  return LAUNCH_TOOLS.has(name) || (name.startsWith(CATALOG_DELEGATE_PREFIX) && !TALK_TOOLS.has(name) && typeof input?.task === "string");
+  return name === AGENT_START || LAUNCH_TOOLS.has(name) || (name.startsWith(CATALOG_DELEGATE_PREFIX) && !TALK_TOOLS.has(name) && typeof input?.task === "string");
+}
+
+/** What one launch call asked for: the entries of agent_start, or the single input of an `agent_<id>` call. */
+export function launchEntries(input: ToolView["input"]): readonly ToolView["input"][] {
+  return Array.isArray(input.agents) ? (input.agents as ToolView["input"][]) : [input];
+}
+
+function startLabel(name: string, input: ToolView["input"]): string {
+  if (name !== AGENT_START) return `Start ${agentLabel(name)}`;
+  const entries = launchEntries(input);
+  const only = entries.length === 1 ? entries[0]?.agent : undefined;
+  return typeof only === "string" ? `Start ${agentLabel(only)}` : "Start agents";
 }
 
 export function isAgentTool(name: string, input?: ToolView["input"]): boolean {
@@ -18,7 +30,7 @@ export function isAgentTool(name: string, input?: ToolView["input"]): boolean {
 }
 
 export function agentToolLabel({ name, input }: Pick<ToolView, "name" | "input">, recipientRef = ""): string | null {
-  if (isAgentLaunchTool(name, input)) return `Start ${agentLabel(name)}`;
+  if (isAgentLaunchTool(name, input)) return startLabel(name, input);
   switch (name) {
     case SEND_MESSAGE:
       return `Send message to ${agentLabel(recipientRef)}`;
@@ -43,6 +55,8 @@ export function agentToolLabel({ name, input }: Pick<ToolView, "name" | "input">
 
 export type Delegation = {
   readonly callId: string;
+  /** The row's own key: the call id, with `#<entry>` when one call started several agents. */
+  readonly key: string;
   readonly sessionId: string;
   readonly jobId: string;
   readonly agentRef: string;
@@ -53,18 +67,22 @@ export function delegationsOf(view: Pick<TurnView, "parts" | "tools">): Delegati
   const found: Delegation[] = [];
   for (const part of view.parts) {
     const tool: ToolView | undefined = part.kind === "tool" ? view.tools[part.callId] : undefined;
-    const handle = tool === undefined || TALK_TOOLS.has(tool.name) || tool.status === "failed" || tool.status === "denied" || tool.isError
-      ? null
-      : parseJobHandle(tool.output);
-    if (tool !== undefined && handle !== null) {
-      found.push({ callId: tool.callId, sessionId: handle.session_id, jobId: handle.job_id, agentRef: handle.tool, task: typeof tool.input["task"] === "string" ? tool.input["task"] : "" });
-    }
+    if (tool === undefined || TALK_TOOLS.has(tool.name) || tool.status === "failed" || tool.status === "denied" || tool.isError) continue;
+    const entries = launchEntries(tool.input);
+    // agent_start writes one line for each entry, in order.
+    const lines = entries.length > 1 ? (tool.output ?? "").split("\n") : [tool.output];
+    entries.forEach((entry, index) => {
+      const handle = parseJobHandle(lines[index] ?? null);
+      if (handle === null) return;
+      const key = entries.length > 1 ? `${tool.callId}#${index}` : tool.callId;
+      found.push({ callId: tool.callId, key, sessionId: handle.session_id, jobId: handle.job_id, agentRef: handle.tool, task: typeof entry.task === "string" ? entry.task : "" });
+    });
   }
   return found;
 }
 
 export function delegationGroupsOf(view: Pick<TurnView, "parts" | "tools">): ReadonlyMap<number, readonly Delegation[]> {
-  const links = new Map(delegationsOf(view).map((entry) => [entry.callId, entry]));
+  const links = Map.groupBy(delegationsOf(view), (entry) => entry.callId);
   const groups = new Map<number, Delegation[]>();
   let group: Delegation[] | undefined;
   view.parts.forEach((part, index) => {
@@ -72,10 +90,10 @@ export function delegationGroupsOf(view: Pick<TurnView, "parts" | "tools">): Rea
     if (link === undefined) {
       group = undefined;
     } else if (group === undefined) {
-      group = [link];
+      group = [...link];
       groups.set(index, group);
     } else {
-      group.push(link);
+      group.push(...link);
       groups.set(index, []);
     }
   });

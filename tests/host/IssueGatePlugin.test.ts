@@ -61,6 +61,12 @@ describe("the decision", () => {
   });
 });
 
+test("every entry of agent_start is checked", async () => {
+  const input = { agents: [{ agent: "builder", task: "a" }, { agent: "builder", task: "b", issue: 0 }] };
+  const out = await issueGateDecision({ toolInput: input, sessionId: "s1", lookups: lookupsOf("s1") });
+  expect(out?.decision).toBe(HookDecisionKind.Block);
+});
+
 test("its matcher is the host's catalog delegate prefix", () => {
   expect(ISSUE_GATE_MATCHER).toBe(`${CATALOG_DELEGATE_PREFIX}*`);
 });

@@ -32,7 +32,7 @@ export type Entry = {
 };
 
 export const entriesOfDelegations = (delegations: readonly Delegation[]): Entry[] =>
-  delegations.map((one) => ({ key: one.callId, sessionId: one.sessionId, agentRef: one.agentRef, task: one.task, result: null }));
+  delegations.map((one) => ({ key: one.key, sessionId: one.sessionId, agentRef: one.agentRef, task: one.task, result: null }));
 
 export const entriesOfResults = (results: readonly DelegateResult[]): Entry[] =>
   results.map((one) => ({ key: one.job_id, sessionId: one.session_id, agentRef: "", task: "", result: one }));

@@ -132,6 +132,17 @@ So something else held the SQLite write lock for about 1.2 s. Candidates, in ord
 3. A WAL checkpoint by another connection (a 55 MB WAL, synchronous file flush).
 I did not prove which. A cheap proof: add the connection id and `PRAGMA wal_checkpoint` result to the `sql_busy` record.
 
+### 3.4 follow-up (b8): instrument and probe
+
+Status: investigated, the holder is not proven. Facts from `bun scripts/probe-sql-busy.ts` (isolated temp dir, real storage factories, libsql and sqlite, one run; output as printed):
+
+- (a) A holds a write transaction, a second connection begins: it waited 419 ms (libsql, 18 retries, 18 recoveries) and 404 ms (sqlite, 20 retries, 0 recoveries), one `sql_busy` line each with outcome `begun`. The retry loop does what it should; a begin of about 1.2 s with 29 to 45 retries is the same shape with a holder that stayed longer.
+- (b) A begin that gave up (`busyMs` 300) and replaced its libSQL connection left nothing behind: after A committed, the same storage began in 0 ms and a third connection in 17 ms (sqlite: 1 ms and 1 ms). Candidate 1 (an orphaned wedged connection keeping the lock) is excluded in process.
+- (c) `PRAGMA wal_checkpoint(TRUNCATE)` on another connection over a WAL grown by 20,000 rows of 4 KB, ten rounds beside a begin: slowest begin 32 ms (libsql) and 25 ms (sqlite). Candidate 3 (a checkpoint stalls a begin) is excluded in process. The checkpoint is synchronous in both drivers, so it blocks our own event loop for its duration instead of racing a begin; a long one shows as `loop_stall`, not as `sql_busy`. Our new upkeep checkpoint runs under the writer lease, so it cannot overlap a begin of ours.
+- Not excluded: candidate 2, a writer outside this process (a second `bun` process on `agent.db`, a tool that opens the file, a backup or sync tool that reads with a lock). The probe cannot see it.
+
+What the new `sql_busy` fields show in a real `host.log` (STORAGE.md): `recovered` above 0 on libSQL is normal (a replacement per busy answer); `upkeepRunning: true` would show our checkpoint; `walBytes` large with a TRUNCATE-sized wait points at a checkpoint by another connection; `holder` is the waiting unit itself (its `holderHeldMs` says how long it already held the lease), so a begin that waits 1.2 s with a small `holderHeldMs`, `upkeepRunning: false` and no `loop_stall` line nearby means a holder outside the process. Final stage: grep `"kind":"sql_busy"` in the real `host.log`, read these fields, and look for a second process with the data dir open. No number from a real host is claimed here.
+
 ## 4. Event-bus transactional publish path
 
 - Publish inside a unit (`publish(event, within)`) appends on the unit's own connection and wakes subscribers after commit. Cost: 1 insert in the already-open tx. Good.

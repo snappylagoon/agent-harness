@@ -65,7 +65,7 @@ Goal: a UI click never waits behind agent writes.
 | b5 | Replace `session_applied_events` (91,000 rows) by a `last_applied_seq` column; drop about 7 MB of redundant indexes. Status: built, see Status b5 below | M |
 | b6 | Page hot transcript reads in raw SQL (7,021 rows: 56 ms raw, 490 to 650 ms through the ORM). Status: built, see Status b6 below | M |
 | b7 | `mmap_size`, periodic `PRAGMA optimize` and `wal_checkpoint`. Status: built, see Status b7 below | S |
-| b8 | Find the holder of the 86 `sql_busy` stalls of about 1.2 s (cheap test in the investigation) | S |
+| b8 | Find the holder of the 86 `sql_busy` stalls of about 1.2 s (cheap test in the investigation). Status: instrumented and probed, see Status b8 below | S |
 | b9 | SQL in a worker thread: one writer and a pool of readers in WAL. Only if lag stays high after b1 to b8. Events stay in the same database (the bus must commit with its cause) | L |
 
 ## Phase C: load the host creates for itself
@@ -82,6 +82,8 @@ Goal: a UI click never waits behind agent writes.
 Status b5: built on `step/b5` (commit `085f2246a`, merged as `eea676b6d`). The applied-event fence is one column, `session_turns.last_applied_seq`; the table `session_applied_events` is gone (no insert and no index writes per event; one `update` per event). Four redundant foreign-key indexes are dropped and the entities no longer create them. `SCHEMA_VERSION` is 2 (an older build refuses the new database); `migrateAppliedSeq` in `orm/mikro/Migrations.ts` moves the old data and is idempotent. Tests: `tests/db/AppliedSeqMigration.test.ts` (migration, fence, and an explain-query-plan proof per dropped index). The before and after numbers are in [the baseline report](reports/2026-12-23-host-scale-baseline.md#b5-and-b6-before-and-after). Not measured yet: ms per 5,000 events and the live stress number come in the final stage.
 
 Status b7: built (upkeep part: `mmap_size` 256 MB and `journal_size_limit` on writer and reader; `UpkeepScheduler` in `orm/mikro/Upkeep.ts` runs `PRAGMA optimize` and PASSIVE or TRUNCATE `wal_checkpoint` only when the writer lease is free, under the label `upkeep`, with an `upkeep` host-log line; see [STORAGE.md](../STORAGE.md#upkeep-and-pragmas)). Test: `tests/storage/Upkeep.test.ts`. The WAL size before and after is measured in the final stage; no number yet.
+
+Status b8: investigated, holder not found in process. `sql_busy` records now carry `connection`, `recovered`, `walBytes`, `upkeepRunning` and the lease holder (STORAGE.md). `scripts/probe-sql-busy.ts` (isolated temp dir, both file drivers) shows the retry loop works as designed, a replaced libSQL connection leaves no orphaned lock (the next begin takes 0 to 20 ms after the writer commits), and a `wal_checkpoint(TRUNCATE)` on another connection stalls no begin above 33 ms: candidates 1 and 3 are excluded in process, candidate 2 (a writer outside this process) stays open. The proof from a real host needs the new fields in a real `host.log` (final stage). See the investigation 3.4 follow-up.
 
 Status b6: built on `step/b5` (commit `34a8a766f`, merged as `12f89d49e`), although the ranking in the order list defers it. `messages.ofTurns` and `toolCalls.ofTurn` and `ofTurns` run raw SQL and map rows with the entity metadata (`RawRows.ts`), in chunks of 500 turn ids; the result equals the old `plain()` output. Test: `tests/db/RawReadParity.test.ts`. One-off timing on a scratch fixture is in the baseline report; the live stress number comes in the final stage.
 

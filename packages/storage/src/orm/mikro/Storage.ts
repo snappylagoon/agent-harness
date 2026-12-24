@@ -16,7 +16,8 @@ import { migrateAppliedSeq } from "./Migrations";
 import { SCHEMA_VERSION, SchemaTooNewError, addColumnStatements, parseSchemaPlan, readSchemaVersion, writeSchemaVersion } from "./SchemaVersion";
 import type { SchemaChangePlan } from "./SchemaVersion";
 import { ConnectionTransactions, MikroUnit } from "./Unit";
-import { UpkeepAction, UpkeepScheduler } from "./Upkeep";
+import type { BusyContext } from "./Begin";
+import { UpkeepAction, UpkeepPhase, UpkeepScheduler } from "./Upkeep";
 import type { Dialect, UnitMode } from "./Unit";
 import { migrateIssueLabels } from "./repositories/Labels";
 import { MikroSessionUnitOfWork } from "./UnitOfWork";
@@ -26,6 +27,8 @@ export { missingHotIndexes };
 
 export type MikroHooks = {
   readonly reader?: MikroORM;
+  /** The `sql_busy` context the drivers gave the writer connection; the storage fills in what it knows. */
+  readonly busy?: BusyContext;
   readonly createSchema?: (mikro: MikroORM, options: StorageOptions) => Promise<void>;
   readonly eventWake?: (onWake: () => void, onState?: (listening: boolean) => void) => Promise<() => void>;
 };
@@ -59,6 +62,16 @@ export class MikroStorage implements IStorage {
     }
     this.stopLeaseCounter = registerCounter(CounterName.LeaseAcquisitions, () => this.connectionTransactions.acquisitions + this.readTransactions.acquisitions);
     this.dialect = database === "postgres" ? "postgres" : "sqlite";
+    if (hooks.busy !== undefined) {
+      hooks.busy.holder = () => {
+        const held = this.connectionTransactions.current;
+        if (held === null) return null;
+        const heldMs = performance.now() - held.since;
+        const sqlMs = Math.min(held.sqlMs, heldMs);
+        return { label: held.label, heldMs, sqlMs, awaitMs: heldMs - sqlMs };
+      };
+      hooks.busy.upkeepRunning = () => this.upkeep?.phase === UpkeepPhase.Running;
+    }
     if (hooks.eventWake !== undefined) {
       this.eventWake = hooks.eventWake;
     }

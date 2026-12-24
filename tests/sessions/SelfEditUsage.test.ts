@@ -31,7 +31,7 @@ async function world(rootPrice = "0.1") {
     const depth = await unit.timelines.turnCount(timeline.id) + 1;
     const turn = await seedTurn(unit, session, timeline, depth, { request: { caller }, model: "synthetic:m", state: SessionTurnState.Pending, ...init });
     expect(await unit.turns.claim(turn.id, worker, START)).toBe(true); await unit.turns.reload(turn); await unit.commit();
-    const journal = new SessionJournal(unit, session, turn, newJournalPolicy({ timelineId: timeline.id }), { offering: async (address) => price === null || address === "unpriced:m" ? null : { pricing: { prompt: price, completion: "0", overrides: [] }, discount: undefined } });
+    const journal = new SessionJournal(unit, session, turn, newJournalPolicy({ timelineId: timeline.id }), { maxBatchEvents: 1, offering: async (address) => price === null || address === "unpriced:m" ? null : { pricing: { prompt: price, completion: "0", overrides: [] }, discount: undefined } });
     let seq = 0, index = 0;
     const envelope = () => ({ id: randomUUID(), agentId: "synthetic", turnId: turn.id, seq: ++seq, at: START });
     const append = async (role: typeof AiRole[keyof typeof AiRole], content: unknown[]) => {

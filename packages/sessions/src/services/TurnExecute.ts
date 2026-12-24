@@ -444,6 +444,7 @@ export async function* executeClaimed(
     }
     services.close();
     await journal.stopHeartbeat();
+    await journal.flush();
     if (env.wakeups !== null) {
       env.wakeups.release(turnId);
     }

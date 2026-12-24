@@ -15,8 +15,12 @@ export type StreamItem = {
   readonly lagged?: boolean;
 };
 
+/** The most events one `host.events` stream holds for a slow consumer; beyond it the oldest is dropped and the next item is `lagged`. */
+export const HOST_EVENTS_CAP = 1_000;
+
 export async function* hostEvents(host: IHost, signal: AbortSignal | undefined): AsyncGenerator<StreamItem, void, undefined> {
   const buffer: unknown[] = [];
+  let lagged = false;
   const stopCounter = registerCounter(CounterName.HostEventsBuffered, () => buffer.length);
   let wake: (() => void) | null = null;
   const off = host.onEvent((event) => {
@@ -29,6 +33,10 @@ export async function* hostEvents(host: IHost, signal: AbortSignal | undefined):
     if (wire === null) {
       return;
     }
+    if (buffer.length >= HOST_EVENTS_CAP) {
+      buffer.shift();
+      lagged = true;
+    }
     buffer.push(wire);
     wake?.();
   });
@@ -36,7 +44,9 @@ export async function* hostEvents(host: IHost, signal: AbortSignal | undefined):
     while (signal?.aborted !== true) {
       const next = buffer.shift();
       if (next !== undefined) {
-        yield { cursor: String(await (await host.bus()).head()), event: next };
+        const behind = lagged;
+        lagged = false;
+        yield { cursor: String(await (await host.bus()).head()), event: next, ...(behind ? { lagged: true } : {}) };
         continue;
       }
       await new Promise<void>((resolve) => {

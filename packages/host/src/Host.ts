@@ -29,6 +29,8 @@ import { defaultRunningDelegates } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
 import { SessionHookActions } from "./SessionHookActions";
 import { AsyncLock } from "@agent-harness/core/Async";
+import { linkedSignal } from "@agent-harness/core/LinkedSignal";
+import type { LinkedSignal } from "@agent-harness/core/LinkedSignal";
 import { HookEvent, TurnHooks } from "@agent-harness/agent";
 import { type Timer, AiCallerKind, AiCallerSchema, AiErrorCode, DEFAULT_TIMER_OPTIONS, HostLoop, PluginReactionActionKind, LineageKind, LineageOrigin, ProjectRepoKind, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type LocalTranscriber, type AgentTerminalPort, type ComputerActionReceipt, type ComputerTargetReason, type ComputerControllerRequest } from "@agent-harness/core";
 import { SEAM_KEYS, SAFE_MODE_ENV, Service, bootHarness, liveClock, loadPluginsConfig } from "@agent-harness/kernel";
@@ -1956,6 +1958,7 @@ class Host implements IHost {
 
   async deleteSession(input: DeleteSessionInput): Promise<DeleteSessionOutput> {
     await this.closeAgentTerminals(input.sessionId);
+    this.toolOwners.delete(input.sessionId);
     await this.kernel.root.get("mcp")?.detachSession(input.sessionId).catch(() => undefined);
     const tracked = await this.trackedRepos(input.sessionId);
     const output = await this.withEnv((env) => deleteSession(env, input));
@@ -3080,8 +3083,19 @@ class Host implements IHost {
 
   watchPresence(input: WatchPresenceInput): AsyncGenerator<PresenceWatchItem, void, undefined> {
     this.assertOpen("subscribe");
-    const signal = AbortSignal.any([this.closing.signal, ...(input.signal === undefined ? [] : [input.signal])]);
-    return watchPresenceFor(this, this.presence, { ...input, signal });
+    const link = this.streamSignal(input.signal);
+    return (async function* (host: Host) {
+      try {
+        yield* watchPresenceFor(host, host.presence, { ...input, signal: link.signal });
+      } finally {
+        link.dispose();
+      }
+    })(this);
+  }
+
+  /** The stop signal of one stream: the host's closing signal alone, or linked with the caller's (listeners removed by `dispose`). */
+  private streamSignal(caller: AbortSignal | undefined): LinkedSignal {
+    return caller === undefined ? { signal: this.closing.signal, dispose: () => undefined } : linkedSignal(this.closing.signal, caller);
   }
 
   removePresence(clientId: string): void {
@@ -3090,11 +3104,15 @@ class Host implements IHost {
 
   changes(options: ChangesOptions = {}): AsyncIterable<DomainChange | ChangeGap> {
     this.assertOpen("subscribe");
-    const signal = AbortSignal.any([this.closing.signal, ...(options.signal === undefined ? [] : [options.signal])]);
+    const link = this.streamSignal(options.signal);
     const after = options.after;
     return (async function* (host: Host) {
-      const bus = await host.bus();
-      yield* changesView(host, bus, () => listUi(host).revision, { ...(after === undefined ? {} : { after }), signal });
+      try {
+        const bus = await host.bus();
+        yield* changesView(host, bus, () => listUi(host).revision, { ...(after === undefined ? {} : { after }), signal: link.signal });
+      } finally {
+        link.dispose();
+      }
     })(this);
   }
 
@@ -3261,9 +3279,13 @@ class Host implements IHost {
 
   events(options: EventsOptions): AsyncIterable<BusEvent | BusGap> {
     this.assertOpen("subscribe");
-    const signal = AbortSignal.any([this.closing.signal, ...(options.signal === undefined ? [] : [options.signal])]);
+    const link = this.streamSignal(options.signal);
     return (async function* (host: Host) {
-      yield* eventsView(host, await host.bus(), { ...options, signal });
+      try {
+        yield* eventsView(host, await host.bus(), { ...options, signal: link.signal });
+      } finally {
+        link.dispose();
+      }
     })(this);
   }
 

@@ -15,7 +15,7 @@ import { SessionNotFound } from "../Errors";
 import { emitDelegateDelivery, emitSubagentStart } from "../Hooks";
 import { reasoningOf } from "../Separators";
 import { AiTurnOutcome, HookEvent } from "@agent-harness/agent";
-import { type Session, type SessionConfig, type SessionTurnState, newSessionProject, newSessionSettings, newSessionType, referencePathsOf } from "../records";
+import { DELEGATED_BY_CALL, type Session, type SessionConfig, type SessionTurnState, newSessionProject, newSessionSettings, newSessionType, referencePathsOf } from "../records";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
 import { requestCancel } from "./SessionCancel";
 import { EscalatingApprover, cancelApprovalsOf, chainOf, isEscalating } from "./SessionApprovals";
@@ -325,7 +325,7 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
           ...(generationOverride === undefined ? {} : { generation: generationOverride }),
         }),
         instructions: input.instructions ?? null,
-        metadata: { delegate: input.delegate.name, delegated_by_call: input.callId, origin_session_id: this.parentSessionId },
+        metadata: { delegate: input.delegate.name, [DELEGATED_BY_CALL]: input.callId, origin_session_id: this.parentSessionId },
       });
       if (prepared !== null) {
         await prepared.onStart({

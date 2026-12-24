@@ -5,7 +5,7 @@ import type { AiCaller } from "@agent-harness/core/Caller";
 import type { AiMessage } from "@agent-harness/core/Messages";
 import { SessionAction } from "../Access";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
-import { type Session, SessionState, type SessionTimeline, type SessionTurn } from "../records";
+import { DELEGATED_BY_CALL, type Session, SessionState, type SessionTimeline, type SessionTurn } from "../records";
 import type { AgentSpec } from "../Spec";
 import { type ISessionRun, SessionRun } from "./Run";
 import { type SessionEnv, loadSession, requireState, timelineOf } from "./Support";
@@ -116,6 +116,7 @@ export function executeNextTurn(env: SessionEnv, input: ExecuteNextTurnInput = {
     }
     const turn = await env.uow.turns.claimNext(input.worker ?? "worker", env.clock.now(), {
       metadata: input.metadata ?? {},
+      skipMetadataKeys: [DELEGATED_BY_CALL],
     });
     if (turn === null) {
       yield null;

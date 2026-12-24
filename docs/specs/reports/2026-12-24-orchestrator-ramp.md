@@ -141,3 +141,15 @@ Reading: the target is met when B >= 6. If B >= 6 but the wall time or the lag p
 ## Rounds 1 to 8
 
 Later steps append one section per round, with: N that broke, the symptom, the log evidence, the root cause, the patch commit and the new B (and the speed numbers at N = 3).
+
+### Round 1, part 1: asking child fix
+
+- Symptom: at N = 4 (and N = 6) the child of call index 3, the first asking child, failed after about 145 ms with `turn_not_pending` (`SessionTurns.executeTurn`, the claim returned false). Reproduced with `bun run stress:orch --from 4 --to 4 --seed 1 --step-duration 20`.
+- Evidence: a temporary trace (removed) in `executeTurn` and `claimNext` wrote, for the failed turn: `claimNext` took the turn id 64 ms before `executeTurn` failed, and the turn was then `running` and held by the host worker. The turn request was the `orch_child` index 3 launch turn (metadata `delegated_by_call`).
+- Root cause: the Turns loop of the host (`Host.ts`, loop `turns`, every second, `executeNextTurn` then `claimNext`) takes any pending turn. `SessionDelegateRunner.run` (`SessionSubAgents.ts`) commits the child turn as pending, then waits (event loop lag, other starts) before it calls `executeTurn`. When the loop tick fell in that gap, the loop claimed and ran the turn, and the runner failed its claim. Which child is hit depends on timing; in the three round 0 runs and in the probe it was call 3.
+- Fix: `claimNext` takes an option `skipMetadataKeys`; `executeNextTurn` skips a pending turn that has the key `delegated_by_call` (constant `DELEGATED_BY_CALL`, `records/Turn.ts`). The runner that made the child turn runs it itself. Other turns are unchanged.
+- Test: `tests/sessions/ServicesCTurns.test.ts`, "executeNextTurn leaves a delegate launch turn to its launcher" (2 cases). It failed before the patch (the launch turn was claimed) and passes after.
+- Patch commit: see the git log of branch step/g1-g1-ask-fix (message "Turns loop: do not claim a delegate launch turn").
+- Not hit by this scenario (no fix here): the project and workspace lease across a git await (b10) and `sessions.delete` latency: the orch scenario creates no projects or workspaces and deletes no sessions.
+- Known limit: a launch turn left pending by a crashed host is no longer picked up by the Turns loop.
+- ramp numbers: see part 2.

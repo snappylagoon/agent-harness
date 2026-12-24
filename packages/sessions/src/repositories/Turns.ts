@@ -83,7 +83,7 @@ export interface ISessionTurnRepository {
   claimNext(
     worker: string,
     at: Date,
-    options?: { readonly metadata?: Readonly<Record<string, string>> | null },
+    options?: { readonly metadata?: Readonly<Record<string, string>> | null; readonly skipMetadataKeys?: readonly string[] },
   ): Promise<SessionTurn | null>;
 
   current(sessionId: string): Promise<SessionTurn | null>;

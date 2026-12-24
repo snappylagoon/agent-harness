@@ -1,5 +1,7 @@
 import { newId } from "@agent-harness/core";
 import { CounterName, registerCounter } from "@agent-harness/core/Counters";
+import { linkedSignal } from "@agent-harness/core/LinkedSignal";
+import type { LinkedSignal } from "@agent-harness/core/LinkedSignal";
 
 import {
   afterCommitOf,
@@ -128,7 +130,8 @@ export class StoredBus implements Bus {
   }
 
   private readonly run: LogRun = async (body, mode = "snapshot", signal) => {
-    const stop = mode === "write" ? signal : signal === undefined ? this.closing.signal : AbortSignal.any([signal, this.closing.signal]);
+    // A given signal is already linked to `closing` by its caller (see `subscribe`): no composite per read.
+    const stop = mode === "write" ? signal : signal ?? this.closing.signal;
     stop?.throwIfAborted();
     const unit = await this.openUnit(mode);
     if (unit.withEventLog !== undefined) return await unit.withEventLog(body, stop);
@@ -209,9 +212,10 @@ export class StoredBus implements Bus {
   }
 
   subscribe(filter: TopicFilter, options: SubscribeOptions = {}): AsyncIterable<BusEvent | BusGap> {
-    const start = options.after === undefined ? this.run(log => log.head(), "autocommit", options.signal) : Promise.resolve(options.after);
+    const link = options.signal === undefined ? undefined : linkedSignal(options.signal, this.closing.signal);
+    const start = options.after === undefined ? this.run(log => log.head(), "autocommit", link?.signal) : Promise.resolve(options.after);
     start.catch(() => undefined);
-    return this.iterate(filter, start, options.signal);
+    return this.iterate(filter, start, link);
   }
 
   consumer(
@@ -362,8 +366,9 @@ export class StoredBus implements Bus {
   private async *iterate(
     filter: TopicFilter,
     start: Promise<number>,
-    signal?: AbortSignal,
+    link?: LinkedSignal,
   ): AsyncGenerator<BusEvent | BusGap, void, undefined> {
+    const signal = link?.signal;
     this.startPoll();
     try {
       let cursor = await start;
@@ -389,6 +394,7 @@ export class StoredBus implements Bus {
     } catch (error) {
       if (!signal?.aborted && !this.closed) throw error;
     } finally {
+      link?.dispose();
       this.endPoll();
     }
   }

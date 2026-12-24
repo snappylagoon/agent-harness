@@ -1,3 +1,4 @@
+import { linkedSignal } from "@agent-harness/core/LinkedSignal";
 import type { SessionJournal } from "./SessionJournal";
 import type { SessionEnv } from "./services/Support";
 import { borrowTurnUnit } from "./TurnServiceUnit";
@@ -22,30 +23,35 @@ export function turnServices(env: SessionEnv, journal: SessionJournal, sessionId
     sessionId,
     turnId,
     async run(scope, work) {
-      const signal = AbortSignal.any([scope.signal, closed.signal]);
+      const link = linkedSignal(scope.signal, closed.signal);
+      const signal = link.signal;
       const check = (): void => {
         signal.throwIfAborted();
         if (phase !== ServicePhase.Active || scope.sessionId !== sessionId || scope.turnId !== turnId) {
           throw new Error("service callback does not own this active turn");
         }
       };
-      check();
-      return await journal.reading(async (uow) => {
+      try {
         check();
-        const unit = borrowTurnUnit(uow, check);
-        const borrowed = Object.defineProperties(Object.create(null), {
-          ...Object.getOwnPropertyDescriptors(env),
-          uow: { value: unit.unit, enumerable: true },
-          openUnit: { value: null, enumerable: true },
-        }) as SessionEnv;
-        try {
-          const result = await work(borrowed);
+        return await journal.reading(async (uow) => {
           check();
-          return result;
-        } finally {
-          unit.revoke();
-        }
-      }, signal);
+          const unit = borrowTurnUnit(uow, check);
+          const borrowed = Object.defineProperties(Object.create(null), {
+            ...Object.getOwnPropertyDescriptors(env),
+            uow: { value: unit.unit, enumerable: true },
+            openUnit: { value: null, enumerable: true },
+          }) as SessionEnv;
+          try {
+            const result = await work(borrowed);
+            check();
+            return result;
+          } finally {
+            unit.revoke();
+          }
+        }, signal);
+      } finally {
+        link.dispose();
+      }
     },
   };
   return {

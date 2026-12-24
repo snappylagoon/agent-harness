@@ -397,12 +397,19 @@ export class SessionJournal implements IAiPricer {
   }
 
   async recordRun(run: OperationRun, attempts: readonly OperationAttempt[], at: Date): Promise<void> {
+    await this.recordRuns([{ run, attempts }], at);
+  }
+
+  /** Records every run, then commits once: one write unit, one commit, however many runs. */
+  async recordRuns(runs: readonly { readonly run: OperationRun; readonly attempts: readonly OperationAttempt[] }[], at: Date): Promise<void> {
     await this.lock.run(async () => {
       if (this.state.hasFailed) {
         throw this.state.failed;
       }
       try {
-        await recordOperationRun(this.scope, run, attempts, at);
+        for (const { run, attempts } of runs) {
+          await recordOperationRun(this.scope, run, attempts, at);
+        }
         await this.uow.commit();
       } catch (error) {
         if (!isAbort(error)) {

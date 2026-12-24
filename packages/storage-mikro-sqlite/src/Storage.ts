@@ -2,11 +2,11 @@
 import { MikroORM } from "@mikro-orm/sqlite";
 
 import type { IStorage, StorageCapabilities, StorageOptions } from "@agent-harness/storage/Storage";
-import { type RawConnection, SQLITE_READ_PRAGMAS, WAL_PRAGMAS, beginPolicy, wrapBegin } from "@agent-harness/storage/orm/mikro/Begin";
+import { type BusyContext, type RawConnection, SQLITE_READ_PRAGMAS, WAL_PRAGMAS, beginPolicy, wrapBegin } from "@agent-harness/storage/orm/mikro/Begin";
 import { ENTITY_SCHEMAS, MikroStorage } from "@agent-harness/storage/orm/mikro/Storage";
 
-const beginHook = (options: StorageOptions) => async (connection: unknown): Promise<void> => {
-  wrapBegin(connection as RawConnection, beginPolicy(options));
+const beginHook = (options: StorageOptions, context?: BusyContext) => async (connection: unknown): Promise<void> => {
+  wrapBegin(connection as RawConnection, beginPolicy(options, context));
 };
 
 const CAPABILITIES: StorageCapabilities = {
@@ -23,13 +23,14 @@ function pathOf(url: string): string {
 
 export async function open(url: string, options: StorageOptions): Promise<IStorage> {
   const path = pathOf(url);
+  const busyContext: BusyContext = { path };
   const connect = (readOnly: boolean) => MikroORM.init({
     dbName: path,
     entities: ENTITY_SCHEMAS,
     allowGlobalContext: false,
     discovery: { warnWhenNoEntities: false },
     schemaGenerator: { skipTables: [/^sqlite_stat\d+$/] },
-    onCreateConnection: beginHook(readOnly ? { ...options, immediate: false } : options),
+    onCreateConnection: beginHook(readOnly ? { ...options, immediate: false } : options, readOnly ? undefined : busyContext),
   } as never);
   const mikro = await connect(false);
   let reader: Awaited<ReturnType<typeof connect>> | undefined;
@@ -46,7 +47,7 @@ export async function open(url: string, options: StorageOptions): Promise<IStora
         await readConnection.execute(pragma);
       }
     }
-    return new MikroStorage("sqlite", CAPABILITIES, mikro as never, options, reader === undefined ? {} : { reader: reader as never });
+    return new MikroStorage("sqlite", CAPABILITIES, mikro as never, options, reader === undefined ? {} : { reader: reader as never, busy: busyContext });
   } catch (error) {
     try {
       await reader?.close(true);

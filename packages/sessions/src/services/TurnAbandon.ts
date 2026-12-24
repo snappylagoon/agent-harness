@@ -37,6 +37,8 @@ export type Failure = {
 export async function failed(env: SessionEnv, error: unknown, about: Failure): Promise<void> {
   if (about.journal !== null) {
     await about.journal.stopHeartbeat();
+    // Write what the turn had buffered before it is closed. A failed journal has already rolled its batch back.
+    await about.journal.flush().catch((flushError: unknown) => console.warn(`the journal of turn ${about.turnId} could not flush before the turn closed`, flushError));
   }
   if (env.wakeups !== null) {
     env.wakeups.release(about.turnId);

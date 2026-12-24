@@ -13,7 +13,7 @@ async function world(policy: Partial<ReturnType<typeof newJournalPolicy>> = {}) 
   const { session, timeline } = await seedSession(store.uow, { ownerId: "ann", tenant: "acme" });
   const turn = await seedTurn(store.uow, session, timeline, 1, { lastEventAt: START });
   await store.uow.commit();
-  const journal = new SessionJournal(store.uow, session, turn, newJournalPolicy({ timelineId: timeline.id, ...policy }));
+  const journal = new SessionJournal(store.uow, session, turn, newJournalPolicy({ timelineId: timeline.id, ...policy }), { maxBatchEvents: 1 });
   return { ...store, session, timeline, turn, journal };
 }
 

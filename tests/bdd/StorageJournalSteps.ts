@@ -145,6 +145,7 @@ async function commitMessage(world: World, message: AiMessage): Promise<void> {
       producedBy: "request",
     }),
   );
+  await open.journal.flush();
 }
 
 steps.step("the journal commits:", async (world: World, yaml: string) => {
@@ -166,6 +167,7 @@ async function commitTurnSummaryRun(world: World, text: string): Promise<void> {
   const session = (await open.uow.sessions.get(store.session!.id))!;
   const where = { session: store.session!, timeline: { id: session.activeTimelineId! }, turn: store.turn! };
   await open.journal.handle(runEvent(where, OPERATIONS["summaries.turn"].id, { ...made.turnSummary(text), address: "summarizer:scripted" }).event);
+  await open.journal.flush();
 }
 
 steps.step("the journal commits the turn summary {string}", async (world: World, text: string) => {

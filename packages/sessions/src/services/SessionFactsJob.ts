@@ -189,7 +189,7 @@ async function alive(env: SessionEnv, input: FactsJobInput): Promise<Session | n
  * Results are written only while the job is `running`, the session is active and the turn is on its timeline.
  * It never throws: a failure is logged, the state becomes `failed`, and the final state is returned.
  */
-export async function runFactsJob(inUnit: OperationUnit, input: FactsJobInput): Promise<FactsJobState> {
+export async function runFactsJob(inUnit: OperationUnit, input: FactsJobInput, inReadUnit: OperationUnit = inUnit): Promise<FactsJobState> {
   const jobs = input.jobs ?? factsJobs;
   const { sessionId, turnId } = input;
   const state = () => jobs.stateOf(sessionId, turnId);
@@ -200,11 +200,11 @@ export async function runFactsJob(inUnit: OperationUnit, input: FactsJobInput): 
     }
     // Three steps, and no unit is held while the model runs (a unit holds the one database connection; a slow call
     // starved every other caller: `LeaseTimeoutError ... held by "host.facts"`). Same shape as `runSessionOperationApart`.
-    //   1. gather: a short unit reads the session and the turn.
-    //   2. call:   the model runs in parallel with no unit; earlier runs are read through a short unit each; the runs are buffered.
-    //   3. store:  a second short unit stores the buffered runs, only while the job still runs and the turn is still there.
+    //   1. gather: a short read unit (the read lease, `inReadUnit`) reads the session and the turn.
+    //   2. call:   the model runs in parallel with no unit; earlier runs are read through a short read unit each; the runs are buffered.
+    //   3. store:  one write unit stores all the buffered runs with one commit, only while the job still runs and the turn is still there.
     const postPolicy = afterTurnPolicyOf(input.policy, input.timelineId, input.agent.harness.capabilities.graph);
-    const gathered = await inUnit(async (env) => {
+    const gathered = await inReadUnit(async (env) => {
       const session = await alive(env, input);
       const turn = await env.uow.turns.get(turnId);
       if (session === null || turn === null) {
@@ -217,7 +217,7 @@ export async function runFactsJob(inUnit: OperationUnit, input: FactsJobInput): 
       jobs.dispatch(sessionId, turnId, FactsJobEventKind.Abandon);
       return FactsJobState.Abandoned;
     }
-    const history: SideCallHistory = { recent: async (query) => await inUnit(async (env) => await operationHistoryOf(env.uow).recent(query)) };
+    const history: SideCallHistory = { recent: async (query) => await inReadUnit(async (env) => await operationHistoryOf(env.uow).recent(query)) };
     const made = await runAfterTurnApart(
       gathered.env,
       input.agent,
@@ -239,9 +239,7 @@ export async function runFactsJob(inUnit: OperationUnit, input: FactsJobInput): 
         offering: offeringPricesOf(env.client),
         hooks: env.hooks,
       });
-      for (const { run, attempts } of made.runs) {
-        await journal.recordRun(run, attempts, env.clock.now());
-      }
+      await journal.recordRuns(made.runs, env.clock.now());
       return made.failed;
     });
     // A stale event (the job was abandoned meanwhile) leaves no entry: the job is abandoned.

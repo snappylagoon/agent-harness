@@ -319,4 +319,40 @@ describe("turn summaries and facts together after the turn", () => {
     expect((await made.uow.memories.ofSession(seeded.session.id)).map((fact) => fact.statement)).toEqual(["Ann deploys on Fridays"]);
     expect((await made.uow.summaries.turnSummary(out.turn.id, seeded.timeline.id))?.content).toBe("Ann noted that deploys happen on Fridays.");
   });
+
+  test("reads go through the read unit, and the store is one write unit with one commit for every run", async () => {
+    const made = fresh();
+    const config = { operations: { memory: { enabled: true }, summaries: { operations: { turn: { enabled: true } } } } };
+    await made.uow.sessionTypes.add(newSessionType({ code: "chat", name: "Chat" }));
+    await made.uow.sessionTypes.addSettings(
+      newSessionTypeSettings({ sessionType: "chat", version: 1, config: config as never, runtime: { graph: "chat", harness: null } }),
+    );
+    const seeded = await seedSession(made.uow, { ownerId: "ann", tenant: "acme" });
+    await made.uow.commit();
+    const model = new ParallelPostTurnModel();
+    const starts: FactsJobInput[] = [];
+    const agents = new StaticAgentSource(
+      (_session, sessionConfig, commit) =>
+        new AiAgent("agent", { model: "test:m", client: model, commit, clock: made.clock, graph: graphKind("chat")?.graphFor?.(sessionConfig) ?? null }),
+    );
+    const env = createSessionEnv({ uow: made.uow, clock: made.clock, agents, heartbeatSeconds: 0, startFacts: (input) => starts.push(input) });
+    const out = await generate(env, { caller: ann, sessionId: seeded.session.id, message: "I deploy on Fridays" });
+    const jobs = new FactsJobs();
+    jobs.dispatch(seeded.session.id, out.turn.id, TurnSaved);
+    const entered = { read: 0, write: 0 };
+    const spy = (kind: "read" | "write") => async <T>(work: (env: SessionEnv) => Promise<T>): Promise<T> => {
+      entered[kind] += 1;
+      return await work(counted);
+    };
+    let commits = 0;
+    const counting = new Proxy(env.uow, {
+      get: (target, key) => (key === "commit" ? async () => (commits += 1, await target.commit()) : Reflect.get(target, key)),
+    });
+    const counted: SessionEnv = { ...env, uow: counting };
+    expect(await runFactsJob(spy("write"), { ...starts[0]!, jobs }, spy("read"))).toBe(Stored);
+    expect((await made.uow.operationRuns.list({ sessionId: seeded.session.id, limit: 10 })).length).toBeGreaterThanOrEqual(2);
+    expect(entered.write).toBe(1);
+    expect(entered.read).toBeGreaterThanOrEqual(1);
+    expect(commits).toBe(1);
+  });
 });

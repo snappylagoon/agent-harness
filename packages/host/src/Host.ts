@@ -1461,9 +1461,9 @@ class Host implements IHost {
   async computerStatus(input: { caller: AiCaller; sessionId?: string }) {
     const scope = this.computerAutomationRelay.authority();
     const unavailable = computerStatusReason({ os: process.platform === "win32", elevated: this.options.computerWindows?.elevated?.() === true, controller: scope.controller !== null });
-    return this.withEnv(env => automationCatalogue.computerStatus(env, { ...input, ...(unavailable === undefined ? {} : { unavailable }) }, scope));
+    return this.withReadEnv(env => automationCatalogue.computerStatus(env, { ...input, ...(unavailable === undefined ? {} : { unavailable }) }, scope), "computer.status");
   }
-  async listBrowserGrants(input: { caller: AiCaller; sessionId: string }) { return this.withEnv(env => automationCatalogue.listBrowserGrants(env, input, this.browserAutomationRelay.authority())); }
+  async listBrowserGrants(input: { caller: AiCaller; sessionId: string }) { return this.withReadEnv(env => automationCatalogue.listBrowserGrants(env, input, this.browserAutomationRelay.authority()), "browser.grants.list"); }
   async createBrowserGrant(input: { caller: AiCaller; sessionId: string; requestId: string; origins: readonly string[]; screenshots?: boolean; expiresAt: number }) {
     const detached = { caller: AiCallerSchema.parse(input.caller), sessionId: input.sessionId, requestId: input.requestId, navigation: { kind: "approved_origins" as const, origins: [...input.origins] }, screenshots: input.screenshots ?? false, expiresAt: input.expiresAt };
     const scope = this.browserAutomationRelay.authority();
@@ -1476,7 +1476,7 @@ class Host implements IHost {
   }
   async revokeBrowserGrant(input: { caller: AiCaller; grantId: string; expectedRevision: number }) { return this.withEnv(env => automationCatalogue.revokePublicBrowserGrant(env, input, this.browserAutomationRelay.authority())); }
   async getBrowserCapture(input: { caller: AiCaller; captureId: string }) { return this.withEnv(async env => automationCatalogue.browserCaptureView(await automationCatalogue.getBrowserCapture(env, input, this.browserAutomationRelay.authority()))); }
-  async listBrowserCaptures(input: { caller: AiCaller; sessionId: string }) { return this.withEnv(env => automationCatalogue.listBrowserCaptures(env, input, this.browserAutomationRelay.authority())); }
+  async listBrowserCaptures(input: { caller: AiCaller; sessionId: string }) { return this.withReadEnv(env => automationCatalogue.listBrowserCaptures(env, input, this.browserAutomationRelay.authority()), "browser.captures.list"); }
   async readBrowserCapture(input: { caller: AiCaller; captureId: string }) { return this.withEnv(env => automationCatalogue.readBrowserCapture(env, input, this.browserAutomationRelay.authority())); }
   async promoteBrowserCapture(input: { caller: AiCaller; captureId: string }) { return this.withEnv(env => automationCatalogue.promoteBrowserCapture(env, input, this.browserAutomationRelay.authority())); }
   private automationDriver: AutomationRunDriver | undefined;
@@ -1812,7 +1812,7 @@ class Host implements IHost {
 
   /** Starts the post-turn operations job of a saved turn apart from the caller: later, in units of its own, with no unit held while the model runs. It never throws. */
   private startFacts(input: Parameters<NonNullable<SessionEnv["startFacts"]>>[0]): void {
-    this.trackBackgroundJob(() => runFactsJob((work) => this.withEnv(work, {}, "host.facts"), input));
+    this.trackBackgroundJob(() => runFactsJob((work) => this.withEnv(work, {}, "host.facts"), input, (work) => this.withReadEnv(work, "host.facts.read")));
   }
 
   /** Starts the automatic session title job apart from the turn, in parallel with model generation and holding no unit while the model runs. It never throws. */
@@ -2568,7 +2568,7 @@ class Host implements IHost {
     return {
       worker: this.worker,
       withEnv: (work) => this.withEnv(work),
-      withReadEnv: (work) => this.withReadEnv(work),
+      withReadEnv: (work, label) => this.withReadEnv(work, label),
       detach: (name, work) => {
         this.assertOpen("detach");
         const running: Promise<void> = work().then(
@@ -3482,7 +3482,8 @@ class Host implements IHost {
 
   private get turnHost(): TurnMethodsHost {
     return {
-      withEnv: (work) => this.withEnv(work),
+      withEnv: (work, overrides, label) => this.withEnv(work, overrides, label),
+      withReadEnv: (work, label) => this.withReadEnv(work, label),
       runDetached: (turnId) => this.runDetached(turnId),
       streamEnv: () => this.streamEnv(),
       closing: this.closing.signal,

@@ -12,7 +12,7 @@ export const SessionMessageEntity: EntitySchema<any> = table(
   "SessionMessage",
   "session_messages",
   {
-    turnId: reference(() => SessionTurnEntity, "turn_id", { primary: true }),
+    turnId: reference(() => SessionTurnEntity, "turn_id", { primary: true, index: false }),
     id: text("id", { primary: true }),
     sequence: integer("sequence"),
     message: typedJson(AiMessageSchema, "message"),
@@ -44,18 +44,11 @@ export const SessionTurnTraceEntity: EntitySchema<any> = table(
   },
 );
 
-export const SessionAppliedEventEntity: EntitySchema<any> = table("SessionAppliedEvent", "session_applied_events", {
-  turnId: reference(() => SessionTurnEntity, "turn_id", { primary: true }),
-  seq: integer("seq", { primary: true }),
-  kind: text("kind"),
-  appliedAt: epoch("applied_at"),
-});
-
 export const SessionToolCallEntity: EntitySchema<any> = table(
   "SessionToolCall",
   "session_tool_calls",
   {
-    turnId: reference(() => SessionTurnEntity, "turn_id", { primary: true }),
+    turnId: reference(() => SessionTurnEntity, "turn_id", { primary: true, index: false }),
     callId: text("call_id", { primary: true }),
     toolUseId: text("tool_use_id"),
     state: text("state"),
@@ -246,7 +239,6 @@ export const SessionPromptSnapshotEntity: EntitySchema<any> = table("SessionProm
 export const RECORDS_ENTITIES: readonly EntitySchema<any>[] = [
   SessionMessageEntity,
   SessionTurnTraceEntity,
-  SessionAppliedEventEntity,
   SessionToolCallEntity,
   SessionTurnSummaryEntity,
   SessionSummaryEntity,
@@ -264,7 +256,6 @@ export const RECORDS_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = 
     entity: SessionTurnTraceEntity,
     fields: Object.keys(newSessionTurnTrace({ sessionId: "s", turnId: "t", blobRef: "b" })),
   },
-  SessionAppliedEvent: { entity: SessionAppliedEventEntity, fields: ["turnId", "seq", "kind", "appliedAt"] },
   SessionToolCall: {
     entity: SessionToolCallEntity,
     fields: ["turnId", "callId", "toolUseId", "state", "deadline", "repairOf", "parkedToken", "call"],

@@ -78,6 +78,8 @@ export interface ISessionTurnRepository {
 
   claim(turnId: string, worker: string, at: Date): Promise<boolean>;
 
+  anyPending(): Promise<boolean>;
+
   claimNext(
     worker: string,
     at: Date,

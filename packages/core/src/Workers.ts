@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const WorkerId = { Extractor: "extractor", Grep: "grep" } as const;
+export const WorkerId = { Extractor: "extractor", Grep: "grep", StallWatchdog: "stall_watchdog" } as const;
 export type WorkerId = (typeof WorkerId)[keyof typeof WorkerId];
 
 export type WorkerEntry = {
@@ -15,6 +15,7 @@ export type WorkerEntry = {
 export const WORKERS: readonly WorkerEntry[] = [
   { id: WorkerId.Extractor, source: "packages/plugin-extractors/src/Worker.ts", bundled: "Worker", sibling: "ExtractWorker.ts" },
   { id: WorkerId.Grep, source: "packages/sessions/src/search/GrepWorker.ts", bundled: "GrepWorker", sibling: "GrepWorker.ts" },
+  { id: WorkerId.StallWatchdog, source: "packages/core/src/StallWatchdogWorker.ts", bundled: "StallWatchdogWorker", sibling: "StallWatchdogWorker.ts" },
 ];
 
 export const workerEnvName = (id: WorkerId): string => `AGENT_HARNESS_WORKER_${id.toUpperCase()}`;

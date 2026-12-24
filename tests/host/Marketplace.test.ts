@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -64,9 +64,9 @@ afterEach(async () => {
   }
 });
 
-const codeOf = (work: () => unknown): string | undefined => {
+const codeOf = async (work: () => unknown): Promise<string | undefined> => {
   try {
-    work();
+    await work();
   } catch (error) {
     return (error as { code?: string }).code;
   }
@@ -76,27 +76,47 @@ const codeOf = (work: () => unknown): string | undefined => {
 describe("a host with the marketplace mounted", () => {
   test("adds a marketplace, refuses an untrusted install, installs a trusted one, and the skill shows in skills.list", async () => {
     const host = await open(true);
-    host.marketplaceAdd({ kind: "marketplace", ref: marketplaceFolder() });
+    await host.marketplaceAdd({ kind: "marketplace", ref: marketplaceFolder() });
     expect(host.marketplaceList()).toMatchObject({ marketplaces: [{ name: "team", plugins: 1 }], plugins: [{ plugin: "tools", installed: [] }], scopes: ["user"] });
-    expect(host.marketplaceInspect({ kind: "plugin", ref: "tools@team" })).toMatchObject({ version: "1.0.0", contents: { skills: 1 } });
-    expect(codeOf(() => host.marketplaceAdd({ kind: "plugin", ref: "tools@team" }))).toBe("marketplace_needs_trust");
-    host.marketplaceAdd({ kind: "plugin", ref: "tools@team", trusted: true });
+    expect(await host.marketplaceInspect({ kind: "plugin", ref: "tools@team" })).toMatchObject({ version: "1.0.0", contents: { skills: 1 } });
+    expect(await codeOf(() => host.marketplaceAdd({ kind: "plugin", ref: "tools@team" }))).toBe("marketplace_needs_trust");
+    await host.marketplaceAdd({ kind: "plugin", ref: "tools@team", trusted: true });
     await until(async () => (await host.listSkills({ caller: { id: "ann" } as never })).items.some((skill) => skill.name === "tools:lint"), "the installed skill is mounted");
     host.marketplaceSetEnabled({ ref: "tools@team", enabled: false });
     await until(async () => !(await host.listSkills({ caller: { id: "ann" } as never })).items.some((skill) => skill.name === "tools:lint"), "a disabled plugin's skill is gone");
   });
 
+  test("a marketplace add that clones keeps the event loop free while git runs", async () => {
+    const host = await open(true);
+    const source = marketplaceFolder();
+    const store = (host.kernel.root as { marketplace: { store: { git: unknown } } }).marketplace.store;
+    store.git = async (args: readonly string[]): Promise<string> => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      cpSync(source, args[args.length - 1] as string, { recursive: true });
+      return "";
+    };
+    let ticked = false;
+    setTimeout(() => {
+      ticked = true;
+    }, 20);
+    const added = host.marketplaceAdd({ kind: "marketplace", ref: "https://example.test/team.git" });
+    expect(ticked).toBe(false);
+    await added;
+    expect(ticked).toBe(true);
+    expect(host.marketplaceList().marketplaces).toMatchObject([{ name: "team" }]);
+  });
+
   test("a store refusal leaves with a marketplace_ code and its details", async () => {
     const host = await open(true);
-    expect(codeOf(() => host.marketplaceRemove({ kind: "marketplace", ref: "nothing" }))).toBe("marketplace_not_found");
-    expect(codeOf(() => host.marketplaceAdd({ kind: "marketplace", ref: "not a source" }))).toBe("marketplace_invalid");
+    expect(await codeOf(() => host.marketplaceRemove({ kind: "marketplace", ref: "nothing" }))).toBe("marketplace_not_found");
+    expect(await codeOf(() => host.marketplaceAdd({ kind: "marketplace", ref: "not a source" }))).toBe("marketplace_invalid");
   });
 });
 
 describe("a host without the marketplace rows", () => {
   test.each(["marketplaceList", "marketplaceInspect", "marketplaceAdd", "marketplaceUpdate", "marketplaceRemove", "marketplaceSetEnabled"] as const)("%s answers marketplace_not_configured", async (method) => {
     const host = await open(false);
-    expect(codeOf(() => (host[method] as (input: unknown) => unknown)({ kind: "marketplace", ref: "x", enabled: true }))).toBe("marketplace_not_configured");
+    expect(await codeOf(() => (host[method] as (input: unknown) => unknown)({ kind: "marketplace", ref: "x", enabled: true }))).toBe("marketplace_not_configured");
   });
 });
 

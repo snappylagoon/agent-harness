@@ -3,7 +3,7 @@ import { posix, win32 } from "node:path";
 
 import { syncCall } from "@agent-harness/core/SyncCalls";
 
-export const GitErrorCode = { Failed: "git_failed", NotFound: "git_not_found" } as const;
+export const GitErrorCode = { Failed: "git_failed", NotFound: "git_not_found", QueueFull: "git_queue_full" } as const;
 export type GitErrorCode = (typeof GitErrorCode)[keyof typeof GitErrorCode];
 
 export const GIT_FAILED = GitErrorCode.Failed;

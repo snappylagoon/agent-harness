@@ -45,9 +45,9 @@ describe("commandsToAvailable", () => {
     ];
     const skills = [{ name: "s", description: "S", inputs: [{ name: "q" }] }, { name: "t", description: "T", inputs: [] }];
     expect(commandsToAvailable(commands, skills)).toEqual([
-      { name: "cmd:a", description: "A", input: { hint: "<x> <y>" } },
       { name: "skill:s", description: "S", input: { hint: "<q>" } },
       { name: "skill:t", description: "T" },
+      { name: "cmd:a", description: "A", input: { hint: "<x> <y>" } },
     ]);
   });
 });

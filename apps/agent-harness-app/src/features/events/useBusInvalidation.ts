@@ -9,6 +9,7 @@ import { useConnection } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import type { SwapChannel } from "../../connection/Swap";
 import { EVERYTHING, INVALIDATES, intersectTypes } from "./invalidation";
+import { SESSION } from "./invalidation/Keys";
 import {native} from "../../native/Native";
 import {connectBrowserActions} from "../browser/Automation";
 import type {BrowserActionFeed} from "../browser/Automation";
@@ -17,12 +18,13 @@ import type {ComputerActionFeed} from "../computer/Automation";
 import {connectComputerFacts} from "../computer/Facts";
 import {dockChatSessionIds} from "../computer/Sessions";
 import {dockOnScreen,onDockChange} from "../layout/useDockKeys";
+import { createVisibleInvalidator } from "./VisibleInvalidate";
 import {eventHubOf} from "./EventHub";
 import {createNativeHalves} from "../native/Halves";
 import type {NativeHalves} from "../native/Halves";
 
 
-export const busTiming = { debounceMs: 200, busyDebounceMs: 1_000, busyBurst: 20, firstPauseMs: 1_000, longestPauseMs: 30_000, swapWaitMs: 120_000 };
+export const busTiming = { debounceMs: 200, busyDebounceMs: 1_000, busyBurst: 20, worktreeDebounceMs: 500, firstPauseMs: 1_000, longestPauseMs: 30_000, swapWaitMs: 120_000 };
 
 export { INVALIDATES };
 
@@ -37,9 +39,30 @@ const SCOPED_SESSION_EVENTS = new Set<string>([
   EventType.TurnWaiting, EventType.TurnCancelRequested, EventType.TurnSteered, EventType.TurnQueueChanged, EventType.TurnChangesRecorded,
 ]);
 
+/** The task folder and worktree events: each says which project changed, and the app joins them in a longer window. */
+export const WORKTREE_FAMILY = new Set<string>([EventType.ProjectWorktreesChanged, EventType.TaskFolderChanged]);
+
+const PROJECT_SCOPED_EVENTS = new Set<string>([...WORKTREE_FAMILY, EventType.TaskFolderCreated, EventType.TaskFolderRemoved]);
+
+const projectIdOf = (data: unknown): string | null => {
+  const id = data !== null && typeof data === "object" && "project_id" in data ? data.project_id : null;
+  return typeof id === "string" && id.trim() !== "" ? id : null;
+};
+
+/** The queries one project's workspaces and worktrees feed: its workspaces (with lineage), their status and its branches. */
+export const projectWorkspaceKeys = (projectId: string): readonly QueryKey[] => [keys.projects.workspaces(projectId), keys.projects.workspaceStatus(projectId), keys.projects.gitBranchesOf(projectId)];
+
 export function invalidatesOf(type: string, data?: unknown): readonly QueryKey[] {
   const exact = INVALIDATES[type];
   if (exact !== undefined) {
+    if (PROJECT_SCOPED_EVENTS.has(type)) {
+      const projectId = projectIdOf(data);
+      if (projectId === null) return exact;
+      const scoped = projectWorkspaceKeys(projectId);
+      if (type === EventType.TaskFolderCreated) return [...scoped, keys.projects.summaries];
+      if (type === EventType.TaskFolderRemoved) return [...scoped, keys.projects.summaries, ...SESSION];
+      return scoped;
+    }
     if (!SCOPED_SESSION_EVENTS.has(type)) return exact;
     const sessionId = data !== null && typeof data === "object" && "session_id" in data ? data.session_id : null;
     if (typeof sessionId !== "string" || sessionId.trim() === "") return exact;
@@ -63,6 +86,8 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
   const hub = eventHubOf(client);
   const abort = new AbortController();
   const pending = new Map<string, QueryKey>();
+  const slow = new Map<string, QueryKey>();
+  let slowTimer: ReturnType<typeof setTimeout> | undefined;
   let burst = 0;
   let flushTimer: ReturnType<typeof setTimeout> | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -79,6 +104,17 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
     if (list.length > 0 && !abort.signal.aborted) {
       invalidate(list);
     }
+  };
+  const flushSlow = (): void => {
+    slowTimer = undefined;
+    const list = [...slow.values()];
+    slow.clear();
+    if (list.length > 0 && !abort.signal.aborted) invalidate(list);
+  };
+  const markSlow = (list: readonly QueryKey[]): void => {
+    if (abort.signal.aborted) return;
+    for (const key of list) slow.set(keyId(key), key);
+    slowTimer ??= setTimeout(flushSlow, busTiming.worktreeDebounceMs);
   };
   const mark = (list: readonly QueryKey[]): void => {
     if (abort.signal.aborted) return;
@@ -118,7 +154,8 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
           swap?.markPending();
         } else {
           browser?.fact(one);computer?.fact(one);hub.publish(one);
-          mark(invalidatesOf(String(one.type), one.data));
+          const wanted = invalidatesOf(String(one.type), one.data);
+          if (WORKTREE_FAMILY.has(String(one.type)) && projectIdOf(one.data) !== null) markSlow(wanted); else mark(wanted);
         }
       }
     } catch {
@@ -150,8 +187,9 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
   return () => {
     abort.abort();
     clearTimeout(flushTimer);
+    clearTimeout(slowTimer);
     clearTimeout(retryTimer);
-    pending.clear();
+    pending.clear();slow.clear();
     browser?.stop();
     void computer?.stop();void halves?.stop().catch(()=>undefined);
   };
@@ -167,16 +205,13 @@ export function useBusInvalidation(): void {
       const computerPort=mode==="tauri"?native.computer()?.automation:undefined;
       const computer=computerPort?connectComputerActions(client,computerPort):undefined;
       const shell=mode==="tauri"?native.computer()?.shell:undefined;
-      const invalidate=(list: readonly QueryKey[]): void => {
-        for (const queryKey of list) {
-          void queries.invalidateQueries({ queryKey, refetchType: "active" });
-        }
-      };
+      const visible=createVisibleInvalidator(queries,typeof document==="undefined"?undefined:document);
+      const invalidate=visible.invalidate;
       const stopFacts=shell?connectComputerFacts(client,shell,dockChatSessionIds,()=>invalidate([keys.computer.all])):undefined;
       const halves=computer?createNativeHalves([{id:"computer",bind:computer.bind,unbind:computer.unbind}],{bindWhen:dockOnScreen}):undefined;
       const stopBus=startBusInvalidation(client, invalidate, { swap,browser,computer,halves });
       const stopDock=halves?onDockChange(()=>halves.dockChanged()):undefined;
-      return ()=>{stopDock?.();stopFacts?.();stopBus();};
+      return ()=>{stopDock?.();stopFacts?.();stopBus();visible.stop();};
     },
     [client, swap, queries,mode],
   );

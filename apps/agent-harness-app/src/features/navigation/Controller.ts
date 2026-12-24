@@ -20,6 +20,8 @@ import { CHATS_PATH, DRAFT_PANE_PARAM, GLOBAL_WORKSPACE, GRID_PARAM, PROJECTS_PA
 import type { ParsedWorkspaceRoute, WorkspaceScope } from "./Routes";
 
 export const refreshTiming = { debounceMs: 1_500, retryMs: [1_000, 3_000] as readonly number[] };
+/** A first-load lookup that fails asks the host if it is alive (`meta.health`). An answering host is busy: wait with backoff and retry quietly until `ceilingMs`. */
+export const navigationWait = { probeMs: 5_000, backoffMs: [1_000, 2_000, 4_000, 8_000, 10_000] as readonly number[], ceilingMs: 300_000 };
 const RESUME_KEY = "navigation.last_route";
 export type HistoryMode = "push" | "replace" | "observed";
 export const selectionPath = (doc: LayoutDoc): string => {
@@ -51,6 +53,15 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
   let stopped = false;
   let resolution: AbortController | null = null;
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+  let waitTimer: ReturnType<typeof setTimeout> | undefined;
+  let probe: AbortController | null = null;
+  const hostAnswers = async (signal: AbortSignal): Promise<boolean> => {
+    for (let probeTry = 0; probeTry < 2; probeTry += 1) {
+      try { await activeResult(client.meta.health({}, { signal }), signal); return true; }
+      catch { if (signal.aborted) return false; }
+    }
+    return false;
+  };
   const activeResult = <T,>(work: Promise<T>, signal: AbortSignal): Promise<T> => new Promise((resolve, reject) => {
     const aborted = (): void => reject(signal.reason ?? new Error("Navigation cancelled"));
     if (signal.aborted) { aborted(); return; }
@@ -150,9 +161,13 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
       console.error(`[navigation] project setup failed (project ${scope.id}): ${error instanceof Error ? error.message : String(error)}`);
     }
   };
-  const request = async (target: string, mode: HistoryMode = "push", refresh = false, attempt = 0): Promise<void> => {
+  const request = async (target: string, mode: HistoryMode = "push", refresh = false, attempt = 0, busy: { since: number; tries: number } | null = null): Promise<void> => {
     const requestId = ++serial;
+    const requestedTarget = target;
+    const requestedMode = mode;
     clearTimeout(refreshTimer);
+    clearTimeout(waitTimer);
+    probe?.abort();
     const hashNow = (): string => typeof window === "undefined" ? "" : window.location.hash;
     const hashAtStart = refresh ? hashNow() : null;
     const movedOn = (): boolean => hashAtStart !== null && hashNow() !== hashAtStart;
@@ -301,6 +316,23 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
           return;
         }
       }
+      if (!background && !missing) {
+        const since = busy?.since ?? Date.now();
+        if (Date.now() - since < navigationWait.ceilingMs) {
+          const own = new AbortController();
+          probe = own;
+          const timeout = setTimeout(() => own.abort(new Error("Host health probe timed out")), navigationWait.probeMs);
+          const alive = await hostAnswers(own.signal);
+          clearTimeout(timeout);
+          if (stopped || state.requestId !== requestId) return;
+          if (alive) {
+            const tries = (busy?.tries ?? 0) + 1;
+            const pause = navigationWait.backoffMs[Math.min(tries - 1, navigationWait.backoffMs.length - 1)] ?? 10_000;
+            waitTimer = setTimeout(() => { if (!stopped && state.requestId === requestId) void request(requestedTarget, requestedMode, refresh, attempt, { since, tries }); }, pause);
+            return;
+          }
+        }
+      }
       console.error(`[navigation] ${background ? "background refresh" : "route lookup"} failed (target ${target}, attempt ${attempt + 1}): ${error instanceof Error ? error.message : String(error)}`);
       if (background && !missing) {
         emit({ kind: NavigationEventKind.Stale, requestId });
@@ -364,6 +396,6 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     subscribe: (listener: () => void): (() => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     request,
     retry: (): void => { void request(state.target, "replace", true); },
-    stop: (): void => { stopped = true; clearTimeout(refreshTimer); clearTimeout(debounce); resolution?.abort(); stopLayouts(); stopQueries(); emit({ kind: NavigationEventKind.Stopped }); listeners.clear(); },
+    stop: (): void => { stopped = true; clearTimeout(refreshTimer); clearTimeout(waitTimer); probe?.abort(); clearTimeout(debounce); resolution?.abort(); stopLayouts(); stopQueries(); emit({ kind: NavigationEventKind.Stopped }); listeners.clear(); },
   };
 }

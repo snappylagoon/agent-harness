@@ -318,6 +318,8 @@ building it never throws into the turn (`safeCause`).
 
 ## 9. How tests drive the loop
 
+The stress mock provider (`plugin-providers/src/Stress.ts`, docs/PLUGINS.md) is the timed, seeded cousin of the fake: scripts with latency, deltas, thinking, tool calls and faults, played through `stream()` with abort-safe timers.
+
 The fake provider ([plugin-providers/src/Fake.ts](../packages/plugin-providers/src/Fake.ts)) is a `ScriptedBinding`: a list of
 replies (text, or text plus scripted tool calls, with optional usage) that cycles by default and records every context it is
 sent. Its `stream()` yields a single value, the terminal generation, so a request run with the default `stream: true` goes

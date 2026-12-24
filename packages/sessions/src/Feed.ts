@@ -1,5 +1,5 @@
 
-import { jsonCopy } from "@agent-harness/core/JsonCopy";
+import { CounterName, registerCounter } from "@agent-harness/core/Counters";
 import { AiAgentEventKind } from "@agent-harness/agent/events/Kinds";
 import { AiBudgetDimension } from "@agent-harness/agent/records/Context";
 import { AiTurnOutcomeSchema } from "@agent-harness/agent/records/Outcome";
@@ -11,8 +11,9 @@ export const END = "feed.end";
 
 export type FeedLine = { v: number; c: string; e: Record<string, unknown> };
 
+/** The line keeps the event by reference: events are immutable records and no reader changes a line. */
 export function eventLine(event: TraceEvent): FeedLine {
-  return { v: 1, c: lineClass(event), e: jsonCopy(event) as Record<string, unknown> };
+  return { v: 1, c: lineClass(event), e: event as unknown as Record<string, unknown> };
 }
 
 export function marker(kind: string, fields: Readonly<Record<string, unknown>> = {}): FeedLine {
@@ -79,28 +80,53 @@ class Wake {
   }
 }
 
+const LINE_BYTES = 512;
+
+/** A cheap size guess: delta text length plus a constant; no JSON of the line. */
+function estimateBytes(line: FeedLine): number {
+  if (line.e["kind"] === AiAgentEventKind.ModelDelta) {
+    const text = (line.e["delta"] as { text?: unknown } | undefined)?.text;
+    return LINE_BYTES + (typeof text === "string" ? text.length : 0);
+  }
+  return LINE_BYTES;
+}
+
 class Reader {
   readonly cap: number;
+  readonly byteCap: number;
+  bytes = 0;
   items: FeedLine[] = [];
   lagged = false;
   ended = false;
   readonly wake = new Wake();
 
-  constructor(cap: number) {
+  constructor(cap: number, byteCap: number) {
     this.cap = cap;
+    this.byteCap = byteCap;
   }
 
   push(line: FeedLine): void {
     if (this.lagged) {
       return;
     }
-    if (this.items.length >= this.cap) {
+    const size = estimateBytes(line);
+    if (this.items.length >= this.cap || this.bytes + size > this.byteCap) {
       this.lagged = true;
       this.items = [];
+      this.bytes = 0;
     } else {
       this.items.push(line);
+      this.bytes += size;
     }
     this.wake.notify();
+  }
+
+  take(): FeedLine | undefined {
+    const line = this.items.shift();
+    if (line !== undefined) {
+      this.bytes = Math.max(0, this.bytes - estimateBytes(line));
+    }
+    return line;
   }
 
   finish(): void {
@@ -111,9 +137,33 @@ class Reader {
 
 class Channel {
   buffer: FeedLine[] = [];
+  /** Index of the oldest live line; lines before it are dropped and compacted away in batches. */
+  head = 0;
+  evicted = false;
   trimmed = false;
   state: string | null = null;
   readers: Reader[] = [];
+
+  get size(): number {
+    return this.buffer.length - this.head;
+  }
+
+  /** Drops the oldest line; returns false when there is none. */
+  dropOldest(): boolean {
+    if (this.size === 0) return false;
+    this.buffer[this.head] = undefined as unknown as FeedLine;
+    this.head += 1;
+    this.trimmed = true;
+    if (this.head >= 1024 && this.head * 2 >= this.buffer.length) {
+      this.buffer = this.buffer.slice(this.head);
+      this.head = 0;
+    }
+    return true;
+  }
+
+  lines(): FeedLine[] {
+    return this.buffer.slice(this.head);
+  }
 }
 
 class Attachment implements IFeedAttachment {
@@ -127,7 +177,7 @@ class Attachment implements IFeedAttachment {
   constructor(channel: Channel, reader: Reader) {
     this.channel = channel;
     this.reader = reader;
-    this.backlog = [...channel.buffer];
+    this.backlog = channel.lines();
     this.trimmed = channel.trimmed;
     this.state = channel.state;
   }
@@ -139,7 +189,7 @@ class Attachment implements IFeedAttachment {
   async *live(): AsyncIterable<FeedLine> {
     const reader = this.reader;
     while (true) {
-      const next = reader.items.shift();
+      const next = reader.take();
       if (next !== undefined) {
         yield next;
       } else if (reader.lagged || reader.ended) {
@@ -162,20 +212,45 @@ class Attachment implements IFeedAttachment {
 export type MemoryTurnFeedOptions = {
   readonly maxEvents?: number;
   readonly readerEvents?: number;
+  /** Estimated bytes one reader may hold unread before it lags (default 8 MiB). */
+  readonly readerBytes?: number;
   readonly keepFinished?: number;
+  /** Most channels held at once, unfinished ones included. */
+  readonly maxChannels?: number;
+  /** Most lines held across all channels. */
+  readonly maxTotalLines?: number;
 };
 
 export class MemoryTurnFeed implements ITurnFeed {
   private readonly max: number;
   private readonly readerCap: number;
+  private readonly readerByteCap: number;
   private readonly keep: number;
+  private readonly maxChannels: number;
+  private readonly maxTotalLines: number;
+  private total = 0;
   private readonly channels = new Map<string, Channel>();
   private readonly finished = new Set<string>();
+  private readonly unregister: (() => void)[] = [];
 
   constructor(options: MemoryTurnFeedOptions = {}) {
-    this.max = options.maxEvents ?? 10_000;
+    this.max = options.maxEvents ?? 2_000;
     this.readerCap = options.readerEvents ?? 1_000;
-    this.keep = options.keepFinished ?? 256;
+    this.readerByteCap = options.readerBytes ?? 8 * 1024 * 1024;
+    this.keep = options.keepFinished ?? 32;
+    this.maxChannels = options.maxChannels ?? 256;
+    this.maxTotalLines = options.maxTotalLines ?? 20_000;
+    this.unregister.push(
+      registerCounter(CounterName.FeedChannels, () => this.channels.size),
+      registerCounter(CounterName.FeedBufferedLines, () => {
+        return this.total;
+      }),
+    );
+  }
+
+  /** Stops reporting this feed on the memory line. */
+  dispose(): void {
+    for (const off of this.unregister.splice(0)) off();
   }
 
   private channel(turnId: string): Channel {
@@ -183,6 +258,7 @@ export class MemoryTurnFeed implements ITurnFeed {
     if (found === undefined) {
       found = new Channel();
       this.channels.set(turnId, found);
+      this.enforce(found);
     }
     return found;
   }
@@ -194,16 +270,56 @@ export class MemoryTurnFeed implements ITurnFeed {
       this.finished.delete(turnId);
     }
     return async (event: TraceEvent): Promise<void> => {
+      if (channel.evicted) {
+        return;
+      }
       const line = eventLine(event);
-      if (channel.buffer.length >= this.max) {
-        channel.buffer.shift();
-        channel.trimmed = true;
+      if (channel.size >= this.max && channel.dropOldest()) {
+        this.total -= 1;
       }
       channel.buffer.push(line);
+      this.total += 1;
       for (const reader of channel.readers) {
         reader.push(line);
       }
+      if (this.total > this.maxTotalLines) {
+        this.enforce(channel);
+      }
     };
+  }
+
+  private remove(turnId: string): void {
+    const channel = this.channels.get(turnId);
+    if (channel === undefined) return;
+    this.total -= channel.size;
+    channel.evicted = true;
+    channel.buffer = [];
+    channel.head = 0;
+    this.channels.delete(turnId);
+    this.finished.delete(turnId);
+  }
+
+  /** Keeps the channel count and the line total under their caps: finished channels go first, then the oldest unfinished one nobody reads. */
+  private enforce(keep: Channel): void {
+    while (this.channels.size > this.maxChannels || this.total > this.maxTotalLines) {
+      let victim: string | null = null;
+      for (const id of this.finished) {
+        if (this.channels.get(id)?.readers.length === 0) {
+          victim = id;
+          break;
+        }
+      }
+      if (victim === null) {
+        for (const [id, channel] of this.channels) {
+          if (channel !== keep && channel.readers.length === 0) {
+            victim = id;
+            break;
+          }
+        }
+      }
+      if (victim === null) return;
+      this.remove(victim);
+    }
   }
 
   end(turnId: string, state: string): void {
@@ -219,8 +335,7 @@ export class MemoryTurnFeed implements ITurnFeed {
     this.finished.add(turnId);
     while (this.finished.size > this.keep) {
       const gone = this.finished.values().next().value as string;
-      this.finished.delete(gone);
-      this.channels.delete(gone);
+      this.remove(gone);
     }
   }
 
@@ -229,7 +344,7 @@ export class MemoryTurnFeed implements ITurnFeed {
     if (channel === undefined) {
       return null;
     }
-    const reader = new Reader(this.readerCap);
+    const reader = new Reader(this.readerCap, this.readerByteCap);
     if (channel.state !== null) {
       reader.ended = true;
     }

@@ -1,6 +1,7 @@
 
 export { type AiCaller, AiCallerKind, AiCallerSchema } from "./Caller";
 export { AsyncLock, type Deferred, deferred, Semaphore, withTimeout } from "./Async";
+export { linkedSignal, type LinkedSignal } from "./LinkedSignal";
 export { chunkText } from "./Chunking";
 export { type Clock, type IClock, SystemClock, clockTimeZone, systemClock } from "./Clock";
 export { embeddingInputsOf } from "./EmbeddingInputs";

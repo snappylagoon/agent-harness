@@ -62,7 +62,7 @@ test("libSQL reuses a bound SQL template with different scalar and blob values",
   for (const [id, flag] of [["first ' returning ?", true], ["second", false]] as const) {
     await connection.execute(template, [id, START, flag, Buffer.from(id)], "run");
     const row = await connection.execute("select id, at, flag, hex(bytes) as bytes from bindings where id = ?", [id], "get");
-    expect(row).toEqual({ id, at: START.getTime(), flag: Number(flag), bytes: Buffer.from(id).toString("hex").toUpperCase() });
+    expect(row as unknown).toEqual({ id, at: START.getTime(), flag: Number(flag), bytes: Buffer.from(id).toString("hex").toUpperCase() });
   }
   expect(inserts).toEqual([template]);
 });

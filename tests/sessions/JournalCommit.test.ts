@@ -153,7 +153,7 @@ function setup(policy = newJournalPolicy(), screen: ((text: string) => string) |
   const uow = unit as unknown as ISessionUnitOfWork;
   const session = newSession({ agentRef: "a", sessionType: "chat", ownerId: "alice" });
   const turn = newSessionTurn({ sessionId: session.id, originTimelineId: "t", depth: 0 });
-  const journal = new SessionJournal(uow, session, turn, policy, { screen });
+  const journal = new SessionJournal(uow, session, turn, policy, { screen, maxBatchEvents: 1 });
   return { unit, journal, turn, session };
 }
 
@@ -182,7 +182,7 @@ function toolCall(callId: string, state: "pending" | "pending" = "pending") {
   };
 }
 
-describe("one event, one transaction", () => {
+describe("a journal that flushes every event", () => {
   test("a permission request without a tool call still fires session approval", async () => {
     const { unit, session, turn } = setup();
     const dispatcher = new HookDispatcher();

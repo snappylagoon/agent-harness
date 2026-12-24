@@ -137,6 +137,14 @@ export class AuthService extends Service implements IAuthService {
     return this.auth.authenticators();
   }
 
+  /** Extends the chain with one more authenticator (appended last). Returns the remover. */
+  addAuthenticator(authenticator: IAuthenticator): () => void {
+    if (!(this.auth instanceof Auth)) {
+      throw new Error("the auth seam was given a prebuilt auth: its chain cannot be extended");
+    }
+    return this.auth.addAuthenticator(authenticator);
+  }
+
   connect(runtime: AuthRuntime): void {
     this.runtime = runtime;
   }

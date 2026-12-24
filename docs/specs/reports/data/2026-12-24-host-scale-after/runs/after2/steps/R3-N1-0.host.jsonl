@@ -1,0 +1,2 @@
+{"t":"2026-12-24T05:21:45.697Z","level":"warn","kind":"loop_lag","pid":48944,"driftMs":229,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T05:21:48.484Z","level":"warn","kind":"slow_transaction","pid":48944,"label":"turn.execute","ms":223,"statements":12}

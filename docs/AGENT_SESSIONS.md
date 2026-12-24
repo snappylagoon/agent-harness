@@ -10,7 +10,7 @@ the end.
 ## TLDR
 
 1. A **session** (`packages/sessions`) is one conversation: it has an owner, a tenant, a type, and an ordered set of **turns** on **timelines** (branches).
-2. A **turn** is written before the loop runs and is closed once; the **journal** commits every loop event as its own transaction, so a dead process leaves rows that say how far it got.
+2. A **turn** is written before the loop runs and is closed once; the **journal** commits the loop events in batches (one transaction per batch, flushed at least every 200 ms and at every risky point), so a dead process leaves rows that say how far it got.
 3. A tool can run as a background **job**, and a delegate runs as a **child session**; a child's approvals travel up to the origin (root) session as stored asks.
 4. `sessions` talks to storage only through ports (`ISessionUnitOfWork` plus 19 repositories); `storage` implements them with MikroORM over libSQL (default), SQLite or PostgreSQL, one driver package each.
 5. Access is a port (`IAccessPolicy`, owner-only by default); the trace is a JSONL event log outside the database; summaries and memory facts are projections that are never the source of truth.
@@ -133,7 +133,7 @@ stateDiagram-v2
 
 The idempotency key is `job:<id>`. Cancelling the turn does **not** cancel its jobs. A job has a time limit (`DEFAULT_JOB_SECONDS`; the doc says one hour). No job survives a process restart: it is marked `lost` and delivered as such.
 
-A catalog delegate is such a background tool: a call returns the job handle and the child session id at once, the chat is not blocked, and the result is delivered by the table above. The number running per chat is capped by `limits.maxRunningDelegates` (3 when unset); an over-cap call waits as a `pending` child turn, and only a call past 20 waiting fails with `delegate_cap_reached` and tells the lead to queue the issue (docs/AGENTS.md, docs/JOBS_AND_SUBAGENT_SESSIONS.md).
+A catalog delegate is such a background tool: a call returns the job handle and the child session id at once, the chat is not blocked, and the result is delivered by the table above. The number running per chat is capped by `limits.maxRunningDelegates` (3 when unset); an over-cap call waits as a `pending` child turn, and only a call past 20 waiting fails with `delegate_cap_reached` and tells the lead to queue the issue. One task tree (the root session and all below it) holds at most 16 live sub-agents: the call after that fails at once with `delegate_tree_full` and makes no child (docs/AGENTS.md, docs/JOBS_AND_SUBAGENT_SESSIONS.md).
 
 In a project chat the delegate tool takes an optional `task_folder` (a name). With it the host makes the workspace first, through the same create path as `projects.workspaces.create` (keyed lock, rollback, the `task_folder.created` event). It writes a lineage row (origin `orchestrator`, parent the lead session) and binds the child session to the folder. Without it the child inherits the lead's folder. If the create fails, the call is a tool failure with the create error's code, and no child session, issue start or job exists. A chat with no project, or a host with no `SessionEnv.taskFolders` seam, refuses the argument too. The tool description text is unchanged: only the input schema has the argument. The call passes no setup commands, so none run on this unattended path.
 
@@ -242,7 +242,6 @@ erDiagram
     SESSION_TURNS ||--o{ SESSION_TIMELINE_TURNS : "member of"
     SESSION_TURNS ||--o{ SESSION_MESSAGES : appends
     SESSION_TURNS ||--o{ SESSION_TOOL_CALLS : "calls"
-    SESSION_TURNS ||--o{ SESSION_APPLIED_EVENTS : "marker turn_id seq"
     SESSION_TURNS ||--o{ SESSION_TURN_TRACES : "span manifest"
     SESSION_TURNS ||--o{ SESSION_TURN_SUMMARIES : "per timeline"
     SESSIONS ||--o{ SESSION_SUMMARIES : "rollup per timeline"
@@ -401,12 +400,16 @@ sequenceDiagram
     R->>U: traces.add span, turns.save, commit
     loop each commit event of the loop
         R->>J: journal.commit(event), awaited by the loop
-        J->>J: AsyncLock, one operation at a time
-        J->>U: events.applied(turnId, seq)? skip if already marked
-        J->>U: apply rows, pulse heartbeat, events.mark(turnId, seq)
-        J->>U: commit (one event, one transaction)
-        U->>DB: COMMIT
-        Note over J,U: on failure: rollback, journal refuses later events with the same error
+        J->>J: AsyncLock, buffer the event (JournalBatch.ts)
+        opt flush point: 200 ms timer, 256 events, risky event, flush(), reading, record, heartbeat
+            loop each buffered event, in seq order
+                J->>U: events.applied(turnId, seq)? skip if seq <= session_turns.last_applied_seq or repeated in the batch
+                J->>U: apply rows, pulse heartbeat, events.mark(turnId, seq): last_applied_seq = seq
+            end
+            J->>U: commit (one batch, one transaction)
+            U->>DB: COMMIT
+        end
+        Note over J,U: on failure: rollback of the whole batch, journal refuses later calls with the same error
     end
     R-->>T: observe sink buffers JSONL lines, flushed off the loop path
     R->>U: close: stateOf, takenOver check, turns.save, sessions.save, afterTurnEnded
@@ -417,7 +420,8 @@ sequenceDiagram
 Durability points:
 
 - **Before the loop**: the turn row, its timeline slot, and the run's own span row are committed, so a process that dies still leaves a `running` turn that the stale sweep can close.
-- **During the loop**: each commit event and its `(turnId, seq)` marker are written together, so a redelivered event is a no-op and no half-written row exists. A heartbeat note (`lastEventAt`) rides in an event's transaction at most once a second, plus a separate timer-based beat.
+- **During the loop**: the journal does a **group commit**. `commit(event)` buffers the event; a flush writes every buffered event in one unit (applied check, apply, pulse, marker, then one commit), so a loop of about 230 events takes a handful of write-lease acquisitions instead of 230. A redelivered event, or a repeat inside one batch, is a no-op, and a failed flush rolls the whole batch back, so no half-written row exists. Flush points (`JournalBatch.ts`): 200 ms after the first buffered event (an unref'd timer), the 256th buffered event, at once for an event that asks a person or records the answer (`ask.requested`, `tool_approval.requested`, `permission.requested` and their decided kinds) and for `turn.suspended`, `tool.calls_requested` and `tool.started` (a pending or running call is committed before anything else reads it, for example a delegate on a second connection; their `commit()` resolves after the commit), and an explicit `journal.flush()` that `TurnExecute` and `failed` call before the turn is closed (`turn.ended` is an observe event, not a commit event). `reading`, `record`, `recordRuns`, `cost` and the heartbeat flush the buffer first, under the same lock. A flush that fails on the timer is kept and thrown by the next `commit`, `flush` or `reading`. A heartbeat note (`lastEventAt`) rides in a batch at most once a second, plus a separate timer-based beat.
+- **Crash semantics**: events are durable after a flush point. Events buffered between flush points (at most 200 ms, or 255 events) can be lost on a hard crash; the turn then stays `running` with rows that say how far it got, and the stale sweep closes it as before. A clean stop, failure, cancel or abandon flushes first and loses nothing.
 - **Closing**: `close` first checks the held state and the claim holder; if a sweeper closed the turn or another worker took it over, its word stands and this run does not overwrite it.
 - **Trace is not a commit sink**: it cannot fail or slow a turn. A killed process loses at most the last `flushSeconds` of trace events.
 - **On SQLite family files** `begin immediate` takes the write lock at the start, so a transaction that read first never finds a stale snapshot. A connection that got `SQLITE_BUSY` in libSQL is replaced (the `libsql` package leaves the failed statement in progress). `StorageOptions.immediate` (default true) and `busyMs` change this; both mean nothing to PostgreSQL.
@@ -594,7 +598,7 @@ Tenancy:
 | Create, list, update, delete sessions | [services/Sessions.ts](../packages/sessions/src/services/Sessions.ts) |
 | Turn lifecycle (start, claim, run, close, suspend) | [services/TurnRunner.ts](../packages/sessions/src/services/TurnRunner.ts) (a shim; the code is in `TurnStart.ts`, `TurnExecute.ts`, `TurnClose.ts`, `TurnAbandon.ts`), [services/SessionTurns.ts](../packages/sessions/src/services/SessionTurns.ts) |
 | Queue of messages and steers | [services/SessionQueue.ts](../packages/sessions/src/services/SessionQueue.ts), [services/QueueDrain.ts](../packages/sessions/src/services/QueueDrain.ts) |
-| Commit sink, one event one transaction | [Journal.ts](../packages/sessions/src/Journal.ts) (a shim), [SessionJournal.ts](../packages/sessions/src/SessionJournal.ts) |
+| Commit sink, group commit of events (one transaction per batch) | [Journal.ts](../packages/sessions/src/Journal.ts) (a shim), [SessionJournal.ts](../packages/sessions/src/SessionJournal.ts), [JournalBatch.ts](../packages/sessions/src/JournalBatch.ts) |
 | Cancel, answer, resolve | [services/SessionCancel.ts](../packages/sessions/src/services/SessionCancel.ts), [services/SessionAnswers.ts](../packages/sessions/src/services/SessionAnswers.ts), [services/SessionResolution.ts](../packages/sessions/src/services/SessionResolution.ts) |
 | Stale turns, lost jobs, expiring asks | [services/SessionRecovery.ts](../packages/sessions/src/services/SessionRecovery.ts) |
 | Jobs and delivery | [services/SessionJobs.ts](../packages/sessions/src/services/SessionJobs.ts) |

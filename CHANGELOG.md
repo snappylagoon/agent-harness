@@ -17,6 +17,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 - Fixed **thinking for a model behind an Anthropic-compatible gateway whose id is not a Claude id** (core): the Messages converter sent no `thinking` field for such a model and refused reasoning when it was asked, so its reasoning text never reached the transcript. It now asks in the budget form (`thinking: {type: enabled, budget_tokens}`) when reasoning is asked. A discovered model that the capability probe found able to think resolves with the provider's own `parameters` kept (they were replaced by `reasoning` alone, so a tool call was refused) and with `off` among its efforts (without it the model failed to resolve). See docs/CONVERTERS.md, Anthropic Messages.
 
+- Added **launch limits**: `createHost({ limits: { maxLiveSubagentsPerTree, maxConcurrentStarts } })` (defaults 16 and 8), the code `delegate_tree_full` for a sub-agent call refused at the per-tree limit, and `raiseHostLimits` takes both limits (docs/CONFIGURATION.md).
+
 - Changed **hook sounds** follow only their own settings: an unread or merged notice no longer silences them, **When focused** is on by default for finished and failed turns, questions and approvals, a sub-agent's finished turn makes no finished-turn sound, and viewing a session marks its notices read. **Hooks** moved to **Settings > Hooks** (`?tab=hooks`; `?tab=session-hooks` still opens it).
 
 - Added **preview from attachment pills** (app): pressing an image or file pill in the text of a sent or queued message opens the attachment viewer.

@@ -25,10 +25,12 @@ import type { EnsureProjectOrchestratorOutput } from "@agent-harness/sessions/se
 import { HookDispatcher, operationsWithModelDefaults } from "@agent-harness/agent";
 import type { OperationsSettings } from "@agent-harness/agent";
 import type { AiAgentConfigInput } from "@agent-harness/agent";
-import { DEFAULT_MAX_RUNNING_DELEGATES } from "@agent-harness/agent";
+import { acquireStart, defaultRunningDelegates, logStartWait, maxConcurrentStarts, maxLiveSubagentsPerTree, setMaxConcurrentStarts, setMaxLiveSubagentsPerTree, startSlots } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
 import { SessionHookActions } from "./SessionHookActions";
 import { AsyncLock } from "@agent-harness/core/Async";
+import { linkedSignal } from "@agent-harness/core/LinkedSignal";
+import type { LinkedSignal } from "@agent-harness/core/LinkedSignal";
 import { HookEvent, TurnHooks } from "@agent-harness/agent";
 import { type Timer, AiCallerKind, AiCallerSchema, AiErrorCode, DEFAULT_TIMER_OPTIONS, HostLoop, PluginReactionActionKind, LineageKind, LineageOrigin, ProjectRepoKind, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type LocalTranscriber, type AgentTerminalPort, type ComputerActionReceipt, type ComputerTargetReason, type ComputerControllerRequest } from "@agent-harness/core";
 import { SEAM_KEYS, SAFE_MODE_ENV, Service, bootHarness, liveClock, loadPluginsConfig } from "@agent-harness/kernel";
@@ -510,6 +512,11 @@ const DEFAULT_FILES_SECONDS = 600;
 const DEFAULT_FILES_BATCH = 100;
 const DETACHED_GRACE_MS = 10_000;
 const TURN_UNIT_LABEL = "turn.execute";
+const TURNS_PENDING_LABEL = "turns.pending";
+const TURNS_CLAIM_LABEL = "turns.claim";
+const EMBEDDING_DRAIN_LABEL = "embedding.drain";
+const TURNS_IDLE_MAX_SECONDS = 30;
+const EMBEDDING_MIN_NUDGE_SECONDS = 5;
 type LeaseAware = ISessionUnitOfWork & { readonly holdsLease?: () => boolean; readonly leaseHolder?: () => { readonly label: string } | null };
 
 export type HostAgent = Omit<IRegistryAgentSpec, "commit" | "name"> & { readonly name?: string };
@@ -525,7 +532,15 @@ export type HostLoops = {
   readonly timers?: false | { readonly everySeconds?: number; readonly perTick?: number; readonly graceSeconds?: number; readonly maxFailures?: number };
 };
 
+export type HostLaunchLimits = {
+  /** Live sub-agents in one task tree (the root session and all its descendants); 16 when unset. */
+  readonly maxLiveSubagentsPerTree?: number;
+  /** Detached turns that boot at the same time in this host; 8 when unset. */
+  readonly maxConcurrentStarts?: number;
+};
+
 export type HostOptions = {
+  readonly limits?: HostLaunchLimits;
   readonly kernel?: IKernel;
   readonly plugins?: string | readonly IPluginRowInput[];
   readonly pluginOverrides?: string;
@@ -1075,13 +1090,13 @@ export interface IHost {
   attachSessionMcpServers(input: { readonly caller: AiCaller; readonly sessionId: string; readonly servers: readonly SessionMcpServerInput[] }): Promise<{ readonly items: readonly McpServerListed[] }>;
   detachSessionMcpServers(input: { readonly caller: AiCaller; readonly sessionId: string }): Promise<{ readonly removed: readonly string[] }>;
   marketplaceList(): IMarketplaceListed;
-  marketplaceInspect(input: { readonly kind: MarketplaceKind; readonly ref: string }): IMarketplaceInspected;
-  marketplaceAdd(input: MarketplaceCall): IMarketplaceDone;
-  marketplaceUpdate(input: MarketplaceCall): IMarketplaceDone;
+  marketplaceInspect(input: { readonly kind: MarketplaceKind; readonly ref: string }): Promise<IMarketplaceInspected>;
+  marketplaceAdd(input: MarketplaceCall): Promise<IMarketplaceDone>;
+  marketplaceUpdate(input: MarketplaceCall): Promise<IMarketplaceDone>;
   marketplaceRemove(input: Omit<MarketplaceCall, "trusted">): IMarketplaceDone;
   marketplaceSetEnabled(input: { readonly ref: string; readonly enabled: boolean; readonly scope?: Scope }): IMarketplaceDone | Promise<IMarketplaceDone>;
   readonly community: CommunityRuntime;
-  communityCatalogueList(input: { readonly query?: string }): ICommunityCatalogue;
+  communityCatalogueList(input: { readonly query?: string }): Promise<ICommunityCatalogue>;
   communityInspect(input: { readonly id: string; readonly version?: string }): Promise<ICommunityInspected>;
   communityInstall(input: { readonly id: string; readonly version?: string; readonly sha256?: string; readonly trusted?: boolean }): Promise<ICommunityDone>;
   communityUpdateCheck(input: { readonly id: string }): Promise<ICommunityUpdateChecked>;
@@ -1184,7 +1199,7 @@ export function registryAgentSource(
         const lead = catalogLeadOf(bound);
         const delegateScope = { sessionId: session.id, projectId: project === null ? null : project.projectId, leadId: lead.id };
         const optionsOf = lead.delegates.length === 0 ? (): IDelegateOptions => ({}) : delegateOptions === undefined ? (): IDelegateOptions => ({}) : await delegateOptions(delegateScope, lead.delegates);
-        delegates = [...(agent.delegates ?? []), ...catalogDelegates(root, placeholder, new Set((agent.delegates ?? []).map((delegate) => delegate.name)), lead, config.limits?.maxRunningDelegates ?? DEFAULT_MAX_RUNNING_DELEGATES, optionsOf)];
+        delegates = [...(agent.delegates ?? []), ...catalogDelegates(root, placeholder, new Set((agent.delegates ?? []).map((delegate) => delegate.name)), lead, config.limits?.maxRunningDelegates ?? defaultRunningDelegates(), optionsOf)];
       }
       const readChildren = reading !== undefined && (options.binding?.agentId === DEFAULT_PROJECT_AGENT || canonicalAgentId(session.agentRef) === DEFAULT_PROJECT_AGENT || (delegates?.length ?? 0) > 0)
         ? async () => await reading((uow) => runningChildren(uow, session.id)) as Awaited<ReturnType<typeof runningChildren>>
@@ -1375,6 +1390,17 @@ export async function createHost(options: HostOptions = {}): Promise<IHost> {
   return host;
 }
 
+/** The two process limits are set only for the values given; a number that is not a positive integer is refused. */
+function applyLaunchLimits(limits: HostLaunchLimits): void {
+  for (const [name, value] of Object.entries(limits)) {
+    if (value !== undefined && !(Number.isInteger(value) && value >= 1)) {
+      throw new TypeError(`limits.${name} must be a positive whole number`);
+    }
+  }
+  setMaxLiveSubagentsPerTree(limits.maxLiveSubagentsPerTree ?? maxLiveSubagentsPerTree());
+  setMaxConcurrentStarts(limits.maxConcurrentStarts ?? maxConcurrentStarts());
+}
+
 class Host implements IHost {
   get councilPort(): CouncilPort {
     return councilPort(this, this.options.agent?.model);
@@ -1440,9 +1466,9 @@ class Host implements IHost {
   async computerStatus(input: { caller: AiCaller; sessionId?: string }) {
     const scope = this.computerAutomationRelay.authority();
     const unavailable = computerStatusReason({ os: process.platform === "win32", elevated: this.options.computerWindows?.elevated?.() === true, controller: scope.controller !== null });
-    return this.withEnv(env => automationCatalogue.computerStatus(env, { ...input, ...(unavailable === undefined ? {} : { unavailable }) }, scope));
+    return this.withReadEnv(env => automationCatalogue.computerStatus(env, { ...input, ...(unavailable === undefined ? {} : { unavailable }) }, scope), "computer.status");
   }
-  async listBrowserGrants(input: { caller: AiCaller; sessionId: string }) { return this.withEnv(env => automationCatalogue.listBrowserGrants(env, input, this.browserAutomationRelay.authority())); }
+  async listBrowserGrants(input: { caller: AiCaller; sessionId: string }) { return this.withReadEnv(env => automationCatalogue.listBrowserGrants(env, input, this.browserAutomationRelay.authority()), "browser.grants.list"); }
   async createBrowserGrant(input: { caller: AiCaller; sessionId: string; requestId: string; origins: readonly string[]; screenshots?: boolean; expiresAt: number }) {
     const detached = { caller: AiCallerSchema.parse(input.caller), sessionId: input.sessionId, requestId: input.requestId, navigation: { kind: "approved_origins" as const, origins: [...input.origins] }, screenshots: input.screenshots ?? false, expiresAt: input.expiresAt };
     const scope = this.browserAutomationRelay.authority();
@@ -1455,7 +1481,7 @@ class Host implements IHost {
   }
   async revokeBrowserGrant(input: { caller: AiCaller; grantId: string; expectedRevision: number }) { return this.withEnv(env => automationCatalogue.revokePublicBrowserGrant(env, input, this.browserAutomationRelay.authority())); }
   async getBrowserCapture(input: { caller: AiCaller; captureId: string }) { return this.withEnv(async env => automationCatalogue.browserCaptureView(await automationCatalogue.getBrowserCapture(env, input, this.browserAutomationRelay.authority()))); }
-  async listBrowserCaptures(input: { caller: AiCaller; sessionId: string }) { return this.withEnv(env => automationCatalogue.listBrowserCaptures(env, input, this.browserAutomationRelay.authority())); }
+  async listBrowserCaptures(input: { caller: AiCaller; sessionId: string }) { return this.withReadEnv(env => automationCatalogue.listBrowserCaptures(env, input, this.browserAutomationRelay.authority()), "browser.captures.list"); }
   async readBrowserCapture(input: { caller: AiCaller; captureId: string }) { return this.withEnv(env => automationCatalogue.readBrowserCapture(env, input, this.browserAutomationRelay.authority())); }
   async promoteBrowserCapture(input: { caller: AiCaller; captureId: string }) { return this.withEnv(env => automationCatalogue.promoteBrowserCapture(env, input, this.browserAutomationRelay.authority())); }
   private automationDriver: AutomationRunDriver | undefined;
@@ -1539,6 +1565,9 @@ class Host implements IHost {
     readonly pluginAudit: PluginAudit,
     readonly community: CommunityRuntime = new CommunityRuntime(undefined),
   ) {
+    if (options.limits !== undefined) {
+      applyLaunchLimits(options.limits);
+    }
     this.snapshots = options.snapshotsDir === undefined ? null : createTurnSnapshots({ snapshotsDir: options.snapshotsDir });
     this.bindings.attachTerminals((who) => (this.terminalsEnabled ? this.agentTerminals(who) : null));
     this.bindings.attach(async (session) => await this.withEnv(async (env) => await loadBinding(env.uow, session)));
@@ -1788,7 +1817,7 @@ class Host implements IHost {
 
   /** Starts the post-turn operations job of a saved turn apart from the caller: later, in units of its own, with no unit held while the model runs. It never throws. */
   private startFacts(input: Parameters<NonNullable<SessionEnv["startFacts"]>>[0]): void {
-    this.trackBackgroundJob(() => runFactsJob((work) => this.withEnv(work, {}, "host.facts"), input));
+    this.trackBackgroundJob(() => runFactsJob((work) => this.withEnv(work, {}, "host.facts"), input, (work) => this.withReadEnv(work, "host.facts.read")));
   }
 
   /** Starts the automatic session title job apart from the turn, in parallel with model generation and holding no unit while the model runs. It never throws. */
@@ -1834,8 +1863,19 @@ class Host implements IHost {
     } finally {
       await unit[Symbol.asyncDispose]();
     }
-    if (mode === "write") this.runner.nudge(HostLoop.Embedding);
+    if (mode === "write") this.nudgeLoopsAfterWrite(label);
     return result;
+  }
+
+  /** A write commit may queue a turn or add embedding work. The loops own units never wake themselves or each other. */
+  private nudgeLoopsAfterWrite(label: string): void {
+    if (label === EMBEDDING_DRAIN_LABEL) {
+      return;
+    }
+    if (label !== TURNS_CLAIM_LABEL) {
+      this.runner.nudge(HostLoop.Turns);
+    }
+    this.runner.nudge(HostLoop.Embedding);
   }
 
   private report(event: HostEvent): void {
@@ -1956,6 +1996,7 @@ class Host implements IHost {
 
   async deleteSession(input: DeleteSessionInput): Promise<DeleteSessionOutput> {
     await this.closeAgentTerminals(input.sessionId);
+    this.toolOwners.delete(input.sessionId);
     await this.kernel.root.get("mcp")?.detachSession(input.sessionId).catch(() => undefined);
     const tracked = await this.trackedRepos(input.sessionId);
     const output = await this.withEnv((env) => deleteSession(env, input));
@@ -2064,7 +2105,7 @@ class Host implements IHost {
     if (model === null && liveExtractors(this.kernel.root) === null) {
       return null;
     }
-    const pass = this.withEnv((env) => drainBackground(env, model));
+    const pass = this.withEnv((env) => drainBackground(env, model), {}, EMBEDDING_DRAIN_LABEL);
     this.drains.add(pass);
     try {
       return await pass;
@@ -2082,7 +2123,7 @@ class Host implements IHost {
 
   wakeEmbeddingLoop(): void {
     this.startEmbeddingLoop();
-    this.runner.nudge(HostLoop.Embedding);
+    this.runner.nudge(HostLoop.Embedding, true);
   }
 
   private startEmbeddingLoop(): void {
@@ -2090,7 +2131,7 @@ class Host implements IHost {
     if ((this.phase !== "starting" && this.phase !== "started") || this.runner.has(HostLoop.Embedding) || loops.embedding === false || (this.embedding() === null && liveExtractors(this.kernel.root) === null)) {
       return;
     }
-    this.runner.start({ name: HostLoop.Embedding, everySeconds: loops.embedding?.everySeconds ?? 30, tick: () => this.drain() });
+    this.runner.start({ name: HostLoop.Embedding, everySeconds: loops.embedding?.everySeconds ?? 30, minNudgeSeconds: EMBEDDING_MIN_NUDGE_SECONDS, tick: () => this.drain() });
     this.running.push(HostLoop.Embedding);
   }
 
@@ -2160,14 +2201,20 @@ class Host implements IHost {
       this.runner.start({
         name: HostLoop.Turns,
         everySeconds: loops.turns.everySeconds ?? 1,
-        tick: () =>
-          this.withEnv(async (env) => {
+        idleMaxSeconds: TURNS_IDLE_MAX_SECONDS,
+        isIdle: (result) => (result as { readonly ran: number }).ran === 0,
+        tick: async () => {
+          if (!(await this.withReadEnv((env) => env.uow.turns.anyPending(), TURNS_PENDING_LABEL))) {
+            return { ran: 0 };
+          }
+          return await this.withEnv(async (env) => {
             let ran = 0;
             while (ran < perTick && (await executeNextTurn(env, { worker: this.worker })) !== null) {
               ran += 1;
             }
             return { ran };
-          }),
+          }, {}, TURNS_CLAIM_LABEL);
+        },
       });
       this.running.push(HostLoop.Turns);
     }
@@ -2543,7 +2590,7 @@ class Host implements IHost {
     return {
       worker: this.worker,
       withEnv: (work) => this.withEnv(work),
-      withReadEnv: (work) => this.withReadEnv(work),
+      withReadEnv: (work, label) => this.withReadEnv(work, label),
       detach: (name, work) => {
         this.assertOpen("detach");
         const running: Promise<void> = work().then(
@@ -3080,8 +3127,19 @@ class Host implements IHost {
 
   watchPresence(input: WatchPresenceInput): AsyncGenerator<PresenceWatchItem, void, undefined> {
     this.assertOpen("subscribe");
-    const signal = AbortSignal.any([this.closing.signal, ...(input.signal === undefined ? [] : [input.signal])]);
-    return watchPresenceFor(this, this.presence, { ...input, signal });
+    const link = this.streamSignal(input.signal);
+    return (async function* (host: Host) {
+      try {
+        yield* watchPresenceFor(host, host.presence, { ...input, signal: link.signal });
+      } finally {
+        link.dispose();
+      }
+    })(this);
+  }
+
+  /** The stop signal of one stream: the host's closing signal alone, or linked with the caller's (listeners removed by `dispose`). */
+  private streamSignal(caller: AbortSignal | undefined): LinkedSignal {
+    return caller === undefined ? { signal: this.closing.signal, dispose: () => undefined } : linkedSignal(this.closing.signal, caller);
   }
 
   removePresence(clientId: string): void {
@@ -3090,11 +3148,15 @@ class Host implements IHost {
 
   changes(options: ChangesOptions = {}): AsyncIterable<DomainChange | ChangeGap> {
     this.assertOpen("subscribe");
-    const signal = AbortSignal.any([this.closing.signal, ...(options.signal === undefined ? [] : [options.signal])]);
+    const link = this.streamSignal(options.signal);
     const after = options.after;
     return (async function* (host: Host) {
-      const bus = await host.bus();
-      yield* changesView(host, bus, () => listUi(host).revision, { ...(after === undefined ? {} : { after }), signal });
+      try {
+        const bus = await host.bus();
+        yield* changesView(host, bus, () => listUi(host).revision, { ...(after === undefined ? {} : { after }), signal: link.signal });
+      } finally {
+        link.dispose();
+      }
     })(this);
   }
 
@@ -3261,9 +3323,13 @@ class Host implements IHost {
 
   events(options: EventsOptions): AsyncIterable<BusEvent | BusGap> {
     this.assertOpen("subscribe");
-    const signal = AbortSignal.any([this.closing.signal, ...(options.signal === undefined ? [] : [options.signal])]);
+    const link = this.streamSignal(options.signal);
     return (async function* (host: Host) {
-      yield* eventsView(host, await host.bus(), { ...options, signal });
+      try {
+        yield* eventsView(host, await host.bus(), { ...options, signal: link.signal });
+      } finally {
+        link.dispose();
+      }
     })(this);
   }
 
@@ -3438,7 +3504,8 @@ class Host implements IHost {
 
   private get turnHost(): TurnMethodsHost {
     return {
-      withEnv: (work) => this.withEnv(work),
+      withEnv: (work, overrides, label) => this.withEnv(work, overrides, label),
+      withReadEnv: (work, label) => this.withReadEnv(work, label),
       runDetached: (turnId) => this.runDetached(turnId),
       streamEnv: () => this.streamEnv(),
       closing: this.closing.signal,
@@ -3449,14 +3516,25 @@ class Host implements IHost {
     const run = this.flowUnit.exit(async () => {
       for (let next: string | null = turnId; next !== null && hostAllows(this.phase, "detach"); ) {
         const id: string = next;
+        // The launch semaphore: a burst of starts queues here. The place is held from now until the turn emits
+        // its first item (the boot is over) or ends, never for the whole turn: a turn that waits for an
+        // approval or a long tool must not block other starts. A host that closes drops the waiter.
+        const waitStart = Date.now();
+        const start = await acquireStart(this.closing.signal);
+        if (start === null) {
+          return;
+        }
+        logStartWait({ session: id, waitedMs: Date.now() - waitStart, running: startSlots.running, waiting: startSlots.waiting });
         try {
-          const output = await this.withEnv(async (env) => await executeTurn(env, { turnId: id, worker: this.worker }), {}, TURN_UNIT_LABEL);
+          const output = await this.withEnv(async (env) => await executeTurn(env, { turnId: id, worker: this.worker, onStarted: () => start.release() }), {}, TURN_UNIT_LABEL);
           next = output.nextTurn?.state === "pending" ? output.nextTurn.id : null;
         } catch (error) {
           next = null;
           if ((error as { code?: unknown }).code !== "turn_not_pending") {
             this.report({ kind: "failed", loop: HostLoop.DetachedTurn, error });
           }
+        } finally {
+          start.release();
         }
       }
     });
@@ -3968,15 +4046,15 @@ class Host implements IHost {
     return marketplaceList(this);
   }
 
-  marketplaceInspect(input: { readonly kind: MarketplaceKind; readonly ref: string }): IMarketplaceInspected {
+  marketplaceInspect(input: { readonly kind: MarketplaceKind; readonly ref: string }): Promise<IMarketplaceInspected> {
     return marketplaceInspect(this, input);
   }
 
-  marketplaceAdd(input: MarketplaceCall): IMarketplaceDone {
+  marketplaceAdd(input: MarketplaceCall): Promise<IMarketplaceDone> {
     return marketplaceAdd(this, input);
   }
 
-  marketplaceUpdate(input: MarketplaceCall): IMarketplaceDone {
+  marketplaceUpdate(input: MarketplaceCall): Promise<IMarketplaceDone> {
     return marketplaceUpdate(this, input);
   }
 

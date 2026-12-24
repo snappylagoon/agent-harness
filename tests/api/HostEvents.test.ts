@@ -4,6 +4,8 @@ import { HOST_STREAMS } from "@agent-harness/api/Bindings";
 import type { CallContext } from "@agent-harness/api/Context";
 import { HostLoop } from "@agent-harness/core";
 import { METHODS } from "@agent-harness/protocol";
+import { HOST_EVENTS_CAP, hostEvents } from "@agent-harness/api/Streams";
+import type { StreamItem } from "@agent-harness/api/Streams";
 
 
 type Listener = (event: unknown) => void;
@@ -45,5 +47,29 @@ describe("host.events", () => {
     } finally {
       console.error = original;
     }
+  });
+});
+
+describe("host.events with a slow consumer", () => {
+  test("it holds at most the cap, keeps the newest events and marks the first item lagged", async () => {
+    let listener: Listener = () => undefined;
+    const host = { onEvent: (next: Listener) => ((listener = next), () => undefined), bus: async () => ({ head: async () => 0 }) };
+    const abort = new AbortController();
+    const stream = hostEvents(host as never, abort.signal);
+    const first = stream.next();
+    await Promise.resolve();
+    const loop = Object.values(HostLoop)[0];
+    for (let index = 0; index < HOST_EVENTS_CAP * 10; index++) {
+      listener({ kind: "ran", loop, result: index });
+    }
+    const items = [(await first).value as StreamItem];
+    while (items.length < HOST_EVENTS_CAP) {
+      items.push((await stream.next()).value as StreamItem);
+    }
+    abort.abort();
+    expect(items[0]!.lagged).toBe(true);
+    expect(items.slice(1).some((item) => item.lagged === true)).toBe(false);
+    expect((items.at(-1)!.event as { result: number }).result).toBe(HOST_EVENTS_CAP * 10 - 1);
+    expect((items[0]!.event as { result: number }).result).toBe(HOST_EVENTS_CAP * 9);
   });
 });

@@ -6,6 +6,8 @@ import type { AgentClient } from "@agent-harness/client-sdk";
 import { FeedKind } from "../../feed/Kinds";
 import { emptyLiveTurn, reduceFeed } from "../../feed/Reducer";
 import type { FeedLine, LiveTurn } from "../../feed/Reducer";
+import { browserFrames } from "./Frame";
+import type { FrameHandle } from "./Frame";
 
 
 type State = { readonly turnId: string | null; readonly timelineId: string | null; readonly live: LiveTurn | null; readonly error: string | null };
@@ -46,9 +48,6 @@ export type Follower = {
   clear(): void;
 };
 
-export const FRAME_MS = 16;
-const nextFrame = (run: () => void): number => setTimeout(run, FRAME_MS) as unknown as number;
-const cancelFrame = (id: number): void => clearTimeout(id);
 
 function createFollowState() {
   let state = idle;
@@ -92,9 +91,9 @@ export function useFollow(client: AgentClient, sessionId: string, visible = true
       const stream = client.turns.follow({ sessionId, turnId });
       let stopped = false;
       let queued: FeedLine[] = [];
-      let frame: number | undefined;
+      let frame: FrameHandle | undefined;
       const flush = (): void => {
-        if (frame !== undefined) { cancelFrame(frame); frame = undefined; }
+        if (frame !== undefined) { browserFrames.cancel(frame); frame = undefined; }
         if (queued.length === 0) return;
         const lines = queued;
         queued = [];
@@ -102,7 +101,7 @@ export function useFollow(client: AgentClient, sessionId: string, visible = true
       };
       stop.current = () => {
         stopped = true;
-        if (frame !== undefined) cancelFrame(frame);
+        if (frame !== undefined) browserFrames.cancel(frame);
         void stream.close();
       };
       const fail = (message: string): void => {
@@ -129,7 +128,7 @@ export function useFollow(client: AgentClient, sessionId: string, visible = true
               onEnded?.();
               continue;
             }
-            frame ??= nextFrame(flush);
+            frame ??= browserFrames.schedule(flush);
           }
           if (stopped) {
             return;

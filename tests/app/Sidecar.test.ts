@@ -1,7 +1,8 @@
 import { expect,test } from "bun:test";
 import { ManagedSidecarManager } from "@agent-harness/app/sidecar/Managed";
 import { connectManagedDesktop } from "@agent-harness/app/connection/Managed";
-import type { ManagedDesktopOffer,ManagedDesktopPort } from "@agent-harness/app/sidecar/Managed";
+import type { ConnectProgress } from "@agent-harness/app/connection/Connect";
+import type { ManagedDesktopConnectionPort,ManagedDesktopEvent,ManagedDesktopOffer,ManagedDesktopPort } from "@agent-harness/app/sidecar/Managed";
 
 const offer=():ManagedDesktopOffer=>({version:1,clientTier:"desktop",connectionRef:"connection-fixture",generation:1,process:{pid:2,createdAt:"123"},owner:{pid:1,createdAt:"122"},sourceGeneration:1,leaseGeneration:1,artifactDigest:"a".repeat(64),buildId:"fixture",context:{kind:"bootstrap"}});
 test.each([
@@ -40,4 +41,38 @@ test.each(["resolve","admission","health"] as const)("continuity diagnostic reta
   const port:ManagedDesktopPort={async bootstrap(){return offer();},async resolve(){if(stage==="resolve")unavailable();return{baseUrl:"http://127.0.0.1:12345",token:"synthetic-private-value-must-not-be-projected"};},async observe(){if(stage==="admission")unavailable();return{phase:"probation",acceptedUserWrites:false,releaseConfirmed:false};},async acknowledge(input){acknowledgements++;return input;},async shutdown(){unavailable();}};
   const manager=new ManagedSidecarManager(port,{fetch:Object.assign(async()=>unavailable(),{preconnect:fetch.preconnect})});
   await expect(manager.start()).rejects.toThrow("managed_desktop_continuity_unconfirmed");expect(manager.failureStep).toBe(stage);expect(acknowledgements).toBe(0);await manager.close();
+});
+function fakeHost(){
+  const server=Bun.serve({port:0,fetch:()=>Response.json({ok:true,data:{buildId:"fixture"}})});
+  let current=offer();let receive!:(event:ManagedDesktopEvent)=>void;const progress:ConnectProgressLog[]=[];
+  const port:ManagedDesktopConnectionPort={async bootstrap(){return current;},async resolve(){return{baseUrl:`http://127.0.0.1:${server.port}`,token:"t"};},async observe(){return{phase:"open",acceptedUserWrites:true,releaseConfirmed:true};},async acknowledge(input){return input;},async shutdown(){},async connect(fn){receive=fn;return async()=>undefined;}};
+  const until=async(check:()=>boolean)=>{for(let i=0;i<200&&!check();i++)await new Promise((done)=>setTimeout(done,5));expect(check()).toBe(true);};
+  return{port,progress,emit:(event:ManagedDesktopEvent)=>receive(event),replaceHost:(generation:number)=>{current={...offer(),generation,process:{pid:20+generation,createdAt:"200"}};return current;},until,stop:()=>server.stop(true),report:(status:ConnectProgressLog)=>{progress.push(status);}};
+}
+type ConnectProgressLog=Parameters<ConnectProgress>[0];
+async function readyHost(){
+  const host=fakeHost();const first=offer();
+  const pending=connectManagedDesktop(host.port,host.report);await host.until(()=>host.progress.some((status)=>status.phase==="starting"&&status.step==="health"));
+  host.emit({kind:"offer",revision:1,offer:first});host.emit({kind:"released",revision:2,offer:first});
+  return{host,connection:await pending};
+}
+test("a restarted host is rebound on the same client: the swap goes pending, then provided",async()=>{
+  const{host,connection}=await readyHost();const swapEvents:string[]=[];connection.swap!.onChange((event)=>swapEvents.push(event));
+  host.emit({kind:"restarted"});const next=host.replaceHost(2);
+  host.emit({kind:"offer",revision:1,offer:next});host.emit({kind:"released",revision:2,offer:next});
+  await host.until(()=>swapEvents.length===2);
+  expect(swapEvents).toEqual(["pending","provided"]);expect(connection.client).toBeDefined();expect(connection.swap!.pending()).toBe(false);
+  await connection.dispose();host.stop();
+});
+test("a lower revision without restarted is still ignored",async()=>{
+  const{host,connection}=await readyHost();const swapEvents:string[]=[];connection.swap!.onChange((event)=>swapEvents.push(event));
+  const next=host.replaceHost(2);host.emit({kind:"offer",revision:1,offer:next});host.emit({kind:"released",revision:2,offer:next});
+  await new Promise((done)=>setTimeout(done,50));
+  expect(swapEvents).toEqual([]);await connection.dispose();host.stop();
+});
+test("failed after ready reports the continuity failure to the progress channel",async()=>{
+  const{host,connection}=await readyHost();
+  host.emit({kind:"failed",code:"owner_unconfirmed"});
+  expect(host.progress.at(-1)).toMatchObject({phase:"failed",reason:"Managed desktop continuity is unconfirmed"});
+  await connection.dispose();host.stop();
 });

@@ -9,6 +9,7 @@ import { SessionTurnState, sessionTurnStateSuspended, sessionTurnStateTerminal }
 import { scrubDeep } from "../secrets/Scrub";
 import type { ISecretRedactor } from "../secrets/SecretStore";
 import { readTrace } from "../Trace";
+import { coalesceDeltas } from "./FeedCoalesce";
 import { loadSession } from "./Support";
 import type { SessionEnv } from "./Support";
 import { AiAgentEventKind } from "@agent-harness/agent/events/Kinds";
@@ -156,13 +157,19 @@ async function* followRaw(env: SessionEnv, input: FollowTurnInput): AsyncGenerat
             }
           }
         }
-        for await (const line of attached.live()) {
-          if (seqOf(line) > last) {
-            last = seqOf(line);
-            if (wanted(line, deltas)) {
-              yield line;
+        const fresh = async function* (): AsyncGenerator<FeedLine, void, undefined> {
+          for await (const line of attached.live()) {
+            if (seqOf(line) > last) {
+              last = seqOf(line);
+              if (wanted(line, deltas)) {
+                yield line;
+              }
             }
           }
+        };
+        // Each client stream merges the deltas of one block; the merged line carries the last seq.
+        for await (const line of deltas ? coalesceDeltas(fresh(), { signal: input.signal }) : fresh()) {
+          yield line;
         }
         state = attached.state;
       } finally {

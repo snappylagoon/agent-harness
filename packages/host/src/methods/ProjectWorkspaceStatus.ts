@@ -2,7 +2,7 @@ import { AiErrorCode, ProjectRepoKind } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
 import type { Bus, BusEvent } from "@agent-harness/event-bus";
-import { runGitAsync } from "@agent-harness/plugin-projects";
+import { GitPriority, runGitAsync, withPriority } from "@agent-harness/plugin-projects";
 import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 import { StatusFreshness, TaskFolderPhase } from "@agent-harness/protocol";
 import { SessionNotFound, workspaceFolderName } from "@agent-harness/sessions/services";
@@ -68,8 +68,8 @@ export class TaskFolderStatusService {
   private listening: Promise<void> | null = null;
 
   constructor(private readonly host: IStatusHost, options: IStatusServiceOptions = {}) {
-    this.git = options.git ?? runGitAsync;
-    this.watcher = options.watcher ?? new TaskFolderStatusWatcher({ git: this.git });
+    this.git = withPriority(options.git ?? runGitAsync, GitPriority.Interactive);
+    this.watcher = options.watcher ?? new TaskFolderStatusWatcher({ git: options.git ?? runGitAsync });
     this.watcher.onChange((change) => void this.announce(change.status));
   }
 
@@ -88,6 +88,7 @@ export class TaskFolderStatusService {
       if (snapshot === null) {
         snapshot = await this.prime(query.projectId, state.name, key);
       } else if (query.refresh === true) {
+        this.watcher.setVisible(query.projectId, state.name, true);
         snapshot = await this.watcher.refresh(query.projectId, state.name, RefreshReason.Focus);
       } else {
         snapshot = { ...snapshot, freshness: StatusFreshness.Cached };

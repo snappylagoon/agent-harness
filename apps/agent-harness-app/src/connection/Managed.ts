@@ -15,6 +15,14 @@ export async function connectManagedDesktop(native:ManagedDesktopConnectionPort,
     disconnect=await withTimeout(30,()=>native.connect((event)=>{
       if(lifetime.signal.aborted)return;
       if(event.kind==="failed"){failed();return;}
+      if(event.kind==="restarted"){
+        revision=0;
+        events=events.then(async()=>{
+          if(!await start.promise)throw new Error("managed_desktop_unconfirmed");lifetime.signal.throwIfAborted();
+          manager.reconnect();await manager.start(lifetime.signal);
+        }).catch(failed);
+        return;
+      }
       if(!Number.isSafeInteger(event.revision)||event.revision<=revision)return;revision=event.revision;
       events=events.then(async()=>{
         if(!await start.promise)throw new Error("managed_desktop_unconfirmed");lifetime.signal.throwIfAborted();

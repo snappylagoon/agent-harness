@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { HARNESS_NAME as NAME } from "@agent-harness/core/Identity";
 
-import { staleOf, stopStaleDesktop } from "../../scripts/StopStaleDesktop";
+import { instanceProcessesOf, staleOf, stopInstanceProcesses, stopStaleDesktop } from "../../scripts/StopStaleDesktop";
 import type { Running } from "../../scripts/StopStaleDesktop";
 
 
@@ -155,5 +155,37 @@ describe("an owner left by an app that is gone", () => {
     ["an owner of another checkout", one(51, "owner.exe", win("C:", "Other", NAME, "apps", `${NAME}-app`, "src-tauri", "target", "debug", "managed", "x", "owner.exe"), "owner.exe --desktop-client 404 1 C:\\Data"), [], false],
   ])("%s", (_what, process, others, stale) => {
     expect(staleOf([process, ...others], ROOT, 999).some((found) => found.id === process.id)).toBe(stale);
+  });
+});
+
+describe("one parallel instance only", () => {
+  const DATA = win("C:", "Roaming", "com.agentharness.desktop");
+  const a = { pid: 100, dataDir: `${DATA}-a` };
+  const exe = (id: number, parentId: number, command: string | null = null): Running => ({ ...one(id, APP, win(TARGET, "debug", APP), command), parentId });
+  const fleet = (): Running[] => [
+    { ...one(100, "bun.exe", null), parentId: 1 },
+    exe(101, 100),
+    exe(102, 101),
+    { ...one(110, "bun.exe", null, `bun x --data ${DATA}-a\\logs`), parentId: 1 },
+    { ...one(200, "bun.exe", null), parentId: 1 },
+    exe(201, 200, `app ${DATA}-ab`),
+    exe(300, 1, `app ${DATA}`),
+    exe(301, 1),
+    exe(999, 100),
+  ];
+  const ids = (list: Running[]): number[] => list.map((found) => found.id).sort((x, y) => x - y);
+  test("selects the tree and the data folder processes of A", () => expect(ids(instanceProcessesOf(fleet(), 100, a.dataDir, 999))).toEqual([100, 101, 102, 110]));
+  test("does not select instance B, the prefix-collision data folder or the default app", () => {
+    const found = ids(instanceProcessesOf(fleet(), 100, a.dataDir, 999));
+    for (const other of [200, 201, 300, 301]) expect(found).not.toContain(other);
+  });
+  test("the default data folder does not match a suffixed one", () => expect(ids(instanceProcessesOf(fleet(), 5, DATA, 999))).toEqual([300]));
+  test("the stop port gets only pids of A", () => {
+    let alive = fleet();
+    const stopped: number[] = [];
+    const result = stopInstanceProcesses(a, { list: () => alive, stop(process) { stopped.push(process.id); alive = alive.filter((found) => found.id !== process.id); return null; } });
+    expect(stopped.sort((x, y) => x - y)).toEqual([100, 101, 102, 110, 999]);
+    expect(ids(result.stopped)).toEqual([100, 101, 102, 110, 999]);
+    expect(result.failed).toEqual([]);
   });
 });

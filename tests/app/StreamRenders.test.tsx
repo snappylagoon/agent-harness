@@ -15,7 +15,17 @@ import { cleanup, releaseDom, render, setOnScreen, waitFor } from "./Dom";
 
 
 releaseDom();
-afterEach(() => { cleanup(); resetSessionFeeds(); renderProbe.on = null; setOnScreen(() => true); });
+afterEach(() => { frameTimerOff?.(); frameTimerOff = null; cleanup(); resetSessionFeeds(); renderProbe.on = null; setOnScreen(() => true); });
+
+let frameTimerOff: (() => void) | null = null;
+/** happy-dom runs a rAF callback at once; a browser runs it at the next frame (about 16 ms): model that. */
+function browserLikeFrames(): void {
+  const g = globalThis as unknown as Record<string, unknown>;
+  const saved = [g["requestAnimationFrame"], g["cancelAnimationFrame"]];
+  g["requestAnimationFrame"] = (run: () => void) => setTimeout(run, 16);
+  g["cancelAnimationFrame"] = (id: number) => clearTimeout(id);
+  frameTimerOff = () => { g["requestAnimationFrame"] = saved[0]; g["cancelAnimationFrame"] = saved[1]; };
+}
 
 const line = (seq: number, kind: string, extra: Record<string, unknown> = {}) => ({ e: { seq, kind, turnId: "t1", at: new Date(2026, 0, 1, 0, 0, seq).toISOString(), ...extra } });
 
@@ -71,6 +81,23 @@ test.each(["streaming", "completed", "cancelled", "failed"] as const)("a hidden 
   });
 });
 
+test("a burst of 50 deltas in one frame gives one render of the probe", async () => {
+  browserLikeFrames();
+  const feed = controlledFeed();
+  const client = { turns: { follow: () => feed.stream } };
+  let renders = 0;
+  let latest: ReturnType<typeof useFollow> | null = null;
+  function Probe() { renders++; latest = useFollow(client as never, "s1", true); return null; }
+  render(<Probe />);
+  latest!.follow("t1", "hi");
+  feed.push(line(1, FeedKind.turnStarted));
+  await waitFor(() => expect(latest!.live?.lastSeq).toBe(1));
+  const before = renders;
+  feed.push(...Array.from({ length: 50 }, (_, i) => line(2 + i, FeedKind.modelDelta, { delta: { kind: "text", text: "x" } })));
+  await waitFor(() => expect(latest!.live?.lastSeq).toBe(51));
+  expect(renders - before).toBe(1);
+});
+
 test("streaming a long history updates the live card without rebuilding transcript structure or rail", async () => {
   const demo = createDemoBackend({ validate: false });
   const { session } = await demo.client.sessions.create({ title: "Long stream" });
@@ -97,6 +124,7 @@ test("streaming a long history updates the live card without rebuilding transcri
 }, 25000);
 
 test("60 feed lines of one burst make a few renders, and the text is the whole of them", async () => {
+  browserLikeFrames();
   const lines = [line(1, "turn.started"), ...Array.from({ length: 58 }, (_, index) => line(index + 2, "model.delta", { delta: { kind: "text", text: `w${index} ` } }))];
   const client = { turns: { follow: () => ({ async *[Symbol.asyncIterator]() { for (const one of lines) { await new Promise((tick) => setTimeout(tick, 2)); yield one; } await new Promise(() => undefined); }, close: async () => undefined }) } };
   let renders = 0;

@@ -1,11 +1,11 @@
 import { watch as fsWatch } from "node:fs";
 
-import { runGitAsync } from "@agent-harness/plugin-projects";
+import { GitPriority, normalizePath, runGitAsync, withPriority } from "@agent-harness/plugin-projects";
 import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 import { TaskFolderPhase } from "@agent-harness/protocol";
 
-import { readRepoStatus, statusChanged, StatusFreshness } from "./TaskFolderStatus";
-import type { TaskFolderRepoStatus, TaskFolderStatus } from "./TaskFolderStatus";
+import { readRepoStatus, same, statusChanged, StatusFreshness } from "./TaskFolderStatus";
+import type { IRepoRead, TaskFolderRepoStatus, TaskFolderStatus } from "./TaskFolderStatus";
 
 export const RefreshReason = {
   Watcher: "watcher",
@@ -28,17 +28,35 @@ export const systemClock: IClock = {
   clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
 
-export type DirWatch = (dir: string, listener: () => void) => () => void;
+/** The listener gets the changed file name (relative to the watched dir) when the platform reports it. */
+export type DirWatch = (dir: string, listener: (file?: string | null) => void) => () => void;
 
 export const fsDirWatch: DirWatch = (dir, listener) => {
   try {
-    const handle = fsWatch(dir, { persistent: false }, () => listener());
+    const handle = fsWatch(dir, { persistent: false }, (_event, file) => listener(file === null || file === undefined ? null : String(file)));
     handle.on("error", () => handle.close());
     return () => handle.close();
   } catch {
     return () => undefined;
   }
 };
+
+/** Top-level names in a git dir whose changes never alter a status field. */
+const NOISE_TOP = new Set(["objects", "logs", "hooks", "info", "lfs", "worktrees", "modules", "FETCH_HEAD", "ORIG_HEAD", "COMMIT_EDITMSG", "gc.log"]);
+
+/** True when a change to this file can alter the status. An unknown name counts as relevant. */
+export function isRelevantGitFile(file: string | null | undefined): boolean {
+  if (file === null || file === undefined || file === "") return true;
+  const parts = file.replace(/\\/g, "/").split("/");
+  const top = parts[0] ?? "";
+  if (NOISE_TOP.has(top)) return false;
+  return !(parts[parts.length - 1] ?? "").endsWith(".lock");
+}
+
+export const WATCH_DEBOUNCE_MS = 125;
+export const REFRESH_GAP_BASE_MS = 250;
+export const REFRESH_GAP_CAP_MS = 5 * 60_000;
+export const REFRESH_BACKOFF_BASE_MS = 1_000;
 
 export interface IWatchedRepo {
   readonly name: string;
@@ -58,24 +76,50 @@ export interface ITaskFolderStatusWatcherOptions {
   readonly clock?: IClock;
   readonly debounceMs?: number;
   readonly suppressMs?: number;
+  /** Smallest gap between two watcher-triggered reads of one repo. */
+  readonly gapBaseMs?: number;
+  readonly gapCapMs?: number;
+  readonly backoffBaseMs?: number;
 }
 
-type Refresh =
+/** Per repo: idle, one read running (with at most one rerun queued), or a watcher refresh waiting for the gap to pass. */
+type RepoState =
   | { readonly kind: "idle" }
-  | { readonly kind: "reading"; readonly running: Promise<TaskFolderStatus>; rerun: RefreshReason | null };
+  | { readonly kind: "reading"; readonly running: Promise<IRepoRead>; rerun: RefreshReason | null }
+  | { readonly kind: "waiting"; readonly timer: unknown };
 
-const IDLE: Refresh = { kind: "idle" };
+const IDLE: RepoState = { kind: "idle" };
+
+interface DirShare {
+  refs: number;
+  readonly subscribers: Set<(file?: string | null) => void>;
+  readonly close: () => void;
+}
+
+interface RepoShare {
+  readonly key: string;
+  readonly repo: IWatchedRepo;
+  readonly subscribers: Set<Entry>;
+  readonly dirs: string[];
+  readonly listener: (file?: string | null) => void;
+  state: RepoState;
+  debounce: unknown;
+  read: IRepoRead | null;
+  lastRunMs: number;
+  lastEndAt: number | null;
+  unchangedStreak: number;
+}
 
 interface Entry {
   readonly projectId: string;
   readonly name: string;
-  repos: readonly IWatchedRepo[];
+  readonly shares: readonly RepoShare[];
   phase: TaskFolderPhase;
-  closers: (() => void)[];
-  debounce: unknown;
   suppressTimer: unknown;
   snapshot: TaskFolderStatus | null;
-  refresh: Refresh;
+  visible: boolean;
+  /** A watcher event came while hidden: refresh on the next focus. */
+  stale: boolean;
 }
 
 const keyOf = (projectId: string, name: string): string => `${projectId}\0${name}`;
@@ -86,27 +130,35 @@ export class TaskFolderStatusWatcher {
   private readonly clock: IClock;
   private readonly debounceMs: number;
   private readonly suppressMs: number;
+  private readonly gapBaseMs: number;
+  private readonly gapCapMs: number;
+  private readonly backoffBaseMs: number;
   private readonly entries = new Map<string, Entry>();
+  private readonly repoShares = new Map<string, RepoShare>();
+  private readonly dirShares = new Map<string, DirShare>();
   private readonly listeners = new Set<(change: IStatusChange) => void>();
   private disposed = false;
 
   constructor(options: ITaskFolderStatusWatcherOptions = {}) {
-    this.git = options.git ?? runGitAsync;
+    this.git = withPriority(options.git ?? runGitAsync, GitPriority.Background);
     this.watchDir = options.watch ?? fsDirWatch;
     this.clock = options.clock ?? systemClock;
-    this.debounceMs = options.debounceMs ?? 750;
+    this.debounceMs = options.debounceMs ?? WATCH_DEBOUNCE_MS;
     this.suppressMs = options.suppressMs ?? 500;
+    this.gapBaseMs = options.gapBaseMs ?? REFRESH_GAP_BASE_MS;
+    this.gapCapMs = options.gapCapMs ?? REFRESH_GAP_CAP_MS;
+    this.backoffBaseMs = options.backoffBaseMs ?? REFRESH_BACKOFF_BASE_MS;
   }
 
   track(projectId: string, name: string, repos: readonly IWatchedRepo[], phase: TaskFolderPhase = TaskFolderPhase.Ready): void {
     if (this.disposed) return;
     const key = keyOf(projectId, name);
     const old = this.entries.get(key);
+    const shares = repos.map((repo) => this.acquire(repo));
+    const entry: Entry = { projectId, name, shares, phase, suppressTimer: null, snapshot: old?.snapshot ?? null, visible: old?.visible ?? true, stale: false };
+    for (const share of shares) share.subscribers.add(entry);
     if (old !== undefined) this.close(old);
-    const entry: Entry = { projectId, name, repos, phase, closers: [], debounce: null, suppressTimer: null, snapshot: old?.snapshot ?? null, refresh: IDLE };
     this.entries.set(key, entry);
-    const dirs = new Set(repos.flatMap((repo) => [repo.gitDir, ...(repo.commonDir === undefined ? [] : [repo.commonDir])]));
-    for (const dir of dirs) entry.closers.push(this.watchDir(dir, () => this.onWatcherEvent(entry)));
   }
 
   untrack(projectId: string, name: string): void {
@@ -126,11 +178,19 @@ export class TaskFolderStatusWatcher {
     return () => this.listeners.delete(callback);
   }
 
+  /** Hidden folders only mark themselves stale on a watcher event; they refresh when shown again. */
+  setVisible(projectId: string, name: string, visible: boolean): void {
+    const entry = this.entries.get(keyOf(projectId, name));
+    if (entry === undefined || this.disposed) return;
+    entry.visible = visible;
+    if (visible && entry.stale) this.refreshQuietly(projectId, name, RefreshReason.Focus);
+  }
+
   suppress(projectId: string, name: string): void {
     const entry = this.entries.get(keyOf(projectId, name));
     if (entry === undefined || this.disposed) return;
-    this.clearTimer(entry, "debounce");
-    this.clearTimer(entry, "suppressTimer");
+    for (const share of entry.shares) this.clearDebounce(share);
+    if (entry.suppressTimer !== null) this.clock.clearTimer(entry.suppressTimer);
     entry.suppressTimer = this.clock.setTimer(() => {
       entry.suppressTimer = null;
       this.refreshQuietly(projectId, name, RefreshReason.OwnWrite);
@@ -140,18 +200,18 @@ export class TaskFolderStatusWatcher {
   async refresh(projectId: string, name: string, reason: RefreshReason): Promise<TaskFolderStatus | null> {
     const entry = this.entries.get(keyOf(projectId, name));
     if (entry === undefined || this.disposed) return null;
-    if (entry.refresh.kind === "reading") {
-      entry.refresh.rerun = reason;
-      await entry.refresh.running;
-      return entry.snapshot;
-    }
-    return this.run(entry, reason);
+    await Promise.all(entry.shares.map((share) => this.fetch(share, reason)));
+    if (this.entries.get(keyOf(projectId, name)) !== entry) return entry.snapshot;
+    this.recompute(entry, reason, true);
+    return entry.snapshot;
   }
 
   dispose(): void {
     this.disposed = true;
     for (const entry of this.entries.values()) this.close(entry);
     this.entries.clear();
+    for (const share of this.repoShares.values()) this.clearDebounce(share), this.clearWaiting(share);
+    this.repoShares.clear();
     this.listeners.clear();
   }
 
@@ -159,58 +219,182 @@ export class TaskFolderStatusWatcher {
     this.refresh(projectId, name, reason).catch(() => undefined);
   }
 
-  private runQuietly(entry: Entry, reason: RefreshReason): void {
-    this.run(entry, reason).catch(() => undefined);
+  // Shared state: one RepoShare per repo path, one DirShare (one fs.watch) per directory.
+
+  private acquire(repo: IWatchedRepo): RepoShare {
+    const key = normalizePath(repo.path);
+    let share = this.repoShares.get(key);
+    if (share === undefined) {
+      const created: RepoShare = { key, repo, subscribers: new Set(), dirs: [], listener: (file) => this.onFileEvent(created, file), state: IDLE, debounce: null, read: null, lastRunMs: 0, lastEndAt: null, unchangedStreak: 0 };
+      share = created;
+      this.repoShares.set(key, share);
+      const dirs = new Set([repo.gitDir, ...(repo.commonDir === undefined ? [] : [repo.commonDir])]);
+      for (const dir of dirs) {
+        share.dirs.push(dir);
+        this.joinDir(dir, share);
+      }
+    }
+    return share;
   }
 
-  private async run(entry: Entry, reason: RefreshReason): Promise<TaskFolderStatus> {
-    const running = this.read(entry, reason);
-    const reading: Refresh = { kind: "reading", running, rerun: null };
-    entry.refresh = reading;
-    try {
-      return await running;
-    } finally {
-      entry.refresh = IDLE;
-      const again = reading.rerun;
-      if (again !== null && !this.disposed && this.entries.get(keyOf(entry.projectId, entry.name)) === entry) this.runQuietly(entry, again);
+  private joinDir(dir: string, share: RepoShare): void {
+    const key = normalizePath(dir);
+    let dirShare = this.dirShares.get(key);
+    if (dirShare === undefined) {
+      const subscribers = new Set<(file?: string | null) => void>();
+      const close = this.watchDir(dir, (file) => {
+        for (const listener of [...subscribers]) listener(file);
+      });
+      dirShare = { refs: 0, subscribers, close };
+      this.dirShares.set(key, dirShare);
+    }
+    dirShare.refs++;
+    dirShare.subscribers.add(share.listener);
+  }
+
+  private leaveDirs(share: RepoShare): void {
+    const listener = share.listener;
+    for (const dir of share.dirs) {
+      const key = normalizePath(dir);
+      const dirShare = this.dirShares.get(key);
+      if (dirShare === undefined) continue;
+      dirShare.subscribers.delete(listener);
+      if (--dirShare.refs <= 0) {
+        dirShare.close();
+        this.dirShares.delete(key);
+      }
     }
   }
 
-  private async read(entry: Entry, reason: RefreshReason): Promise<TaskFolderStatus> {
-    const sleep = (ms: number): Promise<void> => new Promise((done) => this.clock.setTimer(done, ms));
-    const previous = entry.snapshot;
-    let freshness: StatusFreshness = StatusFreshness.Live;
-    const reads = await Promise.all(entry.repos.map((repo) => {
-      const cached = previous?.repos.find((known) => known.repo === repo.path);
-      return readRepoStatus(repo.path, this.git, { sleep, ...(cached === undefined ? {} : { cached }) });
-    }));
-    const repos: TaskFolderRepoStatus[] = reads.map((read) => read.status);
-    if (reads.some((read) => read.freshness === StatusFreshness.Cached)) freshness = StatusFreshness.Cached;
-    const next: TaskFolderStatus = { projectId: entry.projectId, name: entry.name, phase: entry.phase, repos, freshness };
-    const changed = statusChanged(previous, next);
-    entry.snapshot = next;
-    if (changed && !this.disposed) for (const listener of [...this.listeners]) listener({ status: next, reason });
-    return next;
+  private close(entry: Entry): void {
+    if (entry.suppressTimer !== null) this.clock.clearTimer(entry.suppressTimer);
+    entry.suppressTimer = null;
+    for (const share of entry.shares) {
+      share.subscribers.delete(entry);
+      if (share.subscribers.size > 0) continue;
+      this.clearDebounce(share);
+      this.clearWaiting(share);
+      this.leaveDirs(share);
+      if (this.repoShares.get(share.key) === share) this.repoShares.delete(share.key);
+    }
   }
 
-  private onWatcherEvent(entry: Entry): void {
-    if (this.disposed || entry.suppressTimer !== null) return;
-    this.clearTimer(entry, "debounce");
-    entry.debounce = this.clock.setTimer(() => {
-      entry.debounce = null;
-      this.refreshQuietly(entry.projectId, entry.name, RefreshReason.Watcher);
+  // File events and debounce.
+
+  private onFileEvent(share: RepoShare, file: string | null | undefined): void {
+    if (this.disposed || !isRelevantGitFile(file)) return;
+    const live: Entry[] = [];
+    for (const entry of share.subscribers) {
+      if (!entry.visible) entry.stale = true;
+      else if (entry.suppressTimer === null) live.push(entry);
+    }
+    if (live.length === 0) return;
+    this.clearDebounce(share);
+    share.debounce = this.clock.setTimer(() => {
+      share.debounce = null;
+      this.request(share, RefreshReason.Watcher);
     }, this.debounceMs);
   }
 
-  private clearTimer(entry: Entry, which: "debounce" | "suppressTimer"): void {
-    if (entry[which] === null) return;
-    this.clock.clearTimer(entry[which]);
-    entry[which] = null;
+  private clearDebounce(share: RepoShare): void {
+    if (share.debounce === null) return;
+    this.clock.clearTimer(share.debounce);
+    share.debounce = null;
   }
 
-  private close(entry: Entry): void {
-    this.clearTimer(entry, "debounce");
-    this.clearTimer(entry, "suppressTimer");
-    for (const close of entry.closers.splice(0)) close();
+  private clearWaiting(share: RepoShare): void {
+    if (share.state.kind !== "waiting") return;
+    this.clock.clearTimer(share.state.timer);
+    share.state = IDLE;
+  }
+
+  // Reads: idle -> reading -> idle, or idle -> waiting (gap) -> reading.
+
+  private gapOf(share: RepoShare): number {
+    const grown = Math.min(Math.max(2 * share.lastRunMs, this.gapBaseMs), this.gapCapMs);
+    const backoff = share.unchangedStreak === 0 ? 0 : Math.min(this.backoffBaseMs * 2 ** (share.unchangedStreak - 1), this.gapCapMs);
+    return Math.max(grown, backoff);
+  }
+
+  /** A watcher refresh: respects the gap and the backoff. */
+  private request(share: RepoShare, reason: RefreshReason): void {
+    if (this.disposed) return;
+    const state = share.state;
+    if (state.kind === "reading") {
+      state.rerun ??= reason;
+      return;
+    }
+    if (state.kind === "waiting") return;
+    if (!this.hasLiveSubscriber(share)) return;
+    const wait = share.lastEndAt === null ? 0 : share.lastEndAt + this.gapOf(share) - this.clock.now();
+    if (wait <= 0) {
+      this.start(share, reason).catch(() => undefined);
+      return;
+    }
+    share.state = { kind: "waiting", timer: this.clock.setTimer(() => {
+      share.state = IDLE;
+      this.request(share, reason);
+    }, wait) };
+  }
+
+  private hasLiveSubscriber(share: RepoShare): boolean {
+    for (const entry of share.subscribers) if (entry.visible) return true;
+    return false;
+  }
+
+  /** A prompt refresh (focus, turn end, own write, manual): bypasses the gap. */
+  private async fetch(share: RepoShare, reason: RefreshReason): Promise<void> {
+    const state = share.state;
+    if (state.kind === "reading") {
+      state.rerun = reason;
+      await state.running;
+      return;
+    }
+    this.clearWaiting(share);
+    await this.start(share, reason);
+  }
+
+  private async start(share: RepoShare, reason: RefreshReason): Promise<void> {
+    const startedAt = this.clock.now();
+    const running = this.readShare(share, reason);
+    const reading: RepoState = { kind: "reading", running, rerun: null };
+    share.state = reading;
+    try {
+      await running;
+    } finally {
+      share.lastRunMs = this.clock.now() - startedAt;
+      share.lastEndAt = this.clock.now();
+      share.state = IDLE;
+      const again = reading.rerun;
+      if (again !== null && !this.disposed && this.repoShares.get(share.key) === share) {
+        if (again === RefreshReason.Watcher) this.request(share, again);
+        else this.start(share, again).catch(() => undefined);
+      }
+    }
+  }
+
+  private async readShare(share: RepoShare, reason: RefreshReason): Promise<IRepoRead> {
+    const sleep = (ms: number): Promise<void> => new Promise((done) => this.clock.setTimer(done, ms));
+    const previous = share.read;
+    const next = await readRepoStatus(share.repo.path, this.git, { sleep, ...(previous === null ? {} : { cached: previous.status }) });
+    const changed = previous === null || !same(previous.status, next.status);
+    share.unchangedStreak = reason === RefreshReason.Watcher && !changed ? share.unchangedStreak + 1 : 0;
+    share.read = next;
+    if (!this.disposed) for (const entry of [...share.subscribers]) if (entry.snapshot !== null) this.recompute(entry, reason, false);
+    return next;
+  }
+
+  /** Builds the folder status from the repo reads and tells the listeners when it changed. */
+  private recompute(entry: Entry, reason: RefreshReason, initiator: boolean): void {
+    const reads = entry.shares.map((share) => share.read);
+    if (reads.some((read) => read === null)) return;
+    const done = reads as IRepoRead[];
+    const repos: TaskFolderRepoStatus[] = done.map((read) => read.status);
+    const freshness = done.some((read) => read.freshness === StatusFreshness.Cached) ? StatusFreshness.Cached : StatusFreshness.Live;
+    const next: TaskFolderStatus = { projectId: entry.projectId, name: entry.name, phase: entry.phase, repos, freshness };
+    const changed = statusChanged(entry.snapshot, next);
+    if (initiator || entry.snapshot !== null) entry.stale = false;
+    entry.snapshot = next;
+    if (changed && !this.disposed) for (const listener of [...this.listeners]) listener({ status: next, reason });
   }
 }

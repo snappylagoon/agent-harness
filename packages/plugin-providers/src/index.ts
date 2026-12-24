@@ -8,3 +8,5 @@ export { secretResolverOf } from "./Serve";
 export { FakeBinding, factIdsOf, messageIdsOf } from "./Fake";
 export { scriptedChatChunks, scriptedChatResult, textOfRequest } from "./ScriptedChat";
 export type { ScriptedChatAnswer, ScriptedChatToolCall } from "./ScriptedChat";
+export { StressBinding } from "./Stress";
+export { StressDoorAuthenticator } from "./StressDoor";

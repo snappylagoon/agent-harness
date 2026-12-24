@@ -73,7 +73,8 @@ import type {
 } from "@agent-harness/sessions/services";
 
 export type TurnMethodsHost = {
-  withEnv<T>(work: (env: SessionEnv) => PromiseLike<T>): Promise<T>;
+  withEnv<T>(work: (env: SessionEnv) => PromiseLike<T>, overrides?: Partial<SessionEnv>, label?: string): Promise<T>;
+  withReadEnv<T>(work: (env: SessionEnv) => PromiseLike<T>, label?: string): Promise<T>;
   runDetached(turnId: string): void;
   streamEnv(): Promise<{ readonly env: SessionEnv; release(): Promise<void> }>;
   readonly closing: AbortSignal;
@@ -143,7 +144,7 @@ export async function cancelTurn(host: TurnMethodsHost, input: HostCancelInput):
 }
 
 export async function withdraw(host: TurnMethodsHost, input: WithdrawRequestInput): Promise<WithdrawRequestOutput> {
-  return await guarded(() => host.withEnv((env) => withdrawRequest(env, input)));
+  return await guarded(() => host.withEnv((env) => withdrawRequest(env, input), {}, "turns.queue.withdraw"));
 }
 
 export async function promote(host: TurnMethodsHost, input: PromoteRequestInput): Promise<PromoteRequestOutput> {
@@ -191,19 +192,19 @@ export async function answer(host: TurnMethodsHost, input: HostAnswerTurnInput):
 
 
 export async function turns(host: TurnMethodsHost, input: ListTurnsInput): Promise<ListTurnsOutput> {
-  return await guarded(() => host.withEnv((env) => listTurns(env, input)));
+  return await guarded(() => host.withReadEnv((env) => listTurns(env, input), "turns.list"));
 }
 
 export async function toolResults(host: TurnMethodsHost, input: GetToolResultsInput): Promise<readonly ToolResultItem[]> {
-  return await guarded(() => host.withEnv((env) => getToolResults(env, input)));
+  return await guarded(() => host.withReadEnv((env) => getToolResults(env, input), "turns.tool_results"));
 }
 
 export async function turn(host: TurnMethodsHost, input: GetTurnInput): Promise<TranscriptTurn> {
-  return await guarded(() => host.withEnv((env) => getTurn(env, input)));
+  return await guarded(() => host.withReadEnv((env) => getTurn(env, input), "turns.get"));
 }
 
 export async function queue(host: TurnMethodsHost, input: ListQueueInput): Promise<ListQueueOutput> {
-  return await guarded(() => host.withEnv((env) => listQueue(env, input)));
+  return await guarded(() => host.withReadEnv((env) => listQueue(env, input), "turns.queue.list"));
 }
 
 export type HostFollowTurnInput = Omit<FollowTurnInput, "signal" | "pollSeconds">;

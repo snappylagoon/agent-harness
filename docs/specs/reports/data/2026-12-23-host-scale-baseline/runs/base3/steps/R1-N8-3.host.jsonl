@@ -1,0 +1,7 @@
+{"t":"2026-12-24T01:57:06.908Z","level":"warn","kind":"loop_lag","pid":17348,"driftMs":276,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T01:57:07.893Z","level":"warn","kind":"loop_lag","pid":17348,"driftMs":885,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T01:57:10.224Z","level":"warn","kind":"loop_lag","pid":17348,"driftMs":277,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T01:57:15.052Z","level":"warn","kind":"git_queue","pid":17348,"op":"--git-dir","lane":"snapshot","waitMs":1332,"queued":0}
+{"t":"2026-12-24T01:57:15.113Z","level":"warn","kind":"git_queue","pid":17348,"op":"--git-dir","lane":"snapshot","waitMs":1200,"queued":1}
+{"t":"2026-12-24T01:57:16.722Z","level":"warn","kind":"git_queue","pid":17348,"op":"--git-dir","lane":"snapshot","waitMs":1406,"queued":0}
+{"t":"2026-12-24T01:57:20.246Z","level":"warn","kind":"loop_lag","pid":17348,"driftMs":214,"inFlight":0,"ops":[]}

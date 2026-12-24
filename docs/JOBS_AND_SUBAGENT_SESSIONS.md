@@ -256,11 +256,13 @@ splits them by `state`).
 
 ### Limits on running sub-agents
 
-Sub-agents run in the host process. Two limits keep them from starving the API (`packages/agent/src/Slots.ts`):
+Sub-agents run in the host process. Four limits keep them from starving the API (`packages/agent/src/Slots.ts`):
 
 | Limit | Default | Over the limit |
 |---|---|---|
-| Delegates running per chat (`limits.maxRunningDelegates`) | 3 | the child session exists, its turn is `pending`; it starts when a place frees, first in, first out |
+| Delegates running per chat (`limits.maxRunningDelegates`) | 3 (a process default; only a stress-test plugin raises it with `setDefaultRunningDelegates`) | the child session exists, its turn is `pending`; it starts when a place frees, first in, first out |
 | Model streams open in the host | 4 | the model call waits for a place |
+| Live sub-agents in one task tree (root session and all below it; `maxLiveSubagentsPerTree`) | 16 | the call is refused at once with `delegate_tree_full` (a tool failure the lead reads); no child session, no job; it never waits |
+| Detached turns booting at once in the host (`maxConcurrentStarts`) | 8 | the start waits, first in, first out; its turn stays `pending` |
 
 A slot is `pending`, then `held`, then `released`. A stop while `pending` ends the wait and holds nothing; a second release does nothing. More than 20 waiting delegates in one chat: the call is refused with `delegate_cap_reached`. The waits and the running counts are lines of the host log (`job_start`, `job_end`).

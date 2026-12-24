@@ -223,6 +223,7 @@ export {
   AiDelegateRefused,
   AiDelegateRuntime,
   DELEGATE_CAP_REACHED_CODE,
+  DELEGATE_TREE_FULL_CODE,
   MAX_DELEGATION_DEPTH,
   checkDelegates,
   delegationDepthOf,
@@ -367,14 +368,33 @@ export {
   AiSlots,
   DEFAULT_MAX_MODEL_STREAMS,
   DEFAULT_MAX_RUNNING_DELEGATES,
+  acquireStart,
+  logStartWait,
+  startSlots,
   MAX_PENDING_DELEGATES,
+  defaultRunningDelegates,
   delegateSlotsOf,
   logDelegateDone,
   logDelegateWait,
   maxModelStreams,
   modelStreamSlots,
+  raiseHostLimits,
+  setDefaultRunningDelegates,
   setMaxModelStreams,
 } from "./Slots";
+export {
+  AiTreeSlots,
+  DEFAULT_MAX_CONCURRENT_STARTS,
+  DEFAULT_MAX_LIVE_SUBAGENTS_PER_TREE,
+  isTreeFull,
+  maxConcurrentStarts,
+  maxLiveSubagentsPerTree,
+  setMaxConcurrentStarts,
+  setMaxLiveSubagentsPerTree,
+  treeFullMessage,
+  treeSlots,
+} from "./LaunchLimits";
+export type { AiTreeFull, AiTreeReservation } from "./LaunchLimits";
 export { AiCliHost } from "./harness/cli/Host";
 export type { IAiCliNaming } from "./harness/cli/Host";
 export type { AiSlot } from "./Slots";

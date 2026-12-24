@@ -88,7 +88,7 @@ test.each([
   const caller = AiCallerSchema.parse({ id: "ann" });
   const { session } = await started.host.createSession({ caller });
   const where = await started.host.sessionWorkspace({ caller, sessionId: session.id });
-  expect(where).toEqual({ path: join(data, folder, session.id), exists: false });
+  expect(where).toMatchObject({ path: join(data, folder, session.id), exists: false });
 });
 
 test("the server runs the pending turns the engine starts (a delegate's result delivered to its chat)", async () => {

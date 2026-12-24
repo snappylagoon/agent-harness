@@ -40,7 +40,7 @@ const OPEN_SESSIONS: readonly SessionState[] = [SessionState.Active];
 const KIND = "turn";
 
 function columnsOf(turn: SessionTurn): Record<string, unknown> {
-  return without(turn, "id", "state", "cancelRequestedAt", "cancelReason");
+  return without(turn, "id", "state", "cancelRequestedAt", "cancelReason", "lastAppliedSeq");
 }
 
 function causeOrFill(cause: Readonly<Record<string, unknown>> | null | undefined, where: string): Record<string, unknown> {
@@ -319,6 +319,16 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
     this.unit.refresh(KIND, turnId, turn);
     await this.announce(turn, EventType.TurnStarted, {}, options);
     return turn;
+  }
+
+  async anyPending(): Promise<boolean> {
+    const where = allOf([{ text: "session_turns.state = ?", params: [SessionTurnState.Pending] }, inList("sessions.state", [...OPEN_SESSIONS])]);
+    const [found] = await select<{ id: string }>(
+      this.unit,
+      `select session_turns.id as id from session_turns inner join sessions on sessions.id = session_turns.session_id where ${where.text} limit 1`,
+      where.params,
+    );
+    return found !== undefined;
   }
 
   async claimNext(

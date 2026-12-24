@@ -1,0 +1,3 @@
+{"t":"2026-12-24T04:42:04.120Z","level":"warn","kind":"loop_lag","pid":588,"driftMs":219,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T04:42:04.926Z","level":"warn","kind":"loop_lag","pid":588,"driftMs":294,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T04:42:12.427Z","level":"warn","kind":"slow_transaction","pid":588,"label":"turn.execute","ms":223,"statements":12}

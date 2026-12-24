@@ -1,0 +1,221 @@
+# Stress runs: `bun run stress`, `stress:ramp`, `stress:soak`
+
+`bun run stress` starts one isolated host with the mock model and drives it with personas for a set time. It then prints a metrics summary and writes a JSON result. It is the breadth runner of the host scale plan ([plan](specs/2026-12-23-host-scale-and-stress-plan.md), [design](specs/investigations/2026-12-23-stress-test-design.md)). The scenarios R1 to R12, the budgets, the reports and the breaking-point search come in step x6. This page covers what is built now: eight personas, repo fixtures and a long-transcript seeder.
+
+## What a run does
+
+1. It takes the run lock (see below). While it waits, it prints a line.
+2. It starts the host (`bun apps/agent-harness-api/src/Sidecar.ts`) with the profile `stress-mock-wide` (the `stress` mock provider, no network, no paid model). The host runs at below-normal priority.
+3. It starts the metrics collector: the latency of each driver call, the error codes, the RSS of the host process and a digest of `host.log` (`scripts/stress/HostLogTail.ts`).
+4. It runs the personas at the same time for the duration. A progress line with the elapsed seconds comes every 10 seconds.
+5. It stops the personas, waits for them to end, prints the metrics and writes the result.
+6. It stops the host by its pid and releases the lock. This also happens after a failure or Ctrl+C.
+
+## Isolation
+
+- The host has its own folder under the OS temp folder (`agent-harness-stress-run<pid>-*`): data, files, trace, workspaces and projects folders. The folder is removed at the end.
+- The host has its own free port and its own token. The run never reads or writes the data folder of the desktop app.
+- The mock model needs no credential and makes no network call.
+- Only the process the run started is stopped, by pid (and its process tree). No process is stopped by image name.
+
+## Arguments
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `--sessions N` | 1 | Number of `typist` personas (one session each) |
+| `--personas typist=2,spammer=1,fanout=1,answerer=1,reader=1,tabber=1,gitter=1,churner=1` | none | Count per persona. A row replaces the row of the same name; `--sessions` sets only `typist` |
+| `--duration S` | 30 | Seconds the personas run |
+| `--seed X` | 1 | Seed of all random draws (think times, picks). A persona draws from `seed:persona-id` |
+| `--profile NAME` | `stress-mock-wide` | Model profile folder under `config/profiles/` |
+| `--ui K` | 0 (off) | Open K browser pages for the UI probes (see Browser UI probes) |
+| `--transcript-messages N` | 1000 | Reader: messages in each seeded session (ramp value 10000) |
+| `--transcript-sessions N` | 2 | Reader: seeded sessions |
+| `--repo-files N` | 1000 | Gitter: files in the repo fixture (ramp value 20000) |
+
+Example: `bun run stress --sessions 8 --duration 20`. One example per new persona: `bun run stress --sessions 0 --personas reader=2 --transcript-messages 10000`, `--personas tabber=3`, `--personas gitter=1 --repo-files 20000`, `--personas churner=4`.
+
+## Personas
+
+Each persona is a small state machine in `scripts/stress/Persona.ts`. The states are `idle`, `sending`, `following`, `acting`, `thinking` and `stopped`. A pure function (`stepPersona`) maps a state and an event to the next state and one command. The runner executes the command and feeds the result back as an event. A failure retries after a think time; a number of failures in a row (default 5) stops the persona. An event that does not fit the state is stale and changes nothing.
+
+| Persona | One cycle |
+|---|---|
+| `typist` | Create a session once. Send a `chat` turn, follow it to the end, think, repeat |
+| `spammer` | Send a burst of messages without waiting (the queue grows). Withdraw one random queue entry, move one, cancel the running turn, wait until the queue is empty, think |
+| `fanout` | Send the `fanout` script (3 sub-agents). Watch the jobs of the session, cancel half of them, follow the parent turn to the end, think |
+| `reader` | No turn. Walk a seeded transcript from the newest turn back (`sessions.transcript`, newest first, `pageDepth` pages of `pageSize` turns), page `sessions.list`, run a `history.search`. Think, repeat |
+| `tabber` | Send a `chat` turn, open 3 to 30 streams (`sessions.watch` and `turns.follow` of that turn) and drop them at once, without waiting for the end of the feed. Start a second turn while the tabs are gone. Reconnect each stream with its last cursor, read for a short time, count the gap markers (`gaps`) |
+| `gitter` | No turn. Create a project on the repo fixture, make 1 to 10 workspaces (`projects.workspaces.create`), poll `projects.workspaces.list` and `status` every `pollMs` (1 s) for 3 rounds, remove the workspaces. The project is made once and reused |
+| `churner` | Create a session, send a `chat` turn, delete the session: half of the time while the turn runs (a refusal counts as `tolerated`), half of the time after the turn ended (it must work). Repeat with a new session |
+| `answerer` | Send a turn that asks a question. Poll `approvals.waiting` and answer any held question or approval after a random delay. The first answer has the wrong kind (it must be refused). The second answer is sent twice (the repeat must be refused or acknowledged as already held) |
+
+The personas `reader`, `tabber` and `gitter` need no turn: their first step is an action (`startsWithAct`). `reader` without seeded sessions and `gitter` without a repo fixture log the line `needs ...` and stop with the reason `broken`. The `stats` gain `gaps`. A stream is dropped from the client side (`stream.close()` and an abort): the SDK offers no way to cut the socket without a close frame, so this is the closest the driver gets. Think times and the other options (`streams`, `pollMs`, `pollRounds`, `workspacesMax`, `pageSize`, `pageDepth`) are in `DEFAULT_PERSONA_OPTIONS`. Calls that can race with a turn (cancel, withdraw, move, answer) may be refused by the host: that counts as `tolerated`. A failure of a call that must work, a turn that ends `failed`, or a wrong-kind answer that is not refused counts as `unexpected`.
+
+## Fixtures and long transcripts
+
+- **Repo fixture** (`scripts/stress/Fixtures.ts`, `makeRepoFixture({ files })`): a git repo under the OS temp folder with exactly `files` small files in nested folders (100 per folder), one commit, a fixed author. `REPO_SIZE_SMALL` is 1000 and `REPO_SIZE_LARGE` is 20000. The run makes it before the host starts when the table has `gitter` and removes it at the end, also after a failure.
+- **Seeded transcripts** (default, `scripts/stress/Seed.ts`, `seedTranscriptSessions`): when the table has `reader`, the run seeds `--transcript-sessions` sessions of about `--transcript-messages` messages (4 per turn) into the host database through the `prepare` hook of `startStressHost`, before the host starts. The owner is the caller of the launch token.
+- **Real path** (slower, no seeding): no persona builds it yet. Send many `@stress` turns to one session (for example a long `typist` run) and read it back with `reader`. Use it when the seeder and the schema may differ.
+
+## The run lock
+
+Only one stress run may run at a time. The lock is the file `agent-harness-stress.lock` in the OS temp folder. It holds the pid of the owner. A waiting run prints `stress lock: waiting for pid N ...` and gives up after 120 seconds with `STALE: stress lock`. The lock of a dead owner is taken over.
+
+## Reading the result
+
+The last line is `stress: result <path>`. The file `result.json` there has:
+
+- `ok`, `stale` (the step that did not end, or null) and `elapsedS`.
+- `totals` and one entry per persona: `turnsCompleted`, `turnsFailed`, `turnsStale`, `sent`, `tolerated`, `unexpected`, `refusals`.
+- `metrics`: per call `count`, `p50`, `p90`, `p99`, `max` (ms) and `errors`; `errorsByCode`; `hostRss`; and `hostLog` (loop lag, lease wait, git queue, slow transactions, SQL busy retries, slow requests, memory).
+- `hostPid` and `hostStopped`.
+
+Exit codes: 0 clean, 1 unexpected errors, 2 a stale step, 64 bad arguments.
+
+## Browser UI probes
+
+`--ui K` opens K pages in Edge (through `playwright-core`) on the app in browser mode (`<vite>/?api=<host url>&token=<token>`) while the personas run. It is optional. Without Edge or `playwright-core` the run prints `stress: ui probes skipped: <reason>` and goes on; a skipped probe never fails a run. Manual use: `bun scripts/stress/Ui.ts --host-url U --token T --pages K --duration S`.
+
+- The app is served by `bun run --cwd apps/agent-harness-app dev` on a free port at below-normal priority. If it does not answer in 60 seconds the probe prints `STALE: ui server`, stops it and is skipped. Only the pid it started (and its tree) is stopped.
+- Each page runs an in-page probe (`scripts/stress/Ui.ts`, `probeScript`): long tasks (`PerformanceObserver`), a frame-time ring (`requestAnimationFrame`), the DOM node count, the JS heap (null when the browser has none), `window.__freezeProbe.verdict()` when present, and a detector (every 500 ms) of the failure screens: the error boundary (`The app stopped working`), the navigation failure (role `alert` with `The workspace could not be loaded.` or `This session or project no longer exists.`, and the buttons `Retry` and `Open Chats`) and the plugin page placeholder (`stopped working.`). A screen counts once each time it appears.
+- Light actions (open Chats) run every 3 seconds; a missing control is ignored.
+- Budgets per page: 0 failure-screen hits (FAIL); frame p95 below 50 ms and p99 below 100 ms (WARN); long tasks over 200 ms below 5 per minute (WARN); longest long task below 1000 ms (FAIL). A failure screen hit or a FAIL row saves a screenshot in the run folder (next to `result.json`); the paths are in `ui.screenshots`.
+- `result.json` has `ui`: the report (`ok`, `pages` with `summary`, `budget` and `level`, `screenshots`, `failureScreenHits`), `{ skipped: true, reason }`, or null when `--ui` is 0. Failure screen hits count as unexpected errors for `ok`.
+- The probe stops the browser and the Vite server at the end, also after an abort or a stale step.
+
+## `STALE:` lines
+
+A step that does not end prints `STALE: <step>` and the run goes on to clean up. The UI probe adds the line `STALE: ui server`. The steps are `lock`, `host`, `health`, `personas`, `drain` and `stop`. A hard timeout (duration plus the lock timeout plus 180 seconds) prints `STALE: <step>`, stops the host, releases the lock and exits with code 2. A turn that does not end in 60 seconds prints `STALE: turn <id> of session <id> did not end ...` and counts as `turnsStale`.
+
+## Scenarios R1 to R12
+
+Each scenario is a row of `SCENARIOS` in `scripts/stress/Scenarios.ts` (id, ladder, persona table). `argsFor(id, n, base)` maps a ladder step to the arguments of one run. A scenario that cannot run is listed with a reason in the report; it is never faked.
+
+| Id | Persona table | Ladder | What it proves | Status |
+|---|---|---|---|---|
+| R1 `r1_sessions` | `typist=N` | N = 1, 2, 4, 8, 16, 32, 64, 128 | Concurrent sessions: where the host breaks | built |
+| R2 `r2_fanout` | `fanout=M` | M = 1, 4, 16, 32 leads | Sub-agent fan-out and jobs | built; not built: F children per lead (the `fanout` script has a fixed count), `deep_nest` |
+| R3 `r3_spam` | `spammer=S` | S = 1, 4, 16, 64 | Queue, withdraw, move, cancel under spam | built; the burst is the persona default (8), the 5 per second edit rate is not tunable |
+| R4 `r4_queue_delete` | `typist=N,spammer=1,churner=1` | N = 1 to 128 | Delete of a queued message (`turns.queue.withdraw` in the ops table of the report) and of sessions while N others run | built; not built: a delete with held children, a held question and an open approval in one session |
+| R5 `r5_poll_storm` | `gitter=P,reader=2` | P = 4, 8, 16, 32, 64 | Workspace status polling and the git queue | built |
+| R6 `r6_questions` | `answerer=A,fanout=ceil(A/10)` | A = 5, 10, 25, 50 | Held questions answered | built; not built: pending approvals (`approval_bash`) |
+| R7 `r7_transcripts` | `reader=4`, 4 seeded sessions | 1000, 2000, 5000, 10000 messages | Transcript reads on long sessions | built |
+| R8 `r8_sockets` | `tabber=T` | T = 50, 200, 1000 (each opens 3 to 30 streams per cycle) | Stream and socket handling, drops, reconnects | built; not built: a fixed subscriber count |
+| R9 `r9_faults` | `typist` with a fault mix | p = 5, 20, 50 percent | Stuck turns and slots after faults | not built (`available: false`): no persona option sends a script with a fault probability |
+| R10 `r10_git` | `gitter=4` | 1000 and 20000 repo files | Git queue stays bounded on big repos | built; not built: a `tools_mix` bash git script |
+| R11 `r11_soak` | `typist=N/2` plus one of each other persona | one run of H hours | Leak slope, no restart | built (`stress:soak`) |
+| R12 `r12_ui` | `typist=16` plus K pages | K = 1, 4, 8 | Frame time and failure screens under load | built (needs Edge and `playwright-core`; skipped otherwise) |
+
+## Budgets
+
+The limits are calibrated on a baseline (see Calibration below). The rows are in `scripts/stress/budgets.json` (`id`, `metric`, `limit`, `level`); `scripts/stress/Budgets.ts` loads and evaluates them. A value above its limit gives WARN on a `warn` row and FAIL on a `fail` row. A budget with no data in a run is skipped. A stale run adds a failing `stale` row. The heap slope row applies only to a soak.
+
+| Id | Metric | Limit | Design limit | Level | Source of the limit |
+|---|---|---|---|---|---|
+| `loop_lag_max_ms` | loop_lag max ms | 1000 | 1000 | fail | design |
+| `loop_lag_p99_ms` | loop_lag p99 ms | 1300 | 200 | warn | calibrated |
+| `loop_lag_lines_per_min` | loop_lag lines per minute | 18 | 5 | warn | calibrated |
+| `lease_wait_timeouts` | lease_wait with outcome timeout or settle_timeout | 0 | 0 | fail | design |
+| `lease_wait_max_ms` | lease_wait waited max ms | 19000 | 2000 | warn | calibrated |
+| `lease_held_max_ms` | lease_held max ms | 5000 | 5000 | warn | design |
+| `slow_transaction_p99_ms` | slow_transaction p99 ms | 5000 | 500 | warn | calibrated |
+| `slow_transaction_per_min` | slow_transaction lines per minute | 48 | 20 | warn | calibrated |
+| `sql_busy_gave_up` | sql_busy with outcome gave_up or abandoned | 0 | 0 | fail | design |
+| `sql_busy_retries_max` | sql_busy retries max | 10 | 10 | warn | design |
+| `git_queue_timed_out` | git_queue lines with timedOut | 0 | 0 | fail | design |
+| `git_queue_wait_p99_ms` | git_queue wait p99 ms | 4300 | 3000 | warn | calibrated |
+| `git_queue_queued_max` | git_queue queued max | 50 | 50 | warn | design |
+| `slow_request_p99_ms` | slow_request p99 ms | 17000 | 1500 | warn | calibrated |
+| `read_p95_ms` | driver read ops p95 ms (sessions.list, sessions.get, workspaces.status) | 100 | 300 | warn | calibrated |
+| `crash` | crash lines | 0 | 0 | fail | design |
+| `host_rss_max_mb` | host RSS max MB | 1100 | 2048 | warn | calibrated |
+| `heap_slope_mb_per_hour` | heap growth MB per hour (soak only) | 20 | 20 | warn | design |
+| `unexpected_errors` | persona calls that failed unexpectedly | 0 | 0 | fail | design |
+| `error_rate_pct` | driver error rate percent | 1 | 0.5 | warn | calibrated |
+| `ui_failure_screens` | browser failure-screen hits | 0 | 0 | fail | design |
+
+### Calibration
+
+Date 2026-12-24, commit `057f7593c` plus the harness fixes of step x10 (`b07749683`), Intel Core Ultra 7 165H (22 cores, 31 GB), Windows 11, mock model, host at below-normal priority, seed 1. Method: three baseline ramps (`base1`, `base2`, `base3`: R1, R2, R3, R4, R5, R7 and R10, 20 s per step) and two 30 minute soaks. For each budget the values of all steps with no FAIL verdict (88 steps; the ones below a breaking point) were pooled. The new limit is the p95 of that pool times 1.3, rounded up and never below a floor (read p95 100 ms). A `fail` row keeps its design limit (the zero rows and `loop_lag_max_ms` 1000: a passing step is below it by definition). Rows with no data (`lease_held_max_ms`, `sql_busy_retries_max`, `ui_failure_screens`), or a spread of more than 3 between the runs (`git_queue_queued_max`, `heap_slope_mb_per_hour`: the two soaks measured -120 and +137 MB/h) keep their design limit. `host_rss_max_mb` comes from the host `memory` lines of the two soaks (maximum 820 MB, times 1.3). No level changed: every calibrated row stays `warn`, so the breaking points measured under the design `fail` rows stay the yardstick for the fixes of the plan. The "Design limit" column is the target the fixes aim at; the calibrated limit only guards against a regression of the baseline. The numbers behind each row are in `docs/specs/reports/data/2026-12-23-host-scale-baseline/calibration.json`.
+
+After run (step x11, 2026-12-24, code `2acf2d7d6`, same commands and seed): the breaking points, the budgets and the soaks against the baseline are in [the after report](specs/reports/2026-12-23-host-scale-after.md). The calibrated limits did not change and stay at level `warn`; the heap slope limit stays at the design value 20 (the two after soaks give +79.2 and +86.6 MB/h, both positive, still not calibrated). `R6`, `R8` and `R12` ran once (`extra1`); R9 is still not built.
+
+To tune: edit the file, or pass another file with `--budgets PATH` (same format). A WARN never ends a ramp; a FAIL marks the step as failing and starts the breaking-point search.
+
+## Breaking-point search
+
+`scripts/stress/Search.ts` (`searchBreakingPoint`) walks the ladder of a scenario from the lowest step. The first step with a FAIL verdict is the first failing step. For a scenario that bisects (R1, R3, R4, R5) it then tries up to 3 values between the last pass and the first failure, and repeats the boundary step twice: a mixed result is a band, not a point. A scenario with named rungs (R2, R6 to R10, R12) is not bisected. It stops on the first of: a stale step, a host that is dead or not stopped, the wall limit (`--wall-minutes`), an interrupt (SIGINT), or the end of the ladder. The verdict line reads `breaks at N = 48: <budget id>; largest passing N = 32`, `breaks between N = a and N = b (flaky boundary)`, or `no break up to the end of the ladder`. The budget id is the first resource that broke. The host restarts for every step (each step is one `runStress` run).
+
+## Report
+
+A ramp writes `docs/specs/reports/<date>-stress-<name>.md` (or `--report-dir`) and the raw data `work/stress/<name>-<time>/report.json`. The folder `steps/` next to it keeps the full result of each step (`<scenario>-N<n>-<index>.json`: host log digest, error codes, personas) and the host log lines that explain a break (`.host.jsonl`: loop lag and stall, lease, git queue, SQL busy, slow transactions and requests, memory, crash). The report has the commit, the machine, what could not be run (unavailable scenarios and parts not built), the ops table and the verdict rows of every step, the breaking point of each scenario and the UI probe. A report added to `docs/specs/reports/` needs a row in `docs/specs/README.md`. The per-run `result.json` stays in the OS temp folder (see Reading the result).
+
+## Full desktop: `bun run stress:app`
+
+`bun run stress:app` (`scripts/stress/App.ts`) runs the whole desktop app, not only the host. It starts one isolated parallel instance of the checkout it is run from through `scripts/DesktopParallel.ts` with the `stress-mock` profile, then for a soak time it samples the processes of the instance and probes the window with UI Automation. At the end it stops only that instance. It drives no load by itself (see Pending live gates).
+
+**Use a dedicated worktree.** The run refuses the main checkout, an instance whose data folder is the default one, and a checkout that runs a non-parallel app (your own app). Example (PowerShell):
+
+```
+git worktree add -b stress C:/Users/<you>/orca/agent-harness-worktrees/stress
+cd C:/Users/<you>/orca/agent-harness-worktrees/stress
+bun install
+bun run stress:app -- --dry-run     # review the plan: nothing is started
+bun run stress:app -- --name stress --duration 600
+```
+
+The first managed build in that worktree takes many minutes (Rust and the sidecar). Run it in the background with a log and read the tail. A log that did not grow for 2 minutes is stale.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--name SLUG` | `stress` | The instance (1 to 24 characters of `a-z`, `0-9`, `-`). Its data folder is `%APPDATA%\com.agentharness.desktop-<slug>` |
+| `--duration S` | 60 | Soak time after the window is ready |
+| `--no-nice` | nice is on | Without it, every process of the instance goes to below normal priority |
+| `--dry-run` | off | Prints the plan, runs the isolation check and `DesktopParallel --dry-run`, starts nothing, takes no lock |
+| `--keep` | off | Does not stop the instance at the end |
+| `--stop` | off | Only stops this instance and exits |
+| `--probe-every S` | 30 | UI Automation probe interval |
+| `--sample-every S` | 5 | Process sample interval |
+| `--ready-timeout-min M` | 30 | Wait for the window; then `STALE: ready` |
+| `--no-uia` | probe is on | Turns the probe off |
+| `--model-profile NAME` | `stress-mock` | The model profile of the instance (the stress door profile) |
+
+What it does, in order: the checkout gate; `DesktopParallel --check`; the run lock (the same file as `bun run stress`, so a host run and a desktop run never overlap); `DesktopParallel --name <slug> --model-profile stress-mock` as a child process with its log in the temp folder; the run record `%LOCALAPPDATA%\agent-harness-parallel\<slug>\run.json`; the soak loop; the stop; the result.
+
+- **`--nice`.** Rust and webview children appear late, so on every sample tick the processes of the instance (the process tree of the recorded pid plus the processes whose command line names its data folder, never this process) that were not yet lowered go to below normal priority. The number is printed.
+- **Sampler.** Each tick takes the memory of every process of the instance and sums it per class: `host` (`agent-harness-api` sidecar), `webview` (`msedgewebview2.exe`), `shell` (`agent-harness-app.exe`), `other`. At the end it prints max, last and slope in MB per hour per class and PASS/FAIL lines against the budgets: webview RSS below 1.5 GB, slope below 30 MB/h for host and webview. A slope over less than 10 minutes is printed as SKIP. It also digests `<data>/logs/host.log` like `bun run stress`.
+- **UIA probe.** `scripts/stress/AppLive.ps1` finds the window `Agent Harness [<slug>]` of the shell process and one visible element (the `New session` link), and prints one JSON line with the time in ms. It never clicks, types or takes the foreground. Each call has a 20 s limit. Three failures in a row are the verdict FAIL `window not responding` (not stale).
+- **Stop scope.** It runs `bun scripts/DesktopParallel.ts --name <slug> --stop`: the process tree of the recorded pid and the processes naming the data folder. It never calls `stopStaleDesktop` and never stops a process by image name. It runs in a `finally`, on SIGINT and SIGTERM and after errors, unless `--keep`. The data folder is kept.
+- **Result.** `agent-harness-stress-app-<slug>-<time>/result.json` in the temp folder: RSS summaries, probe latencies, the verdict rows and the host log digest.
+- **Exit codes.** 0 pass, 1 a FAIL row or a refusal, 2 stale (`STALE: ready`, or the lock), 64 bad arguments, 130 interrupted.
+
+The stress door file `<data>/stress/driver.json` is only checked for (present or absent); its token is never read or printed.
+
+**Pending live gates (not run in the step that built this):**
+
+- A first managed build and a real `stress:app` run in a dedicated worktree. It takes many minutes and was NOT run; the numbers above are therefore unmeasured.
+- Driving personas through `driver.json` in desktop mode. The wrapper does not drive load yet.
+- A run of `AppLive.ps1` against a real window (the element name `New session` comes from `scripts/browser-live/Drive.ps1`).
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `bun run stress [flags]` | One run (see Arguments) |
+| `bun run stress:ramp [--scenario R1\|R1,R3\|all] [--step-duration S] [--wall-minutes M] [--budgets PATH] [--report-dir DIR] [--name NAME] [--seed X] [--profile NAME] [--dry-run]` | The search of each scenario. Default: R1 to R10 (R9 is listed as not run). `all` adds R12. Step 30 s, wall limit 90 min. `--dry-run` prints the planned steps and exits |
+| `bun run golden --only=G68` | The golden smoke step: two bounded runs (2 and 8 sessions, 60 s each) against the real host with the mock model. App tier, advisory, about 3 minutes (see Tests) |
+| `bun run stress:soak [--hours H] [--of-breaking-point N] [...]` | R11 as one run of H hours (default 1) at half of N sessions (default 16), judged with the heap slope row. Same entry file as the ramp (`Ramp.ts --soak`) |
+
+| `bun run stress:app [flags]` | The full desktop in a dedicated worktree (see Full desktop) |
+
+Run the ramp and the soak in the background with a log, and read its tail every 30 to 60 seconds: `bun run stress:ramp > work/ramp.log 2>&1 &`. A log that has not grown for 2 minutes is stale: stop only the process you started, by pid. A stale step prints `STALE: <scenario> N=<n> <step>`, ends the ramp and exits 2. Exit codes: 0 pass, 1 a budget FAIL, 2 stale, 64 bad arguments, 130 interrupted. Only one run holds the host at a time (the run lock). Never run these against the desktop app: they start their own isolated host.
+
+## Tests
+
+`tests/scripts/StressApp.test.ts` covers the arguments, the checkout gate (main checkout, foreign app, dedicated worktree), the nice targets with fake process lists, the process classes, the budget rows, the probe line and the failures in a row, the stop plan and the dry-run text (no real process). `tests/scripts/StressScenarios.test.ts` covers the scenario table (a ladder or a reason for each id, `argsFor` of representative steps), the ramp arguments, the dry-run plan, a ramp with a fake runner (pass, budget fail, stale) and the isolation check of `Ramp.ts`. `tests/scripts/StressPersona.test.ts` holds the transition tables (all eight personas), the options and the flags. `tests/scripts/StressFixtures.test.ts` covers the fixtures and the seeder. `tests/scripts/StressSmoke.test.ts` runs a 1-session and an 8-session run of 8 seconds against the real host with the mock model, and one run of the four new personas (seeded transcript, 100-file repo); it checks that turns completed, that no unexpected error happened, and that the host is stopped and the lock released.
+
+`tests/golden/host/Stress.golden.test.ts` is the golden step G68 (app tier, advisory: reported, does not block, until a calibration run exists; the design name G66 was taken). It runs `runStress` twice with `stress-mock-wide`, a fixed seed and `--ui 0`: 2 sessions, then `typist=6,fanout=2`, 60 seconds each. It asserts that the run is not stale, that turns completed, that the host is stopped and not alive, that the lock file is gone, and that no budget row of level `fail` failed (the message names the budget id and value). Rows of level `warn` only print one line each (id, value, limit) to the log: they stay warn-only until calibrated. The ramp and the soak (`stress:ramp`, `stress:soak`) stay on demand and are never in a golden tier. Known limit: no persona option selects a fault mix yet (R9), so the smoke has no fault per session.
+
+## Known limit
+
+A run with `spammer`, `fanout` and `answerer` ran clean (0 unexpected errors), but the `answerer` found no held question: the `ask_user_question` call of its inline script did not hold the turn on the default agent, so its poll loop ended after 40 polls and the wrong-kind and double-answer checks did not run. The answer code path is therefore not yet proven against a live ask, and R6 may report held questions that never held. The scenarios and parts listed as not built above (R9 faults, F children, approvals, `deep_nest`, `tools_mix`) need persona options or scripts that do not exist yet. The baseline report is [2026-12-23-host-scale-baseline](specs/reports/2026-12-23-host-scale-baseline.md) (step S10).

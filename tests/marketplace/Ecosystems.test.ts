@@ -38,19 +38,19 @@ describe("a Codex marketplace", () => {
     return root;
   }
 
-  test("is read from .agents/plugins and its local sources install", () => {
+  test("is read from .agents/plugins and its local sources install", async () => {
     const store = open();
-    expect(store.addMarketplace(codex())).toEqual({ name: "openai-curated", plugins: 2 });
-    const done = store.install("linear@openai-curated", { trusted: true });
+    expect(await store.addMarketplace(codex())).toEqual({ name: "openai-curated", plugins: 2 });
+    const done = await store.install("linear@openai-curated", { trusted: true });
     expect(existsSync(join(done.installPath, ".codex-plugin", "plugin.json"))).toBe(true);
     expect(done.version).toBe("0.1.2");
     expect(done.contents).toMatchObject({ skills: 1, commands: 1, apps: true, mcp: true });
   });
 
-  test("its skills load (compatibility as text), its _ document is no command, its MCP servers are read, and apps are named, not loaded", () => {
+  test("its skills load (compatibility as text), its _ document is no command, its MCP servers are read, and apps are named, not loaded", async () => {
     const store = open();
-    store.addMarketplace(codex());
-    const read = readBundle(store.install("linear@openai-curated", { trusted: true }).installPath);
+    await store.addMarketplace(codex());
+    const read = readBundle((await store.install("linear@openai-curated", { trusted: true })).installPath);
     expect(read.skills.map((skill) => [skill.name, skill.compatibility])).toEqual([["one", "Requires git and docker"]]);
     expect(read.commands.map((command) => command.name)).toEqual(["linear:triage"]);
     const named = read.warnings.map((warning) => warning.message).join("\n");
@@ -60,12 +60,12 @@ describe("a Codex marketplace", () => {
     expect(named).not.toContain("_conventions");
   });
 
-  test("a plugin its policy does not make AVAILABLE is refused", () => {
+  test("a plugin its policy does not make AVAILABLE is refused", async () => {
     const store = open();
-    store.addMarketplace(codex());
+    await store.addMarketplace(codex());
     let code = "";
     try {
-      store.install("hidden@openai-curated", { trusted: true });
+      await store.install("hidden@openai-curated", { trusted: true });
     } catch (error) {
       code = (error as MarketplaceError).code;
     }
@@ -87,10 +87,10 @@ describe("a catalogue entry that is the plugin itself (Claude Code's strict: fal
     return root;
   }
 
-  test("takes the skills its entry lists, and only those", () => {
+  test("takes the skills its entry lists, and only those", async () => {
     const store = open();
-    store.addMarketplace(skillsRepository());
-    const read = readBundle(store.install("document-skills@anthropic-agent-skills", { trusted: true }).installPath);
+    await store.addMarketplace(skillsRepository());
+    const read = readBundle((await store.install("document-skills@anthropic-agent-skills", { trusted: true })).installPath);
     expect(read.skills.map((skill) => skill.name).sort()).toEqual(["pdf", "xlsx"]);
     expect(read.manifest).toMatchObject({ name: "document-skills", description: "Documents" });
   });

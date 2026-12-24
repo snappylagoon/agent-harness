@@ -276,7 +276,7 @@ test.each(["background", "legacy", "conversation"])("a %s Council result shows r
   const inspection = {
     callId: "read-reply", toolUseId: "read-reply", name: AGENT_SESSION, input: { target: "child-1" },
     status: "succeeded" as const, output: '<agent_session session="child-1">', isError: false,
-    askId: null, access: null, decidedBy: null, reason: null,
+    askId: undefined, access: undefined, decidedBy: undefined, reason: undefined,
   };
   try {
     const ui = render(<ClientProvider value={{ client, mode: "demo", label: "Council fixture" }}>

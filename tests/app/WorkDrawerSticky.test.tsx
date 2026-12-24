@@ -29,10 +29,6 @@ const tool = (callId: string): ToolView => ({
   status: "succeeded",
   output: "ok",
   isError: false,
-  askId: null,
-  access: null,
-  decidedBy: null,
-  reason: null,
 });
 
 const actions = {

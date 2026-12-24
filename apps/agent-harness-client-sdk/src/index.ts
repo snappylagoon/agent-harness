@@ -14,6 +14,8 @@ export type { Dispatch, DispatchRequest, LocalClientOptions, LocalSubscribe, Loc
 export type { PluginBatchOp, PluginBatchResult, PluginCollection, PluginFileMeta, PluginListOptions, PluginPage, PluginRecord, PluginScope, PluginSearchOptions, PluginSearchResult } from "./PluginData";
 export { createEndpointRef } from "./Endpoint";
 export type { Endpoint, EndpointRef } from "./Endpoint";
+export { asGap } from "./Client";
+export type { GapMarker } from "./Client";
 export { createClient } from "./Rest";
 export type { ClientOptions, FetchLike } from "./Rest";
 export type { ReconnectOptions, WebSocketConstructor, WebSocketLike } from "./Socket";

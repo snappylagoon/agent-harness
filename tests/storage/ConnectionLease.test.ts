@@ -110,6 +110,23 @@ describe("the connection lease", () => {
     expect(lines.some((line) => line["kind"] === HostLogKind.SlowTransaction && line["label"] === "log.holder" && line["statements"] === 1)).toBe(true);
   });
 
+  test("a released lease line splits the hold into statement time and awaiting time", async () => {
+    const dir = fresh();
+    configureHostLog({ dir, flushMs: 1 });
+    const connection = new ConnectionTransactions({ timeoutMs: 0, heldWarnMs: 1 });
+    const unit = unitOn(connection, "split.holder");
+    await unit.use(async () => { await Bun.sleep(30); });
+    await Bun.sleep(80);
+    await unit.commit();
+    const line = logged(dir).find((one) => one["kind"] === HostLogKind.LeaseHeld && one["phase"] === "released" && one["label"] === "split.holder");
+    const { sqlMs, awaitMs, heldMs } = line as { sqlMs: number; awaitMs: number; heldMs: number };
+    expect(typeof sqlMs).toBe("number");
+    expect(typeof awaitMs).toBe("number");
+    expect(sqlMs).toBeGreaterThanOrEqual(20);
+    expect(awaitMs).toBeGreaterThanOrEqual(60);
+    expect(Math.abs(sqlMs + awaitMs - heldMs)).toBeLessThanOrEqual(2);
+  });
+
   test("a lease wait above the threshold is logged with the holder", async () => {
     const dir = fresh();
     configureHostLog({ dir, flushMs: 1 });

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
 import type { IStorage, StorageCapabilities, StorageOptions } from "@agent-harness/storage/Storage";
-import { SQLITE_READ_PRAGMAS, WAL_PRAGMAS, beginPolicy } from "@agent-harness/storage/orm/mikro/Begin";
+import { type BusyContext, SQLITE_READ_PRAGMAS, WAL_PRAGMAS, beginPolicy } from "@agent-harness/storage/orm/mikro/Begin";
 import { ENTITY_SCHEMAS, MikroStorage } from "@agent-harness/storage/orm/mikro/Storage";
 import { RecyclingLibSqlDriver, onCreateConnection } from "./Driver";
 
@@ -34,6 +34,7 @@ export async function open(url: string, options: StorageOptions): Promise<IStora
       mkdirSync(folder, { recursive: true });
     }
   }
+  const busyContext: BusyContext = { path };
   const connect = (readOnly: boolean) => MikroORM.init({
     dbName: path,
     driver: RecyclingLibSqlDriver,
@@ -42,7 +43,7 @@ export async function open(url: string, options: StorageOptions): Promise<IStora
     discovery: { warnWhenNoEntities: false },
     schemaGenerator: { skipTables: [/^sqlite_stat\d+$/] },
     onCreateConnection: onCreateConnection({
-      policy: beginPolicy(readOnly ? { ...options, immediate: false } : options),
+      policy: beginPolicy(readOnly ? { ...options, immediate: false } : options, readOnly ? undefined : busyContext),
       statements: readOnly
         ? ["PRAGMA busy_timeout = 0", "PRAGMA query_only = ON", ...SQLITE_READ_PRAGMAS]
         : [
@@ -56,7 +57,7 @@ export async function open(url: string, options: StorageOptions): Promise<IStora
   let reader: Awaited<ReturnType<typeof connect>> | undefined;
   try {
     reader = path === ":memory:" ? undefined : await connect(true);
-    return new MikroStorage("libsql", CAPABILITIES, mikro as never, options, reader === undefined ? {} : { reader: reader as never });
+    return new MikroStorage("libsql", CAPABILITIES, mikro as never, options, reader === undefined ? {} : { reader: reader as never, busy: busyContext });
   } catch (error) {
     try {
       await reader?.close(true);

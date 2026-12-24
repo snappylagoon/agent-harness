@@ -237,7 +237,7 @@ export function buildSteps(options: StepsOptions): Step[] {
   for (const info of infos.filter((i) => i.kind === "app")) {
     const id = info.name;
     const argv = bunTest([info.path]);
-    steps.push({ id, covers: info.ids, tier: "app", lane: "app", alone: true, command: argv.join(" "), timeoutMs: LIVE_TIMEOUT_MS, run: command(id, argv, baseEnv, false) });
+    steps.push({ id, covers: info.ids, tier: "app", lane: "app", alone: true, advisory: info.advisory, command: argv.join(" "), timeoutMs: LIVE_TIMEOUT_MS, run: command(id, argv, baseEnv, false) });
   }
   steps.push({ id: DESKTOP_ID, tier: "app", lane: "app", alone: true, command: "runDesktopCheck (bun run app:desktop, isolated)", timeoutMs: APP_TIMEOUT_MS, run: desktopStep });
   return steps;

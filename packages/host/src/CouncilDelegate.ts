@@ -1,4 +1,4 @@
-import { ASK_USER_QUESTION, AiAgent, AiAskInputInvalid, AiToolAccess, AiToolUnion, AiTurnOutcome, BuiltinTool, DEFAULT_MAX_RUNNING_DELEGATES, HostedTool, INHERIT_MODEL, aiAgentResponseOutputText, askUserQuestion, askUserQuestionSpec, builtinTools } from "@agent-harness/agent";
+import { ASK_USER_QUESTION, AiAgent, AiAskInputInvalid, AiToolAccess, AiToolUnion, AiTurnOutcome, BuiltinTool, HostedTool, INHERIT_MODEL, aiAgentResponseOutputText, askUserQuestion, askUserQuestionSpec, builtinTools, defaultRunningDelegates } from "@agent-harness/agent";
 import { usageTotal } from "@agent-harness/agent";
 import { DEFAULT_PROJECT_AGENT, HARNESS_IDS, HARNESS_NAME, ISSUE_READ, canonicalAgentId, sessionIdOfConversation } from "@agent-harness/core";
 import { RegistryToolRuntime } from "@agent-harness/plugin-agent";
@@ -122,7 +122,7 @@ export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocatio
           description: "",
           ...(catalogId === null ? {} : { agentId: catalogId }),
           agent: new AiAgent(name, { model: modelOverride ?? parent.labels.model ?? INHERIT_MODEL, client: host.client, tools: [] }),
-          maxRunning: config.limits?.maxRunningDelegates ?? DEFAULT_MAX_RUNNING_DELEGATES,
+          maxRunning: config.limits?.maxRunningDelegates ?? defaultRunningDelegates(),
         },
         task: input.prompt,
         callId,

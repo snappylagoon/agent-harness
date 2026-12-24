@@ -17,6 +17,7 @@ export const ADAPTERS: readonly AiReasoningAdapter[] = [
   plainAdapter("deepseek"),
   plainAdapter("qwen"),
   plainAdapter("fake", { replay: ReasoningReplay.Own }),
+  plainAdapter("stress", { replay: ReasoningReplay.Own }),
   plainAdapter("ollama", { replay: ReasoningReplay.Own }),
 ];
 

@@ -1,5 +1,6 @@
 
 import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
+import { maxConcurrentStarts, setMaxConcurrentStarts, setMaxLiveSubagentsPerTree } from "./LaunchLimits";
 
 export const DEFAULT_MAX_RUNNING_DELEGATES = 3;
 export const DEFAULT_MAX_MODEL_STREAMS = 4;
@@ -124,6 +125,26 @@ export function maxModelStreams(): number {
   return streamLimit;
 }
 
+let delegateLimit = DEFAULT_MAX_RUNNING_DELEGATES;
+
+export function setDefaultRunningDelegates(limit: number | undefined): void {
+  delegateLimit = limit !== undefined && Number.isInteger(limit) && limit >= 1 ? limit : DEFAULT_MAX_RUNNING_DELEGATES;
+}
+
+export function defaultRunningDelegates(): number {
+  return delegateLimit;
+}
+
+/** One call for a stress-test plugin; pass undefined values (or call with none) to restore the defaults. */
+export function raiseHostLimits(
+  limits: { readonly modelStreams?: number; readonly runningDelegates?: number; readonly maxLiveSubagentsPerTree?: number; readonly maxConcurrentStarts?: number } = {},
+): void {
+  setMaxModelStreams(limits.modelStreams);
+  setDefaultRunningDelegates(limits.runningDelegates);
+  setMaxLiveSubagentsPerTree(limits.maxLiveSubagentsPerTree);
+  setMaxConcurrentStarts(limits.maxConcurrentStarts);
+}
+
 export function logDelegateWait(fields: { readonly chat: string; readonly delegate: string; readonly waitedMs: number; readonly running: number; readonly waiting: number; readonly limit: number }): void {
   hostLog(fields.waitedMs > 0 ? HostLogLevel.Warn : HostLogLevel.Info, HostLogKind.JobStart, { what: "delegate_slot", ...fields });
 }
@@ -135,5 +156,18 @@ export function logDelegateDone(fields: { readonly chat: string; readonly delega
 export function logStreamWait(waitedMs: number, running: number, waiting: number): void {
   if (waitedMs >= 100) {
     hostLog(HostLogLevel.Warn, HostLogKind.JobStart, { what: "model_stream_slot", waitedMs, running, waiting, limit: streamLimit });
+  }
+}
+
+/** Launch semaphore: FIFO, abort-aware. Returns null when the signal aborts while waiting. */
+export const startSlots = new AiSlots("starts");
+
+export function acquireStart(signal?: AbortSignal): Promise<AiSlot | null> {
+  return startSlots.acquire(maxConcurrentStarts(), signal);
+}
+
+export function logStartWait(fields: { readonly session: string; readonly waitedMs: number; readonly running: number; readonly waiting: number }): void {
+  if (fields.waitedMs > 0) {
+    hostLog(HostLogLevel.Warn, HostLogKind.JobStart, { what: "launch_slot", ...fields, limit: maxConcurrentStarts() });
   }
 }

@@ -356,9 +356,17 @@ test("a Council runs the configured model and effort on each selected harness", 
     expect(heard[2]).toMatchObject({ model: "fake:scripted", reasoning: "low", prompt: expect.stringContaining("Answer from the selected harness.") });
     expect(item.turn.harness).toBe(HarnessId.Codex);
     expect(await until(async () => (await host.getSession(scope)).session.title ?? undefined)).toBe("Review this decision");
+    // The first turn title job runs apart from the turn and a second job does not start while it runs: wait until it stored its run.
+    await until(async () => {
+      const { items } = await host.listOperationRuns({ ...scope, turnId: item.turn.id, operation: OPERATIONS["title.generate"].id });
+      return items.some((run) => run.status === OperationRunStatus.Failed) ? items : undefined;
+    });
     const { turn } = await host.generate({ ...scope, message: "Consider the follow-up." });
-    expect((await host.listOperationRuns({ ...scope, turnId: turn.id, operation: OPERATIONS["title.generate"].id })).items)
-      .toMatchObject([{ status: OperationRunStatus.Failed }]);
+    const titleRuns = await until(async () => {
+      const { items } = await host.listOperationRuns({ ...scope, turnId: turn.id, operation: OPERATIONS["title.generate"].id });
+      return items.length === 0 ? undefined : items;
+    });
+    expect(titleRuns).toMatchObject([{ status: OperationRunStatus.Failed }]);
     expect((await host.getSession(scope)).session.title).toBe("Review this decision");
   } finally {
     await host.dispose();

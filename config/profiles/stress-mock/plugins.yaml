@@ -1,0 +1,9 @@
+# Profile "stress-mock": for the stress test only. No network, no cost.
+# The door writes <data>/stress/driver.json for the stress driver; only a `stress-*` profile may mount it.
+plugins:
+  - id: stress
+    module: "@agent-harness/plugin-providers/Stress"
+    options: { statsFile: "${data}/stress/mock-stats.json" }
+  - id: stress-door
+    module: "@agent-harness/plugin-providers/StressDoor"
+    options: { dataDir: "${data}" }

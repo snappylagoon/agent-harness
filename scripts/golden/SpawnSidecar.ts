@@ -108,6 +108,8 @@ export type SpawnSidecarOptions = {
   readonly bedrock?: boolean;
   readonly trace?: boolean;
   readonly token?: string;
+  /** An existing data folder to use instead of a new one under the temp folder; the sidecar removes it on stop. */
+  readonly dataDir?: string;
   readonly listenTimeoutMs?: number;
 };
 
@@ -161,7 +163,7 @@ export function bedrockRows(dataDir: string): readonly Record<string, unknown>[]
 
 export async function spawnSidecar(options: SpawnSidecarOptions): Promise<SpawnedSidecar> {
   const name = processName(options.id);
-  const dataDir = mkdtempSync(join(tmpdir(), `${name}-`));
+  const dataDir = options.dataDir ?? mkdtempSync(join(tmpdir(), `${name}-`));
   const logFile = join(dataDir, "sidecar.log");
   const token = options.token ?? launchToken();
   let plugins = options.plugins;

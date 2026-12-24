@@ -8,7 +8,7 @@ The file is `<data>/logs/host.log` (see [LOGGING.md](LOGGING.md)). It has one JS
 
 - `lease_wait`: a unit waited for the lease. The field `ms` is the wait.
 - `lease_held`: a unit held the lease. The field `ms` is the time held.
-- Both lines carry `unit`: the label of the unit (the turn or call that ran). Use it to find who held the lease.
+- Both lines carry `unit`: the label of the unit (the turn or call that ran). Use it to find who held the lease. They also carry `holder` (the label of the unit that holds the lease), `sqlMs` (time inside SQL statements) and `awaitMs` (time awaiting other work while the lease is held): a large `awaitMs` with a small `sqlMs` means the unit held the lease while it waited for something that is not the database.
 
 A healthy `lease_held` is a few hundred milliseconds or less. A value near 15000 ms means a lease timeout: one unit held the lease for the full wait limit, and the other units waited. Find the `unit` of that line, then read the lines near it in time.
 

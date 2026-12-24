@@ -1,0 +1,20 @@
+{"t":"2026-12-23T10:00:00.000Z","level":"info","kind":"host_start","pid":4100,"dataDir":"C:/data/app","version":"0.0.0"}
+{"t":"2026-12-23T10:00:05.000Z","level":"warn","kind":"loop_lag","pid":4100,"driftMs":250,"inFlight":3,"ops":[{"op":"sessions.send","ms":240}]}
+{"t":"2026-12-23T10:00:10.000Z","level":"warn","kind":"loop_lag","pid":4100,"driftMs":900,"inFlight":8,"ops":[{"op":"sessions.send","ms":880}],"syncRunning":{"label":"git.status","runningMs":700},"syncRecent":[{"label":"git.status","ms":650}]}
+{"t":"2026-12-23T10:00:12.000Z","level":"warn","kind":"lease_wait","pid":4100,"label":"turn_commit","outcome":"granted","waitedMs":620,"holder":"s_0001"}
+{"t":"2026-12-23T10:00:14.000Z","level":"error","kind":"lease_wait","pid":4100,"label":"turn_commit","outcome":"timeout","waitedMs":30000,"holder":"s_0002","heldMs":31000}
+{"t":"2026-12-23T10:00:16.000Z","level":"error","kind":"lease_wait","pid":4100,"label":"settle","outcome":"settle_timeout","waitedMs":15000,"holder":"s_0002"}
+{"t":"2026-12-23T10:00:18.000Z","level":"warn","kind":"lease_held","pid":4100,"label":"turn_commit","phase":"released","heldMs":5400}
+{"t":"2026-12-23T10:00:20.000Z","level":"warn","kind":"git_queue","pid":4100,"op":"status","lane":"read","waitMs":1200,"queued":4}
+{"t":"2026-12-23T10:00:22.000Z","level":"warn","kind":"git_queue","pid":4100,"op":"status","lane":"read","waitMs":20000,"queued":9,"timedOut":true}
+{"t":"2026-12-23T10:00:24.000Z","level":"warn","kind":"slow_transaction","pid":4100,"label":"turn_commit","ms":450,"statements":12}
+{"t":"2026-12-23T10:00:26.000Z","level":"warn","kind":"sql_busy","pid":4100,"phase":"begin","retries":3,"waitedMs":180,"outcome":"begun"}
+{"t":"2026-12-23T10:00:28.000Z","level":"error","kind":"sql_busy","pid":4100,"phase":"begin","retries":40,"waitedMs":5000,"outcome":"gave_up"}
+{"t":"2026-12-23T10:00:30.000Z","level":"warn","kind":"slow_request","pid":4100,"op":"sessions.list","status":200,"ms":800,"requestId":"r_0001"}
+{"t":"2026-12-23T10:00:31.000Z","level":"info","kind":"memory","pid":4100,"rssMb":300,"heapUsedMb":100,"inFlight":2,"runningJobs":1}
+{"t":"2026-12-23T10:01:01.000Z","level":"info","kind":"memory","pid":4100,"rssMb":320,"heapUsedMb":110,"inFlight":3,"runningJobs":2}
+{"t":"2026-12-23T10:01:31.000Z","level":"info","kind":"memory","pid":4100,"rssMb":340,"heapUsedMb":120,"inFlight":5,"runningJobs":3}
+{"t":"2026-12-23T10:02:00.000Z","level":"error","kind":"loop_stall","pid":4100,"stallMs":2500}
+{"t":"2026-12-23T10:02:05.000Z","level":"info","kind":"future_kind","pid":4100,"note":"a kind this reader does not know"}
+this line is not json
+{"t":"2026-12-23T10:02:10.000Z","level":"warn","kind":"loop_lag","pid":4100,"driftMs":400,"inFlight":4,"ops":[]}

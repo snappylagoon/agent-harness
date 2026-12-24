@@ -18,7 +18,7 @@ async function world() {
   const { session, timeline } = await seedSession(store.uow, { ownerId: "ann", tenant: "acme" });
   const turn = await seedTurn(store.uow, session, timeline, 1, { lastEventAt: START });
   await store.uow.commit();
-  const journal = new SessionJournal(store.uow, session, turn, newJournalPolicy({ timelineId: timeline.id, ...POLICY }));
+  const journal = new SessionJournal(store.uow, session, turn, newJournalPolicy({ timelineId: timeline.id, ...POLICY }), { maxBatchEvents: 1 });
   return { ...store, session, timeline, turn, journal };
 }
 

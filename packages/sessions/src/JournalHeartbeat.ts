@@ -41,6 +41,7 @@ export class JournalHeartbeat {
     private readonly state: JournalState,
     private readonly turn: SessionTurn,
     private readonly sessionId: string,
+    private readonly drain: () => Promise<void> = async () => undefined,
   ) {}
 
   start(every: number, now: () => Date, options: StartHeartbeatOptions = {}): void {
@@ -101,6 +102,7 @@ export class JournalHeartbeat {
         return;
       }
       try {
+        await this.drain();
         const live = await uow.turns.liveness(turnId);
         if (live !== null && !sessionTurnStateHeld(live.state)) {
           state.abandoned = true;

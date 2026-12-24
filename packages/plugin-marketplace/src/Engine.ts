@@ -55,7 +55,7 @@ export interface IEngineInstaller {
   update(id: string, options?: { readonly trusted?: boolean }): Promise<EngineOutcome>;
   uninstall(id: string): void;
   listEngine(): readonly IInstalled[];
-  catalogue(source: string): readonly ICommunityEntry[];
+  catalogue(source: string): Promise<readonly ICommunityEntry[]>;
 }
 
 
@@ -333,7 +333,7 @@ export class EngineInstaller implements IEngineInstaller {
     return this.store.listEngine();
   }
 
-  catalogue(source: string): readonly ICommunityEntry[] {
+  async catalogue(source: string): Promise<readonly ICommunityEntry[]> {
     const local = resolve(source);
     if (existsSync(local) && statSync(local).isDirectory()) {
       return this.readCatalogue(local);
@@ -352,7 +352,7 @@ export class EngineInstaller implements IEngineInstaller {
     this.store.allowed(id);
     const temp = this.store.tempDir();
     try {
-      this.store.run(["clone", "--depth", "1", url, temp]);
+      await this.store.run(["clone", "--depth", "1", url, temp]);
       return this.readCatalogue(temp);
     } finally {
       rmSync(temp, { recursive: true, force: true });

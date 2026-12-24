@@ -9,6 +9,7 @@
     "./operations/Options": "./src/operations/Options.ts",
     "./Commands": "./src/Commands.ts",
     "./Async": "./src/Async.ts",
+    "./LinkedSignal": "./src/LinkedSignal.ts",
     "./BrowserProfileRevision": "./src/BrowserProfileRevision.ts",
     "./ComputerProfileRevision": "./src/ComputerProfileRevision.ts",
     "./ModelSelection": "./src/ModelSelection.ts",
@@ -26,6 +27,7 @@
     "./HostLog": "./src/HostLog.ts",
     "./ProcessTree": "./src/ProcessTree.ts",
     "./SyncCalls": "./src/SyncCalls.ts",
+    "./Counters": "./src/Counters.ts",
     "./Coalesce": "./src/Coalesce.ts",
     "./TaskFolderErrorReasons": "./src/TaskFolderErrorReasons.ts",
     "./*": {

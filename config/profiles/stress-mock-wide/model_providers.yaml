@@ -1,0 +1,10 @@
+# Profile "stress-mock-wide": for the stress test only. No network, no cost. The provider `stress` has no credential and no connection:
+# the plugin provider-stress (plugins.yaml) answers every call from a script. The wide variant raises the model-stream and running-delegate caps to 64.
+providers:
+  - id: stress
+    protocol: stress
+    models:
+      - { id: mock, lab_model: stress/mock, key: stressmock, context_length: 200000, max_prompt_tokens: 200000, max_completion_tokens: 64000 }
+      - { id: mock-fast, lab_model: stress/mock-fast, key: stressmockfast, context_length: 200000, max_prompt_tokens: 200000, max_completion_tokens: 64000 }
+      - { id: mock-slow, lab_model: stress/mock-slow, key: stressmockslow, context_length: 200000, max_prompt_tokens: 200000, max_completion_tokens: 64000 }
+      - { id: scripted, lab_model: stress/scripted, key: stressscripted, context_length: 200000, max_prompt_tokens: 200000, max_completion_tokens: 64000 }

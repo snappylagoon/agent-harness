@@ -84,6 +84,8 @@ A database says what it can do (`IStorage.capabilities`), so code asks and does 
 | Active | Rollback cannot establish a clean shared connection | Refuse queued and future owners until storage is reopened |
 | Idle | Next statement after settlement | Acquire a new lease; no previous transaction is reused |
 
+Every lease grant is counted (`ConnectionTransactions.acquisitions`, `acquisitionsByLabel()`, at most 64 labels); the `memory` host-log line carries the sum of the write and read leases as `leaseAcquisitions`. A bus publish outside a unit is grouped: one lease and one commit per batch, not per event (docs/EVENT_BUS.md, `StoredBus`).
+
 Generation keeps its logical unit while the journal settles each event and heartbeat separately. Model waits hold no lease.
 Trusted tools receive `AgentForOptions.services`, a per-generation `TurnServices` callback port: provide its exact session and
 turn IDs and the tool's abort signal, then await all short service work inside `run(scope, work)`. The journal serializes it
@@ -195,6 +197,8 @@ transactions each, on every file database):
    the write lock means the transaction held no lock), and the next statement finds a new connection, set up again (`foreign_keys`, WAL,
    `busy_timeout`). Nothing but a busy failure pays. (This is the libSQL driver fix that stays.)
 
+   A `begin` that found the lock taken and waited writes one host-log line of kind `sql_busy` (`phase: "begin"`, `outcome`: `begun` as a warning or `gave_up` as an error) with `retries`, `waitedMs` and these fields, taken to find who held the lock (b8): `connection` (a small integer per wrapped connection; libSQL makes a new one after each busy answer), `recovered` (how many times the libSQL driver replaced the connection during the wait), and, read once at the first busy answer: `walBytes` (size of the `-wal` file, `null` when there is none), `upkeepRunning` (the upkeep scheduler is running an action) and `holder`, `holderHeldMs`, `holderSqlMs`, `holderAwaitMs` (the writer-lease holder: a begin runs inside its own unit's lease, so this is the waiting unit and how long it has held the lease; a `null` holder means a begin outside any unit). The writer connection gets this context from `BusyContext` (`orm/mikro/Begin.ts`), which `MikroStorage` fills in. A wait with `holder` set but no sign of `upkeepRunning` or a large `walBytes` points at a writer outside this process or connection (see the investigation 3.4 follow-up). Probe: `bun scripts/probe-sql-busy.ts`. Test: `tests/storage/SqlBusyRecord.test.ts`.
+
    The loser of a race then gets what the ports promise (`false`): the conditional updates that decide a race (`claim`,
    `resolve`, `finish`, `claimDelivery`, `close`, `markCancel`) are `MikroUnit.race`, which turns a busy error into a count of
    0 (docs/specs/STORAGE_PORT_CONTRACT.md, item 1). Any other write raises it.
@@ -208,6 +212,12 @@ Other notes: `libsql` keeps a database file open until its statements are collec
 folder with a libSQL file in it cannot be deleted at once (the test `World` tolerates `EBUSY`). Memories: `search` ranks in code on every database. Rows with the same `createdAt` come back in the database's order.
 Opening takes about 20 ms after the first (metadata discovery, about 300 ms once), `createSchema` 10 to 25 ms.
 
+## Upkeep and pragmas
+
+Both connections of a file SQLite database (writer and reader) set `cache_size`, `temp_store`, `mmap_size` (`SQLITE_MMAP_SIZE_BYTES`, 256 MB) and `journal_size_limit` (64 MB); the writer adds `synchronous = NORMAL` and `wal_autocheckpoint`. The lists are in `orm/mikro/Begin.ts`. `busy_timeout` stays 0.
+
+`UpkeepScheduler` (`orm/mikro/Upkeep.ts`) keeps the WAL small. It exists only for file SQLite (the store has a reader) and starts after `createSchema`. A timer (unref, every 5 s) asks the pure function `decideUpkeep` for one action: `optimize` (at the start and every 4 hours), `checkpoint_passive` (200 or more lease grants since the last checkpoint and the writer quiet for 2 s), `checkpoint_truncate` (the writer quiet for 60 s and no reader snapshot open). It does nothing while a unit holds the writer lease or waits for it. To act, it takes the writer lease itself with the label `upkeep` (a normal short hold, visible in `lease_held`), decides again, and skips if a waiter arrived. A busy answer is swallowed. `close()` stops it first; the close-time `PRAGMA optimize` stays. Each action writes one host-log line of kind `upkeep` ([LOGGING.md](LOGGING.md)): `action`, `ms`, `outcome` (`done`, `busy`, `failed`) and, for a checkpoint, `busy`, `log`, `checkpointed`. Test: `tests/storage/Upkeep.test.ts`.
+
 ## Search tables: turn edges, vectors, the embedding queue
 
 Three tables (`EntitiesSearch.ts`, repositories `Embeddings.ts`; ports `ISessionTurnEdgeRepository` `edges`, `ISessionVectorRepository` `vectors`,
@@ -220,6 +230,10 @@ Three tables (`EntitiesSearch.ts`, repositories `Embeddings.ts`; ports `ISession
 | `embedding_jobs` | `(owner_kind, owner_id)` | the queue: `model`, `attempts`, `last_error`, `state` (`pending`, `done`, `given_up`), `enqueued_at`. `claim` is `FOR UPDATE SKIP LOCKED` on PostgreSQL, a plain read on the SQLite family; `recordAttempt` gives up at the host's limit, never above 5; `requeue(model)` queues again the jobs of another model and the given-up ones. |
 
 `session_turns.trigger` and `job_id` (nullable text, no index) record what started a turn that was not a person's message (`job_result`) and the job whose result did; the schema step adds them to an existing store.
+
+**Applied-event fence (schema version 2).** The journal ignores an event seq it has already applied. The turn row keeps that fence in one column, `session_turns.last_applied_seq` (integer, not null, default 0): `events.applied(turnId, seq)` is `seq <= last_applied_seq`, `events.mark` is `update session_turns set last_applied_seq = ? where id = ? and last_applied_seq < ?` (it never lowers the fence), and `events.last` reads the column. The journal writes the events of one turn in strictly increasing seq order, so a watermark is enough. The table `session_applied_events` (one row and three b-tree writes per event) is gone. `createSchema` on a SQLite-family store runs `migrateAppliedSeq` (`orm/mikro/Migrations.ts`) after the add-missing-columns step: it copies the per-turn `max(seq)` of the old table into `last_applied_seq`, drops the table, and drops four foreign-key indexes that another index already covers (`session_messages_turn_id_index` by `uq_session_messages_sequence`, `session_tool_calls_turn_id_index` by the primary key, `session_requests_session_id_index` by `ix_session_requests_queue`, `session_jobs_session_id_index` by `ix_session_jobs_session_id`); the entities no longer ask for them (`index: false`). It is idempotent. `SCHEMA_VERSION` is 2, so an older build refuses the new database (`SchemaTooNewError`). The `--check` preflight reports added columns and tables and dropped columns; a dropped table or index is not in its output. A PostgreSQL store is created from the entities and needs no migration. Tests: `tests/db/AppliedSeqMigration.test.ts`.
+
+**Transcript reads in raw SQL.** The hot reads (`messages.ofTurns`, `toolCalls.ofTurn` and `ofTurns`) skip MikroORM hydration (about 10 times its CPU on a big session). They run raw SQL, in chunks of 500 turn ids, and `RawRows.ts` builds a row mapper from the entity metadata (property, column, type converter), so the result keeps the old `plain()` shape (camelCase fields, decoded JSON columns). `tests/db/RawReadParity.test.ts` keeps the ORM read as the reference.
 
 Search scans (`ISessionSearchRepository`, `uow.search`, `repositories/Search.ts`): `edges` and `summaries` join `sessions` and `session_turns` and put the caller's `Visibility` (tenant, owner ids, labels) and the filters (type, labels, started-at range, active timeline, edge) in one statement, newest turn first, bounded; an edge's message document is then read by the ids returned. Conformance: `storage_search_scan.feature` on libSQL, SQLite and PostgreSQL.
 

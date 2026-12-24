@@ -207,6 +207,7 @@ describe("golden file discovery", () => {
     ["an advisory test", file("tests/golden/x/B.golden.test.ts", 'defineManifest({ id: "G12", advisory: true })'), { name: "G12", ids: ["G12"], kind: "live", alone: false, advisory: true }],
     ["an offline file without a manifest", file("tests/golden/mcp/Seams.golden.test.ts", "// G30 (offline): seams"), { name: "G30-Seams", ids: ["G30"], kind: "offline", alone: false, advisory: false }],
     ["an app file", file("tests/golden/host/Sidecar.golden.test.ts", '// G50 (tier app, free)\nspawnSidecar({ id: "G50" })'), { name: "G50", ids: ["G50"], kind: "app", alone: false, advisory: false }],
+    ["an advisory app file", file("tests/golden/host/Stress.golden.test.ts", "// G68 (tier app): smoke\n// advisory: true"), { name: "G68-Stress", ids: ["G68"], kind: "app", alone: false, advisory: true }],
     ["no id at all falls back to the file name", file("tests/golden/x/Odd.golden.test.ts", "test()"), { name: "Odd", ids: ["Odd"], kind: "live", alone: false, advisory: false }],
   ];
   test.each(rows)("%s", (_name, input, expected) => {
@@ -245,6 +246,19 @@ describe("buildSteps", () => {
       "G51:app/app/alone",
     ]);
     expect([byId("G01")?.timeoutMs, byId("G09")?.timeoutMs, byId("G00-full")?.timeoutMs]).toEqual([20 * 60_000, 5 * 60_000, 75 * 60_000]);
+  });
+
+  test("an app file marked advisory gives an advisory app step, a plain one does not", () => {
+    const withStress = { ...files, golden: [...files.golden, { path: "tests/golden/host/Stress.golden.test.ts", text: "// G68 (tier app): smoke\n// advisory: true" }] };
+    const steps = buildSteps({ args: { skipOllama: false }, registry: new ProcessRegistry(), root: ".", files: withStress });
+    const advisory = (id: string) => steps.find((s) => s.id === id)?.advisory;
+    expect([advisory("G68-Stress"), advisory("G50")]).toEqual([true, false]);
+  });
+
+  test("the real G68 file is an app step, so it is not in the fast tier", () => {
+    const text = readFileSync(join(import.meta.dir, "..", "golden", "host", "Stress.golden.test.ts"), "utf8");
+    const info = classifyGoldenFile({ path: "tests/golden/host/Stress.golden.test.ts", text });
+    expect([info.kind, info.ids, info.advisory]).toEqual(["app", ["G68"], true]);
   });
 
   test("a live step shows LIVE=1 in its command and the live env is the shared constant", () => {

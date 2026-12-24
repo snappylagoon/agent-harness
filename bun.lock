@@ -679,9 +679,9 @@
         "@agent-harness/core": "workspace:*",
         "@agent-harness/kernel": "workspace:*",
         "@agent-harness/plugin-agents": "workspace:*",
-        "@agent-harness/plugin-commands": "workspace:*",
         "@agent-harness/plugin-mcp": "workspace:*",
         "@agent-harness/plugin-projects": "workspace:*",
+        "@agent-harness/plugin-prompts": "workspace:*",
         "@agent-harness/plugin-skills": "workspace:*",
         "fflate": "0.8.2",
         "zod": "^4.6.7",
@@ -760,9 +760,12 @@
       "name": "@agent-harness/plugin-providers",
       "version": "0.1.0",
       "dependencies": {
+        "@agent-harness/agent": "workspace:*",
         "@agent-harness/core": "workspace:*",
         "@agent-harness/kernel": "workspace:*",
+        "@agent-harness/plugin-auth": "workspace:*",
         "@agent-harness/plugin-models": "workspace:*",
+        "@agent-harness/sessions": "workspace:*",
         "zod": "^4.6.7",
       },
       "devDependencies": {

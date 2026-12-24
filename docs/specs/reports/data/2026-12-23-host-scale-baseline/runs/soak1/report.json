@@ -1,0 +1,154 @@
+{
+  "args": {
+    "mode": "soak",
+    "scenarios": [
+      "r11_soak"
+    ],
+    "stepDurationS": 30,
+    "wallMinutes": 90,
+    "budgetsPath": "C:\\Users\\user\\orca\\agent-harness-worktrees\\hs-x10-run\\scripts\\stress\\budgets.json",
+    "reportDir": "C:/Users/user/AppData/Local/Temp/x10-reports",
+    "name": "soak1",
+    "seed": "1",
+    "profile": "stress-mock-wide",
+    "dryRun": false,
+    "hours": 0.5,
+    "ofBreakingPoint": 16
+  },
+  "verdicts": [
+    {
+      "id": "loop_lag_max_ms",
+      "level": "fail",
+      "value": 1064,
+      "limit": 1000,
+      "outcome": "FAIL"
+    },
+    {
+      "id": "loop_lag_p99_ms",
+      "level": "warn",
+      "value": 1064,
+      "limit": 200,
+      "outcome": "WARN"
+    },
+    {
+      "id": "loop_lag_lines_per_min",
+      "level": "warn",
+      "value": 1.5850765581194737,
+      "limit": 5,
+      "outcome": "PASS"
+    },
+    {
+      "id": "lease_wait_timeouts",
+      "level": "fail",
+      "value": 521,
+      "limit": 0,
+      "outcome": "FAIL"
+    },
+    {
+      "id": "lease_wait_max_ms",
+      "level": "warn",
+      "value": 15043,
+      "limit": 2000,
+      "outcome": "WARN"
+    },
+    {
+      "id": "lease_held_max_ms",
+      "level": "warn",
+      "value": 17091,
+      "limit": 5000,
+      "outcome": "WARN"
+    },
+    {
+      "id": "slow_transaction_p99_ms",
+      "level": "warn",
+      "value": 16951,
+      "limit": 500,
+      "outcome": "WARN"
+    },
+    {
+      "id": "slow_transaction_per_min",
+      "level": "warn",
+      "value": 6.275609230105672,
+      "limit": 20,
+      "outcome": "PASS"
+    },
+    {
+      "id": "sql_busy_gave_up",
+      "level": "fail",
+      "value": 0,
+      "limit": 0,
+      "outcome": "PASS"
+    },
+    {
+      "id": "git_queue_timed_out",
+      "level": "fail",
+      "value": 5,
+      "limit": 0,
+      "outcome": "FAIL"
+    },
+    {
+      "id": "git_queue_wait_p99_ms",
+      "level": "warn",
+      "value": 30000,
+      "limit": 3000,
+      "outcome": "WARN"
+    },
+    {
+      "id": "git_queue_queued_max",
+      "level": "warn",
+      "value": 21,
+      "limit": 50,
+      "outcome": "PASS"
+    },
+    {
+      "id": "slow_request_p99_ms",
+      "level": "warn",
+      "value": 16898,
+      "limit": 1500,
+      "outcome": "WARN"
+    },
+    {
+      "id": "read_p95_ms",
+      "level": "warn",
+      "value": 249.68909999995958,
+      "limit": 300,
+      "outcome": "PASS"
+    },
+    {
+      "id": "crash",
+      "level": "fail",
+      "value": 0,
+      "limit": 0,
+      "outcome": "PASS"
+    },
+    {
+      "id": "host_rss_max_mb",
+      "level": "warn",
+      "value": 461,
+      "limit": 2048,
+      "outcome": "PASS"
+    },
+    {
+      "id": "heap_slope_mb_per_hour",
+      "level": "warn",
+      "value": -119.63024873807309,
+      "limit": 20,
+      "outcome": "PASS"
+    },
+    {
+      "id": "unexpected_errors",
+      "level": "fail",
+      "value": 133,
+      "limit": 0,
+      "outcome": "FAIL"
+    },
+    {
+      "id": "error_rate_pct",
+      "level": "warn",
+      "value": 1.0544945063048448,
+      "limit": 0.5,
+      "outcome": "WARN"
+    }
+  ],
+  "resultPath": "C:\\Users\\user\\AppData\\Local\\Temp\\agent-harness-stress-run-CADY7H\\result.json"
+}

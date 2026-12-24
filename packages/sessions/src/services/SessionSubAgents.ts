@@ -1,7 +1,7 @@
 
 import type { AiAgent } from "@agent-harness/agent/Agent";
 import type { AiDelegate, AiDelegateRun, IAiDelegateRunner } from "@agent-harness/agent/Delegates";
-import { type AiSlot, delegateSlotsOf, logDelegateDone, logDelegateWait } from "@agent-harness/agent";
+import { type AiSlot, AiDelegateRefused, DELEGATE_TREE_FULL_CODE, delegateSlotsOf, isTreeFull, logDelegateDone, logDelegateWait, maxLiveSubagentsPerTree, treeFullMessage, treeSlots } from "@agent-harness/agent";
 import { aiAgentResponseOutputText, type IAiToolRuntime, AiToolAccess } from "@agent-harness/agent";
 import { AiAgentConfigSchema, resolveApprovalSettings } from "@agent-harness/agent/records/AgentConfig";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";
@@ -42,6 +42,11 @@ export async function ensureSubAgentSessionType(uow: ISessionUnitOfWork): Promis
     }),
   );
 }
+
+/** Live child session id to the root session of its task tree; an entry lives while its child runs. */
+const treeRootOf = new Map<string, string>();
+
+type TreeLink = { childId: string | null };
 
 class DelegateAgentSource extends StaticAgentSource {
   constructor(agent: AiAgent, approver: AiApprover | null) {
@@ -120,7 +125,47 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
     private readonly harnessOverride?: string,
   ) {}
 
+  /**
+   * The per-tree cap: reserve one place in the task tree of the parent before the child exists.
+   * The reserve call is synchronous and follows the root lookup with no await between, so a burst cannot pass the cap.
+   */
   async run(input: Parameters<IAiDelegateRunner["run"]>[0]): Promise<AiDelegateRun> {
+    const rootId = treeRootOf.get(this.parentSessionId) ?? (await this.resolveRoot());
+    const taken = treeSlots.reserve(rootId, maxLiveSubagentsPerTree());
+    if (isTreeFull(taken)) {
+      throw new AiDelegateRefused(DELEGATE_TREE_FULL_CODE, treeFullMessage(taken));
+    }
+    const tree: TreeLink = { childId: null };
+    try {
+      return await this.runInTree(input, rootId, tree);
+    } finally {
+      if (tree.childId !== null) treeRootOf.delete(tree.childId);
+      taken.release();
+    }
+  }
+
+  /** A read-only walk up the parents. It ends its transaction: the scoped boundary reads through a second connection next. */
+  private async resolveRoot(): Promise<string> {
+    try {
+      return await this.walkToRoot();
+    } finally {
+      await this.env.uow.commit();
+    }
+  }
+
+  private async walkToRoot(): Promise<string> {
+    let id = this.parentSessionId;
+    const seen = new Set<string>();
+    while (!seen.has(id)) {
+      seen.add(id);
+      const session = await this.env.uow.sessions.get(id);
+      if (session === null || session.parentSessionId === null) return id;
+      id = session.parentSessionId;
+    }
+    return id;
+  }
+
+  private async runInTree(input: Parameters<IAiDelegateRunner["run"]>[0], rootId: string, tree: TreeLink): Promise<AiDelegateRun> {
     const boundary = this.binding ?? this.toolBoundary;
     if (boundary) {
       if (input.signal?.aborted) throw new Error("Scoped child cancelled before creation");
@@ -234,6 +279,8 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       });
       const child = made.session;
       childId = child.id;
+      tree.childId = child.id;
+      treeRootOf.set(child.id, rootId);
       const inherited = await this.env.uow.sessionProjects.get(this.parentSessionId);
       if (this.binding && inherited?.projectId !== this.binding.projectId) throw new Error("Scoped child project differs from parent");
       if (inherited !== null) {

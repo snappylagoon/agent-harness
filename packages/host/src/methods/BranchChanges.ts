@@ -2,7 +2,7 @@
 import { basename } from "node:path";
 
 import type { AiCaller } from "@agent-harness/core";
-import { branchDiff, branchFileDiff, parsePatch, runGitAsync } from "@agent-harness/plugin-projects";
+import { branchDiff, branchFileDiff, parsePatch, GitPriority, runGitAsync, withPriority } from "@agent-harness/plugin-projects";
 import type { BranchFileStatus, BranchLineCounts, GitRunnerLike } from "@agent-harness/plugin-projects";
 import { SessionAction, loadSession } from "@agent-harness/sessions/services";
 
@@ -11,6 +11,8 @@ import { SnapshotOff } from "../Snapshots";
 import type { SnapshotFileDiff, SnapshotOffResult, SnapshotStatus } from "../Snapshots";
 import { taskFolderRepos } from "./TurnCheckpoints";
 import type { TurnCheckpointHost } from "./TurnCheckpoints";
+
+const interactive = (run?: GitRunnerLike): GitRunnerLike => withPriority(run ?? runGitAsync, GitPriority.Interactive);
 
 export type BranchChangesHost = Pick<IHost, "withEnv"> & TurnCheckpointHost;
 
@@ -50,7 +52,7 @@ export async function branchChangesList(host: BranchChangesHost, input: BranchCh
   if ("off" in opened) {
     return opened;
   }
-  const run = input.run ?? runGitAsync;
+  const run = interactive(input.run);
   const repos = await Promise.all(opened.map(async (repo): Promise<BranchChangesRepo> => {
     const branch = await branchOf(repo, run);
     try {
@@ -68,7 +70,7 @@ export async function branchChangesDiff(host: BranchChangesHost, input: BranchCh
   if ("off" in opened) {
     return opened;
   }
-  const run = input.run ?? runGitAsync;
+  const run = interactive(input.run);
   const candidates = opened.filter((repo) => input.repo === undefined || basename(repo) === input.repo);
   for (const repo of candidates) {
     const branch = await branchOf(repo, run);

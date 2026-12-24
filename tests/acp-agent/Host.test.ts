@@ -367,7 +367,7 @@ describe("runAcpAgent: available commands", () => {
   const commandsOf = (h: ReturnType<typeof boot>) => h.setup.filter((u) => u.update.sessionUpdate === AcpSessionUpdateKind.AvailableCommandsUpdate).map((u) => u.update.availableCommands);
 
   it.each([
-    ["both lists", {}, [{ name: "cmd:review", description: "Review", input: { hint: "<pr>" } }, { name: "skill:plan", description: "Plan" }]],
+    ["both lists", {}, [{ name: "skill:plan", description: "Plan" }, { name: "cmd:review", description: "Review", input: { hint: "<pr>" } }]],
     ["commands.list fails", { "commands.list": fail("internal", "down") }, [{ name: "skill:plan", description: "Plan" }]],
     ["both fail", { "commands.list": fail("internal", "down"), "skills.list": fail("internal", "down") }, []],
   ] as const)("session/new sends one update after the response: %s", async (_label, failing, expected) => {

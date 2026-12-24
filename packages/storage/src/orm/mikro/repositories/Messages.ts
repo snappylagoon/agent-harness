@@ -2,6 +2,7 @@
 import type { SessionMessage } from "@agent-harness/sessions";
 import type { ISessionMessageRepository } from "@agent-harness/sessions/repositories/Messages";
 import { SessionMessageEntity } from "../Entities";
+import { rawRowMapper, rawRowsOfTurns } from "../RawRows";
 import type { MikroUnit } from "../Unit";
 
 export class MikroSessionMessageRepository implements ISessionMessageRepository {
@@ -20,7 +21,7 @@ export class MikroSessionMessageRepository implements ISessionMessageRepository 
     if (turnIds.length === 0) {
       return [];
     }
-    const rows = await this.unit.rows<SessionMessage>(SessionMessageEntity, { turnId: { $in: [...turnIds] } }, { orderBy: { sequence: "asc" } });
+    const rows = await this.unit.use(async (em) => await rawRowsOfTurns<SessionMessage>(em, rawRowMapper<SessionMessage>(em, SessionMessageEntity), turnIds, '"turn_id", "sequence"'));
     const place = new Map(turnIds.map((turnId, index) => [turnId, index] as const));
     return rows.sort((a, b) => (place.get(a.turnId) ?? 0) - (place.get(b.turnId) ?? 0) || a.sequence - b.sequence);
   }

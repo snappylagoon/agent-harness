@@ -1,0 +1,8896 @@
+{
+ "note": "before = base1..3 (2026-12-23 baseline, step x10), after = after1..3 (this run, code 2acf2d7d6 = feature/host-scale after step b9). R6, R8, R12 were not run in the baseline. A rung value is the first run of that N in each run; median is over the three runs. null = no host log line of that kind (or not applicable).",
+ "scenarios": {
+  "R1": {
+   "before": {
+    "base1": {
+     "largestPassing": 12,
+     "firstFailing": 13,
+     "band": {
+      "low": 12,
+      "high": 13
+     },
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 1040,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "base2": {
+     "largestPassing": 14,
+     "firstFailing": 15,
+     "band": null,
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 1459,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "base3": {
+     "largestPassing": 12,
+     "firstFailing": 13,
+     "band": null,
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 1126,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    }
+   },
+   "after": {
+    "after1": {
+     "largestPassing": 13,
+     "firstFailing": 14,
+     "band": {
+      "low": 13,
+      "high": 14
+     },
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 1027,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "after2": {
+     "largestPassing": 16,
+     "firstFailing": 18,
+     "band": null,
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 1264,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "after3": {
+     "largestPassing": 13,
+     "firstFailing": 14,
+     "band": {
+      "low": 13,
+      "high": 14
+     },
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 1063,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    }
+   }
+  },
+  "R2": {
+   "before": {
+    "base1": {
+     "largestPassing": 4,
+     "firstFailing": 16,
+     "band": null,
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 2007,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "base2": {
+     "largestPassing": 4,
+     "firstFailing": 16,
+     "band": null,
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 2354,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "base3": {
+     "largestPassing": 4,
+     "firstFailing": 16,
+     "band": null,
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 2089,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    }
+   },
+   "after": {
+    "after1": {
+     "largestPassing": 4,
+     "firstFailing": 16,
+     "band": null,
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 1533,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "after2": {
+     "largestPassing": 16,
+     "firstFailing": 32,
+     "band": null,
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 2088,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "after3": {
+     "largestPassing": 4,
+     "firstFailing": 16,
+     "band": null,
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 1745,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    }
+   }
+  },
+  "R3": {
+   "before": {
+    "base1": {
+     "largestPassing": 5,
+     "firstFailing": 7,
+     "band": {
+      "low": 5,
+      "high": 7
+     },
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 1082,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "base2": {
+     "largestPassing": 3,
+     "firstFailing": 4,
+     "band": {
+      "low": 3,
+      "high": 4
+     },
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 1166,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "base3": {
+     "largestPassing": 8,
+     "firstFailing": 10,
+     "band": null,
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 1466,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    }
+   },
+   "after": {
+    "after1": {
+     "largestPassing": 8,
+     "firstFailing": 10,
+     "band": null,
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 1326,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "after2": {
+     "largestPassing": 8,
+     "firstFailing": 10,
+     "band": null,
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 1086,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "after3": {
+     "largestPassing": 10,
+     "firstFailing": 11,
+     "band": null,
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 1387,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    }
+   }
+  },
+  "R4": {
+   "before": {
+    "base1": {
+     "largestPassing": 7,
+     "firstFailing": 8,
+     "band": {
+      "low": 7,
+      "high": 8
+     },
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 1031,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "base2": {
+     "largestPassing": 7,
+     "firstFailing": 8,
+     "band": {
+      "low": 7,
+      "high": 8
+     },
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 1188,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "base3": {
+     "largestPassing": 12,
+     "firstFailing": 13,
+     "band": null,
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 1515,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    }
+   },
+   "after": {
+    "after1": {
+     "largestPassing": 11,
+     "firstFailing": 12,
+     "band": null,
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 1081,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "after2": {
+     "largestPassing": 12,
+     "firstFailing": 13,
+     "band": null,
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 1338,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "after3": {
+     "largestPassing": 11,
+     "firstFailing": 12,
+     "band": {
+      "low": 11,
+      "high": 12
+     },
+     "firstBudget": {
+      "id": "loop_lag_max_ms",
+      "value": 1477,
+      "limit": 1000
+     },
+     "stoppedBy": "breaking_point"
+    }
+   }
+  },
+  "R5": {
+   "before": {
+    "base1": {
+     "largestPassing": 20,
+     "firstFailing": 22,
+     "band": {
+      "low": 20,
+      "high": 22
+     },
+     "firstBudget": {
+      "id": "lease_wait_timeouts",
+      "value": 8,
+      "limit": 0
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "base2": {
+     "largestPassing": 15,
+     "firstFailing": 16,
+     "band": {
+      "low": 15,
+      "high": 16
+     },
+     "firstBudget": {
+      "id": "lease_wait_timeouts",
+      "value": 1,
+      "limit": 0
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "base3": {
+     "largestPassing": 22,
+     "firstFailing": 24,
+     "band": null,
+     "firstBudget": {
+      "id": "lease_wait_timeouts",
+      "value": 1,
+      "limit": 0
+     },
+     "stoppedBy": "breaking_point"
+    }
+   },
+   "after": {
+    "after1": {
+     "largestPassing": 18,
+     "firstFailing": 20,
+     "band": null,
+     "firstBudget": {
+      "id": "lease_wait_timeouts",
+      "value": 1,
+      "limit": 0
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "after2": {
+     "largestPassing": 18,
+     "firstFailing": 20,
+     "band": {
+      "low": 18,
+      "high": 20
+     },
+     "firstBudget": {
+      "id": "lease_wait_timeouts",
+      "value": 1,
+      "limit": 0
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "after3": {
+     "largestPassing": 18,
+     "firstFailing": 20,
+     "band": {
+      "low": 18,
+      "high": 20
+     },
+     "firstBudget": {
+      "id": "lease_wait_timeouts",
+      "value": 1,
+      "limit": 0
+     },
+     "stoppedBy": "breaking_point"
+    }
+   }
+  },
+  "R7": {
+   "before": {
+    "base1": {
+     "largestPassing": 10000,
+     "firstFailing": null,
+     "band": null,
+     "firstBudget": null,
+     "stoppedBy": "ladder_end"
+    },
+    "base2": {
+     "largestPassing": 10000,
+     "firstFailing": null,
+     "band": null,
+     "firstBudget": null,
+     "stoppedBy": "ladder_end"
+    },
+    "base3": {
+     "largestPassing": 10000,
+     "firstFailing": null,
+     "band": null,
+     "firstBudget": null,
+     "stoppedBy": "ladder_end"
+    }
+   },
+   "after": {
+    "after1": {
+     "largestPassing": 10000,
+     "firstFailing": null,
+     "band": null,
+     "firstBudget": null,
+     "stoppedBy": "ladder_end"
+    },
+    "after2": {
+     "largestPassing": 10000,
+     "firstFailing": null,
+     "band": null,
+     "firstBudget": null,
+     "stoppedBy": "ladder_end"
+    },
+    "after3": {
+     "largestPassing": 10000,
+     "firstFailing": null,
+     "band": null,
+     "firstBudget": null,
+     "stoppedBy": "ladder_end"
+    }
+   }
+  },
+  "R10": {
+   "before": {
+    "base1": {
+     "largestPassing": 1000,
+     "firstFailing": 20000,
+     "band": null,
+     "firstBudget": {
+      "id": "lease_wait_timeouts",
+      "value": 4,
+      "limit": 0
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "base2": {
+     "largestPassing": 1000,
+     "firstFailing": 20000,
+     "band": null,
+     "firstBudget": {
+      "id": "lease_wait_timeouts",
+      "value": 4,
+      "limit": 0
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "base3": {
+     "largestPassing": 1000,
+     "firstFailing": 20000,
+     "band": null,
+     "firstBudget": {
+      "id": "lease_wait_timeouts",
+      "value": 4,
+      "limit": 0
+     },
+     "stoppedBy": "breaking_point"
+    }
+   },
+   "after": {
+    "after1": {
+     "largestPassing": 1000,
+     "firstFailing": 20000,
+     "band": null,
+     "firstBudget": {
+      "id": "lease_wait_timeouts",
+      "value": 3,
+      "limit": 0
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "after2": {
+     "largestPassing": 1000,
+     "firstFailing": 20000,
+     "band": null,
+     "firstBudget": {
+      "id": "lease_wait_timeouts",
+      "value": 3,
+      "limit": 0
+     },
+     "stoppedBy": "breaking_point"
+    },
+    "after3": {
+     "largestPassing": 1000,
+     "firstFailing": 20000,
+     "band": null,
+     "firstBudget": {
+      "id": "lease_wait_timeouts",
+      "value": 3,
+      "limit": 0
+     },
+     "stoppedBy": "breaking_point"
+    }
+   }
+  }
+ },
+ "rungs": {
+  "R1": {
+   "1": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": 240,
+      "base2": 285,
+      "base3": 235,
+      "median": 240
+     },
+     "loopLagMaxMs": {
+      "base1": 240,
+      "base2": 285,
+      "base3": 235,
+      "median": 240
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": null,
+      "base2": 2606,
+      "base3": null,
+      "median": 2606
+     },
+     "gitQueueP99Ms": {
+      "base1": null,
+      "base2": 2606,
+      "base3": null,
+      "median": 2606
+     },
+     "gitQueueQueuedMax": {
+      "base1": null,
+      "base2": 0,
+      "base3": null,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 378,
+      "after2": null,
+      "after3": null,
+      "median": 378
+     },
+     "loopLagMaxMs": {
+      "after1": 378,
+      "after2": null,
+      "after3": null,
+      "median": 378
+     },
+     "leaseWaitP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after1": 221,
+      "after2": 222,
+      "after3": 223,
+      "median": 222
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   },
+   "2": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": 213,
+      "base2": 219,
+      "base3": 261,
+      "median": 219
+     },
+     "loopLagMaxMs": {
+      "base1": 213,
+      "base2": 219,
+      "base3": 261,
+      "median": 219
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": 1854,
+      "base2": 2048,
+      "base3": null,
+      "median": 1854
+     },
+     "gitQueueP99Ms": {
+      "base1": 1854,
+      "base2": 2048,
+      "base3": null,
+      "median": 1854
+     },
+     "gitQueueQueuedMax": {
+      "base1": 0,
+      "base2": 0,
+      "base3": null,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 221,
+      "after2": 227,
+      "after3": 242,
+      "median": 227
+     },
+     "loopLagMaxMs": {
+      "after1": 221,
+      "after2": 227,
+      "after3": 242,
+      "median": 227
+     },
+     "leaseWaitP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": 3218,
+      "after2": 1273,
+      "after3": 4228,
+      "median": 3218
+     },
+     "gitQueueP99Ms": {
+      "after1": 3218,
+      "after2": 1273,
+      "after3": 4228,
+      "median": 3218
+     },
+     "gitQueueQueuedMax": {
+      "after1": 1,
+      "after2": 0,
+      "after3": 2,
+      "median": 1
+     },
+     "slowTxP99Ms": {
+      "after1": 224,
+      "after2": 223,
+      "after3": 224,
+      "median": 224
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   },
+   "4": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": 218,
+      "median": 218
+     },
+     "loopLagMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": 218,
+      "median": 218
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": 2111,
+      "base2": 2600,
+      "base3": 2771,
+      "median": 2600
+     },
+     "gitQueueP99Ms": {
+      "base1": 2111,
+      "base2": 2600,
+      "base3": 2771,
+      "median": 2600
+     },
+     "gitQueueQueuedMax": {
+      "base1": 1,
+      "base2": 0,
+      "base3": 1,
+      "median": 1
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 406,
+      "after2": 276,
+      "after3": 308,
+      "median": 308
+     },
+     "loopLagMaxMs": {
+      "after1": 406,
+      "after2": 276,
+      "after3": 308,
+      "median": 308
+     },
+     "leaseWaitP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": 1640,
+      "after2": null,
+      "after3": 2115,
+      "median": 1640
+     },
+     "gitQueueP99Ms": {
+      "after1": 1640,
+      "after2": null,
+      "after3": 2115,
+      "median": 1640
+     },
+     "gitQueueQueuedMax": {
+      "after1": 0,
+      "after2": null,
+      "after3": 1,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "after1": 230,
+      "after2": 227,
+      "after3": 230,
+      "median": 230
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   },
+   "8": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": 837,
+      "base2": 729,
+      "base3": 885,
+      "median": 837
+     },
+     "loopLagMaxMs": {
+      "base1": 837,
+      "base2": 729,
+      "base3": 885,
+      "median": 837
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": 3307,
+      "base2": 3052,
+      "base3": 1406,
+      "median": 3052
+     },
+     "gitQueueP99Ms": {
+      "base1": 3307,
+      "base2": 3052,
+      "base3": 1406,
+      "median": 3052
+     },
+     "gitQueueQueuedMax": {
+      "base1": 2,
+      "base2": 1,
+      "base3": 1,
+      "median": 1
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 424,
+      "after2": 598,
+      "after3": 408,
+      "median": 424
+     },
+     "loopLagMaxMs": {
+      "after1": 424,
+      "after2": 598,
+      "after3": 408,
+      "median": 424
+     },
+     "leaseWaitP99Ms": {
+      "after1": null,
+      "after2": 832,
+      "after3": null,
+      "median": 832
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": 2685,
+      "after2": 1225,
+      "after3": null,
+      "median": 1225
+     },
+     "gitQueueP99Ms": {
+      "after1": 2685,
+      "after2": 1225,
+      "after3": null,
+      "median": 1225
+     },
+     "gitQueueQueuedMax": {
+      "after1": 1,
+      "after2": 2,
+      "after3": null,
+      "median": 1
+     },
+     "slowTxP99Ms": {
+      "after1": 221,
+      "after2": 247,
+      "after3": 220,
+      "median": 221
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   },
+   "12": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": 646,
+      "base2": 956,
+      "base3": 778,
+      "median": 778
+     },
+     "loopLagMaxMs": {
+      "base1": 646,
+      "base2": 956,
+      "base3": 778,
+      "median": 778
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": 2148,
+      "base2": 1237,
+      "base3": null,
+      "median": 1237
+     },
+     "gitQueueP99Ms": {
+      "base1": 2148,
+      "base2": 1237,
+      "base3": null,
+      "median": 1237
+     },
+     "gitQueueQueuedMax": {
+      "base1": 0,
+      "base2": 0,
+      "base3": null,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 607,
+      "after3": 678,
+      "median": 607
+     },
+     "loopLagMaxMs": {
+      "after1": 607,
+      "after3": 678,
+      "median": 607
+     },
+     "leaseWaitP99Ms": {
+      "after1": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": 3471,
+      "after3": 1359,
+      "median": 1359
+     },
+     "gitQueueP99Ms": {
+      "after1": 3471,
+      "after3": 1359,
+      "median": 1359
+     },
+     "gitQueueQueuedMax": {
+      "after1": 1,
+      "after3": 0,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "after1": 226,
+      "after3": 235,
+      "median": 226
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   },
+   "13": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": 1040,
+      "base3": 1126,
+      "median": 1040
+     },
+     "loopLagMaxMs": {
+      "base1": 1040,
+      "base3": 1126,
+      "median": 1040
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": 1881,
+      "base3": 1225,
+      "median": 1225
+     },
+     "gitQueueP99Ms": {
+      "base1": 1881,
+      "base3": 1225,
+      "median": 1225
+     },
+     "gitQueueQueuedMax": {
+      "base1": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 968,
+      "after3": 858,
+      "median": 858
+     },
+     "loopLagMaxMs": {
+      "after1": 968,
+      "after3": 858,
+      "median": 858
+     },
+     "leaseWaitP99Ms": {
+      "after1": 841,
+      "after3": null,
+      "median": 841
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": 1444,
+      "after3": null,
+      "median": 1444
+     },
+     "gitQueueP99Ms": {
+      "after1": 1444,
+      "after3": null,
+      "median": 1444
+     },
+     "gitQueueQueuedMax": {
+      "after1": 0,
+      "after3": null,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "after1": 223,
+      "after3": 254,
+      "median": 223
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   },
+   "14": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": 1451,
+      "base2": 756,
+      "base3": 1413,
+      "median": 1413
+     },
+     "loopLagMaxMs": {
+      "base1": 1451,
+      "base2": 756,
+      "base3": 1413,
+      "median": 1413
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": 2283,
+      "median": 2283
+     },
+     "gitQueueP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": 2283,
+      "median": 2283
+     },
+     "gitQueueQueuedMax": {
+      "base1": null,
+      "base2": null,
+      "base3": 0,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 1027,
+      "after3": 1063,
+      "median": 1027
+     },
+     "loopLagMaxMs": {
+      "after1": 1027,
+      "after3": 1063,
+      "median": 1027
+     },
+     "leaseWaitP99Ms": {
+      "after1": 848,
+      "after3": null,
+      "median": 848
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": 1063,
+      "after3": 2938,
+      "median": 1063
+     },
+     "gitQueueP99Ms": {
+      "after1": 1063,
+      "after3": 2938,
+      "median": 1063
+     },
+     "gitQueueQueuedMax": {
+      "after1": 0,
+      "after3": 2,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "after1": 225,
+      "after3": 233,
+      "median": 225
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   },
+   "15": {
+    "before": {
+     "loopLagP99Ms": {
+      "base2": 1459,
+      "median": 1459
+     },
+     "loopLagMaxMs": {
+      "base2": 1459,
+      "median": 1459
+     },
+     "leaseWaitP99Ms": {
+      "base2": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base2": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base2": 2352,
+      "median": 2352
+     },
+     "gitQueueP99Ms": {
+      "base2": 2352,
+      "median": 2352
+     },
+     "gitQueueQueuedMax": {
+      "base2": 0,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "base2": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base2": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base2": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base2": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base2": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base2": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base2": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base2": null,
+      "median": null
+     }
+    },
+    "after": {}
+   },
+   "16": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": 1473,
+      "base2": 1614,
+      "base3": 1693,
+      "median": 1614
+     },
+     "loopLagMaxMs": {
+      "base1": 1473,
+      "base2": 1614,
+      "base3": 1693,
+      "median": 1614
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": 1469,
+      "base2": 3214,
+      "base3": null,
+      "median": 1469
+     },
+     "gitQueueP99Ms": {
+      "base1": 1469,
+      "base2": 3214,
+      "base3": null,
+      "median": 1469
+     },
+     "gitQueueQueuedMax": {
+      "base1": 0,
+      "base2": 0,
+      "base3": null,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 1129,
+      "after2": 889,
+      "after3": 1086,
+      "median": 1086
+     },
+     "loopLagMaxMs": {
+      "after1": 1129,
+      "after2": 889,
+      "after3": 1086,
+      "median": 1086
+     },
+     "leaseWaitP99Ms": {
+      "after1": 640,
+      "after2": null,
+      "after3": null,
+      "median": 640
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": 2897,
+      "after3": 2131,
+      "median": 2131
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": 2897,
+      "after3": 2131,
+      "median": 2131
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": 1,
+      "after3": 2,
+      "median": 1
+     },
+     "slowTxP99Ms": {
+      "after1": 241,
+      "after2": 243,
+      "after3": 228,
+      "median": 241
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   },
+   "18": {
+    "before": {},
+    "after": {
+     "loopLagP99Ms": {
+      "after2": 1264,
+      "median": 1264
+     },
+     "loopLagMaxMs": {
+      "after2": 1264,
+      "median": 1264
+     },
+     "leaseWaitP99Ms": {
+      "after2": 1070,
+      "median": 1070
+     },
+     "leaseWaitTimeouts": {
+      "after2": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after2": 1560,
+      "median": 1560
+     },
+     "gitQueueP99Ms": {
+      "after2": 1560,
+      "median": 1560
+     },
+     "gitQueueQueuedMax": {
+      "after2": 0,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "after2": 242,
+      "median": 242
+     },
+     "sqlBusyLines": {
+      "after2": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after2": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after2": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after2": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after2": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after2": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after2": null,
+      "median": null
+     }
+    }
+   },
+   "20": {
+    "before": {},
+    "after": {
+     "loopLagP99Ms": {
+      "after2": 1038,
+      "median": 1038
+     },
+     "loopLagMaxMs": {
+      "after2": 1038,
+      "median": 1038
+     },
+     "leaseWaitP99Ms": {
+      "after2": 839,
+      "median": 839
+     },
+     "leaseWaitTimeouts": {
+      "after2": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after2": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after2": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after2": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after2": 238,
+      "median": 238
+     },
+     "sqlBusyLines": {
+      "after2": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after2": 862,
+      "median": 862
+     },
+     "readP95Ms": {
+      "after2": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after2": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after2": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after2": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after2": null,
+      "median": null
+     }
+    }
+   },
+   "24": {
+    "before": {},
+    "after": {
+     "loopLagP99Ms": {
+      "after2": 1205,
+      "median": 1205
+     },
+     "loopLagMaxMs": {
+      "after2": 1205,
+      "median": 1205
+     },
+     "leaseWaitP99Ms": {
+      "after2": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "after2": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after2": 1105,
+      "median": 1105
+     },
+     "gitQueueP99Ms": {
+      "after2": 1105,
+      "median": 1105
+     },
+     "gitQueueQueuedMax": {
+      "after2": 0,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "after2": 265,
+      "median": 265
+     },
+     "sqlBusyLines": {
+      "after2": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after2": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after2": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after2": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after2": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after2": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after2": null,
+      "median": null
+     }
+    }
+   },
+   "32": {
+    "before": {},
+    "after": {
+     "loopLagP99Ms": {
+      "after2": 1537,
+      "median": 1537
+     },
+     "loopLagMaxMs": {
+      "after2": 1537,
+      "median": 1537
+     },
+     "leaseWaitP99Ms": {
+      "after2": 900,
+      "median": 900
+     },
+     "leaseWaitTimeouts": {
+      "after2": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after2": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after2": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after2": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after2": 241,
+      "median": 241
+     },
+     "sqlBusyLines": {
+      "after2": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after2": 918,
+      "median": 918
+     },
+     "readP95Ms": {
+      "after2": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after2": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after2": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after2": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after2": null,
+      "median": null
+     }
+    }
+   }
+  },
+  "R2": {
+   "1": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   },
+   "4": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": null,
+      "base2": 431,
+      "base3": 250,
+      "median": 250
+     },
+     "loopLagMaxMs": {
+      "base1": null,
+      "base2": 431,
+      "base3": 250,
+      "median": 250
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": null,
+      "base2": 1097,
+      "base3": null,
+      "median": 1097
+     },
+     "gitQueueP99Ms": {
+      "base1": null,
+      "base2": 1097,
+      "base3": null,
+      "median": 1097
+     },
+     "gitQueueQueuedMax": {
+      "base1": null,
+      "base2": 0,
+      "base3": null,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 294,
+      "after2": 227,
+      "after3": 249,
+      "median": 249
+     },
+     "loopLagMaxMs": {
+      "after1": 294,
+      "after2": 227,
+      "after3": 249,
+      "median": 249
+     },
+     "leaseWaitP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": 1304,
+      "median": 1304
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": 1304,
+      "median": 1304
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": null,
+      "after3": 0,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "after1": 223,
+      "after2": 223,
+      "after3": 223,
+      "median": 223
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   },
+   "16": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": 2007,
+      "base2": 2354,
+      "base3": 2089,
+      "median": 2089
+     },
+     "loopLagMaxMs": {
+      "base1": 2007,
+      "base2": 2354,
+      "base3": 2089,
+      "median": 2089
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": 2975,
+      "base2": null,
+      "base3": null,
+      "median": 2975
+     },
+     "gitQueueP99Ms": {
+      "base1": 2975,
+      "base2": null,
+      "base3": null,
+      "median": 2975
+     },
+     "gitQueueQueuedMax": {
+      "base1": 0,
+      "base2": null,
+      "base3": null,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 1533,
+      "after2": 984,
+      "after3": 1745,
+      "median": 1533
+     },
+     "loopLagMaxMs": {
+      "after1": 1533,
+      "after2": 984,
+      "after3": 1745,
+      "median": 1533
+     },
+     "leaseWaitP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": 1452,
+      "after3": null,
+      "median": 1452
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": 1452,
+      "after3": null,
+      "median": 1452
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": 0,
+      "after3": null,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "after1": 227,
+      "after2": 221,
+      "after3": 216,
+      "median": 221
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   },
+   "32": {
+    "before": {},
+    "after": {
+     "loopLagP99Ms": {
+      "after2": 2088,
+      "median": 2088
+     },
+     "loopLagMaxMs": {
+      "after2": 2088,
+      "median": 2088
+     },
+     "leaseWaitP99Ms": {
+      "after2": 948,
+      "median": 948
+     },
+     "leaseWaitTimeouts": {
+      "after2": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after2": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after2": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after2": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after2": 226,
+      "median": 226
+     },
+     "sqlBusyLines": {
+      "after2": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after2": 950,
+      "median": 950
+     },
+     "readP95Ms": {
+      "after2": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after2": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after2": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after2": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after2": null,
+      "median": null
+     }
+    }
+   }
+  },
+  "R3": {
+   "1": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": 1,
+      "base2": 1,
+      "base3": 1,
+      "median": 1
+     },
+     "queueWithdrawP99Ms": {
+      "base1": 13.193800000008196,
+      "base2": 28.256300000008196,
+      "base3": 15.01600000000326,
+      "median": 15.01600000000326
+     },
+     "queueWithdrawMaxMs": {
+      "base1": 13.193800000008196,
+      "base2": 28.256300000008196,
+      "base3": 15.01600000000326,
+      "median": 15.01600000000326
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": null,
+      "after2": 229,
+      "after3": null,
+      "median": 229
+     },
+     "loopLagMaxMs": {
+      "after1": null,
+      "after2": 229,
+      "after3": null,
+      "median": 229
+     },
+     "leaseWaitP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after1": 221,
+      "after2": 223,
+      "after3": 218,
+      "median": 221
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": 1,
+      "after2": 1,
+      "after3": 1,
+      "median": 1
+     },
+     "queueWithdrawP99Ms": {
+      "after1": 19.708800000022165,
+      "after2": 15.32750000001397,
+      "after3": 21.697299999999814,
+      "median": 19.708800000022165
+     },
+     "queueWithdrawMaxMs": {
+      "after1": 19.708800000022165,
+      "after2": 15.32750000001397,
+      "after3": 21.697299999999814,
+      "median": 19.708800000022165
+     }
+    }
+   },
+   "2": {
+    "before": {
+     "loopLagP99Ms": {
+      "base2": 246,
+      "median": 246
+     },
+     "loopLagMaxMs": {
+      "base2": 246,
+      "median": 246
+     },
+     "leaseWaitP99Ms": {
+      "base2": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base2": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base2": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base2": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base2": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base2": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base2": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base2": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base2": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base2": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base2": 2,
+      "median": 2
+     },
+     "queueWithdrawP99Ms": {
+      "base2": 102.67950000008568,
+      "median": 102.67950000008568
+     },
+     "queueWithdrawMaxMs": {
+      "base2": 102.67950000008568,
+      "median": 102.67950000008568
+     }
+    },
+    "after": {}
+   },
+   "3": {
+    "before": {
+     "loopLagP99Ms": {
+      "base2": 220,
+      "median": 220
+     },
+     "loopLagMaxMs": {
+      "base2": 220,
+      "median": 220
+     },
+     "leaseWaitP99Ms": {
+      "base2": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base2": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base2": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base2": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base2": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base2": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base2": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base2": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base2": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base2": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base2": 3,
+      "median": 3
+     },
+     "queueWithdrawP99Ms": {
+      "base2": 188.17989999998827,
+      "median": 188.17989999998827
+     },
+     "queueWithdrawMaxMs": {
+      "base2": 188.17989999998827,
+      "median": 188.17989999998827
+     }
+    },
+    "after": {}
+   },
+   "4": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": 487,
+      "base2": 1166,
+      "base3": 434,
+      "median": 487
+     },
+     "loopLagMaxMs": {
+      "base1": 487,
+      "base2": 1166,
+      "base3": 434,
+      "median": 487
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": 1044,
+      "base2": 1463,
+      "base3": null,
+      "median": 1044
+     },
+     "gitQueueP99Ms": {
+      "base1": 1044,
+      "base2": 1463,
+      "base3": null,
+      "median": 1044
+     },
+     "gitQueueQueuedMax": {
+      "base1": 0,
+      "base2": 1,
+      "base3": null,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": 5,
+      "base2": 4,
+      "base3": 4,
+      "median": 4
+     },
+     "queueWithdrawP99Ms": {
+      "base1": 88.69409999996424,
+      "base2": 232.60529999993742,
+      "base3": 209.33619999990333,
+      "median": 209.33619999990333
+     },
+     "queueWithdrawMaxMs": {
+      "base1": 88.69409999996424,
+      "base2": 232.60529999993742,
+      "base3": 209.33619999990333,
+      "median": 209.33619999990333
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 447,
+      "after2": 448,
+      "after3": 427,
+      "median": 447
+     },
+     "loopLagMaxMs": {
+      "after1": 447,
+      "after2": 448,
+      "after3": 427,
+      "median": 447
+     },
+     "leaseWaitP99Ms": {
+      "after1": 669,
+      "after2": 642,
+      "after3": 649,
+      "median": 649
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": 2606,
+      "after3": 1592,
+      "median": 1592
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": 2606,
+      "after3": 1592,
+      "median": 1592
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": 1,
+      "after3": 1,
+      "median": 1
+     },
+     "slowTxP99Ms": {
+      "after1": 231,
+      "after2": 224,
+      "after3": 243,
+      "median": 231
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": 4,
+      "after2": 5,
+      "after3": 6,
+      "median": 5
+     },
+     "queueWithdrawP99Ms": {
+      "after1": 133.2100999999093,
+      "after2": 128.58760000008624,
+      "after3": 220.83209999999963,
+      "median": 133.2100999999093
+     },
+     "queueWithdrawMaxMs": {
+      "after1": 133.2100999999093,
+      "after2": 128.58760000008624,
+      "after3": 220.83209999999963,
+      "median": 133.2100999999093
+     }
+    }
+   },
+   "5": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": 670,
+      "median": 670
+     },
+     "loopLagMaxMs": {
+      "base1": 670,
+      "median": 670
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base1": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base1": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": 5,
+      "median": 5
+     },
+     "queueWithdrawP99Ms": {
+      "base1": 240.19209999998566,
+      "median": 240.19209999998566
+     },
+     "queueWithdrawMaxMs": {
+      "base1": 240.19209999998566,
+      "median": 240.19209999998566
+     }
+    },
+    "after": {}
+   },
+   "7": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": 1082,
+      "base3": 957,
+      "median": 957
+     },
+     "loopLagMaxMs": {
+      "base1": 1082,
+      "base3": 957,
+      "median": 957
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": 1458,
+      "base3": null,
+      "median": 1458
+     },
+     "gitQueueP99Ms": {
+      "base1": 1458,
+      "base3": null,
+      "median": 1458
+     },
+     "gitQueueQueuedMax": {
+      "base1": 1,
+      "base3": null,
+      "median": 1
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": 7,
+      "base3": 7,
+      "median": 7
+     },
+     "queueWithdrawP99Ms": {
+      "base1": 359.0842999999877,
+      "base3": 398.124599999981,
+      "median": 359.0842999999877
+     },
+     "queueWithdrawMaxMs": {
+      "base1": 359.0842999999877,
+      "base3": 398.124599999981,
+      "median": 359.0842999999877
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 730,
+      "after2": 744,
+      "median": 730
+     },
+     "loopLagMaxMs": {
+      "after1": 730,
+      "after2": 744,
+      "median": 730
+     },
+     "leaseWaitP99Ms": {
+      "after1": 1092,
+      "after2": 1294,
+      "median": 1092
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": 1177,
+      "median": 1177
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": 1177,
+      "median": 1177
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": 0,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "after1": 224,
+      "after2": 221,
+      "median": 221
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after2": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after2": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": 7,
+      "after2": 7,
+      "median": 7
+     },
+     "queueWithdrawP99Ms": {
+      "after1": 404.3908999999985,
+      "after2": 349.5189000000246,
+      "median": 349.5189000000246
+     },
+     "queueWithdrawMaxMs": {
+      "after1": 404.3908999999985,
+      "after2": 349.5189000000246,
+      "median": 349.5189000000246
+     }
+    }
+   },
+   "8": {
+    "before": {
+     "loopLagP99Ms": {
+      "base3": 928,
+      "median": 928
+     },
+     "loopLagMaxMs": {
+      "base3": 928,
+      "median": 928
+     },
+     "leaseWaitP99Ms": {
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base3": 1636,
+      "median": 1636
+     },
+     "gitQueueP99Ms": {
+      "base3": 1636,
+      "median": 1636
+     },
+     "gitQueueQueuedMax": {
+      "base3": 0,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base3": 8,
+      "median": 8
+     },
+     "queueWithdrawP99Ms": {
+      "base3": 432.6268999999156,
+      "median": 432.6268999999156
+     },
+     "queueWithdrawMaxMs": {
+      "base3": 432.6268999999156,
+      "median": 432.6268999999156
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 956,
+      "after2": 702,
+      "median": 702
+     },
+     "loopLagMaxMs": {
+      "after1": 956,
+      "after2": 702,
+      "median": 702
+     },
+     "leaseWaitP99Ms": {
+      "after1": 1296,
+      "after2": 1117,
+      "median": 1117
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": 1564,
+      "after2": 2014,
+      "median": 1564
+     },
+     "gitQueueP99Ms": {
+      "after1": 1564,
+      "after2": 2014,
+      "median": 1564
+     },
+     "gitQueueQueuedMax": {
+      "after1": 1,
+      "after2": 0,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "after1": 231,
+      "after2": 231,
+      "median": 231
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after2": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after2": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": 8,
+      "after2": 9,
+      "median": 8
+     },
+     "queueWithdrawP99Ms": {
+      "after1": 434.6622000000207,
+      "after2": 436.79590000002645,
+      "median": 434.6622000000207
+     },
+     "queueWithdrawMaxMs": {
+      "after1": 434.6622000000207,
+      "after2": 436.79590000002645,
+      "median": 434.6622000000207
+     }
+    }
+   },
+   "10": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": 1592,
+      "base3": 1466,
+      "median": 1466
+     },
+     "loopLagMaxMs": {
+      "base1": 1592,
+      "base3": 1466,
+      "median": 1466
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": 10,
+      "base3": 10,
+      "median": 10
+     },
+     "queueWithdrawP99Ms": {
+      "base1": 492.9753000000492,
+      "base3": 511.0358000000706,
+      "median": 492.9753000000492
+     },
+     "queueWithdrawMaxMs": {
+      "base1": 492.9753000000492,
+      "base3": 511.0358000000706,
+      "median": 492.9753000000492
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 1326,
+      "after2": 1086,
+      "after3": 943,
+      "median": 1086
+     },
+     "loopLagMaxMs": {
+      "after1": 1326,
+      "after2": 1086,
+      "after3": 943,
+      "median": 1086
+     },
+     "leaseWaitP99Ms": {
+      "after1": 1936,
+      "after2": 1924,
+      "after3": 1986,
+      "median": 1936
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": 1708,
+      "after3": null,
+      "median": 1708
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": 1708,
+      "after3": null,
+      "median": 1708
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": 0,
+      "after3": null,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "after1": 239,
+      "after2": 234,
+      "after3": 290,
+      "median": 239
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": 10,
+      "after2": 10,
+      "after3": 10,
+      "median": 10
+     },
+     "queueWithdrawP99Ms": {
+      "after1": 556.8199999999488,
+      "after2": 497.5779999999795,
+      "after3": 542.7870999999577,
+      "median": 542.7870999999577
+     },
+     "queueWithdrawMaxMs": {
+      "after1": 556.8199999999488,
+      "after2": 497.5779999999795,
+      "after3": 542.7870999999577,
+      "median": 542.7870999999577
+     }
+    }
+   },
+   "11": {
+    "before": {},
+    "after": {
+     "loopLagP99Ms": {
+      "after3": 1387,
+      "median": 1387
+     },
+     "loopLagMaxMs": {
+      "after3": 1387,
+      "median": 1387
+     },
+     "leaseWaitP99Ms": {
+      "after3": 1906,
+      "median": 1906
+     },
+     "leaseWaitTimeouts": {
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after3": 225,
+      "median": 225
+     },
+     "sqlBusyLines": {
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after3": 11,
+      "median": 11
+     },
+     "queueWithdrawP99Ms": {
+      "after3": 578.1267999999691,
+      "median": 578.1267999999691
+     },
+     "queueWithdrawMaxMs": {
+      "after3": 578.1267999999691,
+      "median": 578.1267999999691
+     }
+    }
+   },
+   "13": {
+    "before": {},
+    "after": {
+     "loopLagP99Ms": {
+      "after3": 1203,
+      "median": 1203
+     },
+     "loopLagMaxMs": {
+      "after3": 1203,
+      "median": 1203
+     },
+     "leaseWaitP99Ms": {
+      "after3": 2032,
+      "median": 2032
+     },
+     "leaseWaitTimeouts": {
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after3": 249,
+      "median": 249
+     },
+     "sqlBusyLines": {
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after3": 13,
+      "median": 13
+     },
+     "queueWithdrawP99Ms": {
+      "after3": 745.390999999945,
+      "median": 745.390999999945
+     },
+     "queueWithdrawMaxMs": {
+      "after3": 745.390999999945,
+      "median": 745.390999999945
+     }
+    }
+   },
+   "16": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": 3056,
+      "base3": 2119,
+      "median": 2119
+     },
+     "loopLagMaxMs": {
+      "base1": 3056,
+      "base3": 2119,
+      "median": 2119
+     },
+     "leaseWaitP99Ms": {
+      "base1": 855,
+      "base3": 762,
+      "median": 762
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": 857,
+      "base3": 767,
+      "median": 767
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": 16,
+      "base3": 16,
+      "median": 16
+     },
+     "queueWithdrawP99Ms": {
+      "base1": 951.8473000000231,
+      "base3": 796.9740000000456,
+      "median": 796.9740000000456
+     },
+     "queueWithdrawMaxMs": {
+      "base1": 951.8473000000231,
+      "base3": 796.9740000000456,
+      "median": 796.9740000000456
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 1571,
+      "after2": 1867,
+      "after3": 2143,
+      "median": 1867
+     },
+     "loopLagMaxMs": {
+      "after1": 1571,
+      "after2": 1867,
+      "after3": 2143,
+      "median": 1867
+     },
+     "leaseWaitP99Ms": {
+      "after1": 1969,
+      "after2": 1951,
+      "after3": 1965,
+      "median": 1965
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after1": 270,
+      "after2": 262,
+      "after3": 281,
+      "median": 270
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": 16,
+      "after2": 16,
+      "after3": 16,
+      "median": 16
+     },
+     "queueWithdrawP99Ms": {
+      "after1": 851.766200000071,
+      "after2": 792.9750999999233,
+      "after3": 840.9407000000356,
+      "median": 840.9407000000356
+     },
+     "queueWithdrawMaxMs": {
+      "after1": 851.766200000071,
+      "after2": 792.9750999999233,
+      "after3": 840.9407000000356,
+      "median": 840.9407000000356
+     }
+    }
+   }
+  },
+  "R4": {
+   "1": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": 271,
+      "base2": 269,
+      "base3": 450,
+      "median": 271
+     },
+     "loopLagMaxMs": {
+      "base1": 271,
+      "base2": 269,
+      "base3": 450,
+      "median": 271
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": 3468,
+      "base2": 8715,
+      "base3": 10143,
+      "median": 8715
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 1.1494252873563218,
+      "base2": 1.0416666666666665,
+      "base3": 1.0752688172043012,
+      "median": 1.0752688172043012
+     },
+     "queueWithdrawCount": {
+      "base1": 1,
+      "base2": 1,
+      "base3": 1,
+      "median": 1
+     },
+     "queueWithdrawP99Ms": {
+      "base1": 29.669899999978952,
+      "base2": 62.37879999994766,
+      "base3": 14.112599999993108,
+      "median": 29.669899999978952
+     },
+     "queueWithdrawMaxMs": {
+      "base1": 29.669899999978952,
+      "base2": 62.37879999994766,
+      "base3": 14.112599999993108,
+      "median": 29.669899999978952
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": null,
+      "after2": 291,
+      "after3": null,
+      "median": 291
+     },
+     "loopLagMaxMs": {
+      "after1": null,
+      "after2": 291,
+      "after3": null,
+      "median": 291
+     },
+     "leaseWaitP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": 5967,
+      "after2": 1946,
+      "after3": 1325,
+      "median": 1946
+     },
+     "gitQueueP99Ms": {
+      "after1": 5967,
+      "after2": 1946,
+      "after3": 1325,
+      "median": 1946
+     },
+     "gitQueueQueuedMax": {
+      "after1": 1,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "after1": 221,
+      "after2": 220,
+      "after3": 222,
+      "median": 221
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after2": 5813,
+      "after3": null,
+      "median": 5813
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 1.0526315789473684,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": 1,
+      "after2": 1,
+      "after3": 1,
+      "median": 1
+     },
+     "queueWithdrawP99Ms": {
+      "after1": 16.62380000005942,
+      "after2": 16.434000000008382,
+      "after3": 23.964700000011362,
+      "median": 16.62380000005942
+     },
+     "queueWithdrawMaxMs": {
+      "after1": 16.62380000005942,
+      "after2": 16.434000000008382,
+      "after3": 23.964700000011362,
+      "median": 16.62380000005942
+     }
+    }
+   },
+   "2": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": 466,
+      "base2": 386,
+      "base3": 494,
+      "median": 466
+     },
+     "loopLagMaxMs": {
+      "base1": 466,
+      "base2": 386,
+      "base3": 494,
+      "median": 466
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": 2071,
+      "base2": 2104,
+      "base3": 2081,
+      "median": 2081
+     },
+     "gitQueueP99Ms": {
+      "base1": 2071,
+      "base2": 2104,
+      "base3": 2081,
+      "median": 2081
+     },
+     "gitQueueQueuedMax": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": 11517,
+      "base2": null,
+      "base3": 11712,
+      "median": 11517
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 1.0309278350515463,
+      "base2": 0,
+      "base3": 1.0101010101010102,
+      "median": 1.0101010101010102
+     },
+     "queueWithdrawCount": {
+      "base1": 1,
+      "base2": 1,
+      "base3": 1,
+      "median": 1
+     },
+     "queueWithdrawP99Ms": {
+      "base1": 43.789600000018254,
+      "base2": 44.40039999992587,
+      "base3": 16.098500000080094,
+      "median": 43.789600000018254
+     },
+     "queueWithdrawMaxMs": {
+      "base1": 43.789600000018254,
+      "base2": 44.40039999992587,
+      "base3": 16.098500000080094,
+      "median": 43.789600000018254
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 498,
+      "after2": null,
+      "after3": 258,
+      "median": 258
+     },
+     "loopLagMaxMs": {
+      "after1": 498,
+      "after2": null,
+      "after3": 258,
+      "median": 258
+     },
+     "leaseWaitP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": 2300,
+      "after2": 1176,
+      "after3": 1319,
+      "median": 1319
+     },
+     "gitQueueP99Ms": {
+      "after1": 2300,
+      "after2": 1176,
+      "after3": 1319,
+      "median": 1319
+     },
+     "gitQueueQueuedMax": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 1,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "after1": 230,
+      "after2": 226,
+      "after3": 219,
+      "median": 226
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": 12107,
+      "after2": null,
+      "after3": null,
+      "median": 12107
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0.9090909090909091,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": 1,
+      "after2": 1,
+      "after3": 1,
+      "median": 1
+     },
+     "queueWithdrawP99Ms": {
+      "after1": 23.293999999994412,
+      "after2": 27.987800000002608,
+      "after3": 22.330600000103004,
+      "median": 23.293999999994412
+     },
+     "queueWithdrawMaxMs": {
+      "after1": 23.293999999994412,
+      "after2": 27.987800000002608,
+      "after3": 22.330600000103004,
+      "median": 23.293999999994412
+     }
+    }
+   },
+   "4": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": 557,
+      "base2": 425,
+      "base3": 295,
+      "median": 425
+     },
+     "loopLagMaxMs": {
+      "base1": 557,
+      "base2": 425,
+      "base3": 295,
+      "median": 425
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": 1478,
+      "base2": 2271,
+      "base3": 3126,
+      "median": 2271
+     },
+     "gitQueueP99Ms": {
+      "base1": 1478,
+      "base2": 2271,
+      "base3": 3126,
+      "median": 2271
+     },
+     "gitQueueQueuedMax": {
+      "base1": 0,
+      "base2": 1,
+      "base3": 0,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": 1,
+      "base2": 1,
+      "base3": 1,
+      "median": 1
+     },
+     "queueWithdrawP99Ms": {
+      "base1": 22.20299999997951,
+      "base2": 25.728200000012293,
+      "base3": 22.731399999931455,
+      "median": 22.731399999931455
+     },
+     "queueWithdrawMaxMs": {
+      "base1": 22.20299999997951,
+      "base2": 25.728200000012293,
+      "base3": 22.731399999931455,
+      "median": 22.731399999931455
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 411,
+      "after2": 302,
+      "after3": 310,
+      "median": 310
+     },
+     "loopLagMaxMs": {
+      "after1": 411,
+      "after2": 302,
+      "after3": 310,
+      "median": 310
+     },
+     "leaseWaitP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": 2528,
+      "after2": 3055,
+      "after3": 1338,
+      "median": 2528
+     },
+     "gitQueueP99Ms": {
+      "after1": 2528,
+      "after2": 3055,
+      "after3": 1338,
+      "median": 2528
+     },
+     "gitQueueQueuedMax": {
+      "after1": 2,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "after1": 226,
+      "after2": 259,
+      "after3": 229,
+      "median": 229
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": 1,
+      "after2": 1,
+      "after3": 1,
+      "median": 1
+     },
+     "queueWithdrawP99Ms": {
+      "after1": 32.58050000004005,
+      "after2": 15.838199999998324,
+      "after3": 25.751000000047497,
+      "median": 25.751000000047497
+     },
+     "queueWithdrawMaxMs": {
+      "after1": 32.58050000004005,
+      "after2": 15.838199999998324,
+      "after3": 25.751000000047497,
+      "median": 25.751000000047497
+     }
+    }
+   },
+   "6": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": 700,
+      "base2": 969,
+      "median": 700
+     },
+     "loopLagMaxMs": {
+      "base1": 700,
+      "base2": 969,
+      "median": 700
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base2": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": 2764,
+      "base2": 2429,
+      "median": 2429
+     },
+     "gitQueueP99Ms": {
+      "base1": 2764,
+      "base2": 2429,
+      "median": 2429
+     },
+     "gitQueueQueuedMax": {
+      "base1": 2,
+      "base2": 1,
+      "median": 1
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base2": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base2": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base2": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": 1,
+      "base2": 1,
+      "median": 1
+     },
+     "queueWithdrawP99Ms": {
+      "base1": 26.230899999965914,
+      "base2": 24.90509999997448,
+      "median": 24.90509999997448
+     },
+     "queueWithdrawMaxMs": {
+      "base1": 26.230899999965914,
+      "base2": 24.90509999997448,
+      "median": 24.90509999997448
+     }
+    },
+    "after": {}
+   },
+   "7": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": 897,
+      "base2": 895,
+      "median": 895
+     },
+     "loopLagMaxMs": {
+      "base1": 897,
+      "base2": 895,
+      "median": 895
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base2": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": 1759,
+      "base2": 1795,
+      "median": 1759
+     },
+     "gitQueueP99Ms": {
+      "base1": 1759,
+      "base2": 1795,
+      "median": 1759
+     },
+     "gitQueueQueuedMax": {
+      "base1": 2,
+      "base2": 0,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base2": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base2": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base2": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": 1,
+      "base2": 1,
+      "median": 1
+     },
+     "queueWithdrawP99Ms": {
+      "base1": 40.178500000038184,
+      "base2": 28.613000000012107,
+      "median": 28.613000000012107
+     },
+     "queueWithdrawMaxMs": {
+      "base1": 40.178500000038184,
+      "base2": 28.613000000012107,
+      "median": 28.613000000012107
+     }
+    },
+    "after": {}
+   },
+   "8": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": 1031,
+      "base2": 1188,
+      "base3": 635,
+      "median": 1031
+     },
+     "loopLagMaxMs": {
+      "base1": 1031,
+      "base2": 1188,
+      "base3": 635,
+      "median": 1031
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": 3275,
+      "base2": 2033,
+      "base3": 3138,
+      "median": 3138
+     },
+     "gitQueueP99Ms": {
+      "base1": 3275,
+      "base2": 2033,
+      "base3": 3138,
+      "median": 3138
+     },
+     "gitQueueQueuedMax": {
+      "base1": 0,
+      "base2": 2,
+      "base3": 2,
+      "median": 2
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": 1,
+      "base2": 1,
+      "base3": 1,
+      "median": 1
+     },
+     "queueWithdrawP99Ms": {
+      "base1": 22.68530000001192,
+      "base2": 30.298800000105985,
+      "base3": 38.008999999961816,
+      "median": 30.298800000105985
+     },
+     "queueWithdrawMaxMs": {
+      "base1": 22.68530000001192,
+      "base2": 30.298800000105985,
+      "base3": 38.008999999961816,
+      "median": 30.298800000105985
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 985,
+      "after2": 592,
+      "after3": 961,
+      "median": 961
+     },
+     "loopLagMaxMs": {
+      "after1": 985,
+      "after2": 592,
+      "after3": 961,
+      "median": 961
+     },
+     "leaseWaitP99Ms": {
+      "after1": 651,
+      "after2": 604,
+      "after3": null,
+      "median": 604
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": 1476,
+      "after2": 1908,
+      "after3": 2655,
+      "median": 1908
+     },
+     "gitQueueP99Ms": {
+      "after1": 1476,
+      "after2": 1908,
+      "after3": 2655,
+      "median": 1908
+     },
+     "gitQueueQueuedMax": {
+      "after1": 0,
+      "after2": 2,
+      "after3": 1,
+      "median": 1
+     },
+     "slowTxP99Ms": {
+      "after1": 222,
+      "after2": 242,
+      "after3": 223,
+      "median": 223
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": 643,
+      "after2": null,
+      "after3": null,
+      "median": 643
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": 1,
+      "after2": 1,
+      "after3": 1,
+      "median": 1
+     },
+     "queueWithdrawP99Ms": {
+      "after1": 27.748299999977462,
+      "after2": 22.35889999999199,
+      "after3": 27.617499999934807,
+      "median": 27.617499999934807
+     },
+     "queueWithdrawMaxMs": {
+      "after1": 27.748299999977462,
+      "after2": 22.35889999999199,
+      "after3": 27.617499999934807,
+      "median": 27.617499999934807
+     }
+    }
+   },
+   "10": {
+    "before": {},
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 766,
+      "after3": 631,
+      "median": 631
+     },
+     "loopLagMaxMs": {
+      "after1": 766,
+      "after3": 631,
+      "median": 631
+     },
+     "leaseWaitP99Ms": {
+      "after1": 705,
+      "after3": 636,
+      "median": 636
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after3": 1189,
+      "median": 1189
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after3": 1189,
+      "median": 1189
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after3": 0,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "after1": 222,
+      "after3": 236,
+      "median": 222
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": 723,
+      "after3": null,
+      "median": 723
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": 1,
+      "after3": 1,
+      "median": 1
+     },
+     "queueWithdrawP99Ms": {
+      "after1": 30.796499999938533,
+      "after3": 51.09889999998268,
+      "median": 30.796499999938533
+     },
+     "queueWithdrawMaxMs": {
+      "after1": 30.796499999938533,
+      "after3": 51.09889999998268,
+      "median": 30.796499999938533
+     }
+    }
+   },
+   "11": {
+    "before": {},
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 838,
+      "after3": 961,
+      "median": 838
+     },
+     "loopLagMaxMs": {
+      "after1": 838,
+      "after3": 961,
+      "median": 838
+     },
+     "leaseWaitP99Ms": {
+      "after1": 601,
+      "after3": 652,
+      "median": 601
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": 1688,
+      "after3": 2097,
+      "median": 1688
+     },
+     "gitQueueP99Ms": {
+      "after1": 1688,
+      "after3": 2097,
+      "median": 1688
+     },
+     "gitQueueQueuedMax": {
+      "after1": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "after1": 224,
+      "after3": 260,
+      "median": 224
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after3": 686,
+      "median": 686
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": 1,
+      "after3": 1,
+      "median": 1
+     },
+     "queueWithdrawP99Ms": {
+      "after1": 53.75860000005923,
+      "after3": 31.675300000002608,
+      "median": 31.675300000002608
+     },
+     "queueWithdrawMaxMs": {
+      "after1": 53.75860000005923,
+      "after3": 31.675300000002608,
+      "median": 31.675300000002608
+     }
+    }
+   },
+   "12": {
+    "before": {
+     "loopLagP99Ms": {
+      "base3": 836,
+      "median": 836
+     },
+     "loopLagMaxMs": {
+      "base3": 836,
+      "median": 836
+     },
+     "leaseWaitP99Ms": {
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base3": 1,
+      "median": 1
+     },
+     "queueWithdrawP99Ms": {
+      "base3": 43.79819999996107,
+      "median": 43.79819999996107
+     },
+     "queueWithdrawMaxMs": {
+      "base3": 43.79819999996107,
+      "median": 43.79819999996107
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 1081,
+      "after2": 774,
+      "after3": 1477,
+      "median": 1081
+     },
+     "loopLagMaxMs": {
+      "after1": 1081,
+      "after2": 774,
+      "after3": 1477,
+      "median": 1081
+     },
+     "leaseWaitP99Ms": {
+      "after1": 861,
+      "after2": null,
+      "after3": null,
+      "median": 861
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": 3327,
+      "after2": 2711,
+      "after3": null,
+      "median": 2711
+     },
+     "gitQueueP99Ms": {
+      "after1": 3327,
+      "after2": 2711,
+      "after3": null,
+      "median": 2711
+     },
+     "gitQueueQueuedMax": {
+      "after1": 1,
+      "after2": 0,
+      "after3": null,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "after1": 250,
+      "after2": 256,
+      "after3": 224,
+      "median": 250
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": 1,
+      "after2": 1,
+      "after3": 1,
+      "median": 1
+     },
+     "queueWithdrawP99Ms": {
+      "after1": 38.79140000010375,
+      "after2": 62.296800000127405,
+      "after3": 66.71080000000075,
+      "median": 62.296800000127405
+     },
+     "queueWithdrawMaxMs": {
+      "after1": 38.79140000010375,
+      "after2": 62.296800000127405,
+      "after3": 66.71080000000075,
+      "median": 62.296800000127405
+     }
+    }
+   },
+   "13": {
+    "before": {
+     "loopLagP99Ms": {
+      "base3": 1515,
+      "median": 1515
+     },
+     "loopLagMaxMs": {
+      "base3": 1515,
+      "median": 1515
+     },
+     "leaseWaitP99Ms": {
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base3": 1599,
+      "median": 1599
+     },
+     "gitQueueP99Ms": {
+      "base3": 1599,
+      "median": 1599
+     },
+     "gitQueueQueuedMax": {
+      "base3": 2,
+      "median": 2
+     },
+     "slowTxP99Ms": {
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base3": 1,
+      "median": 1
+     },
+     "queueWithdrawP99Ms": {
+      "base3": 22.319200000027195,
+      "median": 22.319200000027195
+     },
+     "queueWithdrawMaxMs": {
+      "base3": 22.319200000027195,
+      "median": 22.319200000027195
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after2": 1338,
+      "median": 1338
+     },
+     "loopLagMaxMs": {
+      "after2": 1338,
+      "median": 1338
+     },
+     "leaseWaitP99Ms": {
+      "after2": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "after2": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after2": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after2": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after2": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after2": 221,
+      "median": 221
+     },
+     "sqlBusyLines": {
+      "after2": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after2": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after2": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after2": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after2": 1,
+      "median": 1
+     },
+     "queueWithdrawP99Ms": {
+      "after2": 36.92599999997765,
+      "median": 36.92599999997765
+     },
+     "queueWithdrawMaxMs": {
+      "after2": 36.92599999997765,
+      "median": 36.92599999997765
+     }
+    }
+   },
+   "14": {
+    "before": {
+     "loopLagP99Ms": {
+      "base3": 1418,
+      "median": 1418
+     },
+     "loopLagMaxMs": {
+      "base3": 1418,
+      "median": 1418
+     },
+     "leaseWaitP99Ms": {
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base3": 1,
+      "median": 1
+     },
+     "queueWithdrawP99Ms": {
+      "base3": 25.09389999997802,
+      "median": 25.09389999997802
+     },
+     "queueWithdrawMaxMs": {
+      "base3": 25.09389999997802,
+      "median": 25.09389999997802
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after2": 1236,
+      "median": 1236
+     },
+     "loopLagMaxMs": {
+      "after2": 1236,
+      "median": 1236
+     },
+     "leaseWaitP99Ms": {
+      "after2": 642,
+      "median": 642
+     },
+     "leaseWaitTimeouts": {
+      "after2": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after2": 3297,
+      "median": 3297
+     },
+     "gitQueueP99Ms": {
+      "after2": 3297,
+      "median": 3297
+     },
+     "gitQueueQueuedMax": {
+      "after2": 1,
+      "median": 1
+     },
+     "slowTxP99Ms": {
+      "after2": 226,
+      "median": 226
+     },
+     "sqlBusyLines": {
+      "after2": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after2": 502,
+      "median": 502
+     },
+     "readP95Ms": {
+      "after2": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after2": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after2": 1,
+      "median": 1
+     },
+     "queueWithdrawP99Ms": {
+      "after2": 37.753800000064075,
+      "median": 37.753800000064075
+     },
+     "queueWithdrawMaxMs": {
+      "after2": 37.753800000064075,
+      "median": 37.753800000064075
+     }
+    }
+   },
+   "16": {
+    "before": {
+     "loopLagP99Ms": {
+      "base3": 1799,
+      "median": 1799
+     },
+     "loopLagMaxMs": {
+      "base3": 1799,
+      "median": 1799
+     },
+     "leaseWaitP99Ms": {
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base3": 2002,
+      "median": 2002
+     },
+     "gitQueueP99Ms": {
+      "base3": 2002,
+      "median": 2002
+     },
+     "gitQueueQueuedMax": {
+      "base3": 0,
+      "median": 0
+     },
+     "slowTxP99Ms": {
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base3": 1,
+      "median": 1
+     },
+     "queueWithdrawP99Ms": {
+      "base3": 21.459099999978207,
+      "median": 21.459099999978207
+     },
+     "queueWithdrawMaxMs": {
+      "base3": 21.459099999978207,
+      "median": 21.459099999978207
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 1355,
+      "after2": 1097,
+      "after3": 1122,
+      "median": 1122
+     },
+     "loopLagMaxMs": {
+      "after1": 1355,
+      "after2": 1097,
+      "after3": 1122,
+      "median": 1122
+     },
+     "leaseWaitP99Ms": {
+      "after1": 655,
+      "after2": null,
+      "after3": 611,
+      "median": 611
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after1": 237,
+      "after2": 226,
+      "after3": 241,
+      "median": 237
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": 643,
+      "median": 643
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": 1,
+      "after2": 1,
+      "after3": 1,
+      "median": 1
+     },
+     "queueWithdrawP99Ms": {
+      "after1": 27.75119999994058,
+      "after2": 54.08910000009928,
+      "after3": 33.08109999995213,
+      "median": 33.08109999995213
+     },
+     "queueWithdrawMaxMs": {
+      "after1": 27.75119999994058,
+      "after2": 54.08910000009928,
+      "after3": 33.08109999995213,
+      "median": 33.08109999995213
+     }
+    }
+   }
+  },
+  "R5": {
+   "4": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "base1": 6917,
+      "base2": 7040,
+      "base3": 5120,
+      "median": 6917
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": 2772,
+      "base2": null,
+      "base3": null,
+      "median": 2772
+     },
+     "gitQueueP99Ms": {
+      "base1": 2772,
+      "base2": null,
+      "base3": null,
+      "median": 2772
+     },
+     "gitQueueQueuedMax": {
+      "base1": 21,
+      "base2": null,
+      "base3": null,
+      "median": 21
+     },
+     "slowTxP99Ms": {
+      "base1": 2228,
+      "base2": 3618,
+      "base3": 2109,
+      "median": 2228
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": 7930,
+      "base2": 8007,
+      "base3": 6501,
+      "median": 7930
+     },
+     "readP95Ms": {
+      "base1": 30.778799999970943,
+      "base2": 55.146100000012666,
+      "base3": 39.18719999981113,
+      "median": 39.18719999981113
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 236,
+      "after2": 408,
+      "after3": 251,
+      "median": 251
+     },
+     "loopLagMaxMs": {
+      "after1": 236,
+      "after2": 408,
+      "after3": 251,
+      "median": 251
+     },
+     "leaseWaitP99Ms": {
+      "after1": 5097,
+      "after2": 5542,
+      "after3": 5357,
+      "median": 5357
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after1": 1849,
+      "after2": 2243,
+      "after3": 1813,
+      "median": 1849
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": 6586,
+      "after2": 7076,
+      "after3": 6367,
+      "median": 6586
+     },
+     "readP95Ms": {
+      "after1": 22.22039999999106,
+      "after2": 33.686599999899045,
+      "after3": 25.16580000007525,
+      "median": 25.16580000007525
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   },
+   "8": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "base1": 7586,
+      "base2": 7975,
+      "base3": 6881,
+      "median": 7586
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base1": 3802,
+      "base2": 3763,
+      "base3": 4217,
+      "median": 3802
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": 12561,
+      "base2": 13654,
+      "base3": 11983,
+      "median": 12561
+     },
+     "readP95Ms": {
+      "base1": 47.51000000000931,
+      "base2": 24.403399999951944,
+      "base3": 24.49670000001788,
+      "median": 24.49670000001788
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "after1": 10150,
+      "after2": 9579,
+      "after3": 9886,
+      "median": 9886
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after1": 1595,
+      "after2": 1509,
+      "after3": 1439,
+      "median": 1509
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": 11609,
+      "after2": 10915,
+      "after3": 10629,
+      "median": 10915
+     },
+     "readP95Ms": {
+      "after1": 21.46610000007786,
+      "after2": 20.169899999862537,
+      "after3": 36.78099999995902,
+      "median": 21.46610000007786
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   },
+   "12": {
+    "before": {
+     "loopLagP99Ms": {
+      "base2": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "base2": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "base2": 11945,
+      "median": 11945
+     },
+     "leaseWaitTimeouts": {
+      "base2": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base2": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base2": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base2": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base2": 1235,
+      "median": 1235
+     },
+     "sqlBusyLines": {
+      "base2": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base2": 7586,
+      "median": 7586
+     },
+     "readP95Ms": {
+      "base2": 45.72409999999218,
+      "median": 45.72409999999218
+     },
+     "errorRatePct": {
+      "base2": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base2": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base2": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base2": null,
+      "median": null
+     }
+    },
+    "after": {}
+   },
+   "14": {
+    "before": {
+     "loopLagP99Ms": {
+      "base2": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "base2": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "base2": 12189,
+      "median": 12189
+     },
+     "leaseWaitTimeouts": {
+      "base2": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base2": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base2": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base2": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base2": 1153,
+      "median": 1153
+     },
+     "sqlBusyLines": {
+      "base2": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base2": 8998,
+      "median": 8998
+     },
+     "readP95Ms": {
+      "base2": 17.750899999868125,
+      "median": 17.750899999868125
+     },
+     "errorRatePct": {
+      "base2": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base2": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base2": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base2": null,
+      "median": null
+     }
+    },
+    "after": {}
+   },
+   "15": {
+    "before": {
+     "loopLagP99Ms": {
+      "base2": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "base2": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "base2": 12978,
+      "median": 12978
+     },
+     "leaseWaitTimeouts": {
+      "base2": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base2": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base2": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base2": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base2": 1332,
+      "median": 1332
+     },
+     "sqlBusyLines": {
+      "base2": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base2": 8790,
+      "median": 8790
+     },
+     "readP95Ms": {
+      "base2": 32.12320000003092,
+      "median": 32.12320000003092
+     },
+     "errorRatePct": {
+      "base2": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base2": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base2": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base2": null,
+      "median": null
+     }
+    },
+    "after": {}
+   },
+   "16": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": null,
+      "base2": 206,
+      "base3": null,
+      "median": 206
+     },
+     "loopLagMaxMs": {
+      "base1": null,
+      "base2": 206,
+      "base3": null,
+      "median": 206
+     },
+     "leaseWaitP99Ms": {
+      "base1": 13192,
+      "base2": 15002,
+      "base3": 13275,
+      "median": 13275
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 1,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base1": 1245,
+      "base2": 1627,
+      "base3": 1169,
+      "median": 1245
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": 9461,
+      "base2": 15006,
+      "base3": 9030,
+      "median": 9461
+     },
+     "readP95Ms": {
+      "base1": 24.361200000159442,
+      "base2": 35.858900000108406,
+      "base3": 33.90100000007078,
+      "median": 33.90100000007078
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0.34843205574912894,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "after1": 14350,
+      "after2": 13772,
+      "after3": 14226,
+      "median": 14226
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after1": 1458,
+      "after2": 1492,
+      "after3": 1467,
+      "median": 1467
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": 14832,
+      "after2": 14341,
+      "after3": 14816,
+      "median": 14816
+     },
+     "readP95Ms": {
+      "after1": 38.342599999858066,
+      "after2": 23.90540000004694,
+      "after3": 20.15889999992214,
+      "median": 23.90540000004694
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   },
+   "18": {
+    "before": {},
+    "after": {
+     "loopLagP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "after1": 14980,
+      "after2": 14106,
+      "after3": 14115,
+      "median": 14115
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after1": 1333,
+      "after2": 1416,
+      "after3": 1369,
+      "median": 1369
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": 15518,
+      "after2": 14688,
+      "after3": 14700,
+      "median": 14700
+     },
+     "readP95Ms": {
+      "after1": 20.5667999999132,
+      "after2": 24.027699999976903,
+      "after3": 17.44180000014603,
+      "median": 20.5667999999132
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   },
+   "20": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "base1": 14024,
+      "base3": 13838,
+      "median": 13838
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base1": 1162,
+      "base3": 1114,
+      "median": 1114
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": 12084,
+      "base3": 11094,
+      "median": 11094
+     },
+     "readP95Ms": {
+      "base1": 58.43350000004284,
+      "base3": 27.356799999950454,
+      "median": 27.356799999950454
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "after1": 15001,
+      "after2": 15023,
+      "after3": 15001,
+      "median": 15001
+     },
+     "leaseWaitTimeouts": {
+      "after1": 1,
+      "after2": 1,
+      "after3": 1,
+      "median": 1
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after1": 1459,
+      "after2": 1389,
+      "after3": 1419,
+      "median": 1419
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": 14944,
+      "after2": 15881,
+      "after3": 15694,
+      "median": 15694
+     },
+     "readP95Ms": {
+      "after1": 26.215199999976903,
+      "after2": 19.810899999924004,
+      "after3": 20.838300000177696,
+      "median": 20.838300000177696
+     },
+     "errorRatePct": {
+      "after1": 0.3184713375796179,
+      "after2": 0.31746031746031744,
+      "after3": 0.31746031746031744,
+      "median": 0.31746031746031744
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   },
+   "22": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": 202,
+      "base3": null,
+      "median": 202
+     },
+     "loopLagMaxMs": {
+      "base1": 202,
+      "base3": null,
+      "median": 202
+     },
+     "leaseWaitP99Ms": {
+      "base1": 15003,
+      "base3": 14870,
+      "median": 14870
+     },
+     "leaseWaitTimeouts": {
+      "base1": 8,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base1": 1471,
+      "base3": 1068,
+      "median": 1068
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": 15652,
+      "base3": 12297,
+      "median": 12297
+     },
+     "readP95Ms": {
+      "base1": 53.00870000012219,
+      "base3": 32.939100000075996,
+      "median": 32.939100000075996
+     },
+     "errorRatePct": {
+      "base1": 2.768166089965398,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {}
+   },
+   "24": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "base1": 15001,
+      "base3": 15001,
+      "median": 15001
+     },
+     "leaseWaitTimeouts": {
+      "base1": 2,
+      "base3": 1,
+      "median": 1
+     },
+     "gitQueueMaxMs": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base1": 1105,
+      "base3": 1016,
+      "median": 1016
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": 15005,
+      "base3": 15004,
+      "median": 15004
+     },
+     "readP95Ms": {
+      "base1": 44.570999999996275,
+      "base3": 22.597300000023097,
+      "median": 22.597300000023097
+     },
+     "errorRatePct": {
+      "base1": 0.6389776357827476,
+      "base3": 0.3246753246753247,
+      "median": 0.3246753246753247
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "after1": 15005,
+      "after2": 15002,
+      "after3": 15003,
+      "median": 15003
+     },
+     "leaseWaitTimeouts": {
+      "after1": 2,
+      "after2": 2,
+      "after3": 3,
+      "median": 2
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after1": 1258,
+      "after2": 1499,
+      "after3": 1290,
+      "median": 1290
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": 15856,
+      "after2": 16339,
+      "after3": 15806,
+      "median": 15856
+     },
+     "readP95Ms": {
+      "after1": 29.954400000162423,
+      "after2": 23.157600000035018,
+      "after3": 30.80640000011772,
+      "median": 29.954400000162423
+     },
+     "errorRatePct": {
+      "after1": 0.6269592476489028,
+      "after2": 0.628930817610063,
+      "after3": 0.9375,
+      "median": 0.628930817610063
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   },
+   "32": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "base1": 15005,
+      "base3": 15009,
+      "median": 15005
+     },
+     "leaseWaitTimeouts": {
+      "base1": 8,
+      "base3": 9,
+      "median": 8
+     },
+     "gitQueueMaxMs": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base1": 1103,
+      "base3": 1149,
+      "median": 1103
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": 15178,
+      "base3": 15553,
+      "median": 15178
+     },
+     "readP95Ms": {
+      "base1": 39.99360000016168,
+      "base3": 29.71430000010878,
+      "median": 29.71430000010878
+     },
+     "errorRatePct": {
+      "base1": 2.5236593059936907,
+      "base3": 2.547770700636943,
+      "median": 2.5236593059936907
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "after1": 15018,
+      "after2": 15008,
+      "after3": 15008,
+      "median": 15008
+     },
+     "leaseWaitTimeouts": {
+      "after1": 7,
+      "after2": 11,
+      "after3": 8,
+      "median": 8
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after1": 1387,
+      "after2": 1188,
+      "after3": 1279,
+      "median": 1279
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": 16241,
+      "after2": 16189,
+      "after3": 15883,
+      "median": 16189
+     },
+     "readP95Ms": {
+      "after1": 30.3210999998264,
+      "after2": 23.541399999987334,
+      "after3": 26.17160000000149,
+      "median": 26.17160000000149
+     },
+     "errorRatePct": {
+      "after1": 2.1406727828746175,
+      "after2": 3.4375000000000004,
+      "after3": 2.4539877300613497,
+      "median": 2.4539877300613497
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   }
+  },
+  "R7": {
+   "1000": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": 37.479899999918416,
+      "base2": 66.47750000003725,
+      "base3": 46.070300000021234,
+      "median": 46.070300000021234
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": 21.20559999998659,
+      "after2": 37.680399999953806,
+      "after3": 19.584000000031665,
+      "median": 21.20559999998659
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   },
+   "2000": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": 24.2746000001207,
+      "base2": 37.86550000007264,
+      "base3": 38.86229999992065,
+      "median": 37.86550000007264
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": 23.593399999896064,
+      "after2": 21.429800000041723,
+      "after3": 21.213600000133738,
+      "median": 21.429800000041723
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   },
+   "5000": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": 40.20889999996871,
+      "base2": 35.438100000144914,
+      "base3": 31.600300000049174,
+      "median": 35.438100000144914
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": 21.41770000010729,
+      "after2": 23.78579999995418,
+      "after3": 19.562099999981,
+      "median": 21.41770000010729
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   },
+   "10000": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "base1": 48.63079999992624,
+      "base2": 39.655899999896064,
+      "base3": 38.94000000017695,
+      "median": 39.655899999896064
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "readP95Ms": {
+      "after1": 20.777900000102818,
+      "after2": 37.38140000007115,
+      "after3": 22.173999999882653,
+      "median": 22.173999999882653
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   }
+  },
+  "R10": {
+   "1000": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "base1": 7156,
+      "base2": 4494,
+      "base3": 4168,
+      "median": 4494
+     },
+     "leaseWaitTimeouts": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base1": 2938,
+      "base2": 2392,
+      "base3": 1841,
+      "median": 2392
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": 8058,
+      "base2": 5880,
+      "base3": 5580,
+      "median": 5880
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": 377,
+      "after2": 400,
+      "after3": 200,
+      "median": 377
+     },
+     "loopLagMaxMs": {
+      "after1": 377,
+      "after2": 400,
+      "after3": 200,
+      "median": 377
+     },
+     "leaseWaitP99Ms": {
+      "after1": 4820,
+      "after2": 4801,
+      "after3": 4728,
+      "median": 4801
+     },
+     "leaseWaitTimeouts": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after1": 1948,
+      "after2": 2018,
+      "after3": 1653,
+      "median": 1948
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": 6038,
+      "after2": 6103,
+      "after3": 5921,
+      "median": 6038
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   },
+   "20000": {
+    "before": {
+     "loopLagP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "base1": 15001,
+      "base2": 15002,
+      "base3": 15001,
+      "median": 15001
+     },
+     "leaseWaitTimeouts": {
+      "base1": 4,
+      "base2": 4,
+      "base3": 4,
+      "median": 4
+     },
+     "gitQueueMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "base1": 589,
+      "base2": 551,
+      "base3": 577,
+      "median": 577
+     },
+     "sqlBusyLines": {
+      "base1": 0,
+      "base2": 0,
+      "base3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "base1": 15004,
+      "base2": 15005,
+      "base3": 15005,
+      "median": 15005
+     },
+     "readP95Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "base1": 42.857142857142854,
+      "base2": 42.857142857142854,
+      "base3": 42.857142857142854,
+      "median": 42.857142857142854
+     },
+     "queueWithdrawCount": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "base1": null,
+      "base2": null,
+      "base3": null,
+      "median": null
+     }
+    },
+    "after": {
+     "loopLagP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "loopLagMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "leaseWaitP99Ms": {
+      "after1": 15001,
+      "after2": 15001,
+      "after3": 15001,
+      "median": 15001
+     },
+     "leaseWaitTimeouts": {
+      "after1": 3,
+      "after2": 3,
+      "after3": 3,
+      "median": 3
+     },
+     "gitQueueMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "gitQueueQueuedMax": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "slowTxP99Ms": {
+      "after1": 540,
+      "after2": 620,
+      "after3": 517,
+      "median": 540
+     },
+     "sqlBusyLines": {
+      "after1": 0,
+      "after2": 0,
+      "after3": 0,
+      "median": 0
+     },
+     "slowRequestP99Ms": {
+      "after1": 15004,
+      "after2": 15005,
+      "after3": 15005,
+      "median": 15005
+     },
+     "readP95Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "errorRatePct": {
+      "after1": 42.857142857142854,
+      "after2": 42.857142857142854,
+      "after3": 42.857142857142854,
+      "median": 42.857142857142854
+     },
+     "queueWithdrawCount": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawP99Ms": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     },
+     "queueWithdrawMaxMs": {
+      "after1": null,
+      "after2": null,
+      "after3": null,
+      "median": null
+     }
+    }
+   }
+  }
+ },
+ "totals": {
+  "before": {
+   "base1": {
+    "steps": 44,
+    "sqlBusyLines": 0,
+    "leaseWaitTimeoutsMax": 8,
+    "leaseWaitTimeoutsSum": 23,
+    "gitQueueTimedOutSum": 0,
+    "failSteps": 14
+   },
+   "base2": {
+    "steps": 41,
+    "sqlBusyLines": 0,
+    "leaseWaitTimeoutsMax": 4,
+    "leaseWaitTimeoutsSum": 5,
+    "gitQueueTimedOutSum": 0,
+    "failSteps": 9
+   },
+   "base3": {
+    "steps": 46,
+    "sqlBusyLines": 0,
+    "leaseWaitTimeoutsMax": 9,
+    "leaseWaitTimeoutsSum": 18,
+    "gitQueueTimedOutSum": 0,
+    "failSteps": 20
+   }
+  },
+  "after": {
+   "after1": {
+    "steps": 46,
+    "sqlBusyLines": 0,
+    "leaseWaitTimeoutsMax": 7,
+    "leaseWaitTimeoutsSum": 15,
+    "gitQueueTimedOutSum": 0,
+    "failSteps": 17
+   },
+   "after2": {
+    "steps": 48,
+    "sqlBusyLines": 0,
+    "leaseWaitTimeoutsMax": 11,
+    "leaseWaitTimeoutsSum": 18,
+    "gitQueueTimedOutSum": 0,
+    "failSteps": 21
+   },
+   "after3": {
+    "steps": 46,
+    "sqlBusyLines": 0,
+    "leaseWaitTimeoutsMax": 8,
+    "leaseWaitTimeoutsSum": 16,
+    "gitQueueTimedOutSum": 0,
+    "failSteps": 17
+   }
+  }
+ },
+ "soaks": {
+  "soak1_gitter": {
+   "before": {
+    "elapsedS": 1854.8,
+    "turnsCompleted": 17,
+    "turnsFailed": 0,
+    "turnsStale": 8,
+    "unexpectedErrors": 133,
+    "hostLogLines": 3097,
+    "loopLag": {
+     "lines": 49,
+     "p50": 329,
+     "p99": 1064,
+     "max": 1064
+    },
+    "leaseWait": {
+     "lines": 1965,
+     "p99": 15019,
+     "max": 15043,
+     "outcomes": {
+      "granted": 1444,
+      "timeout": 521
+     }
+    },
+    "leaseHeld": {
+     "lines": 178,
+     "max": 17091
+    },
+    "gitQueue": {
+     "lines": 34,
+     "p99": 30000,
+     "max": 30000,
+     "queuedMax": 21,
+     "timedOut": 5
+    },
+    "slowTransaction": {
+     "lines": 194,
+     "p50": 2186,
+     "p99": 16951
+    },
+    "sqlBusy": {
+     "lines": 0,
+     "retriesSum": 0,
+     "retriesMax": null
+    },
+    "slowRequest": {
+     "lines": 470,
+     "p99": 16898
+    },
+    "memory": {
+     "samples": 59,
+     "rssMbLast": 420,
+     "rssMbMax": 461,
+     "heapUsedMbLast": 107,
+     "heapUsedMbMax": 295,
+     "heapSlopeMbPerHour": -119.63024873807309
+    },
+    "errorsByCode": {
+     "turn_running": 1,
+     "lease_timeout": 86,
+     "stale": 8,
+     "queue_full": 47,
+     "unauthenticated": 1
+    },
+    "queueWithdraw": {
+     "count": 2,
+     "p99": 1502.9091000000008,
+     "max": 1502.9091000000008
+    }
+   },
+   "after": {
+    "elapsedS": 1854.9,
+    "turnsCompleted": 63,
+    "turnsFailed": 0,
+    "turnsStale": 17,
+    "unexpectedErrors": 124,
+    "hostLogLines": 8083,
+    "loopLag": {
+     "lines": 360,
+     "p50": 272,
+     "p99": 765,
+     "max": 1113
+    },
+    "leaseWait": {
+     "lines": 4750,
+     "p99": 2377,
+     "max": 2727,
+     "outcomes": {
+      "granted": 4750
+     }
+    },
+    "leaseHeld": {
+     "lines": 0,
+     "max": null
+    },
+    "gitQueue": {
+     "lines": 139,
+     "p99": 30000,
+     "max": 30000,
+     "queuedMax": 24,
+     "timedOut": 17
+    },
+    "slowTransaction": {
+     "lines": 1058,
+     "p50": 1330,
+     "p99": 2341
+    },
+    "sqlBusy": {
+     "lines": 0,
+     "retriesSum": 0,
+     "retriesMax": null
+    },
+    "slowRequest": {
+     "lines": 1105,
+     "p99": 120002
+    },
+    "memory": {
+     "samples": 59,
+     "rssMbLast": 610,
+     "rssMbMax": 658,
+     "heapUsedMbLast": 193,
+     "heapUsedMbMax": 301,
+     "heapSlopeMbPerHour": 79.19836849171001
+    },
+    "errorsByCode": {
+     "turn_running": 36,
+     "queue_full": 99,
+     "stale": 17,
+     "session_not_found": 20
+    },
+    "queueWithdraw": {
+     "count": 3,
+     "p99": 242.58020000001125,
+     "max": 242.58020000001125
+    }
+   }
+  },
+  "soak2_no_gitter": {
+   "before": {
+    "elapsedS": 1854.1,
+    "turnsCompleted": 217,
+    "turnsFailed": 0,
+    "turnsStale": 18,
+    "unexpectedErrors": 76,
+    "hostLogLines": 2865,
+    "loopLag": {
+     "lines": 1166,
+     "p50": 259,
+     "p99": 590,
+     "max": 2391
+    },
+    "leaseWait": {
+     "lines": 0,
+     "p99": null,
+     "max": null,
+     "outcomes": {}
+    },
+    "leaseHeld": {
+     "lines": 0,
+     "max": null
+    },
+    "gitQueue": {
+     "lines": 162,
+     "p99": 30000,
+     "max": 30000,
+     "queuedMax": 32,
+     "timedOut": 52
+    },
+    "slowTransaction": {
+     "lines": 861,
+     "p50": 303,
+     "p99": 375
+    },
+    "sqlBusy": {
+     "lines": 0,
+     "retriesSum": 0,
+     "retriesMax": null
+    },
+    "slowRequest": {
+     "lines": 22,
+     "p99": 120241
+    },
+    "memory": {
+     "samples": 59,
+     "rssMbLast": 716,
+     "rssMbMax": 820,
+     "heapUsedMbLast": 249,
+     "heapUsedMbMax": 286,
+     "heapSlopeMbPerHour": 136.64956861470756
+    },
+    "errorsByCode": {
+     "too_many_subscriptions": 1,
+     "queue_full": 50,
+     "stale": 18,
+     "session_not_found": 23,
+     "turn_running": 34
+    },
+    "queueWithdraw": {
+     "count": 3,
+     "p99": 52.43790000000081,
+     "max": 52.43790000000081
+    }
+   },
+   "after": {
+    "elapsedS": 1842.8,
+    "turnsCompleted": 356,
+    "turnsFailed": 15,
+    "turnsStale": 37,
+    "unexpectedErrors": 97,
+    "hostLogLines": 2054,
+    "loopLag": {
+     "lines": 451,
+     "p50": 247,
+     "p99": 795,
+     "max": 940
+    },
+    "leaseWait": {
+     "lines": 34,
+     "p99": 828,
+     "max": 828,
+     "outcomes": {
+      "granted": 34
+     }
+    },
+    "leaseHeld": {
+     "lines": 0,
+     "max": null
+    },
+    "gitQueue": {
+     "lines": 163,
+     "p99": 30000,
+     "max": 30000,
+     "queuedMax": 49,
+     "timedOut": 55
+    },
+    "slowTransaction": {
+     "lines": 565,
+     "p50": 226,
+     "p99": 371
+    },
+    "sqlBusy": {
+     "lines": 0,
+     "retriesSum": 0,
+     "retriesMax": null
+    },
+    "slowRequest": {
+     "lines": 30,
+     "p99": 120865
+    },
+    "memory": {
+     "samples": 59,
+     "rssMbLast": 646,
+     "rssMbMax": 674,
+     "heapUsedMbLast": 206,
+     "heapUsedMbMax": 249,
+     "heapSlopeMbPerHour": 86.63785703661159
+    },
+    "errorsByCode": {
+     "too_many_subscriptions": 1,
+     "queue_full": 55,
+     "stale": 37,
+     "session_not_found": 26,
+     "turn_running": 32
+    },
+    "queueWithdraw": {
+     "count": 3,
+     "p99": 35.262799999999515,
+     "max": 35.262799999999515
+    }
+   }
+  }
+ },
+ "heapSlopeMbPerHour": {
+  "soak1_gitter": {
+   "before": -119.63024873807309,
+   "after": 79.19836849171001
+  },
+  "soak2_no_gitter": {
+   "before": 136.64956861470756,
+   "after": 86.63785703661159
+  },
+  "note": "Before: the two soaks disagreed in sign (not calibrated). After: both soaks give a positive slope."
+ },
+ "ui": {
+  "before": "not run in the baseline",
+  "after": {
+   "skipped": false,
+   "ok": true,
+   "elapsedS": 28.6,
+   "pages": [
+    {
+     "index": 0,
+     "summary": {
+      "elapsedMs": 20003.69999998808,
+      "longTaskCount": 0,
+      "longTasksOver200": 0,
+      "longTaskMaxMs": 0,
+      "frame": {
+       "p50": 17.7,
+       "p95": 18.6,
+       "p99": 370.4,
+       "max": 392.5
+      },
+      "frameCount": 871,
+      "domNodes": 13,
+      "jsHeapBytes": 5109900,
+      "failureScreenHits": {
+       "error_boundary": 0,
+       "navigation_failed": 0,
+       "plugin_page": 0
+      },
+      "freezeVerdict": null
+     },
+     "budget": [
+      {
+       "id": "failure_screens",
+       "level": "PASS",
+       "value": 0,
+       "limit": 0
+      },
+      {
+       "id": "frame_p95",
+       "level": "PASS",
+       "value": 18.6,
+       "limit": 50
+      },
+      {
+       "id": "frame_p99",
+       "level": "WARN",
+       "value": 370.4,
+       "limit": 100
+      },
+      {
+       "id": "long_tasks_per_minute",
+       "level": "PASS",
+       "value": 0,
+       "limit": 5
+      },
+      {
+       "id": "long_task_max",
+       "level": "PASS",
+       "value": 0,
+       "limit": 1000
+      }
+     ],
+     "level": "WARN",
+     "screenshot": null
+    }
+   ],
+   "screenshots": [],
+   "failureScreenHits": 0
+  }
+ },
+ "idleWriteTransactionsPerMinute": {
+  "before": null,
+  "after": null,
+  "note": "Not measured: no idle scenario exists and the host log has only slow_transaction lines (over the threshold), not every write transaction."
+ },
+ "sqlBusy": {
+  "before": {
+   "base1": 0,
+   "base2": 0,
+   "base3": 0
+  },
+  "after": {
+   "after1": 0,
+   "after2": 0,
+   "after3": 0
+  },
+  "soaksBefore": [
+   0,
+   0
+  ],
+  "soaksAfter": [
+   0,
+   0
+  ]
+ },
+ "breakingPointSessions": {
+  "before": {
+   "base1": {
+    "largestPassing": 12,
+    "firstFailing": 13
+   },
+   "base2": {
+    "largestPassing": 14,
+    "firstFailing": 15
+   },
+   "base3": {
+    "largestPassing": 12,
+    "firstFailing": 13
+   }
+  },
+  "after": {
+   "after1": {
+    "largestPassing": 13,
+    "firstFailing": 14
+   },
+   "after2": {
+    "largestPassing": 16,
+    "firstFailing": 18
+   },
+   "after3": {
+    "largestPassing": 13,
+    "firstFailing": 14
+   }
+  }
+ }
+}

@@ -37,6 +37,9 @@ export function lazyUnit(real: Promise<ISessionUnitOfWork>): ISessionUnitOfWork 
       if (property === "lostConnection") {
         return (error: unknown): boolean => opened?.lostConnection(error) ?? false;
       }
+      if (property === "leaseTimeout") {
+        return (error: unknown): boolean => opened?.leaseTimeout(error) ?? false;
+      }
       if (property === "afterCommit") {
         return opened?.afterCommit?.bind(opened);
       }

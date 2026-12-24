@@ -107,7 +107,7 @@ import { MikroSessionTypeRepository } from "./repositories/SessionTypes";
 import { MikroSessionRepository } from "./repositories/Sessions";
 import { MikroSessionTimelineRepository } from "./repositories/Timelines";
 import { MikroSessionTurnRepository } from "./repositories/Turns";
-import type { MikroUnit } from "./Unit";
+import { LeaseTimeoutError, type MikroUnit } from "./Unit";
 
 const LOST =
   /(use a )?closed database|database (is )?closed|database connection|connection is not open|disk i\/o error|unable to open database|not a database|connection (terminated|closed)|terminating connection|not queryable|connection error|ECONNRESET|57P01/i;
@@ -400,7 +400,25 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     await this.unit.rollback();
   }
 
+  /** True when the error, or a link of its cause chain, is a lease timeout: the connection is alive but busy. */
+  leaseTimeout(error: unknown): boolean {
+    const seen = new Set<unknown>();
+    let current: unknown = error;
+    while (current instanceof Error && !seen.has(current)) {
+      seen.add(current);
+      if (current instanceof LeaseTimeoutError || current.name === "LeaseTimeoutError") {
+        return true;
+      }
+      current = current.cause;
+    }
+    return false;
+  }
+
+  /** A lease timeout is never a lost connection, even when its text looks like one. */
   lostConnection(error: unknown): boolean {
+    if (this.leaseTimeout(error)) {
+      return false;
+    }
     const seen = new Set<unknown>();
     let current: unknown = error;
     while (current instanceof Error && !seen.has(current)) {

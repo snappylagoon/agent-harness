@@ -59,8 +59,8 @@ Goal: a UI click never waits behind agent writes.
 | Step | Work | Size |
 |---|---|---|
 | b1 | Lease logs split SQL time from await time; log the holder and its label (built on `step/m0`) | S |
-| b2 | `host.facts` as one unit with one commit (holds 8.9 s median today) | S |
-| b3 | Move read-only methods to `withReadEnv` (`sessions.attention`, `approvals.waiting`, `sessions.context.measure`, `turns.queue.list`, workspace list); today 252 call sites take the write lease and 31 read | M |
+| b2 | `host.facts` as one unit with one commit (holds 8.9 s median today). Built: reads on the read unit, one write unit and one commit for all runs | S |
+| b3 | Move read-only methods to `withReadEnv` (`sessions.attention`, `approvals.waiting`, `sessions.context.measure`, `turns.queue.list`, workspace list); today 252 call sites take the write lease and 31 read. Built: the listed reads (and the project, browser and computer list reads) run on `withReadEnv` with labels; see [HOST.md](../HOST.md#read-methods-and-the-lease); the queue delete (`turns.queue.withdraw`, a write) stays on the lease and now waits only for real writers; the R4 stress number is for the final stage | M |
 | b4 | Group commit for the journal (about 230 lease acquisitions per turn) and the bus append; flush at once at turn end, ask and approval | M |
 | b5 | Replace `session_applied_events` (91,000 rows) by a `last_applied_seq` column; drop about 7 MB of redundant indexes | M |
 | b6 | Page hot transcript reads in raw SQL (7,021 rows: 56 ms raw, 490 to 650 ms through the ORM) | M |

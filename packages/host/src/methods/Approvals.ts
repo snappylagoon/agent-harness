@@ -24,7 +24,7 @@ import { guarded } from "./Turns";
 import type { TurnMethodsHost } from "./Turns";
 
 export async function pending(host: TurnMethodsHost, input: ListPendingApprovalsInput): Promise<readonly PendingApproval[]> {
-  return await guarded(() => host.withEnv((env) => listPendingApprovals(env, input)));
+  return await guarded(() => host.withReadEnv((env) => listPendingApprovals(env, input), "approvals.pending"));
 }
 
 export async function answerAsk(host: TurnMethodsHost, input: AnswerApprovalInput): Promise<AnswerApprovalOutput> {
@@ -32,11 +32,11 @@ export async function answerAsk(host: TurnMethodsHost, input: AnswerApprovalInpu
 }
 
 export async function waiting(host: TurnMethodsHost, input: ListWaitingInput): Promise<ListWaitingOutput> {
-  return await guarded(() => host.withEnv((env) => listWaiting(env, input)));
+  return await guarded(() => host.withReadEnv((env) => listWaiting(env, input), "approvals.waiting"));
 }
 
 export async function inbox(host: TurnMethodsHost, input: ListApprovalInboxInput): Promise<ApprovalInboxPage> {
-  return await guarded(() => host.withEnv((env) => listApprovalInbox(env, input)));
+  return await guarded(() => host.withReadEnv((env) => listApprovalInbox(env, input), "approvals.inbox"));
 }
 
 export async function claim(host: TurnMethodsHost, input: ClaimApprovalInput): Promise<ClaimApprovalOutput> {

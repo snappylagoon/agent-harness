@@ -28,7 +28,7 @@ await host.dispose();                                  // loops, then the unit o
 ```
 
 The host also has the operations a consumer needs as methods, each in its own unit and committed: `createSession`, `generate`, `addMemory`,
-`searchHistory`, `searchMemory` (tenant and embedding filled in), `readHistory`, `drain`, `explain`, `doctor`, and for attachments `attach`, `listFiles`, `readFile`, `deleteFile`, `deleteSession` (releases the blobs of the files it deleted, after the commit) and `collectFiles` ([FILES.md](FILES.md)), and for who is calling `authenticate`, `createApiToken`, `listApiTokens` and `revokeApiToken` ([AUTH.md](AUTH.md)). Anything else goes through `withEnv`.
+`searchHistory`, `searchMemory` (tenant and embedding filled in), `readHistory`, `drain`, `explain`, `doctor`, and for attachments `attach`, `listFiles`, `readFile`, `deleteFile`, `deleteSession` (releases the blobs of the files it deleted, after the commit) and `collectFiles` ([FILES.md](FILES.md)), and for who is calling `authenticate`, `createApiToken`, `listApiTokens` and `revokeApiToken` ([AUTH.md](AUTH.md)). A method that only reads goes through `withReadEnv` (see [Read methods and the lease](#read-methods-and-the-lease)); anything else goes through `withEnv`.
 
 `withEnv(work)` opens a unit of work, runs `work(env)`, **commits** when it returns, rolls back when it throws, and releases the unit:
 every host method commits, so a consumer never forgets the commit. `host.env()` is the env over the host's own long-lived unit, for a
@@ -232,6 +232,25 @@ Host methods (bodies in `packages/host/src/methods/TurnChanges.ts`; each waits f
 - **Workspaces.** A session in a workspace (the host method `taskFolderRepos(sessionId)`: the git worktrees of its bound repos, empty otherwise) takes no snapshot of the folder. Instead `packages/host/src/methods/TurnCheckpoints.ts` takes one hidden-ref checkpoint per repo worktree (`refs/agha/checkpoints/<session>/<n>`, see PROJECTS.md "Checkpoints"): a `<turn id>.base` on the first `turn.started` of a session that has none, and one per turn on `turn.ended`, `turn.failed` and `turn.cancelled`. A turn that already has a checkpoint is skipped. `turnChangesList` and `turnChangesDiff` compare the checkpoint before a turn with its own and give the same shapes as above; with several repos a path starts with the repo name (`back/a.txt`). This path needs no `snapshotsDir`, still publishes `turn_changes.recorded`, and a failure never fails the turn.
 - **Off.** Each answers `{ off: reason }` when it cannot read snapshots: the `SnapshotOff` reasons, plus `disabled` (no `snapshotsDir`) and `no_folder` (the session has no folder).
 - **Conflicts.** Before it writes anything an undo compares each file of the range with the state when the last turn of the range ended; a file the person changed since (or that is back after the turn deleted it), in any repo, refuses the whole undo with `turn_changes_conflict` (409) and `detail: { conflicts: [paths], overlap: [] }`; nothing is written. The same refusal, with empty `conflicts`, when a turn of the session has not ended. The first version is file level: a changed file is refused, never merged.
+
+## Read methods and the lease
+
+`withEnv` takes the write lease. `withReadEnv(work, label)` opens a read unit (`Storage.readOnlyUnit`, a snapshot on the reader connection) and does not wait for the write lease, so a read answers while a long write holds it. The rule: a read unit sees only committed data, stays short, writes nothing, publishes no event and takes no row lock (`locked`, `{ lock: true }`). A method that writes, even lazily (a repair, a cache, a seen mark), stays on `withEnv`. Every call carries a label, so the `lease_wait` and `lease_held` lines name it.
+
+| Public method | Host function | Label |
+|---|---|---|
+| `sessions.attention` | `listSessionAttention` (two read units) | `sessions.attention` |
+| `approvals.pending`, `approvals.waiting`, `approvals.inbox` | `listPendingApprovals`, `listWaiting`, `listApprovalInbox` | same |
+| `sessions.context.measure` | `measureContext` | `sessions.context.measure` |
+| `turns.list`, `turns.get`, `turns.tool_results` | `listTurns`, `getTurn`, `getToolResults` | same |
+| `turns.queue.list` | `listQueue` | `turns.queue.list` |
+| project lists | `listProjects`, `listProjectSummaries`, `listSharedFolders`, `listProjectPeople` | `projects.list`, `projects.summaries`, `projects.shared_folders`, `projects.people` |
+| session project | `getSessionProject` | `projects.session_project` |
+| workspaces | the plan phase of `listProjectWorkspaces`, `listWorkspaceLineage` | `projects.workspaces.plan`, `projects.workspaces.lineage` |
+| browser and computer reads | `listBrowserGrants`, `listBrowserCaptures`, `computerStatus` | `browser.grants.list`, `browser.captures.list`, `computer.status` |
+| facts job reads | the gather and `history.recent` units of `runFactsJob` | `host.facts.read` |
+
+Not moved on purpose: `getProject` and `listProjectRepos` (a repo with a marker probe is re-probed and saved on read), `listProjectExternalWorktrees` (it stores a repaired git root), every queue write (`turns.queue.withdraw` takes `requests.locked`; it keeps the write lease, label `turns.queue.withdraw`, and now waits only for real writers), and the other one-line reads in `Host.ts` and `methods/` not listed above (not yet audited). A test (`tests/host/ReadOffLease.test.ts`) holds the lease and checks that each listed read settles while a write still waits. The call sites today: 234 `withEnv(` and 43 `withReadEnv(` in `Host.ts` and `methods/`.
 
 ## Git and the lease
 

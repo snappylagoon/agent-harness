@@ -22,7 +22,7 @@ import { worktreeWatchOf } from "./ProjectWorktreeWatch";
 import type { WorkspaceStatusView } from "./ProjectWorkspaceStatus";
 
 
-type ProjectsHost = Pick<IHost, "kernel" | "tenant" | "withEnv" | "workspaceFoldersFile" | "projectsBase" | "projectsGit" | "bus" | "listProjectWorkspaces" | "listProjectExternalWorktrees">;
+type ProjectsHost = Pick<IHost, "kernel" | "tenant" | "withEnv" | "withReadEnv" | "workspaceFoldersFile" | "projectsBase" | "projectsGit" | "bus" | "listProjectWorkspaces" | "listProjectExternalWorktrees">;
 
 export function projectsBaseOf(option: string | undefined, env: NodeJS.ProcessEnv = process.env): string {
   const named = option ?? (env[PROJECTS_ENV] === "" ? undefined : env[PROJECTS_ENV]);
@@ -43,14 +43,23 @@ function approvalsOf(host: ProjectsHost): ISetupApprovalStore {
   return store;
 }
 
+function projectServiceOf(host: ProjectsHost, env: { readonly uow: ISessionUnitOfWork }): ProjectService {
+  return new ProjectService({ uow: env.uow, access: liveAccess(host.kernel.root), tenant: host.tenant, base: host.projectsBase, runGit: host.projectsGit });
+}
+
 async function run<T>(host: ProjectsHost, work: (service: ProjectService) => Promise<T>): Promise<T> {
-  return await host.withEnv((env) => work(new ProjectService({ uow: env.uow, access: liveAccess(host.kernel.root), tenant: host.tenant, base: host.projectsBase, runGit: host.projectsGit })));
+  return await host.withEnv((env) => work(projectServiceOf(host, env)));
+}
+
+/** For a service method that only reads (no lazy repair write): it runs on the read unit, off the write lease. */
+async function runRead<T>(host: ProjectsHost, label: string, work: (service: ProjectService) => Promise<T>): Promise<T> {
+  return await host.withReadEnv((env) => work(projectServiceOf(host, env)), label);
 }
 
 export type CallerInput = { readonly caller: AiCaller };
 
-export async function hostGetSessionProject(host: Pick<IHost, "withEnv">, input: GetSessionProjectInput): Promise<SessionProjectView> {
-  return await host.withEnv(async (env) => await withWriter(env, await getSessionProject(env, input)));
+export async function hostGetSessionProject(host: Pick<IHost, "withReadEnv">, input: GetSessionProjectInput): Promise<SessionProjectView> {
+  return await host.withReadEnv(async (env) => await withWriter(env, await getSessionProject(env, input)), "projects.session_project");
 }
 
 export type SessionProjectView = GetSessionProjectOutput & { readonly writer: string | null };
@@ -98,15 +107,15 @@ export async function hostGetProject(host: ProjectsHost, input: CallerInput & { 
 }
 
 export async function hostListProjects(host: ProjectsHost, input: CallerInput): Promise<Project[]> {
-  return [...(await run(host, (service) => service.list(input.caller)))];
+  return [...(await runRead(host, "projects.list", (service) => service.list(input.caller)))];
 }
 
 export async function hostListProjectSummaries(host: ProjectsHost, input: CallerInput): Promise<ProjectSummary[]> {
-  return [...(await run(host, (service) => service.summaries(input.caller)))];
+  return [...(await runRead(host, "projects.summaries", (service) => service.summaries(input.caller)))];
 }
 
 export async function hostListSharedFolders(host: ProjectsHost, input: CallerInput & { readonly excludeProjectId?: string }): Promise<SharedFolder[]> {
-  return await run(host, (service) => service.sharedFolders(input.caller, { excludeProjectId: input.excludeProjectId }));
+  return await runRead(host, "projects.shared_folders", (service) => service.sharedFolders(input.caller, { excludeProjectId: input.excludeProjectId }));
 }
 
 export async function hostUpdateProject(host: ProjectsHost, input: CallerInput & UpdateProjectInput & { readonly projectId: string }): Promise<HostProjectView> {
@@ -133,7 +142,7 @@ export async function hostRemoveProjectRepo(host: ProjectsHost, input: CallerInp
 }
 
 export async function hostListProjectPeople(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<ProjectPerson[]> {
-  return [...(await run(host, (service) => service.listPeople(input.caller, input.projectId)))];
+  return [...(await runRead(host, "projects.people", (service) => service.listPeople(input.caller, input.projectId)))];
 }
 
 export async function hostAddProjectPerson(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly person: string; readonly role?: ProjectRole }): Promise<ProjectPerson> {
@@ -201,10 +210,10 @@ export async function hostListProjectWorkspaces(host: ProjectsHost, input: Calle
 }
 
 async function loadProjectWorkspaces(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<WorkspaceState[]> {
-  const { service, plan } = await host.withEnv(async (env) => {
+  const { service, plan } = await host.withReadEnv(async (env) => {
     const one = workspaceServiceOf(host, env);
     return { service: one, plan: await one.listPlan(input.caller, input.projectId) };
-  });
+  }, "projects.workspaces.plan");
   const moved: { repo: ProjectRepo; root: string }[] = [];
   const states = await service.listFromPlan(plan, async (repo, root) => void moved.push({ repo, root }), host.projectsGit);
   if (moved.length > 0) {
@@ -224,7 +233,7 @@ export async function hostListProjectExternalWorktrees(host: ProjectsHost, input
 }
 
 export async function hostListWorkspaceLineage(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<LineageRecord[]> {
-  return [...(await runWorkspaces(host, (service) => service.lineage(input.caller, input.projectId)))];
+  return [...(await host.withReadEnv((env) => workspaceServiceOf(host, env).lineage(input.caller, input.projectId), "projects.workspaces.lineage"))];
 }
 
 export async function hostRemoveProjectWorkspace(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<WorkspaceRemoved> {

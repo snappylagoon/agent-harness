@@ -25,7 +25,7 @@ import type { EnsureProjectOrchestratorOutput } from "@agent-harness/sessions/se
 import { HookDispatcher, operationsWithModelDefaults } from "@agent-harness/agent";
 import type { OperationsSettings } from "@agent-harness/agent";
 import type { AiAgentConfigInput } from "@agent-harness/agent";
-import { defaultRunningDelegates } from "@agent-harness/agent";
+import { acquireStart, defaultRunningDelegates, logStartWait, maxConcurrentStarts, maxLiveSubagentsPerTree, setMaxConcurrentStarts, setMaxLiveSubagentsPerTree, startSlots } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
 import { SessionHookActions } from "./SessionHookActions";
 import { AsyncLock } from "@agent-harness/core/Async";
@@ -525,7 +525,15 @@ export type HostLoops = {
   readonly timers?: false | { readonly everySeconds?: number; readonly perTick?: number; readonly graceSeconds?: number; readonly maxFailures?: number };
 };
 
+export type HostLaunchLimits = {
+  /** Live sub-agents in one task tree (the root session and all its descendants); 16 when unset. */
+  readonly maxLiveSubagentsPerTree?: number;
+  /** Detached turns that boot at the same time in this host; 8 when unset. */
+  readonly maxConcurrentStarts?: number;
+};
+
 export type HostOptions = {
+  readonly limits?: HostLaunchLimits;
   readonly kernel?: IKernel;
   readonly plugins?: string | readonly IPluginRowInput[];
   readonly pluginOverrides?: string;
@@ -1375,6 +1383,17 @@ export async function createHost(options: HostOptions = {}): Promise<IHost> {
   return host;
 }
 
+/** The two process limits are set only for the values given; a number that is not a positive integer is refused. */
+function applyLaunchLimits(limits: HostLaunchLimits): void {
+  for (const [name, value] of Object.entries(limits)) {
+    if (value !== undefined && !(Number.isInteger(value) && value >= 1)) {
+      throw new TypeError(`limits.${name} must be a positive whole number`);
+    }
+  }
+  setMaxLiveSubagentsPerTree(limits.maxLiveSubagentsPerTree ?? maxLiveSubagentsPerTree());
+  setMaxConcurrentStarts(limits.maxConcurrentStarts ?? maxConcurrentStarts());
+}
+
 class Host implements IHost {
   get councilPort(): CouncilPort {
     return councilPort(this, this.options.agent?.model);
@@ -1539,6 +1558,9 @@ class Host implements IHost {
     readonly pluginAudit: PluginAudit,
     readonly community: CommunityRuntime = new CommunityRuntime(undefined),
   ) {
+    if (options.limits !== undefined) {
+      applyLaunchLimits(options.limits);
+    }
     this.snapshots = options.snapshotsDir === undefined ? null : createTurnSnapshots({ snapshotsDir: options.snapshotsDir });
     this.bindings.attachTerminals((who) => (this.terminalsEnabled ? this.agentTerminals(who) : null));
     this.bindings.attach(async (session) => await this.withEnv(async (env) => await loadBinding(env.uow, session)));
@@ -3449,14 +3471,25 @@ class Host implements IHost {
     const run = this.flowUnit.exit(async () => {
       for (let next: string | null = turnId; next !== null && hostAllows(this.phase, "detach"); ) {
         const id: string = next;
+        // The launch semaphore: a burst of starts queues here. The place is held from now until the turn emits
+        // its first item (the boot is over) or ends, never for the whole turn: a turn that waits for an
+        // approval or a long tool must not block other starts. A host that closes drops the waiter.
+        const waitStart = Date.now();
+        const start = await acquireStart(this.closing.signal);
+        if (start === null) {
+          return;
+        }
+        logStartWait({ session: id, waitedMs: Date.now() - waitStart, running: startSlots.running, waiting: startSlots.waiting });
         try {
-          const output = await this.withEnv(async (env) => await executeTurn(env, { turnId: id, worker: this.worker }), {}, TURN_UNIT_LABEL);
+          const output = await this.withEnv(async (env) => await executeTurn(env, { turnId: id, worker: this.worker, onStarted: () => start.release() }), {}, TURN_UNIT_LABEL);
           next = output.nextTurn?.state === "pending" ? output.nextTurn.id : null;
         } catch (error) {
           next = null;
           if ((error as { code?: unknown }).code !== "turn_not_pending") {
             this.report({ kind: "failed", loop: HostLoop.DetachedTurn, error });
           }
+        } finally {
+          start.release();
         }
       }
     });

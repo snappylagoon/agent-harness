@@ -27,6 +27,7 @@ import type { IAiJobHost } from "./tools/Jobs";
 export const MAX_DELEGATION_DEPTH = 3;
 
 export const DELEGATE_CAP_REACHED_CODE = "delegate_cap_reached";
+export const DELEGATE_TREE_FULL_CODE = "delegate_tree_full";
 const CANCEL_GRACE_SECONDS = 10;
 
 export type AiDelegateFinish = {

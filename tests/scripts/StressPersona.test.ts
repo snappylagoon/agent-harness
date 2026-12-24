@@ -23,7 +23,7 @@ const sent = (turnId: string | null): PersonaEvent => ({ kind: PersonaEventKind.
 const opts = { ...DEFAULT_PERSONA_OPTIONS, spammer: { ...DEFAULT_PERSONA_OPTIONS.spammer, burst: 2 }, answerer: { ...DEFAULT_PERSONA_OPTIONS.answerer, maxPolls: 2 } };
 const step = (name: PersonaName, snapshot: PersonaSnapshot, event: PersonaEvent) => stepPersona(name, opts[name], snapshot, event);
 
-type Row = [string, PersonaName, PersonaSnapshot, PersonaEvent, PersonaState, string];
+type Row = [string, PersonaName, PersonaSnapshot, PersonaEvent, PersonaState, PersonaCommandKind];
 const TABLE: Row[] = [
   ["typist starts by sending", PersonaName.Typist, INITIAL_SNAPSHOT, { kind: PersonaEventKind.Start }, PersonaState.Sending, PersonaCommandKind.Send],
   ["typist follows a started turn", PersonaName.Typist, { state: PersonaState.Sending, sent: 0, turnId: null, ...c }, sent("t1"), PersonaState.Following, PersonaCommandKind.Follow],

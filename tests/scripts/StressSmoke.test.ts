@@ -11,7 +11,7 @@ const SMOKE_TIMEOUT_MS = 90_000;
 
 async function smoke(sessions: number, personas?: string): Promise<void> {
   const lines: string[] = [];
-  const result = await runStress({ sessions, personas, durationS: 8, seed: "smoke", profile: "stress-mock-wide", transcriptMessages: 400, transcriptSessions: 1, repoFiles: 100, think: { minMs: 50, maxMs: 200 }, lockTimeoutMs: 60_000, log: (line) => lines.push(line) });
+  const result = await runStress({ sessions, personas, ui: 0, durationS: 8, seed: "smoke", profile: "stress-mock-wide", transcriptMessages: 400, transcriptSessions: 1, repoFiles: 100, think: { minMs: 50, maxMs: 200 }, lockTimeoutMs: 60_000, log: (line) => lines.push(line) });
   try {
     expect(result.stale).toBeNull();
     expect(result.totals.turnsCompleted).toBeGreaterThan(0);

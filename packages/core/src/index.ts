@@ -244,3 +244,5 @@ export { MetadataPhase, MetadataEventKind, INITIAL_METADATA, ModelMetadataCache,
 export type { MetadataState, ModelMetadata, ModelMetadataLimit, MetadataRefresh, ModelMetadataDiscovery } from "./models/Metadata";
 
 export * from "./Labels";
+export { startStallWatchdog, STALL_WATCHDOG_ENV } from "./StallWatchdog";
+export type { StallWatchdogOptions } from "./StallWatchdog";

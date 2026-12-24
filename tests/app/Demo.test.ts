@@ -225,7 +225,7 @@ describe("demo backend: git.pr.* pull requests", () => {
     if (current.status !== "ok") throw new Error(`no pull request: ${current.status} on ${world.branch}`);
     return { ...world, pr: current.pr };
   };
-  const valid = (method: "git.pr.current" | "git.pr.checks" | "git.pr.comments" | "git.pr.create", value: unknown): boolean =>
+  const valid = (method: "git.pr.current" | "git.pr.detail" | "git.pr.checks" | "git.pr.comments" | "git.pr.create", value: unknown): boolean =>
     METHODS[method].result.safeParse(toWire(METHODS[method].result, value)).success;
 
   test("current, checks and comments answer the protocol shape: #1562, linked issues, about 35 checks, human and bot threads", async () => {
@@ -241,6 +241,18 @@ describe("demo backend: git.pr.* pull requests", () => {
     expect(comments.threads.some((thread) => thread.isResolved)).toBe(true);
     expect(comments.threads.some((thread) => thread.isOutdated)).toBe(true);
     expect(comments.threads.some((thread) => thread.path === "src/index.ts" && thread.line === 12)).toBe(true);
+  });
+
+  test("detail is the slim current pull request with the full counts, the checks and the threads", async () => {
+    const { client, target, repo, pr } = await open();
+    const detail = await client.git.pr.detail({ target, repo, prNumber: pr.number });
+    expect(valid("git.pr.detail", detail)).toBe(true);
+    expect(pr.counts).toMatchObject({ unresolvedThreads: 0, totalComments: 0, humanComments: 0, botComments: 0 });
+    expect({ ...detail.pr, counts: undefined }).toEqual({ ...pr, counts: undefined });
+    expect(detail.checks).toEqual((await client.git.pr.checks({ target, repo, prNumber: pr.number })).checks);
+    expect(detail.threads).toEqual((await client.git.pr.comments({ target, repo, prNumber: pr.number })).threads);
+    expect(detail.pr.counts).toMatchObject({ failing: pr.counts.failing, unresolvedThreads: 2 });
+    expect(detail.pr.counts.totalComments).toBeGreaterThan(0);
   });
 
   test("update_branch makes the pull request CLEAN, comment and resolve_thread change the threads, merge sets MERGED", async () => {

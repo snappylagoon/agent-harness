@@ -5,8 +5,7 @@ import { killProcessTree } from "@agent-harness/core/ProcessTree";
 
 import { GIT_OUTPUT_LIMIT_BYTES, GitError, GitErrorCode, gitChildEnvironment, gitResolver, resolveGit } from "./Git";
 import type { IGitOptions } from "./Git";
-import { GIT_BUDGETS, GitPriority, GitQueueFull, GitScheduler, classifyGit } from "./GitScheduler";
-import type { GitClass } from "./GitScheduler";
+import { GIT_BUDGETS, GitClass, GitPriority, GitQueueFull, GitScheduler, classifyGit } from "./GitScheduler";
 
 export const GIT_ASYNC_TIMEOUT_MS = 20_000;
 /** The slots of the general class; network and checkout calls have their own budgets (see GitScheduler). */

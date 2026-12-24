@@ -3,8 +3,9 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { ForgeError, ForgeErrorCode, ForgeUnavailableReason } from "./ForgeAdapter";
-import type { ForgeAdapter, ICreatePr, IMergePr, IPostComment, IPr, IPrCheck, IPrCounts, IPrThread, PrCurrent } from "./ForgeAdapter";
-import { runGitAsync } from "./GitAsync";
+import type { ForgeAdapter, IForgeCallOptions, ICreatePr, IMergePr, IPostComment, IPr, IPrCheck, IPrCounts, IPrThread, PrCurrent } from "./ForgeAdapter";
+import { runGitAsync, scheduleForge } from "./GitAsync";
+import { GitPriority, GitQueueFull, GitScheduleAborted } from "./GitScheduler";
 import type { GitRunnerLike } from "./GitAsync";
 import { countsOf, parseChecks, parseJson, parsePr, parseThreads } from "./GhForgeParse";
 import { readRemotes } from "./Remotes";
@@ -21,6 +22,8 @@ export interface IGhRunOptions {
   readonly cwd: string;
   readonly env: Readonly<Record<string, string>>;
   readonly timeoutMs: number;
+  /** Aborts the child (and its process tree) when it fires. */
+  readonly signal?: AbortSignal;
 }
 
 export interface IGhRunResult {
@@ -28,6 +31,8 @@ export interface IGhRunResult {
   readonly stdout: string;
   readonly stderr: string;
   readonly timedOut?: boolean;
+  /** True when the signal killed the child. */
+  readonly aborted?: true;
 }
 
 /** Runs `exe` with an argument array. Never a shell string. */
@@ -40,6 +45,38 @@ export interface IGhCliOptions {
   readonly env?: () => Record<string, string>;
   readonly exists?: (path: string) => boolean;
   readonly platform?: NodeJS.Platform;
+  /** The admission call for every gh child; tests inject a small scheduler. */
+  readonly schedule?: typeof scheduleForge;
+}
+
+type ChildLike = Pick<ReturnType<typeof spawn>, "pid" | "kill">;
+type TreeSpawn = (exe: string, args: string[], options: { windowsHide: boolean; shell: false; stdio: "ignore" }) => { on?: (event: "error", listener: () => void) => unknown; unref?: () => void };
+
+/**
+ * Kills a child and everything it started. On Windows: `taskkill /pid <pid> /T /F`.
+ * Elsewhere the child leads its own process group (spawned detached), so the group gets SIGKILL; a failure falls back to `child.kill()`.
+ * Errors are swallowed: the child may already be gone.
+ */
+export function killProcessTree(child: ChildLike, platform: NodeJS.Platform = process.platform, run: TreeSpawn = spawn as unknown as TreeSpawn, kill: (pid: number, signal: NodeJS.Signals) => unknown = process.kill): void {
+  const pid = child.pid;
+  try {
+    if (pid === undefined) {
+      child.kill();
+      return;
+    }
+    if (platform === "win32") {
+      const killer = run("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true, shell: false, stdio: "ignore" });
+      killer.on?.("error", () => undefined);
+      killer.unref?.();
+      return;
+    }
+    kill(-pid, "SIGKILL");
+  } catch {
+    try {
+      child.kill();
+    } catch {
+    }
+  }
 }
 
 export const defaultGhRunner: GhRunner = (exe, args, options) =>
@@ -47,27 +84,43 @@ export const defaultGhRunner: GhRunner = (exe, args, options) =>
     let stdout = "";
     let stderr = "";
     let timedOut = false;
-    const finish = (code: number | null, extra = ""): void => resolve({ code, stdout, stderr: stderr + extra, timedOut });
+    let aborted = false;
+    const signal = options.signal;
+    const finish = (code: number | null, extra = ""): void => resolve({ code, stdout, stderr: stderr + extra, timedOut, ...(aborted ? { aborted: true as const } : {}) });
+    if (signal?.aborted === true) {
+      aborted = true;
+      finish(null);
+      return;
+    }
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn(exe, [...args], { cwd: options.cwd, env: { ...options.env }, windowsHide: true, shell: false, stdio: ["ignore", "pipe", "pipe"] });
+      child = spawn(exe, [...args], { cwd: options.cwd, env: { ...options.env }, windowsHide: true, shell: false, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
     } catch (error) {
       finish(null, String(error));
       return;
     }
+    const onAbort = (): void => {
+      aborted = true;
+      killProcessTree(child);
+    };
+    const done = (): void => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    };
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill();
+      killProcessTree(child);
     }, options.timeoutMs);
+    signal?.addEventListener("abort", onAbort, { once: true });
     const take = (current: string, chunk: Buffer): string => (current.length > GH_OUTPUT_LIMIT_BYTES ? current : current + chunk.toString("utf8"));
     child.stdout?.on("data", (chunk: Buffer) => (stdout = take(stdout, chunk)));
     child.stderr?.on("data", (chunk: Buffer) => (stderr = take(stderr, chunk)));
     child.on("error", (error) => {
-      clearTimeout(timer);
+      done();
       finish(null, String(error));
     });
     child.on("close", (code) => {
-      clearTimeout(timer);
+      done();
       finish(code);
     });
   });
@@ -108,6 +161,17 @@ interface IContext {
   readonly host: string;
 }
 
+interface IGhCall {
+  readonly write: boolean;
+  readonly priority: GitPriority;
+  readonly signal?: AbortSignal;
+}
+
+const withSignal = (opts: IForgeCallOptions | undefined): { signal?: AbortSignal } => (opts?.signal === undefined ? {} : { signal: opts.signal });
+/** Reads queue at Normal priority; a write is Interactive (a person clicked) and is never dropped by the queue cap. */
+const readCall = (opts?: IForgeCallOptions): IGhCall => ({ write: false, priority: opts?.priority ?? GitPriority.Normal, ...withSignal(opts) });
+const writeCall = (opts?: IForgeCallOptions): IGhCall => ({ write: true, priority: opts?.priority ?? GitPriority.Interactive, ...withSignal(opts) });
+
 const failure = (args: readonly string[], result: IGhRunResult): ForgeError =>
   result.timedOut === true
     ? new ForgeError(ForgeErrorCode.TimedOut, `gh ${args[0] ?? ""} timed out`)
@@ -131,6 +195,7 @@ export class GhCliForgeAdapter implements ForgeAdapter {
   private readonly env: () => Record<string, string>;
   private readonly exists: (path: string) => boolean;
   private readonly platform: NodeJS.Platform;
+  private readonly schedule: typeof scheduleForge;
 
   constructor(options: IGhCliOptions = {}) {
     this.run = options.run ?? defaultGhRunner;
@@ -139,16 +204,18 @@ export class GhCliForgeAdapter implements ForgeAdapter {
     this.env = options.env ?? (() => userEnvironment());
     this.exists = options.exists ?? existsSync;
     this.platform = options.platform ?? process.platform;
+    this.schedule = options.schedule ?? scheduleForge;
   }
 
-  async currentPr(repo: string): Promise<PrCurrent> {
+  async currentPr(repo: string, opts?: IForgeCallOptions): Promise<PrCurrent> {
+    const call = readCall(opts);
     try {
       const ctx = await this.context(repo);
       const branch = await this.branchOf(repo);
-      const text = await this.gh(ctx, ["pr", "view", branch, ...this.target(ctx), "--json", PR_FIELDS], GH_READ_TIMEOUT_MS, NO_PR);
-      if (text === null) return { status: "none", branch, defaultBranch: await this.defaultBranch(ctx), remote: ctx.remote.name };
+      const text = await this.gh(ctx, ["pr", "view", branch, ...this.target(ctx), "--json", PR_FIELDS], GH_READ_TIMEOUT_MS, call, NO_PR);
+      if (text === null) return { status: "none", branch, defaultBranch: await this.defaultBranch(ctx, call), remote: ctx.remote.name };
       const number = (parseJson(text, "pull request") as { number?: number } | null)?.number ?? 0;
-      const [checks, threads] = await Promise.all([this.softly(this.listChecks(repo, number)), this.softly(this.listComments(repo, number))]);
+      const [checks, threads] = await Promise.all([this.softly(this.listChecks(repo, number, opts)), this.softly(this.listComments(repo, number, opts))]);
       return { status: "ok", pr: parsePr(text, checks === null && threads === null ? NO_COUNTS : countsOf(checks ?? [], threads ?? [])) };
     } catch (error) {
       const reason = unavailableReason(error);
@@ -157,55 +224,55 @@ export class GhCliForgeAdapter implements ForgeAdapter {
     }
   }
 
-  async listChecks(repo: string, number: number): Promise<readonly IPrCheck[]> {
+  async listChecks(repo: string, number: number, opts?: IForgeCallOptions): Promise<readonly IPrCheck[]> {
     const ctx = await this.context(repo);
-    const text = await this.gh(ctx, ["pr", "checks", String(number), ...this.target(ctx), "--json", CHECK_FIELDS], GH_READ_TIMEOUT_MS, NO_CHECKS, true);
+    const text = await this.gh(ctx, ["pr", "checks", String(number), ...this.target(ctx), "--json", CHECK_FIELDS], GH_READ_TIMEOUT_MS, readCall(opts), NO_CHECKS, true);
     return text === null ? [] : parseChecks(text);
   }
 
-  async listComments(repo: string, number: number): Promise<readonly IPrThread[]> {
+  async listComments(repo: string, number: number, opts?: IForgeCallOptions): Promise<readonly IPrThread[]> {
     const ctx = await this.context(repo);
-    const text = await this.gh(ctx, this.graphql(ctx, COMMENTS_QUERY, { owner: ctx.remote.parsed?.owner ?? "", name: ctx.remote.parsed?.repo ?? "" }, { number: String(number) }), GH_READ_TIMEOUT_MS);
+    const text = await this.gh(ctx, this.graphql(ctx, COMMENTS_QUERY, { owner: ctx.remote.parsed?.owner ?? "", name: ctx.remote.parsed?.repo ?? "" }, { number: String(number) }), GH_READ_TIMEOUT_MS, readCall(opts));
     return parseThreads(text ?? "");
   }
 
-  async createPr(repo: string, input: ICreatePr): Promise<IPr> {
+  async createPr(repo: string, input: ICreatePr, opts?: IForgeCallOptions): Promise<IPr> {
     const ctx = await this.context(repo);
     const branch = await this.branchOf(repo);
     await this.pushIfNeeded(ctx, branch);
     const args = ["pr", "create", ...this.target(ctx), "--head", branch, "--title", input.title, "--body", input.body];
     if (input.base !== undefined && input.base !== "") args.push("--base", input.base);
     if (input.draft === true) args.push("--draft");
-    await this.gh(ctx, args, GH_WRITE_TIMEOUT_MS);
-    const current = await this.currentPr(repo);
+    await this.gh(ctx, args, GH_WRITE_TIMEOUT_MS, writeCall(opts));
+    const current = await this.currentPr(repo, opts);
     if (current.status !== "ok") throw new ForgeError(ForgeErrorCode.BadOutput, "the pull request was created but could not be read back");
     return current.pr;
   }
 
-  async updateBranch(repo: string, number: number): Promise<void> {
+  async updateBranch(repo: string, number: number, opts?: IForgeCallOptions): Promise<void> {
     const ctx = await this.context(repo);
-    await this.gh(ctx, ["pr", "update-branch", String(number), ...this.target(ctx)], GH_WRITE_TIMEOUT_MS);
+    await this.gh(ctx, ["pr", "update-branch", String(number), ...this.target(ctx)], GH_WRITE_TIMEOUT_MS, writeCall(opts));
   }
 
-  async mergePr(repo: string, input: IMergePr): Promise<void> {
+  async mergePr(repo: string, input: IMergePr, opts?: IForgeCallOptions): Promise<void> {
     const ctx = await this.context(repo);
     const args = ["pr", "merge", String(input.number), `--${input.method}`, ...this.target(ctx)];
     if (input.deleteBranch === true) args.push("--delete-branch");
-    await this.gh(ctx, args, GH_WRITE_TIMEOUT_MS);
+    await this.gh(ctx, args, GH_WRITE_TIMEOUT_MS, writeCall(opts));
   }
 
-  async postComment(repo: string, input: IPostComment): Promise<void> {
+  async postComment(repo: string, input: IPostComment, opts?: IForgeCallOptions): Promise<void> {
     const ctx = await this.context(repo);
     if (input.replyToThreadId !== undefined) {
-      await this.gh(ctx, this.graphql(ctx, REPLY_MUTATION, {}, {}, { id: input.replyToThreadId, body: input.body }), GH_WRITE_TIMEOUT_MS);
+      await this.gh(ctx, this.graphql(ctx, REPLY_MUTATION, {}, {}, { id: input.replyToThreadId, body: input.body }), GH_WRITE_TIMEOUT_MS, writeCall(opts));
       return;
     }
-    await this.gh(ctx, ["pr", "comment", String(input.number), ...this.target(ctx), "--body", input.body], GH_WRITE_TIMEOUT_MS);
+    await this.gh(ctx, ["pr", "comment", String(input.number), ...this.target(ctx), "--body", input.body], GH_WRITE_TIMEOUT_MS, writeCall(opts));
   }
 
-  async resolveThread(repo: string, threadId: string, resolved: boolean): Promise<void> {
+  async resolveThread(repo: string, threadId: string, resolved: boolean, opts?: IForgeCallOptions): Promise<void> {
     const ctx = await this.context(repo);
-    await this.gh(ctx, this.graphql(ctx, resolved ? RESOLVE_MUTATION : UNRESOLVE_MUTATION, {}, {}, { id: threadId }), GH_WRITE_TIMEOUT_MS);
+    await this.gh(ctx, this.graphql(ctx, resolved ? RESOLVE_MUTATION : UNRESOLVE_MUTATION, {}, {}, { id: threadId }), GH_WRITE_TIMEOUT_MS, writeCall(opts));
   }
 
   private async context(repo: string): Promise<IContext> {
@@ -234,12 +301,33 @@ export class GhCliForgeAdapter implements ForgeAdapter {
    * Runs gh. Returns null when stderr matches `soft` (an expected "nothing there" answer).
    * With `keepStdout`, a non-zero exit that still printed JSON counts as success (`gh pr checks` exits 8 while checks are pending).
    */
-  private async gh(ctx: IContext, args: readonly string[], timeoutMs: number, soft?: RegExp, keepStdout = false): Promise<string | null> {
+  private async gh(ctx: IContext, args: readonly string[], timeoutMs: number, call: IGhCall, soft?: RegExp, keepStdout = false): Promise<string | null> {
     const env = { ...this.env(), ...NO_PROMPT_ENV };
-    const result = await this.run(ctx.exe, args, { cwd: ctx.repo, env, timeoutMs });
+    const release = await this.admit(call);
+    let result: IGhRunResult;
+    try {
+      result = await this.run(ctx.exe, args, { cwd: ctx.repo, env, timeoutMs, ...(call.signal === undefined ? {} : { signal: call.signal }) });
+    } catch (error) {
+      if (call.signal?.aborted === true) throw new ForgeError(ForgeErrorCode.Aborted, `gh ${args[0] ?? ""} was aborted`);
+      throw error;
+    } finally {
+      release();
+    }
+    if (result.aborted === true) throw new ForgeError(ForgeErrorCode.Aborted, `gh ${args[0] ?? ""} was aborted`);
     if (result.code === 0 || (keepStdout && result.timedOut !== true && result.stdout.trim().startsWith("["))) return result.stdout;
     if (soft?.test(result.stderr)) return null;
     throw failure(args, result);
+  }
+
+  /** Waits for a forge slot. A call aborted while it queues never spawns; a full queue refuses a background read. */
+  private async admit(call: IGhCall): Promise<() => void> {
+    try {
+      return await this.schedule({ priority: call.priority, write: call.write }, call.signal);
+    } catch (error) {
+      if (error instanceof GitScheduleAborted) throw new ForgeError(ForgeErrorCode.Aborted, "the call was aborted before it started");
+      if (error instanceof GitQueueFull) throw new ForgeError(ForgeErrorCode.Busy, "too many forge calls are waiting; try again");
+      throw error;
+    }
   }
 
   private async softly<T>(work: Promise<T>): Promise<T | null> {
@@ -260,9 +348,9 @@ export class GhCliForgeAdapter implements ForgeAdapter {
     throw new ForgeError(ForgeErrorCode.NoBranch, "HEAD is detached: no branch to use");
   }
 
-  private async defaultBranch(ctx: IContext): Promise<string> {
+  private async defaultBranch(ctx: IContext, call: IGhCall): Promise<string> {
     try {
-      const text = await this.gh(ctx, ["repo", "view", ctx.slug, "--json", "defaultBranchRef"], GH_READ_TIMEOUT_MS);
+      const text = await this.gh(ctx, ["repo", "view", ctx.slug, "--json", "defaultBranchRef"], GH_READ_TIMEOUT_MS, call);
       const name = (parseJson(text ?? "", "repository") as { defaultBranchRef?: { name?: unknown } } | null)?.defaultBranchRef?.name;
       if (typeof name === "string" && name !== "") return name;
     } catch {

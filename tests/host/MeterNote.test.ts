@@ -49,8 +49,8 @@ describe("meterNote", () => {
 
   test("is gated by notes.enabled: absent by default, present when named", async () => {
     const meter = async () => READING;
-    const names = async (enabled?: readonly string[]) => (await composeNotes(NOTE_SOURCES, contextOf(meter, enabled))).map((note) => note.name);
-    expect(await names(undefined)).not.toContain("meter");
-    expect(await names(["meter"])).toEqual(["meter"]);
+    const names = async (enabled?: readonly string[]) => /^meter:/m.test((await composeNotes(NOTE_SOURCES, contextOf(meter, enabled)))[0]!.text);
+    expect(await names(undefined)).toBe(false);
+    expect(await names(["meter"])).toBe(true);
   });
 });

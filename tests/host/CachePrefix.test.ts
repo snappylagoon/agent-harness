@@ -65,5 +65,5 @@ test("turn N+1 starts with turn N's request and its answer, though another sessi
   expect(json(second.messages.slice(0, first.messages.length))).toBe(json(first.messages));
   expect(second.messages).toHaveLength(first.messages.length + 2);
   expect(JSON.stringify(second.messages.at(-1))).toContain(given.replaceAll("\\", "\\\\"));
-  expect(JSON.stringify(first.messages.slice(1))).not.toContain("workspace_folders");
+  expect(JSON.stringify(first.messages.slice(1))).not.toContain("folders_rule");
 });

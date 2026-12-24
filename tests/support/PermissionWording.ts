@@ -1,6 +1,6 @@
 import { builtinTools } from "@agent-harness/agent";
 import { BuiltinTool, aiToolListEverything, WorkspaceAccess } from "@agent-harness/agent";
-import { ProjectKind, ProjectRepoKind } from "@agent-harness/core";
+import { ProjectKind, ProjectRepoKind, yamlText } from "@agent-harness/core";
 import { projectNote } from "../../packages/host/src/ProjectBinding";
 import { foldersNote } from "../../packages/host/src/Workspace";
 
@@ -15,11 +15,11 @@ export async function permissionWordingTexts(): Promise<Record<string, string>> 
     return {
       bash_description: descriptions.get(BuiltinTool.Bash)!,
       file_write_description: descriptions.get(BuiltinTool.FileWrite)!,
-      note_project: projectNote({
+      note_project: yamlText(projectNote({
         projectId: "fixture-project", name: "Fixture", kind: ProjectKind.Folder, folder: "/work/project", workspace: null,
         repos: [{ name: "linked", path: "/work/linked", kind: ProjectRepoKind.Folder, branch: null, remotes: [], access: WorkspaceAccess.Ask }],
-      }).text,
-      note_folders: JSON.stringify([foldersNote(folders).text, foldersNote(folders, "bash").text, foldersNote([]).text]),
+      }).fields),
+      note_folders: yamlText([foldersNote(folders).fields, foldersNote([]).fields]),
     };
   } finally {
     await runtime.aclose();

@@ -1,4 +1,7 @@
+import { resolve } from "node:path";
+
 import type { AiTurnNote } from "@agent-harness/agent";
+import { yamlText } from "@agent-harness/core";
 import { referencePathsOf, type runningChildren } from "@agent-harness/sessions";
 import type { Session, SessionConfig } from "@agent-harness/sessions";
 
@@ -8,9 +11,10 @@ import type { GitReader } from "./GitReader";
 import { meterNote } from "./MeterNote";
 import type { MeterReading } from "./MeterNote";
 import { NoteName, noteEnabled } from "./NoteName";
+import type { NoteSection } from "./NoteSection";
 import { projectNote } from "./ProjectBinding";
 import type { SessionBinding } from "./ProjectBinding";
-import { systemReminderNote } from "./SystemReminderNote";
+import { sessionSection } from "./SystemReminderNote";
 import type { SystemInfo } from "./SystemInfo";
 import { userNote } from "./UserNote";
 import { foldersNote } from "./Workspace";
@@ -37,7 +41,7 @@ export type SessionNoteContext = {
 
 export type NoteSource = {
   readonly name: string;
-  build(context: SessionNoteContext): Promise<AiTurnNote | null>;
+  build(context: SessionNoteContext): Promise<NoteSection | null>;
 };
 
 function gated(name: string, build: NoteSource["build"]): NoteSource {
@@ -45,13 +49,13 @@ function gated(name: string, build: NoteSource["build"]): NoteSource {
 }
 
 export const NOTE_SOURCES: readonly NoteSource[] = [
-  { name: NoteName.Folders, build: async (context) => (context.folders === null ? null : foldersNote(context.folders, context.shell ?? null)) },
+  { name: NoteName.SystemReminder, build: sessionSection },
+  { name: NoteName.Folders, build: async (context) => (context.folders === null ? null : foldersNote(context.folders)) },
   { name: NoteName.Project, build: async (context) => (context.project === null ? null : projectNote(context.project, referencePathsOf(context.settings))) },
   gated(NoteName.Environment, async (context) => environmentNote(context)),
   gated(NoteName.Git, gitNote),
   gated(NoteName.User, userNote),
   gated(NoteName.Meter, meterNote),
-  { name: NoteName.SystemReminder, build: systemReminderNote },
 ];
 
 const NOTE_TIMEOUT_MS = 2000;
@@ -63,7 +67,7 @@ export type ComposeOptions = {
 
 export async function composeNotes(sources: readonly NoteSource[], context: SessionNoteContext, options: ComposeOptions = {}): Promise<readonly AiTurnNote[]> {
   const timeoutMs = options.timeoutMs ?? NOTE_TIMEOUT_MS;
-  const run = async (source: NoteSource): Promise<AiTurnNote | null> => {
+  const run = async (source: NoteSource): Promise<NoteSection | null> => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const timeout = new Promise<never>((_resolve, reject) => {
@@ -77,6 +81,40 @@ export async function composeNotes(sources: readonly NoteSource[], context: Sess
       clearTimeout(timer);
     }
   };
-  const notes = await Promise.all(sources.map(run));
-  return notes.filter((note): note is AiTurnNote => note !== null);
+  const sections = (await Promise.all(sources.map(run))).filter((section): section is NoteSection => section !== null);
+  return sections.length === 0 ? [] : [systemReminder(sections, context.redact)];
+}
+
+type Repo = { readonly name: string; readonly path: string };
+
+/** A repo told by two sources is one entry, matched by path; the later source's facts are the live ones. */
+function mergedRepos(known: readonly Repo[], more: readonly Repo[]): Repo[] {
+  const byPath = new Map(known.map((repo) => [resolve(repo.path), repo]));
+  for (const repo of more) {
+    const before = byPath.get(resolve(repo.path));
+    byPath.set(resolve(repo.path), before === undefined ? repo : { ...before, ...repo, name: before.name, path: before.path });
+  }
+  return [...byPath.values()];
+}
+
+function redacted(value: unknown, redact: (text: string) => string): unknown {
+  if (typeof value === "string") return redact(value);
+  if (Array.isArray(value)) return value.map((item) => redacted(item, redact));
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, redacted(item, redact)]));
+}
+
+function systemReminder(sections: readonly NoteSection[], redact: (text: string) => string): AiTurnNote {
+  const fields: Record<string, unknown> = {};
+  for (const section of sections) {
+    for (const [key, value] of Object.entries(section.fields)) {
+      fields[key] = key === "repos" ? mergedRepos((fields[key] ?? []) as Repo[], value as Repo[]) : value;
+    }
+  }
+  return {
+    name: NoteName.SystemReminder,
+    text: redact(yamlText(redacted(fields, redact)).trimEnd()),
+    idle: false,
+    sections: { always: sections.flatMap((section) => section.always ?? []), idle: sections.flatMap((section) => section.idle ?? []) },
+  };
 }

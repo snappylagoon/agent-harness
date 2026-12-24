@@ -10,9 +10,10 @@ import { DELEGATE_REVIEW_ATTRIBUTE } from "@agent-harness/agent";
 import { ISSUE_READ_DESCRIPTION, ISSUE_REVIEW_DESCRIPTION } from "@agent-harness/sessions";
 import { bashDescription } from "@agent-harness/agent/tools/Bash";
 import { environmentNote } from "@agent-harness/host/EnvironmentNote";
-import { GIT_NOTE_HEADER, renderGitNote } from "@agent-harness/host/GitNote";
+import { GIT_NOTE_HEADER, gitSection } from "@agent-harness/host/GitNote";
 import { NoteName } from "@agent-harness/host/NoteName";
 import type { SessionNoteContext } from "@agent-harness/host/Notes";
+import { yamlText } from "@agent-harness/core";
 import { userNote } from "@agent-harness/host/UserNote";
 import { permissionWordingTexts } from "../support/PermissionWording";
 import { automationCatalogueDescriptions } from "../../packages/host/src/automation/CatalogueTools";
@@ -81,9 +82,9 @@ const producers: Record<string, () => string | null | Promise<string | null>> = 
   note_project: async () => (await permissionTexts).note_project!,
   note_folders: async () => (await permissionTexts).note_folders!,
   note_git_header: () => GIT_NOTE_HEADER,
-  note_git_render: () => renderGitNote([repo]),
-  note_environment: () => environmentNote({ now: () => new Date("2026-01-02T03:04:05Z"), system }).text,
-  note_user: async () => (await userNote(identityContext))?.text ?? null,
+  note_git_render: () => yamlText(gitSection([repo]).fields),
+  note_environment: () => yamlText(environmentNote({ system }).fields),
+  note_user: async () => yamlText((await userNote(identityContext))!.fields),
   review_description: () => REVIEW_TOOL_DESCRIPTION,
   pr_reviewer_agent_instructions: () => null,
   note_names: () => Object.values(NoteName).join("\n"),

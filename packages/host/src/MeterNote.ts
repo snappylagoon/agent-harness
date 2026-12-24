@@ -1,6 +1,4 @@
-import type { AiTurnNote } from "@agent-harness/agent";
-
-import { NoteName } from "./NoteName";
+import type { NoteSection } from "./NoteSection";
 import type { SessionNoteContext } from "./Notes";
 
 export const METER_PREFIX = "[meter]";
@@ -31,10 +29,10 @@ export function formatMeter(reading: MeterReading): string {
   return `${METER_PREFIX} turn ${turn} | ${context} | ${cost} | ${minutes(elapsedMs)} min elapsed`;
 }
 
-export async function meterNote(context: SessionNoteContext): Promise<AiTurnNote | null> {
+export async function meterNote(context: SessionNoteContext): Promise<NoteSection | null> {
   const reading = (await context.meter?.()) ?? null;
   if (reading === null || reading.turn <= 1) {
     return null;
   }
-  return { name: NoteName.Meter, text: context.redact(formatMeter(reading)), idle: false };
+  return { fields: { meter: formatMeter(reading) }, always: ["meter"] };
 }

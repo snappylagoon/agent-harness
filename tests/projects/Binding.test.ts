@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { yamlText } from "@agent-harness/core";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { WorkspaceAccess } from "@agent-harness/agent";
-import { aiMessageWithTurnNotes } from "@agent-harness/agent/TurnNote";
 import { AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
 import type { AiMessage } from "@agent-harness/core/Messages";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
@@ -12,7 +12,7 @@ import { ProjectKind, ProjectRepoKind } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import { foldersNote, workspaceNote } from "@agent-harness/host/Workspace";
-import { PROJECT_NOTE, ProjectBindings, projectHarnessCwd, projectNote, worktreeBranch } from "@agent-harness/host/ProjectBinding";
+import { ProjectBindings, projectHarnessCwd, projectNote, worktreeBranch } from "@agent-harness/host/ProjectBinding";
 import type { SessionBinding } from "@agent-harness/host/ProjectBinding";
 import { runGit } from "@agent-harness/plugin-projects";
 
@@ -130,45 +130,15 @@ const binding = (overrides: Partial<SessionBinding> = {}): SessionBinding => ({
 
 describe("the project note", () => {
   test.each([
-    ["a repo with a remote", binding(), ['"Shop" (kind coding)', "/base/shop", "api: /r/api (git, branch main, remotes origin https://github.com/a/api.git [github])"]],
-    ["a task folder", binding({ workspace: "fix-1" }), ["(task folder fix-1)"]],
-    ["no repos", binding({ kind: ProjectKind.Folder, repos: [] }), ["(kind folder)", "The project has no repos."]],
-    ["no branch and no remote", binding({ repos: [{ name: "x", path: "/r/x", kind: ProjectRepoKind.Folder, branch: null, remotes: [], access: "ask" }] }), ["x: /r/x (folder, branch none, remotes none)"]],
+    ["a repo with a remote", binding(), ["name: Shop", "kind: coding", "working_folder: /base/shop", "path: /r/api", "branch: main", "origin https://github.com/a/api.git [github]"]],
+    ["a task folder", binding({ workspace: "fix-1" }), ["task_folder: fix-1"]],
+    ["no repos", binding({ kind: ProjectKind.Folder, repos: [] }), ["kind: folder", "repos: []"]],
+    ["no branch and no remote", binding({ repos: [{ name: "x", path: "/r/x", kind: ProjectRepoKind.Folder, branch: null, remotes: [], access: "ask" }] }), ["branch: none", "remotes: []"]],
   ])("%s", (_name, bound, parts) => {
-    const note = projectNote(bound);
-    expect(note.name).toBe(PROJECT_NOTE);
-    expect(note.idle).toBe(false);
+    const text = yamlText(projectNote(bound).fields);
     for (const part of parts) {
-      expect(note.text).toContain(part);
+      expect(text).toContain(part);
     }
-  });
-
-  const turn = (text: string, history: AiMessage[], notes: ReturnType<typeof projectNote>[]): AiMessage => aiMessageWithTurnNotes(aiMessageFromText(AiRole.USER, text), history, notes);
-  const noteParts = (message: AiMessage): number => message.content.filter((part) => part.kind === "text" && part.text.startsWith("<note")).length;
-
-  test("is written on the first turn, not again while unchanged, once more when a branch or remote changes", () => {
-    const history: AiMessage[] = [];
-    const say = (bound: SessionBinding): number => {
-      const message = turn("go", history, [projectNote(bound)]);
-      history.push(message);
-      return noteParts(message);
-    };
-    expect(say(binding())).toBe(1);
-    expect(say(binding())).toBe(0);
-    expect(say(binding({ repos: [{ ...binding().repos[0]!, branch: "dev" }] }))).toBe(1);
-    expect(say(binding({ repos: [{ ...binding().repos[0]!, branch: "dev", remotes: [] }] }))).toBe(1);
-    expect(say(binding({ repos: [{ ...binding().repos[0]!, branch: "dev", remotes: [] }] }))).toBe(0);
-  });
-
-  test("with the folders note: both written in order, and each is found again beside the other", () => {
-    const folders = { name: "workspace_folders", text: "none", idle: false };
-    const history: AiMessage[] = [];
-    const first = turn("go", history, [folders, projectNote(binding())]);
-    history.push(first);
-    const texts = first.content.map((part) => (part.kind === "text" ? part.text : ""));
-    expect(texts[0]?.startsWith('<note name="workspace_folders">')).toBe(true);
-    expect(texts[1]?.startsWith('<note name="project">')).toBe(true);
-    expect(noteParts(turn("again", history, [folders, projectNote(binding())]))).toBe(0);
   });
 });
 
@@ -177,13 +147,14 @@ describe("a session in a task folder", () => {
     binding({ folder: "/base/shop/workspaces/fix-1", workspace: "fix-1", repos: [{ ...binding().repos[0]!, worktree: "/base/shop/workspaces/fix-1/api", branch: "fix/1", ...overrides }] });
 
   test("the note names the worktree, not the linked checkout, and says not to write the checkout", () => {
-    const { text } = projectNote(task());
-    expect(text).toContain("api: /base/shop/workspaces/fix-1/api (git, the task folder's worktree of /r/api, which you do not write to, branch fix/1");
-    expect(text).not.toContain("api: /r/api");
+    const text = yamlText(projectNote(task()).fields);
+    expect(text).toContain("path: /base/shop/workspaces/fix-1/api");
+    expect(text).toContain("worktree_of: /r/api (you do not write to it)");
+    expect(text).not.toContain("path: /r/api");
   });
 
   test("a repo the task folder does not hold keeps its linked path", () => {
-    expect(projectNote(task({ worktree: null })).text).toContain("api: /r/api (git, branch");
+    expect(yamlText(projectNote(task({ worktree: null })).fields)).toContain("path: /r/api");
   });
 
   test.each([
@@ -230,10 +201,9 @@ describe("what the model is told when the shell is its tool", () => {
     expect(workspaceNote("/w", false, SHELL)).not.toContain("File tools");
   });
 
-  test("the folders note names the folder access, with or without the shell", () => {
+  test("the folders section names each folder's access", () => {
     const folders = [{ path: "/g", access: "ask" as const }, { path: "/f", access: "full" as const }];
-    expect(foldersNote(folders, SHELL).text).toContain("/f (folder access: full); /g (folder access: ask)");
-    expect(foldersNote(folders).text).toContain("/g (folder access: ask)");
+    expect(foldersNote(folders).fields["folders"]).toEqual([{ path: "/f", access: "full" }, { path: "/g", access: "ask" }]);
   });
 });
 

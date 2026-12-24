@@ -213,7 +213,7 @@ export type {
   AiWaitingOn,
 } from "./records/Suspension";
 export { AiAgentDefaultsSchema, AiAgentRequestSchema } from "./Request";
-export { AiTurnNoteSchema, aiMessageWithTurnNote, aiMessageWithTurnNotes, aiTurnNotePart } from "./TurnNote";
+export { AI_SYSTEM_REMINDER, AiTurnNoteSchema, aiMessageWithTurnNote, aiMessageWithTurnNotes, aiTurnNotePart } from "./TurnNote";
 export type { AiTurnNote, AiTurnNotes } from "./TurnNote";
 export type { AiAgentDefaults, AiAgentRequest } from "./Request";
 export { AiAgentResponseSchema, aiAgentResponseOutputText } from "./Response";

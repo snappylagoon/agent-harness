@@ -1,10 +1,8 @@
 import { join, resolve } from "node:path";
 import { existsSync } from "node:fs";
 
-import type { AiTurnNote } from "@agent-harness/agent";
-
 import type { GitRepoState } from "./GitReader";
-import { NoteName } from "./NoteName";
+import type { NoteSection } from "./NoteSection";
 import type { SessionNoteContext } from "./Notes";
 
 export const GIT_STATUS_CAP = 20;
@@ -27,33 +25,25 @@ function pathOfStatus(line: string): string {
   return (arrow < 0 ? rest : rest.slice(arrow + 4)).replace(/^"|"$/g, "");
 }
 
-function renderRepo(repo: GitRepoState): string[] {
-  const lines = [`repo: ${repo.name} (${repo.root})`];
-  const field = (key: string, value: string | null) => {
-    if (value !== null) lines.push(`  ${key}: ${value}`);
-  };
-  field("branch", repo.branch);
-  field("default_branch", repo.defaultBranch);
-  field("user_name", repo.userName);
+function repoFields(repo: GitRepoState): Record<string, unknown> {
   const status = repo.changes.filter((line) => !isSecretPath(pathOfStatus(line)));
-  if (status.length > 0) {
-    lines.push("  status:", ...status.slice(0, GIT_STATUS_CAP).map((line) => `    ${line}`));
-    if (status.length > GIT_STATUS_CAP) lines.push(`    ... and ${status.length - GIT_STATUS_CAP} more`);
-  }
-  if (repo.commits.length > 0) {
-    lines.push("  recent_commits:");
-    for (const commit of repo.commits.slice(0, GIT_COMMITS_CAP)) {
-      lines.push(`    ${commit.sha.slice(0, SHA_LENGTH)} ${commit.subject.slice(0, GIT_SUBJECT_CAP)}`);
-    }
-  }
-  return lines;
+  const more = status.length > GIT_STATUS_CAP ? [`... and ${status.length - GIT_STATUS_CAP} more`] : [];
+  return {
+    name: repo.name,
+    path: repo.root,
+    ...(repo.branch === null ? {} : { branch: repo.branch }),
+    ...(repo.defaultBranch === null ? {} : { default_branch: repo.defaultBranch }),
+    ...(repo.userName === null ? {} : { user_name: repo.userName }),
+    ...(status.length === 0 ? {} : { status: [...status.slice(0, GIT_STATUS_CAP), ...more] }),
+    ...(repo.commits.length === 0 ? {} : { recent_commits: repo.commits.slice(0, GIT_COMMITS_CAP).map((commit) => `${commit.sha.slice(0, SHA_LENGTH)} ${commit.subject.slice(0, GIT_SUBJECT_CAP)}`) }),
+  };
 }
 
-export function renderGitNote(repos: readonly GitRepoState[], header: string = GIT_NOTE_HEADER): string {
-  return [header, ...repos.flatMap(renderRepo)].join("\n");
+export function gitSection(repos: readonly GitRepoState[]): NoteSection {
+  return { fields: { git_snapshot: GIT_NOTE_HEADER, repos: repos.map(repoFields) } };
 }
 
-const snapshots = new Map<string, { readonly key: string; readonly text: string }>();
+const snapshots = new Map<string, { readonly key: string; readonly section: NoteSection }>();
 
 export function forgetGitSnapshot(sessionId: string): void {
   snapshots.delete(sessionId);
@@ -73,7 +63,7 @@ export function pathsOf(context: SessionNoteContext): string[] {
 
 const keyOf = (repos: readonly GitRepoState[]): string => repos.map((repo) => `${repo.root}|${repo.branch ?? "none"}|${repo.head ?? "none"}`).join("\n");
 
-export async function gitNote(context: SessionNoteContext): Promise<AiTurnNote | null> {
+export async function gitNote(context: SessionNoteContext): Promise<NoteSection | null> {
   const found = await Promise.all(pathsOf(context).map((path) => context.git.read(path)));
   const repos: GitRepoState[] = [];
   const seen = new Set<string>();
@@ -91,9 +81,9 @@ export async function gitNote(context: SessionNoteContext): Promise<AiTurnNote |
   const key = keyOf(repos);
   const stored = snapshots.get(sessionId);
   if (stored !== undefined && stored.key === key) {
-    return { name: NoteName.Git, text: stored.text, idle: false };
+    return stored.section;
   }
-  const text = context.redact(renderGitNote(repos));
-  snapshots.set(sessionId, { key, text });
-  return { name: NoteName.Git, text, idle: false };
+  const section = gitSection(repos);
+  snapshots.set(sessionId, { key, section });
+  return section;
 }

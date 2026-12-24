@@ -6,6 +6,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [One system reminder](2026-12-24-single-system-reminder.md) | Built, not benchmarked (the evidence gate fails until a report exists): one `system_reminder` note that tells a key again only when it changes. |
 | [Forge PRs, CI, comments and issues: plan](2026-12-24-forge-pr-and-issues-plan.md) | Proposed (2026-12-24): async forge layer for the PR tab (one batched read, cache, `gh` admission, host watcher with push events), a stack bar, an Issues view with start-session-from-issue, and provider interfaces (change request provider, issue tracker, capabilities) ready for GitLab, Linear and Jira; GitHub through `gh` only; steps f0 to f9 |
 | [Host freezes with many sessions, and a stress test for them: plan](2026-12-23-host-scale-and-stress-plan.md) | Built and measured, with open items (2026-12-24): phases A to F built (the write lease and database, load the host creates for itself, the memory leak, session load control, the stress harness); b9 (SQL worker thread) conditional and not built, s2 and R9 not built; the after run proves the lease no longer wedges the host and leaves the loop lag cause, R5, R10 and the heap slope open. How it works: [STORAGE.md](../STORAGE.md), [HOST.md](../HOST.md), [STRESS.md](../STRESS.md). Investigations: [blocking work](investigations/2026-12-23-host-blocking-work.md), [database](investigations/2026-12-23-database-speed.md), [stress design](investigations/2026-12-23-stress-test-design.md) |
 | [l2 retainers: the turn feed and trace writer are capped](reports/2026-12-24-l2-retainers.md) | Built (step l2, sessions part, 2026-12-24): feed caps (channels, lines, unfinished eviction, no deep copy), trace writer without re-parse and with a timer and open-writer release; counters flat at 10x load. |
@@ -173,6 +174,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | What it holds |
 |---|---|
+| [One system reminder](2026-12-24-single-system-reminder.md) | Built, not benchmarked (the evidence gate fails until a report exists): one `system_reminder` note that tells a key again only when it changes. |
 | [2026-12-13-full-browser-investigation.md](2026-12-13-full-browser-investigation.md) | Current Browser restriction owners, locked native stack, Brave/WebView2/CEF comparison, official API evidence and unverified native feasibility gates |
 | [2026-12-13-full-browser-plan.md](2026-12-13-full-browser-plan.md) | Built Windows basic native Browser, typed adapter/state, isolated profiles, native dock/security proof and explicit deferred capabilities |
 
@@ -187,6 +189,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Folder | What it holds |
 |---|---|
+| [One system reminder](2026-12-24-single-system-reminder.md) | Built, not benchmarked (the evidence gate fails until a report exists): one `system_reminder` note that tells a key again only when it changes. |
 | [investigations/](investigations/README.md) | The nine investigations behind the consolidation plan, dated |
 | [investigations/CONTEXT_ACCOUNTING.md](investigations/CONTEXT_ACCOUNTING.md) | Why the context meter and the session header disagreed (2026-12-03): where each number came from, the two quantities (context now, tokens used), what the engine now records per model call. Built |
 | [investigations/STATE_MACHINE_REVIEW.md](investigations/STATE_MACHINE_REVIEW.md) | State-machine review, summary: do the code and the app use enum states and exhaustive switches or rogue booleans? Findings across six areas, 23 bug-risk items (read from the code, none reproduced), guards with measured false-positive rates, and a proposed refactor program in seven waves that waits for approval |

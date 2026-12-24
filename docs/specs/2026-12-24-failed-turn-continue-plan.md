@@ -1,6 +1,6 @@
 # A failed turn must not block the session: plan
 
-Status: Plan, proposed 2026-12-24 (nothing built; slices c1 to c5). Findings come from the real session `6e049af9-f5f1-451e-b9d3-c31bf785b687`, read-only, and from `host.log`.
+Status: Built 2026-12-24 (slices c1 to c5). c1: `abandon()` calls `closeOpenCalls` in its end unit (`services/TurnAbandon.ts`, `services/TurnCalls.ts`). c2: `hydrateTurns` (`Hydrate.ts`) closes the open calls of every ended turn on read; the repair is virtual and nothing is rewritten. c3: a lease timeout ends the turn with the retryable cause `database_busy`, and `lostConnection` is false for `LeaseTimeoutError`. c4: `NestedLeaseError` check, unit labels, and the `agent_session` wait opens its unit inside `try` and uses one short unit per poll. c5: tests. The acceptance points (the real sessions `26fbcd3d` and `6e049af9`, two 60 s waits blocking `turn.execute` for under 1 s) are proven by the tests, not run on real data. Findings come from the real session `6e049af9-f5f1-451e-b9d3-c31bf785b687`, read-only, and from `host.log`.
 
 ## Problem
 

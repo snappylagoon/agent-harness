@@ -1,0 +1,22 @@
+{
+  "number": 7,
+  "title": "Add x",
+  "url": "https://github.com/acme/app/pull/7",
+  "state": "OPEN",
+  "isDraft": false,
+  "author": { "login": "ana" },
+  "headRefName": "feature/x",
+  "baseRefName": "main",
+  "updatedAt": "2026-12-20T10:00:00Z",
+  "closingIssuesReferences": [{ "number": 3, "url": "https://github.com/acme/app/issues/3" }],
+  "mergeable": "MERGEABLE",
+  "mergeStateStatus": "CLEAN",
+  "reviewDecision": "APPROVED",
+  "statusCheckRollup": [
+    { "__typename": "CheckRun", "name": "build", "workflowName": "CI", "status": "COMPLETED", "conclusion": "SUCCESS", "detailsUrl": "https://ci/1", "startedAt": "2026-12-20T10:00:00Z", "completedAt": "2026-12-20T10:01:30Z" },
+    { "__typename": "CheckRun", "name": "lint", "workflowName": "CI", "status": "COMPLETED", "conclusion": "FAILURE", "detailsUrl": "https://ci/2", "startedAt": "2026-12-20T10:00:00Z", "completedAt": "2026-12-20T10:00:20Z" },
+    { "__typename": "CheckRun", "name": "e2e", "workflowName": "CI", "status": "IN_PROGRESS", "conclusion": "", "detailsUrl": "https://ci/3", "startedAt": "2026-12-20T10:00:00Z", "completedAt": "0001-01-01T00:00:00Z" },
+    { "__typename": "CheckRun", "name": "deploy", "workflowName": "CD", "status": "QUEUED", "conclusion": "", "detailsUrl": "https://ci/5", "startedAt": "2026-12-20T10:00:00Z", "completedAt": "0001-01-01T00:00:00Z" },
+    { "__typename": "StatusContext", "context": "legacy/deploy", "state": "SUCCESS", "targetUrl": "https://ci/4", "startedAt": "2026-12-20T10:00:00Z" }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "reviewThreads": {
+          "pageInfo": { "hasNextPage": false, "endCursor": "Y2" },
+          "nodes": [
+            { "id": "T3", "isResolved": false, "isOutdated": false, "path": "src/c.ts", "line": 3, "comments": { "nodes": [
+              { "id": "C4", "body": "page two", "createdAt": "c", "updatedAt": "u", "url": "https://x/C4", "author": { "login": "bob", "avatarUrl": "https://a/bob", "__typename": "User" }, "reactionGroups": [] }
+            ] } }
+          ]
+        }
+      }
+    },
+    "rateLimit": { "remaining": 4988, "resetAt": "2026-12-24T12:00:00Z" }
+  }
+}

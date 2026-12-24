@@ -1,0 +1,6 @@
+{"t":"2026-12-24T04:48:20.928Z","level":"warn","kind":"slow_transaction","pid":38808,"label":"turn.execute","ms":220,"statements":12}
+{"t":"2026-12-24T04:48:24.649Z","level":"warn","kind":"slow_transaction","pid":38808,"label":"turn.execute","ms":219,"statements":12}
+{"t":"2026-12-24T04:48:28.601Z","level":"warn","kind":"slow_transaction","pid":38808,"label":"turn.execute","ms":218,"statements":12}
+{"t":"2026-12-24T04:48:33.574Z","level":"warn","kind":"slow_transaction","pid":38808,"label":"turn.execute","ms":221,"statements":12}
+{"t":"2026-12-24T04:48:34.276Z","level":"warn","kind":"git_queue","pid":38808,"op":"--git-dir","lane":"snapshot","waitMs":5967,"queued":0}
+{"t":"2026-12-24T04:48:34.382Z","level":"warn","kind":"git_queue","pid":38808,"op":"--git-dir","lane":"snapshot","waitMs":1123,"queued":1}

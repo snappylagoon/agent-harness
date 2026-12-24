@@ -1,0 +1,147 @@
+{
+  "args": {
+    "mode": "soak",
+    "scenarios": [
+      "r11_soak"
+    ],
+    "stepDurationS": 30,
+    "wallMinutes": 90,
+    "budgetsPath": "C:\\Users\\user\\orca\\agent-harness-worktrees\\hs-x11-x11-run\\scripts\\stress\\budgets.json",
+    "reportDir": "C:\\Users\\user\\AppData\\Local\\Temp/x11-reports",
+    "name": "soak1",
+    "seed": "1",
+    "profile": "stress-mock-wide",
+    "dryRun": false,
+    "hours": 0.5,
+    "ofBreakingPoint": 16
+  },
+  "verdicts": [
+    {
+      "id": "loop_lag_max_ms",
+      "level": "fail",
+      "value": 1113,
+      "limit": 1000,
+      "outcome": "FAIL"
+    },
+    {
+      "id": "loop_lag_p99_ms",
+      "level": "warn",
+      "value": 765,
+      "limit": 1300,
+      "outcome": "PASS"
+    },
+    {
+      "id": "loop_lag_lines_per_min",
+      "level": "warn",
+      "value": 11.644832605531294,
+      "limit": 18,
+      "outcome": "PASS"
+    },
+    {
+      "id": "lease_wait_timeouts",
+      "level": "fail",
+      "value": 0,
+      "limit": 0,
+      "outcome": "PASS"
+    },
+    {
+      "id": "lease_wait_max_ms",
+      "level": "warn",
+      "value": 2727,
+      "limit": 19000,
+      "outcome": "PASS"
+    },
+    {
+      "id": "slow_transaction_p99_ms",
+      "level": "warn",
+      "value": 2341,
+      "limit": 5000,
+      "outcome": "PASS"
+    },
+    {
+      "id": "slow_transaction_per_min",
+      "level": "warn",
+      "value": 34.22286915736697,
+      "limit": 48,
+      "outcome": "PASS"
+    },
+    {
+      "id": "sql_busy_gave_up",
+      "level": "fail",
+      "value": 0,
+      "limit": 0,
+      "outcome": "PASS"
+    },
+    {
+      "id": "git_queue_timed_out",
+      "level": "fail",
+      "value": 17,
+      "limit": 0,
+      "outcome": "FAIL"
+    },
+    {
+      "id": "git_queue_wait_p99_ms",
+      "level": "warn",
+      "value": 30000,
+      "limit": 4300,
+      "outcome": "WARN"
+    },
+    {
+      "id": "git_queue_queued_max",
+      "level": "warn",
+      "value": 24,
+      "limit": 50,
+      "outcome": "PASS"
+    },
+    {
+      "id": "slow_request_p99_ms",
+      "level": "warn",
+      "value": 120002,
+      "limit": 17000,
+      "outcome": "WARN"
+    },
+    {
+      "id": "read_p95_ms",
+      "level": "warn",
+      "value": 179.33980000000156,
+      "limit": 100,
+      "outcome": "WARN"
+    },
+    {
+      "id": "crash",
+      "level": "fail",
+      "value": 0,
+      "limit": 0,
+      "outcome": "PASS"
+    },
+    {
+      "id": "host_rss_max_mb",
+      "level": "warn",
+      "value": 658,
+      "limit": 1100,
+      "outcome": "PASS"
+    },
+    {
+      "id": "heap_slope_mb_per_hour",
+      "level": "warn",
+      "value": 79.19836849171001,
+      "limit": 20,
+      "outcome": "WARN"
+    },
+    {
+      "id": "unexpected_errors",
+      "level": "fail",
+      "value": 124,
+      "limit": 0,
+      "outcome": "FAIL"
+    },
+    {
+      "id": "error_rate_pct",
+      "level": "warn",
+      "value": 1.1083188349764805,
+      "limit": 1,
+      "outcome": "WARN"
+    }
+  ],
+  "resultPath": "C:\\Users\\user\\AppData\\Local\\Temp\\agent-harness-stress-run-pUZTsL\\result.json"
+}

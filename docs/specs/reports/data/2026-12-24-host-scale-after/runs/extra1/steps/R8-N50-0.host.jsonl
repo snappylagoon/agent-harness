@@ -1,0 +1,14 @@
+{"t":"2026-12-24T07:31:35.167Z","level":"warn","kind":"loop_stall","pid":2292,"lateMs":2008,"thresholdMs":2000,"recovered":false,"syncRunning":null,"syncRecent":[]}
+{"t":"2026-12-24T07:31:36.760Z","level":"warn","kind":"loop_stall","pid":2292,"lateMs":3601,"thresholdMs":2000,"recovered":true,"syncRunning":null,"syncRecent":[]}
+{"t":"2026-12-24T07:31:36.759Z","level":"warn","kind":"loop_lag","pid":2292,"driftMs":3751,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T07:31:39.182Z","level":"warn","kind":"loop_stall","pid":2292,"lateMs":2172,"thresholdMs":2000,"recovered":false,"syncRunning":null,"syncRecent":[]}
+{"t":"2026-12-24T07:31:39.224Z","level":"warn","kind":"loop_lag","pid":2292,"driftMs":2365,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T07:31:39.225Z","level":"warn","kind":"loop_stall","pid":2292,"lateMs":2216,"thresholdMs":2000,"recovered":true,"syncRunning":null,"syncRecent":[]}
+{"t":"2026-12-24T07:31:41.093Z","level":"warn","kind":"loop_lag","pid":2292,"driftMs":1769,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T07:31:43.447Z","level":"warn","kind":"loop_stall","pid":2292,"lateMs":2103,"thresholdMs":2000,"recovered":false,"syncRunning":null,"syncRecent":[]}
+{"t":"2026-12-24T07:31:44.393Z","level":"warn","kind":"loop_stall","pid":2292,"lateMs":3049,"thresholdMs":2000,"recovered":true,"syncRunning":null,"syncRecent":[]}
+{"t":"2026-12-24T07:31:44.369Z","level":"warn","kind":"loop_lag","pid":2292,"driftMs":3176,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T07:31:46.709Z","level":"warn","kind":"loop_stall","pid":2292,"lateMs":2066,"thresholdMs":2000,"recovered":false,"syncRunning":null,"syncRecent":[]}
+{"t":"2026-12-24T07:31:49.652Z","level":"warn","kind":"loop_stall","pid":2292,"lateMs":5009,"thresholdMs":2000,"recovered":true,"syncRunning":null,"syncRecent":[]}
+{"t":"2026-12-24T07:31:49.638Z","level":"warn","kind":"loop_lag","pid":2292,"driftMs":5169,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T07:31:51.978Z","level":"warn","kind":"loop_stall","pid":2292,"lateMs":2076,"thresholdMs":2000,"recovered":false,"syncRunning":null,"syncRecent":[]}

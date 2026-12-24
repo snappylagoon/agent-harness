@@ -128,7 +128,7 @@ Each row names a plan step and says keep, raise, lower or defer, with the eviden
 | 5 | s1 (cap sub-agents per tree, launch semaphore) | Keep | R2: 16 fan-out leads give 2007 to 2354 ms of lag with 14 in flight; 4 pass |
 | 6 | s5 (navigation failure screen says "host is busy", retries) | Keep | Lease timeouts at 15 s and soak1 wedging (521 timeouts) are exactly what produces the 15 s lookup failure; cheap |
 | 7 | s3 (bounded per-client stream buffer, coalesce) | Keep | Soak2 shows 22 closed-stream requests (408 after 120 s) and spammer lag lines with `inFlight` equal to the spammer count; no direct number for the buffer |
-| 8 | c1 (idle write churn) | Keep, measure first | soak2: 1166 `loop_lag` lines without the `gitter`; the share of idle churn is not measured in this data. c1 built 2026-12-24; the number (write transactions per minute at idle, before and after) is to be measured in the final stage |
+| 8 | c1 (idle write churn) | Keep, measure first | soak2: 1166 `loop_lag` lines without the `gitter`; the share of idle churn is not measured in this data. c1 built 2026-12-24; the number (write transactions per minute at idle, before and after) was NOT measured in step x11: no idle scenario, and the host log does not record every write transaction |
 | 9 | b4 (group commit), b5 (`session_applied_events`), b7 (pragmas) | Lower | `slow_transaction` p50 586 ms with at most 8 statements and sqlMs=10 of 5001 ms held: SQL is not the cost. `lease_wait` holder `turn.execute`: 35 lines, p50 727 ms, max 762 ms (R3 only) |
 | 10 | b6 (page hot transcript reads) | Defer | R7: `sessions.transcript` p95 about 70 ms at 10000 messages; no host log line |
 | 11 | b8 (holder of the `sql_busy` stalls) | Defer | `sql_busy` 0 lines in every run |
@@ -205,12 +205,15 @@ bun test tests/host/LeaseGroupCommit.test.ts
 
 ### Stress ramp: `lease_wait` p99 before and after
 
-Not measured in this change: it was built in light mode, where no stress run is allowed. Measured in the final stage.
+Measured in step x11 (2026-12-24, code `2acf2d7d6`): see [the after report](2026-12-23-host-scale-after.md). The ramp steps of R1 to R4 had no `lease_wait` line in the baseline at most rungs, so there is no like-for-like ramp p99; the like-for-like number is the soak.
 
 | Row | Before (base3, `lease_wait` holder `turn.execute`) | After (b4) |
 |---|---|---|
-| `lease_wait` p99 ms of the R1 to R5 steps | read from `data/2026-12-23-host-scale-baseline/steps.csv` | measured in the final stage |
-| `leaseAcquisitions` per turn (host `memory` line) | not counted before b4 | measured in the final stage |
+| `lease_wait` p99 ms, soak1 (with `gitter`) | 15019 (521 of 1965 waits timed out) | 2377 (4750 waits, none timed out) |
+| `lease_wait` p99 ms, R5 N=16 / R10 N=1000 (median of 3 runs) | 13275 / 4494 | 14226 / 4801 (not better) |
+| `leaseAcquisitions` (host `memory` line, soak1) | not counted before b4 | 3011 at minute 0, 60449 at minute 29; per turn: not measured |
+
+The gain of b4 is not separated from b2, b3 and the other steps: they were all merged before the run.
 
 Command (same machine, profile `stress-mock-wide`, seed 1, below-normal priority, isolated temp data folder and port, one run at a time under the run lock `agent-harness-stress.lock` in the OS temp folder, see [docs/STRESS.md](../../STRESS.md#the-run-lock)):
 
@@ -220,7 +223,7 @@ bun run stress:ramp --scenario R1,R2,R3,R4,R5,R7,R10 --step-duration 20 --wall-m
 
 ## b5 and b6: before and after
 
-Dated 2026-12-24. Steps b5 (applied-event column, schema version 2, four redundant indexes dropped) and b6 (raw SQL transcript reads) on branch `step/b5`. Caveat: every number below comes from a scratch fixture on a temporary database, not from the user's data. A live stress number is left to the final stage.
+Dated 2026-12-24. Steps b5 (applied-event column, schema version 2, four redundant indexes dropped) and b6 (raw SQL transcript reads) on branch `step/b5`. Caveat: every number below comes from a scratch fixture on a temporary database, not from the user's data. The live stress number is in [the after report](2026-12-23-host-scale-after.md).
 
 ### Applied-event bookkeeping
 
@@ -252,32 +255,38 @@ Fixture: 7,000 messages of 1.5 KB in 3 turns, 1,000 tool calls, libSQL in memory
 | `toolCalls.ofTurns` | 33, 41, 40 | 7, 16, 17 |
 | `toolCalls.ofTurn` | 6, 16, 16 | 3, 7, 6 |
 
-The database report measured 7,021 real messages at 56 ms raw and 488 to 648 ms through the ORM, and tool calls at 20 ms raw and 174 to 241 ms through the ORM. The fixture above is smaller, so compare the ratio (about 2 to 5 times), not the absolute values. The stress scenario number for both steps is measured in the final stage.
+The database report measured 7,021 real messages at 56 ms raw and 488 to 648 ms through the ORM, and tool calls at 20 ms raw and 174 to 241 ms through the ORM. The fixture above is smaller, so compare the ratio (about 2 to 5 times), not the absolute values. The stress number: R7 read p95 at 10000 messages is 39.7 ms (median of base1 to base3) before and 22.2 ms (after1 to after3) after, consistent with b6 but not isolated from the other steps (step x11). The ms per 5,000 events of b5 was not measured.
 
-## b9: database worker thread, decision pending
+## b9: database worker thread, decision
 
-Status: conditional step, not built. The evidence so far does not show a need for it. The final-stage ramp decides.
+Status: conditional step, NOT built. Decided on the after data of step x11 ([the after report](2026-12-23-host-scale-after.md)): the rule below fires on one budget, but the data does not point at SQL, so the build is left to the owner. The merge of "step/b9" into the integration branch carried a note, not code.
 
 ### Why there is no code
 
-- Light mode forbids the stress run in this step, so the deciding numbers do not exist yet.
 - The baseline shows that SQL is not the cost: the lease was held about 5001 ms with sqlMs=10, the break at 13 sessions has no labelled cause, and the log has no sql_busy gave_up line. See the sections "Top causes" and "Ranked improvements".
+- The after data say the same: `sql_busy` is 0 lines in all three ramps and both soaks; `slow_transaction` p99 is a flat 221 to 270 ms in R1 to R4; the lease no longer wedges (soak1 521 timeouts to 0).
 - b9 is size L. Building it without a measured need would add risk for no proven gain.
 
-### Decision rule
+### Decision rule (as written before the run)
 
-Run the ramp on the integration branch, in the background, with a log and a timeout, in an isolated temp data dir, on its own port, with the mock model, at below-normal priority, one run at a time under the run lock:
+Run the ramp on the integration branch, in the background, with a log and a timeout, in an isolated temp data dir, on its own port, with the mock model, at below-normal priority, one run at a time under the run lock. Compare at 8 and 16 sessions, with the budgets in `scripts/stress/budgets.json`: loop_lag p99 (`loop_lag_p99_ms` 1300, warn), loop_lag max (`loop_lag_max_ms` 1000, fail), lease_wait max (`lease_wait_max_ms` 19000, warn) and lease_wait timeouts (0, fail).
 
-`bun run stress:ramp --scenario R1,R4 --step-duration 20 --wall-minutes 45 --seed 1 --report-dir <temp>/b9-reports --name b9`
-
-Compare at 8 and 16 sessions, with the budgets in `scripts/stress/budgets.json`: loop_lag p99 (`loop_lag_p99_ms` 1300, warn), loop_lag max (`loop_lag_max_ms` 1000, fail), lease_wait max (`lease_wait_max_ms` 19000, warn) and lease_wait timeouts (0, fail).
-
-- If the lag and lease budgets all pass: replace the status above with "b9 not needed" and fill the table below.
+- If the lag and lease budgets all pass: "b9 not needed".
 - If one fails: build b9 as a follow-up step. SQL runs in a worker thread, with one writer and a pool of readers in WAL, behind a driver proxy. The ORM stays on the main thread. Events stay in the same database. The code is bundle-safe (see the bundle-safety skill). A setting turns it on, and it defaults ON only after the stress run proves it better.
 
-| Metric | Budget | 8 sessions | 16 sessions |
+The run was the full x11 ramp (R1 to R5, R7, R10, three times), not the narrower `--scenario R1,R4` command; R1 and R4 are in it. Values: R1, first step of that N in each of the three runs, median (range). The ramp reports one lag line per step in most steps, so p99 equals max; it is one column. Before = base1 to base3.
+
+| Metric | Budget | 8 sessions (R1) | 16 sessions (R1) |
 |---|---|---|---|
-| loop_lag p99 ms | 1300 (warn) | measured in the final stage | measured in the final stage |
-| loop_lag max ms | 1000 (fail) | measured in the final stage | measured in the final stage |
-| lease_wait max ms | 19000 (warn) | measured in the final stage | measured in the final stage |
-| lease_wait timeouts | 0 (fail) | measured in the final stage | measured in the final stage |
+| loop_lag p99 ms | 1300 (warn) | before 837 (729 to 885), after 424 (408 to 598): pass | before 1614 (1473 to 1693): above 1300 in 3 of 3; after 1086 (889 to 1129): below 1300 in 3 of 3 (pass) |
+| loop_lag max ms | 1000 (fail) | before 837, after 424: pass (3 of 3) | before 1614 (3 of 3 fail), after 1086: FAIL in 2 of 3 runs (1129 and 1086 ms; 889 ms passes) |
+| lease_wait max ms | 19000 (warn) | no line in 2 of 3 runs; 832 in one | no line in 2 of 3 runs; 640 in one |
+| lease_wait timeouts | 0 (fail) | 0 in all runs | 0 in all runs |
+
+R4 (typists, a spammer and a churner) at 16 sessions: loop_lag max 1355 / 1097 / 1122 ms, FAIL in 3 of 3 runs (before: 1799, one run); at 8 sessions 985 / 592 / 961 ms, pass (before 1031 / 1188 / 635).
+
+### Result
+
+- Lease budgets: pass at 8 and 16 sessions. Lag budget: `loop_lag_max_ms` fails at 16 sessions in R1 (2 of 3 runs) and R4 (3 of 3), as in the baseline.
+- By the rule as written, one budget fails, so b9 would be built as a follow-up. This report does NOT build it: nothing in the data ties the lag to SQL (no `sql_busy`, no labelled blocking call, `slow_transaction` flat), and the baseline already named the missing evidence: an A/B run with the driver at another priority and a host CPU profile. A worker thread for SQL would be built on a guess until that run exists.
+- The rule stays as the owner's call: build b9 only after the A/B run shows host CPU in SQL, or accept the 13 to 16 session limit.

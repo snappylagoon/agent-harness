@@ -1,4 +1,5 @@
 import type { LineageRecord, Project, ProjectRepo } from "@agent-harness/sessions";
+import type { TrackerPin } from "@agent-harness/sessions/services";
 
 export type ProjectContextView = {
   readonly contextFiles: readonly string[];
@@ -8,11 +9,13 @@ export type ProjectContextView = {
 export function projectView(view: {
   readonly project: Project;
   readonly repos: readonly ProjectRepo[];
+  readonly tracker?: TrackerPin | null;
   readonly projectContext?: ProjectContextView;
-}): Project & { readonly repos: readonly ProjectRepo[]; readonly projectContext?: ProjectContextView } {
+}): Project & { readonly repos: readonly ProjectRepo[]; readonly tracker?: TrackerPin | null; readonly projectContext?: ProjectContextView } {
   return {
     ...view.project,
     repos: view.repos,
+    ...(view.tracker === undefined ? {} : { tracker: view.tracker }),
     ...(view.projectContext === undefined ? {} : { projectContext: view.projectContext }),
   };
 }

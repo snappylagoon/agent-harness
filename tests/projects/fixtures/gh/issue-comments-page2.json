@@ -1,0 +1,28 @@
+{
+  "data": {
+    "repository": {
+      "issue": {
+        "comments": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "Q2"
+          },
+          "nodes": [
+            {
+              "id": "IC_3",
+              "body": "comment 3",
+              "createdAt": "2026-12-02T09:00:00Z",
+              "updatedAt": "2026-12-02T09:00:00Z",
+              "url": "https://github.com/acme/app/issues/1#issuecomment-3",
+              "author": {
+                "login": "bo",
+                "avatarUrl": "https://avatars.githubusercontent.com/bo",
+                "__typename": "User"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

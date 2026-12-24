@@ -8,6 +8,7 @@ import { asArray, asDict, asString, pick } from "../lib/Json";
 import type { Dict } from "../lib/Json";
 import { FeedKind } from "./Kinds";
 import { TurnStage, isTerminal, stageOf } from "./TurnStage";
+import { LiveTurnPhase, TURN_STATUS_COPY } from "./TurnStatus";
 import { attachmentsOf, referencesOf } from "../features/attachments/MessageAttachments";
 import type { MessageAttachment, UserMessageView } from "../features/attachments/MessageAttachments";
 
@@ -67,6 +68,20 @@ export type PartStatus = (typeof PartStatus)[keyof typeof PartStatus];
 type Settled = typeof PartStatus.Done | typeof PartStatus.Failed;
 
 const COMPACTION_OPERATION: string = OPERATIONS["summaries.session"].id;
+
+/** Pre-model and loop operations surfaced as `loopActivity` while running. */
+const LOOP_OPERATION_ACTIVITY: Readonly<Record<string, string>> = {
+  [OPERATIONS["catalogue.select"].id]: TURN_STATUS_COPY.selectingTools,
+  [OPERATIONS["memory.recall"].id]: TURN_STATUS_COPY.recallingMemory,
+  [OPERATIONS["summaries.session"].id]: TURN_STATUS_COPY.compactingContext,
+};
+
+const FINISHING_NODES: ReadonlySet<string> = new Set(["exit_guard", "afterwards"]);
+
+const isPreWorkingPhase = (phase: LiveTurnPhase): boolean =>
+  phase === LiveTurnPhase.CreatingSession || phase === LiveTurnPhase.PreparingRequest || phase === LiveTurnPhase.StartingAgent;
+
+const advanceToWorking = (phase: LiveTurnPhase): LiveTurnPhase => (isPreWorkingPhase(phase) ? LiveTurnPhase.Working : phase);
 
 const compactionAt = (parts: readonly Part[], wanted: (part: CompactionPart) => boolean): number =>
   parts.findLastIndex((part) => part.kind === "compaction" && wanted(part));
@@ -169,11 +184,14 @@ export type LiveTurn = {
   readonly textBlocks: Readonly<Record<number, string>>;
   readonly reasoning: string;
   readonly state: TurnStage | null;
+  readonly phase: LiveTurnPhase;
+  readonly loopActivity: string | null;
   readonly ended: boolean;
   readonly error: string | null;
   readonly retrying: string | null;
   readonly usage: Usage | null;
   readonly model: string | null;
+  readonly harness: string | null;
   readonly gap: boolean;
   readonly separators: readonly TurnSeparator[];
   readonly startedAt: number | null;
@@ -182,7 +200,7 @@ export type LiveTurn = {
   readonly lastSeq: number;
 };
 
-export const emptyLiveTurn = (userText = "", turnId: string | null = null): LiveTurn => ({
+export const emptyLiveTurn = (userText = "", turnId: string | null = null, phase: LiveTurnPhase = LiveTurnPhase.StartingAgent): LiveTurn => ({
   turnId,
   userText,
   userMessages: userText === "" ? [] : [{ messageId: null, text: userText, attachments: [] }],
@@ -196,11 +214,14 @@ export const emptyLiveTurn = (userText = "", turnId: string | null = null): Live
   textBlocks: {},
   reasoning: "",
   state: null,
+  phase,
+  loopActivity: null,
   ended: false,
   error: null,
   retrying: null,
   usage: null,
   model: null,
+  harness: null,
   gap: false,
   separators: [],
   startedAt: null,
@@ -344,13 +365,49 @@ function endStage(state: LiveTurn, event: Dict): TurnStage {
 function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
   const turnId = typeof event["turnId"] === "string" ? event["turnId"] : state.turnId;
   switch (kind) {
+    case FeedKind.turnClaimed:
+      return {
+        ...state,
+        turnId,
+        state: state.state ?? TurnStage.Running,
+        phase: isPreWorkingPhase(state.phase) ? LiveTurnPhase.StartingAgent : state.phase,
+      };
+    case FeedKind.turnPrepared: {
+      const model = asString(event["model"]);
+      const harness = asString(event["harness"]);
+      return {
+        ...state,
+        turnId,
+        state: state.state ?? TurnStage.Running,
+        phase: LiveTurnPhase.Working,
+        model: model !== "" ? model : state.model,
+        harness: harness !== "" ? harness : state.harness,
+      };
+    }
     case FeedKind.turnStarted:
-      return { ...state, turnId, state: TurnStage.Running, retrying: null };
+      return { ...state, turnId, state: TurnStage.Running, phase: LiveTurnPhase.Working, retrying: null };
     case FeedKind.turnResumed:
-      return { ...state, turnId, state: TurnStage.Running };
+      return { ...state, turnId, state: TurnStage.Running, phase: LiveTurnPhase.Working, retrying: null };
     case FeedKind.turnSuspended: {
       const asks = Object.values(state.tools).some((tool) => tool.status === "awaiting_approval");
-      return { ...state, state: asks ? TurnStage.AwaitingApproval : TurnStage.AwaitingInput };
+      return { ...state, state: asks ? TurnStage.AwaitingApproval : TurnStage.AwaitingInput, loopActivity: null };
+    }
+    case FeedKind.contextBuilding:
+    case FeedKind.contextBuilt:
+      return { ...state, turnId, phase: LiveTurnPhase.Working, loopActivity: null };
+    case FeedKind.graphEntered: {
+      const node = asString(event["node"]);
+      if (FINISHING_NODES.has(node)) return { ...state, turnId, phase: LiveTurnPhase.Finishing, loopActivity: null };
+      if (node === "generate" && state.phase === LiveTurnPhase.Finishing) return { ...state, turnId, phase: LiveTurnPhase.Working, loopActivity: null };
+      return isPreWorkingPhase(state.phase) ? { ...state, turnId, phase: LiveTurnPhase.Working } : state;
+    }
+    case FeedKind.graphRouted: {
+      const toNode = asString(event["toNode"]);
+      if (FINISHING_NODES.has(toNode)) return { ...state, turnId, phase: LiveTurnPhase.Finishing, loopActivity: null };
+      if (asString(event["label"]) === "final answer" || typeof event["ends"] === "string") {
+        return state.phase === LiveTurnPhase.Finishing ? state : { ...state, turnId, phase: LiveTurnPhase.FinalAnswer, loopActivity: null };
+      }
+      return state;
     }
     case FeedKind.messageAppended: {
       const message = asDict(event["message"]);
@@ -386,7 +443,10 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
       }
       return state;
     }
-    case FeedKind.modelRequested:
+    case FeedKind.modelRequested: {
+      const address = asString(event["address"]);
+      return { ...state, phase: LiveTurnPhase.Working, loopActivity: null, model: address !== "" ? address : state.model };
+    }
     case FeedKind.modelGenerated:
       return typeof event["address"] === "string" && event["address"] !== "" ? { ...state, model: event["address"] } : state;
     case FeedKind.modelDelta: {
@@ -395,54 +455,84 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
         const index = typeof delta["index"] === "number" ? delta["index"] : 0;
         const text = asString(delta["text"]);
         if (text === "") return state;
-        return { ...state, textBlocks: { ...state.textBlocks, [index]: (state.textBlocks[index] ?? "") + text }, retrying: null };
+        return {
+          ...state,
+          phase: LiveTurnPhase.FinalAnswer,
+          loopActivity: null,
+          textBlocks: { ...state.textBlocks, [index]: (state.textBlocks[index] ?? "") + text },
+          retrying: null,
+        };
       }
-      return delta["kind"] === "reasoning" ? { ...state, reasoning: state.reasoning + asString(delta["text"]) } : state;
+      return delta["kind"] === "reasoning"
+        ? { ...state, phase: advanceToWorking(state.phase), loopActivity: null, reasoning: state.reasoning + asString(delta["text"]) }
+        : state;
     }
     case FeedKind.modelRetrying:
       return { ...state, textBlocks: {}, retrying: asString(event["reason"], "retrying the model call") };
     case FeedKind.modelFailed:
       return { ...state, error: errorText(event["error"]) || state.error };
     case FeedKind.toolCallsRequested:
-      return asArray(event["calls"]).reduce<LiveTurn>((acc, call) => withTool(acc, asDict(call), "pending"), state);
+      return asArray(event["calls"]).reduce<LiveTurn>(
+        (acc, call) => withTool(acc, asDict(call), "pending"),
+        { ...state, phase: LiveTurnPhase.Working, loopActivity: null },
+      );
     case FeedKind.toolApprovalRequested:
-      return withTool({ ...state, state: TurnStage.AwaitingApproval }, asDict(event["call"]), "awaiting_approval", {
+      return withTool({ ...state, state: TurnStage.AwaitingApproval, phase: LiveTurnPhase.Working, loopActivity: null }, asDict(event["call"]), "awaiting_approval", {
         status: "awaiting_approval",
         askId: typeof event["askId"] === "string" ? event["askId"] : undefined,
         access: typeof event["access"] === "string" ? event["access"] : undefined,
       });
     case FeedKind.askRequested:
-      return withTool({ ...state, state: TurnStage.AwaitingInput }, asDict(event["call"]), "awaiting_approval", {
+      return withTool({ ...state, state: TurnStage.AwaitingInput, phase: LiveTurnPhase.Working, loopActivity: null }, asDict(event["call"]), "awaiting_approval", {
         status: "awaiting_approval",
         askId: asString(asDict(event["ask"])["id"]) || undefined,
       });
     case FeedKind.askAnswered:
-      return withTool({ ...state, state: TurnStage.Running }, asDict(event["call"]), "running", { status: "running" });
+      return withTool({ ...state, state: TurnStage.Running, phase: LiveTurnPhase.Working }, asDict(event["call"]), "running", { status: "running" });
     case FeedKind.askDeclined:
     case FeedKind.askExpired:
-      return withTool({ ...state, state: TurnStage.Running }, asDict(event["call"]), "failed", { status: "failed" });
+      return withTool({ ...state, state: TurnStage.Running, phase: LiveTurnPhase.Working }, asDict(event["call"]), "failed", { status: "failed" });
     case FeedKind.toolApprovalAccepted:
-      return withTool({ ...state, state: TurnStage.Running }, asDict(event["call"]), "running", { status: "running" });
+      return withTool({ ...state, state: TurnStage.Running, phase: LiveTurnPhase.Working }, asDict(event["call"]), "running", { status: "running" });
     case FeedKind.toolApprovalDenied:
       return withTool(state, asDict(event["call"]), "denied", { status: "denied", reason: asString(event["reason"]) || undefined });
     case FeedKind.toolStarted:
-      return withTool(state, asDict(event["call"]), "running", { status: "running" });
+      return withTool({ ...state, phase: LiveTurnPhase.Working, loopActivity: null }, asDict(event["call"]), "running", { status: "running" });
     case FeedKind.toolResult:
       return withTool(state, asDict(event["call"]), "succeeded");
     case FeedKind.operationStarted: {
-      if (asString(event["operation"]) !== COMPACTION_OPERATION) return state;
+      const operation = asString(event["operation"]);
+      const activity = LOOP_OPERATION_ACTIVITY[operation] ?? null;
+      const nextPhase = advanceToWorking(state.phase);
+      const nextActivity = activity ?? state.loopActivity;
+      if (operation !== COMPACTION_OPERATION) {
+        return nextPhase === state.phase && nextActivity === state.loopActivity
+          ? state
+          : { ...state, phase: nextPhase, loopActivity: nextActivity };
+      }
       const node = asString(event["node"]) || null;
       const again = compactionAt(state.parts, (part) => part.status === PartStatus.Failed);
-      if (again === state.parts.length - 1 && again >= 0) return { ...state, parts: turnCompaction(state.parts, again, (part) => running(part.node)) };
-      return { ...state, parts: [...state.parts, running(node)] };
+      if (again === state.parts.length - 1 && again >= 0) {
+        return { ...state, phase: nextPhase, loopActivity: nextActivity, parts: turnCompaction(state.parts, again, (part) => running(part.node)) };
+      }
+      return { ...state, phase: nextPhase, loopActivity: nextActivity, parts: [...state.parts, running(node)] };
     }
     case FeedKind.operationFailed:
     case FeedKind.operationSkipped:
     case FeedKind.operationCompleted: {
-      if (asString(asDict(event["run"])["operation"]) !== COMPACTION_OPERATION) return state;
+      const operation = asString(asDict(event["run"])["operation"]);
+      const activity = LOOP_OPERATION_ACTIVITY[operation] ?? null;
+      const cleared = activity !== null && state.loopActivity === activity ? null : state.loopActivity;
+      if (operation !== COMPACTION_OPERATION) {
+        return cleared === state.loopActivity ? state : { ...state, loopActivity: cleared };
+      }
       const at = compactionAt(state.parts, (part) => part.status === PartStatus.Running);
-      if (at < 0) return state;
-      return { ...state, parts: turnCompaction(state.parts, at, (part) => (kind === FeedKind.operationCompleted ? done(part.node) : failed(part.node))) };
+      if (at < 0) return cleared === state.loopActivity ? state : { ...state, loopActivity: cleared };
+      return {
+        ...state,
+        loopActivity: cleared,
+        parts: turnCompaction(state.parts, at, (part) => (kind === FeedKind.operationCompleted ? done(part.node) : failed(part.node))),
+      };
     }
     case FeedKind.turnSeparator: {
       const separator = asDict(event["separator"]);
@@ -499,10 +589,26 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
     }
     case FeedKind.turnEnded: {
       const error = errorText(event["error"]);
-      return endCompactions({ ...state, turnId, state: endStage(state, event), ended: true, textBlocks: {}, retrying: null, error: error === "" ? state.error : error });
+      return endCompactions({
+        ...state,
+        turnId,
+        state: endStage(state, event),
+        phase: LiveTurnPhase.Finishing,
+        loopActivity: null,
+        textBlocks: {},
+        retrying: null,
+        error: error === "" ? state.error : error,
+      });
     }
     case FeedKind.feedEnd:
-      return endCompactions({ ...state, state: endStage(state, event), ended: true, textBlocks: {}, retrying: null });
+      return endCompactions({
+        ...state,
+        state: endStage(state, event),
+        ended: true,
+        loopActivity: null,
+        textBlocks: {},
+        retrying: null,
+      });
     case FeedKind.feedGap:
       return { ...state, gap: true };
     default:

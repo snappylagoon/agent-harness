@@ -458,6 +458,169 @@ export const messages: Messages = {
     ],
     "y"
   ],
+  "app.issues.assignedTo": [
+    "ÁÁssïïgnëëd tôô ",
+    [
+      "names"
+    ]
+  ],
+  "app.issues.assigneeLabel": [
+    "ÁÁssïïgnëëëë"
+  ],
+  "app.issues.authorLabel": [
+    "ÁÁüüthôôr"
+  ],
+  "app.issues.backToList": [
+    "Bááck tôô ïïssüüëës"
+  ],
+  "app.issues.backToProject": [
+    "Bááck tôô prôôjëëct"
+  ],
+  "app.issues.bot": [
+    "BÔÔT"
+  ],
+  "app.issues.commentCount": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "#",
+          " côômmëënt"
+        ],
+        "other": [
+          "#",
+          " côômmëënts"
+        ]
+      }
+    ]
+  ],
+  "app.issues.comments": [
+    "Côômmëënts"
+  ],
+  "app.issues.commentsFailed": [
+    "Thëë côômmëënts côôüüld nôôt bëë lôôáádëëd."
+  ],
+  "app.issues.commentsLoading": [
+    "Lôôáádïïng côômmëënts…"
+  ],
+  "app.issues.copyLink": [
+    "Côôpy lïïnk"
+  ],
+  "app.issues.detailFailed": [
+    "Thëë ïïssüüëë côôüüld nôôt bëë lôôáádëëd."
+  ],
+  "app.issues.detailLoading": [
+    "Lôôáádïïng ïïssüüëë…"
+  ],
+  "app.issues.empty": [
+    "Nôô ïïssüüëës máátch."
+  ],
+  "app.issues.failed": [
+    "Thëë ïïssüüëës côôüüld nôôt bëë lôôáádëëd."
+  ],
+  "app.issues.labelsLabel": [
+    "Láábëëls"
+  ],
+  "app.issues.linkCopied": [
+    "Lïïnk côôpïïëëd"
+  ],
+  "app.issues.listLabel": [
+    "ÏÏssüüëës"
+  ],
+  "app.issues.loadMore": [
+    "Lôôáád môôrëë côômmëënts"
+  ],
+  "app.issues.loading": [
+    "Lôôáádïïng ïïssüüëës…"
+  ],
+  "app.issues.milestone": [
+    "Mïïlëëstôônëë ",
+    [
+      "name"
+    ]
+  ],
+  "app.issues.next": [
+    "Nëëxt"
+  ],
+  "app.issues.noBody": [
+    "Nôô dëëscrïïptïïôôn."
+  ],
+  "app.issues.noComments": [
+    "Nôô côômmëënts yëët."
+  ],
+  "app.issues.noRepo": [
+    "Nôô Gïït rëëpôôsïïtôôry."
+  ],
+  "app.issues.openFullWidth": [
+    "ÔÔpëën füüll wïïdth"
+  ],
+  "app.issues.openOnProvider": [
+    "ÔÔpëën ôôn prôôvïïdëër"
+  ],
+  "app.issues.previous": [
+    "Prëëvïïôôüüs"
+  ],
+  "app.issues.reasonAuthRequired": [
+    "Thëë GïïtHüüb CLÏÏ ïïs nôôt sïïgnëëd ïïn. Rüün `gh ááüüth lôôgïïn` ïïn áá tëërmïïnáál, thëën rëëfrëësh."
+  ],
+  "app.issues.reasonCliMissing": [
+    "Thëë GïïtHüüb CLÏÏ (`gh`) ïïs nôôt ïïnstáállëëd. ÏÏnstááll ïït frôôm https://clïï.gïïthüüb.côôm, thëën rëëfrëësh."
+  ],
+  "app.issues.reasonNoRemote": [
+    "Thïïs rëëpôôsïïtôôry háás nôô rëëmôôtëë. ÁÁdd ôônëë (fôôr ëëxáámplëë `gïït rëëmôôtëë áádd ôôrïïgïïn <url>`) tôô rëëáád ïïts ïïssüüëës."
+  ],
+  "app.issues.reasonUnsupportedForge": [
+    "ÏÏssüüëës áárëë süüppôôrtëëd fôôr GïïtHüüb rëëmôôtëës ôônly."
+  ],
+  "app.issues.refresh": [
+    "Rëëfrëësh"
+  ],
+  "app.issues.retry": [
+    "Try áágááïïn"
+  ],
+  "app.issues.searchLabel": [
+    "Sëëáárch ïïssüüëës"
+  ],
+  "app.issues.searchPlaceholder": [
+    "Sëëáárch ïïssüüëës…"
+  ],
+  "app.issues.sortComments": [
+    "Môôst côômmëëntëëd"
+  ],
+  "app.issues.sortCreated": [
+    "Nëëwëëst"
+  ],
+  "app.issues.sortLabel": [
+    "Sôôrt"
+  ],
+  "app.issues.sortUpdated": [
+    "Rëëcëëntly üüpdáátëëd"
+  ],
+  "app.issues.staleLine": [
+    "Shôôwïïng ëëáárlïïëër dáátáá. Thëë rëëfrëësh fááïïlëëd: ",
+    [
+      "error"
+    ]
+  ],
+  "app.issues.stateAll": [
+    "ÁÁll"
+  ],
+  "app.issues.stateClosed": [
+    "Clôôsëëd"
+  ],
+  "app.issues.stateLabel": [
+    "Stáátëë"
+  ],
+  "app.issues.stateOpen": [
+    "ÔÔpëën"
+  ],
+  "app.issues.tab": [
+    "ÏÏssüüëës"
+  ],
+  "app.issues.unavailable": [
+    "ÏÏssüüëës áárëë nôôt áávááïïlááblëë fôôr thïïs rëëpôôsïïtôôry."
+  ],
   "app.notifications.dismiss": [
     "Dïïsmïïss ",
     [

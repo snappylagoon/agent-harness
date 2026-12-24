@@ -535,6 +535,29 @@ The "experimental toggles" are the options of **this app** (`src/features/settin
 
 The **YAML** button in the header of Settings → Sessions swaps the sections for one editor of the whole document the session type stores. The editor is CodeMirror 6, the editor the composer and the file viewer already use: `features/settings/YamlEditor.tsx` (the text, the parse and the error line) loads `YamlCodeMirror.tsx` on demand, which mounts the shared `EditorCore` with `yamlProfile()` (`features/editor/Profiles.ts`: the YAML language from `@codemirror/lang-yaml`, line numbers, undo, no wrapping) and the page-high `pageTheme` (`features/editor/Extensions.ts`). The text is parsed with `js-yaml` on every change. A text that parses becomes the draft the sections edit; a text that does not parse keeps the last good draft, turns the border red, shows the parser's message under the box and stops **Save**. The box is a `textbox` named **Settings (YAML)**. Tab leaves the box (it does not indent), so a keyboard user is never trapped. Tests: `tests/app/EditorCore.test.tsx` (the profile) and the YAML scenario in `tests/app/SessionsSettingsUi.tsx`, which types through `tests/app/EditorDom.ts`.
 
+### Issues view
+
+Read-only browsing of the issues of the tracker of a repo (plan: `docs/specs/2026-12-24-forge-pr-and-issues-plan.md`, section 5). The code is in `src/features/issues/`; the data is `src/client/Issues.ts` (`git.issues.list`, `.get`, `.comments`).
+
+- **Where it lives.** The **Issues** tab of the right sidebar (`ISSUES_TAB`, next to Git; `IssuesPanel`) and the full-width screen `/projects/:projectId/issues` (`screens/issues/`, `IssuesScreen`, reached by the `Open full width` button). Both render `IssuesView`: `compact` shows the list, then the detail in its place with a Back row; `wide` shows the list and the detail side by side. The target is the session of the sidebar, else the project; the repo is the first folder of the target. `parseWorkspaceRoute` treats `/projects/:projectId/issues` as an auxiliary route, not a workspace.
+- **State.** `IssuesState.ts` holds one discriminated union per load (`LoadState`: Idle, Loading, Ready, Refreshing, Error, Unavailable) and `reduceIssuesView` for the filter, the cursor stack, the selected issue and the comments filter. `useIssues.ts` is the only bridge from the queries to the reducer: it sends Open, Refresh, Loaded (with a revision that only grows), Failed and Unavailable, so a late answer cannot replace a newer one. A refresh (window focus, the Refresh button, an invalidation of `keys.git.issues`) moves Ready to Refreshing and keeps the rows; a failed refresh keeps them with a line saying so.
+
+| State | Event | Next state |
+|---|---|---|
+| Idle | Open | Loading |
+| Loading | Loaded / Failed / Unavailable | Ready / Error / Unavailable |
+| Ready | Refresh, Invalidated | Refreshing |
+| Refreshing | Loaded (revision not lower) | Ready |
+| Refreshing | Failed | Ready with `staleSince` and an error line |
+| any | Close | Idle |
+
+  `tests/app/IssuesState.test.ts` is the transition table; `tests/app/IssuesUi.test.tsx` drives the view on the demo tracker.
+- **Capabilities, never the provider.** The toolbar and the detail read `issueCapabilityFlags(capabilities)`: the search box needs `issueSearch`, the label filter `labels`, the milestone line `milestones`. The view never compares a provider id.
+- **Geometry.** Every row and control uses `--chrome-height` and `--chrome-control-height`; an issue row is one nonwrapping, truncating chrome row. All text of the feature is in the catalog as `app.issues.*`.
+- **Not here.** `Start session from issue` and the `issue:` reference pill are step f8 (`onStartSession` and `onReference` are reserved props). There is no commenting or closing.
+
+**Pending gate** (needs the running app, a DOM test cannot prove it): the height of the rows and controls against `--chrome-height` and `--chrome-control-height` at the minimum and at the default width of the sidebar; truncation and no wrapping of a long title, many labels and a long assignee name; the scroll of the detail with a long body and many comments; the keyboard focus order (search, filters, rows, Previous and Next, then the detail) and the focus ring of a row.
+
 ## Working and Worked for
 
 A turn shows its steps under one row of time and folds them when it ends. `feed/TurnWork.ts` derives it from the `TurnView` (`workOf`, a pure function; table tests in `tests/app/TurnWork.test.ts`, component tests in `tests/app/WorkDrawerUi.test.tsx`); `features/chat/WorkDrawer.tsx` draws it. All wording of the row and the spinner comes from one pure module, `feed/TurnStatus.ts` (`TURN_STATUS_COPY`, `describeTurnStatus`, `describeActiveTurnLabel`; table tests in `tests/app/TurnStatus.test.ts`), described under "How the row reads" below.

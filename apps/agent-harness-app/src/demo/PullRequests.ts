@@ -66,7 +66,7 @@ const countsOf = (pr: Pr) => {
   };
 };
 
-const wirePr = (pr: Pr) => ({
+const wirePr = (pr: Pr, slim = false) => ({
   number: pr.number,
   title: pr.title,
   url: `https://github.example/demo/app/pull/${pr.number}`,
@@ -79,7 +79,7 @@ const wirePr = (pr: Pr) => ({
   mergeable: "MERGEABLE",
   mergeStateStatus: pr.state === "DRAFT" ? "DRAFT" : pr.behind ? "BEHIND" : "CLEAN",
   reviewDecision: pr.threads.some((one) => !one.isResolved && one.kind === "review") ? "CHANGES_REQUESTED" : null,
-  counts: countsOf(pr),
+  counts: slim ? { ...countsOf(pr), unresolvedThreads: 0, totalComments: 0, humanComments: 0, botComments: 0 } : countsOf(pr),
 });
 
 /** The pull requests of the demo: one stateful in-memory pull request per repo folder, so the PR tab can be driven end to end. */
@@ -121,7 +121,12 @@ export function createPullRequests(context: DemoContext): Script {
       if (noForge(repo)) return { status: "unavailable", reason: "no_remote", detail: "this repo has no remote" };
       const pr = ensure(repo, found.branch);
       if (pr === undefined) return { status: "none", branch: found.branch ?? "HEAD", defaultBranch: "main", remote: "origin" };
-      return { status: "ok", pr: wirePr(pr) };
+      return { status: "ok", pr: wirePr(pr, true) };
+    },
+    "git.pr.detail": (params) => {
+      const { target, repo, prNumber } = params as { target: Target; repo: string; prNumber: number };
+      const pr = prOf(target, repo, prNumber);
+      return { pr: wirePr(pr), checks: pr.checks, threads: pr.threads };
     },
     "git.pr.checks": (params) => {
       const { target, repo, prNumber } = params as { target: Target; repo: string; prNumber: number };

@@ -10,10 +10,10 @@ import { keys } from "./Query";
 export type GitPrCurrent = MethodResult<"git.pr.current">;
 export type GitPr = Extract<GitPrCurrent, { status: "ok" }>["pr"];
 export type GitPrUnavailableReason = Extract<GitPrCurrent, { status: "unavailable" }>["reason"];
-export type GitPrChecks = MethodResult<"git.pr.checks">;
-export type GitPrCheck = GitPrChecks["checks"][number];
-export type GitPrComments = MethodResult<"git.pr.comments">;
-export type GitPrThread = GitPrComments["threads"][number];
+/** The one read of the PR tab: the pull request with its full counts, the checks and the threads. */
+export type GitPrDetail = MethodResult<"git.pr.detail">;
+export type GitPrCheck = GitPrDetail["checks"][number];
+export type GitPrThread = GitPrDetail["threads"][number];
 export type GitPrComment = GitPrThread["comments"][number];
 export type GitPrMergeMethod = MethodParams<"git.pr.merge">["method"];
 
@@ -29,20 +29,10 @@ export function gitPrCurrentQuery(client: AgentClient, target: GitTarget, repo: 
   } as const;
 }
 
-export function gitPrChecksQuery(client: AgentClient, target: GitTarget, repo: string, prNumber: number, options: GitPrQueryOptions = {}) {
+export function gitPrDetailQuery(client: AgentClient, target: GitTarget, repo: string, prNumber: number, options: GitPrQueryOptions = {}) {
   return {
-    queryKey: keys.git.pr.checksOf(target, repo, prNumber),
-    queryFn: (): Promise<GitPrChecks> => client.git.pr.checks({ target, repo, prNumber }),
-    enabled: options.enabled ?? true,
-    refetchOnWindowFocus: options.refetchOnWindowFocus ?? false,
-    retry: false,
-  } as const;
-}
-
-export function gitPrCommentsQuery(client: AgentClient, target: GitTarget, repo: string, prNumber: number, options: GitPrQueryOptions = {}) {
-  return {
-    queryKey: keys.git.pr.commentsOf(target, repo, prNumber),
-    queryFn: (): Promise<GitPrComments> => client.git.pr.comments({ target, repo, prNumber }),
+    queryKey: keys.git.pr.detailOf(target, repo, prNumber),
+    queryFn: (): Promise<GitPrDetail> => client.git.pr.detail({ target, repo, prNumber }),
     enabled: options.enabled ?? true,
     refetchOnWindowFocus: options.refetchOnWindowFocus ?? false,
     retry: false,
@@ -55,14 +45,9 @@ export function useGitPrCurrent(target: GitTarget | null, repo: string | null, o
   return useQuery(gitPrCurrentQuery(client, target ?? { sessionId: "" }, repo, { ...options, enabled: target !== null && (options.enabled ?? true) }));
 }
 
-export function useGitPrChecks(target: GitTarget | null, repo: string | null, prNumber: number | null, options: GitPrQueryOptions = {}): UseQueryResult<GitPrChecks> {
+export function useGitPrDetail(target: GitTarget | null, repo: string | null, prNumber: number | null, options: GitPrQueryOptions = {}): UseQueryResult<GitPrDetail> {
   const client = useClient();
-  return useQuery(gitPrChecksQuery(client, target ?? { sessionId: "" }, repo ?? "", prNumber ?? 0, { ...options, enabled: target !== null && repo !== null && prNumber !== null && (options.enabled ?? true) }));
-}
-
-export function useGitPrComments(target: GitTarget | null, repo: string | null, prNumber: number | null, options: GitPrQueryOptions = {}): UseQueryResult<GitPrComments> {
-  const client = useClient();
-  return useQuery(gitPrCommentsQuery(client, target ?? { sessionId: "" }, repo ?? "", prNumber ?? 0, { ...options, enabled: target !== null && repo !== null && prNumber !== null && (options.enabled ?? true) }));
+  return useQuery(gitPrDetailQuery(client, target ?? { sessionId: "" }, repo ?? "", prNumber ?? 0, { ...options, enabled: target !== null && repo !== null && prNumber !== null && (options.enabled ?? true) }));
 }
 
 /** The mutations of the PR tab. Merge, create and update publish `git.working_tree_changed`; a comment or thread change is a plain refetch by the caller. */

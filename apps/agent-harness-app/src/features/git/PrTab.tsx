@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 
 import { useClient } from "../../client/ClientProvider";
 import type { GitTarget } from "../../client/Git";
-import { gitPrActions, useGitPrChecks, useGitPrComments, useGitPrCurrent } from "../../client/PullRequests";
+import { gitPrActions, useGitPrCurrent, useGitPrDetail } from "../../client/PullRequests";
 import type { GitPr, GitPrThread } from "../../client/PullRequests";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
@@ -40,8 +40,7 @@ export function PrTab({ projectId, sessionId, target, repoPath, branch }: {
   const [state, dispatch] = useReducer(reducePrTab, INITIAL_PR_TAB_STATE);
   const current = useGitPrCurrent(target, repoPath, { refetchOnWindowFocus: true });
   const pr: GitPr | null = current.data?.status === "ok" ? current.data.pr : null;
-  const checks = useGitPrChecks(target, repoPath, pr?.number ?? null);
-  const comments = useGitPrComments(target, repoPath, pr?.number ?? null);
+  const detail = useGitPrDetail(target, repoPath, pr?.number ?? null);
 
   useEffect(() => { dispatch({ kind: PrTabEventKind.RepoChanged }); }, [repoPath]);
 
@@ -83,9 +82,10 @@ export function PrTab({ projectId, sessionId, target, repoPath, branch }: {
     return <PrCreate branch={data.branch} defaultBase={data.defaultBranch} state={state} dispatch={dispatch} onSubmit={(input) => void create(input)} />;
   }
 
-  const open = data.pr;
-  const threads: readonly GitPrThread[] = comments.data?.threads ?? [];
-  const failing = failingChecksOf(checks.data?.checks ?? []);
+  const open = detail.data?.pr ?? data.pr;
+  const threads: readonly GitPrThread[] = detail.data?.threads ?? [];
+  const checks = detail.data?.checks ?? [];
+  const failing = failingChecksOf(checks);
   const run = async (call: (actions: ReturnType<typeof gitPrActions>) => Promise<unknown>, done: () => void, failed: (message: string) => void, all = false): Promise<void> => {
     if (api === null) return;
     try {
@@ -130,8 +130,8 @@ export function PrTab({ projectId, sessionId, target, repoPath, branch }: {
         }} />
       {state.notice === null ? null : <p role="alert" data-slot="pr-notice" className="shrink-0 border-b px-3 py-1 text-xs text-destructive">{state.notice}</p>}
       <FailingChecksCallout failing={open.counts.failing} onFix={() => hand(fixChecksPrompt(open, failing))} />
-      <PrChecks pr={open} checks={checks.data?.checks ?? []} state={loadOf(checks)} />
-      <PrComments threads={threads} load={loadOf(comments)} state={state} dispatch={dispatch} actions={actions} busy={state.branch.phase === BranchPhase.Pending || state.reply.phase === ReplyPhase.Sending} />
+      <PrChecks pr={open} checks={checks} state={loadOf(detail)} />
+      <PrComments threads={threads} load={loadOf(detail)} state={state} dispatch={dispatch} actions={actions} busy={state.branch.phase === BranchPhase.Pending || state.reply.phase === ReplyPhase.Sending} />
     </div>
   );
 }

@@ -49,4 +49,4 @@ Not enforced: that the `tools` of a timer are a subset of the tools of the calle
 
 ## Events
 
-The repository publishes `timer.created` (on `add`) and `timer.updated` (on every state or progress change, a firing too: `fire_count` goes up) in the transactional path. Payload: `timer_id`, `session_id`, `status` (the state), `fire_count`. See [EVENT_BUS.md](EVENT_BUS.md). The app has no timers screen yet, so it does not subscribe.
+The repository publishes `timer.created` (on `add`) and `timer.updated` (on every state or progress change, a firing too: `fire_count` goes up) in the transactional path. Payload: `timer_id`, `session_id`, `status` (the state), `fire_count`. See [EVENT_BUS.md](EVENT_BUS.md). The app has no timers screen yet, so it lists them in `NO_UI_EFFECT` (`features/events/invalidation`).

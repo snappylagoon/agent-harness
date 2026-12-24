@@ -1,11 +1,10 @@
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { holdsSecrets, SEARCH_SKIPPED } from "@agent-harness/agent";
 import { EdgeKind, EdgeProvenance, SymbolKind } from "../Names";
 import type { CheckoutFileRow, RgResidualHit, SymbolEdgeRow, SymbolNodeRow } from "../Types";
 import type { IGraphQueryReader } from "./Rwr";
-import { syncCall } from "@agent-harness/core/SyncCalls";
 
 export interface SpineHop {
   readonly from: SymbolNodeRow;
@@ -329,15 +328,70 @@ function isSkippedPath(relPath: string, skippedDirs: ReadonlySet<string>): boole
   return holdsSecrets(relPath);
 }
 
-function scanResidualFallback(
+const yieldToLoop = () => new Promise<void>((done) => setImmediate(done));
+const YIELD_AFTER_MS = 20;
+const RG_TIMEOUT_MS = 4000;
+const RG_MAX_BUFFER = 4 * 1024 * 1024;
+
+interface RgRun {
+  readonly ok: boolean;
+  readonly status: number | null;
+  readonly stdout: string;
+}
+
+/** Runs rg without blocking the loop; any error, timeout or output over the cap is `ok: false`. */
+function runRg(command: string, args: readonly string[], cwd: string): Promise<RgRun> {
+  return new Promise<RgRun>((resolve) => {
+    let settled = false;
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let child: ReturnType<typeof spawn>;
+    const finish = (run: RgRun): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(run);
+    };
+    const fail = (): void => {
+      finish({ ok: false, status: null, stdout: "" });
+      try {
+        child?.kill();
+      } catch {
+        // already gone
+      }
+    };
+    const timer = setTimeout(fail, RG_TIMEOUT_MS);
+    try {
+      child = spawn(command, [...args], { cwd, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
+    } catch {
+      finish({ ok: false, status: null, stdout: "" });
+      return;
+    }
+    child.on("error", fail);
+    child.stdout?.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > RG_MAX_BUFFER) {
+        fail();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    child.on("close", (code) => {
+      finish({ ok: true, status: code, stdout: Buffer.concat(chunks).toString("utf8") });
+    });
+  });
+}
+
+async function scanResidualFallback(
   rootPath: string,
   wordRegex: RegExp,
   skippedDirs: ReadonlySet<string>,
   knownFilesAndLines: ReadonlySet<string>,
   maxHits: number,
-): RgResidualHit[] {
+): Promise<RgResidualHit[]> {
   const hits: RgResidualHit[] = [];
   const stack: string[] = [rootPath];
+  let sliceStart = performance.now();
 
   while (stack.length > 0 && hits.length < maxHits) {
     const dir = stack.pop()!;
@@ -350,6 +404,10 @@ function scanResidualFallback(
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
       if (hits.length >= maxHits) break;
+      if (performance.now() - sliceStart >= YIELD_AFTER_MS) {
+        await yieldToLoop();
+        sliceStart = performance.now();
+      }
       const fullPath = join(dir, entry.name);
       const relPath = toPosixRelPath(rootPath, fullPath);
       if (entry.isDirectory()) {
@@ -380,13 +438,15 @@ function scanResidualFallback(
   return hits;
 }
 
-export function runRgResidualCheck(options: {
+export async function runRgResidualCheck(options: {
   readonly rootPath: string;
   readonly symbolName: string;
   readonly language?: string;
   readonly knownFilesAndLines: ReadonlySet<string>;
   readonly maxHits?: number;
-}): readonly RgResidualHit[] {
+  /** The rg executable. Tests pass a missing one, or null to skip rg, to reach the fallback scan. */
+  readonly rgCommand?: string | null;
+}): Promise<readonly RgResidualHit[]> {
   const { rootPath, symbolName, knownFilesAndLines } = options;
   const maxHits = options.maxHits ?? 20;
   if (!symbolName.trim() || maxHits <= 0) return [];
@@ -407,15 +467,12 @@ export function runRgResidualCheck(options: {
   }
   rgArgs.push("-e", escaped, ".");
 
-  const res = syncCall("rg residual", () => spawnSync("rg", rgArgs, {
-    cwd: rootPath,
-    encoding: "utf8",
-    windowsHide: true,
-    timeout: 4000,
-    maxBuffer: 4 * 1024 * 1024,
-  }));
+  const rgCommand = options.rgCommand === undefined ? "rg" : options.rgCommand;
+  const res: RgRun = rgCommand === null
+    ? { ok: false, status: null, stdout: "" }
+    : await runRg(rgCommand, rgArgs, rootPath);
 
-  if (res.error || (res.status !== 0 && res.status !== 1)) {
+  if (!res.ok || (res.status !== 0 && res.status !== 1)) {
     return scanResidualFallback(rootPath, wordRegex, skippedDirs, knownFilesAndLines, maxHits);
   }
   if (res.status === 1 || !res.stdout) return [];

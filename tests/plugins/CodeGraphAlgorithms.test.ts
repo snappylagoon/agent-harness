@@ -206,14 +206,14 @@ describe("CodeGraphAlgorithms", () => {
     expect(blast.indirectTests.map((e) => e.node.nodeId)).toEqual(["tIndirect"]);
   });
 
-  test("runRgResidualCheck subtracts known call sites and excludes secret files", () => {
+  test("runRgResidualCheck subtracts known call sites and excludes secret files", async () => {
     const dir = mkdtempSync(join(tmpdir(), "cg-rg-test-"));
     try {
       writeFileSync(join(dir, "known.ts"), "export const x = computeMagicToken();\n");
       writeFileSync(join(dir, "dynamic.ts"), "// line 1\nconst fn = registry['computeMagicToken'];\n");
       writeFileSync(join(dir, ".env"), "SECRET_HOOK=computeMagicToken\n");
 
-      const hits = runRgResidualCheck({
+      const hits = await runRgResidualCheck({
         rootPath: dir,
         symbolName: "computeMagicToken",
         knownFilesAndLines: new Set(["known.ts:1"]),
@@ -221,6 +221,58 @@ describe("CodeGraphAlgorithms", () => {
       expect(hits).toEqual([
         { relPath: "dynamic.ts", line: 2, snippet: "const fn = registry['computeMagicToken'];" },
       ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("runRgResidualCheck falls back to a file scan with the same hits when rg is missing", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cg-rg-fallback-"));
+    try {
+      writeFileSync(join(dir, "known.ts"), "export const x = computeMagicToken();\n");
+      writeFileSync(join(dir, "dynamic.ts"), "// line 1\nconst fn = registry['computeMagicToken'];\n");
+      writeFileSync(join(dir, ".env"), "SECRET_HOOK=computeMagicToken\n");
+
+      const hits = await runRgResidualCheck({
+        rootPath: dir,
+        symbolName: "computeMagicToken",
+        knownFilesAndLines: new Set(["known.ts:1"]),
+        rgCommand: "rg-does-not-exist-xyz",
+      });
+      expect(hits).toEqual([
+        { relPath: "dynamic.ts", line: 2, snippet: "const fn = registry['computeMagicToken'];" },
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("runRgResidualCheck fallback scan does not block the event loop", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cg-rg-loop-"));
+    try {
+      const body = "const filler = 1;\n".repeat(2_000);
+      for (let i = 0; i < 100; i++) writeFileSync(join(dir, `f${i}.ts`), body);
+      // Warm-up: the first call pays one-time start-up costs that are not the scan.
+      await runRgResidualCheck({ rootPath: dir, symbolName: "neverPresentSymbol", knownFilesAndLines: new Set(), rgCommand: null, maxHits: 1 });
+      let last = performance.now();
+      let maxGap = 0;
+      const ticker = setInterval(() => {
+        const now = performance.now();
+        maxGap = Math.max(maxGap, now - last);
+        last = now;
+      }, 5);
+      try {
+        const hits = await runRgResidualCheck({
+          rootPath: dir,
+          symbolName: "neverPresentSymbol",
+          knownFilesAndLines: new Set(),
+          rgCommand: null,
+        });
+        expect(hits).toEqual([]);
+      } finally {
+        clearInterval(ticker);
+      }
+      expect(maxGap).toBeLessThan(50);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -1,7 +1,6 @@
 import { Database } from "bun:sqlite";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { syncCall } from "@agent-harness/core/SyncCalls";
 import {
   existsSync,
   mkdirSync,
@@ -99,20 +98,71 @@ function normalizeIdentityKey(rawPath: string): string {
   return process.platform === "win32" ? real.toLowerCase() : real;
 }
 
-export function gitCheckoutIdentity(rootPath: string): GitCheckoutIdentity {
+const GIT_IDENTITY_TIMEOUT_MS = 5000;
+
+/** Longest stretch of synchronous indexing work before the indexer yields to the event loop. */
+const INDEX_SLICE_MS = 20;
+
+const yieldToLoop = (): Promise<void> => new Promise<void>((done) => setImmediate(done));
+
+/** Yields to the event loop when the current slice has run for INDEX_SLICE_MS. */
+function newSliceYielder(): () => Promise<void> {
+  let sliceStart = performance.now();
+  return async () => {
+    if (performance.now() - sliceStart < INDEX_SLICE_MS) return;
+    await yieldToLoop();
+    sliceStart = performance.now();
+  };
+}
+
+/** Runs git rev-parse without blocking the loop. Resolves stdout on exit 0; null on error, timeout (child killed) or non-zero exit. */
+function runGitRevParse(cwd: string): Promise<string | null> {
+  return new Promise<string | null>((done) => {
+    let settled = false;
+    let out = "";
+    let child: ReturnType<typeof spawn>;
+    const finish = (value: string | null): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      done(value);
+    };
+    const timer = setTimeout(() => {
+      try {
+        child.kill();
+      } catch {
+        // already gone
+      }
+      finish(null);
+    }, GIT_IDENTITY_TIMEOUT_MS);
+    try {
+      child = spawn("git", ["rev-parse", "--show-toplevel", "--git-common-dir", "HEAD"], {
+        cwd,
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "ignore"],
+      });
+    } catch {
+      finish(null);
+      return;
+    }
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => {
+      out += chunk;
+    });
+    child.on("error", () => finish(null));
+    child.on("close", (code) => finish(code === 0 ? out : null));
+  });
+}
+
+export async function gitCheckoutIdentity(rootPath: string): Promise<GitCheckoutIdentity> {
   const realRoot = resolveRealSafe(rootPath);
   const fallbackHash = sha256Hex(normalizeIdentityKey(realRoot)).slice(0, 16);
 
   try {
-    const res = syncCall("git rev-parse (graph identity)", () => spawnSync("git", ["rev-parse", "--show-toplevel", "--git-common-dir", "HEAD"], {
-      cwd: realRoot,
-      encoding: "utf8",
-      windowsHide: true,
-      timeout: 5000,
-    }));
+    const stdout = await runGitRevParse(realRoot);
 
-    if (res.status === 0 && typeof res.stdout === "string") {
-      const lines = res.stdout
+    if (stdout !== null) {
+      const lines = stdout
         .split(/\r?\n/)
         .map((l) => l.trim())
         .filter((l) => l !== "");
@@ -428,13 +478,13 @@ export class SqliteGraphStore {
     }
   }
 
-  indexCheckout(options: IndexCheckoutOptions): IndexCheckoutResult {
+  async indexCheckout(options: IndexCheckoutOptions): Promise<IndexCheckoutResult> {
     if (this.readonlyMode) {
       throw new Error("Cannot call indexCheckout on a readonly SqliteGraphStore");
     }
 
     const rootReal = resolveRealSafe(options.rootPath);
-    const gitId = gitCheckoutIdentity(rootReal);
+    const gitId = await gitCheckoutIdentity(rootReal);
     const checkoutId = options.checkoutId ?? gitId.checkoutId;
     const maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
 
@@ -466,7 +516,8 @@ export class SqliteGraphStore {
     }
 
     // Walk filesystem deterministically, enforcing SEARCH_SKIPPED + EXTRA_SKIPPED_DIRS + holdsSecrets.
-    const candidateRelPaths = walkCandidateFiles(rootReal);
+    const maybeYield = newSliceYielder();
+    const candidateRelPaths = await walkCandidateFiles(rootReal, maybeYield);
 
     const selectBlobStmt = this.db.query<BlobCacheRow, [string]>(
       `SELECT content_sha256, extractor_version, language, line_count, byte_size,
@@ -488,6 +539,7 @@ export class SqliteGraphStore {
     let parsedFiles = 0;
 
     for (const relPath of candidateRelPaths) {
+      await maybeYield();
       if (holdsSecrets(relPath)) {
         continue;
       }
@@ -1337,10 +1389,11 @@ export class SqliteGraphStore {
   }
 }
 
-function walkCandidateFiles(rootReal: string): readonly string[] {
+async function walkCandidateFiles(rootReal: string, maybeYield: () => Promise<void>): Promise<readonly string[]> {
   const results: string[] = [];
 
-  function visitDir(currentAbs: string): void {
+  async function visitDir(currentAbs: string): Promise<void> {
+    await maybeYield();
     let entries;
     try {
       entries = readdirSync(currentAbs, { withFileTypes: true });
@@ -1379,7 +1432,7 @@ function walkCandidateFiles(rootReal: string): readonly string[] {
         if (SEARCH_SKIPPED.has(name) || EXTRA_SKIPPED_DIRS.has(name) || holdsSecrets(`${rel}/x`)) {
           continue;
         }
-        visitDir(fullPath);
+        await visitDir(fullPath);
         continue;
       }
 
@@ -1391,7 +1444,7 @@ function walkCandidateFiles(rootReal: string): readonly string[] {
     }
   }
 
-  visitDir(rootReal);
+  await visitDir(rootReal);
   results.sort();
   return results;
 }

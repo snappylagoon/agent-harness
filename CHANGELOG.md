@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Fixed **a failed turn that blocked its session** (sessions, storage, protocol): open tool calls are closed when a turn is abandoned and when history is built, a lease timeout is the retryable cause `database_busy` and no longer `connection_lost`, and the `agent_session` wait no longer holds the connection lease.
+
 - Added **Rebuild the app** (app): a command-palette entry that builds the latest `dev` in a second worktree while the app keeps working, then swaps (closes the app and opens the new build) after the person confirms; it warns about chats with a turn that did not end. New native commands `app_rebuild_info`, `app_rebuild_status`, `app_rebuild_start`, `app_rebuild_swap`, `app_rebuild_cancel`, `app_rebuild_ack`; the runner `apps/agent-harness-app/scripts/RebuildDesktop.ts`; the per-machine hook file `local/rebuild.json`. See docs/APP_REBUILD.md.
 
 - Sub-agents are started with `agent_list` and `agent_start` (one call can start up to 10) in place of one `agent_<id>` tool for each agent. A bound chat can start every catalog agent, itself included, unless its `delegates` list narrows them; sub-agents still cannot start sub-agents. The `agha-orchestrator` skill loads the four agent tools (docs/AGENTS.md).

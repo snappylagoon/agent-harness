@@ -11,9 +11,11 @@ import {
   drawMs,
   parsePersonaTable,
   personaRng,
+  runPersona,
   stepPersona,
 } from "../../scripts/stress/Persona";
 import type { PersonaEvent, PersonaSnapshot } from "../../scripts/stress/Persona";
+import type { Driver } from "../../scripts/stress/Driver";
 import { parseArgs, personaRowsOf } from "../../scripts/stress/Stress";
 
 const c = { failures: 0, cycles: 0 };
@@ -38,6 +40,21 @@ const TABLE: Row[] = [
   ["answerer polls again when nothing waits", PersonaName.Answerer, { state: PersonaState.Acting, done: 0, turnId: "t1", ...c }, { kind: PersonaEventKind.Polled, found: false }, PersonaState.Acting, PersonaCommandKind.Poll],
   ["answerer follows its turn after an answer", PersonaName.Answerer, { state: PersonaState.Acting, done: 0, turnId: "t1", ...c }, { kind: PersonaEventKind.Polled, found: true }, PersonaState.Following, PersonaCommandKind.Follow],
   ["answerer follows its turn after the last poll", PersonaName.Answerer, { state: PersonaState.Acting, done: 1, turnId: "t1", ...c }, { kind: PersonaEventKind.Polled, found: false }, PersonaState.Following, PersonaCommandKind.Follow],
+  ["reader starts with an action, not a send", PersonaName.Reader, INITIAL_SNAPSHOT, { kind: PersonaEventKind.Start }, PersonaState.Acting, PersonaCommandKind.Act],
+  ["reader goes on with the next action", PersonaName.Reader, { state: PersonaState.Acting, done: 0, turnId: null, ...c }, { kind: PersonaEventKind.Acted, more: true }, PersonaState.Acting, PersonaCommandKind.Act],
+  ["reader thinks after its last action", PersonaName.Reader, { state: PersonaState.Acting, done: 2, turnId: null, ...c }, { kind: PersonaEventKind.Acted, more: false }, PersonaState.Thinking, PersonaCommandKind.Think],
+  ["reader acts again after thinking", PersonaName.Reader, { state: PersonaState.Thinking, ...c }, { kind: PersonaEventKind.Thought }, PersonaState.Acting, PersonaCommandKind.Act],
+  ["tabber starts with an action", PersonaName.Tabber, INITIAL_SNAPSHOT, { kind: PersonaEventKind.Start }, PersonaState.Acting, PersonaCommandKind.Act],
+  ["tabber reconnects after it dropped the streams", PersonaName.Tabber, { state: PersonaState.Acting, done: 0, turnId: null, ...c }, { kind: PersonaEventKind.Acted, more: true }, PersonaState.Acting, PersonaCommandKind.Act],
+  ["tabber thinks after the reconnect", PersonaName.Tabber, { state: PersonaState.Acting, done: 1, turnId: null, ...c }, { kind: PersonaEventKind.Acted, more: false }, PersonaState.Thinking, PersonaCommandKind.Think],
+  ["gitter starts with an action", PersonaName.Gitter, INITIAL_SNAPSHOT, { kind: PersonaEventKind.Start }, PersonaState.Acting, PersonaCommandKind.Act],
+  ["gitter polls after it made the workspaces", PersonaName.Gitter, { state: PersonaState.Acting, done: 0, turnId: null, ...c }, { kind: PersonaEventKind.Acted, more: true }, PersonaState.Acting, PersonaCommandKind.Act],
+  ["gitter thinks after it removed the workspaces", PersonaName.Gitter, { state: PersonaState.Acting, done: 2, turnId: null, ...c }, { kind: PersonaEventKind.Acted, more: false }, PersonaState.Thinking, PersonaCommandKind.Think],
+  ["churner starts by sending", PersonaName.Churner, INITIAL_SNAPSHOT, { kind: PersonaEventKind.Start }, PersonaState.Sending, PersonaCommandKind.Send],
+  ["churner deletes the session after a started turn", PersonaName.Churner, { state: PersonaState.Sending, sent: 0, turnId: null, ...c }, sent("t1"), PersonaState.Acting, PersonaCommandKind.Act],
+  ["churner does not delete for a queued turn", PersonaName.Churner, { state: PersonaState.Sending, sent: 0, turnId: null, ...c }, sent(null), PersonaState.Thinking, PersonaCommandKind.Think],
+  ["churner thinks after the delete", PersonaName.Churner, { state: PersonaState.Acting, done: 0, turnId: "t1", ...c }, { kind: PersonaEventKind.Acted, more: false }, PersonaState.Thinking, PersonaCommandKind.Think],
+  ["churner sends again after thinking", PersonaName.Churner, { state: PersonaState.Thinking, ...c }, { kind: PersonaEventKind.Thought }, PersonaState.Sending, PersonaCommandKind.Send],
 ];
 
 test.each(TABLE)("%s", (_title, name, snapshot, event, state, command) => {
@@ -98,4 +115,30 @@ test("the arguments parse with defaults and refuse an unknown flag", () => {
   expect(parseArgs([])).toMatchObject({ sessions: 1, durationS: 30, seed: "1", profile: "stress-mock-wide" });
   expect(parseArgs(["--sessions", "8", "--duration=12"])).toMatchObject({ sessions: 8, durationS: 12 });
   expect(() => parseArgs(["--nope", "1"])).toThrow("unknown argument");
+});
+
+test("a persona that starts with an action ignores a stale sent event", () => {
+  const acting: PersonaSnapshot = { state: PersonaState.Acting, done: 0, turnId: null, ...c };
+  expect(step(PersonaName.Reader, acting, { kind: PersonaEventKind.Polled, found: true }).snapshot).toBe(acting);
+  const sending: PersonaSnapshot = { state: PersonaState.Sending, sent: 0, turnId: null, ...c };
+  expect(step(PersonaName.Gitter, sending, sent("t1")).snapshot).toBe(sending);
+});
+
+test.each([PersonaName.Reader, PersonaName.Gitter])("%s: without what the run prepares it stops as broken and logs it", async (name) => {
+  const lines: string[] = [];
+  const report = await runPersona(`${name}-1`, name, DEFAULT_PERSONA_OPTIONS[name], { driver: {} as Driver, signal: new AbortController().signal, seed: 1, log: (line) => lines.push(line), world: { transcriptSessionIds: [], repoPaths: [] } });
+  expect(report.final).toMatchObject({ state: PersonaState.Stopped, reason: StopReason.Broken });
+  expect(lines.join("\n")).toContain("needs");
+});
+
+test("the new persona options have ranges that make sense", () => {
+  expect(DEFAULT_PERSONA_OPTIONS.tabber.streams).toEqual({ min: 3, max: 30 });
+  expect(DEFAULT_PERSONA_OPTIONS.gitter).toMatchObject({ pollMs: 1000, workspacesMax: 10 });
+  expect(parsePersonaTable("reader,tabber=2,gitter,churner").map((r) => [r.name, r.count])).toEqual([["reader", 1], ["tabber", 2], ["gitter", 1], ["churner", 1]]);
+});
+
+test("the transcript and repo flags parse with defaults and refuse a bad value", () => {
+  expect(parseArgs([])).toMatchObject({ transcriptMessages: 1000, transcriptSessions: 2, repoFiles: 1000 });
+  expect(parseArgs(["--transcript-messages", "10000", "--transcript-sessions=3", "--repo-files", "20000"])).toMatchObject({ transcriptMessages: 10000, transcriptSessions: 3, repoFiles: 20000 });
+  expect(() => parseArgs(["--repo-files", "0"])).toThrow("whole number");
 });

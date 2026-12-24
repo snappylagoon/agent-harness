@@ -54,7 +54,11 @@ export type StartStressHostOptions = {
   /** An os.constants.priority value; default below normal. */
   readonly priority?: number;
   readonly listenTimeoutMs?: number;
+  /** Runs after the folders exist and before the host starts: seeds the data folder or the projects folder. */
+  readonly prepare?: (dirs: StressDirs) => Promise<void>;
 };
+
+export type StressDirs = { readonly root: string; readonly data: string; readonly projects: string };
 
 /** Lowers the priority of one pid. Best effort: it never throws. Returns whether it worked. */
 export function lowerPriority(pid: number, priority: number = os.constants.priority.PRIORITY_BELOW_NORMAL): boolean {
@@ -88,6 +92,7 @@ export async function startStressHost(options: StartStressHostOptions): Promise<
   const plugins = join(root, "plugins.json");
   let sidecar: SpawnedSidecar;
   try {
+    await options.prepare?.({ root, data, projects });
     writeFileSync(plugins, JSON.stringify({ plugins: stressRows(data, profile) }));
     sidecar = await spawnSidecar({
       dataDir: data,

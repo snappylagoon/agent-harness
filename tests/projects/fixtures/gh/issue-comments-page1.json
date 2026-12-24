@@ -1,0 +1,40 @@
+{
+  "data": {
+    "repository": {
+      "issue": {
+        "comments": {
+          "pageInfo": {
+            "hasNextPage": true,
+            "endCursor": "Q1"
+          },
+          "nodes": [
+            {
+              "id": "IC_1",
+              "body": "comment 1",
+              "createdAt": "2026-12-02T09:00:00Z",
+              "updatedAt": "2026-12-02T09:00:00Z",
+              "url": "https://github.com/acme/app/issues/1#issuecomment-1",
+              "author": {
+                "login": "ana",
+                "avatarUrl": "https://avatars.githubusercontent.com/ana",
+                "__typename": "User"
+              }
+            },
+            {
+              "id": "IC_2",
+              "body": "comment 2",
+              "createdAt": "2026-12-02T09:00:00Z",
+              "updatedAt": "2026-12-02T09:00:00Z",
+              "url": "https://github.com/acme/app/issues/1#issuecomment-2",
+              "author": {
+                "login": "dependabot[bot]",
+                "avatarUrl": "https://avatars.githubusercontent.com/dependabot[bot]",
+                "__typename": "Bot"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

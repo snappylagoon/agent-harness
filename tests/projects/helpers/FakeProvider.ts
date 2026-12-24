@@ -50,7 +50,7 @@ export class FakeProvider implements ChangeRequestProvider, IssueTracker {
     issueCount = 5,
   ) {
     this.issues = Array.from({ length: issueCount }, (_, i) => this.issue(i + 1));
-    for (const issue of this.issues) this.commentsByKey.set(issue.ref.key, Array.from({ length: 3 }, (__, n) => ({ id: `c${String(n)}`, author: "ada", body: `comment ${String(n)}`, createdAt: "2026-01-01T00:00:00Z" })));
+    for (const issue of this.issues) this.commentsByKey.set(issue.ref.key, Array.from({ length: 3 }, (__, n) => ({ id: `c${String(n)}`, author: n === 2 ? "ci[bot]" : "ada", isBot: n === 2, body: `comment ${String(n)}`, createdAt: "2026-01-01T00:00:00Z" })));
   }
 
   private issue(n: number): IssueDetail {

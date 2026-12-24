@@ -39,6 +39,7 @@ import { createWebhooks } from "./Webhooks";
 import { createBranchChanges } from "./BranchChanges";
 import { createGitBranches } from "./GitBranches";
 import { createGit } from "./Git";
+import { createForgeIssues } from "./ForgeIssues";
 import { createPullRequests } from "./PullRequests";
 import { createProjects } from "./Projects";
 import { createPrompts } from "./Prompts";
@@ -938,6 +939,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     ...createBranchChanges(context),
     ...createGit(context),
     ...createPullRequests(context),
+    ...createForgeIssues(context),
     ...createFileTree((projectId) => {
       const detail = (projects.script["projects.get"] as (input: { projectId: string }) => { rootPath: string; repos: { name: string; path: string }[] })({ projectId });
       return { root: detail.rootPath, repos: detail.repos };

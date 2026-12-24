@@ -5,7 +5,7 @@ import { EventType } from "@agent-harness/event-bus";
 
 import type { DemoContext } from "./Context";
 
-type Target = { sessionId: string } | { projectId: string; workspace?: string };
+export type Target = { sessionId: string } | { projectId: string; workspace?: string };
 type Reaction = { content: string; count: number };
 type Comment = { id: string; author: string; avatarUrl?: string; isBot: boolean; body: string; createdAt: string; updatedAt: string; url?: string; reactions: Reaction[] };
 type Thread = { id: string; kind: "review" | "issue"; isResolved: boolean; isOutdated: boolean; path?: string; line?: number; comments: Comment[] };
@@ -82,9 +82,8 @@ const wirePr = (pr: Pr) => ({
   counts: countsOf(pr),
 });
 
-/** The pull requests of the demo: one stateful in-memory pull request per repo folder, so the PR tab can be driven end to end. */
-export function createPullRequests(context: DemoContext): Script {
-  const prs = new Map<string, Pr>();
+/** The repo and forge checks the forge demos share (pull requests, issues): the repo must be a folder of the target; a no-forge folder has no remote. */
+export function repoGuard(context: DemoContext) {
   const reposOf = (target: Target): { path: string; branch: string | null }[] =>
     "sessionId" in target ? (context.gitReposOf?.(target.sessionId) ?? []) : (context.projectGitReposOf?.(target.projectId, target.workspace) ?? []);
   const repoOf = (target: Target, path: string) => {
@@ -94,6 +93,13 @@ export function createPullRequests(context: DemoContext): Script {
   };
   const endsWith = (path: string, suffix: string): boolean => path.replace(/[\\/]+$/, "").endsWith(suffix);
   const noForge = (path: string): boolean => endsWith(path, DEMO_NO_FORGE_SUFFIX);
+  return { repoOf, endsWith, noForge };
+}
+
+/** The pull requests of the demo: one stateful in-memory pull request per repo folder, so the PR tab can be driven end to end. */
+export function createPullRequests(context: DemoContext): Script {
+  const prs = new Map<string, Pr>();
+  const { repoOf, endsWith, noForge } = repoGuard(context);
   const prOf = (target: Target, path: string, number: number): Pr => {
     repoOf(target, path);
     const pr = prs.get(path);

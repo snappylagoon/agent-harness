@@ -104,7 +104,6 @@ export type { ChangeRequestProvider } from "./ChangeRequestProvider";
 export type { IssueTracker } from "./IssueTracker";
 export { ProviderRegistry, cacheKey } from "./ProviderRegistry";
 export type { IProviderRegistration } from "./ProviderRegistry";
-<<<<<<< HEAD
 export { GithubChangeRequestProvider, abortable } from "./GithubChangeRequestProvider";
 export { FORGE_BREAKER_MS, FORGE_BREAKER_THRESHOLD, FORGE_CACHE_BYTE_CAP, FORGE_CACHE_ENTRY_CAP, FORGE_RATE_GATE_RATIO, ForgeCache, ForgeTtl, KeyKind, forgeKey, forgePrefix, ttlFor } from "./ForgeCache";
 export type { Cached, IForgeCacheOptions, IForgeReadOptions, RateLimitInfo } from "./ForgeCache";
@@ -112,5 +111,3 @@ export { CachedChangeRequestProvider } from "./CachedChangeRequestProvider";
 export type { ICachedChangeRequestOptions, IForgeReadOpts } from "./CachedChangeRequestProvider";
 export { CachedIssueTracker } from "./CachedIssueTracker";
 export type { ICachedIssueTrackerOptions } from "./CachedIssueTracker";
-=======
->>>>>>> step/f1

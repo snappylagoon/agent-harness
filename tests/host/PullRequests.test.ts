@@ -9,13 +9,8 @@ import { EventType } from "@agent-harness/event-bus";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import type { GitHost } from "@agent-harness/host/methods/Git";
-<<<<<<< HEAD
-import { createForgeStack, gitPrChecks, gitPrComment, gitPrComments, gitPrCreate, gitPrCurrent, gitPrMerge, gitPrResolveThread, gitPrUpdateBranch } from "@agent-harness/host/methods/PullRequests";
+import { createForgeStack, gitPrChecks, gitPrComment, gitPrComments, gitPrCreate, gitPrCurrent, gitPrDetail, gitPrMerge, gitPrResolveThread, gitPrUpdateBranch } from "@agent-harness/host/methods/PullRequests";
 import { ForgeError, ForgeErrorCode, GitPriority } from "@agent-harness/plugin-projects";
-=======
-import { gitPrChecks, gitPrComment, gitPrComments, gitPrCreate, gitPrCurrent, gitPrDetail, gitPrMerge, gitPrResolveThread, gitPrUpdateBranch } from "@agent-harness/host/methods/PullRequests";
-import { ForgeError, ForgeErrorCode } from "@agent-harness/plugin-projects";
->>>>>>> step/f1
 import type { ForgeAdapter, IPr } from "@agent-harness/plugin-projects";
 
 setDefaultTimeout(60_000);

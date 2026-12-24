@@ -5,9 +5,12 @@ import { normalizePath, worktreeAdminDirs, worktreeFingerprint } from "@agent-ha
 import { fsDirWatch, systemClock } from "./TaskFolderStatusWatcher";
 import type { DirWatch, IClock } from "./TaskFolderStatusWatcher";
 
-export const WORKTREE_WATCH_DEBOUNCE_MS = 250;
+export const WORKTREE_WATCH_DEBOUNCE_MS = 125;
 
+/** The first safety poll comes this long after a touch; each poll with no change doubles the wait. */
 export const WORKTREE_POLL_MS = 2_000;
+
+export const WORKTREE_POLL_CAP_MS = 60_000;
 
 export const WORKTREE_PARK_MS = 5 * 60_000;
 
@@ -17,6 +20,7 @@ export interface IWorktreeAdminWatcherOptions {
   readonly clock?: IClock;
   readonly debounceMs?: number;
   readonly pollMs?: number;
+  readonly pollCapMs?: number;
   readonly parkMs?: number;
   readonly fingerprint?: (commonDir: string) => string;
 }
@@ -26,6 +30,8 @@ interface Watched {
   readonly projects: Set<string>;
   fingerprint: string;
   touched: number;
+  interval: number;
+  nextPollAt: number;
   closers: Map<string, () => void>;
   debounce: unknown;
 }
@@ -45,10 +51,12 @@ export class WorktreeAdminWatcher {
   private readonly clock: IClock;
   private readonly debounceMs: number;
   private readonly pollMs: number;
+  private readonly pollCapMs: number;
   private readonly parkMs: number;
   private readonly fingerprintOf: (commonDir: string) => string;
   private readonly watched = new Map<string, Watched>();
   private poll: unknown = null;
+  private pollDue = 0;
   private disposed = false;
 
   constructor(private readonly options: IWorktreeAdminWatcherOptions) {
@@ -56,6 +64,7 @@ export class WorktreeAdminWatcher {
     this.clock = options.clock ?? quietClock;
     this.debounceMs = options.debounceMs ?? WORKTREE_WATCH_DEBOUNCE_MS;
     this.pollMs = options.pollMs ?? WORKTREE_POLL_MS;
+    this.pollCapMs = options.pollCapMs ?? WORKTREE_POLL_CAP_MS;
     this.parkMs = options.parkMs ?? WORKTREE_PARK_MS;
     this.fingerprintOf = options.fingerprint ?? worktreeFingerprint;
   }
@@ -65,12 +74,14 @@ export class WorktreeAdminWatcher {
     const key = normalizePath(commonDir);
     let entry = this.watched.get(key);
     if (entry === undefined) {
-      entry = { commonDir, projects: new Set(), fingerprint: this.fingerprintOf(commonDir), touched: this.clock.now(), closers: new Map(), debounce: null };
+      entry = { commonDir, projects: new Set(), fingerprint: this.fingerprintOf(commonDir), touched: this.clock.now(), interval: this.pollMs, nextPollAt: 0, closers: new Map(), debounce: null };
       this.watched.set(key, entry);
       this.sync(entry);
     }
     entry.projects.add(projectId);
     entry.touched = this.clock.now();
+    entry.interval = this.pollMs;
+    entry.nextPollAt = entry.touched + entry.interval;
     this.schedule();
   }
 
@@ -108,30 +119,46 @@ export class WorktreeAdminWatcher {
     }, this.debounceMs);
   }
 
-  private check(entry: Watched): void {
-    if (this.disposed) return;
+  /** True when the fingerprint changed (and the change was announced). */
+  private check(entry: Watched): boolean {
+    if (this.disposed) return false;
     this.sync(entry);
     const next = this.fingerprintOf(entry.commonDir);
-    if (next === entry.fingerprint) return;
+    if (next === entry.fingerprint) return false;
     entry.fingerprint = next;
+    entry.interval = this.pollMs;
     this.options.onChange({ commonDir: entry.commonDir, projectIds: [...entry.projects] });
+    return true;
   }
 
+  /** One timer for all repos, set for the earliest due poll. Quiet repos are polled less and less often. */
   private schedule(): void {
-    if (this.poll !== null || this.disposed || this.watched.size === 0) return;
+    if (this.disposed || this.watched.size === 0) return;
+    let due = Infinity;
+    for (const entry of this.watched.values()) due = Math.min(due, entry.nextPollAt);
+    if (this.poll !== null) {
+      if (this.pollDue <= due) return;
+      this.clock.clearTimer(this.poll);
+    }
+    this.pollDue = due;
     this.poll = this.clock.setTimer(() => {
       this.poll = null;
-      const now = this.clock.now();
-      for (const [key, entry] of [...this.watched]) {
-        if (now - entry.touched > this.parkMs) {
-          this.close(entry);
-          this.watched.delete(key);
-        } else {
-          this.check(entry);
-        }
-      }
+      this.pollDueEntries();
       this.schedule();
-    }, this.pollMs);
+    }, Math.max(0, due - this.clock.now()));
+  }
+
+  private pollDueEntries(): void {
+    const now = this.clock.now();
+    for (const [key, entry] of [...this.watched]) {
+      if (now - entry.touched > this.parkMs) {
+        this.close(entry);
+        this.watched.delete(key);
+      } else if (entry.nextPollAt <= now) {
+        if (!this.check(entry)) entry.interval = Math.min(entry.interval * 2, this.pollCapMs);
+        entry.nextPollAt = now + entry.interval;
+      }
+    }
   }
 
   private close(entry: Watched): void {

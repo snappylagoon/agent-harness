@@ -4,7 +4,7 @@ import { FileKindIcon } from "@agent-harness/app/features/kinds/FileKindIcon";
 import { KIND_ICONS, KindIconName, PathKind, SkillIcon, CommandIcon, fileIconName } from "@agent-harness/app/features/kinds/KindIcons";
 import { KIND_SHAPES } from "@agent-harness/app/features/kinds/KindShapes";
 import { ReferenceChip } from "@agent-harness/app/features/chat/ReferenceChip";
-import { SkillLoadedRows } from "@agent-harness/app/features/chat/SkillLoadedRow";
+import { SkillRows } from "@agent-harness/app/features/chat/SkillLoadedRow";
 
 import { cleanup, render, releaseDom } from "./Dom";
 
@@ -63,6 +63,6 @@ test.each([
 });
 
 test("a loaded skill row has the graduation cap", () => {
-  const { container } = render(<SkillLoadedRows loads={[{ skills: [{ name: "review", size: 0 }], tools: [], unresolved: [] } as never]} />);
+  const { container } = render(<SkillRows part={{ kind: "skill", status: "done", load: { skills: [{ name: "review", size: 0 }], tools: [], unresolved: [] }, checks: [] } as never} />);
   expect(container.querySelector('[data-slot="skill-loaded"] svg.lucide-graduation-cap')).not.toBeNull();
 });

@@ -346,6 +346,9 @@ export const messages: Messages = {
   "app.composer.queueTip": [
     "Qüüëëüüëë (ËËntëër)"
   ],
+  "app.composer.queuedAttachments": [
+    "Qüüëëüüëëd mëëssáágëë ááttááchmëënts"
+  ],
   "app.composer.removeAttachment": [
     "Rëëmôôvëë ááttááchmëënt ",
     [

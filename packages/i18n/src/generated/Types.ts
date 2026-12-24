@@ -90,6 +90,7 @@ export interface MessageValues {
   "app.composer.queue": {  };
   "app.composer.queueHint": {  };
   "app.composer.queueTip": {  };
+  "app.composer.queuedAttachments": {  };
   "app.composer.removeAttachment": { "name": string | number };
   "app.composer.removeFile": { "name": string | number };
   "app.composer.saveEdit": {  };

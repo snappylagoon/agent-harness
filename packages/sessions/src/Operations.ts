@@ -27,6 +27,7 @@ export { exportMemories, liftMemoryTombstone, listMemoryTombstones, memoryEmbedd
 export { tagSessionMemories, type TagSessionMemoriesInput, type TagSessionMemoriesOutput } from "./services/SessionMemoryTags";
 export { MemoryQuerySchema, type MemoryEmbedding, type MemoryScope, type MemorySearchResult } from "./MemoryQuery";
 export { SessionConflict } from "./Errors";
+export { TurnWakeups, WakeupEvent } from "./Wakeups";
 export { countActiveTurns, getSessionUsage, usageReport, type CountActiveTurnsInput, type CountActiveTurnsOutput, type GetSessionUsageInput, type UsageReportInput, type UsageReportOutput } from "./services/SessionUsage";
 export { getSessionType, listSessionTypes, type GetSessionTypeInput, type GetSessionTypeOutput, type ListSessionTypesInput, type ListSessionTypesOutput } from "./services/SessionTypes";
 export { diffSessionSettings, getSessionSettings, listSessionSettingsVersions, restoreSessionSettings, updateSessionSettings, type DiffSessionSettingsInput, type DiffSessionSettingsOutput, type ListSessionSettingsVersionsInput, type ListSessionSettingsVersionsOutput, type RestoreSessionSettingsInput, type RestoreSessionSettingsOutput, type GetSessionSettingsInput, type GetSessionSettingsOutput, type UpdateSessionSettingsInput, type UpdateSessionSettingsOutput } from "./services/SessionSettings";

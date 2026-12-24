@@ -30,10 +30,11 @@ const STICKY_TRIGGER = "-my-1.5 py-1.5 data-[stuck=true]:sticky data-[stuck=true
  * The panel opens and closes by its height (`--collapsible-panel-height` is `auto` while it rests, so the steps can still grow).
  * The cap sits on the steps list, not on a flex chain above it: a list that may shrink measures as empty while the panel is still 0 tall, and the open would not animate.
  * The cap is the free area above the composer, less the header row and the turn's rows under the drawer.
+ * `mt-1.5` starts the list below the header, whose `-my-1.5 py-1.5` box reaches 6px past its own row: the header would cover the top of the list and of its scrollbar.
  * `duration-200` is `DRAWER_ANIMATION_MS`: the transcript holds its scroll anchoring that long (`holdScrollAnchor`).
  */
 export const ANIMATED_PANEL = "min-w-0 overflow-hidden h-(--collapsible-panel-height) transition-[height] duration-200 ease-out motion-reduce:transition-none data-starting-style:h-0 data-ending-style:h-0";
-const CAPPED_STEPS = "flex max-h-[calc(var(--transcript-avail)-1.5rem-var(--work-drawer-after,0px))] min-w-0 flex-col gap-2 overflow-y-auto pt-2";
+const CAPPED_STEPS = "flex mt-1.5 max-h-[calc(var(--transcript-avail)-1.875rem-var(--work-drawer-after,0px))] min-w-0 flex-col gap-2 overflow-y-auto pt-0.5";
 const AT_BOTTOM = 8;
 
 /** While the work runs, keep the newest step in view inside the capped drawer, unless the reader scrolled up. */
@@ -54,12 +55,9 @@ function useFollowBottom(box: RefObject<HTMLDivElement | null>, enabled: boolean
   }, [box, enabled]);
 }
 
-/** How far the header reaches over the list below it: the bottom half of `-my-1.5 py-1.5` (`STICKY_TRIGGER`). */
-const HEADER_OVERLAP = 6;
-
 /** The scrolling list of steps: it feathers its top and bottom edges while there is more to see. */
 function WorkSteps({ stepsRef, children }: { readonly stepsRef?: RefObject<HTMLDivElement | null>; readonly children: ReactNode }): ReactNode {
-  const fade = useFadeScroll<HTMLDivElement>({ ref: stepsRef, gutter: "auto", inset: HEADER_OVERLAP });
+  const fade = useFadeScroll<HTMLDivElement>({ ref: stepsRef, gutter: "auto" });
   return (
     <div ref={fade.ref} onScroll={fade.onScroll} style={fade.style} {...fade.attributes} role="region" aria-label="Work steps" data-scrolling className={CAPPED_STEPS}>
       {children}

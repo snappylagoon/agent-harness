@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GitError, isReadOnlyGit, runGit, runGitAsync, setGitConcurrency, setGitResolver } from "@agent-harness/plugin-projects";
+import { GIT_BACKGROUND_QUEUE_CAP, GitError, GitErrorCode, GitPriority, isReadOnlyGit, runGit, runGitAsync, setGitConcurrency, setGitResolver } from "@agent-harness/plugin-projects";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -150,4 +150,18 @@ test("a call aborted while queued leaves the queue without running", async () =>
   await holder;
   await Bun.sleep(300);
   expect(fake.spawns().filter((line) => line.includes(" add b "))).toHaveLength(0);
+});
+
+test("a background read is refused with a GitError when the background queue is full", async () => {
+  fakeGit(repo(), 400);
+  setGitConcurrency(1);
+  const stop = new AbortController();
+  const holder = runGitAsync(["add", "a"], process.cwd());
+  const queued = Array.from({ length: GIT_BACKGROUND_QUEUE_CAP }, (_, n) => runGitAsync(["log", `-${n + 1}`], process.cwd(), { priority: GitPriority.Background, signal: stop.signal }).catch(() => undefined));
+  const refused = (await runGitAsync(["log", "-99"], process.cwd(), { priority: GitPriority.Background }).catch((e: unknown) => e)) as GitError;
+  expect(refused).toBeInstanceOf(GitError);
+  expect(refused.code).toBe(GitErrorCode.QueueFull);
+  stop.abort();
+  await Promise.all(queued);
+  await holder;
 });

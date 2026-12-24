@@ -5,9 +5,12 @@ import { killProcessTree } from "@agent-harness/core/ProcessTree";
 
 import { GIT_OUTPUT_LIMIT_BYTES, GitError, GitErrorCode, gitChildEnvironment, gitResolver, resolveGit } from "./Git";
 import type { IGitOptions } from "./Git";
+import { GIT_BUDGETS, GitPriority, GitQueueFull, GitScheduler, classifyGit } from "./GitScheduler";
+import type { GitClass } from "./GitScheduler";
 
 export const GIT_ASYNC_TIMEOUT_MS = 20_000;
-export const GIT_CONCURRENCY = 3;
+/** The slots of the general class; network and checkout calls have their own budgets (see GitScheduler). */
+export const GIT_CONCURRENCY = GIT_BUDGETS.general;
 
 export const GIT_SNAPSHOT_QUEUE_TIMEOUT_MS = 30_000;
 
@@ -18,15 +21,21 @@ export interface IGitAsyncOptions extends IGitOptions {
   readonly lane?: GitLane;
   readonly queueTimeoutMs?: number;
   readonly signal?: AbortSignal;
+  /** Who waits for the answer. Default Normal. Background work may be dropped when the queue is full. */
+  readonly priority?: GitPriority;
 }
 
 export type GitRunnerLike = (args: readonly string[], cwd?: string, options?: IGitAsyncOptions) => string | Promise<string>;
 
 export type AsyncGitRunner = (args: readonly string[], cwd?: string, options?: IGitAsyncOptions) => Promise<string>;
 
-const limiter = new Semaphore(GIT_CONCURRENCY);
+const scheduler = new GitScheduler();
+/** Sets the budget of the general class (tests). */
 export function setGitConcurrency(limit: number): void {
-  limiter.setLimit(limit);
+  scheduler.setBudgets({ general: limit });
+}
+export function setGitBudgets(budgets: Partial<Record<GitClass, number>>): void {
+  scheduler.setBudgets(budgets);
 }
 
 const snapshotLimiter = new Semaphore(1);
@@ -34,7 +43,7 @@ export function setGitLaneConcurrency(limit: number): void {
   snapshotLimiter.setLimit(limit);
 }
 
-registerCounter(CounterName.GitQueueDepth, () => limiter.queued + snapshotLimiter.queued);
+registerCounter(CounterName.GitQueueDepth, () => scheduler.depth() + snapshotLimiter.queued);
 
 async function drain(stream: ReadableStream<Uint8Array> | undefined, limit: number, onOverflow: () => void): Promise<string> {
   if (stream === undefined) return "";
@@ -145,7 +154,7 @@ function start(args: readonly string[], cwd: string | undefined, options: IGitAs
 const sharedReads = new Map<string, Promise<string>>();
 
 const readKeyOf = (args: readonly string[], cwd: string | undefined, options: IGitAsyncOptions | undefined): string =>
-  JSON.stringify([args, cwd ?? null, options?.lane ?? GitLane.Default, options?.raw === true, options?.timeoutMs ?? null, options?.environment ?? null]);
+  JSON.stringify([args, cwd ?? null, options?.lane ?? GitLane.Default, options?.raw === true, options?.timeoutMs ?? null, options?.environment ?? null, options?.priority ?? GitPriority.Normal]);
 
 export const runGitAsync: AsyncGitRunner = async (args, cwd, options) => {
   const readOnly = options?.readOnly ?? isReadOnlyGit(args);
@@ -164,10 +173,11 @@ export const runGitAsync: AsyncGitRunner = async (args, cwd, options) => {
 
 async function runQueued(args: readonly string[], cwd: string | undefined, options: IGitAsyncOptions | undefined): Promise<string> {
   const lane = options?.lane ?? GitLane.Default;
-  const gate = lane === GitLane.Snapshot ? snapshotLimiter : limiter;
   const queueTimeoutMs = options?.queueTimeoutMs ?? (lane === GitLane.Snapshot ? GIT_SNAPSHOT_QUEUE_TIMEOUT_MS : undefined);
   const queuedAt = performance.now();
-  const queuedBehind = gate.queued;
+  const snapshot = lane === GitLane.Snapshot;
+  const queuedBehind = snapshot ? snapshotLimiter.queued : scheduler.depth();
+  const cancel = new AbortController();
   let abandoned = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let answer: (outcome: { readonly ok: true; readonly value: string } | { readonly ok: false; readonly error: unknown }) => void = () => undefined;
@@ -176,10 +186,11 @@ async function runQueued(args: readonly string[], cwd: string | undefined, optio
   });
   const onAbortQueued = (): void => {
     abandoned = true;
+    cancel.abort();
     answer({ ok: false, error: new GitError(`git ${args[0] ?? ""} failed: aborted`, [...args]) });
   };
   options?.signal?.addEventListener("abort", onAbortQueued, { once: true });
-  const held = gate.run(async () => {
+  const work = async (): Promise<void> => {
     options?.signal?.removeEventListener("abort", onAbortQueued);
     if (abandoned) return;
     if (timer !== undefined) clearTimeout(timer);
@@ -197,11 +208,26 @@ async function runQueued(args: readonly string[], cwd: string | undefined, optio
     } finally {
       end();
     }
+  };
+  const held = snapshot
+    ? snapshotLimiter.run(work)
+    : scheduler
+        .schedule({ cls: classifyGit(args), priority: options?.priority ?? GitPriority.Normal, write: !(options?.readOnly ?? isReadOnlyGit(args)) }, cancel.signal)
+        .then(async (release) => {
+          try {
+            await work();
+          } finally {
+            release();
+          }
+        });
+  held.catch((error: unknown) => {
+    if (error instanceof GitQueueFull) answer({ ok: false, error: new GitError(`git ${args[0] ?? ""} failed: ${error.message}`, [...args], false, GitErrorCode.QueueFull) });
+    else if (!abandoned) answer({ ok: false, error });
   });
-  held.catch((error: unknown) => answer({ ok: false, error }));
   if (queueTimeoutMs !== undefined) {
     timer = setTimeout(() => {
       abandoned = true;
+      cancel.abort();
       hostLog(HostLogLevel.Warn, HostLogKind.GitQueue, { op: args[0], lane, waitMs: queueTimeoutMs, queued: queuedBehind, timedOut: true });
       answer({ ok: false, error: new GitError(`git ${args[0] ?? ""} failed: timed out in the ${lane} queue`, [...args], true) });
     }, queueTimeoutMs);

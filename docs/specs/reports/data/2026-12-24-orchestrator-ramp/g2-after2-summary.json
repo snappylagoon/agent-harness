@@ -1,0 +1,52 @@
+{
+  "name": "g2-after2",
+  "seed": "1",
+  "profile": "stress-mock-wide",
+  "from": 2,
+  "to": 32,
+  "stepDurationS": 20,
+  "largestPassing": 2,
+  "firstFailing": 3,
+  "firstViolated": "loop_lag_max_ms",
+  "stoppedBy": "breaking_point",
+  "steps": [
+    {
+      "n": 2,
+      "pass": true,
+      "firstViolated": null,
+      "wallMs": 7679,
+      "childrenSeen": 2,
+      "childrenDone": 2,
+      "loopLag": {
+        "p50": 282,
+        "p99": 451,
+        "max": 451
+      },
+      "leaseWait": {
+        "p99": null,
+        "max": null
+      },
+      "gitQueueMax": null,
+      "rssMaxMb": 8.9765625
+    },
+    {
+      "n": 3,
+      "pass": false,
+      "firstViolated": "loop_lag_max_ms",
+      "wallMs": 15443,
+      "childrenSeen": 3,
+      "childrenDone": 3,
+      "loopLag": {
+        "p50": 343,
+        "p99": 1143,
+        "max": 1143
+      },
+      "leaseWait": {
+        "p99": 525,
+        "max": 525
+      },
+      "gitQueueMax": null,
+      "rssMaxMb": 8.9765625
+    }
+  ]
+}

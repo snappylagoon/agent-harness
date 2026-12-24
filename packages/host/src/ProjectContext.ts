@@ -345,3 +345,24 @@ export function readProjectContextItem(input: ScanInput & { readonly kind: Proje
       return assertNever(input.kind, "project context kind");
   }
 }
+
+/** The value of a pure function of one scan, computed once per scan object: the children of one batch share the scan, so they share this too. */
+export function memoByScan<T>(compute: (scan: ProjectContextScan) => T): (scan: ProjectContextScan) => T {
+  const done = new WeakMap<ProjectContextScan, T>();
+  return (scan) => {
+    if (!done.has(scan)) done.set(scan, compute(scan));
+    return done.get(scan) as T;
+  };
+}
+
+/** One value read at most once per TTL (for a read that does not change within a batch, such as the system info). */
+export function createTtlValue<T>(read: () => T, options: { readonly ttlMs?: number; readonly now?: () => number } = {}): () => T {
+  const ttlMs = options.ttlMs ?? SCAN_CACHE_TTL_MS;
+  const now = options.now ?? Date.now;
+  let held: { readonly at: number; readonly value: T } | null = null;
+  return () => {
+    const at = now();
+    if (held === null || at - held.at >= ttlMs) held = { at, value: read() };
+    return held.value;
+  };
+}

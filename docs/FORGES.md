@@ -101,3 +101,5 @@ Run it with `bun test tests/projects/ProviderConformance.test.ts`. The registry 
 `CachedChangeRequestProvider` and `CachedIssueTracker` wrap a provider and a cache. They have the same `id` and `capabilities`. Reads take an optional last argument `{ force?, priority? }` (default `Normal`); the `...Cached` variants (`currentCached`, `detailCached`, `listCached`, `getCached`, `commentsCached`) return `{ value, fetchedAt, stale }`. Writes call the inner provider and then invalidate the `pr.` prefix of the repo. The option `rateLimit` reads limit info from a result and feeds the gate.
 
 Counters: `forgeCacheHits` and `forgeCacheMisses` (see `docs/LOGGING.md`).
+
+The host builds one shared stack with `createForgeStack` (`packages/host/src/methods/PullRequests.ts`): `GhCliForgeAdapter` -> `GithubChangeRequestProvider` -> `CachedChangeRequestProvider` over one process-wide `ForgeCache`. `git.pr.current` reads `current`; `git.pr.checks` and `git.pr.comments` read `detail`, all at Interactive priority. The `publish` callback of the cache is injected and defaults to none: the watcher step connects it to the forge event.

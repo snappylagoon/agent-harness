@@ -104,6 +104,64 @@ describe("the host", () => {
     expect(events.length).toBe(seen);
   });
 
+  test("runner: idle ticks back off to the cap, so a 400 ms window sees few ticks", async () => {
+    const runner = new Runner(() => undefined);
+    let ticks = 0;
+    runner.start({ name: HostLoop.Turns, everySeconds: 0.01, idleMaxSeconds: 0.08, isIdle: () => true, tick: async () => void (ticks += 1) });
+    await Bun.sleep(400);
+    await runner.stop();
+    expect(ticks).toBeGreaterThan(3);
+    expect(ticks).toBeLessThan(15);
+  });
+
+  test("runner: a nudge resets the backoff and runs a tick at once", async () => {
+    const runner = new Runner(() => undefined);
+    let ticks = 0;
+    runner.start({ name: HostLoop.Turns, everySeconds: 5, idleMaxSeconds: 30, isIdle: () => true, tick: async () => void (ticks += 1) });
+    runner.nudge(HostLoop.Turns);
+    await Bun.sleep(60);
+    await runner.stop();
+    expect(ticks).toBe(1);
+  });
+
+  test("runner: a nudge during a running tick is kept and runs the next tick at once", async () => {
+    const runner = new Runner(() => undefined);
+    let ticks = 0;
+    runner.start({
+      name: HostLoop.Turns,
+      everySeconds: 5,
+      tick: async () => {
+        ticks += 1;
+        if (ticks === 1) {
+          runner.nudge(HostLoop.Turns);
+          await Bun.sleep(30);
+        }
+      },
+    });
+    runner.nudge(HostLoop.Turns);
+    await Bun.sleep(150);
+    await runner.stop();
+    expect(ticks).toBe(2);
+  });
+
+  test("runner: nudges inside minNudgeSeconds make one tick at the window end, a forced nudge skips the window", async () => {
+    const runner = new Runner(() => undefined);
+    let ticks = 0;
+    runner.start({ name: HostLoop.Embedding, everySeconds: 30, minNudgeSeconds: 0.2, tick: async () => void (ticks += 1) });
+    runner.nudge(HostLoop.Embedding);
+    await Bun.sleep(40);
+    expect(ticks).toBe(1);
+    for (let one = 0; one < 5; one += 1) runner.nudge(HostLoop.Embedding);
+    await Bun.sleep(60);
+    expect(ticks).toBe(1);
+    await Bun.sleep(250);
+    expect(ticks).toBe(2);
+    runner.nudge(HostLoop.Embedding, true);
+    await Bun.sleep(40);
+    expect(ticks).toBe(3);
+    await runner.stop();
+  });
+
   test("the turns loop claims a pending turn under the host's worker: one name for the env and for claimedBy", async () => {
     const host = await open({ worker: "w-1", polling: { heartbeatSeconds: 5 }, loops: { turns: { everySeconds: 0.02 }, recovery: false } });
     const { turn } = await host.withEnv(async (env) => {

@@ -512,6 +512,11 @@ const DEFAULT_FILES_SECONDS = 600;
 const DEFAULT_FILES_BATCH = 100;
 const DETACHED_GRACE_MS = 10_000;
 const TURN_UNIT_LABEL = "turn.execute";
+const TURNS_PENDING_LABEL = "turns.pending";
+const TURNS_CLAIM_LABEL = "turns.claim";
+const EMBEDDING_DRAIN_LABEL = "embedding.drain";
+const TURNS_IDLE_MAX_SECONDS = 30;
+const EMBEDDING_MIN_NUDGE_SECONDS = 5;
 type LeaseAware = ISessionUnitOfWork & { readonly holdsLease?: () => boolean; readonly leaseHolder?: () => { readonly label: string } | null };
 
 export type HostAgent = Omit<IRegistryAgentSpec, "commit" | "name"> & { readonly name?: string };
@@ -1858,8 +1863,19 @@ class Host implements IHost {
     } finally {
       await unit[Symbol.asyncDispose]();
     }
-    if (mode === "write") this.runner.nudge(HostLoop.Embedding);
+    if (mode === "write") this.nudgeLoopsAfterWrite(label);
     return result;
+  }
+
+  /** A write commit may queue a turn or add embedding work. The loops own units never wake themselves or each other. */
+  private nudgeLoopsAfterWrite(label: string): void {
+    if (label === EMBEDDING_DRAIN_LABEL) {
+      return;
+    }
+    if (label !== TURNS_CLAIM_LABEL) {
+      this.runner.nudge(HostLoop.Turns);
+    }
+    this.runner.nudge(HostLoop.Embedding);
   }
 
   private report(event: HostEvent): void {
@@ -2089,7 +2105,7 @@ class Host implements IHost {
     if (model === null && liveExtractors(this.kernel.root) === null) {
       return null;
     }
-    const pass = this.withEnv((env) => drainBackground(env, model));
+    const pass = this.withEnv((env) => drainBackground(env, model), {}, EMBEDDING_DRAIN_LABEL);
     this.drains.add(pass);
     try {
       return await pass;
@@ -2107,7 +2123,7 @@ class Host implements IHost {
 
   wakeEmbeddingLoop(): void {
     this.startEmbeddingLoop();
-    this.runner.nudge(HostLoop.Embedding);
+    this.runner.nudge(HostLoop.Embedding, true);
   }
 
   private startEmbeddingLoop(): void {
@@ -2115,7 +2131,7 @@ class Host implements IHost {
     if ((this.phase !== "starting" && this.phase !== "started") || this.runner.has(HostLoop.Embedding) || loops.embedding === false || (this.embedding() === null && liveExtractors(this.kernel.root) === null)) {
       return;
     }
-    this.runner.start({ name: HostLoop.Embedding, everySeconds: loops.embedding?.everySeconds ?? 30, tick: () => this.drain() });
+    this.runner.start({ name: HostLoop.Embedding, everySeconds: loops.embedding?.everySeconds ?? 30, minNudgeSeconds: EMBEDDING_MIN_NUDGE_SECONDS, tick: () => this.drain() });
     this.running.push(HostLoop.Embedding);
   }
 
@@ -2185,14 +2201,20 @@ class Host implements IHost {
       this.runner.start({
         name: HostLoop.Turns,
         everySeconds: loops.turns.everySeconds ?? 1,
-        tick: () =>
-          this.withEnv(async (env) => {
+        idleMaxSeconds: TURNS_IDLE_MAX_SECONDS,
+        isIdle: (result) => (result as { readonly ran: number }).ran === 0,
+        tick: async () => {
+          if (!(await this.withReadEnv((env) => env.uow.turns.anyPending(), TURNS_PENDING_LABEL))) {
+            return { ran: 0 };
+          }
+          return await this.withEnv(async (env) => {
             let ran = 0;
             while (ran < perTick && (await executeNextTurn(env, { worker: this.worker })) !== null) {
               ran += 1;
             }
             return { ran };
-          }),
+          }, {}, TURNS_CLAIM_LABEL);
+        },
       });
       this.running.push(HostLoop.Turns);
     }

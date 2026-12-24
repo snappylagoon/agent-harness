@@ -252,3 +252,4 @@ A spec starts with a `Status:` line (proposed, decided, built, superseded) and t
 - [Events bus measurement](reports/2026-12-15-events-bus-measurement.md) - commit-to-delivery, refetch amplification, throughput, subscriber scaling and notification fan-out on libSQL and PostgreSQL, with a verdict per section 10 criterion of the pub/sub gaps plan.
 - [Plugin isolation: worker (spec)](2026-12-18-plugin-worker-isolation-spec.md) - spec only: `isolation: process|worker` on a plugins-file row, the RPC ctx, the worker lifecycle, the WORKERS row, refusal now and the acceptance proof (plan step w9).
 - [Settings tools: built, not benchmarked](reports/2026-12-23-settings-tools-built-not-benchmarked.md) - the model-facing text of the settings tools and their skill; no live run.
+- [Orchestrator ramp](reports/2026-12-24-orchestrator-ramp.md) - one orchestrator with N sub-agents, N+1 until the host breaks: the definition, the target and the round 0 baseline (B0 = 3).

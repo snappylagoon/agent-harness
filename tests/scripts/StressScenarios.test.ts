@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { evaluateBudgets, loadBudgets } from "../../scripts/stress/Budgets";
 import { digestHostLog } from "../../scripts/stress/HostLogTail";
 import { EXIT_BUDGET_FAIL, EXIT_PASS, EXIT_STALE, RampMode, buildPlan, describePlan, parseRampArgs, runRamp } from "../../scripts/stress/Ramp";
-import { DEFAULT_RAMP_SCENARIOS, SCENARIOS, ScenarioId, argsFor, findScenario, stepFor } from "../../scripts/stress/Scenarios";
+import { DEFAULT_RAMP_SCENARIOS, RAMP_SCENARIOS, SCENARIOS, ScenarioId, argsFor, findScenario, stepFor } from "../../scripts/stress/Scenarios";
 import { parseArgs } from "../../scripts/stress/Stress";
 import type { StressResult } from "../../scripts/stress/Stress";
 
@@ -35,6 +35,7 @@ const mapping: readonly [string, ScenarioId, number, Record<string, unknown>][] 
   ["R10 20000 files", ScenarioId.R10, 20000, { personas: "gitter=4", repoFiles: 20000 }],
   ["R11 at 16", ScenarioId.R11, 16, { sessions: 8 }],
   ["R12 K=4", ScenarioId.R12, 4, { sessions: 16, ui: 4 }],
+  ["R13 N=12", ScenarioId.R13, 12, { sessions: 0, personas: "orch=1,answerer=1", children: 12 }],
 ];
 test.each(mapping)("argsFor maps %s to the run arguments", (_label, id, n, expected) => {
   expect(argsFor(id, n, base)).toMatchObject(expected);
@@ -49,6 +50,14 @@ test("a scenario is found by its short name or its id", () => {
   expect(findScenario("r12")?.id).toBe(ScenarioId.R12);
   expect(findScenario("r5_poll_storm")?.short).toBe("R5");
   expect(findScenario("R99")).toBeUndefined();
+});
+
+test("R13 is found by name but is not part of the default ramp or of all", () => {
+  expect(findScenario("R13")?.id).toBe(ScenarioId.R13);
+  expect(SCENARIOS[ScenarioId.R13]).toMatchObject({ short: "R13", bisect: false, available: true });
+  expect(DEFAULT_RAMP_SCENARIOS).not.toContain(ScenarioId.R13);
+  expect(RAMP_SCENARIOS).not.toContain(ScenarioId.R13);
+  expect(SCENARIOS[ScenarioId.R13].ladder.slice(0, 3).map((s) => s.n)).toEqual([1, 2, 3]);
 });
 
 test("the arguments of a ramp have defaults", () => {
@@ -73,6 +82,7 @@ const badArgs: readonly [string, string[], string][] = [
   ["a missing value", ["--scenario"], "missing value"],
   ["an unknown scenario", ["--scenario", "R99"], "unknown scenario"],
   ["R11 in a ramp", ["--scenario", "R11"], "stress:soak"],
+  ["R13 in a ramp", ["--scenario", "R13"], "stress:orch"],
   ["a zero step duration", ["--step-duration", "0"], "at least 1"],
   ["a bad name", ["--name", "../x"], "--name"],
   ["hours in a ramp", ["--hours", "2"], "stress:soak"],

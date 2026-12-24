@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { BudgetLevel, type BudgetVerdict } from "../../scripts/stress/Budgets";
-import { type SearchOptions, type StepOutcome, StoppedBy, describeBreak, searchBreakingPoint } from "../../scripts/stress/Search";
+import { type SearchOptions, type StepOutcome, StoppedBy, describeBreak, linearSteps, searchBreakingPoint } from "../../scripts/stress/Search";
 import { Level } from "../../scripts/stress/Ui";
 
 const verdict = (outcome: Level): BudgetVerdict => ({ id: "lease_wait_timeouts", level: BudgetLevel.Fail, value: outcome === Level.Fail ? 1 : 0, limit: 0, outcome });
@@ -82,5 +82,23 @@ describe("early stops", () => {
     const lines: string[] = [];
     await search(runner(1000), { log: (l) => lines.push(l) });
     expect(lines).toHaveLength(LADDER.length);
+  });
+});
+
+describe("linear ladder", () => {
+  test.each([[1, 4, [1, 2, 3, 4]], [3, 3, [3]], [5, 2, []]] as const)("linearSteps(%d, %d)", (from, to, expected) => {
+    expect(linearSteps(from, to)).toEqual([...expected]);
+  });
+  test("it stops at the first failing step: no bisection, no confirm run", async () => {
+    const calls: number[] = [];
+    const result = await searchBreakingPoint({ steps: linearSteps(1, 10), linear: true, runStep: runner(4, calls) });
+    expect(calls).toEqual([1, 2, 3, 4]);
+    expect(result).toMatchObject({ stoppedBy: StoppedBy.BreakingPoint, largestPassing: 3, firstFailing: 4, band: null });
+  });
+  test("it reaches the end of the ladder when every step passes", async () => {
+    const calls: number[] = [];
+    const result = await searchBreakingPoint({ steps: linearSteps(1, 3), linear: true, runStep: runner(99, calls) });
+    expect(calls).toEqual([1, 2, 3]);
+    expect(result.stoppedBy).toBe(StoppedBy.LadderEnd);
   });
 });

@@ -6,6 +6,7 @@ import { consumerRows } from "@agent-harness/api/ConsumerPlugins";
 
 import { spawnSidecar } from "../golden/SpawnSidecar";
 import type { SpawnedSidecar } from "../golden/SpawnSidecar";
+import { AGENTS_DIR_ENV } from "./Agents";
 import { isolationEnv } from "../golden/Steps";
 
 export const STRESS_PROFILE = "stress-mock-wide";
@@ -56,6 +57,8 @@ export type StartStressHostOptions = {
   readonly listenTimeoutMs?: number;
   /** Runs after the folders exist and before the host starts: seeds the data folder or the projects folder. */
   readonly prepare?: (dirs: StressDirs) => Promise<void>;
+  /** Catalog agents (file name to text) written to an isolated agents folder the host reads (AGENT_HARNESS_AGENTS_DIR). */
+  readonly agentFiles?: Readonly<Record<string, string>>;
 };
 
 export type StressDirs = { readonly root: string; readonly data: string; readonly projects: string };
@@ -90,6 +93,9 @@ export async function startStressHost(options: StartStressHostOptions): Promise<
   const data = join(root, "data");
   mkdirSync(data, { recursive: true });
   const plugins = join(root, "plugins.json");
+  const agents = join(root, "agents");
+  mkdirSync(agents, { recursive: true });
+  for (const [file, text] of Object.entries(options.agentFiles ?? {})) writeFileSync(join(agents, file), text);
   let sidecar: SpawnedSidecar;
   try {
     await options.prepare?.({ root, data, projects });
@@ -99,7 +105,7 @@ export async function startStressHost(options: StartStressHostOptions): Promise<
       plugins,
       id: `stress-${options.id}`,
       agentModel: STRESS_MODEL,
-      env: { ...isolationEnv(root), [PROJECTS_DIR_ENV]: projects, [PROFILE_ENV]: profile },
+      env: { ...isolationEnv(root), [PROJECTS_DIR_ENV]: projects, [PROFILE_ENV]: profile, [AGENTS_DIR_ENV]: agents },
       ...(options.listenTimeoutMs === undefined ? {} : { listenTimeoutMs: options.listenTimeoutMs }),
     });
   } catch (error) {

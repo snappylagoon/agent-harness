@@ -54,6 +54,12 @@ const TABLE: Row[] = [
   ["churner deletes the session after a started turn", PersonaName.Churner, { state: PersonaState.Sending, sent: 0, turnId: null, ...c }, sent("t1"), PersonaState.Acting, PersonaCommandKind.Act],
   ["churner does not delete for a queued turn", PersonaName.Churner, { state: PersonaState.Sending, sent: 0, turnId: null, ...c }, sent(null), PersonaState.Thinking, PersonaCommandKind.Think],
   ["churner thinks after the delete", PersonaName.Churner, { state: PersonaState.Acting, done: 0, turnId: "t1", ...c }, { kind: PersonaEventKind.Acted, more: false }, PersonaState.Thinking, PersonaCommandKind.Think],
+  ["orch starts by sending", PersonaName.Orch, INITIAL_SNAPSHOT, { kind: PersonaEventKind.Start }, PersonaState.Sending, PersonaCommandKind.Send],
+  ["orch follows the lead turn", PersonaName.Orch, { state: PersonaState.Sending, sent: 0, turnId: null, ...c }, sent("t1"), PersonaState.Following, PersonaCommandKind.Follow],
+  ["orch waits for the children after the lead turn ended", PersonaName.Orch, { state: PersonaState.Following, turnId: "t1", ...c }, { kind: PersonaEventKind.Followed, timedOut: false }, PersonaState.Acting, PersonaCommandKind.Act],
+  ["orch stops when the lead turn did not end", PersonaName.Orch, { state: PersonaState.Following, turnId: "t1", ...c }, { kind: PersonaEventKind.Followed, timedOut: true }, PersonaState.Stopped, PersonaCommandKind.None],
+  ["orch stops after the children ended", PersonaName.Orch, { state: PersonaState.Acting, done: 0, turnId: "t1", ...c }, { kind: PersonaEventKind.Acted, more: false }, PersonaState.Stopped, PersonaCommandKind.None],
+  ["orch never sends a second lead turn after a failure", PersonaName.Orch, { state: PersonaState.Following, turnId: "t1", ...c }, { kind: PersonaEventKind.Failed }, PersonaState.Stopped, PersonaCommandKind.None],
   ["churner sends again after thinking", PersonaName.Churner, { state: PersonaState.Thinking, ...c }, { kind: PersonaEventKind.Thought }, PersonaState.Sending, PersonaCommandKind.Send],
 ];
 
@@ -80,7 +86,7 @@ test.each(ALL)("%s: a stop event is final and every later event is stale", (name
   expect(later.command.kind).toBe(PersonaCommandKind.None);
 });
 
-test.each(ALL)("%s: a failure retries after thinking, and enough failures in a row stop it", (name) => {
+test.each(ALL.filter((name) => name !== PersonaName.Orch))("%s: a failure retries after thinking, and enough failures in a row stop it", (name) => {
   const retry = step(name, { state: PersonaState.Sending, sent: 0, turnId: null, failures: 0, cycles: 0 }, { kind: PersonaEventKind.Failed });
   expect(retry.snapshot).toMatchObject({ state: PersonaState.Thinking, failures: 1 });
   expect(retry.command.kind).toBe(PersonaCommandKind.Think);
@@ -107,8 +113,23 @@ test("the persona table parses counts, a bare name and bad input", () => {
 });
 
 test("--sessions is the typist count and --personas rows replace rows of the same name", () => {
-  expect(personaRowsOf({ sessions: 8, personas: undefined }).map((r) => [r.name, r.count])).toEqual([["typist", 8]]);
-  expect(personaRowsOf({ sessions: 1, personas: "typist=2,answerer=1" }).map((r) => [r.name, r.count])).toEqual([["typist", 2], ["answerer", 1]]);
+  expect(personaRowsOf({ sessions: 8, personas: undefined, children: 0 }).map((r) => [r.name, r.count])).toEqual([["typist", 8]]);
+  expect(personaRowsOf({ sessions: 1, personas: "typist=2,answerer=1", children: 0 }).map((r) => [r.name, r.count])).toEqual([["typist", 2], ["answerer", 1]]);
+});
+
+test.each([
+  ["with an orch lead the answerer only answers", "orch=1,answerer=1", false],
+  ["without an orch lead the answerer keeps its checks", "typist=1,answerer=1", true],
+])("%s", (_name, personas, checks) => {
+  const answerer = personaRowsOf({ sessions: 1, personas, children: 0 }).find((r) => r.name === "answerer");
+  expect(answerer?.options.answerChecks).toBe(checks);
+});
+
+test("--children sets the lead child count of the orch row only", () => {
+  const rows = personaRowsOf({ sessions: 0, personas: "orch=1,answerer=1", children: 12 });
+  expect(rows.map((r) => [r.name, r.options.children])).toEqual([["orch", 12], ["answerer", 0]]);
+  expect(parseArgs(["--children", "5"]).children).toBe(5);
+  expect(parseArgs([]).children).toBe(0);
 });
 
 test("the arguments parse with defaults and refuse an unknown flag", () => {

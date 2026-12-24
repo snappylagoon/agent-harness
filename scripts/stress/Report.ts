@@ -16,6 +16,21 @@ export const machineFacts = (): Machine => ({ cpu: os.cpus()[0]?.model.trim() ??
 
 export type ReportStep = { readonly n: number; readonly elapsedS: number; readonly ops: Readonly<Record<string, OpSummary>>; readonly verdicts: readonly BudgetVerdict[]; readonly stale?: string | null };
 export type ReportScenario = { readonly id: string; readonly title: string; readonly steps: readonly ReportStep[]; readonly search?: SearchResult };
+/** One row of the orch table (R13): the numbers of one N. A number the run did not measure is NaN (it prints as `-`). */
+export type OrchRecord = {
+  readonly n: number;
+  readonly pass: boolean;
+  /** The id of the first violated budget or orch row, or null. */
+  readonly firstViolated: string | null;
+  /** The lead turn plus the wait for the last child, in ms. */
+  readonly wallMs: number;
+  readonly childrenSeen: number;
+  readonly childrenDone: number;
+  readonly loopLag: { readonly p50: number; readonly p99: number; readonly max: number };
+  readonly leaseWait: { readonly p99: number; readonly max: number };
+  readonly gitQueueMax: number;
+  readonly rssMaxMb: number;
+};
 export type LeakRow = { readonly check: string; readonly value: number; readonly ok: boolean };
 
 export type ReportInput = {
@@ -36,6 +51,8 @@ export type ReportInput = {
   readonly leaseWaitHolders?: readonly { readonly holder: string; readonly count: number }[];
   readonly ui?: UiResult | null;
   readonly leaks?: readonly LeakRow[];
+  /** The orch table of R13: one row per N. */
+  readonly orch?: readonly OrchRecord[];
 };
 
 const fmt = (value: number): string => (Number.isFinite(value) ? (Number.isInteger(value) ? String(value) : value.toFixed(1)) : "-");
@@ -49,6 +66,14 @@ function stepSection(step: ReportStep): string[] {
   lines.push(...table(["op", "count", "p50 ms", "p95 ms", "p99 ms", "max ms", "errors"], ops.map(([op, s]) => [op, s.count, fmt(s.p50), fmt(s.p95), fmt(s.p99), fmt(s.max), s.errors])), "");
   lines.push(...table(["budget", "level", "value", "limit", "result"], step.verdicts.map((v) => [v.id, v.level, fmt(v.value), fmt(v.limit), v.outcome])), "");
   return lines;
+}
+
+/** The orch table: one row per N. */
+export function orchTable(records: readonly OrchRecord[]): string[] {
+  return table(
+    ["N", "result", "first violated", "wall ms", "children done", "loop_lag p50 ms", "loop_lag p99 ms", "loop_lag max ms", "lease_wait p99 ms", "lease_wait max ms", "git_queue max", "RSS max MB"],
+    records.map((r) => [r.n, r.pass ? Level.Pass : Level.Fail, r.firstViolated ?? "-", fmt(r.wallMs), `${r.childrenDone}/${r.childrenSeen}`, fmt(r.loopLag.p50), fmt(r.loopLag.p99), fmt(r.loopLag.max), fmt(r.leaseWait.p99), fmt(r.leaseWait.max), fmt(r.gitQueueMax), fmt(r.rssMaxMb)]),
+  );
 }
 
 function uiSection(ui: UiResult | null | undefined): string[] {
@@ -87,6 +112,7 @@ export function renderReport(input: ReportInput): string {
     for (const step of scenario.steps) lines.push(...stepSection(step));
     if (scenario.search !== undefined) lines.push(`Breaking point: ${describeBreak(scenario.search)}`, "");
   }
+  if (input.orch !== undefined && input.orch.length > 0) lines.push("## Orchestrator ramp", "", ...orchTable(input.orch), "");
   lines.push("## Breaking point", "");
   const searched = input.scenarios.filter((s) => s.search !== undefined);
   if (searched.length === 0) lines.push("No search was run.", "");

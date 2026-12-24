@@ -45,7 +45,7 @@ const USAGE = [
 ].join("\n");
 const VALUE_FLAGS = ["scenario", "step-duration", "wall-minutes", "budgets", "report-dir", "name", "seed", "profile", "hours", "of-breaking-point"];
 const SWITCH_FLAGS = ["dry-run", "soak"];
-const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+export const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 /** Parses the command line. Throws a message with the usage on a bad flag or value. `--soak` selects the soak mode (the `stress:soak` script). */
 export function parseRampArgs(argv: readonly string[]): RampArgs {
@@ -99,6 +99,7 @@ function parseScenarios(text: string | undefined): ScenarioId[] {
     const scenario = findScenario(part);
     if (scenario === undefined) throw new Error(`unknown scenario "${part}"; known: ${Object.values(SCENARIOS).map((s) => s.short).join(", ")}, all\n${USAGE}`);
     if (scenario.id === Ids.R11) throw new Error(`R11 is a soak: use bun run stress:soak\n${USAGE}`);
+    if (scenario.id === Ids.R13) throw new Error(`R13 is the orchestrator ramp: use bun run stress:orch\n${USAGE}`);
     return scenario.id;
   });
 }
@@ -240,7 +241,7 @@ export async function runRamp(args: RampArgs, deps: RampDeps): Promise<RampOutco
   return { exitCode, markdownPath: written.markdownPath, rawPath: written.rawPath, staleSteps };
 }
 
-function gitHead(): string {
+export function gitHead(): string {
   const out = spawnSync("git", ["rev-parse", "--short", "HEAD"], { cwd: join(import.meta.dir, "..", ".."), encoding: "utf8" });
   return out.status === 0 ? out.stdout.trim() : "unknown";
 }

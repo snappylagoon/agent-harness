@@ -98,7 +98,7 @@ export type StressBindingOptions = {
   readonly statsFile?: string;
 };
 
-type SessionState = { calls: number; turnCalls: number };
+type SessionState = { calls: number; turnCalls: number; turns: number };
 
 type MessageLike = { role?: string; content?: unknown };
 
@@ -114,6 +114,13 @@ function textOfContent(content: unknown): string | undefined {
 function stringField(source: unknown, key: string): string | undefined {
   const value = (source as Record<string, unknown> | undefined)?.[key];
   return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+/** The text from the first line that starts with the control marker, or undefined. A project chat puts a note block before the person's text, so the control line is not always the first line. */
+export function controlTail(text: string | undefined): string | undefined {
+  if (text === undefined) return undefined;
+  const at = text.search(/(^|\n)[ \t]*@stress/);
+  return at < 0 ? undefined : text.slice(text.indexOf("@stress", at));
 }
 
 export class StressBinding implements IAiBinding {
@@ -135,7 +142,7 @@ export class StressBinding implements IAiBinding {
   private inspect(request: ChatRequest): { controlText: string | undefined; sessionId: string; metadataScript: unknown } {
     const messages = request.messages as unknown as MessageLike[];
     const users = messages.filter((message) => message.role === "user").map((message) => textOfContent(message.content));
-    const controlText = users.find((text) => text?.trimStart().startsWith("@stress")) ?? users[0];
+    const controlText = users.map(controlTail).find((text) => text !== undefined) ?? users[0];
     const metadata = (request as { metadata?: unknown }).metadata;
     const explicit = stringField(request, "session_id") ?? stringField(request, "user") ?? stringField(metadata, "session_id");
     const sessionId = explicit ?? `first:${stressHash(users[0] ?? "").toString(16)}`;
@@ -156,12 +163,15 @@ export class StressBinding implements IAiBinding {
         name = wanted as string;
       }
     }
-    const state = this.sessions.get(sessionId) ?? { calls: 0, turnCalls: 0 };
+    const state = this.sessions.get(sessionId) ?? { calls: 0, turnCalls: 0, turns: 0 };
     this.sessions.set(sessionId, state);
     const last = (request.messages as unknown as MessageLike[])[request.messages.length - 1];
     const hasToolResults = last?.role === "tool";
-    if (!hasToolResults) state.turnCalls = 0;
-    const step = stepFor(script, state.turnCalls, hasToolResults);
+    if (!hasToolResults) {
+      state.turnCalls = 0;
+      state.turns += 1;
+    }
+    const step = stepFor(script, state.turnCalls, hasToolResults, state.turns > 1);
     const callIndex = state.calls;
     state.calls += 1;
     state.turnCalls += 1;

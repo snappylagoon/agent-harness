@@ -43,6 +43,7 @@ test.each([
 
 test("the queue panel shows the line typed for a queued prompt command, not its expansion", async () => {
   const { default: QueuePanel } = await import("@agent-harness/app/features/chat/QueuePanel");
+  const demo = createDemoBackend();
   const queue = {
     steering: [],
     queued: [{ entry: { id: "r1", content: { role: "user", content: parts } }, ui: { kind: "queued" }, failure: null }],
@@ -51,7 +52,14 @@ test("the queue panel shows the line typed for a queued prompt command, not its 
     sort: { kind: "idle" },
     sortable: false,
   };
-  const ui = render(<QueuePanel queue={queue as never} onEdit={() => undefined} />);
+  const ui = render(
+    <ClientProvider value={{ client: demo.client, mode: "demo", label: "Fixture" }}>
+      <QueryClientProvider client={createQueryClient()}>
+        <QueuePanel queue={queue as never} onEdit={() => undefined} />
+      </QueryClientProvider>
+    </ClientProvider>,
+  );
   expect(Array.from(ui.container.querySelectorAll("[data-slot=queue-item] p")).map((one) => one.textContent)).toEqual([LINE]);
   ui.unmount();
+  await demo.client.close();
 });

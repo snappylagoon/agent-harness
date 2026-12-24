@@ -8,13 +8,12 @@ import { Textarea } from "@/components/ui/textarea";
 
 import type { GitPrComment, GitPrThread } from "../../client/PullRequests";
 import { formatRelative } from "../../lib/Format";
+import { CommentsFilter } from "../issues/CommentsFilter";
 import { Markdown } from "../markdown/Markdown";
 import {
-  ComposerPhase, PrFilter, PrTabEventKind, ReplyPhase, filterCount, filterLabel, groupThreads, replyDraft, threadsOfFilter,
+  ComposerPhase, PrFilter, PrTabEventKind, ReplyPhase, filterCount, groupThreads, replyDraft, threadsOfFilter,
 } from "./PrTabState";
 import type { PrTabEvent, PrTabState } from "./PrTabState";
-
-const FILTERS: readonly PrFilter[] = [PrFilter.All, PrFilter.Humans, PrFilter.Bots];
 
 export type CommentActions = {
   readonly onOpenFile: (path: string, line: number | undefined) => void;
@@ -125,13 +124,8 @@ export function PrComments({ threads, load, state, dispatch, actions, busy }: {
               </div>
             </div>
           )}
-          <div role="group" aria-label="Comment filter" className="flex h-(--chrome-height) items-center gap-1 px-2">
-            {FILTERS.map((one) => (
-              <Button key={one} type="button" size="xs" variant={state.filter === one ? "secondary" : "ghost"} aria-pressed={state.filter === one} onClick={() => dispatch({ kind: PrTabEventKind.FilterChanged, filter: one })}>
-                {filterLabel(one)} {filterCount(threads, one)}
-              </Button>
-            ))}
-          </div>
+          <CommentsFilter value={state.filter} counts={{ [PrFilter.All]: filterCount(threads, PrFilter.All), [PrFilter.Humans]: filterCount(threads, PrFilter.Humans), [PrFilter.Bots]: filterCount(threads, PrFilter.Bots) }}
+            onChange={(filter) => dispatch({ kind: PrTabEventKind.FilterChanged, filter })} />
           {load === "loading" ? <p role="status" className="px-3 py-2 text-xs text-muted-foreground">Loading comments…</p>
             : load === "failed" ? <p role="alert" className="px-3 py-2 text-xs text-destructive">The comments could not be loaded.</p>
             : threads.length === 0 ? <p className="px-3 py-2 text-xs text-muted-foreground">No comments yet.</p> : (

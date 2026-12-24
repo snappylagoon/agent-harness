@@ -9,7 +9,7 @@ import { MetricsCollector } from "./Metrics";
 import type { MetricsSummary } from "./Metrics";
 import { REPO_SIZE_SMALL, makeRepoFixture } from "./Fixtures";
 import type { RepoFixture } from "./Fixtures";
-import { DEFAULT_PERSONA_OPTIONS, PersonaName, parsePersonaTable, runPersona, totalStats } from "./Persona";
+import { DEFAULT_PERSONA_OPTIONS, ORCH_CHILD_TIMEOUT_MS, PersonaName, parsePersonaTable, runPersona, totalStats } from "./Persona";
 import type { PersonaReport, PersonaRow, PersonaStats, PersonaWorld } from "./Persona";
 import { seedTranscriptSessions } from "./Seed";
 import { STRESS_PROFILE, acquireStressLock, startStressHost } from "./Spawn";
@@ -26,6 +26,8 @@ export const DEFAULT_TRANSCRIPT_MESSAGES = 1000;
 export const DEFAULT_TRANSCRIPT_SESSIONS = 2;
 const DRAIN_TIMEOUT_MS = 30_000;
 const HARD_TIMEOUT_SLACK_MS = 180_000;
+/** An orch run waits for the lead turn and then for the children, each up to the persona timeout, past the duration. */
+const ORCH_WAIT_SLACK_MS = 2 * ORCH_CHILD_TIMEOUT_MS;
 
 /** The steps of one run, in order; the hard timeout names the one that did not end. */
 export const RunStep = { Lock: "lock", Host: "host", Health: "health", Personas: "personas", Drain: "drain", Stop: "stop" } as const;
@@ -45,11 +47,13 @@ export type StressArgs = {
   readonly repoFiles: number;
   /** Browser pages of the optional UI probes (0 = off). */
   readonly ui: number;
+  /** Orch: sub-agents the lead starts (0: the script default). */
+  readonly children: number;
 };
 
 const USAGE =
-  "usage: bun run stress [--sessions N] [--personas typist=2,spammer=1,fanout=1,answerer=1,reader=1,tabber=1,gitter=1,churner=1] [--duration S] [--seed X] [--profile NAME] [--transcript-messages N] [--transcript-sessions N] [--repo-files N] [--ui K]";
-const FLAGS = ["sessions", "personas", "duration", "seed", "profile", "transcript-messages", "transcript-sessions", "repo-files", "ui"];
+  "usage: bun run stress [--sessions N] [--personas typist=2,spammer=1,fanout=1,answerer=1,reader=1,tabber=1,gitter=1,churner=1] [--duration S] [--seed X] [--profile NAME] [--transcript-messages N] [--transcript-sessions N] [--repo-files N] [--ui K] [--children N]";
+const FLAGS = ["sessions", "personas", "duration", "seed", "profile", "transcript-messages", "transcript-sessions", "repo-files", "ui", "children"];
 
 /** Parses the command line. Throws a message with the usage on a bad flag or value. */
 export function parseArgs(argv: readonly string[]): StressArgs {
@@ -75,14 +79,15 @@ export function parseArgs(argv: readonly string[]): StressArgs {
     transcriptSessions: whole("transcript-sessions", DEFAULT_TRANSCRIPT_SESSIONS, 1),
     repoFiles: whole("repo-files", REPO_SIZE_SMALL, 1),
     ui: whole("ui", 0, 0),
+    children: whole("children", 0, 0),
   };
 }
 
 /** The persona table of a run: `--sessions` is the typist count; `--personas` rows replace the rows of the same name. */
-export function personaRowsOf(args: Pick<StressArgs, "sessions" | "personas">): PersonaRow[] {
+export function personaRowsOf(args: Pick<StressArgs, "sessions" | "personas" | "children">): PersonaRow[] {
   const rows = new Map<PersonaName, PersonaRow>();
   rows.set(PersonaName.Typist, { name: PersonaName.Typist, count: args.sessions, options: DEFAULT_PERSONA_OPTIONS.typist });
-  for (const row of parsePersonaTable(args.personas ?? "")) rows.set(row.name, row);
+  for (const row of parsePersonaTable(args.personas ?? "", { orch: { children: args.children } })) rows.set(row.name, row);
   return [...rows.values()].filter((row) => row.count > 0);
 }
 
@@ -161,7 +166,8 @@ export async function runStress(options: StressRunOptions): Promise<StressResult
     lock?.release();
   };
 
-  const hardMs = options.durationS * 1000 + (options.lockTimeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS) + HARD_TIMEOUT_SLACK_MS;
+  const orchWaitMs = personaRowsOf(options).some((row) => row.name === PersonaName.Orch) ? ORCH_WAIT_SLACK_MS : 0;
+  const hardMs = options.durationS * 1000 + (options.lockTimeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS) + HARD_TIMEOUT_SLACK_MS + orchWaitMs;
   const hard = setTimeout(() => {
     stale = step;
     log(`${STALE_PREFIX} ${step}`);
@@ -214,11 +220,15 @@ export async function runStress(options: StressRunOptions): Promise<StressResult
     const plan = rows.flatMap((row) => Array.from({ length: row.count }, (_, i) => ({ id: `${row.name}-${i + 1}`, row })));
     log(`stress: ${plan.length} personas for ${options.durationS} s: ${rows.map((row) => `${row.name}=${row.count}`).join(" ")} (seed ${options.seed})`);
     const run = new AbortController();
-    const timer = setTimeout(() => run.abort(), options.durationS * 1000);
+    // The duration is the least time of the run. An orch persona is not cut off: the run ends when it has stopped (its own timeouts and the hard timeout bound the wait).
+    const orchRuns: Promise<PersonaReport>[] = [];
+    const timer = setTimeout(() => (orchRuns.length === 0 ? run.abort() : void Promise.all(orchRuns).then(() => run.abort())), options.durationS * 1000);
     stop.signal.addEventListener("abort", () => run.abort(), { once: true });
-    const running = plan.map(({ id, row }) =>
-      runPersona(id, row.name, options.think === undefined ? row.options : { ...row.options, think: options.think }, { driver, signal: run.signal, seed: options.seed, log, world }),
-    );
+    const running = plan.map(({ id, row }) => {
+      const persona = runPersona(id, row.name, options.think === undefined ? row.options : { ...row.options, think: options.think }, { driver, signal: run.signal, seed: options.seed, log, world });
+      if (row.name === PersonaName.Orch) orchRuns.push(persona);
+      return persona;
+    });
     const settled = Promise.all(running);
     const progress = setInterval(() => log(`stress: t=${elapsed(started)} s, ops=${collector.summary().ops["turn_complete"]?.count ?? 0} turns completed`), options.progressEveryMs ?? PROGRESS_EVERY_MS);
     await Promise.race([settled, new Promise<void>((resolve) => run.signal.addEventListener("abort", () => resolve(), { once: true }))]);
@@ -253,7 +263,7 @@ export async function runStress(options: StressRunOptions): Promise<StressResult
     ok: stale === null && !failed && totals.unexpected === 0 && (finalUi === null || finalUi.skipped || finalUi.failureScreenHits === 0),
     stale,
     resultPath,
-    args: { sessions: options.sessions, personas: options.personas, durationS: options.durationS, seed: options.seed, profile: options.profile, transcriptMessages: options.transcriptMessages, transcriptSessions: options.transcriptSessions, repoFiles: options.repoFiles, ui: options.ui },
+    args: { sessions: options.sessions, personas: options.personas, durationS: options.durationS, seed: options.seed, profile: options.profile, transcriptMessages: options.transcriptMessages, transcriptSessions: options.transcriptSessions, repoFiles: options.repoFiles, ui: options.ui, children: options.children },
     personas: reports.map((r) => ({ id: r.id, name: r.name, final: r.final.state, cycles: r.final.cycles, stats: r.stats })),
     totals,
     metrics: metricsOut,

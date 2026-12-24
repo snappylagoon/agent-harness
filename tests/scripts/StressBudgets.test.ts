@@ -23,7 +23,7 @@ const opSummary = (p95: number, count = 10, errors = 0) => ({ ...stats(Array.fro
 const resultOf = (over: { hostLog?: HostLogDigest; ops?: StressResult["metrics"]["ops"]; unexpected?: number; stale?: string | null; hostRss?: StressResult["metrics"]["hostRss"]; ui?: StressResult["ui"]; elapsedS?: number } = {}): StressResult =>
   ({
     ok: true, stale: over.stale ?? null, resultPath: "", args: {} as StressResult["args"], personas: [], hostPid: null, hostStopped: true, elapsedS: over.elapsedS ?? 60, ui: over.ui ?? null,
-    totals: { turnsCompleted: 0, turnsFailed: 0, turnsStale: 0, sent: 0, tolerated: 0, unexpected: over.unexpected ?? 0, refusals: 0, gaps: 0 },
+    totals: { turnsCompleted: 0, turnsFailed: 0, turnsStale: 0, sent: 0, tolerated: 0, unexpected: over.unexpected ?? 0, refusals: 0, gaps: 0, orchWallMs: 0, childrenSeen: 0, childrenDone: 0 },
     metrics: { ops: over.ops ?? {}, errorsByCode: {}, hostRss: over.hostRss ?? { samples: 0, lastMb: 0, maxMb: 0 }, hostLog: over.hostLog },
   }) as StressResult;
 

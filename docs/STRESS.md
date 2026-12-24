@@ -1,6 +1,6 @@
 # Stress runs: `bun run stress`, `stress:ramp`, `stress:soak`
 
-`bun run stress` starts one isolated host with the mock model and drives it with personas for a set time. It then prints a metrics summary and writes a JSON result. It is the breadth runner of the host scale plan ([plan](specs/2026-12-23-host-scale-and-stress-plan.md), [design](specs/investigations/2026-12-23-stress-test-design.md)). The scenarios R1 to R12, the budgets, the reports and the breaking-point search come in step x6. This page covers what is built now: eight personas, repo fixtures and a long-transcript seeder.
+`bun run stress` starts one isolated host with the mock model and drives it with personas for a set time. It then prints a metrics summary and writes a JSON result. It is the breadth runner of the host scale plan ([plan](specs/2026-12-23-host-scale-and-stress-plan.md), [design](specs/investigations/2026-12-23-stress-test-design.md)). The scenarios R1 to R13, the budgets, the reports and the breaking-point search come in step x6. This page covers what is built now: nine personas, repo fixtures and a long-transcript seeder.
 
 ## What a run does
 
@@ -31,6 +31,7 @@
 | `--transcript-messages N` | 1000 | Reader: messages in each seeded session (ramp value 10000) |
 | `--transcript-sessions N` | 2 | Reader: seeded sessions |
 | `--repo-files N` | 1000 | Gitter: files in the repo fixture (ramp value 20000) |
+| `--children N` | 0 (the script default, 4) | Orch: sub-agents the lead starts |
 
 Example: `bun run stress --sessions 8 --duration 20`. One example per new persona: `bun run stress --sessions 0 --personas reader=2 --transcript-messages 10000`, `--personas tabber=3`, `--personas gitter=1 --repo-files 20000`, `--personas churner=4`.
 
@@ -47,6 +48,7 @@ Each persona is a small state machine in `scripts/stress/Persona.ts`. The states
 | `tabber` | Send a `chat` turn, open 3 to 30 streams (`sessions.watch` and `turns.follow` of that turn) and drop them at once, without waiting for the end of the feed. Start a second turn while the tabs are gone. Reconnect each stream with its last cursor, read for a short time, count the gap markers (`gaps`) |
 | `gitter` | No turn. Create a project on the repo fixture, make 1 to 10 workspaces (`projects.workspaces.create`), poll `projects.workspaces.list` and `status` every `pollMs` (1 s) for 3 rounds, remove the workspaces. The project is made once and reused |
 | `churner` | Create a session, send a `chat` turn, delete the session: half of the time while the turn runs (a refusal counts as `tolerated`), half of the time after the turn ended (it must work). Repeat with a new session |
+| `orch` | One cycle, then it stops. Send the `orch` lead script with `--children N` sub-agents, follow the lead turn (up to 5 minutes), then poll `jobs.list` of the session until no job is `running` (up to 5 minutes). It never cancels a child. It records the wall time from the send to the last child (`orchWallMs`), the jobs seen and the jobs that `succeeded` (`childrenSeen`, `childrenDone`). A failure ends it at once (no second lead turn). A run with an `orch` persona is not cut off at `--duration`: the duration is the least time, and the run ends when `orch` has stopped (the hard timeout adds 10 minutes) |
 | `answerer` | Send a turn that asks a question. Poll `approvals.waiting` and answer any held question or approval after a random delay. The first answer has the wrong kind (it must be refused). The second answer is sent twice (the repeat must be refused or acknowledged as already held) |
 
 The personas `reader`, `tabber` and `gitter` need no turn: their first step is an action (`startsWithAct`). `reader` without seeded sessions and `gitter` without a repo fixture log the line `needs ...` and stop with the reason `broken`. The `stats` gain `gaps`. A stream is dropped from the client side (`stream.close()` and an abort): the SDK offers no way to cut the socket without a close frame, so this is the closest the driver gets. Think times and the other options (`streams`, `pollMs`, `pollRounds`, `workspacesMax`, `pageSize`, `pageDepth`) are in `DEFAULT_PERSONA_OPTIONS`. Calls that can race with a turn (cancel, withdraw, move, answer) may be refused by the host: that counts as `tolerated`. A failure of a call that must work, a turn that ends `failed`, or a wrong-kind answer that is not refused counts as `unexpected`.
@@ -87,7 +89,7 @@ Exit codes: 0 clean, 1 unexpected errors, 2 a stale step, 64 bad arguments.
 
 A step that does not end prints `STALE: <step>` and the run goes on to clean up. The UI probe adds the line `STALE: ui server`. The steps are `lock`, `host`, `health`, `personas`, `drain` and `stop`. A hard timeout (duration plus the lock timeout plus 180 seconds) prints `STALE: <step>`, stops the host, releases the lock and exits with code 2. A turn that does not end in 60 seconds prints `STALE: turn <id> of session <id> did not end ...` and counts as `turnsStale`.
 
-## Scenarios R1 to R12
+## Scenarios R1 to R13
 
 Each scenario is a row of `SCENARIOS` in `scripts/stress/Scenarios.ts` (id, ladder, persona table). `argsFor(id, n, base)` maps a ladder step to the arguments of one run. A scenario that cannot run is listed with a reason in the report; it is never faked.
 
@@ -105,6 +107,32 @@ Each scenario is a row of `SCENARIOS` in `scripts/stress/Scenarios.ts` (id, ladd
 | R10 `r10_git` | `gitter=4` | 1000 and 20000 repo files | Git queue stays bounded on big repos | built; not built: a `tools_mix` bash git script |
 | R11 `r11_soak` | `typist=N/2` plus one of each other persona | one run of H hours | Leak slope, no restart | built (`stress:soak`) |
 | R12 `r12_ui` | `typist=16` plus K pages | K = 1, 4, 8 | Frame time and failure screens under load | built (needs Edge and `playwright-core`; skipped otherwise) |
+| R13 `r13_orch` | `orch=1,answerer=1` | N = 1 to 64 sub-agents, linear (`stress:orch`, not in `stress:ramp`, not in `all`) | One orchestrator with N sub-agents: where the host breaks | built (see Orchestrator ramp) |
+
+## Orchestrator ramp (R13, `stress:orch`)
+
+One orchestrator session starts N sub-agents at once. N goes from `--from` to `--to` in steps of +1 (a linear ladder, `linearSteps` and `searchBreakingPoint({ linear: true })`: every step runs once, there is no bisection and no confirm run) and the run stops at the first failing step. That step is the breaking point; the capacity B is the largest passing N. Each step is one `runStress` run with `orch=1,answerer=1` and `--children N` (isolated data dir, mock model, below-normal priority, the run lock).
+
+The scripts (`packages/plugin-providers/src/StressScript.ts`; control line `{"script":"orch","children":N,"askShare":0.25}`):
+
+- `orch` is the lead. Its first step has N `agent_builder` calls; each task is `@stress {"script":"orch_child","index":i,"askShare":s}` and a short brief. Its second step is a short answer. A later turn of the lead session that carries no tool results (the continuation turn that delivers a child result) serves the `later` step (a short answer): it never starts the children again.
+- `orch_child` (index i) is deterministic per index: a thinking block, 3 to 6 tool calls (`file_read` of `README.md` and `bash` `echo stress`, each in its own step), a final answer, then stop. A share `askShare` of the children (spread evenly: 0.25 is every 4th child) first calls `ask_user_question`; the `answerer` persona answers it.
+- `children` is valid only on `orch` (1 to 256) and `index` only on `orch_child`; any other script refuses them. These two scripts are not default scripts: the hash of a session id never picks them.
+
+How the host runs a delegate (docs/AGENTS.md, docs/JOBS_AND_SUBAGENT_SESSIONS.md): a delegate call returns at once with a job handle; the lead turn does not wait. The result is delivered later, steered into a running turn or as a continuation turn. So the lead turn ends after its second step, and the `orch` persona waits for the jobs: the orchestrator wall time is from the send to the end of the last job. Limits that apply to the lead: `maxRunningDelegates` is 64 in the `stress-mock-wide` profile; the live sub-agents of one task tree are capped at `maxLiveSubagentsPerTree` (16 by default) and a call over the cap is refused at once (`delegate_tree_full`, no child session). A refused child has no job, so a step with N above the cap fails with `orch_children_unfinished`. That cap is a host rule, not a defect of the ramp: a run that needs N above 16 must raise it for the run and say so in its report.
+
+A step passes only when none of these rows fails (`orchVerdicts` in `scripts/stress/Orch.ts`):
+
+| Row | Fails when |
+|---|---|
+| budgets of `budgets.json` | the generic fail rows (`crash`, `loop_lag_max_ms`, `lease_wait_timeouts`, `unexpected_errors`, `git_queue_timed_out`, `sql_busy_gave_up`, `stale`) fail |
+| promoted rows | `loop_lag_p99_ms`, `lease_wait_max_ms` and `git_queue_queued_max` are `warn` in the generic ramp and are **promoted to fail** here (the file itself is not changed). The lease wait has no p99 budget row: the max row stands for it, the p99 is only reported. The heap slope is a soak row and is not measured |
+| `orch_turn_failed` | the lead turn ended `failed`, or there is no `orch` persona report |
+| `orch_children_unfinished` | fewer than N jobs ended `succeeded` |
+| `orch_stale_turns` | a turn or a child did not end in time |
+| `orch_host_not_stopped` | the host was not stopped cleanly |
+
+Every other `warn` row stays a warning. Per step the report has an `Orchestrator ramp` table (N, result, first violated row, orchestrator wall time, children done, loop lag p50, p99 and max, lease wait p99 and max, git queue max, host RSS max) and the raw dir gets `orch-summary.json` (the same numbers per step, the largest passing N, the first failing N and the row that broke first). Each step also keeps its full result under `steps/`.
 
 ## Budgets
 
@@ -144,7 +172,7 @@ To tune: edit the file, or pass another file with `--budgets PATH` (same format)
 
 ## Breaking-point search
 
-`scripts/stress/Search.ts` (`searchBreakingPoint`) walks the ladder of a scenario from the lowest step. The first step with a FAIL verdict is the first failing step. For a scenario that bisects (R1, R3, R4, R5) it then tries up to 3 values between the last pass and the first failure, and repeats the boundary step twice: a mixed result is a band, not a point. A scenario with named rungs (R2, R6 to R10, R12) is not bisected. It stops on the first of: a stale step, a host that is dead or not stopped, the wall limit (`--wall-minutes`), an interrupt (SIGINT), or the end of the ladder. The verdict line reads `breaks at N = 48: <budget id>; largest passing N = 32`, `breaks between N = a and N = b (flaky boundary)`, or `no break up to the end of the ladder`. The budget id is the first resource that broke. The host restarts for every step (each step is one `runStress` run).
+`scripts/stress/Search.ts` (`searchBreakingPoint`) walks the ladder of a scenario from the lowest step. The first step with a FAIL verdict is the first failing step. For a scenario that bisects (R1, R3, R4, R5) it then tries up to 3 values between the last pass and the first failure, and repeats the boundary step twice: a mixed result is a band, not a point. A scenario with named rungs (R2, R6 to R10, R12) is not bisected. R13 uses the linear option (see Orchestrator ramp). It stops on the first of: a stale step, a host that is dead or not stopped, the wall limit (`--wall-minutes`), an interrupt (SIGINT), or the end of the ladder. The verdict line reads `breaks at N = 48: <budget id>; largest passing N = 32`, `breaks between N = a and N = b (flaky boundary)`, or `no break up to the end of the ladder`. The budget id is the first resource that broke. The host restarts for every step (each step is one `runStress` run).
 
 ## Report
 
@@ -204,6 +232,7 @@ The stress door file `<data>/stress/driver.json` is only checked for (present or
 | `bun run stress [flags]` | One run (see Arguments) |
 | `bun run stress:ramp [--scenario R1\|R1,R3\|all] [--step-duration S] [--wall-minutes M] [--budgets PATH] [--report-dir DIR] [--name NAME] [--seed X] [--profile NAME] [--dry-run]` | The search of each scenario. Default: R1 to R10 (R9 is listed as not run). `all` adds R12. Step 30 s, wall limit 90 min. `--dry-run` prints the planned steps and exits |
 | `bun run golden --only=G68` | The golden smoke step: two bounded runs (2 and 8 sessions, 60 s each) against the real host with the mock model. App tier, advisory, about 3 minutes (see Tests) |
+| `bun run stress:orch [--from N] [--to N] [--step-duration S] [--wall-minutes M] [--budgets PATH] [--report-dir DIR] [--name NAME] [--seed X] [--profile NAME] [--dry-run]` | R13 as a linear ladder N = from..to (default 1..32, at most 64), +1 each, stopping at the first failing step. Step duration 20 s (the least time of a step: the orchestrator is awaited, never cut off), wall limit 90 min. Writes the report and `orch-summary.json`. Exit codes as below: 0 every step passed, 1 a step failed (the breaking point is in the report), 2 stale, 64 bad arguments (it prints the usage), 130 interrupted. `--dry-run` prints the planned steps and starts no host |
 | `bun run stress:soak [--hours H] [--of-breaking-point N] [...]` | R11 as one run of H hours (default 1) at half of N sessions (default 16), judged with the heap slope row. Same entry file as the ramp (`Ramp.ts --soak`) |
 
 | `bun run stress:app [flags]` | The full desktop in a dedicated worktree (see Full desktop) |
@@ -212,10 +241,10 @@ Run the ramp and the soak in the background with a log, and read its tail every 
 
 ## Tests
 
-`tests/scripts/StressApp.test.ts` covers the arguments, the checkout gate (main checkout, foreign app, dedicated worktree), the nice targets with fake process lists, the process classes, the budget rows, the probe line and the failures in a row, the stop plan and the dry-run text (no real process). `tests/scripts/StressScenarios.test.ts` covers the scenario table (a ladder or a reason for each id, `argsFor` of representative steps), the ramp arguments, the dry-run plan, a ramp with a fake runner (pass, budget fail, stale) and the isolation check of `Ramp.ts`. `tests/scripts/StressPersona.test.ts` holds the transition tables (all eight personas), the options and the flags. `tests/scripts/StressFixtures.test.ts` covers the fixtures and the seeder. `tests/scripts/StressSmoke.test.ts` runs a 1-session and an 8-session run of 8 seconds against the real host with the mock model, and one run of the four new personas (seeded transcript, 100-file repo); it checks that turns completed, that no unexpected error happened, and that the host is stopped and the lock released.
+`tests/scripts/StressApp.test.ts` covers the arguments, the checkout gate (main checkout, foreign app, dedicated worktree), the nice targets with fake process lists, the process classes, the budget rows, the probe line and the failures in a row, the stop plan and the dry-run text (no real process). `tests/scripts/StressScenarios.test.ts` covers the scenario table (a ladder or a reason for each id, `argsFor` of representative steps), the ramp arguments, the dry-run plan, a ramp with a fake runner (pass, budget fail, stale) and the isolation check of `Ramp.ts`. `tests/scripts/StressPersona.test.ts` holds the transition tables (all nine personas), the options and the flags (`--children`). `tests/scripts/StressOrch.test.ts` covers the `stress:orch` arguments, the dry-run plan, the step verdict table (each failing cause and the promoted rows), the step record and a ramp with a fake runner (stops at the first failing step, writes the report and `orch-summary.json`). `tests/scripts/StressSearch.test.ts` also covers `linearSteps` and the linear search. The script engine tests (`tests/plugins/StressScript.test.ts`) cover the child-count parameter (N distinct children, `fanout` still 3, refused counts) and the `orch_child` shape. `tests/scripts/StressFixtures.test.ts` covers the fixtures and the seeder. `tests/scripts/StressSmoke.test.ts` runs a 1-session and an 8-session run of 8 seconds against the real host with the mock model, and one run of the four new personas (seeded transcript, 100-file repo); it checks that turns completed, that no unexpected error happened, and that the host is stopped and the lock released.
 
 `tests/golden/host/Stress.golden.test.ts` is the golden step G68 (app tier, advisory: reported, does not block, until a calibration run exists; the design name G66 was taken). It runs `runStress` twice with `stress-mock-wide`, a fixed seed and `--ui 0`: 2 sessions, then `typist=6,fanout=2`, 60 seconds each. It asserts that the run is not stale, that turns completed, that the host is stopped and not alive, that the lock file is gone, and that no budget row of level `fail` failed (the message names the budget id and value). Rows of level `warn` only print one line each (id, value, limit) to the log: they stay warn-only until calibrated. The ramp and the soak (`stress:ramp`, `stress:soak`) stay on demand and are never in a golden tier. Known limit: no persona option selects a fault mix yet (R9), so the smoke has no fault per session.
 
 ## Known limit
 
-A run with `spammer`, `fanout` and `answerer` ran clean (0 unexpected errors), but the `answerer` found no held question: the `ask_user_question` call of its inline script did not hold the turn on the default agent, so its poll loop ended after 40 polls and the wrong-kind and double-answer checks did not run. The answer code path is therefore not yet proven against a live ask, and R6 may report held questions that never held. The scenarios and parts listed as not built above (R9 faults, F children, approvals, `deep_nest`, `tools_mix`) need persona options or scripts that do not exist yet. The baseline report is [2026-12-23-host-scale-baseline](specs/reports/2026-12-23-host-scale-baseline.md) (step S10).
+A run with `spammer`, `fanout` and `answerer` ran clean (0 unexpected errors), but the `answerer` found no held question: the `ask_user_question` call of its inline script did not hold the turn on the default agent, so its poll loop ended after 40 polls and the wrong-kind and double-answer checks did not run. The answer code path is therefore not yet proven against a live ask, and R6 may report held questions that never held. The scenarios and parts listed as not built above (R9 faults, F children of `fanout` (R13 has a child count), approvals, `deep_nest`, `tools_mix`) need persona options or scripts that do not exist yet. The baseline report is [2026-12-23-host-scale-baseline](specs/reports/2026-12-23-host-scale-baseline.md) (step S10).

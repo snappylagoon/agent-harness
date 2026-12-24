@@ -1,5 +1,6 @@
-// The scenarios R1 to R12 of the stress runner (docs/STRESS.md, "Scenarios R1 to R12"; design 3.3). Pure data plus one mapping: a ladder step to the arguments of one run.
+// The scenarios R1 to R13 of the stress runner (docs/STRESS.md, "Scenarios R1 to R13"; design 3.3). Pure data plus one mapping: a ladder step to the arguments of one run.
 import { REPO_SIZE_LARGE, REPO_SIZE_SMALL } from "./Fixtures";
+import { linearSteps } from "./Search";
 import type { StressArgs } from "./Stress";
 
 export const ScenarioId = {
@@ -15,6 +16,7 @@ export const ScenarioId = {
   R10: "r10_git",
   R11: "r11_soak",
   R12: "r12_ui",
+  R13: "r13_orch",
 } as const;
 export type ScenarioId = (typeof ScenarioId)[keyof typeof ScenarioId];
 
@@ -53,6 +55,9 @@ const withLoad = (base: StressArgs, sessions: number, personas: Readonly<Record<
 /** The first soak rung: the breaking point of R1 (N sessions) the soak runs at half of. */
 export const SOAK_DEFAULT_BREAKING_POINT = 16;
 export const SOAK_FRACTION = 0.5;
+
+/** The largest N of the R13 ladder (`stress:orch` runs 1 to 32 by default). */
+export const ORCH_LADDER_MAX = 64;
 
 const LADDER_128 = [1, 2, 4, 8, 16, 32, 64, 128] as const;
 
@@ -205,11 +210,23 @@ export const SCENARIOS: Readonly<Record<ScenarioId, Scenario>> = {
     notBuilt: [],
     args: (step, base) => withLoad(base, 16, {}, { ui: step.n }),
   },
+  [ScenarioId.R13]: {
+    id: ScenarioId.R13,
+    short: "R13",
+    title: "Orchestrator with N sub-agents",
+    unit: "sub-agents of one orchestrator",
+    personas: "orch=1 (lead, N children),answerer=1",
+    ladder: rungs(linearSteps(1, ORCH_LADDER_MAX), (n) => `N=${n}`),
+    bisect: false,
+    available: true,
+    notBuilt: [],
+    args: (step, base) => withLoad(base, 0, { orch: 1, answerer: 1 }, { children: step.n }),
+  },
 };
 
 export const SCENARIO_IDS: readonly ScenarioId[] = Object.values(ScenarioId);
-/** The scenarios `--scenario all` runs: the ramp scenarios. R11 is a soak (`stress:soak`). */
-export const RAMP_SCENARIOS: readonly ScenarioId[] = SCENARIO_IDS.filter((id) => id !== ScenarioId.R11);
+/** The scenarios `--scenario all` runs: the ramp scenarios. R11 is a soak (`stress:soak`); R13 has its own linear ramp (`stress:orch`). */
+export const RAMP_SCENARIOS: readonly ScenarioId[] = SCENARIO_IDS.filter((id) => id !== ScenarioId.R11 && id !== ScenarioId.R13);
 /** The scenarios of a default `stress:ramp`: R1 to R10. */
 export const DEFAULT_RAMP_SCENARIOS: readonly ScenarioId[] = [ScenarioId.R1, ScenarioId.R2, ScenarioId.R3, ScenarioId.R4, ScenarioId.R5, ScenarioId.R6, ScenarioId.R7, ScenarioId.R8, ScenarioId.R9, ScenarioId.R10];
 

@@ -3,15 +3,10 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { ForgeError, ForgeErrorCode, ForgeUnavailableReason } from "./ForgeAdapter";
-<<<<<<< HEAD
-import type { ForgeAdapter, ICreatePr, IMergePr, IPostComment, IPr, IPrCheck, IPrCounts, IPrThread, PrCurrent } from "./ForgeAdapter";
-import { GITHUB_CAPABILITIES } from "./ProviderTypes";
-import { runGitAsync } from "./GitAsync";
-=======
 import type { ForgeAdapter, IForgeCallOptions, ICreatePr, IMergePr, IPostComment, IPr, IPrCheck, IPrCounts, IPrThread, PrCurrent } from "./ForgeAdapter";
+import { GITHUB_CAPABILITIES } from "./ProviderTypes";
 import { runGitAsync, scheduleForge } from "./GitAsync";
 import { GitPriority, GitQueueFull, GitScheduleAborted } from "./GitScheduler";
->>>>>>> step/f0
 import type { GitRunnerLike } from "./GitAsync";
 import { countsOf, parseChecks, parseJson, parsePr, parseThreads } from "./GhForgeParse";
 import { readRemotes } from "./Remotes";

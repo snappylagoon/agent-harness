@@ -1,7 +1,9 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 
 import { CounterName, readCounters, registerCounter, resetCountersForTests } from "@agent-harness/core/Counters";
 
+// Other modules register counters at load time; each test starts from an empty set.
+beforeEach(resetCountersForTests);
 afterEach(resetCountersForTests);
 
 test("a registered counter is read by name", () => {

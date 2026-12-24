@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { ForgeError, ForgeErrorCode, ForgeUnavailableReason } from "./ForgeAdapter";
 import type { ForgeAdapter, ICreatePr, IMergePr, IPostComment, IPr, IPrCheck, IPrCounts, IPrThread, PrCurrent } from "./ForgeAdapter";
+import { GITHUB_CAPABILITIES } from "./ProviderTypes";
 import { runGitAsync } from "./GitAsync";
 import type { GitRunnerLike } from "./GitAsync";
 import { countsOf, parseChecks, parseJson, parsePr, parseThreads } from "./GhForgeParse";
@@ -125,6 +126,7 @@ const NO_COUNTS: IPrCounts = { passing: 0, failing: 0, pending: 0, unresolvedThr
 
 /** Pull requests through the locally authenticated `gh` CLI. */
 export class GhCliForgeAdapter implements ForgeAdapter {
+  readonly capabilities = GITHUB_CAPABILITIES;
   private readonly run: GhRunner;
   private readonly git: GitRunnerLike;
   private readonly remotes: (repo: string) => readonly IRemote[] | Promise<readonly IRemote[]>;

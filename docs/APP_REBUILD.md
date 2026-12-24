@@ -1,0 +1,63 @@
+# Rebuild the app from the app
+
+The command palette has **Rebuild the app**. It builds the latest `dev` in a separate folder while the app keeps working, then swaps: the app closes and the new build opens. It exists for the desktop app that runs from a checkout (`bun run app:desktop:local`). An installed app is not built from a checkout, so the command is hidden there.
+
+## What the person sees
+
+1. Open the palette (Ctrl+K), pick **Rebuild the app**, pick a model profile (**Default** is the profile the build uses with none set), press **Rebuild**.
+2. The dialog shows the step (1 to 4 of 4: the clean folder, the profile hook, the dependencies, the build) and the end of the build log. **Cancel the rebuild** stops it; the running app is never touched by a build.
+3. When the build is ready, the dialog says so and shows how many chats have a turn that did not end (working, or waiting for the person). **Swap now** closes the app and opens the new build (about 40 seconds). Those turns are stopped; the recovery sweep of the new host closes them at its start.
+4. The new app says "Rebuilt: now running `<commit>`" once.
+
+## How it works
+
+| Part | Where | Job |
+|---|---|---|
+| State machine | `apps/agent-harness-app/src/features/rebuild/State.ts` | `idle`, `building` (phases `prepare`, `hook`, `install`, `build`), `ready_to_swap`, `swapping`, `done`, `failed`, `canceled`; one reducer, `stepRebuild`; a stale event changes nothing; a status that stopped beating shows as failed (`viewOf`) |
+| Runner | `apps/agent-harness-app/scripts/RebuildDesktop.ts` | owns every transition and writes `<data>/rebuild/status.json` every 5 seconds |
+| Pure helpers | `apps/agent-harness-app/src/features/rebuild/Plan.ts` | the two slots, the build environment, the hook lookup |
+| Native commands | `apps/agent-harness-app/src-tauri/src/rebuild.rs` | `app_rebuild_info`, `app_rebuild_status`, `app_rebuild_start`, `app_rebuild_swap`, `app_rebuild_cancel`, `app_rebuild_ack` |
+| Dialog and palette entry | `apps/agent-harness-app/src/features/rebuild/`, `features/palette/CommandPalette.tsx` | the screen |
+
+The page sends only a profile name. It never sends a command line. The native command checks the name (`[a-z0-9-]`, at most 64 characters, or empty for the default) and starts the runner; the runner checks it again and refuses a name that has no profile folder.
+
+**Detached.** The native command starts the runner through `Start-Process`, so the runner is not a descendant of the app: the last step stops the app (`taskkill /T`), and a descendant would die with it. Output goes to `<data>/rebuild/rebuild.log` and `rebuild-error.log`.
+
+**Two slots.** A running exe is locked on Windows and cannot be built over. The runner builds in `<repo>-worktrees/app-run` or `app-run-b`, whichever the running app is not in (`slotFor`). The first rebuild creates a slot; later ones move it to the ref (`git checkout --detach`) and reuse its caches. A slot must have no tracked changes.
+
+**Steps of the runner.**
+
+1. `prepare`: the slot at the ref (default `dev`). A profile with no folder in `local/profiles` or `config/profiles` fails here.
+2. `hook`: the per-machine command of the profile, if any (below), run in the main checkout. Then `local/profiles` and `local/scripts` are copied into the slot.
+3. `install`: `bun install --frozen-lockfile` when `bun.lock` changed, and the resource files the managed prepare needs.
+4. `build`: `bun run app:desktop:local:build` in the slot, with an environment that has no `AGENT_HARNESS_*` or `TAURI_*` variable of the running app, only `AGENT_HARNESS_MODEL_PROFILE` when a profile is chosen. It ends with the registration clean-up, which leaves a running owner alone.
+5. `ready_to_swap`: waits up to 30 minutes for `<data>/rebuild/go` (written by **Swap now**). A `cancel` file ends it as `canceled`.
+6. `swapping`: `scripts/StopStaleDesktop.ts` of the running checkout, then `bun run app:desktop:local:run` in the slot. Then `done`.
+
+A failed or canceled build leaves the running app alone. A failure in the swap leaves no app running; the log says why, and `bun run app:desktop:local` starts one by hand.
+
+**One runner at a time.** `<data>/rebuild/lock` names the runner's process; a lock whose status is older than 30 seconds is taken over. A second start answers `rebuild_running`.
+
+## The per-machine hook
+
+A profile may need a step before the build (for example, merging two profiles into one). It lives in the git-ignored `local/rebuild.json`, never in a tracked file:
+
+```json
+{ "before": { "<profile>": ["bun", "run", "local", "<script>"] } }
+```
+
+No file, or no row for the profile, means no hook.
+
+## Run it by hand
+
+```
+bun apps/agent-harness-app/scripts/RebuildDesktop.ts --data <app data folder> --root <running checkout> [--profile <name>] [--ref dev]
+```
+
+`--root` is the checkout the running app was built from; the slot is chosen from it.
+
+## Tests
+
+`tests/app/Rebuild.test.ts` (the transition table, stale events, what the person may do, the file reading, the slot, the profile name), `tests/scripts/RebuildDesktop.test.ts` (the helpers), `tests/scripts/RebuildDesktopFlow.test.ts` (the real runner against a throwaway checkout with stub build and run steps: the swap, a failed build, a cancel, an unknown profile, a second runner), and the Rust unit tests in `rebuild.rs`.
+
+Not covered by a test: the real build, the PowerShell launch from the Tauri command, and the dialog in a real window. Try it once by hand after the first build that has this feature.

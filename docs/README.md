@@ -32,6 +32,7 @@ Plans, decision records, investigations and dated reports are not here: they liv
 | [ACP.md](ACP.md) | Agent Client Protocol: the verified method table, how `agha acp` works, editor settings for Zed and JetBrains, test with the fake peer |
 | [AGENT_SESSIONS.md](AGENT_SESSIONS.md) | Sessions, timelines, turns, branching, regenerate, feedback, tenancy |
 | [TIMERS.md](TIMERS.md) | Stored timers (`at`, `every`, `cron`) that wake a session with the variables of `agent_wake` |
+| [APP_REBUILD.md](APP_REBUILD.md) | "Rebuild the app" in the command palette: a detached runner builds `dev` in a second slot, then swaps the running app |
 | [JOBS_AND_SUBAGENT_SESSIONS.md](JOBS_AND_SUBAGENT_SESSIONS.md) | Background jobs, and sub-agents that run in sessions of their own |
 | [COUNCIL.md](COUNCIL.md) | Background `/council` runs, presets, members, and answers in chat |
 | [EVENT_BUS.md](EVENT_BUS.md) | The event bus package: envelope, topics, `Bus`, `MemoryBus`, durable consumers (phase E0), `StoredBus` (E1), what the host publishes and the watches over the bus (E2), the desktop app on the bus (E4), and the test that proves each review problem and done-when item (E7) |

@@ -27,6 +27,9 @@ import { openTerminal } from "../terminal/OpenTerminal";
 import { useTheme } from "../theme/ThemeProvider";
 import { placesOf, sessionSearchText } from "./Palette";
 import {nativeShellCommands,NativeShellCommandKind} from "../browser/ShellCommands";
+import { setRebuildDialogOpen } from "../rebuild/Dialog";
+import { REBUILD_TEXT, RebuildDialog, useRebuildDone } from "../rebuild/RebuildDialog";
+import { useRebuild } from "../rebuild/useRebuild";
 
 
 export function CommandPalette({ routes }: { routes: readonly RouteDef[] }) {
@@ -42,6 +45,8 @@ export function CommandPalette({ routes }: { routes: readonly RouteDef[] }) {
   const { count: blocked } = useAttention();
   const terminals = useTerminalsAvailable();
   const pluginPanes = usePaneEntries().filter((entry) => entry.replaces === undefined);
+  const rebuild = useRebuild(false);
+  useRebuildDone();
   const sessions = useQuery({ queryKey: keys.sessions.list(), queryFn: () => listAllSessions(client, {}), enabled: open });
 
   useEffect(() => {
@@ -76,6 +81,11 @@ export function CommandPalette({ routes }: { routes: readonly RouteDef[] }) {
             </CommandGroup>
             <CommandGroup heading="Actions">
               <Slot slot={UiSlot.PaletteItem} ctx={{ run, theme: resolved, setTheme: setChoice }} />
+              {rebuild.info.available ? (
+                <CommandItem value={REBUILD_TEXT.title} onSelect={() => run(() => setRebuildDialogOpen(true))}>
+                  {REBUILD_TEXT.title}
+                </CommandItem>
+              ) : null}
             </CommandGroup>
             {dock && blocked > 0 ? (
               <CommandGroup heading={ATTENTION_TEXT.needsYou}>
@@ -143,6 +153,7 @@ export function CommandPalette({ routes }: { routes: readonly RouteDef[] }) {
         </Command>
       </CommandDialog>
       <SaveLayoutDialog scope={saving} onClose={() => setSaving(null)} />
+      <RebuildDialog />
     </>
   );
 }

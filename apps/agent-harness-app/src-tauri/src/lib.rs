@@ -4,6 +4,7 @@ mod browser;
 #[allow(dead_code)]
 mod computer;
 mod managed_desktop;
+mod rebuild;
 #[cfg(windows)]
 mod host_restart;
 mod native_fixture;
@@ -311,7 +312,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init());
     let builder=if fixture{builder}else{builder.plugin(tauri_plugin_updater::Builder::new().build())};
-    builder.invoke_handler(tauri::generate_handler![browser::browser_connect, browser::browser_command, browser::browser_control, computer::computer_connect, computer::computer_command, computer::computer_control, managed_desktop::managed_desktop_bootstrap, managed_desktop::managed_desktop_resolve, managed_desktop::managed_desktop_observe, managed_desktop::managed_desktop_ack, managed_desktop::managed_desktop_connect, managed_desktop::managed_desktop_disconnect, managed_desktop::managed_desktop_shutdown, quit, launch_overrides, active_sidecar, shell_update_check, shell_update_install, frame_headers, audio_capture::dictation_native_available, audio_capture::dictation_capture_start, audio_capture::dictation_capture_stop, hook_audio::hook_sound_file, hook_audio::import_hook_sound, hook_audio::play_hook_sound])
+    builder.invoke_handler(tauri::generate_handler![browser::browser_connect, browser::browser_command, browser::browser_control, computer::computer_connect, computer::computer_command, computer::computer_control, managed_desktop::managed_desktop_bootstrap, managed_desktop::managed_desktop_resolve, managed_desktop::managed_desktop_observe, managed_desktop::managed_desktop_ack, managed_desktop::managed_desktop_connect, managed_desktop::managed_desktop_disconnect, managed_desktop::managed_desktop_shutdown, quit, launch_overrides, active_sidecar, shell_update_check, shell_update_install, frame_headers, audio_capture::dictation_native_available, audio_capture::dictation_capture_start, audio_capture::dictation_capture_stop, hook_audio::hook_sound_file, hook_audio::import_hook_sound, hook_audio::play_hook_sound,rebuild::app_rebuild_info,rebuild::app_rebuild_status,rebuild::app_rebuild_start,rebuild::app_rebuild_swap,rebuild::app_rebuild_cancel,rebuild::app_rebuild_ack])
         .on_page_load(move |view,payload|{
             #[cfg(windows)]
             if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Started{browser::windows::reset_renderer();audio_capture::install_main_webview_permissions(view);}

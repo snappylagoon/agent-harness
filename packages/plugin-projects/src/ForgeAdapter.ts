@@ -1,5 +1,7 @@
 /** Forge-agnostic pull request model. Fields are camelCase; the protocol layer maps them to the snake_case wire. */
 
+import type { GitPriority } from "./GitScheduler";
+
 export const PrState = { Open: "OPEN", Draft: "DRAFT", Merged: "MERGED", Closed: "CLOSED" } as const;
 export type PrState = (typeof PrState)[keyof typeof PrState];
 
@@ -43,6 +45,8 @@ export const ForgeErrorCode = {
   NoBranch: "no_branch",
   RateLimited: "rate_limited",
   NotFound: "not_found",
+  Busy: "busy",
+  Aborted: "aborted",
 } as const;
 export type ForgeErrorCode = (typeof ForgeErrorCode)[keyof typeof ForgeErrorCode];
 
@@ -151,13 +155,19 @@ export interface IPostComment {
 }
 
 /** What the right sidebar needs from a forge. Reads never throw for "unavailable"; `currentPr` reports it as a value. */
+/** Per-call scheduling: the admission priority (reads default to Normal, writes to Interactive) and a signal that aborts the call. */
+export interface IForgeCallOptions {
+  readonly priority?: GitPriority;
+  readonly signal?: AbortSignal;
+}
+
 export interface ForgeAdapter {
-  currentPr(repo: string): Promise<PrCurrent>;
-  listChecks(repo: string, number: number): Promise<readonly IPrCheck[]>;
-  listComments(repo: string, number: number): Promise<readonly IPrThread[]>;
-  createPr(repo: string, input: ICreatePr): Promise<IPr>;
-  updateBranch(repo: string, number: number): Promise<void>;
-  mergePr(repo: string, input: IMergePr): Promise<void>;
-  postComment(repo: string, input: IPostComment): Promise<void>;
-  resolveThread(repo: string, threadId: string, resolved: boolean): Promise<void>;
+  currentPr(repo: string, opts?: IForgeCallOptions): Promise<PrCurrent>;
+  listChecks(repo: string, number: number, opts?: IForgeCallOptions): Promise<readonly IPrCheck[]>;
+  listComments(repo: string, number: number, opts?: IForgeCallOptions): Promise<readonly IPrThread[]>;
+  createPr(repo: string, input: ICreatePr, opts?: IForgeCallOptions): Promise<IPr>;
+  updateBranch(repo: string, number: number, opts?: IForgeCallOptions): Promise<void>;
+  mergePr(repo: string, input: IMergePr, opts?: IForgeCallOptions): Promise<void>;
+  postComment(repo: string, input: IPostComment, opts?: IForgeCallOptions): Promise<void>;
+  resolveThread(repo: string, threadId: string, resolved: boolean, opts?: IForgeCallOptions): Promise<void>;
 }

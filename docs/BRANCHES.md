@@ -67,6 +67,8 @@ The **PR** sub-tab of the Git tab (`features/git/PrTab.tsx`) shows the pull requ
 
 The provider interfaces behind `ForgeAdapter` are in [FORGES.md](FORGES.md).
 
+Every `gh` child first takes a slot of the forge class in the git scheduler (`scheduleForge`; reads at Normal priority, writes at Interactive and never dropped by the queue cap). A call takes an optional `{ priority, signal }`: a call aborted while it waits never spawns, and one aborted while it runs kills the whole process tree (`killProcessTree`: `taskkill /T /F` on Windows, a SIGKILL to the process group elsewhere; a timeout does the same). An aborted call fails with `ForgeErrorCode.Aborted` and frees its slot; a background read refused by a full queue fails with `ForgeErrorCode.Busy`.
+
 - **Pill.** The Changes tab shows a `#<number>` pill when the branch has an open pull request, or **Create PR** when it has none and `gh` is usable. Both jump to the PR sub-tab. The PR sub-tab has a dot while the open pull request has a failing check or an unresolved review thread.
 - **Unavailable.** `no_remote`, `unsupported_forge`, `cli_missing` and `auth_required` show a setup text and Refresh. The tab runs no `gh auth` flow.
 - **None.** The branch has no pull request: the form asks for a title, base branch, description and a draft switch. The base branch starts as the default branch: `gh repo view` gives it, and when that fails the host reads the local `refs/remotes/<remote>/HEAD`. The field is empty only when both fail.

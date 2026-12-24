@@ -1,6 +1,6 @@
 export { GIT_FAILED, GIT_OUTPUT_LIMIT_BYTES, GitError, GitErrorCode, locateGit, resolveGit, setGitResolver, INHERITED_GIT_VARIABLES, normalizePath, prepareTrustedWorktreeGit, invalidateTrustedConfig, TRUSTED_CONFIG_TTL_MS, GIT_SYNC_TIMEOUT_MS, realKey, runGit, samePath, trustedWorktreeGit } from "./Git";
 export type { GitRunner, IGitLocateOptions, IGitOptions, PreparedGitInvocation } from "./Git";
-export { GIT_ASYNC_TIMEOUT_MS, GIT_CONCURRENCY, isReadOnlyGit, runGitAsync, setGitBudgets, setGitConcurrency, withPriority } from "./GitAsync";
+export { GIT_ASYNC_TIMEOUT_MS, GIT_CONCURRENCY, forgeQueueDepth, isReadOnlyGit, runGitAsync, scheduleForge, setGitBudgets, setGitConcurrency, withPriority } from "./GitAsync";
 export { GIT_AGING_MS, GIT_BACKGROUND_QUEUE_CAP, GIT_BUDGETS, GIT_INTERACTIVE_RESERVE, GitClass, GitPriority, GitQueueFull, GitScheduleAborted, GitScheduler, classifyGit } from "./GitScheduler";
 export type { IGitRequest, IGitSchedulerOptions } from "./GitScheduler";
 export type { AsyncGitRunner, GitRunnerLike, IGitAsyncOptions } from "./GitAsync";
@@ -93,8 +93,8 @@ export type { BranchFileStatus, BranchLineCounts, IBranchDiff, IBranchDiffFile, 
 export { restoreFromCheckpoint } from "./CheckpointRestore";
 export type { CheckpointRestoreResult, IRestoredFile } from "./CheckpointRestore";
 export { CheckConclusion, CheckStatus, ForgeError, ForgeErrorCode, ForgeUnavailableReason, PrMergeMethod, PrMergeState, PrMergeable, PrState, ThreadKind } from "./ForgeAdapter";
-export type { ForgeAdapter, ICreatePr, IMergePr, IPostComment, IPr, IPrCheck, IPrComment, IPrCounts, IPrIssueLink, IPrReaction, IPrThread, PrCurrent } from "./ForgeAdapter";
-export { COMMENTS_QUERY, GH_PUSH_TIMEOUT_MS, GH_READ_TIMEOUT_MS, GH_WRITE_TIMEOUT_MS, GhCliForgeAdapter, REPLY_MUTATION, RESOLVE_MUTATION, UNRESOLVE_MUTATION, defaultGhRunner, ghCandidates, locateGh } from "./GhCliForgeAdapter";
+export type { ForgeAdapter, IForgeCallOptions, ICreatePr, IMergePr, IPostComment, IPr, IPrCheck, IPrComment, IPrCounts, IPrIssueLink, IPrReaction, IPrThread, PrCurrent } from "./ForgeAdapter";
+export { COMMENTS_QUERY, GH_PUSH_TIMEOUT_MS, GH_READ_TIMEOUT_MS, GH_WRITE_TIMEOUT_MS, GhCliForgeAdapter, REPLY_MUTATION, RESOLVE_MUTATION, UNRESOLVE_MUTATION, defaultGhRunner, ghCandidates, killProcessTree, locateGh } from "./GhCliForgeAdapter";
 export type { GhRunner, IGhCliOptions, IGhRunOptions, IGhRunResult } from "./GhCliForgeAdapter";
 export { countsOf, parseChecks, parseThreads } from "./GhForgeParse";
 export { GITHUB_CAPABILITIES, IssueSort, IssueState } from "./ProviderTypes";

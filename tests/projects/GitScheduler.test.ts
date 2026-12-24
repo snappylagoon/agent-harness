@@ -205,3 +205,69 @@ test("evidence: an interactive call behind 40 background reads (flat limit 3 aga
   expect(flat).toBeGreaterThanOrEqual(38);
   expect(tiered).toBe(1);
 });
+
+const forge = (priority: GitPriority, write = false): IGitRequest => ({ cls: GitClass.Forge, priority, write });
+
+test("the forge class admits at most its budget under a flood of reads", async () => {
+  const w = world({ reserve: 1 });
+  let peak = 0;
+  for (let i = 0; i < 50; i += 1) void w.ask(`r${i}`, forge(GitPriority.Normal));
+  await tick();
+  for (let i = 0; i < 50; i += 1) {
+    peak = Math.max(peak, w.scheduler.running(GitClass.Forge));
+    w.releases.get(`r${i}`)!();
+    await tick();
+  }
+  expect(GIT_BUDGETS.forge).toBe(4);
+  expect(peak).toBe(4);
+  expect(w.started.length).toBe(50);
+});
+
+test.each([
+  ["normal", GitPriority.Normal, 4],
+  ["interactive", GitPriority.Interactive, 5],
+] as const)("the forge reserve slot is only for interactive (%s)", async (_name, priority, running) => {
+  const w = world();
+  for (let i = 0; i < 6; i += 1) void w.ask(`h${i}`, forge(priority));
+  await tick();
+  expect(w.scheduler.running(GitClass.Forge)).toBe(running);
+});
+
+test("an interactive forge call jumps the forge queue", async () => {
+  const w = world({ budgets: { forge: 1 }, reserve: 0 });
+  void w.ask("hold", forge(GitPriority.Normal));
+  void w.ask("bg", forge(GitPriority.Background));
+  void w.ask("ui", forge(GitPriority.Interactive));
+  await tick();
+  w.releases.get("hold")!();
+  await tick();
+  expect(w.started).toEqual(["hold", "ui"]);
+});
+
+test.each([
+  ["a background read is rejected", false, true],
+  ["a background write is never rejected", true, false],
+] as const)("forge queue cap: %s", async (_name, write, rejected) => {
+  const w = world({ budgets: { forge: 1 }, backgroundCap: 1, reserve: 0 });
+  void w.ask("hold", forge(GitPriority.Normal));
+  void w.ask("b1", forge(GitPriority.Background));
+  await tick();
+  const outcome = w.ask("b2", forge(GitPriority.Background, write)).catch((e: unknown) => e);
+  await tick();
+  if (rejected) expect(await outcome).toBeInstanceOf(GitQueueFull);
+  else expect(w.scheduler.depth(GitClass.Forge)).toBe(2);
+});
+
+test("forge and general do not share slots, and depth counts per class", async () => {
+  const w = world({ budgets: { general: 1, forge: 1 }, reserve: 0 });
+  void w.ask("g1", read(GitPriority.Normal));
+  void w.ask("g2", read(GitPriority.Normal));
+  void w.ask("f1", forge(GitPriority.Normal));
+  void w.ask("f2", forge(GitPriority.Normal));
+  void w.ask("f3", forge(GitPriority.Normal));
+  await tick();
+  expect(w.started).toEqual(["g1", "f1"]);
+  expect(w.scheduler.depth(GitClass.General)).toBe(1);
+  expect(w.scheduler.depth(GitClass.Forge)).toBe(2);
+  expect(w.scheduler.depth()).toBe(3);
+});

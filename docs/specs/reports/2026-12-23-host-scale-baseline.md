@@ -253,3 +253,31 @@ Fixture: 7,000 messages of 1.5 KB in 3 turns, 1,000 tool calls, libSQL in memory
 | `toolCalls.ofTurn` | 6, 16, 16 | 3, 7, 6 |
 
 The database report measured 7,021 real messages at 56 ms raw and 488 to 648 ms through the ORM, and tool calls at 20 ms raw and 174 to 241 ms through the ORM. The fixture above is smaller, so compare the ratio (about 2 to 5 times), not the absolute values. The stress scenario number for both steps is measured in the final stage.
+
+## b9: database worker thread, decision pending
+
+Status: conditional step, not built. The evidence so far does not show a need for it. The final-stage ramp decides.
+
+### Why there is no code
+
+- Light mode forbids the stress run in this step, so the deciding numbers do not exist yet.
+- The baseline shows that SQL is not the cost: the lease was held about 5001 ms with sqlMs=10, the break at 13 sessions has no labelled cause, and the log has no sql_busy gave_up line. See the sections "Top causes" and "Ranked improvements".
+- b9 is size L. Building it without a measured need would add risk for no proven gain.
+
+### Decision rule
+
+Run the ramp on the integration branch, in the background, with a log and a timeout, in an isolated temp data dir, on its own port, with the mock model, at below-normal priority, one run at a time under the run lock:
+
+`bun run stress:ramp --scenario R1,R4 --step-duration 20 --wall-minutes 45 --seed 1 --report-dir <temp>/b9-reports --name b9`
+
+Compare at 8 and 16 sessions, with the budgets in `scripts/stress/budgets.json`: loop_lag p99 (`loop_lag_p99_ms` 1300, warn), loop_lag max (`loop_lag_max_ms` 1000, fail), lease_wait max (`lease_wait_max_ms` 19000, warn) and lease_wait timeouts (0, fail).
+
+- If the lag and lease budgets all pass: replace the status above with "b9 not needed" and fill the table below.
+- If one fails: build b9 as a follow-up step. SQL runs in a worker thread, with one writer and a pool of readers in WAL, behind a driver proxy. The ORM stays on the main thread. Events stay in the same database. The code is bundle-safe (see the bundle-safety skill). A setting turns it on, and it defaults ON only after the stress run proves it better.
+
+| Metric | Budget | 8 sessions | 16 sessions |
+|---|---|---|---|
+| loop_lag p99 ms | 1300 (warn) | measured in the final stage | measured in the final stage |
+| loop_lag max ms | 1000 (fail) | measured in the final stage | measured in the final stage |
+| lease_wait max ms | 19000 (warn) | measured in the final stage | measured in the final stage |
+| lease_wait timeouts | 0 (fail) | measured in the final stage | measured in the final stage |

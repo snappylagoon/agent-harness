@@ -724,7 +724,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
         <InterimPill text={dictation.view.interim} />
         {editedAttachments.length === 0 ? null : (
           <InputGroupAddon align="block-start">
-            <div role="group" aria-label="Queued message attachments" className="flex flex-wrap items-end gap-2 pt-2.5">
+            <div role="group" aria-label={engine.t("app.composer.queuedAttachments")} className="flex flex-wrap items-end gap-2 pt-2.5">
               {editedAttachments.map((attachment, at) => <MessageAttachmentCard key={`${attachment.fileId}:${at}`} attachment={attachment} presentation="row" />)}
             </div>
           </InputGroupAddon>

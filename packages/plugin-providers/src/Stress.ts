@@ -7,21 +7,25 @@ import { z } from "zod";
 
 import { definePlugin } from "@agent-harness/kernel";
 import { setDefaultRunningDelegates, setMaxModelStreams } from "@agent-harness/agent";
-import { BINDING_SHAPE_CHAT } from "@agent-harness/core/Execution";
-import type { ChatRoute, ChatStreamItem, IAiBinding } from "@agent-harness/core/Execution";
 import {
   AiCallErrorKind,
+  AiProviderModelSchema,
+  AiProviderSchema,
+  BINDING_SHAPE_CHAT,
+  ReasoningDetailType,
+  modelSettingsOf,
   AiErrorCode,
   ChatFinishReason,
   aiCallError,
   textInTextOut,
   type AiCallError,
   type ChatRequest,
+  type ChatRoute,
+  type ChatStreamItem,
+  type IAiBinding,
   type ChatResult,
   type ChatStreamChunk,
 } from "@agent-harness/core";
-import { ReasoningDetailType } from "@agent-harness/core/converters/Converter";
-import { AiProviderModelSchema, AiProviderSchema, modelSettingsOf } from "@agent-harness/core/models/Catalogue";
 import { modelAddress, modelEntry } from "@agent-harness/plugin-models/Entry";
 import { bindingEntry } from "./Entry";
 import {

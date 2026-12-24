@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
-import { CounterName, readCounters } from "@agent-harness/core/Counters";
 import { AiAgentEventKind } from "@agent-harness/agent/events/Kinds";
 import type { TraceEvent } from "@agent-harness/sessions/Events";
 import { DROPPED, type ITraceStore, TraceWriter } from "@agent-harness/sessions/Trace";
@@ -29,7 +28,6 @@ class MemoryStore implements ITraceStore {
 }
 
 const event = (seq: number) => ({ kind: AiAgentEventKind.ToolResult, seq }) as unknown as TraceEvent;
-const open = (): number => readCounters()[CounterName.TraceOpenWriters] ?? 0;
 const timers = (writer: TraceWriter): { ticker: unknown; idle: unknown } => writer as unknown as { ticker: unknown; idle: unknown };
 const writers: TraceWriter[] = [];
 const make = (store: ITraceStore, options: ConstructorParameters<typeof TraceWriter>[2] = {}): TraceWriter => {
@@ -78,15 +76,14 @@ describe("the trace writer", () => {
   });
 
   test("an abandoned writer leaves the open set and a later write returns it", async () => {
-    const start = open();
     const writer = make(new MemoryStore(), { flushSeconds: 0.01, idleSeconds: 0.05 });
-    expect(open()).toBe(start + 1);
+    expect(writer.isOpen).toBe(true);
     writer.write(event(1));
     await new Promise((resolve) => setTimeout(resolve, 250));
-    expect(open()).toBe(start);
+    expect(writer.isOpen).toBe(false);
     writer.write(event(2));
-    expect(open()).toBe(start + 1);
+    expect(writer.isOpen).toBe(true);
     await writer.close();
-    expect(open()).toBe(start);
+    expect(writer.isOpen).toBe(false);
   });
 });

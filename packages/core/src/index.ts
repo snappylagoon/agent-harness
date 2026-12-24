@@ -32,6 +32,8 @@ export * from "./versions/index";
 export { CATALOG_CHECK, CATALOG_TOOLS, MCP_LOADING, SKILL_RESOURCE_KINDS, type CatalogCheckMode, type CatalogToolName, type McpLoading, type SkillResourceKind } from "./CatalogNames";
 export { AiAnswerSchema, checkAnswer, AiApprovalDuration, AiHoldAnswered, AiHoldBroke, AiHoldExpired, AiHoldStopped } from "./ask/index";
 export type { AiAnswer, AiHeld, AiQuestionAsk } from "./ask/index";
+export type { ChatStreamItem } from "./Execution";
+export { BINDING_SHAPE_CHAT } from "./Execution";
 export type { ChatCallOptions, ChatRoute, EmbedRequest, IAiBinding, IAiDecider, IAiGenerator, IAiMedia, MediaRequest, MediaWireKind } from "./Execution";
 export { checkChat, chatOpenToolCallIds, unsupportedDecision, unsupportedEmbedding, unsupportedExtractions, unsupportedRerank, unsupportedWireMedia } from "./Execution";
 export type { MediaAnswer, MediaBytes, TranscribeRequest, TranscribeUpload } from "./MediaKinds";
@@ -195,7 +197,7 @@ export { DEFAULT_DELEGATION_REVIEW, DelegationReviewMode } from "./DelegationRev
 export { FactLabelsSchema, MemoryLabelsMode, MemoryLabelsModeSchema } from "./MemoryLabels";
 export type { FactLabels } from "./MemoryLabels";
 
-export { ChatErrorType, ChatFinishReason } from "./converters/Converter";
+export { ChatErrorType, ChatFinishReason, ReasoningDetailType } from "./converters/Converter";
 export { OpenAiDialect } from "./converters/openai/OpenAiWire";
 export type { ChatRequest, ChatResult, ChatStreamChunk } from "./converters/Converter";
 export { usageToChat } from "./converters/Usage";
@@ -209,7 +211,7 @@ export { MODEL_LABS_FILE, MODEL_PROVIDERS_FILE, modelFilePaths, parseModelFiles,
 export type { ModelFiles } from "./models/File";
 export { FLAT_LISTS, mergeUserLayer, normalise, userRowsOf } from "./models/Flat";
 export type { FlatCatalogue, FlatList, FlatRow } from "./models/Flat";
-export { mergePricing, resolve, resolveModelMetadata, strictCapabilities } from "./models/Catalogue";
+export { AiProviderModelSchema, AiProviderSchema, mergePricing, modelSettingsOf, resolve, resolveModelMetadata, strictCapabilities } from "./models/Catalogue";
 export type { AiLab, AiLabModel, AiProvider, AiProviderModel } from "./models/Catalogue";
 export type { ResolvedModelMetadata, UserFields } from "./models/Resolve";
 export type { AiPricing } from "./models/Pricing";

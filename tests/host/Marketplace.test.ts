@@ -89,7 +89,7 @@ describe("a host with the marketplace mounted", () => {
   test("a marketplace add that clones keeps the event loop free while git runs", async () => {
     const host = await open(true);
     const source = marketplaceFolder();
-    const store = (host.kernel.root as { marketplace: { store: { git: unknown } } }).marketplace.store;
+    const store = (host.kernel.root as unknown as { marketplace: { store: { git: unknown } } }).marketplace.store;
     store.git = async (args: readonly string[]): Promise<string> => {
       await new Promise((resolve) => setTimeout(resolve, 200));
       cpSync(source, args[args.length - 1] as string, { recursive: true });

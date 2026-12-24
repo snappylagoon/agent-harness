@@ -48,6 +48,7 @@ export function reduceRightSidebar(state: RightSidebarState, event: RightSidebar
 
 export const GIT_TAB = "builtin:git";
 export const INSPECT_TAB = "builtin:inspect";
+export const ISSUES_TAB = "builtin:issues";
 export const GitSubTab = { Changes: "changes", Pr: "pr", Worktrees: "worktrees" } as const;
 export type GitSubTab = (typeof GitSubTab)[keyof typeof GitSubTab];
 const isGitSubTab = (value: unknown): value is GitSubTab => Object.values<unknown>(GitSubTab).includes(value);

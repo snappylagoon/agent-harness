@@ -4,6 +4,8 @@ import type { LayoutScope } from "../layout/Layout";
 export const WorkspaceRouteKind = { Workspace: "workspace", New: "new", Projects: "projects", LegacySession: "legacy_session", LegacyBoard: "legacy_board", Auxiliary: "auxiliary", Invalid: "invalid" } as const;
 export const CHATS_PATH = "/chats";
 export const PROJECTS_PATH = "/projects";
+/** The last segment of the full-width Issues screen of a project (`/projects/:projectId/issues`). */
+export const PROJECT_ISSUES_SEGMENT = "issues";
 export type WorkspaceScope =
   | { readonly kind: typeof LayoutScopeKind.Global; readonly id: "" }
   | { readonly kind: typeof LayoutScopeKind.Project | typeof LayoutScopeKind.Domain; readonly id: string };
@@ -78,6 +80,7 @@ export function parseWorkspaceRoute(path: string): ParsedWorkspaceRoute {
       const paneId = params.get("pane");
       return { kind: WorkspaceRouteKind.Workspace, scope, selection: { kind: "session", sessionId: rest[1]!, ...(paneId === null ? {} : { paneId }) } };
     }
+    if (scope.kind === LayoutScopeKind.Project && rest.length === 1 && rest[0] === PROJECT_ISSUES_SEGMENT) return { kind: WorkspaceRouteKind.Auxiliary };
     if (rest.length !== 0) return { kind: WorkspaceRouteKind.Invalid };
     const pane = params.get("pane");
     return { kind: WorkspaceRouteKind.Workspace, scope, selection: pane === null ? { kind: "restore" } : { kind: "pane", paneId: pane } };

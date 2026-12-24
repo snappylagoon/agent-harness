@@ -10,7 +10,7 @@ import { MetricsCollector } from "./Metrics";
 import type { MetricsSummary } from "./Metrics";
 import { REPO_SIZE_SMALL, makeRepoFixture } from "./Fixtures";
 import type { RepoFixture } from "./Fixtures";
-import { DEFAULT_PERSONA_OPTIONS, ORCH_CHILD_TIMEOUT_MS, PersonaName, parsePersonaTable, runPersona, totalStats } from "./Persona";
+import { DEFAULT_PERSONA_OPTIONS, ORCH_ANSWERER_POLLS, ORCH_CHILD_TIMEOUT_MS, PersonaName, parsePersonaTable, runPersona, totalStats } from "./Persona";
 import type { PersonaReport, PersonaRow, PersonaStats, PersonaWorld } from "./Persona";
 import { seedTranscriptSessions } from "./Seed";
 import { STRESS_PROFILE, acquireStressLock, startStressHost } from "./Spawn";
@@ -88,7 +88,7 @@ export function parseArgs(argv: readonly string[]): StressArgs {
 export function personaRowsOf(args: Pick<StressArgs, "sessions" | "personas" | "children">): PersonaRow[] {
   const rows = new Map<PersonaName, PersonaRow>();
   rows.set(PersonaName.Typist, { name: PersonaName.Typist, count: args.sessions, options: DEFAULT_PERSONA_OPTIONS.typist });
-  for (const row of parsePersonaTable(args.personas ?? "", { orch: { children: args.children }, ...(/(^|,)\s*orch\s*=/.test(args.personas ?? "") ? { answerer: { answerChecks: false } } : {}) })) rows.set(row.name, row);
+  for (const row of parsePersonaTable(args.personas ?? "", { orch: { children: args.children }, ...(/(^|,)\s*orch\s*=/.test(args.personas ?? "") ? { answerer: { answerChecks: false, maxPolls: ORCH_ANSWERER_POLLS } } : {}) })) rows.set(row.name, row);
   return [...rows.values()].filter((row) => row.count > 0);
 }
 

@@ -152,4 +152,77 @@ Later steps append one section per round, with: N that broke, the symptom, the l
 - Patch commit: see the git log of branch step/g1-g1-ask-fix (message "Turns loop: do not claim a delegate launch turn").
 - Not hit by this scenario (no fix here): the project and workspace lease across a git await (b10) and `sessions.delete` latency: the orch scenario creates no projects or workspaces and deletes no sessions.
 - Known limit: a launch turn left pending by a crashed host is no longer picked up by the Turns loop.
-- ramp numbers: see part 2.
+- Ramp numbers: see part 2.
+
+### Round 1, part 2: the ramp after the ask fix (subtask g1-ramp)
+
+Code: `step/g1` (the ask fix `9fc362a2b`) plus the harness fix below. Commands (same seed, from N = 2, one run at a time, mock model, below-normal priority, isolated temp data dir):
+
+```
+bun run stress:orch --from 2 --to 32 --seed 1 --step-duration 20 --name g1-a --report-dir <temp>/og/g1-a
+bun run stress:orch --from 2 --to 32 --seed 1 --step-duration 20 --name g1-b --report-dir <temp>/og/g1-b
+```
+
+Raw data: `data/2026-12-24-orchestrator-ramp/g1-a`, `g1-b` (summary, report, host log of the failing step) and `g1-profile-N4.txt`.
+
+#### Finding 1: the `answerer` persona did not answer the asks of sub-agents (harness defect, fixed)
+
+- Symptom (run g1-a, N = 4): the step ended `FAIL loop_lag_max_ms` with orchestrator wall 98322 ms, children 4/4 done, and `STALE: turn ... of session ... did not end in 60000 ms` for a turn of the answerer session. The host log shows the 4th child (call 3) asked a question at 10:36:18.7 and its job ended only at 10:37:50.9, 92 s later. The `session_approval_asks` row of that child ask has state `expired` (`expires_at` = `answered_at` = 90 s after it was raised), `answered_by` null: nobody answered it. The persona wrote `turns.answer` n = 2 with no error. An extra probe (`g1-d4`, `g1-d5`) logged the two answers: both went to `turns.answer` for the turn of the child session (`ask:call_0_0`), which only queues an answer request for a turn that holds the call itself. A sub-agent ask is escalated to the root session and has a stored ask record; the app answers it with `approvals.answer` and falls back to `turns.answer` on `ask_not_found` (`apps/agent-harness-app/src/features/approvals/Approvals.ts`). Also the answerer stopped polling after its first answer, so its own question (raised later) stayed open and its turn went stale.
+- Root cause: the persona answered with the wrong method and stopped polling too early. It was hidden before the ask fix because the asking child failed at start.
+- Fix (`scripts/stress/Persona.ts`, `Stress.ts`): `answerOne` calls `approvals.answer` first and `turns.answer` on `ask_not_found` (as the app does); beside an `orch` lead (no answer checks) the answerer keeps polling after an answer (`ORCH_ANSWERER_POLLS` = 400 polls, about a minute) so it answers the asks of sub-agents as they come. Other scenarios are unchanged.
+- Tests (`tests/scripts/StressPersona.test.ts`, 77 pass, 0 fail): "beside an orch lead the answerer polls on after an answer" and "the answerer of an orch run polls for a minute, not 2 s". Before the change the file did not load (`ORCH_ANSWERER_POLLS` missing) and the first test would see `Following`.
+- Commit: "Stress answerer: answer the asks of sub-agents with approvals.answer and keep polling beside an orch lead".
+
+#### Ramp numbers
+
+| Run | Code | Largest passing N (B) | First failing N | First violated row | Wall at N = 4 | Lag p99 at N = 4 |
+|---|---|---|---|---|---|---|
+| g1-a | ask fix, old answerer | 3 | 4 | loop_lag_max_ms | 98322 ms (answerer stall) | 1099 ms |
+| g1-b | ask fix + answerer fix | 3 | 4 | loop_lag_max_ms | 11150 ms, children 4/4 | 1165 ms |
+
+**B is still 3.** The failure of N = 4 changed: round 0 ended at N = 4 with `orch_children_unfinished` plus the lag row; now all 4 children succeed and only `loop_lag_max_ms` (1099 and 1165 ms, limit 1000) fails. The target B >= 6 is not met.
+
+#### Speed at N = 3
+
+| Number | Round 0 (median of 3) | g1-a | g1-b | Round 1 (median of g1-a, g1-b) | Target |
+|---|---|---|---|---|---|
+| Orchestrator wall time ms | 9401 | 8048 | 8161 | 8105 | <= 5171 |
+| Loop lag p99 ms | 981 | 854 | 824 | 839 | <= 540 |
+| Loop lag max ms | 981 | 854 | 824 | 839 | - |
+| Lease wait p99 ms | - | - | - | - (no lease_wait line) | - |
+| Git queue max queued | 0 | - | - | - (no git_queue line at N = 3) | - |
+
+Wall time is 14 percent lower and lag p99 is 14 percent lower than the round 0 median; this is inside the noise of a shared machine (round 0 spread was 10 to 20 percent), so it is not a proven gain. The two Round 0 side waits at N = 3 (snapshot git lane 2 s, bus event log lease 1.1 s) did not appear in either run (no `git_queue` and no `lease_wait` line at N = 3): they are not proven causes. **The target is not met** (wall 8105 > 5171, lag p99 839 > 540, B = 3 < 6).
+
+#### Finding 2: the loop lag burst of N = 4 is one stretch of 1.0 to 1.3 s of busy main-thread JavaScript (cause named, no patch yet)
+
+- Symptom: one `loop_lag` line of 1099, 1165 and 1194 ms (g1-a, g1-b, probe) about 3 s after the step start, `inFlight` 0, `ops` [], no `syncRunning`, no `syncRecent` (no counted sync call is running), no `loop_stall` (below its 2 s threshold).
+  ```
+  g1-a N=4  {"t":"2026-12-24T10:32:57.217Z","kind":"loop_lag","driftMs":1099,"inFlight":0,"ops":[]}
+  g1-b N=4  {"t":"2026-12-24T10:43:59.833Z","kind":"loop_lag","driftMs":1165,"inFlight":0,"ops":[]}
+  probe N=4 {"t":"2026-12-24T10:48:19.027Z","kind":"loop_lag","driftMs":1309,"inFlight":0,"ops":[]}
+  ```
+- Evidence: a CPU profile of the host at N = 4 (summary in `data/2026-12-24-orchestrator-ramp/g1-profile-N4.txt`). In the 1.5 s window of the stall the profile has no idle time: 999 ms of JS and 467 ms of native frames. By library: MikroORM core and sql 606 ms, libsql sync calls 164 ms, our packages about 220 ms, directory scans (`scanProjectContext`, `externalSkillRoots`) about 120 ms. No function has more than 80 ms self time. So the loop is not blocked by one call: it is kept busy by the work of the lead starting N sub-agents (child session creation, turn start, units of work with MikroORM change sets and synchronous libsql statements) run back to back with no turn of the event loop in between, because the storage driver is synchronous and each `await` of it resolves as a microtask.
+- Two patch trials, both reverted (they did not give a result, so no patch is committed):
+  1. A `setImmediate` yield before the `begin` query in `wrapBegin` (`packages/storage/src/orm/mikro/Begin.ts`): N = 3 failed with `orch_children_unfinished` (1 of 3 children, 2 `turn_failed` lines). A yield between the lease and the `begin` lets another statement use the same connection; this is not safe.
+  2. A `setImmediate` yield at the start of `Host.runEnv` before the unit is taken (no connection or lease held): safe (N = 3 passed, wall 8428 ms, children 3/3) but N = 4 still failed `loop_lag_max_ms` (1063 ms, wall 12335 ms). The burst is therefore not a chain of host-level units that start together.
+- Root cause (status): named as CPU-bound synchronous ORM and SQL work in one stretch of the main thread when the lead starts N children; the exact stretch (which sub-agent step has no yield inside) is not yet found. Round 2 should add timing marks inside `SessionDelegateRunner.run` (`SessionSubAgents.ts`, between `startTurn`, `unit.commit` and `executeTurn`) and in the lead tool batch, or move the context scans (`scanProjectContext`, `externalSkillRoots`) off the hot path, then re-profile.
+
+#### Items of the task that this scenario does not hit
+
+`b10` (project and workspace lease across a git await) and the `sessions.delete` latency do not occur here: the orch scenario creates no project or workspace and deletes no session. No fix was made for them.
+
+#### Open causes after round 1
+
+1. The N = 4 loop lag burst (1.0 to 1.3 s of busy synchronous ORM and SQL JavaScript while the lead starts its children). Not patched.
+2. B is 3; the speed target is not met.
+3. Snapshot git lane (about 2 s) and bus event log lease (about 1.1 s) waits seen in round 0 did not reproduce at N = 3 in round 1; keep them on the watch list.
+4. The sidecar does not exit after its stdin closed (`STALE: the sidecar ... did not exit`, in every step; the harness kills the pid; unchanged from round 0).
+
+#### Diagnosis aid added
+
+`AGENT_HARNESS_STRESS_CPU_PROF_DIR=<dir>` makes `scripts/stress/Spawn.ts` start the host with `bun --cpu-prof --cpu-prof-dir <dir>`. Bun writes the profile only when the host process exits itself; the harness kills a host that does not exit after its stdin closes, so no profile appears unless the host exits (the probe here used a local, not committed, exit timer in `Sidecar.ts`).
+
+#### Noise
+
+Other agents share the CPU: the lag floor at N = 1 to 2 is 200 to 500 ms, and p50 lag was 300 to 350 ms in every step. Compare only runs with the same code and seed, and read a difference below about 20 percent as noise.

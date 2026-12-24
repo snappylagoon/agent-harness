@@ -2,7 +2,7 @@
 // (`stepPersona`) turns a snapshot and an event into the next snapshot and one command. The runner (`runPersona`) does the
 // I/O of the command through the driver and feeds the result back as the next event. Commands are requests; events are facts.
 import { ASK_USER_QUESTION } from "@agent-harness/agent";
-import { WireTurnState } from "@agent-harness/client-sdk";
+import { WireErrorCode, WireTurnState } from "@agent-harness/client-sdk";
 import { STRESS_ASK_INPUT, STRESS_ORCH_DEFAULT_ASK_SHARE, StressContinue, mulberry32 } from "@agent-harness/plugin-providers/StressScript";
 
 import { ORCH_LEAD_AGENT } from "./Agents";
@@ -75,6 +75,9 @@ export type PersonaEvent =
   | { readonly kind: typeof PersonaEventKind.Thought }
   | { readonly kind: typeof PersonaEventKind.Failed }
   | { readonly kind: typeof PersonaEventKind.Stop };
+
+/** Polls of an answerer beside an orch lead: it answers the asks of the sub-agents for about a minute (an ask of a sub-agent expires after 90 s). */
+export const ORCH_ANSWERER_POLLS = 400;
 
 export const PersonaCommandKind = { None: "none", Send: "send", Follow: "follow", Act: "act", Poll: "poll", Think: "think" } as const;
 export type PersonaCommandKind = (typeof PersonaCommandKind)[keyof typeof PersonaCommandKind];
@@ -269,8 +272,8 @@ function afterAct(name: PersonaName, options: PersonaOptions, from: Extract<Pers
     case PersonaName.Answerer: {
       if (event.kind !== PersonaEventKind.Polled) return same(from);
       const next = from.done + 1;
-      // One answered ask, or no ask after maxPolls polls: wait for the end of the own turn.
-      if (event.found || next >= options.maxPolls) return from.turnId === null ? { snapshot: thinking(from, true), command: THINK } : follow(from, from.turnId);
+      // Beside an orch lead (no answer checks) the answerer also answers the asks of the sub-agents: it keeps polling until maxPolls. Otherwise one answered ask, or no ask after maxPolls polls: wait for the end of the own turn.
+      if ((event.found && options.answerChecks) || next >= options.maxPolls) return from.turnId === null ? { snapshot: thinking(from, true), command: THINK } : follow(from, from.turnId);
       return poll(from, next, from.turnId);
     }
     case PersonaName.Churner:
@@ -525,8 +528,16 @@ export async function runPersona(id: string, name: PersonaName, options: Persona
     answered += 1;
     const isQuestion = item.kind === "question";
     const sessionIdOf = item.sessionId;
+    // As the app does: the ask of a sub-agent is escalated to the root session and is answered there (approvals.answer); a held turn ask has no such record (ask_not_found) and takes turns.answer.
     const call = (body: { approved?: boolean; replies?: { questionId: string; chosen: string[] }[] }) =>
-      driver.metrics.time("turns.answer", () => driver.client.turns.answer({ sessionId: sessionIdOf, turnId: item.turnId, askId: item.askId, ...body }));
+      driver.metrics.time("turns.answer", async () => {
+        try {
+          return await driver.client.approvals.answer({ sessionId: sessionIdOf, askId: item.askId, ...body });
+        } catch (error) {
+          if (!isAgentError(error) || error.code !== WireErrorCode.AskNotFound) throw error;
+          return await driver.client.turns.answer({ sessionId: sessionIdOf, turnId: item.turnId, askId: item.askId, ...body });
+        }
+      });
     if (wrongKind) {
       // A question needs replies and an approval needs `approved`: the answer of the other kind must be refused.
       const refused = await refusal(() => call(isQuestion ? { approved: true } : { replies: [{ questionId: "q1", chosen: ["a"] }] }));

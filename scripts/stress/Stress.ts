@@ -4,6 +4,7 @@ import os from "node:os";
 import { join } from "node:path";
 
 import { HostLogKind } from "@agent-harness/core/HostLog";
+import { ORCH_AGENT_FILES } from "./Agents";
 import { createDriver } from "./Driver";
 import { MetricsCollector } from "./Metrics";
 import type { MetricsSummary } from "./Metrics";
@@ -87,7 +88,7 @@ export function parseArgs(argv: readonly string[]): StressArgs {
 export function personaRowsOf(args: Pick<StressArgs, "sessions" | "personas" | "children">): PersonaRow[] {
   const rows = new Map<PersonaName, PersonaRow>();
   rows.set(PersonaName.Typist, { name: PersonaName.Typist, count: args.sessions, options: DEFAULT_PERSONA_OPTIONS.typist });
-  for (const row of parsePersonaTable(args.personas ?? "", { orch: { children: args.children } })) rows.set(row.name, row);
+  for (const row of parsePersonaTable(args.personas ?? "", { orch: { children: args.children }, ...(/(^|,)\s*orch\s*=/.test(args.personas ?? "") ? { answerer: { answerChecks: false } } : {}) })) rows.set(row.name, row);
   return [...rows.values()].filter((row) => row.count > 0);
 }
 
@@ -192,6 +193,7 @@ export async function runStress(options: StressRunOptions): Promise<StressResult
     host = await startStressHost({
       id: `run${process.pid}`,
       profile: options.profile,
+      ...(names.has(PersonaName.Orch) ? { agentFiles: ORCH_AGENT_FILES } : {}),
       ...(names.has(PersonaName.Reader)
         ? {
             prepare: async (dirs) => {

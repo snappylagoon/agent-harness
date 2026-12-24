@@ -7,7 +7,7 @@ import { DEFAULT_MAX_MODEL_STREAMS, DEFAULT_MAX_RUNNING_DELEGATES, defaultRunnin
 import { AiCallErrorKind, AiErrorCode, ChatFinishReason, type ChatRequest } from "@agent-harness/core";
 import type { ChatRoute, ChatStreamItem } from "@agent-harness/core/Execution";
 import { bootHarness } from "@agent-harness/kernel";
-import { StressBinding, StressModel, sleep } from "../../packages/plugin-providers/src/Stress";
+import { StressBinding, StressModel, controlTail, sleep } from "../../packages/plugin-providers/src/Stress";
 import { StressFaultKind, StressFaultAt, type StressScript } from "../../packages/plugin-providers/src/StressScript";
 
 const ROUTE = {} as ChatRoute;
@@ -291,5 +291,15 @@ describe("the stress plugin", () => {
     } finally {
       await kernel.dispose();
     }
+  });
+});
+
+describe("controlTail: the control line after a note block", () => {
+  test.each([
+    ["the first line", '@stress {"script":"chat"}\nhi', '@stress {"script":"chat"}\nhi'],
+    ["after a note block", '<note name="project">\nYou work in x\n</note>\n@stress {"script":"orch"}\nhi', '@stress {"script":"orch"}\nhi'],
+    ["no control line", "hello @stress in a line", undefined],
+  ])("%s", (_name, text, expected) => {
+    expect(controlTail(text)).toBe(expected);
   });
 });

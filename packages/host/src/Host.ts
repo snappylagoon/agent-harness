@@ -141,7 +141,7 @@ import { secretsToolRedactor } from "./ToolScreen";
 import { NOTE_SOURCES, composeNotes } from "./Notes";
 import { runningChildren } from "@agent-harness/sessions";
 import { ProjectBindings, loadBinding, projectHarnessCwd, repoPathOf } from "./ProjectBinding";
-import { renderProjectContextInstructions, scanProjectContext, scanProjectContextCached, scanRootsForSession, summarizeProjectContext } from "./ProjectContext";
+import { createTtlValue, memoByScan, renderProjectContextInstructions, scanProjectContext, scanProjectContextCached, scanRootsForSession, summarizeProjectContext } from "./ProjectContext";
 import type { ProjectContextScan, ProjectContextSummaryView } from "./ProjectContext";
 import { hostCommentIssue, hostCreateIssue, hostGetIssue, hostListIssueEvents, hostListIssues, hostUpdateIssue, hostCreateMilestone, hostListMilestones, hostUpdateMilestone } from "./methods/Issues";
 import * as pluginData from "./methods/PluginData";
@@ -1131,6 +1131,9 @@ const HOST_CALLER = AiCallerSchema.parse({ id: "host", kind: AiCallerKind.Servic
 
 /** A turn of the loop between the steps of one agent build (no unit of work is open there), so a batch of builds does not hold the loop for one long stretch. */
 const yieldBetweenBuildSteps = (): Promise<void> => new Promise((done) => setImmediate(done));
+/** The folder skills of a scan, validated once per scan (the children of one batch share the scan) and the system info read once per TTL. */
+const folderSkillsOfScan = memoByScan((scan) => scan.skills.map((item) => AiSkillSchema.parse({ ...item.skill, loading: "on_demand" })));
+const systemInfoCached = createTtlValue(readSystemInfo);
 
 export function registryAgentSource(
   root: IKernel["root"],
@@ -1211,7 +1214,7 @@ export function registryAgentSource(
         : undefined;
       const notes = await composeNotes(
         NOTE_SOURCES,
-        { session, settings: config, folders: chatFolders, project, shell, now: () => new Date(), git: createGitReader(), workspace: folder, redact, system: readSystemInfo(), ...(meterOf === undefined ? {} : { meter: meterOf(session) }), ...(readChildren === undefined ? {} : { runningChildren: readChildren }) },
+        { session, settings: config, folders: chatFolders, project, shell, now: () => new Date(), git: createGitReader(), workspace: folder, redact, system: systemInfoCached(), ...(meterOf === undefined ? {} : { meter: meterOf(session) }), ...(readChildren === undefined ? {} : { runningChildren: readChildren }) },
         { onSkip: onNoteSkipped },
       );
       await yieldBetweenBuildSteps();
@@ -1238,8 +1241,9 @@ export function registryAgentSource(
       }
       const allowScannedSkills = bound === null || bound.bootstrapSkill !== undefined || bound.skillNames === null;
       const folderSkills = allowScannedSkills
-        ? scannedContext.skills.map((item) => AiSkillSchema.parse({ ...item.skill, loading: "on_demand" }))
+        ? folderSkillsOfScan(scannedContext)
         : [];
+      await yieldBetweenBuildSteps();
       const baseSkills = [...(agent.skills ?? []), ...(bound?.inlineSkills ?? []), ...folderSkills];
       const made = await Promise.resolve().then(() => registryAgent(root, {
         name: "agent",

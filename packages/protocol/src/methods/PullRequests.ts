@@ -10,6 +10,7 @@ const count = z.number().int().nonnegative();
 const GIT_PR = `${HARNESS_PREFIX}/git/pr`;
 
 const repo = str.min(1).meta({ description: "One of the folders of the target (the `path` of `git.status`)" });
+const clientId = str.min(1).meta({ description: "A stable id of this app tab or connection" });
 const prNumber = z.number().int().positive().meta({ description: "The number of the pull request" });
 
 export const GitPrState = z.enum(["OPEN", "DRAFT", "MERGED", "CLOSED"]);
@@ -107,6 +108,28 @@ export const gitPullRequests = methodsOf([
     summary: "The pull request, its CI checks and its review threads and issue comments, from one forge read; the pull request carries the full comment counts",
     params: z.strictObject({ target: GitTarget, repo, pr_number: prNumber }),
     result: z.object({ pr: GitPr, checks: z.array(GitPrCheck), threads: z.array(GitPrThread) }),
+    errors: READ_ERRORS,
+    scope: Scope.ProjectsRead,
+    idempotent: true,
+  }),
+  defineMethod({
+    ...base,
+    method: "git.pr.watch",
+    rest: post("watch"),
+    summary: "Holds a watch of the pull request for this client. The host re-reads it on a cadence (15 s while a check runs, 60 s when open, 15 min when merged or closed) and publishes `forge.pr_changed` with a revision only on a real change. Renew the watch by calling again (the lease is 10 minutes); the call does one read when the data is older than the cadence. The client does not poll",
+    params: z.strictObject({ target: GitTarget, repo, pr_number: prNumber, client_id: clientId }),
+    result: z.object({ ok: z.literal(true), revision: count.meta({ description: "The revision of the watch now: 0 before the first read, 1 on the first value, then +1 per change" }) }),
+    errors: READ_ERRORS,
+    scope: Scope.ProjectsRead,
+    idempotent: true,
+  }),
+  defineMethod({
+    ...base,
+    method: "git.pr.unwatch",
+    rest: post("unwatch"),
+    summary: "Releases the watch of this client on a pull request; the host stops the watch 30 s after the last client left",
+    params: z.strictObject({ target: GitTarget, repo, pr_number: prNumber, client_id: clientId }),
+    result: z.object({ ok: z.literal(true) }),
     errors: READ_ERRORS,
     scope: Scope.ProjectsRead,
     idempotent: true,

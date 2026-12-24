@@ -124,4 +124,21 @@ Run it with `bun test tests/projects/ProviderConformance.test.ts`. The registry 
 
 Counters: `forgeCacheHits` and `forgeCacheMisses` (see `docs/LOGGING.md`).
 
-The host builds one shared stack with `createForgeStack` (`packages/host/src/methods/PullRequests.ts`): `GhCliForgeAdapter` (itself a `ChangeRequestProvider`) -> `CachedChangeRequestProvider` over one process-wide `ForgeCache`. `git.pr.current` reads `current`; `git.pr.checks` and `git.pr.comments` read `detail`, all at Interactive priority. The `publish` callback of the cache is injected and defaults to none: the watcher step connects it to the forge event.
+The host builds one shared stack with `createForgeStack` (`packages/host/src/methods/PullRequests.ts`): `GhCliForgeAdapter` (itself a `ChangeRequestProvider`) -> `CachedChangeRequestProvider` over one process-wide `ForgeCache`. `git.pr.current` reads `current`; `git.pr.checks` and `git.pr.comments` read `detail`, all at Interactive priority. The `publish(prefix)` callback of the cache is connected to the forge watcher: a write that invalidates the `pr.` prefix of a repo makes every watched pull request under it read at once (fire and forget). A prefix with no watch does nothing.
+
+## Forge watcher
+
+`git.pr.watch` and `git.pr.unwatch` (params `target`, `repo`, `pr_number`, `client_id`) hold a watch of one pull request for one client. A watch is keyed by `(provider, repo, number)` and held by a set of client ids, so two tabs share one watch. The client does not poll: the host reads on its own cadence and publishes `forge.pr_changed` (`{ repo, provider, number, revision }`) only when the normalized value changed.
+
+| Case | Delay to the next read |
+| --- | --- |
+| a check is queued or in progress | 15 s |
+| open, checks done | 60 s |
+| merged or closed | 15 min |
+| after failures | the delay doubles per failure, up to 15 min; a success resets it |
+
+- Each delay has a jitter of plus or minus 10%. Reads use `Normal` priority; at most 3 reads run at once across all watches.
+- The value (pull request, checks, threads) is hashed. The first read sets revision 1 and publishes nothing; each later change adds 1 and publishes once.
+- Lease: a client id that is not renewed within 10 minutes is dropped. The app renews by calling `git.pr.watch` again on mount or when the window is visible again. A call on an existing watch does one read when the data is older than the cadence.
+- The last client leaving (or its lease ending) stops the watch after 30 s.
+- The service lives per host (`forgeWatchOf`, `packages/host/src/methods/ForgeWatchService.ts`) and is disposed with the host.

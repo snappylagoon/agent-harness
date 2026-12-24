@@ -3,7 +3,8 @@ import { describe, expect, test } from "bun:test";
 import type { AiCaller } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
 import type { Bus, BusEvent, NewEvent } from "@agent-harness/event-bus";
-import type { GitRunner } from "@agent-harness/plugin-projects";
+import { GitPriority } from "@agent-harness/plugin-projects";
+import type { IGitOptions } from "@agent-harness/plugin-projects";
 import type { WorkspaceState } from "@agent-harness/sessions/services";
 import { TaskFolderStatusService } from "../../packages/host/src/methods/ProjectWorkspaceStatus";
 import { TaskFolderStatusWatcher } from "../../packages/host/src/taskfolders/TaskFolderStatusWatcher";
@@ -47,7 +48,9 @@ function setup(sessions: readonly string[] = ["ses_1"]) {
   const bus = new FakeBus();
   let dirty = "";
   const calls: string[] = [];
-  const git: GitRunner = (args) => {
+  const priorities: Record<string, unknown> = {};
+  const git = (args: readonly string[], _cwd?: string, options?: IGitOptions & { priority?: GitPriority }): string => {
+    priorities[args[0] === "rev-parse" && args.includes("--absolute-git-dir") ? "git_dir" : args.includes("status") ? "status" : "other"] = options?.priority;
     calls.push(args[0] === "rev-parse" && args.includes("--absolute-git-dir") ? "git_dir" : args.includes("status") ? "status" : "other");
     if (args[0] === "rev-parse") return "h1";
     if (args[0] === "symbolic-ref") return "task/x";
@@ -65,7 +68,7 @@ function setup(sessions: readonly string[] = ["ses_1"]) {
   };
   const watcher = new TaskFolderStatusWatcher({ git, watch: () => () => undefined });
   const service = new TaskFolderStatusService({ tenant: "t", bus: async () => bus.asBus(), listWorkspaces: async () => [state] }, { watcher, git });
-  return { bus, service, calls, setDirty: (value: string) => void (dirty = value) };
+  return { bus, service, calls, priorities, setDirty: (value: string) => void (dirty = value) };
 }
 
 describe("TaskFolderStatusService", () => {
@@ -74,6 +77,16 @@ describe("TaskFolderStatusService", () => {
     await Promise.all([t.service.status({ caller, projectId: "p" }), t.service.status({ caller, projectId: "p" })]);
     expect(t.calls.filter((call) => call === "git_dir")).toHaveLength(1);
     expect(t.calls.filter((call) => call === "status")).toHaveLength(1);
+    t.service.dispose();
+  });
+
+  test.each([
+    ["git_dir", GitPriority.Interactive],
+    ["status", GitPriority.Background],
+  ])("the %s read is tagged %s", async (call, priority) => {
+    const t = setup();
+    await t.service.status({ caller, projectId: "p" });
+    expect(t.priorities[call]).toBe(priority);
     t.service.dispose();
   });
 

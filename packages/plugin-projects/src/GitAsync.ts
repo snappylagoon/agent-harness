@@ -27,6 +27,11 @@ export interface IGitAsyncOptions extends IGitOptions {
 
 export type GitRunnerLike = (args: readonly string[], cwd?: string, options?: IGitAsyncOptions) => string | Promise<string>;
 
+/** Wraps a runner so every call carries a priority; the args and the cwd pass through unchanged. */
+export function withPriority(run: GitRunnerLike, priority: GitPriority): GitRunnerLike {
+  return (args, cwd, options) => run(args, cwd, { ...options, priority });
+}
+
 export type AsyncGitRunner = (args: readonly string[], cwd?: string, options?: IGitAsyncOptions) => Promise<string>;
 
 const scheduler = new GitScheduler();

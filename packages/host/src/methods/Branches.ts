@@ -6,13 +6,15 @@ import { projectFolder } from "@agent-harness/agent";
 import { AiErrorCode, ProjectRepoKind } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
-import { GitError, runGitAsync, samePath, scanWorktrees } from "@agent-harness/plugin-projects";
+import { GitError, GitPriority, runGitAsync, withPriority, samePath, scanWorktrees } from "@agent-harness/plugin-projects";
 import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 import { ProjectAction, SessionAction, SessionConflict, SessionForbidden, SessionNotFound, SessionRefused, loadSession, projectAllowed, withProjectPeople, workspaceFolderName } from "@agent-harness/sessions/services";
 import { sessionTurnStateTerminal } from "@agent-harness/sessions";
 
 import type { IHost } from "../Host";
 import { publishHostEvent } from "./Changes";
+
+const interactive = (run?: GitRunnerLike): GitRunnerLike => withPriority(run ?? runGitAsync, GitPriority.Interactive);
 
 export type BranchesHost = Pick<IHost, "tenant" | "withEnv" | "bus" | "listTurns"> & {
   sessionGitFolders(sessionId: string): Promise<readonly string[]>;
@@ -42,7 +44,7 @@ async function ask(run: GitRunnerLike, repo: string, args: readonly string[]): P
   }
 }
 
-export async function readRepoBranches(path: string, run: GitRunnerLike = runGitAsync): Promise<RepoBranches | null> {
+export async function readRepoBranches(path: string, run: GitRunnerLike = interactive()): Promise<RepoBranches | null> {
   const top = await ask(run, path, ["rev-parse", "--show-toplevel"]);
   if (top === null || top === "") {
     return null;
@@ -77,7 +79,7 @@ export async function readRepoBranches(path: string, run: GitRunnerLike = runGit
 export async function branchesList(host: BranchesHost, input: BranchesInput): Promise<BranchesListOutput> {
   await host.withEnv(async (env) => await loadSession(env, input.sessionId, input.caller, { action: SessionAction.View }));
   const folders = await host.sessionGitFolders(input.sessionId);
-  const read = await Promise.all(folders.map(async (folder) => await readRepoBranches(folder, input.run ?? runGitAsync)));
+  const read = await Promise.all(folders.map(async (folder) => await readRepoBranches(folder, interactive(input.run))));
   return { repos: read.flatMap((repo) => (repo === null ? [] : [repo])) };
 }
 
@@ -114,7 +116,7 @@ async function readHistory(folders: readonly string[], run: GitRunnerLike): Prom
 
 export async function branchesHistory(host: BranchesHost, input: BranchesInput): Promise<BranchHistory> {
   await host.withEnv(async (env) => await loadSession(env, input.sessionId, input.caller, { action: SessionAction.View }));
-  return await readHistory(await host.sessionGitFolders(input.sessionId), input.run ?? runGitAsync);
+  return await readHistory(await host.sessionGitFolders(input.sessionId), interactive(input.run));
 }
 
 const refusal = (error: unknown): SessionConflict => {
@@ -156,7 +158,7 @@ async function performSwitch(folder: string, branch: string, run: GitRunnerLike)
 
 export async function branchesSwitch(host: BranchesHost, input: BranchesSwitchInput): Promise<RepoBranches> {
   await host.withEnv(async (env) => await loadSession(env, input.sessionId, input.caller, { action: SessionAction.Run }));
-  const run = input.run ?? runGitAsync;
+  const run = interactive(input.run);
   const folder = (await host.sessionGitFolders(input.sessionId)).find((one) => samePath(one, input.repo));
   if (folder === undefined) {
     throw new SessionRefused(AiErrorCode.InvalidInput, "repo is not a folder of this session", {});
@@ -204,18 +206,18 @@ export async function resolveProjectGitFolders(
 
 export async function projectBranchesList(host: ProjectBranchesHost, input: ProjectBranchesInput): Promise<BranchesListOutput> {
   const { folders } = await resolveProjectGitFolders(host, { caller: input.caller, projectId: input.projectId, workspace: input.workspace, action: ProjectAction.View });
-  const read = await Promise.all(folders.map(async (folder) => await readRepoBranches(folder, input.run ?? runGitAsync)));
+  const read = await Promise.all(folders.map(async (folder) => await readRepoBranches(folder, interactive(input.run))));
   return { repos: read.flatMap((repo) => (repo === null ? [] : [repo])) };
 }
 
 export async function projectBranchesHistory(host: ProjectBranchesHost, input: ProjectBranchesInput): Promise<BranchHistory> {
   const { folders } = await resolveProjectGitFolders(host, { caller: input.caller, projectId: input.projectId, workspace: input.workspace, action: ProjectAction.View });
-  return await readHistory(folders, input.run ?? runGitAsync);
+  return await readHistory(folders, interactive(input.run));
 }
 
 export async function projectBranchesSwitch(host: ProjectBranchesHost, input: ProjectBranchesSwitchInput): Promise<RepoBranches> {
   const { projectId, workspace, folders } = await resolveProjectGitFolders(host, { caller: input.caller, projectId: input.projectId, workspace: input.workspace, action: ProjectAction.Admin });
-  const run = input.run ?? runGitAsync;
+  const run = interactive(input.run);
   const folder = folders.find((one) => samePath(one, input.repo));
   if (folder === undefined) {
     throw new SessionRefused(AiErrorCode.InvalidInput, "repo is not a folder of this project", {});

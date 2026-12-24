@@ -48,22 +48,30 @@ function refused<T>(work: () => T): T {
   }
 }
 
+async function refusedAsync<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    return spellRefusal(error);
+  }
+}
+
 const callOf = (input: MarketplaceCall): IMarketplaceAdminCall => ({ kind: input.kind, ref: input.ref, ...(input.scope === undefined ? {} : { scope: input.scope }), ...(input.trusted === undefined ? {} : { trusted: input.trusted }) });
 
 export function marketplaceList(host: IHost): IMarketplaceListed {
   return refused(() => adminOf(host).list());
 }
 
-export function marketplaceInspect(host: IHost, input: { readonly kind: MarketplaceKind; readonly ref: string }): IMarketplaceInspected {
-  return refused(() => adminOf(host).inspect(input));
+export function marketplaceInspect(host: IHost, input: { readonly kind: MarketplaceKind; readonly ref: string }): Promise<IMarketplaceInspected> {
+  return refusedAsync(async () => await adminOf(host).inspect(input));
 }
 
-export function marketplaceAdd(host: IHost, input: MarketplaceCall): IMarketplaceDone {
-  return refused(() => adminOf(host).add(callOf(input)));
+export function marketplaceAdd(host: IHost, input: MarketplaceCall): Promise<IMarketplaceDone> {
+  return refusedAsync(async () => await adminOf(host).add(callOf(input)));
 }
 
-export function marketplaceUpdate(host: IHost, input: MarketplaceCall): IMarketplaceDone {
-  return refused(() => adminOf(host).update(callOf(input)));
+export function marketplaceUpdate(host: IHost, input: MarketplaceCall): Promise<IMarketplaceDone> {
+  return refusedAsync(async () => await adminOf(host).update(callOf(input)));
 }
 
 export function marketplaceRemove(host: IHost, input: Omit<MarketplaceCall, "trusted">): IMarketplaceDone {

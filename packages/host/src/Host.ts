@@ -1085,13 +1085,13 @@ export interface IHost {
   attachSessionMcpServers(input: { readonly caller: AiCaller; readonly sessionId: string; readonly servers: readonly SessionMcpServerInput[] }): Promise<{ readonly items: readonly McpServerListed[] }>;
   detachSessionMcpServers(input: { readonly caller: AiCaller; readonly sessionId: string }): Promise<{ readonly removed: readonly string[] }>;
   marketplaceList(): IMarketplaceListed;
-  marketplaceInspect(input: { readonly kind: MarketplaceKind; readonly ref: string }): IMarketplaceInspected;
-  marketplaceAdd(input: MarketplaceCall): IMarketplaceDone;
-  marketplaceUpdate(input: MarketplaceCall): IMarketplaceDone;
+  marketplaceInspect(input: { readonly kind: MarketplaceKind; readonly ref: string }): Promise<IMarketplaceInspected>;
+  marketplaceAdd(input: MarketplaceCall): Promise<IMarketplaceDone>;
+  marketplaceUpdate(input: MarketplaceCall): Promise<IMarketplaceDone>;
   marketplaceRemove(input: Omit<MarketplaceCall, "trusted">): IMarketplaceDone;
   marketplaceSetEnabled(input: { readonly ref: string; readonly enabled: boolean; readonly scope?: Scope }): IMarketplaceDone | Promise<IMarketplaceDone>;
   readonly community: CommunityRuntime;
-  communityCatalogueList(input: { readonly query?: string }): ICommunityCatalogue;
+  communityCatalogueList(input: { readonly query?: string }): Promise<ICommunityCatalogue>;
   communityInspect(input: { readonly id: string; readonly version?: string }): Promise<ICommunityInspected>;
   communityInstall(input: { readonly id: string; readonly version?: string; readonly sha256?: string; readonly trusted?: boolean }): Promise<ICommunityDone>;
   communityUpdateCheck(input: { readonly id: string }): Promise<ICommunityUpdateChecked>;
@@ -4023,15 +4023,15 @@ class Host implements IHost {
     return marketplaceList(this);
   }
 
-  marketplaceInspect(input: { readonly kind: MarketplaceKind; readonly ref: string }): IMarketplaceInspected {
+  marketplaceInspect(input: { readonly kind: MarketplaceKind; readonly ref: string }): Promise<IMarketplaceInspected> {
     return marketplaceInspect(this, input);
   }
 
-  marketplaceAdd(input: MarketplaceCall): IMarketplaceDone {
+  marketplaceAdd(input: MarketplaceCall): Promise<IMarketplaceDone> {
     return marketplaceAdd(this, input);
   }
 
-  marketplaceUpdate(input: MarketplaceCall): IMarketplaceDone {
+  marketplaceUpdate(input: MarketplaceCall): Promise<IMarketplaceDone> {
     return marketplaceUpdate(this, input);
   }
 

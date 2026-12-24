@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import { CommunityGate } from "@agent-harness/host/methods/CommunityGate";
-import { parseGithubUrl } from "@agent-harness/host/methods/Community";
+import { CommunityRuntime, parseGithubUrl } from "@agent-harness/host/methods/Community";
 import { AiAgent } from "@agent-harness/agent";
 import { StaticAgentSource } from "@agent-harness/sessions/Agents";
 import type { FetchLike } from "@agent-harness/plugin-marketplace";
@@ -123,21 +123,48 @@ async function installed(host: IHost): Promise<void> {
   await host.marketplaceSetEnabled({ ref: "clock@community", enabled: true });
 }
 
+describe("the catalogue runtime", () => {
+  const entry = { id: "clock", title: "Clock", author: "acme", description: "", repo: REPO, category: "" } as never;
+
+  test("a slow read leaves the event loop free and is cached on success only", async () => {
+    const runtime = new CommunityRuntime(undefined, "somewhere");
+    let reads = 0;
+    const slow = async (): Promise<never[]> => {
+      reads += 1;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      return [entry];
+    };
+    let ticked = false;
+    setTimeout(() => {
+      ticked = true;
+    }, 10);
+    const first = runtime.readCatalogue(slow, false);
+    expect(ticked).toBe(false);
+    expect(await first).toHaveLength(1);
+    expect(ticked).toBe(true);
+    await runtime.readCatalogue(slow, false);
+    expect(reads).toBe(1);
+    const failing = new CommunityRuntime(undefined, "somewhere");
+    await expect(failing.readCatalogue(async () => { throw new Error("offline"); }, false)).rejects.toThrow("offline");
+    expect(await failing.readCatalogue(slow, false)).toHaveLength(1);
+  });
+});
+
 describe("the catalogue", () => {
   test("lists entries with the install state, and filters by query", async () => {
     const w = world();
     const host = await open(w);
-    const before = host.communityCatalogueList({});
+    const before = (await host.communityCatalogueList({}));
     expect(before.gate).toBe(CommunityGate.Restricted);
     expect(before.items).toEqual([expect.objectContaining({ id: "clock", repo: "github:acme/clock", installed: false, updateAvailable: false, state: "available", actions: ["install"] })]);
-    expect(host.communityCatalogueList({ query: "nothing-like-this" }).items).toEqual([]);
-    expect(host.communityCatalogueList({ query: "TIME" }).items).toHaveLength(1);
+    expect((await host.communityCatalogueList({ query: "nothing-like-this" })).items).toEqual([]);
+    expect((await host.communityCatalogueList({ query: "TIME" })).items).toHaveLength(1);
     await installed(host);
-    expect(host.communityCatalogueList({}).items[0]).toMatchObject({ installed: true, version: "v1", enabled: true, state: "enabled", updateAvailable: false });
+    expect((await host.communityCatalogueList({})).items[0]).toMatchObject({ installed: true, version: "v1", enabled: true, state: "enabled", updateAvailable: false });
     w.table["v2"] = {};
     w.latest.tag = "v2";
     await host.communityUpdateCheck({ id: "clock" });
-    expect(host.communityCatalogueList({}).items[0]).toMatchObject({ updateAvailable: true, state: "update_available", actions: ["update", "disable", "remove"] });
+    expect((await host.communityCatalogueList({})).items[0]).toMatchObject({ updateAvailable: true, state: "update_available", actions: ["update", "disable", "remove"] });
   });
 });
 
@@ -167,7 +194,7 @@ describe("install", () => {
     const host = await open(w);
     await allow(host);
     expect(await codeOf(() => host.communityInstall({ id: "clock", trusted: true, sha256: sha("other") }))).toBe("marketplace_hash_mismatch");
-    expect(host.communityCatalogueList({}).items[0]).toMatchObject({ installed: false, state: "failed", actions: ["retry"] });
+    expect((await host.communityCatalogueList({})).items[0]).toMatchObject({ installed: false, state: "failed", actions: ["retry"] });
   });
 
   test("an id the catalogue does not list is not found", async () => {
@@ -193,7 +220,7 @@ describe("update", () => {
     const done = await host.communityUpdate({ id: "clock", trusted: true });
     expect(done).toMatchObject({ state: "enabled", changed: true });
     expect(clock(host)?.status).toBe("active");
-    expect(host.communityCatalogueList({}).items[0]?.version).toBe("v2");
+    expect((await host.communityCatalogueList({})).items[0]?.version).toBe("v2");
   });
 
   test("a stale update call is ignored", async () => {
@@ -223,7 +250,7 @@ describe("the gate", () => {
     expect(clock(host)).toBeDefined();
     await host.communityGateSet({ caller, gate: CommunityGate.Restricted });
     expect(clock(host)).toBeUndefined();
-    expect(host.communityCatalogueList({}).items[0]?.enabled).toBe(true);
+    expect((await host.communityCatalogueList({})).items[0]?.enabled).toBe(true);
     await allow(host);
     expect(clock(host)?.trust).toBe("marketplace");
   });
@@ -248,7 +275,7 @@ describe("what always wins over allowed", () => {
     await host.setGlobalKill(true, "ann");
     await host.marketplaceSetEnabled({ ref: "clock@community", enabled: true });
     expect(clock(host)).toBeUndefined();
-    expect(host.communityCatalogueList({}).items[0]).toMatchObject({ enabled: true });
+    expect((await host.communityCatalogueList({})).items[0]).toMatchObject({ enabled: true });
   });
 
   test("safe mode: a booted host mounts no community plugin, though the gate is allowed and the plugin is on", async () => {
@@ -284,7 +311,7 @@ describe("the state", () => {
     await host.communityGateSet({ caller, gate: CommunityGate.Restricted });
     expect(await host.communityUninstall({ id: "clock" })).toMatchObject({ state: "available", changed: true });
     expect(existsSync(join(w.stateDir, "cache", "engine", "clock"))).toBe(false);
-    expect(host.communityCatalogueList({}).items[0]).toMatchObject({ installed: false, state: "available" });
+    expect((await host.communityCatalogueList({})).items[0]).toMatchObject({ installed: false, state: "available" });
   });
 });
 

@@ -79,12 +79,18 @@ function valuesOf(result: StressResult, opts: EvaluateOptions): Record<string, n
     slow_request_p99_ms: withData(log?.slowRequest.count, log?.slowRequest.p99 ?? Number.NaN),
     read_p95_ms: readP95.length === 0 ? undefined : Math.max(...readP95),
     crash: log === undefined ? undefined : (log.byKind[HostLogKind.Crash] ?? 0),
-    host_rss_max_mb: withData(hostRss.samples, hostRss.maxMb),
+    host_rss_max_mb: hostRssMaxMb(hostRss, log?.memory),
     heap_slope_mb_per_hour: opts.soak === true ? finite(log?.memory.heapSlopeMbPerHour ?? Number.NaN) : undefined,
     unexpected_errors: result.totals.unexpected,
     error_rate_pct: opTotal > 0 ? (opErrors / opTotal) * 100 : undefined,
     ui_failure_screens: ui === null ? undefined : ui.failureScreenHits,
   };
+}
+
+/** The largest RSS of the host. The pid the collector samples can be a launcher stub (about 9 MB on Windows), so the RSS the host logs about itself on its `memory` lines counts too. */
+function hostRssMaxMb(sampled: { readonly samples: number; readonly maxMb: number }, logged: { readonly samples: number; readonly rssMbMax: number } | undefined): number | undefined {
+  const values = [sampled.samples > 0 ? sampled.maxMb : Number.NaN, logged !== undefined && logged.samples > 0 ? logged.rssMbMax : Number.NaN].filter((v) => Number.isFinite(v));
+  return values.length === 0 ? undefined : Math.max(...values);
 }
 
 /** One verdict per budget that has data. A budget without data is skipped. A stale run adds a failing `stale` row. */

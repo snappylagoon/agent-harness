@@ -1,0 +1,2 @@
+{"t":"2026-12-24T02:04:02.064Z","level":"warn","kind":"loop_lag","pid":16488,"driftMs":201,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T02:04:05.520Z","level":"warn","kind":"loop_lag","pid":16488,"driftMs":434,"inFlight":0,"ops":[]}

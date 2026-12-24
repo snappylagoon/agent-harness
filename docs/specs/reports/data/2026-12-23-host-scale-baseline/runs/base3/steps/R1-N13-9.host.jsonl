@@ -1,0 +1,4 @@
+{"t":"2026-12-24T02:01:04.239Z","level":"warn","kind":"loop_lag","pid":32744,"driftMs":579,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T02:01:05.544Z","level":"warn","kind":"loop_lag","pid":32744,"driftMs":1206,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T02:01:14.518Z","level":"warn","kind":"git_queue","pid":32744,"op":"--git-dir","lane":"snapshot","waitMs":1207,"queued":0}
+{"t":"2026-12-24T02:01:18.610Z","level":"warn","kind":"loop_lag","pid":32744,"driftMs":207,"inFlight":0,"ops":[]}

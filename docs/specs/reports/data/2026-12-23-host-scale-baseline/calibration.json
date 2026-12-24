@@ -1,0 +1,342 @@
+[
+ {
+  "id": "loop_lag_max_ms",
+  "level": "fail",
+  "designLimit": 1000,
+  "passingStepValues": 47,
+  "p50": 635,
+  "p95": 965.4,
+  "max": 999,
+  "perRunP95": [
+   984.75,
+   958.6,
+   938.15
+  ],
+  "p95x1_3": 1255,
+  "limit": 1000,
+  "basis": "fail row keeps the design limit"
+ },
+ {
+  "id": "loop_lag_p99_ms",
+  "level": "warn",
+  "designLimit": 200,
+  "passingStepValues": 47,
+  "p50": 635,
+  "p95": 965.4,
+  "max": 999,
+  "perRunP95": [
+   984.75,
+   958.6,
+   938.15
+  ],
+  "p95x1_3": 1255,
+  "limit": 1300,
+  "basis": "p95 x 1.3, rounded up"
+ },
+ {
+  "id": "loop_lag_lines_per_min",
+  "level": "warn",
+  "designLimit": 5,
+  "passingStepValues": 88,
+  "p50": 1.5286649010749338,
+  "p95": 13.333288433303244,
+  "max": 15,
+  "perRunP95": [
+   13.658936170212762,
+   10.762806611080427,
+   12.846347607052895
+  ],
+  "p95x1_3": 17.3,
+  "limit": 18,
+  "basis": "p95 x 1.3, rounded up"
+ },
+ {
+  "id": "lease_wait_timeouts",
+  "level": "fail",
+  "designLimit": 0,
+  "passingStepValues": 88,
+  "p50": 0,
+  "p95": 0,
+  "max": 0,
+  "perRunP95": [
+   0,
+   0,
+   0
+  ],
+  "p95x1_3": 0,
+  "limit": 0,
+  "basis": "zero row"
+ },
+ {
+  "id": "lease_wait_max_ms",
+  "level": "warn",
+  "designLimit": 2000,
+  "passingStepValues": 20,
+  "p50": 12067,
+  "p95": 14550.800000000001,
+  "max": 14870,
+  "perRunP95": [
+   14406.5,
+   13445.35,
+   14612
+  ],
+  "p95x1_3": 18916,
+  "limit": 19000,
+  "basis": "p95 x 1.3, rounded up"
+ },
+ {
+  "id": "lease_held_max_ms",
+  "level": "warn",
+  "designLimit": 5000,
+  "passingStepValues": 0,
+  "p50": null,
+  "p95": null,
+  "max": null,
+  "perRunP95": [],
+  "p95x1_3": null,
+  "limit": 5000,
+  "basis": "no data in the ramps; design limit kept"
+ },
+ {
+  "id": "slow_transaction_p99_ms",
+  "level": "warn",
+  "designLimit": 500,
+  "passingStepValues": 20,
+  "p50": 1288.5,
+  "p95": 3822.7500000000005,
+  "max": 4217,
+  "perRunP95": [
+   3586,
+   3712.25,
+   3690
+  ],
+  "p95x1_3": 4969.6,
+  "limit": 5000,
+  "basis": "p95 x 1.3, rounded up"
+ },
+ {
+  "id": "slow_transaction_per_min",
+  "level": "warn",
+  "designLimit": 20,
+  "passingStepValues": 88,
+  "p50": 0,
+  "p95": 36.73952182053867,
+  "max": 41.0377358490566,
+  "perRunP95": [
+   36.10453171196151,
+   35.28433734939759,
+   39.486574746008706
+  ],
+  "p95x1_3": 47.8,
+  "limit": 48,
+  "basis": "p95 x 1.3, rounded up"
+ },
+ {
+  "id": "sql_busy_gave_up",
+  "level": "fail",
+  "designLimit": 0,
+  "passingStepValues": 88,
+  "p50": 0,
+  "p95": 0,
+  "max": 0,
+  "perRunP95": [
+   0,
+   0,
+   0
+  ],
+  "p95x1_3": 0,
+  "limit": 0,
+  "basis": "zero row"
+ },
+ {
+  "id": "sql_busy_retries_max",
+  "level": "warn",
+  "designLimit": 10,
+  "passingStepValues": 0,
+  "p50": null,
+  "p95": null,
+  "max": null,
+  "perRunP95": [],
+  "p95x1_3": null,
+  "limit": 10,
+  "basis": "no data (sql_busy never logged); design limit kept"
+ },
+ {
+  "id": "git_queue_timed_out",
+  "level": "fail",
+  "designLimit": 0,
+  "passingStepValues": 88,
+  "p50": 0,
+  "p95": 0,
+  "max": 0,
+  "perRunP95": [
+   0,
+   0,
+   0
+  ],
+  "p95x1_3": 0,
+  "limit": 0,
+  "basis": "zero row"
+ },
+ {
+  "id": "git_queue_wait_p99_ms",
+  "level": "warn",
+  "designLimit": 3000,
+  "passingStepValues": 29,
+  "p50": 2104,
+  "p95": 3239.3999999999996,
+  "max": 3316,
+  "perRunP95": [
+   3311.5,
+   2806.7,
+   3135
+  ],
+  "p95x1_3": 4211.2,
+  "limit": 4300,
+  "basis": "p95 x 1.3, rounded up"
+ },
+ {
+  "id": "git_queue_queued_max",
+  "level": "warn",
+  "designLimit": 50,
+  "passingStepValues": 29,
+  "p50": 0,
+  "p95": 2,
+  "max": 21,
+  "perRunP95": [
+   11.5,
+   1.4499999999999993,
+   1.75
+  ],
+  "p95x1_3": 2.6,
+  "limit": 50,
+  "basis": "flaky: per-run p95 1.4 to 11.5; design limit kept"
+ },
+ {
+  "id": "slow_request_p99_ms",
+  "level": "warn",
+  "designLimit": 1500,
+  "passingStepValues": 25,
+  "p50": 9461,
+  "p95": 12988.999999999998,
+  "max": 13654,
+  "perRunP95": [
+   12908.75,
+   12393.599999999999,
+   12187.1
+  ],
+  "p95x1_3": 16885.7,
+  "limit": 17000,
+  "basis": "p95 x 1.3, rounded up"
+ },
+ {
+  "id": "read_p95_ms",
+  "level": "warn",
+  "designLimit": 300,
+  "passingStepValues": 29,
+  "p50": 37.86550000007264,
+  "p95": 57.11854000003076,
+  "max": 66.47750000003725,
+  "perRunP95": [
+   54.5124199999962,
+   60.81180000002496,
+   43.317059999937186
+  ],
+  "p95x1_3": 74.3,
+  "limit": 100,
+  "basis": "p95 57.1 x 1.3 = 74, floor 100"
+ },
+ {
+  "id": "crash",
+  "level": "fail",
+  "designLimit": 0,
+  "passingStepValues": 88,
+  "p50": 0,
+  "p95": 0,
+  "max": 0,
+  "perRunP95": [
+   0,
+   0,
+   0
+  ],
+  "p95x1_3": 0,
+  "limit": 0,
+  "basis": "zero row"
+ },
+ {
+  "id": "host_rss_max_mb",
+  "level": "warn",
+  "designLimit": 2048,
+  "passingStepValues": 58,
+  "p50": 8.7265625,
+  "p95": 8.883984375,
+  "max": 8.890625,
+  "perRunP95": [
+   8.886328125,
+   8.8818359375
+  ],
+  "p95x1_3": 11.5,
+  "limit": 1100,
+  "basis": "ramp samples are a launcher stub (8.7 MB); soak memory lines max 820 MB (soak1 461) times 1.3 = 1066, rounded to 1100"
+ },
+ {
+  "id": "heap_slope_mb_per_hour",
+  "level": "warn",
+  "designLimit": 20,
+  "passingStepValues": 0,
+  "p50": null,
+  "p95": null,
+  "max": null,
+  "perRunP95": [],
+  "p95x1_3": null,
+  "limit": 20,
+  "basis": "flaky: soak1 -120, soak2 +137 MB/h (first samples dominate the fit); design limit kept"
+ },
+ {
+  "id": "unexpected_errors",
+  "level": "fail",
+  "designLimit": 0,
+  "passingStepValues": 88,
+  "p50": 0,
+  "p95": 0,
+  "max": 0,
+  "perRunP95": [
+   0,
+   0,
+   0
+  ],
+  "p95x1_3": 0,
+  "limit": 0,
+  "basis": "zero row"
+ },
+ {
+  "id": "error_rate_pct",
+  "level": "warn",
+  "designLimit": 0.5,
+  "passingStepValues": 88,
+  "p50": 0,
+  "p95": 0.656565656565648,
+  "max": 1.1494252873563218,
+  "perRunP95": [
+   0.5670103092783475,
+   0,
+   0.7575757575757576
+  ],
+  "p95x1_3": 0.9,
+  "limit": 1,
+  "basis": "p95 0.7 x 1.3 = 0.9, rounded to 1"
+ },
+ {
+  "id": "ui_failure_screens",
+  "level": "fail",
+  "designLimit": 0,
+  "passingStepValues": 0,
+  "p50": null,
+  "p95": null,
+  "max": null,
+  "perRunP95": [],
+  "p95x1_3": null,
+  "limit": 0,
+  "basis": "zero row, no UI data"
+ }
+]

@@ -1,0 +1,10 @@
+{"t":"2026-12-24T02:13:03.516Z","level":"warn","kind":"loop_lag","pid":37280,"driftMs":602,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T02:13:05.131Z","level":"warn","kind":"loop_lag","pid":37280,"driftMs":1515,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T02:13:06.650Z","level":"warn","kind":"loop_lag","pid":37280,"driftMs":227,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T02:13:07.944Z","level":"warn","kind":"loop_lag","pid":37280,"driftMs":281,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T02:13:12.332Z","level":"warn","kind":"loop_lag","pid":37280,"driftMs":266,"inFlight":1,"ops":[{"op":"DELETE /api/v1/harness/sessions/ad537e54-8b60-4f9d-bde1-93927d028144","ms":2662}]}
+{"t":"2026-12-24T02:13:14.810Z","level":"warn","kind":"loop_lag","pid":37280,"driftMs":253,"inFlight":1,"ops":[{"op":"DELETE /api/v1/harness/sessions/ad537e54-8b60-4f9d-bde1-93927d028144","ms":5140}]}
+{"t":"2026-12-24T02:13:16.033Z","level":"warn","kind":"loop_lag","pid":37280,"driftMs":270,"inFlight":1,"ops":[{"op":"DELETE /api/v1/harness/sessions/ad537e54-8b60-4f9d-bde1-93927d028144","ms":6363}]}
+{"t":"2026-12-24T02:13:16.278Z","level":"warn","kind":"git_queue","pid":37280,"op":"--git-dir","lane":"snapshot","waitMs":1599,"queued":0}
+{"t":"2026-12-24T02:13:18.234Z","level":"warn","kind":"git_queue","pid":37280,"op":"--git-dir","lane":"snapshot","waitMs":1576,"queued":2}
+{"t":"2026-12-24T02:13:21.309Z","level":"warn","kind":"loop_lag","pid":37280,"driftMs":351,"inFlight":1,"ops":[{"op":"DELETE /api/v1/harness/sessions/ad537e54-8b60-4f9d-bde1-93927d028144","ms":11639}]}

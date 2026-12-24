@@ -2,6 +2,8 @@
 
 The command palette has **Rebuild the app**. It builds the latest `dev` in a separate folder while the app keeps working, then swaps: the app closes and the new build opens. It exists for the desktop app that runs from a checkout (`bun run app:desktop:local`). An installed app is not built from a checkout, so the command is hidden there.
 
+The app starts the runner with full paths. It does not trust its own `PATH`, which can be short when the app starts from a shortcut or from the managed launcher. Windows PowerShell comes from `%SystemRoot%\System32\WindowsPowerShell\v1.0`. Bun comes from `PATH`, then `BUN_INSTALL\bin`, then `%USERPROFILE%\.bun\bin`. When bun is nowhere, the start fails with `rebuild_start_failed: bun was not found`.
+
 ## What the person sees
 
 1. Open the palette (Ctrl+K), pick **Rebuild the app**, pick a model profile (**Default** is the profile the build uses with none set), press **Rebuild**.

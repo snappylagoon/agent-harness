@@ -6,6 +6,7 @@
 //! which is checked here and again by the script.
 
 use std::{
+    ffi::OsString,
     fs,
     path::{Path, PathBuf},
 };
@@ -84,7 +85,7 @@ pub(crate) fn ps_quote(value: &str) -> String {
 
 /// The PowerShell that starts the runner apart from the app. `Start-Process` makes the runner a child of a PowerShell that
 /// exits at once, so it is not a descendant of the app: stopping the app (`taskkill /T`) does not stop it.
-pub(crate) fn launch_script(root: &Path, dir: &Path, data: &Path, profile: &str) -> String {
+pub(crate) fn launch_script(bun: &Path, root: &Path, dir: &Path, data: &Path, profile: &str) -> String {
     let runner = root.join(RUNNER);
     let arg = |value: &str| ps_quote(&format!("\"{value}\""));
     let args = [
@@ -98,12 +99,42 @@ pub(crate) fn launch_script(root: &Path, dir: &Path, data: &Path, profile: &str)
     ]
     .join(",");
     format!(
-        "Start-Process -WindowStyle Hidden -FilePath bun -WorkingDirectory {} -ArgumentList @({}) -RedirectStandardOutput {} -RedirectStandardError {}",
+        "Start-Process -WindowStyle Hidden -FilePath {} -WorkingDirectory {} -ArgumentList @({}) -RedirectStandardOutput {} -RedirectStandardError {}",
+        ps_quote(&bun.to_string_lossy()),
         ps_quote(&root.to_string_lossy()),
         args,
         ps_quote(&dir.join(LOG_FILE).to_string_lossy()),
         ps_quote(&dir.join(ERROR_LOG_FILE).to_string_lossy()),
     )
+}
+
+/// Where a program lives, without trusting the app's own PATH: a packaged or managed app can start with a short PATH, and a bare
+/// `powershell.exe` or `bun` is then "program not found". Looks in the given PATH first, then in the fixed places.
+pub(crate) fn find_program(file: &str, path: Option<&OsString>, fixed: &[PathBuf]) -> Option<PathBuf> {
+    let on_path = path.into_iter().flat_map(|value| std::env::split_paths(value).collect::<Vec<_>>());
+    on_path.chain(fixed.iter().cloned()).map(|dir| dir.join(file)).find(|candidate| candidate.is_file())
+}
+
+fn env_dir(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from)
+}
+
+/// Windows PowerShell: the full path under `%SystemRoot%`, which is not in the directories Windows searches for a bare name.
+fn powershell_program() -> PathBuf {
+    let fixed: Vec<PathBuf> = ["SystemRoot", "windir"].iter().filter_map(|name| env_dir(name)).map(|root| root.join("System32").join("WindowsPowerShell").join("v1.0")).collect();
+    find_program("powershell.exe", std::env::var_os("PATH").as_ref(), &fixed).unwrap_or_else(|| PathBuf::from("powershell.exe"))
+}
+
+/// Bun: on PATH, else the places its installer uses (`BUN_INSTALL`, `%USERPROFILE%\.bun`).
+fn bun_program() -> Option<PathBuf> {
+    let mut fixed: Vec<PathBuf> = Vec::new();
+    if let Some(install) = env_dir("BUN_INSTALL") {
+        fixed.push(install.join("bin"));
+    }
+    if let Some(home) = env_dir("USERPROFILE") {
+        fixed.push(home.join(".bun").join("bin"));
+    }
+    find_program("bun.exe", std::env::var_os("PATH").as_ref(), &fixed)
 }
 
 fn rebuild_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -165,8 +196,9 @@ pub(crate) fn app_rebuild_start(app: AppHandle, profile: String) -> Result<(), S
         return Err("rebuild_running".into());
     }
     let data = crate::data_dir(&app).map_err(|error| error.to_string())?;
-    let script = launch_script(&root, &dir, &data, &profile);
-    let mut command = std::process::Command::new("powershell.exe");
+    let bun = bun_program().ok_or("rebuild_start_failed: bun was not found (not on PATH, and not in BUN_INSTALL or the .bun folder of the user profile)")?;
+    let script = launch_script(&bun, &root, &dir, &data, &profile);
+    let mut command = std::process::Command::new(powershell_program());
     command.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
     #[cfg(windows)]
     {
@@ -265,10 +297,26 @@ mod tests {
     #[test]
     fn a_quote_in_a_path_cannot_leave_its_string() {
         assert_eq!(ps_quote("a'b"), "'a''b'");
-        let script = launch_script(Path::new("C:\\it's\\repo"), Path::new("C:\\d\\rebuild"), Path::new("C:\\d"), "gw");
+        let script = launch_script(Path::new("C:\\b\\bun.exe"), Path::new("C:\\it's\\repo"), Path::new("C:\\d\\rebuild"), Path::new("C:\\d"), "gw");
         assert!(script.contains("'C:\\it''s\\repo'"));
         assert!(script.contains("'\"C:\\d\"'"));
         assert!(script.contains("'--profile','\"gw\"'"));
-        assert!(script.starts_with("Start-Process -WindowStyle Hidden -FilePath bun"));
+        assert!(script.starts_with("Start-Process -WindowStyle Hidden -FilePath 'C:\\b\\bun.exe'"));
+    }
+
+    #[test]
+    fn a_program_is_found_on_the_path_or_in_a_fixed_place() {
+        let dir = folder("program");
+        let (on_path, fixed) = (dir.join("a"), dir.join("b"));
+        fs::create_dir_all(&on_path).unwrap();
+        fs::create_dir_all(&fixed).unwrap();
+        fs::write(on_path.join("one.exe"), b"").unwrap();
+        fs::write(fixed.join("two.exe"), b"").unwrap();
+        let path = std::env::join_paths([&on_path]).unwrap();
+        assert_eq!(find_program("one.exe", Some(&path), &[fixed.clone()]), Some(on_path.join("one.exe")));
+        assert_eq!(find_program("two.exe", Some(&path), &[fixed.clone()]), Some(fixed.join("two.exe")));
+        assert_eq!(find_program("two.exe", None, &[fixed.clone()]), Some(fixed.join("two.exe")));
+        assert_eq!(find_program("three.exe", Some(&path), &[fixed]), None);
+        let _ = fs::remove_dir_all(dir);
     }
 }

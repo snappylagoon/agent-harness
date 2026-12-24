@@ -3,7 +3,8 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { loadBudgets } from "../../scripts/stress/Budgets";
+import { evaluateBudgets, loadBudgets } from "../../scripts/stress/Budgets";
+import { digestHostLog } from "../../scripts/stress/HostLogTail";
 import { EXIT_BUDGET_FAIL, EXIT_PASS, EXIT_STALE, RampMode, buildPlan, describePlan, parseRampArgs, runRamp } from "../../scripts/stress/Ramp";
 import { DEFAULT_RAMP_SCENARIOS, SCENARIOS, ScenarioId, argsFor, findScenario, stepFor } from "../../scripts/stress/Scenarios";
 import { parseArgs } from "../../scripts/stress/Stress";
@@ -130,6 +131,26 @@ test("a ramp that passes every step exits 0 and writes the report", async () => 
   expect(readdirSync(dir).some((f) => f.endsWith("-stress-t.md"))).toBe(true);
   expect(existsSync(join(dir, "raw", "report.json"))).toBe(true);
   rmSync(dir, { recursive: true, force: true });
+});
+
+test("a ramp keeps the full result and the host log evidence of each step", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "stress-ramp-test-"));
+  const args = parseRampArgs(["--scenario", "R7", "--name", "t", "--report-dir", dir]);
+  const line = JSON.stringify({ kind: "loop_lag", driftMs: 1200 });
+  await runRamp(args, { run: async () => ({ ...fakeResult({}), hostLogEvidence: [line] }), log: quiet, budgets: loadBudgets(), commit: "abc", worktree: "w", rawDir: join(dir, "raw") });
+  const files = readdirSync(join(dir, "raw", "steps"));
+  expect(files.filter((f) => f.endsWith(".host.jsonl")).length).toBe(files.filter((f) => !f.endsWith(".host.jsonl")).length);
+  const result = JSON.parse(readFileSync(join(dir, "raw", "steps", "R7-N1000-0.json"), "utf8"));
+  expect(result.hostLogEvidence).toBeUndefined();
+  expect(readFileSync(join(dir, "raw", "steps", "R7-N1000-0.host.jsonl"), "utf8").trim()).toBe(line);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("the host RSS budget uses the RSS the host logs when the sampled pid is a launcher stub", () => {
+  const memory = { samples: 3, rssMbLast: 700, rssMbMax: 2500, heapUsedMbLast: 1, heapUsedMbMax: 1, heapSlopeMbPerHour: 0 };
+  const result = fakeResult({ metrics: { ops: {}, errorsByCode: {}, hostRss: { samples: 4, lastMb: 9, maxMb: 9 }, hostLog: { ...digestHostLog([]), memory } } as unknown as StressResult["metrics"] });
+  const row = evaluateBudgets(result, loadBudgets()).find((v) => v.id === "host_rss_max_mb");
+  expect(row?.value).toBe(2500);
 });
 
 test("a ramp with a failing budget exits 1", async () => {

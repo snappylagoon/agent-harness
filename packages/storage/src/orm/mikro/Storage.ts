@@ -16,6 +16,8 @@ import { migrateAppliedSeq } from "./Migrations";
 import { SCHEMA_VERSION, SchemaTooNewError, addColumnStatements, parseSchemaPlan, readSchemaVersion, writeSchemaVersion } from "./SchemaVersion";
 import type { SchemaChangePlan } from "./SchemaVersion";
 import { ConnectionTransactions, MikroUnit } from "./Unit";
+import type { BusyContext } from "./Begin";
+import { UpkeepAction, UpkeepPhase, UpkeepScheduler } from "./Upkeep";
 import type { Dialect, UnitMode } from "./Unit";
 import { migrateIssueLabels } from "./repositories/Labels";
 import { MikroSessionUnitOfWork } from "./UnitOfWork";
@@ -25,6 +27,8 @@ export { missingHotIndexes };
 
 export type MikroHooks = {
   readonly reader?: MikroORM;
+  /** The `sql_busy` context the drivers gave the writer connection; the storage fills in what it knows. */
+  readonly busy?: BusyContext;
   readonly createSchema?: (mikro: MikroORM, options: StorageOptions) => Promise<void>;
   readonly eventWake?: (onWake: () => void, onState?: (listening: boolean) => void) => Promise<() => void>;
 };
@@ -36,6 +40,7 @@ export class MikroStorage implements IStorage {
   private readonly readTransactions = new ConnectionTransactions();
   private closing: Promise<void> | undefined;
   private readonly stopLeaseCounter: () => void;
+  private upkeep: UpkeepScheduler | undefined;
   readonly readOnlyUnit?: IStorage["readOnlyUnit"];
 
   private readonly dialect: Dialect;
@@ -57,6 +62,16 @@ export class MikroStorage implements IStorage {
     }
     this.stopLeaseCounter = registerCounter(CounterName.LeaseAcquisitions, () => this.connectionTransactions.acquisitions + this.readTransactions.acquisitions);
     this.dialect = database === "postgres" ? "postgres" : "sqlite";
+    if (hooks.busy !== undefined) {
+      hooks.busy.holder = () => {
+        const held = this.connectionTransactions.current;
+        if (held === null) return null;
+        const heldMs = performance.now() - held.since;
+        const sqlMs = Math.min(held.sqlMs, heldMs);
+        return { label: held.label, heldMs, sqlMs, awaitMs: heldMs - sqlMs };
+      };
+      hooks.busy.upkeepRunning = () => this.upkeep?.phase === UpkeepPhase.Running;
+    }
     if (hooks.eventWake !== undefined) {
       this.eventWake = hooks.eventWake;
     }
@@ -106,6 +121,28 @@ export class MikroStorage implements IStorage {
       dialect: this.dialect,
       warn: this.options.warn ?? ((message) => console.warn(message)),
     });
+    this.startUpkeep();
+  }
+
+  private startUpkeep(): void {
+    if (this.hooks.reader === undefined || this.dialect !== "sqlite" || this.upkeep !== undefined || this.closing !== undefined) return;
+    this.upkeep = new UpkeepScheduler({
+      writer: this.connectionTransactions,
+      reader: this.readTransactions,
+      run: (action) => this.runUpkeep(action),
+    });
+    this.upkeep.start();
+  }
+
+  private async runUpkeep(action: Exclude<UpkeepAction, "none">): Promise<Record<string, unknown>> {
+    const connection = this.mikro.em.getConnection();
+    if (action === UpkeepAction.Optimize) {
+      await connection.execute("PRAGMA optimize");
+      return {};
+    }
+    const mode = action === UpkeepAction.CheckpointTruncate ? "TRUNCATE" : "PASSIVE";
+    const row = (await connection.execute<Record<string, unknown>[]>(`PRAGMA wal_checkpoint(${mode})`))[0] ?? {};
+    return { busy: row.busy, log: row.log, checkpointed: row.checkpointed };
   }
 
   private async makeTables(): Promise<void> {
@@ -195,6 +232,7 @@ export class MikroStorage implements IStorage {
   private async closeConnections(): Promise<void> {
     this.stopLeaseCounter();
     try {
+      await this.upkeep?.stop();
       if (this.hooks.reader !== undefined) {
         await this.hooks.reader.close(true);
       }

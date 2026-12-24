@@ -197,6 +197,8 @@ transactions each, on every file database):
    the write lock means the transaction held no lock), and the next statement finds a new connection, set up again (`foreign_keys`, WAL,
    `busy_timeout`). Nothing but a busy failure pays. (This is the libSQL driver fix that stays.)
 
+   A `begin` that found the lock taken and waited writes one host-log line of kind `sql_busy` (`phase: "begin"`, `outcome`: `begun` as a warning or `gave_up` as an error) with `retries`, `waitedMs` and these fields, taken to find who held the lock (b8): `connection` (a small integer per wrapped connection; libSQL makes a new one after each busy answer), `recovered` (how many times the libSQL driver replaced the connection during the wait), and, read once at the first busy answer: `walBytes` (size of the `-wal` file, `null` when there is none), `upkeepRunning` (the upkeep scheduler is running an action) and `holder`, `holderHeldMs`, `holderSqlMs`, `holderAwaitMs` (the writer-lease holder: a begin runs inside its own unit's lease, so this is the waiting unit and how long it has held the lease; a `null` holder means a begin outside any unit). The writer connection gets this context from `BusyContext` (`orm/mikro/Begin.ts`), which `MikroStorage` fills in. A wait with `holder` set but no sign of `upkeepRunning` or a large `walBytes` points at a writer outside this process or connection (see the investigation 3.4 follow-up). Probe: `bun scripts/probe-sql-busy.ts`. Test: `tests/storage/SqlBusyRecord.test.ts`.
+
    The loser of a race then gets what the ports promise (`false`): the conditional updates that decide a race (`claim`,
    `resolve`, `finish`, `claimDelivery`, `close`, `markCancel`) are `MikroUnit.race`, which turns a busy error into a count of
    0 (docs/specs/STORAGE_PORT_CONTRACT.md, item 1). Any other write raises it.
@@ -209,6 +211,12 @@ is not held up (WAL) and a rollback after several statements leaves nothing.
 Other notes: `libsql` keeps a database file open until its statements are collected, whatever `close()` says: on Windows a temporary
 folder with a libSQL file in it cannot be deleted at once (the test `World` tolerates `EBUSY`). Memories: `search` ranks in code on every database. Rows with the same `createdAt` come back in the database's order.
 Opening takes about 20 ms after the first (metadata discovery, about 300 ms once), `createSchema` 10 to 25 ms.
+
+## Upkeep and pragmas
+
+Both connections of a file SQLite database (writer and reader) set `cache_size`, `temp_store`, `mmap_size` (`SQLITE_MMAP_SIZE_BYTES`, 256 MB) and `journal_size_limit` (64 MB); the writer adds `synchronous = NORMAL` and `wal_autocheckpoint`. The lists are in `orm/mikro/Begin.ts`. `busy_timeout` stays 0.
+
+`UpkeepScheduler` (`orm/mikro/Upkeep.ts`) keeps the WAL small. It exists only for file SQLite (the store has a reader) and starts after `createSchema`. A timer (unref, every 5 s) asks the pure function `decideUpkeep` for one action: `optimize` (at the start and every 4 hours), `checkpoint_passive` (200 or more lease grants since the last checkpoint and the writer quiet for 2 s), `checkpoint_truncate` (the writer quiet for 60 s and no reader snapshot open). It does nothing while a unit holds the writer lease or waits for it. To act, it takes the writer lease itself with the label `upkeep` (a normal short hold, visible in `lease_held`), decides again, and skips if a waiter arrived. A busy answer is swallowed. `close()` stops it first; the close-time `PRAGMA optimize` stays. Each action writes one host-log line of kind `upkeep` ([LOGGING.md](LOGGING.md)): `action`, `ms`, `outcome` (`done`, `busy`, `failed`) and, for a checkpoint, `busy`, `log`, `checkpointed`. Test: `tests/storage/Upkeep.test.ts`.
 
 ## Search tables: turn edges, vectors, the embedding queue
 

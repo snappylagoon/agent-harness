@@ -93,6 +93,9 @@ export class ConnectionTransactions {
 
   get current(): LeaseHolder | null { return this.holder; }
 
+  /** Units waiting for the lease now. */
+  get waiters(): number { return this.waiting; }
+
   assertNotHeld(waiter: string): void {
     const held = this.holder;
     if (held !== null) throw new NestedLeaseError(held.label, waiter);

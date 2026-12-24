@@ -1,6 +1,6 @@
 # Host freezes with many sessions, and a stress test for them: plan
 
-Status: Plan. Phase A (steps h0 and h1: the diagnostic and the async git work) is built and merged into `dev` (`f355effc1`). Step s1 (the per-tree sub-agent cap and the launch semaphore) is built on `feature/host-scale`; its live stress number is measured in the final stage. Phases B to F are otherwise not built (see each row). Decisions taken with the owner on 2026-12-23: the app runs from the main checkout (`dev`); the stress run may share the PC with it; the stress profile and harness are tracked in the repo.
+Status: Plan. Phase A (steps h0 and h1: the diagnostic and the async git work) is built and merged into `dev` (`f355effc1`). Step s1 (the per-tree sub-agent cap and the launch semaphore) is built on `feature/host-scale`; its live stress number is measured in the final stage. Steps b5 and b6 (the applied-event column and the raw transcript reads) are built on `step/b5`. Phases B to F are otherwise not built (see each row). Decisions taken with the owner on 2026-12-23: the app runs from the main checkout (`dev`); the stress run may share the PC with it; the stress profile and harness are tracked in the repo.
 
 ## Context
 
@@ -62,8 +62,8 @@ Goal: a UI click never waits behind agent writes.
 | b2 | `host.facts` as one unit with one commit (holds 8.9 s median today). Built: reads on the read unit, one write unit and one commit for all runs | S |
 | b3 | Move read-only methods to `withReadEnv` (`sessions.attention`, `approvals.waiting`, `sessions.context.measure`, `turns.queue.list`, workspace list); today 252 call sites take the write lease and 31 read. Built: the listed reads (and the project, browser and computer list reads) run on `withReadEnv` with labels; see [HOST.md](../HOST.md#read-methods-and-the-lease); the queue delete (`turns.queue.withdraw`, a write) stays on the lease and now waits only for real writers; R4 at N=8 was run once (1 withdraw call, no delete call, no lease wait): see [Appendix b3](reports/2026-12-23-host-scale-baseline.md#appendix-b3-queue-delete-latency-with-8-sessions), not conclusive; the final stage repeats it | M |
 | b4 | Group commit for the journal (about 230 lease acquisitions per turn) and the bus append; flush at once at turn end, ask and approval. Built: the journal writes buffered events in one unit (flush at 200 ms or 256 events, at once on ask, approval, permission, suspend and at turn end) and the bus appends publishes without a unit in write-behind batches; see [AGENT_SESSIONS.md](../AGENT_SESSIONS.md) and [HOST.md](../HOST.md); the counter test `tests/host/LeaseGroupCommit.test.ts` saw 46 lease acquisitions per turn of 40 events one unit per event and 2 grouped; the ramp `lease_wait` p99 is measured in the final stage: see [Appendix b4](reports/2026-12-23-host-scale-baseline.md#appendix-b4-group-commit-for-the-journal-and-the-bus-append) | M |
-| b5 | Replace `session_applied_events` (91,000 rows) by a `last_applied_seq` column; drop about 7 MB of redundant indexes | M |
-| b6 | Page hot transcript reads in raw SQL (7,021 rows: 56 ms raw, 490 to 650 ms through the ORM) | M |
+| b5 | Replace `session_applied_events` (91,000 rows) by a `last_applied_seq` column; drop about 7 MB of redundant indexes. Status: built, see Status b5 below | M |
+| b6 | Page hot transcript reads in raw SQL (7,021 rows: 56 ms raw, 490 to 650 ms through the ORM). Status: built, see Status b6 below | M |
 | b7 | `mmap_size`, periodic `PRAGMA optimize` and `wal_checkpoint` | S |
 | b8 | Find the holder of the 86 `sql_busy` stalls of about 1.2 s (cheap test in the investigation) | S |
 | b9 | SQL in a worker thread: one writer and a pool of readers in WAL. Only if lag stays high after b1 to b8. Events stay in the same database (the bus must commit with its cause) | L |
@@ -78,6 +78,10 @@ Goal: a UI click never waits behind agent writes.
 | c4 | Cut `workspaces.list` calls (1,321 in 6 days) and `project.worktrees_changed` events (1,507) | S |
 | c5 | Marketplace install and clone chain async | L |
 | c6 | Code graph indexing and spawns off the main thread | L |
+
+Status b5: built on `step/b5` (commit `085f2246a`, merged as `eea676b6d`). The applied-event fence is one column, `session_turns.last_applied_seq`; the table `session_applied_events` is gone (no insert and no index writes per event; one `update` per event). Four redundant foreign-key indexes are dropped and the entities no longer create them. `SCHEMA_VERSION` is 2 (an older build refuses the new database); `migrateAppliedSeq` in `orm/mikro/Migrations.ts` moves the old data and is idempotent. Tests: `tests/db/AppliedSeqMigration.test.ts` (migration, fence, and an explain-query-plan proof per dropped index). The before and after numbers are in [the baseline report](reports/2026-12-23-host-scale-baseline.md#b5-and-b6-before-and-after). Not measured yet: ms per 5,000 events and the live stress number come in the final stage.
+
+Status b6: built on `step/b5` (commit `34a8a766f`, merged as `12f89d49e`), although the ranking in the order list defers it. `messages.ofTurns` and `toolCalls.ofTurn` and `ofTurns` run raw SQL and map rows with the entity metadata (`RawRows.ts`), in chunks of 500 turn ids; the result equals the old `plain()` output. Test: `tests/db/RawReadParity.test.ts`. One-off timing on a scratch fixture is in the baseline report; the live stress number comes in the final stage.
 
 Status c2: host part built (shared status and one watch per directory with a reference count, file-name filter, 125 ms debounce, gap and backoff, visibility hook, worktree safety poll with backoff). Not measured yet: git_queue depth and git spawns per minute at 8 sessions, before and after, come from the stress harness in the final stage.
 

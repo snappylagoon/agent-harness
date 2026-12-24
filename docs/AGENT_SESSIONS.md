@@ -242,7 +242,6 @@ erDiagram
     SESSION_TURNS ||--o{ SESSION_TIMELINE_TURNS : "member of"
     SESSION_TURNS ||--o{ SESSION_MESSAGES : appends
     SESSION_TURNS ||--o{ SESSION_TOOL_CALLS : "calls"
-    SESSION_TURNS ||--o{ SESSION_APPLIED_EVENTS : "marker turn_id seq"
     SESSION_TURNS ||--o{ SESSION_TURN_TRACES : "span manifest"
     SESSION_TURNS ||--o{ SESSION_TURN_SUMMARIES : "per timeline"
     SESSIONS ||--o{ SESSION_SUMMARIES : "rollup per timeline"
@@ -404,8 +403,8 @@ sequenceDiagram
         J->>J: AsyncLock, buffer the event (JournalBatch.ts)
         opt flush point: 200 ms timer, 256 events, risky event, flush(), reading, record, heartbeat
             loop each buffered event, in seq order
-                J->>U: events.applied(turnId, seq)? skip if marked or repeated in the batch
-                J->>U: apply rows, pulse heartbeat, events.mark(turnId, seq)
+                J->>U: events.applied(turnId, seq)? skip if seq <= session_turns.last_applied_seq or repeated in the batch
+                J->>U: apply rows, pulse heartbeat, events.mark(turnId, seq): last_applied_seq = seq
             end
             J->>U: commit (one batch, one transaction)
             U->>DB: COMMIT

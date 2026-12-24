@@ -141,6 +141,8 @@ export type SessionTurn = {
   startedAt: Date | null;
   endedAt: Date | null;
   lastEventAt: Date | null;
+  /** The highest journal event seq applied for this turn; the journal ignores a seq at or below it. */
+  lastAppliedSeq: number;
   request: Record<string, unknown>;
   cancelRequestedAt: Date | null;
   cancelReason: string | null;
@@ -189,6 +191,7 @@ export function newSessionTurn(init: Init<SessionTurn, "sessionId" | "originTime
     startedAt: null,
     endedAt: null,
     lastEventAt: null,
+    lastAppliedSeq: 0,
     request: {},
     cancelRequestedAt: null,
     cancelReason: null,
@@ -237,13 +240,6 @@ export function newSessionTurnTrace(init: Init<SessionTurnTrace, "sessionId" | "
     ...init,
   };
 }
-
-export type SessionAppliedEvent = {
-  turnId: string;
-  seq: number;
-  kind: string;
-  appliedAt: Date | null;
-};
 
 export const TurnEventKind = {
   Claim: "claim",

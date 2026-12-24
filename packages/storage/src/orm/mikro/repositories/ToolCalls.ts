@@ -4,6 +4,7 @@ import type { ISessionToolCallRepository } from "@agent-harness/sessions/reposit
 import { AiToolCallState } from "@agent-harness/agent/ToolAuthorization";
 import { aiToolCallStateTerminal } from "@agent-harness/agent";
 import { SessionToolCallEntity } from "../Entities";
+import { rawRowMapper, rawRowsOfTurn, rawRowsOfTurns } from "../RawRows";
 import type { MikroUnit } from "../Unit";
 import { without } from "./Support";
 
@@ -15,7 +16,7 @@ export class MikroSessionToolCallRepository implements ISessionToolCallRepositor
   }
 
   async ofTurn(turnId: string): Promise<readonly SessionToolCall[]> {
-    return await this.unit.rows<SessionToolCall>(SessionToolCallEntity, { turnId }, { orderBy: { callId: "asc" } });
+    return await this.unit.use(async (em) => await rawRowsOfTurn<SessionToolCall>(em, rawRowMapper<SessionToolCall>(em, SessionToolCallEntity), turnId, '"call_id"'));
   }
 
   async byToolUseIds(turnId: string, toolUseIds: readonly string[]): Promise<readonly SessionToolCall[]> {
@@ -29,7 +30,7 @@ export class MikroSessionToolCallRepository implements ISessionToolCallRepositor
     if (turnIds.length === 0) {
       return [];
     }
-    const rows = await this.unit.rows<SessionToolCall>(SessionToolCallEntity, { turnId: { $in: [...turnIds] } });
+    const rows = await this.unit.use(async (em) => await rawRowsOfTurns<SessionToolCall>(em, rawRowMapper<SessionToolCall>(em, SessionToolCallEntity), turnIds, '"turn_id", "call_id"'));
     const place = new Map(turnIds.map((turnId, index) => [turnId, index] as const));
     return rows.sort((a, b) => (place.get(a.turnId) ?? 0) - (place.get(b.turnId) ?? 0) || (a.callId < b.callId ? -1 : a.callId > b.callId ? 1 : 0));
   }

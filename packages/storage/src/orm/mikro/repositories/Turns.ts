@@ -40,7 +40,7 @@ const OPEN_SESSIONS: readonly SessionState[] = [SessionState.Active];
 const KIND = "turn";
 
 function columnsOf(turn: SessionTurn): Record<string, unknown> {
-  return without(turn, "id", "state", "cancelRequestedAt", "cancelReason");
+  return without(turn, "id", "state", "cancelRequestedAt", "cancelReason", "lastAppliedSeq");
 }
 
 function causeOrFill(cause: Readonly<Record<string, unknown>> | null | undefined, where: string): Record<string, unknown> {

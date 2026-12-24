@@ -217,3 +217,39 @@ Command (same machine, profile `stress-mock-wide`, seed 1, below-normal priority
 ```
 bun run stress:ramp --scenario R1,R2,R3,R4,R5,R7,R10 --step-duration 20 --wall-minutes 45 --seed 1 --report-dir <temp>/b4-reports --name b4
 ```
+
+## b5 and b6: before and after
+
+Dated 2026-12-24. Steps b5 (applied-event column, schema version 2, four redundant indexes dropped) and b6 (raw SQL transcript reads) on branch `step/b5`. Caveat: every number below comes from a scratch fixture on a temporary database, not from the user's data. A live stress number is left to the final stage.
+
+### Applied-event bookkeeping
+
+| Item | Before | After | Source |
+|---|---|---|---|
+| Table `session_applied_events` | 91,000 rows, 15 MB (database report) | dropped; fence is `session_turns.last_applied_seq` | `tests/db/AppliedSeqMigration.test.ts` |
+| Statements per event for the fence | select (`applied`) plus insert (`mark`) and its 3 b-tree writes | select of one column plus one `update` of the turn row | code, `repositories/Events.ts` |
+| Statements per event, counted | not measured (no counter was run) | not measured | no measurement in the commit messages |
+| ms per 5,000 events | not measured | not measured | no timing was run in light mode |
+| `SCHEMA_VERSION` | 1 | 2 | `SchemaVersion.ts` |
+
+### Dropped indexes
+
+| Dropped index | Size (database report) | Covering index | Proof |
+|---|---|---|---|
+| `session_applied_events_turn_id_index` | 4.4 MB | goes away with the table | `tests/db/AppliedSeqMigration.test.ts` (table absent) |
+| `session_messages_turn_id_index` | 1.9 MB | `uq_session_messages_sequence` | same file, explain query plan |
+| `session_tool_calls_turn_id_index` | 0.5 MB | primary key (`turn_id`, `call_id`) and (`turn_id`, `repair_of`) index | same file, explain query plan |
+| `session_requests_session_id_index` | not measured (the report gives 7 MB for all five) | `ix_session_requests_queue` | same file, explain query plan |
+| `session_jobs_session_id_index` | not measured (same) | `ix_session_jobs_session_id` | same file, explain query plan |
+
+### Hot transcript reads: raw SQL against the ORM
+
+Fixture: 7,000 messages of 1.5 KB in 3 turns, 1,000 tool calls, libSQL in memory, below-normal priority, 3 runs, ms. Parity test: `tests/db/RawReadParity.test.ts`.
+
+| Read | ORM (before) | Raw (after) |
+|---|---|---|
+| `messages.ofTurns` | 189, 251, 347 | 64, 131, 120 |
+| `toolCalls.ofTurns` | 33, 41, 40 | 7, 16, 17 |
+| `toolCalls.ofTurn` | 6, 16, 16 | 3, 7, 6 |
+
+The database report measured 7,021 real messages at 56 ms raw and 488 to 648 ms through the ORM, and tool calls at 20 ms raw and 174 to 241 ms through the ORM. The fixture above is smaller, so compare the ratio (about 2 to 5 times), not the absolute values. The stress scenario number for both steps is measured in the final stage.

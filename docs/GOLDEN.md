@@ -155,7 +155,7 @@ Title and one-line description of every golden id, from [tests/golden/support/Ti
 | G65 | Chat folder scope | A chat list is per chat; the project toggle changes its reach. |
 | G66 | Background council | Chat continues during a council and receives one answer after it finishes. |
 | G67 | Assistant progressive agent | The agent loads skills and authorized tools, then works or delegates. |
-| G68 | Stress smoke | A short offline run with 2 and 8 sessions on the mock model stays alive and inside the hard budgets. |
+| G68 | Stress smoke | A short mock-model run with 2 and 8 sessions stays alive and within budget. |
 
 ## Embeddings tests
 

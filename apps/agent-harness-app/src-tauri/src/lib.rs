@@ -4,6 +4,8 @@ mod browser;
 #[allow(dead_code)]
 mod computer;
 mod managed_desktop;
+#[cfg(windows)]
+mod host_restart;
 mod native_fixture;
 #[cfg(windows)]
 mod desktop_scope;

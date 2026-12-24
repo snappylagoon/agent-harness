@@ -1,0 +1,23 @@
+[
+  { "id": "loop_lag_max_ms", "metric": "loop_lag max ms", "limit": 1000, "level": "fail" },
+  { "id": "loop_lag_p99_ms", "metric": "loop_lag p99 ms", "limit": 200, "level": "warn" },
+  { "id": "loop_lag_lines_per_min", "metric": "loop_lag lines per minute", "limit": 5, "level": "warn" },
+  { "id": "lease_wait_timeouts", "metric": "lease_wait with outcome timeout or settle_timeout", "limit": 0, "level": "fail" },
+  { "id": "lease_wait_max_ms", "metric": "lease_wait waited max ms", "limit": 2000, "level": "warn" },
+  { "id": "lease_held_max_ms", "metric": "lease_held max ms", "limit": 5000, "level": "warn" },
+  { "id": "slow_transaction_p99_ms", "metric": "slow_transaction p99 ms", "limit": 500, "level": "warn" },
+  { "id": "slow_transaction_per_min", "metric": "slow_transaction lines per minute", "limit": 20, "level": "warn" },
+  { "id": "sql_busy_gave_up", "metric": "sql_busy with outcome gave_up or abandoned", "limit": 0, "level": "fail" },
+  { "id": "sql_busy_retries_max", "metric": "sql_busy retries max", "limit": 10, "level": "warn" },
+  { "id": "git_queue_timed_out", "metric": "git_queue lines with timedOut", "limit": 0, "level": "fail" },
+  { "id": "git_queue_wait_p99_ms", "metric": "git_queue wait p99 ms", "limit": 3000, "level": "warn" },
+  { "id": "git_queue_queued_max", "metric": "git_queue queued max", "limit": 50, "level": "warn" },
+  { "id": "slow_request_p99_ms", "metric": "slow_request p99 ms", "limit": 1500, "level": "warn" },
+  { "id": "read_p95_ms", "metric": "driver read ops p95 ms (sessions.list, sessions.get, workspaces.status)", "limit": 300, "level": "warn" },
+  { "id": "crash", "metric": "crash lines", "limit": 0, "level": "fail" },
+  { "id": "host_rss_max_mb", "metric": "host RSS max MB", "limit": 2048, "level": "warn" },
+  { "id": "heap_slope_mb_per_hour", "metric": "heap growth MB per hour (soak only)", "limit": 20, "level": "warn" },
+  { "id": "unexpected_errors", "metric": "persona calls that failed unexpectedly", "limit": 0, "level": "fail" },
+  { "id": "error_rate_pct", "metric": "driver error rate percent", "limit": 0.5, "level": "warn" },
+  { "id": "ui_failure_screens", "metric": "browser failure-screen hits", "limit": 0, "level": "fail" }
+]

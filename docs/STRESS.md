@@ -1,4 +1,4 @@
-# Stress runs: `bun run stress`
+# Stress runs: `bun run stress`, `stress:ramp`, `stress:soak`
 
 `bun run stress` starts one isolated host with the mock model and drives it with personas for a set time. It then prints a metrics summary and writes a JSON result. It is the breadth runner of the host scale plan ([plan](specs/2026-12-23-host-scale-and-stress-plan.md), [design](specs/investigations/2026-12-23-stress-test-design.md)). The scenarios R1 to R12, the budgets, the reports and the breaking-point search come in step x6. This page covers what is built now: eight personas, repo fixtures and a long-transcript seeder.
 
@@ -87,10 +87,77 @@ Exit codes: 0 clean, 1 unexpected errors, 2 a stale step, 64 bad arguments.
 
 A step that does not end prints `STALE: <step>` and the run goes on to clean up. The UI probe adds the line `STALE: ui server`. The steps are `lock`, `host`, `health`, `personas`, `drain` and `stop`. A hard timeout (duration plus the lock timeout plus 180 seconds) prints `STALE: <step>`, stops the host, releases the lock and exits with code 2. A turn that does not end in 60 seconds prints `STALE: turn <id> of session <id> did not end ...` and counts as `turnsStale`.
 
+## Scenarios R1 to R12
+
+Each scenario is a row of `SCENARIOS` in `scripts/stress/Scenarios.ts` (id, ladder, persona table). `argsFor(id, n, base)` maps a ladder step to the arguments of one run. A scenario that cannot run is listed with a reason in the report; it is never faked.
+
+| Id | Persona table | Ladder | What it proves | Status |
+|---|---|---|---|---|
+| R1 `r1_sessions` | `typist=N` | N = 1, 2, 4, 8, 16, 32, 64, 128 | Concurrent sessions: where the host breaks | built |
+| R2 `r2_fanout` | `fanout=M` | M = 1, 4, 16, 32 leads | Sub-agent fan-out and jobs | built; not built: F children per lead (the `fanout` script has a fixed count), `deep_nest` |
+| R3 `r3_spam` | `spammer=S` | S = 1, 4, 16, 64 | Queue, withdraw, move, cancel under spam | built; the burst is the persona default (8), the 5 per second edit rate is not tunable |
+| R4 `r4_queue_delete` | `typist=N,spammer=1,churner=1` | N = 1 to 128 | Delete of a queued message (`turns.queue.withdraw` in the ops table of the report) and of sessions while N others run | built; not built: a delete with held children, a held question and an open approval in one session |
+| R5 `r5_poll_storm` | `gitter=P,reader=2` | P = 4, 8, 16, 32, 64 | Workspace status polling and the git queue | built |
+| R6 `r6_questions` | `answerer=A,fanout=ceil(A/10)` | A = 5, 10, 25, 50 | Held questions answered | built; not built: pending approvals (`approval_bash`) |
+| R7 `r7_transcripts` | `reader=4`, 4 seeded sessions | 1000, 2000, 5000, 10000 messages | Transcript reads on long sessions | built |
+| R8 `r8_sockets` | `tabber=T` | T = 50, 200, 1000 (each opens 3 to 30 streams per cycle) | Stream and socket handling, drops, reconnects | built; not built: a fixed subscriber count |
+| R9 `r9_faults` | `typist` with a fault mix | p = 5, 20, 50 percent | Stuck turns and slots after faults | not built (`available: false`): no persona option sends a script with a fault probability |
+| R10 `r10_git` | `gitter=4` | 1000 and 20000 repo files | Git queue stays bounded on big repos | built; not built: a `tools_mix` bash git script |
+| R11 `r11_soak` | `typist=N/2` plus one of each other persona | one run of H hours | Leak slope, no restart | built (`stress:soak`) |
+| R12 `r12_ui` | `typist=16` plus K pages | K = 1, 4, 8 | Frame time and failure screens under load | built (needs Edge and `playwright-core`; skipped otherwise) |
+
+## Budgets
+
+The rows are in `scripts/stress/budgets.json` (`id`, `metric`, `limit`, `level`); `scripts/stress/Budgets.ts` loads and evaluates them. A value above its limit gives WARN on a `warn` row and FAIL on a `fail` row. A budget with no data in a run is skipped. A stale run adds a failing `stale` row. The heap slope row applies only to a soak.
+
+| Id | Metric | Limit | Level |
+|---|---|---|---|
+| `loop_lag_max_ms` | loop_lag max ms | 1000 | fail |
+| `loop_lag_p99_ms` | loop_lag p99 ms | 200 | warn |
+| `loop_lag_lines_per_min` | loop_lag lines per minute | 5 | warn |
+| `lease_wait_timeouts` | lease_wait with outcome timeout or settle_timeout | 0 | fail |
+| `lease_wait_max_ms` | lease_wait waited max ms | 2000 | warn |
+| `lease_held_max_ms` | lease_held max ms | 5000 | warn |
+| `slow_transaction_p99_ms` | slow_transaction p99 ms | 500 | warn |
+| `slow_transaction_per_min` | slow_transaction lines per minute | 20 | warn |
+| `sql_busy_gave_up` | sql_busy with outcome gave_up or abandoned | 0 | fail |
+| `sql_busy_retries_max` | sql_busy retries max | 10 | warn |
+| `git_queue_timed_out` | git_queue lines with timedOut | 0 | fail |
+| `git_queue_wait_p99_ms` | git_queue wait p99 ms | 3000 | warn |
+| `git_queue_queued_max` | git_queue queued max | 50 | warn |
+| `slow_request_p99_ms` | slow_request p99 ms | 1500 | warn |
+| `read_p95_ms` | driver read ops p95 ms (sessions.list, sessions.get, workspaces.status) | 300 | warn |
+| `crash` | crash lines | 0 | fail |
+| `host_rss_max_mb` | host RSS max MB | 2048 | warn |
+| `heap_slope_mb_per_hour` | heap growth MB per hour (soak only) | 20 | warn |
+| `unexpected_errors` | persona calls that failed unexpectedly | 0 | fail |
+| `error_rate_pct` | driver error rate percent | 0.5 | warn |
+| `ui_failure_screens` | browser failure-screen hits | 0 | fail |
+
+To tune: edit the file, or pass another file with `--budgets PATH` (same format). A WARN never ends a ramp; a FAIL marks the step as failing and starts the breaking-point search.
+
+## Breaking-point search
+
+`scripts/stress/Search.ts` (`searchBreakingPoint`) walks the ladder of a scenario from the lowest step. The first step with a FAIL verdict is the first failing step. For a scenario that bisects (R1, R3, R4, R5) it then tries up to 3 values between the last pass and the first failure, and repeats the boundary step twice: a mixed result is a band, not a point. A scenario with named rungs (R2, R6 to R10, R12) is not bisected. It stops on the first of: a stale step, a host that is dead or not stopped, the wall limit (`--wall-minutes`), an interrupt (SIGINT), or the end of the ladder. The verdict line reads `breaks at N = 48: <budget id>; largest passing N = 32`, `breaks between N = a and N = b (flaky boundary)`, or `no break up to the end of the ladder`. The budget id is the first resource that broke. The host restarts for every step (each step is one `runStress` run).
+
+## Report
+
+A ramp writes `docs/specs/reports/<date>-stress-<name>.md` (or `--report-dir`) and the raw data `work/stress/<name>-<time>/report.json`. The report has the commit, the machine, what could not be run (unavailable scenarios and parts not built), the ops table and the verdict rows of every step, the breaking point of each scenario and the UI probe. A report added to `docs/specs/reports/` needs a row in `docs/specs/README.md`. The per-run `result.json` stays in the OS temp folder (see Reading the result).
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `bun run stress [flags]` | One run (see Arguments) |
+| `bun run stress:ramp [--scenario R1\|R1,R3\|all] [--step-duration S] [--wall-minutes M] [--budgets PATH] [--report-dir DIR] [--name NAME] [--seed X] [--profile NAME] [--dry-run]` | The search of each scenario. Default: R1 to R10 (R9 is listed as not run). `all` adds R12. Step 30 s, wall limit 90 min. `--dry-run` prints the planned steps and exits |
+| `bun run stress:soak [--hours H] [--of-breaking-point N] [...]` | R11 as one run of H hours (default 1) at half of N sessions (default 16), judged with the heap slope row. Same entry file as the ramp (`Ramp.ts --soak`) |
+
+Run the ramp and the soak in the background with a log, and read its tail every 30 to 60 seconds: `bun run stress:ramp > work/ramp.log 2>&1 &`. A log that has not grown for 2 minutes is stale: stop only the process you started, by pid. A stale step prints `STALE: <scenario> N=<n> <step>`, ends the ramp and exits 2. Exit codes: 0 pass, 1 a budget FAIL, 2 stale, 64 bad arguments, 130 interrupted. Only one run holds the host at a time (the run lock). Never run these against the desktop app: they start their own isolated host.
+
 ## Tests
 
-`tests/scripts/StressPersona.test.ts` holds the transition tables (all eight personas), the options and the flags. `tests/scripts/StressFixtures.test.ts` covers the fixtures and the seeder. `tests/scripts/StressSmoke.test.ts` runs a 1-session and an 8-session run of 8 seconds against the real host with the mock model, and one run of the four new personas (seeded transcript, 100-file repo); it checks that turns completed, that no unexpected error happened, and that the host is stopped and the lock released.
+`tests/scripts/StressScenarios.test.ts` covers the scenario table (a ladder or a reason for each id, `argsFor` of representative steps), the ramp arguments, the dry-run plan, a ramp with a fake runner (pass, budget fail, stale) and the isolation check of `Ramp.ts`. `tests/scripts/StressPersona.test.ts` holds the transition tables (all eight personas), the options and the flags. `tests/scripts/StressFixtures.test.ts` covers the fixtures and the seeder. `tests/scripts/StressSmoke.test.ts` runs a 1-session and an 8-session run of 8 seconds against the real host with the mock model, and one run of the four new personas (seeded transcript, 100-file repo); it checks that turns completed, that no unexpected error happened, and that the host is stopped and the lock released.
 
 ## Known limit
 
-A run with `spammer`, `fanout` and `answerer` ran clean (0 unexpected errors), but the `answerer` found no held question: the `ask_user_question` call of its inline script did not hold the turn on the default agent, so its poll loop ended after 40 polls and the wrong-kind and double-answer checks did not run. The answer code path is therefore not yet proven against a live ask. Step x6 settles which agent or script raises a held question and approval (`ask_then_answer`, `approval_bash`).
+A run with `spammer`, `fanout` and `answerer` ran clean (0 unexpected errors), but the `answerer` found no held question: the `ask_user_question` call of its inline script did not hold the turn on the default agent, so its poll loop ended after 40 polls and the wrong-kind and double-answer checks did not run. The answer code path is therefore not yet proven against a live ask, and R6 may report held questions that never held. The scenarios and parts listed as not built above (R9 faults, F children, approvals, `deep_nest`, `tools_mix`) need persona options or scripts that do not exist yet. No baseline report has been written: that is step S10.

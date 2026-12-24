@@ -2,8 +2,8 @@ import { AiErrorCode } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
 import type { GitWorkingTreeChangedPayload } from "@agent-harness/event-bus";
-import { CachedChangeRequestProvider, ForgeCache, ForgeError, GhCliForgeAdapter, GitPriority, GithubChangeRequestProvider, readRemotes, samePath } from "@agent-harness/plugin-projects";
-import type { ForgeAdapter, IPr, IPrCheck, IPrThread, PrCurrent, PrDetail, PrMergeMethod, RepoRef } from "@agent-harness/plugin-projects";
+import { CachedChangeRequestProvider, ForgeCache, ForgeError, GhCliForgeAdapter, GitPriority, readRemotes, samePath } from "@agent-harness/plugin-projects";
+import type { ChangeRequestProvider, ForgeAdapter, IPr, IPrCheck, IPrThread, PrCurrent, PrDetail, PrMergeMethod, RepoRef } from "@agent-harness/plugin-projects";
 
 import { gitRefusal, isGitRefusal, refuseWhileTurnRuns, resolveGitTarget } from "./Branches";
 import type { GitTargetInput, ResolvedGitTarget } from "./Branches";
@@ -21,7 +21,7 @@ export type GitPrOk = { readonly ok: true };
 
 export interface IForgeStackOptions {
   /** The adapter under the provider. Default: the gh CLI adapter. */
-  readonly adapter?: ForgeAdapter | undefined;
+  readonly adapter?: (ForgeAdapter & ChangeRequestProvider) | undefined;
   /** Clock of the cache, epoch milliseconds. */
   readonly now?: (() => number) | undefined;
   /** Called with the cache key prefix whose entries changed. The watcher step connects it to the forge event. */
@@ -35,10 +35,10 @@ export interface IForgeStack {
   repoOf(folder: string): Promise<RepoRef>;
 }
 
-/** GhCliForgeAdapter -> GithubChangeRequestProvider -> CachedChangeRequestProvider over one ForgeCache. */
+/** GhCliForgeAdapter (a ChangeRequestProvider) -> CachedChangeRequestProvider over one ForgeCache. */
 export function createForgeStack(options: IForgeStackOptions = {}): IForgeStack {
   const cache = new ForgeCache({ ...(options.now === undefined ? {} : { now: options.now }), ...(options.publish === undefined ? {} : { publish: options.publish }) });
-  const provider = new CachedChangeRequestProvider(new GithubChangeRequestProvider(options.adapter ?? new GhCliForgeAdapter()), cache);
+  const provider = new CachedChangeRequestProvider(options.adapter ?? new GhCliForgeAdapter(), cache);
   const refs = new Map<string, Promise<RepoRef>>();
   const resolve = async (folder: string): Promise<RepoRef> => {
     try {
@@ -77,7 +77,7 @@ function viaForge<T>(input: Base, folder: string, call: (provider: CachedChangeR
 }
 
 
-async function open(host: GitHost, input: Base, write: boolean): Promise<{ readonly resolved: ResolvedGitTarget; readonly folder: string }> {
+export async function open(host: GitHost, input: Base, write: boolean): Promise<{ readonly resolved: ResolvedGitTarget; readonly folder: string }> {
   const resolved = await resolveGitTarget(host, { caller: input.caller, target: input.target, write });
   const folder = resolved.folders.find((one) => samePath(one, input.repo));
   if (folder === undefined) throw gitRefusal(false, AiErrorCode.InvalidInput, "repo is not a folder of this target");
@@ -85,7 +85,7 @@ async function open(host: GitHost, input: Base, write: boolean): Promise<{ reado
   return { resolved, folder };
 }
 
-async function forged<T>(work: () => Promise<T>): Promise<T> {
+export async function forged<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {

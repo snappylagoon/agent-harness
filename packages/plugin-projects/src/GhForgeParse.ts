@@ -4,7 +4,10 @@ import type { PrDetail } from "./ProviderTypes";
 
 type Json = Record<string, unknown>;
 
-const bad = (what: string): ForgeError => new ForgeError(ForgeErrorCode.BadOutput, `gh returned unreadable ${what}`);
+export const bad = (what: string): ForgeError => new ForgeError(ForgeErrorCode.BadOutput, `gh returned unreadable ${what}`);
+
+/** True for a bot account: `__typename` Bot or a login ending in `[bot]`. */
+export const isBotAuthor = (author: Json | null): boolean => str(author?.["__typename"]) === "Bot" || str(author?.["login"]).endsWith("[bot]");
 
 export function parseJson(text: string, what: string): unknown {
   try {
@@ -14,11 +17,11 @@ export function parseJson(text: string, what: string): unknown {
   }
 }
 
-const isObject = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
-const str = (value: unknown): string => (typeof value === "string" ? value : "");
-const optStr = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
+export const isObject = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
+export const str = (value: unknown): string => (typeof value === "string" ? value : "");
+export const optStr = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
-const objects = (value: unknown): Json[] => list(value).filter(isObject);
+export const objects = (value: unknown): Json[] => list(value).filter(isObject);
 
 function oneOf<T extends string>(set: Readonly<Record<string, T>>, value: unknown, fallback: T): T {
   const text = str(value).toUpperCase();
@@ -102,7 +105,7 @@ export function parseComment(raw: Json): IPrComment {
     id: str(raw["id"]),
     author: login === "" ? "ghost" : login,
     ...(avatarUrl === undefined ? {} : { avatarUrl }),
-    isBot: str(author?.["__typename"]) === "Bot" || login.endsWith("[bot]"),
+    isBot: isBotAuthor(author),
     body: str(raw["body"]),
     createdAt: str(raw["createdAt"]),
     updatedAt: str(raw["updatedAt"]),

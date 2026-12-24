@@ -10,7 +10,7 @@ import { STATUS_FRESHNESSES } from "../StatusFreshness";
 import { TASK_FOLDER_PHASES } from "../TaskFolderPhase";
 import { DOCUMENT_KINDS, VERSION_SOURCES } from "../Versions";
 import { ISSUE_ACTOR_KINDS, ISSUE_CLOSE_REASONS, ISSUE_EVENT_KINDS, ISSUE_LINK_ROLES, ISSUE_STATES } from "./Issues";
-import { FORGE_IDS, PROJECT_KINDS, PROJECT_REPO_KINDS, PROJECT_REPO_PROBES, PROJECT_REPO_SOURCES, PROJECT_ROLES } from "./Projects";
+import { FORGE_IDS, PROJECT_KINDS, PROVIDER_IDS, PROJECT_REPO_KINDS, PROJECT_REPO_PROBES, PROJECT_REPO_SOURCES, PROJECT_ROLES } from "./Projects";
 import { verbatim } from "./Verbatim";
 import { TEXT_SOURCE_KINDS } from "../TextSourceKind";
 import { TERMINAL_CWD_SOURCES, TERMINAL_OPENERS, TERMINAL_SHELL_KINDS, TERMINAL_STATUSES } from "./Terminals";
@@ -50,6 +50,14 @@ export const ProjectRepoKind = z.enum(PROJECT_REPO_KINDS);
 export const ProjectRepoProbe = z.enum(PROJECT_REPO_PROBES);
 export const ProjectRole = z.enum(PROJECT_ROLES);
 export const ForgeId = z.enum(FORGE_IDS);
+export const ProviderId = z.enum(PROVIDER_IDS);
+
+/** The tracker a project reads issues from (`projects.update` `tracker`). */
+export const TrackerPin = z.object({
+  provider: ProviderId,
+  host: str.min(1).optional().meta({ description: "The host of the tracker; left out: the host of the remote of the repo" }),
+  project: str.min(1).meta({ description: "The key of the project or repo on the provider (`owner/name` on GitHub)" }),
+});
 export const IssueState = z.enum(ISSUE_STATES);
 export const IssueCloseReason = z.enum(ISSUE_CLOSE_REASONS);
 export const IssueActorKind = z.enum(ISSUE_ACTOR_KINDS);
@@ -469,6 +477,7 @@ export const ProjectContextSummary = z.object({
 
 export const ProjectDetail = Project.extend({
   repos: z.array(ProjectRepo),
+  tracker: TrackerPin.nullable().optional().meta({ description: "The issue tracker pinned for the project; null or absent: the remote of the repo is used" }),
   project_context: ProjectContextSummary.optional().meta({ description: "Project instruction files and skills scanned from the project's folders" }),
 });
 

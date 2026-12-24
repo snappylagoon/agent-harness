@@ -120,6 +120,27 @@ class ScopedDelegateSource implements IAgentSource {
  */
 const yieldToLoop = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
 
+/**
+ * Gap between the starts of the child turns of one host, in ms. The yield above lets the loop turn, but N timers set
+ * together fire together, so the builds of the N child agents (about 75 ms of synchronous work each) ran back to back
+ * as one stretch of N x 75 ms. Each child takes the next free slot, one gap after the previous one.
+ */
+export const CHILD_START_GAP_MS = 40;
+let nextChildStartAt = 0;
+
+/** The next free start slot (a time in ms) for a child that is ready at `now`; the slot after it is one gap later. */
+export function takeChildStartSlot(now: number, nextFree: number, gapMs: number = CHILD_START_GAP_MS): { readonly at: number; readonly nextFree: number } {
+  const at = Math.max(now, nextFree);
+  return { at, nextFree: at + gapMs };
+}
+
+const staggerChildStart = (): Promise<void> => {
+  const now = Date.now();
+  const taken = takeChildStartSlot(now, nextChildStartAt);
+  nextChildStartAt = taken.nextFree;
+  return new Promise((done) => setTimeout(done, taken.at - now));
+};
+
 export class SessionDelegateRunner implements IAiDelegateRunner {
   constructor(
     private readonly env: SessionEnv,
@@ -369,7 +390,7 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
         slot = await slots.acquire(limit, input.signal);
         logDelegateWait({ chat: this.parentSessionId, delegate: input.delegate.name, waitedMs: slot?.waitedMs ?? 0, running: slots.running, waiting: slots.waiting, limit });
       }
-      await yieldToLoop();
+      await staggerChildStart();
       const run = this.turns.executeTurn(childEnv, { turnId: started.turn.id, worker: childEnv.worker });
       stop = (): void => {
         void this.cancelChild(childEnv, caller, child, started.turn.id, run.cancel("the lead was stopped"));

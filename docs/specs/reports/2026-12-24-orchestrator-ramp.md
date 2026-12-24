@@ -1,6 +1,6 @@
 # Orchestrator ramp: sub-agents per orchestrator, round by round
 
-Status: in progress (round 0 baseline measured by step g0; later rounds append).
+Status: in progress (round 0 baseline measured by step g0; rounds 1 to 3 appended; the target is not met after round 3).
 
 Plan: user request of 2026-12-23, "stress test an orchestrator with many sub agents; increase by one until it crashes, read the logs, find the root cause, patch, repeat, until performance is up 80 percent". How to run: [docs/STRESS.md](../../STRESS.md), section "Orchestrator ramp". Raw data: [data/2026-12-24-orchestrator-ramp](data/2026-12-24-orchestrator-ramp/).
 
@@ -266,3 +266,50 @@ Not met reliably. B reached 6 in one run of three (median 4, above the round 1 B
 2. The ramp breaks at the next N by `loop_lag_max_ms` (1064 ms at N = 7): the work per child (about 100 ms of sync CPU) grows with N, so a lag of about 1 s returns at a higher N.
 3. Sidecar does not exit after stdin closes (unchanged).
 4. Load of the shared machine hides the speed rows; rerun when quiet.
+
+### Round 3
+
+Code: branch `step/g3-g3-round3` (from `step/g3`, integration tip `20abd730d` with the round 2 yield). Same seed and commands, from N = 2, mock model, below-normal priority, isolated temp data dir, run lock. Raw data: `data/2026-12-24-orchestrator-ramp/g3-*` (summary json and report of each run, the host log of the failing step of g3-before N = 5 and g3-after N = 6, and the marks of `g3-agentfor-marks-N5.jsonl`).
+
+Load of the machine: 88 percent CPU before the first run, 98 to 100 percent while the runs went, 83 percent after. Other agents of the swarm used it, as in round 2. The speed rows are therefore not comparable with rounds 0 and 1.
+
+#### Target check on the code of round 2 (g3-before)
+
+| N | Result | Wall ms | Lag p99 ms |
+|---|---|---|---|
+| 2 | PASS | 7425 | 489 |
+| 3 | PASS | 9923 | 731 |
+| 4 | PASS | 11571 | 555 |
+| 5 | FAIL loop_lag_max_ms (1291 ms) | 19989 | 1291 |
+
+B = 4. At N = 3: wall 9923 ms (target 5171), lag p99 731 ms (target 540). **Target not met**, so one fix round was done. One before run only (the second would have cost 5 minutes; round 2 had already shown a spread of 2 to 6).
+
+#### Finding: the child agents are built back to back, and they all finish together
+
+- Symptom: the failing step has no single big stall. The host log of N = 5 (`g3-before-R13-N5.host.jsonl`) has lag lines of 250 to 650 ms all through the step, plus 998, 1291 and 933 ms lines when the children start. `inFlight` 0, `ops` [], no `lease_wait`, no `git_queue`, no `sql_busy`, no `loop_stall`. `turn.execute` transactions of 210 to 400 ms (12 to 18 statements) are the other slow rows.
+- Evidence: temporary timing marks (removed again) in `agentFor` of `registryAgentSource` (`Host.ts`, the build of the agent of a turn) at N = 5 (`g3-agentfor-marks-N5.jsonl`). The four first children start their build within 65 ms of each other (the round 2 yield before `executeTurn` is a `setTimeout(0)`; N timers set together fire together). The directory scan `scanProjectContext` is cheap (10 to 25 ms per child, so the cache of scans named in round 2 would save about 100 ms at N = 4; one value of 525 ms was a pause of the whole process under the 100 percent load, not scan work). The rest of the build (notes, skills, `registryAgent`) then ends for the four children within 3 ms of each other, 300 ms after the scans: that is one stretch of about 4 x 75 ms of synchronous work. At N = 8 it is 600 ms, so the lag grows with N.
+- Root cause: the round 2 yield separates the lead from the children, but not the children from each other. N timers of 0 ms fire in one timer phase, so the child builds run back to back as one stretch of N x 75 ms.
+- Patch: `SessionDelegateRunner.run` (`packages/sessions/src/services/SessionSubAgents.ts`) replaces the yield before `executeTurn` with `staggerChildStart()`: each child takes the next free start slot, `CHILD_START_GAP_MS` (40 ms) after the slot of the previous child (a module level slot, so the children of one batch are spaced). The yield at the start of `run` stays. Both points are between whole units of work: no transaction and no lease is held (the delegate slot is held, as before the patch). The cost is 40 ms of start delay per child: 160 ms for N = 5.
+- Test: `tests/sessions/SubAgentYield.test.ts`, table of 3 cases on the pure slot function `takeChildStartSlot` (4 children ready together get slots 0, 40, 80, 120; children a little apart; a child after the queue drained). A first version that measured the gaps of the real `executeTurn` calls failed before the patch (gap 0 ms for 4 children) but was flaky under the 100 percent machine load (a late timer shortens a gap), so it was replaced by the deterministic table. The slot function is new with the patch, so the table could not run before it. Run with `SubAgentUnits` and `SubAgentTreeCap`: 10 pass, 0 fail.
+
+#### Ramp numbers
+
+| Run | Code | B (largest passing N) | First failing N | First violated | Wall at N = 3 ms | Lag p99 at N = 3 ms |
+|---|---|---|---|---|---|---|
+| g3-before | round 2 | 4 | 5 | loop_lag_max_ms (1291 ms) | 9923 | 731 |
+| g3-after | round 3 | **5** | 6 | loop_lag_max_ms (p99 1108 ms) | 8301 | 440 |
+| g3-after2 | round 3 | 4 | 5 | loop_lag_max_ms (p99 1074 ms) | 11192 | 843 |
+
+Median of the two after runs: B = 4.5 (5 and 4), wall at N = 3 9747 ms, lag p99 at N = 3 641 ms. Before: B = 4, 9923 ms, 731 ms. Per step at N = 5: before FAIL (p99 1291), after PASS (970) and FAIL (1074): the gain is inside the noise (spread of the after runs: 4 to 5, wall at N = 3 8301 to 11192 ms). The first after run did meet the lag part of the target at N = 3 (440 ms) but not the wall time.
+
+#### Target
+
+**Not met.** B 4 to 5 (target 6), wall at N = 3 about 9.7 s (target 5.2 s), lag p99 about 0.64 s (target 0.54 s). The machine ran at 98 to 100 percent CPU, so the numbers are not a clean measure; the direction is small and positive at best (B 4 to 5 against 4; the p99 at N = 3 median 641 against 731 ms), not proven.
+
+#### Open causes after round 3
+
+1. The builds of the child agents are still about 75 ms of synchronous work each, with no turn of the loop inside (notes, skills, `registryAgent`, ORM change sets); the stagger spaces them, it does not make them smaller. Next: find what in that build is repeatable per delegate agent (the scan and the notes of a child with the same roots) and cache it, or yield between its steps where no `reading` unit is open (needs a check of each await in `agentFor`).
+2. `turn.execute` transactions of 210 to 400 ms with 12 to 18 statements are one stretch each and cannot be split (a transaction is open).
+3. The ramp still breaks by `loop_lag_max_ms` at N = 5 or 6; the lag at that N is about 1 s.
+4. The sidecar does not exit after stdin closes (unchanged).
+5. Machine load (98 to 100 percent) hides the speed rows; a quiet-machine rerun in the final stage is needed.

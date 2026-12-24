@@ -1,0 +1,18 @@
+{"t":"2026-12-24T11:44:28.804Z","level":"warn","kind":"loop_lag","pid":46672,"driftMs":500,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:44:29.381Z","level":"warn","kind":"loop_lag","pid":46672,"driftMs":477,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:44:32.933Z","level":"warn","kind":"loop_lag","pid":46672,"driftMs":562,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:44:34.141Z","level":"warn","kind":"loop_lag","pid":46672,"driftMs":1108,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:44:34.497Z","level":"warn","kind":"loop_lag","pid":46672,"driftMs":255,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:44:35.323Z","level":"warn","kind":"loop_lag","pid":46672,"driftMs":203,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:44:36.026Z","level":"warn","kind":"loop_lag","pid":46672,"driftMs":374,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:44:37.878Z","level":"warn","kind":"loop_lag","pid":46672,"driftMs":411,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:44:39.839Z","level":"warn","kind":"loop_lag","pid":46672,"driftMs":487,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:44:40.539Z","level":"warn","kind":"slow_transaction","pid":46672,"label":"bus (event log)","ms":259,"statements":3}
+{"t":"2026-12-24T11:44:40.748Z","level":"warn","kind":"loop_lag","pid":46672,"driftMs":809,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:44:40.941Z","level":"warn","kind":"slow_transaction","pid":46672,"label":"turn.execute","ms":233,"statements":12}
+{"t":"2026-12-24T11:44:41.797Z","level":"warn","kind":"loop_lag","pid":46672,"driftMs":847,"inFlight":1,"ops":[{"op":"GET /api/v1/harness/sessions/305ff35d-7ced-4cf1-8763-dd18350548d8/jobs","ms":1}]}
+{"t":"2026-12-24T11:44:42.340Z","level":"warn","kind":"loop_lag","pid":46672,"driftMs":443,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:44:43.051Z","level":"warn","kind":"loop_lag","pid":46672,"driftMs":265,"inFlight":1,"ops":[{"op":"GET /api/v1/harness/sessions/305ff35d-7ced-4cf1-8763-dd18350548d8/jobs","ms":3}]}
+{"t":"2026-12-24T11:44:43.196Z","level":"warn","kind":"slow_transaction","pid":46672,"label":"turn.execute","ms":215,"statements":20}
+{"t":"2026-12-24T11:44:44.478Z","level":"warn","kind":"loop_lag","pid":46672,"driftMs":271,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T11:44:45.451Z","level":"warn","kind":"slow_transaction","pid":46672,"label":"turns.claim","ms":224,"statements":12}

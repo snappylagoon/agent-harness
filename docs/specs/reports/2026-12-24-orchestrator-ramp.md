@@ -1,6 +1,6 @@
 # Orchestrator ramp: sub-agents per orchestrator, round by round
 
-Status: in progress (round 0 baseline measured by step g0; rounds 1 to 4 appended; the target is not met after round 4: capacity B is at or above 6 in the round 4 runs, the speed at N = 3 is not).
+Status: in progress (round 0 baseline measured by step g0; rounds 1 to 6 appended; the target is partly met after round 6: capacity B >= 8 and the loop lag p99 at N = 3 are within the target, the wall at N = 3 (6.3 to 7.0 s against 5.2 s) is not; one after run failed at N = 2 and is not explained).
 
 Plan: user request of 2026-12-23, "stress test an orchestrator with many sub agents; increase by one until it crashes, read the logs, find the root cause, patch, repeat, until performance is up 80 percent". How to run: [docs/STRESS.md](../../STRESS.md), section "Orchestrator ramp". Raw data: [data/2026-12-24-orchestrator-ramp](data/2026-12-24-orchestrator-ramp/).
 
@@ -409,3 +409,56 @@ The two runs ran in very different machine load, so the gain is not proven: the 
 3. The size of each part of the child build (notes, plugin tools, `registryAgent`) is still not measured with marks.
 4. The sidecar does not exit after stdin closes (`STALE: the sidecar did not exit after its stdin closed`; the harness kills it; unchanged).
 5. Machine load hides the speed rows; a quiet-machine rerun is needed.
+
+### Round 6
+
+Code: branch `step/g6-g6-round6` (from `step/g6`, integration tip `71fbbe741` with rounds 1 to 5). Same seed and commands, from N = 2 up to N = 8, mock model, below-normal priority, isolated temp data dir, run lock. Raw data: `data/2026-12-24-orchestrator-ramp/g6-*` (the report of each ramp, and `g6-profile-N3.txt`, the profile summary and the timeline of one N = 3 step). Light mode: scoped tests only; one before ramp, three after ramps.
+
+Load of the machine: moderate and not constant (other agents of the swarm and the user's app run on it). Pre-patch N = 3 walls seen in this round, all on the code of round 5: 8429 (g6-before), 7964, 8981, 8738 and 7166 ms (four single N = 3 steps taken for the diagnosis, one of them with the profiler). So the pre-patch range is 7.2 to 9.0 s; the load adds noise of about 10 to 15 percent.
+
+#### Target check on the code of round 5 (g6-before)
+
+| N | Result | Wall ms | Lag p99 ms |
+|---|---|---|---|
+| 2 | PASS | 7688 | 487 |
+| 3 | PASS | 8429 | 399 |
+| 4 | PASS | 11281 | 470 |
+| 5 | PASS | 12295 | 514 |
+| 6 | PASS | 13300 | 525 |
+| 7 | PASS | 14486 | 618 |
+| 8 | PASS | 16855 | 760 |
+
+B >= 8 (no failing step up to N = 8) and lag p99 at N = 3 of 399 ms are within the target; the wall at N = 3 is 8429 ms against 5171 ms: the target is **not met** on the code of round 5. One fix round was done.
+
+#### Finding: the host appends each message to the agent context with six passes over all messages
+
+- Symptom: at N = 3 a child turn of 6 or 7 steps takes 3.9 to 4.9 s (`session_turns.duration_ms` 4400, 3881 and 4854 ms, `waited_ms` 32 to 41), about 630 ms per step, while the step itself needs little: the mock model is about 90 ms per tool step (latency 40, first token 20, three pieces of 15 ms), the bash tool takes 0.1 to 0.2 s (`[exit 0 in 0.2 s]`) and `file_read` is refused at once. The lead turn ends at 3.2 s and the three children run from 2.3 s to 6.1, 6.7 and 6.9 s (events table). The wall at N = 3 is therefore the time of the children, and about 3 s of each child turn is host work.
+- Evidence (candidates checked and ruled out first): (a) the `turn.execute` transactions (12 statements, 213 to 220 ms) only appear after the children ended (at 8.7, 10.0 and 11.2 s, the continuation turns of the lead), so they are not on the path of the wall; (b) a run without the turn snapshots (local, not committed change of the `snapshotsDir` option, two N = 3 runs): wall 7351 and 7490 ms against 7964 to 8981 ms with them, so the git snapshot lane costs about 1 s at most; (c) no fixed sleep or poll interval is on the child path (the grep of timers in `packages/host`, `packages/sessions`, `packages/agent` finds only the 40 ms start gap and the 75 ms delta flush). Then a CPU profile of the host (`bun --cpu-prof`, the host exit forced by a local, not committed, change of `Serve.ts`, see the data file `g6-profile-N3.txt`): in the window of the children (2.8 to 11.5 s) the main thread has no idle time (942 samples, about 100 to 140 for each second); self time by library: our code 145, zod 128, MikroORM core and sql 196, libsql native 75, process spawn 38. 97 of the 942 samples (10.3 percent) are inside a parse of the agent context (`records/Context.ts`, the schema `superRefine` and `checkBase`, which parses the whole transcript with `ModelInputSchema` again), called from `aiAgentContextAppended` and `aiAgentContextWithTurn`; `appendMessages` is 100 samples inclusive.
+- Root cause: `aiAgentContextAppended` parsed the new message and then the whole turn (the messages in the schema and again in `checkBase`) and the whole transcript (twice again), and the nested turn once more: about six passes over all messages for each appended message, so the cost of one turn grows with the square of its length. `aiAgentContextWithTurn` (every step changes the spend) did the same for a change that touches no message. Three children run on one main thread, so this work of all children adds up to the wall time.
+- Patch (`packages/agent/src/records/Context.ts`, one file; the file is outside the files this step owns and the edit is minimal): `aiAgentContextAppended` parses only the new message, checks the conversation rules (`aiConversationIssue`, the same rules `checkBase` ran) once on the transcript and once on the turn, and shares the old frozen messages; when a rule is broken it takes the old full parse, which throws with the same issue text. `aiAgentContextWithTurn` parses only the changed field when the change is one of the turn's own fields (`turnId`, `caller`, `spend`, `startedAt`, `recall`; one shared `TURN_OWN_SHAPE` is used by the schema and by this path); any other change takes the old full parse. The context a caller receives is equal to the one the full parse gives (the test compares them).
+- Test: `tests/agent/ContextFastPath.test.ts`, one table of two appends and two single cases (5 tests; the spy on `ModelInputSchema.safeParse` counts the full parses). Before the patch: 3 fail (the full parse ran 3 times for the spend change), 2 pass (the two refusals); after the patch: 5 pass. With `tests/agent/Records.test.ts` (the existing tests of the same functions): 107 pass, 0 fail.
+
+#### Ramp numbers
+
+| Run | Code | B (largest passing N) | First failing N | First violated | Wall at N = 3 ms | Lag p99 at N = 3 ms |
+|---|---|---|---|---|---|---|
+| g6-before | round 5 | >= 8 (no failing step up to N = 8) | - | - | 8429 | 399 |
+| g6-after | round 6 | >= 8 | - | - | 6288 | 337 |
+| g6-after2 | round 6 | none | 2 | orch_children_unfinished (1 of 2 children, one `turn_failed` line) | - | - |
+| g6-after3 | round 6 | >= 8 | - | - | 7046 | 474 |
+
+Per step (wall ms / lag p99 ms): before N = 2 7688 / 487, 3 8429 / 399, 4 11281 / 470, 5 12295 / 514, 6 13300 / 525, 7 14486 / 618, 8 16855 / 760. After N = 2 5489 / 338, 3 6288 / 337, 4 8547 / 448, 5 9126 / 498, 6 9270 / 550, 7 10382 / 414, 8 12410 / 526. After3 N = 2 5181 / 273, 3 7046 / 474, 4 9342 / 556, 5 9862 / 566, 6 11468 / 534, 7 12605 / 461, 8 13635 / 515. Four more single N = 2 steps after the patch (after the failed run): 5232, 7070, 6647 and 6552 ms, all PASS (children 2/2).
+
+Reading: on the same seed the wall is lower at every N in both complete after runs (N = 3: 6288 and 7046 against 8429, and against the pre-patch range 7.2 to 9.0 s of the diagnosis steps); that is 16 to 25 percent against g6-before and a smaller gain against the best pre-patch step. The machine load changed between the runs (the after3 ramp was slower than the after ramp at every N with the same code), so the size of the gain is not proven. **One of the three after ramps failed at N = 2** (`orch_children_unfinished`, 1 of 2 children, one `turn_failed` line in the host log digest); the host log of that step was not kept, and it did not come back in 4 repeated N = 2 steps and in the after3 ramp (0 of 11 further steps failed). It is not known whether the patch caused it: the paths it changes are deterministic and covered by the test, but the failure was not reproduced, so it stays an open item and must be rechecked in the final stage (repeat N = 2 and 3 ten times, keep `host.log` of a failing step).
+
+#### Target
+
+**Partly met.** Capacity B >= 6 is met (B >= 8 in two of three after ramps, one ramp failed at N = 2, see above) and lag p99 at N = 3 is met (337 and 474 ms against 540 ms). The wall at N = 3 is not met: 6288 and 7046 ms against 5171 ms (the target needs 0.55 of the baseline 9401 ms). A quiet-machine three-run comparison on both sides is for the final stage.
+
+#### Open causes after round 6
+
+1. The main thread is saturated while the children run (no idle time in the profile), so the wall is the sum of the work of all children: MikroORM and libsql statements (about 30 percent of the samples in the window: `find` of `EntityManager`, `QueryBuilder`, libsql `js_run`), zod parsing of messages that are not part of the agent context (`core/src/Messages.ts` content parsing, about 13 percent of self time before the patch), and per-step units of the engine. The next candidates are the number of statements for each step (the extra `select changes()` after every plain write in `wrapWriteCount`) and parsing messages again when they are read back.
+2. The failure at N = 2 of g6-after2 (1 of 2 children unfinished, one `turn_failed`) is not explained: the host log was lost. See above.
+3. Process spawn blocks the main thread (38 samples of native `spawn` in the window; `GitAsync.start`, about 25 to 50 ms for each git call on this Windows machine) and the turn snapshots run about 8 git calls for each checkpoint, two checkpoints for each turn; the run without snapshots was about 1 s faster at N = 3.
+4. The sidecar does not exit after stdin closes (`STALE: the sidecar did not exit after its stdin closed`; the harness kills it; unchanged). This also blocks `bun --cpu-prof` profiles without a local patch.
+5. Machine load hides the speed rows; a quiet-machine rerun with three runs per side is needed.

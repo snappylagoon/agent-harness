@@ -214,7 +214,7 @@ const referenceTheme = EditorView.baseTheme({
 type Drawn = { readonly kind: PillKind; readonly state: ReferenceState };
 
 const fallbackKindOf = (candidate: Candidate): PillKind =>
-  candidate === Candidate.Skill ? PillKind.Skill : candidate === Candidate.Prompt ? PillKind.Prompt : PillKind.File;
+  candidate === Candidate.Skill ? PillKind.Skill : candidate === Candidate.Prompt ? PillKind.Prompt : candidate === Candidate.Issue ? PillKind.Issue : PillKind.File;
 
 function buildDecorations(doc: string, catalogue: ReferenceCatalogue, previous: ReadonlyMap<string, Drawn>): { readonly decorations: DecorationSet; readonly drawn: Map<string, Drawn> } {
   const builder = new RangeSetBuilder<Decoration>();

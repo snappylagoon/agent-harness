@@ -5,8 +5,7 @@ import { killProcessTree } from "@agent-harness/core/ProcessTree";
 
 import { GIT_OUTPUT_LIMIT_BYTES, GitError, GitErrorCode, gitChildEnvironment, gitResolver, resolveGit } from "./Git";
 import type { IGitOptions } from "./Git";
-import { GIT_BUDGETS, GitPriority, GitQueueFull, GitScheduler, classifyGit } from "./GitScheduler";
-import type { GitClass } from "./GitScheduler";
+import { GIT_BUDGETS, GitClass, GitPriority, GitQueueFull, GitScheduler, classifyGit } from "./GitScheduler";
 
 export const GIT_ASYNC_TIMEOUT_MS = 20_000;
 /** The slots of the general class; network and checkout calls have their own budgets (see GitScheduler). */
@@ -48,7 +47,18 @@ export function setGitLaneConcurrency(limit: number): void {
   snapshotLimiter.setLimit(limit);
 }
 
-registerCounter(CounterName.GitQueueDepth, () => scheduler.depth() + snapshotLimiter.queued);
+/** Admission for a forge (gh) child: the same scheduler, the forge class. Resolves with a `release` function. */
+export function scheduleForge(request: { readonly priority: GitPriority; readonly write: boolean }, signal?: AbortSignal): Promise<() => void> {
+  return scheduler.schedule({ cls: GitClass.Forge, priority: request.priority, write: request.write }, signal);
+}
+
+/** The number of forge calls that wait. */
+export function forgeQueueDepth(): number {
+  return scheduler.depth(GitClass.Forge);
+}
+
+registerCounter(CounterName.GitQueueDepth, () => scheduler.depth() - forgeQueueDepth() + snapshotLimiter.queued);
+registerCounter(CounterName.ForgeQueueDepth, forgeQueueDepth);
 
 async function drain(stream: ReadableStream<Uint8Array> | undefined, limit: number, onOverflow: () => void): Promise<string> {
   if (stream === undefined) return "";

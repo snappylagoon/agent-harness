@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 import axe from "axe-core";
 
 import { cleanup, fireEvent, releaseDom, render, within } from "./Dom";
@@ -43,8 +43,9 @@ afterEach(() => {
   resetRightSidebar();
 });
 
-async function open(repo: string = REPO) {
+async function open(repo: string = REPO, prepare?: (demo: Demo) => void) {
   const demo: Demo = createDemoBackend({ validate: true });
+  prepare?.(demo);
   const project = await demo.client.projects.create({ name: "Shop", repos: [repo] });
   window.localStorage.setItem("agent-harness-app.sidebar.project", project.id);
   window.location.hash = `#/projects/${project.id}`;
@@ -74,6 +75,33 @@ async function settle(check: () => unknown): Promise<void> {
 }
 const ready = async (panel: HTMLElement) => { await within(panel).findByRole("region", { name: "Comments" }, WAIT); await settle(() => { if (panel.querySelector("[data-comment]") === null) throw new Error("comments"); }); };
 
+describe("the stack bar of the PR header", () => {
+  test("reads the demo stack, lists it, opens a member and is absent without a stack", async () => {
+    const { panel } = await open();
+    await ready(panel);
+    const row = within(panel).getByRole("button", { name: /^Stack #1788, 2 of 4/ });
+    expect(row.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(row);
+    const items = within(panel.querySelector("[data-slot=pr-stack]") as HTMLElement).getAllByRole("listitem");
+    expect(items.length).toBe(4);
+    expect(items[1]?.querySelector("[aria-current]")).not.toBeNull();
+    const { PrStackBar } = await import("@agent-harness/app/features/git/PrHeader");
+    const opened: number[] = [];
+    const stack = { key: "1788", position: 1, size: 2, members: [1788, 1790].map((number) => ({ number, title: "t", url: "u", state: "OPEN" as const, headRef: "h", baseRef: "main", isCurrent: number === 1788 })) };
+    const bar = render(<PrStackBar stack={stack} onOpen={(member) => opened.push(member.number)} />);
+    fireEvent.click(within(bar.container).getByRole("button", { name: /^Stack #1788, 1 of 2/ }));
+    fireEvent.click(within(bar.container).getByRole("button", { name: /#1790/ }));
+    expect(opened).toEqual([1790]);
+  });
+
+  test("shows no stack row for a pull request without a stack", async () => {
+    const { PrHeader } = await import("@agent-harness/app/features/git/PrHeader");
+    const pr = { number: 1, title: "t", url: "u", state: "OPEN", headRef: "a", baseRef: "main", updatedAt: "2026-12-21T10:00:00Z", linkedIssues: [] } as never;
+    const view = render(<PrHeader pr={pr} stack={null} refreshing={false} onRefresh={() => undefined} />);
+    expect(view.container.querySelector("[data-slot=pr-stack]")).toBeNull();
+  });
+});
+
 describe("the PR tab of an open pull request", () => {
   test("shows the header, the checks summary and the failing callout", async () => {
     const { panel } = await open();
@@ -83,6 +111,19 @@ describe("the PR tab of an open pull request", () => {
     expect(panel.querySelector("[data-slot=pr-title]")?.textContent).toBe("Add the search feature");
     await settle(() => expect(panel.querySelector("[data-slot=checks-summary]")?.textContent).toBe("32 passing · 2 failing · 1 pending"));
     expect(panel.querySelector("[data-slot=pr-failing]")?.textContent).toContain("2 failing checks — Inspect details or start an AI fix pass");
+  });
+
+  test("opening the tab reads git.pr.detail once and never git.pr.checks or git.pr.comments", async () => {
+    const calls = { detail: 0, checks: 0, comments: 0 };
+    const { panel } = await open(REPO, (demo) => {
+      const pr = demo.client.git.pr;
+      for (const [name, key] of [["detail", "detail"], ["checks", "checks"], ["comments", "comments"]] as const) {
+        const original = pr[name].bind(pr);
+        spyOn(pr, name).mockImplementation(((input: never) => { calls[key] += 1; return original(input); }) as never);
+      }
+    });
+    await ready(panel);
+    expect(calls).toEqual({ detail: 1, checks: 0, comments: 0 });
   });
 
   test("the update branch button clears the BEHIND state", async () => {
@@ -197,5 +238,47 @@ describe("the PR pill and the PR dot", () => {
     expect(view.getByRole("tab", { name: /^PR/ }).querySelector("[data-slot=pr-attention]") !== null).toBe(true);
     fireEvent.click(pill);
     await settle(() => expect(view.getByRole("tab", { name: /^PR/ }).getAttribute("aria-selected")).toBe("true"));
+  });
+});
+
+describe("the PR tab watch and load state", () => {
+  const spyWatch = (demo: Demo) => {
+    const calls = { watch: [] as unknown[], unwatch: [] as unknown[] };
+    const pr = demo.client.git.pr;
+    const watch = pr.watch.bind(pr);
+    const unwatch = pr.unwatch.bind(pr);
+    spyOn(pr, "watch").mockImplementation(((input: never) => { calls.watch.push(input); return watch(input); }) as never);
+    spyOn(pr, "unwatch").mockImplementation(((input: never) => { calls.unwatch.push(input); return unwatch(input); }) as never);
+    return calls;
+  };
+
+  test("watches the pull request once with a client id, unwatches on unmount and never polls", async () => {
+    let calls!: ReturnType<typeof spyWatch>;
+    const { view, panel } = await open(REPO, (demo) => { calls = spyWatch(demo); });
+    await ready(panel);
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    expect(calls.watch).toHaveLength(1);
+    const input = calls.watch[0] as { clientId: string; prNumber: number; repo: string };
+    expect(input.prNumber).toBe(DEMO_PR_NUMBER);
+    expect(input.clientId.length).toBeGreaterThan(0);
+    expect(calls.unwatch).toHaveLength(0);
+    view.unmount();
+    await settle(() => { if (calls.unwatch.length !== 1) throw new Error("unwatch"); });
+    expect(calls.unwatch[0]).toEqual(input);
+  });
+
+  test("a failed refresh keeps the pull request and shows the stale line", async () => {
+    let fail = false;
+    const { panel } = await open(REPO, (demo) => {
+      const pr = demo.client.git.pr;
+      const current = pr.current.bind(pr);
+      spyOn(pr, "current").mockImplementation(((input: never) => fail ? Promise.reject(new Error("gh went away")) : current(input)) as never);
+    });
+    await ready(panel);
+    fail = true;
+    fireEvent.click(within(panel).getByRole("button", { name: "Refresh pull request" }));
+    await settle(() => { if (panel.querySelector("[data-slot=pr-stale]") === null) throw new Error("stale"); });
+    expect(panel.querySelector("[data-slot=pr-stale]")?.textContent).toContain("gh went away");
+    expect(panel.querySelector("[data-slot=checks-summary]")).not.toBeNull();
   });
 });

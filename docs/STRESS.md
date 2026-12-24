@@ -207,10 +207,21 @@ The stress door file `<data>/stress/driver.json` is only checked for (present or
 | `bun run stress:soak [--hours H] [--of-breaking-point N] [...]` | R11 as one run of H hours (default 1) at half of N sessions (default 16), judged with the heap slope row. Same entry file as the ramp (`Ramp.ts --soak`) |
 
 | `bun run stress:app [flags]` | The full desktop in a dedicated worktree (see Full desktop) |
+| `bun run stress:forge` | The forge load check (see Forge load check): no host, 0 then 20 watched pull requests on a fake gh |
 
 Run the ramp and the soak in the background with a log, and read its tail every 30 to 60 seconds: `bun run stress:ramp > work/ramp.log 2>&1 &`. A log that has not grown for 2 minutes is stale: stop only the process you started, by pid. A stale step prints `STALE: <scenario> N=<n> <step>`, ends the ramp and exits 2. Exit codes: 0 pass, 1 a budget FAIL, 2 stale, 64 bad arguments, 130 interrupted. Only one run holds the host at a time (the run lock). Never run these against the desktop app: they start their own isolated host.
 
+## Forge load check: `bun run stress:forge`
+
+`scripts/stress/ForgeLoad.ts` checks the cost of watched pull requests (plan section 7). It starts no host. It builds the real `ForgeWatcher` and the real forge admission (`scheduleForge`, class forge, 4 slots) in process. The gh child is a fake that sleeps 1.5 s. A real gh is never spawned.
+
+It runs twice for 60 seconds each: N=0 (baseline), then N=20 watches. It prints one line per 10 seconds with the elapsed seconds, and then one result line per run: `loop_lag_max_ms`, `loop_lag_p99_ms` (drift of a 100 ms interval), `queue_depth_max` (forge queue), `child_peak` (fake children at once), `children` and `events` (`forge.pr_changed` publishes). The fake returns a new value on each read, so every read after the first publishes: this is the worst case for events.
+
+Pass: loop_lag_max_ms of the N=20 run is not above the `loop_lag_max_ms` row of `budgets.json` (1000), and `child_peak` is at most 4. Exit codes: 0 pass, 1 over budget, 2 stale. The hard timeout prints `STALE: forge load`. The result is in [the forge load report](specs/reports/2026-12-24-forge-load.md).
+
 ## Tests
+
+`tests/scripts/StressForge.test.ts` covers the forge load check with a 20 ms fake gh: children stay within the forge budget, no watches means no child, and the verdict table of `judge`.
 
 `tests/scripts/StressApp.test.ts` covers the arguments, the checkout gate (main checkout, foreign app, dedicated worktree), the nice targets with fake process lists, the process classes, the budget rows, the probe line and the failures in a row, the stop plan and the dry-run text (no real process). `tests/scripts/StressScenarios.test.ts` covers the scenario table (a ladder or a reason for each id, `argsFor` of representative steps), the ramp arguments, the dry-run plan, a ramp with a fake runner (pass, budget fail, stale) and the isolation check of `Ramp.ts`. `tests/scripts/StressPersona.test.ts` holds the transition tables (all eight personas), the options and the flags. `tests/scripts/StressFixtures.test.ts` covers the fixtures and the seeder. `tests/scripts/StressSmoke.test.ts` runs a 1-session and an 8-session run of 8 seconds against the real host with the mock model, and one run of the four new personas (seeded transcript, 100-file repo); it checks that turns completed, that no unexpected error happened, and that the host is stopped and the lock released.
 

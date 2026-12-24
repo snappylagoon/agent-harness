@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { buildReferences, caretReferenceWins, fileLinkToken, folderLinkToken, PillKind, promptLinkToken, referencesForSend, referenceState, scanReferences, skillLinkToken } from "@agent-harness/app/features/editor/ReferenceTokens";
+import { buildReferences, caretReferenceWins, fileLinkToken, folderLinkToken, issueLinkToken, PillKind, promptLinkToken, referencesForSend, referenceState, scanReferences, skillLinkToken } from "@agent-harness/app/features/editor/ReferenceTokens";
 import type { KnownReferences, ReferenceCatalogue } from "@agent-harness/app/features/editor/ReferenceTokens";
 
 const ids = (text: string) => scanReferences(text).map((token) => `${token.sigil}${token.candidate}:${token.id}`);
@@ -103,5 +103,25 @@ describe("referencesForSend: what a send carries next to the text", () => {
     ],
   ] as const)("%s", (_name, text, unavailable, expected) => {
     expect(referencesForSend(text, withQuoted, unavailable).map((reference) => [reference.kind, reference.id])).toEqual(expected.map((pair) => [...pair]));
+  });
+});
+
+describe("the issue: scheme", () => {
+  const noKnown: KnownReferences = { skills: new Set(), prompts: new Set(), paths: new Set(), folders: new Set() };
+  test.each([
+    ["a plain key", "#41", "#41"],
+    ["an owner and repo key", "owner/repo#41", "owner/repo#41"],
+    ["a label with spaces and brackets", "owner/repo#7", "Fix [the] bug"],
+    ["a key with spaces", "my team #7", "#7"],
+  ])("%s survives scan and send", (_name, key, label) => {
+    const text = `see ${issueLinkToken(key, label)} now`;
+    const [token] = scanReferences(text);
+    expect([token?.explicitKind, token?.id, token?.label]).toEqual([PillKind.Issue, key, label]);
+    expect(referencesForSend(text, noKnown)).toEqual([{ kind: "issue", id: key, label }]);
+  });
+
+  test("the label defaults to the key and the pill draws without a catalogue", () => {
+    expect(issueLinkToken("#41")).toBe("[#41](issue:#41)");
+    expect(buildReferences("[#41](issue:#41)", noKnown)).toEqual([{ kind: PillKind.Issue, id: "#41", label: "#41" }]);
   });
 });

@@ -43,6 +43,7 @@ In the CodeMirror composer, every inline pill—whether an image attachment, fil
 | Workspace folder | `[<escapedBaseName>/](folder:<encodedPath>)` | `@path` / `@"path"` | `<baseName>/` (with folder icon) |
 | User prompt | `[<name>](prompt:<name>)` | `!name` | `<name>` (with prompt icon) |
 | Skill | `[<name>](skill:<name>)` | `$name` | `<name>` (with skill icon) |
+| Issue | `[<label>](issue:<key>)` (built by `issueLinkToken`; the key is `#41` or `owner/repo#41`) | none | `<label>` (defaults to the key; circle-dot icon) |
 
 Label brackets are escaped (`\[`, `\]`, `\\`) and target whitespace, `%`, `(` and `)` are percent-encoded (`encodeReferenceTarget` / `decodeReferenceTarget`), so paths like `C:/my dir/(auth)/[id].tsx` round-trip unambiguously while ordinary web links (`[Docs](https://example.com)`) stay plain text.
 
@@ -54,20 +55,20 @@ When an attachment is uploaded during `runSend` (`features/chat/SendSteps.ts`), 
 
 ## The reference pills
 
-`ReferenceTokens.ts` (`scanReferences`, table tests in `tests/app/ReferenceTokens.test.ts`) scans both wikilinks (`skill:`, `prompt:`, `file:`, `folder:`) and hand-typed word-start shorthand tokens (`$skill`, `!prompt`, `@path`). `$` and `!` reject shell-like words (`$1`, `$HOME`, `!!`, `!==`).
+`ReferenceTokens.ts` (`scanReferences`, table tests in `tests/app/ReferenceTokens.test.ts`) scans both wikilinks (`skill:`, `prompt:`, `file:`, `folder:`, `issue:`) and hand-typed word-start shorthand tokens (`$skill`, `!prompt`, `@path`). `$` and `!` reject shell-like words (`$1`, `$HOME`, `!!`, `!==`).
 
-A kind is one row of `REFERENCE_KINDS` (`PillKind`: `skill`, `prompt`, `file`, `folder`; the wire values equal `ContextReferenceKind`): sigil, accessible prefix, colour token, icon and label. Explicit `file:` and `folder:` wikilinks carry their kind directly in the scheme, so they draw immediately as pills without waiting on transient picker state, while `skill:` and `prompt:` wikilinks (and shorthand `$name` / `!name`) validate against `referenceCatalogue` (`loading` | `failed` | `ready` with `skills`, `prompts`, `paths`, `folders`):
+A kind is one row of `REFERENCE_KINDS` (`PillKind`: `skill`, `prompt`, `file`, `folder`, `issue`; the wire values equal `ContextReferenceKind`): sigil, accessible prefix, colour token, icon and label. Explicit `file:`, `folder:` and `issue:` wikilinks carry their kind directly in the scheme, so they draw immediately as pills without waiting on transient picker state, while `skill:` and `prompt:` wikilinks (and shorthand `$name` / `!name`) validate against `referenceCatalogue` (`loading` | `failed` | `ready` with `skills`, `prompts`, `paths`, `folders`):
 
 | State | Event | Next |
 |---|---|---|
-| Text | text changes or the catalogue becomes ready, and the token is known (or is an explicit `file:`/`folder:` wikilink) | Pill |
+| Text | text changes or the catalogue becomes ready, and the token is known (or is an explicit `file:`/`folder:`/`issue:` wikilink) | Pill |
 | Pill | the catalogue becomes ready without the skill or prompt | Unavailable (muted; send is allowed, the host skips it) |
 | Pill or Unavailable | the catalogue is loading or failed | unchanged (no validation) |
 | Text | the catalogue is loading or failed | Text |
 | Unavailable | the catalogue knows it again | Pill |
 
-**What send carries.** The text stays the source of truth, and `referencesForSend(text, known, drawnSkills, drawnPrompts)` builds canonical wire `references` (`[{ kind, id, label? }]`) covering `skill`, `prompt`, `file`, `folder`, `image` and `attachment` tokens. The host stamps canonical `references` onto `AiMessage.references` (`packages/core/src/Messages.ts`, stripped before model calls in `aiMessageForModel`) so transcript rendering (`features/chat/MessageChips.ts` and `ReferenceChip.tsx`) reconstructs chips reliably across reloads.
+**What send carries.** The text stays the source of truth, and `referencesForSend(text, known, drawnSkills, drawnPrompts)` builds canonical wire `references` (`[{ kind, id, label? }]`) covering `skill`, `prompt`, `file`, `folder`, `issue`, `image` and `attachment` tokens. An `issue` reference is kept on `AiMessage.references` only: the host does not expand it into the prompt and the council does not read it as a file. The target is the issue key, and `#` and `/` need no encoding. The host stamps canonical `references` onto `AiMessage.references` (`packages/core/src/Messages.ts`, stripped before model calls in `aiMessageForModel`) so transcript rendering (`features/chat/MessageChips.ts` and `ReferenceChip.tsx`) reconstructs chips reliably across reloads.
 
 ## Tests
 
-`tests/app/AttachmentTokens.test.ts`, `tests/app/ReferenceTokens.test.ts`, `tests/app/ReferencePills.test.tsx`, `tests/app/MessageChips.test.ts`, `tests/app/EditorCore.test.tsx`, `tests/app/ComposerCodeMirror.test.tsx`, `tests/app/ComposerPickerAnywhere.test.tsx`, `tests/app/ViewerImportGraph.test.ts`.
+`tests/app/AttachmentTokens.test.ts`, `tests/app/ReferenceTokens.test.ts`, `tests/app/ReferencePills.test.tsx`, `tests/app/MessageChips.test.ts`, `tests/app/ReferenceChip.test.tsx`, `tests/host/SkillMentions.test.ts`, `tests/protocol/TurnReferences.test.ts`, `tests/app/EditorCore.test.tsx`, `tests/app/ComposerCodeMirror.test.tsx`, `tests/app/ComposerPickerAnywhere.test.tsx`, `tests/app/ViewerImportGraph.test.ts`.

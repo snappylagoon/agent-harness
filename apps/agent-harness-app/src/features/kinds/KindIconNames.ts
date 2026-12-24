@@ -16,6 +16,7 @@ export const KindIconName = {
   Lock: "file-lock",
   Folder: "folder",
   FolderOpen: "folder-open",
+  Issue: "circle-dot",
 } as const;
 export type KindIconName = (typeof KindIconName)[keyof typeof KindIconName];
 

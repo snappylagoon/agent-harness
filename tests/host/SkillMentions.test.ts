@@ -173,6 +173,7 @@ describe("references merge with the text scan", () => {
     ["typed and mentioned: once, then the next mention", "$alpha $beta", [skillRef("alpha")], true, `$alpha $beta${alphaBlock}${betaBlock}`, ["alpha", "beta"], []],
     ["an unknown typed skill: no block, listed as unresolved", "hi", [skillRef("nope"), skillRef("beta")], undefined, `hi${betaBlock}`, ["beta"], ["nope"]],
     ["a typed skill the person may not call is hidden from the model only", "hi", [skillRef("hidden")], undefined, `hi${block("hidden", "Only a person may call this.")}`, ["hidden"], []],
+    ["an issue reference is only recorded and not ignored", "fix it", [{ kind: ContextReferenceKind.Issue, id: "owner/repo#41", label: "#41" }], undefined, "fix it", [], []],
     ["a file reference is only recorded", "read it", [{ kind: ContextReferenceKind.File, id: "a b.txt" }], undefined, "read it", [], []],
   ])("%s", async (_name, message, references, expand, text, loaded, unresolved) => {
     const host = await open();

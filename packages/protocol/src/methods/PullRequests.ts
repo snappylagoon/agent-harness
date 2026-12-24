@@ -10,6 +10,7 @@ const count = z.number().int().nonnegative();
 const GIT_PR = `${HARNESS_PREFIX}/git/pr`;
 
 const repo = str.min(1).meta({ description: "One of the folders of the target (the `path` of `git.status`)" });
+const clientId = str.min(1).meta({ description: "A stable id of this app tab or connection" });
 const prNumber = z.number().int().positive().meta({ description: "The number of the pull request" });
 
 export const GitPrState = z.enum(["OPEN", "DRAFT", "MERGED", "CLOSED"]);
@@ -30,6 +31,23 @@ export const GitPr = z.object({
   merge_state_status: z.enum(["BEHIND", "BLOCKED", "CLEAN", "DIRTY", "UNSTABLE", "DRAFT"]),
   review_decision: str.nullable(),
   counts: z.object({ passing: count, failing: count, pending: count, unresolved_threads: count, total_comments: count, human_comments: count, bot_comments: count }),
+});
+
+export const GitPrStackMember = z.object({
+  number: prNumber,
+  title: str,
+  url: str,
+  state: GitPrState,
+  head_ref: str,
+  base_ref: str,
+  is_current: z.boolean(),
+});
+
+export const GitPrStack = z.object({
+  key: str.meta({ description: "The number of the root pull request of the stack" }),
+  members: z.array(GitPrStackMember).min(2).meta({ description: "Root first; each member targets the branch of the one before it" }),
+  position: prNumber.meta({ description: "1-based index of this pull request in `members`" }),
+  size: prNumber,
 });
 
 export const GitPrCurrent = z.discriminatedUnion("status", [
@@ -82,7 +100,7 @@ export const gitPullRequests = methodsOf([
     ...base,
     method: "git.pr.current",
     rest: post("current"),
-    summary: "The pull request of the checked out branch of one repo folder, found with the `gh` CLI: `ok` with the pull request, `none` when the branch has none, or `unavailable` with a reason (`no_remote`, `unsupported_forge`, `cli_missing`, `auth_required`)",
+    summary: "The pull request of the checked out branch of one repo folder, found with the `gh` CLI: `ok` with the pull request, `none` when the branch has none, or `unavailable` with a reason (`no_remote`, `unsupported_forge`, `cli_missing`, `auth_required`). This is the slim read: the comment counts `counts.unresolved_threads`, `counts.total_comments`, `counts.human_comments` and `counts.bot_comments` are 0; take the full counts from `git.pr.detail`",
     params: z.strictObject({ target: GitTarget, repo }),
     result: GitPrCurrent,
     errors: READ_ERRORS,
@@ -96,6 +114,39 @@ export const gitPullRequests = methodsOf([
     summary: "The CI checks of a pull request, with status, conclusion and duration",
     params: z.strictObject({ target: GitTarget, repo, pr_number: prNumber }),
     result: z.object({ checks: z.array(GitPrCheck) }),
+    errors: READ_ERRORS,
+    scope: Scope.ProjectsRead,
+    idempotent: true,
+  }),
+  defineMethod({
+    ...base,
+    method: "git.pr.detail",
+    rest: post("detail"),
+    summary: "The pull request, its CI checks and its review threads and issue comments, from one forge read; the pull request carries the full comment counts. `stack` is the chain of pull requests it belongs to (two or more, root first), or null when it is alone or the provider has no stacks",
+    params: z.strictObject({ target: GitTarget, repo, pr_number: prNumber }),
+    result: z.object({ pr: GitPr, checks: z.array(GitPrCheck), threads: z.array(GitPrThread), stack: GitPrStack.nullable() }),
+    errors: READ_ERRORS,
+    scope: Scope.ProjectsRead,
+    idempotent: true,
+  }),
+  defineMethod({
+    ...base,
+    method: "git.pr.watch",
+    rest: post("watch"),
+    summary: "Holds a watch of the pull request for this client. The host re-reads it on a cadence (15 s while a check runs, 60 s when open, 15 min when merged or closed) and publishes `forge.pr_changed` with a revision only on a real change. Renew the watch by calling again (the lease is 10 minutes); the call does one read when the data is older than the cadence. The client does not poll",
+    params: z.strictObject({ target: GitTarget, repo, pr_number: prNumber, client_id: clientId }),
+    result: z.object({ ok: z.literal(true), revision: count.meta({ description: "The revision of the watch now: 0 before the first read, 1 on the first value, then +1 per change" }) }),
+    errors: READ_ERRORS,
+    scope: Scope.ProjectsRead,
+    idempotent: true,
+  }),
+  defineMethod({
+    ...base,
+    method: "git.pr.unwatch",
+    rest: post("unwatch"),
+    summary: "Releases the watch of this client on a pull request; the host stops the watch 30 s after the last client left",
+    params: z.strictObject({ target: GitTarget, repo, pr_number: prNumber, client_id: clientId }),
+    result: z.object({ ok: z.literal(true) }),
     errors: READ_ERRORS,
     scope: Scope.ProjectsRead,
     idempotent: true,

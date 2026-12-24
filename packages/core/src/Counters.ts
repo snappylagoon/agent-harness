@@ -5,10 +5,13 @@ export const CounterName = {
   TraceBufferedBytes: "traceBufferedBytes",
   TraceOpenWriters: "traceOpenWriters",
   GitQueueDepth: "gitQueueDepth",
+  ForgeQueueDepth: "forgeQueueDepth",
   BusSubscribers: "busSubscribers",
   HostEventsBuffered: "hostEventsBuffered",
   LeaseAcquisitions: "leaseAcquisitions",
   BusBuffered: "busBuffered",
+  ForgeCacheHits: "forgeCacheHits",
+  ForgeCacheMisses: "forgeCacheMisses",
 } as const;
 export type CounterName = (typeof CounterName)[keyof typeof CounterName];
 

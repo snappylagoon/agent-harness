@@ -19,7 +19,7 @@ export function councilSkills(env: SessionEnv, sessionId: string, ids: readonly 
 }
 
 export async function councilFiles(host: IHost, scope: { readonly sessionId: string; readonly caller: AiCaller }, references: readonly CouncilReference[], limit: number): Promise<string> {
-  const files = references.filter((one) => one.kind !== ContextReferenceKind.Skill);
+  const files = references.filter((one) => one.kind === ContextReferenceKind.File || one.kind === ContextReferenceKind.Folder);
   if (files.length === 0 || limit <= 0) return "";
   const [workspace, ...granted] = await rootsOf(host, scope);
   if (workspace === undefined) return "\n\n[No workspace available for selected files and folders]".slice(0, limit);

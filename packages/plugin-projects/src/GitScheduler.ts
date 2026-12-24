@@ -1,8 +1,8 @@
 /**
- * Admission scheduler for git children. Pure: no process is spawned here, the clock is injected.
+ * Admission scheduler for git children and forge (gh) children. Pure: no process is spawned here, the clock is injected.
  *
  * Rules:
- * - Every request has a class (general, network, checkout) and a priority tier (Background, Normal, Interactive).
+ * - Every request has a class (general, network, checkout, forge) and a priority tier (Background, Normal, Interactive).
  * - Each class has its own budget of slots (`GIT_BUDGETS`). An Interactive request may also use the class's
  *   reserve slots (`GIT_INTERACTIVE_RESERVE` extra). Waiting work never uses a reserve slot, whatever its age.
  * - A free slot goes to the queued request with the highest rank: `priority + floor(waited / GIT_AGING_MS)`
@@ -15,10 +15,10 @@
 export const GitPriority = { Background: 0, Normal: 1, Interactive: 2 } as const;
 export type GitPriority = (typeof GitPriority)[keyof typeof GitPriority];
 
-export const GitClass = { General: "general", Network: "network", Checkout: "checkout" } as const;
+export const GitClass = { General: "general", Network: "network", Checkout: "checkout", Forge: "forge" } as const;
 export type GitClass = (typeof GitClass)[keyof typeof GitClass];
 
-export const GIT_BUDGETS: Readonly<Record<GitClass, number>> = { general: 4, network: 3, checkout: 2 };
+export const GIT_BUDGETS: Readonly<Record<GitClass, number>> = { general: 4, network: 3, checkout: 2, forge: 4 };
 /** Extra slots per class that only an Interactive request may take. */
 export const GIT_INTERACTIVE_RESERVE = 1;
 /** Waiting work rises one rank every this many milliseconds. */
@@ -87,7 +87,7 @@ export class GitScheduler {
   private readonly reserve: number;
   private readonly agingMs: number;
   private readonly backgroundCap: number;
-  private readonly active: Record<GitClass, number> = { general: 0, network: 0, checkout: 0 };
+  private readonly active = Object.fromEntries(Object.values(GitClass).map((cls) => [cls, 0])) as Record<GitClass, number>;
   private queue: Entry[] = [];
   private seq = 0;
 
@@ -99,9 +99,9 @@ export class GitScheduler {
     this.backgroundCap = options.backgroundCap ?? GIT_BACKGROUND_QUEUE_CAP;
   }
 
-  /** The number of requests that wait. */
-  depth(): number {
-    return this.queue.length;
+  /** The number of requests that wait (of one class, or of all classes without an argument). */
+  depth(cls?: GitClass): number {
+    return cls === undefined ? this.queue.length : this.queue.filter((entry) => entry.request.cls === cls).length;
   }
 
   /** The number of slots in use for a class. */

@@ -37,7 +37,7 @@ describe("workspace addresses", () => {
     ["/chats", "workspace"], ["/chats/new", "new"], ["/chats/sessions/a", "workspace"],
     ["/projects", "projects"], ["/projects/p", "workspace"], ["/projects/p/new", "new"], ["/projects/p/sessions/a", "workspace"],
     ["/sessions", "new"], ["/sessions/a", "legacy_session"], ["/sessions/all", "auxiliary"], ["/board", "legacy_board"],
-    ["/settings?tab=projects&project=p", "auxiliary"], ["/x/hello/panel", "auxiliary"], ["/chats/missing", "invalid"], ["/chats/sessions/%", "invalid"], ["/projects/%GG", "invalid"],
+    ["/settings?tab=projects&project=p", "auxiliary"], ["/x/hello/panel", "auxiliary"], ["/projects/p/issues", "auxiliary"], ["/chats/missing", "invalid"], ["/chats/sessions/%", "invalid"], ["/projects/%GG", "invalid"],
   ] as const)("%s is %s", (path, kind) => expect(parseWorkspaceRoute(path).kind).toBe(kind));
   test("encoded project/session/pane identifiers round-trip exactly once", () => {
     const scope = projectScope("a/b ?");

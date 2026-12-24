@@ -1,11 +1,12 @@
 import type { Script } from "@agent-harness/client-sdk/testing";
 import { fail } from "@agent-harness/client-sdk/testing";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
+import { ProviderId } from "@agent-harness/core/Projects";
 import { EventType } from "@agent-harness/event-bus";
 
 import type { DemoContext } from "./Context";
 
-type Target = { sessionId: string } | { projectId: string; workspace?: string };
+export type Target = { sessionId: string } | { projectId: string; workspace?: string };
 type Reaction = { content: string; count: number };
 type Comment = { id: string; author: string; avatarUrl?: string; isBot: boolean; body: string; createdAt: string; updatedAt: string; url?: string; reactions: Reaction[] };
 type Thread = { id: string; kind: "review" | "issue"; isResolved: boolean; isOutdated: boolean; path?: string; line?: number; comments: Comment[] };
@@ -66,7 +67,7 @@ const countsOf = (pr: Pr) => {
   };
 };
 
-const wirePr = (pr: Pr) => ({
+const wirePr = (pr: Pr, slim = false) => ({
   number: pr.number,
   title: pr.title,
   url: `https://github.example/demo/app/pull/${pr.number}`,
@@ -79,12 +80,28 @@ const wirePr = (pr: Pr) => ({
   mergeable: "MERGEABLE",
   mergeStateStatus: pr.state === "DRAFT" ? "DRAFT" : pr.behind ? "BEHIND" : "CLEAN",
   reviewDecision: pr.threads.some((one) => !one.isResolved && one.kind === "review") ? "CHANGES_REQUESTED" : null,
-  counts: countsOf(pr),
+  counts: slim ? { ...countsOf(pr), unresolvedThreads: 0, totalComments: 0, humanComments: 0, botComments: 0 } : countsOf(pr),
 });
 
-/** The pull requests of the demo: one stateful in-memory pull request per repo folder, so the PR tab can be driven end to end. */
-export function createPullRequests(context: DemoContext): Script {
-  const prs = new Map<string, Pr>();
+/** The stack of the demo: #1788 has four pull requests and the demo pull request is the 2nd. */
+export const DEMO_STACK_KEY = "1788";
+const demoStack = (pr: Pr) => {
+  const member = (number: number, title: string, state: Pr["state"], headRef: string, baseRef: string) => ({ number, title, url: `https://github.example/demo/app/pull/${number}`, state, headRef, baseRef, isCurrent: number === pr.number });
+  return {
+    key: DEMO_STACK_KEY,
+    members: [
+      member(1788, "Add the search index", "MERGED", "stack/index", "main"),
+      member(pr.number, pr.title, pr.state, pr.headRef, "stack/index"),
+      member(1790, "Add the search filters", "OPEN", "stack/filters", pr.headRef),
+      member(1791, "Add the search shortcuts", "OPEN", "stack/filters-2", "stack/filters"),
+    ],
+    position: 2,
+    size: 4,
+  };
+};
+
+/** The repo and forge checks the forge demos share (pull requests, issues): the repo must be a folder of the target; a no-forge folder has no remote. */
+export function repoGuard(context: DemoContext) {
   const reposOf = (target: Target): { path: string; branch: string | null }[] =>
     "sessionId" in target ? (context.gitReposOf?.(target.sessionId) ?? []) : (context.projectGitReposOf?.(target.projectId, target.workspace) ?? []);
   const repoOf = (target: Target, path: string) => {
@@ -94,6 +111,13 @@ export function createPullRequests(context: DemoContext): Script {
   };
   const endsWith = (path: string, suffix: string): boolean => path.replace(/[\\/]+$/, "").endsWith(suffix);
   const noForge = (path: string): boolean => endsWith(path, DEMO_NO_FORGE_SUFFIX);
+  return { repoOf, endsWith, noForge };
+}
+
+/** The pull requests of the demo: one stateful in-memory pull request per repo folder, so the PR tab can be driven end to end. */
+export function createPullRequests(context: DemoContext): Script {
+  const prs = new Map<string, Pr>();
+  const { repoOf, endsWith, noForge } = repoGuard(context);
   const prOf = (target: Target, path: string, number: number): Pr => {
     repoOf(target, path);
     const pr = prs.get(path);
@@ -109,6 +133,16 @@ export function createPullRequests(context: DemoContext): Script {
     const data = "sessionId" in target ? { session_id: target.sessionId, repo } : { project_id: target.projectId, workspace: target.workspace ?? null, repo };
     context.publish?.(EventType.GitWorkingTreeChanged, "sessionId" in target ? target.sessionId : target.projectId, data);
   };
+  /** The watches of the demo: one per repo folder and number, with the clients that hold it and its revision. */
+  const watches = new Map<string, { clients: Set<string>; revision: number }>();
+  const watchKey = (repo: string, number: number): string => `${repo}\u0000${number}`;
+  /** A watched pull request changed (a check completed, a comment arrived): the revision rises and forge.pr_changed is published. */
+  const changed = (target: Target, repo: string, number: number): void => {
+    const watch = watches.get(watchKey(repo, number));
+    if (watch === undefined || watch.clients.size === 0) return;
+    watch.revision += 1;
+    context.publish?.(EventType.ForgePrChanged, "sessionId" in target ? target.sessionId : target.projectId, { repo, provider: ProviderId.Github, number, revision: watch.revision });
+  };
   const ensure = (path: string, branch: string | null): Pr | undefined => {
     if (!prs.has(path) && !endsWith(path, DEMO_NO_PR_SUFFIX)) prs.set(path, demoPr(branch === null || branch === "main" ? "feature/search" : branch));
     return prs.get(path);
@@ -121,7 +155,26 @@ export function createPullRequests(context: DemoContext): Script {
       if (noForge(repo)) return { status: "unavailable", reason: "no_remote", detail: "this repo has no remote" };
       const pr = ensure(repo, found.branch);
       if (pr === undefined) return { status: "none", branch: found.branch ?? "HEAD", defaultBranch: "main", remote: "origin" };
-      return { status: "ok", pr: wirePr(pr) };
+      return { status: "ok", pr: wirePr(pr, true) };
+    },
+    "git.pr.detail": (params) => {
+      const { target, repo, prNumber } = params as { target: Target; repo: string; prNumber: number };
+      const pr = prOf(target, repo, prNumber);
+      return { pr: wirePr(pr), checks: pr.checks, threads: pr.threads, stack: demoStack(pr) };
+    },
+    "git.pr.watch": (params) => {
+      const { target, repo, prNumber, clientId } = params as { target: Target; repo: string; prNumber: number; clientId: string };
+      prOf(target, repo, prNumber);
+      const watch = watches.get(watchKey(repo, prNumber)) ?? { clients: new Set<string>(), revision: 1 };
+      watch.clients.add(clientId);
+      watches.set(watchKey(repo, prNumber), watch);
+      return { ok: true, revision: watch.revision };
+    },
+    "git.pr.unwatch": (params) => {
+      const { target, repo, prNumber, clientId } = params as { target: Target; repo: string; prNumber: number; clientId: string };
+      prOf(target, repo, prNumber);
+      watches.get(watchKey(repo, prNumber))?.clients.delete(clientId);
+      return { ok: true };
     },
     "git.pr.checks": (params) => {
       const { target, repo, prNumber } = params as { target: Target; repo: string; prNumber: number };
@@ -155,6 +208,7 @@ export function createPullRequests(context: DemoContext): Script {
       if (pr.state === "MERGED" || pr.state === "CLOSED") throw fail(AiErrorCode.GitFailed, "the pull request is not open");
       pr.state = "MERGED";
       announce(target, repo);
+      changed(target, repo, prNumber);
       return { ok: true };
     },
     "git.pr.comment": (params) => {
@@ -168,6 +222,7 @@ export function createPullRequests(context: DemoContext): Script {
         if (thread === undefined) throw fail(AiErrorCode.InvalidInput, "no such review thread");
         thread.comments.push(added);
       }
+      changed(target, repo, prNumber);
       return { ok: true };
     },
     "git.pr.resolve_thread": (params) => {

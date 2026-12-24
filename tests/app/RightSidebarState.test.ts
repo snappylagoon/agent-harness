@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { Axis } from "@agent-harness/app/features/layout/Constants";
 import { topRightGroup } from "@agent-harness/app/features/layout/Layout";
 import type { DockTree } from "@agent-harness/app/features/layout/Layout";
-import { GIT_TAB, GitSubTab, NO_TAB, RightSidebarEventKind as Kind, RightSidebarPhase as Phase, getRightSidebar, isRightSidebarKey, reduceRightSidebar, resetRightSidebar, restoreRightSidebar, setRightSidebarGitTab, showGitHistory, showGitPanel } from "@agent-harness/app/features/surfaces/RightSidebarState";
+import { GIT_TAB, GitSubTab, ISSUES_TAB, NO_TAB, RightSidebarEventKind as Kind, RightSidebarPhase as Phase, getRightSidebar, isRightSidebarKey, reduceRightSidebar, resetRightSidebar, restoreRightSidebar, setRightSidebarGitTab, showGitHistory, showGitPanel } from "@agent-harness/app/features/surfaces/RightSidebarState";
 import type { RightSidebarEvent, RightSidebarState } from "@agent-harness/app/features/surfaces/RightSidebarState";
 import { releaseDom } from "./Dom";
 
@@ -34,6 +34,7 @@ test("a no-op event returns the same state object", () => {
 test.each<[string, unknown, string, GitSubTab, boolean]>([
   ["nothing saved", undefined, NO_TAB, GitSubTab.Changes, false],
   ["the Files tab is kept", { tab: "builtin:files", gitTab: "pr" }, "builtin:files", GitSubTab.Pr, false],
+  ["the Issues tab is kept", { tab: ISSUES_TAB }, ISSUES_TAB, GitSubTab.Changes, false],
   ["an unknown saved Git sub-tab falls back", { tab: GIT_TAB, gitTab: "nope" }, GIT_TAB, GitSubTab.Changes, false],
   ["legacy workspaces", { tab: "builtin:workspaces" }, GIT_TAB, GitSubTab.Worktrees, false],
   ["legacy branches", { tab: "builtin:branches" }, GIT_TAB, GitSubTab.Changes, false],

@@ -1,0 +1,47 @@
+{
+  "data": {
+    "search": {
+      "issueCount": 3,
+      "pageInfo": {
+        "hasNextPage": false,
+        "endCursor": "Y3Vyc29yOjM="
+      },
+      "nodes": [
+        {
+          "id": "I_kwDO3",
+          "number": 3,
+          "title": "Issue 3",
+          "url": "https://github.com/acme/app/issues/3",
+          "state": "CLOSED",
+          "createdAt": "2026-12-01T09:00:00Z",
+          "updatedAt": "2026-12-23T10:00:00Z",
+          "closedAt": "2026-12-22T10:00:00Z",
+          "author": {
+            "login": "ana"
+          },
+          "assignees": {
+            "nodes": [
+              {
+                "login": "bo"
+              }
+            ]
+          },
+          "labels": {
+            "nodes": [
+              {
+                "name": "bug"
+              },
+              {
+                "name": "good first issue"
+              }
+            ]
+          },
+          "comments": {
+            "totalCount": 4
+          },
+          "milestone": null
+        }
+      ]
+    }
+  }
+}

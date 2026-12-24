@@ -513,3 +513,52 @@ N = 2 repeats after the patch (g7-n2-1 to g7-n2-6): 4953, 5586, 4776, 6394, 5455
 4. The failure at N = 2 of g6-after2 is not reproduced and not explained (0 of 15 steps since round 6).
 5. The sidecar does not exit after stdin closes (`STALE: the sidecar ... did not exit after its stdin closed`; the harness kills it; unchanged); this blocks `bun --cpu-prof` profiles without a local patch.
 6. Machine load hides the speed rows; a quiet-machine rerun with three runs per side is for the final stage.
+
+### Round 8
+
+Code: branch `step/g8-g8-round` (from `step/g8`, integration tip `2236e2061` with rounds 1 to 7). Same seed and commands (`--seed 1 --step-duration 20`), mock model, below-normal priority, isolated temp data dir, run lock, one run at a time. Raw data: `data/2026-12-24-orchestrator-ramp/g8-*` (the report of each run). Light mode: scoped tests only.
+
+Load of the machine: moderate and not constant (other agents of the swarm and the user's app run on it); the noise is 10 to 15 percent. The after runs of the ramp ran while two scoped test files ran beside them (about 10 s at the start of g8-after), so g8-after N = 2 is slightly disturbed.
+
+#### Target check on the code of round 7 (g8-before, g8-before-n3-r2, g8-before-n3-r3)
+
+| N | Result | Wall ms | Lag p99 ms |
+|---|---|---|---|
+| 2 | PASS | 6685 | 442 |
+| 3 (ramp) | PASS | 7609 | 433 |
+| 3 (repeat 2) | PASS | 6884 | 323 |
+| 3 (repeat 3) | PASS | 7351 | 424 |
+| 4 | PASS | 9671 | 508 |
+
+At N = 3 the median wall is **7351 ms** (target 5171 ms) and the median lag p99 is 424 ms (target 540 ms). The wall target is **not met**; one fix round was done.
+
+#### Finding: a stored message is parsed again with zod on every read
+
+- Symptom: open cause 1 of round 7. Every model step and every continuation reads the messages of the turn again, and each row read back went through `AiMessageSchema.parse` (the column type `validatedJson`, `packages/storage/src/orm/mikro/Types.ts`), content parts included.
+- Evidence: by the code. `SessionMessageEntity.message` (`EntitiesRecords.ts`) and `AskEntity.content` (`EntitiesAsks.ts`) use `typedJson(AiMessageSchema, ...)`, and `ValidatedJson.convertToJSValue` parses on each read; the same stored text is read once per step for the whole turn. The profile of round 6 shows zod message parsing as the second largest self time block. **This round did not take a new profile and did not count the parse calls in a stress run** (light mode; the sidecar does not exit, so `--cpu-prof` stays blocked, open cause 5); the git snapshot calls (open cause 3) were not measured either, so the claim that the read parse is the biggest remaining cost is not proven.
+- Root cause: the read path has no memory: equal stored text is decoded and fully validated again each time, although the host wrote it itself.
+- Patch (`packages/storage/src/orm/mikro/Types.ts`, `Columns.ts`, `EntitiesRecords.ts`, `EntitiesAsks.ts`): `validatedJson` and `typedJson` get an option `cached`. A cached column keeps the parsed value of a stored text in a bounded map (16 million characters per column, oldest entry out first; a text over one eighth of that is not kept). A repeated read of the same text returns the same read-only parsed value, equal to the full parse. A text that fails the schema is never kept, so data from outside is still refused on every read; the write path and the schema are not changed. Only the two message columns use `cached`.
+- Test: `tests/storage/MessageReadParse.test.ts` (4 tests: three reads of one row, cached and not cached in one table; equality with the full parse; an invalid text refused on each read). Before the patch: 1 fails (cached: 3 parses, expected 1), 3 pass; after the patch: 4 pass. With `tests/storage/Json.test.ts`, `tests/sessions/FileMessages.test.ts` and `tests/storage/LocalQueryPlans.test.ts`: 5 pass and 21 pass, 0 fail. `tsc --noEmit -p packages/storage`: no output.
+
+#### Ramp numbers
+
+| Run | Code | B (largest passing N) | First failing N | Wall at N = 3 ms | Lag p99 at N = 3 ms |
+|---|---|---|---|---|---|
+| g8-before (3 runs) | round 7 | >= 4 (ramp N = 2 to 4) | - | 7351 (median of 7609, 6884, 7351) | 424 (median of 433, 323, 424) |
+| g8-after (ramp N = 2 to 8) | round 8 | >= 8 | - | 6270 | 329 |
+| g8-n3-1, g8-n3-2 | round 8 | - | - | 6767, 7258 | 366, 484 |
+
+After, median of the three N = 3 steps: wall **6767 ms**, lag p99 366 ms. Per step of g8-after (wall ms / lag p99 ms): N = 2 7532 / 483, 3 6270 / 329, 4 9456 / 475, 5 9100 / 489, 6 9925 / 639, 7 18840 / 977, 8 13670 / 624. Before (g8-before): N = 2 6685 / 442, 3 7609 / 433, 4 9671 / 508. The gain at N = 3 on the medians is 8 percent, inside the spread of the three after steps (6270 to 7258 ms): **not proven**. N = 7 of g8-after (18840 ms, lag p99 977 ms) is an outlier against N = 6 and N = 8 (the max lag stayed under the budget, the step passed); a one-off load spike on the machine is likely but no host log was kept to prove it. All steps PASS; the failure of g6-after2 did not come back (0 of 11 steps in this round, 0 of 26 since round 6).
+
+#### Target
+
+**Partly met, as after round 7.** Capacity B >= 6 is met (B >= 8). Lag p99 at N = 3 is met (median 366 ms against 540 ms). The wall at N = 3 is **not met**: median 6767 ms (single steps 6270 to 7258 ms) against 5171 ms, that is 0.72 of the baseline 9401 ms where the target is 0.55.
+
+#### Open causes after round 8
+
+1. The main thread is saturated while the children run: MikroORM and libSQL statements (about 30 percent of the samples in round 6), and per-step units of the engine. The read back parse is now cached, but the cost of the first parse of each row, and the write side, remain. No profile exists after rounds 7 and 8 to rank what is left.
+2. The turn snapshots run about 8 git calls for each checkpoint, two checkpoints for each turn (about 1 s at N = 3 in round 6); unchanged. Process spawn blocks the main thread (about 25 to 50 ms for each git call). This is the best next candidate.
+3. The SQL statements per child turn were not counted.
+4. The failure at N = 2 of g6-after2 is not reproduced and not explained.
+5. The sidecar does not exit after stdin closes (`STALE: the sidecar ... did not exit after its stdin closed`, seen again at the end of the g8 runs; the harness kills it); this blocks `bun --cpu-prof` profiles without a local patch.
+6. Machine load hides the speed rows; a quiet-machine rerun with three runs per side is for the final stage.

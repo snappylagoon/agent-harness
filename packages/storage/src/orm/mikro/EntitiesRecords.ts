@@ -15,7 +15,7 @@ export const SessionMessageEntity: EntitySchema<any> = table(
     turnId: reference(() => SessionTurnEntity, "turn_id", { primary: true, index: false }),
     id: text("id", { primary: true }),
     sequence: integer("sequence"),
-    message: typedJson(AiMessageSchema, "message"),
+    message: typedJson(AiMessageSchema, "message", { cached: true }),
     createdAt: epoch("created_at"),
   },
   { indexes: hotIndexesFor("session_messages"), uniques: [{ name: "uq_session_messages_sequence", properties: ["turnId", "sequence"] }] },

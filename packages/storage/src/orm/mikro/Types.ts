@@ -37,19 +37,47 @@ export class JsonText extends Type<unknown, string> {
   }
 }
 
+// Budget of the parse cache of one column, in characters of stored text.
+const PARSE_CACHE_CHARS = 16_000_000;
+
 export function validatedJson(
   schema: z.ZodType,
-  options: { readonly sparse?: boolean; readonly upgrade?: (raw: unknown) => unknown } = {},
+  options: { readonly sparse?: boolean; readonly cached?: boolean; readonly upgrade?: (raw: unknown) => unknown } = {},
 ): new () => Type<unknown, string> {
+  // With `cached`, a stored text that parsed once returns the same parsed (read-only) value on the next read: the
+  // model steps of a turn read the same rows again and again. A text that fails the schema is never stored here.
+  const cache = new Map<string, unknown>();
+  let cachedChars = 0;
+  const remember = (value: string, parsed: unknown): void => {
+    if (value.length > PARSE_CACHE_CHARS / 8) {
+      return;
+    }
+    cache.set(value, parsed);
+    cachedChars += value.length;
+    for (const key of cache.keys()) {
+      if (cachedChars <= PARSE_CACHE_CHARS) {
+        break;
+      }
+      cache.delete(key);
+      cachedChars -= key.length;
+    }
+  };
   return class ValidatedJson extends JsonText {
     override convertToJSValue(value: string): unknown {
       if (value === null || value === undefined) {
         return null;
       }
+      if (options.cached === true && cache.has(value)) {
+        return cache.get(value);
+      }
       const decoded = decodeJson(value);
       const raw = options.upgrade === undefined ? decoded : options.upgrade(decoded);
       const parsed = schema.parse(raw);
-      return options.sparse === true ? raw : parsed;
+      const result = options.sparse === true ? raw : parsed;
+      if (options.cached === true) {
+        remember(value, result);
+      }
+      return result;
     }
   };
 }

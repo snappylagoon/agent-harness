@@ -96,6 +96,11 @@ interface DirShare {
   readonly close: () => void;
 }
 
+interface RepoHistory {
+  read: IRepoRead | null;
+  lastEndAt: number | null;
+}
+
 interface RepoShare {
   readonly key: string;
   readonly repo: IWatchedRepo;
@@ -104,9 +109,8 @@ interface RepoShare {
   readonly listener: (file?: string | null) => void;
   state: RepoState;
   debounce: unknown;
-  read: IRepoRead | null;
+  history: RepoHistory;
   lastRunMs: number;
-  lastEndAt: number | null;
   unchangedStreak: number;
 }
 
@@ -225,7 +229,7 @@ export class TaskFolderStatusWatcher {
     const key = normalizePath(repo.path);
     let share = this.repoShares.get(key);
     if (share === undefined) {
-      const created: RepoShare = { key, repo, subscribers: new Set(), dirs: [], listener: (file) => this.onFileEvent(created, file), state: IDLE, debounce: null, read: null, lastRunMs: 0, lastEndAt: null, unchangedStreak: 0 };
+      const created: RepoShare = { key, repo, subscribers: new Set(), dirs: [], listener: (file) => this.onFileEvent(created, file), state: IDLE, debounce: null, history: { read: null, lastEndAt: null }, lastRunMs: 0, unchangedStreak: 0 };
       share = created;
       this.repoShares.set(key, share);
       const dirs = new Set([repo.gitDir, ...(repo.commonDir === undefined ? [] : [repo.commonDir])]);
@@ -326,7 +330,7 @@ export class TaskFolderStatusWatcher {
     }
     if (state.kind === "waiting") return;
     if (!this.hasLiveSubscriber(share)) return;
-    const wait = share.lastEndAt === null ? 0 : share.lastEndAt + this.gapOf(share) - this.clock.now();
+    const wait = share.history.lastEndAt === null ? 0 : share.history.lastEndAt + this.gapOf(share) - this.clock.now();
     if (wait <= 0) {
       this.start(share, reason).catch(() => undefined);
       return;
@@ -363,7 +367,7 @@ export class TaskFolderStatusWatcher {
       await running;
     } finally {
       share.lastRunMs = this.clock.now() - startedAt;
-      share.lastEndAt = this.clock.now();
+      share.history.lastEndAt = this.clock.now();
       share.state = IDLE;
       const again = reading.rerun;
       if (again !== null && !this.disposed && this.repoShares.get(share.key) === share) {
@@ -375,18 +379,18 @@ export class TaskFolderStatusWatcher {
 
   private async readShare(share: RepoShare, reason: RefreshReason): Promise<IRepoRead> {
     const sleep = (ms: number): Promise<void> => new Promise((done) => this.clock.setTimer(done, ms));
-    const previous = share.read;
+    const previous = share.history.read;
     const next = await readRepoStatus(share.repo.path, this.git, { sleep, ...(previous === null ? {} : { cached: previous.status }) });
     const changed = previous === null || !same(previous.status, next.status);
     share.unchangedStreak = reason === RefreshReason.Watcher && !changed ? share.unchangedStreak + 1 : 0;
-    share.read = next;
+    share.history.read = next;
     if (!this.disposed) for (const entry of [...share.subscribers]) if (entry.snapshot !== null) this.recompute(entry, reason, false);
     return next;
   }
 
   /** Builds the folder status from the repo reads and tells the listeners when it changed. */
   private recompute(entry: Entry, reason: RefreshReason, initiator: boolean): void {
-    const reads = entry.shares.map((share) => share.read);
+    const reads = entry.shares.map((share) => share.history.read);
     if (reads.some((read) => read === null)) return;
     const done = reads as IRepoRead[];
     const repos: TaskFolderRepoStatus[] = done.map((read) => read.status);

@@ -9,7 +9,12 @@ import {
 } from "./IssuesState";
 import type { IssuesViewEvent, IssuesViewState, LoadEvent } from "./IssuesState";
 
-type QueryLike<T> = { readonly status: "pending" | "error" | "success"; readonly fetchStatus: "fetching" | "paused" | "idle"; readonly data: T | undefined; readonly error: Error | null };
+type FetchStatus = "fetching" | "paused" | "idle";
+/** The query result as one union on `status`: only a failed query has an error, only a settled one can have data. */
+type QueryLike<T> =
+  | { readonly status: "pending"; readonly fetchStatus: FetchStatus; readonly data: undefined }
+  | { readonly status: "error"; readonly fetchStatus: FetchStatus; readonly data: T | undefined; readonly error: Error }
+  | { readonly status: "success"; readonly fetchStatus: FetchStatus; readonly data: T };
 
 /**
  * Feeds the result of a query into a `LoadState` reducer as events. `scope` names what is loaded (`null`: nothing, the state stays idle).
@@ -30,13 +35,13 @@ function useLoadBridge<D, V>(query: QueryLike<D>, scope: string | null, emit: (e
     const { emit: send, eventsOf: toEvents } = latest.current;
     if (query.fetchStatus === "fetching") {
       send({ kind: LoadEventKind.Refresh });
-    } else if (query.status === "error" && query.error !== null) {
+    } else if (query.status === "error") {
       send({ kind: LoadEventKind.Failed, message: query.error.message, at: new Date().toISOString() });
     } else if (query.data !== undefined) {
       revision.current += 1;
       for (const event of toEvents(query.data, revision.current)) send(event);
     }
-  }, [scope, query.status, query.fetchStatus, query.data, query.error]);
+  }, [scope, query.status, query.fetchStatus, query.data, query.status === "error" ? query.error : null]);
 }
 
 /** A list answer as load events: `unavailable` is also a failure line, so a refreshing view keeps its data and says why. */

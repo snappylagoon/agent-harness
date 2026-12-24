@@ -89,14 +89,19 @@ export function forgeHash(value: unknown): string {
   return createHash("sha256").update(stableJson(value) ?? "null").digest("hex");
 }
 
+interface IWatchSeen {
+  hash: string | null;
+  lastReadAt: number | null;
+}
+
 interface IWatch {
   readonly id: string;
   readonly key: IForgeWatchKey;
   readonly clients: Map<string, unknown>;
   state: ForgeWatchStateName;
   revision: number;
-  hash: string | null;
-  lastReadAt: number | null;
+  /** What the last finished read left behind. */
+  seen: IWatchSeen;
   cadence: number;
   failures: number;
   timer: unknown;
@@ -130,7 +135,7 @@ export class ForgeWatcher {
     const id = watchId(key);
     let w = this.watches.get(id);
     if (w === undefined) {
-      w = { id, key, clients: new Map(), state: ForgeWatchState.Idle, revision: 0, hash: null, lastReadAt: null, cadence: FORGE_WATCH.open, failures: 0, timer: null, stopTimer: null, queued: false, controller: null };
+      w = { id, key, clients: new Map(), state: ForgeWatchState.Idle, revision: 0, seen: { hash: null, lastReadAt: null }, cadence: FORGE_WATCH.open, failures: 0, timer: null, stopTimer: null, queued: false, controller: null };
       this.watches.set(id, w);
       this.renew(w, clientId);
       this.enqueue(w);
@@ -142,7 +147,7 @@ export class ForgeWatcher {
       w.stopTimer = null;
       w.state = ForgeWatchState.Idle;
       this.scheduleNext(w);
-    } else if (w.state !== ForgeWatchState.Reading && !w.queued && w.lastReadAt !== null && this.clock.now() - w.lastReadAt > w.cadence) {
+    } else if (w.state !== ForgeWatchState.Reading && !w.queued && w.seen.lastReadAt !== null && this.clock.now() - w.seen.lastReadAt > w.cadence) {
       this.enqueue(w);
     }
     return w.revision;
@@ -246,18 +251,18 @@ export class ForgeWatcher {
       w.failures = 0;
       w.cadence = forgeCadence(read);
       const hash = forgeHash(read.value);
-      if (w.hash === null) {
+      if (w.seen.hash === null) {
         w.revision = 1;
-      } else if (hash !== w.hash) {
+      } else if (hash !== w.seen.hash) {
         w.revision++;
         this.deps.publish({ ...w.key, revision: w.revision });
       }
-      w.hash = hash;
+      w.seen.hash = hash;
     } catch {
       if (controller.signal.aborted) return;
       w.failures++;
     }
-    w.lastReadAt = this.clock.now();
+    w.seen.lastReadAt = this.clock.now();
     w.controller = null;
     if (this.watches.get(w.id) === w && w.state === ForgeWatchState.Reading) this.scheduleNext(w);
   }
@@ -265,7 +270,7 @@ export class ForgeWatcher {
   private scheduleNext(w: IWatch): void {
     const failed = w.failures > 0;
     const base = failed ? forgeBackoff(w.cadence, w.failures) : w.cadence;
-    const age = w.lastReadAt === null ? 0 : this.clock.now() - w.lastReadAt;
+    const age = w.seen.lastReadAt === null ? 0 : this.clock.now() - w.seen.lastReadAt;
     const delay = Math.max(0, Math.round(base * (1 + (this.random() * 2 - 1) * FORGE_WATCH.jitter)) - age);
     w.state = failed ? ForgeWatchState.Backoff : ForgeWatchState.Scheduled;
     this.clock.clearTimer(w.timer);

@@ -198,6 +198,9 @@ Gain: expected drop in lease wait / request latency. Effort: S under 1 day, M a 
 | 10 | Cut request volume: `projects.workspaces.list` was called 1,321 times (378 in the last 3 h) and drives git (git_call p50 2.1 s; git_queue wait p50 1.7 s). Cache the plan for a few seconds, debounce `project.worktrees_changed` (1,507 events), and de-duplicate UI polls. | Fewer lease takers, fewer git spawns (a CPU and loop cost on Windows). | Low | S to M |
 | 11 | Raise lease observability: record the statement text count and the time spent in SQL versus waiting per unit (`sqlMs` and `awaitMs`), and the unlabelled units (18 slow ones). | Makes #1 and #3 measurable. | None | S |
 
+Status of change #4: built 2026-12-24 (step b5): see the [b5 and b6 section of the baseline report](../reports/2026-12-23-host-scale-baseline.md#b5-and-b6-before-and-after). The in-memory cache of `messages.count` and the first-edge check is not part of it.
+Status of change #7: built 2026-12-24 (step b6): see the [same section](../reports/2026-12-23-host-scale-baseline.md#b5-and-b6-before-and-after). The paging by turn or sequence is not built; the reads run in raw SQL in chunks of 500 turn ids.
+
 Order I would do: 1+11, 5, 2, 3, 4, 7, 8, 9, 10, then 6 if loop lag is still high.
 Changes 2, 3, 5 together should cut write-lease waiting by a large factor (most waiters disappear) without a new thread.
 

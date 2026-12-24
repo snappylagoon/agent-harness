@@ -476,6 +476,11 @@ export class TraceWriter {
     };
   }
 
+  /** True while this writer is in the open set (the counter of open writers counts all writers). */
+  get isOpen(): boolean {
+    return openWriters.has(this);
+  }
+
   get bufferedBytes(): number {
     return this.buffered;
   }

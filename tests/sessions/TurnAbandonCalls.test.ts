@@ -5,6 +5,7 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { AiRole, AiMessageSchema, aiMessageFromText, aiMessageToolResults } from "@agent-harness/core/Messages";
 import { SessionTurnState, sessionMessageOf, sessionToolCallOf } from "@agent-harness/sessions/records/index";
 import { StoppedIterating, failed } from "@agent-harness/sessions/services/TurnAbandon";
+import { generate } from "@agent-harness/sessions/services/SessionGeneration";
 import { newTurnRequest, turnRequestStored } from "@agent-harness/sessions/services/TurnRunner";
 import { TurnEvents } from "@agent-harness/sessions/TurnEvents";
 import { ScriptedGenerator, answer } from "../agent/EngineSupport";
@@ -59,6 +60,18 @@ const ABANDONS = [
 ] as const;
 
 describe("abandon closes the open tool calls in the unit of the turn's end", () => {
+  test.each(ABANDONS)("after $name the next turn continues: the history has no open call", async ({ error }) => {
+    const generator = new ScriptedGenerator(answer("carrying on"));
+    const env = await freshEnv(generator);
+    const turn = await turnWithCalls(env, 3);
+    await abandonWith(env, turn.id, error);
+
+    const out = await generate(env.env, { caller: ann, sessionId: env.session.id, message: "go on" });
+
+    expect(out.turn.state).toBe(SessionTurnState.FinalAnswer);
+    expect(JSON.stringify(generator.requests[0]?.messages)).not.toContain("context_has_open_calls");
+  });
+
   test.each(ABANDONS)("$name in a batch of 3 open calls closes each call with an error result", async ({ error, state, code }) => {
     const env = await freshEnv(new ScriptedGenerator(answer("never")));
     const turn = await turnWithCalls(env, 3);

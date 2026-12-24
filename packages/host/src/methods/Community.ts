@@ -42,15 +42,16 @@ export class CommunityRuntime {
     this.gate = new CommunityGateStore(communityGatePath(overridesPath));
   }
 
-  readCatalogue(read: (source: string) => readonly ICommunityEntry[], refresh: boolean): readonly ICommunityEntry[] {
+  async readCatalogue(read: (source: string) => Promise<readonly ICommunityEntry[]>, refresh: boolean): Promise<readonly ICommunityEntry[]> {
     if (this.catalogueSource === undefined) {
       return [];
     }
     if (!refresh && this.cached !== undefined && this.cached.source === this.catalogueSource && Date.now() - this.cached.at < CATALOGUE_TTL_MS) {
       return this.cached.entries;
     }
-    const entries = read(this.catalogueSource);
-    this.cached = { source: this.catalogueSource, at: Date.now(), entries };
+    const source = this.catalogueSource;
+    const entries = await read(source);
+    this.cached = { source, at: Date.now(), entries };
     return entries;
   }
 }
@@ -241,26 +242,26 @@ export interface ICommunityCatalogue {
   readonly items: readonly ICommunityListed[];
 }
 
-const entriesOf = (host: CommunityHost, store: MarketplaceStore, refresh = false): readonly ICommunityEntry[] => {
+const entriesOf = async (host: CommunityHost, store: MarketplaceStore, refresh = false): Promise<readonly ICommunityEntry[]> => {
   try {
-    return host.community.readCatalogue((source) => installerOf(store).catalogue(source), refresh);
+    return await host.community.readCatalogue((source) => installerOf(store).catalogue(source), refresh);
   } catch (error) {
     return spellRefusal(error);
   }
 };
 
-function entryOf(host: CommunityHost, store: MarketplaceStore, id: string): ICommunityEntry {
-  const entry = entriesOf(host, store).find((one) => one.id === id);
+async function entryOf(host: CommunityHost, store: MarketplaceStore, id: string): Promise<ICommunityEntry> {
+  const entry = (await entriesOf(host, store)).find((one) => one.id === id);
   if (entry === undefined) {
     throw refusal("marketplace_not_found", `"${id}" is not in the community catalogue`, { id });
   }
   return entry;
 }
 
-export function listCommunity(host: CommunityHost, input: { readonly query?: string } = {}): ICommunityCatalogue {
+export async function listCommunity(host: CommunityHost, input: { readonly query?: string } = {}): Promise<ICommunityCatalogue> {
   const store = storeOf(host);
   const needle = (input.query ?? "").trim().toLowerCase();
-  const items = entriesOf(host, store)
+  const items = (await entriesOf(host, store))
     .filter((entry) => needle === "" || [entry.id, entry.title, entry.author, entry.description, entry.category].some((text) => text.toLowerCase().includes(needle)))
     .map((entry): ICommunityListed => {
       const record = recordOf(store, entry.id);
@@ -289,7 +290,7 @@ export interface ICommunityInspected extends IEngineInspected {
 
 export async function inspectCommunity(host: CommunityHost, input: { readonly id: string; readonly version?: string }): Promise<ICommunityInspected> {
   const store = storeOf(host);
-  const entry = entryOf(host, store, input.id);
+  const entry = await entryOf(host, store, input.id);
   try {
     const inspected = await installerOf(store).inspect(entry.repo, input.version, input.id);
     return { ...inspected, state: stateOf(host, store, input.id).state };
@@ -338,7 +339,7 @@ const begin = (held: CommunityStateValue, event: Plain): CommunityStateValue => 
 export async function installCommunity(host: CommunityHost, input: { readonly id: string; readonly version?: string; readonly sha256?: string; readonly trusted?: boolean }): Promise<ICommunityDone> {
   const store = storeOf(host);
   requireAllowed(host);
-  const entry = entryOf(host, store, input.id);
+  const entry = await entryOf(host, store, input.id);
   requireFreeId(host, input.id);
   const current = stateOf(host, store, input.id);
   const started = begin(current, CommunityEvent.Install);
@@ -374,7 +375,7 @@ export async function addCommunityUrl(host: CommunityHost, input: { readonly url
     return spellRefusal(error);
   }
   requireFreeId(host, id);
-  const listed = entriesOf(host, store).find((one) => one.id === id);
+  const listed = (await entriesOf(host, store)).find((one) => one.id === id);
   const held = recordOf(store, id);
   const other = listed !== undefined && listed.repo !== repo ? listed.repo : held?.source !== undefined && held.source !== repo ? held.source : undefined;
   if (other !== undefined) {
@@ -472,6 +473,6 @@ export async function setCommunityEnabled(host: CommunityHost, ref: string, enab
 
 type Called = { readonly caller: { readonly id: string } };
 
-export const pluginsCatalogueList = (host: CommunityHost, input: { readonly query?: string }): ICommunityCatalogue => listCommunity(host, input);
+export const pluginsCatalogueList = async (host: CommunityHost, input: { readonly query?: string }): Promise<ICommunityCatalogue> => await listCommunity(host, input);
 export const communityGateGet = (host: CommunityHost): ICommunityGateSet => getCommunityGate(host);
 export const communityGateSet = async (host: CommunityHost, input: Called & { readonly gate: CommunityGate }): Promise<ICommunityGateSet> => await setCommunityGate(host, input.gate, input.caller.id);

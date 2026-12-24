@@ -41,9 +41,7 @@ export function bootStep(state: BootState, event: BootEvent): BootState {
     case BootEventKind.Progress: {
       const { status } = event;
       if (status.phase === "failed") {
-        if (state.phase === BootPhase.Restarting) {
-          return state;
-        }
+        // A normal update swap never emits "failed", so a failure here means the host could not restart.
         return state.phase === BootPhase.Failed ? state : { phase: BootPhase.Failed, message: status.reason, log: status.log };
       }
       if (state.phase === BootPhase.Connecting && status.phase === "starting") {

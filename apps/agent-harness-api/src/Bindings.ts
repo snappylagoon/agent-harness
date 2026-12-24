@@ -465,6 +465,9 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "git.pr.merge": (c, p) => c.host.gitPrMerge({ caller: who(c), target: gitTarget(p.target), repo: p.repo, prNumber: p.prNumber, method: p.method, ...(p.deleteBranch === undefined ? {} : { deleteBranch: p.deleteBranch }) }),
   "git.pr.comment": (c, p) => c.host.gitPrComment({ caller: who(c), target: gitTarget(p.target), repo: p.repo, prNumber: p.prNumber, body: p.body, ...(p.replyToThreadId === undefined ? {} : { replyToThreadId: p.replyToThreadId }) }),
   "git.pr.resolve_thread": (c, p) => c.host.gitPrResolveThread({ caller: who(c), target: gitTarget(p.target), repo: p.repo, prNumber: p.prNumber, threadId: p.threadId, resolved: p.resolved }),
+  "git.issues.list": (c, p) => c.host.gitIssuesList({ caller: who(c), target: gitTarget(p.target), repo: p.repo, source: p.source, text: p.query, state: p.state, assignee: p.assignee, labels: p.labels, author: p.author, sort: p.sort, cursor: p.cursor, limit: p.limit }),
+  "git.issues.get": (c, p) => c.host.gitIssuesGet({ caller: who(c), target: gitTarget(p.target), repo: p.repo, source: p.source, ref: p.ref }),
+  "git.issues.comments": (c, p) => c.host.gitIssuesComments({ caller: who(c), target: gitTarget(p.target), repo: p.repo, source: p.source, ref: p.ref, cursor: p.cursor }),
   "sessions.turn_changes.undo": (c, p) => c.host.turnChangesUndo({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, after: p.after }),
   "mcp.servers.list": (c) => pageOf(c.host.listMcpServers().items.map(mcpServerWire)),
   "mcp.servers.connect": (c, p) => c.host.connectMcpServer({ serverId: p.serverId, ...(p.url === undefined ? {} : { url: p.url }), ...(p.headers === undefined ? {} : { headers: p.headers }), trustAnnotations: p.trustAnnotations }).then(mcpServerWire),
@@ -653,7 +656,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "projects.summaries": async (c) => pageOf(await c.host.listProjectSummaries({ caller: who(c) })),
   "projects.folders.shared": async (c, p) => pageOf(await c.host.listSharedFolders({ caller: who(c), excludeProjectId: p.excludeProjectId })),
   "projects.update": async (c, p) =>
-    projectView(await c.host.updateProject({ caller: who(c), projectId: p.projectId, name: p.name, kind: p.kind, expectedUpdatedAt: dateOf(p.expectedUpdatedAt) })),
+    projectView(await c.host.updateProject({ caller: who(c), projectId: p.projectId, name: p.name, kind: p.kind, tracker: p.tracker, expectedUpdatedAt: dateOf(p.expectedUpdatedAt) })),
   "projects.remove": (c, p) => c.host.removeProject({ caller: who(c), projectId: p.projectId }),
   "projects.repos.list": async (c, p) => pageOf(await c.host.listProjectRepos({ caller: who(c), projectId: p.projectId })),
   "projects.repos.add": (c, p) => c.host.addProjectRepo({ caller: who(c), projectId: p.projectId, path: p.path, url: p.url, name: p.name }),

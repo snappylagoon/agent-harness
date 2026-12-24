@@ -22,7 +22,7 @@ export type GitPrOk = { readonly ok: true };
 let shared: ForgeAdapter | undefined;
 const forgeOf = (input: Base): ForgeAdapter => input.forge ?? (shared ??= new GhCliForgeAdapter());
 
-async function open(host: GitHost, input: Base, write: boolean): Promise<{ readonly resolved: ResolvedGitTarget; readonly folder: string }> {
+export async function open(host: GitHost, input: Base, write: boolean): Promise<{ readonly resolved: ResolvedGitTarget; readonly folder: string }> {
   const resolved = await resolveGitTarget(host, { caller: input.caller, target: input.target, write });
   const folder = resolved.folders.find((one) => samePath(one, input.repo));
   if (folder === undefined) throw gitRefusal(false, AiErrorCode.InvalidInput, "repo is not a folder of this target");
@@ -30,7 +30,7 @@ async function open(host: GitHost, input: Base, write: boolean): Promise<{ reado
   return { resolved, folder };
 }
 
-async function forged<T>(work: () => Promise<T>): Promise<T> {
+export async function forged<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {

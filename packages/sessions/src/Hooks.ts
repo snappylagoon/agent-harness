@@ -1,7 +1,16 @@
 
 import { isDeepStrictEqual } from "node:util";
 
-import { HOOK_DEFAULT_TENANT, HookDecisionKind, HookEvent, HookKind, TurnHooks } from "@agent-harness/agent";
+import {
+  HOOK_DEFAULT_TENANT,
+  HookDecisionKind,
+  HookEvent,
+  HookKind,
+  NOTIFICATION_TITLES,
+  NotificationKind,
+  ORIGIN_SESSION_METADATA,
+  TurnHooks,
+} from "@agent-harness/agent";
 import { AiErrorCode, AiMessageSchema, TextSourceKind, aiMessageModelText } from "@agent-harness/core";
 import type { AiMessage } from "@agent-harness/core";
 import { SessionRefused } from "./Errors";
@@ -10,6 +19,7 @@ import { SessionEventKind } from "./Events";
 import type { TraceEvent } from "./Events";
 import type { SessionFile } from "./records/File";
 import type { Session } from "./records/Session";
+import { SessionTurnState, type SessionTurn } from "./records/Turn";
 import { SUBAGENT_SESSION_TYPE } from "./services/SessionSubAgents";
 import type { SessionEnv } from "./services/Support";
 
@@ -43,8 +53,53 @@ export class SessionHookEvents {
       session.sessionType === SUBAGENT_SESSION_TYPE && session.parentSessionId !== null
         ? { name: session.agentRef, parentSessionId: session.parentSessionId, parentTurnId: session.parentTurnId }
         : null;
-    return { sessionId: session.id, tenant: session.tenant, delegate, events: [...this.before] };
+    return { sessionId: session.id, tenant: session.tenant, delegate, events: [...this.before], deferTurnEndNotification: true };
   }
+}
+
+const FAILED_TURN_STATES: readonly SessionTurnState[] = [
+  SessionTurnState.Failed,
+  SessionTurnState.Exhausted,
+  SessionTurnState.Canceled,
+  SessionTurnState.TimedOut,
+];
+
+function originSessionOf(turn: SessionTurn): string | null {
+  const metadata = turn.request["metadata"];
+  if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) {
+    return null;
+  }
+  const value = (metadata as Record<string, unknown>)[ORIGIN_SESSION_METADATA];
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+export function emitTurnNotification(env: SessionEnv, turn: SessionTurn): void {
+  if (env.hooks === null) {
+    return;
+  }
+  const kind =
+    turn.state === SessionTurnState.FinalAnswer
+      ? NotificationKind.TurnFinished
+      : FAILED_TURN_STATES.includes(turn.state)
+        ? NotificationKind.TurnFailed
+        : null;
+  if (kind === null) {
+    return;
+  }
+  const hooks = new TurnHooks({
+    dispatcher: env.hooks,
+    context: { sessionId: turn.sessionId, tenant: turn.tenant, turnId: turn.id },
+    now: () => env.clock.now(),
+  });
+  hooks.emit(HookEvent.Notification, {
+    kind,
+    title: NOTIFICATION_TITLES[kind],
+    ref: null,
+    tool_use_id: null,
+    tool_name: null,
+    state: turn.state,
+    origin_session_id: originSessionOf(turn),
+  });
 }
 
 export function emitSessionEnd(

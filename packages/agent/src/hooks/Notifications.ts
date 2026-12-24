@@ -29,6 +29,11 @@ const FAILED_STATES: readonly string[] = [AiTurnOutcome.Failed, AiTurnOutcome.Ex
 
 export class NotificationProjection {
   private origin: string | null = null;
+  private readonly deferTurnEnd: boolean;
+
+  constructor(options: { readonly deferTurnEnd?: boolean } = {}) {
+    this.deferTurnEnd = options.deferTurnEnd === true;
+  }
 
   read(event: AiAgentEvent): HookFields | null {
     switch (event.kind) {
@@ -40,6 +45,9 @@ export class NotificationProjection {
       case AiAgentEventKind.AskRequested:
         return this.fields(NotificationKind.QuestionWaiting, event.ask.id, event.call?.toolUseId ?? null, event.call?.name ?? null, null);
       case AiAgentEventKind.TurnEnded:
+        if (this.deferTurnEnd) {
+          return null;
+        }
         if (event.state === AiTurnOutcome.Completed) {
           return this.fields(NotificationKind.TurnFinished, null, null, null, event.state);
         }
@@ -55,7 +63,7 @@ export class NotificationProjection {
 }
 
 export function notificationSink(hooks: TurnHooks): (event: AiAgentEvent) => void {
-  const projection = new NotificationProjection();
+  const projection = new NotificationProjection({ deferTurnEnd: hooks.deferTurnEndNotification });
   return (event) => {
     const fields = projection.read(event);
     if (fields !== null) {

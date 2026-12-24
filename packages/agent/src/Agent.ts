@@ -811,6 +811,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
         seq: () => step.emit.seq || null,
         record: hookRecorderFor(step.emit),
         delegate: scope?.delegate ?? null,
+        deferTurnEndNotification: scope?.deferTurnEndNotification,
       });
       turnHooks = hooks;
       step.hooks = hooks;

@@ -17,6 +17,7 @@ export type TurnHooksOptions = {
   readonly record?: HookRecorder | null;
   readonly settleMs?: number;
   readonly delegate?: HookDelegate | null;
+  readonly deferTurnEndNotification?: boolean;
 };
 
 export type HookDelegate = {
@@ -30,6 +31,7 @@ export type HookRunScope = {
   readonly tenant: string;
   readonly delegate?: HookDelegate | null;
   readonly events?: readonly { readonly event: HookEventName | string; readonly fields: HookFields }[];
+  readonly deferTurnEndNotification?: boolean;
 };
 
 export type HookStamp = { readonly at: Date; readonly seq: number };
@@ -55,6 +57,8 @@ export class TurnHooks {
 
   readonly delegate: HookDelegate | null;
 
+  readonly deferTurnEndNotification: boolean;
+
   constructor(options: TurnHooksOptions) {
     this.dispatcher = options.dispatcher;
     this.context = options.context;
@@ -63,6 +67,7 @@ export class TurnHooks {
     this.record = options.record ?? null;
     this.settleMs = options.settleMs ?? HOOK_SETTLE_MS;
     this.delegate = options.delegate ?? null;
+    this.deferTurnEndNotification = options.deferTurnEndNotification === true;
   }
 
   get sessionId(): string | null {

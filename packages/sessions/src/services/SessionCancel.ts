@@ -3,6 +3,7 @@ import { AiCauseCode, type AiTurnCause, missingCause, safeCause, turnCause } fro
 import type { AiCaller } from "@agent-harness/core/Caller";
 import { SessionAction } from "../Access";
 import { SessionNotFound } from "../Errors";
+import { emitTurnNotification } from "../Hooks";
 import { type Session, SessionMoveKind, SessionState, type SessionTurn, SessionTurnState, TurnActionKind, newSessionTurnAction, sessionTurnResuming, sessionTurnStateSuspended, sessionTurnStateTerminal } from "../records";
 import { causeColumns } from "../TurnCause";
 import { afterTurnEnded, dropQueue } from "./QueueDrain";
@@ -90,11 +91,20 @@ export function canceledCause(by: "user" | "session" | "system", reason: string,
   return turnCause(CANCELED_BY[by], said, { source: "session_cancel", detail: { reason, by, actor_id: actorId } });
 }
 
+function notifyCanceledAfterCommit(env: SessionEnv, turn: SessionTurn): void {
+  const fire = () => emitTurnNotification(env, { ...turn, state: SessionTurnState.Canceled });
+  if (env.uow.afterCommit === undefined) fire();
+  else env.uow.afterCommit(fire);
+}
+
 async function closedPending(env: SessionEnv, turn: SessionTurn, session: Session): Promise<void> {
   if (sessionTurnResuming(turn)) {
     await giveUpWaiting(env, turn, session);
-  } else if (env.feed !== null) {
-    env.feed.end(turn.id, SessionTurnState.Canceled);
+  } else {
+    if (env.feed !== null) {
+      env.feed.end(turn.id, SessionTurnState.Canceled);
+    }
+    notifyCanceledAfterCommit(env, turn);
   }
   await afterTurnEnded(env, session.id);
 }
@@ -116,4 +126,5 @@ async function giveUpWaiting(env: SessionEnv, turn: SessionTurn, session: Sessio
   if (env.feed !== null) {
     env.feed.end(turn.id, SessionTurnState.Canceled);
   }
+  notifyCanceledAfterCommit(env, turn);
 }

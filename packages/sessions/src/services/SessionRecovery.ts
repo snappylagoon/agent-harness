@@ -14,6 +14,7 @@ import {
 import { AiToolCallState, aiToolCallMoved, aiToolCallStateTerminal } from "@agent-harness/agent/tools/Call";
 import { AiToolErrorKind } from "@agent-harness/agent/tools/Contract";
 import { isCodingRequest } from "../Coding";
+import { emitTurnNotification } from "../Hooks";
 import { type SessionTurn, SessionTurnState, sessionMessageOf, sessionToolCallApply, sessionTurnStateHeld, TurnEventKind } from "../records";
 import { logTurnEnd, writeCause } from "../TurnCause";
 import { sweepPersisted } from "../TurnEvents";
@@ -216,6 +217,7 @@ async function closed(
     }
   }
   await env.uow.commit();
+  emitTurnNotification(env, turn);
   await writeEdgesOfClosed(env, turn);
   return true;
 }

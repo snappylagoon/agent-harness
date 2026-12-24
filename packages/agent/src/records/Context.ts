@@ -20,7 +20,7 @@ import {
   AiErrorCode,
 } from "@agent-harness/core";
 import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import { aiCallError, aiMessagesCloseOpenToolCalls, aiMessagesOpenToolUseIds } from "@agent-harness/core/generation/index";
+import { aiCallError, aiConversationIssue, aiMessagesCloseOpenToolCalls, aiMessagesOpenToolUseIds } from "@agent-harness/core/generation/index";
 import type { AiUsage } from "@agent-harness/core/generation/index";
 import { aiMessageWithId } from "@agent-harness/core/Messages";
 import { AiPromptError } from "@agent-harness/core/Prompt";
@@ -174,14 +174,19 @@ function checkBase(context: ContextFields, ctx: z.core.$RefinementCtx<unknown>):
   }
 }
 
+/** The fields of a turn that no check of the transcript reads: a change of only these needs no new parse of the messages. */
+const TURN_OWN_SHAPE = {
+  turnId: z.string().min(1),
+  caller: AiCallerSchema.nullable().default(null),
+  spend: AiTurnSpendSchema.default(() => AiTurnSpendSchema.parse({})),
+  startedAt: z.date(),
+  recall: AiRecallSchema.nullable().default(null),
+};
+
 export const AiTurnContextSchema = z
   .strictObject({
     ...CONTEXT_SHAPE,
-    turnId: z.string().min(1),
-    caller: AiCallerSchema.nullable().default(null),
-    spend: AiTurnSpendSchema.default(() => AiTurnSpendSchema.parse({})),
-    startedAt: z.date(),
-    recall: AiRecallSchema.nullable().default(null),
+    ...TURN_OWN_SHAPE,
   })
   .superRefine((turn, ctx) => {
     checkBase(turn, ctx);
@@ -358,7 +363,22 @@ export function aiAgentContextEstimatedTokens(
   );
 }
 
+/**
+ * Appending one message to a context that is valid already: parse the new message, check the conversation rules once on
+ * the transcript and once on the turn, and share the old (frozen) messages. The schemas parse every old message again
+ * (two parses of the transcript and two of the turn for each appended message, a cost that grows with the square of
+ * the length of a turn); a conversation that breaks a rule takes the full parse below, which names the issue.
+ */
 export function aiAgentContextAppended(context: AiAgentContext, message: AiMessage): AiAgentContext {
+  const added = AiMessageSchema.parse(message);
+  const messages = Object.freeze([...context.messages, added]);
+  const turnMessages = Object.freeze([...context.turn.messages, added]);
+  if (
+    aiConversationIssue({ system: context.system, messages, tools: context.tools }) === null &&
+    aiConversationIssue({ system: null, messages: turnMessages, tools: [] }) === null
+  ) {
+    return Object.freeze({ ...context, messages, turn: Object.freeze({ ...context.turn, messages: turnMessages }) });
+  }
   const turn = AiTurnContextSchema.parse({ ...context.turn, messages: [...context.turn.messages, message] });
   return AiAgentContextSchema.parse({ ...context, messages: [...context.messages, message], turn });
 }
@@ -368,6 +388,12 @@ export type AiTurnChanges = Partial<Omit<AiTurnContext, "messages">>;
 export function aiAgentContextWithTurn(context: AiAgentContext, changes: AiTurnChanges): AiAgentContext {
   if ("messages" in changes) {
     throw new Error("a turn's messages change through appended() or closeOpenToolCalls()");
+  }
+  const keys = Object.keys(changes) as (keyof typeof TURN_OWN_SHAPE)[];
+  if (keys.every((key) => key in TURN_OWN_SHAPE)) {
+    // The messages, the settings, the system and the tools are the same objects: only the changed fields need a parse.
+    const own = Object.fromEntries(keys.map((key) => [key, TURN_OWN_SHAPE[key].parse(changes[key])]));
+    return Object.freeze({ ...context, turn: Object.freeze({ ...context.turn, ...own }) });
   }
   return AiAgentContextSchema.parse({ ...context, turn: AiTurnContextSchema.parse({ ...context.turn, ...changes }) });
 }

@@ -8,9 +8,23 @@ import { StressContinue, mulberry32 } from "@agent-harness/plugin-providers/Stre
 import { isAgentError } from "./Driver";
 import type { Driver } from "./Driver";
 
-export const PersonaName = { Typist: "typist", Spammer: "spammer", Fanout: "fanout", Answerer: "answerer" } as const;
+export const PersonaName = {
+  Typist: "typist",
+  Spammer: "spammer",
+  Fanout: "fanout",
+  Answerer: "answerer",
+  Reader: "reader",
+  Tabber: "tabber",
+  Gitter: "gitter",
+  Churner: "churner",
+} as const;
 export type PersonaName = (typeof PersonaName)[keyof typeof PersonaName];
 export const PERSONA_NAMES: readonly PersonaName[] = Object.values(PersonaName);
+
+/** The personas whose cycle needs no turn of its own: they start with an action, not with a send. */
+export function startsWithAct(name: PersonaName): boolean {
+  return name === PersonaName.Reader || name === PersonaName.Tabber || name === PersonaName.Gitter;
+}
 
 /** The phase of one persona. `Stopped` is final: every later event is stale and changes nothing. */
 export const PersonaState = {
@@ -82,13 +96,45 @@ export type PersonaOptions = {
   readonly maxPolls: number;
   /** Answerer: delay before an answer. */
   readonly answerDelay: Range;
+  /** Tabber: streams opened in one cycle (a whole number range). */
+  readonly streams: CountRange;
+  /** Gitter: pause between two polls of the workspace status. */
+  readonly pollMs: number;
+  /** Gitter: polls of the workspace status in one cycle. */
+  readonly pollRounds: number;
+  /** Gitter: workspaces made in one cycle, from 1 to this. */
+  readonly workspacesMax: number;
+  /** Reader: turns in one transcript page, and sessions in one list page. */
+  readonly pageSize: number;
+  /** Reader: pages read back in one transcript or list walk. */
+  readonly pageDepth: number;
+};
+
+export type CountRange = { readonly min: number; readonly max: number };
+
+const BASE: PersonaOptions = {
+  think: { minMs: 500, maxMs: 3000 },
+  burst: 1,
+  maxFailures: 5,
+  maxPolls: 0,
+  answerDelay: { minMs: 0, maxMs: 0 },
+  streams: { min: 0, max: 0 },
+  pollMs: 1000,
+  pollRounds: 0,
+  workspacesMax: 0,
+  pageSize: 20,
+  pageDepth: 0,
 };
 
 export const DEFAULT_PERSONA_OPTIONS: Readonly<Record<PersonaName, PersonaOptions>> = {
-  typist: { think: { minMs: 500, maxMs: 3000 }, burst: 1, maxFailures: 5, maxPolls: 0, answerDelay: { minMs: 0, maxMs: 0 } },
-  spammer: { think: { minMs: 1000, maxMs: 4000 }, burst: 8, maxFailures: 5, maxPolls: 0, answerDelay: { minMs: 0, maxMs: 0 } },
-  fanout: { think: { minMs: 2000, maxMs: 6000 }, burst: 1, maxFailures: 5, maxPolls: 0, answerDelay: { minMs: 0, maxMs: 0 } },
-  answerer: { think: { minMs: 500, maxMs: 2000 }, burst: 1, maxFailures: 5, maxPolls: 40, answerDelay: { minMs: 100, maxMs: 2000 } },
+  typist: BASE,
+  spammer: { ...BASE, think: { minMs: 1000, maxMs: 4000 }, burst: 8 },
+  fanout: { ...BASE, think: { minMs: 2000, maxMs: 6000 } },
+  answerer: { ...BASE, think: { minMs: 500, maxMs: 2000 }, maxPolls: 40, answerDelay: { minMs: 100, maxMs: 2000 } },
+  reader: { ...BASE, think: { minMs: 200, maxMs: 1500 }, pageSize: 20, pageDepth: 5 },
+  tabber: { ...BASE, think: { minMs: 1000, maxMs: 3000 }, streams: { min: 3, max: 30 } },
+  gitter: { ...BASE, think: { minMs: 1000, maxMs: 3000 }, pollMs: 1000, pollRounds: 3, workspacesMax: 10 },
+  churner: { ...BASE, think: { minMs: 200, maxMs: 1000 } },
 };
 
 /** The spammer's actions of one cycle, in order: withdraw, move, cancel the running turn, drain. */
@@ -96,6 +142,12 @@ export const SPAMMER_ACTIONS = ["withdraw", "move", "cancel", "drain"] as const;
 export type SpammerAction = (typeof SPAMMER_ACTIONS)[number];
 /** The fanout's actions of one cycle: watch the jobs and cancel half of the children. */
 export const FANOUT_ACTIONS = ["cancel_half"] as const;
+/** The reader's actions of one cycle: walk a seeded transcript back, page the session list, search the history. */
+export const READER_ACTIONS = ["transcript", "list", "search"] as const;
+/** The tabber's actions of one cycle: open streams and drop them, then reconnect with the last cursor. */
+export const TABBER_ACTIONS = ["open_drop", "reconnect"] as const;
+/** The gitter's actions of one cycle: make the workspaces, poll their status, remove them. */
+export const GITTER_ACTIONS = ["create", "poll", "remove"] as const;
 
 const NONE: PersonaCommand = { kind: PersonaCommandKind.None };
 const SEND: PersonaCommand = { kind: PersonaCommandKind.Send };
@@ -120,7 +172,7 @@ export function stepPersona(name: PersonaName, options: PersonaOptions, snapshot
   }
   switch (snapshot.state) {
     case PersonaState.Idle:
-      return event.kind === PersonaEventKind.Start ? { snapshot: sending(snapshot), command: SEND } : same(snapshot);
+      return event.kind === PersonaEventKind.Start ? begin(name, snapshot) : same(snapshot);
     case PersonaState.Sending:
       return event.kind === PersonaEventKind.Sent ? afterSent(name, options, snapshot, event.turnId) : same(snapshot);
     case PersonaState.Following:
@@ -129,8 +181,13 @@ export function stepPersona(name: PersonaName, options: PersonaOptions, snapshot
     case PersonaState.Acting:
       return afterAct(name, options, snapshot, event);
     case PersonaState.Thinking:
-      return event.kind === PersonaEventKind.Thought ? { snapshot: sending(snapshot), command: SEND } : same(snapshot);
+      return event.kind === PersonaEventKind.Thought ? begin(name, snapshot) : same(snapshot);
   }
+}
+
+/** The first step of a cycle: an action for a persona that needs no turn, else a send. */
+function begin(name: PersonaName, from: Counters): Step {
+  return startsWithAct(name) ? act(from, 0, null) : { snapshot: sending(from), command: SEND };
 }
 
 function follow(from: Counters, turnId: string): Step {
@@ -160,12 +217,23 @@ function afterSent(name: PersonaName, options: PersonaOptions, from: Extract<Per
       return turnId === null ? { snapshot: thinking(from, true), command: THINK } : act(from, 0, turnId);
     case PersonaName.Answerer:
       return turnId === null ? { snapshot: thinking(from, true), command: THINK } : poll(from, 0, turnId);
+    case PersonaName.Churner:
+      // The session is deleted after the send, with the turn running or after it ended.
+      return turnId === null ? { snapshot: thinking(from, true), command: THINK } : act(from, 0, turnId);
+    case PersonaName.Reader:
+    case PersonaName.Tabber:
+    case PersonaName.Gitter:
+      // These personas never send: a stale sent event changes nothing.
+      return same(from);
   }
 }
 
 function afterAct(name: PersonaName, options: PersonaOptions, from: Extract<PersonaSnapshot, { state: typeof PersonaState.Acting }>, event: PersonaEvent): Step {
   switch (name) {
     case PersonaName.Spammer:
+    case PersonaName.Reader:
+    case PersonaName.Tabber:
+    case PersonaName.Gitter:
       if (event.kind !== PersonaEventKind.Acted) return same(from);
       return event.more ? act(from, from.done + 1, from.turnId) : { snapshot: thinking(from, true), command: THINK };
     case PersonaName.Fanout:
@@ -178,6 +246,8 @@ function afterAct(name: PersonaName, options: PersonaOptions, from: Extract<Pers
       if (event.found || next >= options.maxPolls) return from.turnId === null ? { snapshot: thinking(from, true), command: THINK } : follow(from, from.turnId);
       return poll(from, next, from.turnId);
     }
+    case PersonaName.Churner:
+      return event.kind === PersonaEventKind.Acted ? { snapshot: thinking(from, true), command: THINK } : same(from);
     case PersonaName.Typist:
       return same(from);
   }
@@ -241,9 +311,11 @@ export type PersonaStats = {
   unexpected: number;
   /** Answerer: refusals seen for a wrong-kind answer and for a second answer. */
   refusals: number;
+  /** Tabber: gap markers seen after a reconnect with a cursor. */
+  gaps: number;
 };
 
-export const emptyStats = (): PersonaStats => ({ turnsCompleted: 0, turnsFailed: 0, turnsStale: 0, sent: 0, tolerated: 0, unexpected: 0, refusals: 0 });
+export const emptyStats = (): PersonaStats => ({ turnsCompleted: 0, turnsFailed: 0, turnsStale: 0, sent: 0, tolerated: 0, unexpected: 0, refusals: 0, gaps: 0 });
 
 export type PersonaDeps = {
   readonly driver: Driver;
@@ -252,6 +324,15 @@ export type PersonaDeps = {
   readonly log?: (line: string) => void;
   readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   readonly followTimeoutMs?: number;
+  /** What the run prepared for the personas that need it (Stress.ts fills it). */
+  readonly world?: PersonaWorld;
+};
+
+export type PersonaWorld = {
+  /** Sessions with a long seeded transcript (reader). */
+  readonly transcriptSessionIds: readonly string[];
+  /** Folders of git repos (gitter). */
+  readonly repoPaths: readonly string[];
 };
 
 export type PersonaReport = { readonly id: string; readonly name: PersonaName; readonly final: PersonaSnapshot; readonly stats: PersonaStats };
@@ -305,9 +386,17 @@ export async function runPersona(id: string, name: PersonaName, options: Persona
     }
   }
 
+  const world: PersonaWorld = deps.world ?? { transcriptSessionIds: [], repoPaths: [] };
+  const drawCount = (range: CountRange): number => range.min + Math.floor(rng() * (range.max - range.min + 1));
+  let projectId: string | undefined;
+  let workspaces: string[] = [];
+  let gitCycle = 0;
+  let streamCursors: { sessionId: string | null; turnId: string | null; cursor: string | null }[] = [];
+
   const ensureSession = async (): Promise<string> => (sessionId ??= (await driver.createSession({ title: id })).id);
 
   async function send(): Promise<PersonaEvent> {
+    // The churner makes a new session in every cycle: the last one was deleted.
     const session = await ensureSession();
     const control = name === PersonaName.Fanout ? SCRIPT_FANOUT : name === PersonaName.Answerer ? SCRIPT_ASK : SCRIPT_CHAT;
     const started = await driver.startScript(session, control, id);
@@ -398,6 +487,101 @@ export async function runPersona(id: string, name: PersonaName, options: Persona
     }
   }
 
+  /** Walks a seeded transcript from the newest turn back, then pages the session list, then searches the history. */
+  async function actReader(index: number): Promise<PersonaEvent> {
+    const more = index + 1 < READER_ACTIONS.length;
+    const action = READER_ACTIONS[index];
+    if (action === "transcript") {
+      const target = pick(rng, world.transcriptSessionIds);
+      if (target !== undefined) {
+        let cursor: string | undefined;
+        for (let page = 0; page < options.pageDepth && !signal.aborted; page += 1) {
+          const got = await driver.transcriptPage(target, options.pageSize, cursor);
+          if (got.nextCursor === null) break;
+          cursor = got.nextCursor;
+        }
+      }
+    } else if (action === "list") {
+      let cursor: string | undefined;
+      for (let page = 0; page < options.pageDepth && !signal.aborted; page += 1) {
+        const got = await driver.sessionsPage(options.pageSize, cursor);
+        if (got.nextCursor === null) break;
+        cursor = got.nextCursor;
+      }
+    } else await driver.searchHistory("stress");
+    return { kind: PersonaEventKind.Acted, more };
+  }
+
+  /** Opens streams and drops them at once without waiting for the end of the feed, then resumes them after their last cursor. */
+  async function actTabber(index: number): Promise<PersonaEvent> {
+    const more = index + 1 < TABBER_ACTIONS.length;
+    if (TABBER_ACTIONS[index] === "open_drop") {
+      const session = await ensureSession();
+      const started = await driver.startScript(session, SCRIPT_CHAT, id);
+      stats.sent += 1;
+      const taps = Array.from({ length: drawCount(options.streams) }, (_, n) =>
+        n % 2 === 0 || started.turnId === null ? { sessionId: null, turnId: null, tap: driver.watchSessions() } : { sessionId: session, turnId: started.turnId, tap: driver.followFeed(session, started.turnId) },
+      );
+      await sleep(POLL_PAUSE_MS * 2, signal);
+      streamCursors = [];
+      for (const { sessionId: watched, turnId, tap } of taps) {
+        const cursor = tap.cursor();
+        await tap.kill();
+        streamCursors.push({ sessionId: watched, turnId, cursor });
+      }
+      // Events happen while the tabs are gone: the resume must replay them or show a gap marker.
+      await driver.startScript(session, SCRIPT_CHAT, id).then(() => (stats.sent += 1));
+    } else {
+      const taps = streamCursors.map(({ sessionId: watched, turnId, cursor }) =>
+        watched !== null && turnId !== null ? driver.followFeed(watched, turnId, cursor ?? undefined) : driver.watchSessions(cursor ?? undefined),
+      );
+      await sleep(POLL_PAUSE_MS * 3, signal);
+      for (const tap of taps) {
+        await tap.kill();
+        stats.gaps += tap.gaps();
+      }
+      streamCursors = [];
+    }
+    return { kind: PersonaEventKind.Acted, more };
+  }
+
+  /** Makes workspaces on a repo fixture, polls their status, removes them. */
+  async function actGitter(index: number): Promise<PersonaEvent> {
+    const more = index + 1 < GITTER_ACTIONS.length;
+    const action = GITTER_ACTIONS[index];
+    if (action === "create") {
+      const repo = pick(rng, world.repoPaths);
+      if (repo === undefined) throw new Error("no repo fixture");
+      projectId ??= (await driver.createProject(`stress-${id}`, [repo])).id;
+      const wanted = 1 + Math.floor(rng() * Math.max(1, options.workspacesMax));
+      workspaces = [];
+      for (let n = 0; n < wanted && !signal.aborted; n += 1) workspaces.push((await driver.createWorkspace(projectId, `${id}-c${gitCycle}-w${n + 1}`.toLowerCase())).name);
+      gitCycle += 1;
+    } else if (action === "poll" && projectId !== undefined) {
+      for (let round = 0; round < options.pollRounds && !signal.aborted; round += 1) {
+        await driver.workspacesList(projectId);
+        await driver.workspacesStatus(projectId);
+        await sleep(options.pollMs, signal);
+      }
+    } else if (projectId !== undefined) {
+      for (const name of workspaces) await tolerant(() => driver.removeWorkspace(projectId!, name));
+      workspaces = [];
+    }
+    return { kind: PersonaEventKind.Acted, more };
+  }
+
+  /** Deletes the session of the cycle: half of the time while its turn runs, else after the turn ended. */
+  async function actChurner(turnId: string | null): Promise<PersonaEvent> {
+    const session = await ensureSession();
+    const running = rng() < 0.5;
+    if (!running && turnId !== null) await follow(turnId);
+    sessionId = undefined;
+    // A delete under a running turn may race with its end: a refusal is tolerated. After the end it must work.
+    if (running) await tolerant(() => driver.deleteSession(session));
+    else await driver.deleteSession(session);
+    return { kind: PersonaEventKind.Acted, more: false };
+  }
+
   async function execute(command: PersonaCommand): Promise<PersonaEvent> {
     switch (command.kind) {
       case PersonaCommandKind.Send:
@@ -405,7 +589,20 @@ export async function runPersona(id: string, name: PersonaName, options: Persona
       case PersonaCommandKind.Follow:
         return follow(command.turnId);
       case PersonaCommandKind.Act:
-        return name === PersonaName.Spammer ? actSpammer(command.index, command.turnId) : actFanout();
+        switch (name) {
+          case PersonaName.Spammer:
+            return actSpammer(command.index, command.turnId);
+          case PersonaName.Reader:
+            return actReader(command.index);
+          case PersonaName.Tabber:
+            return actTabber(command.index);
+          case PersonaName.Gitter:
+            return actGitter(command.index);
+          case PersonaName.Churner:
+            return actChurner(command.turnId);
+          default:
+            return actFanout();
+        }
       case PersonaCommandKind.Poll: {
         const found = await answerOne();
         if (!found) await sleep(POLL_PAUSE_MS, signal);
@@ -417,6 +614,12 @@ export async function runPersona(id: string, name: PersonaName, options: Persona
       case PersonaCommandKind.None:
         return { kind: PersonaEventKind.Stop };
     }
+  }
+
+  const missing = name === PersonaName.Reader && world.transcriptSessionIds.length === 0 ? "seeded transcript sessions" : name === PersonaName.Gitter && world.repoPaths.length === 0 ? "a repo fixture" : null;
+  if (missing !== null) {
+    log(`persona ${id}: needs ${missing}, which this run did not prepare: stopping`);
+    return { id, name, final: stopped(INITIAL_SNAPSHOT, StopReason.Broken), stats };
   }
 
   let current: Step = stepPersona(name, options, INITIAL_SNAPSHOT, { kind: PersonaEventKind.Start });

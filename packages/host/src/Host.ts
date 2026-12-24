@@ -774,6 +774,7 @@ export interface IHost {
   inspectSession(input: InspectSessionInput): Promise<InspectSessionOutput>;
   getPromptSnapshot(input: GetPromptSnapshotInput): Promise<GetPromptSnapshotOutput>;
   sessionWorkspace(input: GetSessionInput): Promise<{ readonly path: string | null; readonly exists: boolean; readonly projectContext?: ProjectContextSummaryView }>;
+  toolOwner(sessionId: string, name: string): string | undefined;
   sessionTaskFolder(input: GetSessionInput): Promise<SessionTaskFolder | null>;
   getSessionProject(input: GetSessionProjectInput): Promise<SessionProjectView>;
   unbindSessionProject(input: GetSessionProjectInput): Promise<SessionProjectView>;

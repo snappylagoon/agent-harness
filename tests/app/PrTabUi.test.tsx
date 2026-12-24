@@ -213,3 +213,45 @@ describe("the PR pill and the PR dot", () => {
     await settle(() => expect(view.getByRole("tab", { name: /^PR/ }).getAttribute("aria-selected")).toBe("true"));
   });
 });
+
+describe("the PR tab watch and load state", () => {
+  const spyWatch = (demo: Demo) => {
+    const calls = { watch: [] as unknown[], unwatch: [] as unknown[] };
+    const pr = demo.client.git.pr;
+    const watch = pr.watch.bind(pr);
+    const unwatch = pr.unwatch.bind(pr);
+    spyOn(pr, "watch").mockImplementation(((input: never) => { calls.watch.push(input); return watch(input); }) as never);
+    spyOn(pr, "unwatch").mockImplementation(((input: never) => { calls.unwatch.push(input); return unwatch(input); }) as never);
+    return calls;
+  };
+
+  test("watches the pull request once with a client id, unwatches on unmount and never polls", async () => {
+    let calls!: ReturnType<typeof spyWatch>;
+    const { view, panel } = await open(REPO, (demo) => { calls = spyWatch(demo); });
+    await ready(panel);
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    expect(calls.watch).toHaveLength(1);
+    const input = calls.watch[0] as { clientId: string; prNumber: number; repo: string };
+    expect(input.prNumber).toBe(DEMO_PR_NUMBER);
+    expect(input.clientId.length).toBeGreaterThan(0);
+    expect(calls.unwatch).toHaveLength(0);
+    view.unmount();
+    await settle(() => { if (calls.unwatch.length !== 1) throw new Error("unwatch"); });
+    expect(calls.unwatch[0]).toEqual(input);
+  });
+
+  test("a failed refresh keeps the pull request and shows the stale line", async () => {
+    let fail = false;
+    const { panel } = await open(REPO, (demo) => {
+      const pr = demo.client.git.pr;
+      const current = pr.current.bind(pr);
+      spyOn(pr, "current").mockImplementation(((input: never) => fail ? Promise.reject(new Error("gh went away")) : current(input)) as never);
+    });
+    await ready(panel);
+    fail = true;
+    fireEvent.click(within(panel).getByRole("button", { name: "Refresh pull request" }));
+    await settle(() => { if (panel.querySelector("[data-slot=pr-stale]") === null) throw new Error("stale"); });
+    expect(panel.querySelector("[data-slot=pr-stale]")?.textContent).toContain("gh went away");
+    expect(panel.querySelector("[data-slot=checks-summary]")).not.toBeNull();
+  });
+});

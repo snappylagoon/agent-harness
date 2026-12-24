@@ -13,6 +13,9 @@ export type GitPr = Extract<GitPrCurrent, { status: "ok" }>["pr"];
 export type GitPrUnavailableReason = Extract<GitPrCurrent, { status: "unavailable" }>["reason"];
 /** The one read of the PR tab: the pull request with its full counts, the checks and the threads. */
 export type GitPrDetail = MethodResult<"git.pr.detail">;
+/** The stack a pull request belongs to (two or more members, root first); the detail carries null when it is alone or the provider has no stacks. */
+export type GitPrStack = NonNullable<GitPrDetail["stack"]>;
+export type GitPrStackMember = GitPrStack["members"][number];
 export type GitPrCheck = GitPrDetail["checks"][number];
 export type GitPrThread = GitPrDetail["threads"][number];
 export type GitPrComment = GitPrThread["comments"][number];

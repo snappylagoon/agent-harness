@@ -1,0 +1,10 @@
+{"t":"2026-12-24T02:10:29.075Z","level":"warn","kind":"loop_lag","pid":38292,"driftMs":635,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T02:10:29.756Z","level":"warn","kind":"loop_lag","pid":38292,"driftMs":581,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T02:10:30.095Z","level":"warn","kind":"loop_lag","pid":38292,"driftMs":238,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T02:10:31.176Z","level":"warn","kind":"loop_lag","pid":38292,"driftMs":210,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T02:10:31.627Z","level":"warn","kind":"loop_lag","pid":38292,"driftMs":351,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T02:10:40.493Z","level":"warn","kind":"git_queue","pid":38292,"op":"--git-dir","lane":"snapshot","waitMs":1645,"queued":0}
+{"t":"2026-12-24T02:10:43.463Z","level":"warn","kind":"loop_lag","pid":38292,"driftMs":293,"inFlight":1,"ops":[{"op":"DELETE /api/v1/harness/sessions/b44abf9b-c4a3-4da2-8957-c8b3e04278a4","ms":10702}]}
+{"t":"2026-12-24T02:10:46.394Z","level":"warn","kind":"git_queue","pid":38292,"op":"--git-dir","lane":"snapshot","waitMs":3138,"queued":0}
+{"t":"2026-12-24T02:10:46.443Z","level":"warn","kind":"git_queue","pid":38292,"op":"--git-dir","lane":"snapshot","waitMs":3010,"queued":1}
+{"t":"2026-12-24T02:10:46.490Z","level":"warn","kind":"git_queue","pid":38292,"op":"--git-dir","lane":"snapshot","waitMs":2482,"queued":2}

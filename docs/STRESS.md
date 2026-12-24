@@ -113,7 +113,7 @@ The limits are calibrated on a baseline (see Calibration below). The rows are in
 | Id | Metric | Limit | Design limit | Level | Source of the limit |
 |---|---|---|---|---|---|
 | `loop_lag_max_ms` | loop_lag max ms | 1000 | 1000 | fail | design |
-| `loop_lag_p99_ms` | loop_lag p99 ms | 1250 | 200 | warn | calibrated |
+| `loop_lag_p99_ms` | loop_lag p99 ms | 1300 | 200 | warn | calibrated |
 | `loop_lag_lines_per_min` | loop_lag lines per minute | 18 | 5 | warn | calibrated |
 | `lease_wait_timeouts` | lease_wait with outcome timeout or settle_timeout | 0 | 0 | fail | design |
 | `lease_wait_max_ms` | lease_wait waited max ms | 19000 | 2000 | warn | calibrated |
@@ -123,7 +123,7 @@ The limits are calibrated on a baseline (see Calibration below). The rows are in
 | `sql_busy_gave_up` | sql_busy with outcome gave_up or abandoned | 0 | 0 | fail | design |
 | `sql_busy_retries_max` | sql_busy retries max | 10 | 10 | warn | design |
 | `git_queue_timed_out` | git_queue lines with timedOut | 0 | 0 | fail | design |
-| `git_queue_wait_p99_ms` | git_queue wait p99 ms | 4200 | 3000 | warn | calibrated |
+| `git_queue_wait_p99_ms` | git_queue wait p99 ms | 4300 | 3000 | warn | calibrated |
 | `git_queue_queued_max` | git_queue queued max | 50 | 50 | warn | design |
 | `slow_request_p99_ms` | slow_request p99 ms | 17000 | 1500 | warn | calibrated |
 | `read_p95_ms` | driver read ops p95 ms (sessions.list, sessions.get, workspaces.status) | 100 | 300 | warn | calibrated |

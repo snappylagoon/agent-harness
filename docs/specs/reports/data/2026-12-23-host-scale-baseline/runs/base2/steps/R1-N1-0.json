@@ -1,0 +1,201 @@
+{
+  "ok": true,
+  "stale": null,
+  "resultPath": "C:\\Users\\user\\AppData\\Local\\Temp\\agent-harness-stress-run-fAjbEL\\result.json",
+  "args": {
+    "sessions": 1,
+    "durationS": 20,
+    "seed": "1",
+    "profile": "stress-mock-wide",
+    "transcriptMessages": 1000,
+    "transcriptSessions": 2,
+    "repoFiles": 1000,
+    "ui": 0
+  },
+  "personas": [
+    {
+      "id": "typist-1",
+      "name": "typist",
+      "final": "stopped",
+      "cycles": 4,
+      "stats": {
+        "turnsCompleted": 4,
+        "turnsFailed": 0,
+        "turnsStale": 0,
+        "sent": 4,
+        "tolerated": 0,
+        "unexpected": 0,
+        "refusals": 0,
+        "gaps": 0
+      }
+    }
+  ],
+  "totals": {
+    "turnsCompleted": 4,
+    "turnsFailed": 0,
+    "turnsStale": 0,
+    "sent": 4,
+    "tolerated": 0,
+    "unexpected": 0,
+    "refusals": 0,
+    "gaps": 0
+  },
+  "metrics": {
+    "ops": {
+      "sessions.create": {
+        "count": 1,
+        "p50": 53.43089999999984,
+        "p90": 53.43089999999984,
+        "p95": 53.43089999999984,
+        "p99": 53.43089999999984,
+        "max": 53.43089999999984,
+        "errors": 0
+      },
+      "turn_complete": {
+        "count": 4,
+        "p50": 2648.8397000000004,
+        "p90": 3172.8974000000003,
+        "p95": 3172.8974000000003,
+        "p99": 3172.8974000000003,
+        "max": 3172.8974000000003,
+        "errors": 0
+      },
+      "turns.get": {
+        "count": 4,
+        "p50": 92.27239999999802,
+        "p90": 130.8085000000001,
+        "p95": 130.8085000000001,
+        "p99": 130.8085000000001,
+        "max": 130.8085000000001,
+        "errors": 0
+      },
+      "turns.start": {
+        "count": 4,
+        "p50": 64.54770000000099,
+        "p90": 92.3760000000002,
+        "p95": 92.3760000000002,
+        "p99": 92.3760000000002,
+        "max": 92.3760000000002,
+        "errors": 0
+      }
+    },
+    "errorsByCode": {},
+    "hostRss": {
+      "samples": 4,
+      "lastMb": 8.7265625,
+      "maxMb": 8.7265625
+    },
+    "hostLog": {
+      "lines": 12,
+      "byKind": {
+        "loop_lag": 1,
+        "session_started": 1,
+        "turn_finished": 4,
+        "git_call": 5,
+        "git_queue": 1
+      },
+      "loopLag": {
+        "count": 1,
+        "p50": 285,
+        "p90": 285,
+        "p95": 285,
+        "p99": 285,
+        "max": 285
+      },
+      "loopLagInFlightMax": 0,
+      "loopStall": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "leaseWait": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "leaseWaitOutcomes": {},
+      "leaseHeld": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "gitQueue": {
+        "count": 1,
+        "p50": 2606,
+        "p90": 2606,
+        "p95": 2606,
+        "p99": 2606,
+        "max": 2606
+      },
+      "gitQueueMaxQueued": 0,
+      "gitQueueTimedOut": 0,
+      "slowTransaction": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "slowTransactionMaxStatements": null,
+      "sqlBusy": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "sqlBusyRetriesSum": 0,
+      "sqlBusyRetriesMax": null,
+      "sqlBusyOutcomes": {},
+      "slowRequest": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "slowRequestStatus": {},
+      "sqlMs": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "awaitMs": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "syncRunningMax": null,
+      "memory": {
+        "samples": 0,
+        "rssMbLast": null,
+        "rssMbMax": null,
+        "heapUsedMbLast": null,
+        "heapUsedMbMax": null,
+        "heapSlopeMbPerHour": null
+      }
+    }
+  },
+  "elapsedS": 37.8,
+  "hostPid": 39744,
+  "hostStopped": true,
+  "ui": null
+}

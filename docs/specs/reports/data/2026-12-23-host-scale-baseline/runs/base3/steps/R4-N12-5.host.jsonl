@@ -1,0 +1,7 @@
+{"t":"2026-12-24T02:11:46.598Z","level":"warn","kind":"loop_lag","pid":38540,"driftMs":836,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T02:11:47.371Z","level":"warn","kind":"loop_lag","pid":38540,"driftMs":675,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T02:11:47.816Z","level":"warn","kind":"loop_lag","pid":38540,"driftMs":345,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T02:11:50.394Z","level":"warn","kind":"loop_lag","pid":38540,"driftMs":267,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T02:11:54.458Z","level":"warn","kind":"loop_lag","pid":38540,"driftMs":211,"inFlight":1,"ops":[{"op":"DELETE /api/v1/harness/sessions/f96b2036-f0e4-4311-9d05-ce8417c20012","ms":3730}]}
+{"t":"2026-12-24T02:11:57.791Z","level":"warn","kind":"loop_lag","pid":38540,"driftMs":564,"inFlight":1,"ops":[{"op":"DELETE /api/v1/harness/sessions/f96b2036-f0e4-4311-9d05-ce8417c20012","ms":7063}]}
+{"t":"2026-12-24T02:11:59.554Z","level":"warn","kind":"loop_lag","pid":38540,"driftMs":262,"inFlight":1,"ops":[{"op":"DELETE /api/v1/harness/sessions/f96b2036-f0e4-4311-9d05-ce8417c20012","ms":8826}]}

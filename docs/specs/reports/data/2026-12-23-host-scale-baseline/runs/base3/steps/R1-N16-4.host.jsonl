@@ -1,0 +1,8 @@
+{"t":"2026-12-24T01:57:44.199Z","level":"warn","kind":"loop_lag","pid":41840,"driftMs":201,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T01:57:45.221Z","level":"warn","kind":"loop_lag","pid":41840,"driftMs":782,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T01:57:47.014Z","level":"warn","kind":"loop_lag","pid":41840,"driftMs":1693,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T01:57:47.871Z","level":"warn","kind":"loop_lag","pid":41840,"driftMs":279,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T01:57:48.282Z","level":"warn","kind":"loop_lag","pid":41840,"driftMs":312,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T01:57:51.716Z","level":"warn","kind":"loop_lag","pid":41840,"driftMs":226,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T01:57:53.795Z","level":"warn","kind":"loop_lag","pid":41840,"driftMs":302,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T01:58:01.069Z","level":"warn","kind":"loop_lag","pid":41840,"driftMs":243,"inFlight":0,"ops":[]}

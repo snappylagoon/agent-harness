@@ -1,0 +1,3 @@
+{"t":"2026-12-24T02:08:36.463Z","level":"warn","kind":"slow_request","pid":31668,"op":"sessions.delete","status":200,"ms":1201,"requestId":"19dee36f-92d5-4c2f-9e39-e685b26164b1"}
+{"t":"2026-12-24T02:08:49.445Z","level":"warn","kind":"slow_request","pid":31668,"op":"sessions.delete","status":200,"ms":10143,"requestId":"666cb265-f8bf-41b3-b86e-b6d5b94481d0"}
+{"t":"2026-12-24T02:08:49.446Z","level":"warn","kind":"loop_lag","pid":31668,"driftMs":450,"inFlight":0,"ops":[]}

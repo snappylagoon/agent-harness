@@ -18,6 +18,7 @@ import type {ComputerActionFeed} from "../computer/Automation";
 import {connectComputerFacts} from "../computer/Facts";
 import {dockChatSessionIds} from "../computer/Sessions";
 import {dockOnScreen,onDockChange} from "../layout/useDockKeys";
+import { recordForgeEvent } from "./ForgeRevisions";
 import { createVisibleInvalidator } from "./VisibleInvalidate";
 import {eventHubOf} from "./EventHub";
 import {createNativeHalves} from "../native/Halves";
@@ -154,6 +155,7 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
           swap?.markPending();
         } else {
           browser?.fact(one);computer?.fact(one);hub.publish(one);
+          recordForgeEvent(String(one.type), one.data);
           const wanted = invalidatesOf(String(one.type), one.data);
           if (WORKTREE_FAMILY.has(String(one.type)) && projectIdOf(one.data) !== null) markSlow(wanted); else mark(wanted);
         }

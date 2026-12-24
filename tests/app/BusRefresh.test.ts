@@ -11,6 +11,7 @@ import { NO_UI_EFFECT } from "@agent-harness/app/features/events/invalidation";
 import { INVALIDATES, PLUGIN_CHANGED_INVALIDATES, PLUGIN_FAMILY_INVALIDATES, TYPES, invalidatesOf, busTiming, startBusInvalidation } from "@agent-harness/app/features/events/useBusInvalidation";
 import { keys } from "@agent-harness/app/client/Query";
 import { labelKeys } from "@agent-harness/app/features/labels/Model";
+import { forgeRevisionKey, getRevision, recordForgeEvent, resetRevisions } from "@agent-harness/app/features/events/ForgeRevisions";
 
 import { sleep, until } from "./CountingClient";
 
@@ -391,7 +392,7 @@ test("turn_changes.recorded reads the turn changes, the branch changes and the G
 
 test("git.working_tree_changed refreshes the Git status, diff, pull requests and history, never every session", () => {
   const mapped = ids(INVALIDATES[EventType.GitWorkingTreeChanged]!);
-  expect(mapped).toEqual(ids([["git", "status"], ["git", "diff"], ["git", "pr"], ["projects", "git_history"], ["sessions", "git_history"]]));
+  expect(mapped).toEqual(ids([["git", "status"], ["git", "diff"], ["git", "pr"], ["git", "issues"], ["projects", "git_history"], ["sessions", "git_history"]]));
   expect(mapped).not.toContain(JSON.stringify(keys.sessions.all));
 });
 
@@ -439,4 +440,23 @@ test("the bus owner starts the native halves at open with no action pending, and
     expect(calls[0]).toBe("start");
   } finally { stop(); }
   expect(calls).toContain("stop");
+});
+
+describe("forge events", () => {
+  test("forge.pr_changed invalidates the PR queries and forge.issues_changed the issues queries", () => {
+    expect(ids(invalidatesOf(EventType.ForgePrChanged))).toEqual(ids([keys.git.pr.all]));
+    expect(ids(invalidatesOf(EventType.ForgeIssuesChanged))).toEqual(ids([keys.git.issues.all]));
+  });
+
+  test("the revision store keeps the highest revision seen and a lower one never lowers it", () => {
+    resetRevisions();
+    const key = forgeRevisionKey("github", "C:/repo", 7);
+    expect(getRevision(key)).toBe(0);
+    for (const [revision, held] of [[2, 2], [5, 5], [3, 5], [5, 5], [6, 6]] as const) {
+      recordForgeEvent(EventType.ForgePrChanged, { provider: "github", repo: "C:/repo", number: 7, revision });
+      expect(getRevision(key)).toBe(held);
+    }
+    recordForgeEvent(EventType.ForgeIssuesChanged, { provider: "github", repo: "C:/repo", number: 7, revision: 99 });
+    expect(getRevision(key)).toBe(6);
+  });
 });

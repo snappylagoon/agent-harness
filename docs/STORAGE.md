@@ -84,6 +84,8 @@ A database says what it can do (`IStorage.capabilities`), so code asks and does 
 | Active | Rollback cannot establish a clean shared connection | Refuse queued and future owners until storage is reopened |
 | Idle | Next statement after settlement | Acquire a new lease; no previous transaction is reused |
 
+Every lease grant is counted (`ConnectionTransactions.acquisitions`, `acquisitionsByLabel()`, at most 64 labels); the `memory` host-log line carries the sum of the write and read leases as `leaseAcquisitions`. A bus publish outside a unit is grouped: one lease and one commit per batch, not per event (docs/EVENT_BUS.md, `StoredBus`).
+
 Generation keeps its logical unit while the journal settles each event and heartbeat separately. Model waits hold no lease.
 Trusted tools receive `AgentForOptions.services`, a per-generation `TurnServices` callback port: provide its exact session and
 turn IDs and the tool's abort signal, then await all short service work inside `run(scope, work)`. The journal serializes it

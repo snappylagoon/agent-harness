@@ -23,6 +23,7 @@ import { isOperationId, type AiMessage, type AiContextComponent } from "@agent-h
 import type { OperationAttempt, OperationRun } from "@agent-harness/core/operations/Run";
 import type { AiUsage } from "@agent-harness/core/generation/index";
 import { SessionConflict } from "./Errors";
+import { BATCH_FLUSH_MS, BATCH_MAX_EVENTS, BatchActionKind, type BatchAction, type BatchEvent, BatchEventKind, type BatchState, batchIdle, batchStep } from "./JournalBatch";
 import { JournalHeartbeat, type HeartbeatHooks, type StartHeartbeatOptions } from "./JournalHeartbeat";
 import { type JournalPolicy, newJournalPolicy } from "./JournalPolicy";
 import { type ProjectionScope, projectCompaction } from "./JournalProjection";
@@ -70,6 +71,10 @@ export class SessionJournal implements IAiPricer {
   private readonly offering: OfferingPrices | null;
   private readonly tenant: string;
   private readonly hooks: TurnHooks | null;
+  private batch: BatchState = batchIdle;
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private readonly flushMs: number;
+  private readonly maxEvents: number;
 
   constructor(
     uow: ISessionUnitOfWork,
@@ -85,9 +90,13 @@ export class SessionJournal implements IAiPricer {
       readonly operationRetention?: number;
       readonly hooks?: HookDispatcher | null;
       readonly onSeparator?: ((separator: TurnSeparator) => Promise<void> | void) | null;
+      readonly flushMs?: number;
+      readonly maxBatchEvents?: number;
     } = {},
   ) {
     this.uow = uow;
+    this.flushMs = search.flushMs ?? BATCH_FLUSH_MS;
+    this.maxEvents = search.maxBatchEvents ?? BATCH_MAX_EVENTS;
     this.turn = turn;
     this.state = { failed: null, hasFailed: false, abandoned: false, lastEventAt: turn.lastEventAt };
     this.started = turn.startedAt !== null;
@@ -103,7 +112,7 @@ export class SessionJournal implements IAiPricer {
     this.firstEdge = !this.edgesWritten;
     this.embeddingModel = search.embeddingModel ?? null;
     this.offering = search.offering ?? null;
-    this.beats = new JournalHeartbeat(uow, this.lock, this.state, turn, session.id);
+    this.beats = new JournalHeartbeat(uow, this.lock, this.state, turn, session.id, async () => await this.drain());
     this.scope = {
       uow,
       policy: policy ?? newJournalPolicy(),
@@ -123,47 +132,132 @@ export class SessionJournal implements IAiPricer {
     };
   }
 
+  /**
+   * Buffers the event. The batch is written in one unit at a flush point: 200 ms after the first buffered event,
+   * the 256th buffered event, an event that asks a person (or records the answer) or suspends the turn,
+   * or an explicit flush(). The promise of a risky event resolves after its batch is committed.
+   */
   async handle(event: AiAgentEvent): Promise<void> {
     await this.lock.run(async () => {
-      if (this.state.hasFailed) {
-        throw this.state.failed;
-      }
-      if (this.state.abandoned) {
-        throw new SessionConflict("turn_abandoned", "this turn was closed as abandoned while it was running");
-      }
-      try {
-        if (await this.uow.events.applied(this.turnId, event.seq)) {
-          await this.uow.commit();
-          return;
+      this.refuse();
+      await this.step({ kind: BatchEventKind.Enqueue, event });
+    });
+  }
+
+  /** Writes every buffered event now. Call it before a turn is closed, stopped or abandoned. A failed journal rethrows its error. */
+  async flush(): Promise<void> {
+    await this.lock.run(async () => {
+      this.refuse();
+      await this.step({ kind: BatchEventKind.Flush });
+    });
+  }
+
+  private refuse(): void {
+    if (this.state.hasFailed) {
+      throw this.state.failed;
+    }
+    if (this.state.abandoned) {
+      this.batch = batchStep(this.batch, { kind: BatchEventKind.Discard }).state;
+      this.disarm();
+      throw new SessionConflict("turn_abandoned", "this turn was closed as abandoned while it was running");
+    }
+  }
+
+  /** Runs one transition of the batch machine and performs its action. Call it under the lock. */
+  private async step(input: BatchEvent): Promise<void> {
+    const { state, action } = batchStep(this.batch, input, this.maxEvents);
+    this.batch = state;
+    await this.perform(action);
+  }
+
+  private async perform(action: BatchAction): Promise<void> {
+    switch (action.kind) {
+      case BatchActionKind.None:
+        return;
+      case BatchActionKind.ArmTimer:
+        this.arm();
+        return;
+      case BatchActionKind.Throw:
+        throw action.error;
+      case BatchActionKind.Write:
+        this.disarm();
+        await this.write(action.events);
+        return;
+    }
+  }
+
+  /** Writes the batch, in seq order, in one unit: applied check, apply, pulse, mark for each event, then one commit. */
+  private async write(events: readonly AiAgentEvent[]): Promise<void> {
+    const written: AiAgentEvent[] = [];
+    try {
+      const seen = new Set<number>();
+      for (const event of events) {
+        if (seen.has(event.seq) || (await this.uow.events.applied(this.turnId, event.seq))) {
+          continue;
         }
+        seen.add(event.seq);
         await this.apply(event);
         await this.pulse(event.at);
         await this.uow.events.mark(this.turnId, event.seq, event.kind);
-        await this.uow.commit();
-      } catch (error) {
-        if (!isAbort(error)) {
-          this.state.failed = error;
-          this.state.hasFailed = true;
-        }
-        await this.uow.rollback();
-        throw error;
+        written.push(event);
       }
-      if (event.kind === AiAgentEventKind.AskRequested) {
-        this.hooks?.emit(HookEvent.SessionQuestion, {
-          ask_id: event.ask.id,
-          session_type: this.scope.sessionType,
-          question_count: event.ask.questions.length,
-        }, { at: event.at, seq: event.seq });
+      await this.uow.commit();
+    } catch (error) {
+      if (!isAbort(error)) {
+        this.state.failed = error;
+        this.state.hasFailed = true;
+        this.batch = batchStep(this.batch, { kind: BatchEventKind.Fail, error }).state;
       }
-      if (event.kind === AiAgentEventKind.ToolApprovalRequested || event.kind === AiAgentEventKind.PermissionRequested) {
-        const permission = event.kind === AiAgentEventKind.PermissionRequested;
-        this.hooks?.emit(HookEvent.SessionApproval, {
-          ask_id: permission ? event.ask.id : event.askId ?? event.call.toolUseId,
-          session_type: this.scope.sessionType,
-          tool_name: event.call?.name ?? null,
-        }, { at: event.at, seq: event.seq });
-      }
-    });
+      await this.uow.rollback();
+      throw error;
+    }
+    for (const event of written) {
+      this.announce(event);
+    }
+  }
+
+  private announce(event: AiAgentEvent): void {
+    if (event.kind === AiAgentEventKind.AskRequested) {
+      this.hooks?.emit(HookEvent.SessionQuestion, {
+        ask_id: event.ask.id,
+        session_type: this.scope.sessionType,
+        question_count: event.ask.questions.length,
+      }, { at: event.at, seq: event.seq });
+    }
+    if (event.kind === AiAgentEventKind.ToolApprovalRequested || event.kind === AiAgentEventKind.PermissionRequested) {
+      const permission = event.kind === AiAgentEventKind.PermissionRequested;
+      this.hooks?.emit(HookEvent.SessionApproval, {
+        ask_id: permission ? event.ask.id : event.askId ?? event.call.toolUseId,
+        session_type: this.scope.sessionType,
+        tool_name: event.call?.name ?? null,
+      }, { at: event.at, seq: event.seq });
+    }
+  }
+
+  private arm(): void {
+    this.disarm();
+    const timer = setTimeout(() => {
+      this.timer = null;
+      // A failure is stored in the state: the next commit(), flush() or reading() throws it.
+      void this.lock.run(async () => {
+        if (this.state.hasFailed || this.state.abandoned) return;
+        await this.step({ kind: BatchEventKind.Flush });
+      }).catch(() => undefined);
+    }, this.flushMs);
+    timer.unref?.();
+    this.timer = timer;
+  }
+
+  private disarm(): void {
+    if (this.timer !== null) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+  }
+
+  /** Writes the buffer first, under the lock: whatever runs next sees every event committed so far. */
+  private async drain(): Promise<void> {
+    await this.step({ kind: BatchEventKind.Flush });
   }
 
   private async pulse(at: Date): Promise<void> {
@@ -193,6 +287,11 @@ export class SessionJournal implements IAiPricer {
         return null;
       }
       try {
+        await this.drain();
+      } catch {
+        return null;
+      }
+      try {
         const offering = this.offering === null ? null : await this.offering(address);
         const cost = priceUsage({ usage, at, offering });
         await this.uow.commit();
@@ -210,6 +309,7 @@ export class SessionJournal implements IAiPricer {
       signal?.throwIfAborted();
       if (this.state.hasFailed) throw this.state.failed;
       if (this.state.abandoned) throw new SessionConflict("turn_abandoned", "this turn was closed as abandoned while it was running");
+      await this.drain();
       try {
         const result = await read(this.uow);
         signal?.throwIfAborted();
@@ -371,6 +471,7 @@ export class SessionJournal implements IAiPricer {
       if (this.state.hasFailed) {
         throw this.state.failed;
       }
+      await this.drain();
       try {
         await this.store(message);
         await this.uow.commit();
@@ -406,6 +507,7 @@ export class SessionJournal implements IAiPricer {
       if (this.state.hasFailed) {
         throw this.state.failed;
       }
+      await this.drain();
       try {
         for (const { run, attempts } of runs) {
           await recordOperationRun(this.scope, run, attempts, at);

@@ -60,18 +60,33 @@ export type ConnectionTransactionsOptions = {
 };
 
 export const UNLABELLED_UNIT = "unlabelled";
+const MAX_COUNTED_LABELS = 64;
 
 export class ConnectionTransactions {
   private readonly lock = new AsyncLock();
   private state: { readonly kind: "ready" } | { readonly kind: "failed"; readonly error: unknown } = { kind: "ready" };
   private holder: LeaseHolder | null = null;
   private waiting = 0;
+  private granted = 0;
+  private readonly grantedByLabel = new Map<string, number>();
   readonly timeoutMs: number;
   private readonly heldWarnMs: number;
 
   constructor(options: ConnectionTransactionsOptions = {}) {
     this.timeoutMs = options.timeoutMs ?? DEFAULT_LEASE_TIMEOUT_MS;
     this.heldWarnMs = options.heldWarnMs ?? HostLogThresholdMs.LeaseHeld;
+  }
+
+  /** Count of lease grants since the start (monotonic). */
+  get acquisitions(): number { return this.granted; }
+
+  /** Grants per unit label; at most MAX_COUNTED_LABELS labels, the rest count under the unlabelled name. */
+  acquisitionsByLabel(): ReadonlyMap<string, number> { return new Map(this.grantedByLabel); }
+
+  private countGrant(label: string): void {
+    this.granted += 1;
+    const key = this.grantedByLabel.has(label) || this.grantedByLabel.size < MAX_COUNTED_LABELS ? label : UNLABELLED_UNIT;
+    this.grantedByLabel.set(key, (this.grantedByLabel.get(key) ?? 0) + 1);
   }
 
   fail(error: unknown): void { this.state = { kind: "failed", error }; }
@@ -114,6 +129,7 @@ export class ConnectionTransactions {
           signal?.throwIfAborted();
           if (this.state.kind === "failed") throw this.state.error;
           signal?.removeEventListener("abort", cancel);
+          this.countGrant(label);
           const granted = performance.now();
           const waitedMs = granted - requested;
           if (waitedMs >= HostLogThresholdMs.LeaseWait) {

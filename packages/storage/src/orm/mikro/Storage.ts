@@ -3,6 +3,7 @@ import type { EntitySchema } from "@mikro-orm/core";
 import type { MikroORM, SqlEntityManager } from "@mikro-orm/sql";
 
 import { SystemClock } from "@agent-harness/core";
+import { CounterName, registerCounter } from "@agent-harness/core/Counters";
 import type { ISessionUnitOfWork } from "@agent-harness/sessions";
 import type { IEventLog } from "../../EventLog";
 import type { INotificationRepository } from "../../Notifications";
@@ -33,6 +34,7 @@ export class MikroStorage implements IStorage {
   private readonly connectionTransactions = new ConnectionTransactions();
   private readonly readTransactions = new ConnectionTransactions();
   private closing: Promise<void> | undefined;
+  private readonly stopLeaseCounter: () => void;
   readonly readOnlyUnit?: IStorage["readOnlyUnit"];
 
   private readonly dialect: Dialect;
@@ -52,6 +54,7 @@ export class MikroStorage implements IStorage {
         reader, label, this.readTransactions, mode === "snapshot" ? "transaction" : "autocommit",
       );
     }
+    this.stopLeaseCounter = registerCounter(CounterName.LeaseAcquisitions, () => this.connectionTransactions.acquisitions + this.readTransactions.acquisitions);
     this.dialect = database === "postgres" ? "postgres" : "sqlite";
     if (hooks.eventWake !== undefined) {
       this.eventWake = hooks.eventWake;
@@ -186,6 +189,7 @@ export class MikroStorage implements IStorage {
   }
 
   private async closeConnections(): Promise<void> {
+    this.stopLeaseCounter();
     try {
       if (this.hooks.reader !== undefined) {
         await this.hooks.reader.close(true);

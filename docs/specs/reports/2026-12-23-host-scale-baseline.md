@@ -172,3 +172,48 @@ What this does and does not show:
 - There was no lease wait at all in the "after" run (`lease_wait` n=0), as in the baseline N=8 steps. The stuck delete of the plan needs a long `host.facts` store unit to be holding the lease; this short run did not reach that state, so the effect of the change on lease waits is NOT proven by this run. The proof of the change is the scoped tests of the subtasks.
 - `loop_lag` max 2124 ms is a single run on a loaded machine and is above the baseline band; it was not analysed.
 - `lease_held_max_ms` has no data in this report format (no `lease_held` lines).
+
+## Appendix b4: group commit for the journal and the bus append
+
+Step b4 groups the writes of one turn. Code: `packages/sessions/src/SessionJournal.ts` and `JournalBatch.ts` (journal), `packages/storage/src/StoredBus.ts` (bus), counter `leaseAcquisitions` (`CounterName.LeaseAcquisitions`, read from the host `memory` line). How it works: [AGENT_SESSIONS.md](../../AGENT_SESSIONS.md) and [HOST.md](../../HOST.md).
+
+### Design
+
+- The journal buffers committed-kind events and writes them in one unit (one lease, one commit). A batch is flushed 200 ms after its first event, at the 256th buffered event, and at once on an event that asks a person or records the answer (ask, tool approval, permission, suspend). `flush()` runs at turn end, stop and abandon, and before a read of the journal (`reading`), a `record`, a cost lookup or a heartbeat, so a reader sees every event committed so far.
+- The bus appends a publish without a unit into a write-behind buffer: one unit per batch, flushed at 200 ms or 256 events, at once for the urgent types (turn ended, failed, cancelled, waiting, question, approval), on `flush()`, `close()` and before a committed read. A publish inside a caller's unit is unchanged (same transaction, wake after commit).
+
+### Crash semantics
+
+- A crash or kill loses at most the events of the open batch: 200 ms of events, never an answered ask or an approval (those flush before the caller goes on). The events already in a committed batch stay. After a restart the journal resumes by `session_applied_events`: an event already marked is skipped, so a replay writes no duplicate.
+- A failed write rolls the whole batch back. The journal keeps the error and every later `commit`, `flush` or `reading` rethrows it (as before: the turn fails). The bus keeps the batch in memory and retries once by timer; the next publish or flush rethrows.
+- A turn closed as abandoned discards its buffer.
+
+### Counter test (before and after)
+
+Test: `tests/host/LeaseGroupCommit.test.ts`. One scripted turn on real SQLite in a temp folder (no model, no network): 40 journal events and 6 bus publishes. It reads the lease acquisition counter before and after the turn. "Before" is the same body with batch size 1 and bus `flushMs` 0, which is one unit per event, the way the journal and the bus worked before b4.
+
+```
+bun test tests/host/LeaseGroupCommit.test.ts
+```
+
+| Lease acquisitions of the turn (40 events, 6 publishes) | Count seen |
+|---|---|
+| One unit per event (before b4) | 46 |
+| Group commit (after b4) | 2 |
+
+1 test passed, 0 failed. The test asserts at least 40 before and at most 12 after. A real turn has about 230 events, so the real before number is about 230 plus the publishes (investigation: [database speed](../investigations/2026-12-23-database-speed.md)); the real after number is measured in the stress ramp below.
+
+### Stress ramp: `lease_wait` p99 before and after
+
+Not measured in this change: it was built in light mode, where no stress run is allowed. Measured in the final stage.
+
+| Row | Before (base3, `lease_wait` holder `turn.execute`) | After (b4) |
+|---|---|---|
+| `lease_wait` p99 ms of the R1 to R5 steps | read from `data/2026-12-23-host-scale-baseline/steps.csv` | measured in the final stage |
+| `leaseAcquisitions` per turn (host `memory` line) | not counted before b4 | measured in the final stage |
+
+Command (same machine, profile `stress-mock-wide`, seed 1, below-normal priority, isolated temp data folder and port, one run at a time under the run lock `agent-harness-stress.lock` in the OS temp folder, see [docs/STRESS.md](../../STRESS.md#the-run-lock)):
+
+```
+bun run stress:ramp --scenario R1,R2,R3,R4,R5,R7,R10 --step-duration 20 --wall-minutes 45 --seed 1 --report-dir <temp>/b4-reports --name b4
+```

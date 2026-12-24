@@ -45,6 +45,8 @@ describe("goldenIdsForPaths", () => {
 describe("the real path map", () => {
   const rows: [string, string[], string[]][] = [
     ["candidate tools", ["packages/agent/src/tools/Candidates.ts"], ["G64"]],
+    ["the stress budgets", ["scripts/stress/Budgets.ts"], ["G68"]],
+    ["the storage package", ["packages/storage/src/Db.ts"], ["G68", "G65"]],
     ["the desktop app", [`apps/${HARNESS_NAME}-app/src/App.tsx`], ["G00-app", "G50", "G51"]],
     ["the protected runner itself", ["scripts/Golden.ts"], ["G00-golden", "G00-guards"]],
     ["documentation", ["docs/GOLDEN.md", "CHANGELOG.md"], []],

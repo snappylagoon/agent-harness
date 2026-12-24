@@ -197,6 +197,7 @@ The stress door file `<data>/stress/driver.json` is only checked for (present or
 |---|---|
 | `bun run stress [flags]` | One run (see Arguments) |
 | `bun run stress:ramp [--scenario R1\|R1,R3\|all] [--step-duration S] [--wall-minutes M] [--budgets PATH] [--report-dir DIR] [--name NAME] [--seed X] [--profile NAME] [--dry-run]` | The search of each scenario. Default: R1 to R10 (R9 is listed as not run). `all` adds R12. Step 30 s, wall limit 90 min. `--dry-run` prints the planned steps and exits |
+| `bun run golden --only=G68` | The golden smoke step: two bounded runs (2 and 8 sessions, 60 s each) against the real host with the mock model. App tier, advisory, about 3 minutes (see Tests) |
 | `bun run stress:soak [--hours H] [--of-breaking-point N] [...]` | R11 as one run of H hours (default 1) at half of N sessions (default 16), judged with the heap slope row. Same entry file as the ramp (`Ramp.ts --soak`) |
 
 | `bun run stress:app [flags]` | The full desktop in a dedicated worktree (see Full desktop) |
@@ -206,6 +207,8 @@ Run the ramp and the soak in the background with a log, and read its tail every 
 ## Tests
 
 `tests/scripts/StressApp.test.ts` covers the arguments, the checkout gate (main checkout, foreign app, dedicated worktree), the nice targets with fake process lists, the process classes, the budget rows, the probe line and the failures in a row, the stop plan and the dry-run text (no real process). `tests/scripts/StressScenarios.test.ts` covers the scenario table (a ladder or a reason for each id, `argsFor` of representative steps), the ramp arguments, the dry-run plan, a ramp with a fake runner (pass, budget fail, stale) and the isolation check of `Ramp.ts`. `tests/scripts/StressPersona.test.ts` holds the transition tables (all eight personas), the options and the flags. `tests/scripts/StressFixtures.test.ts` covers the fixtures and the seeder. `tests/scripts/StressSmoke.test.ts` runs a 1-session and an 8-session run of 8 seconds against the real host with the mock model, and one run of the four new personas (seeded transcript, 100-file repo); it checks that turns completed, that no unexpected error happened, and that the host is stopped and the lock released.
+
+`tests/golden/host/Stress.golden.test.ts` is the golden step G68 (app tier, advisory: reported, does not block, until a calibration run exists; the design name G66 was taken). It runs `runStress` twice with `stress-mock-wide`, a fixed seed and `--ui 0`: 2 sessions, then `typist=6,fanout=2`, 60 seconds each. It asserts that the run is not stale, that turns completed, that the host is stopped and not alive, that the lock file is gone, and that no budget row of level `fail` failed (the message names the budget id and value). Rows of level `warn` only print one line each (id, value, limit) to the log: they stay warn-only until calibrated. The ramp and the soak (`stress:ramp`, `stress:soak`) stay on demand and are never in a golden tier. Known limit: no persona option selects a fault mix yet (R9), so the smoke has no fault per session.
 
 ## Known limit
 

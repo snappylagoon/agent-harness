@@ -12,9 +12,11 @@ The gate is green when every step has one green result on the same commit. A re-
 |---|---|---|
 | fast (offline) | G00: `test:guards`, `docs:check`, `typecheck`, `test:unit`, `bdd`, `app:test`, then one full `bun run test` (Ui.test.tsx in its own process) | nothing, free |
 | live | the golden tests under `tests/golden` (operations G02 to G08, embeddings G09a to G09c, files G10 to G13, harness G20, G20b, G21 to G23 and G26, MCP and skills G30 and the flagship G01, host G40, G41, G64 and G65, projects G60a to G60c, notes G61, orchestrator issues G62, read-only agents G63) on Bedrock | SSO login, `LIVE=1`, `AWS_PROFILE=root-dev`, `AWS_REGION=eu-west-1` (the runner sets them) |
-| app | G50 (compiled sidecar smoke) and G51 (clean `app:desktop` start, [scripts/golden/DesktopCheck.ts](../scripts/golden/DesktopCheck.ts)) | `cargo`, tauri, a free dev port |
+| app | G50 (compiled sidecar smoke) and G51 (clean `app:desktop` start, [scripts/golden/DesktopCheck.ts](../scripts/golden/DesktopCheck.ts)) | `cargo`, tauri, a free dev port. G68 (stress smoke, [tests/golden/host/Stress.golden.test.ts](../tests/golden/host/Stress.golden.test.ts)) also runs here: it needs no SSO and no cargo, takes about 3 minutes, never runs in the fast tier, and is advisory (reported, does not block) until a calibration run exists |
 
 Pending gate (not a golden step): `tests/e2e/ComposerPills.webview2.ts` proves the composer pills and skill loading on a real desktop with a live model. The golden runner finds only `tests/golden`, so it does not run it; a person runs it from the main session with the live tier's login and variables plus `AGH_E2E_MODEL` (see [WEBVIEW2_TESTS.md](WEBVIEW2_TESTS.md)).
+
+G68 runs the stress runner twice against the real host with the mock model (2 sessions, then 8 sessions with 6 `typist` and 2 `fanout`, 60 seconds each). It fails only on a stale run, no completed turn, a host that is not stopped, a lock left behind, or a budget row of level `fail`. Budget rows of level `warn` only print to the log (see [STRESS.md](STRESS.md)). G66 and G67 were taken, so the design name G66 became G68.
 
 A failed fast tier stops the live and app tiers. The app tier needs no SSO and runs even when a live step failed. Live test files load and report as skipped when `LIVE` is unset. G25 (versions) is not scheduled: it is added with the versions feature.
 
@@ -153,6 +155,7 @@ Title and one-line description of every golden id, from [tests/golden/support/Ti
 | G65 | Chat folder scope | A chat list is per chat; the project toggle changes its reach. |
 | G66 | Background council | Chat continues during a council and receives one answer after it finishes. |
 | G67 | Assistant progressive agent | The agent loads skills and authorized tools, then works or delegates. |
+| G68 | Stress smoke | A short offline run with 2 and 8 sessions on the mock model stays alive and inside the hard budgets. |
 
 ## Embeddings tests
 

@@ -32,10 +32,11 @@ async function world(hooks: HookDispatcher | null = null) {
   await made.uow.commit();
   const started: string[] = [];
   let released = 0;
+  let opens = 0;
   let opened = made.uow;
   const envOf = (uow: SessionEnv["uow"]) => createSessionEnv({ uow, hooks, clock: made.clock, agents: sourceOf(new ScriptedGenerator(answer("ok")), { clock: made.clock }), heartbeatSeconds: 0, onTurnPending: (turnId) => void started.push(turnId) });
   const runtimes = delegateTalkTools({
-    open: async () => ({ uow: opened, release: async () => void (released += 1) }),
+    open: async () => (void (opens += 1), { uow: opened, release: async () => void (released += 1) }),
     scrub: (text) => text.replace(/sk-[a-z0-9]{12,}/g, "[secret:detected:openai_key]"),
     envOf,
     pollMilliseconds: 10,
@@ -68,7 +69,7 @@ async function world(hooks: HookDispatcher | null = null) {
     return job;
   };
   const leadTurn = async () => await turnOn(lead, 1, { state: SessionTurnState.FinalAnswer, endedAt: START });
-  return { made, lead, child, other, foreign, call, text, turnOn, jobFor, leadTurn, started, makeEnv: () => envOf(made.uow), released: () => released, open: (uow: typeof made.uow) => void (opened = uow) };
+  return { made, lead, child, other, foreign, call, text, turnOn, jobFor, leadTurn, started, makeEnv: () => envOf(made.uow), released: () => released, opened: () => opens, open: (uow: typeof made.uow) => void (opened = uow) };
 }
 type World = Awaited<ReturnType<typeof world>>;
 
@@ -282,10 +283,9 @@ describe("agent_session", () => {
         },
       }),
     );
-    const before = w.released();
     const outcome = await w.call(AGENT_SESSION, { target: w.child.session.id, wait: 5 });
     expect(outcome).toMatchObject({ kind: "failed", error: { code: "agent_session_failed" } });
-    expect(w.released()).toBe(before + 1);
+    expect(w.released()).toBe(w.opened());
   });
 
   test("an aborted call stops waiting at once, and the unit is given back", async () => {
@@ -294,11 +294,10 @@ describe("agent_session", () => {
     const stop = new AbortController();
     setTimeout(() => stop.abort(), 50);
     const began = Date.now();
-    const before = w.released();
     const out = w.text(await w.call(AGENT_SESSION, { target: w.child.session.id, wait: 5 }, w.lead.session, stop.signal));
     expect(Date.now() - began).toBeLessThan(2000);
     expect(out).toContain('state="working"');
-    expect(w.released()).toBe(before + 1);
+    expect(w.released()).toBe(w.opened());
   });
 
   test("wait that resolves returns the finished state", async () => {

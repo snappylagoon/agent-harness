@@ -1,0 +1,43 @@
+{
+  "data": {
+    "repository": {
+      "issue": {
+        "id": "I_kwDO1",
+        "number": 1,
+        "title": "Issue 1",
+        "url": "https://github.com/acme/app/issues/1",
+        "state": "OPEN",
+        "createdAt": "2026-12-01T09:00:00Z",
+        "updatedAt": "2026-12-21T10:00:00Z",
+        "closedAt": null,
+        "author": {
+          "login": "ana"
+        },
+        "assignees": {
+          "nodes": [
+            {
+              "login": "bo"
+            }
+          ]
+        },
+        "labels": {
+          "nodes": [
+            {
+              "name": "bug"
+            },
+            {
+              "name": "good first issue"
+            }
+          ]
+        },
+        "comments": {
+          "totalCount": 4
+        },
+        "milestone": {
+          "title": "v1"
+        },
+        "body": "Steps to reproduce.\n\n1. Open the app"
+      }
+    }
+  }
+}

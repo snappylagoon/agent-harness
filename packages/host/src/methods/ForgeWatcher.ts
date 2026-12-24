@@ -154,6 +154,13 @@ export class ForgeWatcher {
     this.dropClient(w, clientId);
   }
 
+  /** Reads now: the cached data of the watch changed (a write). It does nothing while a read runs or the watch stops. */
+  refresh(key: IForgeWatchKey): void {
+    const w = this.watches.get(watchId(key));
+    if (w === undefined || w.state === ForgeWatchState.Reading || w.state === ForgeWatchState.Stopping) return;
+    this.enqueue(w);
+  }
+
   /** The state of a watch, or null when none exists. */
   stateOf(key: IForgeWatchKey): ForgeWatchStateName | null {
     return this.watches.get(watchId(key))?.state ?? null;

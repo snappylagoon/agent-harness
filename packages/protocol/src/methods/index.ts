@@ -49,6 +49,7 @@ import { traces } from "./Traces";
 import { branches } from "./Branches";
 import { git } from "./Git";
 import { gitPullRequests } from "./PullRequests";
+import { gitIssues } from "./ForgeIssues";
 import { turnChanges } from "./TurnChanges";
 import { turns } from "./Turns";
 import { versions } from "./Versions";
@@ -56,13 +57,13 @@ import { webhooks } from "./Webhooks";
 import { workspace } from "./Workspace";
 import { sessionFolders } from "./SessionFolders";
 
-export { git, gitPullRequests, branches, admin, agents, approvals, client, commands, config, events, files, jobs, timers, issues, labels, milestones, pluginData, marketplace, mcp, memory, meta, modelCatalogue, models, notifications, operations, projects, prompts, userPrompts, systemPrompt, search, sessions, subscriptions, browserProfiles, computerProfiles, harnesses, speech, terminals, toolGroups, tokens, traces, turnChanges, turns, versions, webhooks, workspace, sessionFolders };
+export { git, gitPullRequests, gitIssues, branches, admin, agents, approvals, client, commands, config, events, files, jobs, timers, issues, labels, milestones, pluginData, marketplace, mcp, memory, meta, modelCatalogue, models, notifications, operations, projects, prompts, userPrompts, systemPrompt, search, sessions, subscriptions, browserProfiles, computerProfiles, harnesses, speech, terminals, toolGroups, tokens, traces, turnChanges, turns, versions, webhooks, workspace, sessionFolders };
 export { PLUGIN_DATA_API_BATCH_MAX, PLUGIN_DATA_SUBSCRIBE_INCLUDES, PLUGIN_DATA_SUBSCRIBE_OPS } from "./PluginData";
 export { TOKENS_COUNT_MAX_CHARS, TOKENS_COUNT_MAX_TEXTS } from "./Tokens";
 export { InboundHook, WebhookDelivery, WebhookDeliveryStatus, WebhookSubscription } from "./Webhooks";
 export { automation };
 
-export const DOMAINS = { timers, client, browser, computer, selfEdit, automation, meta, sessions, turns, turnChanges, branches, git, gitPullRequests, approvals, files, search, memory, models, modelCatalogue, operations, config, prompts, userPrompts, systemPrompt, commands, agents, versions, marketplace, mcp, toolGroups, tokens, browserProfiles, computerProfiles, traces, jobs, issues, labels, milestones, pluginData, terminals, speech, harnesses, projects, admin, subscriptions, events, notifications, webhooks, workspace, sessionFolders } as const;
+export const DOMAINS = { timers, client, browser, computer, selfEdit, automation, meta, sessions, turns, turnChanges, branches, git, gitPullRequests, gitIssues, approvals, files, search, memory, models, modelCatalogue, operations, config, prompts, userPrompts, systemPrompt, commands, agents, versions, marketplace, mcp, toolGroups, tokens, browserProfiles, computerProfiles, traces, jobs, issues, labels, milestones, pluginData, terminals, speech, harnesses, projects, admin, subscriptions, events, notifications, webhooks, workspace, sessionFolders } as const;
 
 export const METHODS = {
   ...timers,
@@ -78,6 +79,7 @@ export const METHODS = {
   ...branches,
   ...git,
   ...gitPullRequests,
+  ...gitIssues,
   ...approvals,
   ...files,
   ...search,

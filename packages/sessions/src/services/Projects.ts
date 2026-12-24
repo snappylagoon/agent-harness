@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { basename, join, relative, resolve, isAbsolute } from "node:path";
 
 import { WorkspaceFolderRefused, samePlace, validWorkspaceFolder } from "@agent-harness/agent";
-import { AiErrorCode, ProjectKind, ProjectRepoKind, ProjectRepoProbe, ProjectRepoSource, ProjectRole, systemClock } from "@agent-harness/core";
+import { AiErrorCode, ProjectKind, ProviderId, ProjectRepoKind, ProjectRepoProbe, ProjectRepoSource, ProjectRole, systemClock } from "@agent-harness/core";
 import type { AiCaller, Clock } from "@agent-harness/core";
 import { dedupeKeys, parseCloneUrl, probeOrMarkerAsync, readRemotes, redactUrl, runGitAsync, sameRepo } from "@agent-harness/plugin-projects";
 import type { GitRunnerLike } from "@agent-harness/plugin-projects";
@@ -31,12 +31,16 @@ export type CreateProjectInput = { readonly name: string; readonly repos?: reado
 export type UpdateProjectInput = {
   readonly name?: string;
   readonly kind?: ProjectKind | null;
+  /** null removes the pinned tracker; absent keeps it. */
+  readonly tracker?: TrackerPin | null;
   readonly expectedUpdatedAt?: Date;
 };
 export type AddRepoInput = { readonly path?: string; readonly url?: string; readonly name?: string };
 export type AddPersonInput = { readonly person: string; readonly role?: ProjectRole };
 export const CLONE_TIMEOUT_MS = 300_000;
-export type ProjectView = { readonly project: Project; readonly repos: readonly ProjectRepo[] };
+/** The issue tracker pinned for a project: kept in the pin file beside the pinned kind. */
+export type TrackerPin = { readonly provider: ProviderId; readonly host?: string; readonly project: string };
+export type ProjectView = { readonly project: Project; readonly repos: readonly ProjectRepo[]; readonly tracker?: TrackerPin | null };
 
 export type ProjectSummary = {
   readonly projectId: string;
@@ -54,6 +58,17 @@ export function slugOf(name: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
   return slug === "" ? "project" : slug.slice(0, 60);
+}
+
+type Pin = { readonly kind: ProjectKind | null; readonly tracker: TrackerPin | null };
+
+const PROVIDER_IDS: readonly string[] = Object.values(ProviderId);
+
+function trackerOf(value: unknown): TrackerPin | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { provider, host, project } = value as { provider?: unknown; host?: unknown; project?: unknown };
+  if (typeof provider !== "string" || !PROVIDER_IDS.includes(provider) || typeof project !== "string" || project === "") return null;
+  return { provider: provider as ProviderId, ...(typeof host === "string" && host !== "" ? { host } : {}), project };
 }
 
 export function kindOfRepos(repos: readonly Pick<ProjectRepo, "kind">[]): ProjectKind {
@@ -136,7 +151,7 @@ export class ProjectService {
 
   async get(caller: AiCaller, id: string): Promise<ProjectView> {
     const project = await this.load(caller, id, ProjectAction.View);
-    return { project, repos: await this.reposOf(project) };
+    return { project, repos: await this.reposOf(project), tracker: this.readPin(project).tracker };
   }
 
   private readonly reprobed = new Set<string>();
@@ -190,13 +205,15 @@ export class ProjectService {
     const project = await this.load(caller, id, ProjectAction.Admin);
     const expected = input.expectedUpdatedAt ?? project.updatedAt;
     const repos = await this.projects.listRepos(project.id);
-    const pin = input.kind === undefined ? this.pinned(project) : input.kind;
+    const old = this.readPin(project);
+    const pin = input.kind === undefined ? old.kind : input.kind;
+    const tracker = input.tracker === undefined ? old.tracker : input.tracker;
     const next: Project = { ...project, name: input.name?.trim() || project.name, kind: pin ?? kindOfRepos(repos), updatedAt: this.stamp(project.updatedAt) };
     await this.write(next, expected);
-    if (input.kind !== undefined) {
-      this.writePin(project, input.kind);
+    if (input.kind !== undefined || input.tracker !== undefined) {
+      this.writePin(project, { kind: pin, tracker });
     }
-    return { project: next, repos };
+    return { project: next, repos, tracker };
   }
 
   async remove(caller: AiCaller, id: string): Promise<void> {
@@ -424,24 +441,28 @@ export class ProjectService {
     return now.getTime() > previous.getTime() ? now : new Date(previous.getTime() + 1);
   }
 
-  private pinned(project: Project): ProjectKind | null {
+  private readPin(project: Project): Pin {
     try {
-      const value = (JSON.parse(readFileSync(join(project.rootPath, PROJECT_PIN_FILE), "utf8")) as { kind?: unknown }).kind;
-      return value === ProjectKind.Coding || value === ProjectKind.Folder ? value : null;
+      const file = JSON.parse(readFileSync(join(project.rootPath, PROJECT_PIN_FILE), "utf8")) as { kind?: unknown; tracker?: unknown };
+      return { kind: file.kind === ProjectKind.Coding || file.kind === ProjectKind.Folder ? file.kind : null, tracker: trackerOf(file.tracker) };
     } catch {
-      return null;
+      return { kind: null, tracker: null };
     }
   }
 
-  private writePin(project: Project, kind: ProjectKind | null): void {
+  private pinned(project: Project): ProjectKind | null {
+    return this.readPin(project).kind;
+  }
+
+  private writePin(project: Project, pin: Pin): void {
     if (!existsSync(project.rootPath)) {
       return;
     }
     const file = join(project.rootPath, PROJECT_PIN_FILE);
-    if (kind === null) {
+    if (pin.kind === null && pin.tracker === null) {
       rmSync(file, { force: true });
     } else {
-      writeFileSync(file, JSON.stringify({ kind }, null, 2), "utf8");
+      writeFileSync(file, JSON.stringify({ ...(pin.kind === null ? {} : { kind: pin.kind }), ...(pin.tracker === null ? {} : { tracker: pin.tracker }) }, null, 2), "utf8");
     }
   }
 

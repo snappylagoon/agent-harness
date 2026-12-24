@@ -36,8 +36,21 @@ ProviderRegistry  ->  ChangeRequestProvider / IssueTracker
 | `IssuePage`, `CommentPage` | `ProviderTypes.ts` | `items` and an optional `nextCursor`. `IssuePage` also has an optional `total`. |
 | `PrDetail` | `ProviderTypes.ts` | One `IPr` with its `checks`, `threads` and `stack` (null until the stack step). |
 | `GhCliForgeAdapter` | `GhCliForgeAdapter.ts` | The GitHub provider. It implements the path-based `ForgeAdapter` and `ChangeRequestProvider` (id `github`, `GITHUB_CAPABILITIES`). The `RepoRef` methods use `repo.dir ?? repo.repo` as the checkout directory. |
+| `GhCliIssueTracker` | `GhCliIssueTracker.ts` | The GitHub `IssueTracker` (see "GitHub issue tracker"). |
 
 `IPr`, `IPrCheck` and the `git.pr.*` methods keep their names.
+
+## GitHub issue tracker
+
+`GhCliIssueTracker` reads issues through the local `gh` CLI. It never spawns `gh` in a test: tests inject a `GhRunner`, as for `GhCliForgeAdapter`.
+
+- **One spawn per page.** `list` runs one `gh api graphql` call with an argument array (never a shell string): `-f query=`, `-f q=<search text>`, `-F first=<limit>` and `-f after=<cursor>` when there is one. A non-`github.com` host adds `--hostname`.
+- **Search text.** `renderIssueSearch(source, query)` (`IssueSearchQuery.ts`) is a pure function. It writes `repo:<project> is:issue`, then `is:open` or `is:closed` (state `all` adds nothing), `assignee:`, `author:`, one `label:` for each label (quoted when it has a space or quote), the `sort:` qualifier (default `updated-desc`) and the free text last.
+- **Cursor.** The cursor is the GraphQL `endCursor`. `nextCursor` is set only when `hasNextPage` is true. `total` is `issueCount`.
+- **Detail and comments.** `get` reads `repository.issue(number)`. `comments` reads `issue.comments(first: 30, after:)`. A comment has `isBot` (the same rule as PR comments: `__typename` Bot or a login that ends in `[bot]`). An unknown issue rejects with `not_found`.
+- **Unavailable is a value.** gh missing, gh not signed in, or a source that is not GitHub makes `list` return `{ status: "unavailable", reason, detail }`.
+- **Parsers.** `GhIssueParse.ts` has `parseIssueSearch`, `parseIssueDetail` and `parseIssueComments`. An unexpected shape throws `bad_output`.
+- **Fixtures.** Recorded output is in `tests/projects/fixtures/gh/`. `tests/projects/GhCliIssueTracker.test.ts` also runs the shared tracker conformance suite on it.
 
 ## Capabilities: the UI rule
 
@@ -111,4 +124,21 @@ Run it with `bun test tests/projects/ProviderConformance.test.ts`. The registry 
 
 Counters: `forgeCacheHits` and `forgeCacheMisses` (see `docs/LOGGING.md`).
 
-The host builds one shared stack with `createForgeStack` (`packages/host/src/methods/PullRequests.ts`): `GhCliForgeAdapter` -> `GithubChangeRequestProvider` -> `CachedChangeRequestProvider` over one process-wide `ForgeCache`. `git.pr.current` reads `current`; `git.pr.checks` and `git.pr.comments` read `detail`, all at Interactive priority. The `publish` callback of the cache is injected and defaults to none: the watcher step connects it to the forge event.
+The host builds one shared stack with `createForgeStack` (`packages/host/src/methods/PullRequests.ts`): `GhCliForgeAdapter` (itself a `ChangeRequestProvider`) -> `CachedChangeRequestProvider` over one process-wide `ForgeCache`. `git.pr.current` reads `current`; `git.pr.checks` and `git.pr.comments` read `detail`, all at Interactive priority. The `publish(prefix)` callback of the cache is connected to the forge watcher: a write that invalidates the `pr.` prefix of a repo makes every watched pull request under it read at once (fire and forget). A prefix with no watch does nothing.
+
+## Forge watcher
+
+`git.pr.watch` and `git.pr.unwatch` (params `target`, `repo`, `pr_number`, `client_id`) hold a watch of one pull request for one client. A watch is keyed by `(provider, repo, number)` and held by a set of client ids, so two tabs share one watch. The client does not poll: the host reads on its own cadence and publishes `forge.pr_changed` (`{ repo, provider, number, revision }`) only when the normalized value changed.
+
+| Case | Delay to the next read |
+| --- | --- |
+| a check is queued or in progress | 15 s |
+| open, checks done | 60 s |
+| merged or closed | 15 min |
+| after failures | the delay doubles per failure, up to 15 min; a success resets it |
+
+- Each delay has a jitter of plus or minus 10%. Reads use `Normal` priority; at most 3 reads run at once across all watches.
+- The value (pull request, checks, threads) is hashed. The first read sets revision 1 and publishes nothing; each later change adds 1 and publishes once.
+- Lease: a client id that is not renewed within 10 minutes is dropped. The app renews by calling `git.pr.watch` again on mount or when the window is visible again. A call on an existing watch does one read when the data is older than the cadence.
+- The last client leaving (or its lease ending) stops the watch after 30 s.
+- The service lives per host (`forgeWatchOf`, `packages/host/src/methods/ForgeWatchService.ts`) and is disposed with the host.

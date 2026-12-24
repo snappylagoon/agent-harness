@@ -36810,6 +36810,456 @@
         }
       }
     },
+    "/api/v1/harness/git/pr/watch": {
+      "post": {
+        "operationId": "git_pr_watch",
+        "summary": "Holds a watch of the pull request for this client. The host re-reads it on a cadence (15 s while a check runs, 60 s when open, 15 min when merged or closed) and publishes `forge.pr_changed` with a revision only on a real change. Renew the watch by calling again (the lease is 10 minutes); the call does one read when the data is older than the cadence. The client does not poll",
+        "tags": [
+          "git"
+        ],
+        "x-method": "git.pr.watch",
+        "x-transport": "rest",
+        "x-scope": "projects:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A session: its git folders"
+                          }
+                        },
+                        "required": [
+                          "session_id"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "project_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A project's id or its slug"
+                          },
+                          "workspace": {
+                            "description": "A task folder name; omit for the project root repos",
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "project_id"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Whose git folders: one session's, or a project's (its root repos or one task folder)"
+                  },
+                  "repo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "One of the folders of the target (the `path` of `git.status`)"
+                  },
+                  "pr_number": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "description": "The number of the pull request"
+                  },
+                  "client_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "A stable id of this app tab or connection"
+                  }
+                },
+                "required": [
+                  "target",
+                  "repo",
+                  "pr_number",
+                  "client_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "ok": {
+                          "type": "boolean",
+                          "const": true
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "The revision of the watch now: 0 before the first read, 1 on the first value, then +1 per change"
+                        }
+                      },
+                      "required": [
+                        "ok",
+                        "revision"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, project_forbidden, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "project_forbidden",
+              "session_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, session_not_found, worktree_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "session_not_found",
+              "worktree_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: git_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "git_failed"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, workspace_name_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "workspace_name_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/git/pr/unwatch": {
+      "post": {
+        "operationId": "git_pr_unwatch",
+        "summary": "Releases the watch of this client on a pull request; the host stops the watch 30 s after the last client left",
+        "tags": [
+          "git"
+        ],
+        "x-method": "git.pr.unwatch",
+        "x-transport": "rest",
+        "x-scope": "projects:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A session: its git folders"
+                          }
+                        },
+                        "required": [
+                          "session_id"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "project_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A project's id or its slug"
+                          },
+                          "workspace": {
+                            "description": "A task folder name; omit for the project root repos",
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "project_id"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Whose git folders: one session's, or a project's (its root repos or one task folder)"
+                  },
+                  "repo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "One of the folders of the target (the `path` of `git.status`)"
+                  },
+                  "pr_number": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "description": "The number of the pull request"
+                  },
+                  "client_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "A stable id of this app tab or connection"
+                  }
+                },
+                "required": [
+                  "target",
+                  "repo",
+                  "pr_number",
+                  "client_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "ok": {
+                          "type": "boolean",
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "ok"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, project_forbidden, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "project_forbidden",
+              "session_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, session_not_found, worktree_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "session_not_found",
+              "worktree_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: git_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "git_failed"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, workspace_name_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "workspace_name_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
     "/api/v1/harness/git/pr/comments": {
       "post": {
         "operationId": "git_pr_comments",
@@ -38346,6 +38796,1169 @@
             "x-error-codes": [
               "git_failed",
               "turn_in_progress"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, workspace_name_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "workspace_name_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/git/issues/list": {
+      "post": {
+        "operationId": "git_issues_list",
+        "summary": "One page of the issues of the tracker of a repo (read only, GitHub through the `gh` CLI): `ok` with the items, a cursor, the capabilities of the provider and the source used, or `unavailable` with a reason",
+        "tags": [
+          "git"
+        ],
+        "x-method": "git.issues.list",
+        "x-transport": "rest",
+        "x-scope": "projects:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A session: its git folders"
+                          }
+                        },
+                        "required": [
+                          "session_id"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "project_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A project's id or its slug"
+                          },
+                          "workspace": {
+                            "description": "A task folder name; omit for the project root repos",
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "project_id"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Whose git folders: one session's, or a project's (its root repos or one task folder)"
+                  },
+                  "repo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "One of the folders of the target (the `path` of `git.status`)"
+                  },
+                  "source": {
+                    "description": "Left out: the tracker setting of the project, else the remote of the repo",
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "description": "With `project`: read this tracker instead of the project setting and the remote",
+                        "type": "string",
+                        "enum": [
+                          "github",
+                          "gitlab",
+                          "bitbucket",
+                          "linear",
+                          "jira"
+                        ]
+                      },
+                      "host": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "project": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "remote": {
+                        "description": "Which remote of the repo names the tracker; a fork picks `upstream`. Default `origin`",
+                        "type": "string",
+                        "enum": [
+                          "origin",
+                          "upstream"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "query": {
+                    "description": "Free text",
+                    "type": "string"
+                  },
+                  "state": {
+                    "description": "Default `open`",
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "closed",
+                      "all"
+                    ]
+                  },
+                  "assignee": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "labels": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "author": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "sort": {
+                    "description": "Default `updated`",
+                    "type": "string",
+                    "enum": [
+                      "updated",
+                      "created",
+                      "comments"
+                    ]
+                  },
+                  "cursor": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "limit": {
+                    "description": "Default 25",
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  }
+                },
+                "required": [
+                  "target",
+                  "repo"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "const": "ok"
+                            },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "ref": {
+                                    "type": "object",
+                                    "properties": {
+                                      "provider": {
+                                        "type": "string",
+                                        "enum": [
+                                          "github",
+                                          "gitlab",
+                                          "bitbucket",
+                                          "linear",
+                                          "jira"
+                                        ]
+                                      },
+                                      "id": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "key": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "The human key, for example `#12`"
+                                      }
+                                    },
+                                    "required": [
+                                      "provider",
+                                      "id",
+                                      "key"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  },
+                                  "url": {
+                                    "type": "string"
+                                  },
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "open",
+                                      "closed"
+                                    ]
+                                  },
+                                  "author": {
+                                    "type": "string"
+                                  },
+                                  "assignees": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "labels": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "comment_count": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "updated_at": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "ref",
+                                  "title",
+                                  "url",
+                                  "state",
+                                  "author",
+                                  "assignees",
+                                  "labels",
+                                  "comment_count",
+                                  "updated_at"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "next_cursor": {
+                              "type": "string"
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "capabilities": {
+                              "type": "object",
+                              "properties": {
+                                "checks": {
+                                  "type": "boolean"
+                                },
+                                "review_threads": {
+                                  "type": "boolean"
+                                },
+                                "stack": {
+                                  "type": "boolean"
+                                },
+                                "resolve_thread": {
+                                  "type": "boolean"
+                                },
+                                "issue_search": {
+                                  "type": "boolean"
+                                },
+                                "issue_comment": {
+                                  "type": "boolean"
+                                },
+                                "issue_transition": {
+                                  "type": "boolean"
+                                },
+                                "labels": {
+                                  "type": "boolean"
+                                },
+                                "milestones": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "checks",
+                                "review_threads",
+                                "stack",
+                                "resolve_thread",
+                                "issue_search",
+                                "issue_comment",
+                                "issue_transition",
+                                "labels",
+                                "milestones"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "source": {
+                              "type": "object",
+                              "properties": {
+                                "provider": {
+                                  "type": "string",
+                                  "enum": [
+                                    "github",
+                                    "gitlab",
+                                    "bitbucket",
+                                    "linear",
+                                    "jira"
+                                  ]
+                                },
+                                "host": {
+                                  "type": "string"
+                                },
+                                "project": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "provider",
+                                "host",
+                                "project"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "items",
+                            "capabilities",
+                            "source"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "const": "unavailable"
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "no_remote",
+                                "unsupported_forge",
+                                "cli_missing",
+                                "auth_required"
+                              ]
+                            },
+                            "detail": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "status",
+                            "reason",
+                            "detail"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, project_forbidden, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "project_forbidden",
+              "session_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, session_not_found, worktree_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "session_not_found",
+              "worktree_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: git_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "git_failed"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, workspace_name_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "workspace_name_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/git/issues/get": {
+      "post": {
+        "operationId": "git_issues_get",
+        "summary": "One issue with its body; an unknown issue is `invalid_input`",
+        "tags": [
+          "git"
+        ],
+        "x-method": "git.issues.get",
+        "x-transport": "rest",
+        "x-scope": "projects:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A session: its git folders"
+                          }
+                        },
+                        "required": [
+                          "session_id"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "project_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A project's id or its slug"
+                          },
+                          "workspace": {
+                            "description": "A task folder name; omit for the project root repos",
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "project_id"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Whose git folders: one session's, or a project's (its root repos or one task folder)"
+                  },
+                  "repo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "One of the folders of the target (the `path` of `git.status`)"
+                  },
+                  "source": {
+                    "description": "Left out: the tracker setting of the project, else the remote of the repo",
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "description": "With `project`: read this tracker instead of the project setting and the remote",
+                        "type": "string",
+                        "enum": [
+                          "github",
+                          "gitlab",
+                          "bitbucket",
+                          "linear",
+                          "jira"
+                        ]
+                      },
+                      "host": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "project": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "remote": {
+                        "description": "Which remote of the repo names the tracker; a fork picks `upstream`. Default `origin`",
+                        "type": "string",
+                        "enum": [
+                          "origin",
+                          "upstream"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "ref": {
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "type": "string",
+                        "enum": [
+                          "github",
+                          "gitlab",
+                          "bitbucket",
+                          "linear",
+                          "jira"
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "key": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The human key, for example `#12`"
+                      }
+                    },
+                    "required": [
+                      "provider",
+                      "id",
+                      "key"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "target",
+                  "repo",
+                  "ref"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "ref": {
+                          "type": "object",
+                          "properties": {
+                            "provider": {
+                              "type": "string",
+                              "enum": [
+                                "github",
+                                "gitlab",
+                                "bitbucket",
+                                "linear",
+                                "jira"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "key": {
+                              "type": "string",
+                              "minLength": 1,
+                              "description": "The human key, for example `#12`"
+                            }
+                          },
+                          "required": [
+                            "provider",
+                            "id",
+                            "key"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "closed"
+                          ]
+                        },
+                        "author": {
+                          "type": "string"
+                        },
+                        "assignees": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "labels": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "comment_count": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "updated_at": {
+                          "type": "string"
+                        },
+                        "body": {
+                          "type": "string",
+                          "description": "Untrusted text: render it as plain text or safe Markdown"
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "milestone": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "ref",
+                        "title",
+                        "url",
+                        "state",
+                        "author",
+                        "assignees",
+                        "labels",
+                        "comment_count",
+                        "updated_at",
+                        "body",
+                        "created_at"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, project_forbidden, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "project_forbidden",
+              "session_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, session_not_found, worktree_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "session_not_found",
+              "worktree_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: git_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "git_failed"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, workspace_name_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "workspace_name_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/git/issues/comments": {
+      "post": {
+        "operationId": "git_issues_comments",
+        "summary": "One page of the comments of an issue, with the author kind (`is_bot`)",
+        "tags": [
+          "git"
+        ],
+        "x-method": "git.issues.comments",
+        "x-transport": "rest",
+        "x-scope": "projects:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "target": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "session_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A session: its git folders"
+                          }
+                        },
+                        "required": [
+                          "session_id"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "project_id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "A project's id or its slug"
+                          },
+                          "workspace": {
+                            "description": "A task folder name; omit for the project root repos",
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "project_id"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ],
+                    "description": "Whose git folders: one session's, or a project's (its root repos or one task folder)"
+                  },
+                  "repo": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "One of the folders of the target (the `path` of `git.status`)"
+                  },
+                  "source": {
+                    "description": "Left out: the tracker setting of the project, else the remote of the repo",
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "description": "With `project`: read this tracker instead of the project setting and the remote",
+                        "type": "string",
+                        "enum": [
+                          "github",
+                          "gitlab",
+                          "bitbucket",
+                          "linear",
+                          "jira"
+                        ]
+                      },
+                      "host": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "project": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "remote": {
+                        "description": "Which remote of the repo names the tracker; a fork picks `upstream`. Default `origin`",
+                        "type": "string",
+                        "enum": [
+                          "origin",
+                          "upstream"
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "ref": {
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "type": "string",
+                        "enum": [
+                          "github",
+                          "gitlab",
+                          "bitbucket",
+                          "linear",
+                          "jira"
+                        ]
+                      },
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "key": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "The human key, for example `#12`"
+                      }
+                    },
+                    "required": [
+                      "provider",
+                      "id",
+                      "key"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "cursor": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "target",
+                  "repo",
+                  "ref"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "author": {
+                                "type": "string"
+                              },
+                              "avatar_url": {
+                                "type": "string"
+                              },
+                              "is_bot": {
+                                "type": "boolean"
+                              },
+                              "body": {
+                                "type": "string",
+                                "description": "Untrusted text: render it as plain text or safe Markdown"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              },
+                              "updated_at": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "author",
+                              "is_bot",
+                              "body",
+                              "created_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "next_cursor": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, project_forbidden, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "project_forbidden",
+              "session_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, session_not_found, worktree_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "session_not_found",
+              "worktree_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: git_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "git_failed"
             ]
           },
           "422": {
@@ -83314,7 +84927,7 @@
       },
       "patch": {
         "operationId": "projects_update",
-        "summary": "Rename a project (its slug and folder stay) or pin its kind; a write over a copy that is out of date is refused",
+        "summary": "Rename a project (its slug and folder stay), pin its kind or pin its issue tracker; a write over a copy that is out of date is refused",
         "tags": [
           "projects"
         ],
@@ -83358,6 +84971,43 @@
                         "enum": [
                           "folder",
                           "coding"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "tracker": {
+                    "description": "The issue tracker to pin for the project; null removes the pin, so the remote of the repo is used. A pinned kind stays when only the tracker changes",
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "provider": {
+                            "type": "string",
+                            "enum": [
+                              "github",
+                              "gitlab",
+                              "bitbucket",
+                              "linear",
+                              "jira"
+                            ]
+                          },
+                          "host": {
+                            "description": "The host of the tracker; left out: the host of the remote of the repo",
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "project": {
+                            "type": "string",
+                            "minLength": 1,
+                            "description": "The key of the project or repo on the provider (`owner/name` on GitHub)"
+                          }
+                        },
+                        "required": [
+                          "provider",
+                          "project"
                         ]
                       },
                       {
@@ -103923,6 +105573,44 @@
             "items": {
               "$ref": "#/components/schemas/ProjectRepo"
             }
+          },
+          "tracker": {
+            "description": "The issue tracker pinned for the project; null or absent: the remote of the repo is used",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "github",
+                      "gitlab",
+                      "bitbucket",
+                      "linear",
+                      "jira"
+                    ]
+                  },
+                  "host": {
+                    "description": "The host of the tracker; left out: the host of the remote of the repo",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "project": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The key of the project or repo on the provider (`owner/name` on GitHub)"
+                  }
+                },
+                "required": [
+                  "provider",
+                  "project"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "project_context": {
             "description": "Project instruction files and skills scanned from the project's folders",

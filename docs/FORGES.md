@@ -84,3 +84,22 @@ runIssueTrackerConformance("gitlab", () => ({ provider, source, knownRef, missin
 ```
 
 Run it with `bun test tests/projects/ProviderConformance.test.ts`. The registry has its own test, `tests/projects/ProviderRegistry.test.ts`.
+
+## Cache
+
+`ForgeCache` (`ForgeCache.ts`) holds forge reads in memory: at most 512 entries and 16 MB (size is the JSON length), the least recently used entry leaves first. The clock and the `publish` callback are injected.
+
+- Key: `provider|host|owner/repo|kind|id`, made by `forgeKey` from `cacheKey` plus a `KeyKind` (`pr.current`, `pr.detail`, `issue.list`, `issue.item`, `issue.comments`). All pull request kinds start with `pr.`, so one prefix selects them.
+- TTL (`ForgeTtl`): pull request and `current` 30 s, issue list 60 s, issue detail and comments 60 s, a merged or closed item 15 min, a failure or an `unavailable` value 5 s.
+- Stale while revalidate: an expired entry is returned at once with `stale: true`, and one background refresh starts. A miss waits for the fetch. Equal keys share one in-flight call. A `signal` abort leaves the shared call running until the last waiter has left.
+- Generation: a forced read (`force: true`) starts a new fetch. An older answer that arrives later never overwrites a newer entry, and an answer that arrives after `invalidate` is not stored.
+- Failure: an error is cached 5 s and thrown again as the same object. A failed refresh keeps the stale value and waits 5 s before the next refresh.
+- Rate gate: `noteRateLimit({ remaining, limit, resetAt })`. Under 10 percent left, `Background` and `Normal` reads do not refresh (a stale value is served; a miss throws `rate_limited`) until `resetAt`. `Interactive` always runs.
+- Auth breaker: 3 `auth_required` errors on one `provider|host` open it for 60 s. Non-interactive reads then throw the cached `auth_required` error without a call. A success closes it.
+- `invalidate(prefix)` drops the keys and calls `publish(prefix)`.
+
+`CachedChangeRequestProvider` and `CachedIssueTracker` wrap a provider and a cache. They have the same `id` and `capabilities`. Reads take an optional last argument `{ force?, priority? }` (default `Normal`); the `...Cached` variants (`currentCached`, `detailCached`, `listCached`, `getCached`, `commentsCached`) return `{ value, fetchedAt, stale }`. Writes call the inner provider and then invalidate the `pr.` prefix of the repo. The option `rateLimit` reads limit info from a result and feeds the gate.
+
+Counters: `forgeCacheHits` and `forgeCacheMisses` (see `docs/LOGGING.md`).
+
+The host builds one shared stack with `createForgeStack` (`packages/host/src/methods/PullRequests.ts`): `GhCliForgeAdapter` -> `GithubChangeRequestProvider` -> `CachedChangeRequestProvider` over one process-wide `ForgeCache`. `git.pr.current` reads `current`; `git.pr.checks` and `git.pr.comments` read `detail`, all at Interactive priority. The `publish` callback of the cache is injected and defaults to none: the watcher step connects it to the forge event.

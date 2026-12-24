@@ -177,16 +177,17 @@ export type TraceWriterOptions = {
   readonly redact?: ((line: string) => string) | null;
   readonly singleObject?: boolean;
   readonly maxAppends?: number;
+  readonly idleSeconds?: number;
 };
 
-function seqOf(line: string): number {
-  try {
-    const parsed = JSON.parse(line) as { e?: { seq?: unknown } };
-    const seq = Number(parsed.e?.seq);
-    return Number.isInteger(seq) ? seq : 0;
-  } catch {
-    return 0;
-  }
+/** One buffered line with the sequence number of its event, so no read parses the line again. */
+type Entry = { readonly line: string; readonly seq: number };
+
+const IDLE_SECONDS = 300;
+
+function seqOfEvent(event: TraceEvent): number {
+  const seq = Number(event.seq);
+  return Number.isInteger(seq) ? seq : 0;
 }
 
 const encoder = new TextEncoder();
@@ -215,7 +216,7 @@ export class TraceWriter {
   private appends = 0;
   private object = 0;
   private lastSeq = 0;
-  private readonly buffers = new Map<string, string[]>([["events", []]]);
+  private readonly buffers = new Map<string, Entry[]>([["events", []]]);
   private buffered = 0;
   private readonly numbers = new Map<string, number>([["events", 0]]);
   private dropped = 0;
@@ -228,6 +229,8 @@ export class TraceWriter {
   private flushing: Promise<void> | null = null;
   private flushingDone = true;
   private ticker: ReturnType<typeof setInterval> | null = null;
+  private idle: ReturnType<typeof setTimeout> | null = null;
+  private readonly idleSeconds: number;
 
   constructor(store: ITraceStore, prefix: string, options: TraceWriterOptions = {}) {
     this.store = store;
@@ -240,6 +243,7 @@ export class TraceWriter {
     this.maxBuffer = options.maxBufferBytes ?? 8 * 1024 * 1024;
     this.putTimeout = options.putTimeout ?? 10.0;
     this.redact = options.redact ?? null;
+    this.idleSeconds = options.idleSeconds ?? IDLE_SECONDS;
     openWriters.add(this);
   }
 
@@ -255,7 +259,8 @@ export class TraceWriter {
     if (this.redact !== null) {
       line = `${this.redact(line.replace(/\n$/, ""))}\n`;
     }
-    this.bucket("events").push(line);
+    this.wakeUp();
+    this.bucket("events").push({ line, seq: seqOfEvent(event) });
     this.buffered += line.length;
     this.peak = Math.max(this.peak, this.buffered);
     this.bound();
@@ -270,8 +275,42 @@ export class TraceWriter {
     }
   }
 
-  private bucket(name: string): string[] {
-    return this.buffers.get(name) as string[];
+  private bucket(name: string): Entry[] {
+    return this.buffers.get(name) as Entry[];
+  }
+
+  /** A write after an idle release registers the writer again. */
+  private wakeUp(): void {
+    if (this.idle !== null) {
+      clearTimeout(this.idle);
+      this.idle = null;
+    }
+    openWriters.add(this);
+  }
+
+  /** An empty buffer holds no timer; after the idle time the writer leaves the open set. */
+  private settle(): void {
+    if (this.closed || this.buffered > 0 || this.buffersHold()) {
+      return;
+    }
+    if (this.ticker !== null) {
+      clearInterval(this.ticker);
+      this.ticker = null;
+    }
+    if (this.idle === null) {
+      this.idle = setTimeout(() => {
+        this.idle = null;
+        if (this.buffered === 0 && !this.buffersHold()) {
+          openWriters.delete(this);
+        }
+      }, this.idleSeconds * 1000);
+      (this.idle as { unref?: () => void }).unref?.();
+    }
+  }
+
+  private buffersHold(): boolean {
+    for (const lines of this.buffers.values()) if (lines.length > 0) return true;
+    return false;
   }
 
   private bound(): void {
@@ -287,9 +326,9 @@ export class TraceWriter {
       if (gone === undefined) {
         return;
       }
-      this.buffered -= gone.length;
+      this.buffered -= gone.line.length;
       this.dropped += 1;
-      this.droppedThrough = Math.max(this.droppedThrough, seqOf(gone));
+      this.droppedThrough = Math.max(this.droppedThrough, gone.seq);
     }
   }
 
@@ -298,6 +337,7 @@ export class TraceWriter {
       this.flushingDone = false;
       this.flushing = this.flush().finally(() => {
         this.flushingDone = true;
+        this.settle();
       });
     }
   }
@@ -309,19 +349,19 @@ export class TraceWriter {
       if (lines.length === 0) {
         continue;
       }
-      this.buffered -= lines.reduce((sum, line) => sum + line.length, 0);
+      this.buffered -= lines.reduce((sum, entry) => sum + entry.line.length, 0);
       await this.put(name, lines);
     }
   }
 
-  private async put(name: string, given: string[]): Promise<void> {
+  private async put(name: string, given: Entry[]): Promise<void> {
     let lines = given;
     if (this.dropped > 0) {
       const marker = { kind: DROPPED, seq: this.droppedThrough, count: this.dropped };
-      lines = [`{"v":1,"c":"marker","e":${JSON.stringify(marker)}}\n`, ...lines];
+      lines = [{ line: `{"v":1,"c":"marker","e":${JSON.stringify(marker)}}\n`, seq: this.droppedThrough }, ...lines];
       this.dropped = 0;
     }
-    const data = encoder.encode(lines.join(""));
+    const data = encoder.encode(lines.map((entry) => entry.line).join(""));
     if (this.single) {
       await this.appendLines(lines, data);
       return;
@@ -343,7 +383,7 @@ export class TraceWriter {
     }
     console.warn(`trace part ${key} dropped after 2 attempts (${lines.length} lines): the store refused or timed out`);
     this.dropped += lines.length;
-    this.droppedThrough = Math.max(this.droppedThrough, ...lines.map(seqOf));
+    this.droppedThrough = Math.max(this.droppedThrough, ...lines.map((entry) => entry.seq));
   }
 
   get key(): string {
@@ -357,7 +397,7 @@ export class TraceWriter {
     return `${this.prefix}${this.writer}-events-${String(this.object).padStart(5, "0")}.jsonl`;
   }
 
-  private async appendLines(lines: string[], data: Uint8Array): Promise<void> {
+  private async appendLines(lines: Entry[], data: Uint8Array): Promise<void> {
     if (this.appends >= this.maxAppends) {
       this.object += 1;
       this.offset = 0;
@@ -391,7 +431,7 @@ export class TraceWriter {
     if (!landed) {
       console.warn(`trace ${key} dropped after 2 attempts (${lines.length} lines): the store refused or timed out`);
       this.dropped += lines.length;
-      this.droppedThrough = Math.max(this.droppedThrough, ...lines.map(seqOf));
+      this.droppedThrough = Math.max(this.droppedThrough, ...lines.map((entry) => entry.seq));
       return;
     }
     this.offset += data.length;
@@ -399,7 +439,7 @@ export class TraceWriter {
     this.events += lines.length;
     this.bytes += data.length;
     this.parts += 1;
-    this.lastSeq = Math.max(this.lastSeq, ...lines.map(seqOf));
+    this.lastSeq = Math.max(this.lastSeq, ...lines.map((entry) => entry.seq));
   }
 
   async close(): Promise<TraceStats> {
@@ -408,6 +448,11 @@ export class TraceWriter {
       this.closed = true;
       if (this.ticker !== null) {
         clearInterval(this.ticker);
+        this.ticker = null;
+      }
+      if (this.idle !== null) {
+        clearTimeout(this.idle);
+        this.idle = null;
       }
       if (this.flushing !== null) {
         try {

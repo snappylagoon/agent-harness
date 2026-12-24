@@ -1,6 +1,5 @@
 
 import { CounterName, registerCounter } from "@agent-harness/core/Counters";
-import { jsonCopy } from "@agent-harness/core/JsonCopy";
 import { AiAgentEventKind } from "@agent-harness/agent/events/Kinds";
 import { AiBudgetDimension } from "@agent-harness/agent/records/Context";
 import { AiTurnOutcomeSchema } from "@agent-harness/agent/records/Outcome";
@@ -12,8 +11,9 @@ export const END = "feed.end";
 
 export type FeedLine = { v: number; c: string; e: Record<string, unknown> };
 
+/** The line keeps the event by reference: events are immutable records and no reader changes a line. */
 export function eventLine(event: TraceEvent): FeedLine {
-  return { v: 1, c: lineClass(event), e: jsonCopy(event) as Record<string, unknown> };
+  return { v: 1, c: lineClass(event), e: event as unknown as Record<string, unknown> };
 }
 
 export function marker(kind: string, fields: Readonly<Record<string, unknown>> = {}): FeedLine {
@@ -112,9 +112,33 @@ class Reader {
 
 class Channel {
   buffer: FeedLine[] = [];
+  /** Index of the oldest live line; lines before it are dropped and compacted away in batches. */
+  head = 0;
+  evicted = false;
   trimmed = false;
   state: string | null = null;
   readers: Reader[] = [];
+
+  get size(): number {
+    return this.buffer.length - this.head;
+  }
+
+  /** Drops the oldest line; returns false when there is none. */
+  dropOldest(): boolean {
+    if (this.size === 0) return false;
+    this.buffer[this.head] = undefined as unknown as FeedLine;
+    this.head += 1;
+    this.trimmed = true;
+    if (this.head >= 1024 && this.head * 2 >= this.buffer.length) {
+      this.buffer = this.buffer.slice(this.head);
+      this.head = 0;
+    }
+    return true;
+  }
+
+  lines(): FeedLine[] {
+    return this.buffer.slice(this.head);
+  }
 }
 
 class Attachment implements IFeedAttachment {
@@ -128,7 +152,7 @@ class Attachment implements IFeedAttachment {
   constructor(channel: Channel, reader: Reader) {
     this.channel = channel;
     this.reader = reader;
-    this.backlog = [...channel.buffer];
+    this.backlog = channel.lines();
     this.trimmed = channel.trimmed;
     this.state = channel.state;
   }
@@ -164,26 +188,33 @@ export type MemoryTurnFeedOptions = {
   readonly maxEvents?: number;
   readonly readerEvents?: number;
   readonly keepFinished?: number;
+  /** Most channels held at once, unfinished ones included. */
+  readonly maxChannels?: number;
+  /** Most lines held across all channels. */
+  readonly maxTotalLines?: number;
 };
 
 export class MemoryTurnFeed implements ITurnFeed {
   private readonly max: number;
   private readonly readerCap: number;
   private readonly keep: number;
+  private readonly maxChannels: number;
+  private readonly maxTotalLines: number;
+  private total = 0;
   private readonly channels = new Map<string, Channel>();
   private readonly finished = new Set<string>();
   private readonly unregister: (() => void)[] = [];
 
   constructor(options: MemoryTurnFeedOptions = {}) {
-    this.max = options.maxEvents ?? 10_000;
+    this.max = options.maxEvents ?? 2_000;
     this.readerCap = options.readerEvents ?? 1_000;
-    this.keep = options.keepFinished ?? 256;
+    this.keep = options.keepFinished ?? 32;
+    this.maxChannels = options.maxChannels ?? 256;
+    this.maxTotalLines = options.maxTotalLines ?? 20_000;
     this.unregister.push(
       registerCounter(CounterName.FeedChannels, () => this.channels.size),
       registerCounter(CounterName.FeedBufferedLines, () => {
-        let lines = 0;
-        for (const channel of this.channels.values()) lines += channel.buffer.length;
-        return lines;
+        return this.total;
       }),
     );
   }
@@ -198,6 +229,7 @@ export class MemoryTurnFeed implements ITurnFeed {
     if (found === undefined) {
       found = new Channel();
       this.channels.set(turnId, found);
+      this.enforce(found);
     }
     return found;
   }
@@ -209,16 +241,56 @@ export class MemoryTurnFeed implements ITurnFeed {
       this.finished.delete(turnId);
     }
     return async (event: TraceEvent): Promise<void> => {
+      if (channel.evicted) {
+        return;
+      }
       const line = eventLine(event);
-      if (channel.buffer.length >= this.max) {
-        channel.buffer.shift();
-        channel.trimmed = true;
+      if (channel.size >= this.max && channel.dropOldest()) {
+        this.total -= 1;
       }
       channel.buffer.push(line);
+      this.total += 1;
       for (const reader of channel.readers) {
         reader.push(line);
       }
+      if (this.total > this.maxTotalLines) {
+        this.enforce(channel);
+      }
     };
+  }
+
+  private remove(turnId: string): void {
+    const channel = this.channels.get(turnId);
+    if (channel === undefined) return;
+    this.total -= channel.size;
+    channel.evicted = true;
+    channel.buffer = [];
+    channel.head = 0;
+    this.channels.delete(turnId);
+    this.finished.delete(turnId);
+  }
+
+  /** Keeps the channel count and the line total under their caps: finished channels go first, then the oldest unfinished one nobody reads. */
+  private enforce(keep: Channel): void {
+    while (this.channels.size > this.maxChannels || this.total > this.maxTotalLines) {
+      let victim: string | null = null;
+      for (const id of this.finished) {
+        if (this.channels.get(id)?.readers.length === 0) {
+          victim = id;
+          break;
+        }
+      }
+      if (victim === null) {
+        for (const [id, channel] of this.channels) {
+          if (channel !== keep && channel.readers.length === 0) {
+            victim = id;
+            break;
+          }
+        }
+      }
+      if (victim === null) return;
+      this.remove(victim);
+    }
   }
 
   end(turnId: string, state: string): void {
@@ -234,8 +306,7 @@ export class MemoryTurnFeed implements ITurnFeed {
     this.finished.add(turnId);
     while (this.finished.size > this.keep) {
       const gone = this.finished.values().next().value as string;
-      this.finished.delete(gone);
-      this.channels.delete(gone);
+      this.remove(gone);
     }
   }
 

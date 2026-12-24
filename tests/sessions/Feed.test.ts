@@ -4,7 +4,9 @@ import { WITHHELD, pause, screenedLine } from "@agent-harness/sessions/services/
 import { AiAgentEventKind } from "@agent-harness/agent/events/Kinds";
 import { AiBudgetDimension } from "@agent-harness/agent/records/Context";
 import { AiTurnOutcome } from "@agent-harness/agent/records/Outcome";
-import { END, type FeedLine, feedLineOf, marker, seqOf } from "@agent-harness/sessions/Feed";
+import { CounterName, readCounters } from "@agent-harness/core/Counters";
+import type { TraceEvent } from "@agent-harness/sessions/Events";
+import { END, type FeedLine, MemoryTurnFeed, feedLineOf, marker, seqOf } from "@agent-harness/sessions/Feed";
 import { SessionTurnState } from "@agent-harness/sessions/records/Turn";
 import { TURN_STATES } from "@agent-harness/protocol/wire/Views";
 
@@ -84,5 +86,70 @@ describe("feedLineOf: turn.ended speaks the turn states", () => {
 
   test("a marker keeps the seq of the last event", () => {
     expect(marker(END, { state: "final_answer", seq: 4 }).e["seq"]).toBe(seqOf(ended("x")));
+  });
+});
+
+describe("the memory feed stays bounded", () => {
+  const options = { maxEvents: 20, keepFinished: 4, maxChannels: 8, maxTotalLines: 100 };
+  const event = (seq: number) => ({ kind: AiAgentEventKind.ToolResult, seq }) as unknown as TraceEvent;
+  const load = async (feed: MemoryTurnFeed, turns: number, finish: boolean): Promise<void> => {
+    for (let turn = 0; turn < turns; turn += 1) {
+      const publish = feed.publisher(`t${turn}`);
+      for (let seq = 1; seq <= 30; seq += 1) await publish(event(seq));
+      if (finish) feed.end(`t${turn}`, "final_answer");
+    }
+  };
+  const counters = () => {
+    const read = readCounters();
+    return [read[CounterName.FeedChannels] ?? 0, read[CounterName.FeedBufferedLines] ?? 0];
+  };
+
+  test.each([1, 2, 4])("%ix load leaves the counters flat under the caps", async (times) => {
+    const feed = new MemoryTurnFeed(options);
+    try {
+      await load(feed, 50 * times, true);
+      const [channels, lines] = counters();
+      expect(channels).toBeLessThanOrEqual(options.keepFinished);
+      expect(lines).toBeLessThanOrEqual(options.keepFinished * options.maxEvents);
+    } finally {
+      feed.dispose();
+    }
+  });
+
+  test("channels that never end are evicted over the cap", async () => {
+    const feed = new MemoryTurnFeed(options);
+    try {
+      await load(feed, 100, false);
+      const [channels, lines] = counters();
+      expect(channels).toBeLessThanOrEqual(options.maxChannels);
+      expect(lines).toBeLessThanOrEqual(options.maxTotalLines);
+      expect(feed.attach("t0")).toBeNull();
+      expect(feed.attach("t99")).not.toBeNull();
+    } finally {
+      feed.dispose();
+    }
+  });
+
+  test("a channel past maxEvents is trimmed and says so", async () => {
+    const feed = new MemoryTurnFeed(options);
+    try {
+      await load(feed, 1, false);
+      const attached = feed.attach("t0");
+      expect(attached?.trimmed).toBe(true);
+      expect(attached?.backlog.map(seqOf)).toEqual(Array.from({ length: 20 }, (_, index) => index + 11));
+    } finally {
+      feed.dispose();
+    }
+  });
+
+  test("a published event is kept by reference, not copied", async () => {
+    const feed = new MemoryTurnFeed(options);
+    try {
+      const given = event(1);
+      await feed.publisher("t0")(given);
+      expect(feed.attach("t0")?.backlog[0]?.e).toBe(given as unknown as Record<string, unknown>);
+    } finally {
+      feed.dispose();
+    }
   });
 });

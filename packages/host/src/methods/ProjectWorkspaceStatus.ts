@@ -88,6 +88,7 @@ export class TaskFolderStatusService {
       if (snapshot === null) {
         snapshot = await this.prime(query.projectId, state.name, key);
       } else if (query.refresh === true) {
+        this.watcher.setVisible(query.projectId, state.name, true);
         snapshot = await this.watcher.refresh(query.projectId, state.name, RefreshReason.Focus);
       } else {
         snapshot = { ...snapshot, freshness: StatusFreshness.Cached };

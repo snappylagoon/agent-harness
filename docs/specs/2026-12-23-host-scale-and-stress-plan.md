@@ -86,7 +86,7 @@ Not proven. Candidates: `MemoryTurnFeed` (up to 10,000 deep-copied events per tu
 | Step | Work | Size |
 |---|---|---|
 | l1 | Add `heapStats()` and counters to the 30 s `memory` line (feed channels and buffered lines, trace writer bytes, git queue depth, bus subscribers); take one heap snapshot when the heap passes 1.5 GB (built on `step/m0`: owner counters, `AGENT_HARNESS_HEAP_SNAPSHOT_MB`, see docs/LOGGING.md; no counter for open sessions, the host does not track them) | S |
-| l2 | Fix the retainers l1 names; cap each buffer | M |
+| l2 | Fix the retainers l1 names; cap each buffer. Status: l2 built: sessions part (feed caps, trace writer), see [the l2 report](reports/2026-12-24-l2-retainers.md); host part see l2-host | M |
 
 ## Phase E: session load and the user's view
 

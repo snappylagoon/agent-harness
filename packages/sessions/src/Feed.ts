@@ -80,28 +80,53 @@ class Wake {
   }
 }
 
+const LINE_BYTES = 512;
+
+/** A cheap size guess: delta text length plus a constant; no JSON of the line. */
+function estimateBytes(line: FeedLine): number {
+  if (line.e["kind"] === AiAgentEventKind.ModelDelta) {
+    const text = (line.e["delta"] as { text?: unknown } | undefined)?.text;
+    return LINE_BYTES + (typeof text === "string" ? text.length : 0);
+  }
+  return LINE_BYTES;
+}
+
 class Reader {
   readonly cap: number;
+  readonly byteCap: number;
+  bytes = 0;
   items: FeedLine[] = [];
   lagged = false;
   ended = false;
   readonly wake = new Wake();
 
-  constructor(cap: number) {
+  constructor(cap: number, byteCap: number) {
     this.cap = cap;
+    this.byteCap = byteCap;
   }
 
   push(line: FeedLine): void {
     if (this.lagged) {
       return;
     }
-    if (this.items.length >= this.cap) {
+    const size = estimateBytes(line);
+    if (this.items.length >= this.cap || this.bytes + size > this.byteCap) {
       this.lagged = true;
       this.items = [];
+      this.bytes = 0;
     } else {
       this.items.push(line);
+      this.bytes += size;
     }
     this.wake.notify();
+  }
+
+  take(): FeedLine | undefined {
+    const line = this.items.shift();
+    if (line !== undefined) {
+      this.bytes = Math.max(0, this.bytes - estimateBytes(line));
+    }
+    return line;
   }
 
   finish(): void {
@@ -164,7 +189,7 @@ class Attachment implements IFeedAttachment {
   async *live(): AsyncIterable<FeedLine> {
     const reader = this.reader;
     while (true) {
-      const next = reader.items.shift();
+      const next = reader.take();
       if (next !== undefined) {
         yield next;
       } else if (reader.lagged || reader.ended) {
@@ -187,6 +212,8 @@ class Attachment implements IFeedAttachment {
 export type MemoryTurnFeedOptions = {
   readonly maxEvents?: number;
   readonly readerEvents?: number;
+  /** Estimated bytes one reader may hold unread before it lags (default 8 MiB). */
+  readonly readerBytes?: number;
   readonly keepFinished?: number;
   /** Most channels held at once, unfinished ones included. */
   readonly maxChannels?: number;
@@ -197,6 +224,7 @@ export type MemoryTurnFeedOptions = {
 export class MemoryTurnFeed implements ITurnFeed {
   private readonly max: number;
   private readonly readerCap: number;
+  private readonly readerByteCap: number;
   private readonly keep: number;
   private readonly maxChannels: number;
   private readonly maxTotalLines: number;
@@ -208,6 +236,7 @@ export class MemoryTurnFeed implements ITurnFeed {
   constructor(options: MemoryTurnFeedOptions = {}) {
     this.max = options.maxEvents ?? 2_000;
     this.readerCap = options.readerEvents ?? 1_000;
+    this.readerByteCap = options.readerBytes ?? 8 * 1024 * 1024;
     this.keep = options.keepFinished ?? 32;
     this.maxChannels = options.maxChannels ?? 256;
     this.maxTotalLines = options.maxTotalLines ?? 20_000;
@@ -315,7 +344,7 @@ export class MemoryTurnFeed implements ITurnFeed {
     if (channel === undefined) {
       return null;
     }
-    const reader = new Reader(this.readerCap);
+    const reader = new Reader(this.readerCap, this.readerByteCap);
     if (channel.state !== null) {
       reader.ended = true;
     }

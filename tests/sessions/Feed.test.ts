@@ -153,3 +153,47 @@ describe("the memory feed stays bounded", () => {
     }
   });
 });
+
+describe("a reader lags past its item cap or byte budget", () => {
+  const delta = (seq: number, text: string) => ({ kind: AiAgentEventKind.ModelDelta, seq, messageId: "m", delta: { kind: "text", index: 0, text } }) as unknown as TraceEvent;
+  const tool = (seq: number) => ({ kind: AiAgentEventKind.ToolResult, seq }) as unknown as TraceEvent;
+
+  test("two readers of one channel: only the slow one lags", async () => {
+    const feed = new MemoryTurnFeed({ readerBytes: 10_000 });
+    try {
+      const publish = feed.publisher("t");
+      await publish(tool(1));
+      const slow = feed.attach("t");
+      const fast = feed.attach("t");
+      const seen: number[] = [];
+      const draining = (async () => {
+        for await (const line of fast?.live() ?? []) {
+          seen.push(seqOf(line));
+          if (seen.length === 6) break;
+        }
+      })();
+      for (let seq = 2; seq < 8; seq += 1) {
+        await publish(delta(seq, "x".repeat(4_000)));
+        await Bun.sleep(1);
+      }
+      await draining;
+      expect(slow?.lagged).toBe(true);
+      expect(fast?.lagged).toBe(false);
+    } finally {
+      feed.dispose();
+    }
+  });
+
+  test("over the item cap it still lags", async () => {
+    const feed = new MemoryTurnFeed({ readerEvents: 3 });
+    try {
+      const publish = feed.publisher("t");
+      await publish(tool(1));
+      const reader = feed.attach("t");
+      for (let seq = 2; seq < 8; seq += 1) await publish(tool(seq));
+      expect(reader?.lagged).toBe(true);
+    } finally {
+      feed.dispose();
+    }
+  });
+});

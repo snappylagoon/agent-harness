@@ -20,7 +20,6 @@
     "./PromptErrors": "./src/PromptErrors.ts",
     "./SessionFolders": "./src/SessionFolders.ts",
     "./Issues": "./src/Issues.ts",
-    "./Projects": "./src/Projects.ts",
     "./ContextReferenceKind": "./src/ContextReferenceKind.ts",
     "./Speech": "./src/Speech.ts",
     "./Harnesses": "./src/Harnesses.ts",

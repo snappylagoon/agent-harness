@@ -75,6 +75,33 @@ async function settle(check: () => unknown): Promise<void> {
 }
 const ready = async (panel: HTMLElement) => { await within(panel).findByRole("region", { name: "Comments" }, WAIT); await settle(() => { if (panel.querySelector("[data-comment]") === null) throw new Error("comments"); }); };
 
+describe("the stack bar of the PR header", () => {
+  test("reads the demo stack, lists it, opens a member and is absent without a stack", async () => {
+    const { panel } = await open();
+    await ready(panel);
+    const row = within(panel).getByRole("button", { name: /^Stack #1788, 2 of 4/ });
+    expect(row.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(row);
+    const items = within(panel.querySelector("[data-slot=pr-stack]") as HTMLElement).getAllByRole("listitem");
+    expect(items.length).toBe(4);
+    expect(items[1]?.querySelector("[aria-current]")).not.toBeNull();
+    const { PrStackBar } = await import("@agent-harness/app/features/git/PrHeader");
+    const opened: number[] = [];
+    const stack = { key: "1788", position: 1, size: 2, members: [1788, 1790].map((number) => ({ number, title: "t", url: "u", state: "OPEN" as const, headRef: "h", baseRef: "main", isCurrent: number === 1788 })) };
+    const bar = render(<PrStackBar stack={stack} onOpen={(member) => opened.push(member.number)} />);
+    fireEvent.click(within(bar.container).getByRole("button", { name: /^Stack #1788, 1 of 2/ }));
+    fireEvent.click(within(bar.container).getByRole("button", { name: /#1790/ }));
+    expect(opened).toEqual([1790]);
+  });
+
+  test("shows no stack row for a pull request without a stack", async () => {
+    const { PrHeader } = await import("@agent-harness/app/features/git/PrHeader");
+    const pr = { number: 1, title: "t", url: "u", state: "OPEN", headRef: "a", baseRef: "main", updatedAt: "2026-12-21T10:00:00Z", linkedIssues: [] } as never;
+    const view = render(<PrHeader pr={pr} stack={null} refreshing={false} onRefresh={() => undefined} />);
+    expect(view.container.querySelector("[data-slot=pr-stack]")).toBeNull();
+  });
+});
+
 describe("the PR tab of an open pull request", () => {
   test("shows the header, the checks summary and the failing callout", async () => {
     const { panel } = await open();

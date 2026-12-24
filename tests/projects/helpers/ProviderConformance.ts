@@ -61,6 +61,7 @@ export function runChangeRequestConformance(name: string, factory: () => IChange
       expect(Array.isArray(detail.checks)).toBe(true);
       expect(Array.isArray(detail.threads)).toBe(true);
       expect(detail.stack === null || typeof detail.stack === "object").toBe(true);
+      if (!f.provider.capabilities.stack) expect(detail.stack).toBeNull();
     });
 
     test("an aborted signal rejects with its reason", async () => {

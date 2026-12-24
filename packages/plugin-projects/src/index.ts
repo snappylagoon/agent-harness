@@ -96,9 +96,9 @@ export { CheckConclusion, CheckStatus, ForgeError, ForgeErrorCode, ForgeUnavaila
 export type { ForgeAdapter, IForgeCallOptions, ICreatePr, IMergePr, IPostComment, IPr, IPrCheck, IPrComment, IPrCounts, IPrIssueLink, IPrReaction, IPrThread, PrCurrent } from "./ForgeAdapter";
 export { DETAIL_QUERY, GH_PUSH_TIMEOUT_MS, GH_READ_TIMEOUT_MS, GH_WRITE_TIMEOUT_MS, GhCliForgeAdapter, REPLY_MUTATION, RESOLVE_MUTATION, THREADS_PAGE_QUERY, UNRESOLVE_MUTATION, admitForgeCall, abortable, defaultGhRunner, ghCandidates, ghFailure, killProcessTree, locateGh, unavailableReason } from "./GhCliForgeAdapter";
 export type { GhRunner, IGhCliOptions, IGhRunOptions, IGhRunResult } from "./GhCliForgeAdapter";
-export { countsOf, parseDetail, parsePrView, parseRateLimit, parseRollupChecks, parseThreadPage } from "./GhForgeParse";
+export { buildPrStack, countsOf, parseDetail, parsePrView, parseRateLimit, parseRollupChecks, parseThreadPage } from "./GhForgeParse";
 export { GITHUB_CAPABILITIES, IssueSort, IssueState } from "./ProviderTypes";
-export type { CommentPage, IssueComment, IssueDetail, IssueListResult, IssuePage, IssueQuery, IssueRef, IssueSummary, PrDetail, PrStack, ProviderCapabilities, ProviderUnavailable, RepoRef, TrackerSource } from "./ProviderTypes";
+export type { CommentPage, IssueComment, IssueDetail, IssueListResult, IssuePage, IssueQuery, IssueRef, IssueSummary, PrDetail, PrStack, PrStackMember, ProviderCapabilities, ProviderUnavailable, RepoRef, TrackerSource } from "./ProviderTypes";
 export type { ForgeTransport, TransportRequest, TransportResponse } from "./ForgeTransport";
 export type { ChangeRequestProvider } from "./ChangeRequestProvider";
 export type { IssueTracker } from "./IssueTracker";

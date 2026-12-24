@@ -186,9 +186,12 @@ export const ghFailure = (args: readonly string[], result: IGhRunResult): ForgeE
 const REVIEW_THREAD_FIELDS = "id isResolved isOutdated path line comments(first:100){nodes{id body createdAt updatedAt url author{login avatarUrl __typename} reactionGroups{content reactors{totalCount}}}}";
 const ISSUE_COMMENT_FIELDS = "id body createdAt updatedAt url author{login avatarUrl __typename} reactionGroups{content reactors{totalCount}}";
 const CHECK_CONTEXT_FIELDS = "__typename ... on CheckRun{name status conclusion detailsUrl startedAt completedAt checkSuite{app{name} workflowRun{workflow{name}}}} ... on StatusContext{context state targetUrl createdAt}";
+const STACK_FIELDS = "number title url state isDraft headRefName baseRefName";
+/** The recent open and merged pull requests of the repository: the candidates of the stack chain. */
+const STACK_CANDIDATES = `stackCandidates:pullRequests(first:100,states:[OPEN,MERGED],orderBy:{field:UPDATED_AT,direction:DESC}){nodes{${STACK_FIELDS}}}`;
 const DETAIL_PR_FIELDS = `number title url state isDraft author{login} headRefName baseRefName updatedAt closingIssuesReferences(first:20){nodes{number url}} mergeable mergeStateStatus reviewDecision commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{${CHECK_CONTEXT_FIELDS}}}}}}} reviewThreads(first:100){pageInfo{hasNextPage endCursor} nodes{${REVIEW_THREAD_FIELDS}}} comments(first:100){nodes{${ISSUE_COMMENT_FIELDS}}}`;
 /** Everything the PR tab shows, in one `gh api graphql` call: the pull request, its check rollup, review threads, comments and the rate limit. */
-export const DETAIL_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){${DETAIL_PR_FIELDS}}} rateLimit{remaining resetAt}}`;
+export const DETAIL_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){${DETAIL_PR_FIELDS}} ${STACK_CANDIDATES}} rateLimit{remaining resetAt}}`;
 /** The follow-up read of review threads, sent only when the detail query reports another page. */
 export const THREADS_PAGE_QUERY = `query($owner:String!,$name:String!,$number:Int!,$cursor:String!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100,after:$cursor){pageInfo{hasNextPage endCursor} nodes{${REVIEW_THREAD_FIELDS}}}}} rateLimit{remaining resetAt}}`;
 const MAX_THREAD_PAGES = 10;

@@ -98,7 +98,7 @@ export type StressBindingOptions = {
   readonly statsFile?: string;
 };
 
-type SessionState = { calls: number; turnCalls: number };
+type SessionState = { calls: number; turnCalls: number; turns: number };
 
 type MessageLike = { role?: string; content?: unknown };
 
@@ -156,12 +156,15 @@ export class StressBinding implements IAiBinding {
         name = wanted as string;
       }
     }
-    const state = this.sessions.get(sessionId) ?? { calls: 0, turnCalls: 0 };
+    const state = this.sessions.get(sessionId) ?? { calls: 0, turnCalls: 0, turns: 0 };
     this.sessions.set(sessionId, state);
     const last = (request.messages as unknown as MessageLike[])[request.messages.length - 1];
     const hasToolResults = last?.role === "tool";
-    if (!hasToolResults) state.turnCalls = 0;
-    const step = stepFor(script, state.turnCalls, hasToolResults);
+    if (!hasToolResults) {
+      state.turnCalls = 0;
+      state.turns += 1;
+    }
+    const step = stepFor(script, state.turnCalls, hasToolResults, state.turns > 1);
     const callIndex = state.calls;
     state.calls += 1;
     state.turnCalls += 1;

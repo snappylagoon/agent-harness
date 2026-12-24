@@ -1,6 +1,7 @@
 // Pure script engine of the stress mock provider (docs/specs/investigations/2026-12-23-stress-test-design.md, section 2).
 // No I/O, no timers, no globals, no Date, no Math.random: every draw comes from a seeded PRNG, so a plan replays.
 // Spelling: the script JSON (also the `@stress {json}` control line) is camelCase, as the design grammar shows.
+import { ASK_USER_QUESTION } from "@agent-harness/agent";
 import { ChatFinishReason } from "@agent-harness/core";
 import { z } from "zod";
 
@@ -82,11 +83,30 @@ export const StressScriptSchema = z
     steps: z.array(StressStepSchema).min(1),
     then: z.enum(Object.values(StressContinue) as [StressContinue, ...StressContinue[]]).optional(),
     finalText: z.string().optional(),
+    /** The step served for a later user turn of the session that does not carry tool results, such as the continuation turn of a delivered job result. Without it, such a turn serves step 0 again. */
+    later: StressStepSchema.optional(),
   })
   .strict();
 export type StressScript = z.infer<typeof StressScriptSchema>;
 
-const ScriptRefSchema = z.object({ script: z.string().min(1) }).strict();
+/** The largest child count of an orchestrator script. */
+export const STRESS_ORCH_MAX_CHILDREN = 256;
+export const STRESS_ORCH_DEFAULT_CHILDREN = 4;
+/** The share of the children that first ask a question (spread evenly: share 0.25 is every 4th child). */
+export const STRESS_ORCH_DEFAULT_ASK_SHARE = 0.25;
+export const STRESS_ORCH_MIN_TOOLS = 3;
+export const STRESS_ORCH_MAX_TOOLS = 6;
+
+/** A reference to a named script. The optional fields parameterise the scripts that declare them (`orch`: children, askShare; `orch_child`: index, askShare). */
+const ScriptRefSchema = z
+  .object({
+    script: z.string().min(1),
+    children: z.number().int().min(1).max(STRESS_ORCH_MAX_CHILDREN).optional(),
+    index: z.number().int().min(0).max(STRESS_ORCH_MAX_CHILDREN).optional(),
+    askShare: z.number().min(0).max(1).optional(),
+  })
+  .strict();
+type ScriptRef = z.infer<typeof ScriptRefSchema>;
 
 // --- seeded PRNG -----------------------------------------------------------
 
@@ -111,6 +131,54 @@ export function mulberry32(seed: string | number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+// --- the orchestrator scripts ------------------------------------------------
+
+/** The input of the question tool call of a stress script: one question with two options (the `answerer` persona answers it). */
+export const STRESS_ASK_INPUT = {
+  title: "Stress question",
+  description: "A question held for the answerer persona",
+  questions: [{ id: "q1", title: "Pick one", options: [{ id: "a", title: "A" }, { id: "b", title: "B" }] }],
+} as const;
+
+/** True when the child `index` asks: the asking children are spread evenly over the indexes. */
+export function orchChildAsks(index: number, askShare: number): boolean {
+  return Math.floor((index + 1) * askShare) > Math.floor(index * askShare);
+}
+
+/** The control line (the first line of the task) of the child `index` of an orchestrator. */
+export function orchChildControl(index: number, askShare: number): string {
+  return `${STRESS_CONTROL_MARKER} ${JSON.stringify({ script: "orch_child", index, askShare })}`;
+}
+
+/** One child of an orchestrator: a thinking block, 3 to 6 tool calls (file_read and bash, each in its own step), a final answer. An asking child first calls the question tool. Same index, same script. */
+export function buildOrchChild(index: number, askShare: number = STRESS_ORCH_DEFAULT_ASK_SHARE): StressScript {
+  const rng = mulberry32(`orch_child:${index}`);
+  const toolCount = STRESS_ORCH_MIN_TOOLS + Math.floor(rng() * (STRESS_ORCH_MAX_TOOLS - STRESS_ORCH_MIN_TOOLS + 1));
+  const latency = { kind: StressLatencyKind.Fixed, ms: 40, firstTokenMs: 20 } as const;
+  const calls: { name: string; input: Record<string, unknown> }[] = [];
+  if (orchChildAsks(index, askShare)) calls.push({ name: ASK_USER_QUESTION, input: { ...STRESS_ASK_INPUT } });
+  for (let i = 0; i < toolCount; i++) calls.push((index + i) % 2 === 0 ? { name: "file_read", input: { path: "README.md" } } : { name: "bash", input: { command: "echo stress" } });
+  const steps: StressStep[] = calls.map((call, i) => ({ latency, ...(i === 0 ? { thinking: { chars: 300, signature: true } } : {}), tools: [call] }));
+  steps.push({ latency, text: { gen: "lorem", chars: 200 } });
+  return { steps, then: StressContinue.Stop, finalText: "done" };
+}
+
+/** The orchestrator: one step that starts `children` sub-agents at once, then a short answer. A later turn (a delivered child result) only answers briefly: it never starts the children again. */
+export function buildOrchLead(children: number, askShare: number = STRESS_ORCH_DEFAULT_ASK_SHARE): StressScript {
+  const tools = Array.from({ length: children }, (_, index) => ({ name: "agent_builder", input: { task: `${orchChildControl(index, askShare)}\nreply briefly` } }));
+  return {
+    steps: [{ tools }, { text: { gen: "lorem", chars: 200 } }],
+    then: StressContinue.Stop,
+    later: { text: "result received" },
+  };
+}
+
+/** The scripts that take parameters from the control line. They are not default scripts: the hash of a session id never picks them. */
+const PARAM_SCRIPTS: Readonly<Record<string, { readonly params: readonly (keyof ScriptRef)[]; readonly build: (ref: ScriptRef) => StressScript }>> = {
+  orch: { params: ["children", "askShare"], build: (ref) => buildOrchLead(ref.children ?? STRESS_ORCH_DEFAULT_CHILDREN, ref.askShare) },
+  orch_child: { params: ["index", "askShare"], build: (ref) => buildOrchChild(ref.index ?? 0, ref.askShare) },
+};
 
 // --- named default scripts -------------------------------------------------
 
@@ -167,9 +235,17 @@ export type StressParse = { kind: "ok"; script: StressScript } | { kind: "none" 
 function resolveParsed(value: unknown): StressParse {
   const ref = ScriptRefSchema.safeParse(value);
   if (ref.success) {
+    const param = PARAM_SCRIPTS[ref.data.script];
+    const given = (["children", "index", "askShare"] as const).filter((key) => ref.data[key] !== undefined);
+    if (param !== undefined) {
+      const wrong = given.find((key) => !param.params.includes(key));
+      return wrong === undefined ? { kind: "ok", script: param.build(ref.data) } : { kind: "error", message: `stress script ${ref.data.script} takes no ${wrong}` };
+    }
+    if (given.length > 0) return { kind: "error", message: `stress script ${ref.data.script} takes no ${given[0]}` };
     const named = STRESS_DEFAULT_SCRIPTS[ref.data.script];
     return named ? { kind: "ok", script: named } : { kind: "error", message: `unknown stress script: ${ref.data.script}` };
   }
+  if (typeof (value as { script?: unknown } | null)?.script === "string") return { kind: "error", message: ref.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") };
   const full = StressScriptSchema.safeParse(value);
   return full.success ? { kind: "ok", script: full.data } : { kind: "error", message: full.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") };
 }
@@ -223,10 +299,11 @@ export function selectScript(input: { controlText?: string; sessionMetadataScrip
 
 /**
  * serveCount: model calls already served in the current user turn. hasToolResults: this call follows tool results.
- * A call without tool results starts a new turn and serves step 0.
+ * A call without tool results starts a new turn and serves step 0, or the `later` step when the script has one and this is not the first turn of the session (laterTurn).
  */
-export function stepFor(script: StressScript, serveCount: number, hasToolResults: boolean): StressStep {
+export function stepFor(script: StressScript, serveCount: number, hasToolResults: boolean, laterTurn = false): StressStep {
   const steps = script.steps;
+  if (laterTurn && !hasToolResults && script.later !== undefined) return script.later;
   const index = hasToolResults ? Math.max(0, serveCount) : 0;
   if (index < steps.length) return steps[index]!;
   switch (script.then ?? StressContinue.RepeatLast) {

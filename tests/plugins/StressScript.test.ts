@@ -4,6 +4,9 @@ import { ChatFinishReason } from "@agent-harness/core";
 import {
   STRESS_DEFAULT_SCRIPTS,
   STRESS_DEFAULT_SCRIPT_NAMES,
+  STRESS_ORCH_MAX_CHILDREN,
+  buildOrchChild,
+  orchChildAsks,
   STRESS_SLOW_DRIP_MS,
   StressEventKind,
   StressFaultAt,
@@ -223,5 +226,64 @@ describe("stepFor", () => {
   ];
   test.each(table)("%s", (_name, script, count, hasResults, text) => {
     expect(stepFor(script, count, hasResults).text).toBe(text);
+  });
+});
+
+describe("orchestrator scripts", () => {
+  const spawned = (script: StressScript) => (script.steps[0]!.tools ?? []).map((tool) => String(tool.input["task"]));
+  const lead = (line: string) => {
+    const parsed = parseControlLine(line);
+    if (parsed.kind !== "ok") throw new Error(JSON.stringify(parsed));
+    return parsed.script;
+  };
+
+  test.each([1, 3, 12, 64])("a lead with %d children spawns that many distinct children", (children) => {
+    const tasks = spawned(lead(`@stress {"script":"orch","children":${children}}`));
+    expect(tasks).toHaveLength(children);
+    expect(new Set(tasks).size).toBe(children);
+    expect(tasks.every((task) => task.startsWith('@stress {"script":"orch_child"'))).toBe(true);
+  });
+
+  test("a lead ends its turn with an answer and never starts the children again in a later turn", () => {
+    const script = lead('@stress {"script":"orch","children":2}');
+    expect(script.steps).toHaveLength(2);
+    expect(stepFor(script, 0, false, true).tools).toBeUndefined();
+    expect(stepFor(script, 0, false, false).tools).toHaveLength(2);
+  });
+
+  test("the fanout script still has 3 children", () => {
+    expect(spawned(lead('@stress {"script":"fanout"}'))).toHaveLength(3);
+  });
+
+  test.each([
+    ["a child count on a script that has none", '@stress {"script":"chat","children":2}', "takes no children"],
+    ["a count of zero", '@stress {"script":"orch","children":0}', "children"],
+    ["a count over the limit", `@stress {"script":"orch","children":${STRESS_ORCH_MAX_CHILDREN + 1}}`, "children"],
+    ["a child index on the lead", '@stress {"script":"orch","index":1}', "takes no index"],
+    ["a share over 1", '@stress {"script":"orch","askShare":2}', "askShare"],
+  ])("%s is refused", (_name, line, message) => {
+    const parsed = parseControlLine(line);
+    expect(parsed.kind).toBe("error");
+    expect(parsed.kind === "error" ? parsed.message : "").toContain(message);
+  });
+
+  test.each(Array.from({ length: 12 }, (_, index) => index))("child %d has a thinking block, 3 to 6 tool calls, a final answer and ends", (index) => {
+    const script = buildOrchChild(index, 0);
+    const calls = script.steps.flatMap((step) => step.tools ?? []);
+    expect(script.steps[0]!.thinking).toBeDefined();
+    expect(calls.length).toBeGreaterThanOrEqual(3);
+    expect(calls.length).toBeLessThanOrEqual(6);
+    expect(script.steps.every((step) => (step.tools ?? []).length <= 1)).toBe(true);
+    expect(new Set(calls.map((call) => call.name))).toEqual(new Set(["file_read", "bash"]));
+    expect(script.steps[script.steps.length - 1]!.text).toBeDefined();
+    expect(script.then).toBe("stop");
+    expect(buildOrchChild(index, 0)).toEqual(script);
+  });
+
+  test.each([[0.25, 25], [0.5, 50], [0, 0], [1, 100]])("share %d makes %d of 100 children ask first", (share, asking) => {
+    const asks = Array.from({ length: 100 }, (_, index) => orchChildAsks(index, share));
+    expect(asks.filter(Boolean)).toHaveLength(asking);
+    const first = (index: number) => buildOrchChild(index, share).steps[0]!.tools![0]!.name;
+    expect(asks.map((_, index) => first(index) !== "file_read" && first(index) !== "bash")).toEqual(asks);
   });
 });

@@ -17,8 +17,15 @@ export type SearchResult = {
   readonly steps: readonly StepOutcome[];
 };
 
+/** The whole numbers from `from` to `to`, step +1: the rungs of a linear ladder. Empty when `to` is below `from`. */
+export function linearSteps(from: number, to: number): number[] {
+  return Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i);
+}
+
 export type SearchOptions = {
   readonly steps: readonly number[];
+  /** A linear ladder: every step runs once, in order, and the search stops at the first failing step. No bisection, no confirm run (`bisections` and `confirmRuns` are ignored). */
+  readonly linear?: boolean;
   readonly runStep: (n: number) => Promise<StepOutcome>;
   readonly bisections?: number;
   readonly confirmRuns?: number;
@@ -32,8 +39,8 @@ const failed = (outcome: StepOutcome): boolean => firstFailure(outcome.verdicts)
 
 export async function searchBreakingPoint(options: SearchOptions): Promise<SearchResult> {
   const { runStep, signal, wallLimitMs } = options;
-  const bisections = options.bisections ?? 3;
-  const confirmRuns = options.confirmRuns ?? 2;
+  const bisections = options.linear === true ? 0 : (options.bisections ?? 3);
+  const confirmRuns = options.linear === true ? 0 : (options.confirmRuns ?? 2);
   const now = options.now ?? Date.now;
   const log = options.log ?? ((): void => {});
   const started = now();

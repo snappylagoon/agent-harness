@@ -3,7 +3,7 @@
 // I/O of the command through the driver and feeds the result back as the next event. Commands are requests; events are facts.
 import { ASK_USER_QUESTION } from "@agent-harness/agent";
 import { WireTurnState } from "@agent-harness/client-sdk";
-import { StressContinue, mulberry32 } from "@agent-harness/plugin-providers/StressScript";
+import { STRESS_ASK_INPUT, STRESS_ORCH_DEFAULT_ASK_SHARE, StressContinue, mulberry32 } from "@agent-harness/plugin-providers/StressScript";
 
 import { isAgentError } from "./Driver";
 import type { Driver } from "./Driver";
@@ -17,6 +17,8 @@ export const PersonaName = {
   Tabber: "tabber",
   Gitter: "gitter",
   Churner: "churner",
+  /** The orchestrator persona (R13): one lead turn that starts N sub-agents, then it waits for them. It runs one cycle and stops. */
+  Orch: "orch",
 } as const;
 export type PersonaName = (typeof PersonaName)[keyof typeof PersonaName];
 export const PERSONA_NAMES: readonly PersonaName[] = Object.values(PersonaName);
@@ -37,7 +39,7 @@ export const PersonaState = {
 } as const;
 export type PersonaState = (typeof PersonaState)[keyof typeof PersonaState];
 
-export const StopReason = { Requested: "requested", TooManyFailures: "too_many_failures", Broken: "broken" } as const;
+export const StopReason = { Requested: "requested", TooManyFailures: "too_many_failures", Broken: "broken", Done: "done" } as const;
 export type StopReason = (typeof StopReason)[keyof typeof StopReason];
 
 type Counters = { readonly failures: number; readonly cycles: number };
@@ -108,9 +110,18 @@ export type PersonaOptions = {
   readonly pageSize: number;
   /** Reader: pages read back in one transcript or list walk. */
   readonly pageDepth: number;
+  /** Orch: sub-agents the lead starts (0: the script default). */
+  readonly children: number;
+  /** Orch: the share of the children that first ask a question. */
+  readonly askShare: number;
+  /** Orch: the longest wait for the lead turn and, after it, for the children to end. */
+  readonly childTimeoutMs: number;
 };
 
 export type CountRange = { readonly min: number; readonly max: number };
+
+/** The longest wait of the orch persona for the lead turn, and then for the children (each wait on its own). */
+export const ORCH_CHILD_TIMEOUT_MS = 300_000;
 
 const BASE: PersonaOptions = {
   think: { minMs: 500, maxMs: 3000 },
@@ -124,6 +135,9 @@ const BASE: PersonaOptions = {
   workspacesMax: 0,
   pageSize: 20,
   pageDepth: 0,
+  children: 0,
+  askShare: STRESS_ORCH_DEFAULT_ASK_SHARE,
+  childTimeoutMs: ORCH_CHILD_TIMEOUT_MS,
 };
 
 export const DEFAULT_PERSONA_OPTIONS: Readonly<Record<PersonaName, PersonaOptions>> = {
@@ -135,6 +149,7 @@ export const DEFAULT_PERSONA_OPTIONS: Readonly<Record<PersonaName, PersonaOption
   tabber: { ...BASE, think: { minMs: 1000, maxMs: 3000 }, streams: { min: 3, max: 30 } },
   gitter: { ...BASE, think: { minMs: 1000, maxMs: 3000 }, pollMs: 1000, pollRounds: 3, workspacesMax: 10 },
   churner: { ...BASE, think: { minMs: 200, maxMs: 1000 } },
+  orch: { ...BASE, maxFailures: 1 },
 };
 
 /** The spammer's actions of one cycle, in order: withdraw, move, cancel the running turn, drain. */
@@ -142,6 +157,8 @@ export const SPAMMER_ACTIONS = ["withdraw", "move", "cancel", "drain"] as const;
 export type SpammerAction = (typeof SPAMMER_ACTIONS)[number];
 /** The fanout's actions of one cycle: watch the jobs and cancel half of the children. */
 export const FANOUT_ACTIONS = ["cancel_half"] as const;
+/** The orch persona's one action: wait until every sub-agent job has ended. */
+export const ORCH_ACTIONS = ["wait_children"] as const;
 /** The reader's actions of one cycle: walk a seeded transcript back, page the session list, search the history. */
 export const READER_ACTIONS = ["transcript", "list", "search"] as const;
 /** The tabber's actions of one cycle: open streams and drop them, then reconnect with the last cursor. */
@@ -167,6 +184,8 @@ export function stepPersona(name: PersonaName, options: PersonaOptions, snapshot
   if (snapshot.state === PersonaState.Stopped) return same(snapshot);
   if (event.kind === PersonaEventKind.Stop) return same(stopped(snapshot, StopReason.Requested));
   if (event.kind === PersonaEventKind.Failed) {
+    // The orch persona runs one cycle: a failure ends it, it never sends a second lead turn.
+    if (name === PersonaName.Orch) return same(stopped({ ...snapshot, failures: snapshot.failures + 1 }, StopReason.Broken));
     if (snapshot.failures + 1 >= options.maxFailures) return same(stopped({ ...snapshot, failures: snapshot.failures + 1 }, StopReason.TooManyFailures));
     return { snapshot: thinking(snapshot, false), command: THINK };
   }
@@ -177,6 +196,8 @@ export function stepPersona(name: PersonaName, options: PersonaOptions, snapshot
       return event.kind === PersonaEventKind.Sent ? afterSent(name, options, snapshot, event.turnId) : same(snapshot);
     case PersonaState.Following:
       if (event.kind !== PersonaEventKind.Followed) return same(snapshot);
+      // The lead turn ended: the orch persona now waits for the children, or stops when the turn did not end in time.
+      if (name === PersonaName.Orch) return event.timedOut ? same(stopped(snapshot, StopReason.Done)) : act(snapshot, 0, snapshot.turnId);
       return { snapshot: thinking(snapshot, !event.timedOut), command: THINK };
     case PersonaState.Acting:
       return afterAct(name, options, snapshot, event);
@@ -217,6 +238,8 @@ function afterSent(name: PersonaName, options: PersonaOptions, from: Extract<Per
       return turnId === null ? { snapshot: thinking(from, true), command: THINK } : act(from, 0, turnId);
     case PersonaName.Answerer:
       return turnId === null ? { snapshot: thinking(from, true), command: THINK } : poll(from, 0, turnId);
+    case PersonaName.Orch:
+      return turnId === null ? same(stopped(from, StopReason.Broken)) : follow(from, turnId);
     case PersonaName.Churner:
       // The session is deleted after the send, with the turn running or after it ended.
       return turnId === null ? { snapshot: thinking(from, true), command: THINK } : act(from, 0, turnId);
@@ -248,6 +271,8 @@ function afterAct(name: PersonaName, options: PersonaOptions, from: Extract<Pers
     }
     case PersonaName.Churner:
       return event.kind === PersonaEventKind.Acted ? { snapshot: thinking(from, true), command: THINK } : same(from);
+    case PersonaName.Orch:
+      return event.kind === PersonaEventKind.Acted ? same(stopped(from, StopReason.Done)) : same(from);
     case PersonaName.Typist:
       return same(from);
   }
@@ -282,6 +307,8 @@ export function parsePersonaTable(text: string, overrides: Partial<Record<Person
 
 export const SCRIPT_CHAT = { script: "chat" } as const;
 export const SCRIPT_FANOUT = { script: "fanout" } as const;
+/** The control line of the orchestrator lead: `children` sub-agents (0: the script default), `askShare` of them ask a question first. */
+export const scriptOrch = (children: number, askShare: number): Record<string, unknown> => ({ script: "orch", ...(children > 0 ? { children } : {}), askShare });
 /** No default script asks a question: this one calls the question tool once, then ends the turn. */
 export const SCRIPT_ASK = {
   steps: [
@@ -289,7 +316,7 @@ export const SCRIPT_ASK = {
       tools: [
         {
           name: ASK_USER_QUESTION,
-          input: { title: "Stress question", description: "A question held for the answerer persona", questions: [{ id: "q1", title: "Pick one", options: [{ id: "a", title: "A" }, { id: "b", title: "B" }] }] },
+          input: STRESS_ASK_INPUT,
         },
       ],
     },
@@ -313,9 +340,14 @@ export type PersonaStats = {
   refusals: number;
   /** Tabber: gap markers seen after a reconnect with a cursor. */
   gaps: number;
+  /** Orch: milliseconds from the send of the lead turn to the end of the last child (or to the stale end). */
+  orchWallMs: number;
+  /** Orch: sub-agent jobs the lead started, and how many of them succeeded (the others failed, were cancelled, got lost or still ran at the end). */
+  childrenSeen: number;
+  childrenDone: number;
 };
 
-export const emptyStats = (): PersonaStats => ({ turnsCompleted: 0, turnsFailed: 0, turnsStale: 0, sent: 0, tolerated: 0, unexpected: 0, refusals: 0, gaps: 0 });
+export const emptyStats = (): PersonaStats => ({ turnsCompleted: 0, turnsFailed: 0, turnsStale: 0, sent: 0, tolerated: 0, unexpected: 0, refusals: 0, gaps: 0, orchWallMs: 0, childrenSeen: 0, childrenDone: 0 });
 
 export type PersonaDeps = {
   readonly driver: Driver;
@@ -362,6 +394,9 @@ export function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+/** The wire state of a job that has not ended (`JobState` of the protocol). */
+const JOB_RUNNING = "running";
+const JOB_SUCCEEDED = "succeeded";
 const DRAIN_TIMEOUT_MS = 20_000;
 const POLL_PAUSE_MS = 150;
 
@@ -374,6 +409,7 @@ export async function runPersona(id: string, name: PersonaName, options: Persona
   const stats = emptyStats();
   let sessionId: string | undefined;
   let answered = 0;
+  let orchStartedAt: number | undefined;
 
   // Tolerated: a refusal from the host (an AgentError) of a call that races with the turn. Anything else is unexpected.
   async function tolerant<T>(run: () => Promise<T>): Promise<T | undefined> {
@@ -398,16 +434,19 @@ export async function runPersona(id: string, name: PersonaName, options: Persona
   async function send(): Promise<PersonaEvent> {
     // The churner makes a new session in every cycle: the last one was deleted.
     const session = await ensureSession();
-    const control = name === PersonaName.Fanout ? SCRIPT_FANOUT : name === PersonaName.Answerer ? SCRIPT_ASK : SCRIPT_CHAT;
+    const control = name === PersonaName.Fanout ? SCRIPT_FANOUT : name === PersonaName.Answerer ? SCRIPT_ASK : name === PersonaName.Orch ? scriptOrch(options.children, options.askShare) : SCRIPT_CHAT;
+    orchStartedAt ??= performance.now();
     const started = await driver.startScript(session, control, id);
     stats.sent += 1;
     return { kind: PersonaEventKind.Sent, turnId: started.turnId };
   }
 
   async function follow(turnId: string): Promise<PersonaEvent> {
-    const followed = await driver.followTurn(await ensureSession(), turnId, deps.followTimeoutMs);
-    if (followed.timedOut) stats.turnsStale += 1;
-    else if (followed.state === WireTurnState.Failed) {
+    const followed = await driver.followTurn(await ensureSession(), turnId, deps.followTimeoutMs ?? (name === PersonaName.Orch ? options.childTimeoutMs : undefined));
+    if (followed.timedOut) {
+      stats.turnsStale += 1;
+      if (name === PersonaName.Orch) stats.orchWallMs = Math.round(performance.now() - (orchStartedAt ?? performance.now()));
+    } else if (followed.state === WireTurnState.Failed) {
       stats.turnsFailed += 1;
       stats.unexpected += 1;
     } else stats.turnsCompleted += 1;
@@ -448,6 +487,26 @@ export async function runPersona(id: string, name: PersonaName, options: Persona
       jobs = await driver.jobsList(session);
     }
     for (const job of jobs.slice(0, Math.floor(jobs.length / 2))) await tolerant(() => driver.jobCancel(job.id));
+    return { kind: PersonaEventKind.Acted, more: false };
+  }
+
+  /** The orch persona: waits until every job of the lead session has ended, then records the wall time since the send. The lead turn ended before: the jobs are all listed. */
+  async function actOrch(): Promise<PersonaEvent> {
+    const session = await ensureSession();
+    const deadline = Date.now() + options.childTimeoutMs;
+    let jobs = await driver.jobsList(session);
+    while (jobs.some((job) => job.state === JOB_RUNNING) && !signal.aborted && Date.now() < deadline) {
+      await sleep(POLL_PAUSE_MS, signal);
+      jobs = await driver.jobsList(session);
+    }
+    stats.childrenSeen = jobs.length;
+    stats.childrenDone = jobs.filter((job) => job.state === JOB_SUCCEEDED).length;
+    const running = jobs.filter((job) => job.state === JOB_RUNNING).length;
+    if (running > 0) {
+      stats.turnsStale += 1;
+      log(`STALE: orch ${id}: ${running} of ${jobs.length} children did not end in ${options.childTimeoutMs} ms`);
+    }
+    stats.orchWallMs = Math.round(performance.now() - (orchStartedAt ?? performance.now()));
     return { kind: PersonaEventKind.Acted, more: false };
   }
 
@@ -600,6 +659,8 @@ export async function runPersona(id: string, name: PersonaName, options: Persona
             return actGitter(command.index);
           case PersonaName.Churner:
             return actChurner(command.turnId);
+          case PersonaName.Orch:
+            return actOrch();
           default:
             return actFanout();
         }

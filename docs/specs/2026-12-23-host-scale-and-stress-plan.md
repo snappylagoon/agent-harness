@@ -50,7 +50,7 @@ Not copied: the event-sourcing stack, Effect-TS, the terminal daemon and Rust ho
 | h0 | `loop_lag` lines carry `syncRunning` and `syncRecent` (`packages/core/src/SyncCalls.ts`, `apps/agent-harness-api/src/Vitals.ts`) | Built |
 | h1 | Git work through the async runner (worktrees, remotes, probe, clone, checkpoints, turn changes); sync default timeout 20 s; shared in-flight read-only calls; `GIT_OPTIONAL_LOCKS=0`; slot held until child exit; trusted-config cache 30 s; `workspaces list/status` share one load for 3 s; `turn_changes.list` reads names and counts; ratchet guard `NoNewSyncSpawn` | Built |
 
-Left sync on purpose (each has a timeout and a `syncCall` label): the marketplace install and clone chain (up to 120 s), the code graph spawns, `reg query`, PowerShell probes, `taskkill`.
+Left sync on purpose (each has a timeout and a `syncCall` label): the code graph spawns, `reg query`, PowerShell probes, `taskkill`.
 
 ## Phase B: the write lease and the database
 
@@ -84,6 +84,8 @@ Status c2: host part built (shared status and one watch per directory with a ref
 Status c4: host part built (`project.worktrees_changed` coalesced to one event per project per 500 ms). The app part is in the other subtask. Not measured yet: the counts of `workspaces.list` calls and `worktrees_changed` events come from the stress harness in the final stage.
 
 Status c1: built 2026-12-24 (turns loop: read probe `turns.pending`, write claim `turns.claim` only with a pending turn, idle backoff to 30 s, woken by write commits; embedding loop: min nudge interval 5 s, its drain unit `embedding.drain` wakes nothing; `Runner` keeps a nudge that arrives during a tick). There is no cheap read probe for embedding work (facts are claimed by a write), so an embedding tick still opens one write unit per 30 s and per 5 s after a burst of writes. The deterministic test `tests/host/IdleChurn.test.ts` counts 0 write transactions at idle. The before/after rate of write transactions at idle is measured by the idle stress scenario in the final stage.
+
+Status c5: built (marketplace store, engine, imports, admin and the host community and marketplace methods run git through runGitAsync with a 120 s timeout for clone, pull and checkout; results unchanged). Not measured yet: the loop lag during a marketplace install comes from the stress harness in the final stage.
 
 Status c3: built (`GitScheduler.ts`: classes, tiers, budgets 4/3/2, one interactive reserve slot per class, aging +1 rank per 15 s, background queue cap 32, slot freed on child exit). Evidence from `tests/projects/GitScheduler.test.ts` (fake runner, 40 background reads queued, then one interactive call, general budget 3): the interactive call waited for 38 completions with the flat FIFO limit 3 and for 1 with the scheduler. The callers are tagged: the task-folder status watcher and the council worktree reads are `Background`; the branch list, switch and changes methods and the `workspaces status` git-dir lookup are `Interactive` (`withPriority` in `GitAsync.ts`). Not measured yet: git_queue depth under the stress harness comes in the final stage.
 

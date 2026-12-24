@@ -188,7 +188,7 @@ export class SkillImports {
     });
   }
 
-  private prepare(source: string): { dir: string; name: string; record: IImportRecord; contents: IBundleContents; skillNames: string[] } {
+  private async prepare(source: string): Promise<{ dir: string; name: string; record: IImportRecord; contents: IBundleContents; skillNames: string[] }> {
     const found = sourceOf(source, this.uploads);
     this.store.allowed(found.id);
     const name = importNameOf(source);
@@ -197,8 +197,8 @@ export class SkillImports {
       const src = join(dir, "src");
       let commit: string | null = null;
       if (found.url !== null) {
-        this.store.run(["clone", "--depth", "1", found.url, src]);
-        commit = this.store.run(["rev-parse", "HEAD"], src);
+        await this.store.run(["clone", "--depth", "1", found.url, src]);
+        commit = await this.store.run(["rev-parse", "HEAD"], src);
       } else if (found.zip !== null) {
         extractZip(readFileSync(found.zip), src);
       } else {
@@ -229,14 +229,14 @@ export class SkillImports {
     }
   }
 
-  inspect(source: string): IImportInspected {
-    const prepared = this.prepare(source);
+  async inspect(source: string): Promise<IImportInspected> {
+    const prepared = await this.prepare(source);
     rmSync(prepared.dir, { recursive: true, force: true });
     return { name: prepared.name, source, commit: prepared.record.commit, contents: prepared.contents, skillNames: prepared.skillNames };
   }
 
-  add(source: string, options: { readonly trusted?: boolean } = {}): { readonly name: string; readonly skills: number; readonly changed: boolean } {
-    const prepared = this.prepare(source);
+  async add(source: string, options: { readonly trusted?: boolean } = {}): Promise<{ readonly name: string; readonly skills: number; readonly changed: boolean }> {
+    const prepared = await this.prepare(source);
     try {
       if (options.trusted !== true) {
         throw new MarketplaceError(
@@ -263,12 +263,12 @@ export class SkillImports {
     }
   }
 
-  update(name: string, options: { readonly trusted?: boolean } = {}): { readonly name: string; readonly skills: number; readonly changed: boolean } {
+  async update(name: string, options: { readonly trusted?: boolean } = {}): Promise<{ readonly name: string; readonly skills: number; readonly changed: boolean }> {
     const record = this.recordOf(name);
     if (record.id.startsWith("upload:")) {
       throw new MarketplaceError(MarketplaceErrorCode.Invalid, `${name} was uploaded as a file: remove it and upload the new zip to replace it`, { name });
     }
-    const prepared = this.prepare(record.source);
+    const prepared = await this.prepare(record.source);
     try {
       if (options.trusted !== true) {
         throw new MarketplaceError(

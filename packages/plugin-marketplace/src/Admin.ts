@@ -74,14 +74,14 @@ export class MarketplaceAdmin {
     };
   }
 
-  inspect(call: Pick<IMarketplaceAdminCall, "kind" | "ref">): IMarketplaceInspected {
+  async inspect(call: Pick<IMarketplaceAdminCall, "kind" | "ref">): Promise<IMarketplaceInspected> {
     switch (call.kind) {
       case MarketplaceKind.Plugin: {
-        const found = this.store.inspect(call.ref);
+        const found = await this.store.inspect(call.ref);
         return { kind: call.kind, ref: call.ref, name: found.spec, version: found.version, source: found.source, commit: found.commit, contents: found.contents, skillNames: [] };
       }
       case MarketplaceKind.Skills: {
-        const found = this.imports.inspect(call.ref);
+        const found = await this.imports.inspect(call.ref);
         return { kind: call.kind, ref: call.ref, name: found.name, version: null, source: found.source, commit: found.commit, contents: found.contents, skillNames: found.skillNames };
       }
       default:
@@ -93,19 +93,19 @@ export class MarketplaceAdmin {
     return this.imports.stage(name, data);
   }
 
-  add(call: IMarketplaceAdminCall): IMarketplaceDone {
+  async add(call: IMarketplaceAdminCall): Promise<IMarketplaceDone> {
     switch (call.kind) {
       case MarketplaceKind.Marketplace: {
-        const added = this.store.addMarketplace(call.ref);
+        const added = await this.store.addMarketplace(call.ref);
         return { kind: call.kind, ref: call.ref, name: added.name, message: `Added ${added.name}: ${added.plugins} plugin(s).`, changed: true };
       }
       case MarketplaceKind.Plugin: {
         const scope = scopeIn(this.store, call.scope);
-        const done = this.store.install(call.ref, { trusted: call.trusted === true, ...(scope === undefined ? {} : { scope }) });
+        const done = await this.store.install(call.ref, { trusted: call.trusted === true, ...(scope === undefined ? {} : { scope }) });
         return { kind: call.kind, ref: call.ref, name: done.spec, message: `${done.changed ? "Installed" : "Already installed:"} ${done.spec} ${done.version} (${done.scope}).`, changed: done.changed };
       }
       case MarketplaceKind.Skills: {
-        const done = this.imports.add(call.ref, { trusted: call.trusted === true });
+        const done = await this.imports.add(call.ref, { trusted: call.trusted === true });
         return { kind: call.kind, ref: call.ref, name: done.name, message: `Imported ${done.name}: ${done.skills} skill(s).`, changed: done.changed };
       }
       default:
@@ -113,19 +113,19 @@ export class MarketplaceAdmin {
     }
   }
 
-  update(call: IMarketplaceAdminCall): IMarketplaceDone {
+  async update(call: IMarketplaceAdminCall): Promise<IMarketplaceDone> {
     switch (call.kind) {
       case MarketplaceKind.Marketplace: {
-        const updated = this.store.updateMarketplace(call.ref);
+        const updated = await this.store.updateMarketplace(call.ref);
         return { kind: call.kind, ref: call.ref, name: updated.name, message: `Updated ${updated.name}: ${updated.plugins} plugin(s).`, changed: true };
       }
       case MarketplaceKind.Plugin: {
         const scope = scopeIn(this.store, call.scope);
-        const done = this.store.update(call.ref, { trusted: call.trusted === true, ...(scope === undefined ? {} : { scope }) });
+        const done = await this.store.update(call.ref, { trusted: call.trusted === true, ...(scope === undefined ? {} : { scope }) });
         return { kind: call.kind, ref: call.ref, name: done.spec, message: `${done.changed ? "Updated to" : "Already at"} ${done.version}: ${done.spec} (${done.scope}).`, changed: done.changed };
       }
       case MarketplaceKind.Skills: {
-        const done = this.imports.update(call.ref, { trusted: call.trusted === true });
+        const done = await this.imports.update(call.ref, { trusted: call.trusted === true });
         return { kind: call.kind, ref: call.ref, name: done.name, message: `${done.changed ? "Updated" : "Already at the latest:"} ${done.name}: ${done.skills} skill(s).`, changed: done.changed };
       }
       default:

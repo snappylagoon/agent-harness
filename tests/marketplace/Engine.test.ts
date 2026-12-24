@@ -223,15 +223,15 @@ describe("community catalogue", () => {
     expect(() => parseCommunityCatalogue(text)).toThrow();
   });
 
-  test("reads community-plugins.json of a folder", () => {
+  test("reads community-plugins.json of a folder", async () => {
     const folder = temp();
     put(folder, "community-plugins.json", JSON.stringify([entry]));
     const { engine } = setup({});
-    expect(engine.catalogue(folder).map((one) => one.id)).toEqual(["clock"]);
+    expect((await engine.catalogue(folder)).map((one) => one.id)).toEqual(["clock"]);
   });
 
-  test("a folder without the file is refused", () => {
+  test("a folder without the file is refused", async () => {
     const { engine } = setup({});
-    expect(() => engine.catalogue(temp())).toThrow();
+    await expect(engine.catalogue(temp())).rejects.toThrow();
   });
 });

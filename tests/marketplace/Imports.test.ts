@@ -18,9 +18,9 @@ function open(): { admin: MarketplaceAdmin; state: string; changes: () => number
   return { admin: new MarketplaceAdmin(store), state, changes: () => changes };
 }
 
-const codeOf = (work: () => unknown): string => {
+const codeOf = async (work: () => unknown): Promise<string> => {
   try {
-    work();
+    await work();
   } catch (error) {
     if (error instanceof MarketplaceError) {
       return error.code;
@@ -45,15 +45,15 @@ describe("a skill repository", () => {
     ["owner/hermes-agent", "hermes-agent"],
     ["https://github.com/Almured/HermesHub.git", "hermeshub"],
     ["git@github.com:acme/My_Skills.git", "my-skills"],
-  ])("%s is imported as the bundle %s", (source, name) => {
+  ])("%s is imported as the bundle %s", async (source, name) => {
     expect(importNameOf(source)).toBe(name);
   });
 
-  test("is refused untrusted, with what it ships, and imports nothing", () => {
+  test("is refused untrusted, with what it ships, and imports nothing", async () => {
     const { admin, state } = open();
     const repo = skillRepo();
     try {
-      admin.add({ kind: MarketplaceKind.Skills, ref: fileUrl(repo) });
+      await admin.add({ kind: MarketplaceKind.Skills, ref: fileUrl(repo) });
       throw new Error("expected needs_trust");
     } catch (error) {
       expect(error).toBeInstanceOf(MarketplaceError);
@@ -65,9 +65,9 @@ describe("a skill repository", () => {
     expect(importedBundleFolders(state)).toEqual([]);
   });
 
-  test("once trusted loads every nested skill as name:skill, and is listed", () => {
+  test("once trusted loads every nested skill as name:skill, and is listed", async () => {
     const { admin, state, changes } = open();
-    const done = admin.add({ kind: MarketplaceKind.Skills, ref: fileUrl(skillRepo()), trusted: true });
+    const done = await admin.add({ kind: MarketplaceKind.Skills, ref: fileUrl(skillRepo()), trusted: true });
     expect(done).toMatchObject({ kind: "skills", name: expect.stringMatching(/^mk-skills-/), changed: true });
     expect(changes()).toBe(1);
     const [folder] = importedBundleFolders(state);
@@ -75,50 +75,50 @@ describe("a skill repository", () => {
     expect(admin.list().imports).toMatchObject([{ name: done.name, skills: 3 }]);
   });
 
-  test("a repository that is one SKILL.md at its root imports as one skill", () => {
+  test("a repository that is one SKILL.md at its root imports as one skill", async () => {
     const { admin, state } = open();
     const root = temp("mk-one-");
     skill(root, ".");
     commitAll(root);
-    admin.add({ kind: MarketplaceKind.Skills, ref: fileUrl(root), trusted: true });
+    await admin.add({ kind: MarketplaceKind.Skills, ref: fileUrl(root), trusted: true });
     expect(readBundle(importedBundleFolders(state)[0]!).skills).toHaveLength(1);
   });
 
   test.each([
     ["has no skill in it", () => { const root = temp("mk-empty-"); put(root, "README.md", "hi"); return commitAll(root) && root; }, "invalid"],
     ["is already imported", () => skillRepo(), "already"],
-  ])("a repository that %s is refused as %s", (_name, make, code) => {
+  ])("a repository that %s is refused as %s", async (_name, make, code) => {
     const { admin } = open();
     const repo = make();
     if (code === "already") {
-      admin.add({ kind: MarketplaceKind.Skills, ref: fileUrl(repo), trusted: true });
+      await admin.add({ kind: MarketplaceKind.Skills, ref: fileUrl(repo), trusted: true });
     }
-    expect(codeOf(() => admin.add({ kind: MarketplaceKind.Skills, ref: fileUrl(repo), trusted: true }))).toBe(code);
+    expect(await codeOf(() => admin.add({ kind: MarketplaceKind.Skills, ref: fileUrl(repo), trusted: true }))).toBe(code);
   });
 
-  test("is updated to the new commit and removed", () => {
+  test("is updated to the new commit and removed", async () => {
     const { admin, state } = open();
     const repo = skillRepo();
-    const { name } = admin.add({ kind: MarketplaceKind.Skills, ref: fileUrl(repo), trusted: true });
-    expect(admin.update({ kind: MarketplaceKind.Skills, ref: name, trusted: true }).changed).toBe(false);
+    const { name } = await admin.add({ kind: MarketplaceKind.Skills, ref: fileUrl(repo), trusted: true });
+    expect((await admin.update({ kind: MarketplaceKind.Skills, ref: name, trusted: true })).changed).toBe(false);
     skill(repo, "skills/writing/proofread");
     commitAll(repo, "more");
-    expect(admin.update({ kind: MarketplaceKind.Skills, ref: name, trusted: true })).toMatchObject({ changed: true, message: expect.stringContaining("4 skill") });
+    expect(await admin.update({ kind: MarketplaceKind.Skills, ref: name, trusted: true })).toMatchObject({ changed: true, message: expect.stringContaining("4 skill") });
     admin.remove({ kind: MarketplaceKind.Skills, ref: name });
     expect(existsSync(join(state, "imports", name))).toBe(false);
-    expect(codeOf(() => admin.remove({ kind: MarketplaceKind.Skills, ref: name }))).toBe("not_found");
+    expect(await codeOf(() => admin.remove({ kind: MarketplaceKind.Skills, ref: name }))).toBe("not_found");
   });
 });
 
 describe("the admin facade", () => {
-  test("adds a marketplace, installs a plugin, lists both, and turns it off and uninstalls it", () => {
+  test("adds a marketplace, installs a plugin, lists both, and turns it off and uninstalls it", async () => {
     const { admin } = open();
     const root = temp("mk-market-");
     bundle(join(root, "plugins", "tools"), { name: "tools", version: "1.0.0", skills: { lint: "Lint it." } });
     catalogue(root, "team", [{ name: "tools", source: "./plugins/tools" }]);
-    admin.add({ kind: MarketplaceKind.Marketplace, ref: root });
-    expect(codeOf(() => admin.add({ kind: MarketplaceKind.Plugin, ref: "tools@team" }))).toBe("needs_trust");
-    admin.add({ kind: MarketplaceKind.Plugin, ref: "tools@team", trusted: true });
+    await admin.add({ kind: MarketplaceKind.Marketplace, ref: root });
+    expect(await codeOf(() => admin.add({ kind: MarketplaceKind.Plugin, ref: "tools@team" }))).toBe("needs_trust");
+    await admin.add({ kind: MarketplaceKind.Plugin, ref: "tools@team", trusted: true });
     expect(admin.list()).toMatchObject({ plugins: [{ plugin: "tools", installed: ["user"] }], installed: [{ spec: "tools@team", enabled: true }], scopes: ["user", "project", "local"] });
     admin.setEnabled({ ref: "tools@team", enabled: false });
     expect(admin.list().installed[0]!.enabled).toBe(false);
@@ -126,21 +126,21 @@ describe("the admin facade", () => {
     expect(admin.list().installed).toEqual([]);
   });
 
-  test("inspects a plugin without installing it, and refuses to inspect a marketplace", () => {
+  test("inspects a plugin without installing it, and refuses to inspect a marketplace", async () => {
     const { admin } = open();
     const root = temp("mk-market-");
     bundle(join(root, "plugins", "tools"), { name: "tools", version: "1.0.0", skills: { lint: "Lint it." } });
     catalogue(root, "team", [{ name: "tools", source: "./plugins/tools" }]);
-    admin.add({ kind: MarketplaceKind.Marketplace, ref: root });
-    expect(admin.inspect({ kind: MarketplaceKind.Plugin, ref: "tools@team" })).toMatchObject({ version: "1.0.0", contents: { skills: 1 } });
+    await admin.add({ kind: MarketplaceKind.Marketplace, ref: root });
+    expect(await admin.inspect({ kind: MarketplaceKind.Plugin, ref: "tools@team" })).toMatchObject({ version: "1.0.0", contents: { skills: 1 } });
     expect(admin.list().installed).toEqual([]);
-    expect(codeOf(() => admin.inspect({ kind: MarketplaceKind.Marketplace, ref: root }))).toBe("invalid");
+    expect(await codeOf(() => admin.inspect({ kind: MarketplaceKind.Marketplace, ref: root }))).toBe("invalid");
   });
 
-  test("a scope that needs a project is refused when the host has none", () => {
+  test("a scope that needs a project is refused when the host has none", async () => {
     const state = temp("mk-state-");
     const admin = new MarketplaceAdmin(new MarketplaceStore({ stateDir: state }));
     expect(admin.list().scopes).toEqual(["user"]);
-    expect(codeOf(() => admin.setEnabled({ ref: "a@b", enabled: true, scope: "project" }))).toBe("invalid");
+    expect(await codeOf(() => admin.setEnabled({ ref: "a@b", enabled: true, scope: "project" }))).toBe("invalid");
   });
 });

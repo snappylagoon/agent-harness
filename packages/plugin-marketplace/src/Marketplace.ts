@@ -62,7 +62,7 @@ export default definePlugin<IMarketplaceOptions>({
     new MarketplaceService(ctx, store);
     const effects = ["plugins.changed"];
     const done = (message: string): ICommandOutcome => ({ ok: true, message, effects });
-    const add = (name: string, description: string, args: readonly ICommandArgument[], work: (values: Readonly<Record<string, string | number | boolean>>, context: ICommandContext) => ICommandOutcome, extra: Partial<ICommandEntry> = {}): void => {
+    const add = (name: string, description: string, args: readonly ICommandArgument[], work: (values: Readonly<Record<string, string | number | boolean>>, context: ICommandContext) => ICommandOutcome | Promise<ICommandOutcome>, extra: Partial<ICommandEntry> = {}): void => {
       ctx.commands.register(
         name,
         {
@@ -73,9 +73,9 @@ export default definePlugin<IMarketplaceOptions>({
           origin: CommandOrigin.Plugin,
           arguments: args,
           name,
-          handler: (values, context) => {
+          handler: async (values, context) => {
             try {
-              return work(values, context);
+              return await work(values, context);
             } catch (error) {
               return refusal(error);
             }
@@ -89,16 +89,16 @@ export default definePlugin<IMarketplaceOptions>({
     const scope = text("scope", "user, project or local (default user)", false);
     const readOnly: Partial<ICommandEntry> = { access: CommandAccess.Read, requires: CommandRequires.View };
 
-    add("plugin:marketplace-add", "Add a marketplace: a folder, owner/repo on GitHub, or a git URL", [text("source", "A folder, owner/repo or a git URL", true)], (values) => {
-      const added = store.addMarketplace(String(values["source"]));
+    add("plugin:marketplace-add", "Add a marketplace: a folder, owner/repo on GitHub, or a git URL", [text("source", "A folder, owner/repo or a git URL", true)], async (values) => {
+      const added = await store.addMarketplace(String(values["source"]));
       return done(`Added ${added.name}: ${added.plugins} plugin(s). /plugin:list shows them.`);
     });
     add("plugin:marketplace-list", "List the marketplaces", [], () => {
       const all = store.listMarketplaces();
       return { ok: true, message: all.length === 0 ? "No marketplace is added." : all.map((one) => `${one.name} (${one.kind}, ${one.plugins} plugin(s)): ${one.source}`).join("\n"), effects: [] };
     }, readOnly);
-    add("plugin:marketplace-update", "Fetch a marketplace again", [text("name", "The marketplace", true)], (values) => {
-      const updated = store.updateMarketplace(String(values["name"]));
+    add("plugin:marketplace-update", "Fetch a marketplace again", [text("name", "The marketplace", true)], async (values) => {
+      const updated = await store.updateMarketplace(String(values["name"]));
       return done(`Updated ${updated.name}: ${updated.plugins} plugin(s).`);
     });
     add("plugin:marketplace-remove", "Remove a marketplace that has nothing installed", [text("name", "The marketplace", true)], (values) => {
@@ -110,16 +110,16 @@ export default definePlugin<IMarketplaceOptions>({
       const lines = listed.map((one) => `${one.plugin}@${one.marketplace}${one.version === null ? "" : ` ${one.version}`}${one.installed.length === 0 ? "" : ` [installed: ${one.installed.join(", ")}]`}${one.description === "" ? "" : `: ${one.description}`}`);
       return { ok: true, message: lines.length === 0 ? "No plugin is listed. /plugin:marketplace-add adds a marketplace." : lines.join("\n"), effects: [] };
     }, readOnly);
-    add("plugin:inspect", "Show what a plugin would install: its source, commit and contents", [spec], (values) => {
-      const found = store.inspect(String(values["plugin"]));
+    add("plugin:inspect", "Show what a plugin would install: its source, commit and contents", [spec], async (values) => {
+      const found = await store.inspect(String(values["plugin"]));
       return { ok: true, message: `${found.spec} ${found.version} from ${found.source}${found.commit === null ? "" : ` at ${found.commit}`}: ${shipped(found.contents)}`, effects: [] };
     }, readOnly);
-    add("plugin:install", "Install a plugin (it brings skills and commands, and any scripts they run: only install what you trust)", [spec, scope], (values) => {
-      const result = store.install(String(values["plugin"]), { trusted: true, ...(scopeOf(values["scope"]) === undefined ? {} : { scope: scopeOf(values["scope"])! }) });
+    add("plugin:install", "Install a plugin (it brings skills and commands, and any scripts they run: only install what you trust)", [spec, scope], async (values) => {
+      const result = await store.install(String(values["plugin"]), { trusted: true, ...(scopeOf(values["scope"]) === undefined ? {} : { scope: scopeOf(values["scope"])! }) });
       return done(`${result.changed ? "Installed" : "Already installed:"} ${result.spec} ${result.version} (${result.scope}): ${shipped(result.contents)}`);
     }, { confirm: true });
-    add("plugin:update", "Fetch an installed plugin again (it may bring new code: only update what you trust)", [spec, scope], (values) => {
-      const result = store.update(String(values["plugin"]), { trusted: true, ...(scopeOf(values["scope"]) === undefined ? {} : { scope: scopeOf(values["scope"])! }) });
+    add("plugin:update", "Fetch an installed plugin again (it may bring new code: only update what you trust)", [spec, scope], async (values) => {
+      const result = await store.update(String(values["plugin"]), { trusted: true, ...(scopeOf(values["scope"]) === undefined ? {} : { scope: scopeOf(values["scope"])! }) });
       return done(`${result.changed ? "Updated to" : "Already at"} ${result.version}: ${result.spec} (${result.scope}).`);
     }, { confirm: true });
     add("plugin:uninstall", "Uninstall a plugin", [spec, scope], (values) => {

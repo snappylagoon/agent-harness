@@ -15,3 +15,12 @@ test("a chip shows its label, kind and full id", () => {
   expect(chip.title).toBe("src/a.ts");
   expect(chip.getAttribute("aria-label")).toBe("File: a.ts");
 });
+
+test("an issue chip shows its label and key", () => {
+  const { container } = render(<ReferenceChip kind="issue" id="owner/repo#41" label="Login bug" />);
+  const chip = container.querySelector<HTMLElement>('[data-slot="reference-chip"]')!;
+  expect(chip.dataset["kind"]).toBe("issue");
+  expect(chip.textContent).toBe("Login bug");
+  expect(chip.title).toBe("owner/repo#41");
+  expect(chip.getAttribute("aria-label")).toBe("Issue: Login bug");
+});

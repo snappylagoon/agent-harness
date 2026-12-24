@@ -16,6 +16,7 @@ export const HostLogKind = {
   LeaseWait: "lease_wait",
   LeaseHeld: "lease_held",
   SqlBusy: "sql_busy",
+  Upkeep: "upkeep",
   ChildSpawn: "child_spawn",
   ChildExit: "child_exit",
   SlowChild: "slow_child",

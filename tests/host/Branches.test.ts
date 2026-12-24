@@ -9,7 +9,7 @@ import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import { branchesList, branchesSwitch } from "@agent-harness/host/methods/Branches";
 import type { BranchesHost } from "@agent-harness/host/methods/Branches";
-import { runGit } from "@agent-harness/plugin-projects";
+import { GitPriority, runGit } from "@agent-harness/plugin-projects";
 
 
 setDefaultTimeout(60_000);
@@ -85,6 +85,17 @@ const refusal = async (work: Promise<unknown>): Promise<string> => {
 };
 
 describe("sessions.branches.list", () => {
+  test("every git read of the request is Interactive", async () => {
+    folders = [repo()];
+    const seenTiers = new Set<unknown>();
+    const run = (args: readonly string[], cwd?: string, options?: { priority?: GitPriority }): string => {
+      seenTiers.add(options?.priority);
+      return runGit(args, cwd);
+    };
+    await branchesList(fake(), call({ run }));
+    expect(seenTiers).toEqual(new Set([GitPriority.Interactive]));
+  });
+
   test("marks the current branch and the branch another worktree holds", async () => {
     const dir = repo();
     const other = join(mkdtempSync(join(base, "w-")), "wt");

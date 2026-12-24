@@ -1,0 +1,185 @@
+/**
+ * Admission scheduler for git children. Pure: no process is spawned here, the clock is injected.
+ *
+ * Rules:
+ * - Every request has a class (general, network, checkout) and a priority tier (Background, Normal, Interactive).
+ * - Each class has its own budget of slots (`GIT_BUDGETS`). An Interactive request may also use the class's
+ *   reserve slots (`GIT_INTERACTIVE_RESERVE` extra). Waiting work never uses a reserve slot, whatever its age.
+ * - A free slot goes to the queued request with the highest rank: `priority + floor(waited / GIT_AGING_MS)`
+ *   (not capped, so waiting work cannot starve). Equal rank: first in, first out.
+ * - A slot is held until the caller calls `release()` (the git child has exited and is drained).
+ * - Queue cap: when `GIT_BACKGROUND_QUEUE_CAP` Background requests already wait, a new Background read is
+ *   rejected with `GitQueueFull`. An Interactive or Normal request, or any write, is never rejected.
+ */
+
+export const GitPriority = { Background: 0, Normal: 1, Interactive: 2 } as const;
+export type GitPriority = (typeof GitPriority)[keyof typeof GitPriority];
+
+export const GitClass = { General: "general", Network: "network", Checkout: "checkout" } as const;
+export type GitClass = (typeof GitClass)[keyof typeof GitClass];
+
+export const GIT_BUDGETS: Readonly<Record<GitClass, number>> = { general: 4, network: 3, checkout: 2 };
+/** Extra slots per class that only an Interactive request may take. */
+export const GIT_INTERACTIVE_RESERVE = 1;
+/** Waiting work rises one rank every this many milliseconds. */
+export const GIT_AGING_MS = 15_000;
+/** The most Background requests that may wait in the queue. */
+export const GIT_BACKGROUND_QUEUE_CAP = 32;
+
+export class GitQueueFull extends Error {
+  constructor(readonly cls: GitClass) {
+    super(`background queue full (${cls})`);
+    this.name = "GitQueueFull";
+  }
+}
+
+export class GitScheduleAborted extends Error {
+  constructor() {
+    super("aborted");
+    this.name = "GitScheduleAborted";
+  }
+}
+
+export interface IGitRequest {
+  readonly cls: GitClass;
+  readonly priority: GitPriority;
+  /** A write call is never dropped by the queue cap. */
+  readonly write: boolean;
+}
+
+export interface IGitSchedulerOptions {
+  readonly now?: () => number;
+  readonly budgets?: Partial<Record<GitClass, number>>;
+  readonly reserve?: number;
+  readonly agingMs?: number;
+  readonly backgroundCap?: number;
+}
+
+type Entry = {
+  readonly request: IGitRequest;
+  readonly queuedAt: number;
+  readonly seq: number;
+  readonly grant: (release: () => void) => void;
+  readonly reject: (error: Error) => void;
+  readonly cleanup: () => void;
+};
+
+const NETWORK = new Set(["fetch", "pull", "push", "clone", "ls-remote"]);
+const CHECKOUT = new Set(["checkout", "switch", "restore", "reset", "merge", "rebase", "stash", "clean", "cherry-pick", "revert"]);
+const WORKTREE_CHECKOUT = new Set(["add", "remove", "move"]);
+
+/** The class of a git call, by its first command (options and `-c key=value` pairs are skipped). */
+export function classifyGit(args: readonly string[]): GitClass {
+  let at = 0;
+  while (at < args.length && (args[at] === "-c" || args[at]!.startsWith("-"))) at += args[at] === "-c" ? 2 : 1;
+  const command = args[at];
+  if (command === undefined) return GitClass.General;
+  if (NETWORK.has(command)) return GitClass.Network;
+  if (command === "remote") return args[at + 1] === "update" ? GitClass.Network : GitClass.General;
+  if (command === "worktree") return WORKTREE_CHECKOUT.has(args[at + 1] ?? "") ? GitClass.Checkout : GitClass.General;
+  if (command === "clone") return GitClass.Network;
+  return CHECKOUT.has(command) ? GitClass.Checkout : GitClass.General;
+}
+
+export class GitScheduler {
+  private readonly now: () => number;
+  private readonly budgets: Record<GitClass, number>;
+  private readonly reserve: number;
+  private readonly agingMs: number;
+  private readonly backgroundCap: number;
+  private readonly active: Record<GitClass, number> = { general: 0, network: 0, checkout: 0 };
+  private queue: Entry[] = [];
+  private seq = 0;
+
+  constructor(options: IGitSchedulerOptions = {}) {
+    this.now = options.now ?? (() => performance.now());
+    this.budgets = { ...GIT_BUDGETS, ...options.budgets };
+    this.reserve = options.reserve ?? GIT_INTERACTIVE_RESERVE;
+    this.agingMs = options.agingMs ?? GIT_AGING_MS;
+    this.backgroundCap = options.backgroundCap ?? GIT_BACKGROUND_QUEUE_CAP;
+  }
+
+  /** The number of requests that wait. */
+  depth(): number {
+    return this.queue.length;
+  }
+
+  /** The number of slots in use for a class. */
+  running(cls: GitClass): number {
+    return this.active[cls];
+  }
+
+  setBudgets(budgets: Partial<Record<GitClass, number>>): void {
+    for (const cls of Object.values(GitClass)) {
+      const next = budgets[cls];
+      if (next !== undefined) this.budgets[cls] = Math.max(1, Math.floor(next));
+    }
+    this.pump();
+  }
+
+  /** Resolves with a `release` function when a slot is granted. Rejects with `GitQueueFull` or `GitScheduleAborted`. */
+  schedule(request: IGitRequest, signal?: AbortSignal): Promise<() => void> {
+    if (signal?.aborted === true) return Promise.reject(new GitScheduleAborted());
+    if (request.priority === GitPriority.Background && !request.write && this.queuedBackground() >= this.backgroundCap && !this.admissible(request)) {
+      return Promise.reject(new GitQueueFull(request.cls));
+    }
+    return new Promise<() => void>((grant, reject) => {
+      const onAbort = (): void => {
+        this.queue = this.queue.filter((entry) => entry !== queued);
+        reject(new GitScheduleAborted());
+      };
+      const queued: Entry = {
+        request,
+        queuedAt: this.now(),
+        seq: (this.seq += 1),
+        grant,
+        reject,
+        cleanup: () => signal?.removeEventListener("abort", onAbort),
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      this.queue.push(queued);
+      this.pump();
+    });
+  }
+
+  private queuedBackground(): number {
+    return this.queue.reduce((n, entry) => n + (entry.request.priority === GitPriority.Background ? 1 : 0), 0);
+  }
+
+  private admissible(request: IGitRequest): boolean {
+    const limit = this.budgets[request.cls] + (request.priority === GitPriority.Interactive ? this.reserve : 0);
+    return this.active[request.cls] < limit;
+  }
+
+  private rank(entry: Entry, at: number): number {
+    return entry.request.priority + Math.floor(Math.max(0, at - entry.queuedAt) / this.agingMs);
+  }
+
+  private pump(): void {
+    for (;;) {
+      const at = this.now();
+      let best: Entry | undefined;
+      let bestRank = -1;
+      for (const entry of this.queue) {
+        if (!this.admissible(entry.request)) continue;
+        const rank = this.rank(entry, at);
+        if (rank > bestRank || (rank === bestRank && best !== undefined && entry.seq < best.seq)) {
+          best = entry;
+          bestRank = rank;
+        }
+      }
+      if (best === undefined) return;
+      this.queue = this.queue.filter((entry) => entry !== best);
+      best.cleanup();
+      const cls = best.request.cls;
+      this.active[cls] += 1;
+      let released = false;
+      best.grant(() => {
+        if (released) return;
+        released = true;
+        this.active[cls] -= 1;
+        this.pump();
+      });
+    }
+  }
+}

@@ -83,6 +83,8 @@ Status c2: host part built (shared status and one watch per directory with a ref
 
 Status c4: host part built (`project.worktrees_changed` coalesced to one event per project per 500 ms). The app part is in the other subtask. Not measured yet: the counts of `workspaces.list` calls and `worktrees_changed` events come from the stress harness in the final stage.
 
+Status c3: built (`GitScheduler.ts`: classes, tiers, budgets 4/3/2, one interactive reserve slot per class, aging +1 rank per 15 s, background queue cap 32, slot freed on child exit). Evidence from `tests/projects/GitScheduler.test.ts` (fake runner, 40 background reads queued, then one interactive call, general budget 3): the interactive call waited for 38 completions with the flat FIFO limit 3 and for 1 with the scheduler. The callers are tagged: the task-folder status watcher and the council worktree reads are `Background`; the branch list, switch and changes methods and the `workspaces status` git-dir lookup are `Interactive` (`withPriority` in `GitAsync.ts`). Not measured yet: git_queue depth under the stress harness comes in the final stage.
+
 ## Phase D: the memory leak
 
 Not proven. Candidates: `MemoryTurnFeed` (up to 10,000 deep-copied events per turn, kept for 256 turns), the trace writer (re-parses every line; leaks a buffer and a timer if a turn ends without `close()`), the unbounded `hostEvents` buffer, `AbortSignal.any` made on every bus read.

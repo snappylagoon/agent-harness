@@ -1,6 +1,8 @@
 export { GIT_FAILED, GIT_OUTPUT_LIMIT_BYTES, GitError, GitErrorCode, locateGit, resolveGit, setGitResolver, INHERITED_GIT_VARIABLES, normalizePath, prepareTrustedWorktreeGit, invalidateTrustedConfig, TRUSTED_CONFIG_TTL_MS, GIT_SYNC_TIMEOUT_MS, realKey, runGit, samePath, trustedWorktreeGit } from "./Git";
 export type { GitRunner, IGitLocateOptions, IGitOptions, PreparedGitInvocation } from "./Git";
-export { GIT_ASYNC_TIMEOUT_MS, GIT_CONCURRENCY, isReadOnlyGit, runGitAsync, setGitConcurrency } from "./GitAsync";
+export { GIT_ASYNC_TIMEOUT_MS, GIT_CONCURRENCY, isReadOnlyGit, runGitAsync, setGitBudgets, setGitConcurrency, withPriority } from "./GitAsync";
+export { GIT_AGING_MS, GIT_BACKGROUND_QUEUE_CAP, GIT_BUDGETS, GIT_INTERACTIVE_RESERVE, GitClass, GitPriority, GitQueueFull, GitScheduleAborted, GitScheduler, classifyGit } from "./GitScheduler";
+export type { IGitRequest, IGitSchedulerOptions } from "./GitScheduler";
 export type { AsyncGitRunner, GitRunnerLike, IGitAsyncOptions } from "./GitAsync";
 export { IndeterminateWhy, markerAbove, probeGitAsync } from "./Probe";
 export { GIT_COULD_NOT_RUN, GIT_NOT_FOUND_TEXT, GIT_TIMED_OUT_TEXT, probeOrMarkerAsync, readMarker } from "./Marker";

@@ -1,6 +1,6 @@
 import { watch as fsWatch } from "node:fs";
 
-import { normalizePath, runGitAsync } from "@agent-harness/plugin-projects";
+import { GitPriority, normalizePath, runGitAsync, withPriority } from "@agent-harness/plugin-projects";
 import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 import { TaskFolderPhase } from "@agent-harness/protocol";
 
@@ -140,7 +140,7 @@ export class TaskFolderStatusWatcher {
   private disposed = false;
 
   constructor(options: ITaskFolderStatusWatcherOptions = {}) {
-    this.git = options.git ?? runGitAsync;
+    this.git = withPriority(options.git ?? runGitAsync, GitPriority.Background);
     this.watchDir = options.watch ?? fsDirWatch;
     this.clock = options.clock ?? systemClock;
     this.debounceMs = options.debounceMs ?? WATCH_DEBOUNCE_MS;

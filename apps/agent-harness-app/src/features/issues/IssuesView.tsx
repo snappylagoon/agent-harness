@@ -1,4 +1,5 @@
 import { ArrowLeftIcon, ExpandIcon } from "lucide-react";
+import { useEffect } from "react";
 
 import type { Localization } from "@agent-harness/i18n";
 import { useLocalization } from "@agent-harness/i18n/react";
@@ -11,9 +12,11 @@ import type { GitPrUnavailableReason } from "../../client/PullRequests";
 import { IssueDetail } from "./IssueDetail";
 import { IssuesList } from "./IssuesList";
 import { IssuesToolbar } from "./IssuesToolbar";
+import { IssueFocusEventKind, IssueFocusPhase, dispatchIssueFocus, useIssueFocus } from "./IssueFocusRequest";
+import { referenceIssueInChat, startSessionFromIssue } from "./IssueHandoff";
+import type { IssueScope } from "./IssueHandoff";
 import { IssuesViewEventKind, LoadPhase, issueCapabilityFlags } from "./IssuesState";
 import { useIssues } from "./useIssues";
-import type { GitIssueDetail } from "../../client/Issues";
 
 /** The text of a reason the provider gave for `unavailable`. */
 export function unavailableReasonText(t: Localization["t"], reason: GitPrUnavailableReason): string {
@@ -33,20 +36,28 @@ export type IssuesLayout = (typeof IssuesLayout)[keyof typeof IssuesLayout];
  * The Issues view (plan 5.1). `compact` (the sidebar) shows the list, then the detail in its place with a Back row;
  * `wide` (the full-width screen) shows both side by side. Optional controls follow the capabilities of the provider, never its id.
  */
-export function IssuesView({ target, repo, layout, onOpenFullWidth }: {
+export function IssuesView({ target, repo, layout, scope, onOpenFullWidth }: {
   readonly target: GitTarget | null;
   readonly repo: string | null;
   readonly layout: IssuesLayout;
   readonly onOpenFullWidth?: () => void;
-  /** Reserved for f8 (Start session from issue and the `issue:` reference pill). */
-  readonly onStartSession?: (issue: GitIssueDetail) => void;
-  readonly onReference?: (issue: GitIssueDetail) => void;
+  /** The project (and focused session) the chat actions use. Without it Start session and Reference in chat are off. */
+  readonly scope?: IssueScope;
 }) {
   const { engine } = useLocalization();
   const issues = useIssues(target, repo);
   const { view, dispatch, page, capabilities } = issues;
   const flags = capabilities === null ? null : issueCapabilityFlags(capabilities);
   const compact = layout === IssuesLayout.Compact;
+  const focus = useIssueFocus();
+  const ready = target !== null && repo !== null;
+  const projectId = scope?.projectId;
+  // A request for an issue (the chip of a pull request) is taken once, and only by the view of its project.
+  useEffect(() => {
+    if (!ready || projectId === undefined || focus.phase !== IssueFocusPhase.Pending || focus.projectId !== projectId) return;
+    dispatch({ kind: IssuesViewEventKind.IssueSelected, ref: focus.ref });
+    dispatchIssueFocus({ kind: IssueFocusEventKind.Taken, projectId });
+  }, [ready, projectId, focus, dispatch]);
   if (target === null || repo === null) return <p className="p-6 text-center text-sm text-muted-foreground">{engine.t("app.issues.noRepo")}</p>;
 
   const { list } = view;
@@ -96,7 +107,8 @@ export function IssuesView({ target, repo, layout, onOpenFullWidth }: {
 
   const detail = view.selected === null ? null : (
     <IssueDetail key={view.selected.id} target={target} repo={repo} issueRef={view.selected} source={issues.detail.source} load={view.detail} issue={issues.detail.data}
-      flags={flags} commentsFilter={view.commentsFilter} onCommentsFilter={(filter) => dispatch({ kind: IssuesViewEventKind.CommentsFilterChanged, filter })} />
+      flags={flags}
+      onStartSession={scope === undefined ? null : (one) => startSessionFromIssue(one, scope)} onReference={scope === undefined ? null : (one) => referenceIssueInChat(one, scope)} commentsFilter={view.commentsFilter} onCommentsFilter={(filter) => dispatch({ kind: IssuesViewEventKind.CommentsFilterChanged, filter })} />
   );
   const listPane = <div data-slot="issues-list-pane" className="flex min-h-0 min-w-0 flex-1 flex-col">{toolbar}{body}</div>;
 

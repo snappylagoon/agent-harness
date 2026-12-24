@@ -2,7 +2,7 @@ import { ContextReferenceKind } from "@agent-harness/core/ContextReferenceKind";
 import { KindIconName, PathKind, fileIconName } from "../kinds/KindIconNames";
 import { decodeLinkLabel, encodeLinkLabel, linkTokenPattern, isImageScheme } from "./AttachmentTokens";
 
-export const PillKind = { Skill: "skill", Prompt: "prompt", File: "file", Folder: "folder" } as const;
+export const PillKind = { Skill: "skill", Prompt: "prompt", File: "file", Folder: "folder", Issue: "issue" } as const;
 export type PillKind = (typeof PillKind)[keyof typeof PillKind];
 
 export const DOLLAR = "$";
@@ -26,6 +26,7 @@ export const REFERENCE_KINDS: Readonly<Record<PillKind, KindRow>> = {
   [PillKind.Prompt]: { sigil: BANG, prefix: "Prompt", colorToken: "--primary", icon: () => KindIconName.Prompt, label: (id) => id },
   [PillKind.File]: { sigil: AT_SIGN, prefix: "File", colorToken: "--muted-foreground", icon: (id) => fileIconName(id, PathKind.File), label: baseName },
   [PillKind.Folder]: { sigil: AT_SIGN, prefix: "Folder", colorToken: "--muted-foreground", icon: (id) => fileIconName(id, PathKind.Folder), label: (id) => `${baseName(id)}/` },
+  [PillKind.Issue]: { sigil: LINK_OPEN, prefix: "Issue", colorToken: "--primary", icon: () => KindIconName.Issue, label: (id) => id },
 };
 
 export function encodeReferenceTarget(target: string): string {
@@ -48,9 +49,10 @@ export function decodeReferenceTarget(encoded: string): string {
 export const skillLinkToken = (name: string): string => `[${encodeLinkLabel(name)}](skill:${encodeReferenceTarget(name)})`;
 export const promptLinkToken = (name: string): string => `[${encodeLinkLabel(name)}](prompt:${encodeReferenceTarget(name)})`;
 export const fileLinkToken = (path: string): string => `[${encodeLinkLabel(baseName(path))}](file:${encodeReferenceTarget(path)})`;
+export const issueLinkToken = (key: string, label: string = key): string => `[${encodeLinkLabel(label)}](issue:${encodeReferenceTarget(key)})`;
 export const folderLinkToken = (path: string): string => `[${encodeLinkLabel(`${baseName(path)}/`)}](folder:${encodeReferenceTarget(path)})`;
 
-export const Candidate = { Skill: "skill", Prompt: "prompt", Path: "path" } as const;
+export const Candidate = { Skill: "skill", Prompt: "prompt", Path: "path", Issue: "issue" } as const;
 export type Candidate = (typeof Candidate)[keyof typeof Candidate];
 
 export type ReferenceToken = {
@@ -66,7 +68,7 @@ export type ReferenceToken = {
 const SKILL_SHAPE = /^[A-Za-z][A-Za-z0-9._:-]*$/;
 const SHELL_VARIABLE = /^[A-Z][A-Z0-9_]*$/;
 const PROMPT_SHAPE = /^[a-z][a-z0-9_-]*(?::[a-z][a-z0-9_-]*)*$/;
-const REFERENCE_WIKILINK = /\[((?:\\.|[^[\]\r\n])+)\]\((skill|prompt|file|folder):([^\s()]+)\)/g;
+const REFERENCE_WIKILINK = /\[((?:\\.|[^[\]\r\n])+)\]\((skill|prompt|file|folder|issue):([^\s()]+)\)/g;
 const SPACE = /\s/;
 
 function* words(text: string): Generator<{ readonly from: number; readonly to: number }> {
@@ -111,7 +113,7 @@ function tokenOf(word: string, from: number): ReferenceToken | null {
 }
 
 const candidateForKind = (kind: PillKind): Candidate =>
-  kind === PillKind.Skill ? Candidate.Skill : kind === PillKind.Prompt ? Candidate.Prompt : Candidate.Path;
+  kind === PillKind.Skill ? Candidate.Skill : kind === PillKind.Prompt ? Candidate.Prompt : kind === PillKind.Issue ? Candidate.Issue : Candidate.Path;
 
 export function scanReferences(text: string): readonly ReferenceToken[] {
   const found: ReferenceToken[] = [];
@@ -182,7 +184,7 @@ export type ReferenceCatalogue =
   | ({ readonly status: typeof CatalogueStatus.Ready } & KnownReferences);
 
 export function resolveKind(token: Pick<ReferenceToken, "candidate" | "id" | "explicitKind">, known: KnownReferences): PillKind | null {
-  if (token.explicitKind === PillKind.File || token.explicitKind === PillKind.Folder) {
+  if (token.explicitKind === PillKind.File || token.explicitKind === PillKind.Folder || token.explicitKind === PillKind.Issue) {
     return token.explicitKind;
   }
   if (token.candidate === Candidate.Skill) return known.skills.has(token.id) ? PillKind.Skill : null;
@@ -199,7 +201,7 @@ export function referenceState(
   catalogue: ReferenceCatalogue,
   previous: ReferenceState | null = null,
 ): ReferenceState {
-  if (token.explicitKind === PillKind.File || token.explicitKind === PillKind.Folder) {
+  if (token.explicitKind === PillKind.File || token.explicitKind === PillKind.Folder || token.explicitKind === PillKind.Issue) {
     return ReferenceState.Pill;
   }
   if (catalogue.status !== CatalogueStatus.Ready) {

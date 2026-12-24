@@ -66,7 +66,7 @@ export const IssueLinkRole = z.enum(ISSUE_LINK_ROLES);
 export const FeedbackTrust = z.enum(["verified", "claimed"]);
 export const Rating = z.union([z.literal(1), z.literal(2), z.literal(3)]);
 export const SearchMode = z.enum(["hybrid", "semantic", "keyword", "grep", "glob"]);
-export const ContextReferenceKind = z.enum(["skill", "prompt", "file", "folder", "attachment", "image"]);
+export const ContextReferenceKind = z.enum(["skill", "prompt", "file", "folder", "attachment", "image", "issue"]);
 export const ContextReference = z.strictObject({
   kind: ContextReferenceKind,
   id: z.string().min(1),

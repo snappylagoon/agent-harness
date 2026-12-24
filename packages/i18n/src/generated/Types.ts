@@ -147,6 +147,7 @@ export interface MessageValues {
   "app.issues.reasonCliMissing": {  };
   "app.issues.reasonNoRemote": {  };
   "app.issues.reasonUnsupportedForge": {  };
+  "app.issues.referenceInChat": {  };
   "app.issues.refresh": {  };
   "app.issues.retry": {  };
   "app.issues.searchLabel": {  };
@@ -156,6 +157,7 @@ export interface MessageValues {
   "app.issues.sortLabel": {  };
   "app.issues.sortUpdated": {  };
   "app.issues.staleLine": { "error": string | number };
+  "app.issues.startSession": {  };
   "app.issues.stateAll": {  };
   "app.issues.stateClosed": {  };
   "app.issues.stateLabel": {  };

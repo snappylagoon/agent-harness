@@ -17,6 +17,8 @@ import { FailingChecksCallout, PrChecks, openOutside } from "./PrChecks";
 import { PrComments } from "./PrComments";
 import type { CommentActions } from "./PrComments";
 import { PrCreate } from "./PrCreate";
+import { requestIssueFocus } from "../issues/IssueFocusRequest";
+import { showIssuesPanel } from "../surfaces/RightSidebarState";
 import { handOffToChat } from "./PrHandoff";
 import { PrActions, PrHeader } from "./PrHeader";
 import { usePrLoad } from "./PrLoad";
@@ -124,7 +126,11 @@ export function PrTab({ projectId, sessionId, target, repoPath, branch }: {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+<<<<<<< HEAD
       <PrHeader pr={open} stack={held?.stack ?? null} onOpenStackPr={(member) => openOutside(member.url)} refreshing={isBusy(load) || current.isFetching} onRefresh={() => void refresh()} />
+=======
+      <PrHeader pr={open} refreshing={isBusy(load) || current.isFetching} onRefresh={() => void refresh()} onOpenIssue={(ref) => { requestIssueFocus(projectId, ref); showIssuesPanel(); }} />
+>>>>>>> step/f8
       <PrActions pr={open} state={state} dispatch={dispatch}
         onUpdateBranch={() => {
           dispatch({ kind: PrTabEventKind.UpdateBranchStarted });

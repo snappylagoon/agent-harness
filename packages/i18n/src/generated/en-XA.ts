@@ -573,6 +573,9 @@ export const messages: Messages = {
   "app.issues.reasonUnsupportedForge": [
     "ÏÏssüüëës áárëë süüppôôrtëëd fôôr GïïtHüüb rëëmôôtëës ôônly."
   ],
+  "app.issues.referenceInChat": [
+    "Rëëfëërëëncëë ïïn cháát"
+  ],
   "app.issues.refresh": [
     "Rëëfrëësh"
   ],
@@ -602,6 +605,9 @@ export const messages: Messages = {
     [
       "error"
     ]
+  ],
+  "app.issues.startSession": [
+    "Stáárt sëëssïïôôn"
   ],
   "app.issues.stateAll": [
     "ÁÁll"

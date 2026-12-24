@@ -573,6 +573,9 @@ export const messages: Messages = {
   "app.issues.reasonUnsupportedForge": [
     "Issues are supported for GitHub remotes only."
   ],
+  "app.issues.referenceInChat": [
+    "Reference in chat"
+  ],
   "app.issues.refresh": [
     "Refresh"
   ],
@@ -602,6 +605,9 @@ export const messages: Messages = {
     [
       "error"
     ]
+  ],
+  "app.issues.startSession": [
+    "Start session"
   ],
   "app.issues.stateAll": [
     "All"

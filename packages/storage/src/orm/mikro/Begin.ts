@@ -17,15 +17,17 @@ export function busy(error: unknown): boolean {
 
 export const WAL_JOURNAL_SIZE_LIMIT_BYTES = 64 * 1024 * 1024;
 export const WAL_AUTOCHECKPOINT_PAGES = 1000;
+export const SQLITE_MMAP_SIZE_BYTES = 256 * 1024 * 1024;
 export const SQLITE_READ_PRAGMAS: readonly string[] = [
   "PRAGMA cache_size = -64000",
   "PRAGMA temp_store = MEMORY",
+  `PRAGMA mmap_size = ${SQLITE_MMAP_SIZE_BYTES}`,
+  `PRAGMA journal_size_limit = ${WAL_JOURNAL_SIZE_LIMIT_BYTES}`,
 ];
 
 export const WAL_PRAGMAS: readonly string[] = [
   ...SQLITE_READ_PRAGMAS,
   "PRAGMA synchronous = NORMAL",
-  `PRAGMA journal_size_limit = ${WAL_JOURNAL_SIZE_LIMIT_BYTES}`,
   `PRAGMA wal_autocheckpoint = ${WAL_AUTOCHECKPOINT_PAGES}`,
 ];
 

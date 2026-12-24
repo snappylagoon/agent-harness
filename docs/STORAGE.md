@@ -210,6 +210,12 @@ Other notes: `libsql` keeps a database file open until its statements are collec
 folder with a libSQL file in it cannot be deleted at once (the test `World` tolerates `EBUSY`). Memories: `search` ranks in code on every database. Rows with the same `createdAt` come back in the database's order.
 Opening takes about 20 ms after the first (metadata discovery, about 300 ms once), `createSchema` 10 to 25 ms.
 
+## Upkeep and pragmas
+
+Both connections of a file SQLite database (writer and reader) set `cache_size`, `temp_store`, `mmap_size` (`SQLITE_MMAP_SIZE_BYTES`, 256 MB) and `journal_size_limit` (64 MB); the writer adds `synchronous = NORMAL` and `wal_autocheckpoint`. The lists are in `orm/mikro/Begin.ts`. `busy_timeout` stays 0.
+
+`UpkeepScheduler` (`orm/mikro/Upkeep.ts`) keeps the WAL small. It exists only for file SQLite (the store has a reader) and starts after `createSchema`. A timer (unref, every 5 s) asks the pure function `decideUpkeep` for one action: `optimize` (at the start and every 4 hours), `checkpoint_passive` (200 or more lease grants since the last checkpoint and the writer quiet for 2 s), `checkpoint_truncate` (the writer quiet for 60 s and no reader snapshot open). It does nothing while a unit holds the writer lease or waits for it. To act, it takes the writer lease itself with the label `upkeep` (a normal short hold, visible in `lease_held`), decides again, and skips if a waiter arrived. A busy answer is swallowed. `close()` stops it first; the close-time `PRAGMA optimize` stays. Each action writes one host-log line of kind `upkeep` ([LOGGING.md](LOGGING.md)): `action`, `ms`, `outcome` (`done`, `busy`, `failed`) and, for a checkpoint, `busy`, `log`, `checkpointed`. Test: `tests/storage/Upkeep.test.ts`.
+
 ## Search tables: turn edges, vectors, the embedding queue
 
 Three tables (`EntitiesSearch.ts`, repositories `Embeddings.ts`; ports `ISessionTurnEdgeRepository` `edges`, `ISessionVectorRepository` `vectors`,

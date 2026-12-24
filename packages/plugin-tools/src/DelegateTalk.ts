@@ -17,7 +17,7 @@ export const DelegateTalkOptionsSchema = z.strictObject({
 export type DelegateTalkOptions = z.input<typeof DelegateTalkOptionsSchema>;
 
 interface IStorageSeam {
-  unitOfWork(): Promise<ISessionUnitOfWork>;
+  unitOfWork(label?: string): Promise<ISessionUnitOfWork>;
 }
 
 function storageOf(ctx: Context): IStorageSeam {
@@ -34,9 +34,9 @@ export default definePlugin<DelegateTalkOptions>({
   capabilities: [PluginCapability.ContributeTools],
   async apply(ctx, options) {
     const given = DelegateTalkOptionsSchema.parse(options);
-    const open = async (): Promise<LookupUnit> => {
+    const open = async (label?: string): Promise<LookupUnit> => {
       const storage = storageOf(ctx);
-      const uow = await storage.unitOfWork();
+      const uow = await storage.unitOfWork(label);
       return { uow, release: async () => await uow.commit() };
     };
     const runtimes = delegateTalkTools({

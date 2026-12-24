@@ -1,0 +1,17 @@
+{"t":"2026-12-24T06:05:11.837Z","level":"warn","kind":"loop_lag","pid":38884,"driftMs":224,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T06:05:12.218Z","level":"warn","kind":"loop_lag","pid":38884,"driftMs":281,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T06:05:13.887Z","level":"warn","kind":"loop_lag","pid":38884,"driftMs":310,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T06:05:14.746Z","level":"warn","kind":"loop_lag","pid":38884,"driftMs":268,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T06:05:14.946Z","level":"warn","kind":"slow_transaction","pid":38884,"label":"turns.claim","ms":217,"statements":12}
+{"t":"2026-12-24T06:05:15.564Z","level":"warn","kind":"slow_transaction","pid":38884,"label":"turn.execute","ms":210,"statements":12}
+{"t":"2026-12-24T06:05:16.084Z","level":"warn","kind":"slow_transaction","pid":38884,"label":"turn.execute","ms":225,"statements":12}
+{"t":"2026-12-24T06:05:16.835Z","level":"warn","kind":"slow_transaction","pid":38884,"label":"turn.execute","ms":216,"statements":12}
+{"t":"2026-12-24T06:05:18.288Z","level":"warn","kind":"slow_transaction","pid":38884,"label":"turn.execute","ms":213,"statements":12}
+{"t":"2026-12-24T06:05:20.012Z","level":"warn","kind":"slow_transaction","pid":38884,"label":"turn.execute","ms":215,"statements":12}
+{"t":"2026-12-24T06:05:20.917Z","level":"warn","kind":"slow_transaction","pid":38884,"label":"turn.execute","ms":220,"statements":12}
+{"t":"2026-12-24T06:05:21.940Z","level":"warn","kind":"git_queue","pid":38884,"op":"--git-dir","lane":"snapshot","waitMs":1338,"queued":0}
+{"t":"2026-12-24T06:05:22.566Z","level":"warn","kind":"slow_transaction","pid":38884,"label":"turn.execute","ms":220,"statements":12}
+{"t":"2026-12-24T06:05:23.442Z","level":"warn","kind":"git_queue","pid":38884,"op":"--git-dir","lane":"snapshot","waitMs":1184,"queued":0}
+{"t":"2026-12-24T06:05:24.657Z","level":"warn","kind":"slow_transaction","pid":38884,"label":"turn.execute","ms":217,"statements":12}
+{"t":"2026-12-24T06:05:25.096Z","level":"warn","kind":"slow_transaction","pid":38884,"label":"turn.execute","ms":219,"statements":12}
+{"t":"2026-12-24T06:05:30.428Z","level":"warn","kind":"slow_transaction","pid":38884,"label":"turn.execute","ms":229,"statements":24}

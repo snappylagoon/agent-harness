@@ -1,0 +1,16 @@
+{"t":"2026-12-24T04:53:30.656Z","level":"warn","kind":"loop_lag","pid":8220,"driftMs":594,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T04:53:32.018Z","level":"warn","kind":"loop_lag","pid":8220,"driftMs":1262,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T04:53:32.527Z","level":"warn","kind":"loop_lag","pid":8220,"driftMs":410,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T04:53:34.165Z","level":"warn","kind":"slow_transaction","pid":8220,"label":"turn.execute","ms":225,"statements":12}
+{"t":"2026-12-24T04:53:36.132Z","level":"warn","kind":"slow_transaction","pid":8220,"label":"turn.execute","ms":218,"statements":12}
+{"t":"2026-12-24T04:53:36.388Z","level":"warn","kind":"loop_lag","pid":8220,"driftMs":233,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T04:53:36.680Z","level":"warn","kind":"slow_transaction","pid":8220,"label":"turn.execute","ms":216,"statements":12}
+{"t":"2026-12-24T04:53:36.887Z","level":"warn","kind":"slow_transaction","pid":8220,"label":"turn.execute","ms":207,"statements":12}
+{"t":"2026-12-24T04:53:37.527Z","level":"warn","kind":"slow_transaction","pid":8220,"label":"turn.execute","ms":216,"statements":12}
+{"t":"2026-12-24T04:53:40.704Z","level":"warn","kind":"slow_transaction","pid":8220,"label":"turn.execute","ms":220,"statements":12}
+{"t":"2026-12-24T04:53:41.225Z","level":"warn","kind":"slow_transaction","pid":8220,"label":"turn.execute","ms":228,"statements":24}
+{"t":"2026-12-24T04:53:41.979Z","level":"warn","kind":"loop_lag","pid":8220,"driftMs":213,"inFlight":1,"ops":[{"op":"DELETE /api/v1/harness/sessions/39e2f0ba-0982-4b8b-9878-2f66a4cc03c2","ms":4803}]}
+{"t":"2026-12-24T04:53:42.254Z","level":"warn","kind":"slow_transaction","pid":8220,"label":"turn.execute","ms":218,"statements":12}
+{"t":"2026-12-24T04:53:43.694Z","level":"warn","kind":"slow_transaction","pid":8220,"label":"turn.execute","ms":213,"statements":12}
+{"t":"2026-12-24T04:53:44.388Z","level":"warn","kind":"slow_transaction","pid":8220,"label":"turn.execute","ms":209,"statements":12}
+{"t":"2026-12-24T04:53:49.477Z","level":"warn","kind":"slow_transaction","pid":8220,"label":"turn.execute","ms":226,"statements":24}

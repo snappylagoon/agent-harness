@@ -1,0 +1,92 @@
+{"t":"2026-12-24T05:15:31.907Z","level":"warn","kind":"loop_lag","pid":30864,"driftMs":1402,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T05:15:33.544Z","level":"warn","kind":"loop_lag","pid":30864,"driftMs":1537,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T05:15:34.508Z","level":"warn","kind":"loop_lag","pid":30864,"driftMs":864,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T05:15:35.232Z","level":"warn","kind":"loop_lag","pid":30864,"driftMs":625,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T05:15:35.630Z","level":"warn","kind":"loop_lag","pid":30864,"driftMs":298,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T05:15:36.687Z","level":"warn","kind":"loop_lag","pid":30864,"driftMs":308,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T05:15:39.117Z","level":"warn","kind":"slow_transaction","pid":30864,"label":"turn.execute","ms":232,"statements":12}
+{"t":"2026-12-24T05:15:39.387Z","level":"warn","kind":"loop_lag","pid":30864,"driftMs":276,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T05:15:40.094Z","level":"warn","kind":"loop_lag","pid":30864,"driftMs":226,"inFlight":1,"ops":[{"op":"POST /api/v1/harness/sessions/048c6290-d17e-439c-9ebf-663233d4be08/turns","ms":12}]}
+{"t":"2026-12-24T05:15:40.646Z","level":"warn","kind":"loop_lag","pid":30864,"driftMs":210,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T05:15:40.817Z","level":"warn","kind":"slow_transaction","pid":30864,"label":"turn.execute","ms":220,"statements":12}
+{"t":"2026-12-24T05:15:41.032Z","level":"warn","kind":"slow_transaction","pid":30864,"label":"turn.execute","ms":214,"statements":12}
+{"t":"2026-12-24T05:15:41.032Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":527,"holder":"turn.execute","holderHeldMs":527}
+{"t":"2026-12-24T05:15:41.040Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":526,"holder":"host.withEnv","holderHeldMs":526}
+{"t":"2026-12-24T05:15:41.044Z","level":"warn","kind":"lease_wait","pid":30864,"label":"host.withEnv","outcome":"granted","waitedMs":523,"holder":"bus (event log)","holderHeldMs":524}
+{"t":"2026-12-24T05:15:41.045Z","level":"warn","kind":"lease_wait","pid":30864,"label":"host.withEnv","outcome":"granted","waitedMs":521,"holder":"turn.execute","holderHeldMs":523}
+{"t":"2026-12-24T05:15:41.046Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":516,"holder":"turn.execute","holderHeldMs":517}
+{"t":"2026-12-24T05:15:41.048Z","level":"warn","kind":"lease_wait","pid":30864,"label":"host.withEnv","outcome":"granted","waitedMs":513,"holder":"turn.execute","holderHeldMs":517}
+{"t":"2026-12-24T05:15:41.068Z","level":"warn","kind":"lease_wait","pid":30864,"label":"bus (event log)","outcome":"granted","waitedMs":515,"holder":"host.withEnv","holderHeldMs":524}
+{"t":"2026-12-24T05:15:41.471Z","level":"warn","kind":"loop_lag","pid":30864,"driftMs":403,"inFlight":1,"ops":[{"op":"POST /api/v1/harness/sessions/c0cfa7c6-6ac6-41f8-b884-59cd9e83677c/turns","ms":30}]}
+{"t":"2026-12-24T05:15:41.843Z","level":"warn","kind":"loop_lag","pid":30864,"driftMs":272,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T05:15:42.017Z","level":"warn","kind":"slow_transaction","pid":30864,"label":"turn.execute","ms":241,"statements":25}
+{"t":"2026-12-24T05:15:42.232Z","level":"warn","kind":"slow_transaction","pid":30864,"label":"turn.execute","ms":215,"statements":12}
+{"t":"2026-12-24T05:15:42.232Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turns.claim","outcome":"granted","waitedMs":544,"holder":"turn.execute","holderHeldMs":544}
+{"t":"2026-12-24T05:15:42.233Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":525,"holder":"turn.execute","holderHeldMs":525}
+{"t":"2026-12-24T05:15:42.236Z","level":"warn","kind":"lease_wait","pid":30864,"label":"host.withEnv","outcome":"granted","waitedMs":502,"holder":"host.withEnv","holderHeldMs":503}
+{"t":"2026-12-24T05:15:42.237Z","level":"warn","kind":"lease_wait","pid":30864,"label":"host.withEnv","outcome":"granted","waitedMs":502,"holder":"bus (event log)","holderHeldMs":502}
+{"t":"2026-12-24T05:15:42.237Z","level":"warn","kind":"lease_wait","pid":30864,"label":"bus (event log)","outcome":"granted","waitedMs":501,"holder":"host.withEnv","holderHeldMs":501}
+{"t":"2026-12-24T05:15:42.504Z","level":"warn","kind":"loop_lag","pid":30864,"driftMs":237,"inFlight":2,"ops":[{"op":"POST /api/v1/harness/sessions/7fa290bf-ee0d-4b6f-b220-5a5b18839f52/turns","ms":5},{"op":"POST /api/v1/harness/sessions/0f8bd431-0699-41f4-8a73-db60859f9008/turns","ms":3}]}
+{"t":"2026-12-24T05:15:42.694Z","level":"warn","kind":"slow_transaction","pid":30864,"label":"turn.execute","ms":215,"statements":13}
+{"t":"2026-12-24T05:15:43.028Z","level":"warn","kind":"loop_lag","pid":30864,"driftMs":324,"inFlight":1,"ops":[{"op":"POST /api/v1/harness/sessions/5d5eaa3e-6966-47d8-8dd9-3a6346cf1e00/turns","ms":2}]}
+{"t":"2026-12-24T05:15:43.368Z","level":"warn","kind":"slow_transaction","pid":30864,"label":"turn.execute","ms":228,"statements":13}
+{"t":"2026-12-24T05:15:43.808Z","level":"warn","kind":"loop_lag","pid":30864,"driftMs":378,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T05:15:44.182Z","level":"warn","kind":"slow_transaction","pid":30864,"label":"turn.execute","ms":214,"statements":13}
+{"t":"2026-12-24T05:15:44.393Z","level":"warn","kind":"slow_transaction","pid":30864,"label":"turn.execute","ms":211,"statements":13}
+{"t":"2026-12-24T05:15:44.606Z","level":"warn","kind":"slow_transaction","pid":30864,"label":"turn.execute","ms":213,"statements":13}
+{"t":"2026-12-24T05:15:44.606Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":678,"holder":"turn.execute","holderHeldMs":685}
+{"t":"2026-12-24T05:15:44.822Z","level":"warn","kind":"slow_transaction","pid":30864,"label":"turn.execute","ms":216,"statements":13}
+{"t":"2026-12-24T05:15:44.822Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":860,"holder":"host.withEnv","holderHeldMs":860}
+{"t":"2026-12-24T05:15:44.828Z","level":"warn","kind":"lease_wait","pid":30864,"label":"bus (event log)","outcome":"granted","waitedMs":863,"holder":"bus (event log)","holderHeldMs":863}
+{"t":"2026-12-24T05:15:44.829Z","level":"warn","kind":"lease_wait","pid":30864,"label":"bus (event log)","outcome":"granted","waitedMs":863,"holder":"host.withEnv","holderHeldMs":863}
+{"t":"2026-12-24T05:15:44.830Z","level":"warn","kind":"lease_wait","pid":30864,"label":"host.withEnv","outcome":"granted","waitedMs":863,"holder":"turn.execute","holderHeldMs":863}
+{"t":"2026-12-24T05:15:44.831Z","level":"warn","kind":"lease_wait","pid":30864,"label":"bus (event log)","outcome":"granted","waitedMs":798,"holder":"turn.execute","holderHeldMs":864}
+{"t":"2026-12-24T05:15:44.832Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":797,"holder":"turn.execute","holderHeldMs":865}
+{"t":"2026-12-24T05:15:44.846Z","level":"warn","kind":"lease_wait","pid":30864,"label":"host.withEnv","outcome":"granted","waitedMs":790,"holder":"turn.execute","holderHeldMs":879}
+{"t":"2026-12-24T05:15:44.971Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":895,"holder":"turn.execute","holderHeldMs":1004}
+{"t":"2026-12-24T05:15:44.973Z","level":"warn","kind":"slow_request","pid":30864,"op":"turns.start","status":202,"ms":918,"requestId":"f9e349d4-4655-41d8-acad-43419c3c55c8"}
+{"t":"2026-12-24T05:15:44.994Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":900,"holder":"turn.execute","holderHeldMs":1027}
+{"t":"2026-12-24T05:15:45.040Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":817,"holder":"turn.execute","holderHeldMs":858}
+{"t":"2026-12-24T05:15:45.082Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":818,"holder":"turn.execute","holderHeldMs":900}
+{"t":"2026-12-24T05:15:45.109Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":837,"holder":"turn.execute","holderHeldMs":927}
+{"t":"2026-12-24T05:15:45.121Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":845,"holder":"turn.execute","holderHeldMs":939}
+{"t":"2026-12-24T05:15:45.129Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":852,"holder":"turn.execute","holderHeldMs":948}
+{"t":"2026-12-24T05:15:45.146Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":868,"holder":"turn.execute","holderHeldMs":964}
+{"t":"2026-12-24T05:15:45.155Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":872,"holder":"turn.execute","holderHeldMs":974}
+{"t":"2026-12-24T05:15:45.158Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":862,"holder":"turn.execute","holderHeldMs":976}
+{"t":"2026-12-24T05:15:45.159Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":622,"holder":"turn.execute","holderHeldMs":766}
+{"t":"2026-12-24T05:15:45.164Z","level":"warn","kind":"lease_wait","pid":30864,"label":"host.withEnv","outcome":"granted","waitedMs":590,"holder":"turn.execute","holderHeldMs":771}
+{"t":"2026-12-24T05:15:45.215Z","level":"warn","kind":"lease_wait","pid":30864,"label":"host.facts","outcome":"granted","waitedMs":573,"holder":"turn.execute","holderHeldMs":609}
+{"t":"2026-12-24T05:15:45.216Z","level":"warn","kind":"slow_request","pid":30864,"op":"turns.start","status":202,"ms":644,"requestId":"3ce0b0a4-5172-43a5-8f74-a776161eb7ec"}
+{"t":"2026-12-24T05:15:45.348Z","level":"warn","kind":"loop_lag","pid":30864,"driftMs":533,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T05:15:46.258Z","level":"warn","kind":"loop_lag","pid":30864,"driftMs":710,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T05:15:46.456Z","level":"warn","kind":"slow_transaction","pid":30864,"label":"turn.execute","ms":217,"statements":13}
+{"t":"2026-12-24T05:15:46.680Z","level":"warn","kind":"slow_transaction","pid":30864,"label":"turns.claim","ms":223,"statements":13}
+{"t":"2026-12-24T05:15:46.897Z","level":"warn","kind":"slow_transaction","pid":30864,"label":"turn.execute","ms":216,"statements":24}
+{"t":"2026-12-24T05:15:46.897Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":639,"holder":"turn.execute","holderHeldMs":662}
+{"t":"2026-12-24T05:15:46.900Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":615,"holder":"turn.execute","holderHeldMs":665}
+{"t":"2026-12-24T05:15:46.906Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":620,"holder":"turn.execute","holderHeldMs":671}
+{"t":"2026-12-24T05:15:46.909Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":623,"holder":"turn.execute","holderHeldMs":674}
+{"t":"2026-12-24T05:15:46.919Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":632,"holder":"turn.execute","holderHeldMs":684}
+{"t":"2026-12-24T05:15:46.922Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":634,"holder":"turn.execute","holderHeldMs":687}
+{"t":"2026-12-24T05:15:46.925Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":638,"holder":"turn.execute","holderHeldMs":690}
+{"t":"2026-12-24T05:15:46.927Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":640,"holder":"turn.execute","holderHeldMs":692}
+{"t":"2026-12-24T05:15:46.929Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":641,"holder":"turn.execute","holderHeldMs":694}
+{"t":"2026-12-24T05:15:46.932Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":644,"holder":"turn.execute","holderHeldMs":697}
+{"t":"2026-12-24T05:15:46.944Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":656,"holder":"turn.execute","holderHeldMs":708}
+{"t":"2026-12-24T05:15:46.957Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":669,"holder":"turn.execute","holderHeldMs":722}
+{"t":"2026-12-24T05:15:46.960Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":671,"holder":"turn.execute","holderHeldMs":724}
+{"t":"2026-12-24T05:15:46.970Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":682,"holder":"turn.execute","holderHeldMs":735}
+{"t":"2026-12-24T05:15:46.990Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":702,"holder":"turn.execute","holderHeldMs":755}
+{"t":"2026-12-24T05:15:47.002Z","level":"warn","kind":"lease_wait","pid":30864,"label":"host.stream","outcome":"granted","waitedMs":705,"holder":"turn.execute","holderHeldMs":767}
+{"t":"2026-12-24T05:15:47.005Z","level":"warn","kind":"lease_wait","pid":30864,"label":"turn.execute","outcome":"granted","waitedMs":669,"holder":"turn.execute","holderHeldMs":770}
+{"t":"2026-12-24T05:15:47.020Z","level":"warn","kind":"lease_wait","pid":30864,"label":"host.facts","outcome":"granted","waitedMs":606,"holder":"turn.execute","holderHeldMs":785}
+{"t":"2026-12-24T05:15:47.062Z","level":"warn","kind":"lease_wait","pid":30864,"label":"host.facts","outcome":"granted","waitedMs":642,"holder":"turn.execute","holderHeldMs":827}
+{"t":"2026-12-24T05:15:47.084Z","level":"warn","kind":"lease_wait","pid":30864,"label":"host.withEnv","outcome":"granted","waitedMs":609,"holder":"turns.claim","holderHeldMs":627}
+{"t":"2026-12-24T05:15:47.116Z","level":"warn","kind":"slow_request","pid":30864,"op":"turns.start","status":202,"ms":642,"requestId":"cd1f13a5-ea94-4f5c-b1b3-e7baa86ec7ed"}
+{"t":"2026-12-24T05:15:47.406Z","level":"warn","kind":"loop_lag","pid":30864,"driftMs":520,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T05:15:48.217Z","level":"warn","kind":"loop_lag","pid":30864,"driftMs":252,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T05:15:48.390Z","level":"warn","kind":"slow_transaction","pid":30864,"label":"turn.execute","ms":213,"statements":12}
+{"t":"2026-12-24T05:15:48.600Z","level":"warn","kind":"slow_transaction","pid":30864,"label":"turn.execute","ms":210,"statements":13}
+{"t":"2026-12-24T05:15:49.122Z","level":"warn","kind":"loop_lag","pid":30864,"driftMs":500,"inFlight":4,"ops":[{"op":"POST /api/v1/harness/sessions/e20ffa3e-c6bd-484d-9d44-54655f720f6b/turns","ms":19},{"op":"POST /api/v1/harness/sessions/816805d2-1d6e-43ef-9198-320cc2384871/turns","ms":16},{"op":"POST /api/v1/harness/sessions/65eca99d-9d42-40b8-b7f2-dc9e8af7aa0b/turns","ms":15},{"op":"POST /api/v1/harness/sessions/43f7192b-73fa-4e88-b67e-4eff83616f14/turns","ms":14}]}
+{"t":"2026-12-24T05:15:49.751Z","level":"warn","kind":"loop_lag","pid":30864,"driftMs":529,"inFlight":0,"ops":[]}

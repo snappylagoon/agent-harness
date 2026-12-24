@@ -1,0 +1,35 @@
+{"t":"2026-12-24T06:06:27.650Z","level":"warn","kind":"loop_lag","pid":12808,"driftMs":928,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T06:06:28.872Z","level":"warn","kind":"loop_lag","pid":12808,"driftMs":1122,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T06:06:29.445Z","level":"warn","kind":"loop_lag","pid":12808,"driftMs":473,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T06:06:31.115Z","level":"warn","kind":"slow_transaction","pid":12808,"label":"turn.execute","ms":237,"statements":12}
+{"t":"2026-12-24T06:06:31.949Z","level":"warn","kind":"loop_lag","pid":12808,"driftMs":507,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T06:06:32.307Z","level":"warn","kind":"slow_transaction","pid":12808,"label":"turn.execute","ms":221,"statements":12}
+{"t":"2026-12-24T06:06:34.847Z","level":"warn","kind":"slow_transaction","pid":12808,"label":"turn.execute","ms":214,"statements":12}
+{"t":"2026-12-24T06:06:35.060Z","level":"warn","kind":"slow_transaction","pid":12808,"label":"turn.execute","ms":213,"statements":12}
+{"t":"2026-12-24T06:06:35.301Z","level":"warn","kind":"slow_transaction","pid":12808,"label":"turn.execute","ms":241,"statements":24}
+{"t":"2026-12-24T06:06:35.301Z","level":"warn","kind":"lease_wait","pid":12808,"label":"turn.execute","outcome":"granted","waitedMs":608,"holder":"turn.execute","holderHeldMs":675}
+{"t":"2026-12-24T06:06:35.305Z","level":"warn","kind":"lease_wait","pid":12808,"label":"turn.execute","outcome":"granted","waitedMs":611,"holder":"turn.execute","holderHeldMs":678}
+{"t":"2026-12-24T06:06:35.307Z","level":"warn","kind":"lease_wait","pid":12808,"label":"host.withEnv","outcome":"granted","waitedMs":610,"holder":"turn.execute","holderHeldMs":680}
+{"t":"2026-12-24T06:06:35.339Z","level":"warn","kind":"slow_request","pid":12808,"op":"turns.start","status":202,"ms":643,"requestId":"771209a4-259b-466b-9fa2-c076663d4352"}
+{"t":"2026-12-24T06:06:35.875Z","level":"warn","kind":"slow_transaction","pid":12808,"label":"turn.execute","ms":215,"statements":12}
+{"t":"2026-12-24T06:06:36.089Z","level":"warn","kind":"slow_transaction","pid":12808,"label":"turn.execute","ms":214,"statements":12}
+{"t":"2026-12-24T06:06:36.410Z","level":"warn","kind":"loop_lag","pid":12808,"driftMs":308,"inFlight":1,"ops":[{"op":"DELETE /api/v1/harness/sessions/03f2d4a4-5d63-4237-b277-7ac416eef151","ms":3494}]}
+{"t":"2026-12-24T06:06:36.747Z","level":"warn","kind":"slow_transaction","pid":12808,"label":"turn.execute","ms":218,"statements":12}
+{"t":"2026-12-24T06:06:39.923Z","level":"warn","kind":"slow_transaction","pid":12808,"label":"turn.execute","ms":210,"statements":12}
+{"t":"2026-12-24T06:06:40.133Z","level":"warn","kind":"slow_transaction","pid":12808,"label":"turn.execute","ms":210,"statements":12}
+{"t":"2026-12-24T06:06:40.781Z","level":"warn","kind":"slow_transaction","pid":12808,"label":"turn.execute","ms":217,"statements":12}
+{"t":"2026-12-24T06:06:40.996Z","level":"warn","kind":"slow_transaction","pid":12808,"label":"turns.claim","ms":214,"statements":12}
+{"t":"2026-12-24T06:06:41.447Z","level":"warn","kind":"loop_lag","pid":12808,"driftMs":447,"inFlight":1,"ops":[{"op":"DELETE /api/v1/harness/sessions/03f2d4a4-5d63-4237-b277-7ac416eef151","ms":8532}]}
+{"t":"2026-12-24T06:06:41.829Z","level":"warn","kind":"slow_transaction","pid":12808,"label":"turn.execute","ms":228,"statements":12}
+{"t":"2026-12-24T06:06:42.040Z","level":"warn","kind":"slow_transaction","pid":12808,"label":"turn.execute","ms":211,"statements":12}
+{"t":"2026-12-24T06:06:42.040Z","level":"warn","kind":"lease_wait","pid":12808,"label":"turn.execute","outcome":"granted","waitedMs":591,"holder":"turn.execute","holderHeldMs":615}
+{"t":"2026-12-24T06:06:42.043Z","level":"warn","kind":"lease_wait","pid":12808,"label":"host.withEnv","outcome":"granted","waitedMs":589,"holder":"turn.execute","holderHeldMs":618}
+{"t":"2026-12-24T06:06:42.044Z","level":"warn","kind":"lease_wait","pid":12808,"label":"turn.execute","outcome":"granted","waitedMs":562,"holder":"turn.execute","holderHeldMs":619}
+{"t":"2026-12-24T06:06:42.045Z","level":"warn","kind":"lease_wait","pid":12808,"label":"turn.execute","outcome":"granted","waitedMs":562,"holder":"turn.execute","holderHeldMs":620}
+{"t":"2026-12-24T06:06:42.046Z","level":"warn","kind":"lease_wait","pid":12808,"label":"turn.execute","outcome":"granted","waitedMs":561,"holder":"turn.execute","holderHeldMs":621}
+{"t":"2026-12-24T06:06:42.438Z","level":"warn","kind":"loop_lag","pid":12808,"driftMs":335,"inFlight":1,"ops":[{"op":"DELETE /api/v1/harness/sessions/03f2d4a4-5d63-4237-b277-7ac416eef151","ms":9522}]}
+{"t":"2026-12-24T06:06:42.807Z","level":"warn","kind":"slow_transaction","pid":12808,"label":"turn.execute","ms":217,"statements":12}
+{"t":"2026-12-24T06:06:44.100Z","level":"warn","kind":"slow_transaction","pid":12808,"label":"turn.execute","ms":226,"statements":12}
+{"t":"2026-12-24T06:06:45.614Z","level":"warn","kind":"slow_transaction","pid":12808,"label":"turn.execute","ms":216,"statements":12}
+{"t":"2026-12-24T06:06:45.922Z","level":"warn","kind":"loop_lag","pid":12808,"driftMs":285,"inFlight":1,"ops":[{"op":"DELETE /api/v1/harness/sessions/03f2d4a4-5d63-4237-b277-7ac416eef151","ms":13007}]}
+{"t":"2026-12-24T06:06:46.239Z","level":"warn","kind":"slow_transaction","pid":12808,"label":"turn.execute","ms":216,"statements":12}

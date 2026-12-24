@@ -1,0 +1,274 @@
+{
+  "ok": true,
+  "stale": null,
+  "resultPath": "C:\\Users\\user\\AppData\\Local\\Temp\\agent-harness-stress-run-qtzuzC\\result.json",
+  "args": {
+    "sessions": 1,
+    "personas": "spammer=1,churner=1",
+    "durationS": 20,
+    "seed": "1",
+    "profile": "stress-mock-wide",
+    "transcriptMessages": 1000,
+    "transcriptSessions": 2,
+    "repoFiles": 1000,
+    "ui": 0
+  },
+  "personas": [
+    {
+      "id": "typist-1",
+      "name": "typist",
+      "final": "stopped",
+      "cycles": 2,
+      "stats": {
+        "turnsCompleted": 2,
+        "turnsFailed": 0,
+        "turnsStale": 0,
+        "sent": 3,
+        "tolerated": 0,
+        "unexpected": 0,
+        "refusals": 0,
+        "gaps": 0
+      }
+    },
+    {
+      "id": "spammer-1",
+      "name": "spammer",
+      "final": "stopped",
+      "cycles": 0,
+      "stats": {
+        "turnsCompleted": 0,
+        "turnsFailed": 0,
+        "turnsStale": 0,
+        "sent": 8,
+        "tolerated": 0,
+        "unexpected": 0,
+        "refusals": 0,
+        "gaps": 0
+      }
+    },
+    {
+      "id": "churner-1",
+      "name": "churner",
+      "final": "stopped",
+      "cycles": 0,
+      "stats": {
+        "turnsCompleted": 1,
+        "turnsFailed": 0,
+        "turnsStale": 0,
+        "sent": 1,
+        "tolerated": 0,
+        "unexpected": 0,
+        "refusals": 0,
+        "gaps": 0
+      }
+    }
+  ],
+  "totals": {
+    "turnsCompleted": 3,
+    "turnsFailed": 0,
+    "turnsStale": 0,
+    "sent": 12,
+    "tolerated": 0,
+    "unexpected": 0,
+    "refusals": 0,
+    "gaps": 0
+  },
+  "metrics": {
+    "ops": {
+      "sessions.create": {
+        "count": 3,
+        "p50": 278.47360000002664,
+        "p90": 321.797600000049,
+        "p95": 321.797600000049,
+        "p99": 321.797600000049,
+        "max": 321.797600000049,
+        "errors": 0
+      },
+      "turn_complete": {
+        "count": 3,
+        "p50": 2620.5986000000266,
+        "p90": 16779.666199999978,
+        "p95": 16779.666199999978,
+        "p99": 16779.666199999978,
+        "max": 16779.666199999978,
+        "errors": 0
+      },
+      "turns.cancel": {
+        "count": 1,
+        "p50": 20.48369999998249,
+        "p90": 20.48369999998249,
+        "p95": 20.48369999998249,
+        "p99": 20.48369999998249,
+        "max": 20.48369999998249,
+        "errors": 0
+      },
+      "turns.get": {
+        "count": 3,
+        "p50": 75.22349999996368,
+        "p90": 109.91140000009909,
+        "p95": 109.91140000009909,
+        "p99": 109.91140000009909,
+        "max": 109.91140000009909,
+        "errors": 0
+      },
+      "turns.queue.list": {
+        "count": 62,
+        "p50": 9.025099999969825,
+        "p90": 20.611400000052527,
+        "p95": 76.23349999997299,
+        "p99": 178.18050000001676,
+        "max": 178.18050000001676,
+        "errors": 0
+      },
+      "turns.queue.move": {
+        "count": 1,
+        "p50": 12.438000000081956,
+        "p90": 12.438000000081956,
+        "p95": 12.438000000081956,
+        "p99": 12.438000000081956,
+        "max": 12.438000000081956,
+        "errors": 0
+      },
+      "turns.queue.withdraw": {
+        "count": 1,
+        "p50": 23.964700000011362,
+        "p90": 23.964700000011362,
+        "p95": 23.964700000011362,
+        "p99": 23.964700000011362,
+        "max": 23.964700000011362,
+        "errors": 0
+      },
+      "turns.start": {
+        "count": 12,
+        "p50": 37.799300000071526,
+        "p90": 79.4599000000162,
+        "p95": 271.70779999997467,
+        "p99": 271.70779999997467,
+        "max": 271.70779999997467,
+        "errors": 0
+      }
+    },
+    "errorsByCode": {},
+    "hostRss": {
+      "samples": 4,
+      "lastMb": 8.66796875,
+      "maxMb": 8.66796875
+    },
+    "hostLog": {
+      "lines": 20,
+      "byKind": {
+        "job_start": 1,
+        "session_started": 3,
+        "turn_finished": 3,
+        "turn_failed": 1,
+        "slow_transaction": 3,
+        "upkeep": 1,
+        "git_call": 6,
+        "git_queue": 1,
+        "session_closed": 1
+      },
+      "loopLag": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "loopLagInFlightMax": null,
+      "loopStall": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "leaseWait": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "leaseWaitOutcomes": {},
+      "leaseHeld": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "gitQueue": {
+        "count": 1,
+        "p50": 1325,
+        "p90": 1325,
+        "p95": 1325,
+        "p99": 1325,
+        "max": 1325
+      },
+      "gitQueueMaxQueued": 0,
+      "gitQueueTimedOut": 0,
+      "slowTransaction": {
+        "count": 3,
+        "p50": 220,
+        "p90": 222,
+        "p95": 222,
+        "p99": 222,
+        "max": 222
+      },
+      "slowTransactionMaxStatements": 12,
+      "sqlBusy": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "sqlBusyRetriesSum": 0,
+      "sqlBusyRetriesMax": null,
+      "sqlBusyOutcomes": {},
+      "slowRequest": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "slowRequestStatus": {},
+      "sqlMs": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "awaitMs": {
+        "count": 0,
+        "p50": null,
+        "p90": null,
+        "p95": null,
+        "p99": null,
+        "max": null
+      },
+      "syncRunningMax": null,
+      "memory": {
+        "samples": 0,
+        "rssMbLast": null,
+        "rssMbMax": null,
+        "heapUsedMbLast": null,
+        "heapUsedMbMax": null,
+        "heapSlopeMbPerHour": null
+      }
+    }
+  },
+  "elapsedS": 37.6,
+  "hostPid": 3772,
+  "hostStopped": true,
+  "ui": null
+}

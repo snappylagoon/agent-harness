@@ -1,0 +1,17 @@
+{"t":"2026-12-24T04:36:20.402Z","level":"warn","kind":"loop_lag","pid":27476,"driftMs":273,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T04:36:20.782Z","level":"warn","kind":"loop_lag","pid":27476,"driftMs":280,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T04:36:21.211Z","level":"warn","kind":"loop_lag","pid":27476,"driftMs":329,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T04:36:22.556Z","level":"warn","kind":"loop_lag","pid":27476,"driftMs":215,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T04:36:25.090Z","level":"warn","kind":"loop_lag","pid":27476,"driftMs":406,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T04:36:25.450Z","level":"warn","kind":"slow_transaction","pid":27476,"label":"turn.execute","ms":230,"statements":12}
+{"t":"2026-12-24T04:36:25.671Z","level":"warn","kind":"slow_transaction","pid":27476,"label":"turn.execute","ms":221,"statements":12}
+{"t":"2026-12-24T04:36:28.344Z","level":"warn","kind":"slow_transaction","pid":27476,"label":"turn.execute","ms":217,"statements":12}
+{"t":"2026-12-24T04:36:29.661Z","level":"warn","kind":"git_queue","pid":27476,"op":"--git-dir","lane":"snapshot","waitMs":1640,"queued":0}
+{"t":"2026-12-24T04:36:29.954Z","level":"warn","kind":"slow_transaction","pid":27476,"label":"turn.execute","ms":215,"statements":12}
+{"t":"2026-12-24T04:36:30.168Z","level":"warn","kind":"slow_transaction","pid":27476,"label":"turn.execute","ms":214,"statements":12}
+{"t":"2026-12-24T04:36:32.471Z","level":"warn","kind":"slow_transaction","pid":27476,"label":"turn.execute","ms":218,"statements":12}
+{"t":"2026-12-24T04:36:34.695Z","level":"warn","kind":"slow_transaction","pid":27476,"label":"turn.execute","ms":220,"statements":12}
+{"t":"2026-12-24T04:36:36.956Z","level":"warn","kind":"slow_transaction","pid":27476,"label":"turn.execute","ms":217,"statements":12}
+{"t":"2026-12-24T04:36:38.655Z","level":"warn","kind":"loop_lag","pid":27476,"driftMs":209,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T04:36:38.927Z","level":"warn","kind":"slow_transaction","pid":27476,"label":"turn.execute","ms":224,"statements":12}
+{"t":"2026-12-24T04:36:39.870Z","level":"warn","kind":"loop_lag","pid":27476,"driftMs":327,"inFlight":0,"ops":[]}

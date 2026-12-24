@@ -11,7 +11,7 @@ export const SessionRequestEntity: EntitySchema<any> = table(
   "session_requests",
   {
     id: text("id", { primary: true }),
-    sessionId: reference(() => SessionEntity, "session_id"),
+    sessionId: reference(() => SessionEntity, "session_id", { index: false }),
     seq: integer("seq"),
     kind: text("kind"),
     disposition: text("disposition"),

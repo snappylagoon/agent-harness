@@ -205,7 +205,6 @@ export class MikroSessionRepository implements ISessionRepository {
       for (const table of [
         "session_message_feedback",
         "session_turn_feedback",
-        "session_applied_events",
         "session_tool_calls",
         "session_messages",
         "session_turn_summaries",

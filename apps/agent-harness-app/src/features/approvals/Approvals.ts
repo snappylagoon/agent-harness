@@ -47,6 +47,22 @@ export function useAnswer() {
   const queries = useQueryClient();
   return useMutation({
     mutationFn: (decision: Decision) => answerApproval(client, decision),
+    onMutate: async (decision: Decision) => {
+      await queries.cancelQueries({ queryKey: keys.approvals.waiting });
+      const previous = queries.getQueryData<readonly WaitingItem[]>(keys.approvals.waiting);
+      if (previous !== undefined) {
+        queries.setQueryData<readonly WaitingItem[]>(
+          keys.approvals.waiting,
+          previous.filter((item) => !(item.sessionId === decision.sessionId && item.askId === decision.askId)),
+        );
+      }
+      return { previous };
+    },
+    onError: (_error, _decision, context) => {
+      if (context?.previous !== undefined) {
+        queries.setQueryData<readonly WaitingItem[]>(keys.approvals.waiting, context.previous);
+      }
+    },
     onSettled: async () => {
       await queries.invalidateQueries({ queryKey: keys.approvals.all });
       await queries.invalidateQueries({ queryKey: keys.sessions.all });

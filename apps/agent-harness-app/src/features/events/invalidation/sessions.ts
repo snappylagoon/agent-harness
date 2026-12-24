@@ -10,7 +10,7 @@ export const SESSION_INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> 
   [EventType.SessionUpdated]: [...SESSION_UPDATED, keys.agents.all],
   [EventType.SessionDeleted]: [...SESSION_COUNTED, keys.agents.all, keys.automation.all, keys.browser.all],
   [EventType.SessionSummaryStored]: [keys.tree.all],
-  [EventType.TurnStarted]: [...DELEGATE, keys.sessions.attentionAll],
+  [EventType.TurnStarted]: [...DELEGATE, keys.approvals.all, keys.sessions.attentionAll],
   [EventType.TurnEnded]: [...TURN_ENDED, keys.sessions.attentionAll],
   [EventType.TurnFailed]: [...TURN_ENDED, keys.sessions.attentionAll],
   [EventType.TurnCancelled]: [...TURN_ENDED, keys.sessions.attentionAll],

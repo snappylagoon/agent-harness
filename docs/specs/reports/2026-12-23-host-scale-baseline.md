@@ -141,3 +141,34 @@ Each row names a plan step and says keep, raise, lower or defer, with the eviden
 Open before any `loop_lag_max_ms` fix: the cause of cause 2. Next measurement: run R1 N=13 with the driver at another priority (or on another machine) and take a host CPU profile. If the lag disappears, the 13 session limit is a measurement artefact of a shared machine and rank 1 to 4 stay the work; if it stays, add the profile finding as a new step ahead of rank 3.
 
 After each fix, re-run its scenario (R5 and R10 for ranks 1 and 2, R1 and R2 for lag, R11 for rank 4) with the same seed and compare with the tables above.
+
+## Appendix b3: queue delete latency with 8 sessions
+
+Measured 2026-12-24 on the commit `8e2042a9f` (step b3: the `host.facts` store unit and the read-only methods are off the write lease). Same machine, mock model profile `stress-mock-wide`, seed 1, host at below-normal priority, isolated temp data folder and port, one run, run lock held.
+
+The ramp CLI cannot restrict a scenario to one N, so the R4 persona table at N=8 was run as a single stress run (20 s of personas, 10 personas):
+
+```
+bun run stress --sessions 8 --personas typist=8,spammer=1,churner=1 --duration 20 --seed 1 --profile stress-mock-wide --ui 0
+```
+
+Exit 0: 16 turns completed, 0 stale, 0 unexpected errors.
+
+| Op (R4, N=8) | Before: base1 / base2 / base3 (first N=8 step) | After (b3) |
+|---|---|---|
+| `turns.queue.withdraw` calls | 1 / 1 / 1 | 1 |
+| `turns.queue.withdraw` p50 = p95 = max, ms | 22.7 / 30.3 / 38.0 | 84.8 |
+| `turns.queue.withdraw` error rate | 0 / 0 / 0 | 0 |
+| `sessions.delete` | no call in these steps | no call |
+| `turns.queue.list` p50 / p95 ms | not read | 93.3 / 327.7 (30 calls) |
+| `lease_wait` lines | 0 (no timeouts) | 0 |
+| `lease_held` lines | not read | 0 |
+| `loop_lag` max ms | 1031 / 1188 / 635 | 2124 (20 lines) |
+
+What this does and does not show:
+
+- Each run had one `withdraw` call, so p50, p95 and max are one sample. The 84.8 ms "after" is not slower or faster than the 22.7 to 38.0 ms "before" in any provable way: the sample is one call, and the run was a single 20 s step (the baseline steps came inside a ramp).
+- No `sessions.delete` call happened at N=8 in either series, so the delete latency (baseline 10143 and 11712 ms at N=1 and N=2) is NOT measured here.
+- There was no lease wait at all in the "after" run (`lease_wait` n=0), as in the baseline N=8 steps. The stuck delete of the plan needs a long `host.facts` store unit to be holding the lease; this short run did not reach that state, so the effect of the change on lease waits is NOT proven by this run. The proof of the change is the scoped tests of the subtasks.
+- `loop_lag` max 2124 ms is a single run on a loaded machine and is above the baseline band; it was not analysed.
+- `lease_held_max_ms` has no data in this report format (no `lease_held` lines).

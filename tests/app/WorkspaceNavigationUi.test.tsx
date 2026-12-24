@@ -8,6 +8,7 @@ import { resetPluginState } from "@agent-harness/app/lib/PluginState";
 import { resetLayouts, getLayout, updateLayout } from "@agent-harness/app/features/layout/LayoutStore";
 import { DelegateState } from "@agent-harness/client-sdk";
 import { Axis, LayoutScopeKind, PaneKind } from "@agent-harness/app/features/layout/Constants";
+import { projectTasksPaneId } from "@agent-harness/app/features/layout/ProjectTasksIdentity";
 import { closePane, openPane, splitActive } from "@agent-harness/app/features/layout/Layout";
 import { DEFAULT_COLS, DEFAULT_ROWS } from "@agent-harness/app/features/terminal/Constants";
 import { resetFlags, setFlag } from "@agent-harness/app/features/settings/Flags";
@@ -36,8 +37,16 @@ async function world(dock: boolean) {
   return { demo, view, p, q, a, b, loose, scope, sessionScope: { ...scope, sessionId: a.id } };
 }
 const focused = (root: HTMLElement, sessionId: string): boolean => root.querySelector(`[data-pane-session="${sessionId}"][data-focused="true"]`) !== null;
+const focusedChat = (root: HTMLElement, sessionId: string): boolean => root.querySelector(`[data-pane-id="chat:${sessionId}"][data-focused="true"]`) !== null;
 async function clickSession(view: ReturnType<typeof render>, id: string) {
-  const link = await waitFor(() => { const found = view.container.querySelector<HTMLAnchorElement>(`[data-slot=sidebar-chats] a[href="#/sessions/${id}"]`); if (!found) throw new Error("Waiting for sidebar session"); return found; });
+  const link = await waitFor(() => {
+    const found = [...view.container.querySelectorAll<HTMLAnchorElement>("[data-slot=sidebar-chats] a")].find((anchor) => {
+      const href = anchor.getAttribute("href") ?? "";
+      return href === `#/sessions/${id}` || (href.includes(`/sessions/${id}`) && !href.includes("beside_session="));
+    });
+    if (!found) throw new Error("Waiting for sidebar session");
+    return found;
+  });
   await act(async () => { fireEvent.click(link); await new Promise((resolve) => setTimeout(resolve, 0)); });
 }
 
@@ -95,6 +104,43 @@ describe("real route-owned sidebar activation", () => {
     fireEvent.click(button);
     await waitFor(() => expect(focused(view.container, child.id)).toBe(true));
     expect(window.location.hash).toBe(`#${panePath(sessionScope, `chat:${child.id}`)}`);
+  });
+
+  test.each([
+    [true, "subagent"],
+    [false, "subagent"],
+    [true, "tasks"],
+    [false, "tasks"],
+    [true, "changes"],
+    [false, "changes"],
+    [true, "closed-chat"],
+    [false, "closed-chat"],
+  ] as const)("dock=%s: pressing the main session row while %s is active opens and focuses that session's chat tab", async (dock, activeTab) => {
+    const { demo, view, sessionScope, a } = await world(dock);
+    if (activeTab === "subagent") {
+      await demo.client.turns.start({ sessionId: a.id, message: "delegate it" });
+      const child = await waitFor(async () => (await demo.client.sessions.delegates({ sessionId: a.id })).items[0]!);
+      const button = await waitFor(() => {
+        const row = view.container.querySelector(`[data-slot=strip-agent][data-session="${child.id}"]`);
+        if (row === null) throw new Error("Waiting for the subagent in the sidebar");
+        return row;
+      });
+      fireEvent.click(button);
+      await waitFor(() => expect(focused(view.container, child.id)).toBe(true));
+    } else if (activeTab === "tasks") {
+      await act(async () => navigate(panePath(sessionScope, projectTasksPaneId(sessionScope.id))));
+      await waitFor(() => expect(focusedChat(view.container, a.id)).toBe(false));
+    } else if (activeTab === "changes") {
+      await act(async () => updateLayout(sessionScope, (doc) => openPane(doc, "changes", { kind: PaneKind.Changes, sessionId: a.id, title: "Changes" })));
+      await waitFor(() => expect(focusedChat(view.container, a.id)).toBe(false));
+    } else {
+      await act(async () => updateLayout(sessionScope, (doc) => closePane(openPane(doc, "changes", { kind: PaneKind.Changes, sessionId: a.id, title: "Changes" }), `chat:${a.id}`)));
+      await waitFor(() => expect(view.queryByRole("tab", { name: a.title! })).toBeNull());
+    }
+    await clickSession(view, a.id);
+    await waitFor(() => expect(focusedChat(view.container, a.id)).toBe(true));
+    expect(await view.findByRole("tab", { name: a.title! })).toBeTruthy();
+    expect(window.location.hash).toBe(`#${sessionPath(sessionScope, a.id)}`);
   });
 
   test("switching sessions keeps the original terminal open until its pane is closed", async () => {

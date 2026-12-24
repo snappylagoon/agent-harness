@@ -94,7 +94,7 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
   };
   const selectSession = (doc: LayoutDoc, sessionId: string, title?: string, paneId?: string | null): LayoutDoc => {
     const anchor = sessionPaneOf(doc, sessionId);
-    if (anchor === undefined || paneId === null) return activateSession(doc, sessionId, title).doc;
+    if (anchor === undefined || paneId === null || paneId === `chat:${sessionId}`) return activateSession(doc, sessionId, title).doc;
     const updated = title !== undefined && doc.panes[anchor]?.title !== title ? updatePaneRef(doc, anchor, { title }) : doc;
     const wanted = paneId !== undefined && updated.panes[paneId] !== undefined ? paneId : updated.active ?? anchor;
     return focusPane(updated, wanted);

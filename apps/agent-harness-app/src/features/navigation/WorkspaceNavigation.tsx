@@ -9,6 +9,7 @@ import { NavigationPhase, displayedNavigation } from "./State";
 import type { NavigationState } from "./State";
 import type { ResolvedWorkspace } from "./Routes";
 import { CHATS_PATH, GLOBAL_WORKSPACE, newSessionPath, workspaceLayoutScope } from "./Routes";
+import { PaneKind } from "../layout/Constants";
 import { getLayout } from "../layout/LayoutStore";
 import { NEW_SESSION_PATH } from "../../screens/sessions/paths";
 
@@ -55,4 +56,12 @@ export function useFocusedWorkspaceSession(): string | undefined {
   if (workspace?.selection.kind !== "session") return undefined;
   const { paneId, sessionId } = workspace.selection;
   return paneId === undefined ? sessionId : getLayout(workspaceLayoutScope(workspace)).panes[paneId]?.sessionId ?? sessionId;
+}
+export function useFocusedChatSession(): string | undefined {
+  const workspace = useResolvedWorkspace();
+  if (workspace?.selection.kind !== "session") return undefined;
+  const { paneId, sessionId } = workspace.selection;
+  if (paneId === undefined) return sessionId;
+  const ref = getLayout(workspaceLayoutScope(workspace)).panes[paneId];
+  return ref?.kind === PaneKind.Chat ? ref.sessionId : undefined;
 }

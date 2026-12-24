@@ -40,7 +40,8 @@ export function nestedChildrenTests(): void {
       const listId = disclosure.getAttribute("aria-controls")!;
       expect(document.getElementById(listId)?.getAttribute("aria-label")).toBe("Sub-agents");
       const strip = view.container.querySelector<HTMLElement>("[data-slot=sub-agent-strip]")!;
-      expect(strip.querySelector("button")).toBeNull();
+      expect(strip.contains(disclosure)).toBe(true);
+      expect(within(strip).getByRole("button", { name: "researcher: Done (unseen)" })).toBeTruthy();
       fireEvent.click(disclosure);
       expect(window.location.hash).toBe(`#/sessions/${session.id}`);
       expect(disclosure.getAttribute("aria-expanded")).toBe("false");
@@ -62,6 +63,7 @@ export function nestedChildrenTests(): void {
       expect(disclosure.getAttribute("aria-expanded")).toBe("true");
       const list = view.getByRole("list", { name: "Sub-agents" });
       expect(list.id).toBe(listId);
+      expect(list.className.split(" ")).toContain("ml-3");
       expect(within(list).getByRole("button").textContent).toContain("researcher");
       const results = await axe.run(view.container, { runOnly: ["wcag2a", "wcag2aa"] });
       expect(results.violations.map((violation) => violation.id)).toEqual([]);
@@ -107,8 +109,9 @@ export function nestedChildrenTests(): void {
       </ClientProvider>);
       const chevron = await view.findByRole("button", { name: "Collapse 1 sub-agent of Lead" });
       const strip = view.container.querySelector<HTMLElement>("[data-slot=sub-agent-strip]")!;
-      const heightOf = (): string => strip.className.split(" ").filter((name) => name.startsWith("h-") || name.startsWith("mx-")).join(" ");
+      const heightOf = (): string => strip.className.split(" ").filter((name) => name.startsWith("h-")).join(" ");
       const open = heightOf();
+      expect(strip.className.split(" ").some((name) => name === "border" || name.startsWith("border-") || name.startsWith("px-") || name.startsWith("mx-"))).toBe(false);
       expect(chevron.getAttribute("data-slot")).toBe("sub-agent-toggle");
       expect(strip.contains(chevron)).toBe(true);
       expect(within(strip).getByRole("button", { name: "researcher: Done (unseen)" })).toBeTruthy();

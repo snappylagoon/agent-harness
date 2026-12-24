@@ -3,7 +3,7 @@ import { useCallback, useId, useState } from "react";
 
 import { DelegateState } from "@agent-harness/client-sdk";
 import { AttentionState } from "../attention/Attention";
-import { useFocusedWorkspaceSession } from "../navigation/WorkspaceNavigation";
+import { useFocusedChatSession, useResolvedWorkspace } from "../navigation/WorkspaceNavigation";
 import { StateDot } from "../attention/StateDot";
 import { agentIconOf } from "../layout/TabIcons";
 import { StateBadge } from "../subagents/StateBadge";
@@ -70,7 +70,9 @@ export function NestedChildren({ rootId, currentId, title, disclosure, showStatu
   const { query, children, expanded, toggle, listId } = disclosure;
   const dock = useFlag("dockEnabled");
   const run = useRowActionRunner();
-  const focusedId = useFocusedWorkspaceSession() ?? currentId;
+  const workspace = useResolvedWorkspace();
+  const focusedChatId = useFocusedChatSession();
+  const focusedId = workspace?.selection.kind === "session" ? focusedChatId ?? null : currentId;
   if (query.isPending) {
     return showStatus ? <p role="status" className="px-4 py-1 text-xs text-muted-foreground">Loading sub-agents...</p> : null;
   }
@@ -89,7 +91,7 @@ export function NestedChildren({ rootId, currentId, title, disclosure, showStatu
         data-slot="sub-agent-strip"
         data-expanded={expanded}
         onClick={toggle}
-        className="mx-1 flex h-(--chrome-control-height) cursor-pointer items-center gap-0.5 overflow-hidden rounded-md border border-sidebar-border px-1 hover:bg-sidebar-accent/50"
+        className="flex h-(--chrome-control-height) cursor-pointer items-center gap-0.5 overflow-hidden rounded-md hover:bg-sidebar-accent/50"
       >
         <ul aria-label="Sub-agent states" className="flex min-w-0 items-center gap-0.5 overflow-hidden">
           {strip.shown.map((child) => {
@@ -122,7 +124,7 @@ export function NestedChildren({ rootId, currentId, title, disclosure, showStatu
         </div>
       </div>
       {query.isError ? <p role="alert" className="px-4 py-1 text-xs text-destructive">Sub-agents could not be refreshed.</p> : null}
-      <ul id={listId} aria-label="Sub-agents" hidden={!expanded} className={expanded ? "ml-5 flex flex-col pt-1" : "hidden"}>
+      <ul id={listId} aria-label="Sub-agents" hidden={!expanded} className={expanded ? "ml-3 flex flex-col pt-1" : "hidden"}>
         {expanded ? children.map((child) => (
           <li key={child.id} data-slot="nested-agent" data-session={child.id} data-state={child.view.state} className="relative pl-4 before:absolute before:top-0 before:bottom-0 before:left-0 before:border-l before:border-sidebar-border last:before:hidden after:absolute after:top-0 after:left-0 after:h-4 after:w-3 after:rounded-bl-lg after:border-b after:border-l after:border-sidebar-border">
             <RowContextMenu

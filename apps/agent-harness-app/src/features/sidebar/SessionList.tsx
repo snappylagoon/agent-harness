@@ -12,6 +12,8 @@ import { useWaiting } from "../approvals/Approvals";
 import { NeedsYou } from "../attention/NeedsYou";
 import { SESSION_DRAG_MIME } from "../layout/Constants";
 import { useRootScope } from "../sessions/RootSession";
+import { useFocusedChatSession, useResolvedWorkspace } from "../navigation/WorkspaceNavigation";
+import { GLOBAL_WORKSPACE, panePath } from "../navigation/Routes";
 import type { SessionMenuRow } from "../sessions/SessionMenu";
 import { useSessionMenu } from "../sessions/SessionMenu";
 import { useFlag } from "../settings/Flags";
@@ -59,8 +61,8 @@ const SESSION_LINK = "block pt-1 outline-none after:absolute after:inset-y-0 aft
 
 const SESSION_ROW = "rounded-lg px-1 hover:bg-sidebar-accent/50 has-[[aria-current=page]]:bg-sidebar-accent has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-accent";
 
-function SessionItem({ row, current, tier, approval = false, showTier = false, checkout, projectId }: {
-  row: SessionRow; current: boolean; tier?: AttentionItem; approval?: boolean; showTier?: boolean; checkout?: Checkout; projectId: string | null;
+function SessionItem({ row, current, to, tier, approval = false, showTier = false, checkout, projectId }: {
+  row: SessionRow; current: boolean; to: string; tier?: AttentionItem; approval?: boolean; showTier?: boolean; checkout?: Checkout; projectId: string | null;
 }) {
   const drag = useRowDrag(row.id);
   const prefetch = usePrefetchTranscript();
@@ -70,7 +72,7 @@ function SessionItem({ row, current, tier, approval = false, showTier = false, c
   return (
     <div className="group/session-row min-w-0 pb-1 text-muted-foreground">
       <Tip label={sessionTitle(row)} side="right">
-        <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} onPointerEnter={warm} onFocus={warm} aria-current={current ? "page" : undefined} className={cn(SESSION_LINK, "aria-[current=page]:text-foreground")}>
+        <Link to={to} {...drag} onPointerEnter={warm} onFocus={warm} aria-current={current ? "page" : undefined} className={cn(SESSION_LINK, "aria-[current=page]:text-foreground")}>
           <SessionRowTitle row={row} approval={approval} indicator={indicator} />
         </Link>
       </Tip>
@@ -114,12 +116,20 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
   const tierOf = (id: string): AttentionItem | undefined => tiers?.get(id);
   const { menu, handlers, dialogs } = useSessionMenu({ onDeleted: (id) => (id === currentId ? navigate(SESSIONS_ROUTE) : undefined) });
   const { rootId } = useRootScope(currentId);
-  const isCurrent = (id: string): boolean => id === currentId;
+  const workspace = useResolvedWorkspace();
+  const domain = workspace?.scope ?? GLOBAL_WORKSPACE;
+  const inSession = workspace?.selection.kind === "session";
+  const focusedChatId = useFocusedChatSession();
+  const focusedId = inSession ? focusedChatId ?? null : currentId;
+  const isCurrent = (id: string): boolean => id === focusedId;
+  const targetOf = (id: string): string => id === currentId && focusedId !== id
+    ? panePath({ ...domain, sessionId: id }, `chat:${id}`)
+    : pathFor(SESSION_ROUTE, { id });
   const run = useRowActionRunner();
   const withMenu = (row: SessionRow & SessionMenuRow, item: ReactNode) => {
     const rowLabel = `Actions for ${sessionTitle(row)}`;
     const rowActionsList = rowActions(rowKind({ subAgent: false, inProject: projectId !== null }), { dock, running: false, unseen: false });
-    const rowRun = (action: RowAction): void => run(action, { id: row.id, rootId: null, dialogs: handlers(row) });
+    const rowRun = (action: RowAction): void => run(action, { id: row.id, rootId: row.id === currentId ? row.id : null, dialogs: handlers(row) });
     const rowMenu = (onOpenChange: (open: boolean) => void): ReactNode => menu(row, { onOpenChange });
     return (
       <li key={row.id}>
@@ -158,8 +168,8 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
         <p className="px-2 py-2 text-xs text-muted-foreground">{none}</p>
       ) : (
         <ul aria-label="Sessions" className="flex flex-col gap-1">
-          {groups.attention.map((row) => withMenu(row, <SessionItem approval row={row} projectId={projectId} current={isCurrent(row.id)} tier={tierOf(row.id)} showTier={smart} checkout={checkoutOf(row.id)} />))}
-          {groups.rest.map((row) => withMenu(row, <SessionItem row={row} projectId={projectId} current={isCurrent(row.id)} tier={tierOf(row.id)} showTier={smart} checkout={checkoutOf(row.id)} />))}
+          {groups.attention.map((row) => withMenu(row, <SessionItem approval row={row} to={targetOf(row.id)} projectId={projectId} current={isCurrent(row.id)} tier={tierOf(row.id)} showTier={smart} checkout={checkoutOf(row.id)} />))}
+          {groups.rest.map((row) => withMenu(row, <SessionItem row={row} to={targetOf(row.id)} projectId={projectId} current={isCurrent(row.id)} tier={tierOf(row.id)} showTier={smart} checkout={checkoutOf(row.id)} />))}
         </ul>
       )}
       {dialogs}

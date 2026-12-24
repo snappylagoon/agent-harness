@@ -3,7 +3,7 @@ import { CheckoutSummary, type Checkout } from "../workspaces/ProjectCheckouts";
 
 const ROW_BRANCH_TONE = "text-muted-foreground transition-colors group-hover/session-row:text-primary";
 
-export function SessionRowCheckout({ checkout, onHistory, className = "min-w-0 [&_button]:relative [&_button]:z-10" }: {
+export function SessionRowCheckout({ checkout, onHistory, className = "flex min-w-0 [&_button]:relative [&_button]:z-10" }: {
   readonly checkout?: Checkout | undefined;
   readonly onHistory?: (() => void) | undefined;
   readonly className?: string;

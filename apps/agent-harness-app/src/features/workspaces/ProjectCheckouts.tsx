@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GitBranchIcon, GitForkIcon, MonitorIcon } from "lucide-react";
 import { FadeText } from "@/components/ui/fade-text";
 import type { MethodResult } from "@agent-harness/client-sdk";
@@ -85,39 +85,123 @@ async function openWorktree(path: string): Promise<void> {
   }
 }
 
-export function CheckoutSummary({ checkout, onHistory, branchLast = false, branchTone = "text-primary" }: {
+export const CheckoutDisplay = { Full: "full", IconsOnly: "icons_only" } as const;
+export type CheckoutDisplay = (typeof CheckoutDisplay)[keyof typeof CheckoutDisplay];
+
+export const checkoutDisplayOf = (containerWidth: number, fullWidth: number): CheckoutDisplay =>
+  containerWidth > 0 && fullWidth > containerWidth + 0.5 ? CheckoutDisplay.IconsOnly : CheckoutDisplay.Full;
+
+export type CheckoutMeasure = () => { readonly available: number; readonly needed: number };
+
+const measureCheckoutNodes = (probe: HTMLSpanElement, ghost: HTMLSpanElement): ReturnType<CheckoutMeasure> => ({
+  available: probe.clientWidth,
+  needed: ghost.scrollWidth,
+});
+
+function useCheckoutDisplay(key: string, measureOverride?: CheckoutMeasure): {
+  readonly probeRef: (node: HTMLSpanElement | null) => void;
+  readonly measureRef: (node: HTMLSpanElement | null) => void;
+  readonly display: CheckoutDisplay;
+} {
+  const probe = useRef<HTMLSpanElement | null>(null);
+  const measure = useRef<HTMLSpanElement | null>(null);
+  const override = useRef(measureOverride);
+  override.current = measureOverride;
+  const [display, setDisplay] = useState<CheckoutDisplay>(CheckoutDisplay.Full);
+  const read = useCallback(() => {
+    const slot = probe.current;
+    const ghost = measure.current;
+    if (slot === null || ghost === null) return;
+    const { available, needed } = override.current !== undefined ? override.current() : measureCheckoutNodes(slot, ghost);
+    setDisplay(checkoutDisplayOf(available, needed));
+  }, []);
+  useLayoutEffect(() => {
+    const slot = probe.current;
+    const ghost = measure.current;
+    if (slot === null || ghost === null) return;
+    read();
+    if (typeof ResizeObserver === "undefined") return;
+    let live = true;
+    const sync = () => { if (live) read(); };
+    const observer = new ResizeObserver(sync);
+    observer.observe(slot);
+    observer.observe(ghost);
+    void document.fonts?.ready.then(sync);
+    return () => {
+      live = false;
+      observer.disconnect();
+    };
+  }, [key, read]);
+  const probeRef = useCallback((node: HTMLSpanElement | null) => { probe.current = node; }, []);
+  const measureRef = useCallback((node: HTMLSpanElement | null) => { measure.current = node; }, []);
+  return { probeRef, measureRef, display };
+}
+
+export function CheckoutSummary({ checkout, onHistory, branchLast = false, branchTone = "text-primary", measure }: {
   readonly checkout: Checkout;
   readonly onHistory?: (() => void) | undefined;
   readonly branchLast?: boolean;
   readonly branchTone?: string;
+  readonly measure?: CheckoutMeasure;
 }) {
   const { workspace, branches, worktrees } = checkout;
-  if (workspace === null && branches.length === 0 && worktrees.length === 0) return null;
+  const branchText = branches.join(", ");
+  const worktreeText = worktrees.map(pathLabel).join(", ");
   const heading = [
     workspace === null ? "" : `Workspace: ${workspace}`,
     ...branches.map((branch) => `Branch: ${branch}`),
     ...worktrees.map((path) => `Worktree: ${path}`),
   ].filter(Boolean).join("\n");
+  const { probeRef, measureRef, display } = useCheckoutDisplay(heading, measure);
+  if (workspace === null && branches.length === 0 && worktrees.length === 0) return null;
+  const compact = display === CheckoutDisplay.IconsOnly;
   const branch = branches.length === 0 ? null : onHistory === undefined
-    ? <span className={`flex min-w-0 flex-1 items-center gap-1 ${branchTone}`}><GitBranchIcon aria-hidden className="size-3 shrink-0" /><span className="truncate"><span className="sr-only">Branch </span>{branches.join(", ")}</span></span>
-    : <Tip label="Open Git history"><button type="button" aria-label={`Open Git history: ${branches.join(", ")}`} onClick={onHistory}
-        className={`flex min-h-6 min-w-0 flex-1 items-center gap-1 rounded-sm text-left ${branchTone} hover:underline focus-visible:outline focus-visible:outline-offset-[-1px]`}>
-        <GitBranchIcon aria-hidden className="size-3 shrink-0" />
-        <FadeText className="min-w-0">{branches.join(", ")}</FadeText>
-      </button></Tip>;
-  return (
-    <span data-slot="project-checkout" className="flex min-w-0 items-center gap-1.5 overflow-hidden text-xs text-muted-foreground" title={heading}>
-      {workspace === null ? null : <span className="flex min-w-0 flex-1 items-center gap-1"><MonitorIcon aria-hidden className="size-3 shrink-0" /><span className="truncate"><span className="sr-only">Workspace </span>{workspace}</span></span>}
+    ? <span className={`flex min-w-0 items-center gap-1 ${compact ? "shrink-0" : "flex-1"} ${branchTone}`}><GitBranchIcon aria-hidden className="size-3 shrink-0" /><span className={compact ? "sr-only" : "truncate"}><span className="sr-only">Branch </span>{branchText}</span></span>
+    : (() => {
+        const button = (
+          <button type="button" aria-label={`Open Git history: ${branchText}`} onClick={onHistory}
+            className={`flex min-h-6 min-w-0 items-center gap-1 rounded-sm text-left ${compact ? "shrink-0" : "flex-1"} ${branchTone} hover:underline focus-visible:outline focus-visible:outline-offset-[-1px]`}>
+            <GitBranchIcon aria-hidden className="size-3 shrink-0" />
+            {compact ? null : <FadeText className="min-w-0">{branchText}</FadeText>}
+          </button>
+        );
+        return compact ? button : <Tip label="Open Git history">{button}</Tip>;
+      })();
+  const summary = (
+    <span
+      data-slot="project-checkout"
+      data-display={display}
+      className="flex min-w-0 items-center gap-1.5 overflow-hidden text-xs text-muted-foreground"
+      title={compact ? undefined : heading}
+    >
+      {workspace === null ? null : <span className={`flex min-w-0 items-center gap-1 ${compact ? "shrink-0" : "flex-1"}`}><MonitorIcon aria-hidden className="size-3 shrink-0" /><span className={compact ? "sr-only" : "truncate"}><span className="sr-only">Workspace </span>{workspace}</span></span>}
       {branchLast ? null : branch}
       {worktrees.length === 0 ? null : onHistory === undefined
-        ? <span className="flex min-w-0 flex-1 items-center gap-1"><GitForkIcon aria-hidden className="size-3 shrink-0" /><span className="truncate"><span className="sr-only">Worktree </span>{worktrees.map(pathLabel).join(", ")}</span></span>
+        ? <span className={`flex min-w-0 items-center gap-1 ${compact ? "shrink-0" : "flex-1"}`}><GitForkIcon aria-hidden className="size-3 shrink-0" /><span className={compact ? "sr-only" : "truncate"}><span className="sr-only">Worktree </span>{worktreeText}</span></span>
         : worktrees.map((path) => (
-          <button key={path} type="button" aria-label={`Open worktree folder: ${path}`} title={path} onClick={() => void openWorktree(path)} className="flex min-h-6 min-w-0 flex-1 items-center gap-1 rounded-sm text-left hover:text-foreground hover:underline focus-visible:outline focus-visible:outline-offset-[-1px]">
+          <button key={path} type="button" aria-label={`Open worktree folder: ${path}`} title={compact ? undefined : path} onClick={() => void openWorktree(path)} className={`flex min-h-6 min-w-0 items-center gap-1 rounded-sm text-left hover:text-foreground hover:underline focus-visible:outline focus-visible:outline-offset-[-1px] ${compact ? "shrink-0" : "flex-1"}`}>
             <GitForkIcon aria-hidden className="size-3 shrink-0" />
-            <span className="truncate">{pathLabel(path)}</span>
+            {compact ? null : <span className="truncate">{pathLabel(path)}</span>}
           </button>
         ))}
-      {branchLast && branch !== null ? <span className="flex min-w-0 flex-[2]">{branch}</span> : null}
+      {branchLast && branch !== null ? (compact ? branch : <span className="flex min-w-0 flex-[2]">{branch}</span>) : null}
+    </span>
+  );
+  return (
+    <span className="flex min-w-0 flex-col overflow-hidden">
+      <span ref={probeRef} aria-hidden="true" className="pointer-events-none invisible flex h-0 min-w-0 overflow-hidden">
+        <span ref={measureRef} className="flex w-max items-center gap-1.5 text-xs whitespace-nowrap">
+          {workspace === null ? null : <span className="flex items-center gap-1"><MonitorIcon className="size-3 shrink-0" /><span>{workspace}</span></span>}
+          {branchLast || branches.length === 0 ? null : <span className="flex items-center gap-1"><GitBranchIcon className="size-3 shrink-0" /><span>{branchText}</span></span>}
+          {worktrees.length === 0 ? null : onHistory === undefined
+            ? <span className="flex items-center gap-1"><GitForkIcon className="size-3 shrink-0" /><span>{worktreeText}</span></span>
+            : worktrees.map((path) => <span key={path} className="flex items-center gap-1"><GitForkIcon className="size-3 shrink-0" /><span>{pathLabel(path)}</span></span>)}
+          {branchLast && branches.length > 0 ? <span className="flex items-center gap-1"><GitBranchIcon className="size-3 shrink-0" /><span>{branchText}</span></span> : null}
+        </span>
+      </span>
+      <span className="flex min-w-0 items-center">
+        {compact ? <Tip label={heading} side="bottom" className="whitespace-pre-line"><span className="inline-flex min-w-0 items-center">{summary}</span></Tip> : summary}
+      </span>
     </span>
   );
 }

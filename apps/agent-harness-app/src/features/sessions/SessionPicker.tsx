@@ -29,6 +29,7 @@ import { stateOf } from "../subagents/States";
 import type { AgentView, SubAgent } from "../subagents/States";
 import { useSubAgents } from "../subagents/useSubAgents";
 import { useSessionCheckouts } from "../workspaces/ProjectCheckouts";
+import { openSubAgentOnDock } from "../layout/useDockKeys";
 import { openSession } from "./BackButton";
 import { pickerGroups } from "./PickerGroups";
 import { useSessionMenu } from "./SessionMenu";
@@ -67,11 +68,12 @@ function PickerRows({ currentId, projectId, parent, children, rootId, sessions, 
       running: options.child?.state === DelegateState.Working || options.child?.state === DelegateState.Blocked,
       unseen: options.child?.state === DelegateState.Done,
     });
+    const inRootDock = options.parent === true || options.child !== undefined || row.id === rootId;
     return (
       <RowContextMenu key={row.id} label={`Actions for ${sessionTitle(row)}`} actions={actions}
-        run={(action) => go(() => run(action, { id: row.id, rootId: options.child === undefined ? null : rootId, dialogs: handlers(row) }))}
+        run={(action) => go(() => run(action, { id: row.id, rootId: inRootDock ? rootId : null, dialogs: handlers(row) }))}
         render={<CommandItem aria-label={title} value={`${options.parent ? "Parent " : ""}${sessionSearchText(row)}`}
-          data-checked={current} onSelect={() => go(() => openSession(row.id))} />}>
+          data-checked={current} onSelect={() => go(() => (inRootDock ? openSubAgentOnDock(row.id) : openSession(row.id)))} />}>
         <div className="group/session-row min-w-0 flex-1">
           <SessionRowTitle row={row} title={title} approval={approval} indicator={indicator}
             badge={options.child === undefined ? undefined : <StateBadge view={options.child} />} />

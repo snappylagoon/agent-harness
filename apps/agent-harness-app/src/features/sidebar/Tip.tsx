@@ -16,11 +16,11 @@ export function TooltipGroup({ children }: { children: ReactNode }) {
   );
 }
 
-export function Tip({ label, side = "top", align = "center", children }: { label: string; side?: TipSide; align?: TipAlign; children: ReactElement }) {
+export function Tip({ label, side = "top", align = "center", className, children }: { label: ReactNode; side?: TipSide; align?: TipAlign; className?: string; children: ReactElement }) {
   return (
     <Tooltip>
       <TooltipTrigger render={children} />
-      <TooltipContent side={side} align={align}>
+      <TooltipContent side={side} align={align} className={className}>
         {label}
       </TooltipContent>
     </Tooltip>

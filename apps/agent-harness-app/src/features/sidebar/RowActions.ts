@@ -32,7 +32,9 @@ export function useRowActionRunner(): (action: RowAction, target: RowTarget) => 
     const scope = rootId === null ? null : { ...domain, sessionId: rootId };
     switch (action) {
       case RowAction.Open:
-        return navigate((scope && sessionPaneRequestPath(scope, [id], SessionPlacement.Tab)) ?? pathFor(SESSION_ROUTE, { id }));
+        return navigate(scope !== null && id === scope.sessionId
+          ? panePath(scope, `chat:${id}`)
+          : (scope && sessionPaneRequestPath(scope, [id], SessionPlacement.Tab)) ?? pathFor(SESSION_ROUTE, { id }));
       case RowAction.OpenSplit:
         return navigate((scope && sessionPaneRequestPath(scope, [id], SessionPlacement.Right)) ?? sessionDropPath(id, SessionPlacement.Right));
       case RowAction.OpenParent:

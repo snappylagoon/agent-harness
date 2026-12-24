@@ -138,6 +138,16 @@ The lead is offered `agent_builder` only when its chat is bound to an agent with
 
 To find what keeps the host loop busy, set `AGENT_HARNESS_STRESS_CPU_PROF_DIR=<dir>` for a run: the host then starts with `bun --cpu-prof --cpu-prof-dir <dir>`. Bun writes the profile only when the host exits by itself (the harness kills a host that does not exit after its stdin closes), so a profile needs a host that exits on its own.
 
+Result of phase G (eight rounds, details and numbers in [the orchestrator ramp report](specs/reports/2026-12-24-orchestrator-ramp.md)). The baseline was B0 = 3 (wall time at N = 3 9401 ms, loop lag p99 981 ms). After round 8 three full ramps from N = 1 (seed 1, 20 s per step, `--to 12`) gave B >= 12, B = 6 and B >= 12 (median B >= 12; the failing step was N = 7, `loop_lag_max_ms` 1421 ms, once in 6 steps of N = 7, not explained), a median wall time at N = 3 of 7057 ms and a median loop lag p99 of 336 ms. The target (capacity >= 6, wall time and lag p99 each <= 0.55 of the baseline) is met for the capacity and the lag and **not met** for the wall time (0.75 of the baseline). The load of the machine moves a run by 10 to 15 percent, so a gain below about 15 percent is not shown by three runs.
+
+What changed in phase G, in the harness and in the host behaviour:
+
+- The `answerer` persona answers the asks of sub-agents with `approvals.answer` (falling back to `turns.answer`) and keeps polling.
+- The Turns loop of the host no longer claims a delegate launch turn (a turn with the metadata key `delegated_by_call`): the runner that made it runs it.
+- Delegate start: the children of one batch yield to the event loop and start 40 ms apart.
+- The agent build for the children shares one scan of the project folders (3 s cache) and its pure derived work.
+- The agent context and a message are appended with a parse of the new part only, not of the whole transcript; the parsed value of a stored message is cached on read (bounded memory; a text that fails the schema is never kept).
+
 ## Budgets
 
 The limits are calibrated on a baseline (see Calibration below). The rows are in `scripts/stress/budgets.json` (`id`, `metric`, `limit`, `level`); `scripts/stress/Budgets.ts` loads and evaluates them. A value above its limit gives WARN on a `warn` row and FAIL on a `fail` row. A budget with no data in a run is skipped. A stale run adds a failing `stale` row. The heap slope row applies only to a soak.

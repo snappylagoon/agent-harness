@@ -1,0 +1,16 @@
+Round 6, N = 3, seed 1, mock model: where the main thread of the host spends the time of the children.
+Source: bun --cpu-prof of one host (AGENT_HARNESS_STRESS_CPU_PROF_DIR; the host exit was forced 1.5 s after stdin closed by a local, not committed, change of Serve.ts), one N = 3 step (wall 7166 ms), and the database and the host log of two other N = 3 steps (wall 8738 and 8981 ms), copied before the data folder was removed.
+
+Timeline of one N = 3 step (ms from the first event; events table of the database):
+  lead turn start 204, first child session created 1930, children turn.started 2292 / 2333 / 2421, lead turn.ended 3182,
+  child turn.ended 6079 / 6726 / 6853, job.finished 6197 / 6941 / 7124.
+Child turns (session_turns): 7 steps 4400 ms, 6 steps 3881 ms, 7 steps 4854 ms (waited_ms 32 to 41). That is about 630 ms per step.
+The model of one child step is about 90 ms (latency 40 + first token 20 + 3 pieces of 15 ms); the bash tool takes 0.1 to 0.2 s ("[exit 0 in 0.2 s]"); file_read is denied at once (unknown_tool).
+So about 3 s of each 4.4 s child turn is host work, not model or tool time.
+
+Profile window 2.8 to 11.5 s (942 samples; the profile has about 100 to 140 samples for each second in the window: the main thread has no idle time):
+  self time by library: our code 145, zod 128, @mikro-orm/core 119, @mikro-orm/sql 77, libsql native 75, native spawn 38, cordis 33, kysely 20.
+  samples under a schema parse of the agent context (records/Context.ts, called from aiAgentContextAppended and aiAgentContextWithTurn): 97 of 942 = 10.3 percent.
+  checkBase (ModelInputSchema.safeParse of the whole transcript, run by every context parse): 74 samples inclusive.
+  appendMessages (engine/Transcript.ts): 100 samples inclusive.
+Cause of the cost: aiAgentContextAppended parsed the new message, then parsed the whole turn (messages twice: schema and checkBase) and the whole transcript (twice), and the nested turn once more: about 6 passes over all messages for each appended message; aiAgentContextWithTurn did the same for each spend change.

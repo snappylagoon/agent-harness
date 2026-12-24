@@ -16,7 +16,7 @@ export const SessionRequestEntity: EntitySchema<any> = table(
     kind: text("kind"),
     disposition: text("disposition"),
     state: text("state"),
-    content: typedJson(AiMessageSchema, "content"),
+    content: typedJson(AiMessageSchema, "content", { cached: true }),
     authorId: text("author_id"),
     authorKind: text("author_kind"),
     options: json("options"),

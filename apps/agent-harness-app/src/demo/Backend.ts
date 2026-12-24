@@ -993,7 +993,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
             },
       ]),
     ),
-    "meta.health": { status: "ok", version: "demo" },
+    "meta.health": { status: "ok", version: "demo", build_id: "demo" },
     "meta.info": {
       protocol: { min: 1, max: 1 },
       serverVersion: "demo",

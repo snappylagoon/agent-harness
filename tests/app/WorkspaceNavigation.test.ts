@@ -3,7 +3,7 @@ import { AgentError, DEFAULT_PROJECT_AGENT } from "@agent-harness/client-sdk";
 import type { AgentClient } from "@agent-harness/client-sdk";
 import { createQueryClient } from "@agent-harness/app/client/Query";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
-import { createWorkspaceNavigation, refreshTiming } from "@agent-harness/app/features/navigation/Controller";
+import { createWorkspaceNavigation, navigationWait, refreshTiming } from "@agent-harness/app/features/navigation/Controller";
 import { CHATS_PATH, GLOBAL_WORKSPACE, panePath, parseWorkspaceRoute, newSessionPath, SessionPlacement, sessionPaneRequestPath, sessionPath, workspacePath } from "@agent-harness/app/features/navigation/Routes";
 import { NavigationEventKind, NavigationPhase, displayedNavigation, navigationTransition } from "@agent-harness/app/features/navigation/State";
 import type { NavigationEvent, NavigationState } from "@agent-harness/app/features/navigation/State";
@@ -19,9 +19,11 @@ import { resetPluginState, setDurableStore, writePluginState } from "@agent-harn
 
 const stops: (() => void)[] = [];
 const timing = { ...refreshTiming, retryMs: [...refreshTiming.retryMs] };
-beforeEach(() => Object.assign(refreshTiming, { debounceMs: 20, retryMs: [10, 10] }));
-afterEach(() => { Object.assign(refreshTiming, timing); stops.splice(0).forEach((stop) => stop()); resetLayouts(); setDurableStore(null); resetPluginState(); });
+const waitTiming = { ...navigationWait, backoffMs: [...navigationWait.backoffMs] };
+beforeEach(() => { Object.assign(refreshTiming, { debounceMs: 20, retryMs: [10, 10] }); Object.assign(navigationWait, { probeMs: 50, backoffMs: [5, 5], ceilingMs: 60_000 }); });
+afterEach(() => { Object.assign(refreshTiming, timing); Object.assign(navigationWait, waitTiming); stops.splice(0).forEach((stop) => stop()); resetLayouts(); setDurableStore(null); resetPluginState(); });
 const projectScope = (id: string) => ({ kind: LayoutScopeKind.Project, id });
+const deadHost = (client: AgentClient): AgentClient => ({ ...client, meta: { ...client.meta, health: async () => { throw new AgentError({ code: "network_error", message: "host down" }); } } }) as AgentClient;
 function owner(client: AgentClient) {
   const history: { path: string; replace: boolean }[] = [];
   const queries = createQueryClient();
@@ -113,7 +115,7 @@ describe("initial project session tabs", () => {
       if (fail) throw new AgentError({ code, message: "fixture" });
       return demo.client.projects.orchestrator.ensure(input);
     } } } } as AgentClient;
-    const { nav } = owner(client);
+    const { nav } = owner(deadHost(client));
     const scope = projectScope(project.id);
     await nav.request(workspacePath(scope));
     expect(nav.snapshot().phase).toBe(NavigationPhase.Failed);
@@ -262,12 +264,75 @@ describe("navigation lifecycle", () => {
     const session = (await demo.client.sessions.create({ title: "Retry" })).session;
     let fail = true;
     const client = { ...demo.client, sessions: { ...demo.client.sessions, get: async (input: { sessionId: string }) => { if (fail) throw new AgentError({ code, message: "fixture" }); return demo.client.sessions.get(input); } } } as AgentClient;
-    const { nav } = owner(client);
+    const { nav } = owner(deadHost(client));
     await nav.request(`/sessions/${session.id}`);
     expect(nav.snapshot().phase).toBe(phase);
     expect(Object.keys(getLayout(GLOBAL_WORKSPACE).panes)).toHaveLength(0);
     fail = false; await nav.request(nav.snapshot().target, "replace", true);
     expect(nav.snapshot().phase).toBe(NavigationPhase.Ready);
+  });
+});
+
+describe("a busy host", () => {
+  const flaky = (demo: ReturnType<typeof createDemoBackend>, failures: number, health: { calls: number; answers: boolean }) => {
+    let left = failures;
+    return { ...demo.client,
+      meta: { ...demo.client.meta, health: async () => { health.calls += 1; if (!health.answers) throw new AgentError({ code: "network_error", message: "host down" }); return demo.client.meta.health({}); } },
+      sessions: { ...demo.client.sessions, get: async (input: { sessionId: string }) => { if (left > 0) { left -= 1; throw new AgentError({ code: "network_error", message: "slow" }); } return demo.client.sessions.get(input); } },
+    } as AgentClient;
+  };
+  const open = async (failures: number, answers: boolean) => {
+    const demo = createDemoBackend({ validate: true });
+    const session = (await demo.client.sessions.create({ title: "Busy" })).session;
+    const health = { calls: 0, answers };
+    const { nav } = owner(flaky(demo, failures, health));
+    const phases: string[] = [];
+    nav.subscribe(() => phases.push(nav.snapshot().phase));
+    return { nav, health, phases, target: `/sessions/${session.id}` };
+  };
+  test("lookups that fail while health answers wait quietly and end ready", async () => {
+    const { nav, health, phases, target } = await open(2, true);
+    await nav.request(target);
+    await until(() => nav.snapshot().phase === NavigationPhase.Ready, "ready");
+    expect(phases).not.toContain(NavigationPhase.Failed);
+    expect(health.calls).toBe(2);
+  });
+  test("a host that does not answer health fails at once, and Retry works", async () => {
+    const { nav, health, target } = await open(1, false);
+    const logged = console.error; console.error = () => {};
+    try { await nav.request(target); } finally { console.error = logged; }
+    expect(nav.snapshot().phase).toBe(NavigationPhase.Failed);
+    expect(health.calls).toBe(2);
+    health.answers = true;
+    nav.retry();
+    await until(() => nav.snapshot().phase === NavigationPhase.Ready, "ready after retry");
+    expect(nav.snapshot().phase).toBe(NavigationPhase.Ready);
+  });
+  test("a missing session never asks health", async () => {
+    const demo = createDemoBackend({ validate: true });
+    const health = { calls: 0, answers: true };
+    const { nav } = owner(flaky(demo, 0, health));
+    await nav.request("/sessions/nope");
+    expect(nav.snapshot().phase).toBe(NavigationPhase.Missing);
+    expect(health.calls).toBe(0);
+  });
+  test("stop during the quiet wait leaves the state stopped and no later request", async () => {
+    const { nav, health, target } = await open(1000, true);
+    Object.assign(navigationWait, { backoffMs: [30] });
+    await nav.request(target);
+    expect(nav.snapshot().phase).toBe(NavigationPhase.Resolving);
+    nav.stop();
+    const calls = health.calls;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(nav.snapshot().phase).toBe(NavigationPhase.Stopped);
+    expect(health.calls).toBe(calls);
+  });
+  test("the ceiling ends the wait with the failure screen even while health answers", async () => {
+    const { nav, target } = await open(1000, true);
+    Object.assign(navigationWait, { ceilingMs: 40 });
+    const logged = console.error; console.error = () => {};
+    try { await nav.request(target); await until(() => nav.snapshot().phase === NavigationPhase.Failed, "failed"); } finally { console.error = logged; }
+    expect(nav.snapshot().phase).toBe(NavigationPhase.Failed);
   });
 });
 

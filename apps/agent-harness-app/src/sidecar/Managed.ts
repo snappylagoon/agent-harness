@@ -19,9 +19,14 @@ export type ManagedDesktopPort = {
   acknowledge(offer: ManagedDesktopOffer, signal: AbortSignal): Promise<ManagedDesktopAck>;
   shutdown(signal: AbortSignal): Promise<void>;
 };
-export type ManagedDesktopEvent = { readonly kind:"offer"|"released"; readonly revision:number; readonly offer:ManagedDesktopOffer } | { readonly kind:"failed"; readonly code:"owner_unconfirmed" };
+export type ManagedDesktopEvent = { readonly kind:"offer"|"released"; readonly revision:number; readonly offer:ManagedDesktopOffer } | { readonly kind:"restarted" } | { readonly kind:"failed"; readonly code:"owner_unconfirmed" };
 export type ManagedDesktopConnectionPort = ManagedDesktopPort & { connect(receive:(event:ManagedDesktopEvent)=>void):Promise<()=>Promise<void>> };
 export const ManagedDesktopPhase = { Detached: "detached", Binding: "binding", Verified: "verified", Ready: "ready", Failed: "failed", Closed: "closed" } as const;
+// Transitions (phase -> event -> phase):
+//   detached --verify--> binding --bound--> verified --acceptReleased--> ready
+//   binding --bind error--> failed
+//   verified | ready | failed --reconnect (host restarted)--> detached (offer forgotten, swap pending)
+//   any --close--> closed (reconnect is refused there)
 type State =
   | { phase: "detached" | "closed" }
   | { phase: "binding"; offer: ManagedDesktopOffer; operation: Promise<ManagedDesktopAck> }
@@ -120,6 +125,12 @@ export class ManagedSidecarManager {
     if (ack.connectionRef !== offer.connectionRef || ack.generation !== offer.generation || !sameProcess(ack.process, offer.process) || JSON.stringify(ack.context) !== JSON.stringify(offer.context)) throw new Error("managed_desktop_ack_stale");
     return { connectionRef: offer.connectionRef, generation: offer.generation, process: { ...offer.process }, context: structuredClone(context) };
     }catch{throw new BindFailure(step);}
+  }
+  /** The host was replaced by a fresh owner and engine: forget the old offer so its generation rule does not refuse the new one, and show the restarting state until the next release. */
+  reconnect(): void {
+    const phase = this.state.phase;
+    if (phase !== "verified" && phase !== "ready" && phase !== "failed") throw new Error("managed_desktop_reconnect_refused");
+    this.state = { phase: "detached" }; this.swap.markPending();
   }
   async acceptReleased(input: ManagedDesktopOffer, signal?: AbortSignal): Promise<void> {
     const offer = managedDesktopOffer(input); const state = this.state;

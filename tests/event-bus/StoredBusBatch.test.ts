@@ -74,7 +74,7 @@ describe("StoredBus write-behind", () => {
   it("the urgent set holds the turn end and ask types", () => {
     expect(URGENT_BUS_EVENTS.has(EventType.TurnEnded)).toBe(true);
     expect(URGENT_BUS_EVENTS.has(EventType.SessionQuestionAsked)).toBe(true);
-    expect(URGENT_BUS_EVENTS.size).toBe(8);
+    expect(URGENT_BUS_EVENTS.size).toBe(10);
   });
 
   it("keeps arrival order across urgent and plain events", async () => {

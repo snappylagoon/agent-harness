@@ -78,6 +78,8 @@ export const URGENT_BUS_EVENTS: ReadonlySet<string> = new Set<string>([
   EventType.SessionApprovalAsked,
   EventType.ApprovalAsked,
   EventType.ApprovalSettled,
+  EventType.SelfEditApprovalRequested,
+  EventType.SelfEditApprovalAnswered,
 ]);
 export const HOLE_WAIT_MS = 3000;
 const HOLE_RETRY_MS = 100;

@@ -51,7 +51,15 @@ test("the queue panel shows the line typed for a queued prompt command, not its 
     sort: { kind: "idle" },
     sortable: false,
   };
-  const ui = render(<QueuePanel queue={queue as never} onEdit={() => undefined} />);
+  const demo = createDemoBackend();
+  const ui = render(
+    <ClientProvider value={{ client: demo.client, mode: "demo", label: "Fixture" }}>
+      <QueryClientProvider client={createQueryClient()}>
+        <QueuePanel queue={queue as never} onEdit={() => undefined} />
+      </QueryClientProvider>
+    </ClientProvider>,
+  );
   expect(Array.from(ui.container.querySelectorAll("[data-slot=queue-item] p")).map((one) => one.textContent)).toEqual([LINE]);
   ui.unmount();
+  await demo.client.close();
 });

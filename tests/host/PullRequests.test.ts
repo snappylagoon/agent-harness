@@ -9,8 +9,8 @@ import { EventType } from "@agent-harness/event-bus";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import type { GitHost } from "@agent-harness/host/methods/Git";
-import { gitPrChecks, gitPrComment, gitPrComments, gitPrCreate, gitPrCurrent, gitPrMerge, gitPrResolveThread, gitPrUpdateBranch } from "@agent-harness/host/methods/PullRequests";
-import { ForgeError, ForgeErrorCode } from "@agent-harness/plugin-projects";
+import { createForgeStack, gitPrChecks, gitPrComment, gitPrComments, gitPrCreate, gitPrCurrent, gitPrMerge, gitPrResolveThread, gitPrUpdateBranch } from "@agent-harness/host/methods/PullRequests";
+import { ForgeError, ForgeErrorCode, GitPriority } from "@agent-harness/plugin-projects";
 import type { ForgeAdapter, IPr } from "@agent-harness/plugin-projects";
 
 setDefaultTimeout(60_000);
@@ -153,5 +153,48 @@ describe("git.pr.* host", () => {
       failWith = null;
     }
     expect(seen).toEqual([]);
+  });
+});
+
+describe("forge stack cache", () => {
+  const ctl = new AbortController().signal;
+  const make = () => {
+    let clock = 1_000;
+    let reads = 0;
+    const counted: ForgeAdapter = { ...forge, currentPr: async () => { reads += 1; return { status: "ok", pr: PR }; } };
+    const stack = createForgeStack({ adapter: counted, now: () => clock });
+    return { stack, reads: () => reads, advance: (ms: number) => { clock += ms; } };
+  };
+  const dir = "C:/no/such/repo";
+
+  test("a second current read inside the TTL does not call the adapter", async () => {
+    const { stack, reads } = make();
+    const repo = await stack.repoOf(dir);
+    await stack.provider.current(repo, ctl, { priority: GitPriority.Interactive });
+    await stack.provider.current(repo, ctl, { priority: GitPriority.Interactive });
+    expect(reads()).toBe(1);
+  });
+
+  test("a write invalidates the next read", async () => {
+    const { stack, reads } = make();
+    const repo = await stack.repoOf(dir);
+    await stack.provider.current(repo, ctl);
+    await stack.provider.merge(repo, { number: 7, method: "squash" }, ctl);
+    await stack.provider.current(repo, ctl);
+    expect(reads()).toBe(2);
+  });
+
+  test("a stale read returns the old value and triggers one refresh", async () => {
+    const { stack, reads, advance } = make();
+    const repo = await stack.repoOf(dir);
+    await stack.provider.current(repo, ctl);
+    advance(60_000);
+    const [one, two] = await Promise.all([stack.provider.current(repo, ctl), stack.provider.current(repo, ctl)]);
+    expect(one).toEqual(two);
+    expect(reads()).toBe(2);
+  });
+
+  test("a folder without a remote maps to a dir-based RepoRef", async () => {
+    expect(await make().stack.repoOf(dir)).toEqual({ host: "local", repo: dir, dir });
   });
 });

@@ -460,3 +460,9 @@ describe("forge events", () => {
     expect(getRevision(key)).toBe(6);
   });
 });
+
+test.each([EventType.TurnStarted, EventType.TurnWaiting, EventType.TurnEnded] as const)("%s refreshes the waiting approvals and the attention tiers of a scoped session", (type) => {
+  const scoped = invalidatesOf(type, { session_id: "s1" });
+  expect(scoped).toContainEqual(keys.approvals.all);
+  expect(scoped).toContainEqual(keys.sessions.attentionAll);
+});

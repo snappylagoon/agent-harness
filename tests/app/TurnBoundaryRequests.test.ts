@@ -38,7 +38,7 @@ async function world() {
   stops.push(startBusInvalidation(demo.client, invalidate));
   await sleep(3 * busTiming.debounceMs);
   counts.clear();
-  return { demo, counts, idOf };
+  return { demo, counts, idOf, queries };
 }
 
 test.each([
@@ -72,4 +72,18 @@ test("a whole boundary (state change, end, queue, snapshot) in one burst reads e
   for (const count of counts.values()) expect(count).toBeLessThanOrEqual(1);
   for (const key of OTHER_SESSION) expect(counts.get(idOf(key)) ?? 0).toBe(0);
   expect(counts.size).toBeLessThanOrEqual(READ_AT_BOUNDARY.length + 3);
+});
+
+test("a resumed held turn (turn.started, no approval.settled) refreshes the waiting approvals once", async () => {
+  const { demo, counts, idOf, queries } = await world();
+  const waitingKey = keys.approvals.waiting;
+  let reads = 0;
+  const observer = new QueryObserver(queries, { queryKey: waitingKey, queryFn: async () => { reads += 1; return []; }, staleTime: 60_000 });
+  stops.push(observer.subscribe(() => undefined));
+  await until(() => reads === 1, "the first waiting read");
+  await demo.bus.publish({ type: EventType.TurnStarted, source: "host", subject: SESSION, data: { session_id: SESSION } });
+  await until(() => reads === 2, "the waiting refresh after turn.started");
+  await sleep(6 * busTiming.debounceMs);
+  expect(reads).toBe(2);
+  expect(counts.get(idOf(ATTENTION)) ?? 0).toBe(1);
 });

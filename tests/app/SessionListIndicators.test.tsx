@@ -12,6 +12,12 @@ import { AutomationProvider } from "@agent-harness/app/features/automation/Autom
 import { useMarkSeen } from "@agent-harness/app/features/chat/useMarkSeen";
 import { useBusInvalidation } from "@agent-harness/app/features/events/useBusInvalidation";
 import { SessionList } from "@agent-harness/app/features/sidebar/SessionList";
+import { EventType } from "@agent-harness/event-bus";
+import { NeedsYou } from "@agent-harness/app/features/attention/NeedsYou";
+import { useAttentionTitle } from "@agent-harness/app/features/attention/useWindowTitle";
+import { useAnswer } from "@agent-harness/app/features/approvals/Approvals";
+import type { Decision } from "@agent-harness/app/features/approvals/Approvals";
+import { resetFlags, setFlag } from "@agent-harness/app/features/settings/Flags";
 
 releaseDom();
 afterEach(cleanup);
@@ -211,5 +217,100 @@ describe("SessionList row indicators", () => {
 
     await demo.client.approvals.answer({ sessionId: alpha, askId: waiting.askId, approved: true });
     await waitFor(() => expect(rowOf("Alpha").querySelector("[data-slot=session-working]")).not.toBeNull(), { timeout: 3000 });
+  });
+});
+
+describe("answering a held ask clears every Needs you surface", () => {
+  function Surfaces({ connection, queries, currentId }: { readonly connection: Connection; readonly queries: ReturnType<typeof createQueryClient>; readonly currentId: string | null }) {
+    return (
+      <ClientProvider value={connection}>
+        <QueryClientProvider client={queries}>
+          <BusAndTitle />
+          <TooltipProvider>
+            <AutomationProvider>
+              <NeedsYou />
+              <SessionList query="" currentId={currentId} projectId={null} />
+              <AnswerButton />
+            </AutomationProvider>
+          </TooltipProvider>
+        </QueryClientProvider>
+      </ClientProvider>
+    );
+  }
+  function BusAndTitle() {
+    useBusInvalidation();
+    useAttentionTitle("Harness");
+    return null;
+  }
+  const answering: { decision: Decision | null } = { decision: null };
+  function AnswerButton() {
+    const answer = useAnswer();
+    return <button type="button" onClick={() => answer.mutate(answering.decision!)}>answer now</button>;
+  }
+
+  async function held() {
+    const demo = createDemoBackend({ validate: true, delayMs: 20 });
+    const connection: Connection = { mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() };
+    const alpha = (await demo.client.sessions.create({ title: "Alpha" })).session.id;
+    const other = (await demo.client.sessions.create({ title: "Other" })).session.id;
+    await demo.client.turns.start({ sessionId: alpha, message: "please approve saving a note" });
+    const item = await waitFor(async () => {
+      const items = (await demo.client.approvals.waiting({})).items.filter((one) => one.sessionId === alpha);
+      expect(items.length).toBe(1);
+      return items[0]!;
+    });
+    answering.decision = { sessionId: alpha, askId: item.askId, approved: true };
+    const baseWaiting = demo.client.approvals.waiting.bind(demo.client.approvals);
+    const state = { resolved: false };
+    demo.client.approvals.waiting = async (params) => {
+      const result = await baseWaiting(params);
+      return state.resolved ? { ...result, items: result.items.filter((one) => one.sessionId !== alpha) } : result;
+    };
+    return { demo, connection, alpha, other, state };
+  }
+
+  const visible = (view: ReturnType<typeof render>) => ({
+    needsYou: view.container.ownerDocument.querySelector("[data-needs-you]") !== null,
+    shield: view.container.ownerDocument.querySelector("[data-needs-you-session]") !== null,
+    dot: view.container.ownerDocument.querySelector("[data-attention-dot=needs_you]") !== null,
+    title: document.title,
+  });
+
+  test("only turn.started (no approval.settled) clears the list, the row dot and the window title", async () => {
+    setFlag("dockEnabled", true);
+    try {
+      const { demo, connection, state, other } = await held();
+      const queries = createQueryClient();
+      const view = render(<Surfaces connection={connection} queries={queries} currentId={other} />);
+      await waitFor(() => expect(visible(view)).toEqual({ needsYou: true, shield: true, dot: true, title: "(1) Harness" }));
+
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      expect(visible(view).needsYou).toBe(true);
+      state.resolved = true;
+      await demo.bus.publish({ type: EventType.TurnStarted, source: "host", subject: answering.decision!.sessionId, data: { session_id: answering.decision!.sessionId } });
+      await waitFor(() => expect(visible(view)).toEqual({ needsYou: false, shield: false, dot: false, title: "Harness" }), { timeout: 3000 });
+    } finally {
+      resetFlags();
+    }
+  });
+
+  test("answering removes the ask at once and puts it back when the answer is rejected", async () => {
+    setFlag("dockEnabled", true);
+    try {
+      const { demo, connection, other } = await held();
+      let reject: (error: Error) => void = () => undefined;
+      demo.client.approvals.answer = () => new Promise((_resolve, fail) => { reject = fail; });
+      const queries = createQueryClient();
+      const view = render(<Surfaces connection={connection} queries={queries} currentId={other} />);
+      await waitFor(() => expect(visible(view).needsYou).toBe(true));
+
+      fireEvent.click(view.getByText("answer now"));
+      await waitFor(() => expect(visible(view)).toEqual({ needsYou: false, shield: false, dot: false, title: "Harness" }));
+
+      reject(new Error("nope"));
+      await waitFor(() => expect(visible(view)).toEqual({ needsYou: true, shield: true, dot: true, title: "(1) Harness" }), { timeout: 3000 });
+    } finally {
+      resetFlags();
+    }
   });
 });

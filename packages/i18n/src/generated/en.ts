@@ -458,6 +458,169 @@ export const messages: Messages = {
     ],
     "y"
   ],
+  "app.issues.assignedTo": [
+    "Assigned to ",
+    [
+      "names"
+    ]
+  ],
+  "app.issues.assigneeLabel": [
+    "Assignee"
+  ],
+  "app.issues.authorLabel": [
+    "Author"
+  ],
+  "app.issues.backToList": [
+    "Back to issues"
+  ],
+  "app.issues.backToProject": [
+    "Back to project"
+  ],
+  "app.issues.bot": [
+    "BOT"
+  ],
+  "app.issues.commentCount": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "#",
+          " comment"
+        ],
+        "other": [
+          "#",
+          " comments"
+        ]
+      }
+    ]
+  ],
+  "app.issues.comments": [
+    "Comments"
+  ],
+  "app.issues.commentsFailed": [
+    "The comments could not be loaded."
+  ],
+  "app.issues.commentsLoading": [
+    "Loading comments…"
+  ],
+  "app.issues.copyLink": [
+    "Copy link"
+  ],
+  "app.issues.detailFailed": [
+    "The issue could not be loaded."
+  ],
+  "app.issues.detailLoading": [
+    "Loading issue…"
+  ],
+  "app.issues.empty": [
+    "No issues match."
+  ],
+  "app.issues.failed": [
+    "The issues could not be loaded."
+  ],
+  "app.issues.labelsLabel": [
+    "Labels"
+  ],
+  "app.issues.linkCopied": [
+    "Link copied"
+  ],
+  "app.issues.listLabel": [
+    "Issues"
+  ],
+  "app.issues.loadMore": [
+    "Load more comments"
+  ],
+  "app.issues.loading": [
+    "Loading issues…"
+  ],
+  "app.issues.milestone": [
+    "Milestone ",
+    [
+      "name"
+    ]
+  ],
+  "app.issues.next": [
+    "Next"
+  ],
+  "app.issues.noBody": [
+    "No description."
+  ],
+  "app.issues.noComments": [
+    "No comments yet."
+  ],
+  "app.issues.noRepo": [
+    "No Git repository."
+  ],
+  "app.issues.openFullWidth": [
+    "Open full width"
+  ],
+  "app.issues.openOnProvider": [
+    "Open on provider"
+  ],
+  "app.issues.previous": [
+    "Previous"
+  ],
+  "app.issues.reasonAuthRequired": [
+    "The GitHub CLI is not signed in. Run `gh auth login` in a terminal, then refresh."
+  ],
+  "app.issues.reasonCliMissing": [
+    "The GitHub CLI (`gh`) is not installed. Install it from https://cli.github.com, then refresh."
+  ],
+  "app.issues.reasonNoRemote": [
+    "This repository has no remote. Add one (for example `git remote add origin <url>`) to read its issues."
+  ],
+  "app.issues.reasonUnsupportedForge": [
+    "Issues are supported for GitHub remotes only."
+  ],
+  "app.issues.refresh": [
+    "Refresh"
+  ],
+  "app.issues.retry": [
+    "Try again"
+  ],
+  "app.issues.searchLabel": [
+    "Search issues"
+  ],
+  "app.issues.searchPlaceholder": [
+    "Search issues…"
+  ],
+  "app.issues.sortComments": [
+    "Most commented"
+  ],
+  "app.issues.sortCreated": [
+    "Newest"
+  ],
+  "app.issues.sortLabel": [
+    "Sort"
+  ],
+  "app.issues.sortUpdated": [
+    "Recently updated"
+  ],
+  "app.issues.staleLine": [
+    "Showing earlier data. The refresh failed: ",
+    [
+      "error"
+    ]
+  ],
+  "app.issues.stateAll": [
+    "All"
+  ],
+  "app.issues.stateClosed": [
+    "Closed"
+  ],
+  "app.issues.stateLabel": [
+    "State"
+  ],
+  "app.issues.stateOpen": [
+    "Open"
+  ],
+  "app.issues.tab": [
+    "Issues"
+  ],
+  "app.issues.unavailable": [
+    "Issues are not available for this repository."
+  ],
   "app.notifications.dismiss": [
     "Dismiss ",
     [

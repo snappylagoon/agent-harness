@@ -2,6 +2,7 @@ import type { RouteDef } from "./router/Router";
 import { attachmentsRoute, fileRoute } from "./screens/attachments/route";
 import { boardRoute } from "./screens/board/route";
 import { chatRoute } from "./screens/chat/route";
+import { issuesRoute } from "./screens/issues/route";
 import { memoryRoute } from "./screens/memory/route";
 import { modelsRoute } from "./screens/models/route";
 import { panelsRoute } from "./screens/panels/route";
@@ -20,6 +21,7 @@ export const routes: readonly RouteDef[] = [
   projectNewRoute,
   projectSessionRoute,
   projectRoute,
+  issuesRoute,
   attachmentsRoute,
   boardRoute,
   sessionsAllRoute,

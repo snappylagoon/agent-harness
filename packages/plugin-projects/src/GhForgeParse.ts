@@ -43,25 +43,35 @@ const CONCLUSIONS: Readonly<Record<string, CheckConclusion>> = {
   ACTION_REQUIRED: CheckConclusion.ActionRequired,
 };
 
-interface ICheckParts {
-  readonly name: string;
+interface ICheckOrigin {
   readonly workflow: string | undefined;
   readonly app?: string | undefined;
-  /** Upper-case gh state or conclusion word. */
-  readonly state: string;
+}
+
+interface ICheckLinks {
   readonly detailsUrl: string | undefined;
-  readonly startedAt: unknown;
   readonly completedAt: string | undefined;
 }
 
+interface ICheckParts {
+  readonly name: string;
+  readonly origin: ICheckOrigin;
+  /** Upper-case gh state or conclusion word. */
+  readonly state: string;
+  readonly links: ICheckLinks;
+  readonly startedAt: unknown;
+}
+
 function buildCheck(parts: ICheckParts): IPrCheck {
-  const { name, workflow, state, detailsUrl } = parts;
+  const { name, state } = parts;
+  const { workflow } = parts.origin;
+  const { detailsUrl } = parts.links;
   const pending = PENDING_STATES.has(state);
   /** gh prints a zero time for a check that is not finished. */
-  const completedAt = pending ? undefined : parts.completedAt;
+  const completedAt = pending ? undefined : parts.links.completedAt;
   const started = Date.parse(str(parts.startedAt));
   const done = completedAt === undefined ? Number.NaN : Date.parse(completedAt);
-  const appName = workflow ?? parts.app;
+  const appName = workflow ?? parts.origin.app;
   return {
     id: `${workflow ?? ""}:${name}`,
     name,
@@ -81,11 +91,11 @@ function parseRollupNode(raw: Json): IPrCheck {
   const workflow = optStr(raw["workflowName"]) ?? (workflowRun !== null && isObject(workflowRun["workflow"]) ? optStr(workflowRun["workflow"]["name"]) : undefined);
   const app = suite !== null && isObject(suite["app"]) ? optStr(suite["app"]["name"]) : undefined;
   if (raw["context"] !== undefined || str(raw["__typename"]) === "StatusContext") {
-    return buildCheck({ name: str(raw["context"]), workflow, app, state: str(raw["state"]).toUpperCase(), detailsUrl: optStr(raw["targetUrl"]), startedAt: raw["startedAt"] ?? raw["createdAt"], completedAt: undefined });
+    return buildCheck({ name: str(raw["context"]), origin: { workflow, app }, state: str(raw["state"]).toUpperCase(), links: { detailsUrl: optStr(raw["targetUrl"]), completedAt: undefined }, startedAt: raw["startedAt"] ?? raw["createdAt"] });
   }
   const status = str(raw["status"]).toUpperCase();
   const state = status === "COMPLETED" ? str(raw["conclusion"]).toUpperCase() || "NEUTRAL" : status === "IN_PROGRESS" ? "IN_PROGRESS" : "QUEUED";
-  return buildCheck({ name: str(raw["name"]), workflow, app, state, detailsUrl: optStr(raw["detailsUrl"]), startedAt: raw["startedAt"], completedAt: optStr(raw["completedAt"]) });
+  return buildCheck({ name: str(raw["name"]), origin: { workflow, app }, state, links: { detailsUrl: optStr(raw["detailsUrl"]), completedAt: optStr(raw["completedAt"]) }, startedAt: raw["startedAt"] });
 }
 
 export function parseRollupChecks(nodes: unknown): IPrCheck[] {

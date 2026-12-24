@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { SessionDelegateRunner } from "@agent-harness/sessions/services/SessionSubAgents";
+import { SessionDelegateRunner, takeChildStartSlot } from "@agent-harness/sessions/services/SessionSubAgents";
 import { executeTurn, startTurn } from "@agent-harness/sessions/services/SessionTurns";
 import { ScriptedGenerator, delegateAgent, subAgentWorld } from "./SubAgentSupport";
 
@@ -49,5 +49,23 @@ describe("a delegate start lets the event loop turn between whole units of work"
   const points: Point[] = ["before the child is made", "before the child turn runs"];
   test.each(points)("a timer set at the point fires %s", async (point) => {
     expect(await timerFiredAt(point)).toBe(true);
+  });
+});
+
+describe("the child turns of one batch get start slots one gap apart", () => {
+  const gap = 40;
+  const cases: { name: string; readies: number[]; slots: number[] }[] = [
+    { name: "four children ready together", readies: [0, 0, 0, 0], slots: [0, 40, 80, 120] },
+    { name: "children ready a little apart", readies: [0, 10, 20], slots: [0, 40, 80] },
+    { name: "a child ready after the queue drained", readies: [0, 0, 500], slots: [0, 40, 500] },
+  ];
+  test.each(cases)("$name", ({ readies, slots }) => {
+    let nextFree = 0;
+    const taken = readies.map((now) => {
+      const slot = takeChildStartSlot(now, nextFree, gap);
+      nextFree = slot.nextFree;
+      return slot.at;
+    });
+    expect(taken).toEqual(slots);
   });
 });

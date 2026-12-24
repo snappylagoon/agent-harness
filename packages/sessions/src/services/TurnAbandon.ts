@@ -11,8 +11,8 @@ import { afterTurnEnded } from "./QueueDrain";
 import { cancelCheckpoint } from "./SessionCheckpoints";
 import { resolveMemoriesByStatement } from "./SessionMemoryResolution";
 import { type SessionEnv, sessionEmbeddingOf } from "./Support";
-import { CONNECTION_LOST } from "./TurnTypes";
-import { endFeed, finishTrace, lostConnection } from "./TurnClose";
+import { CONNECTION_LOST, DATABASE_BUSY } from "./TurnTypes";
+import { endFeed, finishTrace, leaseTimeout, lostConnection } from "./TurnClose";
 
 export class StoppedIterating extends Error {
   constructor() {
@@ -127,6 +127,9 @@ export function abandonedCause(env: SessionEnv, turn: SessionTurn, error: unknow
   const carried = (error as { turnCause?: AiTurnCause } | null)?.turnCause;
   if (carried !== undefined && carried !== null && typeof carried === "object" && "code" in carried) {
     return carried;
+  }
+  if (leaseTimeout(env, error)) {
+    return turnCause(AiCauseCode.DatabaseBusy, DATABASE_BUSY, { source: "turn_runner.abandon" });
   }
   if (lostConnection(env, error)) {
     return turnCause(AiCauseCode.ConnectionLost, CONNECTION_LOST, { source: "turn_runner.abandon" });

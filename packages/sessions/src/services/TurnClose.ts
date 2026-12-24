@@ -37,6 +37,10 @@ export function lostConnection(env: SessionEnv, error: unknown): boolean {
   return env.uow.lostConnection(error);
 }
 
+export function leaseTimeout(env: SessionEnv, error: unknown): boolean {
+  return env.uow.leaseTimeout(error);
+}
+
 export async function closeOnceMore(
   env: SessionEnv,
   sessionId: string,

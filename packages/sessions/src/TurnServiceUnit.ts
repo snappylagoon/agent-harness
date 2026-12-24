@@ -1,6 +1,6 @@
 import type { ISessionUnitOfWork } from "./repositories/UnitOfWork";
 
-type ServiceRepositories = Omit<ISessionUnitOfWork, keyof AsyncDisposable | "commit" | "rollback" | "lostConnection" | "pluginTable">;
+type ServiceRepositories = Omit<ISessionUnitOfWork, keyof AsyncDisposable | "commit" | "rollback" | "lostConnection" | "leaseTimeout" | "pluginTable">;
 
 const REPOSITORIES = {
   browserAutomation: { get: true, byRequest: true, list: true, pendingCaptures: true, pendingActions: true, add: true, replace: true, deleteForSession: true },
@@ -101,6 +101,7 @@ export function borrowTurnUnit(uow: ISessionUnitOfWork, check: () => void): { re
     members[name] = facade(repository);
   }
   members.lostConnection = method(uow, "lostConnection", false);
+  members.leaseTimeout = method(uow, "leaseTimeout", false);
   return {
     unit: facade(members, true) as ISessionUnitOfWork,
     revoke() { for (const revoke of revoked) revoke(); },

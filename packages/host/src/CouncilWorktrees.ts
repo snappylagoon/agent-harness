@@ -1,7 +1,7 @@
 import { HARNESS_NAME, ProjectRepoKind } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { MemberIsolation, type CouncilInvocation } from "@agent-harness/plugin-council";
-import { runGitAsync } from "@agent-harness/plugin-projects";
+import { GitPriority, runGitAsync } from "@agent-harness/plugin-projects";
 import { workspaceFolderName } from "@agent-harness/sessions/services";
 
 import type { SessionEnv } from "@agent-harness/sessions/services";
@@ -88,7 +88,7 @@ export async function changedFilesOf(host: IHost, childSessionId: string): Promi
   for (const repo of repos) {
     let out: string;
     try {
-      out = await runGitAsync(["status", "--porcelain", "-z", "--untracked-files=all"], repo.worktree, { raw: true });
+      out = await runGitAsync(["status", "--porcelain", "-z", "--untracked-files=all"], repo.worktree, { raw: true, priority: GitPriority.Background });
     } catch {
       continue;
     }

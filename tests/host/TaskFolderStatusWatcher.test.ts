@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import type { GitRunner } from "@agent-harness/plugin-projects";
+import { GitPriority } from "@agent-harness/plugin-projects";
+import type { GitRunner, IGitOptions } from "@agent-harness/plugin-projects";
 import { RefreshReason, TaskFolderStatusWatcher } from "../../packages/host/src/taskfolders/TaskFolderStatusWatcher";
 import type { IClock, IStatusChange } from "../../packages/host/src/taskfolders/TaskFolderStatusWatcher";
 
@@ -78,6 +79,22 @@ function setup(over: { dirty?: () => string; statusError?: () => Error | null; g
 }
 
 describe("TaskFolderStatusWatcher", () => {
+  test("every git read of a poll is Background", async () => {
+    const seen: unknown[] = [];
+    const git = (args: readonly string[], _cwd?: string, options?: IGitOptions & { priority?: GitPriority }): string => {
+      seen.push(options?.priority);
+      if (args[0] === "rev-parse") return "h1";
+      if (args[0] === "symbolic-ref") return "task/x";
+      return "";
+    };
+    const watcher = new TaskFolderStatusWatcher({ git, watch: () => () => undefined });
+    watcher.track("p", "t", [{ name: "api", path: "/repo/api", gitDir: "/repo/api/.git" }]);
+    await watcher.refresh("p", "t", RefreshReason.Manual);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(new Set(seen)).toEqual(new Set([GitPriority.Background]));
+    watcher.dispose();
+  });
+
   test("watches the git directory, not HEAD", () => {
     const { listeners } = setup();
     expect([...listeners.keys()]).toEqual(["/repo/api/.git"]);

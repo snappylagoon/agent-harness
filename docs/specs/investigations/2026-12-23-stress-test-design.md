@@ -1,7 +1,7 @@
 # Stress test design: spam the real app with sessions and sub-agents
 
 Status: design only. Nothing was built, started, stopped or edited. Read from `C:/Users/U005345/orca/agent-harness` at `dev` 637aede61.
-Built 2026-12-23: S3 and S3b (`packages/plugin-providers/src/Stress.ts`, `StressScript.ts`, `tests/plugins/StressProvider.test.ts`, `StressScript.test.ts`; limits through the plugin option `limits` or `AGENT_HARNESS_STRESS_LIMITS`, see docs/PLUGINS.md). S2 profiles built 2026-12-23: `config/profiles/stress-mock/` and `stress-mock-wide/` (profile.yaml, model_labs.yaml, model_providers.yaml, plugins.yaml), guard `tests/guards/StressDoorOnlyInStressProfiles.test.ts`, docs/MODELS.md "Stress profiles".
+Built 2026-12-23: S4 (`scripts/stress/{Spawn,Metrics,Driver,Persona,Stress}.ts`, `bun run stress`, docs/STRESS.md), S3 and S3b (`packages/plugin-providers/src/Stress.ts`, `StressScript.ts`, `tests/plugins/StressProvider.test.ts`, `StressScript.test.ts`; limits through the plugin option `limits` or `AGENT_HARNESS_STRESS_LIMITS`, see docs/PLUGINS.md). S2 profiles built 2026-12-23: `config/profiles/stress-mock/` and `stress-mock-wide/` (profile.yaml, model_labs.yaml, model_providers.yaml, plugins.yaml), guard `tests/guards/StressDoorOnlyInStressProfiles.test.ts`, docs/MODELS.md "Stress profiles".
 
 Goal: many concurrent sessions and sub-agents on the real host (real SQLite, real git worktrees, real UI), a mock model, mock users, run isolated from the user's running app, with budgets and a breaking-point search.
 

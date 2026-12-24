@@ -215,6 +215,7 @@ export const keys = {
     workspaces: (id: string) => ["projects", "workspaces", id] as const,
     workspaceLineage: (id: string) => ["projects", "workspaces", id, "lineage"] as const,
     workspaceStatus: (id: string) => ["projects", "workspaces", "status", id] as const,
+    gitBranchesOf: (id: string) => ["projects", "git_branches", id] as const,
     gitBranches: (id: string, workspace: string | null) => ["projects", "git_branches", id, workspace] as const,
     branchHistory: (id: string, workspace?: string | null) => ["projects", "git_history", id, workspace ?? null] as const,
     branchHistoryAll: ["projects", "git_history"] as const,

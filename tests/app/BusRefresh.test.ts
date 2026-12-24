@@ -38,7 +38,7 @@ test("visible browser facts use the existing single app subscription",async()=>{
  }finally{stop();}
  expect(stopped).toBe(1);expect(disconnects).toBe(0);
 });
-test("a task folder event refreshes the workspaces list and its status of every project", () => {
+test("a task folder event without a project id refreshes the workspaces list and its status of every project", () => {
   const heads = INVALIDATES[EventType.TaskFolderChanged]!.map((key) => JSON.stringify(key).slice(0, -1));
   for (const key of [keys.projects.workspaces("p1"), keys.projects.workspaceStatus("p1")]) {
     expect(heads.some((head) => JSON.stringify(key).startsWith(head))).toBe(true);

@@ -12,6 +12,7 @@ import { SessionConfigSchema } from "@agent-harness/sessions/records/Settings";
 import { newSessionApprovalAsk } from "@agent-harness/sessions/records/ApprovalAsk";
 import { requestTakenBy } from "@agent-harness/sessions/records/Request";
 import { StaticAgentSource } from "@agent-harness/sessions/Agents";
+import { TurnWakeups } from "@agent-harness/sessions/services";
 import { updateSessionTypeSettings } from "@agent-harness/sessions/services/SessionTypeSettings";
 import { ScriptedGenerator, answer, toolCall } from "../agent/EngineSupport";
 import { runtimeWithRuns } from "../agent/harnessSupport";
@@ -41,6 +42,15 @@ class GatedModel extends ScriptedGenerator {
     this.markReached();
     await this.gate;
     yield* super.stream(context);
+  }
+}
+
+/** Wakeups whose poke can be swallowed, so the turn takes no answer before the test says so. */
+class MutedWakeups extends TurnWakeups {
+  muted = true;
+
+  override poke(turnId: string): boolean {
+    return this.muted ? false : super.poke(turnId);
   }
 }
 
@@ -308,6 +318,34 @@ describe("turns: asks and answers", () => {
       const { host, sessionId, turnId } = await holding();
       await expect(host.answerTurn({ caller: ann, sessionId, turnId, askId: "approve:tu-1", approved: true })).rejects.toMatchObject({ code: "invalid_answer" });
       expect(await stateOf(host, sessionId, turnId)).toBe("awaiting_approval");
+    });
+
+    const slowly = async (options: HostOptions) => {
+      const host = await open(asking(), { polling: { cancelSeconds: 30, heartbeatSeconds: 30 }, ...options });
+      const { sessionId, turnId } = await started(host, "ask me");
+      await until(async () => (await stateOf(host, sessionId, turnId)) === "awaiting_approval", "the turn holds the question");
+      return { host, sessionId, turnId };
+    };
+
+    test("once answered it is no longer listed as waiting, before the turn polls for the answer", async () => {
+      const wakeups = new MutedWakeups();
+      const { host, sessionId, turnId } = await slowly({ wakeups });
+      expect((await host.listWaiting({ caller: ann })).items).toMatchObject([{ turnId, askId: "ask:tu-1" }]);
+      expect((await host.answerTurn({ caller: ann, sessionId, turnId, askId: "ask:tu-1", replies: [{ questionId: "q1", chosen: ["a"] }] })).held).toBe(true);
+      expect((await host.listWaiting({ caller: ann })).items).toEqual([]);
+      expect(await stateOf(host, sessionId, turnId)).toBe("awaiting_approval");
+      wakeups.muted = false;
+      wakeups.poke(turnId);
+      await until(async () => (await stateOf(host, sessionId, turnId)) === "final_answer", "the turn takes the answer once poked");
+    });
+
+    test("the answer wakes the held turn at once, without waiting for the poll interval", async () => {
+      const { host, sessionId, turnId } = await slowly({});
+      const from = Date.now();
+      await host.answerTurn({ caller: ann, sessionId, turnId, askId: "ask:tu-1", replies: [{ questionId: "q1", chosen: ["a"] }] });
+      await until(async () => (await stateOf(host, sessionId, turnId)) === "final_answer", "the question is answered");
+      expect(Date.now() - from).toBeLessThan(5000);
+      expect((await host.listWaiting({ caller: ann })).items).toEqual([]);
     });
 
     test("its own answer reaches it and the turn goes on", async () => {

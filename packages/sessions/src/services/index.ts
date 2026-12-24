@@ -1,5 +1,6 @@
 
 export * from "./Support";
+export { TurnWakeups, WakeupEvent } from "../Wakeups";
 export * from "./DelegateLifecycle";
 export * from "./BrowserCaptures";
 export { browserCaptureId } from "../browser/State";

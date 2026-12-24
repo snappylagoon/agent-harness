@@ -39,7 +39,7 @@ import { agentSpecDump } from "../Spec";
 import { drainQueue } from "./QueueDrain";
 import { requireTaskFolder } from "./TaskFolderGuard";
 import { LeaseKind, leaseState } from "./QueueLeases";
-import { type SessionEnv, loadSession, sessionAccess, requireState, timelineOf } from "./Support";
+import { type SessionEnv, loadSession, sessionAccess, requireState, timelineOf, wakeTurnAfterCommit } from "./Support";
 import { loadRunSettings } from "./TurnRunner";
 import { actorOfCaller } from "./TurnStart";
 
@@ -295,6 +295,7 @@ export async function steerMessage(env: SessionEnv, input: SteerInput): Promise<
   await uow.turnActions.append(
     newSessionTurnAction({ sessionId: session.id, turnId: turn.id, requestId: request.id, kind: TurnActionKind.Steer, actorId: steerer.id, actorKind: steerer.kind }),
   );
+  wakeTurnAfterCommit(env, turn.id);
   if (!(waiting && mode === SessionRequestDisposition.Redirect)) {
     return await outputOf(env, request, true);
   }

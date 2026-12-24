@@ -278,3 +278,19 @@ export function requireNonEmpty(name: string, value: string | null | undefined):
 export function sameSets(left: unknown, right: unknown): boolean {
   return isDeepStrictEqual(jsonCopy(left ?? null), jsonCopy(right ?? null));
 }
+
+/** Wakes the turn's heartbeat once the transaction that changed its answers, steers or cancel mark has committed, so the row it reads is visible. */
+export function wakeTurnAfterCommit(env: SessionEnv, turnId: string): void {
+  if (env.wakeups === null) {
+    return;
+  }
+  const wakeups = env.wakeups;
+  const wake = (): void => {
+    wakeups.poke(turnId);
+  };
+  if (env.uow.afterCommit === undefined) {
+    wake();
+  } else {
+    env.uow.afterCommit(wake);
+  }
+}

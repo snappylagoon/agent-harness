@@ -18,7 +18,7 @@ import {
 import { resolveTurn } from "./SessionResolution";
 import { heldAskId } from "./SessionWaiting";
 import { actorOfCaller } from "./TurnStart";
-import { type SessionEnv, loadSession } from "./Support";
+import { type SessionEnv, loadSession, wakeTurnAfterCommit } from "./Support";
 
 export const ANSWER_TTL_MS = 15 * 60 * 1000;
 
@@ -94,6 +94,7 @@ export async function answerTurn(env: SessionEnv, input: AnswerTurnInput): Promi
   });
   await uow.requests.add(request);
   await recordAnswer(env, input, turn.id, request.id);
+  wakeTurnAfterCommit(env, turn.id);
   return { held: true, requestId: request.id };
 }
 

@@ -3,7 +3,7 @@ import { ASK_USER_QUESTION, AiSuspensionSchema } from "@agent-harness/agent";
 import type { AiCaller } from "@agent-harness/core";
 import { visibilityNothing } from "../Access";
 import { SessionRefused } from "../Errors";
-import { SessionTurnState } from "../records";
+import { SessionRequestState, SessionTurnState } from "../records";
 import type { SessionTurn } from "../records";
 import { requireIntRange } from "./Support";
 import type { SessionEnv } from "./Support";
@@ -50,10 +50,21 @@ function offsetOf(cursor: string | null | undefined): number {
   return offset;
 }
 
+async function answered(env: SessionEnv, turn: SessionTurn, askId: string): Promise<boolean> {
+  const seen = await env.uow.requests.byKey(turn.sessionId, `answer:${turn.id}:${askId}`);
+  return seen !== null && (seen.state === SessionRequestState.Queued || seen.state === SessionRequestState.Applied);
+}
+
 async function itemsOf(env: SessionEnv, turn: SessionTurn): Promise<readonly WaitingItem[]> {
   const base = { sessionId: turn.sessionId, turnId: turn.id, turnState: turn.state };
   if (turn.state === SessionTurnState.AwaitingApproval) {
-    const calls = (await env.uow.toolCalls.ofTurn(turn.id)).filter((row) => row.state === AWAITING_REPLY);
+    const calls: Awaited<ReturnType<typeof env.uow.toolCalls.ofTurn>>[number][] = [];
+    for (const row of await env.uow.toolCalls.ofTurn(turn.id)) {
+      // An ask that already has its answer queued (or applied) is no longer waiting on a person, though the turn has not yet taken the answer up. `byKey` is an indexed read with no row lock, safe in a read-only unit.
+      if (row.state === AWAITING_REPLY && !(await answered(env, turn, heldAskId(row.call.name, row.toolUseId)))) {
+        calls.push(row);
+      }
+    }
     return calls.map((row) => {
       if (row.call.name === ASK_USER_QUESTION) {
         // A held question is a question, not an approval of the tool: its ask id is `ask:<call>`, and an approval sent for it matches no ask.

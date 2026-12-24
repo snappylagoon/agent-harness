@@ -7,7 +7,7 @@ import { type Session, SessionMoveKind, SessionState, type SessionTurn, SessionT
 import { causeColumns } from "../TurnCause";
 import { afterTurnEnded, dropQueue } from "./QueueDrain";
 import { closeOpenCalls, sayCanceled } from "./SessionRecovery";
-import { type SessionEnv, loadSession } from "./Support";
+import { type SessionEnv, loadSession, wakeTurnAfterCommit } from "./Support";
 import { type TurnActor, actorOfCaller } from "./TurnStart";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
@@ -82,6 +82,9 @@ export async function requestCancel(env: SessionEnv, input: RequestCancelInput):
     return { turn, changed: false, cancelling: false };
   }
   const marked = await turns.markCancel(turn.id, now, reason);
+  if (marked) {
+    wakeTurnAfterCommit(env, turn.id);
+  }
   return { turn, changed: marked, cancelling: true };
 }
 

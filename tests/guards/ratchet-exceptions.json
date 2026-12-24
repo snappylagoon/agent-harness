@@ -60,7 +60,7 @@
     "harnesses->core": 42,
     "host->agent": 2,
     "host->core": 1,
-    "host->sessions": 15,
+    "host->sessions": 14,
     "host->storage": 1,
     "plugin-agent->agent": 10,
     "plugin-agent->core": 3,

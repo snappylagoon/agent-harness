@@ -410,7 +410,7 @@ import type { CreateSessionInput, CreateSessionOutput, DeleteSessionInput, Delet
 import type { IAuthCredential, IAuthRefusal, IAuthResult, ITokenLimits } from "@agent-harness/sessions/auth/Authenticator";
 import { seedSessionTypes } from "@agent-harness/sessions/services/SessionSeed";
 import { executeNextTurn } from "@agent-harness/sessions/services/SessionTurns";
-import type { TurnWakeups } from "@agent-harness/sessions/Wakeups";
+import { TurnWakeups } from "@agent-harness/sessions/services";
 import { editMemory, getMemory, importMemories, listMemory, memoryMembers, readMemory, removeMemory, searchMemory } from "./methods/Memory";
 import type { HostMemorySearch, MemorySearched, ReadMemoryInput } from "./methods/Memory";
 import { createLabel, deleteLabel, listLabels, updateLabel } from "./methods/MemoryLabels";
@@ -1535,6 +1535,7 @@ class Host implements IHost {
 
   private readonly listeners = new Set<(event: HostEvent) => void>();
 
+  private readonly wakeups: TurnWakeups | null;
   private readonly runner = new Runner((event) => this.report(event));
 
   private kept: { readonly service: StorageService; readonly unit: ISessionUnitOfWork } | undefined;
@@ -1589,6 +1590,7 @@ class Host implements IHost {
     if (options.limits !== undefined) {
       applyLaunchLimits(options.limits);
     }
+    this.wakeups = options.wakeups === undefined ? new TurnWakeups() : options.wakeups;
     this.snapshots = options.snapshotsDir === undefined ? null : createTurnSnapshots({ snapshotsDir: options.snapshotsDir });
     this.bindings.attachTerminals((who) => (this.terminalsEnabled ? this.agentTerminals(who) : null));
     this.bindings.attach(async (session) => await this.withEnv(async (env) => await loadBinding(env.uow, session)));
@@ -1791,7 +1793,7 @@ class Host implements IHost {
       cancelPollSeconds: options.polling?.cancelSeconds ?? 2,
       heartbeatSeconds: options.polling?.heartbeatSeconds ?? 15,
       feed: this.feed,
-      wakeups: options.wakeups ?? null,
+      wakeups: this.wakeups,
       onRequestExpired: options.onRequestExpired ?? null,
       onQueueEvent: options.onQueueEvent ?? null,
       onTurnPending: (turnId) => this.runDetached(turnId),

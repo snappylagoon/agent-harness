@@ -108,31 +108,35 @@ Each scenario is a row of `SCENARIOS` in `scripts/stress/Scenarios.ts` (id, ladd
 
 ## Budgets
 
-The rows are in `scripts/stress/budgets.json` (`id`, `metric`, `limit`, `level`); `scripts/stress/Budgets.ts` loads and evaluates them. A value above its limit gives WARN on a `warn` row and FAIL on a `fail` row. A budget with no data in a run is skipped. A stale run adds a failing `stale` row. The heap slope row applies only to a soak.
+The limits are calibrated on a baseline (see Calibration below). The rows are in `scripts/stress/budgets.json` (`id`, `metric`, `limit`, `level`); `scripts/stress/Budgets.ts` loads and evaluates them. A value above its limit gives WARN on a `warn` row and FAIL on a `fail` row. A budget with no data in a run is skipped. A stale run adds a failing `stale` row. The heap slope row applies only to a soak.
 
-| Id | Metric | Limit | Level |
-|---|---|---|---|
-| `loop_lag_max_ms` | loop_lag max ms | 1000 | fail |
-| `loop_lag_p99_ms` | loop_lag p99 ms | 200 | warn |
-| `loop_lag_lines_per_min` | loop_lag lines per minute | 5 | warn |
-| `lease_wait_timeouts` | lease_wait with outcome timeout or settle_timeout | 0 | fail |
-| `lease_wait_max_ms` | lease_wait waited max ms | 2000 | warn |
-| `lease_held_max_ms` | lease_held max ms | 5000 | warn |
-| `slow_transaction_p99_ms` | slow_transaction p99 ms | 500 | warn |
-| `slow_transaction_per_min` | slow_transaction lines per minute | 20 | warn |
-| `sql_busy_gave_up` | sql_busy with outcome gave_up or abandoned | 0 | fail |
-| `sql_busy_retries_max` | sql_busy retries max | 10 | warn |
-| `git_queue_timed_out` | git_queue lines with timedOut | 0 | fail |
-| `git_queue_wait_p99_ms` | git_queue wait p99 ms | 3000 | warn |
-| `git_queue_queued_max` | git_queue queued max | 50 | warn |
-| `slow_request_p99_ms` | slow_request p99 ms | 1500 | warn |
-| `read_p95_ms` | driver read ops p95 ms (sessions.list, sessions.get, workspaces.status) | 300 | warn |
-| `crash` | crash lines | 0 | fail |
-| `host_rss_max_mb` | host RSS max MB | 2048 | warn |
-| `heap_slope_mb_per_hour` | heap growth MB per hour (soak only) | 20 | warn |
-| `unexpected_errors` | persona calls that failed unexpectedly | 0 | fail |
-| `error_rate_pct` | driver error rate percent | 0.5 | warn |
-| `ui_failure_screens` | browser failure-screen hits | 0 | fail |
+| Id | Metric | Limit | Design limit | Level | Source of the limit |
+|---|---|---|---|---|---|
+| `loop_lag_max_ms` | loop_lag max ms | 1000 | 1000 | fail | design |
+| `loop_lag_p99_ms` | loop_lag p99 ms | 1250 | 200 | warn | calibrated |
+| `loop_lag_lines_per_min` | loop_lag lines per minute | 18 | 5 | warn | calibrated |
+| `lease_wait_timeouts` | lease_wait with outcome timeout or settle_timeout | 0 | 0 | fail | design |
+| `lease_wait_max_ms` | lease_wait waited max ms | 19000 | 2000 | warn | calibrated |
+| `lease_held_max_ms` | lease_held max ms | 5000 | 5000 | warn | design |
+| `slow_transaction_p99_ms` | slow_transaction p99 ms | 5000 | 500 | warn | calibrated |
+| `slow_transaction_per_min` | slow_transaction lines per minute | 48 | 20 | warn | calibrated |
+| `sql_busy_gave_up` | sql_busy with outcome gave_up or abandoned | 0 | 0 | fail | design |
+| `sql_busy_retries_max` | sql_busy retries max | 10 | 10 | warn | design |
+| `git_queue_timed_out` | git_queue lines with timedOut | 0 | 0 | fail | design |
+| `git_queue_wait_p99_ms` | git_queue wait p99 ms | 4200 | 3000 | warn | calibrated |
+| `git_queue_queued_max` | git_queue queued max | 50 | 50 | warn | design |
+| `slow_request_p99_ms` | slow_request p99 ms | 17000 | 1500 | warn | calibrated |
+| `read_p95_ms` | driver read ops p95 ms (sessions.list, sessions.get, workspaces.status) | 100 | 300 | warn | calibrated |
+| `crash` | crash lines | 0 | 0 | fail | design |
+| `host_rss_max_mb` | host RSS max MB | 1100 | 2048 | warn | calibrated |
+| `heap_slope_mb_per_hour` | heap growth MB per hour (soak only) | 20 | 20 | warn | design |
+| `unexpected_errors` | persona calls that failed unexpectedly | 0 | 0 | fail | design |
+| `error_rate_pct` | driver error rate percent | 1 | 0.5 | warn | calibrated |
+| `ui_failure_screens` | browser failure-screen hits | 0 | 0 | fail | design |
+
+### Calibration
+
+Date 2026-12-24, commit `057f7593c` plus the harness fixes of step x10 (`b07749683`), Intel Core Ultra 7 165H (22 cores, 31 GB), Windows 11, mock model, host at below-normal priority, seed 1. Method: three baseline ramps (`base1`, `base2`, `base3`: R1, R2, R3, R4, R5, R7 and R10, 20 s per step) and two 30 minute soaks. For each budget the values of all steps with no FAIL verdict (88 steps; the ones below a breaking point) were pooled. The new limit is the p95 of that pool times 1.3, rounded up and never below a floor (read p95 100 ms). A `fail` row keeps its design limit (the zero rows and `loop_lag_max_ms` 1000: a passing step is below it by definition). Rows with no data (`lease_held_max_ms`, `sql_busy_retries_max`, `ui_failure_screens`), or a spread of more than 3 between the runs (`git_queue_queued_max`, `heap_slope_mb_per_hour`: the two soaks measured -120 and +137 MB/h) keep their design limit. `host_rss_max_mb` comes from the host `memory` lines of the two soaks (maximum 820 MB, times 1.3). No level changed: every calibrated row stays `warn`, so the breaking points measured under the design `fail` rows stay the yardstick for the fixes of the plan. The "Design limit" column is the target the fixes aim at; the calibrated limit only guards against a regression of the baseline. The numbers behind each row are in `docs/specs/reports/data/2026-12-23-host-scale-baseline/calibration.json`.
 
 To tune: edit the file, or pass another file with `--budgets PATH` (same format). A WARN never ends a ramp; a FAIL marks the step as failing and starts the breaking-point search.
 
@@ -142,7 +146,7 @@ To tune: edit the file, or pass another file with `--budgets PATH` (same format)
 
 ## Report
 
-A ramp writes `docs/specs/reports/<date>-stress-<name>.md` (or `--report-dir`) and the raw data `work/stress/<name>-<time>/report.json`. The report has the commit, the machine, what could not be run (unavailable scenarios and parts not built), the ops table and the verdict rows of every step, the breaking point of each scenario and the UI probe. A report added to `docs/specs/reports/` needs a row in `docs/specs/README.md`. The per-run `result.json` stays in the OS temp folder (see Reading the result).
+A ramp writes `docs/specs/reports/<date>-stress-<name>.md` (or `--report-dir`) and the raw data `work/stress/<name>-<time>/report.json`. The folder `steps/` next to it keeps the full result of each step (`<scenario>-N<n>-<index>.json`: host log digest, error codes, personas) and the host log lines that explain a break (`.host.jsonl`: loop lag and stall, lease, git queue, SQL busy, slow transactions and requests, memory, crash). The report has the commit, the machine, what could not be run (unavailable scenarios and parts not built), the ops table and the verdict rows of every step, the breaking point of each scenario and the UI probe. A report added to `docs/specs/reports/` needs a row in `docs/specs/README.md`. The per-run `result.json` stays in the OS temp folder (see Reading the result).
 
 ## Full desktop: `bun run stress:app`
 

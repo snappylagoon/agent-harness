@@ -1,8 +1,76 @@
 # Orchestrator ramp: sub-agents per orchestrator, round by round
 
-Status: in progress (round 0 baseline measured by step g0; rounds 1 to 7 appended; the target is partly met after round 7: capacity B >= 8 and the loop lag p99 at N = 3 are within the target, the wall at N = 3 (median 6.6 s against 5.2 s) is not; the failure at N = 2 seen once in round 6 did not come back in 15 steps and is not explained).
+Status: final measurement done (round 0 baseline by step g0; rounds 1 to 8 and three final ramps appended). The target is NOT met overall: capacity is met (B0 = 3 to median B >= 12, runs >= 12, 6, >= 12) and the loop lag p99 at N = 3 is met (336 ms against 540 ms), but the wall at N = 3 is not (median 7057 ms against 5171 ms, 0.75 of the baseline 9401 ms, target 0.55). See the Result section.
 
 Plan: user request of 2026-12-23, "stress test an orchestrator with many sub agents; increase by one until it crashes, read the logs, find the root cause, patch, repeat, until performance is up 80 percent". How to run: [docs/STRESS.md](../../STRESS.md), section "Orchestrator ramp". Raw data: [data/2026-12-24-orchestrator-ramp](data/2026-12-24-orchestrator-ramp/).
+
+## Result
+
+This is the final measurement of phase G (step g8, three full ramps from N = 1 on the code of round 8, seed 1, `--step-duration 20`, mock model, below-normal priority, isolated temp data dir, run lock, one run at a time, `--to 12`). Raw data: `data/2026-12-24-orchestrator-ramp/final-1-report.md`, `final-2-report.md`, `final-3-report.md`, the host log of the failing step `final-2-R13-N7.host.jsonl`, and three repeats of N = 7 (`final-n7-1-report.md` to `final-n7-3-report.md`).
+
+**The target is NOT met overall.** The capacity part and the loop lag part are met. The wall time part is not met.
+
+### Capacity: B0 = 3 to B
+
+| Run | Largest passing N (B) | First failing N | Note |
+|---|---|---|---|
+| final-1 | >= 12 (ramp stopped at 12) | - | all 12 steps PASS |
+| final-2 | 6 | 7 | `loop_lag_max_ms` 1421 ms (limit 1000) |
+| final-3 | >= 12 (ramp stopped at 12) | - | all 12 steps PASS |
+| **Median** | **12** (a lower bound: two ramps did not fail) | | baseline B0 = 3 |
+
+The three capacities are B >= 12, B = 6 and B >= 12; the median is B >= 12, four times B0 (target: at least ceil(1.8 x 3) = 6). The worst run is B = 6, which still meets the target of 6. The ramp was not taken above N = 12.
+
+The failure of final-2 at N = 7: the host log (`final-2-R13-N7.host.jsonl`) has 33 lines: 28 `loop_lag` lines from 14:04:37 to 14:05:00 (the worst drift 1421 ms, `inFlight` 0 and no `ops` except one request of 98 ms) and 5 `slow_transaction` lines, and no `lease_wait`, `git_queue`, `sql_busy` or stall line. All 7 children ended `succeeded`. It is the same picture as in round 7: the main thread is busy with synchronous work and the single worst drift crossed the limit of 1000 ms. Three repeats of N = 7 passed (wall 13125, 12284, 12240 ms; lag p99 642, 541, 629 ms), and N = 7 passed in final-1 and final-3, so N = 7 failed once in 6 steps. This one was a load spike or a rare long stretch; its cause is not proven. The open N = 2 failure of g6-after2 did not come back: N = 2 passed in all three final ramps (0 of 3, and 0 of 29 since round 6).
+
+### Speed at N = B0 = 3
+
+| Number | Baseline (round 0, median of 3) | final-1 | final-2 | final-3 | After (median of the 3 final runs) | Target | Met |
+|---|---|---|---|---|---|---|---|
+| Orchestrator wall time ms | 9401 | 7234 | 6803 | 7057 | **7057** (0.75 of the baseline) | <= 5171 (0.55) | **No** |
+| Loop lag p99 ms | 981 | 324 | 336 | 366 | **336** (0.34 of the baseline) | <= 540 (0.55) | **Yes** |
+
+### The target
+
+| Part | Target | Result | Met |
+|---|---|---|---|
+| Capacity B | >= 6 | median >= 12 (runs: >= 12, 6, >= 12) | Yes |
+| Wall time at N = 3 | <= 5171 ms | 7057 ms (single steps 6803 to 7234 ms) | No |
+| Loop lag p99 at N = 3 | <= 540 ms | 336 ms (single steps 324 to 366 ms) | Yes |
+| Overall (all three) | | | **No** |
+
+The wall time at N = 3 is 25 percent lower than the baseline (about 1.33 times faster); the target was about 1.8 times faster. The loop lag p99 at N = 3 is about 2.9 times lower. Capacity is at least four times the baseline.
+
+### Which round gave which gain
+
+The speed numbers are N = 3 medians (wall ms / lag p99 ms) of the round sections. The baseline is 9401 / 981. A gain is called "proven" only when it is outside the spread of the runs or backed by a profile.
+
+| Round | Change | Measured effect | Proven |
+|---|---|---|---|
+| 0 | Baseline, no fix | B0 = 3, 9401 / 981 | - |
+| 1 | The Turns loop no longer claims a delegate launch turn (`turn_not_pending` of the first asking child); the `answerer` persona answers sub-agent asks with `approvals.answer` | Fixes a hard failure of the first asking child at N = 4 and a 98 s answerer stall; B stays 3; 8105 / 839 | The failure fix: yes (failing test before, passing after). The speed gain: no (noise) |
+| 2 | The children of one batch yield to the event loop between whole units of work | One 1.0 to 1.4 s stretch is split; B median 4 (one run 6); 12826 / 824 under 92 to 94 percent machine load | No (not comparable under that load) |
+| 3 | The children start 40 ms apart (`staggerChildStart`) | B 4 to 5; 9747 / 641 | No (inside the noise) |
+| 4 | Cache of the directory scan for the children of one batch (3 s), the build in three stretches | B 5 to >= 8; wall 8.9 to 15.2 s, lag 0.43 to 0.89 s | No (spread larger than the change) |
+| 5 | Pure per-child work (folder skills, system info) done once per scan | B >= 8; 8554 / 417 | No (one run each side) |
+| 6 | The agent context is appended with one parse of the new message, not six passes over all messages | 8429 / 399 to about 6.7 s / about 0.4 s (6288 and 7046 ms; B >= 8 in two of three ramps, one ramp failed at N = 2, not explained) | Yes in part: a CPU profile put 10.3 percent of the samples inside that parse; the largest measured wall gain of the phase |
+| 7 | `aiMessageWithId` and `aiMessageWithCaller` parse only the new field | 7168 / 430 to 6604 / 370 (about 8 percent), B >= 8 | No (inside the spread of 5957 to 7521 ms) |
+| 8 | Cache of the parsed value of the stored message columns on read | 7351 / 424 to 6767 / 366 (about 8 percent), B >= 8 | No (inside the spread of 6270 to 7258 ms) |
+| Final | No change | 7057 / 336, B median >= 12 | - |
+
+Reading of the table: the capacity gain (B0 = 3 to B >= 12) comes from the correctness fix of round 1 and from the removal of the long single stretches of main thread work in rounds 2 to 6, which lowered the loop lag at N = 3 and N = 4 below the limit that broke the baseline. The wall time fell from 9401 to about 7000 ms over the whole phase; round 6 is the only round whose wall time gain is supported by evidence beyond the spread of the runs. The effects of rounds 2 to 5, 7 and 8 on the wall time are small, and no run can separate them from the machine load.
+
+### Open causes (why the wall time target is not met)
+
+1. The main thread is saturated while the children run: MikroORM and libSQL statements (about 30 percent of the samples in the round 6 profile), the first parse of each row, and per-step units of the engine. No profile exists after round 6, so the ranking of what is left is unknown.
+2. The turn snapshots run about 8 git calls for each checkpoint, two checkpoints for each turn (about 1 s at N = 3 in round 6); process spawn blocks the main thread. Best next candidate.
+3. The number of SQL statements per child turn was never counted.
+4. The single failure at N = 7 of final-2 (loop lag max 1421 ms with no lease, git or SQL line) and the earlier one at N = 2 of g6-after2 are not explained.
+5. The sidecar does not exit after its stdin closes (`STALE: the sidecar ... did not exit after its stdin closed` after every step; the harness kills it); this blocks `bun --cpu-prof` profiles without a local patch.
+
+### Noise caveat
+
+The host and the driver share one machine with other agents of the swarm and the person's app. The loop lag has a floor of 200 to 500 ms even at N = 1, and the same code gives wall times that differ by 10 to 15 percent between runs (final N = 3: 6803 to 7234 ms; N = 1: 4122 to 4714 ms). These runs were taken one after the other in about 30 minutes, with no other stress run; the load of other processes was not controlled. A speed gain below about 15 percent can not be shown with three runs; the wall time target would need a gain of about 27 percent on top of the final state.
 
 ## Definition
 
@@ -512,4 +580,53 @@ N = 2 repeats after the patch (g7-n2-1 to g7-n2-6): 4953, 5586, 4776, 6394, 5455
 3. The turn snapshots run about 8 git calls for each checkpoint, two checkpoints for each turn (about 1 s at N = 3 in round 6); unchanged. Process spawn blocks the main thread (about 25 to 50 ms for each git call on this machine).
 4. The failure at N = 2 of g6-after2 is not reproduced and not explained (0 of 15 steps since round 6).
 5. The sidecar does not exit after stdin closes (`STALE: the sidecar ... did not exit after its stdin closed`; the harness kills it; unchanged); this blocks `bun --cpu-prof` profiles without a local patch.
+6. Machine load hides the speed rows; a quiet-machine rerun with three runs per side is for the final stage.
+
+### Round 8
+
+Code: branch `step/g8-g8-round` (from `step/g8`, integration tip `2236e2061` with rounds 1 to 7). Same seed and commands (`--seed 1 --step-duration 20`), mock model, below-normal priority, isolated temp data dir, run lock, one run at a time. Raw data: `data/2026-12-24-orchestrator-ramp/g8-*` (the report of each run). Light mode: scoped tests only.
+
+Load of the machine: moderate and not constant (other agents of the swarm and the user's app run on it); the noise is 10 to 15 percent. The after runs of the ramp ran while two scoped test files ran beside them (about 10 s at the start of g8-after), so g8-after N = 2 is slightly disturbed.
+
+#### Target check on the code of round 7 (g8-before, g8-before-n3-r2, g8-before-n3-r3)
+
+| N | Result | Wall ms | Lag p99 ms |
+|---|---|---|---|
+| 2 | PASS | 6685 | 442 |
+| 3 (ramp) | PASS | 7609 | 433 |
+| 3 (repeat 2) | PASS | 6884 | 323 |
+| 3 (repeat 3) | PASS | 7351 | 424 |
+| 4 | PASS | 9671 | 508 |
+
+At N = 3 the median wall is **7351 ms** (target 5171 ms) and the median lag p99 is 424 ms (target 540 ms). The wall target is **not met**; one fix round was done.
+
+#### Finding: a stored message is parsed again with zod on every read
+
+- Symptom: open cause 1 of round 7. Every model step and every continuation reads the messages of the turn again, and each row read back went through `AiMessageSchema.parse` (the column type `validatedJson`, `packages/storage/src/orm/mikro/Types.ts`), content parts included.
+- Evidence: by the code. `SessionMessageEntity.message` (`EntitiesRecords.ts`) and `AskEntity.content` (`EntitiesAsks.ts`) use `typedJson(AiMessageSchema, ...)`, and `ValidatedJson.convertToJSValue` parses on each read; the same stored text is read once per step for the whole turn. The profile of round 6 shows zod message parsing as the second largest self time block. **This round did not take a new profile and did not count the parse calls in a stress run** (light mode; the sidecar does not exit, so `--cpu-prof` stays blocked, open cause 5); the git snapshot calls (open cause 3) were not measured either, so the claim that the read parse is the biggest remaining cost is not proven.
+- Root cause: the read path has no memory: equal stored text is decoded and fully validated again each time, although the host wrote it itself.
+- Patch (`packages/storage/src/orm/mikro/Types.ts`, `Columns.ts`, `EntitiesRecords.ts`, `EntitiesAsks.ts`): `validatedJson` and `typedJson` get an option `cached`. A cached column keeps the parsed value of a stored text in a bounded map (16 million characters per column, oldest entry out first; a text over one eighth of that is not kept). A repeated read of the same text returns the same read-only parsed value, equal to the full parse. A text that fails the schema is never kept, so data from outside is still refused on every read; the write path and the schema are not changed. Only the two message columns use `cached`.
+- Test: `tests/storage/MessageReadParse.test.ts` (4 tests: three reads of one row, cached and not cached in one table; equality with the full parse; an invalid text refused on each read). Before the patch: 1 fails (cached: 3 parses, expected 1), 3 pass; after the patch: 4 pass. With `tests/storage/Json.test.ts`, `tests/sessions/FileMessages.test.ts` and `tests/storage/LocalQueryPlans.test.ts`: 5 pass and 21 pass, 0 fail. `tsc --noEmit -p packages/storage`: no output.
+
+#### Ramp numbers
+
+| Run | Code | B (largest passing N) | First failing N | Wall at N = 3 ms | Lag p99 at N = 3 ms |
+|---|---|---|---|---|---|
+| g8-before (3 runs) | round 7 | >= 4 (ramp N = 2 to 4) | - | 7351 (median of 7609, 6884, 7351) | 424 (median of 433, 323, 424) |
+| g8-after (ramp N = 2 to 8) | round 8 | >= 8 | - | 6270 | 329 |
+| g8-n3-1, g8-n3-2 | round 8 | - | - | 6767, 7258 | 366, 484 |
+
+After, median of the three N = 3 steps: wall **6767 ms**, lag p99 366 ms. Per step of g8-after (wall ms / lag p99 ms): N = 2 7532 / 483, 3 6270 / 329, 4 9456 / 475, 5 9100 / 489, 6 9925 / 639, 7 18840 / 977, 8 13670 / 624. Before (g8-before): N = 2 6685 / 442, 3 7609 / 433, 4 9671 / 508. The gain at N = 3 on the medians is 8 percent, inside the spread of the three after steps (6270 to 7258 ms): **not proven**. N = 7 of g8-after (18840 ms, lag p99 977 ms) is an outlier against N = 6 and N = 8 (the max lag stayed under the budget, the step passed); a one-off load spike on the machine is likely but no host log was kept to prove it. All steps PASS; the failure of g6-after2 did not come back (0 of 11 steps in this round, 0 of 26 since round 6).
+
+#### Target
+
+**Partly met, as after round 7.** Capacity B >= 6 is met (B >= 8). Lag p99 at N = 3 is met (median 366 ms against 540 ms). The wall at N = 3 is **not met**: median 6767 ms (single steps 6270 to 7258 ms) against 5171 ms, that is 0.72 of the baseline 9401 ms where the target is 0.55.
+
+#### Open causes after round 8
+
+1. The main thread is saturated while the children run: MikroORM and libSQL statements (about 30 percent of the samples in round 6), and per-step units of the engine. The read back parse is now cached, but the cost of the first parse of each row, and the write side, remain. No profile exists after rounds 7 and 8 to rank what is left.
+2. The turn snapshots run about 8 git calls for each checkpoint, two checkpoints for each turn (about 1 s at N = 3 in round 6); unchanged. Process spawn blocks the main thread (about 25 to 50 ms for each git call). This is the best next candidate.
+3. The SQL statements per child turn were not counted.
+4. The failure at N = 2 of g6-after2 is not reproduced and not explained.
+5. The sidecar does not exit after stdin closes (`STALE: the sidecar ... did not exit after its stdin closed`, seen again at the end of the g8 runs; the harness kills it); this blocks `bun --cpu-prof` profiles without a local patch.
 6. Machine load hides the speed rows; a quiet-machine rerun with three runs per side is for the final stage.

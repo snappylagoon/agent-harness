@@ -11,9 +11,9 @@ export const nullableText = (field: string): Options => text(field, { nullable: 
 export const integer = (field: string, options: Options = {}): Options => ({ type: "integer", fieldName: field, ...options });
 export const epoch = (field: string, options: Options = {}): Options => ({ type: EpochMs, fieldName: field, nullable: true, ...options });
 export const json = (field: string, options: Options = {}): Options => ({ type: JsonText, fieldName: field, ...options });
-export const typedJson = (schema: Parameters<typeof validatedJson>[0], field: string, options: { readonly sparse?: boolean } & Options = {}): Options => {
-  const { sparse, ...rest } = options;
-  return { type: validatedJson(schema, sparse === undefined ? {} : { sparse }), fieldName: field, ...rest };
+export const typedJson = (schema: Parameters<typeof validatedJson>[0], field: string, options: { readonly sparse?: boolean; readonly cached?: boolean } & Options = {}): Options => {
+  const { sparse, cached, ...rest } = options;
+  return { type: validatedJson(schema, { ...(sparse === undefined ? {} : { sparse }), ...(cached === undefined ? {} : { cached }) }), fieldName: field, ...rest };
 };
 export const flag = (field: string): Options => ({ type: "boolean", fieldName: field });
 

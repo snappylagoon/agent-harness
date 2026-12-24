@@ -1,0 +1,33 @@
+{"t":"2026-12-24T14:04:36.157Z","level":"warn","kind":"slow_transaction","pid":36200,"label":"host.withEnv","ms":392,"statements":32}
+{"t":"2026-12-24T14:04:37.952Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":711,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:38.853Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":484,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:39.464Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":285,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:40.467Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":284,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:41.145Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":358,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:42.740Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":206,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:43.689Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":850,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:45.211Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":1421,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:46.178Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":867,"inFlight":1,"ops":[{"op":"POST /api/v1/harness/sessions/532b7ad6-3704-4486-9e59-9642d11f6e93/turns/caae9eeb-151f-4de8-97bf-4257f95cc1f0/answers","ms":98}]}
+{"t":"2026-12-24T14:04:46.526Z","level":"warn","kind":"slow_transaction","pid":36200,"label":"turn.execute","ms":517,"statements":18}
+{"t":"2026-12-24T14:04:47.317Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":705,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:49.238Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":745,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:49.608Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":269,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:49.913Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":205,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:50.260Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":248,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:50.867Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":507,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:51.507Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":335,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:52.324Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":717,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:52.687Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":263,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:53.344Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":293,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:54.253Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":220,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:54.945Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":592,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:55.494Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":449,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:56.067Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":473,"inFlight":1,"ops":[{"op":"GET /api/v1/harness/sessions/ab4ddfc9-e8aa-453f-8585-901b6ef85da9/jobs","ms":65}]}
+{"t":"2026-12-24T14:04:56.316Z","level":"warn","kind":"slow_transaction","pid":36200,"label":"turn.execute","ms":359,"statements":13}
+{"t":"2026-12-24T14:04:56.808Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":401,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:57.182Z","level":"warn","kind":"slow_transaction","pid":36200,"label":"turn.execute","ms":266,"statements":34}
+{"t":"2026-12-24T14:04:57.810Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":551,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:58.433Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":233,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:04:59.321Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":364,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:05:00.443Z","level":"warn","kind":"loop_lag","pid":36200,"driftMs":251,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T14:05:00.918Z","level":"warn","kind":"slow_transaction","pid":36200,"label":"turns.claim","ms":244,"statements":12}

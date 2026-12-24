@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { AiAskRequestedEvent, AiMessageAppendedEvent, AiPermissionRequestedEvent, AiToolApprovalRequestedEvent, AiTurnSuspendedEvent } from "@agent-harness/agent/events/Kinds";
+import { AiAskRequestedEvent, AiMessageAppendedEvent, AiPermissionRequestedEvent, AiToolApprovalRequestedEvent, AiToolCallsRequestedEvent, AiToolStartedEvent, AiTurnSuspendedEvent } from "@agent-harness/agent/events/Kinds";
 import type { AiAgentEvent } from "@agent-harness/agent/events/Kinds";
 import { AiAgentEventKind } from "@agent-harness/agent";
 import { askUserQuestion } from "@agent-harness/agent/tools/Ask";
@@ -94,6 +94,8 @@ const RISKY: readonly [string, (turnId: string) => AiAgentEvent][] = [
   [AiAgentEventKind.AskRequested, (id) => AiAskRequestedEvent.schema.parse({ ...envelope(id, 1), call, ask: askUserQuestion(call) })],
   [AiAgentEventKind.ToolApprovalRequested, (id) => AiToolApprovalRequestedEvent.schema.parse({ ...envelope(id, 1), call, askId: "a1", access: "write" })],
   [AiAgentEventKind.PermissionRequested, (id) => AiPermissionRequestedEvent.schema.parse({ ...envelope(id, 1), ask: askPermission({ id: "p1", capability: "read_path", scope: "docs" }) })],
+  [AiAgentEventKind.ToolCallsRequested, (id) => AiToolCallsRequestedEvent.schema.parse({ ...envelope(id, 1), step: 1, calls: [call] })],
+  [AiAgentEventKind.ToolStarted, (id) => AiToolStartedEvent.schema.parse({ ...envelope(id, 1), call: { ...call, state: "running" } })],
   [AiAgentEventKind.TurnSuspended, (id) => AiTurnSuspendedEvent.schema.parse({ ...envelope(id, 1), node: "main", step: 1, waiting: [], spend: {} })],
 ];
 

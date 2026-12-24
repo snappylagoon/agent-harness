@@ -5,7 +5,8 @@ export const BATCH_FLUSH_MS = 200;
 export const BATCH_MAX_EVENTS = 256;
 
 /**
- * Event kinds that must be durable before the caller goes on: a person is asked or has answered, or the turn suspends.
+ * Event kinds that must be durable before the caller goes on: a person is asked or has answered, the turn suspends,
+ * or a tool call is requested or starts running (a delegate, a second connection and a restart read the pending or running call; its side effects follow).
  * Their commit() promise resolves only after the batch that holds them is committed.
  */
 const FLUSH_NOW: ReadonlySet<string> = new Set<string>([
@@ -20,6 +21,8 @@ const FLUSH_NOW: ReadonlySet<string> = new Set<string>([
   AiAgentEventKind.PermissionApproved,
   AiAgentEventKind.PermissionDenied,
   AiAgentEventKind.TurnSuspended,
+  AiAgentEventKind.ToolCallsRequested,
+  AiAgentEventKind.ToolStarted,
 ]);
 
 export function flushesAtOnce(event: AiAgentEvent): boolean {

@@ -144,7 +144,16 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
     }
   }
 
+  /** A read-only walk up the parents. It ends its transaction: the scoped boundary reads through a second connection next. */
   private async resolveRoot(): Promise<string> {
+    try {
+      return await this.walkToRoot();
+    } finally {
+      await this.env.uow.commit();
+    }
+  }
+
+  private async walkToRoot(): Promise<string> {
     let id = this.parentSessionId;
     const seen = new Set<string>();
     while (!seen.has(id)) {

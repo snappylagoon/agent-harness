@@ -28,6 +28,14 @@ export async function startSidecarConnection(progress: ConnectProgress): Promise
   setNative({
     browser: nativeBrowser(),
     computer: nativeComputer(),
+    rebuild: {
+      info: () => invoke("app_rebuild_info"),
+      status: () => invoke("app_rebuild_status"),
+      start: (profile) => invoke("app_rebuild_start", { profile }),
+      swap: () => invoke("app_rebuild_swap"),
+      cancel: () => invoke("app_rebuild_cancel"),
+      ack: () => invoke("app_rebuild_ack"),
+    },
     hookAudio: {
       file: (kind) => invoke("hook_sound_file", { kind }),
       importFile: (kind) => invoke("import_hook_sound", { kind }),

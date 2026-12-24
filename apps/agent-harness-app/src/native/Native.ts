@@ -1,5 +1,6 @@
 import type { BrowserAdapter } from "../features/browser/Contract";
 import type { ComputerAdapter } from "../features/computer/Automation";
+import type { NativeRebuild } from "../features/rebuild/Contract";
 import type { HookSound, SessionHookNotice } from "@agent-harness/protocol/NotificationKinds";
 import { NoticeResult, reportNotice } from "./NoticeResult";
 
@@ -15,6 +16,7 @@ export type Native = {
   browser?: BrowserAdapter;
   computer?: ComputerAdapter;
   hookAudio?: HookAudio;
+  rebuild?: NativeRebuild;
   notify(title: string, body: string, onClick?: () => void): Promise<void>;
   openExternal(url: string): Promise<void>;
   openPath(path: string): Promise<boolean>;
@@ -77,6 +79,7 @@ export const native = {
   browser: (): BrowserAdapter | undefined => current.browser,
   computer: (): ComputerAdapter | undefined => current.computer,
   hookAudio: (): HookAudio | undefined => current.hookAudio,
+  rebuild: (): NativeRebuild | undefined => current.rebuild,
   notify: (title: string, body: string, onClick?: () => void): Promise<void> => current.notify(title, body, onClick),
   openExternal: (url: string): Promise<void> => current.openExternal(url),
   openPath: (path: string): Promise<boolean> => current.openPath(path),

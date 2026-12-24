@@ -6,6 +6,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [Turn step status and turn-finished settlement: plan](2026-12-24-turn-step-status-and-settlement-plan.md) | Plan, proposed 2026-12-24 (nothing built; slices s1 to s5): explicit `LiveTurnPhase` state machine (`Creating session` → `Preparing request` → `Starting agent` → `Working for Ns · <activity>` → `Final answer` → `Finishing` → settled `Worked for Ns`), optimistic turn card on 1st and Nth sends, and turn-close / bus-cache fixes so `turn_finished` never fires while the UI still shows `Working`. |
 | [One system reminder](2026-12-24-single-system-reminder.md) | Built, not benchmarked (the evidence gate fails until a report exists): one `system_reminder` note that tells a key again only when it changes. |
 | [Forge PRs, CI, comments and issues: plan](2026-12-24-forge-pr-and-issues-plan.md) | Built (steps f0 to f8, docs and load check f9; how it works: [FORGES.md](../FORGES.md)): async forge layer for the PR tab, `gh` admission, host watcher with push events, Issues view (read-only browsing, Start session from issue, `issue:` reference pill). Not built: commenting and closing issues, a REST transport, providers other than GitHub. Load run: see the load report |
 | [Forge load: 20 watched pull requests on a fake gh](reports/2026-12-24-forge-load.md) | Run pending (step f9): `bun run stress:forge`, N=0 and N=20 on a fake gh that sleeps 1.5 s; the final stage runs it |

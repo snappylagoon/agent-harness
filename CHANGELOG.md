@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added **Rebuild the app** (app): a command-palette entry that builds the latest `dev` in a second worktree while the app keeps working, then swaps (closes the app and opens the new build) after the person confirms; it warns about chats with a turn that did not end. New native commands `app_rebuild_info`, `app_rebuild_status`, `app_rebuild_start`, `app_rebuild_swap`, `app_rebuild_cancel`, `app_rebuild_ack`; the runner `apps/agent-harness-app/scripts/RebuildDesktop.ts`; the per-machine hook file `local/rebuild.json`. See docs/APP_REBUILD.md.
+
 - Sub-agents are started with `agent_list` and `agent_start` (one call can start up to 10) in place of one `agent_<id>` tool for each agent. A bound chat can start every catalog agent, itself included, unless its `delegates` list narrows them; sub-agents still cannot start sub-agents. The `agha-orchestrator` skill loads the four agent tools (docs/AGENTS.md).
 
 - Added **issue browsing** (protocol, host, sessions, API): `git.issues.list`, `git.issues.get` and `git.issues.comments` (REST `POST /api/v1/harness/git/issues/{list,get,comments}`, scope `projects:read`), read only, GitHub through the `gh` CLI. The tracker is the `source` of the call, else the new project setting `tracker` (`projects.update` `tracker`, `ProjectDetail.tracker`, kept in `project.json` beside the pinned kind), else the remote of the repo. New host methods `gitIssuesList`, `gitIssuesGet`, `gitIssuesComments`.

@@ -194,4 +194,15 @@ describe("the close of a task in review while a review run is required", () => {
     expect(project.id).toBe(issue.projectId);
     expect(await code(service.update(ann, issue.id, { ...closing, ...extra }))).toBe(expected);
   });
+
+  test("the review check gets the unit the service holds, not a second one", async () => {
+    const { uow, clock } = await world();
+    const seen: unknown[] = [];
+    const service = new IssueService({ uow, clock, tenant: "default", access: new OwnerOnly("default"), reviewRequired: (_project, _session, given) => (seen.push(given), false) });
+    const { issue } = await service.create(ann, { title: "t", sessionId: "chat-1" });
+    await service.update(ann, issue.id, { state: IssueState.InProgress });
+    await service.update(ann, issue.id, { state: IssueState.InReview });
+    await service.update(ann, issue.id, { ...closing, actor: agent });
+    expect(seen).toEqual([uow]);
+  });
 });

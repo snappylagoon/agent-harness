@@ -10,11 +10,11 @@ const root = join(import.meta.dir, "..", "..");
 // so a lease holder is never logged as "unlabelled".
 const OWNERS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ["packages/plugin-tools/src/Files.ts", ["files.open"]],
-  ["packages/plugin-tools/src/Issues.ts", ["issues.open", "issues.reviewRequired"]],
+  ["packages/plugin-tools/src/Issues.ts", ["issues.open"]],
   ["packages/plugin-tools/src/Memory.ts", ["memory.open"]],
   ["packages/plugin-tools/src/Timers.ts", ["timers.open"]],
   ["packages/plugin-tools/src/Worktrees.ts", ["worktrees.open"]],
-  ["packages/plugin-task-board/src/TaskBoard.ts", ["task_board.open", "task_board.reviewRequired"]],
+  ["packages/plugin-task-board/src/TaskBoard.ts", ["task_board.open"]],
   ["packages/plugin-data/src/DataService.ts", ["data.service"]],
 ];
 

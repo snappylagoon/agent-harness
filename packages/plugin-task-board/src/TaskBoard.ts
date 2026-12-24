@@ -64,14 +64,7 @@ export default definePlugin<TaskBoardOptions>({
       tenant: given.tenant === undefined ? liveTenant(ctx) : given.tenant,
       policy: liveAccess(ctx),
       scrub: (text) => scrubPatterns(text).text,
-      reviewRequired: async (_projectId, sessionId) => {
-        const uow = await storageOf(ctx).unitOfWork("task_board.reviewRequired");
-        try {
-          return await reviewRequiredFor(uow, sessionId);
-        } finally {
-          await uow.commit();
-        }
-      },
+      reviewRequired: async (_projectId, sessionId, uow) => await reviewRequiredFor(uow, sessionId),
       ...(given.timeoutSeconds === undefined ? {} : { timeoutSeconds: given.timeoutSeconds }),
     });
     for (const runtime of runtimes) {

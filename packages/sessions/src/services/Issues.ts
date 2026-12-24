@@ -27,7 +27,8 @@ export type IssueServiceOptions = {
   readonly access: IAccessPolicy;
   readonly tenant: string;
   readonly clock?: Clock;
-  readonly reviewRequired?: (projectId: string, sessionId: string | null) => Promise<boolean> | boolean;
+  /** Asks with the unit this service already holds: opening a second unit here waits for the lease this one holds (a 15 s deadlock). */
+  readonly reviewRequired?: (projectId: string, sessionId: string | null, uow: ISessionUnitOfWork) => Promise<boolean> | boolean;
 };
 
 export type IssueActor = { readonly kind: IssueActorKind; readonly ref: string };
@@ -216,7 +217,7 @@ export class IssueService {
       { issueState: issue.state, rounds: 0 },
       { kind: ReviewEventKind.CloseRequest, to: state, byAgent: input.actor?.kind === IssueActorKind.Agent, reviewRun: input.reviewRun === true, settingReviewer: true },
     ).decision;
-    if (probe.kind === ReviewEventKind.CloseRequest && probe.refused && (await this.options.reviewRequired?.(issue.projectId, issue.sessionId)) === true) {
+    if (probe.kind === ReviewEventKind.CloseRequest && probe.refused && (await this.options.reviewRequired?.(issue.projectId, issue.sessionId, this.options.uow)) === true) {
       throw new SessionRefused(AiErrorCode.IssueReviewRequired, "a review run must close this task: ask the reviewer");
     }
     if (state === IssueState.Closed) {

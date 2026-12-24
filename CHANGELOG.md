@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Fixed **closing a task from an agent timing out after 15 s** (sessions, plugins): the review check opened a second unit while the issue service held the database lease, so it waited for itself. `IssueService` now passes its own unit to the `reviewRequired` hook (a third argument); the two plugin hooks use it and open no unit.
+
 - Fixed **a failed turn that blocked its session** (sessions, storage, protocol): open tool calls are closed when a turn is abandoned and when history is built, a lease timeout is the retryable cause `database_busy` and no longer `connection_lost`, and the `agent_session` wait no longer holds the connection lease.
 
 - Added **Rebuild the app** (app): a command-palette entry that builds the latest `dev` in a second worktree while the app keeps working, then swaps (closes the app and opens the new build) after the person confirms; it warns about chats with a turn that did not end. New native commands `app_rebuild_info`, `app_rebuild_status`, `app_rebuild_start`, `app_rebuild_swap`, `app_rebuild_cancel`, `app_rebuild_ack`; the runner `apps/agent-harness-app/scripts/RebuildDesktop.ts`; the per-machine hook file `local/rebuild.json`. See docs/APP_REBUILD.md.

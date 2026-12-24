@@ -1,6 +1,7 @@
 
 import { yamlText } from "@agent-harness/core";
 import { z } from "zod";
+import type { ISessionUnitOfWork } from "./repositories/UnitOfWork";
 
 import {
   AiErrorCode,
@@ -44,7 +45,7 @@ export type IssueToolsInit = {
   readonly policy?: IAccessPolicy;
   readonly timeoutSeconds?: number;
   readonly scrub?: (text: string) => string;
-  readonly reviewRequired?: (projectId: string, sessionId: string | null) => Promise<boolean> | boolean;
+  readonly reviewRequired?: (projectId: string, sessionId: string | null, uow: ISessionUnitOfWork) => Promise<boolean> | boolean;
 };
 
 const LABEL = z.string().min(1).max(ISSUE_LIMITS.label);

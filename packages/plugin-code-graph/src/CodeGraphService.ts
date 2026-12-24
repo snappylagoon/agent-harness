@@ -1,8 +1,7 @@
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, parse as parsePath, resolve } from "node:path";
-import { syncCall } from "@agent-harness/core/SyncCalls";
 
 import { allocateExploreBudget, tierExploreBudget } from "./Budget";
 import { scanDynamicBoundaries } from "./DynamicBoundaries";
@@ -62,7 +61,44 @@ function readDiskTextOrNull(absPath: string): string | null {
   }
 }
 
-function parseGitDiffHunks(rootPath: string, scope: DiffScope): ReadonlyMap<string, ReadonlyArray<readonly [number, number]>> {
+const GIT_DIFF_TIMEOUT_MS = 5000;
+
+/** Runs git without blocking the event loop. Resolves null on spawn error, timeout (child killed) or non-zero exit. */
+function runGitStdout(args: readonly string[], cwd: string): Promise<string | null> {
+  return new Promise<string | null>((done) => {
+    let settled = false;
+    let out = "";
+    let child: ReturnType<typeof spawn>;
+    const finish = (value: string | null): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      done(value);
+    };
+    const timer = setTimeout(() => {
+      try {
+        child.kill();
+      } catch {
+        // already gone
+      }
+      finish(null);
+    }, GIT_DIFF_TIMEOUT_MS);
+    try {
+      child = spawn("git", [...args], { cwd, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
+    } catch {
+      finish(null);
+      return;
+    }
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => {
+      out += chunk;
+    });
+    child.on("error", () => finish(null));
+    child.on("close", (code) => finish(code === 0 ? out : null));
+  });
+}
+
+async function parseGitDiffHunks(rootPath: string, scope: DiffScope): Promise<ReadonlyMap<string, ReadonlyArray<readonly [number, number]>>> {
   const args =
     scope === DiffScope.Staged
       ? ["diff", "--cached", "--unified=0", "--no-color"]
@@ -70,18 +106,13 @@ function parseGitDiffHunks(rootPath: string, scope: DiffScope): ReadonlyMap<stri
         ? ["diff", "HEAD~1..HEAD", "--unified=0", "--no-color"]
         : ["diff", "--unified=0", "--no-color"];
 
-  const res = syncCall("git diff", () => spawnSync("git", args, {
-    cwd: rootPath,
-    encoding: "utf8",
-    windowsHide: true,
-    timeout: 5000,
-  }));
-  if (res.status !== 0 || typeof res.stdout !== "string") return new Map();
+  const stdout = await runGitStdout(args, rootPath);
+  if (stdout === null) return new Map();
 
   const byFile = new Map<string, Array<readonly [number, number]>>();
   let currentFile: string | null = null;
 
-  for (const line of res.stdout.split(/\r?\n/)) {
+  for (const line of stdout.split(/\r?\n/)) {
     if (line.startsWith("+++ b/")) {
       currentFile = line.slice(6).trim().replaceAll("\\", "/");
       continue;
@@ -106,10 +137,18 @@ function parseGitDiffHunks(rootPath: string, scope: DiffScope): ReadonlyMap<stri
   return byFile;
 }
 
+export interface EnsureIndexedResult {
+  readonly store: SqliteGraphStore;
+  readonly checkoutId: string;
+  readonly state: RepoIndexState;
+  readonly snapshot: IndexSnapshot;
+}
+
 export class CodeGraphService {
   readonly dataDir: string;
   private readonly stores = new Map<string, SqliteGraphStore>();
   private readonly states = new Map<string, RepoIndexState>();
+  private readonly inFlight = new Map<string, Promise<EnsureIndexedResult>>();
 
   constructor(dataDir?: string) {
     this.dataDir = dataDir ?? join(tmpdir(), "agent-harness-code-graph");
@@ -213,12 +252,29 @@ export class CodeGraphService {
     return dirty;
   }
 
-  ensureIndexed(
-    rootPath: string,
-    forceRefresh = false,
-  ): { readonly store: SqliteGraphStore; readonly checkoutId: string; readonly state: RepoIndexState; readonly snapshot: IndexSnapshot } {
+  /**
+   * One build per root at a time: a caller that arrives while a build runs awaits that build.
+   * A forced refresh waits for the running build, then runs its own.
+   */
+  ensureIndexed(rootPath: string, forceRefresh = false): Promise<EnsureIndexedResult> {
     const key = normalizeRootKey(rootPath);
-    const identity = gitCheckoutIdentity(rootPath);
+    const prior = this.inFlight.get(key);
+    if (prior && !forceRefresh) return prior;
+    const run = (async (): Promise<EnsureIndexedResult> => {
+      if (prior) await prior.catch(() => undefined);
+      return this.ensureIndexedNow(rootPath, forceRefresh);
+    })();
+    const clear = (): void => {
+      if (this.inFlight.get(key) === run) this.inFlight.delete(key);
+    };
+    this.inFlight.set(key, run);
+    run.then(clear, clear);
+    return run;
+  }
+
+  private async ensureIndexedNow(rootPath: string, forceRefresh: boolean): Promise<EnsureIndexedResult> {
+    const key = normalizeRootKey(rootPath);
+    const identity = await gitCheckoutIdentity(rootPath);
     const store = this.getOrOpenStore(identity.familyId);
     let state = this.states.get(key) ?? newRepoIndex(rootPath);
     this.states.set(key, state);
@@ -234,7 +290,7 @@ export class CodeGraphService {
       const gen = state.generation + 1;
       this.stepState(key, rootPath, { kind: RepoIndexEventKind.BuildRequested, generation: gen, at: Date.now() });
       try {
-        const res = store.indexCheckout({
+        const res = await store.indexCheckout({
           rootPath,
           checkoutId: identity.checkoutId,
           extractorVersion: EXTRACTOR_VERSION,
@@ -258,7 +314,7 @@ export class CodeGraphService {
       const gen = state.generation + 1;
       this.stepState(key, rootPath, { kind: RepoIndexEventKind.DirtyDetected, generation: gen, paths: dirtyPaths, at: Date.now() });
       try {
-        const res = store.indexCheckout({
+        const res = await store.indexCheckout({
           rootPath,
           checkoutId: identity.checkoutId,
           extractorVersion: EXTRACTOR_VERSION,
@@ -276,10 +332,10 @@ export class CodeGraphService {
     return { store, checkoutId: identity.checkoutId, state, snapshot: currentSnapshot(state) ?? snap };
   }
 
-  explore(
+  async explore(
     targets: readonly RepoTarget[],
     input: { readonly query?: string; readonly repo?: string; readonly maxFiles?: number; readonly includeTests?: boolean },
-  ): string {
+  ): Promise<string> {
     const resolved = this.resolveTargetRepo(targets, input.repo, CodeGraphOp.Explore);
     if (!resolved.ok) return resolved.guidance;
     const query = (input.query ?? "").trim();
@@ -291,7 +347,7 @@ export class CodeGraphService {
       });
     }
 
-    const { store, checkoutId, state, snapshot } = this.ensureIndexed(resolved.target.rootPath);
+    const { store, checkoutId, state, snapshot } = await this.ensureIndexed(resolved.target.rootPath);
     const tier = tierExploreBudget(snapshot.fileCount);
     const includeTests = input.includeTests ?? !tier.excludeTestsByDefault;
     const rwr = rankSubgraphWithRwr({ checkoutId, query, reader: store, includeTests });
@@ -347,7 +403,7 @@ export class CodeGraphService {
     });
   }
 
-  impact(
+  async impact(
     targets: readonly RepoTarget[],
     input: {
       readonly target?: string;
@@ -356,11 +412,11 @@ export class CodeGraphService {
       readonly depth?: number;
       readonly includeHeuristic?: boolean;
     },
-  ): string {
+  ): Promise<string> {
     const resolved = this.resolveTargetRepo(targets, input.repo, CodeGraphOp.Impact);
     if (!resolved.ok) return resolved.guidance;
 
-    const { store, checkoutId, state, snapshot } = this.ensureIndexed(resolved.target.rootPath);
+    const { store, checkoutId, state, snapshot } = await this.ensureIndexed(resolved.target.rootPath);
     const matchedNodes = new Map<string, SymbolNodeRow>();
     const rawTarget = (input.target ?? "").trim();
     const targetLabel = rawTarget || `diff:${input.diffScope ?? DiffScope.Unstaged}`;
@@ -380,7 +436,7 @@ export class CodeGraphService {
         }
       }
     } else {
-      const hunks = parseGitDiffHunks(resolved.target.rootPath, input.diffScope ?? DiffScope.Unstaged);
+      const hunks = await parseGitDiffHunks(resolved.target.rootPath, input.diffScope ?? DiffScope.Unstaged);
       for (const [relPath, ranges] of hunks) {
         for (const node of store.getNodesInFile(checkoutId, relPath)) {
           if (node.kind === SymbolKind.Module) continue;
@@ -442,7 +498,7 @@ export class CodeGraphService {
     const rgResiduals: RgResidualHit[] = [];
     const seenRg = new Set<string>();
     for (const symName of [...new Set(targetList.map((t) => t.name))].slice(0, 3)) {
-      for (const hit of runRgResidualCheck({
+      for (const hit of await runRgResidualCheck({
         rootPath: resolved.target.rootPath,
         symbolName: symName,
         knownFilesAndLines: knownLines,
@@ -484,14 +540,14 @@ export class CodeGraphService {
     });
   }
 
-  outline(
+  async outline(
     targets: readonly RepoTarget[],
     input: { readonly path?: string; readonly repo?: string; readonly maxDepth?: number },
-  ): string {
+  ): Promise<string> {
     const resolved = this.resolveTargetRepo(targets, input.repo, CodeGraphOp.Outline);
     if (!resolved.ok) return resolved.guidance;
 
-    const { store, checkoutId, state, snapshot } = this.ensureIndexed(resolved.target.rootPath);
+    const { store, checkoutId, state, snapshot } = await this.ensureIndexed(resolved.target.rootPath);
     const cleanPrefix = (input.path ?? "").replaceAll("\\", "/").replace(/^\.\//, "").replace(/^\/+|\/+$/g, "");
     const allFiles = store.listCheckoutFiles(checkoutId, cleanPrefix || undefined);
 
@@ -535,15 +591,15 @@ export class CodeGraphService {
     });
   }
 
-  status(
+  async status(
     targets: readonly RepoTarget[],
     input: { readonly repo?: string; readonly checkPaths?: readonly string[] },
-  ): string {
+  ): Promise<string> {
     const resolved = this.resolveTargetRepo(targets, input.repo, CodeGraphOp.Status);
     if (!resolved.ok) return resolved.guidance;
 
-    const { store, checkoutId, state } = this.ensureIndexed(resolved.target.rootPath);
-    const liveIdentity = gitCheckoutIdentity(resolved.target.rootPath);
+    const { store, checkoutId, state } = await this.ensureIndexed(resolved.target.rootPath);
+    const liveIdentity = await gitCheckoutIdentity(resolved.target.rootPath);
     const missedFiles = store.getMissedFiles(checkoutId, input.checkPaths);
 
     return formatStatusOutput({

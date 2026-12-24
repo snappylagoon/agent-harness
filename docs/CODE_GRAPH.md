@@ -10,6 +10,10 @@ Each git repository family shares one SQLite database in WAL mode with FTS5 symb
 - **Body-edit early cutoff (`surface_sha`).** Every parsed file computes both a full content hash and a `surface_sha` over its exported declaration surface (names, kinds, signatures and export table). When an edit only changes implementation bodies inside a file without altering its exported surface, `surface_sha` stays identical and dependent files skip cascading re-resolution.
 - **Secret and binary exclusion.** Files flagged by `holdsSecrets` (such as `.env`, private keys or credential files), binary files and excluded directories (`node_modules`, `.git`, build outputs) are never indexed or sliced into tool output.
 
+## Off the main loop
+
+The host runs the graph in its own process loop, so the graph never blocks it. The child processes (`git rev-parse` for the checkout identity, `git diff` for `impact` on a diff, `rg` for the residual check) start asynchronously, each with a timeout that kills the child. Indexing yields to the event loop: the file walk and the per-file parse loop run in slices of at most about 20 ms, then continue on the next loop turn. The final write of an index run is one synchronous `BEGIN IMMEDIATE ... COMMIT` transaction, so a reader never sees a half-built graph. There is no worker: the plugin-workers plan is not built. `CodeGraphService.ensureIndexed` keeps one build per root: a second caller for the same root awaits the build that runs. The tool handler returns a promise.
+
 ## State machines
 
 Three pure state domains govern index lifecycle, per-file freshness and caller certainty:

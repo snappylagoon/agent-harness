@@ -244,6 +244,44 @@ export function scanProjectContext(input: ScanInput): ProjectContextScan {
   };
 }
 
+/** How long the scan of one set of roots is reused: the children of one delegate batch build within this time, a changed context file or skill shows after it. */
+export const SCAN_CACHE_TTL_MS = 3000;
+const SCAN_CACHE_MAX_ENTRIES = 32;
+
+export type ScanCacheOptions = {
+  readonly ttlMs?: number;
+  readonly now?: () => number;
+  readonly scan?: (input: ScanInput) => ProjectContextScan;
+};
+
+/** A short-lived cache of whole scans keyed by the roots (label and path, in order); it never holds a scan for longer than the TTL. */
+export function createScanCache(options: ScanCacheOptions = {}): (input: ScanInput) => ProjectContextScan {
+  const ttlMs = options.ttlMs ?? SCAN_CACHE_TTL_MS;
+  const now = options.now ?? Date.now;
+  const scan = options.scan ?? scanProjectContext;
+  const entries = new Map<string, { readonly at: number; readonly value: ProjectContextScan }>();
+  return (input) => {
+    const at = now();
+    const key = JSON.stringify(input.roots.map((root) => [root.label ?? null, root.path]));
+    const hit = entries.get(key);
+    if (hit !== undefined && at - hit.at < ttlMs) {
+      return hit.value;
+    }
+    for (const [other, entry] of entries) {
+      if (at - entry.at >= ttlMs) entries.delete(other);
+    }
+    if (entries.size >= SCAN_CACHE_MAX_ENTRIES) {
+      entries.clear();
+    }
+    const value = scan(input);
+    entries.set(key, { at, value });
+    return value;
+  };
+}
+
+/** The scan of a turn build: the children of one batch share it (same roots), so the directory walk is done once per TTL. */
+export const scanProjectContextCached = createScanCache();
+
 export function scanRootsForSession(input: {
   readonly project: SessionBinding | null;
   readonly folders: readonly GivenFolder[] | null;

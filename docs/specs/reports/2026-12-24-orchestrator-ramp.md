@@ -1,6 +1,6 @@
 # Orchestrator ramp: sub-agents per orchestrator, round by round
 
-Status: in progress (round 0 baseline measured by step g0; rounds 1 to 3 appended; the target is not met after round 3).
+Status: in progress (round 0 baseline measured by step g0; rounds 1 to 4 appended; the target is not met after round 4: capacity B is at or above 6 in the round 4 runs, the speed at N = 3 is not).
 
 Plan: user request of 2026-12-23, "stress test an orchestrator with many sub agents; increase by one until it crashes, read the logs, find the root cause, patch, repeat, until performance is up 80 percent". How to run: [docs/STRESS.md](../../STRESS.md), section "Orchestrator ramp". Raw data: [data/2026-12-24-orchestrator-ramp](data/2026-12-24-orchestrator-ramp/).
 
@@ -313,3 +313,53 @@ Median of the two after runs: B = 4.5 (5 and 4), wall at N = 3 9747 ms, lag p99 
 3. The ramp still breaks by `loop_lag_max_ms` at N = 5 or 6; the lag at that N is about 1 s.
 4. The sidecar does not exit after stdin closes (unchanged).
 5. Machine load (98 to 100 percent) hides the speed rows; a quiet-machine rerun in the final stage is needed.
+
+### Round 4
+
+Code: branch `step/g4-g4-round4` (from `step/g4`, integration tip `b54be1d08` with the round 3 stagger). Same seed and commands, from N = 2 up to N = 8, mock model, below-normal priority, isolated temp data dir, run lock. Raw data: `data/2026-12-24-orchestrator-ramp/g4-*` (summary json and report of each run, the host log of the failing step of g4-after N = 6 and g4-after2 N = 8).
+
+Load of the machine: other agents of the swarm used it during all runs (the run waited for the run lock of another run at each step start; the 5 minute ladders ran in different load, see the spread below). The speed rows are not comparable with rounds 0 and 1. The first start of the before run was killed (by pid) because the same worktree was being edited; it was restarted from the clean worktree `og-g4` (code of `step/g4`).
+
+#### Target check on the code of round 3 (g4-before)
+
+| N | Result | Wall ms | Lag p99 ms |
+|---|---|---|---|
+| 2 | PASS | 7327 | 443 |
+| 3 | PASS | 9128 | 625 |
+| 4 | PASS | 12397 | 618 |
+| 5 | PASS | 12510 | 677 |
+| 6 | PASS | 14294 | 811 |
+| 7 | PASS | 15009 | 916 |
+| 8 | PASS | 17355 | 974 |
+
+The ladder ended at N = 8 (`--to 8`) with no failing step: B >= 8 on this run, so the capacity part of the target (B >= 6) was met by this one run, in a quieter minute than in round 3 (round 3: B 4 to 5). At N = 3: wall 9128 ms (target 5171), lag p99 625 ms (target 540). The speed part is **not met**, so one fix round was done.
+
+#### Finding: every child agent build repeats the same directory scan, and it is one stretch of work
+
+- Symptom (open cause 1 of round 3): about 75 ms of synchronous work per child in `agentFor` (`registryAgentSource`, `Host.ts`), with no turn of the loop inside; the stagger of round 3 spaces the builds but does not make them smaller.
+- Evidence: the round 3 marks (`g3-agentfor-marks-N5.jsonl`): `scanProjectContext` takes 10 to 25 ms per child, the same roots for all children of one lead; notes, skills and `registryAgent` follow with no await that yields. No new timing marks were added in this round (light mode); the code read of `agentFor` confirms that the scan is a function of the roots only, and that no `reading` unit or transaction is open between the scan and `registryAgent`.
+- Root cause: the N children of one delegate batch have the same roots (the project repos, or the chat folders) and each one walks the directories again (context files, skill folders), and the whole build runs in one stretch.
+- Patch: (a) `createScanCache` and `scanProjectContextCached` in `packages/host/src/ProjectContext.ts`: a cache of whole scans keyed by the roots (label and path, in order), valid for `SCAN_CACHE_TTL_MS` (3000 ms), at most 32 entries; `agentFor` uses it, so a changed `AGENTS.md` or skill file shows after at most 3 s. Other callers (`projects.get`, the summary of a project) keep the uncached `scanProjectContext`. (b) `yieldBetweenBuildSteps()` (a `setImmediate`) in `agentFor` after the scan and before `registryAgent`: the build is three stretches, not one; no transaction, lease or `reading` unit is open at either point. The instructions text, the notes, the skills and the agent are the same as before. A scan keeps the redaction of the first caller within the TTL (the redactor changes only when a secret is added; a secret added within 3 s shows after the TTL).
+- Test: `tests/host/ScanCache.test.ts`, table of 5 cases on `createScanCache` with an injected clock and scan counter (five children of one batch: 1 scan; other roots: 2; same path with another label: 2; a read just inside the TTL: 1; a read at the TTL: 2). Deterministic, no timers. It could not run before the patch because the cache is new with it. 5 pass, 0 fail. `tests/host/ProjectContext.test.ts` (the integration test of the context text): the test of the unit scan passes; the host integration test fails at the line `<name>orca-cli</name>` **with and without** the patch (same line, run on the clean `step/g4` worktree): a failure that exists before this work (the skills block of the prompt is rendered as `available_skills:` text, not `<name>` tags); the AGENTS.md and CLAUDE.md markers of that test pass with the patch.
+
+#### Ramp numbers
+
+| Run | Code | B (largest passing N) | First failing N | First violated | Wall at N = 3 ms | Lag p99 at N = 3 ms |
+|---|---|---|---|---|---|---|
+| g4-before | round 3 | >= 8 (no failing step up to N = 8) | - | - | 9128 | 625 |
+| g4-after | round 4 | 5 | 6 | loop_lag_max_ms (1555 ms) | 8926 | 434 |
+| g4-after2 | round 4 | 7 | 8 | loop_lag_max_ms (1106 ms) | 15228 | 888 |
+
+The three runs ran in different machine load: the spread of the same code is larger than any change from this patch (wall at N = 3: 8926 to 15228 ms; lag p99 at N = 3: 434 to 888 ms; the after runs have B 5 and 7 against B >= 8 before). The first after run met the lag part at N = 3 (434 ms <= 540) and had the lowest wall time at N = 3 of the four runs (8926 ms) but not the wall target; the second after run had the machine busy from the first step (N = 2 wall 15197 ms, twice the value of the other runs). No gain is proven; no regression is proven either.
+
+#### Target
+
+**Not met.** Capacity B was at or above 6 in all three runs but one (g4-after: 5; g4-before >= 8; g4-after2: 7). The speed part at N = 3 is not met: wall 8.9 to 15.2 s (target 5.2 s), lag p99 0.43 to 0.89 s (target 0.54 s). The patch does remove repeated work (the scan runs once per 3 s for the children of one batch) and splits the build into three stretches, but the load of the machine hides its effect, so the numbers do not prove it. A quiet-machine rerun in the final stage is needed to measure it.
+
+#### Open causes after round 4
+
+1. The rest of the child build (notes, skills, `registryAgent`, ORM change sets) is still synchronous work between the two new yields; its size per child was not re-measured with marks in this round.
+2. `turn.execute` transactions of 210 to 400 ms with 12 to 18 statements are one stretch each (a transaction is open).
+3. The ramp still breaks by `loop_lag_max_ms` at N = 6 to 8 under load; the lag at that N is 1.1 to 1.5 s.
+4. The sidecar does not exit after stdin closes (`STALE: the sidecar did not exit after its stdin closed` is printed at each step; the harness kills it; unchanged).
+5. Machine load hides the speed rows; the target check needs a quiet machine.

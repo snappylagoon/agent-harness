@@ -587,6 +587,10 @@
     "message": "Issues are supported for GitHub remotes only.",
     "comment": "Why issues are unavailable: the remote is not a supported provider."
   },
+  "app.issues.referenceInChat": {
+    "message": "Reference in chat",
+    "comment": "Button that adds a reference to the issue to the chat draft."
+  },
   "app.issues.refresh": {
     "message": "Refresh",
     "comment": "Button that reloads the issues."
@@ -622,6 +626,10 @@
   "app.issues.staleLine": {
     "message": "Showing earlier data. The refresh failed: {error}",
     "comment": "Line shown above the list when a refresh failed; error is the failure text."
+  },
+  "app.issues.startSession": {
+    "message": "Start session",
+    "comment": "Button that opens a new session draft with the issue as its text. Nothing is sent."
   },
   "app.issues.stateAll": {
     "message": "All",

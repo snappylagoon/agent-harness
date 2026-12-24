@@ -138,6 +138,13 @@ export function showGitPanel(gitTab: GitSubTab = GitSubTab.Changes): void {
   publish({ ...current, state, tab: GIT_TAB, gitTab });
 }
 
+/** Open the sidebar on the Issues tab (a request for one issue waits in `IssueFocusRequest`). */
+export function showIssuesPanel(): void {
+  const current = getRightSidebar();
+  const state = reduceRightSidebar(current.state, { kind: RightSidebarEventKind.Show }, window.innerWidth);
+  publish({ ...current, state, tab: ISSUES_TAB });
+}
+
 export function showGitHistory(target: GitHistoryTarget): void {
   const current = getRightSidebar();
   const state = reduceRightSidebar(current.state, { kind: RightSidebarEventKind.Show }, window.innerWidth);

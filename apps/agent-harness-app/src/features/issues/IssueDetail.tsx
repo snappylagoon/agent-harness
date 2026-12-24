@@ -1,5 +1,5 @@
 import { useQueries } from "@tanstack/react-query";
-import { BotIcon, ExternalLinkIcon, LinkIcon } from "lucide-react";
+import { AtSignIcon, BotIcon, ExternalLinkIcon, LinkIcon, MessageSquarePlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useLocalization } from "@agent-harness/i18n/react";
@@ -65,7 +65,7 @@ function IssueComments({ target, repo, issueRef, source, filter, onFilter }: {
   );
 }
 
-export function IssueDetail({ target, repo, issueRef, source, load, issue, flags, commentsFilter, onCommentsFilter }: {
+export function IssueDetail({ target, repo, issueRef, source, load, issue, flags, commentsFilter, onCommentsFilter, onStartSession, onReference }: {
   readonly target: GitTarget;
   readonly repo: string;
   readonly issueRef: GitIssueRef;
@@ -75,10 +75,10 @@ export function IssueDetail({ target, repo, issueRef, source, load, issue, flags
   readonly flags: IssueCapabilityFlags | null;
   readonly commentsFilter: PrFilter;
   readonly onCommentsFilter: (filter: PrFilter) => void;
-  /** Reserved for the "Start session from issue" action; f8 renders the button. */
-  readonly onStartSession?: (issue: GitIssueDetail) => void;
-  /** Reserved for the `issue:` reference pill. */
-  readonly onReference?: (issue: GitIssueDetail) => void;
+  /** Open a new session draft from the issue. `null`: there is no project scope, the button is off. */
+  readonly onStartSession: ((issue: GitIssueDetail) => void) | null;
+  /** Add the `issue:` reference pill to the chat draft. `null`: there is no project scope, the button is off. */
+  readonly onReference: ((issue: GitIssueDetail) => void) | null;
 }) {
   const { engine } = useLocalization();
   const [copied, setCopied] = useState(false);
@@ -102,6 +102,8 @@ export function IssueDetail({ target, repo, issueRef, source, load, issue, flags
         {issue.labels.length === 0 ? null : <ul aria-label={engine.t("app.issues.labelsLabel")} className="flex flex-wrap gap-1">{issue.labels.map((one) => <li key={one}><Badge variant="outline">{one}</Badge></li>)}</ul>}
       </div>
       <div className="flex h-(--chrome-height) shrink-0 items-center gap-1 border-y px-2">
+        <Button type="button" size="xs" variant="outline" className="h-(--chrome-control-height) gap-1" disabled={onStartSession === null} onClick={() => onStartSession?.(issue)}><MessageSquarePlusIcon aria-hidden />{engine.t("app.issues.startSession")}</Button>
+        <Button type="button" size="xs" variant="ghost" className="h-(--chrome-control-height) gap-1" disabled={onReference === null} onClick={() => onReference?.(issue)}><AtSignIcon aria-hidden />{engine.t("app.issues.referenceInChat")}</Button>
         <Button type="button" size="xs" variant="ghost" className="h-(--chrome-control-height) gap-1" onClick={() => openOutside(issue.url)}><ExternalLinkIcon aria-hidden />{engine.t("app.issues.openOnProvider")}</Button>
         <Button type="button" size="xs" variant="ghost" className="h-(--chrome-control-height) gap-1" onClick={copy}><LinkIcon aria-hidden />{engine.t("app.issues.copyLink")}</Button>
         {copied ? <span role="status" className="text-xs text-muted-foreground">{engine.t("app.issues.linkCopied")}</span> : null}

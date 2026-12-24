@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 
 import { cleanup, fireEvent, releaseDom, render, within } from "./Dom";
 
@@ -7,18 +7,20 @@ import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { QueryClientProvider, createQueryClient } from "@agent-harness/app/client/Query";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { DEMO_NO_FORGE_SUFFIX } from "@agent-harness/app/demo/PullRequests";
+import { boxKey, readBox, resetBoxes } from "@agent-harness/app/modules/ComposerApi";
 import { IssuesLayout, IssuesView } from "@agent-harness/app/features/issues/IssuesView";
 
 releaseDom();
 setDefaultTimeout(30_000);
 beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false; });
 afterEach(() => cleanup());
+beforeEach(() => { window.location.hash = "#/chats"; resetBoxes(); });
 
 const WAIT = { timeout: 10_000 };
 const REPO = String.raw`C:\Work\shop-repo`;
 
 /** The view on the demo tracker. `wrap` changes the client (for example the capabilities of an answer). */
-async function open(options: { repo?: string; layout?: IssuesLayout; wrap?: (client: AgentClient) => AgentClient; onOpenFullWidth?: () => void } = {}) {
+async function open(options: { repo?: string; layout?: IssuesLayout; wrap?: (client: AgentClient) => AgentClient; onOpenFullWidth?: () => void; scope?: { projectId: string; sessionId?: string } } = {}) {
   const demo = createDemoBackend({ validate: true });
   const repo = options.repo ?? REPO;
   const project = await demo.client.projects.create({ name: "Shop", repos: [repo] });
@@ -26,7 +28,7 @@ async function open(options: { repo?: string; layout?: IssuesLayout; wrap?: (cli
   const view = render(
     <ClientProvider value={{ client, mode: "demo", label: "Demo" }}>
       <QueryClientProvider client={createQueryClient()}>
-        <div className="flex h-96 flex-col"><IssuesView target={{ projectId: project.id }} repo={repo} layout={options.layout ?? IssuesLayout.Compact} {...(options.onOpenFullWidth === undefined ? {} : { onOpenFullWidth: options.onOpenFullWidth })} /></div>
+        <div className="flex h-96 flex-col"><IssuesView target={{ projectId: project.id }} repo={repo} layout={options.layout ?? IssuesLayout.Compact} {...(options.scope === undefined ? {} : { scope: options.scope })} {...(options.onOpenFullWidth === undefined ? {} : { onOpenFullWidth: options.onOpenFullWidth })} /></div>
       </QueryClientProvider>
     </ClientProvider>,
   );
@@ -115,6 +117,28 @@ describe("the Issue detail", () => {
     fireEvent.click(view.getByRole("button", { name: "Back to issues" }));
     await ready(view);
     expect(rows(view).length).toBe(19);
+  });
+});
+
+describe("the chat actions of the issue detail", () => {
+  test("Start session writes the new session draft from the issue", async () => {
+    const view = await open({ scope: { projectId: "p1" } });
+    await select(view, "#1507");
+    fireEvent.click(view.getByRole("button", { name: "Start session" }));
+    expect(readBox(boxKey(undefined)).draft).toContain("#1507");
+  });
+
+  test("Reference in chat adds an issue pill to the focused session draft", async () => {
+    const view = await open({ scope: { projectId: "p1", sessionId: "s1" } });
+    await select(view, "#1507");
+    fireEvent.click(view.getByRole("button", { name: "Reference in chat" }));
+    expect(readBox(boxKey("s1")).draft).toMatch(/^\[#1507 .*\]\(issue:#1507\) $/);
+  });
+
+  test("both buttons are off without a project scope", async () => {
+    const view = await open();
+    await select(view, "#1507");
+    expect(["Start session", "Reference in chat"].map((name) => (view.getByRole("button", { name }) as HTMLButtonElement).disabled)).toEqual([true, true]);
   });
 });
 

@@ -128,7 +128,7 @@ Each row names a plan step and says keep, raise, lower or defer, with the eviden
 | 5 | s1 (cap sub-agents per tree, launch semaphore) | Keep | R2: 16 fan-out leads give 2007 to 2354 ms of lag with 14 in flight; 4 pass |
 | 6 | s5 (navigation failure screen says "host is busy", retries) | Keep | Lease timeouts at 15 s and soak1 wedging (521 timeouts) are exactly what produces the 15 s lookup failure; cheap |
 | 7 | s3 (bounded per-client stream buffer, coalesce) | Keep | Soak2 shows 22 closed-stream requests (408 after 120 s) and spammer lag lines with `inFlight` equal to the spammer count; no direct number for the buffer |
-| 8 | c1 (idle write churn) | Keep, measure first | soak2: 1166 `loop_lag` lines without the `gitter`; the share of idle churn is not measured in this data |
+| 8 | c1 (idle write churn) | Keep, measure first | soak2: 1166 `loop_lag` lines without the `gitter`; the share of idle churn is not measured in this data. c1 built 2026-12-24; the number (write transactions per minute at idle, before and after) is to be measured in the final stage |
 | 9 | b4 (group commit), b5 (`session_applied_events`), b7 (pragmas) | Lower | `slow_transaction` p50 586 ms with at most 8 statements and sqlMs=10 of 5001 ms held: SQL is not the cost. `lease_wait` holder `turn.execute`: 35 lines, p50 727 ms, max 762 ms (R3 only) |
 | 10 | b6 (page hot transcript reads) | Defer | R7: `sessions.transcript` p95 about 70 ms at 10000 messages; no host log line |
 | 11 | b8 (holder of the `sql_busy` stalls) | Defer | `sql_busy` 0 lines in every run |

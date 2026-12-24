@@ -321,6 +321,16 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
     return turn;
   }
 
+  async anyPending(): Promise<boolean> {
+    const where = allOf([{ text: "session_turns.state = ?", params: [SessionTurnState.Pending] }, inList("sessions.state", [...OPEN_SESSIONS])]);
+    const [found] = await select<{ id: string }>(
+      this.unit,
+      `select session_turns.id as id from session_turns inner join sessions on sessions.id = session_turns.session_id where ${where.text} limit 1`,
+      where.params,
+    );
+    return found !== undefined;
+  }
+
   async claimNext(
     worker: string,
     at: Date,

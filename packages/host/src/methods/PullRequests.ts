@@ -2,8 +2,13 @@ import { AiErrorCode } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
 import type { GitWorkingTreeChangedPayload } from "@agent-harness/event-bus";
+<<<<<<< HEAD
 import { CachedChangeRequestProvider, ForgeCache, ForgeError, GhCliForgeAdapter, GitPriority, GithubChangeRequestProvider, readRemotes, samePath } from "@agent-harness/plugin-projects";
 import type { ForgeAdapter, IPr, IPrCheck, IPrThread, PrCurrent, PrMergeMethod, RepoRef } from "@agent-harness/plugin-projects";
+=======
+import { ForgeError, GhCliForgeAdapter, samePath } from "@agent-harness/plugin-projects";
+import type { ForgeAdapter, IPr, IPrCheck, IPrThread, PrCurrent, PrDetail, PrMergeMethod } from "@agent-harness/plugin-projects";
+>>>>>>> step/f1
 
 import { gitRefusal, isGitRefusal, refuseWhileTurnRuns, resolveGitTarget } from "./Branches";
 import type { GitTargetInput, ResolvedGitTarget } from "./Branches";
@@ -110,6 +115,11 @@ export async function gitPrCurrent(host: GitHost, input: GitPrBase): Promise<PrC
 export async function gitPrChecks(host: GitHost, input: GitPrNumberInput): Promise<{ readonly checks: readonly IPrCheck[] }> {
   const { folder } = await open(host, input, false);
   return { checks: (await viaForge(input, folder, (p, repo, signal) => p.detail(repo, input.prNumber, signal, interactive))).checks };
+}
+
+export async function gitPrDetail(host: GitHost, input: GitPrNumberInput): Promise<PrDetail> {
+  const { folder } = await open(host, input, false);
+  return await forged(() => forgeOf(input).prDetail(folder, input.prNumber));
 }
 
 export async function gitPrComments(host: GitHost, input: GitPrNumberInput): Promise<{ readonly threads: readonly IPrThread[] }> {

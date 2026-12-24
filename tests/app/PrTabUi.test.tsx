@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 import axe from "axe-core";
 
 import { cleanup, fireEvent, releaseDom, render, within } from "./Dom";
@@ -43,8 +43,9 @@ afterEach(() => {
   resetRightSidebar();
 });
 
-async function open(repo: string = REPO) {
+async function open(repo: string = REPO, prepare?: (demo: Demo) => void) {
   const demo: Demo = createDemoBackend({ validate: true });
+  prepare?.(demo);
   const project = await demo.client.projects.create({ name: "Shop", repos: [repo] });
   window.localStorage.setItem("agent-harness-app.sidebar.project", project.id);
   window.location.hash = `#/projects/${project.id}`;
@@ -83,6 +84,19 @@ describe("the PR tab of an open pull request", () => {
     expect(panel.querySelector("[data-slot=pr-title]")?.textContent).toBe("Add the search feature");
     await settle(() => expect(panel.querySelector("[data-slot=checks-summary]")?.textContent).toBe("32 passing · 2 failing · 1 pending"));
     expect(panel.querySelector("[data-slot=pr-failing]")?.textContent).toContain("2 failing checks — Inspect details or start an AI fix pass");
+  });
+
+  test("opening the tab reads git.pr.detail once and never git.pr.checks or git.pr.comments", async () => {
+    const calls = { detail: 0, checks: 0, comments: 0 };
+    const { panel } = await open(REPO, (demo) => {
+      const pr = demo.client.git.pr;
+      for (const [name, key] of [["detail", "detail"], ["checks", "checks"], ["comments", "comments"]] as const) {
+        const original = pr[name].bind(pr);
+        spyOn(pr, name).mockImplementation(((input: never) => { calls[key] += 1; return original(input); }) as never);
+      }
+    });
+    await ready(panel);
+    expect(calls).toEqual({ detail: 1, checks: 0, comments: 0 });
   });
 
   test("the update branch button clears the BEHIND state", async () => {

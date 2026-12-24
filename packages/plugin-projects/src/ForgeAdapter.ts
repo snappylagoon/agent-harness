@@ -1,6 +1,7 @@
 /** Forge-agnostic pull request model. Fields are camelCase; the protocol layer maps them to the snake_case wire. */
 
 import type { GitPriority } from "./GitScheduler";
+import type { PrDetail } from "./ProviderTypes";
 
 export const PrState = { Open: "OPEN", Draft: "DRAFT", Merged: "MERGED", Closed: "CLOSED" } as const;
 export type PrState = (typeof PrState)[keyof typeof PrState];
@@ -163,6 +164,8 @@ export interface IForgeCallOptions {
 
 export interface ForgeAdapter {
   currentPr(repo: string, opts?: IForgeCallOptions): Promise<PrCurrent>;
+  /** One batched read: the pull request with full counts, its checks and its threads. */
+  prDetail(repo: string, number: number, opts?: IForgeCallOptions): Promise<PrDetail>;
   listChecks(repo: string, number: number, opts?: IForgeCallOptions): Promise<readonly IPrCheck[]>;
   listComments(repo: string, number: number, opts?: IForgeCallOptions): Promise<readonly IPrThread[]>;
   createPr(repo: string, input: ICreatePr, opts?: IForgeCallOptions): Promise<IPr>;

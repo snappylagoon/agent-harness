@@ -35,7 +35,7 @@ ProviderRegistry  ->  ChangeRequestProvider / IssueTracker
 | `IssueQuery` | `ProviderTypes.ts` | `text`, `state`, `assignee`, `labels`, `author`, `sort`, `cursor`, `limit`. `IssueState` and `IssueSort` are the shared enums. |
 | `IssuePage`, `CommentPage` | `ProviderTypes.ts` | `items` and an optional `nextCursor`. `IssuePage` also has an optional `total`. |
 | `PrDetail` | `ProviderTypes.ts` | One `IPr` with its `checks`, `threads` and `stack` (null until the stack step). |
-| `GithubChangeRequestProvider` | `GithubChangeRequestProvider.ts` | Adapts the existing `ForgeAdapter` (`GhCliForgeAdapter`) to `ChangeRequestProvider`. |
+| `GhCliForgeAdapter` | `GhCliForgeAdapter.ts` | The GitHub provider. It implements the path-based `ForgeAdapter` and `ChangeRequestProvider` (id `github`, `GITHUB_CAPABILITIES`). The `RepoRef` methods use `repo.dir ?? repo.repo` as the checkout directory. |
 
 `IPr`, `IPrCheck` and the `git.pr.*` methods keep their names.
 
@@ -60,7 +60,16 @@ The UI reads `ProviderCapabilities`. It never tests `provider === "github"`. A p
 
 ## Cancel
 
-Every provider call takes an `AbortSignal`. When it aborts, the call rejects with the signal reason. `abortable(signal, work)` in `GithubChangeRequestProvider.ts` does this for providers that wrap a call without a signal. The cache key helper `cacheKey(provider, host, repo)` includes the host, so two hosts of one provider never share an entry.
+Every provider call takes an `AbortSignal`. When it aborts, the call rejects with the signal reason. `abortable(signal, work)` in `GhCliForgeAdapter.ts` does this for providers that wrap a call without a signal. The cache key helper `cacheKey(provider, host, repo)` includes the host, so two hosts of one provider never share an entry.
+
+## GitHub reads: one gh child per refresh
+
+- `prDetail(repo, number)` is one `gh api graphql` call (`DETAIL_QUERY`). It returns the pull request, the check rollup of the last commit, the review threads, the plain comments and `rateLimit { remaining resetAt }`. The `IPr` of the result has full counts.
+- A second call runs only when the review threads report `hasNextPage` (`THREADS_PAGE_QUERY`, with the cursor). The pages are joined; review threads stay before plain comments.
+- A pull request that does not exist is a `not_found` `ForgeError`.
+- `currentPr(repo)` is slim: one `gh pr view --json ...,statusCheckRollup` child. The check counts come from that rollup. The thread and comment counts are 0. The PR tab takes full counts from the detail read; the Changes pill needs only the slim form.
+- `listChecks` and `listComments` are one detail read each (`gh pr checks` is not used).
+- `GhCliForgeAdapter.lastRateLimit` is the last `rateLimit` value seen on a detail read, or null. A later cache step reads it.
 
 ## Add a provider
 

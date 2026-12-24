@@ -1,5 +1,6 @@
 import { CheckConclusion, CheckStatus, ForgeError, ForgeErrorCode, PrMergeable, PrMergeState, PrState, ThreadKind } from "./ForgeAdapter";
 import type { IPr, IPrCheck, IPrComment, IPrCounts, IPrIssueLink, IPrReaction, IPrThread } from "./ForgeAdapter";
+import type { PrDetail } from "./ProviderTypes";
 
 type Json = Record<string, unknown>;
 
@@ -38,32 +39,53 @@ const CONCLUSIONS: Readonly<Record<string, CheckConclusion>> = {
   ACTION_REQUIRED: CheckConclusion.ActionRequired,
 };
 
-function parseCheck(raw: Json): IPrCheck {
-  const state = str(raw["state"]).toUpperCase();
-  const name = str(raw["name"]);
-  const workflow = optStr(raw["workflow"]);
-  const completedAt = optStr(raw["completedAt"]);
-  const started = Date.parse(str(raw["startedAt"]));
-  const done = completedAt === undefined ? Number.NaN : Date.parse(completedAt);
+interface ICheckParts {
+  readonly name: string;
+  readonly workflow: string | undefined;
+  readonly app?: string | undefined;
+  /** Upper-case gh state or conclusion word. */
+  readonly state: string;
+  readonly detailsUrl: string | undefined;
+  readonly startedAt: unknown;
+  readonly completedAt: string | undefined;
+}
+
+function buildCheck(parts: ICheckParts): IPrCheck {
+  const { name, workflow, state, detailsUrl } = parts;
   const pending = PENDING_STATES.has(state);
-  const conclusion = pending ? null : (CONCLUSIONS[state] ?? CheckConclusion.Neutral);
-  const detailsUrl = optStr(raw["link"]);
+  /** gh prints a zero time for a check that is not finished. */
+  const completedAt = pending ? undefined : parts.completedAt;
+  const started = Date.parse(str(parts.startedAt));
+  const done = completedAt === undefined ? Number.NaN : Date.parse(completedAt);
+  const appName = workflow ?? parts.app;
   return {
     id: `${workflow ?? ""}:${name}`,
     name,
     status: !pending ? CheckStatus.Completed : state === "IN_PROGRESS" ? CheckStatus.InProgress : CheckStatus.Queued,
-    conclusion,
+    conclusion: pending ? null : (CONCLUSIONS[state] ?? CheckConclusion.Neutral),
     ...(Number.isNaN(started) || Number.isNaN(done) || done < started ? {} : { durationMs: done - started }),
     ...(completedAt === undefined || Number.isNaN(done) ? {} : { completedAt }),
     ...(detailsUrl === undefined ? {} : { detailsUrl }),
-    ...(workflow === undefined ? {} : { appName: workflow }),
+    ...(appName === undefined ? {} : { appName }),
   };
 }
 
-export function parseChecks(text: string): IPrCheck[] {
-  const value = parseJson(text, "checks");
-  if (!Array.isArray(value)) throw bad("checks");
-  return objects(value).map(parseCheck);
+/** One `statusCheckRollup` node (GraphQL contexts or `gh pr view --json statusCheckRollup`): a CheckRun or a StatusContext. */
+function parseRollupNode(raw: Json): IPrCheck {
+  const suite = isObject(raw["checkSuite"]) ? raw["checkSuite"] : null;
+  const workflowRun = suite !== null && isObject(suite["workflowRun"]) ? suite["workflowRun"] : null;
+  const workflow = optStr(raw["workflowName"]) ?? (workflowRun !== null && isObject(workflowRun["workflow"]) ? optStr(workflowRun["workflow"]["name"]) : undefined);
+  const app = suite !== null && isObject(suite["app"]) ? optStr(suite["app"]["name"]) : undefined;
+  if (raw["context"] !== undefined || str(raw["__typename"]) === "StatusContext") {
+    return buildCheck({ name: str(raw["context"]), workflow, app, state: str(raw["state"]).toUpperCase(), detailsUrl: optStr(raw["targetUrl"]), startedAt: raw["startedAt"] ?? raw["createdAt"], completedAt: undefined });
+  }
+  const status = str(raw["status"]).toUpperCase();
+  const state = status === "COMPLETED" ? str(raw["conclusion"]).toUpperCase() || "NEUTRAL" : status === "IN_PROGRESS" ? "IN_PROGRESS" : "QUEUED";
+  return buildCheck({ name: str(raw["name"]), workflow, app, state, detailsUrl: optStr(raw["detailsUrl"]), startedAt: raw["startedAt"], completedAt: optStr(raw["completedAt"]) });
+}
+
+export function parseRollupChecks(nodes: unknown): IPrCheck[] {
+  return objects(nodes).map(parseRollupNode);
 }
 
 const reactionsOf = (raw: unknown): IPrReaction[] =>
@@ -71,7 +93,7 @@ const reactionsOf = (raw: unknown): IPrReaction[] =>
     .map((group) => ({ content: str(group["content"]), count: Number((group["reactors"] as Json | undefined)?.["totalCount"] ?? 0) }))
     .filter((reaction) => reaction.content !== "" && reaction.count > 0);
 
-function parseComment(raw: Json): IPrComment {
+export function parseComment(raw: Json): IPrComment {
   const author = isObject(raw["author"]) ? raw["author"] : null;
   const login = str(author?.["login"]);
   const avatarUrl = optStr(author?.["avatarUrl"]);
@@ -89,7 +111,7 @@ function parseComment(raw: Json): IPrComment {
   };
 }
 
-function parseReviewThread(raw: Json): IPrThread {
+export function parseReviewThread(raw: Json): IPrThread {
   const path = optStr(raw["path"]);
   const line = typeof raw["line"] === "number" ? raw["line"] : undefined;
   return {
@@ -103,20 +125,9 @@ function parseReviewThread(raw: Json): IPrThread {
   };
 }
 
-function parseIssueThread(raw: Json): IPrThread {
+export function parseIssueThread(raw: Json): IPrThread {
   const comment = parseComment(raw);
   return { id: comment.id, kind: ThreadKind.Issue, isResolved: false, isOutdated: false, comments: [comment] };
-}
-
-/** Reads the GraphQL document of the comments query: review threads first, then plain PR comments. */
-export function parseThreads(text: string): IPrThread[] {
-  const root = parseJson(text, "comments");
-  const data = isObject(root) && isObject(root["data"]) ? root["data"] : null;
-  const repository = data !== null && isObject(data["repository"]) ? data["repository"] : null;
-  const pr = repository !== null && isObject(repository["pullRequest"]) ? repository["pullRequest"] : null;
-  if (pr === null) throw bad("comments");
-  const nodes = (key: string): Json[] => objects((pr[key] as Json | undefined)?.["nodes"]);
-  return [...nodes("reviewThreads").map(parseReviewThread), ...nodes("comments").map(parseIssueThread)];
 }
 
 export function countsOf(checks: readonly IPrCheck[], threads: readonly IPrThread[]): IPrCounts {
@@ -137,10 +148,18 @@ const linkedIssues = (raw: unknown): IPrIssueLink[] =>
     .filter((issue) => typeof issue["number"] === "number")
     .map((issue) => ({ number: issue["number"] as number, url: str(issue["url"]) }));
 
-/** Maps `gh pr view --json` output; counts come from the checks and comments calls. */
-export function parsePr(text: string, counts: IPrCounts): IPr {
+/**
+ * Maps `gh pr view --json ...,statusCheckRollup`: the check counts come from the rollup of the same call.
+ * Thread and comment counts are 0 here; the PR tab takes full counts from the detail read.
+ */
+export function parsePrView(text: string): IPr {
   const raw = parseJson(text, "pull request");
+  return prOf(raw, countsOf(isObject(raw) ? parseRollupChecks(raw["statusCheckRollup"]) : [], []));
+}
+
+function prOf(raw: unknown, counts: IPrCounts): IPr {
   if (!isObject(raw) || typeof raw["number"] !== "number") throw bad("pull request");
+
   const draft = raw["isDraft"] === true;
   const author = isObject(raw["author"]) ? str(raw["author"]["login"]) : "";
   const decision = str(raw["reviewDecision"]);
@@ -159,4 +178,64 @@ export function parsePr(text: string, counts: IPrCounts): IPr {
     reviewDecision: decision === "" ? null : decision,
     counts,
   };
+}
+
+export interface IPageInfo {
+  readonly hasNextPage: boolean;
+  readonly endCursor: string | null;
+}
+
+export interface IRateLimit {
+  readonly remaining: number;
+  readonly resetAt: string;
+}
+
+const pageInfoOf = (connection: unknown): IPageInfo => {
+  const info = isObject(connection) && isObject(connection["pageInfo"]) ? connection["pageInfo"] : null;
+  return { hasNextPage: info?.["hasNextPage"] === true, endCursor: optStr(info?.["endCursor"]) ?? null };
+};
+
+function pullRequestOf(text: string, what: string): Json | null {
+  const root = parseJson(text, what);
+  const data = isObject(root) && isObject(root["data"]) ? root["data"] : null;
+  if (data === null) throw bad(what);
+  const repository = isObject(data["repository"]) ? data["repository"] : null;
+  return repository !== null && isObject(repository["pullRequest"]) ? repository["pullRequest"] : null;
+}
+
+/** The `rateLimit { remaining resetAt }` field of a GraphQL answer, or null when absent or unreadable. */
+export function parseRateLimit(text: string): IRateLimit | null {
+  try {
+    const root = JSON.parse(text) as unknown;
+    const limit = isObject(root) && isObject(root["data"]) && isObject(root["data"]["rateLimit"]) ? root["data"]["rateLimit"] : null;
+    return limit !== null && typeof limit["remaining"] === "number" ? { remaining: limit["remaining"], resetAt: str(limit["resetAt"]) } : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface IDetailPage {
+  readonly detail: PrDetail;
+  /** Paging state of the review threads: a follow-up read is needed only when `hasNextPage`. */
+  readonly threadsPage: IPageInfo;
+}
+
+/** Reads the answer of the batched detail query. A missing pull request is a NotFound error. */
+export function parseDetail(text: string): IDetailPage {
+  const pr = pullRequestOf(text, "pull request detail");
+  if (pr === null) throw new ForgeError(ForgeErrorCode.NotFound, "pull request not found");
+  const nodes = (key: string): Json[] => objects((pr[key] as Json | undefined)?.["nodes"]);
+  const commit = objects((pr["commits"] as Json | undefined)?.["nodes"])[0];
+  const rollup = isObject(commit?.["commit"]) && isObject(commit["commit"]["statusCheckRollup"]) ? commit["commit"]["statusCheckRollup"] : null;
+  const checks = parseRollupChecks((rollup?.["contexts"] as Json | undefined)?.["nodes"]);
+  const threads = [...nodes("reviewThreads").map(parseReviewThread), ...nodes("comments").map(parseIssueThread)];
+  return { detail: { pr: prOf({ ...pr, closingIssuesReferences: nodes("closingIssuesReferences") }, countsOf(checks, threads)), checks, threads, stack: null }, threadsPage: pageInfoOf(pr["reviewThreads"]) };
+}
+
+/** Reads one follow-up page of review threads. */
+export function parseThreadPage(text: string): { threads: IPrThread[]; page: IPageInfo } {
+  const pr = pullRequestOf(text, "review threads");
+  if (pr === null) throw new ForgeError(ForgeErrorCode.NotFound, "pull request not found");
+  const connection = pr["reviewThreads"];
+  return { threads: objects(isObject(connection) ? connection["nodes"] : []).map(parseReviewThread), page: pageInfoOf(connection) };
 }

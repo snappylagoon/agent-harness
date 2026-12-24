@@ -208,6 +208,7 @@ export const CASES: readonly Case[] = [
   { method: "git.commit_message", params: () => ({ target: { projectId: FAKE }, repo: "none" }), error: "project_not_found" },
   { method: "git.pr.current", params: () => ({ target: { sessionId: FAKE }, repo: "none" }), error: "session_not_found" },
   { method: "git.pr.checks", params: () => ({ target: { sessionId: FAKE }, repo: "none", prNumber: 1 }), error: "session_not_found" },
+  { method: "git.pr.detail", params: () => ({ target: { sessionId: FAKE }, repo: "none", prNumber: 1 }), error: "session_not_found" },
   { method: "git.pr.comments", params: () => ({ target: { sessionId: FAKE }, repo: "none", prNumber: 1 }), error: "session_not_found" },
   { method: "git.pr.create", params: () => ({ target: { sessionId: FAKE }, repo: "none", title: "t", body: "b" }), error: "session_not_found" },
   { method: "git.pr.update_branch", params: () => ({ target: { sessionId: FAKE }, repo: "none", prNumber: 1 }), error: "session_not_found" },

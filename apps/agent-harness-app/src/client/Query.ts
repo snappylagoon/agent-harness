@@ -200,8 +200,7 @@ export const keys = {
     pr: {
       all: ["git", "pr"] as const,
       currentOf: (target: unknown, repo: string | null) => ["git", "pr", "current", target, repo] as const,
-      checksOf: (target: unknown, repo: string, number: number) => ["git", "pr", "checks", target, repo, number] as const,
-      commentsOf: (target: unknown, repo: string, number: number) => ["git", "pr", "comments", target, repo, number] as const,
+      detailOf: (target: unknown, repo: string, number: number) => ["git", "pr", "detail", target, repo, number] as const,
     },
   },
   projects: {

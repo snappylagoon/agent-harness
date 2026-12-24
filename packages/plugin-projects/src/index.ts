@@ -94,9 +94,9 @@ export { restoreFromCheckpoint } from "./CheckpointRestore";
 export type { CheckpointRestoreResult, IRestoredFile } from "./CheckpointRestore";
 export { CheckConclusion, CheckStatus, ForgeError, ForgeErrorCode, ForgeUnavailableReason, PrMergeMethod, PrMergeState, PrMergeable, PrState, ThreadKind } from "./ForgeAdapter";
 export type { ForgeAdapter, IForgeCallOptions, ICreatePr, IMergePr, IPostComment, IPr, IPrCheck, IPrComment, IPrCounts, IPrIssueLink, IPrReaction, IPrThread, PrCurrent } from "./ForgeAdapter";
-export { COMMENTS_QUERY, GH_PUSH_TIMEOUT_MS, GH_READ_TIMEOUT_MS, GH_WRITE_TIMEOUT_MS, GhCliForgeAdapter, REPLY_MUTATION, RESOLVE_MUTATION, UNRESOLVE_MUTATION, defaultGhRunner, ghCandidates, killProcessTree, locateGh } from "./GhCliForgeAdapter";
+export { DETAIL_QUERY, GH_PUSH_TIMEOUT_MS, GH_READ_TIMEOUT_MS, GH_WRITE_TIMEOUT_MS, GhCliForgeAdapter, REPLY_MUTATION, RESOLVE_MUTATION, THREADS_PAGE_QUERY, UNRESOLVE_MUTATION, abortable, defaultGhRunner, ghCandidates, killProcessTree, locateGh } from "./GhCliForgeAdapter";
 export type { GhRunner, IGhCliOptions, IGhRunOptions, IGhRunResult } from "./GhCliForgeAdapter";
-export { countsOf, parseChecks, parseThreads } from "./GhForgeParse";
+export { countsOf, parseDetail, parsePrView, parseRateLimit, parseRollupChecks, parseThreadPage } from "./GhForgeParse";
 export { GITHUB_CAPABILITIES, IssueSort, IssueState } from "./ProviderTypes";
 export type { CommentPage, IssueComment, IssueDetail, IssueListResult, IssuePage, IssueQuery, IssueRef, IssueSummary, PrDetail, PrStack, ProviderCapabilities, ProviderUnavailable, RepoRef, TrackerSource } from "./ProviderTypes";
 export type { ForgeTransport, TransportRequest, TransportResponse } from "./ForgeTransport";
@@ -104,6 +104,7 @@ export type { ChangeRequestProvider } from "./ChangeRequestProvider";
 export type { IssueTracker } from "./IssueTracker";
 export { ProviderRegistry, cacheKey } from "./ProviderRegistry";
 export type { IProviderRegistration } from "./ProviderRegistry";
+<<<<<<< HEAD
 export { GithubChangeRequestProvider, abortable } from "./GithubChangeRequestProvider";
 export { FORGE_BREAKER_MS, FORGE_BREAKER_THRESHOLD, FORGE_CACHE_BYTE_CAP, FORGE_CACHE_ENTRY_CAP, FORGE_RATE_GATE_RATIO, ForgeCache, ForgeTtl, KeyKind, forgeKey, forgePrefix, ttlFor } from "./ForgeCache";
 export type { Cached, IForgeCacheOptions, IForgeReadOptions, RateLimitInfo } from "./ForgeCache";
@@ -111,3 +112,5 @@ export { CachedChangeRequestProvider } from "./CachedChangeRequestProvider";
 export type { ICachedChangeRequestOptions, IForgeReadOpts } from "./CachedChangeRequestProvider";
 export { CachedIssueTracker } from "./CachedIssueTracker";
 export type { ICachedIssueTrackerOptions } from "./CachedIssueTracker";
+=======
+>>>>>>> step/f1

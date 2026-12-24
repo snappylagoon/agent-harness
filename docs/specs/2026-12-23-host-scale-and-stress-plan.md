@@ -96,7 +96,7 @@ Not proven. Candidates: `MemoryTurnFeed` (up to 10,000 deep-copied events per tu
 | s2 | Release idle provider processes after a short time, pinned while work is pending | M |
 | s3 | Bounded per-client stream buffer with resync; coalesce deltas; one UI publish per frame | M |
 | s4 | Stall watchdog on its own thread that logs when the main loop is late by more than 2 s (built on `step/m0`) | S |
-| s5 | The navigation failure screen: say "the host is busy", retry by itself, and do not give up at 15 s while the host is alive | S |
+| s5 | The navigation failure screen: say "the host is busy", retry by itself, and do not give up at 15 s while the host is alive (built on `step/s5`: `navigationWait` in `features/navigation/Controller.ts`, asks `meta.health`, quiet retry up to 5 minutes; docs/APP.md) | S |
 | s6 | Supervised automatic host restart with a crash-loop guard (DeepSeek needs a manual restart; t3code restarts with backoff) | M |
 
 ## Phase F: stress test and isolated app

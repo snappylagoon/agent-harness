@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { resetHostLogForTests } from "@agent-harness/core/HostLog";
 import { SQLITE_MMAP_SIZE_BYTES } from "@agent-harness/storage/orm/mikro/Begin";
 import type { MikroStorage } from "@agent-harness/storage/orm/mikro/Storage";
+import type { MikroSessionUnitOfWork } from "@agent-harness/storage/orm/mikro/UnitOfWork";
 import { ConnectionTransactions } from "@agent-harness/storage/orm/mikro/Unit";
 import { UpkeepAction, UpkeepConstants, UpkeepPhase, UpkeepScheduler, decideUpkeep } from "@agent-harness/storage/orm/mikro/Upkeep";
 import type { UpkeepInput, UpkeepTimers } from "@agent-harness/storage/orm/mikro/Upkeep";
@@ -118,7 +119,7 @@ describe("a file database", () => {
     const storage = (await openStorage(`sqlite:${join(dir, "u.db").replaceAll("\\", "/")}`)) as MikroStorage;
     try {
       await storage.createSchema();
-      const unit = await storage.unitOfWork("upkeep.test");
+      const unit = (await storage.unitOfWork("upkeep.test")) as MikroSessionUnitOfWork;
       for (let n = 1; n <= 30; n += 1) {
         await unit.eventLog.append({ id: `e${n}`, type: "session.updated", source: "host", subject: "s", time: new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString(), data: {} });
       }

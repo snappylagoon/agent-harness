@@ -1,4 +1,5 @@
-import { generateHeapSnapshotForDebugging, heapStats } from "bun:jsc";
+import * as jsc from "bun:jsc";
+import { heapStats } from "bun:jsc";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { HostLogKind, HostLogLevel, HostLogThresholdMs, flushHostLog, hostLog, hostLogPath } from "@agent-harness/core/HostLog";
@@ -24,7 +25,7 @@ export function resetHeapSnapshotForTests(): void {
 }
 
 function writeHeapSnapshot(path: string): void {
-  void Bun.write(path, JSON.stringify(generateHeapSnapshotForDebugging()));
+  void Bun.write(path, JSON.stringify((jsc as unknown as { generateHeapSnapshotForDebugging(): unknown }).generateHeapSnapshotForDebugging()));
 }
 
 export type VitalsOptions = {

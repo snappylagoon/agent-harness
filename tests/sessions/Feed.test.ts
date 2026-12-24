@@ -65,7 +65,7 @@ describe("feedLineOf: turn.ended speaks the turn states", () => {
 
   test("every outcome gives a word of TURN_STATES", () => {
     for (const outcome of Object.values(AiTurnOutcome)) {
-      expect(TURN_STATES).toContain(feedLineOf(ended(outcome)).e["state"] as string);
+      expect(TURN_STATES as readonly string[]).toContain(feedLineOf(ended(outcome)).e["state"] as string);
     }
   });
 

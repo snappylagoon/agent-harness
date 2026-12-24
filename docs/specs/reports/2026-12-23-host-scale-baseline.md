@@ -1,0 +1,143 @@
+# Host scale baseline: first stress run, calibrated budgets and ranking of the plan
+
+Status: Built (step x10, measured 2026-12-24). Three baseline ramps and two 30 minute soaks on one machine, before any host fix beyond m0. The cause of the loop lag at 13 sessions is open (no labelled blocking call): see "Top causes". The raw data is in [data/2026-12-23-host-scale-baseline/](data/2026-12-23-host-scale-baseline/) (`SUMMARY.md`, `commands.md`, `ladders.md`, `steps.csv`, `evidence-base3.md`, `calibration.json`, `runs/`). Every number below comes from that folder.
+
+Plan: [host scale and stress plan](../2026-12-23-host-scale-and-stress-plan.md). Design: [stress test design](../investigations/2026-12-23-stress-test-design.md). How to run: [docs/STRESS.md](../../STRESS.md).
+
+## Machine, code and method
+
+- Machine: Intel Core Ultra 7 165H, 22 logical cores, 31 GB RAM, Windows 11 (10.0.26300), Bun 1.4.5. Host and driver share the machine: the host runs at below-normal priority, the driver (the personas) at normal priority.
+- Code: `057f7593c` (base1), `bbd5ef8b8` (base2), `b07749683` (base3 and the soaks). The commits after `057f7593c` change only the harness (the ramp saves the full result and the host log lines of each step; the host RSS budget also reads the host `memory` lines). No host code changed.
+- Setup of each run: isolated data folder under the OS temp folder, own port, mock model profile `stress-mock-wide`, seed 1, one run at a time (run lock), step duration 20 s of personas.
+
+Commands (from `data/.../commands.md`):
+
+```
+bun run stress:ramp --scenario R1,R2,R3,R4,R5,R7,R10 --step-duration 20 --wall-minutes 45 --seed 1 --report-dir <temp>/x10-reports --name base1   (also base2, base3)
+bun run stress:soak --hours 0.5 --seed 1 --report-dir <temp>/x10-reports --name soak1
+bun run stress --sessions 8 --personas spammer=1,fanout=1,answerer=1,reader=1,tabber=1,churner=1 --duration 1800 --seed 1     (soak2, no gitter)
+```
+
+| run | duration | exit | steps |
+|---|---|---|---|
+| base1 | 2120.6 s | 1 (a breaking point was found: expected) | 44 |
+| base2 | 2002.5 s | 1 | 41 |
+| base3 | 2184.6 s | 1 | 46 |
+| soak1 (R11, with `gitter`) | 1854.8 s | 1 | 1 |
+| soak2 (same personas, no `gitter`) | 1854.1 s | 1 | 1 |
+
+No step was stale in any run. Every step prints `STALE: the sidecar ... did not exit after its stdin closed`: the host does not stop by itself within the grace time, the harness kills only that pid tree; informational (about 10 s per step).
+
+## Breaking points
+
+A step passes when no FAIL budget breaks (a WARN passes). The search stops at the first failing step, bisects, and repeats the boundary step. Values are the three runs (1 / 2 / 3).
+
+| Scenario | Ladder | Largest passing N | First failing N | First budget to break (value against limit) |
+|---|---|---|---|---|
+| R1 typists | 1, 2, 4, 8, 16, then 12, 14, 13 (15) | 12 / 14 / 12 | 13 / 15 / 13 | `loop_lag_max_ms` 1040 / 1459 / 1126 against 1000 |
+| R2 fan-out leads | 1, 4, 16 | 4 / 4 / 4 | 16 / 16 / 16 | `loop_lag_max_ms` 2007 / 2354 / 2089 |
+| R3 spammers | 1, 4, 16, then 7, 10, 5 (2, 3) | 5 / 3 / 8 | 7 / 4 / 10 | `loop_lag_max_ms` 1082 / 1166 / 1466 |
+| R4 typists + spammer + churner | 1, 2, 4, 8, (16), 6, 7 (12, 14, 13) | 7 / 7 / 12 | 8 / 8 / 13 | `loop_lag_max_ms` 1031 / 1188 / 1515 |
+| R5 pollers (+2 readers, 1000 file repo) | 4, 8, 16, 32, then 24, 20, 22 (12, 14, 15) | 20 / 15 / 22 | 22 / 16 / 24 | `lease_wait_timeouts` 8 / 1 / 1 against 0 |
+| R7 transcripts | 1000, 2000, 5000, 10000 messages | 10000: no break | none | none |
+| R10 git | 1000, 20000 files | 1000 | 20000 | `lease_wait_timeouts` 4 / 4 / 4 against 0 |
+
+The break is a band, not a point (R1 12 to 14, R3 3 to 8, R4 7 to 12), because `loop_lag_max_ms` is one worst sample. R1 stopped at the first failing step: N=32, 64 and 128 were not tried because the host already fails at 13.
+
+## Budgets per scenario
+
+The calibrated limits are in `scripts/stress/budgets.json` (table in [docs/STRESS.md](../../STRESS.md#budgets)). Calibration: the pool of the 88 steps without a FAIL verdict in the three ramps; limit = p95 x 1.3 rounded up, a floor on read p95, `fail` rows keep the design limit, rows with no data or a spread of more than 3 between runs keep the design limit (`calibration.json`). Every calibrated row stays at level `warn`. The measured values below are from `steps.csv` (run base3: a passing step and a failing step of each scenario; "-" means no line of that kind in the step).
+
+| Scenario, step | Verdict | loop_lag max ms (limit 1000, fail) | lease_wait max ms / timeouts (limit 19000 warn / 0 fail) | git_queue p99 ms (limit 4300) | slow_transaction p99 ms (limit 5000) | read p95 ms (limit 100) |
+|---|---|---|---|---|---|---|
+| R1 N=12 | WARN | 778 | - | - | - | - |
+| R1 N=13 | FAIL | 1126 | - | 1225 | - | - |
+| R2 N=4 | WARN | 250 | - | - | - | - |
+| R2 N=16 | FAIL | 2089 | - | - | - | - |
+| R3 N=8 | WARN | 928 | - | 1636 | - | - |
+| R3 N=10 | FAIL | 1466 | - | - | - | - |
+| R4 N=12 | WARN | 836 | - | - | - | - |
+| R4 N=13 | FAIL | 1515 | - | 1599 | - | - |
+| R5 N=22 | WARN | no loop_lag lines | 14870 / 0 | - | 1068 | 32.9 |
+| R5 N=24 | FAIL | no loop_lag lines | 15001 / 2 | - | 1145 | 42.4 |
+| R7 N=10000 | PASS | no lines | no lines | - | - | 38.9 |
+| R10 N=1000 | WARN | no loop_lag lines | 4168 / 0 | - | 1841 | - |
+| R10 N=20000 | FAIL | no loop_lag lines | 15001 / 4 | - | 577 | - |
+
+Per scenario in short:
+
+- R1: WARN rows from N=1 are `loop_lag_p99_ms` (the max and the p99 are the same line when there are few lines); `loop_lag_lines_per_min` from N=8; `git_queue_wait_p99_ms` at N=8 in two runs.
+- R2: M=4 passes (lag 250 ms). M=16 gives 2007 to 2354 ms of lag with 14 requests in flight.
+- R3, R4: same budget, wide bands. The lag lines carry `inFlight` equal to the spammer count in R3 (10 at N=10, 16 at N=16). R4 N=1 and N=2 show `sessions.delete` slow (10143 ms and 11712 ms, error rate 1.1 and 1.0 percent).
+- R5: `lease_wait` on `host.withEnv` reaches 12 to 15 s from P=16. `projects.create` p50 6.2 s, max 15.5 s over the base3 `slow_request` lines (182 lines); `projects.workspaces.create` p50 6.1 s (44 lines). Reads stay fast: `read_p95_ms` 22 to 42 ms.
+- R7: `sessions.transcript` p50 about 25 ms and p95 about 70 ms at 10000 messages in all three runs; the host logged no line of any kind.
+- R10: 1000 files WARN only. 20000 files: `projects.workspaces.create` waits 15 s and fails with `lease_timeout` (3 of 3 calls), error rate 42.9 percent; the seeding of the repo (`git add`) took 83 to 89 s.
+
+## Soak (30 minutes, 8 typists and one of each other persona)
+
+| | soak1 (with `gitter`) | soak2 (no `gitter`) |
+|---|---|---|
+| turns finished / stale / unexpected errors | 17 by the personas, 8 stale, 133 unexpected | 217, 18 stale, 76 unexpected |
+| loop_lag lines / p50 / max ms | 49 / 329 / 1064 | 1166 / 259 / 2391 |
+| lease_wait lines / timeouts / max ms | 1965 / 521 / 15043 | 0 / 0 / - |
+| lease_held lines / max ms | 178 / 17091 | 0 |
+| slow_transaction lines | 194 (p99 16951 ms) | 861 (p50 303 ms) |
+| git_queue lines / timed out / max wait ms | 34 / 5 / 30000 | 162 / 52 / 30000 |
+| sql_busy, crash lines | 0, 0 | 0, 0 |
+
+Heap slope: not calibrated. The harness fit gave -119.6 MB/h on soak1 (the first sample, 246 MB at startup, drives the fit; the heap is a sawtooth between 101 and 295 MB) and +136.6 MB/h on soak2 (RSS 716 to 820 MB). The two slopes disagree in sign, so `heap_slope_mb_per_hour` keeps its design limit of 20. The sampled host RSS of the ramps is a launcher stub (8.7 MB) on Windows; the soak numbers come from the host `memory` lines.
+
+Counters of soak1 (host `memory` lines, minute 0 / 10 / 20 / 29): `feedChannels` 28 / 56 / 79 / 92 and `feedBufferedLines` 1804 / 5575 / 7327 / 8346 grow all the time and never fall back. `busSubscribers` 20 / 7 / 7 / 7, `traceOpenWriters` 13 / 0 / 1 / 1, `gitQueueDepth` 0.
+
+## Top causes, by evidence
+
+1. **One write lease, held while it waits for git (not for SQL).** R5, R10 and soak1. `lease_wait` with holder `host.withEnv`: 342 lines in base3, p50 5659 ms, p95 14998 ms, max 15012 ms, 18 timeouts. The one `lease_held` line (R10 N=20000, still_held) shows heldMs=5001 with sqlMs=10 and awaitMs=4991: the holder spent 99.8 percent of its time awaiting something that is not SQL. In soak1 the lease convoy wedged the whole host: 1965 `lease_wait` lines (521 timeouts), 178 `lease_held` lines (max 17091 ms), reads and turns waited on the same lease; the personas finished 17 turns. Effect: `projects.create` p50 6.2 s, `projects.workspaces.create` p50 6.1 s, then the 15 s lease timeout.
+2. **Loop lag from 13 sessions with no labelled cause.** None of the 174 `loop_lag` lines of base3 has `syncRunning` or `syncRecent`, and 144 have `inFlight` 0 with `ops` empty: no known blocking call and no request was in flight. Candidates, not proven: garbage collection, unlabelled synchronous work, CPU starvation by the driver on the same machine (the host runs below normal priority). `loop_stall` lines: none in base3, 2 in base1 (R3 N=16), 2 in soak2. This needs a profile before a fix (see ranking).
+3. **Git snapshot lane waits.** `git_queue` lane `snapshot`: p50 wait 1332 ms (R1), 2002 ms (R4), max 3138 ms in base3; soak2: 162 lines, 52 timed out, max wait 30000 ms; soak1: 34 lines, 5 timed out. The `git_queue_wait_p99_ms` WARN appears from R1 N=8.
+4. **Unbounded feed state (leak candidate).** soak1: `feedChannels` 28 to 92 and `feedBufferedLines` 1804 to 8346 in 29 minutes, never released; soak2 RSS 716 to 820 MB and a +136.6 MB/h fit. The leak is not proven; the counters point at the turn feed.
+5. **Constant lag and slow transactions without the `gitter`.** soak2: 1166 `loop_lag` lines (p50 259 ms, max 2391 ms), 861 `slow_transaction` lines (p50 303 ms), and 22 `slow_request` lines that are status 408 after 120 s (closed streams). base3 `slow_transaction`: 259 lines, all label `host.withEnv`, p50 586 ms, max 4217 ms, at most 8 statements: a few statements take long because the lease holder awaits, not because SQL is slow.
+
+Not a cause here: `sql_busy` never appeared (0 lines in all runs), so the writers wait on the application lease, not on the SQLite file lock. Long transcripts (R7) never broke. No crash line in any run.
+
+## What could not be run
+
+| Item | Why |
+|---|---|
+| R9 faults | Not built (`available: false`): no persona option selects a fault mix |
+| R12 UI | Not attempted: needs Edge and `playwright-core`; `ui_failure_screens` has no data |
+| R6, R8 | Not asked in this run |
+| R1 at N=32, 64, 128 | The search stops at the first failing step (N=16) and bisects down; the host fails at 13 |
+| R11 at a share of the breaking point | `stress:soak` accepts only N=16; `--of-breaking-point 12` was refused and ran nothing |
+| `lease_held_max_ms`, `sql_busy_retries_max` | No or one data line: design limit kept |
+| `heap_slope_mb_per_hour` | Two soaks disagree in sign: not calibrated |
+| `soak2` report file | It ran through `bun run stress` (no budgets, no report): `runs/soak2/result.json` only |
+| Live desktop run (x8) | Not part of this run |
+
+Limits of the data: one machine and one day; the driver and the host compete for the CPU, so driver contention is not separated from host cost; three runs only. The calibrated limits guard against a regression of this baseline; the design limits stay the targets.
+
+## Ranked improvements: plan phases B to E
+
+Each row names a plan step and says keep, raise, lower or defer, with the evidence.
+
+| Rank | Plan step | Decision | Evidence |
+|---|---|---|---|
+| 1 | b2 (`host.facts` as one unit) and b3 (read-only methods to `withReadEnv`) | Raise: first | Cause 1: the lease is held across git waits (sqlMs=10, awaitMs=4991); reads and turns wait on it in soak1. b3 takes reads off the lease; b2 shortens the long holder |
+| 2 | New step, proposed (call it b10): do not hold the lease across a git or other non-SQL await in `projects.create` and `projects.workspaces.create` (the holder label is `host.withEnv`) | Add | The break of R5 (P=16 to 24) and R10 (20000 files) is `lease_wait_timeouts` with holder `host.withEnv`; b2 and b3 do not remove a git await inside a write env |
+| 3 | c3 (git admission scheduler), c2 (one shared watcher status), c4 (fewer `workspaces.list` calls) | Raise | Causes 1 and 3: `git_queue` snapshot waits 1.3 to 3.1 s, 52 timeouts of up to 30 s in soak2; R5 pollers drive the lease convoy |
+| 4 | l2 (fix the retainers l1 names; cap each buffer) | Raise | Cause 4: `feedChannels` 28 to 92, `feedBufferedLines` 1804 to 8346 in 29 minutes. First target: the turn feed. Re-measure the heap slope after the fix (the budget is not calibrated) |
+| 5 | s1 (cap sub-agents per tree, launch semaphore) | Keep | R2: 16 fan-out leads give 2007 to 2354 ms of lag with 14 in flight; 4 pass |
+| 6 | s5 (navigation failure screen says "host is busy", retries) | Keep | Lease timeouts at 15 s and soak1 wedging (521 timeouts) are exactly what produces the 15 s lookup failure; cheap |
+| 7 | s3 (bounded per-client stream buffer, coalesce) | Keep | Soak2 shows 22 closed-stream requests (408 after 120 s) and spammer lag lines with `inFlight` equal to the spammer count; no direct number for the buffer |
+| 8 | c1 (idle write churn) | Keep, measure first | soak2: 1166 `loop_lag` lines without the `gitter`; the share of idle churn is not measured in this data |
+| 9 | b4 (group commit), b5 (`session_applied_events`), b7 (pragmas) | Lower | `slow_transaction` p50 586 ms with at most 8 statements and sqlMs=10 of 5001 ms held: SQL is not the cost. `lease_wait` holder `turn.execute`: 35 lines, p50 727 ms, max 762 ms (R3 only) |
+| 10 | b6 (page hot transcript reads) | Defer | R7: `sessions.transcript` p95 about 70 ms at 10000 messages; no host log line |
+| 11 | b8 (holder of the `sql_busy` stalls) | Defer | `sql_busy` 0 lines in every run |
+| 12 | b9 (SQL in a worker thread) | Defer | Not a SQL cost (sqlMs=10); `sql_busy` 0. Revisit only if lag stays after rank 1 to 3 |
+| 13 | s2 (idle provider processes) | Defer | Not measured: the mock model has no provider process |
+| 14 | s6 (supervised restart) | Defer | No crash line in any run; the host wedges but stays alive (soak1) |
+| 15 | c5 (marketplace async), c6 (code graph off the main thread) | Defer | Not exercised by any scenario |
+| - | s4 (stall watchdog; built on m0), l1 (heap counters; built) | Keep | Both gave data here: `loop_stall` lines (2 in base1, 2 in soak2) and the feed counters |
+
+Open before any `loop_lag_max_ms` fix: the cause of cause 2. Next measurement: run R1 N=13 with the driver at another priority (or on another machine) and take a host CPU profile. If the lag disappears, the 13 session limit is a measurement artefact of a shared machine and rank 1 to 4 stay the work; if it stays, add the profile finding as a new step ahead of rank 3.
+
+After each fix, re-run its scenario (R5 and R10 for ranks 1 and 2, R1 and R2 for lag, R11 for rank 4) with the same seed and compare with the tables above.

@@ -20,7 +20,7 @@ afterEach(async () => {
 async function setup(options: StoredBusOptions = {}): Promise<{ store: TestStore; bus: StoredBus }> {
   const store = await openTestStore();
   stores.push(store);
-  const bus = await createStoredBus(store.storage, { pollMs: 50, ...options });
+  const bus = await createStoredBus(store.storage, { pollMs: 50, flushMs: 0, ...options });
   buses.push(bus);
   return { store, bus };
 }

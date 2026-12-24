@@ -1,6 +1,7 @@
 import { CheckConclusion, CheckStatus, ForgeError, ForgeErrorCode, PrMergeable, PrMergeState, PrState, ThreadKind } from "./ForgeAdapter";
 import type { IPr, IPrCheck, IPrComment, IPrCounts, IPrIssueLink, IPrReaction, IPrThread } from "./ForgeAdapter";
-import type { PrDetail } from "./ProviderTypes";
+import { GITHUB_CAPABILITIES } from "./ProviderTypes";
+import type { PrDetail, PrStack, PrStackMember } from "./ProviderTypes";
 
 type Json = Record<string, unknown>;
 
@@ -217,6 +218,47 @@ export function parseRateLimit(text: string): IRateLimit | null {
   }
 }
 
+const stackMemberOf = (node: Json, isCurrent: boolean): PrStackMember | null => {
+  const number = typeof node["number"] === "number" ? node["number"] : 0;
+  const headRef = str(node["headRefName"]);
+  if (number <= 0 || headRef === "") return null;
+  const raw = str(node["state"]);
+  const state = raw === PrState.Merged ? PrState.Merged : raw === PrState.Closed ? PrState.Closed : node["isDraft"] === true ? PrState.Draft : PrState.Open;
+  return { number, title: str(node["title"]), state, url: str(node["url"]), headRef, baseRef: str(node["baseRefName"]), isCurrent };
+};
+
+/** The other pull requests of the repository in the detail answer; empty when the list is missing. */
+function candidatesOf(text: string): PrStackMember[] {
+  const root = parseJson(text, "pull request detail");
+  const repository = isObject(root) && isObject(root["data"]) && isObject(root["data"]["repository"]) ? root["data"]["repository"] : null;
+  const candidates = repository !== null && isObject(repository["stackCandidates"]) ? repository["stackCandidates"] : null;
+  return objects(candidates?.["nodes"]).map((node) => stackMemberOf(node, false)).filter((member): member is PrStackMember => member !== null);
+}
+
+/**
+ * Builds the stack of `current` from the pull requests of the repository by walking the branch links: the parent of a pull request is the one whose head branch is its base branch.
+ * Walks up to the root, then down the unique child path (it stops where two children share a base). Returns null for a chain of one. A branch cycle ends the walk safely.
+ */
+export function buildPrStack(current: PrStackMember | null, candidates: readonly PrStackMember[]): PrStack | null {
+  if (current === null) return null;
+  const others = candidates.filter((member) => member.number !== current.number);
+  const rank = (member: PrStackMember): number => (member.state === PrState.Merged ? 1 : 0);
+  const parentOf = (member: PrStackMember): PrStackMember | undefined => others.filter((o) => o.headRef === member.baseRef).sort((a, b) => rank(a) - rank(b))[0];
+  const childrenOf = (member: PrStackMember): PrStackMember[] => others.filter((o) => o.baseRef === member.headRef);
+  const seen = new Set<number>([current.number]);
+  const chain: PrStackMember[] = [current];
+  for (let up = parentOf(current); up !== undefined && !seen.has(up.number); up = parentOf(up)) {
+    seen.add(up.number);
+    chain.unshift(up);
+  }
+  for (let kids = childrenOf(current); kids.length === 1 && !seen.has(kids[0]!.number); kids = childrenOf(kids[0]!)) {
+    seen.add(kids[0]!.number);
+    chain.push(kids[0]!);
+  }
+  if (chain.length < 2) return null;
+  return { key: String(chain[0]!.number), members: chain, position: chain.indexOf(current) + 1, size: chain.length };
+}
+
 export interface IDetailPage {
   readonly detail: PrDetail;
   /** Paging state of the review threads: a follow-up read is needed only when `hasNextPage`. */
@@ -232,7 +274,7 @@ export function parseDetail(text: string): IDetailPage {
   const rollup = isObject(commit?.["commit"]) && isObject(commit["commit"]["statusCheckRollup"]) ? commit["commit"]["statusCheckRollup"] : null;
   const checks = parseRollupChecks((rollup?.["contexts"] as Json | undefined)?.["nodes"]);
   const threads = [...nodes("reviewThreads").map(parseReviewThread), ...nodes("comments").map(parseIssueThread)];
-  return { detail: { pr: prOf({ ...pr, closingIssuesReferences: nodes("closingIssuesReferences") }, countsOf(checks, threads)), checks, threads, stack: null }, threadsPage: pageInfoOf(pr["reviewThreads"]) };
+  return { detail: { pr: prOf({ ...pr, closingIssuesReferences: nodes("closingIssuesReferences") }, countsOf(checks, threads)), checks, threads, stack: GITHUB_CAPABILITIES.stack ? buildPrStack(stackMemberOf(pr, true), candidatesOf(text)) : null }, threadsPage: pageInfoOf(pr["reviewThreads"]) };
 }
 
 /** Reads one follow-up page of review threads. */

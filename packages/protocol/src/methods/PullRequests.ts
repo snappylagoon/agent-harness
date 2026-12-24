@@ -33,6 +33,23 @@ export const GitPr = z.object({
   counts: z.object({ passing: count, failing: count, pending: count, unresolved_threads: count, total_comments: count, human_comments: count, bot_comments: count }),
 });
 
+export const GitPrStackMember = z.object({
+  number: prNumber,
+  title: str,
+  url: str,
+  state: GitPrState,
+  head_ref: str,
+  base_ref: str,
+  is_current: z.boolean(),
+});
+
+export const GitPrStack = z.object({
+  key: str.meta({ description: "The number of the root pull request of the stack" }),
+  members: z.array(GitPrStackMember).min(2).meta({ description: "Root first; each member targets the branch of the one before it" }),
+  position: prNumber.meta({ description: "1-based index of this pull request in `members`" }),
+  size: prNumber,
+});
+
 export const GitPrCurrent = z.discriminatedUnion("status", [
   z.object({ status: z.literal("ok"), pr: GitPr }),
   z.object({ status: z.literal("none"), branch: str, default_branch: str, remote: str }),
@@ -105,9 +122,9 @@ export const gitPullRequests = methodsOf([
     ...base,
     method: "git.pr.detail",
     rest: post("detail"),
-    summary: "The pull request, its CI checks and its review threads and issue comments, from one forge read; the pull request carries the full comment counts",
+    summary: "The pull request, its CI checks and its review threads and issue comments, from one forge read; the pull request carries the full comment counts. `stack` is the chain of pull requests it belongs to (two or more, root first), or null when it is alone or the provider has no stacks",
     params: z.strictObject({ target: GitTarget, repo, pr_number: prNumber }),
-    result: z.object({ pr: GitPr, checks: z.array(GitPrCheck), threads: z.array(GitPrThread) }),
+    result: z.object({ pr: GitPr, checks: z.array(GitPrCheck), threads: z.array(GitPrThread), stack: GitPrStack.nullable() }),
     errors: READ_ERRORS,
     scope: Scope.ProjectsRead,
     idempotent: true,

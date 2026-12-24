@@ -223,6 +223,7 @@ export {
   AiDelegateRefused,
   AiDelegateRuntime,
   DELEGATE_CAP_REACHED_CODE,
+  DELEGATE_TREE_FULL_CODE,
   MAX_DELEGATION_DEPTH,
   checkDelegates,
   delegationDepthOf,

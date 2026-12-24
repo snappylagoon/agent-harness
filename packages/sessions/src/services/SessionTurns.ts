@@ -69,6 +69,8 @@ export async function startTurn(env: SessionEnv, input: StartTurnInput): Promise
 export type ExecuteTurnInput = {
   readonly turnId: string;
   readonly worker?: string;
+  /** Called once, when the claimed turn emits its first item: the boot of the turn is over. */
+  readonly onStarted?: () => void;
 };
 
 export type ExecuteTurnOutput = {
@@ -90,7 +92,14 @@ export function executeTurn(env: SessionEnv, input: ExecuteTurnInput): SessionRu
     if (!(await env.uow.turns.claim(turn.id, input.worker ?? "worker", env.clock.now()))) {
       throw new SessionConflict("turn_not_pending", `turn ${turn.id} is not waiting: it was claimed, or it has ended`);
     }
-    yield* runClaimed(env, session, timeline, turn, run);
+    let started = false;
+    for await (const item of runClaimed(env, session, timeline, turn, run)) {
+      if (!started) {
+        started = true;
+        input.onStarted?.();
+      }
+      yield item;
+    }
   }
   return new SessionRun<ExecuteTurnOutput>(drive);
 }

@@ -1,6 +1,6 @@
 # Host freezes with many sessions, and a stress test for them: plan
 
-Status: Plan. Phase A (steps h0 and h1: the diagnostic and the async git work) is built and merged into `dev` (`f355effc1`). Phases B to F are not built. Decisions taken with the owner on 2026-12-23: the app runs from the main checkout (`dev`); the stress run may share the PC with it; the stress profile and harness are tracked in the repo.
+Status: Plan. Phase A (steps h0 and h1: the diagnostic and the async git work) is built and merged into `dev` (`f355effc1`). Step s1 (the per-tree sub-agent cap and the launch semaphore) is built on `feature/host-scale`; its live stress number is measured in the final stage. Phases B to F are otherwise not built (see each row). Decisions taken with the owner on 2026-12-23: the app runs from the main checkout (`dev`); the stress run may share the PC with it; the stress profile and harness are tracked in the repo.
 
 ## Context
 
@@ -93,6 +93,8 @@ Not proven. Candidates: `MemoryTurnFeed` (up to 10,000 deep-copied events per tu
 | Step | Work | Size |
 |---|---|---|
 | s1 | Cap sub-agents per tree (reject at the limit) and add a launch semaphore for root sessions; today nothing caps root sessions | M |
+
+Built (s1): `treeSlots` (`packages/agent/src/LaunchLimits.ts`) counts live sub-agents per task tree, default 16; `SessionDelegateRunner.run` reserves a place before the child session exists and refuses at the limit with `delegate_tree_full` (a tool failure the lead reads; also for background jobs and council members). `startSlots` limits detached turns booting at once, default 8, held until the turn emits its first item (`Host.runDetached`). Both are set by `createHost({ limits })` or `raiseHostLimits`. Tests: `tests/sessions/SubAgentTreeCap.test.ts`, `tests/host/LaunchSemaphore.test.ts`, `tests/agent/LaunchLimits.test.ts`. The live stress number (burst of starts, before and after) is measured in the final stage.
 | s2 | Release idle provider processes after a short time, pinned while work is pending | M |
 | s3 | Bounded per-client stream buffer with resync; coalesce deltas; one UI publish per frame | M |
 | s4 | Stall watchdog on its own thread that logs when the main loop is late by more than 2 s (built on `step/m0`) | S |

@@ -2,17 +2,20 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { ForgeError, ForgeErrorCode, ForgeUnavailableReason } from "./ForgeAdapter";
-import type { ForgeAdapter, IForgeCallOptions, ICreatePr, IMergePr, IPostComment, IPr, IPrCheck, IPrCounts, IPrThread, PrCurrent } from "./ForgeAdapter";
+import { ForgeError, ForgeErrorCode, ForgeUnavailableReason, ThreadKind } from "./ForgeAdapter";
+import type { ForgeAdapter, IForgeCallOptions, ICreatePr, IMergePr, IPostComment, IPr, IPrCheck, IPrThread, PrCurrent } from "./ForgeAdapter";
+import type { ChangeRequestProvider } from "./ChangeRequestProvider";
 import { GITHUB_CAPABILITIES } from "./ProviderTypes";
+import type { PrDetail, RepoRef } from "./ProviderTypes";
 import { runGitAsync, scheduleForge } from "./GitAsync";
 import { GitPriority, GitQueueFull, GitScheduleAborted } from "./GitScheduler";
 import type { GitRunnerLike } from "./GitAsync";
-import { countsOf, parseChecks, parseJson, parsePr, parseThreads } from "./GhForgeParse";
+import { countsOf, parseDetail, parseJson, parsePrView, parseRateLimit, parseThreadPage } from "./GhForgeParse";
+import type { IRateLimit } from "./GhForgeParse";
 import { readRemotes } from "./Remotes";
 import type { IRemote } from "./Remotes";
 import { NO_PROMPT_ENV, userEnvironment } from "./UserEnv";
-import { ForgeId } from "@agent-harness/core";
+import { ForgeId, ProviderId } from "@agent-harness/core";
 
 export const GH_READ_TIMEOUT_MS = 20_000;
 export const GH_WRITE_TIMEOUT_MS = 60_000;
@@ -151,7 +154,7 @@ export function locateGh(env: Readonly<Record<string, string>>, exists: (path: s
 }
 
 const AUTH_FAILURE = /gh auth login|not logged in|authentication (?:required|failed)|requires authentication|http 401|bad credentials|GH_TOKEN|no oauth token/i;
-const NO_CHECKS = /no checks reported/i;
+const NOT_FOUND = /could not resolve to a (?:pullrequest|repository)|http 404/i;
 const NO_PR = /no pull requests? found|could not find any pull request/i;
 
 interface IContext {
@@ -168,6 +171,7 @@ interface IGhCall {
   readonly signal?: AbortSignal;
 }
 
+const dirOf = (repo: RepoRef): string => repo.dir ?? repo.repo;
 const withSignal = (opts: IForgeCallOptions | undefined): { signal?: AbortSignal } => (opts?.signal === undefined ? {} : { signal: opts.signal });
 /** Reads queue at Normal priority; a write is Interactive (a person clicked) and is never dropped by the queue cap. */
 const readCall = (opts?: IForgeCallOptions): IGhCall => ({ write: false, priority: opts?.priority ?? GitPriority.Normal, ...withSignal(opts) });
@@ -180,17 +184,33 @@ const failure = (args: readonly string[], result: IGhRunResult): ForgeError =>
 
 const REVIEW_THREAD_FIELDS = "id isResolved isOutdated path line comments(first:100){nodes{id body createdAt updatedAt url author{login avatarUrl __typename} reactionGroups{content reactors{totalCount}}}}";
 const ISSUE_COMMENT_FIELDS = "id body createdAt updatedAt url author{login avatarUrl __typename} reactionGroups{content reactors{totalCount}}";
-export const COMMENTS_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{${REVIEW_THREAD_FIELDS}}} comments(first:100){nodes{${ISSUE_COMMENT_FIELDS}}}}}}`;
+const CHECK_CONTEXT_FIELDS = "__typename ... on CheckRun{name status conclusion detailsUrl startedAt completedAt checkSuite{app{name} workflowRun{workflow{name}}}} ... on StatusContext{context state targetUrl createdAt}";
+const DETAIL_PR_FIELDS = `number title url state isDraft author{login} headRefName baseRefName updatedAt closingIssuesReferences(first:20){nodes{number url}} mergeable mergeStateStatus reviewDecision commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{${CHECK_CONTEXT_FIELDS}}}}}}} reviewThreads(first:100){pageInfo{hasNextPage endCursor} nodes{${REVIEW_THREAD_FIELDS}}} comments(first:100){nodes{${ISSUE_COMMENT_FIELDS}}}`;
+/** Everything the PR tab shows, in one `gh api graphql` call: the pull request, its check rollup, review threads, comments and the rate limit. */
+export const DETAIL_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){${DETAIL_PR_FIELDS}}} rateLimit{remaining resetAt}}`;
+/** The follow-up read of review threads, sent only when the detail query reports another page. */
+export const THREADS_PAGE_QUERY = `query($owner:String!,$name:String!,$number:Int!,$cursor:String!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100,after:$cursor){pageInfo{hasNextPage endCursor} nodes{${REVIEW_THREAD_FIELDS}}}}} rateLimit{remaining resetAt}}`;
+const MAX_THREAD_PAGES = 10;
 export const RESOLVE_MUTATION = "mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id isResolved}}}";
 export const UNRESOLVE_MUTATION = "mutation($id:ID!){unresolveReviewThread(input:{threadId:$id}){thread{id isResolved}}}";
 export const REPLY_MUTATION = "mutation($id:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$body}){comment{id}}}";
-const PR_FIELDS = "number,title,url,state,isDraft,author,headRefName,baseRefName,updatedAt,closingIssuesReferences,mergeable,mergeStateStatus,reviewDecision";
-const CHECK_FIELDS = "name,state,bucket,link,startedAt,completedAt,workflow";
-const NO_COUNTS: IPrCounts = { passing: 0, failing: 0, pending: 0, unresolvedThreads: 0, totalComments: 0, humanComments: 0, botComments: 0 };
+const PR_FIELDS = "number,title,url,state,isDraft,author,headRefName,baseRefName,updatedAt,closingIssuesReferences,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup";
+
+/** Rejects with the signal's reason as soon as it aborts; the underlying call is left to finish. */
+export function abortable<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    work().then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
+}
 
 /** Pull requests through the locally authenticated `gh` CLI. */
-export class GhCliForgeAdapter implements ForgeAdapter {
+export class GhCliForgeAdapter implements ForgeAdapter, ChangeRequestProvider {
+  readonly id = ProviderId.Github;
   readonly capabilities = GITHUB_CAPABILITIES;
+  private rateLimit: IRateLimit | null = null;
   private readonly run: GhRunner;
   private readonly git: GitRunnerLike;
   private readonly remotes: (repo: string) => readonly IRemote[] | Promise<readonly IRemote[]>;
@@ -209,6 +229,12 @@ export class GhCliForgeAdapter implements ForgeAdapter {
     this.schedule = options.schedule ?? scheduleForge;
   }
 
+  /** The last `rateLimit` the API reported on a detail read, or null before the first one. */
+  get lastRateLimit(): IRateLimit | null {
+    return this.rateLimit;
+  }
+
+  /** One `gh pr view` child. Check counts come from its `statusCheckRollup`; thread and comment counts stay 0 (the PR tab takes full counts from `prDetail`). */
   async currentPr(repo: string, opts?: IForgeCallOptions): Promise<PrCurrent> {
     const call = readCall(opts);
     try {
@@ -216,9 +242,7 @@ export class GhCliForgeAdapter implements ForgeAdapter {
       const branch = await this.branchOf(repo);
       const text = await this.gh(ctx, ["pr", "view", branch, ...this.target(ctx), "--json", PR_FIELDS], GH_READ_TIMEOUT_MS, call, NO_PR);
       if (text === null) return { status: "none", branch, defaultBranch: await this.defaultBranch(ctx, call), remote: ctx.remote.name };
-      const number = (parseJson(text, "pull request") as { number?: number } | null)?.number ?? 0;
-      const [checks, threads] = await Promise.all([this.softly(this.listChecks(repo, number, opts)), this.softly(this.listComments(repo, number, opts))]);
-      return { status: "ok", pr: parsePr(text, checks === null && threads === null ? NO_COUNTS : countsOf(checks ?? [], threads ?? [])) };
+      return { status: "ok", pr: parsePrView(text) };
     } catch (error) {
       const reason = unavailableReason(error);
       if (reason === null) throw error;
@@ -226,16 +250,37 @@ export class GhCliForgeAdapter implements ForgeAdapter {
     }
   }
 
-  async listChecks(repo: string, number: number, opts?: IForgeCallOptions): Promise<readonly IPrCheck[]> {
+  /** The batched read: pull request, checks, threads and comments in one graphql call (one more only per extra page of review threads). */
+  async prDetail(repo: string, number: number, opts?: IForgeCallOptions): Promise<PrDetail> {
     const ctx = await this.context(repo);
-    const text = await this.gh(ctx, ["pr", "checks", String(number), ...this.target(ctx), "--json", CHECK_FIELDS], GH_READ_TIMEOUT_MS, readCall(opts), NO_CHECKS, true);
-    return text === null ? [] : parseChecks(text);
+    const call = readCall(opts);
+    const owner = ctx.remote.parsed?.owner ?? "";
+    const name = ctx.remote.parsed?.repo ?? "";
+    const text = await this.gh(ctx, this.graphql(ctx, DETAIL_QUERY, { owner, name }, { number: String(number) }), GH_READ_TIMEOUT_MS, call, NOT_FOUND);
+    if (text === null) throw new ForgeError(ForgeErrorCode.NotFound, `pull request ${String(number)} not found`);
+    this.rateLimit = parseRateLimit(text) ?? this.rateLimit;
+    const first = parseDetail(text);
+    let reviews = first.detail.threads.filter((thread) => thread.kind === ThreadKind.Review);
+    const others = first.detail.threads.filter((thread) => thread.kind !== ThreadKind.Review);
+    let page = first.threadsPage;
+    for (let pages = 1; page.hasNextPage && page.endCursor !== null && pages < MAX_THREAD_PAGES; pages += 1) {
+      const more = await this.gh(ctx, this.graphql(ctx, THREADS_PAGE_QUERY, { owner, name, cursor: page.endCursor }, { number: String(number) }), GH_READ_TIMEOUT_MS, call, NOT_FOUND);
+      if (more === null) break;
+      this.rateLimit = parseRateLimit(more) ?? this.rateLimit;
+      const next = parseThreadPage(more);
+      reviews = [...reviews, ...next.threads];
+      page = next.page;
+    }
+    const threads = [...reviews, ...others];
+    return { ...first.detail, threads, pr: { ...first.detail.pr, counts: countsOf(first.detail.checks, threads) } };
+  }
+
+  async listChecks(repo: string, number: number, opts?: IForgeCallOptions): Promise<readonly IPrCheck[]> {
+    return (await this.prDetail(repo, number, opts)).checks;
   }
 
   async listComments(repo: string, number: number, opts?: IForgeCallOptions): Promise<readonly IPrThread[]> {
-    const ctx = await this.context(repo);
-    const text = await this.gh(ctx, this.graphql(ctx, COMMENTS_QUERY, { owner: ctx.remote.parsed?.owner ?? "", name: ctx.remote.parsed?.repo ?? "" }, { number: String(number) }), GH_READ_TIMEOUT_MS, readCall(opts));
-    return parseThreads(text ?? "");
+    return (await this.prDetail(repo, number, opts)).threads;
   }
 
   async createPr(repo: string, input: ICreatePr, opts?: IForgeCallOptions): Promise<IPr> {
@@ -251,7 +296,13 @@ export class GhCliForgeAdapter implements ForgeAdapter {
     return current.pr;
   }
 
-  async updateBranch(repo: string, number: number, opts?: IForgeCallOptions): Promise<void> {
+  updateBranch(repo: string, number: number, opts?: IForgeCallOptions): Promise<void>;
+  updateBranch(repo: RepoRef, number: number, signal: AbortSignal): Promise<void>;
+  updateBranch(repo: string | RepoRef, number: number, extra?: IForgeCallOptions | AbortSignal): Promise<void> {
+    return this.either(repo, extra, (dir, opts) => this.updateBranchAt(dir, number, opts));
+  }
+
+  private async updateBranchAt(repo: string, number: number, opts?: IForgeCallOptions): Promise<void> {
     const ctx = await this.context(repo);
     await this.gh(ctx, ["pr", "update-branch", String(number), ...this.target(ctx)], GH_WRITE_TIMEOUT_MS, writeCall(opts));
   }
@@ -263,7 +314,13 @@ export class GhCliForgeAdapter implements ForgeAdapter {
     await this.gh(ctx, args, GH_WRITE_TIMEOUT_MS, writeCall(opts));
   }
 
-  async postComment(repo: string, input: IPostComment, opts?: IForgeCallOptions): Promise<void> {
+  postComment(repo: string, input: IPostComment, opts?: IForgeCallOptions): Promise<void>;
+  postComment(repo: RepoRef, input: IPostComment, signal: AbortSignal): Promise<void>;
+  postComment(repo: string | RepoRef, input: IPostComment, extra?: IForgeCallOptions | AbortSignal): Promise<void> {
+    return this.either(repo, extra, (dir, opts) => this.postCommentAt(dir, input, opts));
+  }
+
+  private async postCommentAt(repo: string, input: IPostComment, opts?: IForgeCallOptions): Promise<void> {
     const ctx = await this.context(repo);
     if (input.replyToThreadId !== undefined) {
       await this.gh(ctx, this.graphql(ctx, REPLY_MUTATION, {}, {}, { id: input.replyToThreadId, body: input.body }), GH_WRITE_TIMEOUT_MS, writeCall(opts));
@@ -272,9 +329,38 @@ export class GhCliForgeAdapter implements ForgeAdapter {
     await this.gh(ctx, ["pr", "comment", String(input.number), ...this.target(ctx), "--body", input.body], GH_WRITE_TIMEOUT_MS, writeCall(opts));
   }
 
-  async resolveThread(repo: string, threadId: string, resolved: boolean, opts?: IForgeCallOptions): Promise<void> {
+  resolveThread(repo: string, threadId: string, resolved: boolean, opts?: IForgeCallOptions): Promise<void>;
+  resolveThread(repo: RepoRef, threadId: string, resolved: boolean, signal: AbortSignal): Promise<void>;
+  resolveThread(repo: string | RepoRef, threadId: string, resolved: boolean, extra?: IForgeCallOptions | AbortSignal): Promise<void> {
+    return this.either(repo, extra, (dir, opts) => this.resolveThreadAt(dir, threadId, resolved, opts));
+  }
+
+  private async resolveThreadAt(repo: string, threadId: string, resolved: boolean, opts?: IForgeCallOptions): Promise<void> {
     const ctx = await this.context(repo);
     await this.gh(ctx, this.graphql(ctx, resolved ? RESOLVE_MUTATION : UNRESOLVE_MUTATION, {}, {}, { id: threadId }), GH_WRITE_TIMEOUT_MS, writeCall(opts));
+  }
+
+  current(repo: RepoRef, signal: AbortSignal): Promise<PrCurrent> {
+    return abortable(signal, () => this.currentPr(dirOf(repo), { signal }));
+  }
+
+  detail(repo: RepoRef, number: number, signal: AbortSignal): Promise<PrDetail> {
+    return abortable(signal, () => this.prDetail(dirOf(repo), number, { signal }));
+  }
+
+  create(repo: RepoRef, input: ICreatePr, signal: AbortSignal): Promise<IPr> {
+    return abortable(signal, () => this.createPr(dirOf(repo), input, { signal }));
+  }
+
+  merge(repo: RepoRef, input: IMergePr, signal: AbortSignal): Promise<void> {
+    return abortable(signal, () => this.mergePr(dirOf(repo), input, { signal }));
+  }
+
+  /** The path form (`string`, options) runs as is; the provider form (`RepoRef`, signal) maps to the checkout dir and honors the signal at once. */
+  private either<T>(repo: string | RepoRef, extra: IForgeCallOptions | AbortSignal | undefined, work: (dir: string, opts?: IForgeCallOptions) => Promise<T>): Promise<T> {
+    if (typeof repo === "string") return work(repo, extra as IForgeCallOptions | undefined);
+    const signal = extra as AbortSignal;
+    return abortable(signal, () => work(dirOf(repo), { signal }));
   }
 
   private async context(repo: string): Promise<IContext> {
@@ -301,9 +387,8 @@ export class GhCliForgeAdapter implements ForgeAdapter {
 
   /**
    * Runs gh. Returns null when stderr matches `soft` (an expected "nothing there" answer).
-   * With `keepStdout`, a non-zero exit that still printed JSON counts as success (`gh pr checks` exits 8 while checks are pending).
    */
-  private async gh(ctx: IContext, args: readonly string[], timeoutMs: number, call: IGhCall, soft?: RegExp, keepStdout = false): Promise<string | null> {
+  private async gh(ctx: IContext, args: readonly string[], timeoutMs: number, call: IGhCall, soft?: RegExp): Promise<string | null> {
     const env = { ...this.env(), ...NO_PROMPT_ENV };
     const release = await this.admit(call);
     let result: IGhRunResult;
@@ -316,7 +401,7 @@ export class GhCliForgeAdapter implements ForgeAdapter {
       release();
     }
     if (result.aborted === true) throw new ForgeError(ForgeErrorCode.Aborted, `gh ${args[0] ?? ""} was aborted`);
-    if (result.code === 0 || (keepStdout && result.timedOut !== true && result.stdout.trim().startsWith("["))) return result.stdout;
+    if (result.code === 0) return result.stdout;
     if (soft?.test(result.stderr)) return null;
     throw failure(args, result);
   }
@@ -328,15 +413,6 @@ export class GhCliForgeAdapter implements ForgeAdapter {
     } catch (error) {
       if (error instanceof GitScheduleAborted) throw new ForgeError(ForgeErrorCode.Aborted, "the call was aborted before it started");
       if (error instanceof GitQueueFull) throw new ForgeError(ForgeErrorCode.Busy, "too many forge calls are waiting; try again");
-      throw error;
-    }
-  }
-
-  private async softly<T>(work: Promise<T>): Promise<T | null> {
-    try {
-      return await work;
-    } catch (error) {
-      if (error instanceof ForgeError) return null;
       throw error;
     }
   }

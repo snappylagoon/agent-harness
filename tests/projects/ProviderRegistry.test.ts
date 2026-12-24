@@ -2,14 +2,13 @@ import { describe, expect, test } from "bun:test";
 
 import { ProviderId } from "@agent-harness/core";
 import { GITHUB_CAPABILITIES } from "@agent-harness/plugin-projects/ProviderTypes";
-import { GithubChangeRequestProvider } from "@agent-harness/plugin-projects/GithubChangeRequestProvider";
 import { ProviderRegistry, cacheKey } from "@agent-harness/plugin-projects/ProviderRegistry";
 import { PROVIDER_CAPABILITY_KEYS } from "@agent-harness/core";
 import { GhCliForgeAdapter } from "@agent-harness/plugin-projects/GhCliForgeAdapter";
 
 import { FAKE_CAPABILITIES, FakeProvider } from "./helpers/FakeProvider";
 
-const github = new GithubChangeRequestProvider(new GhCliForgeAdapter());
+const github = new GhCliForgeAdapter({ run: async () => ({ code: 0, stdout: "", stderr: "" }), remotes: () => [], exists: () => false, env: () => ({}) });
 const linear = new FakeProvider(ProviderId.Linear);
 const registry = new ProviderRegistry().register({ changeRequests: github, hosts: ["github.com"] }).register({ changeRequests: linear, tracker: linear, hosts: ["linear.app"] });
 
@@ -58,7 +57,7 @@ describe("capabilities", () => {
   });
 
   test("the gh adapter declares the github capabilities", () => {
-    expect(new GhCliForgeAdapter().capabilities).toBe(GITHUB_CAPABILITIES);
+    expect(github.capabilities).toBe(GITHUB_CAPABILITIES);
   });
 
   test("the fake has no checks, threads, stack or resolve", () => {

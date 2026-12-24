@@ -44,6 +44,7 @@
     "replay:speech": "bun scripts/SpeechReplay.ts",
     "eval:decisions": "bun scripts/EvaluateDecisions.ts",
     "golden": "bun scripts/Golden.ts",
+    "stress": "bun scripts/stress/Stress.ts",
     "bench": "bun scripts/Bench.ts",
     "bus:measure": "bun scripts/BusMeasure.ts",
     "golden:fast": "bun scripts/Golden.ts --tier=fast",

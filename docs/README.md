@@ -103,6 +103,7 @@ Plans, decision records, investigations and dated reports are not here: they liv
 |---|---|
 | [TESTING.md](TESTING.md) | Where the tests are, which are kept and why, adding a test, hunting a flake |
 | [GOLDEN.md](GOLDEN.md) | The golden tests that gate a merge: the tiers, how to run them, the lanes, the report, the pending owner gates |
+| [STRESS.md](STRESS.md) | `bun run stress`: one isolated mock-model host driven by personas (typist, spammer, fanout, answerer), the run lock, the arguments, the result file and the `STALE:` lines |
 | [LESSONS_LEARNED.md](LESSONS_LEARNED.md) | Faults that came back: the symptom, the cause, the fix and the rule that stops it |
 | [FREEZE.md](FREEZE.md) | The turn-boundary freeze: how to read `lease_held` in `host.log` and how to run the freeze probe |
 | [REVIEW_GUIDE.md](REVIEW_GUIDE.md) | Review the sessions services, the drain and the tools plugin in a day |

@@ -1,0 +1,90 @@
+{
+  "name": "g2-after3",
+  "seed": "1",
+  "profile": "stress-mock-wide",
+  "from": 2,
+  "to": 32,
+  "stepDurationS": 20,
+  "largestPassing": 4,
+  "firstFailing": 5,
+  "firstViolated": "loop_lag_max_ms",
+  "stoppedBy": "breaking_point",
+  "steps": [
+    {
+      "n": 2,
+      "pass": true,
+      "firstViolated": null,
+      "wallMs": 8255,
+      "childrenSeen": 2,
+      "childrenDone": 2,
+      "loopLag": {
+        "p50": 259,
+        "p99": 631,
+        "max": 631
+      },
+      "leaseWait": {
+        "p99": null,
+        "max": null
+      },
+      "gitQueueMax": null,
+      "rssMaxMb": 8.97265625
+    },
+    {
+      "n": 3,
+      "pass": true,
+      "firstViolated": null,
+      "wallMs": 12826,
+      "childrenSeen": 3,
+      "childrenDone": 3,
+      "loopLag": {
+        "p50": 386,
+        "p99": 824,
+        "max": 824
+      },
+      "leaseWait": {
+        "p99": null,
+        "max": null
+      },
+      "gitQueueMax": 1,
+      "rssMaxMb": 8.77734375
+    },
+    {
+      "n": 4,
+      "pass": true,
+      "firstViolated": null,
+      "wallMs": 15716,
+      "childrenSeen": 4,
+      "childrenDone": 4,
+      "loopLag": {
+        "p50": 315,
+        "p99": 918,
+        "max": 918
+      },
+      "leaseWait": {
+        "p99": null,
+        "max": null
+      },
+      "gitQueueMax": null,
+      "rssMaxMb": 8.95703125
+    },
+    {
+      "n": 5,
+      "pass": false,
+      "firstViolated": "loop_lag_max_ms",
+      "wallMs": 17179,
+      "childrenSeen": 5,
+      "childrenDone": 5,
+      "loopLag": {
+        "p50": 289,
+        "p99": 1156,
+        "max": 1156
+      },
+      "leaseWait": {
+        "p99": null,
+        "max": null
+      },
+      "gitQueueMax": null,
+      "rssMaxMb": 8.98046875
+    }
+  ]
+}

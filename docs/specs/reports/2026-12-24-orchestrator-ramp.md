@@ -226,3 +226,43 @@ Wall time is 14 percent lower and lag p99 is 14 percent lower than the round 0 m
 #### Noise
 
 Other agents share the CPU: the lag floor at N = 1 to 2 is 200 to 500 ms, and p50 lag was 300 to 350 ms in every step. Compare only runs with the same code and seed, and read a difference below about 20 percent as noise.
+
+### Round 2
+
+Code: branch `step/g2-g2-round2` (from `step/g2`, which is the integration tip `a73fbc3f0`). Same seed, same commands as before, from N = 2, mock model, below-normal priority, isolated temp data dir, run lock. Raw data: `data/2026-12-24-orchestrator-ramp/g2-*` (summary json of each run, `g2-after-report.md`, `g2-before2-report.md`, and the host log of the failing step of g2-after N = 7 and of g2-before2 N = 3).
+
+#### Finding: the start of the children is one unbroken chain of microtasks
+
+- Symptom: at N = 4 (and from N = 3 under load) one `loop_lag` line of 1.0 to 1.4 s, about 3 s into the step, `inFlight` 0, `ops` [] (round 1, finding 2). Round 2 first runs (machine at 92 to 94 percent CPU from other agents): g2-before N = 2 FAIL `loop_lag_max_ms` (wall 16881 ms, p99 1247 ms); g2-before2 N = 2 PASS, N = 3 FAIL `loop_lag_max_ms` (wall 20017 ms, p99 2590 ms).
+- Evidence: temporary timing marks (removed) in `SessionDelegateRunner.runInTree` plus a 50 ms timer that wrote a line when it ran more than 250 ms late. At N = 4 the lead tool batch calls `run` four times in one turn of the loop. The marks of the 4 children (`run-start` to `before-exec`) fall inside one gap of the timer: first gap 9358.9 to 10451.4 ms = 1093 ms, with the marks of all four children (each about 450 to 500 ms of createSession, startTurn, commit) in between and no timer line between them. The four children are interleaved only by microtasks (the libsql driver is synchronous), so no timer, lease or turn loop of the host can run until the last one reaches `executeTurn`. This agrees with the round 1 profile (many short ORM and SQL steps with no idle time).
+- Why the round 1 trials did not help: a yield in `wrapBegin` sat between the lease and the begin (unsafe), and a yield at `Host.runEnv` start comes before the lead tool batch, not inside it, so the N children still started together.
+- Two probes: a `setImmediate` yield at the start of `run` and before `executeTurn` did not split the gap (two gaps of 1007 and 1010 ms; the host timers do not run between immediates). A timer turn (`setTimeout(0)`) did: gaps of 626 and 761 ms and the step passed with p99 640 ms (N = 4, one run each; noise caveat below).
+- Root cause: the N children of one tool batch start in one stretch of microtasks with no timer turn between them.
+- Patch: `SessionDelegateRunner.run` (`packages/sessions/src/services/SessionSubAgents.ts`) awaits `yieldToLoop()` (one `setTimeout(0)` turn) at the start (before the tree slot is reserved and before any read) and after `unit.commit()` just before `executeTurn`. Both points are between whole units of work: no transaction is open and no lease is held (the trial in `wrapBegin` was not). Nothing else is changed. Commit: see the git log of branch step/g2-g2-round2 (message "Delegate start: let the event loop turn between whole units of work").
+- Test: `tests/sessions/SubAgentYield.test.ts`, table of 2 points (a timer set at the point fires before the runner goes on). Both cases failed before the patch (received false) and pass after (7 pass with SubAgentUnits and SubAgentTreeCap, 0 fail).
+
+#### Ramp numbers
+
+| Run | Code | B (largest passing N) | First failing N | First violated | Wall at N = 3 ms | Lag p99 at N = 3 ms |
+|---|---|---|---|---|---|---|
+| g2-before | round 1 | under 2 (N = 2 failed) | 2 | loop_lag_max_ms | - | - |
+| g2-before2 | round 1 | 2 | 3 | loop_lag_max_ms | 20017 | 2590 |
+| round 1 (g1-a, g1-b, quieter machine) | round 1 | 3 | 4 | loop_lag_max_ms | 8105 (median) | 839 (median) |
+| g2-after | round 2 | **6** | 7 | loop_lag_max_ms (1064 ms p99, N = 7) | 9053 | 564 |
+| g2-after2 | round 2 | 2 | 3 | loop_lag_max_ms | 15443 | 1143 |
+| g2-after3 | round 2 | 4 | 5 | loop_lag_max_ms | 12826 | 824 |
+
+Median of the three after runs: B = 4, wall at N = 3 12826 ms, lag p99 at N = 3 824 ms. Median of the two before runs of this round: B = 2 (one run under 2), wall 20017 ms, lag p99 2590 ms (one run that reached N = 3). Lease wait and git queue: no `lease_wait` and no `git_queue` line in the host logs of the failing steps (g2-before2 N = 3, g2-after N = 7).
+
+Noise caveat: the machine ran at 92 to 94 percent CPU from other agents of the swarm during every run of this round, much more than in rounds 0 and 1 (lag floor 200 to 500 ms there). The three after runs differ by a factor of 3 in B (6, 2, 4). A difference under about 20 percent is noise; the before and after runs of this round are not from the same machine state, so only the direction is shown: the same seed passed N = 6 once and never passed more than N = 3 before. The numbers of round 1 (quieter machine) are the fair baseline for the speed rows.
+
+#### Target
+
+Not met reliably. B reached 6 in one run of three (median 4, above the round 1 B = 3). Wall at N = 3 (median 12826 ms) and lag p99 at N = 3 (median 824 ms) do not meet the target (5171 ms, 540 ms); under this load they are worse than the round 1 numbers, and are not comparable with them. A quiet-machine rerun in the final stage is needed to judge the speed rows.
+
+#### Open causes after round 2
+
+1. The stretch is split, not removed: the lead tool batch before `run` (about 250 ms) and the child `executeTurn` start (context scans `scanProjectContext`, `externalSkillRoots`, about 120 ms, and ORM change sets) still run as long chains. Next: cache the context scans per project for delegate starts, and cut the per-child commits.
+2. The ramp breaks at the next N by `loop_lag_max_ms` (1064 ms at N = 7): the work per child (about 100 ms of sync CPU) grows with N, so a lag of about 1 s returns at a higher N.
+3. Sidecar does not exit after stdin closes (unchanged).
+4. Load of the shared machine hides the speed rows; rerun when quiet.

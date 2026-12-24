@@ -1,7 +1,7 @@
 import { definePlugin } from "@agent-harness/kernel";
 import { z } from "zod";
 
-import { OLLAMA } from "@agent-harness/core/bindings/index";
+import { OLLAMA } from "@agent-harness/core";
 import { serveProtocols } from "./Serve";
 
 export const OllamaOptionsSchema = z.strictObject({});

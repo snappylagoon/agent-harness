@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } f
 import { dirname, join, resolve } from "node:path";
 
 import { WORKSPACES_ENV } from "@agent-harness/agent";
-import { PROJECTS_ENV } from "@agent-harness/core";
+import { PROJECTS_ENV, startStallWatchdog } from "@agent-harness/core";
 import { HostLogKind, HostLogLevel, configureHostLog, flushHostLog, hostLog } from "@agent-harness/core/HostLog";
 import { ENGINE_DIR_ENV, PLUGIN_OVERRIDES_ENV, createHost, createLocalSpeech } from "@agent-harness/host";
 import { PROMPTS_DIR_ENV, USER_PROMPTS_DIR_ENV } from "@agent-harness/plugin-prompts";
@@ -12,7 +12,6 @@ import { ALLOW_DOWNGRADE_ENV, PreflightNotToleratedError, preflight, readDeploym
 import { startApiServer } from "./Server";
 import { SERVER_VERSION } from "./Version";
 import { RequestTracker } from "./Requests";
-import { startStallWatchdog } from "@agent-harness/core/StallWatchdog";
 import { installCrashHandlers, startVitals } from "./Vitals";
 import type { ApiServer } from "./Server";
 import { DEPLOYMENT_BOOTSTRAP_ENV, DEPLOYMENT_GENERATION_ENV, DEPLOYMENT_RECEIPT_ENV, DeploymentAdmission, DeploymentPurpose } from "./DeploymentAdmission";

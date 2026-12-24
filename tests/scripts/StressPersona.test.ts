@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import {
   DEFAULT_PERSONA_OPTIONS,
   INITIAL_SNAPSHOT,
+  ORCH_ANSWERER_POLLS,
   PersonaCommandKind,
   PersonaEventKind,
   PersonaName,
@@ -123,6 +124,18 @@ test.each([
 ])("%s", (_name, personas, checks) => {
   const answerer = personaRowsOf({ sessions: 1, personas, children: 0 }).find((r) => r.name === "answerer");
   expect(answerer?.options.answerChecks).toBe(checks);
+});
+
+test("beside an orch lead the answerer polls on after an answer (the asks of the sub-agents come later)", () => {
+  const beside = { ...opts.answerer, answerChecks: false };
+  const from: PersonaSnapshot = { state: PersonaState.Acting, done: 0, turnId: "t1", ...c };
+  const next = stepPersona(PersonaName.Answerer, beside, from, { kind: PersonaEventKind.Polled, found: true });
+  expect([next.snapshot.state, next.command.kind]).toEqual([PersonaState.Acting, PersonaCommandKind.Poll]);
+});
+
+test("the answerer of an orch run polls for a minute, not 2 s", () => {
+  const answerer = personaRowsOf({ sessions: 1, personas: "orch=1,answerer=1", children: 0 }).find((r) => r.name === "answerer");
+  expect(answerer?.options.maxPolls).toBe(ORCH_ANSWERER_POLLS);
 });
 
 test("--children sets the lead child count of the orch row only", () => {

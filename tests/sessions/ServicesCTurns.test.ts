@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { AiRole, aiMessageText } from "@agent-harness/core/Messages";
 import { SessionConflict, SessionRefused } from "@agent-harness/sessions/Errors";
-import { SessionRequestState, SessionTurnState, newSessionTypeSettings } from "@agent-harness/sessions/records/index";
+import { DELEGATED_BY_CALL, SessionRequestState, SessionTurnState, newSessionTypeSettings } from "@agent-harness/sessions/records/index";
 import { generate } from "@agent-harness/sessions/services/SessionGeneration";
 import { listQueue, sendMessage, withdrawRequest } from "@agent-harness/sessions/services/SessionQueue";
 import { executeNextTurn, executeTurn, startTurn } from "@agent-harness/sessions/services/SessionTurns";
@@ -214,4 +214,21 @@ describe("the queue drains in order, at the boundary", () => {
       code: "queue_full",
     });
   });
+});
+
+describe("executeNextTurn leaves a delegate launch turn to its launcher", () => {
+  const cases = [
+    { name: "a delegate launch turn stays pending", metadata: { delegate: "researcher", [DELEGATED_BY_CALL]: "call-1" }, claimed: false },
+    { name: "an ordinary turn is claimed", metadata: { origin: "api" }, claimed: true },
+  ];
+  for (const one of cases) {
+    test(one.name, async () => {
+      const { env, session, uow } = await freshEnv(new ScriptedGenerator(answer("ok")));
+      const started = await startTurn(env, { caller: ann, sessionId: session.id, message: "go", metadata: one.metadata });
+      await uow.commit();
+      const done = await executeNextTurn(env, { worker: "w1" });
+      expect(done !== null).toBe(one.claimed);
+      expect((await uow.turns.get(started.turn.id))?.state).toBe(one.claimed ? SessionTurnState.FinalAnswer : SessionTurnState.Pending);
+    });
+  }
 });

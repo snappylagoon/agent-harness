@@ -1,0 +1,16 @@
+{"t":"2026-12-24T10:32:54.409Z","level":"warn","kind":"loop_lag","pid":43720,"driftMs":229,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:32:57.217Z","level":"warn","kind":"loop_lag","pid":43720,"driftMs":1099,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:32:58.482Z","level":"warn","kind":"loop_lag","pid":43720,"driftMs":251,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:32:59.663Z","level":"warn","kind":"loop_lag","pid":43720,"driftMs":202,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:32:59.980Z","level":"warn","kind":"slow_transaction","pid":43720,"label":"turn.execute","ms":220,"statements":12}
+{"t":"2026-12-24T10:33:00.307Z","level":"warn","kind":"loop_lag","pid":43720,"driftMs":317,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:33:00.663Z","level":"warn","kind":"loop_lag","pid":43720,"driftMs":256,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:33:02.089Z","level":"warn","kind":"loop_lag","pid":43720,"driftMs":470,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:33:02.276Z","level":"warn","kind":"slow_transaction","pid":43720,"label":"turn.execute","ms":222,"statements":12}
+{"t":"2026-12-24T10:33:02.899Z","level":"warn","kind":"loop_lag","pid":43720,"driftMs":224,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:33:24.186Z","level":"info","kind":"memory","pid":43720,"rssMb":359,"heapUsedMb":111,"heapSize":116427792,"objectCount":962206,"extraMemorySize":49905904,"inFlight":0,"traceOpenWriters":3,"traceBufferedBytes":0,"gitQueueDepth":0,"leaseAcquisitions":1415,"feedChannels":8,"feedBufferedLines":1156,"busSubscribers":6,"busBuffered":0}
+{"t":"2026-12-24T10:33:54.211Z","level":"info","kind":"memory","pid":43720,"rssMb":364,"heapUsedMb":122,"heapSize":127761123,"objectCount":980253,"extraMemorySize":58978819,"inFlight":0,"traceOpenWriters":3,"traceBufferedBytes":0,"gitQueueDepth":0,"leaseAcquisitions":1930,"feedChannels":8,"feedBufferedLines":1156,"busSubscribers":6,"busBuffered":0}
+{"t":"2026-12-24T10:34:24.227Z","level":"info","kind":"memory","pid":43720,"rssMb":378,"heapUsedMb":135,"heapSize":141083283,"objectCount":1069796,"extraMemorySize":67116275,"inFlight":0,"traceOpenWriters":2,"traceBufferedBytes":0,"gitQueueDepth":0,"leaseAcquisitions":2697,"feedChannels":8,"feedBufferedLines":1191,"busSubscribers":6,"busBuffered":0}
+{"t":"2026-12-24T10:34:30.986Z","level":"warn","kind":"loop_lag","pid":43720,"driftMs":242,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:34:31.295Z","level":"warn","kind":"loop_lag","pid":43720,"driftMs":209,"inFlight":0,"ops":[]}
+{"t":"2026-12-24T10:34:32.469Z","level":"warn","kind":"loop_lag","pid":43720,"driftMs":338,"inFlight":0,"ops":[]}

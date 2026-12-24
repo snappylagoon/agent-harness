@@ -1,0 +1,9 @@
+CPU profile of the host at N = 4 (bun --cpu-prof, AGENT_HARNESS_STRESS_CPU_PROF_DIR, host exit forced after 15 s by a local, not committed, change of Sidecar.ts).
+Stall in the host log: loop_lag driftMs 1309 at 10:48:19.027 (inFlight 0, ops [], no syncRunning, no syncRecent).
+Profile length 17.85 s, so the stall is at 5.3 to 6.8 s of the profile. Self time in that window (1467 ms measured):
+  js frames 999 ms, native frames 467 ms, no idle time: the main thread was busy for the whole window.
+  by library: @mikro-orm/core 390 ms, @mikro-orm/sql 216 ms, libsql (js_rows_sync, js_run, js_is_reader, Rows::js_next) 164 ms,
+              packages/core 79 ms, packages/storage 71 ms, packages/agent 50 ms, zod 44 ms, readdirSync/existsSync/lstatSync about 60 ms.
+Largest inclusive frames of our code in that window: WriteCount.ts:23 200 ms, Begin.ts:88 181 ms, storage-mikro-libsql Driver.ts:27/119/138 about 165 ms,
+  Unit.ts:234 135 ms, Host.ts:1145 76 ms, scanProjectContext 61 ms, externalSkillRoots 58 ms, runInTree (SessionSubAgents.ts:167) 45 ms.
+No single function above 80 ms self time: the window is many short synchronous ORM and SQL steps run back to back.

@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { consumerRows } from "@agent-harness/api/ConsumerPlugins";
 
-import { spawnSidecar } from "../golden/SpawnSidecar";
+import { defaultCommand, spawnSidecar } from "../golden/SpawnSidecar";
 import type { SpawnedSidecar } from "../golden/SpawnSidecar";
 import { AGENTS_DIR_ENV } from "./Agents";
 import { isolationEnv } from "../golden/Steps";
@@ -13,6 +13,8 @@ export const STRESS_PROFILE = "stress-mock-wide";
 export const STRESS_MODEL = "stress:mock";
 export const PROFILE_ENV = "AGENT_HARNESS_MODEL_PROFILE";
 export const PROJECTS_DIR_ENV = "AGENT_HARNESS_PROJECTS_DIR";
+/** A folder name: the host runs with bun --cpu-prof and writes its CPU profile there when it exits (a diagnosis aid, off by default). */
+export const CPU_PROF_DIR_ENV = "AGENT_HARNESS_STRESS_CPU_PROF_DIR";
 export const LOCK_FILE_NAME = "agent-harness-stress.lock";
 const HOST_LOG_PARTS = ["logs", "host.log"] as const;
 
@@ -105,6 +107,7 @@ export async function startStressHost(options: StartStressHostOptions): Promise<
       plugins,
       id: `stress-${options.id}`,
       agentModel: STRESS_MODEL,
+      ...(process.env[CPU_PROF_DIR_ENV] ? { command: ["bun", "--cpu-prof", "--cpu-prof-dir", process.env[CPU_PROF_DIR_ENV]!, ...defaultCommand().slice(1)] } : {}),
       env: { ...isolationEnv(root), [PROJECTS_DIR_ENV]: projects, [PROFILE_ENV]: profile, [AGENTS_DIR_ENV]: agents },
       ...(options.listenTimeoutMs === undefined ? {} : { listenTimeoutMs: options.listenTimeoutMs }),
     });

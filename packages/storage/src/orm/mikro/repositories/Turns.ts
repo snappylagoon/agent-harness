@@ -334,14 +334,15 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
   async claimNext(
     worker: string,
     at: Date,
-    options: { readonly metadata?: Readonly<Record<string, string>> | null } = {},
+    options: { readonly metadata?: Readonly<Record<string, string>> | null; readonly skipMetadataKeys?: readonly string[] } = {},
   ): Promise<SessionTurn | null> {
     const held = Object.entries(options.metadata ?? {}).map(([key, value]) => ({
       text: `${jsonKey(this.unit.dialect, "session_turns.metadata", key)} = ?`,
       params: [value],
     }));
+    const skipped = (options.skipMetadataKeys ?? []).map((key) => ({ text: `${jsonKey(this.unit.dialect, "session_turns.metadata", key)} is null`, params: [] }));
     const states = inList("sessions.state", [...OPEN_SESSIONS]);
-    const where = allOf([{ text: "session_turns.state = ?", params: [SessionTurnState.Pending] }, states, ...held]);
+    const where = allOf([{ text: "session_turns.state = ?", params: [SessionTurnState.Pending] }, states, ...held, ...skipped]);
     const [oldest] = await select<{ id: string; tenant: string; owner_id: string }>(
       this.unit,
       `select session_turns.id as id, sessions.tenant, sessions.owner_id from session_turns inner join sessions on sessions.id = session_turns.session_id ` +

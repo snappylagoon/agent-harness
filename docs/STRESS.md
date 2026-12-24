@@ -136,6 +136,8 @@ Every other `warn` row stays a warning. Per step the report has an `Orchestrator
 
 The lead is offered `agent_builder` only when its chat is bound to an agent with `delegates`. So a run with an `orch` persona writes two agents (`orchestrator` with `delegates: [builder]`, and `builder`, `scripts/stress/Agents.ts`) into an isolated agents folder (`AGENT_HARNESS_AGENTS_DIR`) and the persona creates its session with `agent: orchestrator`. Beside an `orch` lead the `answerer` only answers (no wrong-kind answer, no second answer: option `answerChecks`). The definition, the target and the measured rounds are in [the orchestrator ramp report](specs/reports/2026-12-24-orchestrator-ramp.md).
 
+To find what keeps the host loop busy, set `AGENT_HARNESS_STRESS_CPU_PROF_DIR=<dir>` for a run: the host then starts with `bun --cpu-prof --cpu-prof-dir <dir>`. Bun writes the profile only when the host exits by itself (the harness kills a host that does not exit after its stdin closes), so a profile needs a host that exits on its own.
+
 ## Budgets
 
 The limits are calibrated on a baseline (see Calibration below). The rows are in `scripts/stress/budgets.json` (`id`, `metric`, `limit`, `level`); `scripts/stress/Budgets.ts` loads and evaluates them. A value above its limit gives WARN on a `warn` row and FAIL on a `fail` row. A budget with no data in a run is skipped. A stale run adds a failing `stale` row. The heap slope row applies only to a soak.

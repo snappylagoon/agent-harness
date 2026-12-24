@@ -1,5 +1,6 @@
 import { newId } from "@agent-harness/core";
 import { CounterName, registerCounter } from "@agent-harness/core/Counters";
+import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
 import { linkedSignal } from "@agent-harness/core/LinkedSignal";
 import type { LinkedSignal } from "@agent-harness/core/LinkedSignal";
 
@@ -49,6 +50,10 @@ export type StoredBusOptions = {
   leaseMs?: number;
   renewMs?: number;
   owner?: string;
+  /** Write-behind delay for a publish without a unit. 0 flushes every publish. Default 200. */
+  flushMs?: number;
+  /** A batch of this many buffered events flushes at once. Default 256. */
+  flushEvents?: number;
 };
 
 const DEFAULT_MAX_AGE_MS = 7 * 24 * 3_600_000;
@@ -59,7 +64,21 @@ const DEFAULT_TRIM_EVERY_MS = 3_600_000;
 const TRIM_BATCH = 500;
 const DEFAULT_LEASE_MS = 30_000;
 const DEFAULT_RENEW_MS = 10_000;
+const DEFAULT_FLUSH_MS = 200;
+const DEFAULT_FLUSH_EVENTS = 256;
 const PAGE = 200;
+
+/** Event types that flush the write-behind buffer at once: the publisher resolves after the batch is committed. */
+export const URGENT_BUS_EVENTS: ReadonlySet<string> = new Set<string>([
+  EventType.TurnEnded,
+  EventType.TurnFailed,
+  EventType.TurnCancelled,
+  EventType.TurnWaiting,
+  EventType.SessionQuestionAsked,
+  EventType.SessionApprovalAsked,
+  EventType.ApprovalAsked,
+  EventType.ApprovalSettled,
+]);
 export const HOLE_WAIT_MS = 3000;
 const HOLE_RETRY_MS = 100;
 
@@ -88,6 +107,13 @@ export class StoredBus implements Bus {
   private closed = false;
   private trimmedBelow = 0;
   private readonly closing = new AbortController();
+  private readonly flushMs: number;
+  private readonly flushEvents: number;
+  private readonly buffer: EventAppend[] = [];
+  private flushing: Promise<void> = Promise.resolve();
+  private flushTimer: ReturnType<typeof setTimeout> | null = null;
+  private flushFailed = false;
+  private readonly stopBuffered: () => void;
 
   private constructor(
     private readonly openUnit: (mode: LogMode) => Promise<EventUnit>,
@@ -100,6 +126,9 @@ export class StoredBus implements Bus {
     this.pollEveryMs = this.pollMs;
     this.holeWaitMs = Math.max(0, options.holeWaitMs ?? HOLE_WAIT_MS);
     this.stopCounter = registerCounter(CounterName.BusSubscribers, () => this.subscribers);
+    this.flushMs = Math.max(0, options.flushMs ?? DEFAULT_FLUSH_MS);
+    this.flushEvents = Math.max(1, options.flushEvents ?? DEFAULT_FLUSH_EVENTS);
+    this.stopBuffered = registerCounter(CounterName.BusBuffered, () => this.buffer.length);
   }
 
   static async open(openUnit: (mode: LogMode) => Promise<EventUnit>, options: StoredBusOptions = {}): Promise<StoredBus> {
@@ -133,6 +162,8 @@ export class StoredBus implements Bus {
     // A given signal is already linked to `closing` by its caller (see `subscribe`): no composite per read.
     const stop = mode === "write" ? signal : signal ?? this.closing.signal;
     stop?.throwIfAborted();
+    // Read-your-writes: a read waits for the buffered events to commit. A failed flush keeps its batch and does not fail the read.
+    if (mode !== "write" && this.buffer.length > 0) await this.flush().catch(() => undefined);
     const unit = await this.openUnit(mode);
     if (unit.withEventLog !== undefined) return await unit.withEventLog(body, stop);
     if (unit.pending === true) throw new Error("committed event-log access requires the transaction owner");
@@ -157,7 +188,54 @@ export class StoredBus implements Bus {
       afterCommit(() => this.wake());
       return;
     }
-    await this.run(async (own) => await own.append(append), "write");
+    this.buffer.push(append);
+    if (this.flushFailed || this.flushMs === 0 || this.buffer.length >= this.flushEvents || URGENT_BUS_EVENTS.has(event.type)) {
+      await this.flush();
+      return;
+    }
+    this.armFlush();
+  }
+
+  /** Number of events buffered and not yet committed. */
+  get buffered(): number { return this.buffer.length; }
+
+  /** Commits every buffered event in one write unit, in arrival order, then wakes the readers. Rethrows a failed commit; the batch stays buffered. */
+  flush(): Promise<void> {
+    const done = this.flushing.then(async () => await this.drain());
+    this.flushing = done.catch(() => undefined);
+    return done;
+  }
+
+  private armFlush(): void {
+    if (this.flushTimer !== null) return;
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = null;
+      this.flush().catch(() => undefined);
+    }, this.flushMs);
+    (this.flushTimer as { unref?: () => void }).unref?.();
+  }
+
+  private async drain(): Promise<void> {
+    if (this.flushTimer !== null) {
+      clearTimeout(this.flushTimer);
+      this.flushTimer = null;
+    }
+    if (this.buffer.length === 0) return;
+    const batch = this.buffer.slice();
+    try {
+      await this.run(async (log) => {
+        for (const next of batch) await log.append(next);
+      }, "write");
+    } catch (error) {
+      // The batch stays buffered (it was rolled back, so a retry appends it once). A timer retries once; the next publish or flush rethrows.
+      const retry = !this.flushFailed;
+      this.flushFailed = true;
+      hostLog(HostLogLevel.Warn, HostLogKind.Notice, { op: "bus.flush", events: batch.length, error: error instanceof Error ? error.message : String(error) });
+      if (retry && !this.closed) this.armFlush();
+      throw error;
+    }
+    this.buffer.splice(0, batch.length);
+    this.flushFailed = false;
     this.wake();
   }
 
@@ -231,11 +309,13 @@ export class StoredBus implements Bus {
   }
 
   async trimTo(floor: number): Promise<void> {
+    await this.flush().catch(() => undefined);
     await this.run(async (log) => await log.trimBefore(floor), "write");
     this.trimmedBelow = Math.max(this.trimmedBelow, floor);
   }
 
   async trim(): Promise<void> {
+    await this.flush().catch(() => undefined);
     const maxAgeMs = this.options.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
     const maxEvents = this.options.maxEvents ?? DEFAULT_MAX_EVENTS;
     const batch = this.options.trimBatch ?? TRIM_BATCH;
@@ -257,8 +337,12 @@ export class StoredBus implements Bus {
   }
 
   async close(): Promise<void> {
+    await this.flush().catch((error) => {
+      console.warn(`event bus closed with ${this.buffer.length} unflushed events: ${error instanceof Error ? error.message : String(error)}`);
+    });
     this.closed = true;
     this.stopCounter();
+    this.stopBuffered();
     this.closing.abort();
     this.cancelTrim?.();
     this.cancelTrim = null;

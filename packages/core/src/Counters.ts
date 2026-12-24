@@ -7,6 +7,8 @@ export const CounterName = {
   GitQueueDepth: "gitQueueDepth",
   BusSubscribers: "busSubscribers",
   HostEventsBuffered: "hostEventsBuffered",
+  LeaseAcquisitions: "leaseAcquisitions",
+  BusBuffered: "busBuffered",
 } as const;
 export type CounterName = (typeof CounterName)[keyof typeof CounterName];
 

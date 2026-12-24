@@ -94,6 +94,7 @@ Notes, each from code:
   A cancel on a turn that ended is a stale no-op, and a second cancel of a marked turn finds the `cancel` row and writes none.
 - A cancel of a running turn is `markCancel` (a mark the turn's own process notices at its next check or heartbeat poll); a pending or waiting turn is closed directly.
 - A stale `running` turn (no beat for `idleForSeconds`, default 300) is closed `failed` with cause `WorkerLost` (or `TurnLost` for a coding turn) by `recoverStaleTurns`, which also marks lost jobs and expires approvals.
+- When a turn fails or is canceled in its own process (`abandon` in `services/TurnAbandon.ts`), the tool calls it left open are closed in the same unit as the end of the turn: `closeOpenCalls` (`services/TurnCalls.ts`) marks each open call row `failed`, appends one tool message with an error result for every open tool-use id (the text is the cause message, or the cancel text), and a step record. A turn with no open call gets no extra message. The stale sweep and a cancel use the same function. A later turn so sees a history with no unanswered tool use.
 - A turn never "re-opens": a job result that arrives later makes a **new** turn (section 3).
 - A turn row carries its spend (tokens, `costUsd` as a decimal string, null while any message is unpriced; a message is priced only by its model's offering pricing, so a budget by cost needs priced offerings: docs/PRICING.md), cause columns for non-completed ends, and a `snapshot` of what it ran with (graph, settings, definition).
 
@@ -605,6 +606,7 @@ Tenancy:
 | Commit sink, group commit of events (one transaction per batch) | [Journal.ts](../packages/sessions/src/Journal.ts) (a shim), [SessionJournal.ts](../packages/sessions/src/SessionJournal.ts), [JournalBatch.ts](../packages/sessions/src/JournalBatch.ts) |
 | Cancel, answer, resolve | [services/SessionCancel.ts](../packages/sessions/src/services/SessionCancel.ts), [services/SessionAnswers.ts](../packages/sessions/src/services/SessionAnswers.ts), [services/SessionResolution.ts](../packages/sessions/src/services/SessionResolution.ts) |
 | Stale turns, lost jobs, expiring asks | [services/SessionRecovery.ts](../packages/sessions/src/services/SessionRecovery.ts) |
+| Close the open tool calls of an ended turn | [services/TurnCalls.ts](../packages/sessions/src/services/TurnCalls.ts) |
 | Jobs and delivery | [services/SessionJobs.ts](../packages/sessions/src/services/SessionJobs.ts) |
 | Sub-agent sessions | [services/SessionSubAgents.ts](../packages/sessions/src/services/SessionSubAgents.ts) |
 | Approval escalation | [services/SessionApprovals.ts](../packages/sessions/src/services/SessionApprovals.ts) |

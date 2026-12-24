@@ -18,7 +18,6 @@ import { linkedIssueRef } from "../issues/IssueFocusRequest";
 const METHODS: readonly GitPrMergeMethod[] = ["merge", "squash", "rebase"];
 const copy = (text: string): void => { void navigator.clipboard?.writeText(text).catch(() => undefined); };
 
-<<<<<<< HEAD
 /**
  * The stack bar: one row (`Stack #root, i of n · base`) that expands to the list of the stack.
  * The PR tab is bound to the PR of the branch, so a member opens in the browser (`onOpen`), not in the tab.
@@ -53,16 +52,14 @@ export function PrStackBar({ stack, onOpen }: { readonly stack: GitPrStack; read
   );
 }
 
-export function PrHeader({ pr, stack = null, onOpenStackPr, refreshing, onRefresh }: {
+export function PrHeader({ pr, stack = null, onOpenStackPr, refreshing, onRefresh, onOpenIssue }: {
   readonly pr: GitPr;
   readonly stack?: GitPrStack | null | undefined;
   readonly onOpenStackPr?: ((member: GitPrStackMember) => void) | undefined;
   readonly refreshing: boolean;
   readonly onRefresh: () => void;
+  readonly onOpenIssue: (ref: GitIssueRef) => void;
 }) {
-=======
-export function PrHeader({ pr, refreshing, onRefresh, onOpenIssue }: { readonly pr: GitPr; readonly refreshing: boolean; readonly onRefresh: () => void; readonly onOpenIssue: (ref: GitIssueRef) => void }) {
->>>>>>> step/f8
   return (
     <header data-slot="pr-header" className="flex shrink-0 flex-col gap-1 border-b px-3 py-2">
       <div className="flex h-(--chrome-control-height) min-w-0 items-center gap-2">

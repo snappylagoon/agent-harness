@@ -155,7 +155,9 @@ export function outcomeOf(n: number, result: StressResult, verdicts: readonly Bu
 /** Keeps the full result of one step (the host log digest, the error codes, the personas) next to the raw report: the report rows alone do not hold the evidence. */
 export function saveStepResult(rawDir: string, label: string, result: StressResult): void {
   mkdirSync(join(rawDir, "steps"), { recursive: true });
-  writeFileSync(join(rawDir, "steps", `${label}.json`), JSON.stringify(result, null, 2));
+  const { hostLogEvidence, ...rest } = result;
+  writeFileSync(join(rawDir, "steps", `${label}.json`), JSON.stringify(rest, null, 2));
+  if (hostLogEvidence !== undefined && hostLogEvidence.length > 0) writeFileSync(join(rawDir, "steps", `${label}.host.jsonl`), `${hostLogEvidence.join("\n")}\n`);
 }
 
 /** Runs the plan: the search of each scenario, then the report. One host at a time (`runStress` holds the run lock). */

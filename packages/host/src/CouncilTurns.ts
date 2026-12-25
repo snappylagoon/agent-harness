@@ -4,7 +4,7 @@ import { AiRole, ContextReferenceKind, HARNESS_IDS, HARNESS_NAME, aiMessageSkill
 import { COUNCIL_CONTEXT_LIMIT, COUNCIL_SESSION_TYPE, MemberKind, isCouncilConversation, referenceSchema, type Reply } from "@agent-harness/plugin-council";
 import { scrubPatterns } from "@agent-harness/plugin-secrets";
 import { agentLayerOf, narrowedAgentLayer, sessionConfigOverriddenBy } from "@agent-harness/sessions";
-import { snapshotSessionAgent, type SessionEnv } from "@agent-harness/sessions/services";
+import { outsideOf, snapshotSessionAgent, type SessionEnv } from "@agent-harness/sessions/services";
 import { runDetached } from "@agent-harness/storage";
 
 import { councilSkills } from "./CouncilReferences";
@@ -21,7 +21,8 @@ export function councilTurnWorkflow(host: IHost): NonNullable<SessionEnv["turnWo
   return async ({ env, session, turn, request, config }) => {
     if (!isCouncilConversation(session)) return null;
     const runner = host.kernel.root.get("councilConversation")?.runner;
-    const roster = await runner?.roster(session.id);
+    /** The roster lives in the plugin data store, which opens its own unit: the turn unit commits and frees the lease first. */
+    const roster = runner === undefined ? undefined : await outsideOf(env.uow, async () => await runner.roster(session.id));
     if (runner === undefined || roster == null) throw new Error("Choose the agents for this Council first.");
     const chair = roster.chair;
     const legacy = session.sessionType === COUNCIL_SESSION_TYPE;

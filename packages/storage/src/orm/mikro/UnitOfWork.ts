@@ -388,6 +388,9 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     await this.unit.commit();
   }
 
+  /** Commits, then runs `fn` with the lease free (see MikroUnit.outside). */
+  outside<T>(fn: () => Promise<T>): Promise<T> { return this.unit.outside(fn); }
+
   leaseHolder(): ReturnType<MikroUnit["leaseHolder"]> { return this.unit.leaseHolder(); }
 
   holdsLease(): boolean { return this.unit.holdsLease(); }

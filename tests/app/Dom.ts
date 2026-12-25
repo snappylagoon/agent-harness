@@ -1,7 +1,7 @@
 import "./DomRegister";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { afterAll } from "bun:test";
+import { afterAll, beforeAll } from "bun:test";
 import { createElement, type ReactNode } from "react";
 import type { RenderOptions } from "@testing-library/react";
 import { AppLocalization } from "@agent-harness/app/features/localization/AppLocalization";
@@ -45,6 +45,22 @@ export const waitUntilGone = (find: () => unknown, options?: Parameters<typeof r
       throw new Error("still on the page");
     }
   }, options);
+
+/**
+ * Turns the React act() environment off for the file (its tests wait with waitFor, not act) and puts the previous value back after it.
+ * Bun runs all test files of one command in one process, so a value left behind breaks the act() calls of every later file.
+ */
+export function quietActEnvironment(): void {
+  const scope = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  let previous: boolean | undefined;
+  beforeAll(() => {
+    previous = scope.IS_REACT_ACT_ENVIRONMENT;
+    scope.IS_REACT_ACT_ENVIRONMENT = false;
+  });
+  afterAll(() => {
+    scope.IS_REACT_ACT_ENVIRONMENT = previous;
+  });
+}
 
 export function releaseDom(): void {
   afterAll(async () => {

@@ -1,6 +1,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import { posix, win32 } from "node:path";
 
+import { assertLeaseFree } from "@agent-harness/core/LeaseGuard";
 import { syncCall } from "@agent-harness/core/SyncCalls";
 
 export const GitErrorCode = { Failed: "git_failed", NotFound: "git_not_found", QueueFull: "git_queue_full" } as const;
@@ -126,6 +127,7 @@ const runGitBlocking: GitRunner = (args, cwd, options) => {
   const exe = resolver();
   const notFound = (why: string): GitError => new GitError(`git ${args[0] ?? ""} failed: git not found (${why})`, [...args], false, GitErrorCode.NotFound);
   if (exe === null) throw notFound("it is not on PATH or in the usual folders");
+  assertLeaseFree(`git ${args[0] ?? ""}`);
   const spawn = (): Bun.SyncSubprocess<"pipe", "pipe"> => Bun.spawnSync([exe, "-c", "core.longpaths=true", ...args], {
       ...(cwd === undefined ? {} : { cwd }),
       stdout: "pipe",

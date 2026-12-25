@@ -1,6 +1,7 @@
 import { Semaphore } from "@agent-harness/core/Async";
 import { CounterName, registerCounter } from "@agent-harness/core/Counters";
 import { HostLogKind, HostLogLevel, HostLogThresholdMs, hostLog, hostLogSpan } from "@agent-harness/core/HostLog";
+import { assertLeaseFree } from "@agent-harness/core/LeaseGuard";
 import { killProcessTree } from "@agent-harness/core/ProcessTree";
 
 import { GIT_OUTPUT_LIMIT_BYTES, GitError, GitErrorCode, gitChildEnvironment, gitResolver, resolveGit } from "./Git";
@@ -111,6 +112,7 @@ function start(args: readonly string[], cwd: string | undefined, options: IGitAs
   const notFound = (why: string): GitError => new GitError(`git ${args[0] ?? ""} failed: git not found (${why})`, [...args], false, GitErrorCode.NotFound);
   if (exe === null) throw notFound("it is not on PATH or in the usual folders");
   if (options?.signal?.aborted === true) throw new GitError(`git ${args[0] ?? ""} failed: aborted`, [...args]);
+  assertLeaseFree(`git ${args[0] ?? ""}`);
   let proc: Bun.Subprocess<"ignore", "pipe", "pipe">;
   try {
     proc = Bun.spawn([exe, "-c", "core.longpaths=true", ...args], {

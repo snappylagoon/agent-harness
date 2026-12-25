@@ -26,12 +26,12 @@
     "./Identity": "./src/Identity.ts",
     "./Workers": "./src/Workers.ts",
     "./HostLog": "./src/HostLog.ts",
+    "./LeaseGuard": "./src/LeaseGuard.ts",
     "./StallWatchdog": "./src/StallWatchdog.ts",
     "./ProcessTree": "./src/ProcessTree.ts",
     "./SyncCalls": "./src/SyncCalls.ts",
     "./Counters": "./src/Counters.ts",
     "./Coalesce": "./src/Coalesce.ts",
-    "./StallWatchdog": "./src/StallWatchdog.ts",
     "./TaskFolderErrorReasons": "./src/TaskFolderErrorReasons.ts",
     "./*": {
       "repo": "./src/*.ts"

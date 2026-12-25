@@ -1,6 +1,6 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 
-import { cleanup, fireEvent, pressTab, releaseDom, render, within } from "./Dom";
+import { cleanup, fireEvent, pressTab, quietActEnvironment, releaseDom, render, within } from "./Dom";
 
 import type { AgentClient } from "@agent-harness/client-sdk";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
@@ -12,7 +12,7 @@ import { IssuesLayout, IssuesView } from "@agent-harness/app/features/issues/Iss
 
 releaseDom();
 setDefaultTimeout(30_000);
-beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false; });
+quietActEnvironment();
 afterEach(() => cleanup());
 beforeEach(() => { window.location.hash = "#/chats"; resetBoxes(); });
 

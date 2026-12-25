@@ -1,5 +1,6 @@
 import { toolData } from "../support/ToolData";
 import { afterEach, describe, expect, test } from "bun:test";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +9,7 @@ import { AiErrorCode } from "@agent-harness/core";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { AiToolInvocationSchema, aiToolListEverything } from "@agent-harness/agent/tools/Contract";
 import { runGit } from "@agent-harness/plugin-projects";
+import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 import {
   WORKTREE_READ,
   WORKTREE_WRITE,
@@ -38,6 +40,8 @@ function makeGitRepo(dir: string): void {
   runGit(["commit", "-m", "initial"], dir);
 }
 
+type World = Awaited<ReturnType<typeof setupWorld>>;
+
 async function setupWorld() {
   const root = mkdtempSync(join(tmpdir(), "agha-worktree-tools-"));
   cleanup.push(root);
@@ -61,17 +65,35 @@ async function setupWorld() {
   await db.uow.sessionProjects.bind(newSessionProject({ sessionId: session.id, projectId: project.id, workspace: null }));
   await db.uow.commit();
 
+  // A git runner that parks every call while `gate.hold` is set; the test lets parked calls go one at a time.
+  const gate = { hold: false, waiting: [] as Array<() => void>, maxWaiting: 0, open: 0, maxOpen: 0 };
+  // Only the git of a write is parked: a worktree_read runs in the `reading` context and its git goes through.
+  const reading = new AsyncLocalStorage<true>();
+  const gated: GitRunnerLike = async (args, cwd) => {
+    if (gate.hold && reading.getStore() !== true) {
+      await new Promise<void>((resolve) => {
+        gate.waiting.push(resolve);
+        gate.maxWaiting = Math.max(gate.maxWaiting, gate.waiting.length);
+      });
+    }
+    return runGit(args, cwd);
+  };
   const runtimes = worktreeTools({
-    open: async () => ({ uow: db.uow, release: async () => await db.uow.commit() }),
+    open: async () => {
+      gate.open += 1;
+      gate.maxOpen = Math.max(gate.maxOpen, gate.open);
+      return { uow: db.uow, release: async () => { gate.open -= 1; await db.uow.commit(); } };
+    },
     tenant: "default",
     projectsBase,
+    runGit: gated,
   });
   const byName = new Map([
     [WORKTREE_READ, runtimes[0]!],
     [WORKTREE_WRITE, runtimes[1]!],
   ]);
 
-  const invoke = async (tool: string, input: Record<string, unknown>, conversationId: string | null = session.id.replaceAll("-", "")) => {
+  const invoke = async (tool: string, input: Record<string, unknown>, conversationId: string | null = session.id.replaceAll("-", ""), signal?: AbortSignal) => {
     const rt = byName.get(tool)!;
     const inv = AiToolInvocationSchema.parse({
       callId: `call-${Math.random().toString(36).slice(2)}`,
@@ -79,12 +101,13 @@ async function setupWorld() {
       input,
       enabled: aiToolListEverything(),
       caller: ann,
+      ...(signal === undefined ? {} : { signal }),
       ...(conversationId === null ? {} : { conversationId }),
     });
-    return await rt.invoke(inv);
+    return tool === WORKTREE_READ ? await reading.run(true, async () => await rt.invoke(inv)) : await rt.invoke(inv);
   };
 
-  return { db, session, project, repoDir, devTip, invoke };
+  return { db, session, project, repoDir, devTip, invoke, gate };
 }
 
 describe("worktree_read and worktree_write tools", () => {
@@ -149,4 +172,103 @@ describe("worktree_read and worktree_write tools", () => {
       expect(missing.error.code).toBe(AiErrorCode.WorktreeNotFound);
     }
   });
+});
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Lets parked git calls go one at a time until every call settled; returns the most calls parked at once. */
+async function drain(world: World, calls: Array<Promise<unknown>>): Promise<void> {
+  let settled = false;
+  void Promise.allSettled(calls).then(() => { settled = true; });
+  while (!settled) {
+    world.gate.waiting.shift()?.();
+    await sleep(5);
+  }
+  world.gate.hold = false;
+}
+
+const create = (world: World, name: string, conversationId?: string | null, signal?: AbortSignal) =>
+  world.invoke(WORKTREE_WRITE, { op: WorktreeWriteOp.Create, name }, conversationId === undefined ? world.session.id.replaceAll("-", "") : conversationId, signal);
+
+describe("worktree_write queue", () => {
+  test.each([2, 3])("%i writes of one project run one after another, in submission order", async (count) => {
+    const world = await setupWorld();
+    world.gate.hold = true;
+    const names = Array.from({ length: count }, (_, i) => `q${i}`);
+    const order: string[] = [];
+    const calls = names.map((name) => create(world, name).then((out) => { order.push(name); return out; }));
+    await sleep(100);
+    expect(world.gate.waiting.length).toBe(1);
+    await drain(world, calls);
+    const outs = await Promise.all(calls);
+    expect(outs.map((o) => o.kind)).toEqual(names.map(() => "completed"));
+    expect(order).toEqual(names);
+    expect(world.gate.maxWaiting).toBe(1);
+  }, 30_000);
+
+  test("queued writes hold no unit: only the running one is open", async () => {
+    const world = await setupWorld();
+    world.gate.hold = true;
+    const calls = [create(world, "u0"), create(world, "u1"), create(world, "u2")];
+    await sleep(100);
+    expect(world.gate.open).toBe(1);
+    await drain(world, calls);
+    await Promise.all(calls);
+    expect(world.gate.open).toBe(0);
+  }, 30_000);
+
+  test("writes of two projects overlap", async () => {
+    const world = await setupWorld();
+    const { session: other } = await seedSession(world.db.uow, { ownerId: "ann", tenant: "default" });
+    const projects = new ProjectService({ uow: world.db.uow, access: OWNER_ONLY, tenant: "default", base: join(tmpdir(), "agha-wt-other") });
+    const { project } = await projects.create(ann, { name: "Other", kind: "coding" });
+    await projects.addRepo(ann, project.id, { path: world.repoDir, name: "other-repo" });
+    await world.db.uow.sessionProjects.bind(newSessionProject({ sessionId: other.id, projectId: project.id, workspace: null }));
+    await world.db.uow.commit();
+    cleanup.push(join(tmpdir(), "agha-wt-other"));
+    world.gate.hold = true;
+    const calls = [create(world, "p0"), create(world, "p1", other.id.replaceAll("-", ""))];
+    await sleep(100);
+    expect(world.gate.waiting.length).toBe(2);
+    await drain(world, calls);
+    await Promise.all(calls);
+  }, 30_000);
+
+  test("a queued write aborted by its signal is dropped and the others still run", async () => {
+    const world = await setupWorld();
+    world.gate.hold = true;
+    const abort = new AbortController();
+    const first = create(world, "a0");
+    const dropped = create(world, "a1", undefined, abort.signal);
+    const last = create(world, "a2");
+    await sleep(100);
+    abort.abort();
+    const gone = await dropped;
+    expect(gone.kind).toBe("failed");
+    if (gone.kind === "failed") expect(gone.error.code).toBe("queue_aborted");
+    await drain(world, [first, last]);
+    expect((await first).kind).toBe("completed");
+    expect((await last).kind).toBe("completed");
+    const listed = await world.invoke(WORKTREE_READ, { op: WorktreeReadOp.List });
+    if (listed.kind === "completed") expect(listed.output).not.toContain("a1");
+  }, 30_000);
+
+  test("a read completes within 100 ms while a write is blocked in git", async () => {
+    // The read runs real git (slow to start on some hosts), so the budget is on top of an unblocked read.
+    const world = await setupWorld();
+    const timed = async (): Promise<{ ms: number; kind: string }> => {
+      const started = performance.now();
+      const out = await world.invoke(WORKTREE_READ, { op: WorktreeReadOp.List });
+      return { ms: performance.now() - started, kind: out.kind };
+    };
+    const free = await timed();
+    world.gate.hold = true;
+    const blocked = create(world, "r0");
+    await sleep(100);
+    const listed = await timed();
+    expect(listed.ms).toBeLessThan(free.ms + 100);
+    expect(listed.kind).toBe("completed");
+    await drain(world, [blocked]);
+    await blocked;
+  }, 30_000);
 });

@@ -8,7 +8,7 @@ import type { SelfEditChildRunReceipt } from "@agent-harness/sessions/selfedit/R
 import { SelfEditUsageState, type SelfEditUsageResult } from "@agent-harness/sessions/selfedit/Usage";
 import { isDecimalUsd } from "@agent-harness/core";
 export { selfEditCommandDigest as integrationCommandDigest } from "@agent-harness/sessions/selfedit/Process";
-import { trustedWorktreeGit, normalizePath, listWorktrees, type GitRunner } from "@agent-harness/plugin-projects";
+import { trustedWorktreeGit, normalizePath, listWorktreesSync, type GitRunner } from "@agent-harness/plugin-projects";
 import { requestApproval, type ApprovalChannel } from "./Approval";
 import { type SelfEditPolicy } from "./Policy";
 import { parseDiffStat, type ProofBundle, type Approval } from "./Proof";
@@ -316,7 +316,7 @@ export class SelfEditIntegrationAdapter {
     if (!target.baseRef.startsWith("refs/heads/") || this.git(["symbolic-ref", "--quiet", "HEAD"], target.baseCheckout) !== target.baseRef ||
       !equalPath(this.git(["rev-parse", "--show-toplevel"], target.baseCheckout), target.baseCheckout) ||
       !equalPath(this.git(["rev-parse", "--path-format=absolute", "--git-common-dir"], target.baseCheckout), target.repoIdentity)) throw new IntegrationRefused("integration_base_identity");
-    const matches = listWorktrees(target.baseCheckout, this.git).filter(w => w.branch === target.baseRef.slice("refs/heads/".length));
+    const matches = listWorktreesSync(target.baseCheckout, this.git).filter(w => w.branch === target.baseRef.slice("refs/heads/".length));
     if (matches.length !== 1 || !equalPath(matches[0]!.path, target.baseCheckout)) throw new IntegrationRefused("integration_foreign_checkout");
     this.clean(target.baseCheckout);
     const sha = this.git(["rev-parse", "HEAD^{commit}"], target.baseCheckout);

@@ -1,5 +1,6 @@
 
 export * from "./Support";
+export { outsideOf } from "./OutsideUnit";
 export { TurnWakeups, WakeupEvent } from "../Wakeups";
 export * from "./DelegateLifecycle";
 export * from "./BrowserCaptures";

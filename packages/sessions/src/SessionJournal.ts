@@ -19,11 +19,13 @@ import {
 } from "@agent-harness/agent/events/Kinds";
 import type { AiToolCall } from "@agent-harness/agent/tools/Call";
 import { AsyncLock } from "@agent-harness/core/Async";
+import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
 import { assertNever, isOperationId, type AiMessage, type AiContextComponent } from "@agent-harness/core";
 import type { OperationAttempt, OperationRun } from "@agent-harness/core/operations/Run";
 import type { AiUsage } from "@agent-harness/core/generation/index";
 import { SessionConflict } from "./Errors";
 import { BATCH_FLUSH_MS, BATCH_MAX_EVENTS, BatchActionKind, type BatchAction, type BatchEvent, BatchEventKind, type BatchState, batchIdle, batchStep } from "./JournalBatch";
+import { type JournalRetryPolicy, journalRetryPolicy, nextBusyDelay } from "./JournalRetry";
 import { JournalHeartbeat, type HeartbeatHooks, type StartHeartbeatOptions } from "./JournalHeartbeat";
 import { type JournalPolicy, newJournalPolicy } from "./JournalPolicy";
 import { type ProjectionScope, projectCompaction } from "./JournalProjection";
@@ -75,6 +77,8 @@ export class SessionJournal implements IAiPricer {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private readonly flushMs: number;
   private readonly maxEvents: number;
+  private readonly retry: JournalRetryPolicy;
+  private readonly signal: AbortSignal | null;
 
   constructor(
     uow: ISessionUnitOfWork,
@@ -92,11 +96,23 @@ export class SessionJournal implements IAiPricer {
       readonly onSeparator?: ((separator: TurnSeparator) => Promise<void> | void) | null;
       readonly flushMs?: number;
       readonly maxBatchEvents?: number;
+      /** Total wait for a busy database per batch; default JOURNAL_BUSY_WAIT_MS. */
+      readonly busyWaitMs?: number;
+      /** First wait after a lease timeout (doubles up to the cap); default JOURNAL_BUSY_BACKOFF_MS. */
+      readonly busyBackoffMs?: number;
+      /** The turn's cancellation: a wait for a busy database ends at once when it aborts. */
+      readonly signal?: AbortSignal | null;
     } = {},
   ) {
     this.uow = uow;
     this.flushMs = search.flushMs ?? BATCH_FLUSH_MS;
     this.maxEvents = search.maxBatchEvents ?? BATCH_MAX_EVENTS;
+    this.retry = {
+      busyWaitMs: search.busyWaitMs ?? journalRetryPolicy.busyWaitMs,
+      backoffMs: search.busyBackoffMs ?? journalRetryPolicy.backoffMs,
+      capMs: journalRetryPolicy.capMs,
+    };
+    this.signal = search.signal ?? null;
     this.turn = turn;
     this.state = { failed: null, hasFailed: false, abandoned: false, lastEventAt: turn.lastEventAt };
     this.started = turn.startedAt !== null;
@@ -188,34 +204,88 @@ export class SessionJournal implements IAiPricer {
     }
   }
 
-  /** Writes the batch, in seq order, in one unit: applied check, apply, pulse, mark for each event, then one commit. */
+  /**
+   * Writes the batch, in seq order, in one unit: applied check, apply, pulse, mark for each event, then one commit.
+   * A lease timeout (the database is busy) rolls the unit back and tries the same events again after a backoff
+   * (the applied check makes a try idempotent) until `busyWaitMs` is spent or the turn is cancelled or abandoned.
+   * Any other error, or a spent bound, fails the journal: the error is stored and rethrown.
+   */
   private async write(events: readonly AiAgentEvent[]): Promise<void> {
-    const written: AiAgentEvent[] = [];
-    try {
-      const seen = new Set<number>();
-      for (const event of events) {
-        if (seen.has(event.seq) || (await this.uow.events.applied(this.turnId, event.seq))) {
-          continue;
+    let written: AiAgentEvent[] = [];
+    const first = performance.now();
+    let attempt = 0;
+    for (;;) {
+      written = [];
+      try {
+        const seen = new Set<number>();
+        for (const event of events) {
+          if (seen.has(event.seq) || (await this.uow.events.applied(this.turnId, event.seq))) {
+            continue;
+          }
+          seen.add(event.seq);
+          await this.apply(event);
+          await this.pulse(event.at);
+          await this.uow.events.mark(this.turnId, event.seq, event.kind);
+          written.push(event);
         }
-        seen.add(event.seq);
-        await this.apply(event);
-        await this.pulse(event.at);
-        await this.uow.events.mark(this.turnId, event.seq, event.kind);
-        written.push(event);
+        await this.uow.commit();
+        break;
+      } catch (error) {
+        const waited = performance.now() - first;
+        const delay = this.busy(error) && !this.cancelled() ? nextBusyDelay(this.retry, attempt, waited) : null;
+        if (delay !== null) {
+          await this.uow.rollback();
+          hostLog(HostLogLevel.Warn, HostLogKind.JournalRetry, {
+            turnId: this.turnId,
+            attempt: attempt + 1,
+            waitedMs: Math.round(waited),
+            nextDelayMs: delay,
+            holder: (error as { holder?: string | null }).holder ?? null,
+          });
+          attempt += 1;
+          if (await this.sleep(delay)) continue;
+        }
+        if (!isAbort(error)) {
+          this.state.failed = error;
+          this.state.hasFailed = true;
+          this.batch = batchStep(this.batch, { kind: BatchEventKind.Fail, error }).state;
+        }
+        await this.uow.rollback();
+        throw error;
       }
-      await this.uow.commit();
-    } catch (error) {
-      if (!isAbort(error)) {
-        this.state.failed = error;
-        this.state.hasFailed = true;
-        this.batch = batchStep(this.batch, { kind: BatchEventKind.Fail, error }).state;
-      }
-      await this.uow.rollback();
-      throw error;
     }
     for (const event of written) {
       this.announce(event);
     }
+  }
+
+  private busy(error: unknown): boolean {
+    // A narrow unit of work (a test double) may not offer the check.
+    return typeof this.uow.leaseTimeout === "function" && this.uow.leaseTimeout(error);
+  }
+
+  private cancelled(): boolean {
+    return this.state.abandoned || this.signal?.aborted === true;
+  }
+
+  /** Waits `ms`; false when the turn was cancelled or abandoned meanwhile. The timer is unref'd and checked at least every 250 ms. */
+  private async sleep(ms: number): Promise<boolean> {
+    const until = performance.now() + ms;
+    while (!this.cancelled()) {
+      const left = until - performance.now();
+      if (left <= 0) return true;
+      await new Promise<void>((resolve) => {
+        const done = (): void => {
+          clearTimeout(timer);
+          this.signal?.removeEventListener("abort", done);
+          resolve();
+        };
+        const timer = setTimeout(done, Math.min(left, 250));
+        timer.unref?.();
+        this.signal?.addEventListener("abort", done, { once: true });
+      });
+    }
+    return false;
   }
 
   private announce(event: AiAgentEvent): void {

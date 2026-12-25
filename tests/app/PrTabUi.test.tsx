@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 import axe from "axe-core";
 
-import { cleanup, fireEvent, releaseDom, render, within } from "./Dom";
+import { cleanup, fireEvent, quietActEnvironment, releaseDom, render, within } from "./Dom";
 
 import { LayoutScopeKind } from "@agent-harness/app/features/layout/Constants";
 import { handOffToChat } from "@agent-harness/app/features/git/PrHandoff";
@@ -26,7 +26,7 @@ const REPO = String.raw`C:\Work\shop-repo`;
 type Demo = ReturnType<typeof createDemoBackend>;
 
 // The tab updates from async queries while the tests wait with timers, outside act(): this is not an act environment.
-beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false; });
+quietActEnvironment();
 beforeEach(() => {
   window.history.replaceState(null, "", "#/chats");
   resetPluginState();

@@ -70,6 +70,28 @@ describe("atRiskFiles", () => {
     expect(await atRiskFiles(tree, main)).toEqual({ files: ["diff.env", "only.env"], complete: true });
   });
 
+  test("asks git for collapsed folders and never reads inside a skipped folder", async () => {
+    const { main, tree } = repo();
+    mkdirSync(join(tree, "node_modules", "x"), { recursive: true });
+    writeFileSync(join(tree, "node_modules", "x", "a.log"), "x");
+    const calls: string[][] = [];
+    const git = async (args: readonly string[], cwd?: string): Promise<string> => {
+      calls.push([...args]);
+      return runGit(args, cwd);
+    };
+    await atRiskFiles(tree, main, { git });
+    expect(calls[0]).toContain("--directory");
+    expect(calls.some((args) => args.some((arg) => arg.includes("node_modules")))).toBe(false);
+  });
+
+  test("lists a file inside a nested ignored folder", async () => {
+    const { main, tree } = repo();
+    writeFileSync(join(tree, ".gitignore"), "*.env\n*.log\nnode_modules/\nout/\nbuild-cache/\n");
+    mkdirSync(join(tree, "build-cache", "a"), { recursive: true });
+    writeFileSync(join(tree, "build-cache", "a", "b.log"), "x");
+    expect(await atRiskFiles(tree, main)).toEqual({ files: ["build-cache/a/b.log"], complete: true });
+  });
+
   test("stops at the deadline of the injected clock", async () => {
     const { main, tree } = repo();
     writeFileSync(join(tree, "a.env"), "a");

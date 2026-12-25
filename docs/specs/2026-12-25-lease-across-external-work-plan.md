@@ -1,6 +1,22 @@
 # Lease held across external work: plan
 
-Status: Plan, proposed 2026-12-25. Nothing is built yet.
+Status: Built 2026-12-25 (steps l1 to l6), with the gaps listed here.
+
+Built:
+- l1: `MikroUnit.outside(fn)`, `leaseSafe`, `assertLeaseFree`, `LeaseHeldAcrossExternalError`, `setStrictExternalLease` (the strict preload turns it on) and the host-log kind `lease_across_external`. Test: `tests/storage/LeaseOutside.test.ts`.
+- l2: `ProjectService` and `ProjectWorkspaceService` run git through `outsideSafe`; `worktree_*` tools use two units; `worktree_write` has a per-project queue and the tool error `queue_aborted`. Tests: `tests/sessions/ProjectsLeaseSafe.test.ts` (service methods and the host methods `createProject` and `createProjectWorkspace`, so b10 has a test), `tests/sessions/WorktreeTools.test.ts`.
+- l3: the journal flush retries on a lease timeout (host-log `journal_retry`, bound 120 s), and a tool lease timeout returns the retryable tool error `database_busy`. Tests: `tests/sessions/JournalRetry.test.ts`, `tests/agent/ToolLeaseTimeout.test.ts`.
+- l4: the at-risk scan collapses ignored folders (`--directory`); `addWorktree` is idempotent. Tests: `tests/projects/WorktreeSafety.test.ts`, `tests/projects/Worktrees.test.ts`.
+- l5: the memory and history search query embedding runs outside the lease (`tests/sessions/QueryVectorLease.test.ts`); the guard `tests/guards/NoGitInUnit.test.ts`.
+- l6: docs (STORAGE, LOGGING, HOST, AGENT_SESSIONS) and this status.
+
+Not built, or not proven:
+- Audit result: the audit of the host methods found no site that the scan sees, and made no commit. The exception list `gitInUnit` in `tests/guards/ratchet-exceptions.json` is empty. The tool audit fixed only the query embedding.
+- `assertLeaseFree` is wired into the two git runners only. The tool shell (`Bun.spawn`), model calls and `fetch` under a unit are not guarded by it.
+- `NoGitInUnit` is a text scan: it sees git in the same function that opens the unit, and nothing deeper in a call chain.
+- No acceptance test blocks git for 20 s. `WorktreeTools.test.ts` proves the lease is free and a read finishes in 100 ms while a write is blocked in git; it does not run a turn to show that none ends with `database_busy`.
+- The l4 item "background lane of the git scheduler" was not checked or changed in this work.
+- The golden gate was not run by the steps; the final stage runs it.
 
 ## Problem
 

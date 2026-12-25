@@ -10,6 +10,7 @@ import { parseDelegateResults } from "@agent-harness/client-sdk";
 import { PartStatus } from "./Reducer";
 import type { CompactionError, DelegateResult, LiveTurn, Part, ToolView, TurnSeparator, Usage } from "./Reducer";
 import { TurnStage, isLive, stageOf } from "./TurnStage";
+import { LiveTurnPhase } from "./TurnStatus";
 import { attachmentsOf, referencesOf } from "../features/attachments/MessageAttachments";
 import type { MessageAttachment, UserMessageView } from "../features/attachments/MessageAttachments";
 
@@ -20,6 +21,8 @@ export type TurnView = {
   readonly clipped?: boolean;
   readonly state: TurnStage;
   readonly live: boolean;
+  readonly phase?: LiveTurnPhase;
+  readonly loopActivity?: string | null;
   readonly userText: string;
   readonly userMessages: readonly UserMessageView[];
   readonly attachments: readonly MessageAttachment[];
@@ -48,10 +51,14 @@ export type TurnView = {
 export type TranscriptTurn = MethodResult<"sessions.transcript">["items"][number];
 
 export function viewOfLive(live: LiveTurn, turnId: string): TurnView {
+  const stage = live.state ?? TurnStage.Running;
+  const settled = live.ended;
   return {
     turnId: live.turnId ?? turnId,
-    state: live.state ?? TurnStage.Running,
-    live: isLive(live.state ?? TurnStage.Running, live.ended),
+    state: stage,
+    live: !settled && (live.phase === LiveTurnPhase.Finishing || isLive(stage, settled)),
+    phase: live.phase,
+    loopActivity: live.loopActivity,
     userText: live.userText,
     userMessages: live.userMessages,
     attachments: live.attachments,
@@ -66,6 +73,7 @@ export function viewOfLive(live: LiveTurn, turnId: string): TurnView {
     retrying: live.retrying,
     usage: live.usage,
     model: live.model,
+    harness: live.harness,
     answerMessageId: null,
     userMessageId: null,
     separators: live.separators,

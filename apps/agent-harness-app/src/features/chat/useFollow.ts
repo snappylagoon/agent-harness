@@ -72,6 +72,14 @@ function createFollowState() {
   };
 }
 
+const IMMEDIATE_FLUSH_KINDS = new Set<unknown>([
+  FeedKind.turnEnded,
+  FeedKind.turnPersisted,
+  FeedKind.turnSuspended,
+  FeedKind.toolApprovalRequested,
+  FeedKind.askRequested,
+]);
+
 export function useFollow(client: AgentClient, sessionId: string, visible = true): Follower {
   const store = useMemo(createFollowState, [client, sessionId]);
   const state = useSyncExternalStore(store.subscribe, visible ? store.getSnapshot : store.getBackgroundSnapshot);
@@ -126,6 +134,10 @@ export function useFollow(client: AgentClient, sessionId: string, visible = true
               ended = true;
               flush();
               onEnded?.();
+              continue;
+            }
+            if (IMMEDIATE_FLUSH_KINDS.has(kind)) {
+              flush();
               continue;
             }
             frame ??= browserFrames.schedule(flush);

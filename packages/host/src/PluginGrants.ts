@@ -1,5 +1,6 @@
 
 import { AiErrorCode, AsyncLock, newId } from "@agent-harness/core";
+import { runDetached } from "@agent-harness/storage";
 import { createHash } from "node:crypto";
 import {
   ENFORCED_CAPABILITIES,
@@ -358,12 +359,13 @@ export class PluginGrants implements IGrantSource {
   }
 
   private enqueue(write: (store: IGrantStore) => Promise<void>): void {
-    void this.writes.run(async () => {
+    // Started from a hook that may run inside a unit: the write opens its own unit later, without the lease context of the starter.
+    void runDetached(() => this.writes.run(async () => {
       try {
         await this.deps.withStore(write);
       } catch (error) {
         this.failures.push(error instanceof Error ? error.message : String(error));
       }
-    });
+    }));
   }
 }

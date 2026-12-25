@@ -5,3 +5,5 @@ root = "tests"
 # The per-test ceiling is NOT set here: bun 1.4 ignores `timeout` in bunfig.toml (a test still stops at its 5 s default). The scripts pass
 # `--timeout=60000` (package.json `test`, `test:unit`; scripts/golden/Steps.ts), so a test that takes 2 s on a free machine and 12 s on a busy one
 # is not a failure. Scenarios set their own, larger ceiling (tests/bdd/Gherkin.ts).
+# Strict nested-lease mode for all tests (tests/setup/NestedLeaseStrict.ts). The path is relative to this file.
+preload = ["./tests/setup/NestedLeaseStrict.ts"]

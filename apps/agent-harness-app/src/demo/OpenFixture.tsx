@@ -69,7 +69,7 @@ function Fixture() {
     <ClientProvider value={{ mode: "demo", client: demo.client, label: "fixture" }}>
       <QueryClientProvider client={queries}>
         <div className="mx-auto flex h-full max-w-3xl flex-col bg-background text-foreground">
-          <TranscriptScroller {...(gate ? { ready: loaded && editorReady } : {})} viewportClassName="pt-6 px-4">
+          <TranscriptScroller {...(gate ? { ready: loaded && editorReady, arrived: loaded } : {})} viewportClassName="pt-6 px-4">
             <MessageScrollerContent>
               {loaded ? null : <p role="status" className="text-sm text-muted-foreground">Loading…</p>}
               {loaded ? TURNS.map((view, index) => (

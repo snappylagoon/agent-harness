@@ -51,7 +51,7 @@ import { closeOnceMore, endFeed, finishTrace, suspend } from "./TurnClose";
 import { newTurnRequest, turnMemoryTags, turnRequestOf } from "./TurnRequest";
 import { extractionLabelsOf } from "./SessionMemoryLabels";
 import { type SkillLoad, createTurn, loadRunSettings, turnSettings, withFactLabels } from "./TurnStart";
-import { SUBAGENT_SESSION_TYPE } from "./SessionSubAgents";
+import { SUBAGENT_SESSION_TYPE, SUBAGENT_TIME_LIMIT_REACHED_LABEL } from "./SessionSubAgents";
 import { INLINE, type TurnResult } from "./TurnTypes";
 import type { TurnWorkflow } from "./TurnWorkflow";
 
@@ -262,7 +262,16 @@ export async function* executeClaimed(
       effective = { ...effective, operations: { ...effective.operations, title: { ...effective.operations?.title, enabled: false } } };
     }
     if (session.sessionType === SUBAGENT_SESSION_TYPE) {
-      effective = { ...effective, budget: { ...effective.budget, softSeconds: true } };
+      const toolsDisabled = session.labels[SUBAGENT_TIME_LIMIT_REACHED_LABEL] === "true";
+      effective = {
+        ...effective,
+        budget: {
+          ...effective.budget,
+          softSeconds: true,
+          ...(toolsDisabled ? { toolsDisabled: true } : {}),
+        },
+        ...(toolsDisabled ? { tools: { ...effective.tools, enabled: [] } } : {}),
+      };
     }
     if (journalPolicy.memory) {
       effective = withFactLabels(effective, await extractionLabelsOf(uow, session.tenant, policy.memoryLabelsMode));

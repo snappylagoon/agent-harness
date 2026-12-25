@@ -17,6 +17,8 @@ import { AiBudgetDimension, AiLoopBudgetSchema, AiTurnSpendSchema } from "@agent
 import { AiTurnOutcome } from "@agent-harness/agent/records/Outcome";
 import { STEP } from "@agent-harness/agent/records/Messages";
 import { AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
+import { z } from "zod";
+import { AiToolAccess, LocalRuntime, tool } from "@agent-harness/agent";
 import {
   AT,
   Asks,
@@ -25,6 +27,7 @@ import {
   Spends,
   agentContext,
   answer,
+  chatToolNames,
   eventsOf,
   recordingStep,
   toolCall,
@@ -216,6 +219,61 @@ describe("a soft time limit steers the turn to sum up instead of stopping it", (
 
     expect(result.status).toBe(AiTurnOutcome.Completed);
     expect(JSON.stringify(generator.requests[0]).includes("reached your time limit")).toBe(asked);
+    expect(JSON.stringify(generator.requests[0]).includes("Your time is up")).toBe(asked);
+  });
+
+  test("strips offered tools and blocks any attempted tool call without asking for approval once the soft time limit is reached", async () => {
+    let ran = 0;
+    let approvalAsked = 0;
+    const writeTool = tool({
+      name: "write_note",
+      description: "Write a note.",
+      input: z.object({ text: z.string() }),
+      access: AiToolAccess.Write,
+      run: () => {
+        ran += 1;
+        return "written";
+      },
+    });
+    const runtime = LocalRuntime.of(writeTool);
+    const specs = await runtime.tools({ every: true, names: new Set(["write_note"]) });
+    const generator = new ScriptedGenerator(
+      toolCall("write_note", { input: { text: "still trying" } }),
+      answer("final summary without tools"),
+    );
+    const clock = new ManualClock(AT);
+    clock.advance(30);
+    const { step, events } = recordingStep(generator, {
+      clock,
+      extra: {
+        tools: runtime,
+        approver: async () => {
+          approvalAsked += 1;
+          return true;
+        },
+        toolset: {
+          enabled: { every: true, names: new Set(["write_note"]) },
+          specs: new Map(specs.map((spec) => [spec.tool.name, spec])),
+          catalog: new Map(),
+          withheld: {},
+          unserved: [],
+          load: () => undefined,
+        },
+      },
+    });
+    const initial = agentContext(undefined, { budget: AiLoopBudgetSchema.parse({ maxSeconds: 30, softSeconds: true }) });
+    const contextWithTool = { ...initial, tools: specs.map((spec) => spec.tool) };
+
+    const result = await DEFAULT_GRAPH.run(contextWithTool, { step });
+
+    expect(result.status).toBe(AiTurnOutcome.Completed);
+    expect(ran).toBe(0);
+    expect(approvalAsked).toBe(0);
+    expect(chatToolNames(generator.requests[0]!)).toEqual([]);
+    const toolResults = eventsOf(events, "tool.result");
+    expect(toolResults).toHaveLength(1);
+    expect(toolResults[0]?.call.error?.code).toBe("budget_spent");
+    expect(toolResults[0]?.call.error?.message).toContain("the time for this turn is up: tools are off, write your final answer now");
   });
 });
 

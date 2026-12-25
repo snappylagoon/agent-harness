@@ -19,6 +19,7 @@ import type { AiToolCall } from "../../tools/Call";
 import { AiToolErrorKind, AiToolErrorSchema } from "../../tools/Contract";
 import { AiNode, AiNodeOutput } from "../../engine/Node";
 import type { AiNodeInput } from "../../engine/Node";
+import { wrapUpReached } from "../../engine/Budget";
 import { aiGraphStepNow, emitEvent } from "../../engine/Step";
 import type { AiGraphStep } from "../../engine/Step";
 import {
@@ -47,6 +48,10 @@ export class Ask extends AiNode {
     const decided: AiExtension[] = [];
     const waiting: AiWaitingOn[] = [];
     const recorded = (): AiMessage[] => (decided.length > 0 ? [stepMessage(decided)] : []);
+
+    if (wrapUpReached(input.context, aiGraphStepNow(step))) {
+      return AiNodeOutput.success();
+    }
 
     for (const call of aiAgentContextCalls(input.context)) {
       const spec = step.toolset.specs.get(call.name);

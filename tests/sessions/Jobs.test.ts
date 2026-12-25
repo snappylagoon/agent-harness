@@ -85,6 +85,19 @@ describe("start: a job is stored before the work is heard of", () => {
 });
 
 describe("a job with no deadline", () => {
+  test("timeoutSeconds omitted starts no timer: all jobs start with unlimited time by default", async () => {
+    const world = await jobWorld();
+    const turn = await runningTurn(world);
+    const host = hostOf(world, turn);
+    const work = gated();
+    const job = await host.start({ tool: "run_tests", callId: "c0", caller: ann, run: work.run });
+    await Bun.sleep(30);
+    expect((await host.get(job.id))?.state).toBe(AiJobState.Running);
+    work.release();
+    await host.idle();
+    expect((await host.get(job.id))?.state).toBe(AiJobState.Succeeded);
+  });
+
   test("timeoutSeconds null starts no timer: the job ends when its work does", async () => {
     const world = await jobWorld();
     const turn = await runningTurn(world);

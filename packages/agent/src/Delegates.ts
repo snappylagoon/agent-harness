@@ -1,5 +1,5 @@
 
-import { timeLimitAsked } from "./engine/Budget";
+import { softTimeLimitReached } from "./engine/Budget";
 import type { AiAgent } from "./Agent";
 import type { AiAgentEvent } from "./events/Kinds";
 import { AGENT_LIST, AGENT_START, AGENT_START_MAX, assertNever, type AiReasoningEffort } from "@agent-harness/core";
@@ -114,6 +114,13 @@ const MODEL_PROPERTY = {
     "Optional: the model this sub-agent runs on, as <provider>:<offering> of the model catalogue. Leave it out and the sub-agent runs on the model you run on; give it only to pick another model for this one sub-agent.",
 } as const;
 
+const TIMEOUT_SECONDS_PROPERTY = {
+  type: "number",
+  exclusiveMinimum: 0,
+  description:
+    "Optional: time limit in seconds for this sub-agent. Leave it out for no time limit. When reached, the sub-agent is steered to summarize and finish its work with tool calls disabled.",
+} as const;
+
 export function delegateSchemaOf(delegate: Pick<AiDelegate, "issue" | "validateModel" | "taskFolder">): {
   readonly type: "object";
   readonly properties: Record<string, unknown>;
@@ -123,7 +130,13 @@ export function delegateSchemaOf(delegate: Pick<AiDelegate, "issue" | "validateM
   const issue = delegate.issue !== undefined;
   return {
     type: "object",
-    properties: { task: TASK_PROPERTY, ...(issue ? { issue: ISSUE_PROPERTY } : {}), ...(delegate.taskFolder === undefined ? {} : { task_folder: TASK_FOLDER_PROPERTY }), ...(delegate.validateModel === undefined ? {} : { model: MODEL_PROPERTY }) },
+    properties: {
+      task: TASK_PROPERTY,
+      ...(issue ? { issue: ISSUE_PROPERTY } : {}),
+      ...(delegate.taskFolder === undefined ? {} : { task_folder: TASK_FOLDER_PROPERTY }),
+      ...(delegate.validateModel === undefined ? {} : { model: MODEL_PROPERTY }),
+      timeout_seconds: TIMEOUT_SECONDS_PROPERTY,
+    },
     required: delegate.issue === "required" ? ["task", "issue"] : ["task"],
     additionalProperties: false,
   };
@@ -147,6 +160,7 @@ function startSchemaOf(delegates: readonly AiDelegate[]) {
             ...(has("issue") ? { issue: ISSUE_PROPERTY } : {}),
             ...(has("taskFolder") ? { task_folder: TASK_FOLDER_PROPERTY } : {}),
             ...(has("validateModel") ? { model: MODEL_PROPERTY } : {}),
+            timeout_seconds: TIMEOUT_SECONDS_PROPERTY,
           },
           required: ["agent", "task"],
           additionalProperties: false,
@@ -286,6 +300,10 @@ export class AiDelegateRuntime implements IAiToolRuntime {
         return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", `model: ${refused}. Pick another model of the catalogue, or leave model out to use your own.`);
       }
     }
+    const givenTimeout = call.input["timeout_seconds"];
+    if (givenTimeout !== undefined && givenTimeout !== null && timeoutSecondsOf(givenTimeout) === null) {
+      return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", "timeout_seconds: give a positive number of seconds, or leave it out");
+    }
     if (call.signal?.aborted === true) {
       return aiToolFailedWith(AiToolErrorKind.Denied, "subagent_canceled", `${delegate.name} was not started: the lead was stopped`);
     }
@@ -377,7 +395,13 @@ export class AiDelegateRuntime implements IAiToolRuntime {
     signal: AbortSignal | undefined,
     onSession?: (childSessionId: string) => void,
   ): Promise<AiDelegateRun> {
-    const seconds = delegate.maxSeconds;
+    const givenSeconds = timeoutSecondsOf(call.input["timeout_seconds"]);
+    const seconds =
+      givenSeconds === null
+        ? delegate.maxSeconds
+        : delegate.maxSeconds === undefined
+          ? givenSeconds
+          : Math.min(delegate.maxSeconds, givenSeconds);
     const maxSteps = delegate.maxSteps;
     const budget = { ...(maxSteps === undefined ? {} : { maxSteps }), ...(seconds === undefined ? {} : { maxSeconds: seconds, softSeconds: true }) };
     const info = { delegate: delegate.name, callId: call.callId };
@@ -441,13 +465,17 @@ export function issueNumberOf(value: unknown): number | null {
   return typeof value === "number" && Number.isInteger(value) && value >= 1 ? value : null;
 }
 
+export function timeoutSecondsOf(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+}
+
 function sessionMarker(childSessionId: string | null): string {
   return childSessionId === null ? "" : ` (sub-agent session ${childSessionId})`;
 }
 
 export function delegateOutcomeOf(name: string, response: AiAgentResponse, childSessionId: string | null = null): AiToolOutcome {
   const text = aiAgentResponseOutputText(response).trim();
-  const cut = response.context !== null && timeLimitAsked(response.context);
+  const cut = response.context !== null && softTimeLimitReached(response.context, response.endedAt);
   const said = cut && text !== "" ? `(stopped at its time limit; this is its summary)
 ${text}` : text;
   const marker = sessionMarker(childSessionId);

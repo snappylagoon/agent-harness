@@ -82,8 +82,10 @@ export const AiLoopBudgetSchema = z
     maxCostUsd: z.number().gt(0).nullable().default(null),
     maxOperationTokens: z.number().int().min(1).nullable().default(null),
     countCachedTokens: z.boolean().default(false),
-    /** `maxSeconds` does not stop the turn: when it passes, the turn is steered to sum up (sub-agents). */
+    /** `maxSeconds` does not stop the turn: when it passes, the turn is steered to sum up and tool calls are disabled (sub-agents). */
     softSeconds: z.boolean().optional(),
+    /** Tool calls are disabled for this turn/session (e.g. a sub-agent whose soft time limit was reached). */
+    toolsDisabled: z.boolean().optional(),
   })
   .readonly();
 export type AiLoopBudget = z.infer<typeof AiLoopBudgetSchema>;

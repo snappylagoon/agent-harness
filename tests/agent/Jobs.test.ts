@@ -236,6 +236,34 @@ describe("a background tool", () => {
     const said = chatSaid(generator.requests.at(-1)!).map((message) => message.text);
     expect(said.some((text) => text.startsWith("<delegate_result "))).toBe(false);
   });
+
+  test("AiJobs starts with unlimited time by default, and honors an optional positive timeoutSeconds", async () => {
+    const { AiJobs } = await import("@agent-harness/agent/tools/JobsMemory");
+    const { DEFAULT_JOB_SECONDS } = await import("@agent-harness/agent/tools/Jobs");
+    expect(DEFAULT_JOB_SECONDS).toBeNull();
+    const host = new AiJobs();
+    const unlimitedWork = gate();
+    const unlimited = await host.start({
+      tool: "unlimited",
+      callId: "c1",
+      caller: ann,
+      run: () => unlimitedWork.promise,
+    });
+    const timedWork = gate();
+    const timed = await host.start({
+      tool: "timed",
+      callId: "c2",
+      caller: ann,
+      timeoutSeconds: 0.02,
+      run: () => timedWork.promise,
+    });
+    await pause(45);
+    expect((await host.get(unlimited.id))?.state).toBe(AiJobState.Running);
+    expect((await host.get(timed.id))).toMatchObject({ state: AiJobState.Canceled, error: "time limit" });
+    unlimitedWork.open("finished");
+    await pause(10);
+    expect((await host.get(unlimited.id))).toMatchObject({ state: AiJobState.Succeeded, output: "finished" });
+  });
 });
 
 describe("jobResultText, the one delegate_result builder", () => {

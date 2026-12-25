@@ -26,7 +26,7 @@ export function hardSeconds(context: AiAgentContext): number | null {
 }
 
 export const TIME_LIMIT_TEXT =
-  "You have reached your time limit. Do not start new work. Reply now with a summary: what you did and found, what is unfinished, and what you would do next.";
+  "You have reached your time limit. Tool calls are now disabled for this session. Do not start new work or call any tool. Reply now with a summary: what you did and found, what is unfinished, and what you would do next.";
 
 /** A soft time limit has asked this turn to sum up. */
 export function timeLimitAsked(context: AiAgentContext): boolean {
@@ -37,6 +37,12 @@ export function timeLimitAsked(context: AiAgentContext): boolean {
 export function timeLimitDue(context: AiAgentContext, now: Date): boolean {
   const { softSeconds, maxSeconds } = context.budget;
   return softSeconds === true && maxSeconds !== null && elapsedSeconds(context, now) >= maxSeconds && !timeLimitAsked(context);
+}
+
+/** True once a soft `maxSeconds` limit has passed or steered this turn. */
+export function softTimeLimitReached(context: AiAgentContext, now: Date): boolean {
+  const { softSeconds, maxSeconds } = context.budget;
+  return (softSeconds === true && maxSeconds !== null && elapsedSeconds(context, now) >= maxSeconds) || timeLimitAsked(context);
 }
 
 export function exhaustedBy(
@@ -79,9 +85,14 @@ export function budgetRemaining(context: AiAgentContext, now: Date): AiBudgetRem
 
 /** The soft limit: the turn may go on, but it must stop using tools and write what it found. */
 export function wrapUpReached(context: AiAgentContext, now: Date): boolean {
+  if (context.budget.toolsDisabled === true || softTimeLimitReached(context, now)) {
+    return true;
+  }
   const limit = context.budget.wrapUpSeconds;
   return limit !== null && limit !== undefined && elapsedSeconds(context, now) >= limit;
 }
+
+export const TIME_UP_TOOL_REFUSAL = "the time for this turn is up: tools are off, write your final answer now";
 
 export const WRAP_UP_TEXT =
   "Your time is up. Tools are no longer available. Do not call any tool. Write your final answer now: summarise everything you found so far, say what you did not get to, and give your conclusion.";

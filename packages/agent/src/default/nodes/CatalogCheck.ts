@@ -8,7 +8,9 @@ import {
 import type { AiCatalogSelection, AiMessage, CatalogCheckMode } from "@agent-harness/core";
 import { OPERATIONS } from "@agent-harness/core";
 import { catalogEntries, catalogLoaded, selectTools } from "../../Catalog";
+import { wrapUpReached } from "../../engine/Budget";
 import type { AiGraphStep } from "../../engine/Step";
+import { aiGraphStepNow } from "../../engine/Step";
 import type { AiAgentContext } from "../../records/Context";
 import type { OperationRun } from "@agent-harness/core";
 import type { AiCatalogSelected, AiSkillsSuggested, AiToolsLoaded } from "../../records/Catalog";
@@ -65,7 +67,7 @@ export class CatalogCheck extends AspectNode<CatalogueInput, AiCatalogSelection,
   }
 
   protected override skips(context: AiAgentContext, step: AiGraphStep): boolean {
-    if (this.mode === CATALOG_CHECK.Off || latest(context.turn.messages, AiCatalogSelectedExtension) !== null) {
+    if (this.mode === CATALOG_CHECK.Off || wrapUpReached(context, aiGraphStepNow(step)) || latest(context.turn.messages, AiCatalogSelectedExtension) !== null) {
       return true;
     }
     const left = this.unloaded(context, step);

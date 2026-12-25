@@ -47,12 +47,12 @@ export type AiJobStart = {
   readonly callId: string;
   readonly caller: AiCaller | null;
   readonly run: (signal: AbortSignal, job: { readonly id: string }) => Promise<string>;
-  /** Unset: DEFAULT_JOB_SECONDS. null: no time limit. */
+  /** Unset or null: no time limit. Positive number: cancel after that many seconds. */
   readonly timeoutSeconds?: number | null;
   readonly childSessionId?: string | null;
 };
 
-export const DEFAULT_JOB_SECONDS = 3600;
+export const DEFAULT_JOB_SECONDS: number | null = null;
 
 export interface IAiJobHost {
   start(job: AiJobStart): Promise<AiJobRecord>;

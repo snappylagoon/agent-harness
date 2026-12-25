@@ -30,6 +30,7 @@ import type { DelegatePreparedRun } from "./DelegateLifecycle";
 import { type SessionEnv, loadSession, requireInput } from "./Support";
 
 export const SUBAGENT_SESSION_TYPE = "subagent";
+export const SUBAGENT_TIME_LIMIT_REACHED_LABEL = "subagent_time_limit_reached";
 
 const TITLE_TASK_CHARS = 60;
 
@@ -283,6 +284,7 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       const leadReasoning = input.reasoning ?? (switchingModel || this.harnessOverride !== undefined ? null : parentReasoning);
       const baseLabels = prepared?.labels ?? parent.labels;
       const childLabels: Record<string, string> = { ...baseLabels };
+      delete childLabels[SUBAGENT_TIME_LIMIT_REACHED_LABEL];
       if (this.harnessOverride !== undefined) {
         delete childLabels.model;
         delete childLabels.reasoning;

@@ -30,7 +30,7 @@ import { REVEAL_CELL, REVEAL_ROW, useRowReveal } from "./RowReveal";
 import type { RowAction } from "./RowMenu";
 import { rowActions, rowKind } from "./RowMenu";
 import { useScopedSessions } from "./ScopedSessions";
-import { Tip } from "./Tip";
+import { Tip, TooltipGroup } from "./Tip";
 import { useSessionCheckouts } from "../workspaces/ProjectCheckouts";
 import type { Checkout } from "../workspaces/ProjectCheckouts";
 import { SessionRowDetails, SessionRowTitle } from "./SessionRow";
@@ -162,6 +162,7 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
   const empty = groups.attention.length === 0 && groups.rest.length === 0;
   const none = query.trim() === "" ? "No sessions yet." : "No session matches.";
   return (
+    <TooltipGroup>
     <div className="flex flex-col gap-2 px-1 pb-2">
       {dock ? <NeedsYou /> : null}
       {empty ? (
@@ -174,5 +175,6 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
       )}
       {dialogs}
     </div>
+    </TooltipGroup>
   );
 }

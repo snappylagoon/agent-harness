@@ -486,7 +486,7 @@ export function sidebarTests(): void {
       const link = await waitFor(() => within(sidebar()).getByText("Alpha").closest("a")!);
       const item = link.parentElement!;
       expect(item.children).toHaveLength(2);
-      const markTrigger = item.children[1]!.querySelector<HTMLElement>('[title="demo:fast"]')!;
+      const markTrigger = item.children[1]!.querySelector<HTMLElement>('[aria-label="demo:fast"]')!;
       expect(markTrigger).not.toBeNull();
       expect(markTrigger.getAttribute("data-slot")).toBe("tooltip-trigger");
       expect(markTrigger.querySelector("[data-ai-mark]")).not.toBeNull();

@@ -56,7 +56,6 @@ export function SubAgentToggle({ disclosure, title }: { disclosure: NestedDisclo
         aria-label={name}
         aria-expanded={expanded}
         aria-controls={listId}
-        title={name}
         onClick={toggle}
         className="relative z-10 inline-flex size-(--chrome-control-height) shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-sidebar-accent/50 hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50"
       >
@@ -100,13 +99,13 @@ export function NestedChildren({ rootId, currentId, title, disclosure, showStatu
             const label = `${child.name}: ${child.label}`;
             return (
               <li key={child.id} className="flex shrink-0">
+                <Tip label={label}>
                 <button
                   type="button"
                   data-slot="strip-agent"
                   data-session={child.id}
                   data-state={child.view.state}
                   aria-label={label}
-                  title={label}
                   aria-current={child.id === focusedId ? "page" : undefined}
                   onClick={(event) => { event.stopPropagation(); open(child.id); }}
                   className="relative inline-flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-foreground"
@@ -114,10 +113,11 @@ export function NestedChildren({ rootId, currentId, title, disclosure, showStatu
                   <Icon className="size-3.5" aria-hidden="true" />
                   {dot === null ? null : <StateDot state={dot} className="absolute bottom-0 left-1/2 size-1.5 -translate-x-1/2" />}
                 </button>
+                </Tip>
               </li>
             );
           })}
-          {strip.more > 0 ? <li className="shrink-0 px-0.5 text-xs text-muted-foreground tabular-nums" title={`${strip.more} more sub-agents`}>+{strip.more}</li> : null}
+          {strip.more > 0 ? <Tip label={`${strip.more} more sub-agents`}><li className="shrink-0 px-0.5 text-xs text-muted-foreground tabular-nums">+{strip.more}</li></Tip> : null}
         </ul>
         <div className="ml-auto shrink-0" onClick={(event) => event.stopPropagation()}>
           <SubAgentToggle disclosure={disclosure} title={title} />

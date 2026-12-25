@@ -159,13 +159,13 @@ export function CheckoutSummary({ checkout, onHistory, branchLast = false, branc
     ? <span className={`flex min-w-0 items-center gap-1 ${compact ? "shrink-0" : "flex-1"} ${branchTone}`}><GitBranchIcon aria-hidden className="size-3 shrink-0" /><span className={compact ? "sr-only" : "truncate"}><span className="sr-only">Branch </span>{branchText}</span></span>
     : (() => {
         const button = (
-          <button type="button" aria-label={`Open Git history: ${branchText}`} onClick={onHistory}
+          <button type="button" title="" aria-label={`Open Git history: ${branchText}`} onClick={onHistory}
             className={`flex min-h-6 min-w-0 items-center gap-1 rounded-sm text-left ${compact ? "shrink-0" : "flex-1"} ${branchTone} hover:underline focus-visible:outline focus-visible:outline-offset-[-1px]`}>
             <GitBranchIcon aria-hidden className="size-3 shrink-0" />
             {compact ? null : <FadeText className="min-w-0">{branchText}</FadeText>}
           </button>
         );
-        return compact ? button : <Tip label="Open Git history">{button}</Tip>;
+        return compact ? button : <Tip label={`${heading}\nOpen Git history`} className="whitespace-pre-line">{button}</Tip>;
       })();
   const summary = (
     <span
@@ -178,12 +178,15 @@ export function CheckoutSummary({ checkout, onHistory, branchLast = false, branc
       {branchLast ? null : branch}
       {worktrees.length === 0 ? null : onHistory === undefined
         ? <span className={`flex min-w-0 items-center gap-1 ${compact ? "shrink-0" : "flex-1"}`}><GitForkIcon aria-hidden className="size-3 shrink-0" /><span className={compact ? "sr-only" : "truncate"}><span className="sr-only">Worktree </span>{worktreeText}</span></span>
-        : worktrees.map((path) => (
-          <button key={path} type="button" aria-label={`Open worktree folder: ${path}`} title={compact ? undefined : path} onClick={() => void openWorktree(path)} className={`flex min-h-6 min-w-0 items-center gap-1 rounded-sm text-left hover:text-foreground hover:underline focus-visible:outline focus-visible:outline-offset-[-1px] ${compact ? "shrink-0" : "flex-1"}`}>
+        : worktrees.map((path) => {
+          const open = (
+          <button key={path} type="button" aria-label={`Open worktree folder: ${path}`} title="" onClick={() => void openWorktree(path)} className={`flex min-h-6 min-w-0 items-center gap-1 rounded-sm text-left hover:text-foreground hover:underline focus-visible:outline focus-visible:outline-offset-[-1px] ${compact ? "shrink-0" : "flex-1"}`}>
             <GitForkIcon aria-hidden className="size-3 shrink-0" />
             {compact ? null : <span className="truncate">{pathLabel(path)}</span>}
           </button>
-        ))}
+          );
+          return compact ? open : <Tip key={path} label={path}>{open}</Tip>;
+        })}
       {branchLast && branch !== null ? (compact ? branch : <span className="flex min-w-0 flex-[2]">{branch}</span>) : null}
     </span>
   );

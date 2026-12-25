@@ -49,7 +49,6 @@ export function nestedChildrenTests(): void {
       expect(view.queryByRole("list", { name: "Sub-agents" })).toBeNull();
       expect(view.container.querySelector("[data-slot=nested-agent]")).toBeNull();
       const icon = view.getByRole("button", { name: "researcher: Done (unseen)" });
-      expect(icon.getAttribute("title")).toBe("researcher: Done (unseen)");
       expect(within(icon).getByRole("img", { name: "Done, unseen" })).toBeTruthy();
       fireEvent.click(icon);
       expect(window.location.hash).not.toBe(`#/sessions/${session.id}`);
@@ -85,7 +84,7 @@ export function nestedChildrenTests(): void {
           <QueryClientProvider client={queries}><Disclosure rootId={session.id} currentId={session.id} title="Lead" /></QueryClientProvider>
         </ClientProvider>);
         const list = await view.findByRole("list", { name: "Sub-agents" });
-        const markTrigger = list.querySelector<HTMLElement>(`[title="${model}"]`)!;
+        const markTrigger = list.querySelector<HTMLElement>(`[aria-label="${model}"]`)!;
         expect(markTrigger).not.toBeNull();
         expect(markTrigger.getAttribute("data-slot")).toBe("tooltip-trigger");
         expect(markTrigger.querySelector("[data-ai-mark]")).not.toBeNull();

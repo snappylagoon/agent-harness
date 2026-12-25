@@ -23,7 +23,7 @@ export const ROW_MODEL_MARK_TONE = "opacity-60 grayscale transition-[opacity,fil
 export function RowModelMark({ model }: { readonly model: string }) {
   return (
     <Tip label={model}>
-      <span title={model} className={`relative z-10 shrink-0 ${ROW_MODEL_MARK_TONE}`}>
+      <span role="img" aria-label={model} className={`relative z-10 shrink-0 ${ROW_MODEL_MARK_TONE}`}>
         <AiMark name={model} modelId={model} scope={AiIconScope.Lab} size={AiMarkSize.Sm} />
       </span>
     </Tip>

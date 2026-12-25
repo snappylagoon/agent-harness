@@ -43,6 +43,7 @@ import { emitWorktreeChange } from "../Hooks";
 import type { LineageRecord, Project, ProjectRepo } from "../records";
 import { SessionState } from "../records/Session";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
+import { outsideOf, outsideSafe } from "./OutsideUnit";
 import type { ProjectService } from "./Projects";
 import { taskFolderMissing } from "./TaskFolderGuard";
 import { pruneWorktrees, recordedBranch } from "./TaskFolderRecreate";
@@ -208,9 +209,9 @@ export class ProjectWorkspaceService {
 
   constructor(private readonly options: ProjectWorkspaceServiceOptions) {
     this.clock = options.clock ?? systemClock;
-    this.git = options.runGit ?? runGitAsync;
+    this.git = outsideSafe(options.uow, options.runGit ?? runGitAsync);
     this.platform = options.platform ?? process.platform;
-    this.scanner = options.scanner ?? new WorktreeScanner(options.runGit === undefined ? {} : { git: this.git });
+    this.scanner = options.scanner ?? new WorktreeScanner({ git: this.git });
   }
 
   async resolveGitWorkspace(caller: AiCaller, projectId: string, repoRef: string): Promise<{ readonly repoName: string; readonly repoPath: string; readonly workspacesRoot: string }> {
@@ -490,10 +491,15 @@ export class ProjectWorkspaceService {
     return { external, warnings, commonDirs };
   }
 
+  /** A scanner from the host has its own git runner: run it outside the unit. The default scanner uses this.git, which is already outside. */
+  private async scan(start: string): Promise<RepoScan> {
+    return this.options.scanner === undefined ? await this.scanner.scan(start) : await outsideOf(this.options.uow, async () => await this.scanner.scan(start));
+  }
+
   private async discover(repo: ProjectRepo, onRoot: (repo: ProjectRepo, root: string) => Promise<void> = (one, root) => this.storeRoot(one, root)): Promise<RepoScan | null> {
     if (repo.kind !== ProjectRepoKind.Git) {
       try {
-        const found = await this.scanner.scan(repo.path);
+        const found = await this.scan(repo.path);
         const home = found.scan.commonDir;
         return samePath(home, repo.path) || isBelow(home, repo.path) ? found : null;
       } catch {
@@ -501,14 +507,14 @@ export class ProjectWorkspaceService {
       }
     }
     try {
-      return await this.scanner.scan(this.gitRoot(repo));
+      return await this.scan(this.gitRoot(repo));
     } catch (first) {
       const probe = await probeGitAsync(repo.path, { runGit: this.git });
       const root = probe.kind === "repo" ? probe.root : repo.path;
       if (normalizePath(root) === normalizePath(this.gitRoot(repo))) throw first;
       let found: RepoScan;
       try {
-        found = await this.scanner.scan(root);
+        found = await this.scan(root);
       } catch {
         throw first;
       }

@@ -545,7 +545,7 @@ describe("list in two phases", () => {
     const { service, project } = await world(["a"]);
     await service.create(ann, project.id, { name: "t" });
     const plan = await service.listPlan(ann, project.id);
-    const never = new Proxy({}, { get: () => { throw new Error("the git phase used the unit of work"); } }) as ISessionUnitOfWork;
+    const never = new Proxy({}, { get: (_target, key) => { if (key === "outside") return async (fn: () => Promise<unknown>) => await fn(); throw new Error("the git phase used the unit of work"); } }) as ISessionUnitOfWork;
     const bare = new ProjectWorkspaceService({ uow: never, access: new OwnerOnly("default"), tenant: "default", projects: {} as ProjectService, clock: fresh().clock, hooks: { size: 0 } as unknown as HookDispatcher, approvals: null });
     expect(await bare.listFromPlan(plan)).toEqual(await service.list(ann, project.id));
   });

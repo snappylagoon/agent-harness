@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -527,6 +527,21 @@ describe("create copies the include file and links shared directories", () => {
     expect(readFileSync(join(made.repos[0]!.path, "cache", "a.txt"), "utf8")).toBe("a");
     expect(made.repos[0]!.created).toBe(true);
     expect(made.repos[0]!.warnings.some((line) => line.startsWith("nodir:"))).toBe(true);
+  });
+
+  test("a folder in the repo's .worktreeshare is linked without being asked for, and never copied", async () => {
+    const w = await world(["a"]);
+    const repo = w.paths[0]!;
+    writeFileSync(join(repo, ".gitignore"), "references/\n");
+    writeFileSync(join(repo, ".worktreeshare"), "references\n");
+    writeFileSync(join(repo, ".worktreeinclude"), "references/\n");
+    mkdirSync(join(repo, "references"));
+    writeFileSync(join(repo, "references", "note.md"), "kept");
+    const made = await w.service.create(ann, w.project.id, { name: "t" });
+    const worktree = made.repos[0]!.path;
+    expect(readFileSync(join(worktree, "references", "note.md"), "utf8")).toBe("kept");
+    expect(realpathSync(join(worktree, "references"))).toBe(realpathSync(join(repo, "references")));
+    expect(made.repos[0]!.warnings.some((line) => line.includes("linked and never copied"))).toBe(true);
   });
 
   test("a worktree that existed gets neither, and a link or skipped result has no warnings", async () => {

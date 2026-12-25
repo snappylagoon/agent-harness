@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added **shared worktree folders declared by the repository** (projects, sessions, plugin-projects, new config file `.worktreeshare`): a `.worktreeshare` at a repo root lists gitignored folders (one literal repo-relative path per line, same rules, limits and warnings as `.worktreeinclude`) that every new workspace links from the main checkout and never copies; a `.worktreeinclude` entry that is a shared folder or inside one is skipped with a warning. New exports `WORKTREE_SHARE_FILE`, `parseWorktreeShare` and `readWorktreeShare` of `@agent-harness/plugin-projects`; the repository's own `.worktreeshare` holds `references`. See docs/PROJECTS.md.
+
 - Added **activity spinners** (app): blue for a session whose own turn runs, gray for background work, and a gray spinner on projects with any such session. See docs/APP.md.
 
 - Added the method `sessions.activity` (`GET /api/v1/harness/sessions/activity`, scope `sessions:read`, client `sessions.activity({})`, host `listSessionActivity`): `{ items: [{ session_id, project_id | null, activity: "turn" | "background" }] }`, only the sessions with work going on that the caller may view (values: `SessionActivity` of `@agent-harness/protocol`, also from `core`). Added the bus events `process.started` and `process.exited` (`session_id`, `process_id`) for the processes of the process and candidate tools, the `processListener` option of `@agent-harness/plugin-tools/Builtin` and `ProcessListener` of `agent`, and `ISessionTurnRepository.working()` (a custom repository must add it).

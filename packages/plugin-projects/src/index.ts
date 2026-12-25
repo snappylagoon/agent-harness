@@ -55,9 +55,12 @@ export {
   WORKTREE_INCLUDE_FILE,
   WORKTREE_INCLUDE_MAX_BYTES,
   WORKTREE_INCLUDE_MAX_ENTRIES,
+  WORKTREE_SHARE_FILE,
   copyWorktreeInclude,
   linkSharedDirectories,
   parseWorktreeInclude,
+  parseWorktreeShare,
+  readWorktreeShare,
 } from "./WorktreeInclude";
 export type { ICopyOptions, ICopyResult, ILinkResult, IParsedInclude } from "./WorktreeInclude";
 export { KeyedLock } from "./KeyedLock";

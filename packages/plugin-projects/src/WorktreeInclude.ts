@@ -4,6 +4,8 @@ import { dirname, join, resolve, sep } from "node:path";
 import type { GitRunnerLike } from "./GitAsync";
 
 export const WORKTREE_INCLUDE_FILE = ".worktreeinclude";
+/** Folders a new worktree links from the main checkout and never copies, one repo-relative path per line. */
+export const WORKTREE_SHARE_FILE = ".worktreeshare";
 export const WORKTREE_INCLUDE_MAX_BYTES = 256 * 1024;
 export const WORKTREE_INCLUDE_MAX_ENTRIES = 1000;
 export const WORKTREE_COPY_MAX_BYTES = 2 * 1024 ** 3;
@@ -46,7 +48,7 @@ function literalPath(raw: string): { readonly path: string } | { readonly refuse
   return { path };
 }
 
-export function parseWorktreeInclude(text: string): IParsedInclude {
+function parseLiteralEntries(text: string, file: string): IParsedInclude {
   const entries: string[] = [];
   const warnings: string[] = [];
   const seen = new Set<string>();
@@ -55,12 +57,12 @@ export function parseWorktreeInclude(text: string): IParsedInclude {
     if (trimmed === "" || trimmed.startsWith("#")) continue;
     const parsed = literalPath(trimmed);
     if ("refused" in parsed) {
-      warnings.push(`${WORKTREE_INCLUDE_FILE}: line "${trimmed}" refused: ${parsed.refused}`);
+      warnings.push(`${file}: line "${trimmed}" refused: ${parsed.refused}`);
       continue;
     }
     if (seen.has(parsed.path)) continue;
     if (entries.length >= WORKTREE_INCLUDE_MAX_ENTRIES) {
-      warnings.push(`${WORKTREE_INCLUDE_FILE}: more than ${WORKTREE_INCLUDE_MAX_ENTRIES} entries, the rest are ignored`);
+      warnings.push(`${file}: more than ${WORKTREE_INCLUDE_MAX_ENTRIES} entries, the rest are ignored`);
       break;
     }
     seen.add(parsed.path);
@@ -68,6 +70,32 @@ export function parseWorktreeInclude(text: string): IParsedInclude {
   }
   return { entries, warnings };
 }
+
+export function parseWorktreeInclude(text: string): IParsedInclude {
+  return parseLiteralEntries(text, WORKTREE_INCLUDE_FILE);
+}
+
+export function parseWorktreeShare(text: string): IParsedInclude {
+  return parseLiteralEntries(text, WORKTREE_SHARE_FILE);
+}
+
+/** The folders the repo asks a new worktree to link (never copy), read from `.worktreeshare` at its root. */
+export function readWorktreeShare(repoRoot: string): IParsedInclude {
+  const file = join(repoRoot, WORKTREE_SHARE_FILE);
+  try {
+    const info = lstatOrNull(file);
+    if (!info || !info.isFile()) return { entries: [], warnings: [] };
+    if (info.size > WORKTREE_INCLUDE_MAX_BYTES) {
+      return { entries: [], warnings: [`${WORKTREE_SHARE_FILE}: larger than ${WORKTREE_INCLUDE_MAX_BYTES} bytes, nothing linked`] };
+    }
+    return parseWorktreeShare(readFileSync(file, "utf8"));
+  } catch (error) {
+    return { entries: [], warnings: [`${WORKTREE_SHARE_FILE}: ${message(error)}`] };
+  }
+}
+
+const insideShared = (entry: string, shared: readonly string[]): boolean =>
+  shared.some((dir) => entry === dir || entry.startsWith(`${dir}/`));
 
 async function isIgnored(repoRoot: string, entry: string, git: GitRunnerLike): Promise<boolean> {
   try {
@@ -149,6 +177,7 @@ export async function copyWorktreeInclude(repoRoot: string, dest: string, git: G
     }
     const parsed = parseWorktreeInclude(readFileSync(file, "utf8"));
     warnings.push(...parsed.warnings);
+    const shared = readWorktreeShare(repoRoot).entries;
     const budget: IBudget = {
       files: 0,
       bytes: 0,
@@ -157,6 +186,10 @@ export async function copyWorktreeInclude(repoRoot: string, dest: string, git: G
     };
     for (const entry of parsed.entries) {
       try {
+        if (insideShared(entry, shared)) {
+          warnings.push(`${entry}: a shared directory (${WORKTREE_SHARE_FILE}), linked and never copied`);
+          continue;
+        }
         const skip = await checkEntry(repoRoot, entry, git);
         if (skip) {
           warnings.push(skip);

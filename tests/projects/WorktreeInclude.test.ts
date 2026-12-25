@@ -7,9 +7,12 @@ import {
   WORKTREE_INCLUDE_FILE,
   WORKTREE_INCLUDE_MAX_BYTES,
   WORKTREE_INCLUDE_MAX_ENTRIES,
+  WORKTREE_SHARE_FILE,
   copyWorktreeInclude,
   linkSharedDirectories,
   parseWorktreeInclude,
+  parseWorktreeShare,
+  readWorktreeShare,
   runGit,
 } from "@agent-harness/plugin-projects";
 
@@ -163,5 +166,42 @@ describe("linkSharedDirectories", () => {
     const result = await linkSharedDirectories(repo, join(dest, "blocker"), ["cache"], runGit);
     expect(result.linked).toEqual([]);
     expect(result.warnings).toHaveLength(1);
+  });
+});
+
+describe("the .worktreeshare file", () => {
+  const write = (repo: string, lines: string): void => writeFileSync(join(repo, WORKTREE_SHARE_FILE), lines);
+
+  const shared: readonly [string, string, string[], number][] = [
+    ["literal", "references", ["references"], 0],
+    ["comment, blank, crlf and slash", "# c\r\n\r\ncache/\r\nreferences\r\n", ["cache", "references"], 0],
+    ["refused lines", "*.txt\n../up\n/etc\n", [], 3],
+    ["duplicate", "cache\ncache", ["cache"], 0],
+  ];
+  test.each(shared)("%s", (_name, text, entries, warnings) => {
+    const parsed = parseWorktreeShare(text);
+    expect(parsed.entries).toEqual(entries);
+    expect(parsed.warnings).toHaveLength(warnings);
+  });
+
+  test("no file gives nothing", () => {
+    const { repo } = repoWith("", {});
+    expect(readWorktreeShare(repo)).toEqual({ entries: [], warnings: [] });
+  });
+
+  test("a shared folder is never copied, even when .worktreeinclude names it", async () => {
+    const { repo, dest } = repoWith("cache/\ncache/a.txt\n.env", { "cache/a.txt": "a", ".env": "A=1" });
+    write(repo, "cache\n");
+    const result = await copyWorktreeInclude(repo, dest, runGit);
+    expect(result.copied).toEqual([".env"]);
+    expect(existsSync(join(dest, "cache"))).toBe(false);
+    expect(readFileSync(join(dest, ".env"), "utf8")).toBe("A=1");
+    expect(result.warnings.filter((line) => line.includes("linked and never copied"))).toHaveLength(2);
+  });
+
+  test("a bad line is a warning of the create, not a failure", async () => {
+    const { repo } = repoWith("", {});
+    write(repo, "node_modules\n*.tmp\n");
+    expect(readWorktreeShare(repo)).toEqual({ entries: ["node_modules"], warnings: [".worktreeshare: line \"*.tmp\" refused: globs are not allowed"] });
   });
 });

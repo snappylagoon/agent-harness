@@ -2,7 +2,7 @@
 
 External repositories, libraries, specifications, model artefacts, and audio samples studied, benchmarked, or compared while designing and building `agent-harness`.
 
-Local research clones live under `references/` (gitignored; shared across Orca worktrees via `orca.yaml`) and are treated as read-only reference material unless explicitly noted under provenance notices.
+Local research clones live under `references/` (gitignored; linked into new worktrees instead of copied: `.worktreeshare` for this repository's workspaces, `orca.yaml` for Orca and `.claude/settings.json` for Claude Code) and are treated as read-only reference material unless explicitly noted under provenance notices. Every clone in the tables below is a shallow `--depth 1` clone of the upstream default branch (the most recent commit as of 2026-12-25; `pi-mono` and `pi` point at the same commit).
 
 ---
 
@@ -16,9 +16,9 @@ Local research clones live under `references/` (gitignored; shared across Orca w
 | **Orca** | [stablyai/orca](https://github.com/stablyai/orca) | MIT | `references/orca` | Multi-repo projects & task folders, git worktree lifecycle and tri-state probing, docking workspace layout, subscription CLI harnesses, local speech/dictation catalogue & GPU fallback |
 | **T3 Code** | [pingdotgg/t3code](https://github.com/pingdotgg/t3code) (`@t3tools/monorepo`) | MIT | `references/t3code` | Coding-agent control plane, git worktree detection & `VcsDriver`, forge PR sync architecture, subscription/ACP agent surfaces, dictation comparison |
 | **pi-mono** | [badlogic/pi-mono](https://github.com/badlogic/pi-mono) | MIT | `references/pi-mono` | Multi-provider reasoning & thinking block replay, Bedrock Converse tool-call streaming, composer pills & skill loading (`docs/specs/references/pi-mono/`) |
-| **pi** | [earendil-works/pi](https://github.com/earendil-works/pi) | MIT | `references/pi` | Pi coding-agent CLI, skills, extensions, and harness integration |
+| **pi** | [earendil-works/pi](https://github.com/earendil-works/pi) | MIT | `references/pi` | Pi coding-agent CLI, skills, extensions, harness integration; Pi Roam (`apps/roam`, `packages/chord`) and the durability package (`packages/durable`) (`docs/specs/2026-12-25-malleable-shell-and-fullstack-plugins-plan.md`) |
 | **DeepSeek TUI** | [Hmbown/DeepSeek-TUI](https://github.com/Hmbown/DeepSeek-TUI) | MIT | `references/deepseek-tui` | Terminal UI composer pills and skill-loading comparison |
-| **FreeHand** | FreeHand (`freehand`) | — | `references/FreeHand` *(historical study)* | Single-shell-tool loop, spilled bash output, per-turn workspace snapshots & Changes/Undo feed, per-turn meter note, and A/B evidence gate (`docs/specs/FREEHAND_ADOPTION_PLAN.md`) |
+| **FreeHand** | FreeHand (`freehand`) | — | *(no upstream; not cloned)* | Single-shell-tool loop, spilled bash output, per-turn workspace snapshots & Changes/Undo feed, per-turn meter note, and A/B evidence gate (`docs/specs/FREEHAND_ADOPTION_PLAN.md`) |
 | **freefall** | [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) | MIT | `references/freefall` | Native desktop computer-use actions, multi-display capture on Windows, and dictation/computer-use composition (`docs/specs/2026-12-17-computer-use-plan.md`) |
 
 ### Code Graph & Codebase Intelligence

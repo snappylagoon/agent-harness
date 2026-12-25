@@ -16,6 +16,7 @@ import {
   KeyedLock,
   linkFolder,
   linkSharedDirectories,
+  readWorktreeShare,
   isBelow,
   listWorktrees,
   normalizePath,
@@ -724,12 +725,14 @@ export class ProjectWorkspaceService {
   private async copyAndLink(repo: ProjectRepo, dest: string, input: CreateWorkspaceInput): Promise<string[]> {
     const warnings: string[] = [];
     const root = this.gitRoot(repo);
+    const share = readWorktreeShare(root);
+    warnings.push(...share.warnings);
     try {
       warnings.push(...(await copyWorktreeInclude(root, dest, this.git)).warnings);
     } catch (error) {
       warnings.push(`.worktreeinclude: ${error instanceof Error ? error.message : String(error)}`);
     }
-    const dirs = input.sharedDirectories ?? [];
+    const dirs = [...new Set([...share.entries, ...(input.sharedDirectories ?? [])])];
     if (dirs.length > 0) {
       try {
         warnings.push(...(await linkSharedDirectories(root, dest, dirs, this.git)).warnings);

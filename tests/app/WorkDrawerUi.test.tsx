@@ -9,6 +9,7 @@ import { TurnCard } from "@agent-harness/app/features/chat/TurnCard";
 import { resetDrawers } from "@agent-harness/app/features/chat/WorkDrawerState";
 import type { ToolView } from "@agent-harness/app/feed/Reducer";
 import { TurnStage } from "@agent-harness/app/feed/TurnStage";
+import { LiveTurnPhase } from "@agent-harness/app/feed/TurnStatus";
 import type { TurnView } from "@agent-harness/app/feed/TurnView";
 
 
@@ -573,5 +574,76 @@ describe("how the bar reads when a turn ends or is stopped", () => {
   test("a running turn with no start time shows no length instead of restarting at 0s", () => {
     expect(drawer(draw(working({ startedAt: null })).container)!.textContent).toMatch(/^Working/);
     expect(drawer(draw(working({ startedAt: null })).container)!.textContent).not.toMatch(/\d+s/);
+  });
+});
+
+describe("LiveTurnPhase headers and spinners", () => {
+  test.each([
+    ["CreatingSession", LiveTurnPhase.CreatingSession, null, "Creating session", "Creating session…", "Creating session"],
+    ["PreparingRequest", LiveTurnPhase.PreparingRequest, null, "Preparing request", "Preparing request…", "Preparing request"],
+    ["StartingAgent (built-in)", LiveTurnPhase.StartingAgent, null, "Starting agent", "Starting agent…", "Starting agent"],
+    ["StartingAgent (external harness)", LiveTurnPhase.StartingAgent, "Codex", "Starting Codex", "Waiting for Codex…", "Waiting for Codex"],
+  ] as const)("%s shows bare phase copy without Working for 0s", (_name, phase, harness, header, spinnerText, spinnerAria) => {
+    const { container } = draw(working({ parts: [], tools: {}, phase, startedAt: Date.now() }), harness);
+    expect(drawer(container)!.textContent).toBe(header);
+    expect(activity(container)).toBeNull();
+    fireEvent.click(drawer(container)!);
+    expect(spinnerRow(container)?.textContent).toBe(spinnerText);
+    expect(spinner(container)?.getAttribute("aria-label")).toBe(spinnerAria);
+  });
+
+  test("Working with loopActivity surfaces pre-model operation before first output", () => {
+    const { container } = draw(working({ parts: [], tools: {}, phase: LiveTurnPhase.Working, loopActivity: "Selecting tools" }));
+    expect(drawer(container)!.textContent).toMatch(/^Working for \d+s · Selecting tools$/);
+    expect(activity(container)).toBe("Selecting tools");
+  });
+
+  test("FinalAnswer shows Final answer with elapsed duration and matching spinner", () => {
+    const { container } = draw(working({ parts: [], tools: {}, streaming: "Drafting reply", phase: LiveTurnPhase.FinalAnswer }));
+    expect(drawer(container)!.textContent).toMatch(/^Final answer · \d+s$/);
+    fireEvent.click(drawer(container)!);
+    expect(spinnerRow(container)?.textContent).toBe("Final answer…");
+    expect(spinner(container)?.getAttribute("aria-label")).toBe("Final answer");
+  });
+
+  test("Finishing stays live even after turn.ended sets FinalAnswer stage, then settles to Worked for Ns once live is false", () => {
+    const startedAt = Date.now() - 76_000;
+    const endedAt = startedAt + 76_000;
+    const finishing = working({
+      state: TurnStage.FinalAnswer,
+      live: true,
+      phase: LiveTurnPhase.Finishing,
+      startedAt,
+      endedAt,
+    });
+    const shown = draw(finishing);
+    expect(drawer(shown.container)!.textContent).toMatch(/^Finishing · 1m 1\ds$/);
+    expect(shown.container.querySelector("[data-slot=work-header]")?.classList.contains("shimmer")).toBe(true);
+    fireEvent.click(drawer(shown.container)!);
+    expect(spinnerRow(shown.container)?.textContent).toBe("Finishing…");
+
+    shown.rerender(page({ ...finishing, live: false }));
+    expect(drawer(shown.container)!.textContent).toBe("Worked for 1m 16s");
+    expect(spinnerRow(shown.container)).toBeNull();
+  });
+
+  test("a plain-text turn shows Final answer and Finishing while live, then collapses when settled", () => {
+    const startedAt = Date.now() - 12_000;
+    const endedAt = startedAt + 12_000;
+    const plain = {
+      parts: [{ kind: "text", text: "Just an answer." }] as TurnView["parts"],
+      tools: {},
+      startedAt,
+      endedAt,
+    };
+    const shown = draw(working({ ...plain, phase: LiveTurnPhase.FinalAnswer }));
+    expect(drawer(shown.container)!.textContent).toMatch(/^Final answer · \d+s$/);
+
+    shown.rerender(page(working({ ...plain, state: TurnStage.FinalAnswer, phase: LiveTurnPhase.Finishing })));
+    expect(drawer(shown.container)!.textContent).toMatch(/^Finishing · \d+s$/);
+
+    shown.rerender(page(view({ ...plain, state: TurnStage.FinalAnswer, live: false })));
+    expect(drawer(shown.container)).toBeNull();
+    expect(shown.getByText("Just an answer.")).toBeDefined();
   });
 });

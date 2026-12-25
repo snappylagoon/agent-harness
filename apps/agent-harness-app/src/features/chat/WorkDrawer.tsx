@@ -9,7 +9,7 @@ import { CollapsibleContent } from "@/components/ui/collapsible";
 import { TraceCollapsible, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import { TurnStage } from "../../feed/TurnStage";
 import type { ToolView } from "../../feed/Reducer";
-import { ActiveSource, describeActiveTurnLabel, describeTurnStatus, formatActiveTurnLabel, formatTurnStatus } from "../../feed/TurnStatus";
+import { LiveTurnPhase, describeLiveTurnHeader, describeTurnStatus, formatTurnStatus } from "../../feed/TurnStatus";
 import { WorkPhase, activityOf, foldedAt, activityText, sectionSpanOf, turnSpinnerStatus } from "../../feed/TurnWork";
 import type { WorkSpan } from "../../feed/TurnWork";
 import type { TurnWork } from "../../feed/TurnWork";
@@ -65,30 +65,65 @@ function WorkSteps({ stepsRef, children }: { readonly stepsRef?: RefObject<HTMLD
   );
 }
 
-/** The only part that ticks: a section that has ended is plain text and does not render every second. */
-function RunningLength({ span }: { readonly span: WorkSpan }): ReactNode {
+type LiveHeaderProps = {
+  readonly span: WorkSpan;
+  readonly phase: LiveTurnPhase;
+  readonly harnessName?: string;
+  readonly cancelling?: boolean;
+  readonly retrying?: string;
+  readonly activity?: string;
+  readonly active: boolean;
+  readonly label?: string;
+};
+
+/** Ticks only for live sections whose header displays an elapsed duration. */
+function TickingHeader({ span, phase, harnessName, cancelling, retrying, activity, active, label }: LiveHeaderProps): ReactNode {
   const now = useSecondClock();
-  return formatTurnStatus(describeTurnStatus(span, now, { running: true }));
+  return (
+    <HeaderContent
+      header={describeLiveTurnHeader({ span, now, phase, harnessName, cancelling, retrying, activity, active })}
+      active={active}
+      label={label}
+    />
+  );
 }
 
-function sectionLength(span: WorkSpan): ReactNode {
-  if (span.live || span.endedAt === null) return <RunningLength span={span} />;
-  return formatTurnStatus(describeTurnStatus(span, 0, { running: true }));
-}
-
-function WorkingTitle({ span, activity, active, label }: { readonly span: WorkSpan; readonly activity: string | null; readonly active: boolean; readonly label?: string }): ReactNode {
+function HeaderContent({ header, active, label }: { readonly header: ReturnType<typeof describeLiveTurnHeader>; readonly active: boolean; readonly label?: string }): ReactNode {
   return (
     <TraceTitle data-slot="work-header" aria-live="off" className={cn("tabular-nums", active && "shimmer")}>
       {label === undefined ? null : `${label} · `}
-      {sectionLength(span)}
-      {activity === null ? null : (
+      {header.title}
+      {header.detail === null ? null : (
         <>
           {" · "}
-          <span data-slot="work-activity">{activity}</span>
+          <span data-slot="work-activity">{header.detail}</span>
         </>
       )}
     </TraceTitle>
   );
+}
+
+const phaseUsesClock = (phase: LiveTurnPhase): boolean =>
+  phase === LiveTurnPhase.Working || phase === LiveTurnPhase.FinalAnswer || phase === LiveTurnPhase.Finishing;
+
+function WorkingTitle({ span, phase, harnessName, cancelling, retrying, activity, active, label }: LiveHeaderProps): ReactNode {
+  const ticks = phaseUsesClock(phase) && (span.live || span.endedAt === null);
+  if (ticks) {
+    return (
+      <TickingHeader
+        span={span}
+        phase={phase}
+        harnessName={harnessName}
+        cancelling={cancelling}
+        retrying={retrying}
+        activity={activity}
+        active={active}
+        label={label}
+      />
+    );
+  }
+  const header = describeLiveTurnHeader({ span, now: 0, phase, harnessName, cancelling, retrying, activity, active });
+  return <HeaderContent header={header} active={active} label={label} />;
 }
 
 function WorkingDrawer({ drawerId, view, span, active, harnessName, label, children, recipientOf }: { readonly drawerId: string; readonly view: TurnView; readonly span: WorkSpan; readonly active: boolean; readonly harnessName: string | null; readonly label?: string; readonly children: ReactNode; readonly recipientOf?: (tool: ToolView) => string | undefined }): ReactNode {
@@ -96,9 +131,9 @@ function WorkingDrawer({ drawerId, view, span, active, harnessName, label, child
   const sticky = useStickyWorkDrawer(open);
   const steps = useRef<HTMLDivElement>(null);
   useFollowBottom(steps, open && active);
-  const hasOutput = view.parts.length > 0 || view.streaming !== "" || view.reasoning !== "";
-  const live = describeActiveTurnLabel({ cancelling: view.cancelling, retrying: view.retrying, activity: hasOutput ? activityText(activityOf(view, recipientOf)) : null });
-  const text = active && (live.source === ActiveSource.Stopping || live.source === ActiveSource.Retrying || live.source === ActiveSource.Activity) ? formatActiveTurnLabel(live).label : null;
+  const hasOutput = view.parts.length > 0 || view.streaming !== "" || view.reasoning !== "" || (view.loopActivity !== null && view.loopActivity !== undefined && view.loopActivity !== "");
+  const phase = active ? (view.phase ?? LiveTurnPhase.Working) : LiveTurnPhase.Working;
+  const activity = active && phase === LiveTurnPhase.Working && hasOutput ? activityText(activityOf(view, recipientOf)) : undefined;
   return (
     <TraceCollapsible
       ref={sticky.rootRef}
@@ -118,7 +153,16 @@ function WorkingDrawer({ drawerId, view, span, active, harnessName, label, child
       >
         <TraceLine status={active ? "running" : undefined}>
           {label === undefined ? null : <TraceIcon><BotIcon /></TraceIcon>}
-          <WorkingTitle span={span} activity={text} active={active} label={label} />
+          <WorkingTitle
+            span={span}
+            phase={phase}
+            harnessName={harnessName ?? undefined}
+            cancelling={view.cancelling}
+            retrying={view.retrying ?? undefined}
+            activity={activity}
+            active={active}
+            label={label}
+          />
         </TraceLine>
       </TraceCollapsibleTrigger>
       <CollapsibleContent data-slot="work-drawer-content" className={ANIMATED_PANEL}>
@@ -216,7 +260,7 @@ export function WorkLayout({
     if (last !== undefined && last.at + last.nodes.length === index) last.nodes.push(step);
     else chunks.push({ at: index, nodes: [step] });
   });
-  const running = working && view.state === TurnStage.Running;
+  const running = working && (view.state === TurnStage.Running || view.phase === LiveTurnPhase.Finishing);
   if ((running || label !== undefined) && chunks.length === 0) chunks.push({ at: nodes.length, nodes: [] });
   const drawerAt = new Map<number, ReactNode>(
     chunks.map((chunk, index) => {

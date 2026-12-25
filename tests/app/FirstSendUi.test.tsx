@@ -21,7 +21,7 @@ const MESSAGE = "Hello optimistic world";
 const pendingText = (): string => document.querySelector("section[aria-label=Chat][data-state]")?.textContent ?? "";
 const storedText = (): string => document.querySelector("article[data-turn]")?.textContent ?? "";
 
-async function landing(options: { readonly hold?: Promise<void>; readonly holdTranscript?: Promise<void>;
+async function landing(options: { readonly hold?: Promise<void>; readonly holdStart?: Promise<void>; readonly holdTranscript?: Promise<void>;
   readonly noUserRow?: { reads: number }; readonly failCreate?: boolean; readonly oldSessions?: number } = {}) {
   const demo = createDemoBackend({ validate: false });
   for (let index = 0; index < (options.oldSessions ?? 0); index += 1) await demo.client.sessions.create({ title: `Old ${index}` });
@@ -35,6 +35,18 @@ async function landing(options: { readonly hold?: Promise<void>; readonly holdTr
   const client = new Proxy(inner as object, {
     get(target, key, receiver) {
       const value = Reflect.get(target, key, receiver);
+      if (key === "turns" && options.holdStart !== undefined) {
+        return new Proxy(value as object, {
+          get(turns, name, inside) {
+            const method = Reflect.get(turns, name, inside);
+            if (name !== "start") return method;
+            return async (params: unknown, call: unknown) => {
+              await options.holdStart;
+              return await (method as (a: unknown, b: unknown) => Promise<unknown>)(params, call);
+            };
+          },
+        });
+      }
       if (key !== "sessions") return value;
       return new Proxy(value as object, {
         get(sessions, name, inside) {
@@ -69,16 +81,22 @@ async function landing(options: { readonly hold?: Promise<void>; readonly holdTr
 }
 
 test("the message and the chat address are there before the host answers sessions.create", async () => {
-  let release: () => void = () => undefined;
-  const hold = new Promise<void>((resolve) => { release = resolve; });
-  const { box, view, created, demo } = await landing({ hold });
+  let releaseCreate: () => void = () => undefined;
+  let releaseStart: () => void = () => undefined;
+  const hold = new Promise<void>((resolve) => { releaseCreate = resolve; });
+  const holdStart = new Promise<void>((resolve) => { releaseStart = resolve; });
+  const { box, created, demo } = await landing({ hold, holdStart });
   fireEvent.keyDown(box, { key: "Enter", code: "Enter" });
   await waitFor(() => expect(window.location.hash).toMatch(/^#\/.*sessions\/[A-Za-z0-9_-]{8,}/), { timeout: 8000 });
   await waitFor(() => expect(pendingText()).toContain(MESSAGE));
+  expect(document.querySelector("section[aria-label=Chat][data-state] [data-slot=work-header]")?.textContent).toBe("Creating session");
+  expect(pendingText()).not.toContain("Sending");
   const id = /sessions\/([A-Za-z0-9_-]+)/.exec(window.location.hash)![1]!;
   expect(created).toHaveLength(1);
   expect((created[0] as { sessionId?: string }).sessionId).toBe(id);
-  release();
+  releaseCreate();
+  await waitFor(() => expect(document.querySelector("section[aria-label=Chat][data-state] [data-slot=work-header]")?.textContent).toBe("Preparing request"), { timeout: 8000 });
+  releaseStart();
   await waitFor(async () => expect((await demo.client.sessions.get({ sessionId: id })).session.id).toBe(id), { timeout: 8000 });
   await waitFor(() => expect(storedText()).toContain(MESSAGE), { timeout: 8000 });
   expect(window.location.hash).toContain(id);

@@ -180,8 +180,26 @@ export const messages: Messages = {
   "app.composer.commands": [
     "Côômmáánds"
   ],
+  "app.composer.copy": [
+    "Côôpy"
+  ],
   "app.composer.councilMembers": [
     "Côôüüncïïl mëëmbëërs"
+  ],
+  "app.composer.createFromSelection": [
+    "Crëëáátëë frôôm sëëlëëctïïôôn"
+  ],
+  "app.composer.createFromSelectionHint": [
+    "Sëëlëëct tëëxt ïïn thëë mëëssáágëë bôôx fïïrst"
+  ],
+  "app.composer.createPrompt": [
+    "Prôômpt"
+  ],
+  "app.composer.createSkill": [
+    "Skïïll"
+  ],
+  "app.composer.cut": [
+    "Cüüt"
   ],
   "app.composer.dictationBackpressure": [
     "Thëë spëëëëch ëëngïïnëë côôüüld nôôt këëëëp üüp wïïth thëë rëëcôôrdïïng. Try áágááïïn, ôôr pïïck áá fáástëër môôdëël ïïn Sëëttïïngs > Vôôïïcëë."
@@ -313,6 +331,9 @@ export const messages: Messages = {
   "app.composer.editingQueued": [
     "ËËdïïtïïng áá qüüëëüüëëd mëëssáágëë"
   ],
+  "app.composer.editorMenu": [
+    "Mëëssáágëë ááctïïôôns"
+  ],
   "app.composer.files": [
     "Fïïlëës tôô ááttáách"
   ],
@@ -327,6 +348,9 @@ export const messages: Messages = {
   ],
   "app.composer.message": [
     "Mëëssáágëë"
+  ],
+  "app.composer.paste": [
+    "Páástëë"
   ],
   "app.composer.pastedTextSize": [
     "Páástëëd tëëxt · ",
@@ -367,6 +391,9 @@ export const messages: Messages = {
   "app.composer.saveEditTip": [
     "Sáávëë ëëdïït (ËËntëër)"
   ],
+  "app.composer.selectAll": [
+    "Sëëlëëct ááll"
+  ],
   "app.composer.send": [
     "Sëënd"
   ],
@@ -393,6 +420,9 @@ export const messages: Messages = {
   ],
   "app.composer.stop": [
     "Stôôp"
+  ],
+  "app.composer.undo": [
+    "ÜÜndôô"
   ],
   "app.composer.viewAttachments": [
     "Vïïëëw ááttááchmëënts"

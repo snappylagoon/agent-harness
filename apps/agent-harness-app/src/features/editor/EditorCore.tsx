@@ -1,3 +1,4 @@
+import { undo } from "@codemirror/commands";
 import { Annotation, Compartment, EditorSelection, EditorState, Transaction } from "@codemirror/state";
 import type { Extension } from "@codemirror/state";
 import { language } from "@codemirror/language";
@@ -108,6 +109,7 @@ export function EditorCore({ value, onChange, onCaret, profile, commands, extras
           getSelection: () => ({ from: view.state.selection.main.from, to: view.state.selection.main.to }),
           replaceRange: (from, to, insert, caret) =>
             view.dispatch({ changes: { from, to, insert }, selection: EditorSelection.cursor(caret ?? from + insert.length), userEvent: "input", scrollIntoView: true }),
+          undo: () => undo(view),
           pills: (kind) => drawnPills(view, kind),
           removePill: (range) => removeDrawnPill(view, range),
         },

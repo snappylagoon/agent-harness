@@ -180,8 +180,26 @@ export const messages: Messages = {
   "app.composer.commands": [
     "Commands"
   ],
+  "app.composer.copy": [
+    "Copy"
+  ],
   "app.composer.councilMembers": [
     "Council members"
+  ],
+  "app.composer.createFromSelection": [
+    "Create from selection"
+  ],
+  "app.composer.createFromSelectionHint": [
+    "Select text in the message box first"
+  ],
+  "app.composer.createPrompt": [
+    "Prompt"
+  ],
+  "app.composer.createSkill": [
+    "Skill"
+  ],
+  "app.composer.cut": [
+    "Cut"
   ],
   "app.composer.dictationBackpressure": [
     "The speech engine could not keep up with the recording. Try again, or pick a faster model in Settings > Voice."
@@ -313,6 +331,9 @@ export const messages: Messages = {
   "app.composer.editingQueued": [
     "Editing a queued message"
   ],
+  "app.composer.editorMenu": [
+    "Message actions"
+  ],
   "app.composer.files": [
     "Files to attach"
   ],
@@ -327,6 +348,9 @@ export const messages: Messages = {
   ],
   "app.composer.message": [
     "Message"
+  ],
+  "app.composer.paste": [
+    "Paste"
   ],
   "app.composer.pastedTextSize": [
     "Pasted text · ",
@@ -367,6 +391,9 @@ export const messages: Messages = {
   "app.composer.saveEditTip": [
     "Save edit (Enter)"
   ],
+  "app.composer.selectAll": [
+    "Select all"
+  ],
   "app.composer.send": [
     "Send"
   ],
@@ -393,6 +420,9 @@ export const messages: Messages = {
   ],
   "app.composer.stop": [
     "Stop"
+  ],
+  "app.composer.undo": [
+    "Undo"
   ],
   "app.composer.viewAttachments": [
     "View attachments"

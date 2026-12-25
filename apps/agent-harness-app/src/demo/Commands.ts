@@ -18,7 +18,9 @@ import { parseComputerProfilePatterns } from "@agent-harness/protocol/ComputerAu
 import { createCommandFiles } from "./CommandFiles";
 import type { DemoContext } from "./Context";
 import { ClientActionId } from "../features/chat/ActionIds";
+import { SKILL_NAME_RULE } from "../features/settings/Skills";
 import { matchMembers } from "../features/settings/ToolGroupEditor";
+import { parseYaml } from "../lib/Yaml";
 import { PluginCapability } from "../../../../packages/kernel/src/Capabilities";
 import { hashOf } from "./Versions";
 import type { DemoVersions } from "./Versions";
@@ -269,7 +271,7 @@ const CARD_ACTIONS: Record<CardState, readonly string[]> = { available: ["instal
 
 const PLUGIN_SEAMS: ReadonlySet<string> = new Set(["clock", "storage"]);
 
-export function createCommands(context: DemoContext, hooks: CommandsHooks, versions: DemoVersions): { readonly script: Script; readonly setCommunityEnabled: (params: { ref: string; enabled: boolean }) => unknown; readonly expandPrompts: (text: string, typedNames?: readonly string[]) => string } {
+export function createCommands(context: DemoContext, hooks: CommandsHooks, versions: DemoVersions): { readonly script: Script; readonly userSkills: () => readonly Record<string, unknown>[]; readonly setCommunityEnabled: (params: { ref: string; enabled: boolean }) => unknown; readonly expandPrompts: (text: string, typedNames?: readonly string[]) => string } {
   const files = createCommandFiles((sessionId) => void context.sessionOf(sessionId));
   const all = (): readonly Command[] => COMMANDS;
   const switched = new Map<string, boolean>();
@@ -377,6 +379,46 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
     }
     return byName[0];
   };
+  type UserSkillRecord = { name: string; description: string; body: string; skillMd: string; files: Record<string, string> };
+  const userSkills = new Map<string, UserSkillRecord>();
+  const parseDemoSkillMd = (skillMd: string): { description: string; body: string } => {
+    const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(skillMd);
+    if (match === null) {
+      return { description: "", body: skillMd.trim() };
+    }
+    try {
+      const front = parseYaml(match[1] ?? "");
+      const description = typeof front === "object" && front !== null && typeof (front as Record<string, unknown>).description === "string"
+        ? ((front as Record<string, unknown>).description as string)
+        : "";
+      return { description, body: (match[2] ?? "").trim() };
+    } catch {
+      return { description: "", body: (match[2] ?? "").trim() };
+    }
+  };
+  const userSkillSummary = (record: UserSkillRecord) => ({
+    name: record.name,
+    description: record.description,
+    loading: "on_demand" as const,
+    plugin: null,
+    inputs: [],
+    origin: SkillOrigin.User,
+    editable: true,
+    referenceCount: 0,
+    brokenCount: 0,
+    scope: "user" as const,
+    linkedTools: [],
+    ...skillTokensOf(record.name, record.description, record.body, Object.values(record.files).join("\n")),
+  });
+  const userSkillDetail = (record: UserSkillRecord) => ({
+    ...userSkillSummary(record),
+    references: { tools: [], mcpServers: [] },
+    body: record.body,
+    userInvocable: true,
+    allowedTools: [],
+    skillMd: record.skillMd,
+    files: record.files,
+  });
   const script: Script = {
     ...files.script,
     "browser_profiles.list": () => ({ items: [...profiles.keys()].map(profileView).sort((a, b) => a.name.localeCompare(b.name)), nextCursor: null }),
@@ -500,8 +542,18 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
           return assertNever(command.kind, "command kind");
       }
     },
-    "skills.list": { items: SKILLS.map((skill) => ({ ...skill, ...countsOf(skill.name), scope: null, linkedTools: [], ...skillTokensOf(skill.name, skill.description) })), nextCursor: null },
+    "skills.list": () => ({
+      items: [
+        ...SKILLS.map((skill) => ({ ...skill, ...countsOf(skill.name), scope: null, linkedTools: [], ...skillTokensOf(skill.name, skill.description) })),
+        ...[...userSkills.values()].map(userSkillSummary),
+      ],
+      nextCursor: null,
+    }),
     "skills.get": (params) => {
+      const own = userSkills.get(String(params.name));
+      if (own !== undefined) {
+        return { skill: userSkillDetail(own) };
+      }
       const skill = SKILLS.find((one) => one.name === params.name);
       if (skill === undefined) {
         throw fail("skill_not_found", `no skill named '${String(params.name)}' is mounted`);
@@ -513,13 +565,18 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
         throw fail(WireErrorCode.ForbiddenScope, "This needs the config:admin scope");
       }
       const { name, skillMd, files, note } = params as { name: string; skillMd: string; files: Record<string, string>; note?: string };
+      if (!SKILL_NAME_RULE.test(name)) {
+        throw fail("invalid_input", `"${name}" is not a skill name: lowercase words joined by single hyphens`);
+      }
       if (SKILLS.some((one) => one.name === name)) {
         throw fail("invalid_input", `'${name}' is not a skill of the user's: copy it to edit`);
       }
+      const { description, body } = parseDemoSkillMd(skillMd);
+      const record: UserSkillRecord = { name, description, body, skillMd, files };
+      userSkills.set(name, record);
       const content = { name, skillMd, files };
       const version = versions.record("skill", name, content, "app", note ?? null);
-      const skill = { name, description: "", loading: "on_demand", plugin: null, inputs: [], origin: "user", editable: true, referenceCount: 0, brokenCount: 0, ...skillTokensOf(name, "", skillMd, Object.values(files).join("\n")), references: { tools: [], mcpServers: [] }, body: skillMd, userInvocable: true, allowedTools: [], skillMd, files };
-      return { skill, contentHash: hashOf(content), version };
+      return { skill: userSkillDetail(record), contentHash: hashOf(content), version };
     },
     "skills.export": (params) => {
       const skill = SKILLS.find((one) => one.name === params.name);
@@ -699,5 +756,5 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
     }
   }
 
-  return { script, setCommunityEnabled, expandPrompts: files.expandInText };
+  return { script, userSkills: () => [...userSkills.values()].map(userSkillSummary), setCommunityEnabled, expandPrompts: files.expandInText };
 }

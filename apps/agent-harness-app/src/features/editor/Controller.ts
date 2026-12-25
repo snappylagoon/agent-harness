@@ -15,6 +15,7 @@ export type EditorController = {
   getLanguage(): string | null;
   getSelection(): { readonly from: number; readonly to: number };
   replaceRange(from: number, to: number, insert: string, caret?: number): void;
+  undo(): boolean;
   pills(kind?: PillKind): readonly { readonly kind: PillKind; readonly id: string; readonly label: string; readonly state: ReferenceState; readonly from: number; readonly to: number }[];
   removePill(range: { readonly from: number; readonly to: number }): void;
 };

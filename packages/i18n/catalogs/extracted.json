@@ -167,9 +167,33 @@
     "message": "Commands",
     "comment": "Composer submenu label and accessible group name."
   },
+  "app.composer.copy": {
+    "message": "Copy",
+    "comment": "Composer context menu action to copy the selected text."
+  },
   "app.composer.councilMembers": {
     "message": "Council members",
     "comment": "Label of the button that opens the Council member list."
+  },
+  "app.composer.createFromSelection": {
+    "message": "Create from selection",
+    "comment": "Composer context menu submenu label for turning selected text into a reusable prompt or skill."
+  },
+  "app.composer.createFromSelectionHint": {
+    "message": "Select text in the message box first",
+    "comment": "Tooltip on Create from selection when no non-whitespace text is selected."
+  },
+  "app.composer.createPrompt": {
+    "message": "Prompt",
+    "comment": "Composer context menu item that opens the New prompt dialog pre-filled with the selected text."
+  },
+  "app.composer.createSkill": {
+    "message": "Skill",
+    "comment": "Composer context menu item that opens the New skill dialog pre-filled with the selected text."
+  },
+  "app.composer.cut": {
+    "message": "Cut",
+    "comment": "Composer context menu action to cut the selected text."
   },
   "app.composer.dictationBackpressure": {
     "message": "The speech engine could not keep up with the recording. Try again, or pick a faster model in Settings > Voice.",
@@ -323,6 +347,10 @@
     "message": "Editing a queued message",
     "comment": "Status line above the composer while a queued message is edited."
   },
+  "app.composer.editorMenu": {
+    "message": "Message actions",
+    "comment": "Accessible name of the right-click context menu on the composer editor."
+  },
   "app.composer.files": {
     "message": "Files to attach",
     "comment": "Accessible name of staged attachments."
@@ -338,6 +366,10 @@
   "app.composer.message": {
     "message": "Message",
     "comment": "Composer textarea accessible name."
+  },
+  "app.composer.paste": {
+    "message": "Paste",
+    "comment": "Composer context menu action to paste clipboard text."
   },
   "app.composer.pastedTextSize": {
     "message": "Pasted text · {size}",
@@ -379,6 +411,10 @@
     "message": "Save edit (Enter)",
     "comment": "Composer action tooltip."
   },
+  "app.composer.selectAll": {
+    "message": "Select all",
+    "comment": "Composer context menu action to select all text in the draft."
+  },
   "app.composer.send": {
     "message": "Send",
     "comment": "Composer action accessible name."
@@ -414,6 +450,10 @@
   "app.composer.stop": {
     "message": "Stop",
     "comment": "Composer and streaming-message stop tooltip and accessible name."
+  },
+  "app.composer.undo": {
+    "message": "Undo",
+    "comment": "Composer context menu action to undo the last edit."
   },
   "app.composer.viewAttachments": {
     "message": "View attachments",

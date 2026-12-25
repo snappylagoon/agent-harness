@@ -25,12 +25,13 @@ export type ComposerCodeMirrorProps = {
   readonly onKeyDownCapture: (event: KeyboardEvent<HTMLElement>) => void;
   readonly onPasteCapture: (event: ClipboardEvent<HTMLElement>) => void;
   readonly onDropCapture: (event: DragEvent<HTMLElement>) => void;
+  readonly onContextMenu?: ReactEventHandler<HTMLElement>;
   readonly onBlur: FocusEventHandler<HTMLElement>;
   readonly onCompositionStart: ReactEventHandler<HTMLElement>;
   readonly onCompositionEnd: ReactEventHandler<HTMLElement>;
 };
 
-export default function ComposerCodeMirror({ value, onText, onCaret, onSubmit, placeholder, readOnly, label, autoFocus, attachments, attachmentList, references, aria, handleRef, onKeyDownCapture, onPasteCapture, onDropCapture, onBlur, onCompositionStart, onCompositionEnd }: ComposerCodeMirrorProps) {
+export default function ComposerCodeMirror({ value, onText, onCaret, onSubmit, placeholder, readOnly, label, autoFocus, attachments, attachmentList, references, aria, handleRef, onKeyDownCapture, onPasteCapture, onDropCapture, onContextMenu, onBlur, onCompositionStart, onCompositionEnd }: ComposerCodeMirrorProps) {
   const profile = useMemo(() => composerProfile({ placeholder, readOnly }), [placeholder, readOnly]);
   const extras = useMemo(
     () => [
@@ -54,6 +55,7 @@ export default function ComposerCodeMirror({ value, onText, onCaret, onSubmit, p
       onKeyDownCapture={onKeyDownCapture}
       onPasteCapture={onPasteCapture}
       onDropCapture={onDropCapture}
+      onContextMenuCapture={onContextMenu}
       onBlur={onBlur}
       onCompositionStart={onCompositionStart}
       onCompositionEnd={onCompositionEnd}

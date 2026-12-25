@@ -5,7 +5,7 @@ import { ArrowUpIcon, ArrowUpRightIcon, FileIcon, XIcon } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useSkillList, useUserPromptList } from "./Menus";
 import { FileKindIcon } from "../kinds/FileKindIcon";
-import type { ClipboardEvent, KeyboardEvent, RefObject } from "react";
+import type { ClipboardEvent, KeyboardEvent, MouseEvent, RefObject } from "react";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Attachment, AttachmentAction, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentGroup, AttachmentMedia, AttachmentTitle } from "@/components/ui/attachment";
@@ -19,6 +19,7 @@ import { APP_VERSION } from "../../lib/Version";
 import { navigate, pathFor } from "../../router/Router";
 import { SESSION_ROUTE } from "../../screens/sessions/paths";
 import { splitPicked } from "../files/Uploads";
+import { menuPoint } from "../sidebar/RowContextMenu";
 import { Tip, TooltipGroup } from "../sidebar/Tip";
 import { useTheme } from "../theme/ThemeProvider";
 import { performClientAction } from "./ClientActions";
@@ -33,6 +34,9 @@ import type { AskAnswer } from "./ComposerContextMenu";
 import type { OpenAsk } from "./ComposerContextMenuAsk";
 import { MENU_IDLE, MenuEventType, reduceMenu } from "./ComposerContextMenuState";
 import { ComposerMenu } from "./ComposerMenu";
+import { ComposerSelectionMenu } from "./ComposerSelectionMenu";
+import { SELECTION_MENU_CLOSED, SelectionMenuEventType, reduceSelectionMenu } from "./ComposerSelectionMenuState";
+import type { SelectionRange } from "./ComposerSelectionMenuState";
 import { EditEventType, EditKind, EnterAction, PendingKind, PendingEventType, controlsOf, enterActionOf, phaseOf, reducePending, textAfterEnd } from "./ComposerState";
 import type { EditEvent } from "./ComposerState";
 import { usePane } from "../layout/PaneContext";
@@ -154,7 +158,8 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
   const councilOpen = council.available && council.setup !== null;
   const capabilities = offerings.data?.find((one) => one.address === model)?.capabilities;
   const blocked = hostBox.files.map((file) => fileBlockReason(file, capabilities, hostBox.files)).find((reason) => reason !== null);
-  useEffect(() => { setPreview({ kind: PreviewKind.Closed }); setPasteNotice(null); forgetFolderNotices(); composing.current = false; }, [boxId, forgetFolderNotices]);
+  const [selectionMenu, sendSelectionMenu] = useReducer(reduceSelectionMenu, SELECTION_MENU_CLOSED);
+  useEffect(() => { setPreview({ kind: PreviewKind.Closed }); setPasteNotice(null); forgetFolderNotices(); composing.current = false; sendSelectionMenu({ type: SelectionMenuEventType.Reset }); }, [boxId, forgetFolderNotices]);
   const [dragging, setDragging] = useState(false);
   const [localPending, dispatch] = useReducer(reducePending, null);
   const sending = useBoxSend(boxId);
@@ -571,6 +576,93 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
 
   const placeholder = readOnly ? READ_ONLY_NOTE : editing !== null ? engine.t("app.composer.editHint") : running ? engine.t("app.composer.queueHint") : engine.t("app.composer.sendHint");
 
+  const readSelectionRange = (): SelectionRange => {
+    const target = box.current;
+    const text = target?.editor?.getValue() ?? readBox(boxId).draft;
+    const raw = target?.editor?.getSelection() ?? { from: target?.selectionStart ?? 0, to: target?.selectionEnd ?? 0 };
+    const from = Math.max(0, Math.min(raw.from, raw.to, text.length));
+    const to = Math.max(from, Math.min(Math.max(raw.from, raw.to), text.length));
+    return { from, to, text: text.slice(from, to) };
+  };
+
+  const replaceEditorRange = (from: number, to: number, insert: string, caret = from + insert.length): void => {
+    const target = box.current;
+    if (target?.editor !== undefined) {
+      target.editor.replaceRange(from, to, insert, caret);
+      target.focus();
+      return;
+    }
+    const current = readBox(boxId).draft;
+    const safeFrom = Math.max(0, Math.min(from, current.length));
+    const safeTo = Math.max(safeFrom, Math.min(to, current.length));
+    const next = current.slice(0, safeFrom) + insert + current.slice(safeTo);
+    setDraft(next);
+    runner.clearFeedback();
+    picker.onText(next, caret);
+    requestAnimationFrame(() => {
+      const live = box.current;
+      if (live === null) return;
+      live.focus();
+      live.setSelectionRange(caret, caret);
+    });
+  };
+
+  const openEditorContextMenu = (event: MouseEvent<HTMLElement>): void => {
+    event.preventDefault();
+    sendSelectionMenu({
+      type: SelectionMenuEventType.Opened,
+      point: menuPoint(event, event.currentTarget.getBoundingClientRect()),
+      selection: readSelectionRange(),
+    });
+  };
+
+  const handleMenuUndo = (): void => {
+    if (readOnly) return;
+    const target = box.current;
+    if (target === null) return;
+    target.focus();
+    if (target.editor !== undefined) {
+      target.editor.undo();
+      return;
+    }
+    document.execCommand?.("undo");
+  };
+
+  const handleMenuCopy = (selection: SelectionRange): void => {
+    if (selection.text === "") return;
+    void navigator.clipboard?.writeText(selection.text).catch(() => undefined);
+    box.current?.focus();
+  };
+
+  const handleMenuCut = (selection: SelectionRange): void => {
+    if (readOnly || selection.from >= selection.to) return;
+    void navigator.clipboard?.writeText(selection.text).catch(() => undefined);
+    replaceEditorRange(selection.from, selection.to, "");
+  };
+
+  const handleMenuPaste = (selection: SelectionRange): void => {
+    if (readOnly) return;
+    const lifetime = boxLifetime(boxId);
+    void navigator.clipboard?.readText().then((pasted) => {
+      if (!sameBox(boxId, lifetime) || pasted === "") {
+        box.current?.focus();
+        return;
+      }
+      replaceEditorRange(selection.from, selection.to, pasted);
+      void folderPaths.link(pasted, true);
+    }, () => {
+      box.current?.focus();
+    });
+  };
+
+  const handleMenuSelectAll = (): void => {
+    const target = box.current;
+    if (target === null) return;
+    const length = (target.editor?.getValue() ?? readBox(boxId).draft).length;
+    target.focus();
+    target.setSelectionRange(0, length);
+  };
+
   const messageTextarea = (withRef: boolean) => (
     <InputGroupTextarea
       aria-label={engine.t("app.composer.message")}
@@ -592,6 +684,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
       }}
       onCompositionStart={() => { composing.current = true; }}
       onCompositionEnd={() => { composing.current = false; }}
+      onContextMenu={openEditorContextMenu}
       onPaste={handlePaste}
       onKeyDown={(event) => {
         if (onBoxKey(event)) return;
@@ -779,6 +872,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
                 setDragging(false);
                 add(Array.from(event.dataTransfer.files));
               }}
+              onContextMenu={openEditorContextMenu}
               onBlur={picker.onBlur}
               onCompositionStart={() => { composing.current = true; }}
               onCompositionEnd={() => { composing.current = false; }}
@@ -884,6 +978,18 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
           <HelpDialog sessionId={sessionId} search={popup.search} onClose={() => sendPopup({ type: PopupEventType.Close, kind: PopupKind.Help })} />
         </Suspense>
       )}
+      <ComposerSelectionMenu
+        state={selectionMenu}
+        dispatch={sendSelectionMenu}
+        draft={draft}
+        readOnly={readOnly}
+        takenSkills={(skillNames ?? []).filter((skill) => !skill.editable).map((skill) => skill.name)}
+        onUndo={handleMenuUndo}
+        onCut={handleMenuCut}
+        onCopy={handleMenuCopy}
+        onPaste={handleMenuPaste}
+        onSelectAll={handleMenuSelectAll}
+      />
       {preview === null || !hostBox.files.includes(preview) ? null : <PastedTextPreview name={preview.name} text={pastedTextOf(preview) ?? ""} onClose={() => setPreview({ kind: PreviewKind.Closed })} onMove={() => {
         const target = box.current;
         const text = pastedTextOf(preview);

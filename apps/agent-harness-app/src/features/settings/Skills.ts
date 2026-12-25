@@ -78,3 +78,33 @@ export function copyNameOf(name: string, taken: readonly string[]): string {
 }
 
 export const skillMdOf = (name: string, description: string, body: string): string => `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\n---\n\n${body}\n`;
+
+export const SKILL_NAME_RULE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+
+export type SkillForm = {
+  readonly name: string;
+  readonly description: string;
+  readonly body: string;
+};
+
+export const NEW_SKILL: SkillForm = { name: "", description: "", body: "" };
+
+export function checkSkillForm(form: SkillForm, taken: readonly string[] = []): readonly string[] {
+  const errors: string[] = [];
+  const name = form.name.trim();
+  if (name === "") {
+    errors.push("Give the skill a name.");
+  } else if (!SKILL_NAME_RULE.test(name)) {
+    errors.push(`"${name}" is not a skill name: lowercase words joined by single hyphens.`);
+  } else if (taken.includes(name)) {
+    errors.push(`A skill named $${name} already exists.`);
+  }
+  if (form.description.trim() === "") {
+    errors.push("Give the skill a one-line description.");
+  }
+  if (form.body.trim() === "") {
+    errors.push("The instructions of the skill are empty.");
+  }
+  return errors;
+}
+

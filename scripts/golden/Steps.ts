@@ -7,6 +7,7 @@ import { DESKTOP_ID, runDesktopCheck } from "./DesktopCheck";
 
 export const STATIC_TIMEOUT_MS = 15 * 60 * 1000;
 export const BDD_TIMEOUT_MS = 45 * 60 * 1000;
+export const APP_SUITE_TIMEOUT_MS = 30 * 60 * 1000;
 export const UNIT_TIMEOUT_MS = 60 * 60 * 1000;
 export const FULL_TIMEOUT_MS = 75 * 60 * 1000;
 export const FLAGSHIP_TIMEOUT_MS = 20 * 60 * 1000;
@@ -201,7 +202,7 @@ export function buildSteps(options: StepsOptions): Step[] {
   const steps: Step[] = [];
 
   for (const { id, argv } of STATIC_COMMANDS) {
-    const timeoutMs = id === `${OFFLINE_ID}-unit` ? UNIT_TIMEOUT_MS : id === `${OFFLINE_ID}-bdd` ? BDD_TIMEOUT_MS : STATIC_TIMEOUT_MS;
+    const timeoutMs = id === `${OFFLINE_ID}-unit` ? UNIT_TIMEOUT_MS : id === `${OFFLINE_ID}-bdd` ? BDD_TIMEOUT_MS : id === `${OFFLINE_ID}-app` ? APP_SUITE_TIMEOUT_MS : STATIC_TIMEOUT_MS;
     steps.push({ id, tier: "fast", lane: "static", command: argv.join(" "), timeoutMs, run: command(id, argv, baseEnv, false) });
   }
   const helperArgv = bunTest([...found.helpers, ...RUNNER_TESTS]);

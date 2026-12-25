@@ -1,6 +1,6 @@
-import { afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
-import { cleanup, fireEvent, releaseDom, render } from "./Dom";
+import { cleanup, fireEvent, quietActEnvironment, releaseDom, render } from "./Dom";
 
 import type { GitPr } from "@agent-harness/app/client/PullRequests";
 import type { GitIssueRef } from "@agent-harness/app/client/Issues";
@@ -8,7 +8,7 @@ import { PrHeader } from "@agent-harness/app/features/git/PrHeader";
 import { setNative } from "@agent-harness/app/native/Native";
 
 releaseDom();
-beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false; });
+quietActEnvironment();
 afterEach(() => cleanup());
 
 const pr = {

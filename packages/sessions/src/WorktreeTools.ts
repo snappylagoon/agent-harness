@@ -6,7 +6,7 @@ import { AiErrorCode, LineageKind, LineageOrigin, sessionIdOfConversation } from
 import type { AiCaller } from "@agent-harness/core";
 import { AiToolAccess, AiToolErrorKind, aiToolError } from "@agent-harness/agent";
 import type { AiToolError, AiToolSpec, IAiToolRuntime } from "@agent-harness/agent";
-import { KeyedLock } from "@agent-harness/plugin-projects";
+import { GitError, GitErrorCode, KeyedLock } from "@agent-harness/plugin-projects";
 import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 import { OWNER_ONLY } from "./Access";
 import type { IAccessPolicy } from "./Access";
@@ -229,6 +229,10 @@ export function worktreeTools(init: WorktreeToolsInit): IAiToolRuntime[] {
         ? aiToolError(AiToolErrorKind.Timeout, "queue_aborted", "the call was cancelled while it waited for an earlier worktree_write of this project", true)
         : done;
     } catch (error) {
+      if (error instanceof GitError) {
+        const retryable = error.timedOut || error.code === GitErrorCode.QueueFull;
+        return aiToolError(error.timedOut ? AiToolErrorKind.Timeout : AiToolErrorKind.Target, error.code, clean(error.message), retryable);
+      }
       return failure(tool, error);
     }
   }

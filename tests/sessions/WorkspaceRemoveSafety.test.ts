@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -123,5 +123,25 @@ describe("remove reports what happened to each branch", () => {
     const removed = await service.remove(ann, project.id, "t", { force: true });
     expect(removed).toEqual({ repos: [{ repo: "a", branch: { name: "t", kept: true, reason: "unmerged" } }] });
     expect(runGit(["branch", "--list", "t"], repo)).toContain("t");
+  });
+
+  test("a half-removed orphan task folder (already unregistered by git, leftover files and junctions on disk) removes cleanly, preserves external link targets, and cleans up a merged branch", async () => {
+    const { service, project, repo, dir, root } = await world();
+    const shared = join(repo, "shared_nm");
+    mkdirSync(shared);
+    writeFileSync(join(shared, "pkg.js"), "preserve-me");
+
+    // Simulate git worktree remove failing halfway: unregister .git/worktrees/a and dir/.git, leave files + junction
+    rmSync(join(repo, ".git", "worktrees"), { recursive: true, force: true });
+    rmSync(join(dir, ".git"), { force: true });
+    mkdirSync(join(dir, "leftover"), { recursive: true });
+    writeFileSync(join(dir, "leftover", "artifact.txt"), "leftover");
+    symlinkSync(shared, join(dir, "node_modules"), process.platform === "win32" ? "junction" : "dir");
+
+    const removed = await service.remove(ann, project.id, "t");
+    expect(removed).toEqual({ repos: [{ repo: "a", branch: { name: "t", deleted: true } }] });
+    expect(existsSync(root)).toBe(false);
+    expect(readFileSync(join(shared, "pkg.js"), "utf8")).toBe("preserve-me");
+    expect(runGit(["branch", "--list", "t"], repo)).toBe("");
   });
 });

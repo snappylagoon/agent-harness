@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { AiErrorCode } from "@agent-harness/core";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { AiToolInvocationSchema, aiToolListEverything } from "@agent-harness/agent/tools/Contract";
-import { runGit } from "@agent-harness/plugin-projects";
+import { GitError, GitErrorCode, runGit } from "@agent-harness/plugin-projects";
 import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 import {
   WORKTREE_READ,
@@ -170,6 +170,43 @@ describe("worktree_read and worktree_write tools", () => {
     expect(missing.kind).toBe("failed");
     if (missing.kind === "failed") {
       expect(missing.error.code).toBe(AiErrorCode.WorktreeNotFound);
+    }
+  });
+
+  test("surfaces scrubbed GitError code, message, and retryable flag instead of generic worktree_write_failed", async () => {
+    const { db, session, projectsBase } = await (async () => {
+      const w = await setupWorld();
+      return { ...w, projectsBase: join(w.project.rootPath, "..") };
+    })();
+    const cases: ReadonlyArray<readonly [GitError, string, string, boolean]> = [
+      [new GitError("git worktree failed: error: locked (marker-to-scrub)", ["worktree", "remove"], false, GitErrorCode.Failed), "target", GitErrorCode.Failed, false],
+      [new GitError("git ls-files failed: timed out", ["ls-files"], true, GitErrorCode.Failed), "timeout", GitErrorCode.Failed, true],
+      [new GitError("git worktree failed: queue is full", ["worktree", "add"], false, GitErrorCode.QueueFull), "target", GitErrorCode.QueueFull, true],
+    ];
+    for (const [err, expectedKind, expectedCode, expectedRetryable] of cases) {
+      const [, writeRt] = worktreeTools({
+        open: async () => ({ uow: db.uow, release: async () => await db.uow.commit() }),
+        tenant: "default",
+        projectsBase,
+        runGit: () => { throw err; },
+        scrub: (text) => text.replaceAll("marker-to-scrub", "[scrubbed]"),
+      });
+      const out = await writeRt!.invoke(AiToolInvocationSchema.parse({
+        callId: "call-git-err",
+        tool: WORKTREE_WRITE,
+        input: { op: WorktreeWriteOp.Create, name: "err-case" },
+        enabled: aiToolListEverything(),
+        caller: ann,
+        conversationId: session.id.replaceAll("-", ""),
+      }));
+      expect(out.kind).toBe("failed");
+      if (out.kind === "failed") {
+        expect(out.error.kind).toBe(expectedKind);
+        expect(out.error.code).toBe(expectedCode);
+        expect(out.error.retryable).toBe(expectedRetryable);
+        expect(out.error.message).not.toBe("worktree_write failed");
+        expect(out.error.message).not.toContain("marker-to-scrub");
+      }
     }
   });
 });

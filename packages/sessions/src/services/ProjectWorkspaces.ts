@@ -24,6 +24,7 @@ import {
   probeGitAsync,
   protectedPathReason,
   realKey,
+  removeTreePreservingLinkTargets,
   removeWorktree,
   samePath,
   WORKTREE_PATH_LIMIT_WINDOWS,
@@ -556,7 +557,11 @@ export class ProjectWorkspaceService {
       throw new SessionNotFound(AiErrorCode.WorktreeNotFound, `no task folder '${folder}' in project '${project.slug}'`);
     }
     const repos = await this.options.uow.projects.listRepos(project.id);
-    const state = await this.stateOf(root, folder, repos, await this.liveSessions(project), new Map(), this.git);
+    const scans = new Map<string, IWorktreeScan | null>();
+    for (const repo of repos) {
+      if (repo.kind === ProjectRepoKind.Git) scans.set(repo.id, (await this.discover(repo).catch((): null => null))?.scan ?? null);
+    }
+    const state = await this.stateOf(root, folder, repos, await this.liveSessions(project), scans, this.git);
     this.feed(key, { kind: TaskFolderEventKind.RemoveRequested }, TaskFolderPhase.Ready);
     let removed: WorkspaceRemoved;
     try {
@@ -581,13 +586,14 @@ export class ProjectWorkspaceService {
       if (state.unmerged) {
         throw new SessionConflict(AiErrorCode.WorktreeUnmerged, `task folder '${folder}' has commits that are not merged or pushed`);
       }
-      await this.refuseAtRisk(folder, root, repos);
+      await this.refuseAtRisk(folder, root, repos, state);
     }
     const outcomes: { repo: string; branch: WorkspaceBranchOutcome }[] = [];
     for (const repo of repos) {
       const dest = join(root, repo.name);
-      if (repo.kind === ProjectRepoKind.Git && existsSync(dest) && !lstatSync(dest).isSymbolicLink()) {
-        const branch = state.repos.find((one) => one.name === repo.name)?.branch ?? null;
+      const repoState = state.repos.find((one) => one.name === repo.name);
+      if (repo.kind === ProjectRepoKind.Git && repoState?.worktree === true && existsSync(dest) && !lstatSync(dest).isSymbolicLink()) {
+        const branch = repoState.branch ?? null;
         const outcome = await this.withRepo(repo, async (): Promise<WorkspaceBranchOutcome> => {
           const root = this.gitRoot(repo);
           const preserved = await preserveDetachedHead(root, dest, folder, this.git);
@@ -598,6 +604,17 @@ export class ProjectWorkspaceService {
         });
         outcomes.push({ repo: repo.name, branch: outcome });
         this.emit("remove", project, repo, branch, dest);
+      } else if (repo.kind === ProjectRepoKind.Git && existsSync(dest) && !lstatSync(dest).isSymbolicLink() && this.inside(project, dest)) {
+        const wanted = sanitizeBranchName(folder);
+        const outcome = await this.withRepo(repo, async (): Promise<WorkspaceBranchOutcome | null> => {
+          const gitRoot = this.gitRoot(repo);
+          await removeTreePreservingLinkTargets(dest, { platform: this.platform, sleep: this.options.sleep });
+          await pruneWorktrees(this.git, gitRoot);
+          const tip = await branchTip(gitRoot, wanted, this.git);
+          if (tip === null) return null;
+          return { name: wanted, ...(await deleteBranchIfMerged(gitRoot, wanted, tip, this.git, { defaultBranch: (await this.liveBranch(gitRoot)) ?? repo.detected?.defaultBranch ?? null })) };
+        });
+        if (outcome !== null) outcomes.push({ repo: repo.name, branch: outcome });
       } else {
         unlinkFolder(dest);
       }
@@ -634,12 +651,13 @@ export class ProjectWorkspaceService {
     }
   }
 
-  private async refuseAtRisk(folder: string, root: string, repos: readonly ProjectRepo[]): Promise<void> {
+  private async refuseAtRisk(folder: string, root: string, repos: readonly ProjectRepo[], state: WorkspaceState): Promise<void> {
     const atRisk: { repo: string; files: string[] }[] = [];
     let complete = true;
     for (const repo of repos) {
       const dest = join(root, repo.name);
-      if (repo.kind !== ProjectRepoKind.Git || !existsSync(dest) || lstatSync(dest).isSymbolicLink()) continue;
+      const isWorktree = state.repos.find((one) => one.name === repo.name)?.worktree === true;
+      if (repo.kind !== ProjectRepoKind.Git || !isWorktree || !existsSync(dest) || lstatSync(dest).isSymbolicLink()) continue;
       const found = await atRiskFiles(dest, this.gitRoot(repo), { git: this.git, deadlineMs: this.options.atRiskDeadlineMs, now: this.options.atRiskNow });
       if (!found.complete) complete = false;
       if (found.files.length > 0) atRisk.push({ repo: repo.name, files: found.files });

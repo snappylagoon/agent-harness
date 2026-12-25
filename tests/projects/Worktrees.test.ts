@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -14,6 +14,7 @@ import {
   runGit,
   sanitizeBranchName,
   unlinkFolder,
+  unlinkNestedLinks,
   worktreeStatus,
   worktreesByBranch,
 } from "@agent-harness/plugin-projects";
@@ -218,6 +219,45 @@ describe("removeWorktree", () => {
       expect(calls.filter((c) => c === "worktree remove")).toHaveLength(1);
       expect(waits).toEqual([]);
     });
+  });
+
+  test("unlinks nested junctions with >=260-char targets before remove and never touches external link targets", async () => {
+    const repo = gitRepo();
+    const shared = join(repo, "shared_cache");
+    mkdirSync(shared);
+    writeFileSync(join(shared, "keep.txt"), "safe");
+
+    const dest = join(scratch(), "wt");
+    await addWorktree(repo, dest, "task-junc");
+
+    let deepTarget = join(dest, "node_modules", ".bun");
+    while (deepTarget.length < 275) deepTarget = join(deepTarget, "long_package_segment_12345");
+    mkdirSync(deepTarget, { recursive: true });
+    writeFileSync(join(deepTarget, "index.js"), "x");
+
+    const linkParent = join(dest, "packages", "sub", "node_modules");
+    mkdirSync(linkParent, { recursive: true });
+    const linkType = process.platform === "win32" ? "junction" : "dir";
+    symlinkSync(deepTarget, join(linkParent, "pkg"), linkType);
+    symlinkSync(shared, join(dest, "shared_cache"), linkType);
+
+    await removeWorktree(repo, dest, true, runGit, { platform: "win32" });
+    expect(existsSync(dest)).toBe(false);
+    expect(readFileSync(join(shared, "keep.txt"), "utf8")).toBe("safe");
+    expect((await listWorktrees(repo)).some((e) => e.branch === "task-junc")).toBe(false);
+  });
+
+  test("unlinkNestedLinks removes nested symlinks without deleting target files", async () => {
+    const base = scratch();
+    const target = join(base, "target");
+    mkdirSync(target);
+    writeFileSync(join(target, "keep.txt"), "kept");
+    const root = join(base, "root");
+    mkdirSync(join(root, "nested"), { recursive: true });
+    symlinkSync(target, join(root, "nested", "link"), process.platform === "win32" ? "junction" : "dir");
+    expect(await unlinkNestedLinks(root)).toBe(1);
+    expect(existsSync(join(root, "nested", "link"))).toBe(false);
+    expect(readFileSync(join(target, "keep.txt"), "utf8")).toBe("kept");
   });
 });
 

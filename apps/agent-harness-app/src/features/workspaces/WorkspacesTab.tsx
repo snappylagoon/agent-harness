@@ -1,14 +1,16 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LineageKind } from "@agent-harness/protocol";
 import { FolderOpenIcon, GitForkIcon, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useReducer, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { listAllSessions } from "../sessions/ListAll";
 import { Tip } from "../sidebar/Tip";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
 import { formatTime } from "../../lib/Format";
+import { notifyError, notifySuccess } from "../../lib/Toast";
 import { native } from "../../native/Native";
 import { Link, pathFor } from "../../router/Router";
 import { SESSION_ROUTE } from "../../screens/sessions/paths";
@@ -17,10 +19,37 @@ import { CreateWorkspaceDialog } from "./CreateWorkspaceDialog";
 import { RemoveWorkspaceDialog } from "./RemoveWorkspaceDialog";
 import { EXTERNAL_SECTION_HINT, EXTERNAL_SECTION_LABEL, externalRows, middleTruncate, warningLine, workspaceRows, workspacesView } from "./WorkspaceRows";
 import type { ExternalRow, ExternalWorktreeItem, WorkspaceListItem, WorkspaceRepoRow, WorkspaceRow, WorkspaceStatusItem } from "./WorkspaceRows";
+import {
+  SessionWorktreeDisposition,
+  WorkspaceCleanupEventKind,
+  WorkspaceCleanupStatus,
+  buildSessionLogGroups,
+  cleanableWorkspaces,
+  formatCleanMergedReceipt,
+  initialWorkspaceCleanup,
+  preservedWorkspacesSummary,
+  reduceWorkspaceCleanup,
+  workspaceNameOfChild,
+} from "./WorkspaceSessionLog";
+import type { SessionLogEntryView, SessionLogGroupView } from "./WorkspaceSessionLog";
 import { WorkspacesEventKind, WorkspacesStatus, initialWorkspaces, reduceWorkspaces } from "./WorkspacesState";
 
 
 const BADGE = "shrink-0 rounded-sm border px-1 text-xs leading-4 text-muted-foreground";
+
+function dispositionBadgeClass(disposition: SessionWorktreeDisposition): string {
+  switch (disposition) {
+    case SessionWorktreeDisposition.Unmerged:
+      return "shrink-0 rounded-sm border border-amber-500/40 bg-amber-500/10 px-1 text-xs leading-4 text-foreground";
+    case SessionWorktreeDisposition.Dirty:
+      return "shrink-0 rounded-sm border border-destructive/40 bg-destructive/10 px-1 text-xs leading-4 text-foreground";
+    case SessionWorktreeDisposition.InUse:
+      return "shrink-0 rounded-sm border border-primary/40 bg-primary/10 px-1 text-xs leading-4 text-foreground";
+    case SessionWorktreeDisposition.MergedClean:
+    case SessionWorktreeDisposition.Removed:
+      return BADGE;
+  }
+}
 
 function RepoChip({ repo }: { readonly repo: WorkspaceRepoRow }) {
   const ahead = repo.ahead !== null && repo.ahead > 0 ? `\u2191${repo.ahead}` : null;
@@ -101,46 +130,180 @@ function ExternalItem({ row }: { readonly row: ExternalRow }) {
   );
 }
 
-function WorkspaceHistory({ projectId }: { readonly projectId: string }) {
+function SessionLogEntry({
+  entry,
+  onRemove,
+}: {
+  readonly entry: SessionLogEntryView;
+  readonly onRemove: (name: string) => void;
+}) {
+  return (
+    <li data-slot="session-worktree-entry" data-disposition={entry.disposition} className="flex min-w-0 flex-col gap-0.5 pl-2">
+      <div className="flex min-w-0 items-center gap-1.5">
+        <span className="min-w-0 flex-1 truncate font-medium" title={entry.workspace}>
+          {entry.workspace}
+        </span>
+        <span className={dispositionBadgeClass(entry.disposition)}>{entry.badgeLabel}</span>
+        <time className="shrink-0 text-muted-foreground" dateTime={entry.createdAt}>
+          {formatTime(entry.createdAt)}
+        </time>
+        {entry.present ? (
+          <Tip label="Remove workspace">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-(--chrome-control-height) shrink-0"
+              aria-label={`Remove logged workspace ${entry.workspace}`}
+              onClick={() => onRemove(entry.workspace)}
+            >
+              <Trash2 aria-hidden />
+            </Button>
+          </Tip>
+        ) : null}
+      </div>
+      {entry.checkouts.map((checkout) => (
+        <span key={`${checkout.repo}|${checkout.path}`} className="flex min-w-0 items-center gap-1 text-muted-foreground" title={checkout.path}>
+          <GitForkIcon aria-hidden className="size-3 shrink-0" />
+          <span className="truncate">{checkout.repo} · {checkout.branch ?? "Detached HEAD"}</span>
+          {checkout.branchCreated ? <span className={BADGE}>new branch</span> : null}
+        </span>
+      ))}
+    </li>
+  );
+}
+
+function SessionLogGroup({
+  projectId,
+  group,
+  cleaning,
+  onCleanNames,
+  onRemove,
+}: {
+  readonly projectId: string;
+  readonly group: SessionLogGroupView;
+  readonly cleaning: boolean;
+  readonly onCleanNames: (names: readonly string[]) => void;
+  readonly onRemove: (name: string) => void;
+}) {
+  const sessionLabel = group.sessionTitle !== null && group.sessionTitle.trim() !== "" ? group.sessionTitle : "Originating session";
+  return (
+    <li data-slot="session-worktree-group" className="flex min-w-0 flex-col gap-1 border-b pb-2 last:border-b-0 last:pb-0">
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="min-w-0 flex-1 truncate font-medium text-muted-foreground">
+          {group.parentKind === LineageKind.Session ? (
+            <Link to={pathFor(SESSION_ROUTE, { id: group.parentId })} className="underline hover:text-foreground" title={group.parentId}>
+              {sessionLabel}
+            </Link>
+          ) : group.parentKind === LineageKind.Project ? (
+            "Project"
+          ) : (
+            <span title={group.parentId}>{workspaceNameOfChild(projectId, group.parentId)}</span>
+          )}
+        </span>
+        <span className="shrink-0 text-muted-foreground">
+          {group.entries.length === 1 ? "1 worktree" : `${group.entries.length} worktrees`}
+        </span>
+        {group.cleanableNames.length > 0 ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={cleaning}
+            className="h-(--chrome-control-height) shrink-0 text-xs"
+            aria-label={`Clean merged for ${sessionLabel}`}
+            onClick={() => onCleanNames(group.cleanableNames)}
+          >
+            Clean merged ({group.cleanableNames.length})
+          </Button>
+        ) : null}
+      </div>
+      <ul className="flex flex-col gap-1.5">
+        {group.entries.map((entry) => (
+          <SessionLogEntry key={`${group.groupKey}|${entry.workspace}`} entry={entry} onRemove={onRemove} />
+        ))}
+      </ul>
+    </li>
+  );
+}
+
+function WorkspaceHistory({
+  projectId,
+  items,
+  statusItems,
+  cleaning,
+  onCleanNames,
+  onRemove,
+}: {
+  readonly projectId: string;
+  readonly items: readonly WorkspaceListItem[];
+  readonly statusItems: readonly WorkspaceStatusItem[] | undefined;
+  readonly cleaning: boolean;
+  readonly onCleanNames: (names: readonly string[]) => void;
+  readonly onRemove: (name: string) => void;
+}) {
   const client = useClient();
   const [open, setOpen] = useState(false);
-  const history = useQuery({ queryKey: keys.projects.workspaceLineage(projectId), queryFn: () => client.projects.workspaces.lineage({ projectId }), enabled: open, retry: false });
-  const entries = history.data?.items ?? [];
+  const history = useQuery({
+    queryKey: keys.projects.workspaceLineage(projectId),
+    queryFn: () => client.projects.workspaces.lineage({ projectId }),
+    enabled: open,
+    retry: false,
+  });
+  const sessions = useQuery({
+    queryKey: keys.sessions.list({ project: projectId }),
+    queryFn: () => listAllSessions(client, { projectId }),
+    enabled: open,
+    retry: false,
+  });
+  const groups = useMemo(
+    () =>
+      buildSessionLogGroups({
+        projectId,
+        lineage: history.data?.items ?? [],
+        list: items,
+        status: statusItems,
+        sessions: sessions.data,
+      }),
+    [projectId, history.data, items, statusItems, sessions.data],
+  );
+
   return (
     <details className="border-t px-2 py-2 text-xs" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer text-sm font-medium">Workspace history</summary>
+      <summary className="cursor-pointer text-sm font-medium">Session worktree log</summary>
       {history.isFetching ? <p role="status" className="pt-2 text-muted-foreground">Loading workspace history</p> : null}
-      {history.isError ? <p role="alert" className="pt-2 text-muted-foreground">Could not load workspace history. <button type="button" className="underline" onClick={() => void history.refetch()}>Retry</button></p> : null}
-      {history.isSuccess && history.data.items.length === 0 ? <p className="pt-2 text-muted-foreground">No workspace creation records.</p> : null}
-      {open && entries.length > 0 ? <ul className="mt-1 flex flex-col gap-2">
-        {[...entries].reverse().map((entry) => (
-          <li key={entry.id} className="flex min-w-0 flex-col gap-0.5">
-            <span className="truncate font-medium" title={entry.child.id}>{entry.child.id.slice(projectId.length + 1)}</span>
-            <span className="flex min-w-0 items-center gap-1 text-muted-foreground">
-              <span className="min-w-0 flex-1 truncate">
-                {entry.parent.kind === LineageKind.Session
-                  ? <Link to={pathFor(SESSION_ROUTE, { id: entry.parent.id })} className="underline" title={entry.parent.id}>Originating session</Link>
-                  : entry.parent.kind === LineageKind.Project ? "Project" : <span title={entry.parent.id}>{entry.parent.id.slice(projectId.length + 1)}</span>}
-              </span>
-              <time dateTime={entry.createdAt}>{formatTime(entry.createdAt)}</time>
-            </span>
-            {(entry.checkouts ?? []).map((checkout) => (
-              <span key={checkout.path} className="flex min-w-0 items-center gap-1 text-muted-foreground" title={checkout.path}>
-                <GitForkIcon aria-hidden className="size-3 shrink-0" />
-                <span className="truncate">{checkout.repo} · {checkout.branch ?? "Detached HEAD"}</span>
-                {checkout.branchCreated ? <span className={BADGE}>new branch</span> : null}
-              </span>
-            ))}
-          </li>
-        ))}
-      </ul> : null}
+      {history.isError ? (
+        <p role="alert" className="pt-2 text-muted-foreground">
+          Could not load workspace history.{" "}
+          <button type="button" className="underline" onClick={() => void history.refetch()}>
+            Retry
+          </button>
+        </p>
+      ) : null}
+      {history.isSuccess && groups.length === 0 ? <p className="pt-2 text-muted-foreground">No workspace creation records.</p> : null}
+      {open && groups.length > 0 ? (
+        <ul aria-label="Session worktree log" className="mt-2 flex flex-col gap-2">
+          {groups.map((group) => (
+            <SessionLogGroup
+              key={group.groupKey}
+              projectId={projectId}
+              group={group}
+              cleaning={cleaning}
+              onCleanNames={onCleanNames}
+              onRemove={onRemove}
+            />
+          ))}
+        </ul>
+      ) : null}
     </details>
   );
 }
 
 export function WorkspacesTab({ projectId, sessionId }: { readonly projectId: string; readonly sessionId?: string }) {
   const client = useClient();
+  const queryClient = useQueryClient();
   const [state, dispatch] = useReducer(reduceWorkspaces<WorkspaceListItem>, undefined, initialWorkspaces<WorkspaceListItem>);
+  const [cleanupState, dispatchCleanup] = useReducer(reduceWorkspaceCleanup, undefined, initialWorkspaceCleanup);
   const list = useProjectWorkspaceList(projectId);
   const status = useQuery({ queryKey: keys.projects.workspaceStatus(projectId), queryFn: () => client.projects.workspaces.status({ projectId }), retry: false });
 
@@ -158,10 +321,47 @@ export function WorkspacesTab({ projectId, sessionId }: { readonly projectId: st
 
   const [dialog, setDialog] = useState<{ readonly kind: "create" } | { readonly kind: "remove"; readonly name: string } | null>(null);
 
+  const statusItems = status.data?.items as readonly WorkspaceStatusItem[] | undefined;
   const rows = useMemo(
-    () => (state.status === WorkspacesStatus.Ready ? workspaceRows(state.items, status.data?.items as readonly WorkspaceStatusItem[] | undefined) : []),
-    [state, status.data],
+    () => (state.status === WorkspacesStatus.Ready ? workspaceRows(state.items, statusItems) : []),
+    [state, statusItems],
   );
+
+  const items = state.status === WorkspacesStatus.Ready ? state.items : [];
+  const cleanable = useMemo(() => cleanableWorkspaces(items, statusItems), [items, statusItems]);
+  const cleaning = cleanupState.status === WorkspaceCleanupStatus.Cleaning;
+
+  const cleanMerged = async (targetNames: readonly string[]): Promise<void> => {
+    if (cleaning || targetNames.length === 0) return;
+    dispatchCleanup({ kind: WorkspaceCleanupEventKind.Start, targetNames });
+    const removed: string[] = [];
+    let firstError: unknown = null;
+    try {
+      for (const name of targetNames) {
+        try {
+          await client.projects.workspaces.remove({ projectId, name });
+          removed.push(name);
+        } catch (error) {
+          if (firstError === null) firstError = error;
+        }
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: keys.projects.workspaces(projectId) }),
+        queryClient.invalidateQueries({ queryKey: keys.projects.workspaceStatus(projectId) }),
+        queryClient.invalidateQueries({ queryKey: keys.projects.workspaceLineage(projectId) }),
+      ]);
+      if (removed.length > 0) {
+        const remainingItems = items.filter((item) => !removed.includes(item.name));
+        const preserved = preservedWorkspacesSummary(remainingItems, statusItems);
+        notifySuccess(formatCleanMergedReceipt(removed, preserved));
+      }
+      if (firstError !== null) {
+        notifyError(firstError);
+      }
+    } finally {
+      dispatchCleanup({ kind: WorkspaceCleanupEventKind.Finish });
+    }
+  };
 
   const external = useMemo(() => externalRows((list.data?.external ?? []) as readonly ExternalWorktreeItem[]), [list.data]);
   const view = workspacesView(rows, external);
@@ -172,7 +372,6 @@ export function WorkspacesTab({ projectId, sessionId }: { readonly projectId: st
     </p>
   );
 
-  const items = state.status === WorkspacesStatus.Ready ? state.items : [];
   const workspaces = new Map((list.data?.items ?? []).map((item) => [item.name, item]));
   const removing = dialog?.kind === "remove" ? items.find((item) => item.name === dialog.name) : undefined;
   const dialogs = (
@@ -182,7 +381,19 @@ export function WorkspacesTab({ projectId, sessionId }: { readonly projectId: st
     </>
   );
   const header = (
-    <div className="flex h-(--chrome-height) shrink-0 items-center justify-end overflow-hidden whitespace-nowrap px-2">
+    <div className="flex h-(--chrome-height) shrink-0 items-center justify-end gap-2 overflow-hidden whitespace-nowrap px-2">
+      {cleanable.length > 0 ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={cleaning}
+          className="h-(--chrome-control-height)"
+          onClick={() => void cleanMerged(cleanable)}
+        >
+          {cleaning ? "Cleaning\u2026" : `Clean merged (${cleanable.length})`}
+        </Button>
+      ) : null}
       <Button type="button" variant="outline" size="sm" className="h-(--chrome-control-height)" onClick={() => setDialog({ kind: "create" })}>
         New workspace
       </Button>
@@ -245,7 +456,14 @@ export function WorkspacesTab({ projectId, sessionId }: { readonly projectId: st
             </>
             )}
             {warningRow}
-            <WorkspaceHistory projectId={projectId} />
+            <WorkspaceHistory
+              projectId={projectId}
+              items={items}
+              statusItems={statusItems}
+              cleaning={cleaning}
+              onCleanNames={(names) => void cleanMerged(names)}
+              onRemove={(name) => setDialog({ kind: "remove", name })}
+            />
           </div>
           {dialogs}
         </>

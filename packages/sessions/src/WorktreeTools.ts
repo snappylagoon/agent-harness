@@ -10,11 +10,22 @@ import { GitError, GitErrorCode, KeyedLock } from "@agent-harness/plugin-project
 import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 import { OWNER_ONLY } from "./Access";
 import type { IAccessPolicy } from "./Access";
-import { SessionNotFound, SessionRefused } from "./Errors";
+import { SessionError, SessionNotFound, SessionRefused } from "./Errors";
 import type { LookupUnit } from "./MemoryLookup";
 import { ProjectService } from "./services/Projects";
 import { ProjectWorkspaceService } from "./services/ProjectWorkspaces";
+import type { WorkspaceRemoved } from "./services/ProjectWorkspaces";
 import { failure, spec, validated } from "./SearchTools";
+import {
+  WorktreeLogDisposition,
+  WorktreePruneSkipReason,
+  buildWorktreeSessionLog,
+  planWorktreePrune,
+  workspaceNameFromChildId,
+} from "./WorktreeLog";
+import type { WorktreeLogSessionInfo, WorktreePruneSkipped } from "./WorktreeLog";
+
+export { WorktreeLogDisposition, WorktreePruneSkipReason };
 
 export const WORKTREE_READ = "worktree_read";
 export const WORKTREE_WRITE = "worktree_write";
@@ -24,6 +35,7 @@ export const WorktreeReadOp = {
   Status: "status",
   Discover: "discover",
   Lineage: "lineage",
+  Log: "log",
 } as const;
 export type WorktreeReadOp = (typeof WorktreeReadOp)[keyof typeof WorktreeReadOp];
 
@@ -32,6 +44,7 @@ export const WorktreeWriteOp = {
   Recreate: "recreate",
   Sync: "sync",
   Remove: "remove",
+  Prune: "prune",
 } as const;
 export type WorktreeWriteOp = (typeof WorktreeWriteOp)[keyof typeof WorktreeWriteOp];
 
@@ -53,6 +66,7 @@ const ReadSchema = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal(WorktreeReadOp.Status), name: z.string().min(1) }),
   z.strictObject({ op: z.literal(WorktreeReadOp.Discover) }),
   z.strictObject({ op: z.literal(WorktreeReadOp.Lineage) }),
+  z.strictObject({ op: z.literal(WorktreeReadOp.Log), session_id: z.string().min(1).optional() }),
 ]);
 
 const WriteSchema = z.discriminatedUnion("op", [
@@ -78,27 +92,35 @@ const WriteSchema = z.discriminatedUnion("op", [
     name: z.string().min(1),
     force: z.boolean().optional(),
   }),
+  z.strictObject({
+    op: z.literal(WorktreeWriteOp.Prune),
+    session_id: z.string().min(1).optional(),
+    dry_run: z.boolean().optional(),
+  }),
 ]);
 
 const WORKTREE_READ_DESCRIPTION =
-  "Inspect git worktrees (task folders) of this chat's project. `op` is one of `list` (all task folders and their branches/paths/dirty/unmerged status), `status` (one task folder by `name`), `discover` (external git worktrees registered on the project's repos), or `lineage` (parent/origin lineage of task folders).";
+  "Inspect git worktrees (task folders) of this chat's project. `op` is one of `list` (all task folders and their branches/paths/dirty/unmerged status), `status` (one task folder by `name`), `discover` (external git worktrees registered on the project's repos), `lineage` (raw parent/origin lineage rows), or `log` (per-session worktree log joining lineage, session titles, and live `merged_clean`/`unmerged`/`dirty`/`in_use`/`removed` status; optional `session_id` filter).";
 
 const WORKTREE_WRITE_DESCRIPTION =
-  "Create, maintain, or remove git worktrees (task folders) of this chat's project. `op` is one of `create` (`name`, optional `base` ref defaulting to the repo's live checked-out branch, optional `repos`, `shared_directories`, `setup`), `recreate` (restore a missing worktree on its recorded branch), `sync` (fast-forward a clean worktree onto `base` or the repo's live branch; refuses if dirty), or `remove` (`name`, optional `force: true` to drop dirty/unmerged work; cleans up merged branches).";
+  "Create, maintain, or remove git worktrees (task folders) of this chat's project. `op` is one of `create` (`name`, optional `base` ref defaulting to the repo's live checked-out branch, optional `repos`, `shared_directories`, `setup`), `recreate` (restore a missing worktree on its recorded branch), `sync` (fast-forward a clean worktree onto `base` or the repo's live branch; refuses if dirty), `remove` (`name`, optional `force: true` to drop dirty/unmerged work; cleans up merged branches), or `prune` (clean up all merged, clean, inactive worktrees in one call, keeping unmerged/dirty/in-use ones; optional `session_id` and `dry_run`).";
 
 const ReadModelSchema = z.strictObject({
-  op: z.enum([WorktreeReadOp.List, WorktreeReadOp.Status, WorktreeReadOp.Discover, WorktreeReadOp.Lineage]),
+  op: z.enum([WorktreeReadOp.List, WorktreeReadOp.Status, WorktreeReadOp.Discover, WorktreeReadOp.Lineage, WorktreeReadOp.Log]),
   name: z.string().min(1).optional().describe("Task folder name (for op=status)."),
+  session_id: z.string().min(1).optional().describe("Optional session id filter (for op=log)."),
 });
 
 const WriteModelSchema = z.strictObject({
-  op: z.enum([WorktreeWriteOp.Create, WorktreeWriteOp.Recreate, WorktreeWriteOp.Sync, WorktreeWriteOp.Remove]),
-  name: z.string().min(1).describe("Task folder / branch slug (e.g. 'fix-worktrees')."),
+  op: z.enum([WorktreeWriteOp.Create, WorktreeWriteOp.Recreate, WorktreeWriteOp.Sync, WorktreeWriteOp.Remove, WorktreeWriteOp.Prune]),
+  name: z.string().min(1).optional().describe("Task folder / branch slug (required for create, recreate, sync, and remove; omitted for prune)."),
   base: z.string().min(1).optional().describe("Optional base branch, tag, or commit (for op=create or op=sync). Defaults to the repo's live checked-out branch."),
   repos: z.array(z.string().min(1)).optional().describe("Optional subset of project repo names (for op=create)."),
   shared_directories: z.array(z.string().min(1)).optional().describe("Optional relative directories to link from the main checkout, e.g. ['node_modules'] (for op=create)."),
   setup: z.string().min(1).optional().describe("Optional setup command to run in newly created worktrees (for op=create)."),
   force: z.boolean().optional().describe("Allow removing a dirty or unmerged worktree (for op=remove)."),
+  session_id: z.string().min(1).optional().describe("Optional session id: prune only worktrees logged for that session (for op=prune)."),
+  dry_run: z.boolean().optional().describe("Preview which merged clean worktrees would be removed without deleting them (for op=prune)."),
 });
 
 export function worktreeToolSpecs(timeoutSeconds = 60): Record<string, AiToolSpec> {
@@ -127,6 +149,13 @@ async function projectOf(unit: LookupUnit, conversationId: string | null): Promi
     }
   }
   throw new SessionRefused(AiErrorCode.ProjectNotFound, "this chat is not attached to a project: attach a project before using worktree tools");
+}
+
+function pruneSkipReasonOf(code: string | undefined): WorktreePruneSkipReason {
+  if (code === AiErrorCode.WorktreeInUse) return WorktreePruneSkipReason.InUse;
+  if (code === AiErrorCode.WorktreeUnmerged) return WorktreePruneSkipReason.Unmerged;
+  if (code === AiErrorCode.WorktreeDirty || code === AiErrorCode.WorktreeAtRisk) return WorktreePruneSkipReason.Dirty;
+  return WorktreePruneSkipReason.Failed;
 }
 
 const QUEUE_ABORTED = Symbol("queue_aborted");
@@ -238,7 +267,7 @@ export function worktreeTools(init: WorktreeToolsInit): IAiToolRuntime[] {
   }
 
   const read = validated(specs[WORKTREE_READ] as AiToolSpec, ReadSchema, (input, caller, where) =>
-    calling(WORKTREE_READ, caller, where.conversationId, async ({ who, projectId, workspaces }) => {
+    calling(WORKTREE_READ, caller, where.conversationId, async ({ unit, who, projectId, workspaces }) => {
       switch (input.op) {
         case WorktreeReadOp.List:
           return { workspaces: await workspaces.list(who, projectId) };
@@ -254,6 +283,22 @@ export function worktreeTools(init: WorktreeToolsInit): IAiToolRuntime[] {
           return await workspaces.discoverExternal(who, projectId);
         case WorktreeReadOp.Lineage:
           return { lineage: await workspaces.lineage(who, projectId) };
+        case WorktreeReadOp.Log: {
+          const lineage = await workspaces.lineage(who, projectId);
+          const sessionIds = [...new Set(lineage.flatMap((row) => (row.parentKind === LineageKind.Session ? [row.parentId] : [])))];
+          const sessions = sessionIds.length === 0 ? [] : await unit.uow.sessions.byIds(sessionIds);
+          const sessionsById = new Map<string, WorktreeLogSessionInfo>(
+            sessions.map((s) => [s.id, { id: s.id, title: s.title, state: s.state }]),
+          );
+          const live = await workspaces.list(who, projectId);
+          return buildWorktreeSessionLog({
+            projectId,
+            lineage,
+            workspaces: live,
+            sessionsById,
+            sessionFilter: input.session_id,
+          });
+        }
       }
     }),
   );
@@ -282,6 +327,52 @@ export function worktreeTools(init: WorktreeToolsInit): IAiToolRuntime[] {
           return await workspaces.remove(who, projectId, input.name, {
             ...(input.force === undefined ? {} : { force: input.force }),
           });
+        case WorktreeWriteOp.Prune: {
+          const dryRun = input.dry_run === true;
+          let allowedNames: ReadonlySet<string> | null = null;
+          if (input.session_id !== undefined) {
+            const lineage = await workspaces.lineage(who, projectId);
+            allowedNames = new Set(
+              lineage
+                .filter((row) => row.childKind === LineageKind.TaskFolder && row.parentKind === LineageKind.Session && row.parentId === input.session_id)
+                .map((row) => workspaceNameFromChildId(projectId, row.childId)),
+            );
+          }
+          const live = await workspaces.list(who, projectId);
+          const plan = planWorktreePrune(live, allowedNames);
+          if (dryRun) {
+            return {
+              dryRun: true,
+              sessionFilter: input.session_id ?? null,
+              removed: [] as string[],
+              wouldRemove: plan.eligible.map((c) => c.name),
+              skipped: plan.skipped,
+            };
+          }
+          const removed: { readonly name: string; readonly repos: WorkspaceRemoved["repos"] }[] = [];
+          const skipped: WorktreePruneSkipped[] = [...plan.skipped];
+          for (const candidate of plan.eligible) {
+            try {
+              const outcome = await workspaces.remove(who, projectId, candidate.name);
+              removed.push({ name: candidate.name, repos: outcome.repos });
+            } catch (error) {
+              const code = error instanceof SessionError ? error.code : undefined;
+              skipped.push({
+                name: candidate.name,
+                reason: pruneSkipReasonOf(code),
+                branch: candidate.branch,
+                detail: clean(error instanceof Error ? error.message : String(error)),
+              });
+            }
+          }
+          return {
+            dryRun: false,
+            sessionFilter: input.session_id ?? null,
+            removed: removed.map((r) => r.name),
+            removedDetails: removed,
+            skipped,
+          };
+        }
       }
     }, { signal: where.signal }),
   );

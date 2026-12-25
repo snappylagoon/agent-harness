@@ -78,6 +78,7 @@ const keyOf = (path: string): string => path.replace(/[\\/]+$/, "").replace(/\\/
 export type DemoProjects = { script: Script };
 
 const demoDirty = (name: string): boolean => name.startsWith("dirty-");
+const demoUnmerged = (name: string): boolean => name.startsWith("unmerged-");
 const demoExternal = (name: string): boolean => name.startsWith("external-");
 const demoBusy = (name: string): boolean => name.startsWith("busy-");
 const demoPhase = (name: string): TaskFolderPhase => (name.startsWith("missing-") ? TaskFolderPhase.Missing : TaskFolderPhase.Ready);
@@ -482,9 +483,9 @@ export function createProjects(context: DemoContext): DemoProjects {
       const items = (workspaces.get(project.id) ?? []).map((one) => ({
         name: one.name,
         path: one.path,
-        repos: one.repos.map(({ name, kind, path, branch, mode }) => ({ name, kind, path, branch, worktree: mode === "worktree", dirty: demoDirty(one.name) && kind === "git", unmerged: false })),
+        repos: one.repos.map(({ name, kind, path, branch, mode }) => ({ name, kind, path, branch, worktree: mode === "worktree", dirty: demoDirty(one.name) && kind === "git", unmerged: demoUnmerged(one.name) && kind === "git" })),
         dirty: demoDirty(one.name),
-        unmerged: false,
+        unmerged: demoUnmerged(one.name),
         sessions: [
           ...(demoBusy(one.name) ? ["demo-session"] : []),
           ...[...bindings].flatMap(([sessionId, binding]) => binding.projectId === project.id && binding.workspace === one.name && context.sessions.get(sessionId)?.state === "active" ? [sessionId] : []),
@@ -507,7 +508,15 @@ export function createProjects(context: DemoContext): DemoProjects {
         freshness: StatusFreshness.Live,
         repos: one.repos
           .filter((repo) => repo.kind === "git")
-          .map((repo) => ({ name: repo.name, branch: repo.branch, headId: DEMO_HEAD_ID, dirtyCount: 0, ahead: 0, behind: 0, base: "main" })),
+          .map((repo) => ({
+            name: repo.name,
+            branch: repo.branch,
+            headId: DEMO_HEAD_ID,
+            dirtyCount: demoDirty(one.name) ? 1 : 0,
+            ahead: demoUnmerged(one.name) ? 2 : 0,
+            behind: 0,
+            base: "main",
+          })),
       }));
       return { items, nextCursor: null };
     },
@@ -523,6 +532,9 @@ export function createProjects(context: DemoContext): DemoProjects {
       }
       if (demoDirty(name) && force !== true) {
         throw fail(AiErrorCode.WorktreeDirty, `The workspace '${name}' has uncommitted changes`);
+      }
+      if (demoUnmerged(name) && force !== true) {
+        throw fail(AiErrorCode.WorktreeUnmerged, `The workspace '${name}' has unmerged commits`);
       }
       workspaces.set(projectId, all.filter((one) => one.name !== name));
       vanished.set(projectId, [...(vanished.get(projectId) ?? []).filter((one) => one.name !== name), ...all.filter((one) => one.name === name)]);

@@ -22,12 +22,30 @@ export {
   WORKTREE_LEAD,
   WORKTREE_READ,
   WORKTREE_WRITE,
+  WorktreeLogDisposition,
+  WorktreePruneSkipReason,
   WorktreeReadOp,
   WorktreeWriteOp,
   type WorktreeToolsInit,
   worktreeToolSpecs,
   worktreeTools,
 } from "./WorktreeTools";
+export {
+  buildWorktreeSessionLog,
+  classifyWorktreeDisposition,
+  planWorktreePrune,
+  workspaceNameFromChildId,
+  type WorktreeDispositionInput,
+  type WorktreeLogCheckout,
+  type WorktreeLogEntry,
+  type WorktreeLogSessionGroup,
+  type WorktreeLogSessionInfo,
+  type WorktreeLogSummary,
+  type WorktreePruneCandidate,
+  type WorktreePrunePlan,
+  type WorktreePruneSkipped,
+  type WorktreeSessionLog,
+} from "./WorktreeLog";
 export { type DelegateTalkToolsInit, delegateTalkToolSpecs, delegateTalkTools, setHostEnv } from "./DelegateTalkTools";
 export { runningChildren, listRunningChildren, childListText } from "./RunningChildren";
 export { AgentSessionState, agentSessionStateOf } from "./AgentSessionState";

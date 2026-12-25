@@ -285,5 +285,54 @@ export function workspacesTabTests(): void {
       }
     }, TEST_TIMEOUT);
 
+    test("groups the session worktree log with live status badges and cleans merged worktrees while preserving unmerged and dirty ones", async () => {
+      await open(async (demo, projectId) => {
+        const s1 = (await demo.client.sessions.create({ title: "Billing feature", project: projectId })).session.id;
+        const s2 = (await demo.client.sessions.create({ title: "Search cleanup", project: projectId })).session.id;
+        await demo.client.projects.workspaces.create({ projectId, name: "clean-1", parent: { kind: "session", id: s1 } });
+        await demo.client.projects.workspaces.create({ projectId, name: "unmerged-1", parent: { kind: "session", id: s1 } });
+        await demo.client.projects.workspaces.create({ projectId, name: "dirty-1", parent: { kind: "session", id: s2 } });
+        await demo.client.projects.workspaces.create({ projectId, name: "clean-2", parent: { kind: "session", id: s2 } });
+      }, GIT_REPO);
+
+      const cleanBtn = await within(panel()).findByRole("button", { name: "Clean merged (2)" }, WAIT);
+      expect(cleanBtn).toBeTruthy();
+
+      // Open the Session worktree log details section
+      const summary = within(panel()).getByText("Session worktree log");
+      const details = summary.closest("details")!;
+      details.open = true;
+      fireEvent(details, new Event("toggle"));
+
+      await waitFor(() => {
+        const list = within(panel()).getByRole("list", { name: "Session worktree log" });
+        expect(list.textContent).toContain("Billing feature");
+        expect(list.textContent).toContain("Search cleanup");
+        expect(list.textContent).toContain("Merged \u00b7 clean");
+        expect(list.textContent).toContain("Unmerged (\u21912)");
+        expect(list.textContent).toContain("Dirty");
+      }, WAIT);
+
+      // Click header Clean merged (2): removes clean-1 and clean-2, keeps unmerged-1 and dirty-1
+      fireEvent.click(cleanBtn);
+
+      await waitFor(() => {
+        const managed = within(panel()).getByRole("list", { name: "Workspaces" });
+        expect(managed.textContent).not.toContain("clean-1");
+        expect(managed.textContent).not.toContain("clean-2");
+        expect(managed.textContent).toContain("unmerged-1");
+        expect(managed.textContent).toContain("dirty-1");
+        expect(within(panel()).queryByRole("button", { name: /^Clean merged/ })).toBeNull();
+      }, WAIT);
+
+      // Removed entries stay in the historical session log marked as Removed
+      await waitFor(() => {
+        const list = within(panel()).getByRole("list", { name: "Session worktree log" });
+        const cleanEntry = [...list.querySelectorAll('[data-slot="session-worktree-entry"]')].find((el) => el.textContent?.includes("clean-1"));
+        expect(cleanEntry?.getAttribute("data-disposition")).toBe("removed");
+        expect(cleanEntry?.textContent).toContain("Removed");
+      }, WAIT);
+    }, TEST_TIMEOUT);
+
   });
 }

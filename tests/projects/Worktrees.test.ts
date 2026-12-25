@@ -107,6 +107,40 @@ describe("worktrees on a real repository", () => {
     expect((await addWorktree(repo, join(scratch(), "w2"), "old")).created).toBe(true);
   });
 
+  test("a retry after the worktree folder was deleted by hand adds it again", async () => {
+    const repo = gitRepo();
+    const dest = join(scratch(), "w4");
+    await addWorktree(repo, dest, "task-4");
+    rmSync(dest, { recursive: true, force: true });
+    expect((await addWorktree(repo, dest, "task-4")).created).toBe(true);
+    expect(existsSync(join(dest, ".git"))).toBe(true);
+  });
+
+  test("a retry with an empty folder at the destination and an existing branch adds the worktree", async () => {
+    const repo = gitRepo();
+    runGit(["branch", "task-5"], repo);
+    const dest = join(scratch(), "w5");
+    mkdirSync(dest);
+    expect((await addWorktree(repo, dest, "task-5")).created).toBe(true);
+    expect(existsSync(join(dest, ".git"))).toBe(true);
+  });
+
+  test("real files in an unregistered destination give an error that names the path", async () => {
+    const repo = gitRepo();
+    const dest = join(scratch(), "w6");
+    mkdirSync(dest);
+    writeFileSync(join(dest, "keep.txt"), "mine");
+    await expect(addWorktree(repo, dest, "task-6")).rejects.toThrow(dest);
+    expect(readFileSync(join(dest, "keep.txt"), "utf8")).toBe("mine");
+  });
+
+  test("a branch checked out at another path gives an error that names that path", async () => {
+    const repo = gitRepo();
+    const first = join(scratch(), "w7");
+    await addWorktree(repo, first, "task-7");
+    await expect(addWorktree(repo, join(scratch(), "w8"), "task-7")).rejects.toThrow(/already checked out at .*w7/);
+  });
+
   test("status: clean, dirty and unmerged", async () => {
     const repo = gitRepo();
     const dest = join(scratch(), "w3");

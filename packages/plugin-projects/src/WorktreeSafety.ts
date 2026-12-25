@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync } from "node:fs";
+import type { Dirent } from "node:fs";
 import { homedir } from "node:os";
 import { join, posix, win32 } from "node:path";
 
@@ -71,8 +72,37 @@ export async function atRiskFiles(worktreePath: string, mainCheckoutPath: string
   const now = options.now ?? (() => Date.now());
   const skip = new Set(options.skipDirs ?? ["node_modules", "dist", "target"]);
   const stopAt = now() + (options.deadlineMs ?? DEFAULT_DEADLINE_MS);
-  const listed = await git(["-c", "core.quotepath=false", "ls-files", "--others", "--ignored", "--exclude-standard"], worktreePath);
-  const names = listed.split("\n").map((line) => line.trim()).filter((line) => line !== "").sort();
+  const listed = await git(["-c", "core.quotepath=false", "ls-files", "--others", "--ignored", "--exclude-standard", "--directory"], worktreePath);
+  const names: string[] = [];
+  const pending: string[] = [];
+  const keep = (entry: string): void => {
+    if (entry.endsWith("/")) pending.push(entry.slice(0, -1));
+    else names.push(entry);
+  };
+  for (const line of listed.split("\n")) {
+    const entry = line.trim();
+    if (entry !== "" && !entry.split("/").some((part) => skip.has(part))) keep(entry);
+  }
+  // A collapsed entry is a folder that is wholly ignored: read it from disk, never descending into a skipped folder.
+  let walked = true;
+  for (let dir = pending.shift(); dir !== undefined; dir = pending.shift()) {
+    if (now() >= stopAt) {
+      walked = false;
+      break;
+    }
+    let children: Dirent[];
+    try {
+      children = readdirSync(join(worktreePath, dir), { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const child of children) {
+      if (child.isSymbolicLink() || skip.has(child.name)) continue;
+      if (child.isDirectory()) pending.push(`${dir}/${child.name}`);
+      else if (child.isFile()) names.push(`${dir}/${child.name}`);
+    }
+  }
+  names.sort();
   const files: string[] = [];
   for (const name of names) {
     if (now() >= stopAt) return { files, complete: false };
@@ -91,7 +121,7 @@ export async function atRiskFiles(worktreePath: string, mainCheckoutPath: string
       if (files.length >= AT_RISK_LIMIT) return { files, complete: true };
     }
   }
-  return { files, complete: true };
+  return { files, complete: walked };
 }
 
 function sameCopy(mine: string, size: number, theirs: string): boolean {

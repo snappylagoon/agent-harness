@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readFileSync, readlinkSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
 import { normalizePath } from "./Git";
@@ -118,6 +118,11 @@ export interface IAddWorktreeOptions {
   readonly defaultBranch?: string | null;
 }
 
+/** A folder that holds only git leftovers (a `.git` link) or nothing is safe to remove before a retry. */
+function isLeftoverFolder(dest: string): boolean {
+  return readdirSync(dest).every((name) => name === ".git");
+}
+
 export async function addWorktree(
   repoPath: string,
   dest: string,
@@ -127,9 +132,22 @@ export async function addWorktree(
   options: IAddWorktreeOptions = {},
 ): Promise<IAddedWorktree> {
   const wanted = normalizePath(dest);
-  const present = (await listWorktrees(repoPath, git)).find((entry) => normalizePath(entry.path) === wanted && !entry.prunable);
+  let entries = await listWorktrees(repoPath, git);
+  if (entries.some((entry) => entry.prunable)) {
+    await git(["worktree", "prune"], repoPath);
+    entries = await listWorktrees(repoPath, git);
+  }
+  const present = entries.find((entry) => normalizePath(entry.path) === wanted);
   if (present !== undefined && present.branch === branch) {
     return { path: dest, branch, created: false, base: null };
+  }
+  const elsewhere = entries.find((entry) => entry.branch === branch && normalizePath(entry.path) !== wanted);
+  if (elsewhere !== undefined) {
+    throw new Error(`Branch ${branch} is already checked out at ${elsewhere.path}; cannot add a worktree at ${dest}`);
+  }
+  if (present === undefined && existsSync(dest)) {
+    if (!isLeftoverFolder(dest)) throw new Error(`Cannot add a worktree at ${dest}: the folder exists, is not a worktree and holds files`);
+    rmSync(dest, { recursive: true, force: true });
   }
   if (await branchExists(repoPath, branch, git)) {
     await git(["worktree", "add", dest, branch], repoPath);

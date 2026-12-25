@@ -38,6 +38,7 @@ export const CodexNotification = {
   ReasoningSummaryPartAdded: "item/reasoning/summaryPartAdded",
   TokenUsageUpdated: "thread/tokenUsage/updated",
   ThreadNameUpdated: "thread/name/updated",
+  FileChangeOutputDelta: "item/fileChange/outputDelta",
   Error: "error",
 } as const;
 export type CodexNotification = (typeof CodexNotification)[keyof typeof CodexNotification];
@@ -46,7 +47,6 @@ export const CodexQuietNotification = {
   ThreadStatusChanged: "thread/status/changed",
   McpStartupStatus: "mcpServer/startupStatus/updated",
   CommandOutputDelta: "item/commandExecution/outputDelta",
-  FileChangeOutputDelta: "item/fileChange/outputDelta",
   TurnDiffUpdated: "turn/diff/updated",
   TurnPlanUpdated: "turn/plan/updated",
   RateLimitsUpdated: "account/rateLimits/updated",

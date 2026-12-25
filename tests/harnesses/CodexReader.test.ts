@@ -4,6 +4,7 @@ import { approvalReplyOf, approvalRequestOf } from "@agent-harness/harnesses/cod
 import { CodexApprovalRequest, CodexNotification } from "@agent-harness/harnesses/codex/Protocol";
 import { ClaudeCodeBinding, CodexBinding, PiBinding } from "@agent-harness/harnesses";
 import { Normaliser } from "@agent-harness/agent/harness/cli/Normaliser";
+import { shown } from "@agent-harness/core";
 
 function read(method: string, params: Record<string, unknown>, reader = new CodexReader()) {
   return reader.read(method, params);
@@ -56,6 +57,8 @@ describe("codex reader: one notification, its events", () => {
     ["a finished command is its result", "item/completed", { item: { ...command, status: "completed", aggregatedOutput: "a b", exitCode: 0 } }, [{ type: "block" }, { type: "message_stop" }, { type: "tool_result", toolUseId: "c1", output: "a b", isError: false }]],
     ["a failed command is an error", "item/completed", { item: { ...command, status: "completed", exitCode: 2 } }, [{ type: "block" }, { type: "message_stop" }, { type: "tool_result", isError: true }]],
     ["a file change is apply_patch", "item/started", { item: { id: "f1", type: "fileChange", changes: [{ path: "a.txt", kind: { type: "add" } }] } }, [{ type: "block", part: { name: "apply_patch", input: { changes: [{ path: "a.txt", kind: "add" }] } } }, { type: "message_stop" }]],
+    ["a finished file change carries its diff", "item/completed", { item: { id: "f1", type: "fileChange", status: "completed", changes: [{ path: "a.txt", kind: { type: "update" }, diff: "--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new" }] } }, [{ type: "block" }, { type: "message_stop" }, { type: "tool_result", toolUseId: "f1", output: "update a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new", isError: false }]],
+    ["a failed file change carries its status, native error and diff", "item/completed", { item: { id: "f1", type: "fileChange", status: "failed", output: "context mismatch", error: { message: "patch does not apply" }, changes: [{ path: "a.txt", kind: { type: "update" }, diff: "--- a/a.txt\n+++ b/a.txt" }] } }, [{ type: "block" }, { type: "message_stop" }, { type: "tool_result", toolUseId: "f1", output: "update a.txt\nstatus: failed\nerror: patch does not apply\noutput: context mismatch\n--- a/a.txt\n+++ b/a.txt", isError: true }]],
     ["our own mcp tool has its plain name", "item/started", { item: { id: "k1", type: "mcpToolCall", server: "agha", tool: "session_search", arguments: { q: 1 } } }, [{ type: "block", part: { name: "session_search", input: { q: 1 } } }, { type: "message_stop" }]],
     ["another server's mcp tool keeps its server", "item/started", { item: { id: "k2", type: "mcpToolCall", server: "other", tool: "t", arguments: {} } }, [{ type: "block", part: { name: "mcp__other__t" } }, { type: "message_stop" }]],
     ["a retried error is kept, not an end", "error", { error: { message: "net" }, willRetry: true }, [{ type: "unrecognised" }]],
@@ -136,6 +139,42 @@ describe("codex reader: one notification, its events", () => {
       { type: "text_delta", text: "done" },
       { type: "block", part: { kind: "text", text: "done" } },
     ]);
+  });
+
+  test("file change output deltas accumulate into its result and clear on completion", () => {
+    const reader = new CodexReader();
+    const patch = (id: string, status: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      type: "fileChange",
+      status,
+      changes: [{ path: "a.txt", kind: { type: "update" } }],
+      ...extra,
+    });
+    expect(reader.read("item/started", { item: patch("f1", "inProgress") })).toMatchObject([
+      { type: "block", part: { kind: "tool_use", toolUseId: "f1", name: "apply_patch" } },
+      { type: "message_stop" },
+    ]);
+    expect(reader.read("item/fileChange/outputDelta", { itemId: "f1", delta: "patching " })).toEqual([]);
+    expect(reader.read("item/fileChange/outputDelta", { itemId: "f1", delta: "a.txt" })).toEqual([]);
+    expect(reader.read("item/completed", { item: patch("f1", "completed", { output: "patching a.txt" }) })).toMatchObject([
+      { type: "tool_result", toolUseId: "f1", output: "update a.txt\noutput: patching a.txt", isError: false },
+    ]);
+    expect(reader.read("item/started", { item: patch("f2", "inProgress") })).toMatchObject([{ type: "block" }, { type: "message_stop" }]);
+    expect(reader.read("item/fileChange/outputDelta", { itemId: "f2", delta: "late delta" })).toEqual([]);
+    expect(reader.read("turn/completed", { turn: { id: "u", status: "interrupted" } })).toEqual([]);
+    expect(reader.read("item/completed", { item: patch("f2", "failed") })).toMatchObject([
+      { type: "tool_result", toolUseId: "f2", output: "update a.txt\nstatus: failed", isError: true },
+    ]);
+  });
+
+  test("a file change result bounds a long diff", () => {
+    const diff = `--- a/a.txt\n+++ b/a.txt\n+${"x".repeat(6_000)}`;
+    const events = read("item/completed", {
+      item: { id: "f1", type: "fileChange", status: "completed", changes: [{ path: "a.txt", kind: { type: "update" }, diff }] },
+    });
+    const output = (events?.[2] as { output: string }).output;
+    expect(output).toBe(`update a.txt\n${shown(diff, 4_000)}`);
+    expect(output.length).toBeLessThan(diff.length);
   });
 });
 

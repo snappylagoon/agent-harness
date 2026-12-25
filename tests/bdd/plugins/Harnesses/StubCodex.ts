@@ -67,6 +67,17 @@ async function runTurn(): Promise<void> {
     notify("error", { error: { message: "the model is gone" }, willRetry: false, threadId: thread, turnId: "turn_1" });
     return notify("turn/completed", { threadId: thread, turn: turn("failed", { message: "the model is gone" }) });
   }
+  if (mode === "patch" || mode === "patch-fail") {
+    const change = { path: "notes.txt", kind: { type: "update" }, diff: "--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1 @@\n-old\n+new" };
+    const patch = { id: "patch_1", type: "fileChange", status: "inProgress", changes: [change] };
+    notify("item/started", at({ item: patch }));
+    if (mode === "patch-fail") {
+      notify("item/completed", at({ item: { ...patch, status: "failed", error: { message: "Failed to find expected lines in notes.txt" } } }));
+    } else {
+      notify("item/fileChange/outputDelta", at({ itemId: "patch_1", delta: "applied notes.txt" }));
+      notify("item/completed", at({ item: { ...patch, status: "completed" } }));
+    }
+  }
   let said = text;
   if (mode === "tools" || mode === "approve") {
     notify("item/reasoning/summaryTextDelta", at({ itemId: "rs_1", delta: "I will read the notes", summaryIndex: 0 }));

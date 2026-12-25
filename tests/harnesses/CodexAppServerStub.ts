@@ -74,6 +74,17 @@ async function run(): Promise<void> {
     const status = decision === "accept" ? "completed" : "declined";
     notify("item/completed", { threadId: "thr_1", turnId: "turn_1", item: { ...command, status, aggregatedOutput: "", exitCode: status === "completed" ? 0 : null } });
   }
+  if (mode === "patch" || mode === "patch-fail") {
+    const change = { path: "notes.txt", kind: { type: "update" }, diff: "--- a/notes.txt\n+++ b/notes.txt\n@@ -1 +1 @@\n-old\n+new" };
+    const patch = { id: "patch_1", type: "fileChange", status: "inProgress", changes: [change] };
+    notify("item/started", { threadId: "thr_1", turnId: "turn_1", item: patch });
+    if (mode === "patch-fail") {
+      notify("item/completed", { threadId: "thr_1", turnId: "turn_1", item: { ...patch, status: "failed", error: { message: "Failed to find expected lines in notes.txt" } } });
+    } else {
+      notify("item/fileChange/outputDelta", { threadId: "thr_1", turnId: "turn_1", itemId: "patch_1", delta: "applied notes.txt" });
+      notify("item/completed", { threadId: "thr_1", turnId: "turn_1", item: { ...patch, status: "completed" } });
+    }
+  }
   notify("item/agentMessage/delta", { threadId: "thr_1", turnId: "turn_1", itemId: "msg_1", delta: "all " });
   notify("item/agentMessage/delta", { threadId: "thr_1", turnId: "turn_1", itemId: "msg_1", delta: "done" });
   notify("item/completed", { threadId: "thr_1", turnId: "turn_1", item: { id: "msg_1", type: "agentMessage", text: "all done" } });

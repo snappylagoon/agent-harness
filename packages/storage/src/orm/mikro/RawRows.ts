@@ -70,6 +70,24 @@ export async function rawRowsOfTurns<T>(
   return out;
 }
 
+/** Reads the rows each clause selects, `size` clauses a statement; a clause is what follows `where`. */
+export async function rawRowsOfClauses<T>(
+  em: SqlEntityManager, mapper: RawRowMapper<T>, clauses: readonly { readonly where: string; readonly params: readonly unknown[] }[], size: number,
+): Promise<T[]> {
+  const out: T[] = [];
+  for (const chunk of chunksOf(clauses, size)) {
+    const sql = chunk.map((one, at) => `select * from (select ${mapper.select} from ${quote(mapper.table)} where ${one.where}) as ${quote(`part_${at}`)}`).join(" union all ");
+    const rows = await em.execute<Record<string, unknown>[]>(sql, chunk.flatMap((one) => [...one.params]));
+    for (const row of rows) out.push(mapper.map(row));
+  }
+  return out;
+}
+
+/** The clauses of one turn: `column` in the values, `RAW_ID_CHUNK` at a time; none for no values. */
+export function inClauses(turnId: string, column: string, values: readonly unknown[]): { where: string; params: unknown[] }[] {
+  return chunksOf(values, RAW_ID_CHUNK).map((chunk) => ({ where: `"turn_id" = ? and ${quote(column)} in (${chunk.map(() => "?").join(", ")})`, params: [turnId, ...chunk] }));
+}
+
 export async function rawRowsOfTurn<T>(em: SqlEntityManager, mapper: RawRowMapper<T>, turnId: string, order: string): Promise<T[]> {
   const rows = await em.execute<Record<string, unknown>[]>(`select ${mapper.select} from ${quote(mapper.table)} where "turn_id" = ? order by ${order}`, [turnId]);
   return rows.map((row) => mapper.map(row));

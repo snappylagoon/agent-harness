@@ -60,6 +60,7 @@ const READS: readonly (readonly [string, Call])[] = [
   ["approvals.inbox", (host) => host.listApprovalInbox({ caller: ann })],
   ["sessions.context.measure", (host, { sessionId }) => host.measureContext({ caller: ann, sessionId })],
   ["turns.list", (host, { sessionId }) => host.listTurns({ caller: ann, sessionId })],
+  ["turns.messages.list", (host, { sessionId, turnId }) => host.listTurnMessages({ caller: ann, sessionId, turnId })],
   ["turns.get", (host, { sessionId, turnId }) => host.getTurn({ caller: ann, sessionId, turnId })],
   ["turns.tool_results", (host, { sessionId, turnId }) => host.getToolResults({ caller: ann, sessionId, turnId, toolUseIds: [] })],
   ["turns.queue.list", (host, { sessionId }) => host.listQueue({ caller: ann, sessionId })],

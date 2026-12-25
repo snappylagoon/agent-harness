@@ -14,6 +14,7 @@ export {
 } from "./Storage";
 export { SCHEMA_VERSION, SchemaTooNewError, preflightSchema, readSchemaVersion } from "./orm/mikro/SchemaVersion";
 export { NestedLeaseError, runDetached, setStrictNestedLease } from "./orm/mikro/Unit";
+export { leaseSafe } from "./orm/mikro/LeaseSafe";
 export type { SchemaChangePlan } from "./orm/mikro/SchemaVersion";
 export { eventChannel, eventsCommitted, onEventsCommitted } from "./EventWake";
 export { createStoredBus, StoredBus } from "./StoredBus";

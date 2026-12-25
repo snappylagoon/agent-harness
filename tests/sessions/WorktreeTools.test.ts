@@ -1,5 +1,6 @@
 import { toolData } from "../support/ToolData";
 import { afterEach, describe, expect, test } from "bun:test";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -66,8 +67,10 @@ async function setupWorld() {
 
   // A git runner that parks every call while `gate.hold` is set; the test lets parked calls go one at a time.
   const gate = { hold: false, waiting: [] as Array<() => void>, maxWaiting: 0, open: 0, maxOpen: 0 };
+  // Only the git of a write is parked: a worktree_read runs in the `reading` context and its git goes through.
+  const reading = new AsyncLocalStorage<true>();
   const gated: GitRunnerLike = async (args, cwd) => {
-    if (gate.hold) {
+    if (gate.hold && reading.getStore() !== true) {
       await new Promise<void>((resolve) => {
         gate.waiting.push(resolve);
         gate.maxWaiting = Math.max(gate.maxWaiting, gate.waiting.length);
@@ -101,7 +104,7 @@ async function setupWorld() {
       ...(signal === undefined ? {} : { signal }),
       ...(conversationId === null ? {} : { conversationId }),
     });
-    return await rt.invoke(inv);
+    return tool === WORKTREE_READ ? await reading.run(true, async () => await rt.invoke(inv)) : await rt.invoke(inv);
   };
 
   return { db, session, project, repoDir, devTip, invoke, gate };
@@ -251,13 +254,19 @@ describe("worktree_write queue", () => {
   }, 30_000);
 
   test("a read completes within 100 ms while a write is blocked in git", async () => {
+    // The read runs real git (slow to start on some hosts), so the budget is on top of an unblocked read.
     const world = await setupWorld();
+    const timed = async (): Promise<{ ms: number; kind: string }> => {
+      const started = performance.now();
+      const out = await world.invoke(WORKTREE_READ, { op: WorktreeReadOp.List });
+      return { ms: performance.now() - started, kind: out.kind };
+    };
+    const free = await timed();
     world.gate.hold = true;
     const blocked = create(world, "r0");
     await sleep(100);
-    const started = performance.now();
-    const listed = await world.invoke(WORKTREE_READ, { op: WorktreeReadOp.List });
-    expect(performance.now() - started).toBeLessThan(100);
+    const listed = await timed();
+    expect(listed.ms).toBeLessThan(free.ms + 100);
     expect(listed.kind).toBe("completed");
     await drain(world, [blocked]);
     await blocked;

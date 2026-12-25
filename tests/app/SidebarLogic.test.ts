@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { AttentionTier } from "@agent-harness/client-sdk";
-import { RowIndicator, SortMode, groupSessions, matchesQuery, ownerLabel, rowIndicatorOf, rowTierLabel } from "@agent-harness/app/features/sidebar/Grouping";
+import { SortMode, groupSessions, matchesQuery, ownerLabel, rowTierLabel } from "@agent-harness/app/features/sidebar/Grouping";
 import type { AttentionItem, SessionRow } from "@agent-harness/app/features/sidebar/Grouping";
 import { formatShort } from "@agent-harness/app/lib/Format";
 
@@ -59,30 +59,6 @@ describe("groupSessions with Smart sort", () => {
     [item("a", AttentionTier.Stale, 5, true), "Stale · Unconfirmed"],
   ] as [AttentionItem, string][])("the tier label of %#", (one, label) => {
     expect(rowTierLabel(one)).toBe(label);
-  });
-});
-
-describe("rowIndicatorOf", () => {
-  test.each([
-    [AttentionTier.Working, false, RowIndicator.Working],
-    [AttentionTier.Working, true, RowIndicator.Working],
-    [AttentionTier.RecentlyDone, false, RowIndicator.DoneUnseen],
-    [AttentionTier.RecentlyDone, true, RowIndicator.None],
-    [AttentionTier.NeedsInput, false, RowIndicator.None],
-    [AttentionTier.Stale, false, RowIndicator.None],
-    [AttentionTier.Idle, false, RowIndicator.None],
-    [undefined, false, RowIndicator.None],
-  ] as [AttentionTier | undefined, boolean, RowIndicator][])("tier %p with current=%p gives %s", (tier, current, expected) => {
-    expect(rowIndicatorOf(tier, current)).toBe(expected);
-  });
-
-  test.each([
-    [AttentionTier.Idle, false],
-    [AttentionTier.Stale, false],
-    [AttentionTier.RecentlyDone, true],
-    [undefined, false],
-  ] as [AttentionTier | undefined, boolean][])('tier %p with current=%p and a working sub-agent gives the spinner', (tier, current) => {
-    expect(rowIndicatorOf(tier, current, true)).toBe(RowIndicator.Working);
   });
 });
 

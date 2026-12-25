@@ -5,6 +5,8 @@ import { CheckIcon, ChevronsUpDownIcon, PlusIcon, SettingsIcon } from "lucide-re
 import { useEffect, useState } from "react";
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ProjectSpinner, useProjectActivityLabel } from "../activity/Spinners";
+import { useActiveProjects } from "../activity/useActivity";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { navigate } from "../../router/Router";
@@ -34,6 +36,9 @@ export function ProjectSelector() {
   const current = projects.data?.find((project) => project.id === projectId) ?? null;
   const detail = useQuery({ queryKey: keys.projects.get(current?.id ?? ""), queryFn: () => client.projects.get({ projectId: current?.id as string }), enabled: current !== null, retry: false });
   const hasProject = current !== null;
+  const active = useActiveProjects();
+  const workingLabel = useProjectActivityLabel();
+  const working = current !== null && active.has(current.id);
   useEffect(() => {
     if (!hasProject) {
       reveal.reset();
@@ -51,11 +56,12 @@ export function ProjectSelector() {
     <DropdownMenu onOpenChange={reveal.onMenuOpenChange}>
       <DropdownMenuTrigger
         aria-label={engine.t("app.projects.selected", { name })}
-        aria-description={repos ?? undefined}
+        aria-description={[repos, working ? workingLabel : null].filter((part) => part !== null).join(", ") || undefined}
         title={name}
         className="flex h-(--chrome-control-height) min-w-0 items-center gap-1 rounded-lg px-1 text-left text-sm outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50"
       >
         <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
+        {working ? <ProjectSpinner /> : null}
         {repos === null ? null : <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{repos}</span>}
         <ChevronsUpDownIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       </DropdownMenuTrigger>
@@ -66,8 +72,9 @@ export function ProjectSelector() {
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         {(projects.data ?? []).map((project) => (
-          <DropdownMenuItem key={project.id} aria-label={project.name} onClick={() => navigate(workspacePath({ kind: LayoutScopeKind.Project, id: project.id }))}>
+          <DropdownMenuItem key={project.id} aria-label={project.name} aria-description={active.has(project.id) ? workingLabel : undefined} onClick={() => navigate(workspacePath({ kind: LayoutScopeKind.Project, id: project.id }))}>
             <span className="flex-1 truncate">{project.name}</span>
+            {active.has(project.id) ? <ProjectSpinner /> : null}
             {project.id === current?.id ? <CheckIcon aria-hidden="true" /> : null}
           </DropdownMenuItem>
         ))}

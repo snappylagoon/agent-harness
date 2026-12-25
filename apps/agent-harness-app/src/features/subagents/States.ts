@@ -1,8 +1,10 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
 
+import { ATTENTION_TEXT } from "../attention/Attention";
 import { isArchived } from "../sessions/Edit";
 import { formatTokens, formatUsd } from "../../lib/Format";
 import { DelegateState, DelegateStateCause, assertNever, delegateState } from "@agent-harness/client-sdk";
+import { SessionActivity } from "@agent-harness/protocol";
 
 
 export type SubAgent = MethodResult<"sessions.children">["items"][number];
@@ -44,6 +46,24 @@ export function labelOf(view: AgentView): string {
     default:
       return assertNever(view.state, "agent state");
   }
+}
+
+export type ShownState = { readonly label: string; readonly mark: Mark };
+
+/**
+ * A sub-agent's state as a row shows it. Only activity spins: a working state without any is a clock.
+ * A running turn reads Working; background work replaces Working, Done and Idle, and leaves a failure or an ask as it is.
+ */
+export function shownState(view: AgentView, activity: SessionActivity | undefined): ShownState {
+  const mark = markOf(view);
+  const own = { label: labelOf(view), mark: mark === Mark.Spinner ? Mark.Clock : mark };
+  if (activity === undefined || view.state === DelegateState.Blocked) {
+    return own;
+  }
+  if (activity === SessionActivity.Turn) {
+    return { label: labelOf({ state: DelegateState.Working, cause: null }), mark: Mark.Spinner };
+  }
+  return view.state === DelegateState.Unknown ? own : { label: ATTENTION_TEXT.backgroundWork, mark: Mark.Spinner };
 }
 
 function unknownLabel(cause: DelegateStateCause | null): string {

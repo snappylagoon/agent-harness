@@ -3,6 +3,7 @@ import { Suspense, lazy, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DelegateState, assertNever } from "@agent-harness/client-sdk";
+import { WORKING_TONE } from "../activity/Tone";
 import { Tip } from "../sidebar/Tip";
 import { closeSubAgentMenu, openSubAgentMenu, useSubAgentMenuOpen } from "./OpenStore";
 import { MarkIcon } from "./StateBadge";
@@ -16,7 +17,7 @@ const SubAgentMenu = lazy(() => import("./SubAgentMenu"));
 function toneOf(view: AgentView): string {
   switch (view.state) {
     case DelegateState.Working:
-      return "text-sky-700 dark:text-sky-300";
+      return WORKING_TONE;
     case DelegateState.Blocked:
       return "text-amber-900 dark:text-amber-300";
     case DelegateState.Done:

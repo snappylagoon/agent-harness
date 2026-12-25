@@ -2,12 +2,14 @@ import { ChevronDownIcon } from "lucide-react";
 import { useCallback, useId, useState } from "react";
 
 import { DelegateState } from "@agent-harness/client-sdk";
+import { ACTIVITY_LABEL, ActivitySpinner } from "../activity/Spinners";
+import type { ActivityMap } from "../activity/useActivity";
 import { AttentionState } from "../attention/Attention";
 import { useFocusedChatSession, useResolvedWorkspace } from "../navigation/WorkspaceNavigation";
 import { StateDot } from "../attention/StateDot";
 import { agentIconOf } from "../layout/TabIcons";
 import { StateBadge } from "../subagents/StateBadge";
-import { countLabel } from "../subagents/States";
+import { countLabel, shownState } from "../subagents/States";
 import { useDelegates } from "../subagents/useDelegates";
 import { isArchived } from "../sessions/Edit";
 import { useFlag } from "../settings/Flags";
@@ -72,7 +74,7 @@ export function SubAgentToggle({ disclosure, title }: { disclosure: NestedDisclo
   );
 }
 
-export function NestedChildren({ rootId, currentId, title, disclosure, showStatus = true, checkoutOf }: { rootId: string; currentId: string | null; title: string; disclosure: NestedDisclosure; showStatus?: boolean; checkoutOf?: (id: string) => Checkout | undefined }) {
+export function NestedChildren({ rootId, currentId, title, disclosure, showStatus = true, checkoutOf, activity }: { activity: ActivityMap; rootId: string; currentId: string | null; title: string; disclosure: NestedDisclosure; showStatus?: boolean; checkoutOf?: (id: string) => Checkout | undefined }) {
   const { query, children, expanded, toggle, listId } = disclosure;
   const dock = useFlag("dockEnabled");
   const run = useRowActionRunner();
@@ -106,8 +108,10 @@ export function NestedChildren({ rootId, currentId, title, disclosure, showStatu
         <ul aria-label="Sub-agent states" className="flex min-w-0 items-center gap-0.5 overflow-hidden">
           {strip.shown.map((child) => {
             const Icon = agentIconOf(child.name);
-            const dot = stripDot(child.view);
-            const label = `${child.name}: ${child.label}`;
+            const work = activity.get(child.id);
+            const dot = stripDot(child.view, work);
+            const said = [shownState(child.view, work).label, work === undefined ? "" : ACTIVITY_LABEL[work]];
+            const label = `${child.name}: ${[...new Set(said)].filter((one) => one !== "").join(", ")}`;
             return (
               <li key={child.id} className="flex shrink-0">
                 <Tip label={label}>
@@ -122,7 +126,8 @@ export function NestedChildren({ rootId, currentId, title, disclosure, showStatu
                   className="relative inline-flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-foreground"
                 >
                   <Icon className="size-3.5" aria-hidden="true" />
-                  {dot === null ? null : <StateDot state={dot} className="absolute bottom-0 left-1/2 size-1.5 -translate-x-1/2" />}
+                  {work === undefined ? null : <ActivitySpinner activity={work} className="absolute bottom-0 left-1/2 size-2.5 -translate-x-1/2" />}
+                  {dot === null ? null : <StateDot state={dot} className={work === undefined ? "absolute bottom-0 left-1/2 size-1.5 -translate-x-1/2" : "absolute top-0 right-0 size-1.5"} />}
                 </button>
                 </Tip>
               </li>
@@ -159,7 +164,7 @@ export function NestedChildren({ rootId, currentId, title, disclosure, showStatu
                   <SessionRowTime updatedAt={child.updatedAt} />
                 </span>
               </span>
-              <StateBadge view={child.view} />
+              <StateBadge view={child.view} activity={activity.get(child.id)} />
             </button>
             </RowContextMenu>
           </li>

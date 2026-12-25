@@ -58,6 +58,7 @@ export const keys = {
     lists: ["sessions", "list"] as const,
     recent: (project: string) => ["sessions", "recent", project] as const,
     archived: ["sessions", "archived"] as const,
+    activity: ["sessions", "activity"] as const,
     attentionAll: ["sessions", "attention"] as const,
     attention: (project: string) => ["sessions", "attention", project] as const,
     get: (sessionId: string) => ["sessions", "get", sessionId] as const,

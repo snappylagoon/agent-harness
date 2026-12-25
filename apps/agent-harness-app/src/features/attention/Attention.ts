@@ -2,13 +2,14 @@
 export const ATTENTION_TEXT = {
   needsYou: "Needs you",
   working: "Working",
+  backgroundWork: "Background work",
   doneUnseen: "Done, unseen",
   jumpToNextBlocked: "Jump to next blocked",
   manyAgents: (count: number): string => `${count} agents need you`,
   titleCount: (count: number, base: string): string => `(${count}) ${base}`,
 } as const;
 
-export const AttentionState = { NeedsYou: "needs_you", Working: "working", DoneUnseen: "done_unseen" } as const;
+export const AttentionState = { NeedsYou: "needs_you", DoneUnseen: "done_unseen" } as const;
 export type AttentionState = (typeof AttentionState)[keyof typeof AttentionState];
 
 export type Ask = { readonly sessionId: string; readonly askId: string; readonly title?: string };
@@ -49,19 +50,8 @@ export const windowTitle = (base: string, count: number): string => (count > 0 ?
 
 export const markSeenAllowed = (state: { readonly paneFocused: boolean; readonly windowFocused: boolean; readonly visible: boolean }): boolean => state.paneFocused && state.windowFocused && state.visible;
 
-export function stateOf(flags: { readonly blocked: boolean; readonly working?: boolean; readonly doneUnseen?: boolean }): AttentionState | null {
-  if (flags.blocked) {
-    return AttentionState.NeedsYou;
-  }
-  if (flags.working === true) {
-    return AttentionState.Working;
-  }
-  return flags.doneUnseen === true ? AttentionState.DoneUnseen : null;
-}
-
 export const LABEL_OF: Readonly<Record<AttentionState, string>> = {
   [AttentionState.NeedsYou]: ATTENTION_TEXT.needsYou,
-  [AttentionState.Working]: ATTENTION_TEXT.working,
   [AttentionState.DoneUnseen]: ATTENTION_TEXT.doneUnseen,
 };
 

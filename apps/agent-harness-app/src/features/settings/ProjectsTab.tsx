@@ -12,6 +12,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SettingsAction, SettingsTable } from "@/features/settings/SettingsTable";
 
+import { ProjectSpinner } from "../activity/Spinners";
+import { useActiveProjects } from "../activity/useActivity";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
@@ -266,6 +268,7 @@ function RemoveProjectButton({ project, act }: { project: ProjectView; act: Act 
 }
 
 function ProjectsTable({ projects, act }: { projects: readonly ProjectView[]; act: Act }) {
+  const active = useActiveProjects();
   return (
     <SettingsTable aria-label="Projects list" columns={["30%", "15%", "auto", "5rem", "5rem"]} actions>
       <TableHeader>
@@ -280,7 +283,7 @@ function ProjectsTable({ projects, act }: { projects: readonly ProjectView[]; ac
       <TableBody>
         {projects.map((project) => (
           <TableRow key={project.id} data-project={project.name} data-kind={project.kind} onActivate={() => act.show(project)}>
-            <TableCell className="align-top whitespace-normal"><NameButton project={project} onShow={act.show} /></TableCell>
+            <TableCell className="align-top whitespace-normal"><span className="flex items-center gap-2"><NameButton project={project} onShow={act.show} />{active.has(project.id) ? <ProjectSpinner /> : null}</span></TableCell>
             <TableCell className="align-top"><KindBadge project={project} /></TableCell>
             <TableCell className="align-top whitespace-normal"><code className="font-mono text-xs break-all">{project.rootPath}</code></TableCell>
             <TableCell className="text-right tabular-nums" data-cell="repos">{act.repoCount(project)}</TableCell>
@@ -293,12 +296,16 @@ function ProjectsTable({ projects, act }: { projects: readonly ProjectView[]; ac
 }
 
 function ProjectsGrid({ projects, act }: { projects: readonly ProjectView[]; act: Act }) {
+  const active = useActiveProjects();
   return (
     <CollectionGrid aria-label="Projects grid">
       {projects.map((project) => (
         <CollectionCard key={project.id} data-project={project.name} data-kind={project.kind} onActivate={() => act.show(project)}>
           <div className="flex items-center justify-between gap-2">
-            <NameButton project={project} onShow={act.show} />
+            <span className="flex min-w-0 items-center gap-2">
+              <NameButton project={project} onShow={act.show} />
+              {active.has(project.id) ? <ProjectSpinner /> : null}
+            </span>
             <KindBadge project={project} />
           </div>
           <code className="font-mono text-xs break-all">{project.rootPath}</code>

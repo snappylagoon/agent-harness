@@ -1,4 +1,5 @@
 [
+  { "id": "app.projects.working", "message": "Work is running in this project", "comment": "Accessible name and tooltip of the gray spinner beside a project whose sessions are busy." },
   { "id": "app.projects.select", "message": "Select a project", "comment": "Project selector when none is selected." },
   { "id": "app.projects.selected", "message": "Project: {name}", "comment": "Project selector accessible name; name is user content and must stay intact." },
   { "id": "app.projects.repoCount", "message": "{count, plural, one {# repo} other {# repos}}", "comment": "Repository count beside the project selector." },

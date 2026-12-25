@@ -9,6 +9,7 @@ export type DemoContext = {
   sessionsOfProject?: (projectId: string) => ReadonlySet<string>;
   copyBinding?: (fromSessionId: string, toSessionId: string) => void;
   isProjectBound?: (sessionId: string) => boolean;
+  projectIdOfSession?: (sessionId: string) => string | null;
   taskFolderOf?: (sessionId: string) => { name: string; repos: { name: string; path: string; branch: string | null }[] | null } | undefined;
   gitReposOf?: (sessionId: string) => { name: string; path: string; branch: string | null; workspace: string | null }[];
   setGitBranch?: (sessionId: string, path: string, branch: string) => void;

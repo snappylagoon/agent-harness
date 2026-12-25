@@ -3,7 +3,6 @@ import { AttentionState, LABEL_OF } from "./Attention";
 
 const COLOR: Readonly<Record<AttentionState, string>> = {
   [AttentionState.NeedsYou]: "bg-amber-500",
-  [AttentionState.Working]: "bg-sky-500 animate-pulse",
   [AttentionState.DoneUnseen]: "bg-emerald-500",
 };
 

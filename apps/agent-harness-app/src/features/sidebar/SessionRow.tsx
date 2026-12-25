@@ -1,10 +1,10 @@
 import { FadeText } from "@/components/ui/fade-text";
-import { Spinner } from "@/components/ui/spinner";
 import { isCouncilConversation } from "@agent-harness/plugin-council/Ui";
 import { cn } from "cn";
 import { ShieldQuestionIcon, UsersIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { ACTIVITY_LABEL, ActivitySpinner } from "../activity/Spinners";
 import { ATTENTION_TEXT, AttentionState } from "../attention/Attention";
 import { StateDot } from "../attention/StateDot";
 import { useRowModel } from "../chat/SessionModel";
@@ -37,13 +37,13 @@ function RowDot({ blocked }: { blocked: boolean }) {
 
 function RowStatus({ indicator }: { indicator: RowIndicator }) {
   if (indicator === RowIndicator.None) return null;
-  const label = indicator === RowIndicator.Working ? ATTENTION_TEXT.working : ATTENTION_TEXT.doneUnseen;
+  const label = indicator === RowIndicator.DoneUnseen ? ATTENTION_TEXT.doneUnseen : ACTIVITY_LABEL[indicator];
   return (
     <span data-slot="session-status" data-status={indicator} role="img" aria-label={label} title={label} className="inline-flex size-4 shrink-0 items-center justify-center">
-      {indicator === RowIndicator.Working ? (
-        <Spinner decorative data-slot="session-working" className="size-3.5 text-muted-foreground" />
-      ) : (
+      {indicator === RowIndicator.DoneUnseen ? (
         <StateDot state={AttentionState.DoneUnseen} />
+      ) : (
+        <ActivitySpinner activity={indicator} className="size-3.5" />
       )}
     </span>
   );

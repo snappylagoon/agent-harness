@@ -1,5 +1,6 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
-import { DelegateState, DelegateStateCause, agentDisplayName, assertNever } from "@agent-harness/client-sdk";
+import { DelegateState, agentDisplayName, assertNever } from "@agent-harness/client-sdk";
+import type { SessionActivity } from "@agent-harness/protocol";
 
 import { AttentionState } from "../attention/Attention";
 
@@ -61,38 +62,20 @@ export function sortAgents<T extends Pick<DelegateItem, "id" | "agentState" | "u
 
 export const STRIP_CAP = 6;
 
-export function stripDot(view: AgentView): AttentionState | null {
+/** The dot of a strip agent. Amber stays whatever runs; activity shows as a spinner, which hides the done-unseen dot. */
+export function stripDot(view: AgentView, activity: SessionActivity | undefined): AttentionState | null {
   switch (view.state) {
     case DelegateState.Blocked:
       return AttentionState.NeedsYou;
-    case DelegateState.Working:
-      return AttentionState.Working;
     case DelegateState.Done:
-      return AttentionState.DoneUnseen;
+      return activity === undefined ? AttentionState.DoneUnseen : null;
+    case DelegateState.Working:
     case DelegateState.Idle:
     case DelegateState.Unknown:
       return null;
     default:
       return assertNever(view.state, "agent state");
   }
-}
-
-export function isWorkingView(view: AgentView): boolean {
-  return view.state === DelegateState.Working || (view.state === DelegateState.Unknown && view.cause === DelegateStateCause.NoTurn);
-}
-
-export function workingSessionsOf(items: readonly Pick<DelegateItem, "id" | "parentSessionId" | "agentState" | "agentStateCause">[]): ReadonlySet<string> {
-  const sessions = new Set<string>();
-  for (const item of items) {
-    if (!isWorkingView({ state: item.agentState, cause: item.agentStateCause })) {
-      continue;
-    }
-    sessions.add(item.id);
-    if (item.parentSessionId !== null && item.parentSessionId !== undefined) {
-      sessions.add(item.parentSessionId);
-    }
-  }
-  return sessions;
 }
 
 export function stripOf<T>(items: readonly T[], cap: number = STRIP_CAP): { readonly shown: readonly T[]; readonly more: number } {

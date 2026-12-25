@@ -7,6 +7,8 @@ import { ChoiceSelect } from "@/components/ui/choice-select";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 
+import { ProjectSpinner } from "../activity/Spinners";
+import { useActiveProjects } from "../activity/useActivity";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
@@ -25,9 +27,13 @@ export function LabelsTab() {
   const client = useClient();
   const projects = useQuery({ queryKey: keys.projects.list, queryFn: async () => (await client.projects.list({})).items, retry: false });
   const [projectId, setProjectId] = useState("");
+  const active = useActiveProjects();
   return <div className="space-y-4">
-    <ChoiceSelect aria-label="Label scope" value={projectId} onChange={setProjectId}
-      options={[{ value: "", label: "Personal labels" }, ...(projects.data ?? []).map((project) => ({ value: project.id, label: project.name }))]} />
+    <div className="flex items-center gap-2">
+      <ChoiceSelect aria-label="Label scope" value={projectId} onChange={setProjectId}
+        options={[{ value: "", label: "Personal labels" }, ...(projects.data ?? []).map((project) => ({ value: project.id, label: project.name, mark: active.has(project.id) ? <ProjectSpinner /> : null }))]} />
+      {active.has(projectId) ? <ProjectSpinner /> : null}
+    </div>
     <LabelCatalogue key={projectId} projectId={projectId || undefined} />
   </div>;
 }

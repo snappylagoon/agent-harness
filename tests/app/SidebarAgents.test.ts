@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { DelegateState, DelegateStateCause } from "@agent-harness/client-sdk";
 import { AttentionState } from "@agent-harness/app/features/attention/Attention";
+import { SessionActivity } from "@agent-harness/protocol";
 import { STRIP_CAP, TASK_CHARS, rowView, sortAgents, stripDot, stripOf, taskLine } from "@agent-harness/app/features/sidebar/Agents";
 import type { DelegateItem } from "@agent-harness/app/features/sidebar/Agents";
 
@@ -48,13 +49,15 @@ describe("sidebar agents", () => {
   });
 
   test.each([
-    { state: DelegateState.Blocked, dot: AttentionState.NeedsYou },
-    { state: DelegateState.Working, dot: AttentionState.Working },
-    { state: DelegateState.Done, dot: AttentionState.DoneUnseen },
-    { state: DelegateState.Idle, dot: null },
-    { state: DelegateState.Unknown, dot: null },
-  ])("the collapsed strip dot of $state is $dot", ({ state, dot }) => {
-    expect(stripDot({ state, cause: null })).toBe(dot);
+    { state: DelegateState.Blocked, activity: undefined, dot: AttentionState.NeedsYou },
+    { state: DelegateState.Blocked, activity: SessionActivity.Background, dot: AttentionState.NeedsYou },
+    { state: DelegateState.Working, activity: SessionActivity.Turn, dot: null },
+    { state: DelegateState.Done, activity: undefined, dot: AttentionState.DoneUnseen },
+    { state: DelegateState.Done, activity: SessionActivity.Background, dot: null },
+    { state: DelegateState.Idle, activity: undefined, dot: null },
+    { state: DelegateState.Unknown, activity: undefined, dot: null },
+  ])("the strip dot of $state with activity $activity is $dot", ({ state, activity, dot }) => {
+    expect(stripDot({ state, cause: null }, activity)).toBe(dot);
   });
 
   test.each([

@@ -13,12 +13,14 @@ import { DelegateState, assertNever } from "@agent-harness/client-sdk";
 import { Link, navigate } from "../../router/Router";
 import { workspaceLayoutScope } from "../navigation/Routes";
 import { useResolvedWorkspace } from "../navigation/WorkspaceNavigation";
+import { useSessionActivity } from "../activity/useActivity";
 import { useClient } from "../../client/ClientProvider";
 import { gitBranchesApi } from "../../client/GitBranches";
 import { keys } from "../../client/Query";
 import { agentIconOf } from "../layout/TabIcons";
 import { DEFAULT_SUB_AGENT_OPEN, SubAgentOpen, subAgentOpenPath } from "./OpenPlacement";
-import { MarkIcon, StateBadge } from "./StateBadge";
+import type { SessionActivity } from "@agent-harness/protocol";
+import { ActivityMark, MarkIcon, StateBadge } from "./StateBadge";
 import { Expand, Load, bodyOf, markOf, stateOf, taskOf, toggled, usageLine } from "./States";
 import type { SubAgent } from "./States";
 import { useSubAgents } from "./useSubAgents";
@@ -38,6 +40,7 @@ type Props = {
 function Rows({ sessionId, depth, onNavigate, showDetails = false }: Required<Pick<Props, "depth">> & Props) {
   const found = useSubAgents(sessionId);
   const client = useClient();
+  const activity = useSessionActivity();
   const parent = useQuery({
     queryKey: keys.sessions.get(sessionId),
     queryFn: () => client.sessions.get({ sessionId }),
@@ -54,13 +57,13 @@ function Rows({ sessionId, depth, onNavigate, showDetails = false }: Required<Pi
   return (
     <ul className={depth === 0 ? "flex list-none flex-col" : "ml-3 flex list-none flex-col border-l border-border pl-2"}>
       {found.children.map((child) => (
-        <Row key={child.id} child={child} depth={depth} parentTitle={parentTitle} onNavigate={onNavigate} />
+        <Row key={child.id} child={child} activity={activity.get(child.id)} depth={depth} parentTitle={parentTitle} onNavigate={onNavigate} />
       ))}
     </ul>
   );
 }
 
-function Row({ child, depth, parentTitle, onNavigate }: { child: SubAgent; depth: number; parentTitle: string | undefined; onNavigate?: (() => void) | undefined }) {
+function Row({ child, activity, depth, parentTitle, onNavigate }: { child: SubAgent; activity: SessionActivity | undefined; depth: number; parentTitle: string | undefined; onNavigate?: (() => void) | undefined }) {
   const workspace = useResolvedWorkspace();
   const scope = workspace === null ? undefined : workspaceLayoutScope(workspace);
   const [expand, setExpand] = useState<Expand>(Expand.Collapsed);
@@ -90,7 +93,12 @@ function Row({ child, depth, parentTitle, onNavigate }: { child: SubAgent; depth
           {parentTitle === undefined ? null : <RowDetails childId={child.id} parentTitle={parentTitle} working={view.state === DelegateState.Working} />}
           <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground">
             <span>{usageLine(child)}</span>
-            {blocked ? <MarkIcon mark={markOf(view)} className="size-3.5 text-amber-700 dark:text-amber-300" /> : <StateBadge view={view} />}
+            {blocked ? (
+              <span className="flex items-center gap-1">
+                <MarkIcon mark={markOf(view)} className="size-3.5 text-amber-700 dark:text-amber-300" />
+                {activity === undefined ? null : <ActivityMark activity={activity} />}
+              </span>
+            ) : <StateBadge view={view} activity={activity} />}
           </span>
         </Link>
         {blocked ? (

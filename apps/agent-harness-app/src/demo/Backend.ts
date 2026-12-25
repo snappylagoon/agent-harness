@@ -13,6 +13,7 @@ import { FeedKind } from "../feed/Kinds";
 import { createDemoBus, dropped } from "./Bus";
 import { createAutomation } from "./Automation";
 import type { DemoBus } from "./Bus";
+import { demoActivity } from "./Activity";
 import { createAdmin, DEMO_EMBEDDING_ADDRESS, DEMO_PRICES } from "./Admin";
 import { createAgents } from "./Agents";
 import { createSessionAgents } from "./SessionAgents";
@@ -973,6 +974,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
         nextCursor: null,
       };
     },
+    "sessions.activity": () => ({ items: demoActivity(context, [...jobs.values()].filter((job) => job.state === "running").map((job) => job.sessionId)) }),
     "projects.orchestrator.ensure": (params) => {
       const get = projects.script["projects.get"] as (input: { projectId: string }) => { id: string };
       const projectId = get({ projectId: params.projectId as string }).id;

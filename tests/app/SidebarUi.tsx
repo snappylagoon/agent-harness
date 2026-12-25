@@ -1,3 +1,4 @@
+import { SessionActivity } from "@agent-harness/protocol";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { App } from "@agent-harness/app/App";
@@ -199,12 +200,7 @@ export function sidebarTests(): void {
       await connection.client.turns.start({ sessionId: ids["Alpha"]!, message: "hello" });
       await waitFor(async () => expect((await connection.client.sessions.attention({})).items.find((item) => item.sessionId === ids["Alpha"])?.tier).toBe("recently_done"));
       const baseAttention = connection.client.sessions.attention.bind(connection.client.sessions);
-      connection.client.sessions.attention = async (params) => {
-        const result = await baseAttention(params);
-        return {
-          items: result.items.map((item) => (item.sessionId === ids["Beta"] ? { ...item, tier: "working" as const } : item)),
-        };
-      };
+      connection.client.sessions.activity = async () => ({ items: [{ sessionId: ids["Beta"]!, projectId: null, activity: SessionActivity.Turn }] });
       open("#/models", connection);
       const list = await waitFor(() => within(sidebar()).getByRole("list", { name: "Sessions" }));
       const alphaLink = () => within(list).getByText("Alpha").closest("a")!;

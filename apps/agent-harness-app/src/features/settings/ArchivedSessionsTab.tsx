@@ -18,6 +18,8 @@ import { messageOf } from "../../lib/Errors";
 import { notifyError, notifySuccess } from "../../lib/Toast";
 import { Link, pathFor } from "../../router/Router";
 import { SESSION_ROUTE } from "../../screens/sessions/paths";
+import { ProjectSpinner } from "../activity/Spinners";
+import { useActiveProjects } from "../activity/useActivity";
 import { useDisplayFormat } from "../localization/DisplayFormat";
 import { ARCHIVED_STATE } from "../sessions/Edit";
 import { listAllSessions } from "../sessions/ListAll";
@@ -80,6 +82,7 @@ export function ArchivedSessionsTab() {
   const stopped = useRef(false);
   const shiftHeld = useRef(false);
   const detail = useDetail<string>();
+  const active = useActiveProjects();
 
   const rows = rowsQuery.data ?? [];
   const shown = filterArchived(rows, filters);
@@ -148,7 +151,7 @@ export function ArchivedSessionsTab() {
             <ChoiceSelect aria-label="Project" value={filters.project} onChange={(project) => setFilters({ ...filters, project })} options={[
               { value: ALL, label: "All projects" },
               { value: NO_PROJECT, label: "No project" },
-              ...projects.map((project) => ({ value: project.id, label: project.name })),
+              ...projects.map((project) => ({ value: project.id, label: project.name, mark: active.has(project.id) ? <ProjectSpinner /> : null })),
             ]} />
           </div>
         }

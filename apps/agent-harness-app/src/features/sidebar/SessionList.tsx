@@ -1,3 +1,4 @@
+import type { SessionActivity } from "@agent-harness/protocol";
 import { ArrowDownWideNarrowIcon } from "lucide-react";
 import type { DragEvent, ReactNode } from "react";
 import { createContext, useContext, useMemo } from "react";
@@ -8,6 +9,8 @@ import { cn } from "cn";
 import { LoadState, loadState } from "../../client/LoadState";
 import { Link, navigate, pathFor } from "../../router/Router";
 import { SESSIONS_ROUTE, SESSION_ROUTE } from "../../screens/sessions/paths";
+import { useSessionActivity } from "../activity/useActivity";
+import type { ActivityMap } from "../activity/useActivity";
 import { useWaiting } from "../approvals/Approvals";
 import { NeedsYou } from "../attention/NeedsYou";
 import { SESSION_DRAG_MIME } from "../layout/Constants";
@@ -19,10 +22,9 @@ import { useSessionMenu } from "../sessions/SessionMenu";
 import { useFlag } from "../settings/Flags";
 import type { SessionRow } from "./Grouping";
 import type { AttentionItem } from "./Grouping";
-import { RowIndicator, SortMode, groupSessions, rowIndicatorOf, sessionTitle } from "./Grouping";
+import { SortMode, groupSessions, rowIndicatorOf, sessionTitle } from "./Grouping";
 import { useAttentionTiers } from "./AttentionTiers";
 import { setSortMode, toggleSort, useSortMode } from "./SortPref";
-import { workingSessionsOf } from "./Agents";
 import { NestedChildren, useNestedDisclosure } from "./NestedChildren";
 import { useRowActionRunner } from "./RowActions";
 import { RowContextMenu } from "./RowContextMenu";
@@ -55,23 +57,20 @@ function useRowDrag(sessionId: string): { draggable?: true; onDragStart?: (event
   return dock ? { draggable: true, onDragStart: (event) => { event.dataTransfer.setData(SESSION_DRAG_MIME, sessionId); event.dataTransfer.effectAllowed = "copyMove"; } } : {};
 }
 
-const WorkingChildren = createContext<ReadonlySet<string>>(new Set());
-
 const PressRow = createContext<() => void>(() => undefined);
 
 const SESSION_LINK = "block pt-1 outline-none after:absolute after:inset-y-0 after:-inset-x-1 after:z-[1] after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-sidebar-ring/50";
 
 const SESSION_ROW = "rounded-lg px-1 hover:bg-sidebar-accent/50 has-[[aria-current=page]]:bg-sidebar-accent has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-accent";
 
-function SessionItem({ row, current, to, tier, approval = false, showTier = false, checkout, projectId }: {
-  row: SessionRow; current: boolean; to: string; tier?: AttentionItem; approval?: boolean; showTier?: boolean; checkout?: Checkout; projectId: string | null;
+function SessionItem({ row, current, to, activity, tier, approval = false, showTier = false, checkout, projectId }: {
+  row: SessionRow; current: boolean; to: string; activity: SessionActivity | undefined; tier?: AttentionItem; approval?: boolean; showTier?: boolean; checkout?: Checkout; projectId: string | null;
 }) {
   const drag = useRowDrag(row.id);
   const prefetch = usePrefetchTranscript();
   const warm = (): void => { if (!current) prefetch(row.id); };
-  const subAgentWorking = useContext(WorkingChildren).has(row.id);
   const press = useContext(PressRow);
-  const indicator = approval ? (subAgentWorking ? RowIndicator.Working : RowIndicator.None) : rowIndicatorOf(tier?.tier, current, subAgentWorking);
+  const indicator = rowIndicatorOf(activity, approval ? undefined : tier?.tier, current);
   return (
     <div className="group/session-row min-w-0 pb-1 text-muted-foreground">
       <Tip label={sessionTitle(row)} side="right">
@@ -85,11 +84,10 @@ function SessionItem({ row, current, to, tier, approval = false, showTier = fals
   );
 }
 
-function SessionSection({ row, label, actions, run, menu, currentId, focusedId, isRoot, checkoutOf, children: item }: { row: SessionRow; label: string; actions: readonly RowAction[]; run: (action: RowAction) => void; menu: (onOpenChange: (open: boolean) => void) => ReactNode; currentId: string | null; focusedId: string | null; isRoot: boolean; checkoutOf: (id: string) => Checkout | undefined; children: ReactNode }) {
+function SessionSection({ row, label, actions, run, menu, currentId, focusedId, isRoot, checkoutOf, activity, children: item }: { activity: ActivityMap; row: SessionRow; label: string; actions: readonly RowAction[]; run: (action: RowAction) => void; menu: (onOpenChange: (open: boolean) => void) => ReactNode; currentId: string | null; focusedId: string | null; isRoot: boolean; checkoutOf: (id: string) => Checkout | undefined; children: ReactNode }) {
   const reveal = useRowReveal();
   const disclosure = useNestedDisclosure(row.id, isRoot, isRoot ? focusedId ?? undefined : null);
   const title = sessionTitle(row);
-  const working = workingSessionsOf(disclosure.query.data ?? []);
   const menuOpenChange = (open: boolean): void => {
     reveal.onMenuOpenChange(open);
   };
@@ -97,13 +95,13 @@ function SessionSection({ row, label, actions, run, menu, currentId, focusedId, 
     <div data-slot="session-section" className={SESSION_ROW}>
       <RowContextMenu className={cn("relative", REVEAL_ROW)} rowProps={reveal.rowProps} label={label} actions={actions} run={run}>
         <PressRow.Provider value={disclosure.press}>
-          <WorkingChildren.Provider value={working}>{item}</WorkingChildren.Provider>
+          {item}
         </PressRow.Provider>
         <div className={cn("relative z-10", REVEAL_CELL)} data-reveal={reveal.revealed}>
           {menu(menuOpenChange)}
         </div>
       </RowContextMenu>
-      <NestedChildren rootId={row.id} currentId={currentId} title={title} disclosure={disclosure} showStatus={isRoot} checkoutOf={checkoutOf} />
+      <NestedChildren rootId={row.id} currentId={currentId} title={title} disclosure={disclosure} showStatus={isRoot} checkoutOf={checkoutOf} activity={activity} />
     </div>
   );
 }
@@ -117,6 +115,7 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
   const sort = useSortMode();
   const smart = sort === SortMode.Smart;
   const tiers = useAttentionTiers(projectId).data;
+  const activity = useSessionActivity();
   const groups = useMemo(() => groupSessions(sessions.data ?? [], needsApproval, query, { sort, tiers }), [sessions.data, needsApproval, query, sort, tiers]);
   const tierOf = (id: string): AttentionItem | undefined => tiers?.get(id);
   const { menu, handlers, dialogs } = useSessionMenu({ onDeleted: (id) => (id === currentId ? navigate(SESSIONS_ROUTE) : undefined) });
@@ -138,7 +137,7 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
     const rowMenu = (onOpenChange: (open: boolean) => void): ReactNode => menu(row, { onOpenChange });
     return (
       <li key={row.id}>
-        <SessionSection row={row} label={rowLabel} actions={rowActionsList} run={rowRun} menu={rowMenu} currentId={currentId} focusedId={focusedId} isRoot={row.id === rootId} checkoutOf={checkoutOf}>
+        <SessionSection row={row} label={rowLabel} actions={rowActionsList} run={rowRun} menu={rowMenu} currentId={currentId} focusedId={focusedId} isRoot={row.id === rootId} checkoutOf={checkoutOf} activity={activity}>
           {item}
         </SessionSection>
       </li>
@@ -174,8 +173,8 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
         <p className="px-2 py-2 text-xs text-muted-foreground">{none}</p>
       ) : (
         <ul aria-label="Sessions" className="flex flex-col gap-1">
-          {groups.attention.map((row) => withMenu(row, <SessionItem approval row={row} to={targetOf(row.id)} projectId={projectId} current={isCurrent(row.id)} tier={tierOf(row.id)} showTier={smart} checkout={checkoutOf(row.id)} />))}
-          {groups.rest.map((row) => withMenu(row, <SessionItem row={row} to={targetOf(row.id)} projectId={projectId} current={isCurrent(row.id)} tier={tierOf(row.id)} showTier={smart} checkout={checkoutOf(row.id)} />))}
+          {groups.attention.map((row) => withMenu(row, <SessionItem approval row={row} to={targetOf(row.id)} projectId={projectId} current={isCurrent(row.id)} activity={activity.get(row.id)} tier={tierOf(row.id)} showTier={smart} checkout={checkoutOf(row.id)} />))}
+          {groups.rest.map((row) => withMenu(row, <SessionItem row={row} to={targetOf(row.id)} projectId={projectId} current={isCurrent(row.id)} activity={activity.get(row.id)} tier={tierOf(row.id)} showTier={smart} checkout={checkoutOf(row.id)} />))}
         </ul>
       )}
       {dialogs}

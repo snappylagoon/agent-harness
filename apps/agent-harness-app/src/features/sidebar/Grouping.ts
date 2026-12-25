@@ -1,4 +1,5 @@
 import { AttentionTier, compareAttention } from "@agent-harness/client-sdk";
+import { SessionActivity } from "@agent-harness/protocol";
 import { MODEL_LABEL } from "../chat/Settings";
 import { isArchived } from "../sessions/Edit";
 
@@ -41,17 +42,15 @@ const TIER_LABEL: Readonly<Record<AttentionTier, string>> = {
 
 export const rowTierLabel = (item: AttentionItem): string => (item.restored ? `${TIER_LABEL[item.tier]} · Unconfirmed` : TIER_LABEL[item.tier]);
 
-export const RowIndicator = { None: "none", Working: "working", DoneUnseen: "done_unseen" } as const;
+/** What a row shows beside its title. A spinner comes from the session's activity only; the tier gives the done-unseen dot. */
+export const RowIndicator = { None: "none", ...SessionActivity, DoneUnseen: "done_unseen" } as const;
 export type RowIndicator = (typeof RowIndicator)[keyof typeof RowIndicator];
 
-export function rowIndicatorOf(tier: AttentionTier | undefined, current: boolean, subAgentWorking = false): RowIndicator {
-  if (tier === AttentionTier.Working || subAgentWorking) {
-    return RowIndicator.Working;
+export function rowIndicatorOf(activity: SessionActivity | undefined, tier: AttentionTier | undefined, current: boolean): RowIndicator {
+  if (activity !== undefined) {
+    return activity;
   }
-  if (tier === AttentionTier.RecentlyDone && !current) {
-    return RowIndicator.DoneUnseen;
-  }
-  return RowIndicator.None;
+  return tier === AttentionTier.RecentlyDone && !current ? RowIndicator.DoneUnseen : RowIndicator.None;
 }
 
 const byUpdated = (a: SessionRow, b: SessionRow): number => Date.parse(b.updatedAt) - Date.parse(a.updatedAt);

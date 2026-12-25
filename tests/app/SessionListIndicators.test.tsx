@@ -13,6 +13,7 @@ import { useMarkSeen } from "@agent-harness/app/features/chat/useMarkSeen";
 import { useBusInvalidation } from "@agent-harness/app/features/events/useBusInvalidation";
 import { SessionList } from "@agent-harness/app/features/sidebar/SessionList";
 import { EventType } from "@agent-harness/event-bus";
+import { SessionActivity } from "@agent-harness/protocol";
 import { NeedsYou } from "@agent-harness/app/features/attention/NeedsYou";
 import { useAttentionTitle } from "@agent-harness/app/features/attention/useWindowTitle";
 import { useAnswer } from "@agent-harness/app/features/approvals/Approvals";
@@ -67,12 +68,7 @@ describe("SessionList row indicators", () => {
     await waitFor(async () => expect((await demo.client.sessions.attention({})).items.find((item) => item.sessionId === alpha)?.tier).toBe("recently_done"));
 
     const baseAttention = demo.client.sessions.attention.bind(demo.client.sessions);
-    demo.client.sessions.attention = async (params) => {
-      const result = await baseAttention(params);
-      return {
-        items: result.items.map((item) => (item.sessionId === beta ? { ...item, tier: "working" as const } : item)),
-      };
-    };
+    demo.client.sessions.activity = async () => ({ items: [{ sessionId: beta, projectId: null, activity: SessionActivity.Turn }] });
 
     const queries = createQueryClient();
     const view = render(<HarnessWithQueries connection={connection} queries={queries} currentId={idle} />);
@@ -94,7 +90,7 @@ describe("SessionList row indicators", () => {
     expect(rowOf("Beta").querySelector("[data-slot=session-working]")).not.toBeNull();
   });
 
-  test("shows the working status indicator for a parent while one of its sub-agents is working", async () => {
+  test("shows the background indicator for a parent while one of its sub-agents is working", async () => {
     const demo = createDemoBackend({ validate: true });
     const connection: Connection = { mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() };
     const lead = (await demo.client.sessions.create({ title: "Lead" })).session.id;
@@ -112,9 +108,9 @@ describe("SessionList row indicators", () => {
     const view = render(<HarnessWithQueries connection={connection} queries={queries} currentId={null} />);
     const list = await waitFor(() => view.getByRole("list", { name: "Sessions" }));
     const leadLi = within(list).getByText("Lead").closest("li")!;
-    const status = await waitFor(() => leadLi.querySelector<HTMLElement>('[data-slot="session-status"][data-status="working"]'), { timeout: 3000 });
+    const status = await waitFor(() => leadLi.querySelector<HTMLElement>('[data-slot="session-status"][data-status="background"]'), { timeout: 3000 });
     expect(status).not.toBeNull();
-    expect(status!.getAttribute("aria-label")).toBe("Working");
+    expect(status!.getAttribute("aria-label")).toBe("Background work");
     expect(status!.querySelector("[data-slot=session-working]")).not.toBeNull();
     expect(leadLi.querySelector("[data-slot=sub-agent-strip]")).not.toBeNull();
   });

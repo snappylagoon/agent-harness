@@ -6,6 +6,7 @@ import { useMemo, useState } from "react";
 import { DelegateState } from "@agent-harness/client-sdk";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useSessionActivity } from "../activity/useActivity";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { navigate } from "../../router/Router";
@@ -15,14 +16,13 @@ import { sessionSearchText } from "../palette/Palette";
 import { useFlag } from "../settings/Flags";
 import { useAttentionTiers } from "../sidebar/AttentionTiers";
 import { useSidebarProject } from "../sidebar/CurrentProject";
-import { SortMode, rowIndicatorOf, sessionTitle } from "../sidebar/Grouping";
+import { RowIndicator, SortMode, rowIndicatorOf, sessionTitle } from "../sidebar/Grouping";
 import type { SessionRow } from "../sidebar/Grouping";
 import { useRowActionRunner } from "../sidebar/RowActions";
 import { RowContextMenu } from "../sidebar/RowContextMenu";
 import { rowActions, rowKind } from "../sidebar/RowMenu";
 import { useScopedSessions } from "../sidebar/ScopedSessions";
 import { SessionRowDetails, SessionRowTitle } from "../sidebar/SessionRow";
-import { isWorkingView } from "../sidebar/Agents";
 import { useSortMode } from "../sidebar/SortPref";
 import { StateBadge } from "../subagents/StateBadge";
 import { stateOf } from "../subagents/States";
@@ -50,7 +50,7 @@ function PickerRows({ currentId, projectId, parent, children, rootId, sessions, 
   const smart = useSortMode() === SortMode.Smart;
   const waiting = useWaiting().data;
   const needsApproval = useMemo(() => new Set((waiting ?? []).map((item) => item.sessionId)), [waiting]);
-  const rootSubAgentWorking = useMemo(() => children.some((child) => isWorkingView(stateOf(child))), [children]);
+  const activity = useSessionActivity();
   const run = useRowActionRunner();
   const go = (action: () => void) => {
     close();
@@ -61,8 +61,7 @@ function PickerRows({ currentId, projectId, parent, children, rootId, sessions, 
     const title = options.parent ? `Parent: ${sessionTitle(row)}` : sessionTitle(row);
     const tier = tiers?.get(row.id);
     const approval = needsApproval.has(row.id);
-    const subAgentWorking = options.child === undefined && row.id === rootId && rootSubAgentWorking;
-    const indicator = approval ? (subAgentWorking ? rowIndicatorOf(undefined, current, true) : rowIndicatorOf(undefined, current)) : rowIndicatorOf(tier?.tier, current, subAgentWorking);
+    const indicator = rowIndicatorOf(activity.get(row.id), approval ? undefined : tier?.tier, current);
     const actions = rowActions(rowKind({ subAgent: options.child !== undefined, inProject: projectId !== null }), {
       dock,
       running: options.child?.state === DelegateState.Working || options.child?.state === DelegateState.Blocked,
@@ -76,8 +75,8 @@ function PickerRows({ currentId, projectId, parent, children, rootId, sessions, 
           data-checked={current} onSelect={() => go(() => (inRootDock ? openSubAgentOnDock(row.id) : openSession(row.id)))} />}>
         <div className="group/session-row min-w-0 flex-1">
           <SessionRowTitle row={row} title={title} approval={approval} indicator={indicator}
-            badge={options.child === undefined ? undefined : <StateBadge view={options.child} />} />
-          <SessionRowDetails row={row} approval={approval} indicator={indicator} tier={smart ? tier : undefined} checkout={checkoutOf(row.id)} />
+            badge={options.child === undefined ? undefined : <StateBadge view={options.child} activity={activity.get(row.id)} />} />
+          <SessionRowDetails row={row} approval={approval} indicator={options.child === undefined || indicator === RowIndicator.DoneUnseen ? indicator : RowIndicator.None} tier={smart ? tier : undefined} checkout={checkoutOf(row.id)} />
         </div>
       </RowContextMenu>
     );

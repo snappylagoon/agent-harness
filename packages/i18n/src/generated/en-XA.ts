@@ -788,6 +788,9 @@ export const messages: Messages = {
   "app.projects.title": [
     "Prôôjëëcts"
   ],
+  "app.projects.working": [
+    "Wôôrk ïïs rüünnïïng ïïn thïïs prôôjëëct"
+  ],
   "app.settings.back": [
     "Bááck"
   ],

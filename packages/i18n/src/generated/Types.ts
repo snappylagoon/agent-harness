@@ -195,6 +195,7 @@ export interface MessageValues {
   "app.projects.tasks": {  };
   "app.projects.tasksTitle": {  };
   "app.projects.title": {  };
+  "app.projects.working": {  };
   "app.settings.back": {  };
   "app.settings.backSessions": {  };
   "app.settings.english": {  };

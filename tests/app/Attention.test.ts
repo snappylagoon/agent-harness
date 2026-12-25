@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { attentionOf, blockedCount, coalesceNotice, markSeenAllowed, nextBlocked, shouldNotice, stateOf, windowTitle } from "@agent-harness/app/features/attention/Attention";
-import type { AttentionState } from "@agent-harness/app/features/attention/Attention";
+import { attentionOf, blockedCount, coalesceNotice, markSeenAllowed, nextBlocked, shouldNotice, windowTitle } from "@agent-harness/app/features/attention/Attention";
 
 const ask = (sessionId: string, askId: string, title = askId) => ({ sessionId, askId, title });
 
@@ -52,17 +51,6 @@ describe("markSeenAllowed", () => {
     [true, true, false, false],
   ])("pane %p window %p visible %p -> %p", (paneFocused, windowFocused, visible, expected) => {
     expect(markSeenAllowed({ paneFocused, windowFocused, visible })).toBe(expected);
-  });
-});
-
-describe("stateOf", () => {
-  test.each([
-    [{ blocked: true, working: true }, "needs_you"],
-    [{ blocked: false, working: true, doneUnseen: true }, "working"],
-    [{ blocked: false, doneUnseen: true }, "done_unseen"],
-    [{ blocked: false }, null],
-  ])("%j", (flags, expected) => {
-    expect(stateOf(flags)).toBe(expected as AttentionState | null);
   });
 });
 

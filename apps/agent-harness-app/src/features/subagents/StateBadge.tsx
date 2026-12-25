@@ -3,12 +3,15 @@ import { Spinner } from "@/components/ui/spinner";
 
 import { Badge } from "@/components/ui/badge";
 import { DelegateState, assertNever } from "@agent-harness/client-sdk";
-import { Mark, labelOf, markOf } from "./States";
+import { SessionActivity } from "@agent-harness/protocol";
+import { ACTIVITY_LABEL, ActivitySpinner } from "../activity/Spinners";
+import { WORKING_TONE } from "../activity/Tone";
+import { Mark, markOf, shownState } from "./States";
 import type { AgentView } from "./States";
 
 
 const TONE: Readonly<Record<DelegateState, string>> = {
-  [DelegateState.Working]: "text-sky-700 dark:text-sky-300",
+  [DelegateState.Working]: "text-muted-foreground",
   [DelegateState.Blocked]: "border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-300",
   [DelegateState.Done]: "text-emerald-700 dark:text-emerald-400",
   [DelegateState.Idle]: "text-muted-foreground",
@@ -16,6 +19,15 @@ const TONE: Readonly<Record<DelegateState, string>> = {
 };
 
 const FAILED = "border-destructive/40 bg-destructive/10 text-destructive";
+
+/** A named spinner, for a row whose own words say something else (an ask, a failure). */
+export function ActivityMark({ activity }: { activity: SessionActivity }) {
+  return (
+    <span role="img" aria-label={ACTIVITY_LABEL[activity]} title={ACTIVITY_LABEL[activity]} className="inline-flex shrink-0">
+      <ActivitySpinner activity={activity} className="size-3.5" />
+    </span>
+  );
+}
 
 export function MarkIcon({ mark, className }: { mark: Mark; className?: string }) {
   switch (mark) {
@@ -38,11 +50,23 @@ export function MarkIcon({ mark, className }: { mark: Mark; className?: string }
   }
 }
 
-export function StateBadge({ view }: { view: AgentView }) {
+function toneOf(view: AgentView, activity: SessionActivity | undefined): string {
+  if (view.state === DelegateState.Blocked) return TONE[view.state];
+  if (activity === SessionActivity.Turn) return WORKING_TONE;
+  if (markOf(view) === Mark.Cross) return FAILED;
+  return activity === undefined ? TONE[view.state] : "text-muted-foreground";
+}
+
+export function StateBadge({ view, activity }: { view: AgentView; activity: SessionActivity | undefined }) {
+  const shown = shownState(view, activity);
+  const inside = activity !== undefined && shown.mark === Mark.Spinner;
   return (
-    <Badge variant="outline" data-slot="sub-agent-state" data-state={view.state} className={markOf(view) === Mark.Cross ? FAILED : TONE[view.state]}>
-      <MarkIcon mark={markOf(view)} />
-      {labelOf(view)}
-    </Badge>
+    <>
+      <Badge variant="outline" data-slot="sub-agent-state" data-state={view.state} className={toneOf(view, activity)}>
+        {inside ? <ActivitySpinner activity={activity} /> : <MarkIcon mark={shown.mark} />}
+        {shown.label}
+      </Badge>
+      {activity !== undefined && !inside ? <ActivityMark activity={activity} /> : null}
+    </>
   );
 }

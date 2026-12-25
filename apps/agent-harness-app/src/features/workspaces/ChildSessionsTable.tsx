@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useSessionActivity } from "../activity/useActivity";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { openSubAgentOnDock } from "../layout/useDockKeys";
@@ -46,6 +47,7 @@ function ChildSessionLabel({ item }: { readonly item: DelegateItem }) {
 export function ChildSessionsTable({ projectId, sessionId }: { readonly projectId: string; readonly sessionId: string }) {
   const [limit, setLimit] = useState(PAGE_SIZE);
   const children = useDelegates({ sessionId });
+  const activity = useSessionActivity();
   const inventory = useProjectWorkspaceList(projectId);
   const branches = useProjectBranchList(projectId).data;
   if (children.isPending) return <p role="status" className="p-3 text-sm text-muted-foreground">Loading child sessions</p>;
@@ -63,7 +65,7 @@ export function ChildSessionsTable({ projectId, sessionId }: { readonly projectI
           {rows.slice(0, limit).map((child) => (
             <TableRow key={child.id}>
               <TableCell><ChildSessionLabel item={child} /></TableCell>
-              <TableCell>{isArchived(child) ? <span className="text-xs text-muted-foreground">Archived</span> : <StateBadge view={{ state: child.agentState, cause: child.agentStateCause }} />}</TableCell>
+              <TableCell>{isArchived(child) ? <span className="text-xs text-muted-foreground">Archived</span> : <StateBadge view={{ state: child.agentState, cause: child.agentStateCause }} activity={activity.get(child.id)} />}</TableCell>
               <TableCell className="min-w-32 max-w-64">
                 {inventory.isPending ? null : <ChildCheckout childId={child.id} projectId={projectId} workspace={bound.get(child.id)} items={items} root={root} />}
               </TableCell>

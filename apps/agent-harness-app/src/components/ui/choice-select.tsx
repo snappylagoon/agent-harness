@@ -1,8 +1,8 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select";
 
-type Choice<T extends string> = { readonly value: T; readonly label: string; readonly disabled?: boolean };
+type Choice<T extends string> = { readonly value: T; readonly label: string; readonly disabled?: boolean; readonly mark?: ReactNode };
 
 type ChoiceSelectProps<T extends string> = Omit<ComponentProps<typeof SelectTrigger>, "children" | "value" | "onChange"> & {
   readonly value: T | null;
@@ -23,6 +23,7 @@ export function ChoiceSelect<T extends string>({ value, options, onChange, place
         {options.map((option) => (
           <SelectItem key={option.value} value={option.value} label={option.label} disabled={option.disabled ?? false} textClassName="min-w-0 shrink whitespace-normal [overflow-wrap:anywhere]">
             {option.label}
+            {option.mark}
           </SelectItem>
         ))}
       </SelectContent>

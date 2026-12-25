@@ -11,6 +11,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Spinner } from "@/components/ui/spinner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
+import { ProjectSpinner } from "../activity/Spinners";
+import { useActiveProjects } from "../activity/useActivity";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { formatRelative, formatTime } from "../../lib/Format";
@@ -104,6 +106,7 @@ function SortHead({ label, sortKey, sort, dispatch, className }: { label: string
 }
 
 function ProjectsTable({ rows, act, sort, dispatch }: { rows: readonly ProjectRow[]; act: Act; sort: Sort; dispatch: (event: ProjectsViewEvent) => void }) {
+  const active = useActiveProjects();
   return (
     <Table aria-label="Projects list">
       <TableHeader>
@@ -121,6 +124,7 @@ function ProjectsTable({ rows, act, sort, dispatch }: { rows: readonly ProjectRo
             <TableCell className="align-top">
               <span className="flex items-center gap-2">
                 <Link to={pathOf(row)} className="text-sm font-medium hover:underline">{row.project.name}</Link>
+                {active.has(row.project.id) ? <ProjectSpinner /> : null}
                 <KindBadge row={row} />
               </span>
             </TableCell>
@@ -136,12 +140,14 @@ function ProjectsTable({ rows, act, sort, dispatch }: { rows: readonly ProjectRo
 }
 
 function ProjectsGrid({ rows, act }: { rows: readonly ProjectRow[]; act: Act }) {
+  const active = useActiveProjects();
   return (
     <CollectionGrid aria-label="Projects grid">
       {rows.map((row) => (
         <CollectionCard key={row.project.id} data-project={row.project.name} data-kind={row.project.kind} onActivate={() => act.settings(row)}>
           <span className="flex items-center gap-2">
             <Link to={pathOf(row)} className="min-w-0 truncate text-sm font-medium hover:underline">{row.project.name}</Link>
+            {active.has(row.project.id) ? <ProjectSpinner /> : null}
             <KindBadge row={row} />
           </span>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">

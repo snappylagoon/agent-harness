@@ -23,6 +23,7 @@ import { aiCliExit, isAiCliExit, runProcess } from "./Process";
 import type { AiCliExit } from "./Process";
 import { isAiCliModelEndpointBinding, isAiCliRefusal, isAiRouteResolver } from "./Route";
 import type { AiCliLaunch, AiCliRefusal, AiHarnessProfile, IAiCliModelEndpoint } from "./Route";
+import { promptContextResolved } from "./Prompt";
 import type { CliReplayLimits } from "./Prompt";
 import type { AsyncQueue } from "../Queue";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
@@ -354,7 +355,7 @@ export class CliHarness extends AiSignalHarness {
       });
       this.unrecognised = [];
       const limits = launch?.maxPromptTokens === undefined ? undefined : { maxPromptTokens: launch.maxPromptTokens };
-      const prompt = this.binding.prompt(context, limits, options);
+      const prompt = this.binding.prompt(await promptContextResolved(context, step.files), limits, options);
       const stop = new AbortController();
       const pump = this.pump(argv, env, prompt, host.inbox, deadline, () => host.held(), stop.signal);
       this.halt = (): void => {

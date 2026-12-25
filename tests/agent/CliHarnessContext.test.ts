@@ -6,9 +6,20 @@ import {
   AiTurnContextSchema,
   AiTurnSpendSchema,
   aiMessageWithTurnNotes,
+  continuedConversationPromptResolved,
   conversationPrompt,
+  conversationPromptResolved,
 } from "@agent-harness/agent";
-import { AiResolvedTextSettingsSchema, AiRole, aiMessageFromText } from "@agent-harness/core";
+import {
+  AiErrorCode,
+  AiMessageSchema,
+  AiResolvedTextSettingsSchema,
+  AiRole,
+  aiMessageFromText,
+  storedFileError,
+  storedFileTextPart,
+  type IAiFileResolver,
+} from "@agent-harness/core";
 import { CodexBinding } from "@agent-harness/harnesses";
 import { CodexModelRouteKind } from "@agent-harness/harnesses/codex/Protocol";
 import { registryAgent } from "@agent-harness/plugin-agent/Host";
@@ -134,5 +145,64 @@ describe("conversationPrompt context forwarding", () => {
     expect(prompt).toContain('<note name="git">\nrepo: my-repo (/code/my-repo)\n  branch: feat/worktrees\n</note>');
     expect(prompt).not.toContain("branch: main");
     expect(prompt.endsWith("Create worktrees for this project")).toBe(true);
+  });
+});
+
+describe("conversationPrompt with a stored text attachment", () => {
+  const attached = AiMessageSchema.parse({
+    id: "u1",
+    role: AiRole.USER,
+    content: [
+      { kind: "text", text: "read [pasted-text.txt](attachment:file_1)" },
+      {
+        kind: "file",
+        mediaType: "text/plain",
+        name: "pasted-text",
+        source: { kind: "stored_file", fileId: "file_1", sha256: "a".repeat(64) },
+      },
+    ],
+  });
+  const context = agentContext([attached], { turnLength: 1 });
+  const inlined: IAiFileResolver = {
+    async resolve(ref, capabilities) {
+      return storedFileTextPart({ name: "pasted-text.txt", mediaType: ref.mediaType }, "pasted fixture", capabilities);
+    },
+  };
+  const fileBlock = '<file name="pasted-text.txt" media_type="text/plain">\npasted fixture\n</file>';
+
+  test("the text is inlined, the link token names the file, and the stored message keeps its reference", async () => {
+    const prompt = await conversationPromptResolved(context, { files: inlined });
+    expect(prompt).toContain(`read pasted-text.txt\n${fileBlock}`);
+    expect(prompt).not.toContain("](attachment:file_1)");
+    expect(context.messages[0]!.content[1]).toMatchObject({ kind: "file", source: { kind: "stored_file", fileId: "file_1" } });
+    expect(conversationPrompt(context)).not.toContain(fileBlock);
+  });
+
+  test("the continued prompt inlines it too", async () => {
+    const prompt = await continuedConversationPromptResolved(context, { files: inlined });
+    expect(prompt).toBe(`read pasted-text.txt\n${fileBlock}`);
+  });
+
+  test("an unreadable file keeps its link and a short note instead of failing the turn", async () => {
+    const missing: IAiFileResolver = {
+      async resolve(ref) {
+        return storedFileError(AiErrorCode.FileNotFound, `no file ${ref.source.fileId} in this session`);
+      },
+    };
+    const prompt = await conversationPromptResolved(context, { files: missing });
+    expect(prompt).toContain("read [pasted-text.txt](attachment:file_1)");
+    expect(prompt).toContain('[attachment "pasted-text" was not inlined: no file file_1 in this session]');
+    expect(prompt).not.toContain("<file name=");
+  });
+
+  test("a resolver that throws degrades the same way", async () => {
+    const broken: IAiFileResolver = {
+      async resolve() {
+        throw new Error("file store is down");
+      },
+    };
+    const prompt = await conversationPromptResolved(context, { files: broken });
+    expect(prompt).toContain("read [pasted-text.txt](attachment:file_1)");
+    expect(prompt).toContain('[attachment "pasted-text" was not inlined: file store is down]');
   });
 });

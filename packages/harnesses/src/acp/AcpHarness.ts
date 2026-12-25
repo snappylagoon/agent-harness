@@ -24,8 +24,8 @@ import {
   type AiHarnessEnd,
   type AiHarnessSignal,
   type AiAgentContext,
-  conversationPrompt,
-  continuedConversationPrompt,
+  conversationPromptResolved,
+  continuedConversationPromptResolved,
 } from "@agent-harness/agent";
 import {
   AcpSessionUpdateKind,
@@ -248,7 +248,9 @@ export class AcpHarness extends AiSignalHarness {
       if (this.selectedThoughtLevel !== null && this.selectedThoughtLevel !== "") {
         await client.setConfigOption("thought_level", this.selectedThoughtLevel);
       }
-      const text = opened.resumed ? continuedConversationPrompt(context) : conversationPrompt(context, limits);
+      const text = opened.resumed
+        ? await continuedConversationPromptResolved(context, step)
+        : await conversationPromptResolved(context, step, limits);
       void client.prompt(turnId, text).then((outcome) => host.inbox.put({ type: "outcome", outcome } satisfies Item));
       yield* this.read(host, mapper);
     } finally {

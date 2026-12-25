@@ -1,6 +1,21 @@
 
-import { AiRole, aiIsNotePart, aiMessageSentText, aiMessageText, type AiMessage } from "@agent-harness/core";
+import {
+  AiMessageSchema,
+  AiRole,
+  aiIsNotePart,
+  aiMessageSentText,
+  aiMessageText,
+  carriesStoredFile,
+  isAiCallError,
+  resolveStoredFiles,
+  STORED_FILE_TEXT_CAPABILITIES,
+  type AiMessage,
+  type AiStoredFileRef,
+  type AiText,
+  type IAiFileResolver,
+} from "@agent-harness/core";
 import type { AiAgentContext } from "../../records/Context";
+import type { IAiHarnessServices } from "../Services";
 import { roughTextTokens } from "@agent-harness/core/Tokens";
 import { OVER_RATIO } from "../../default/Defaults";
 import { aiAgentContextSentMessages } from "../../records/Context";
@@ -53,6 +68,91 @@ export function continuedConversationPrompt(context: AiAgentContext): string {
   const first = context.turn.messages[0];
   if (first === undefined) return "";
   return [...latestTurnNotes([first]), aiMessageSentText(first)].join("\n\n");
+}
+
+const ATTACHMENT_LINK = /\[((?:[^\[\]\\\r\n])+(?:\\(?:[[\]\\])\r?\n?)*)\]\((?:attachment|agh-attachment|agh-file):([A-Za-z0-9._:-]{1,200})\)/g;
+
+function attachmentNotInlined(ref: AiStoredFileRef, reason: string): AiText {
+  return { kind: "text", text: `[attachment ${JSON.stringify(ref.name ?? "file")} was not inlined: ${reason}]` };
+}
+
+type ContentPart = AiMessage["content"][number];
+
+function withInlinedTokens(content: readonly ContentPart[], inlined: ReadonlySet<string>): readonly ContentPart[] {
+  let changedAny = false;
+  const out = content.map((part) => {
+    if (part.kind !== "text") return part;
+    let changed = false;
+    const text = part.text.replace(ATTACHMENT_LINK, (token, label: string, id: string) => {
+      if (!inlined.has(id)) return token;
+      changed = true;
+      return label.replace(/\\([[\]\\])/g, "$1").replace(/[\r\n]+/g, " ");
+    });
+    if (!changed) return part;
+    changedAny = true;
+    return { ...part, text };
+  });
+  return changedAny ? out : content;
+}
+
+/** The context a prompt renders: stored text files are inlined, a copy is built, and the stored messages keep their references. */
+export async function promptContextResolved(
+  context: AiAgentContext,
+  files: IAiFileResolver | null | undefined,
+): Promise<AiAgentContext> {
+  if (files === null || files === undefined || !carriesStoredFile(context.messages)) {
+    return context;
+  }
+  const inlined = new Set<string>();
+  const safe: IAiFileResolver = {
+    async resolve(ref, capabilities) {
+      let reason: string;
+      try {
+        const given = await files.resolve(ref, capabilities);
+        if (!isAiCallError(given)) {
+          if (given.kind === "text") {
+            inlined.add(ref.source.fileId);
+          }
+          return given;
+        }
+        reason = given.message;
+      } catch (error) {
+        reason = error instanceof Error ? error.message : String(error);
+      }
+      return attachmentNotInlined(ref, reason);
+    },
+  };
+  const resolved = await resolveStoredFiles(context.messages, safe, STORED_FILE_TEXT_CAPABILITIES);
+  if (isAiCallError(resolved)) {
+    return context;
+  }
+  const messages = resolved.messages.map((message) => {
+    if (inlined.size === 0) return message;
+    const content = withInlinedTokens(message.content, inlined);
+    return content === message.content ? message : AiMessageSchema.parse({ ...message, content });
+  });
+  const start = context.messages.length - context.turn.messages.length;
+  return {
+    ...context,
+    messages,
+    turn: { ...context.turn, messages: messages.slice(start) },
+  } as AiAgentContext;
+}
+
+export async function continuedConversationPromptResolved(
+  context: AiAgentContext,
+  services: Pick<IAiHarnessServices, "files">,
+): Promise<string> {
+  return continuedConversationPrompt(await promptContextResolved(context, services.files));
+}
+
+export async function conversationPromptResolved(
+  context: AiAgentContext,
+  services: Pick<IAiHarnessServices, "files">,
+  limits?: CliReplayLimits,
+  options: { readonly replayHistory?: boolean } = {},
+): Promise<string> {
+  return conversationPrompt(await promptContextResolved(context, services.files), limits, options);
 }
 
 function inlineSkillTexts(context: AiAgentContext): string[] {

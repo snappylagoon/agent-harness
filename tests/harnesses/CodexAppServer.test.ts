@@ -9,7 +9,7 @@ import { CodexAppServerHarness, CodexBinding } from "@agent-harness/harnesses";
 import { USER } from "../agent/harnessSupport";
 import { GatewayModel } from "../bdd/plugins/ModelGateway/GatewaySteps";
 import { CodexModelRouteKind } from "@agent-harness/harnesses/codex/Protocol";
-import { AiErrorCode } from "@agent-harness/core";
+import { AiErrorCode, AiMessageSchema, AiRole, storedFileTextPart } from "@agent-harness/core";
 
 
 const dir = mkdtempSync(join(tmpdir(), "h6-codex-"));
@@ -70,6 +70,35 @@ describe("codex over a scripted app-server", () => {
     expect(result.answer).toBe("all done");
     expect(result.outcome).toBe("completed");
   }, 60_000);
+
+  test("a pasted text attachment is inlined in the turn input", async () => {
+    const recorded = join(dir, "attachment-turn.json");
+    const harness = new CodexAppServerHarness({ cwd: dir, command: [process.execPath, stub, "account", recorded], options: { codexRoute: { kind: CodexModelRouteKind.Account, modelId: "native-one" } } });
+    try {
+      const agent = new AiAgent("worker", { model: "native-one", client: new GatewayModel([]), harness, approver: async () => false } as never);
+      agent.resolveFilesWith({
+        async resolve(ref, capabilities) {
+          return storedFileTextPart({ name: "pasted-text.txt", mediaType: ref.mediaType }, "pasted fixture", capabilities);
+        },
+      });
+      const response = await agent.request(
+        AiMessageSchema.parse({
+          role: AiRole.USER,
+          content: [
+            { kind: "text", text: "read [pasted-text.txt](attachment:file_1)" },
+            { kind: "file", mediaType: "text/plain", name: "pasted-text", source: { kind: "stored_file", fileId: "file_1", sha256: "a".repeat(64) } },
+          ],
+        }),
+        { caller: USER },
+      );
+      expect(response.status).toBe("completed");
+      const started = JSON.parse(readFileSync(`${recorded}.turn.json`, "utf8")) as { input: { type: string; text: string }[] };
+      expect(started.input[0]?.text).toContain('read pasted-text.txt\n<file name="pasted-text.txt" media_type="text/plain">\npasted fixture\n</file>');
+      expect(started.input[0]?.text).not.toContain("](attachment:");
+    } finally {
+      harness.stop();
+    }
+  }, 20_000);
 
   test.each(["signed-out", "api-key"])("%s cannot start a subscription turn", async (mode) => {
     const harness = new CodexAppServerHarness({ cwd: dir, command: [process.execPath, stub, mode], options: { codexRoute: { kind: CodexModelRouteKind.Account, modelId: "native-one" } } });

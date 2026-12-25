@@ -136,6 +136,7 @@ export const AiLoopBudgetPatchSchema = z
     maxCostUsd: z.number().gt(0).nullable().optional(),
     maxOperationTokens: z.number().int().min(1).nullable().optional(),
     countCachedTokens: z.boolean().optional(),
+    softSeconds: z.boolean().optional(),
   })
   .readonly();
 export type AiLoopBudgetPatch = z.infer<typeof AiLoopBudgetPatchSchema>;

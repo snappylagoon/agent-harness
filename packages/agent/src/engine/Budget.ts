@@ -1,4 +1,5 @@
 
+import { aiMessageText } from "@agent-harness/core";
 import type { AiBudgetRemaining } from "../events/Kinds";
 import { decimalAdd } from "../records/Money";
 import type { AiDecimal } from "../records/Money";
@@ -19,6 +20,25 @@ export function costLeft(context: AiAgentContext): AiDecimal | null {
   return left.startsWith("-") ? "0" : left;
 }
 
+/** The time limit that stops the turn; null when there is none, or when the limit only asks for a summary. */
+export function hardSeconds(context: AiAgentContext): number | null {
+  return context.budget.softSeconds === true ? null : context.budget.maxSeconds;
+}
+
+export const TIME_LIMIT_TEXT =
+  "You have reached your time limit. Do not start new work. Reply now with a summary: what you did and found, what is unfinished, and what you would do next.";
+
+/** A soft time limit has asked this turn to sum up. */
+export function timeLimitAsked(context: AiAgentContext): boolean {
+  return context.turn.messages.some((message) => aiMessageText(message) === TIME_LIMIT_TEXT);
+}
+
+/** True once, at the first model call after a soft time limit has passed. */
+export function timeLimitDue(context: AiAgentContext, now: Date): boolean {
+  const { softSeconds, maxSeconds } = context.budget;
+  return softSeconds === true && maxSeconds !== null && elapsedSeconds(context, now) >= maxSeconds && !timeLimitAsked(context);
+}
+
 export function exhaustedBy(
   context: AiAgentContext,
   now: Date,
@@ -36,7 +56,8 @@ export function exhaustedBy(
   if (spend.costUsd !== null && costLeft(context) === "0") {
     return AiBudgetDimension.Cost;
   }
-  if (budget.maxSeconds !== null && elapsedSeconds(context, now) >= budget.maxSeconds) {
+  const stopSeconds = hardSeconds(context);
+  if (stopSeconds !== null && elapsedSeconds(context, now) >= stopSeconds) {
     return AiBudgetDimension.Seconds;
   }
   return null;

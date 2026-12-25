@@ -1,6 +1,7 @@
 
-import { assertNever, type AiCallError, AiErrorCode } from "@agent-harness/core";
+import { AiRole, aiMessageFromText, assertNever, type AiCallError, AiErrorCode } from "@agent-harness/core";
 import { AiCallErrorKind } from "@agent-harness/core/Errors";
+import { aiSteer } from "./Steering";
 import { aiCallError, aiMessagesOpenToolUseIds } from "@agent-harness/core/generation/index";
 import { log } from "@agent-harness/core/generation/index";
 import {
@@ -25,7 +26,7 @@ import type { AiOffer } from "../records/Routing";
 import type { AiSuspension } from "../records/Suspension";
 import { AiTurnEnd, aiTurnEndOf } from "../records/TurnEnd";
 import { ASSISTANT_ROUTING } from "./AssistantRouting";
-import { budgetRemaining, elapsedSeconds, exhaustedBy } from "./Budget";
+import { TIME_LIMIT_TEXT, budgetRemaining, elapsedSeconds, exhaustedBy, timeLimitDue } from "./Budget";
 import { AiConditionError, canceled, interruptible } from "./Conditions";
 import { describe, toMermaid } from "./Describe";
 import type { AiMove } from "./Move";
@@ -370,6 +371,7 @@ export class AiGraph {
           return this.end(current, CANCEL, AiTurnOutcome.Canceled, step, { output: AiNodeOutput.canceled(asked) });
         }
         if (node.name !== ASSISTANT_ROUTING.name) {
+          await AiGraph.timeLimit(current, step);
           current = await AiGraph.injected(current, step);
         }
         const spent = await AiGraph.budget(current, step);
@@ -632,6 +634,16 @@ export class AiGraph {
       aiMessagesOpenToolUseIds(context.messages).length === 0 &&
       step.steering.has(AiAgentCommandName.Inject)
     );
+  }
+
+  /** Submitted between nodes, so no running tool is interrupted. */
+  private static async timeLimit(context: AiAgentContext, step: AiGraphStep): Promise<void> {
+    if (aiMessagesOpenToolUseIds(context.messages).length > 0 || !timeLimitDue(context, aiGraphStepNow(step))) {
+      return;
+    }
+    const message = aiMessageFromText(AiRole.USER, TIME_LIMIT_TEXT, { id: step.ids() });
+    step.steering.submit(aiSteer(AiAgentCommandName.Inject, message, { by: "system:time_limit" }));
+    await announceSteers(step);
   }
 
   private static async injected(context: AiAgentContext, step: AiGraphStep): Promise<AiAgentContext> {

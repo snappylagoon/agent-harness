@@ -47,7 +47,8 @@ export type AiJobStart = {
   readonly callId: string;
   readonly caller: AiCaller | null;
   readonly run: (signal: AbortSignal, job: { readonly id: string }) => Promise<string>;
-  readonly timeoutSeconds?: number;
+  /** Unset: DEFAULT_JOB_SECONDS. null: no time limit. */
+  readonly timeoutSeconds?: number | null;
   readonly childSessionId?: string | null;
 };
 

@@ -51,6 +51,7 @@ import { closeOnceMore, endFeed, finishTrace, suspend } from "./TurnClose";
 import { newTurnRequest, turnMemoryTags, turnRequestOf } from "./TurnRequest";
 import { extractionLabelsOf } from "./SessionMemoryLabels";
 import { type SkillLoad, createTurn, loadRunSettings, turnSettings, withFactLabels } from "./TurnStart";
+import { SUBAGENT_SESSION_TYPE } from "./SessionSubAgents";
 import { INLINE, type TurnResult } from "./TurnTypes";
 import type { TurnWorkflow } from "./TurnWorkflow";
 
@@ -259,6 +260,9 @@ export async function* executeClaimed(
     let effective = await turnSettings(env, session, turnConfig, request);
     if (!title) {
       effective = { ...effective, operations: { ...effective.operations, title: { ...effective.operations?.title, enabled: false } } };
+    }
+    if (session.sessionType === SUBAGENT_SESSION_TYPE) {
+      effective = { ...effective, budget: { ...effective.budget, softSeconds: true } };
     }
     if (journalPolicy.memory) {
       effective = withFactLabels(effective, await extractionLabelsOf(uow, session.tenant, policy.memoryLabelsMode));

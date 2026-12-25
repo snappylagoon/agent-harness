@@ -268,3 +268,15 @@ Sub-agents run in the host process. Four limits keep them from starving the API 
 | Detached turns booting at once in the host (`maxConcurrentStarts`) | 8 | the start waits, first in, first out; its turn stays `pending` |
 
 A slot is `pending`, then `held`, then `released`. A stop while `pending` ends the wait and holds nothing; a second release does nothing. More than 20 waiting delegates in one chat: the call is refused with `delegate_cap_reached`. The waits and the running counts are lines of the host log (`job_start`, `job_end`).
+
+## Sub-agent time limit
+
+A sub-agent has no time limit of its own. Its job is started with no deadline. A limit is optional: the agent's `limits.maxSeconds` (the "Time" setting), or any `budget.maxSeconds` that reaches the child session. In a sub-agent session the turn's budget has `softSeconds`, so the limit does not stop the turn:
+
+| State | Event | Next |
+|---|---|---|
+| working | limit passed, seen before a model call | asked: `TIME_LIMIT_TEXT` is injected as a steer, once |
+| asked | the sub-agent answers | completed; the lead reads "(stopped at its time limit; this is its summary)" |
+| working or asked | cancel | canceled |
+
+The running tool is never interrupted: the check is between nodes, so a long tool delays the summary. Time spent waiting for an approval or for a free delegate place does not count. Nothing forces the stop: a model that ignores the message goes on until it is canceled or another budget ends it. The CLI harnesses (Claude, Codex) take no message mid-turn, so a sub-agent on them has no time limit.

@@ -1,4 +1,5 @@
 
+import { timeLimitAsked } from "./engine/Budget";
 import type { AiAgent } from "./Agent";
 import type { AiAgentEvent } from "./events/Kinds";
 import { AGENT_LIST, AGENT_START, AGENT_START_MAX, assertNever, type AiReasoningEffort } from "@agent-harness/core";
@@ -28,7 +29,6 @@ export const MAX_DELEGATION_DEPTH = 3;
 
 export const DELEGATE_CAP_REACHED_CODE = "delegate_cap_reached";
 export const DELEGATE_TREE_FULL_CODE = "delegate_tree_full";
-const CANCEL_GRACE_SECONDS = 10;
 
 export type AiDelegateFinish = {
   readonly delegate: string;
@@ -85,7 +85,7 @@ export interface IAiDelegateRunner {
     readonly taskFolder?: string;
     readonly model?: string;
     readonly reasoning?: AiReasoningEffort;
-    readonly budget: { readonly maxSteps?: number; readonly maxSeconds?: number; readonly wrapUpSeconds?: number };
+    readonly budget: { readonly maxSteps?: number; readonly maxSeconds?: number; readonly wrapUpSeconds?: number; readonly softSeconds?: boolean };
     readonly onSession?: (childSessionId: string) => void;
   }): Promise<AiDelegateRun>;
 }
@@ -204,12 +204,10 @@ export class AiDelegateRuntime implements IAiToolRuntime {
       .filter((delegate) => delegate.grouped !== true && (enabled.every || enabled.names.has(delegate.name)))
       .map((delegate) => {
         const access = delegate.access ?? AiToolAccess.Read;
-        const seconds = delegate.maxSeconds;
         return AiToolSpecSchema.parse({
           tool: { name: delegate.name, description: delegate.description, inputSchema: delegateSchemaOf(delegate) },
           access,
           approval: approvalFor(access, null),
-          ...(seconds === undefined ? {} : { timeoutSeconds: seconds + CANCEL_GRACE_SECONDS + 5 }),
         });
       });
     if (grouped.length === 0) return listed;
@@ -349,6 +347,8 @@ export class AiDelegateRuntime implements IAiToolRuntime {
       callId: call.callId,
       caller: call.caller,
       childSessionId,
+      // A sub-agent has no job deadline: its own time limit, if any, asks it to sum up.
+      timeoutSeconds: null,
       run: async (signal) => {
         const stop = (): void => controller.abort();
         signal.addEventListener("abort", stop, { once: true });
@@ -379,14 +379,13 @@ export class AiDelegateRuntime implements IAiToolRuntime {
   ): Promise<AiDelegateRun> {
     const seconds = delegate.maxSeconds;
     const maxSteps = delegate.maxSteps;
-    const budget = { ...(maxSteps === undefined ? {} : { maxSteps }), ...(seconds === undefined ? {} : { maxSeconds: seconds }) };
+    const budget = { ...(maxSteps === undefined ? {} : { maxSteps }), ...(seconds === undefined ? {} : { maxSeconds: seconds, softSeconds: true }) };
     const info = { delegate: delegate.name, callId: call.callId };
     const issue = delegate.issue !== undefined ? issueNumberOf(call.input["issue"]) : null;
     const folder = typeof call.input["task_folder"] === "string" ? call.input["task_folder"].trim() : null;
     const chosen = typeof call.input["model"] === "string" ? call.input["model"] : null;
     if (call.delegates !== undefined) {
       const controller = new AbortController();
-      const timer = seconds === undefined ? undefined : setTimeout(() => controller.abort(), (seconds + CANCEL_GRACE_SECONDS) * 1000);
       const stop = (): void => controller.abort();
       signal?.addEventListener("abort", stop, { once: true });
       if (signal?.aborted === true) {
@@ -408,7 +407,6 @@ export class AiDelegateRuntime implements IAiToolRuntime {
           ...(onSession !== undefined ? { onSession } : {}),
         });
       } finally {
-        clearTimeout(timer);
         signal?.removeEventListener("abort", stop);
       }
     }
@@ -426,7 +424,6 @@ export class AiDelegateRuntime implements IAiToolRuntime {
       const forward = delegate.onEvent;
       run.onEvent((event) => forward(event, info));
     }
-    const timer = seconds === undefined ? undefined : setTimeout(() => run.cancel("the sub-agent ran past its time"), (seconds + CANCEL_GRACE_SECONDS) * 1000);
     const stop = (): void => void run.cancel("the lead was stopped");
     signal?.addEventListener("abort", stop, { once: true });
     if ((signal as AbortSignal | undefined)?.aborted === true) {
@@ -435,7 +432,6 @@ export class AiDelegateRuntime implements IAiToolRuntime {
     try {
       return { response: await run, childSessionId: null };
     } finally {
-      clearTimeout(timer);
       signal?.removeEventListener("abort", stop);
     }
   }
@@ -450,7 +446,10 @@ function sessionMarker(childSessionId: string | null): string {
 }
 
 export function delegateOutcomeOf(name: string, response: AiAgentResponse, childSessionId: string | null = null): AiToolOutcome {
-  const said = aiAgentResponseOutputText(response).trim();
+  const text = aiAgentResponseOutputText(response).trim();
+  const cut = response.context !== null && timeLimitAsked(response.context);
+  const said = cut && text !== "" ? `(stopped at its time limit; this is its summary)
+${text}` : text;
   const marker = sessionMarker(childSessionId);
   const provenance = childSessionId === null ? null : AiToolProvenanceSchema.parse({ childSessionId });
   const failed = (kind: AiToolErrorKind, code: string, message: string): AiToolOutcome =>

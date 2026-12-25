@@ -8,7 +8,7 @@ import { isAiCallError } from "@agent-harness/core/generation/index";
 import type { AiResolvedModel } from "@agent-harness/core/models/index";
 import { aiSkillRender } from "../../skills/Skill";
 import type { AiSkill } from "../../skills/Skill";
-import { elapsedSeconds } from "../../engine/Budget";
+import { elapsedSeconds, hardSeconds } from "../../engine/Budget";
 import type { AiAgentContext } from "../../records/Context";
 import { failedEnd } from "../Host";
 import { aiHarnessCapabilities, AiSignalHarness } from "../Port";
@@ -151,10 +151,11 @@ export class CliHarness extends AiSignalHarness {
     if (this.deadline !== null) {
       return this.deadline;
     }
-    if (context.budget.maxSeconds === null) {
+    const limit = hardSeconds(context);
+    if (limit === null) {
       return null;
     }
-    return Math.max(0, context.budget.maxSeconds - elapsedSeconds(context, step.clock.now()));
+    return Math.max(0, limit - elapsedSeconds(context, step.clock.now()));
   }
 
   override async *signals(

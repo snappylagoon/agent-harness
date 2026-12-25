@@ -53,7 +53,7 @@ export type LimitField = {
 
 export const LIMIT_FIELDS: readonly LimitField[] = [
   { key: "maxSteps", label: "Steps", help: "How many model calls one turn may make. A tool loop uses one step per round. Off: the turn runs until the model is done.", unit: "steps", integer: true, nullable: true, fallback: null, starter: 50 },
-  { key: "maxSeconds", label: "Time", help: "How long a turn may take, in seconds. Time spent waiting for your answer to an approval does not count.", unit: "seconds", integer: false, nullable: true, fallback: null, starter: 300 },
+  { key: "maxSeconds", label: "Time", help: "How long a turn may take, in seconds. Time spent waiting for your answer to an approval does not count. A sub-agent is not stopped: it is asked to sum up (Claude, Codex and other CLI harnesses have no sub-agent time limit).", unit: "seconds", integer: false, nullable: true, fallback: null, starter: 300 },
   { key: "maxTotalTokens", label: "Tokens", help: "The input and output tokens one turn may use in all.", unit: "tokens", integer: true, nullable: true, fallback: null, starter: 200_000 },
   { key: "maxCostUsd", label: "Cost", help: "What the priced calls of one turn may cost, in US dollars.", unit: "USD", integer: false, nullable: true, fallback: null, starter: 5 },
   { key: "maxOperationTokens", label: "Side-call tokens", help: "What the calls a turn makes besides its own (a title, a summary, the facts to keep) may use.", unit: "tokens", integer: true, nullable: true, fallback: null, starter: 20_000 },

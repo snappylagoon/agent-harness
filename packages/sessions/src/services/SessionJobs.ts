@@ -333,13 +333,13 @@ export class SessionJobHost implements IAiJobHost {
   }
 
   private async work(stored: SessionJob, job: AiJobStart, controls: Running): Promise<void> {
-    const seconds = job.timeoutSeconds ?? DEFAULT_JOB_SECONDS;
+    const seconds = job.timeoutSeconds === undefined ? DEFAULT_JOB_SECONDS : job.timeoutSeconds;
     let timedOut = false;
-    const timer = setTimeout(() => {
+    const timer = seconds === null ? null : setTimeout(() => {
       timedOut = true;
       controls.controller.abort(`timed out after ${seconds} seconds`);
     }, seconds * 1000);
-    if (typeof timer === "object" && "unref" in timer) {
+    if (typeof timer === "object" && timer !== null && "unref" in timer) {
       timer.unref();
     }
     let state: AiJobState = AiJobState.Succeeded;
@@ -363,7 +363,7 @@ export class SessionJobHost implements IAiJobHost {
       state = AiJobState.Failed;
       error = describe(thrown);
     } finally {
-      clearTimeout(timer);
+      if (timer !== null) clearTimeout(timer);
       RUNNING.delete(stored.id);
     }
     if (controls.controller.signal.aborted) {

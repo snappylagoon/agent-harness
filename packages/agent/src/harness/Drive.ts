@@ -25,7 +25,7 @@ import type { AiToolCall } from "../tools/Call";
 import { AiToolAccess, aiToolErrorForModel } from "../tools/Contract";
 import { aiToolSetTools } from "../tools/Toolset";
 import { ended } from "../tools/Execution";
-import { elapsedSeconds, exhaustedBy } from "../engine/Budget";
+import { elapsedSeconds, exhaustedBy, hardSeconds } from "../engine/Budget";
 import { AiGraphError } from "../engine/Graph";
 import type { AiGraphResult } from "../engine/Graph";
 import type { AiNode } from "../engine/Node";
@@ -575,7 +575,7 @@ async function consume(
     cancelAsked = true;
   });
   const cancelSignal = step.cancellation.wait().then(() => undefined);
-  const limit = turn.context.budget.maxSeconds;
+  const limit = hardSeconds(turn.context);
   const deadline = limit === null ? Number.POSITIVE_INFINITY : Date.now() + (limit - elapsedSeconds(turn.context, aiGraphStepNow(step)) + grace) * 1000;
   let pending: Promise<unknown> | null = null;
   try {

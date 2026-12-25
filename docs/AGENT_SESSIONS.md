@@ -134,7 +134,7 @@ stateDiagram-v2
 | terminal and later turns exist (or the steer arrived too late) | `new_turn` | `sendMessage`, no link |
 | session gone or not open | `none` | recorded, never thrown into the job |
 
-The idempotency key is `job:<id>`. Cancelling the turn does **not** cancel its jobs. A job has a time limit (`DEFAULT_JOB_SECONDS`; the doc says one hour). No job survives a process restart: it is marked `lost` and delivered as such.
+The idempotency key is `job:<id>`. Cancelling the turn does **not** cancel its jobs. A tool job has a time limit (`DEFAULT_JOB_SECONDS`, one hour; `timeoutSeconds: null` means none). A sub-agent job has none: see [the sub-agent time limit](JOBS_AND_SUBAGENT_SESSIONS.md#sub-agent-time-limit). No job survives a process restart: it is marked `lost` and delivered as such.
 
 A catalog delegate is such a background tool: a call returns the job handle and the child session id at once, the chat is not blocked, and the result is delivered by the table above. The number running per chat is capped by `limits.maxRunningDelegates` (3 when unset); an over-cap call waits as a `pending` child turn, the host Turns loop never claims a delegate launch turn (its metadata holds `delegated_by_call`): the runner that made the child runs it itself, and only a call past 20 waiting fails with `delegate_cap_reached` and tells the lead to queue the issue. One task tree (the root session and all below it) holds at most 16 live sub-agents: the call after that fails at once with `delegate_tree_full` and makes no child (docs/AGENTS.md, docs/JOBS_AND_SUBAGENT_SESSIONS.md).
 

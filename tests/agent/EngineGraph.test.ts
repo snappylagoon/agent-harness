@@ -199,6 +199,26 @@ describe("the wrap-up time is soft: the call still happens, with no tools and an
   });
 });
 
+describe("a soft time limit steers the turn to sum up instead of stopping it", () => {
+  test.each([
+    { name: "before the time", seconds: 29, asked: false },
+    { name: "past the time", seconds: 30, asked: true },
+  ])("$name", async ({ seconds, asked }) => {
+    const generator = new ScriptedGenerator(answer("summary"));
+    const clock = new ManualClock(AT);
+    clock.advance(seconds);
+    const { step } = recordingStep(generator, { clock });
+
+    const result = await graphOf(GENERATE, GENERATE.transitions(to(END.completed))).run(
+      agentContext(undefined, { budget: AiLoopBudgetSchema.parse({ maxSeconds: 30, softSeconds: true }) }),
+      { step },
+    );
+
+    expect(result.status).toBe(AiTurnOutcome.Completed);
+    expect(JSON.stringify(generator.requests[0]).includes("reached your time limit")).toBe(asked);
+  });
+});
+
 describe("the budget is the graph's, before every model call", () => {
   const cases: readonly [string, object, object, number, AiBudgetDimension][] = [
     ["steps", { maxSteps: 2 }, { steps: 2 }, 0, AiBudgetDimension.Steps],

@@ -58,15 +58,15 @@ export async function world(options: { foundation?: Awaited<ReturnType<typeof fr
   let stopped = true;
   const adapter = new SelfEditPreparationAdapter({
     exclusive: async (_job, fn) => fn(), consumersStopped: async () => stopped,
-    resolveWorkspace: (id, repo) => workspaces.resolveGitWorkspace(ann, id, repo),
+    resolveWorkspace: async (id, repo) => { const found = await workspaces.resolveGitWorkspace(ann, id, repo); await w.uow.commit(); return found; },
     createWorkspace: async (id, input, git) => {
       const made = await new ProjectWorkspaceService({ uow: w.uow, projects, access: env.access, clock: w.clock, tenant: "default", runGit: git }).create(ann, id, input);
       const modules = join(made.repos[0]!.path, "node_modules"); if (!existsSync(modules)) symlinkSync(resolve("node_modules"), modules, "junction");
-      return made;
+      await w.uow.commit(); return made;
     },
   });
   const request = { jobId: "capture", projectId: project.id, repoName: "repo", baseCheckout: base, baseRef: "refs/heads/main", workspacesRoot: join(project.rootPath, "workspaces"), envSource: join(base, ".env"), permittedCredentialNames: ["BUILD_CREDENTIAL"], sameUserExposureAccepted: true as const, syncedExposureAccepted: false, executionMode: options.mode ?? SelfEditExecutionMode.TrustedSameUser };
-  const initial = adapter.capture(request);
+  const initial = await w.uow.outside(async () => adapter.capture(request));
   const command = ["bun", "fixture.ts"];
   const add = ["git", "add", "result.txt", "process-proof.txt"], commit = ["git", "commit", "-qm", "candidate"];
   const service = new SelfEditJobsService({ uow: w.uow, access: env.access, tenant: "default", now: () => env.clock.now() });
@@ -76,7 +76,7 @@ export async function world(options: { foundation?: Awaited<ReturnType<typeof fr
   await w.uow.commit();
   const parentTurn = (await startTurn(env, { caller: ann, sessionId: w.session.id, message: "synthetic parent", ...(options.parentTurnPermissions ? { settings: { permissions: options.parentTurnPermissions } } : {}), ...(options.parentRef ? { externalRef: options.parentRef(job.jobId), metadata: { [SelfEditParentMetadata.JobId]: job.jobId, [SelfEditParentMetadata.StartAttempt]: "1" } } : {}) })).turn;
   await w.uow.commit();
-  const capture = adapter.capture({ ...request, jobId: job.jobId });
+  const capture = await w.uow.outside(async () => adapter.capture({ ...request, jobId: job.jobId }));
   let changed: (() => void) | undefined; let stopChecks = 0, asks = 0;
   let reservation = Promise.resolve();
   const runs = new SelfEditRuns(env, ann, { tenant: "default", preparation: adapter, processIdentity: currentSelfEditTestProcess(),

@@ -82,7 +82,7 @@ export class SelfEditRuns {
       await this.env.uow.commit();
     }
     if (job.phase !== SelfEditPhase.Preparing) throw new Error("Job is not preparing");
-    const receipt = await this.ports.preparation.prepare(capture, signal);
+    const receipt = await this.env.uow.outside(() => this.ports.preparation.prepare(capture, signal));
     await this.load(job);
     await this.service().apply(this.event(job, { kind: SelfEditEventKind.WorkspaceReady, payload: { workspace: { workspaceId: receipt.workspaceId, rootPath: receipt.rootPath, branch: receipt.branch, receiptId: receipt.receiptId } } }));
     await this.env.uow.commit();
@@ -121,15 +121,17 @@ export class SelfEditRuns {
     const validateInUnit = async (env?: SessionEnv) => {
       const current = await this.load(job, env);
       if (current.phase !== job.phase || controller.signal.aborted) throw new Error("Self-edit child is no longer current");
-      const git = trustedWorktreeGit();
-      noLinks(workspace.rootPath);
-      if (normalizePath(realpathSync(git(["rev-parse", "--path-format=absolute", "--git-common-dir"], workspace.rootPath))) !== normalizePath(input.capture.repoIdentity)) throw new Error("Child repository identity changed");
-      if (workspace.branch === null ? git(["rev-parse", "--abbrev-ref", "HEAD"], workspace.rootPath) !== "HEAD" : git(["symbolic-ref", "HEAD"], workspace.rootPath) !== `refs/heads/${workspace.branch}`) throw new Error("Child checkout identity changed");
-      if (!builder) {
-        const sha = current.phase === SelfEditPhase.Reviewing ? current.candidate.candidateSha : current.phase === SelfEditPhase.Proving ? current.integration.mergeSha : null;
-        if (git(["rev-parse", "HEAD"], workspace.rootPath) !== sha || git(["status", "--porcelain", "--untracked-files=all"], workspace.rootPath) !== "") throw new Error("Read-only review input changed");
-        if (current.phase === SelfEditPhase.Proving && git(["rev-parse", "HEAD^{tree}"], workspace.rootPath) !== current.integration.treeSha) throw new Error("Final review tree changed");
-      }
+      await (env ?? this.env).uow.outside(async () => {
+        const git = trustedWorktreeGit();
+        noLinks(workspace.rootPath);
+        if (normalizePath(realpathSync(git(["rev-parse", "--path-format=absolute", "--git-common-dir"], workspace.rootPath))) !== normalizePath(input.capture.repoIdentity)) throw new Error("Child repository identity changed");
+        if (workspace.branch === null ? git(["rev-parse", "--abbrev-ref", "HEAD"], workspace.rootPath) !== "HEAD" : git(["symbolic-ref", "HEAD"], workspace.rootPath) !== `refs/heads/${workspace.branch}`) throw new Error("Child checkout identity changed");
+        if (!builder) {
+          const sha = current.phase === SelfEditPhase.Reviewing ? current.candidate.candidateSha : current.phase === SelfEditPhase.Proving ? current.integration.mergeSha : null;
+          if (git(["rev-parse", "HEAD"], workspace.rootPath) !== sha || git(["status", "--porcelain", "--untracked-files=all"], workspace.rootPath) !== "") throw new Error("Read-only review input changed");
+          if (current.phase === SelfEditPhase.Proving && git(["rev-parse", "HEAD^{tree}"], workspace.rootPath) !== current.integration.treeSha) throw new Error("Final review tree changed");
+        }
+      });
     };
     const validate = () => validateInUnit();
     const abort = () => controller.abort();
@@ -187,15 +189,18 @@ export class SelfEditRuns {
       await validate();
       if (!binding || result.childSessionId !== binding.childSessionId || result.response.status !== AiTurnOutcome.Completed || !credentials.safe(JSON.stringify(result.response))) throw new Error("Child did not produce a safe completed result");
       if (!execution.consumersStopped || !(await this.ports.confirmConsumersStopped(binding, execution))) throw new Error("Owned consumer exit is unconfirmed");
-      const git = trustedWorktreeGit();
-      const candidateSha = git(["rev-parse", "HEAD"], workspace.rootPath);
-      if (normalizePath(realpathSync(git(["rev-parse", "--path-format=absolute", "--git-common-dir"], workspace.rootPath))) !== normalizePath(input.capture.repoIdentity)) throw new Error("Candidate repository identity changed");
-      if (workspace.branch === null ? git(["rev-parse", "--abbrev-ref", "HEAD"], workspace.rootPath) !== "HEAD" : git(["symbolic-ref", "HEAD"], workspace.rootPath) !== `refs/heads/${workspace.branch}`) throw new Error("Candidate branch identity changed");
-      git(["merge-base", "--is-ancestor", input.capture.capturedBaseSha, candidateSha], workspace.rootPath);
-      if (builder && candidateSha === input.capture.capturedBaseSha) throw new Error("Builder did not commit a candidate");
-      if (git(["status", "--porcelain", "--untracked-files=all"], workspace.rootPath) !== "" || git(["ls-files", "--", ".env"], workspace.rootPath) !== "") throw new Error("Candidate is dirty or tracks an env file");
-      if (!builder && job.phase === SelfEditPhase.Reviewing && candidateSha !== job.candidate.candidateSha) throw new Error("Review candidate changed");
-      if (!builder && job.phase === SelfEditPhase.Proving && candidateSha !== job.integration.mergeSha) throw new Error("Final review merge changed");
+      const candidateSha = await this.env.uow.outside(async () => {
+        const git = trustedWorktreeGit();
+        const candidateSha = git(["rev-parse", "HEAD"], workspace.rootPath);
+        if (normalizePath(realpathSync(git(["rev-parse", "--path-format=absolute", "--git-common-dir"], workspace.rootPath))) !== normalizePath(input.capture.repoIdentity)) throw new Error("Candidate repository identity changed");
+        if (workspace.branch === null ? git(["rev-parse", "--abbrev-ref", "HEAD"], workspace.rootPath) !== "HEAD" : git(["symbolic-ref", "HEAD"], workspace.rootPath) !== `refs/heads/${workspace.branch}`) throw new Error("Candidate branch identity changed");
+        git(["merge-base", "--is-ancestor", input.capture.capturedBaseSha, candidateSha], workspace.rootPath);
+        if (builder && candidateSha === input.capture.capturedBaseSha) throw new Error("Builder did not commit a candidate");
+        if (git(["status", "--porcelain", "--untracked-files=all"], workspace.rootPath) !== "" || git(["ls-files", "--", ".env"], workspace.rootPath) !== "") throw new Error("Candidate is dirty or tracks an env file");
+        if (!builder && job.phase === SelfEditPhase.Reviewing && candidateSha !== job.candidate.candidateSha) throw new Error("Review candidate changed");
+        if (!builder && job.phase === SelfEditPhase.Proving && candidateSha !== job.integration.mergeSha) throw new Error("Final review merge changed");
+        return candidateSha;
+      });
       if (builder) {
         job = await this.service().apply(this.event(job, { kind: SelfEditEventKind.CandidateCommitted, payload: { candidateSha } }));
         await this.env.uow.commit();

@@ -11,11 +11,14 @@ import { NestedChildren, useNestedDisclosure } from "@agent-harness/app/features
 
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 
+import { useSessionActivity } from "@agent-harness/app/features/activity/useActivity";
+
 function Disclosure({ rootId, currentId, title }: { rootId: string; currentId: string | null; title: string }) {
   const disclosure = useNestedDisclosure(rootId);
+  const activity = useSessionActivity();
   return (
     <>
-      <NestedChildren rootId={rootId} currentId={currentId} title={title} disclosure={disclosure} />
+      <NestedChildren rootId={rootId} currentId={currentId} title={title} disclosure={disclosure} activity={activity} />
     </>
   );
 }

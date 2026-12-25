@@ -1,6 +1,6 @@
 
 import { AiToolClosedSchema, stepMessage } from "@agent-harness/agent/records/Messages";
-import { newId } from "@agent-harness/core/Ids";
+import { newId } from "@agent-harness/core";
 import { AiMessageSchema, AiRole, AiToolResultSchema, aiMessageToolResults, aiMessageToolUses } from "@agent-harness/core/Messages";
 import { AiToolCallState, aiToolCallMoved, aiToolCallStateTerminal } from "@agent-harness/agent/tools/Call";
 import { AiToolErrorKind } from "@agent-harness/agent/tools/Contract";

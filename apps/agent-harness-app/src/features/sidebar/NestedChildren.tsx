@@ -1,15 +1,17 @@
+import { cn } from "cn";
 import { ChevronDownIcon } from "lucide-react";
 import { useCallback, useId, useState } from "react";
 
 import { DelegateState } from "@agent-harness/client-sdk";
+import type { SessionActivity } from "@agent-harness/protocol";
 import { ACTIVITY_LABEL, ActivitySpinner } from "../activity/Spinners";
 import type { ActivityMap } from "../activity/useActivity";
 import { AttentionState } from "../attention/Attention";
 import { useFocusedChatSession, useResolvedWorkspace } from "../navigation/WorkspaceNavigation";
 import { StateDot } from "../attention/StateDot";
 import { agentIconOf } from "../layout/TabIcons";
-import { StateBadge } from "../subagents/StateBadge";
-import { countLabel, shownState } from "../subagents/States";
+import { MarkIcon } from "../subagents/StateBadge";
+import { Mark, countLabel, shownState } from "../subagents/States";
 import { useDelegates } from "../subagents/useDelegates";
 import { isArchived } from "../sessions/Edit";
 import { useFlag } from "../settings/Flags";
@@ -19,7 +21,8 @@ import type { Disclosure, DisclosureEvent } from "./Disclosure";
 import { useRowActionRunner } from "./RowActions";
 import { RowContextMenu } from "./RowContextMenu";
 import { RowAction, RowKind, rowActions } from "./RowMenu";
-import { RowModelMark } from "./SessionRow";
+import { RowIndicator } from "./Grouping";
+import { RowModelMark, RowStatus } from "./SessionRow";
 import { Tip } from "./Tip";
 import type { AgentRowView } from "./Agents";
 import { SessionRowCheckout, SessionRowTime } from "./SessionRowTail";
@@ -71,6 +74,24 @@ export function SubAgentToggle({ disclosure, title }: { disclosure: NestedDisclo
         <ChevronDownIcon className={expanded ? "size-4 rotate-180" : "size-4"} aria-hidden="true" />
       </button>
     </Tip>
+  );
+}
+
+/** A sub-agent row's state, drawn as a session row draws it: a spinner or a dot, never a pill. An ask or a failed end keeps its own icon. */
+function SubAgentStatus({ view, activity }: { view: AgentRowView["view"]; activity: SessionActivity | undefined }) {
+  const shown = shownState(view, activity);
+  const marked = shown.mark === Mark.Shield || shown.mark === Mark.Cross || shown.mark === Mark.Ban;
+  const indicator = activity ?? (view.state === DelegateState.Done ? RowIndicator.DoneUnseen : RowIndicator.None);
+  return (
+    <span data-slot="sub-agent-state" data-state={view.state} className="flex shrink-0 items-center gap-1">
+      {marked ? (
+        <span role="img" aria-label={shown.label} title={shown.label} className="inline-flex size-4 items-center justify-center">
+          <MarkIcon mark={shown.mark} className={shown.mark === Mark.Shield ? "size-3.5 text-amber-700 dark:text-amber-400" : shown.mark === Mark.Cross ? "size-3.5 text-destructive" : "size-3.5"} />
+        </span>
+      ) : null}
+      <RowStatus indicator={indicator} />
+      {!marked && indicator === RowIndicator.None ? <span className="sr-only">{shown.label}</span> : null}
+    </span>
   );
 }
 
@@ -126,8 +147,8 @@ export function NestedChildren({ rootId, currentId, title, disclosure, showStatu
                   className="relative inline-flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-foreground"
                 >
                   <Icon className="size-3.5" aria-hidden="true" />
-                  {work === undefined ? null : <ActivitySpinner activity={work} className="absolute bottom-0 left-1/2 size-2.5 -translate-x-1/2" />}
-                  {dot === null ? null : <StateDot state={dot} className={work === undefined ? "absolute bottom-0 left-1/2 size-1.5 -translate-x-1/2" : "absolute top-0 right-0 size-1.5"} />}
+                  {work === undefined ? null : <ActivitySpinner activity={work} className="absolute right-0 bottom-0 size-2.5" />}
+                  {dot === null ? null : <StateDot state={dot} className={cn("absolute right-0 size-1.5", work === undefined ? "bottom-0" : "top-0")} />}
                 </button>
                 </Tip>
               </li>
@@ -160,11 +181,11 @@ export function NestedChildren({ rootId, currentId, title, disclosure, showStatu
                   <span className="flex min-w-0 flex-1 items-center gap-1.5 text-muted-foreground">
                     {child.model === null || child.model === "" ? null : <RowModelMark model={child.model} />}
                     <SessionRowCheckout checkout={checkoutOf?.(child.id)} />
+                    <SubAgentStatus view={child.view} activity={activity.get(child.id)} />
                   </span>
                   <SessionRowTime updatedAt={child.updatedAt} />
                 </span>
               </span>
-              <StateBadge view={child.view} activity={activity.get(child.id)} />
             </button>
             </RowContextMenu>
           </li>

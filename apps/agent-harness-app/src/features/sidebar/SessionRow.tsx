@@ -35,7 +35,7 @@ function RowDot({ blocked }: { blocked: boolean }) {
   return dock && blocked ? <StateDot state={AttentionState.NeedsYou} /> : null;
 }
 
-function RowStatus({ indicator }: { indicator: RowIndicator }) {
+export function RowStatus({ indicator }: { indicator: RowIndicator }) {
   if (indicator === RowIndicator.None) return null;
   const label = indicator === RowIndicator.DoneUnseen ? ATTENTION_TEXT.doneUnseen : ACTIVITY_LABEL[indicator];
   return (

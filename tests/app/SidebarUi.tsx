@@ -608,7 +608,7 @@ export function sidebarTests(): void {
       const row = nested.querySelector<HTMLElement>("[data-slot=nested-agent]")!;
       expect(row.getAttribute("data-session")).toBe(child);
       expect(within(row).getByText("researcher")).toBeTruthy();
-      expect(within(row).getByText(/Done|Idle|Working/)).toBeTruthy();
+      expect(row.querySelector("[data-slot=sub-agent-state]")).not.toBeNull();
       fireEvent.click(within(row).getByRole("button"));
       await waitFor(() => expect(within(sidebar()).getByRole("list", { name: "Sub-agents" }).querySelector("[aria-current=page]")).not.toBeNull());
       expect(window.location.hash).toBe(`#${base}/sessions/${child}`);

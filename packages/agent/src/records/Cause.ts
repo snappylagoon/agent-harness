@@ -94,7 +94,6 @@ export const CATEGORY: Readonly<Record<AiCauseCode, AiCauseCategory>> = {
   [C.TurnLost]: K.Runtime,
   [C.WorkerLost]: K.Runtime,
   [C.ConnectionLost]: K.Runtime,
-  [C.DatabaseBusy]: "The database was busy and the turn could not be kept: ask again.",
   [C.DatabaseBusy]: K.Runtime,
   [C.CanceledByUser]: K.Cancel,
   [C.CanceledBySession]: K.Cancel,

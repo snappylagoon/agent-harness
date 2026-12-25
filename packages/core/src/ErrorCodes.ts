@@ -1,4 +1,5 @@
 export const AiErrorCode = {
+  DatabaseBusy: "database_busy",
   SelfEditInvalid: "self_edit_invalid",
   SelfEditNotFound: "self_edit_not_found",
   SelfEditConflict: "self_edit_conflict",

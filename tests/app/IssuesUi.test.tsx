@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 
-import { cleanup, fireEvent, releaseDom, render, within } from "./Dom";
+import { cleanup, fireEvent, pressTab, releaseDom, render, within } from "./Dom";
 
 import type { AgentClient } from "@agent-harness/client-sdk";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
@@ -44,6 +44,12 @@ const waitFor = async (check: () => boolean): Promise<void> => {
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
 };
+/** Picks one option of the State select: a popup in the document body (the issue list is a listbox too, so the helper `choosePopupOption` finds two). */
+const chooseState = async (view: ReturnType<typeof render>, name: string) => {
+  fireEvent.click(view.getByRole("combobox", { name: "State" }));
+  await waitFor(() => within(document.body).queryByRole("option", { name }) !== null);
+  pressTab(within(document.body).getByRole("option", { name }));
+};
 const ready = (view: ReturnType<typeof render>) => waitFor(() => rows(view).length > 0);
 const select = async (view: ReturnType<typeof render>, key: string) => {
   await ready(view);
@@ -61,7 +67,7 @@ describe("the Issues list", () => {
   test("a filter change reads again with the new filter", async () => {
     const view = await open();
     await ready(view);
-    fireEvent.change(view.getByLabelText("State"), { target: { value: "closed" } });
+    await chooseState(view, "Closed");
     await waitFor(() => rows(view).length === 9);
     expect(rows(view).every((row) => row.getAttribute("data-state") === "closed")).toBe(true);
   });
@@ -69,7 +75,7 @@ describe("the Issues list", () => {
   test("Next shows the following page and Previous the one before", async () => {
     const view = await open();
     await ready(view);
-    fireEvent.change(view.getByLabelText("State"), { target: { value: "all" } });
+    await chooseState(view, "All");
     await waitFor(() => rows(view).length === 25);
     fireEvent.click(view.getByRole("button", { name: "Next" }));
     await waitFor(() => rows(view).length === 3);

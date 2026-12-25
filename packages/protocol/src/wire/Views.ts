@@ -258,7 +258,7 @@ export const TurnSeparator = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("branched"), session_id: Id, timeline_id: Id, message_id: Id }),
   z.object({ kind: z.literal("folder_added"), path: str, branch: nstr }),
   z.object({ kind: z.literal("branch_changed"), path: str, from: nstr, to: nstr }),
-  z.object({ kind: z.literal("compaction_failed"), code: str, message: str, before_message_id: Id.nullable().meta({ description: "The compaction failed just before this message; null when nothing was sent after it." }) }),
+  z.object({ kind: z.literal("compaction_failed"), code: str, message: str, before_message_id: Id.nullable().meta({ description: "The compaction failed just before this message; null when nothing was sent after it." }), before_sequence: Count.optional().meta({ description: "The sequence of that message, in a partial read only" }) }),
   z.object({
     kind: z.literal("compacted"),
     summary_id: Id.nullable(),
@@ -269,10 +269,11 @@ export const TurnSeparator = z.discriminatedUnion("kind", [
     tokens_after: Count.nullable().optional(),
     trigger: z.enum(["tokens", "manual"]),
     placement: z.enum(["before", "during", "after"]),
+    before_sequence: Count.optional().meta({ description: "The sequence of the message the line goes before, in a partial read only" }),
   }),
 ]);
 
-export const TranscriptTurn = z.object({ turn: Turn, messages: z.array(Message), tool_calls: z.array(ToolCall), separators: z.array(TurnSeparator) });
+export const TranscriptTurn = z.object({ turn: Turn, messages: z.array(Message), tool_calls: z.array(ToolCall), separators: z.array(TurnSeparator), older_before_sequence: Count.nullable().optional().meta({ description: "With sessions.transcript `tail`: read older messages with turns.messages.list before this sequence; null when none is left" }) });
 
 export const Request = z.object({
   id: Id,

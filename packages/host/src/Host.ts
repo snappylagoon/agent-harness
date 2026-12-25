@@ -270,6 +270,7 @@ import {
   type GetSessionInput,
   type GetSessionOutput,
   type GetTranscriptInput,
+  type ListTurnMessagesInput,
   type GetTranscriptOutput,
   type ListAllSessionsInput,
   type ListSessionSummariesInput,
@@ -968,6 +969,7 @@ export interface IHost {
   listTurns(input: ListTurnsInput): Promise<ListTurnsOutput>;
   getTurn(input: GetTurnInput): Promise<TranscriptTurn>;
   getToolResults(input: GetToolResultsInput): Promise<readonly ToolResultItem[]>;
+  listTurnMessages(input: ListTurnMessagesInput): Promise<TranscriptTurn>;
   listQueue(input: ListQueueInput): Promise<ListQueueOutput>;
   withdrawRequest(input: WithdrawRequestInput): Promise<WithdrawRequestOutput>;
   promoteRequest(input: PromoteRequestInput): Promise<PromoteRequestOutput>;
@@ -3627,6 +3629,10 @@ class Host implements IHost {
 
   async getTurn(input: GetTurnInput): Promise<TranscriptTurn> {
     return await turns.turn(this.turnHost, input);
+  }
+
+  async listTurnMessages(input: ListTurnMessagesInput): Promise<TranscriptTurn> {
+    return await turns.turnMessages(this.turnHost, input);
   }
 
   async getToolResults(input: GetToolResultsInput): Promise<readonly ToolResultItem[]> {

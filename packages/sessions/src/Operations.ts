@@ -35,7 +35,7 @@ export { diffSessionTypeSettings, getSessionTypeSettings, listSessionTypeSetting
 export { defaultContentHash, diffVersions, getVersion, listVersions, purgeVersion, recordVersion, restoreVersion, scrubbedContentHash, versionKeys, type DiffVersionsOutput, type RestoreVersionOutput, type VersionDocument, type VersionRef, type VersionsEnv } from "./services/DocumentVersions";
 export { listAllSessions, type GetSessionInput, type GetSessionOutput, type ListAllSessionsInput, type ListSessionsOutput, type UpdateSessionInput, type UpdateSessionOutput } from "./services/Sessions";
 export { branchFromMessage, type BranchFromMessageInput, type BranchFromMessageOutput } from "./services/SessionBranching";
-export { getTranscript, listTimelines, type GetTranscriptInput, type GetTranscriptOutput, type ListTimelinesInput, type ListTimelinesOutput } from "./services/SessionReads";
+export { getTranscript, listTimelines, listTurnMessages, type ListTurnMessagesInput, type GetTranscriptInput, type GetTranscriptOutput, type ListTimelinesInput, type ListTimelinesOutput } from "./services/SessionReads";
 export { listSessionSummaries, type ListSessionSummariesInput, type ListSessionSummariesOutput } from "./services/SessionSummaries";
 export { listDelegates, listSubAgentSessions, listSubAgents, type DelegateSession, type ListDelegatesInput, type ListSubAgentSessionsInput, type SubAgentSession } from "./services/SessionSubAgents";
 export { markSeen, type MarkSeenInput, type MarkSeenOutput } from "./services/SessionViews";

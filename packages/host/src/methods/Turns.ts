@@ -15,6 +15,8 @@ import {
   getFeedback,
   getTurn,
   getToolResults,
+  listTurnMessages,
+  type ListTurnMessagesInput,
   listQueue,
   listTurns,
   rateMessage,
@@ -193,6 +195,10 @@ export async function answer(host: TurnMethodsHost, input: HostAnswerTurnInput):
 
 export async function turns(host: TurnMethodsHost, input: ListTurnsInput): Promise<ListTurnsOutput> {
   return await guarded(() => host.withReadEnv((env) => listTurns(env, input), "turns.list"));
+}
+
+export async function turnMessages(host: TurnMethodsHost, input: ListTurnMessagesInput): Promise<TranscriptTurn> {
+  return await guarded(() => host.withReadEnv((env) => listTurnMessages(env, input), "turns.messages.list"));
 }
 
 export async function toolResults(host: TurnMethodsHost, input: GetToolResultsInput): Promise<readonly ToolResultItem[]> {

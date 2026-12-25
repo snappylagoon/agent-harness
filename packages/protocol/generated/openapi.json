@@ -22148,6 +22148,17 @@
             }
           },
           {
+            "name": "tail",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Send of each turn only the message that opened it and its newest `tail` messages, with the tool calls those name; a turn's `older_before_sequence` pages back with turns.messages.list. Left out: every message",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
             "$ref": "#/components/parameters/ProtocolVersionHeader"
           }
         ],
@@ -24113,7 +24124,8 @@
                             "file",
                             "folder",
                             "attachment",
-                            "image"
+                            "image",
+                            "issue"
                           ]
                         },
                         "id": {
@@ -24604,7 +24616,8 @@
                             "file",
                             "folder",
                             "attachment",
-                            "image"
+                            "image",
+                            "issue"
                           ]
                         },
                         "id": {
@@ -27172,6 +27185,201 @@
                     },
                     "data": {
                       "$ref": "#/components/schemas/TranscriptTurn"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: turn_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "turn_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/sessions/{session_id}/turns/{turn_id}/messages": {
+      "get": {
+        "operationId": "turns_messages_list",
+        "summary": "A page of a turn's messages read backwards: the newest below before_sequence, in reading order, with the tool calls they name",
+        "tags": [
+          "turns"
+        ],
+        "x-method": "turns.messages.list",
+        "x-transport": "rest",
+        "x-scope": "sessions:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "turn_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "before_sequence",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Only messages below this sequence (the page before's older_before_sequence); left out: the newest",
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "lean",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "As in sessions.transcript",
+              "type": "boolean"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "messages": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Message"
+                          }
+                        },
+                        "tool_calls": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/ToolCall"
+                          }
+                        },
+                        "separators": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/TurnSeparator"
+                          }
+                        },
+                        "older_before_sequence": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "messages",
+                        "tool_calls",
+                        "separators",
+                        "older_before_sequence"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -36294,7 +36502,7 @@
     "/api/v1/harness/git/pr/detail": {
       "post": {
         "operationId": "git_pr_detail",
-        "summary": "The pull request, its CI checks and its review threads and issue comments, from one forge read; the pull request carries the full comment counts",
+        "summary": "The pull request, its CI checks and its review threads and issue comments, from one forge read; the pull request carries the full comment counts. `stack` is the chain of pull requests it belongs to (two or more, root first), or null when it is alone or the provider has no stacks",
         "tags": [
           "git"
         ],
@@ -36693,12 +36901,95 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "stack": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "key": {
+                                  "type": "string",
+                                  "description": "The number of the root pull request of the stack"
+                                },
+                                "members": {
+                                  "minItems": 2,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "number": {
+                                        "type": "integer",
+                                        "exclusiveMinimum": 0,
+                                        "description": "The number of the pull request"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "url": {
+                                        "type": "string"
+                                      },
+                                      "state": {
+                                        "type": "string",
+                                        "enum": [
+                                          "OPEN",
+                                          "DRAFT",
+                                          "MERGED",
+                                          "CLOSED"
+                                        ]
+                                      },
+                                      "head_ref": {
+                                        "type": "string"
+                                      },
+                                      "base_ref": {
+                                        "type": "string"
+                                      },
+                                      "is_current": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "number",
+                                      "title",
+                                      "url",
+                                      "state",
+                                      "head_ref",
+                                      "base_ref",
+                                      "is_current"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "description": "Root first; each member targets the branch of the one before it"
+                                },
+                                "position": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "description": "1-based index of this pull request in `members`"
+                                },
+                                "size": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "description": "The number of the pull request"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "members",
+                                "position",
+                                "size"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
                         "pr",
                         "checks",
-                        "threads"
+                        "threads",
+                        "stack"
                       ],
                       "additionalProperties": false
                     }
@@ -95386,7 +95677,8 @@
                     "file",
                     "folder",
                     "attachment",
-                    "image"
+                    "image",
+                    "issue"
                   ]
                 },
                 "id": {
@@ -95434,6 +95726,18 @@
             "items": {
               "$ref": "#/components/schemas/TurnSeparator"
             }
+          },
+          "older_before_sequence": {
+            "description": "With sessions.transcript `tail`: read older messages with turns.messages.list before this sequence; null when none is left",
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -95913,6 +96217,11 @@
                   }
                 ],
                 "description": "The compaction failed just before this message; null when nothing was sent after it."
+              },
+              "before_sequence": {
+                "description": "The sequence of that message, in a partial read only",
+                "type": "integer",
+                "minimum": 0
               }
             },
             "required": [
@@ -96003,6 +96312,11 @@
                   "during",
                   "after"
                 ]
+              },
+              "before_sequence": {
+                "description": "The sequence of the message the line goes before, in a partial read only",
+                "type": "integer",
+                "minimum": 0
               }
             },
             "required": [

@@ -423,6 +423,7 @@ export const sessions = methodsOf([
       order: z.enum(["asc", "desc"]).optional().meta({ description: "asc (the default) reads from the oldest turn; desc reads the newest turns first, one page at a time, and the items of a page are still oldest first" }),
       lean: z.boolean().optional().meta({ description: "true: a tool call whose result its tool message repeats exactly has `call.result` null (the reader takes it from the message), and a tool result longer than 1024 characters is clipped to them with `output_bytes` set to its full size; turns.get has every result whole. Most of the bytes of a tool-heavy turn" }),
       limit: limitParam(1, 200, 20),
+      tail: z.number().int().min(1).max(200).optional().meta({ description: "Send of each turn only the message that opened it and its newest `tail` messages, with the tool calls those name; a turn's `older_before_sequence` pages back with turns.messages.list. Left out: every message" }),
     }),
     result: z.object({ timeline: TimelineView, items: z.array(TranscriptTurn), next_cursor: z.string().nullable() }),
     errors: ["timeline_not_found", "invalid_input"],

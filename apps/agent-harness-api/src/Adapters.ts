@@ -1,7 +1,9 @@
 import { AiMessageSchema, assertNever } from "@agent-harness/core";
 import { WireErrorCode } from "@agent-harness/protocol";
-import { COMPACTION_FAILED_SEPARATOR, REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION, SUMMARY_FAILED_EXTENSION, claimCompactions } from "@agent-harness/protocol/TranscriptMessages";
+import { COMPACTION_FAILED_SEPARATOR, SUMMARY_FAILED_EXTENSION, claimCompactions } from "@agent-harness/protocol/TranscriptMessages";
 import type { CompactionRecord } from "@agent-harness/protocol/TranscriptMessages";
+
+import { hiddenMessageIds, isShownMessage, shownParts } from "@agent-harness/sessions";
 
 import { ApiError } from "./Errors";
 import type { AiMessage } from "@agent-harness/core";
@@ -173,42 +175,35 @@ function anchoredSeparators(turn: TranscriptTurnOf, visible: readonly { readonly
 }
 
 export function transcriptTurnView(turn: TranscriptTurnOf, options: { readonly lean?: boolean } = {}): TranscriptTurnOf {
-  const shown = new Set(["text", "reasoning", "tool_use", "tool_result", "file"]);
-  const nonRetryableCalls = new Set(
-    turn.toolCalls
-      .filter((stored) => (stored.call.error as { retryable?: unknown } | null | undefined)?.retryable === false)
-      .map((stored) => stored.toolUseId),
-  );
-  const hidden = new Set<string>();
-  for (const entry of turn.messages) {
-    if (entry.message.role.sent) continue;
-    for (const part of entry.message.content) {
-      if (part.kind !== "extension") continue;
-      const ext = part as Readonly<Record<string, unknown>>;
-      if (ext["type"] === SUMMARIZED_EXTENSION && typeof ext["summaryMessageId"] === "string") {
-        hidden.add(ext["summaryMessageId"]);
-      } else if (
-        ext["type"] === REPAIR_REQUESTED_EXTENSION &&
-        typeof ext["messageId"] === "string" &&
-        Array.isArray(ext["toolUseIds"]) &&
-        ext["toolUseIds"].some((id) => typeof id === "string" && nonRetryableCalls.has(id))
-      ) {
-        hidden.add(ext["messageId"]);
-      }
-    }
-  }
-  const messages = turn.messages
-    .filter((entry) => entry.message.role.sent && !hidden.has(entry.id) && (entry.message.id === null || !hidden.has(entry.message.id)))
-    .map((entry) => ({ ...entry, message: { ...entry.message, content: entry.message.content.filter((part) => shown.has(part.kind)) } }))
-    .filter((entry) => entry.message.content.length > 0);
-  const separators = anchoredSeparators(turn, messages);
-  if (options.lean !== true) return { ...turn, messages: messages as never, separators };
+  const { window, ...whole } = turn;
+  const hidden = hiddenMessageIds(turn.messages, turn.toolCalls);
+  const shown = turn.messages.filter((entry) => isShownMessage(entry, hidden)).map((entry) => ({ ...entry, message: { ...entry.message, content: shownParts(entry) } }));
+  // Separators are placed against every shown message the read holds, then the page is cut: a place outside it stays right.
+  const anchored = anchoredSeparators(turn, shown);
+  const page = window === undefined ? null : new Set(window.messageIds);
+  const messages = page === null ? shown : shown.filter((entry) => page.has(entry.id));
+  const separators = window === undefined ? anchored : withSequences(anchored, shown);
+  const used = new Set(messages.flatMap((entry) => entry.message.content.flatMap((part) => (part.kind === "tool_use" || part.kind === "tool_result" ? [part.toolUseId] : []))));
+  const toolCalls = window === undefined ? turn.toolCalls : turn.toolCalls.filter((stored) => used.has(stored.toolUseId));
+  const view = { ...whole, ...(window === undefined ? {} : { olderBeforeSequence: window.olderBeforeSequence }), messages: messages as never, toolCalls, separators };
+  if (options.lean !== true) return view;
   return {
-    ...turn,
-    separators,
+    ...view,
     messages: messages.map((entry) => ({ ...entry, message: { ...entry.message, content: entry.message.content.map(clipped) } })) as never,
-    toolCalls: withoutRepeatedResults(turn, messages as never),
+    // Against every message held: a result on a newer page is not repeated on the page that holds its call.
+    toolCalls: withoutRepeatedResults(view, shown as never),
   };
+}
+
+/** A part of a turn cannot place a line whose message it does not hold, so each placed one also names that message's sequence. */
+function withSequences(separators: TranscriptTurnOf["separators"], shown: readonly { readonly id: string; readonly sequence: number }[]): TranscriptTurnOf["separators"] {
+  const sequenceOf = new Map(shown.map((entry) => [entry.id, entry.sequence] as const));
+  return separators.map((separator) => {
+    const line = separator as unknown as { readonly summaryMessageId?: string | null; readonly beforeMessageId?: string | null };
+    const id = line.summaryMessageId ?? line.beforeMessageId;
+    const sequence = id == null ? undefined : sequenceOf.get(id);
+    return sequence === undefined ? separator : ({ ...separator, beforeSequence: sequence } as unknown as SeparatorOf);
+  });
 }
 
 type SessionTraceOf = Awaited<ReturnType<IHost["buildSessionTrace"]>>;

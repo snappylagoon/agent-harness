@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added **newest-first reads inside a turn** (protocol, sessions, storage, API; the app does not use it yet): `sessions.transcript` takes an optional `tail`, and the new `turns.messages.list` pages a turn's messages backwards. Defaults are unchanged.
+
 - Added **strict nested-lease mode in tests** (storage, host, tests): every test file now runs with `setStrictNestedLease(true)` (preload `tests/setup/NestedLeaseStrict.ts`), so a unit opened inside a flow that holds the lease throws `NestedLeaseError` at once. The detector only counts a request for the same lease as nested (a read-only unit has its own), and the plugin audit and grant writes start without the lease context (`runDetached`).
 
 - Fixed **closing a task from an agent timing out after 15 s** (sessions, plugins): the review check opened a second unit while the issue service held the database lease, so it waited for itself. `IssueService` now passes its own unit to the `reviewRequired` hook (a third argument); the two plugin hooks use it and open no unit.

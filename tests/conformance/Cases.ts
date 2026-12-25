@@ -263,6 +263,7 @@ export const CASES: readonly Case[] = [
   { method: "user_prompts.delete", params: () => ({ promptId: "made" }), error: "user_prompts_not_configured" },
   { method: "user_prompts.import", params: () => ({ text: MADE, save: true }), error: "user_prompts_not_configured" },
   { method: "turns.get", params: tid },
+  { method: "turns.messages.list", params: (w) => ({ ...tid(w), limit: 10 }) },
   { method: "turns.tool_results", params: (w) => ({ ...tid(w), toolUseIds: ["none"] }) },
   { method: "turns.calls", params: tid },
   { method: "turns.list", params: sid },

@@ -17,6 +17,7 @@ export const HostLogKind = {
   LeaseHeld: "lease_held",
   NestedLease: "nested_lease",
   SqlBusy: "sql_busy",
+  JournalRetry: "journal_retry",
   Upkeep: "upkeep",
   ChildSpawn: "child_spawn",
   ChildExit: "child_exit",

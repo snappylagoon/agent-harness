@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
+import type { SessionActivity } from "@agent-harness/protocol";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
+import { TabActivityStatus } from "../activity/Spinners";
 import { PaneKind } from "./Constants";
 import type { PaneRef } from "./Layout";
 import { PANE_ICON } from "./TabIcons";
@@ -24,7 +26,7 @@ export function paneExcerpt(paneId: string): string {
   return text.join(" ").replace(/\s+/g, " ").slice(0, 900);
 }
 
-export function TabPreview({ paneId, pane, title, children }: { paneId: string; pane: PaneRef | undefined; title: string; children: ReactElement }) {
+export function TabPreview({ paneId, pane, title, activity, children }: { paneId: string; pane: PaneRef | undefined; title: string; activity?: SessionActivity | undefined; children: ReactElement }) {
   const [excerpt, setExcerpt] = useState("");
   const dragPhase = useContext(TabDragContext);
   const [open, setOpen] = useState(false);
@@ -40,7 +42,7 @@ export function TabPreview({ paneId, pane, title, children }: { paneId: string; 
   }}>
     <HoverCardTrigger render={children} onMouseEnter={() => { hoverPhase.current = dragPhase; }} onFocus={() => { hoverPhase.current = dragPhase; }} tabIndex={children.type === "button" ? 0 : -1} delay={900} closeDelay={100} />
     <HoverCardContent align="start" alignOffset={0} side="bottom" className="w-80 max-w-[calc(100vw-2rem)] space-y-2 p-3" data-slot="tab-preview" aria-label={`Preview: ${title}`}>
-      <div className="flex items-start gap-2"><Icon aria-hidden className="mt-0.5 size-4 shrink-0" /><h3 className="min-w-0 break-words font-medium">{title}</h3></div>
+      <div className="flex items-start gap-2"><Icon aria-hidden className="mt-0.5 size-4 shrink-0" /><h3 className="min-w-0 flex-1 break-words font-medium">{title}</h3><TabActivityStatus activity={activity} /></div>
       <p className="break-all text-xs text-muted-foreground">{source ?? kind.charAt(0).toUpperCase() + kind.slice(1)}</p>
       {excerpt === "" ? null : <p className="max-h-40 overflow-hidden whitespace-pre-wrap break-words text-xs text-muted-foreground mask-b-from-80%">{excerpt}</p>}
     </HoverCardContent>

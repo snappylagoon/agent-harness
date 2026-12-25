@@ -1,4 +1,4 @@
-import { memo, useRef, isValidElement, lazy, Suspense, useContext } from "react";
+import { createContext, memo, useRef, isValidElement, lazy, Suspense, useContext } from "react";
 import type { ReactElement, ReactNode } from "react";
 import type { Element, RootContent } from "hast";
 import { math } from "@streamdown/math";
@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { native } from "../../native/Native";
 import { probeRender } from "../../lib/RenderProbe";
 import { splitBlocks } from "./Blocks";
+import { remarkTypedText } from "./TypedText";
 import { safeLinkUrl } from "./Sanitize";
 import { RichBlock } from "./RichBlock";
 import { CodeFence } from "./CodeFence";
@@ -57,10 +58,14 @@ const MarkdownTable: NonNullable<Components["table"]> = ({ children }) => {
     return table == null ? "" : tableDataToMarkdown(extractTableDataFromElement(table));
   }}><div ref={root}><Table>{children}</Table></div></RichBlock>;
 };
+const Slots = createContext<readonly ReactNode[]>([]);
 const MarkdownSpan: NonNullable<Components["span"]> = ({ children, className, node, ...props }) => {
+  const slots = useContext(Slots);
   if (className?.split(" ").includes("katex-display") && node !== undefined) {
     return <RichBlock type="KaTeX" copyText={() => mathSource(node)}><div className="overflow-x-auto bg-muted"><span className={className}>{children}</span></div></RichBlock>;
   }
+  const at = (props as { readonly "data-slot-at"?: string })["data-slot-at"];
+  if (at !== undefined) return <>{slots[Number(at)]}</>;
   return <span {...props} className={className}>{children}</span>;
 };
 
@@ -161,6 +166,15 @@ export const DocumentMarkdown = memo(function DocumentMarkdown({ text, link, reh
 }) {
   return <Streamdown {...markdownOptions} mode="static" skipHtml components={{ ...components, a: link }} rehypePlugins={rehypePlugins}>{text}</Streamdown>;
 });
+
+/** A person's message. `text` carries `slotMark(n)` where `slots[n]` goes; `raws[n]` is what was typed there, for code. */
+export function TypedMarkdown({ text, slots, raws }: { readonly text: string; readonly slots: readonly ReactNode[]; readonly raws: readonly string[] }) {
+  return (
+    <Slots.Provider value={slots}>
+      <Streamdown key={raws.join("\n")} {...markdownOptions} remarkPlugins={[...remarkPlugins, [remarkTypedText, { raws }]]} parseMarkdownIntoBlocksFn={singleBlock}>{text}</Streamdown>
+    </Slots.Provider>
+  );
+}
 
 export const Markdown = memo(function Markdown({ children, streaming = false }: { children: string; streaming?: boolean }) {
   return <Streamdown {...markdownOptions} parseMarkdownIntoBlocksFn={splitBlocks} parseIncompleteMarkdown={streaming} isAnimating={streaming}>{children}</Streamdown>;

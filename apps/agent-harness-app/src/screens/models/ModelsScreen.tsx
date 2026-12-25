@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 import { useClient } from "../../client/ClientProvider";
+import { readEveryTurn } from "../../features/sessions/TranscriptReads";
 import { isLoaded, loadState } from "../../client/LoadState";
 import { keys } from "../../client/Query";
 import { turnHarnessLabel } from "../../features/chat/MessageActions";
@@ -125,10 +126,10 @@ function SessionCostTable() {
   const usage = useQuery({ queryKey: keys.usage.session(sessionId ?? ""), queryFn: () => client.sessions.usage({ sessionId: sessionId! }), enabled: sessionId !== null });
   const transcript = useQuery({
     queryKey: keys.usage.turns(sessionId ?? ""),
-    queryFn: () => client.sessions.transcript({ sessionId: sessionId!, limit: 200 }),
+    queryFn: () => readEveryTurn(client, sessionId!),
     enabled: sessionId !== null,
   });
-  const turns = transcript.data?.items ?? [];
+  const turns = transcript.data ?? [];
   const sum = sumCosts(turns.map((item) => (item.turn.costUsd === null ? null : String(item.turn.costUsd))));
   return (
     <section aria-label="Cost of a session" className="mt-6">

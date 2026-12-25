@@ -19,6 +19,10 @@ export type TurnView = {
   readonly turnId: string;
   /** A tool result in this view is clipped: the whole turn is read (`turns.get`) when a work drawer of it opens. */
   readonly clipped?: boolean;
+  /** Only the newest steps are loaded: older messages are read below this sequence. */
+  readonly older?: number;
+  /** A part of the turn was read by itself: rows are identified from the end, which prepending leaves alone. */
+  readonly paged?: boolean;
   readonly state: TurnStage;
   readonly live: boolean;
   readonly phase?: LiveTurnPhase;
@@ -164,7 +168,13 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
     }
   }
   const placed = new Map<string, Extract<TurnSeparator, { readonly kind: "compacted" }>>();
-  const wireSeparators = item.separators ?? [];
+  // In a partial read a line older than the oldest message held belongs to a page not read yet.
+  const olderThan = item.olderBeforeSequence ?? null;
+  const wireSeparators = (item.separators ?? []).filter((separator) => {
+    if (olderThan === null || (separator.kind !== COMPACTION_FAILED_SEPARATOR && !(separator.kind === "compacted" && separator.placement === "during"))) return true;
+    const at = (separator as { readonly beforeSequence?: number }).beforeSequence;
+    return at === undefined || at >= olderThan;
+  });
   const turnSeparators = wireSeparators.filter((separator): separator is TurnSeparator => separator.kind !== COMPACTION_FAILED_SEPARATOR);
   // A compaction that failed has no part in the stored messages (its step record is not sent); the server says which message it came before.
   const failedBefore = new Map<string, CompactionError[]>();
@@ -303,6 +313,8 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
   }
   return {
     turnId: item.turn.id,
+    ...(olderThan === null ? {} : { older: olderThan }),
+    ...(olderThan !== null || (item as { readonly paged?: boolean }).paged === true ? { paged: true } : {}),
     state,
     live: isLive(state),
     userText,

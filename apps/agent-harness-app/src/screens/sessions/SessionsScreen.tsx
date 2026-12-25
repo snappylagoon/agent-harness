@@ -1,5 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
-import { listAllSessions } from "../../features/sessions/ListAll";
+import { useSessionList } from "../../features/pickers/Hooks";
 import { PlusIcon, SearchIcon, Trash2Icon, Undo2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -14,7 +13,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useClient } from "../../client/ClientProvider";
 import { loadState } from "../../client/LoadState";
-import { keys } from "../../client/Query";
 import { ModelText } from "../../features/models/AiIcon";
 import { MODEL_LABEL } from "../../features/chat/Settings";
 import { useSessionActions } from "../../features/sessions/Actions";
@@ -49,7 +47,7 @@ export function SessionsScreen() {
   const [creating, setCreating] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [deleting, setDeleting] = useState<Row | null>(null);
-  const list = useQuery({ queryKey: keys.sessions.list(), queryFn: () => listAllSessions(client, {}) });
+  const list = useSessionList();
   const rows = useMemo(() => filterSessions((list.data ?? []).filter((row) => showArchived || !isArchived(row)), search), [list.data, search, showArchived]);
   return (
     <div className="flex flex-col gap-4">

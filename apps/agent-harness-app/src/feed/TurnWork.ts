@@ -73,6 +73,42 @@ export function foldedGroups(work: TurnWork): readonly FoldedGroup[] {
   return groups;
 }
 
+/** What an outside part is, by itself: the same in the live view, the stored view and after older parts are prepended. */
+function boundaryName(view: TurnView, at: number): string {
+  const part = view.parts[at]!;
+  switch (part.kind) {
+    case "user":
+      return `user:${part.message.messageId ?? part.message.text}`;
+    case "tool":
+      return `call:${view.tools[part.callId]?.toolUseId ?? part.callId}`;
+    case "report":
+      return `report:${part.results.map((one) => one.job_id).join("+")}`;
+    case "compaction": {
+      const line = part.status === "done" ? part.separator : undefined;
+      return `line:${line === undefined ? part.status : (line.summaryId ?? `${line.tokensBefore}-${line.tokensAfter}`)}`;
+    }
+    default:
+      return part.kind;
+  }
+}
+
+/**
+ * A work section is named by what ends it (the next outside part, else the turn's end), never by where it starts:
+ * older parts prepended to it, and to the turn, leave the name alone. The final answer ends nothing, so a section
+ * keeps its name when the turn settles.
+ */
+export function sectionEndOf(view: TurnView, work: TurnWork, after: number): string {
+  const ends = (at: number): boolean => !foldedAt(work, at) && work.placements[at] === Placement.Outside;
+  for (let at = after; at < view.parts.length; at += 1) {
+    if (!ends(at)) continue;
+    const name = boundaryName(view, at);
+    let same = 0;
+    for (let later = at + 1; later < view.parts.length; later += 1) if (ends(later) && boundaryName(view, later) === name) same += 1;
+    return same === 0 ? name : `${name}#${same}`;
+  }
+  return "end";
+}
+
 /** The tool use ids of the clipped tool results inside one group: what its drawer must load when it opens. */
 export function clippedIdsOf(view: TurnView, group: FoldedGroup): readonly string[] {
   const ids: string[] = [];
@@ -85,7 +121,7 @@ export function clippedIdsOf(view: TurnView, group: FoldedGroup): readonly strin
 
 function phaseOf(view: TurnView, steps: number): WorkPhase {
   if (view.live) return view.state === TurnStage.Pending ? WorkPhase.Queued : WorkPhase.Working;
-  return steps > 0 ? WorkPhase.Worked : WorkPhase.Plain;
+  return steps > 0 || view.older !== undefined ? WorkPhase.Worked : WorkPhase.Plain;
 }
 
 export function finalTextOf(view: TurnView, work: TurnWork): string | null {

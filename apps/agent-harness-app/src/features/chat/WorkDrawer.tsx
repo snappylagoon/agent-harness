@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { BotIcon } from "lucide-react";
-import { Fragment, useEffect, useRef } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
 import type { ReactNode } from "react";
 
@@ -10,13 +10,14 @@ import { TraceCollapsible, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceT
 import { TurnStage } from "../../feed/TurnStage";
 import type { ToolView } from "../../feed/Reducer";
 import { LiveTurnPhase, describeLiveTurnHeader, describeTurnStatus, formatTurnStatus } from "../../feed/TurnStatus";
-import { WorkPhase, activityOf, foldedAt, activityText, sectionSpanOf, turnSpinnerStatus } from "../../feed/TurnWork";
+import { WorkPhase, activityOf, foldedAt, activityText, sectionEndOf, sectionSpanOf, turnSpinnerStatus } from "../../feed/TurnWork";
 import type { WorkSpan } from "../../feed/TurnWork";
 import type { TurnWork } from "../../feed/TurnWork";
 import type { TurnView } from "../../feed/TurnView";
 import { FINAL_ANCHOR } from "./TranscriptJump";
 import { setDrawerOpen, useDrawerOpen, useSecondClock } from "./WorkDrawerState";
 import { useStickyWorkDrawer } from "./WorkDrawerSticky";
+import { EarlierSteps } from "./EarlierSteps";
 import { useFadeScroll } from "../../lib/useFadeScroll";
 
 
@@ -55,15 +56,33 @@ function useFollowBottom(box: RefObject<HTMLDivElement | null>, enabled: boolean
   }, [box, enabled]);
 }
 
+/** Older steps prepended to a section do not move what is in view: the distance to the bottom is kept. */
+function useKeptPlace(box: RefObject<HTMLDivElement | null>, older: number | undefined): () => void {
+  const place = useRef({ older, fromBottom: 0 });
+  const note = (): void => { const node = box.current; if (node !== null) place.current.fromBottom = node.scrollHeight - node.scrollTop; };
+  useLayoutEffect(() => {
+    const node = box.current;
+    if (node !== null && place.current.older !== older && place.current.fromBottom > 0) node.scrollTop = node.scrollHeight - place.current.fromBottom;
+    place.current.older = older;
+    note();
+  });
+  return note;
+}
+
 /** The scrolling list of steps: it feathers its top and bottom edges while there is more to see. */
-function WorkSteps({ stepsRef, children }: { readonly stepsRef?: RefObject<HTMLDivElement | null>; readonly children: ReactNode }): ReactNode {
-  const fade = useFadeScroll<HTMLDivElement>({ ref: stepsRef, gutter: "auto" });
+function WorkSteps({ stepsRef, older, children }: { readonly stepsRef?: RefObject<HTMLDivElement | null>; readonly older?: number; readonly children: ReactNode }): ReactNode {
+  const own = useRef<HTMLDivElement>(null);
+  const box = stepsRef ?? own;
+  const fade = useFadeScroll<HTMLDivElement>({ ref: box, gutter: "auto" });
+  const note = useKeptPlace(box, older);
   return (
-    <div ref={fade.ref} onScroll={fade.onScroll} style={fade.style} {...fade.attributes} role="region" aria-label="Work steps" data-scrolling className={CAPPED_STEPS}>
+    <div ref={fade.ref} onScroll={(event) => { note(); fade.onScroll(event); }} style={fade.style} {...fade.attributes} role="region" aria-label="Work steps" data-scrolling className={CAPPED_STEPS}>
       {children}
     </div>
   );
 }
+
+type Earlier = { readonly sessionId: string; readonly turnId: string; readonly before: number };
 
 type LiveHeaderProps = {
   readonly span: WorkSpan;
@@ -126,7 +145,7 @@ function WorkingTitle({ span, phase, harnessName, cancelling, retrying, activity
   return <HeaderContent header={header} active={active} label={label} />;
 }
 
-function WorkingDrawer({ drawerId, view, span, active, harnessName, label, children, recipientOf }: { readonly drawerId: string; readonly view: TurnView; readonly span: WorkSpan; readonly active: boolean; readonly harnessName: string | null; readonly label?: string; readonly children: ReactNode; readonly recipientOf?: (tool: ToolView) => string | undefined }): ReactNode {
+function WorkingDrawer({ drawerId, view, span, active, harnessName, label, children, recipientOf, earlier }: { readonly earlier?: Earlier; readonly drawerId: string; readonly view: TurnView; readonly span: WorkSpan; readonly active: boolean; readonly harnessName: string | null; readonly label?: string; readonly children: ReactNode; readonly recipientOf?: (tool: ToolView) => string | undefined }): ReactNode {
   const open = useDrawerOpen(drawerId);
   const sticky = useStickyWorkDrawer(open);
   const steps = useRef<HTMLDivElement>(null);
@@ -166,7 +185,8 @@ function WorkingDrawer({ drawerId, view, span, active, harnessName, label, child
         </TraceLine>
       </TraceCollapsibleTrigger>
       <CollapsibleContent data-slot="work-drawer-content" className={ANIMATED_PANEL}>
-        <WorkSteps stepsRef={steps}>
+        <WorkSteps stepsRef={steps} older={earlier?.before}>
+          {earlier === undefined ? null : <EarlierSteps {...earlier} open={open} />}
           {children}
           {open && active ? <WorkingSpinner view={view} harnessName={harnessName} /> : null}
         </WorkSteps>
@@ -175,7 +195,7 @@ function WorkingDrawer({ drawerId, view, span, active, harnessName, label, child
   );
 }
 
-function WorkDrawer({ drawerId, span, settledAs, label, children }: { readonly drawerId: string; readonly span: WorkSpan; readonly settledAs: TurnStage; readonly label?: string; readonly children: ReactNode }): ReactNode {
+function WorkDrawer({ drawerId, span, settledAs, label, children, earlier }: { readonly earlier?: Earlier; readonly drawerId: string; readonly span: WorkSpan; readonly settledAs: TurnStage; readonly label?: string; readonly children: ReactNode }): ReactNode {
   const open = useDrawerOpen(drawerId);
   const sticky = useStickyWorkDrawer(open);
   const status = formatTurnStatus(describeTurnStatus(span, 0, { running: false, settledAs }));
@@ -202,7 +222,8 @@ function WorkDrawer({ drawerId, span, settledAs, label, children }: { readonly d
         </TraceLine>
       </TraceCollapsibleTrigger>
       <CollapsibleContent data-slot="work-drawer-content" className={ANIMATED_PANEL}>
-        <WorkSteps>
+        <WorkSteps older={earlier?.before}>
+          {earlier === undefined ? null : <EarlierSteps {...earlier} open={open} />}
           {children}
         </WorkSteps>
       </CollapsibleContent>
@@ -228,7 +249,9 @@ export function WorkLayout({
   harnessName = null,
   label,
   recipientOf,
+  sessionId,
 }: {
+  readonly sessionId?: string;
   readonly view: TurnView;
   readonly work: TurnWork;
   readonly nodes: readonly ReactNode[];
@@ -252,29 +275,31 @@ export function WorkLayout({
   }
   const working = work.phase === WorkPhase.Working;
   const isFolded = (index: number): boolean => foldedAt(work, index);
+  const rowKey = (index: number): number => (view.paged === true ? index - nodes.length : index);
   const chunks: { readonly at: number; readonly nodes: ReactNode[] }[] = [];
   nodes.forEach((node, index) => {
     if (!isFolded(index)) return;
     const last = chunks[chunks.length - 1];
-    const step = <Fragment key={index}>{node}</Fragment>;
+    const step = <Fragment key={rowKey(index)}>{node}</Fragment>;
     if (last !== undefined && last.at + last.nodes.length === index) last.nodes.push(step);
     else chunks.push({ at: index, nodes: [step] });
   });
   const running = working && (view.state === TurnStage.Running || view.phase === LiveTurnPhase.Finishing);
-  if ((running || label !== undefined) && chunks.length === 0) chunks.push({ at: nodes.length, nodes: [] });
+  if ((running || label !== undefined || view.older !== undefined) && chunks.length === 0) chunks.push({ at: nodes.length, nodes: [] });
   const drawerAt = new Map<number, ReactNode>(
     chunks.map((chunk, index) => {
       const isLast = index === chunks.length - 1;
       const children = isLast ? [...chunk.nodes, tail] : chunk.nodes;
-      const drawerId = `${view.turnId}:${chunk.at}`;
+      const drawerId = `${view.turnId}:${sectionEndOf(view, work, chunk.at + chunk.nodes.length)}`;
+      const earlier = index === 0 && view.older !== undefined && sessionId !== undefined ? { sessionId, turnId: view.turnId, before: view.older } : undefined;
       const drawerLabel = index === 0 ? label : undefined;
       const span = sectionSpanOf(view, chunk.at, chunk.nodes.length, index === 0, isLast);
       const drawer = working ? (
-        <WorkingDrawer key={drawerId} drawerId={drawerId} view={view} span={span} active={running && isLast} harnessName={harnessName} label={drawerLabel} recipientOf={recipientOf}>
+        <WorkingDrawer key={drawerId} earlier={earlier} drawerId={drawerId} view={view} span={span} active={running && isLast} harnessName={harnessName} label={drawerLabel} recipientOf={recipientOf}>
           {children}
         </WorkingDrawer>
       ) : (
-        <WorkDrawer key={drawerId} drawerId={drawerId} span={span} settledAs={isLast ? view.state : TurnStage.FinalAnswer} label={drawerLabel}>
+        <WorkDrawer key={drawerId} earlier={earlier} drawerId={drawerId} span={span} settledAs={isLast ? view.state : TurnStage.FinalAnswer} label={drawerLabel}>
           {children}
         </WorkDrawer>
       );
@@ -287,7 +312,7 @@ export function WorkLayout({
         isFolded(index) ? (
           drawerAt.get(index) ?? null
         ) : (
-          <Fragment key={`outside-${index}`}>{node}</Fragment>
+          <Fragment key={`outside-${rowKey(index)}`}>{node}</Fragment>
         ),
       )}
       {drawerAt.get(nodes.length)}

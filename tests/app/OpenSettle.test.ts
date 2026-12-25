@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { LOADING, OpenSettleEventKind as E, OpenSettleKind as K, SETTLE_FRAMES, SETTLE_MAX_MS, SHOWN, isHidden, reduceOpenSettle } from "@agent-harness/app/features/chat/OpenSettle";
+import { HOLDING, LOADING, OpenSettleEventKind as E, OpenSettleKind as K, SETTLE_FRAMES, SETTLE_MAX_MS, SHOWN, isHidden, reduceOpenSettle } from "@agent-harness/app/features/chat/OpenSettle";
 import type { OpenSettleEvent, OpenSettleState } from "@agent-harness/app/features/chat/OpenSettle";
 
 const positioning = (still = 0): OpenSettleState => ({ kind: K.Positioning, still });
@@ -12,6 +12,13 @@ describe("how a chat opens", () => {
     ["loading: a frame changes nothing", LOADING, frame(true), LOADING],
     ["loading: input changes nothing", LOADING, { kind: E.Input }, LOADING],
     ["loading: the timer changes nothing", LOADING, { kind: E.TimedOut }, LOADING],
+    ["loading: arrived turns are held", LOADING, { kind: E.Arrived }, HOLDING],
+    ["holding: ready starts positioning", HOLDING, { kind: E.Ready }, positioning(0)],
+    ["holding: a frame changes nothing", HOLDING, frame(true), HOLDING],
+    ["holding: the timer shows the chat", HOLDING, { kind: E.TimedOut }, SHOWN],
+    ["holding: a person's input shows the chat", HOLDING, { kind: E.Input }, SHOWN],
+    ["positioning: arrived is stale", positioning(1), { kind: E.Arrived }, positioning(1)],
+    ["shown: arrived is stale", SHOWN, { kind: E.Arrived }, SHOWN],
     ["positioning: a frame at the end counts as still", positioning(0), frame(true), positioning(1)],
     ["positioning: a frame off the end starts the count again", positioning(1), frame(false), positioning(0)],
     ["positioning: the last still frame shows the chat", positioning(SETTLE_FRAMES - 1), frame(true), SHOWN],
@@ -36,7 +43,7 @@ describe("how a chat opens", () => {
     expect(frames).toBe(SETTLE_FRAMES);
   });
 
-  test("only the positioning state is hidden", () => {
-    expect([LOADING, positioning(), SHOWN].map(isHidden)).toEqual([false, true, false]);
+  test("only the holding and positioning states are hidden", () => {
+    expect([LOADING, HOLDING, positioning(), SHOWN].map(isHidden)).toEqual([false, true, true, false]);
   });
 });

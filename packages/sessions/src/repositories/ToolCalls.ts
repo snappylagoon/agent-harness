@@ -10,6 +10,9 @@ export interface ISessionToolCallRepository {
 
   ofTurns(turnIds: readonly string[]): Promise<readonly SessionToolCall[]>;
 
+  /** The calls of each turn with one of its tool use ids. */
+  byToolUseIdsOfTurns(turns: readonly { readonly turnId: string; readonly ids: readonly string[] }[]): Promise<readonly SessionToolCall[]>;
+
   byParkedToken(token: string): Promise<SessionToolCall | null>;
 
   add(call: SessionToolCall): Promise<void>;

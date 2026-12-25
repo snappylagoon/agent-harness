@@ -16,18 +16,18 @@ export function setDrawerOpen(drawerId: string, open: boolean): void {
   for (const notify of [...watchers]) notify();
 }
 
-/** The part indexes of the open work drawers of a turn, as one stable string such as `0,5` (a drawer id is `<turn id>:<part index>`). */
+/** The section names of the open work drawers of a turn, as one stable string (a drawer id is `<turn id>:<section name>`). */
 const openGroups = (turnId: string): string => {
   const prefix = `${turnId}:`;
-  const at: number[] = [];
-  for (const [drawerId, open] of choices) if (open && drawerId.startsWith(prefix)) at.push(Number(drawerId.slice(prefix.length)));
-  return at.sort((a, b) => a - b).join(",");
+  const names: string[] = [];
+  for (const [drawerId, open] of choices) if (open && drawerId.startsWith(prefix)) names.push(drawerId.slice(prefix.length));
+  return JSON.stringify(names.sort());
 };
 
-/** Which work drawers of this turn are open: the part index where each starts. */
-export function useOpenGroups(turnId: string): ReadonlySet<number> {
-  const key = useSyncExternalStore(watch, () => openGroups(turnId), () => "");
-  return useMemo(() => new Set(key === "" ? [] : key.split(",").map(Number)), [key]);
+/** Which work drawers of this turn are open, by section name (`sectionEndOf`). */
+export function useOpenGroups(turnId: string): ReadonlySet<string> {
+  const key = useSyncExternalStore(watch, () => openGroups(turnId), () => "[]");
+  return useMemo(() => new Set(JSON.parse(key) as string[]), [key]);
 }
 
 export const useDrawerOpen = (drawerId: string): boolean => useSyncExternalStore(watch, () => drawerOpen(drawerId), () => false);

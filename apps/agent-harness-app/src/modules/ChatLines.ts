@@ -4,6 +4,7 @@ import { useClient } from "../client/ClientProvider";
 import { viewOfTranscript } from "../feed/TurnView";
 import { isTerminal } from "../feed/TurnStage";
 import type { TurnView } from "../feed/TurnView";
+import { readNewestTurns } from "../features/sessions/TranscriptReads";
 import { acquireSessionFeed } from "../features/chat/SessionFeeds";
 
 
@@ -48,7 +49,7 @@ export function useSessionLines(sessionId: string | null): readonly ChatLine[] {
     void (async () => {
       const session = await client.sessions.get({ sessionId });
       const timelineId = session.session.activeTimelineId;
-      const transcript = await client.sessions.transcript({ sessionId, ...(timelineId === null || timelineId === undefined ? {} : { timelineId }) });
+      const transcript = await readNewestTurns(client, { sessionId, ...(timelineId === null || timelineId === undefined ? {} : { timelineId }) });
       if (alive) {
         const views = transcript.items.map(viewOfTranscript);
         setLines(linesOf(views));

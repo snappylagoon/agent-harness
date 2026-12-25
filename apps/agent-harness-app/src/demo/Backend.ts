@@ -939,7 +939,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
   const terminals = createTerminals(context);
   const speech = createSpeech(context);
 
-  const market = createMarketplace(context, SKILLS).script;
+  const market = createMarketplace(context, SKILLS, commands.userSkills).script;
   const raw: Script = {
     ...createLabels(context, issuesDemo, projects),
     ...createAutomation(context, publish),

@@ -27,7 +27,7 @@ type Upload = { file: string; name: string; skills: string[]; scripts: string[] 
 const nameOf = (source: string): string =>
   (source.replace(/[\\/]+$/, "").replace(/\.(git|zip)$/i, "").split(/[\\/:]/).pop() ?? "source").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "source";
 
-export function createMarketplace(context: DemoContext, baseSkills: readonly Dict[]): { readonly script: Script } {
+export function createMarketplace(context: DemoContext, baseSkills: readonly Dict[], userSkills: () => readonly Dict[] = () => []): { readonly script: Script } {
   const marketplaces: Marketplace[] = [];
   const installed: Installed[] = [];
   const imports: Import[] = [];
@@ -90,13 +90,14 @@ export function createMarketplace(context: DemoContext, baseSkills: readonly Dic
     },
     "skills.list": () => ({
       items: [
-        ...baseSkills.map((skill) => ({ ...skill, ...countsOf(String(skill["name"])), scope: null, linkedTools: [] })),
+        ...baseSkills.map((skill) => ({ ...skill, ...countsOf(String(skill["name"])), scope: null, linkedTools: [], ...skillTokensOf(String(skill["name"]), String(skill["description"])) })),
+        ...userSkills(),
         ...installed.filter((one) => one.enabled).flatMap((one) => {
           const { entry } = pluginOf(one.spec);
-          return entry.skills.map((skill) => ({ name: `${entry.plugin}:${skill}`, description: `${skill} from ${one.spec}`, loading: "on_demand", plugin: "bundles", inputs: [], origin: `bundle:${entry.plugin}`, editable: false, referenceCount: 0, brokenCount: 0, scope: null, linkedTools: [] }));
+          return entry.skills.map((skill) => ({ name: `${entry.plugin}:${skill}`, description: `${skill} from ${one.spec}`, loading: "on_demand", plugin: "bundles", inputs: [], origin: `bundle:${entry.plugin}`, editable: false, referenceCount: 0, brokenCount: 0, scope: null, linkedTools: [], ...skillTokensOf(`${entry.plugin}:${skill}`, `${skill} from ${one.spec}`) }));
         }),
-        ...imports.flatMap((one) => one.skills.map((skill) => ({ name: `${one.name}:${skill}`, description: `${skill} from ${one.source}`, loading: "on_demand", plugin: "bundles", inputs: [], origin: `bundle:${one.name}`, editable: false, referenceCount: 0, brokenCount: 0, scope: null, linkedTools: [] }))),
-      ].map((row: Record<string, unknown>) => ({ ...row, ...skillTokensOf(String(row["name"]), String(row["description"])) })),
+        ...imports.flatMap((one) => one.skills.map((skill) => ({ name: `${one.name}:${skill}`, description: `${skill} from ${one.source}`, loading: "on_demand", plugin: "bundles", inputs: [], origin: `bundle:${one.name}`, editable: false, referenceCount: 0, brokenCount: 0, scope: null, linkedTools: [], ...skillTokensOf(`${one.name}:${skill}`, `${skill} from ${one.source}`) }))),
+      ],
       nextCursor: null,
     }),
     "marketplace.list": () => {

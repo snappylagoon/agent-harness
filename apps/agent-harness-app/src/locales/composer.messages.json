@@ -70,5 +70,15 @@
   { "id": "app.composer.sessionCouncil", "message": "Council", "comment": "Label of the button that starts a Council session." },
   { "id": "app.composer.councilMembers", "message": "Council members", "comment": "Label of the button that opens the Council member list." },
   { "id": "app.composer.sendToCouncil", "message": "Send to Council", "comment": "Tooltip and accessible name of the send button in Council mode." },
-  { "id": "app.composer.prompts", "message": "Prompts", "comment": "Composer submenu label of the prompt library." }
+  { "id": "app.composer.prompts", "message": "Prompts", "comment": "Composer submenu label of the prompt library." },
+  { "id": "app.composer.editorMenu", "message": "Message actions", "comment": "Accessible name of the right-click context menu on the composer editor." },
+  { "id": "app.composer.undo", "message": "Undo", "comment": "Composer context menu action to undo the last edit." },
+  { "id": "app.composer.cut", "message": "Cut", "comment": "Composer context menu action to cut the selected text." },
+  { "id": "app.composer.copy", "message": "Copy", "comment": "Composer context menu action to copy the selected text." },
+  { "id": "app.composer.paste", "message": "Paste", "comment": "Composer context menu action to paste clipboard text." },
+  { "id": "app.composer.selectAll", "message": "Select all", "comment": "Composer context menu action to select all text in the draft." },
+  { "id": "app.composer.createFromSelection", "message": "Create from selection", "comment": "Composer context menu submenu label for turning selected text into a reusable prompt or skill." },
+  { "id": "app.composer.createFromSelectionHint", "message": "Select text in the message box first", "comment": "Tooltip on Create from selection when no non-whitespace text is selected." },
+  { "id": "app.composer.createPrompt", "message": "Prompt", "comment": "Composer context menu item that opens the New prompt dialog pre-filled with the selected text." },
+  { "id": "app.composer.createSkill", "message": "Skill", "comment": "Composer context menu item that opens the New skill dialog pre-filled with the selected text." }
 ]

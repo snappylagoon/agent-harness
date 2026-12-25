@@ -42,7 +42,13 @@ export interface MessageValues {
   "app.composer.cancelEditTip": {  };
   "app.composer.cancelSend": {  };
   "app.composer.commands": {  };
+  "app.composer.copy": {  };
   "app.composer.councilMembers": {  };
+  "app.composer.createFromSelection": {  };
+  "app.composer.createFromSelectionHint": {  };
+  "app.composer.createPrompt": {  };
+  "app.composer.createSkill": {  };
+  "app.composer.cut": {  };
   "app.composer.dictationBackpressure": {  };
   "app.composer.dictationCancel": {  };
   "app.composer.dictationCopied": {  };
@@ -81,10 +87,12 @@ export interface MessageValues {
   "app.composer.dictationUnavailableUnsupportedPlatform": {  };
   "app.composer.editHint": {  };
   "app.composer.editingQueued": {  };
+  "app.composer.editorMenu": {  };
   "app.composer.files": {  };
   "app.composer.inspectFile": { "name": string | number };
   "app.composer.loading": {  };
   "app.composer.message": {  };
+  "app.composer.paste": {  };
   "app.composer.pastedTextSize": { "size": string | number };
   "app.composer.prompts": {  };
   "app.composer.queue": {  };
@@ -95,6 +103,7 @@ export interface MessageValues {
   "app.composer.removeFile": { "name": string | number };
   "app.composer.saveEdit": {  };
   "app.composer.saveEditTip": {  };
+  "app.composer.selectAll": {  };
   "app.composer.send": {  };
   "app.composer.sendHint": {  };
   "app.composer.sendTip": {  };
@@ -104,6 +113,7 @@ export interface MessageValues {
   "app.composer.sessionType": {  };
   "app.composer.skills": {  };
   "app.composer.stop": {  };
+  "app.composer.undo": {  };
   "app.composer.viewAttachments": {  };
   "app.composer.viewAttachmentsCount": { "count": string | number };
   "app.format.bytes": { "size": string | number };

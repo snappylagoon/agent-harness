@@ -31,7 +31,7 @@ const pilotSources = [
   "layout/ShellNavigation.tsx", "features/sidebar/SidebarFrame.tsx", "features/sidebar/NavBar.tsx",
   "features/sidebar/ProjectSelector.tsx", "screens/projects/ProjectsScreen.tsx", "features/board/ProjectTasksView.tsx",
   "features/notifications/Inbox.tsx", "features/settings/SettingsSidebar.tsx", "features/localization/LanguageSettings.tsx",
-  "features/chat/Composer.tsx", "features/chat/ComposerMenu.tsx", "features/chat/StopButton.tsx",
+  "features/chat/Composer.tsx", "features/chat/ComposerMenu.tsx", "features/chat/ComposerSelectionMenu.tsx", "features/chat/StopButton.tsx",
 ];
 
 test.each(pilotSources)("migrated pilot labels in %s use catalog expressions", (file) => {

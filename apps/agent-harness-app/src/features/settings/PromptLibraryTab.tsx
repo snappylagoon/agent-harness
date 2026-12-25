@@ -1,6 +1,6 @@
 import { LabelTargetKind } from "@agent-harness/protocol/Labels";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckIcon, CopyIcon, CopyPlusIcon, DownloadIcon, EyeIcon, PencilIcon, PlusIcon, Trash2Icon, UploadIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, CopyPlusIcon, DownloadIcon, EyeIcon, PencilIcon, Trash2Icon, UploadIcon } from "lucide-react";
 import { useState } from "react";
 
 import { isAgentError } from "@agent-harness/client-sdk";
@@ -11,12 +11,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PillTabs } from "@/components/ui/pill-tabs";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DocumentView, DocumentViewSwitch } from "@/components/ui/document-view";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { ChoiceSelect } from "@/components/ui/choice-select";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
-import { Switch } from "@/components/ui/switch";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SettingsAction, SettingsTable } from "@/features/settings/SettingsTable";
 import { Textarea } from "@/components/ui/textarea";
@@ -28,8 +24,9 @@ import { notifySuccess } from "../../lib/Toast";
 import { useCopied } from "../../lib/UseCopied";
 import { native } from "../../native/Native";
 import { CollectionToolbar, FilterGroup, useCollectionView } from "./CollectionToolbar";
-import { ARGUMENT_TYPES, NEW_ARGUMENT, NEW_PROMPT, ORIGIN_FILTERS, checkPrompt, checkPromptText, duplicateOf, originLabel, originOf, parsePrompt, promptsOf, serializePrompt, visiblePrompts } from "./PromptCommands";
-import type { OriginFilter, PromptArgumentForm, PromptCheck, PromptForm, PromptRow } from "./PromptCommands";
+import { NEW_PROMPT, ORIGIN_FILTERS, checkPromptText, duplicateOf, originLabel, originOf, parsePrompt, promptsOf, visiblePrompts } from "./PromptCommands";
+import type { OriginFilter, PromptForm, PromptRow } from "./PromptCommands";
+import { PromptCheckPanel, PromptEditorDialog } from "./PromptEditorDialog";
 import { CollectionCard, CollectionGrid } from "./CollectionGrid";
 import { ScrollPages } from "./ScrollPages";
 import { PersonalityLibrary } from "../personalities/PersonalityLibrary";
@@ -139,188 +136,6 @@ function PromptsGrid({ rows, act, acting }: { rows: readonly PromptRow[]; act: A
   );
 }
 
-function CheckPanel({ check, shown }: { check: PromptCheck; shown: boolean }) {
-  return (
-    <>
-      {shown && check.errors.length > 0 ? (
-        <ul className="text-sm text-destructive" role="alert" aria-label="Problems in the prompt">
-          {check.errors.map((one) => (
-            <li key={one}>{one}</li>
-          ))}
-        </ul>
-      ) : null}
-      {check.warnings.length > 0 ? (
-        <ul className="text-sm text-amber-700 dark:text-amber-400" role="status" aria-label="Notes on the prompt">
-          {check.warnings.map((one) => (
-            <li key={one}>{one}</li>
-          ))}
-        </ul>
-      ) : null}
-    </>
-  );
-}
-
-function ArgumentRows({ args, view, onChange }: { args: readonly PromptArgumentForm[]; view: boolean; onChange: (next: PromptArgumentForm[]) => void }) {
-  const set = (index: number, patch: Partial<PromptArgumentForm>): void => onChange(args.map((one, at) => (at === index ? { ...one, ...patch } : one)));
-  return (
-    <div className="flex flex-col gap-3" role="group" aria-label="Arguments">
-      {args.length === 0 ? <p className="text-sm text-muted-foreground">No arguments. Whatever is typed after the name is $ARGUMENTS.</p> : null}
-      {args.map((argument, index) => (
-        <div key={index} className="flex flex-col gap-2 rounded-md border p-3" data-argument={index}>
-          <div className="grid grid-cols-2 gap-2">
-            <Input aria-label={`Argument ${index + 1} name`} placeholder="focus" value={argument.name} readOnly={view} onChange={(event) => set(index, { name: event.target.value })} />
-            <ChoiceSelect aria-label={`Argument ${index + 1} type`} value={argument.type} disabled={view} options={ARGUMENT_TYPES.map((type) => ({ value: type, label: type }))} onChange={(type) => set(index, { type })} />
-          </div>
-          <Input aria-label={`Argument ${index + 1} description`} placeholder="What to give it" value={argument.description} readOnly={view} onChange={(event) => set(index, { description: event.target.value })} />
-          {argument.type === "enum" ? <Input aria-label={`Argument ${index + 1} choices`} placeholder="Choices, separated by commas" value={argument.choices} readOnly={view} onChange={(event) => set(index, { choices: event.target.value })} /> : null}
-          <div className="flex items-center justify-between gap-2">
-            <Field orientation="horizontal" className="w-auto">
-              <Switch id={`prompt-argument-${index}-required`} checked={argument.required} disabled={view} onCheckedChange={(checked) => set(index, { required: checked })} aria-label={`Argument ${index + 1} required`} />
-              <FieldLabel htmlFor={`prompt-argument-${index}-required`}>Required</FieldLabel>
-            </Field>
-            {view ? null : (
-              <Button type="button" size="sm" variant="ghost" aria-label={`Remove argument ${index + 1}`} onClick={() => onChange(args.filter((_, at) => at !== index))}>
-                Remove
-              </Button>
-            )}
-          </div>
-        </div>
-      ))}
-      {view ? null : (
-        <Button type="button" size="sm" variant="outline" className="w-fit" onClick={() => onChange([...args, { ...NEW_ARGUMENT }])}>
-          <PlusIcon aria-hidden="true" data-icon="inline-start" />
-          Add an argument
-        </Button>
-      )}
-    </div>
-  );
-}
-
-type EditorProps = {
-  readonly row: PromptRow | null;
-  readonly view: boolean;
-  readonly start: PromptForm;
-  readonly startText: string | null;
-  readonly onDuplicate: (form: PromptForm) => void;
-  readonly onClose: () => void;
-  readonly onSaved: () => void;
-};
-
-function Editor({ row, view, start, startText, onDuplicate, onClose, onSaved }: EditorProps) {
-  const client = useClient();
-  const [mode, setMode] = useState<DocumentView>(startText === null ? DocumentView.Form : DocumentView.Yaml);
-  const [form, setForm] = useState<PromptForm>(start);
-  const [text, setText] = useState(startText ?? "");
-  const [touched, setTouched] = useState(startText !== null);
-  const editingId = row !== null && row.canEdit ? row.id : undefined;
-  const check = mode === "form" ? checkPrompt(form) : checkPromptText(text);
-  const save = useMutation({
-    mutationFn: async () => await client.userPrompts.save({ text: mode === "form" ? serializePrompt(form) : text, ...(editingId === undefined ? {} : { promptId: editingId }) }),
-    onSuccess: (out) => {
-      notifySuccess(`Saved !${out.prompt.name}.`);
-      onSaved();
-    },
-  });
-  const edit = (patch: Partial<PromptForm>): void => {
-    setTouched(true);
-    setForm((now) => ({ ...now, ...patch }));
-  };
-  const show = (to: DocumentView): void => {
-    if (to === DocumentView.Yaml) {
-      setText(serializePrompt(form));
-      setMode(to);
-      return;
-    }
-    const parsed = parsePrompt(text);
-    setTouched(true);
-    if (parsed.form !== null && parsed.errors.length === 0) {
-      setForm(parsed.form);
-      setMode("form");
-    }
-  };
-  return (
-    <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogContent scrollable data-document-dialog="" className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{row === null ? "New prompt" : view ? `!${row.name}` : `Edit !${row.name}`}</DialogTitle>
-          <DialogDescription>
-            {view
-              ? `${row !== null && originOf(row) === "workspace" ? "It comes from a working folder: read it before you use it. " : ""}A prompt that is not your own cannot be edited. Duplicate it to make your own.`
-              : "The form and the whole file are the same document. Reference it as !name (or /p:name) in the composer to include it as a pill."}
-          </DialogDescription>
-          <DocumentViewSwitch value={mode} disabled={save.isPending} onChange={show} />
-        </DialogHeader>
-        <DialogBody key={mode} className="space-y-4">
-          {mode === "form" ? (
-            <form
-              aria-label="Prompt form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (check.errors.length === 0) {
-                  save.mutate();
-                }
-              }}
-            >
-              <FieldGroup>
-                <Field>
-                  <FieldLabel htmlFor="prompt-name">Name</FieldLabel>
-                  <Input id="prompt-name" value={form.name} readOnly={view} placeholder="review" onChange={(event) => edit({ name: event.target.value })} />
-                  <FieldDescription>Lowercase words joined by - or _. Reference it as !name in the composer.</FieldDescription>
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="prompt-description">Description</FieldLabel>
-                  <Input id="prompt-description" value={form.description} readOnly={view} placeholder="What it is for" onChange={(event) => edit({ description: event.target.value })} />
-                  <FieldDescription>One line. The composer's list shows it.</FieldDescription>
-                </Field>
-                <Field>
-                  <FieldLabel>Arguments</FieldLabel>
-                  <ArgumentRows args={form.arguments} view={view} onChange={(next) => edit({ arguments: next })} />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="prompt-hint">Argument hint</FieldLabel>
-                  <Input id="prompt-hint" value={form.argumentHint} readOnly={view} placeholder="[focus]" onChange={(event) => edit({ argumentHint: event.target.value })} />
-                  <FieldDescription>Shown after the name in the composer. Left empty, it is made from the arguments.</FieldDescription>
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="prompt-body">Text</FieldLabel>
-                  <Textarea id="prompt-body" rows={8} value={form.body} readOnly={view} onChange={(event) => edit({ body: event.target.value })} />
-                  <FieldDescription>What is sent. $ARGUMENTS is everything typed after the name, $1 to $9 the words, $name a declared argument, $$ a dollar sign.</FieldDescription>
-                </Field>
-              </FieldGroup>
-            </form>
-          ) : (
-            <Textarea
-              aria-label="Prompt file"
-              rows={14}
-              className="min-h-0 max-h-[50dvh] resize-none font-mono text-xs [field-sizing:fixed]"
-              spellCheck={false}
-              value={text}
-              readOnly={view}
-              onChange={(event) => {
-                setTouched(true);
-                setText(event.target.value);
-              }}
-            />
-          )}
-          <CheckPanel check={check} shown={touched} />
-          {save.isError ? <ProblemAlert message={messageOf(save.error)} /> : null}
-        </DialogBody>
-        <DialogFooter>
-          {view ? (
-            <Button type="button" onClick={() => onDuplicate(mode === "form" ? form : (parsePrompt(text).form ?? form))}>Duplicate to edit</Button>
-          ) : (
-            <Button type="button" disabled={save.isPending || check.errors.length > 0} onClick={() => save.mutate()}>
-              {save.isPending ? <Spinner className="mr-1 size-3.5" /> : null}
-              Save prompt
-            </Button>
-          )}
-          <Button type="button" variant="outline" onClick={onClose}>{view ? "Close" : "Cancel"}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 type Opening = "edit" | "view" | "copy";
 
 function EditorOf({ row, how, taken, onDuplicate, onClose, onSaved }: { row: PromptRow; how: Opening; taken: readonly string[]; onDuplicate: (form: PromptForm) => void; onClose: () => void; onSaved: () => void }) {
@@ -344,14 +159,14 @@ function EditorOf({ row, how, taken, onDuplicate, onClose, onSaved }: { row: Pro
   const readable = parsed.form !== null && parsed.errors.length === 0;
   const form = parsed.form ?? NEW_PROMPT;
   return (
-    <Editor
+    <PromptEditorDialog
       row={how === "copy" ? null : row}
       view={how === "view"}
       start={how === "copy" ? duplicateOf(form, taken) : form}
       startText={readable ? null : detail.data.fileText}
       onDuplicate={onDuplicate}
       onClose={onClose}
-      onSaved={onSaved}
+      onSaved={() => onSaved()}
     />
   );
 }
@@ -462,7 +277,7 @@ function ImportDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () =
                 <Textarea id="prompt-import-text" aria-label="Text of the prompt" className="min-h-32 font-mono text-xs" readOnly spellCheck={false} value={result.preview.template} />
               </Field>
               {result.exists ? <p className="text-destructive" role="alert">A prompt named !{result.preview.name} already exists. Rename it in the file to import this one.</p> : null}
-              <CheckPanel check={{ errors: [], warnings: notes }} shown={false} />
+              <PromptCheckPanel check={{ errors: [], warnings: notes }} shown={false} />
             </section>
           ) : (
             <ul className="text-sm text-destructive" role="alert" aria-label="Problems in the file">
@@ -571,7 +386,7 @@ function CommandPromptLibrary() {
           </ScrollPages>
         )
       ) : null}
-      {dialog.kind === "new" ? <Editor row={null} view={false} start={dialog.start} startText={null} onDuplicate={() => undefined} onClose={close} onSaved={saved} /> : null}
+      {dialog.kind === "new" ? <PromptEditorDialog row={null} view={false} start={dialog.start} startText={null} onDuplicate={() => undefined} onClose={close} onSaved={() => saved()} /> : null}
       {dialog.kind === "open" ? (
         <EditorOf row={dialog.row} how={dialog.how} taken={taken} onDuplicate={(form) => setDialog({ kind: "new", start: duplicateOf(form, taken) })} onClose={close} onSaved={saved} />
       ) : null}

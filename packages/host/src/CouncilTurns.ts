@@ -5,9 +5,17 @@ import { COUNCIL_CONTEXT_LIMIT, COUNCIL_SESSION_TYPE, MemberKind, isCouncilConve
 import { scrubPatterns } from "@agent-harness/plugin-secrets";
 import { agentLayerOf, narrowedAgentLayer, sessionConfigOverriddenBy } from "@agent-harness/sessions";
 import { snapshotSessionAgent, type SessionEnv } from "@agent-harness/sessions/services";
+import { runDetached } from "@agent-harness/storage";
 
 import { councilSkills } from "./CouncilReferences";
 import type { IHost } from "./Host";
+
+/** The turn signal aborts inside the heartbeat's unit; the Council cancel opens its own units, so its listeners must run outside that lease flow. */
+function leaseFreeSignal(source: AbortSignal): AbortSignal {
+  const own = new AbortController();
+  source.addEventListener("abort", () => runDetached(() => own.abort(source.reason)), { once: true });
+  return own.signal;
+}
 
 export function councilTurnWorkflow(host: IHost): NonNullable<SessionEnv["turnWorkflow"]> {
   return async ({ env, session, turn, request, config }) => {
@@ -44,8 +52,9 @@ export function councilTurnWorkflow(host: IHost): NonNullable<SessionEnv["turnWo
         ...(legacy ? { operations: { ...chairConfig.operations, title: { enabled: true, ...chairConfig.operations?.title } } } : {}),
       },
       settings,
-      async prepare(signal, cancel) {
-        if (signal.aborted) return null;
+      async prepare(turnSignal, cancel) {
+        if (turnSignal.aborted) return null;
+        const signal = leaseFreeSignal(turnSignal);
         const message = request.message;
         const focus = typeof message === "string" ? message : aiMessageText(message);
         const selected = typeof message === "string" ? "" : aiMessageSkills(message).map((part) => part.text).join("");

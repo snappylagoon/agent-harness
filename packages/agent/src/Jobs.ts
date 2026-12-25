@@ -14,6 +14,10 @@ export class AiTurnJobs implements IAiJobHost {
 
   private readonly done = new Set<string>();
 
+  private detached = 0;
+
+  private detachedWaiters: (() => void)[] = [];
+
   private readonly unsubscribe: () => void;
 
   private ended = false;
@@ -29,6 +33,31 @@ export class AiTurnJobs implements IAiJobHost {
     emit.addSink((event) => {
       if (event.kind === AiAgentEventKind.TurnEnded || event.kind === AiAgentEventKind.TurnSuspended) {
         this.ended = true;
+      }
+    });
+  }
+
+  get hasDetached(): boolean {
+    return this.detached > 0;
+  }
+
+  waitDone(): Promise<void> {
+    if (this.detached === 0) {
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => {
+      this.detachedWaiters.push(resolve);
+    });
+  }
+
+  noteDetached(done: Promise<unknown>): void {
+    this.detached += 1;
+    void done.finally(() => {
+      this.detached -= 1;
+      if (this.detached === 0) {
+        const waiters = this.detachedWaiters;
+        this.detachedWaiters = [];
+        waiters.forEach((wake) => wake());
       }
     });
   }
@@ -82,7 +111,7 @@ export class AiTurnJobs implements IAiJobHost {
     }
     if (this.steering !== null) {
       const said = aiMessageFromText(AiRole.USER, jobResultText(job));
-      if (!this.steering.submit(aiSteer(AiAgentCommandName.Inject, said, { ref: job.id }))) {
+      if (!this.steering.submit(aiSteer(AiAgentCommandName.Inject, said, { ref: job.id, interrupt: false }))) {
         return;
       }
     }

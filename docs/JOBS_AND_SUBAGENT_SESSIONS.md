@@ -12,7 +12,7 @@ A tool declared `background: true` returns at once with a handle, not its result
 > Started job `j_ab12` for `run_tests`. It runs in the background and its result will arrive later in this conversation.
 > Carry on with other work, or tell the person it is running.
 
-The call is `succeeded` (the job started). The turn is not blocked, and can end. When the job ends, its result is delivered
+The call is `succeeded` (the job started). The turn is not blocked, and can end. An ordinary foreground tool call that is already running when the person sends a steering message is detached into the same job system (`jobMovedToBackgroundText`): its `tool_result` reports the background job id immediately so the turn can answer the steering message without killing the command, and its remaining timeout and cancellation signal stay linked to the job. When the job ends, its result is delivered
 to the conversation as a message the model reads:
 
 > <delegate_result job="j_ab12" call="call_1" status="done">

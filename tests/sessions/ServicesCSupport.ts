@@ -64,6 +64,7 @@ export async function twoProcesses(
     agents: sourceOf(generator, extra),
     heartbeatSeconds: 0.02,
     cancelPollSeconds: poll,
+    openUnit: () => fileUnit(path, false),
   });
   const other = createSessionEnv({ uow: second, clock: new ManualClock(new Date()), agents: sourceOf(generator, extra) });
   return { running, other, ...seeded };

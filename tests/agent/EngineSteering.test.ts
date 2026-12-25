@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { AiRole, aiMessageFromText, aiMessageText } from "@agent-harness/core/Messages";
+import { AiJobs } from "@agent-harness/agent/tools/JobsMemory";
+import { AiJobState } from "@agent-harness/agent/tools/Jobs";
+import { AiTurnJobs } from "@agent-harness/agent/Jobs";
+import { AiCallerKind, AiCallerSchema } from "@agent-harness/core/Caller";
+import { AiRole, aiMessageFromText, aiMessageText, aiMessageWithCaller } from "@agent-harness/core/Messages";
 import type { ChatRequest } from "@agent-harness/core/converters/Converter";
 import { CLOSE } from "@agent-harness/agent/default/nodes/Close";
 import { GENERATE } from "@agent-harness/agent/default/nodes/Generate";
@@ -12,6 +16,7 @@ import { AiSteering, aiSteer } from "@agent-harness/agent/engine/Steering";
 import { ThinkingSplitter, withoutThinking } from "@agent-harness/agent/engine/Thinking";
 import { to } from "@agent-harness/agent/engine/Transition";
 import { AiAgentCommandName } from "@agent-harness/agent/events/Kinds";
+import { AiStopReason, AiTurnSchema } from "@agent-harness/core/generation/index";
 import { AiTurnOutcome } from "@agent-harness/agent/records/Outcome";
 import { aiToolCompleted } from "@agent-harness/agent/tools/Contract";
 import type { AiToolInvocation } from "@agent-harness/agent/tools/Contract";
@@ -157,7 +162,7 @@ describe("an inject during a tool batch", () => {
     }
   }
 
-  test("stops the running command, answers it as interrupted, and the turn says the message right away", async () => {
+  test("without a job host, stops the running command, answers it as interrupted, and says the message right away", async () => {
     const steering = new AiSteering();
     const runtime = new Long(steering, "how is the progress?");
     const generator = new ScriptedGenerator(toolCall("lookup"), answer("Here is the progress."));
@@ -171,6 +176,132 @@ describe("an inject during a tool batch", () => {
     expect(second.map((m) => m.role)).toEqual(["user", "assistant", "tool", "user"]);
     expect(JSON.stringify(second[2])).toContain("interrupted: the person sent a new message");
     expect(generator.requests[1] && chatTexts(generator.requests[1]).at(-1)).toBe("how is the progress?");
+  });
+
+  test("with a job host, moves the running call into the background, interrupts unstarted queued calls, and settles the job later", async () => {
+    const steering = new AiSteering();
+    const jobs = new AiJobs();
+    let aborted = false;
+    const { promise: done, resolve: finish } = Promise.withResolvers<string>();
+    class Gated extends FakeRuntime {
+      constructor() {
+        super(() => aiToolCompleted("unused"));
+      }
+      override async invoke(call: AiToolInvocation) {
+        this.invoked.push(call.tool);
+        call.signal?.addEventListener("abort", () => {
+          aborted = true;
+        });
+        steering.submit(steer(AiAgentCommandName.Inject, "move on for now"));
+        return aiToolCompleted(await done);
+      }
+    }
+    const runtime = new Gated();
+    const twoCalls = AiTurnSchema.parse({
+      message: {
+        id: null,
+        role: AiRole.ASSISTANT,
+        content: [
+          { kind: "tool_use", toolUseId: "tu-1", name: "lookup", input: {} },
+          { kind: "tool_use", toolUseId: "tu-2", name: "lookup", input: {} },
+        ],
+      },
+      stopReason: AiStopReason.ToolUse,
+      usage: { inputTokens: 1, outputTokens: 1 },
+    });
+    const generator = new ScriptedGenerator(
+      twoCalls,
+      answer("Moved on while it runs."),
+    );
+
+    const { result, events } = await runDefault(
+      runtime,
+      generator,
+      { steering, jobs, maxConcurrentTools: 1 },
+    );
+
+    expect(result.status).toBe(AiTurnOutcome.Completed);
+    expect(aborted).toBe(false);
+    expect(runtime.invoked).toEqual(["lookup"]);
+    expect(await jobs.running()).toBe(1);
+    const second = generator.requests[1]?.messages ?? [];
+    expect(second.map((m) => m.role)).toEqual(["user", "assistant", "tool", "tool", "user"]);
+    expect(JSON.stringify(second[2])).toContain("Moved running lookup call into background job");
+    expect(JSON.stringify(second[3])).toContain("interrupted: the person sent a new message");
+    expect(generator.requests[1] && chatTexts(generator.requests[1]).at(-1)).toBe("move on for now");
+    expect(events.some((event) => event.kind === "tool.result")).toBe(true);
+
+    const settled: string[] = [];
+    jobs.onSettled((job) => void settled.push(`${job.tool}:${job.state}:${job.output}`));
+    finish("lookup complete");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(await jobs.running()).toBe(0);
+    expect(settled).toEqual(["lookup:succeeded:lookup complete"]);
+  });
+
+  test("cancelling a detached background job aborts the underlying tool call", async () => {
+    const steering = new AiSteering();
+    const jobs = new AiJobs();
+    let aborted = false;
+    class Hanging extends FakeRuntime {
+      constructor() {
+        super(() => aiToolCompleted("unused"));
+      }
+      override async invoke(call: AiToolInvocation) {
+        this.invoked.push(call.tool);
+        steering.submit(steer(AiAgentCommandName.Inject, "check something else"));
+        return await new Promise<ReturnType<typeof aiToolCompleted>>((resolve) => {
+          call.signal?.addEventListener("abort", () => {
+            aborted = true;
+            resolve(aiToolCompleted("canceled"));
+          });
+        });
+      }
+    }
+    const runtime = new Hanging();
+    const generator = new ScriptedGenerator(toolCall("lookup"), answer("Checking."));
+    await runDefault(runtime, generator, { steering, jobs });
+    expect(aborted).toBe(false);
+    const toolMessage = JSON.stringify(generator.requests[1]?.messages[2]);
+    const jobId = /j_[0-9a-f]{12}/.exec(toolMessage)?.[0]!;
+    expect((await jobs.get(jobId))?.state).toBe(AiJobState.Running);
+    await jobs.cancel(jobId, "stopped by person");
+    expect(aborted).toBe(true);
+    expect((await jobs.get(jobId))?.state).toBe(AiJobState.Canceled);
+  });
+
+  test("a background job result or service inject does not interrupt or detach a running foreground tool", async () => {
+    const steering = new AiSteering();
+    const jobs = new AiJobs();
+    let aborted = false;
+    const serviceCaller = AiCallerSchema.parse({ id: "subagent-1", kind: AiCallerKind.Service });
+    class Steady extends FakeRuntime {
+      constructor() {
+        super(() => aiToolCompleted("unused"));
+      }
+      override async invoke(call: AiToolInvocation) {
+        this.invoked.push(call.tool);
+        call.signal?.addEventListener("abort", () => {
+          aborted = true;
+        });
+        // A service/sub-agent inject arrives while the tool is running: it must wait, not interrupt.
+        const msg = aiMessageWithCaller(aiMessageFromText(AiRole.USER, "sub-agent finished"), serviceCaller);
+        steering.submit(aiSteer(AiAgentCommandName.Inject, msg));
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        return aiToolCompleted("foreground finished");
+      }
+    }
+    const runtime = new Steady();
+    const generator = new ScriptedGenerator(toolCall("lookup"), answer("Both done."));
+    const { result } = await runDefault(runtime, generator, { steering, jobs });
+
+    expect(result.status).toBe(AiTurnOutcome.Completed);
+    expect(aborted).toBe(false);
+    expect(await jobs.running()).toBe(0);
+    const second = generator.requests[1]?.messages ?? [];
+    expect(JSON.stringify(second[2])).toContain("foreground finished");
+    expect(generator.requests[1] && chatTexts(generator.requests[1]).at(-1)).toBe("sub-agent finished");
+    expect(AiTurnJobs).toBeDefined();
   });
 });
 

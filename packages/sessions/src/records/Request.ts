@@ -72,6 +72,14 @@ export const EDITED_AT = "edited_at";
 export const EDIT_LEASE = "edit_lease";
 export const PROMOTED_AT = "promoted_at";
 export const DELEGATE_FOLLOW_UP = "delegate_follow_up";
+export const STEER_NO_INTERRUPT = "no_interrupt";
+
+export function requestInterrupts(request: Pick<SessionRequest, "authorKind" | "options">): boolean {
+  if (request.options[STEER_NO_INTERRUPT] === true) {
+    return false;
+  }
+  return request.authorKind === "user";
+}
 
 export function requestTakenBy(request: Pick<SessionRequest, "options">): string | null {
   const taken = request.options[TAKEN_BY];

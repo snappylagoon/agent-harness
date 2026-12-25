@@ -140,7 +140,7 @@ describe("agent_message", () => {
     const [report] = await w.made.uow.requests.ofSession(w.lead.session.id);
     expect(report?.kind).toBe(kind);
     expect(parseDelegateResults(aiMessageText(report!.content)).results).toEqual([
-      { job_id: childTurn.id, call_id: null, status: "done", session_id: w.child.session.id, issue: null, summary: "ok", text: "ok" },
+      { job_id: childTurn.id, call_id: null, tool: w.child.session.agentRef, status: "done", session_id: w.child.session.id, issue: null, summary: "ok", text: "ok" },
     ]);
     expect(w.started).toEqual(leadState === "idle" ? [childTurn.id, report!.appliedToTurnId!] : [childTurn.id]);
   });

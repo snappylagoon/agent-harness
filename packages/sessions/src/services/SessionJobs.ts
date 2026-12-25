@@ -163,6 +163,7 @@ async function deliverInto(env: SessionEnv, job: SessionJob): Promise<Delivered>
       sessionId: job.sessionId,
       message: text,
       mode: SessionRequestDisposition.Inject,
+      noInterrupt: true,
       idempotencyKey: key,
       externalRef: key,
       metadata: jobTriggerMetadata(job, null),

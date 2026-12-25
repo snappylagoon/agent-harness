@@ -1,7 +1,7 @@
 import { TURN_STATUS_COPY } from "../../feed/TurnStatus";
 import { finalTextOf, workOf } from "../../feed/TurnWork";
 import type { TurnView } from "../../feed/TurnView";
-import { agentResultLabel } from "../subagents/Rows";
+import { agentResultLabel, backgroundJobLabel } from "../subagents/Rows";
 
 
 export const RailLabel = { Attachment: "Attachment", SubAgent: "Sub-agent result", Message: "Message", Working: `${TURN_STATUS_COPY.working}\u2026` } as const;
@@ -37,6 +37,9 @@ function titleOf(view: TurnView, agentRefs?: ReadonlyMap<string, string>): strin
   if (line !== "") return line;
   if (view.delegateResults.length > 0) {
     const labels = view.delegateResults.map(result => {
+      if (result.session_id === null && typeof result.tool === "string" && result.tool.trim() !== "") {
+        return backgroundJobLabel(result.tool);
+      }
       const agentRef = result.session_id === null ? undefined : agentRefs?.get(result.session_id);
       return agentRef?.trim() ? agentResultLabel(agentRef) : RailLabel.SubAgent;
     });

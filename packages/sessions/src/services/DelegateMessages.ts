@@ -14,7 +14,7 @@ export async function deliverAgentMessage(env: SessionEnv, input: SendMessageInp
   const message = { ...input, idempotencyKey: input.idempotencyKey ?? `talk:${newId()}` };
   const current = await env.uow.turns.current(input.sessionId);
   const sent = current !== null && current.state !== SessionTurnState.Pending && !sessionTurnStateTerminal(current.state)
-    ? await steerMessage(env, { ...message, mode: SessionRequestDisposition.Inject })
+    ? await steerMessage(env, { ...message, mode: SessionRequestDisposition.Inject, noInterrupt: true })
     : await sendMessage(env, message);
   if (sent.request.kind === SessionRequestKind.Steer) return { how: "steered", turnId: null };
   return sent.turn === null ? { how: "queued", turnId: null } : { how: "started", turnId: sent.turn.id };

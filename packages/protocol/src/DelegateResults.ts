@@ -40,11 +40,15 @@ export function parseDelegateResults(text: string): { readonly results: Delegate
       return whole;
     }
     const lineEnd = body.indexOf("\n");
+    const header = (lineEnd === -1 ? body : body.slice(0, lineEnd)).trim();
+    const space = header.lastIndexOf(" ");
+    const tool = space > 0 ? header.slice(0, space) : null;
     const content = unescaped(lineEnd === -1 ? "" : body.slice(lineEnd + 1));
     const issue = attributes["issue"] === undefined ? Number.NaN : Number(attributes["issue"]);
     results.push({
       job_id: jobId,
       call_id: attributes["call"] ?? null,
+      ...(tool === null ? {} : { tool }),
       status: attributes["status"],
       session_id: attributes["session"] ?? null,
       issue: Number.isInteger(issue) ? issue : null,
@@ -56,7 +60,7 @@ export function parseDelegateResults(text: string): { readonly results: Delegate
   return { results, rest: outside.replace(NOTICE, "").replace(/\n{3,}/g, "\n\n").trim() };
 }
 
-const HANDLE = /^Started job (\S+) for (\S+?)\.(?: Its session is (\S+?)\.)? It runs in the background/;
+const HANDLE = /^(?:Started job (\S+) for (\S+?)\.(?: Its session is (\S+?)\.)? It runs in the background|Moved running (\S+?) call into background job (\S+))/;
 
 export function isBackgroundJobHandle(output: string): boolean {
   return HANDLE.test(output);

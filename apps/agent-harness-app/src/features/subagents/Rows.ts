@@ -211,6 +211,21 @@ export function reportLabel(agentRef: string): string {
   return `Message from ${agentLabel(agentRef)}`;
 }
 
+export function backgroundJobLabel(toolName: string): string {
+  return `Background ${toolName} finished`;
+}
+
+export function backgroundJobGroupText(summary: Summary): string {
+  const pluralJobs = `${summary.total} background ${summary.total === 1 ? "job" : "jobs"} finished`;
+  const parts = [pluralJobs];
+  for (const [count, word] of [[summary.working, "working"], [summary.done, "done"], [summary.failed, "failed"]] as const) {
+    if (count > 0) {
+      parts.push(`${count} ${word}`);
+    }
+  }
+  return parts.join(" · ");
+}
+
 export function questionLabel(agentRef: string): string {
   return `Question from ${agentLabel(agentRef)}`;
 }

@@ -25,9 +25,12 @@ const TITLE: Readonly<Record<ToolStatus, (name: string) => string>> = {
 
 export const CANCELLED_DETAIL = "cancelled";
 
+export const MOVED_TO_BACKGROUND_DETAIL = "moved to background";
+
 export type ToolPresentationOutcome =
-  | { readonly status: Exclude<ToolStatus, "failed"> }
-  | { readonly status: "failed"; readonly detail: string | null };
+  | { readonly status: Exclude<ToolStatus, "failed" | "succeeded"> }
+  | { readonly status: "failed"; readonly detail: string | null }
+  | { readonly status: "succeeded"; readonly detail?: string | null };
 
 export function toolPresentationOutcome(tool: ToolView, shell = bashView(tool)): ToolPresentationOutcome {
   switch (tool.status) {
@@ -40,6 +43,7 @@ export function toolPresentationOutcome(tool: ToolView, shell = bashView(tool)):
       return { status: "failed", detail: null };
     case "succeeded":
       if (tool.isError) return { status: "failed", detail: null };
+      if (shell?.backgrounded) return { status: "succeeded", detail: MOVED_TO_BACKGROUND_DETAIL };
       if (shell?.aborted) return { status: "failed", detail: CANCELLED_DETAIL };
       if (shell?.timedOut) return { status: "failed", detail: "timed out" };
       if (shell?.exit !== null && shell?.exit !== undefined && shell.exit !== 0) return { status: "failed", detail: `exit ${shell.exit}` };
@@ -50,7 +54,12 @@ export function toolPresentationOutcome(tool: ToolView, shell = bashView(tool)):
 
 export const toolLine = (tool: ToolView, outcome = toolPresentationOutcome(tool)): { readonly status: LineStatus; readonly title: string } => ({
   status: outcome.status === "failed" && outcome.detail === CANCELLED_DETAIL ? "warning" : LINE_STATUS[outcome.status],
-  title: outcome.status === "failed" && outcome.detail !== null ? `Failed ${tool.name} (${outcome.detail})` : TITLE[outcome.status](tool.name),
+  title:
+    outcome.status === "failed" && outcome.detail !== null
+      ? `Failed ${tool.name} (${outcome.detail})`
+      : outcome.status === "succeeded" && outcome.detail === MOVED_TO_BACKGROUND_DETAIL
+        ? `Moved ${tool.name} to background`
+        : TITLE[outcome.status](tool.name),
 });
 
 export const reasoningLine = (live: boolean): { readonly status: LineStatus; readonly title: string } =>
@@ -174,11 +183,13 @@ export type BashView = {
   readonly exit: number | null;
   readonly timedOut: boolean;
   readonly aborted: boolean;
+  readonly backgrounded: boolean;
   readonly noExit: boolean;
   readonly output: string;
 };
 
 const STATUS_LINE = /^\[(exit (-?\d+|none) in [\d.]+ s|timed out after [^\]\r\n]*|aborted after [^\]\r\n]*)\](?:\r?\n|$)/;
+const MOVED_BACKGROUND_LINE = /^Moved running \S+ call into background job /;
 
 export function bashView(tool: ToolView): BashView | null {
   if (tool.name !== BASH_TOOL) {
@@ -196,6 +207,7 @@ export function bashView(tool: ToolView): BashView | null {
     exit: code === undefined || code === "none" ? null : Number(code),
     timedOut: status?.[1]?.startsWith("timed out") ?? false,
     aborted: status?.[1]?.startsWith("aborted") ?? false,
+    backgrounded: status === null && MOVED_BACKGROUND_LINE.test(text),
     noExit: code === "none",
     output,
   };

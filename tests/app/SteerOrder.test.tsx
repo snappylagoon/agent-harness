@@ -85,6 +85,21 @@ describe("the order of a turn", () => {
     expect(ui.container.textContent?.match(/Thought/g)).toHaveLength(2);
   });
 
+const toolJobReport = '<delegate_result job="j2" call="u2" status="done">\nbash succeeded\n[exit 0 in 1.2 s]\ndone\n</delegate_result>';
+
+  test("a background tool job report renders with the tool label instead of a sub-agent label", () => {
+    const demo = createDemoBackend({ validate: true });
+    const ui = render(
+      <ClientProvider value={{ client: demo.client, mode: "demo", label: "demo" }}>
+        <QueryClientProvider client={createQueryClient()}>
+          <TurnMessages view={viewOfTranscript(turn([text("user", "brief"), text("user", toolJobReport)]))} sessionId="s0" />
+        </QueryClientProvider>
+      </ClientProvider>,
+    );
+    expect(ui.container.textContent).toContain("Background bash finished");
+    expect(ui.container.textContent).not.toContain("Message from Agent");
+  });
+
   test("a steer said before any part comes right after the first message", () => {
     const view = viewOfTranscript(turn([text("user", "brief"), text("user", "How is the progress?"), toolUse, toolResult]));
     expect(view.parts.map((part) => part.kind)).toEqual(["user", "tool"]);

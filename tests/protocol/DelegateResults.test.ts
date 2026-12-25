@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { DelegateResultStatus, jobHandleText, jobResultText } from "@agent-harness/agent/tools/Jobs";
+import { DelegateResultStatus, jobHandleText, jobMovedToBackgroundText, jobResultText } from "@agent-harness/agent/tools/Jobs";
 import { TurnTrigger } from "@agent-harness/core/TurnTrigger";
 import { DELEGATE_RESULT_STATUSES, DelegateResult, TURN_TRIGGERS, isBackgroundJobHandle, parseDelegateResults, parseJobHandle } from "@agent-harness/protocol";
 
@@ -17,7 +17,7 @@ describe("parseDelegateResults reads what jobResultText writes", () => {
   ];
   test.each(cases)("$name", ({ job: one, status, summary }) => {
     const { results, rest } = parseDelegateResults(jobResultText(one));
-    expect(results).toEqual([{ job_id: "job-1", call_id: null, status, session_id: null, issue: null, summary, text: expect.any(String) }]);
+    expect(results).toEqual([{ job_id: "job-1", call_id: null, tool: "delegate", status, session_id: null, issue: null, summary, text: expect.any(String) }]);
     expect(DelegateResult.safeParse(results[0]).success).toBe(true);
     expect(rest).toBe("");
   });
@@ -68,6 +68,12 @@ describe("parseJobHandle reads what jobHandleText writes", () => {
     const handle = jobHandleText(one);
     expect(parseJobHandle(handle)).toEqual(read);
     expect(isBackgroundJobHandle(handle)).toBe(true);
+  });
+
+  test("a foreground tool moved to the background on steer is recognized as a background job handle", () => {
+    const handle = jobMovedToBackgroundText({ id: "j_1", tool: "bash" });
+    expect(isBackgroundJobHandle(handle)).toBe(true);
+    expect(parseJobHandle(handle)).toBeNull();
   });
 
   test("any other output", () => {

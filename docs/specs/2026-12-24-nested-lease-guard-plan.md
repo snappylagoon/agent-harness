@@ -1,6 +1,6 @@
 # Nested database lease guard: plan
 
-Status: Plan, proposed 2026-12-24 (nothing built; steps n1 to n3).
+Status: Plan, proposed 2026-12-24. Step n2 built (hooks get the unit, audit, rule); steps n1 and n3 not built here.
 
 ## Problem
 
@@ -51,3 +51,22 @@ For each: pass the unit (or `uow`) as a parameter, do not open a new one. Write 
 - No existing test nests (strict mode is on and the suites of storage, sessions, plugins and host pass).
 - The `agent_session` wait with `wait: 60` and a parallel `issue_write` does not time out on the lease (a test).
 - `AGENTS.md` and the storage docs state the rule.
+
+## Audit result
+
+Step n2 audited each site that runs inside a unit and may open a unit.
+
+| Site | Result | Reason |
+|---|---|---|
+| `IssueService` `reviewRequired` (`plugin-task-board/TaskBoard.ts`, `plugin-tools/Issues.ts`, `sessions/IssueTools.ts`, `sessions/services/Issues.ts`) | fixed (`eb80df532`) | The hook opened a unit while the service held one. It now takes the service's own unit. |
+| `Host.ts` hook lookups (`hostLookupSource`, `HookLookups.ts`) | fixed | A hook runs inside the unit of the event. It now uses `withCurrentEnv`. |
+| `Host.ts` meter reader (`meterReaderOf`) | fixed | It is read inside a generation unit. It now uses `withCurrentEnv`. |
+| `Host.ts` `withGrantStore` | fixed | A grant check can run inside a unit. It now uses `withCurrentEnv`. |
+| `Host.ts` `withEnv` and `withReadEnv` (public entry points) | not nested | They open the unit for the caller. Callers that may already hold a unit use `withCurrentEnv`. |
+| `Host.ts` `openUnitNow` and kept units | not nested | A kept unit is opened at the start of a flow and no hook opens another under it. |
+| `sessions/DelegateTalkTools.ts` `calling` (`init.open`) | not nested | It opens the one unit of the tool call, at the start of the call. |
+| `sessions/DelegateTalkTools.ts` `envOf` and `commitAndRun` | not nested | They use the unit given to them. `startAgentMessageTurn` runs after `commit`. |
+| `sessions/DelegateTalkTools.ts` `agent_session` wait loop (`readAgentSession`, `resultNotes`) | not nested | The outer unit is released (`drop`) before the wait. Each poll opens a short unit and releases it. |
+| `plugin-tools` `open` options (`DelegateTalk`, `Files`, `Issues`, `Memory`, `Timers`, `Worktrees`, `Runtime`) | not nested | Each tool call opens its unit at its start and no tool callback opens a second one. |
+| `plugin-task-board/TaskBoard.ts` `open` option | not nested | Same as the plugin tools: one unit per call. Its `reviewRequired` is the fixed row above. |
+| `host/Env.ts`, `CouncilDelegate.ts`, `selfedit/Preparation.ts` | not nested | No hook in them opens a unit inside another unit. |

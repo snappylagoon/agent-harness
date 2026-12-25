@@ -75,7 +75,7 @@ describe("atRiskFiles", () => {
     mkdirSync(join(tree, "node_modules", "x"), { recursive: true });
     writeFileSync(join(tree, "node_modules", "x", "a.log"), "x");
     const calls: string[][] = [];
-    const git = async (args: readonly string[], cwd: string): Promise<string> => {
+    const git = async (args: readonly string[], cwd?: string): Promise<string> => {
       calls.push([...args]);
       return runGit(args, cwd);
     };

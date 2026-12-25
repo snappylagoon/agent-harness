@@ -125,7 +125,26 @@ fn powershell_program() -> PathBuf {
     find_program("powershell.exe", std::env::var_os("PATH").as_ref(), &fixed).unwrap_or_else(|| PathBuf::from("powershell.exe"))
 }
 
-/// Bun: on PATH, else the places its installer uses (`BUN_INSTALL`, `%USERPROFILE%\.bun`).
+/// The variable that names a `bun.exe` by hand, for a machine where none of the places below holds it.
+const BUN_OVERRIDE_ENV: &str = "AGENT_HARNESS_BUN";
+
+/// Where `bun.exe` sits inside a directory: the installer layout (`<dir>\bun.exe`) or the npm global package behind the `bun.cmd` shim
+/// (`<dir>\node_modules\bun\bin\bun.exe`, `<dir>` being the npm folder that holds the shim).
+const BUN_LAYOUTS: [&[&str]; 2] = [&["bun.exe"], &["node_modules", "bun", "bin", "bun.exe"]];
+
+/// Finds `bun.exe`: the override first, then each directory of PATH and the fixed places, each in both layouts.
+pub(crate) fn find_bun(path: Option<&OsString>, over: Option<PathBuf>, fixed: &[PathBuf]) -> Option<PathBuf> {
+    if let Some(file) = over.filter(|file| file.is_file()) {
+        return Some(file);
+    }
+    let on_path = path.into_iter().flat_map(|value| std::env::split_paths(value).collect::<Vec<_>>());
+    on_path
+        .chain(fixed.iter().cloned())
+        .flat_map(|dir| BUN_LAYOUTS.iter().map(move |layout| layout.iter().fold(dir.clone(), |at, part| at.join(part))))
+        .find(|candidate| candidate.is_file())
+}
+
+/// Bun on this machine: the override, PATH, the places its installer uses (`BUN_INSTALL`, `%USERPROFILE%\.bun`) and the npm global folder (`%APPDATA%\npm`).
 fn bun_program() -> Option<PathBuf> {
     let mut fixed: Vec<PathBuf> = Vec::new();
     if let Some(install) = env_dir("BUN_INSTALL") {
@@ -134,7 +153,10 @@ fn bun_program() -> Option<PathBuf> {
     if let Some(home) = env_dir("USERPROFILE") {
         fixed.push(home.join(".bun").join("bin"));
     }
-    find_program("bun.exe", std::env::var_os("PATH").as_ref(), &fixed)
+    if let Some(roaming) = env_dir("APPDATA") {
+        fixed.push(roaming.join("npm"));
+    }
+    find_bun(std::env::var_os("PATH").as_ref(), env_dir(BUN_OVERRIDE_ENV), &fixed)
 }
 
 fn rebuild_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -196,7 +218,7 @@ pub(crate) fn app_rebuild_start(app: AppHandle, profile: String) -> Result<(), S
         return Err("rebuild_running".into());
     }
     let data = crate::data_dir(&app).map_err(|error| error.to_string())?;
-    let bun = bun_program().ok_or("rebuild_start_failed: bun was not found (not on PATH, and not in BUN_INSTALL or the .bun folder of the user profile)")?;
+    let bun = bun_program().ok_or("rebuild_start_failed: bun was not found (looked in PATH, BUN_INSTALL, the .bun folder of the user profile and the npm global folder; set AGENT_HARNESS_BUN to the path of bun.exe)")?;
     let script = launch_script(&bun, &root, &dir, &data, &profile);
     let mut command = std::process::Command::new(powershell_program());
     command.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
@@ -317,6 +339,36 @@ mod tests {
         assert_eq!(find_program("two.exe", Some(&path), &[fixed.clone()]), Some(fixed.join("two.exe")));
         assert_eq!(find_program("two.exe", None, &[fixed.clone()]), Some(fixed.join("two.exe")));
         assert_eq!(find_program("three.exe", Some(&path), &[fixed]), None);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn bun_is_found_in_the_installer_layout_and_in_the_npm_global_package() {
+        let dir = folder("bun-layouts");
+        let (installer, npm) = (dir.join("installer"), dir.join("npm"));
+        let package = npm.join("node_modules").join("bun").join("bin");
+        fs::create_dir_all(&installer).unwrap();
+        fs::create_dir_all(&package).unwrap();
+        fs::write(installer.join("bun.exe"), b"").unwrap();
+        fs::write(package.join("bun.exe"), b"").unwrap();
+        assert_eq!(find_bun(None, None, &[installer.clone()]), Some(installer.join("bun.exe")));
+        assert_eq!(find_bun(None, None, &[npm.clone()]), Some(package.join("bun.exe")));
+        let path = std::env::join_paths([&npm]).unwrap();
+        assert_eq!(find_bun(Some(&path), None, &[]), Some(package.join("bun.exe")));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_bun_named_by_hand_wins_and_a_missing_one_is_ignored() {
+        let dir = folder("bun-override");
+        let (named, other) = (dir.join("named").join("bun.exe"), dir.join("other"));
+        fs::create_dir_all(named.parent().unwrap()).unwrap();
+        fs::create_dir_all(&other).unwrap();
+        fs::write(&named, b"").unwrap();
+        fs::write(other.join("bun.exe"), b"").unwrap();
+        assert_eq!(find_bun(None, Some(named.clone()), &[other.clone()]), Some(named));
+        assert_eq!(find_bun(None, Some(dir.join("missing.exe")), &[other.clone()]), Some(other.join("bun.exe")));
+        assert_eq!(find_bun(None, None, &[dir.join("empty")]), None);
         let _ = fs::remove_dir_all(dir);
     }
 }

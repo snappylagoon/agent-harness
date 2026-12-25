@@ -2,7 +2,7 @@
 
 The command palette has **Rebuild the app**. It builds the latest `dev` in a separate folder while the app keeps working, then swaps: the app closes and the new build opens. It exists for the desktop app that runs from a checkout (`bun run app:desktop:local`). An installed app is not built from a checkout, so the command is hidden there.
 
-The app starts the runner with full paths. It does not trust its own `PATH`, which can be short when the app starts from a shortcut or from the managed launcher. Windows PowerShell comes from `%SystemRoot%\System32\WindowsPowerShell\v1.0`. Bun comes from `PATH`, then `BUN_INSTALL\bin`, then `%USERPROFILE%\.bun\bin`. When bun is nowhere, the start fails with `rebuild_start_failed: bun was not found`.
+The app starts the runner with full paths. It does not trust its own `PATH`, which can be short when the app starts from a shortcut or from the managed launcher. Windows PowerShell comes from `%SystemRoot%\System32\WindowsPowerShell\v1.0`. Bun comes from the file named by `AGENT_HARNESS_BUN` (a path to `bun.exe`), then `PATH`, then `BUN_INSTALL\bin`, then `%USERPROFILE%\.bun\bin`, then the npm global folder `%APPDATA%\npm`. In each folder the app looks for `bun.exe` and for `node_modules\bun\bin\bun.exe`: a bun installed with `npm install -g bun` has only a `bun.cmd` shim in the npm folder, and the real program sits in that package. When bun is nowhere, the start fails with `rebuild_start_failed: bun was not found`, and the message lists the places it looked in.
 
 ## What the person sees
 

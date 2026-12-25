@@ -174,6 +174,7 @@ class Turn {
       node: this.name,
       generation,
       address: this.address || this.context.settings.modelId,
+      context: signal.context,
     });
     let message = generation.message;
     if (message.id === null) {

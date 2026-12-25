@@ -96,6 +96,12 @@ export type SessionMessageContext = {
   outputCostUsd: string | null;
   components: SessionContextComponent[];
   promptDigest: string | null;
+  /** The context window the harness reported with this request; null when it reported none. */
+  windowTokens: number | null;
+  /** The model address or route the request ran on, for matching a runtime window to the current selection. */
+  route: string | null;
+  /** The harness's own session or thread id that served the request. */
+  harnessSessionId: string | null;
   at: Date;
   createdAt: Date | null;
 };
@@ -112,6 +118,9 @@ export function newSessionMessageContext(
     outputCostUsd: null,
     components: [],
     promptDigest: null,
+    windowTokens: null,
+    route: null,
+    harnessSessionId: null,
     createdAt: null,
     ...init,
   };

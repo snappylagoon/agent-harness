@@ -13,6 +13,7 @@ export {
 } from "./Transcript";
 export type { AiConversationParts } from "./Transcript";
 export {
+  AiContextMeasurementSchema,
   AiTurnSchema,
   AiStopReason,
   AiStopReasonSchema,
@@ -23,7 +24,7 @@ export {
   isAiCallError,
   isAiTurn,
 } from "./Result";
-export type { AiCallResult, AiTurn, AiUsage, AiUsageUnit } from "./Result";
+export type { AiCallResult, AiContextMeasurement, AiTurn, AiUsage, AiUsageUnit } from "./Result";
 export {
   AiEmbeddingSelectionSchema,
   AiTextSelectionSchema,

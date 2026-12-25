@@ -758,6 +758,9 @@ export const SessionContext = z.object({
   output_tokens: Count.nullable(),
   input_cost_usd: Money.nullable(),
   output_cost_usd: Money.nullable(),
+  window_tokens: Count.nullable().default(null).meta({ description: "The context window the running harness reported with the last request; null when it reported none or the measurement is stale" }),
+  route: nstr.default(null).meta({ description: "The model address the last request ran on; a runtime window applies only while it matches the session's selected model" }),
+  harness_session_id: nstr.default(null).meta({ description: "The harness's own session or thread id that served the last request" }),
   components: z.array(ContextComponent),
   not_recorded: z.array(z.enum(CONTEXT_KINDS)),
   by_kind: z.object({

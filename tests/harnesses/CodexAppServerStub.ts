@@ -77,10 +77,17 @@ async function run(): Promise<void> {
   notify("item/agentMessage/delta", { threadId: "thr_1", turnId: "turn_1", itemId: "msg_1", delta: "all " });
   notify("item/agentMessage/delta", { threadId: "thr_1", turnId: "turn_1", itemId: "msg_1", delta: "done" });
   notify("item/completed", { threadId: "thr_1", turnId: "turn_1", item: { id: "msg_1", type: "agentMessage", text: "all done" } });
-  notify("thread/tokenUsage/updated", {
-    threadId: "thr_1",
-    turnId: "turn_1",
-    tokenUsage: { last: { totalTokens: 30, inputTokens: 24, cachedInputTokens: 8, outputTokens: 5, reasoningOutputTokens: 0 }, total: {} },
-  });
+  // A turn with two requests: each reports its own prompt as `last` and the thread's growing sum as `total`.
+  for (let request = 1; request <= 2; request += 1) {
+    const prompt = request * 40_000;
+    const response = request * 500;
+    const last = { totalTokens: 40_500, inputTokens: 40_000, cachedInputTokens: 10_000, outputTokens: 500, reasoningOutputTokens: 0 };
+    const total = { totalTokens: prompt + response, inputTokens: prompt, cachedInputTokens: request * 10_000, outputTokens: response, reasoningOutputTokens: 0 };
+    notify("thread/tokenUsage/updated", {
+      threadId: "thr_1",
+      turnId: "turn_1",
+      tokenUsage: { last, total, modelContextWindow: 200_000 },
+    });
+  }
   notify("turn/completed", { threadId: "thr_1", turn: turn("completed") });
 }

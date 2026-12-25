@@ -1,5 +1,5 @@
 
-import type { AiStopReason, AiUsage } from "@agent-harness/core/generation/index";
+import type { AiContextMeasurement, AiStopReason, AiUsage } from "@agent-harness/core/generation/index";
 import type { AiContent } from "@agent-harness/core/Messages";
 
 export type AiCliInit = {
@@ -35,6 +35,8 @@ export type AiCliMessageEnd = {
   readonly stopReason?: AiStopReason | null;
   readonly usage?: AiUsage | null;
   readonly costUsd?: number | null;
+  /** The latest request's prompt size and reported window, when the harness observed them apart from the billed usage. */
+  readonly context?: AiContextMeasurement | null;
 };
 
 export type AiCliMessageStop = { readonly type: "message_stop" };

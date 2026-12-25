@@ -133,7 +133,7 @@ export { bedrockRuntimeClient } from "./bindings/bedrock/Binding";
 export { AiResolvedTextSettingsSchema, AiReasoningEffort } from "./generation/Settings";
 export { aiReasoningEffortFromStandard, aiReasoningEffortToStandard } from "./generation/Settings";
 export type { AiResolvedTextSettings, AiResolvedDecisionSettings, AiResolvedExtractionsSettings, AiResolvedRerankSettings } from "./generation/Settings";
-export { type AiTurn, type AiUsage, AiTurnSchema, AiStopReason, AiUsageSchema } from "./generation";
+export { type AiContextMeasurement, type AiTurn, type AiUsage, AiContextMeasurementSchema, AiTurnSchema, AiStopReason, AiUsageSchema } from "./generation";
 export { textInTextOut } from "./models/Capabilities";
 export { isResolvedModel, parseProviderModel, providerModelAddress, resolvedAddress } from "./models/Catalogue";
 export { resolveAddress } from "./models/Lookup";

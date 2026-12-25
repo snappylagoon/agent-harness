@@ -2,7 +2,7 @@ import { RequestShapeSchema } from "../records/RequestShape";
 import { z } from "zod";
 
 import { AiApprovalAskSchema, AiApprovalDurationSchema, AiAnswerSchema, AiQuestionAskSchema } from "@agent-harness/core/ask/index";
-import { AiCallerSchema, AiTurnSchema, AiUsageSchema, AiMessageSchema } from "@agent-harness/core";
+import { AiCallerSchema, AiContextMeasurementSchema, AiTurnSchema, AiUsageSchema, AiMessageSchema } from "@agent-harness/core";
 import { AiCallErrorSchema } from "@agent-harness/core/Errors";
 import { AiDeltaSchema, AiReasoningEffortSchema } from "@agent-harness/core/generation/index";
 import { OperationAttemptSchema, OperationEventKind, OperationRunSchema } from "@agent-harness/core/operations/Run";
@@ -313,6 +313,8 @@ export const AiModelGeneratedEvent = defineEvent(K.ModelGenerated, {
   address: nullableString,
   firstTokenMs: z.number().int().min(0).nullable().default(null),
   slotWaitMs: z.number().int().min(0).nullable().default(null),
+  /** The latest request's prompt size and reported window when the harness observed them apart from the billed usage. */
+  context: AiContextMeasurementSchema.nullable().default(null),
 });
 
 export const AiModelRetryingEvent = defineEvent(K.ModelRetrying, {

@@ -13,7 +13,7 @@ import {
   type AcpSessionUpdate,
   type AcpToolCallContent,
 } from "@agent-harness/acp";
-import { AGHA_MCP_SERVER, AiErrorCode, AiStopReason, type AiUsage } from "@agent-harness/core";
+import { AGHA_MCP_SERVER, AiErrorCode, AiStopReason, type AiContextMeasurement, type AiUsage } from "@agent-harness/core";
 import { AiApprovalDuration, AiCallErrorKind } from "@agent-harness/core";
 import { aiCallError } from "@agent-harness/core/generation/index";
 import {
@@ -106,6 +106,9 @@ export class AcpTurnSignals implements IAiCallsKnown {
   private text = "";
   private hasTools = false;
   private pendingThought = "";
+  /** The session id the agent opened, once it is known; carried in the context measurement. */
+  harnessSessionId: string | null = null;
+  private context: AiContextMeasurement | null = null;
 
   constructor(private readonly options: AcpTurnSignalsOptions) {
     this.normaliser = new Normaliser({ address: options.address, starts: () => false });
@@ -161,6 +164,13 @@ export class AcpTurnSignals implements IAiCallsKnown {
         const title = typeof update.title === "string" ? update.title.trim() : "";
         return title === "" ? [] : [aiSessionTitled(title)];
       }
+      case AcpSessionUpdateKind.UsageUpdate: {
+        const used = typeof update.used === "number" && Number.isSafeInteger(update.used) && update.used >= 0 ? update.used : null;
+        if (used === null) return this.ignore(update.sessionUpdate);
+        const size = typeof update.size === "number" && Number.isSafeInteger(update.size) && update.size > 0 ? update.size : null;
+        this.context = { inputTokens: used, windowTokens: size, route: null, harnessSessionId: this.harnessSessionId };
+        return [];
+      }
       default:
         return this.ignore(update.sessionUpdate);
     }
@@ -196,8 +206,9 @@ export class AcpTurnSignals implements IAiCallsKnown {
 
   private closeMessage(usage?: AiUsage | null): AiHarnessSignal[] {
     const out = this.commitText();
-    if (usage !== undefined && usage !== null) {
-      out.push(...this.normaliser.feed([{ type: "message_end", stopReason: AiStopReason.EndTurn, usage }]));
+    const context = this.context;
+    if ((usage !== undefined && usage !== null) || context !== null) {
+      out.push(...this.normaliser.feed([{ type: "message_end", stopReason: AiStopReason.EndTurn, usage: usage ?? null, context }]));
     }
     out.push(...this.normaliser.feed([{ type: "message_stop" }]));
     this.currentId = null;
@@ -258,7 +269,7 @@ export class AcpTurnSignals implements IAiCallsKnown {
 
   finish(end: AiHarnessEnd, usage?: AiUsage | null): AiHarnessSignal[] {
     const out: AiHarnessSignal[] = [];
-    if (usage !== undefined && usage !== null && this.currentId === null) {
+    if (((usage !== undefined && usage !== null) || this.context !== null) && this.currentId === null) {
       out.push(...this.openMessage(false));
     }
     out.push(...this.closeMessage(usage));

@@ -4,6 +4,8 @@ import { ContextKind, aiMessageForModel, roughContextComponents, sumUsd } from "
 import type { AiContextComponent, AiContextShares, AiCaller, AiMessage } from "@agent-harness/core";
 import { SessionAction } from "../Access";
 import type { SessionContextComponent, SessionMessageContext, SessionTurn } from "../records";
+import type { Session } from "../records/Session";
+import { splitAddress } from "../Usage";
 import { loadSession, timelineOf } from "./Support";
 import type { SessionEnv } from "./Support";
 
@@ -28,6 +30,12 @@ export type MeasureSessionContextOutput = {
   readonly inputCostUsd: string | null;
   readonly outputCostUsd: string | null;
   readonly components: readonly SessionContextComponent[];
+  /** The window the running harness reported with the last request; null when unknown or stale. */
+  readonly windowTokens: number | null;
+  /** The model address the harness ran the last request on, for matching the window to the session's selection. */
+  readonly route: string | null;
+  /** The harness's own session or thread id that served the last request. */
+  readonly harnessSessionId: string | null;
   readonly notRecorded: readonly ContextKind[];
   readonly byKind: AiContextShares;
   readonly byServer: readonly ToolServerShare[];
@@ -158,6 +166,68 @@ function compactedAfterLastCall(
   return false;
 }
 
+/** The model the session is set to run next (its label), when it names one. */
+function selectedModelOf(session: Session): string | null {
+  const label = session.labels["model"];
+  if (typeof label !== "string" || label === "") {
+    return null;
+  }
+  return splitAddress(label)[1];
+}
+
+/** A turn after the one that owns the last request changed model, reasoning or harness: the old request no longer describes the selection. */
+function settingsChangedAfterLastCall(last: SessionMessageContext, turns: readonly SessionTurn[], depth: ReadonlyMap<string, number>): boolean {
+  const lastDepth = depth.get(last.turnId) ?? -1;
+  for (const turn of turns) {
+    if (turn.depth <= lastDepth) {
+      continue;
+    }
+    const separators = turn.snapshot["separators"];
+    if (!Array.isArray(separators)) {
+      continue;
+    }
+    if (separators.some((entry) => typeof entry === "object" && entry !== null && (entry as { kind?: unknown }).kind === "settings_changed")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** The model the last request ran on differs from the session's selection now (the selection changed before a new turn started). */
+function modelChangedSince(session: Session, last: SessionMessageContext, turn: SessionTurn | undefined): boolean {
+  const selected = selectedModelOf(session);
+  if (selected === null) {
+    return false;
+  }
+  const ranOn = turn?.model ?? null;
+  const stored = ranOn !== null && ranOn !== "" ? splitAddress(ranOn)[1] : last.model;
+  return stored !== selected;
+}
+
+/** A turn that started after the last request: its harness session is new, so the earlier runtime window is not trusted until it reports one. */
+function startedAfterLastCall(last: SessionMessageContext, turns: readonly SessionTurn[], depth: ReadonlyMap<string, number>): boolean {
+  const lastDepth = depth.get(last.turnId) ?? -1;
+  return turns.some((turn) => turn.depth > lastDepth && turn.startedAt !== null);
+}
+
+/** The turn owning the last request was resolved (resumed) after it: resuming starts a new harness session with its own window. */
+function resumedAfterLastCall(last: SessionMessageContext, turn: SessionTurn | undefined): boolean {
+  if (turn === undefined || !Array.isArray(turn.resolutions) || turn.resolutions.length === 0) {
+    return false;
+  }
+  for (const entry of turn.resolutions) {
+    if (typeof entry !== "object" || entry === null || !("at" in entry)) {
+      continue;
+    }
+    const raw = (entry as { at: unknown }).at;
+    const time = raw instanceof Date ? raw.getTime() : typeof raw === "string" ? new Date(raw).getTime() : NaN;
+    if (Number.isFinite(time) && time > last.at.getTime()) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export async function measureSessionContext(env: SessionEnv, input: MeasureSessionContextInput): Promise<MeasureSessionContextOutput> {
   const session = await loadSession(env, input.sessionId, input.caller, { action: SessionAction.View });
   const timeline = await timelineOf(env, session, input.timelineId);
@@ -176,8 +246,13 @@ export async function measureSessionContext(env: SessionEnv, input: MeasureSessi
   }
   let depth = new Map(turns.map((turn) => [turn.id, turn.depth]));
   const compacted = last !== undefined && compactedAfterLastCall(last, turns, depth);
-  if (last !== undefined && !compacted) {
+  const owner = last === undefined ? undefined : turns.find((turn) => turn.id === last.turnId);
+  const contentStale =
+    last !== undefined &&
+    (settingsChangedAfterLastCall(last, turns, depth) || modelChangedSince(session, last, owner));
+  if (last !== undefined && !compacted && !contentStale) {
     const components = [...last.components].sort(largestFirst);
+    const runtimeValid = !startedAfterLastCall(last, turns, depth) && !resumedAfterLastCall(last, owner);
     return {
       timelineId: timeline.id,
       source: "last_request",
@@ -191,6 +266,9 @@ export async function measureSessionContext(env: SessionEnv, input: MeasureSessi
       inputCostUsd: last.inputCostUsd,
       outputCostUsd: last.outputCostUsd,
       components,
+      windowTokens: runtimeValid ? last.windowTokens : null,
+      route: runtimeValid ? last.route : null,
+      harnessSessionId: runtimeValid ? last.harnessSessionId : null,
       notRecorded: [],
       byKind: sharesOf(components),
       byServer: serverSharesOf(components),
@@ -223,6 +301,9 @@ export async function measureSessionContext(env: SessionEnv, input: MeasureSessi
     inputCostUsd: null,
     outputCostUsd: null,
     components,
+    windowTokens: null,
+    route: null,
+    harnessSessionId: null,
     notRecorded: compacted ? [] : [ContextKind.System, ContextKind.Skill, ContextKind.ToolDefinition],
     byKind: sharesOf(components),
     byServer: serverSharesOf(components),

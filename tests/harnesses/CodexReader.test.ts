@@ -90,6 +90,57 @@ describe("codex reader: one notification, its events", () => {
     ]);
   });
 
+  test("three requests: billing adds up their input, the context is the latest request and the reported window", () => {
+    const reader = new CodexReader();
+    reader.read("thread/started", { thread: { id: "thr_ctx" } });
+    reader.read("item/agentMessage/delta", { delta: "x" });
+    reader.read("item/completed", { item: { id: "m", type: "agentMessage", text: "x" } });
+    let input = 0;
+    let cached = 0;
+    let output = 0;
+    for (let request = 1; request <= 3; request += 1) {
+      input += 80_000;
+      cached += 20_000;
+      output += 1_000;
+      const last = { totalTokens: 80_000 + 1_000, inputTokens: 80_000, cachedInputTokens: 20_000, outputTokens: 1_000 };
+      reader.read("thread/tokenUsage/updated", { threadId: "thr_ctx", tokenUsage: { last, total: { totalTokens: input + output, inputTokens: input, cachedInputTokens: cached, outputTokens: output }, modelContextWindow: 200_000 } });
+    }
+    const events = reader.read("turn/completed", { turn: { id: "u", status: "completed" } });
+    expect(events).toMatchObject([
+      {
+        type: "message_end",
+        usage: { inputTokens: 180_000, cacheReadTokens: 60_000, outputTokens: 3_000 },
+        context: { inputTokens: 80_000, windowTokens: 200_000, harnessSessionId: "thr_ctx" },
+      },
+      { type: "message_stop" },
+      { type: "result", text: "x" },
+    ]);
+  });
+
+  test("a repeated token usage notification bills nothing twice", () => {
+    const reader = new CodexReader();
+    reader.read("thread/started", { thread: { id: "thr_rep" } });
+    reader.read("item/agentMessage/delta", { delta: "x" });
+    reader.read("item/completed", { item: { id: "m", type: "agentMessage", text: "x" } });
+    const last = { inputTokens: 80_000, cachedInputTokens: 20_000, outputTokens: 1_000 };
+    const update = { threadId: "thr_rep", tokenUsage: { last, total: { inputTokens: 80_000, cachedInputTokens: 20_000, outputTokens: 1_000 }, modelContextWindow: 200_000 } };
+    reader.read("thread/tokenUsage/updated", update);
+    reader.read("thread/tokenUsage/updated", update);
+    const events = reader.read("turn/completed", { turn: { id: "u", status: "completed" } });
+    expect(events?.[0]).toMatchObject({ type: "message_end", usage: { inputTokens: 60_000, cacheReadTokens: 20_000, outputTokens: 1_000 }, context: { inputTokens: 80_000, windowTokens: 200_000 } });
+  });
+
+  test("a repeated last without a total is not billed twice either", () => {
+    const reader = new CodexReader();
+    reader.read("item/agentMessage/delta", { delta: "x" });
+    reader.read("item/completed", { item: { id: "m", type: "agentMessage", text: "x" } });
+    const last = { inputTokens: 24, cachedInputTokens: 8, outputTokens: 5 };
+    reader.read("thread/tokenUsage/updated", { tokenUsage: { last } });
+    reader.read("thread/tokenUsage/updated", { tokenUsage: { last } });
+    const events = reader.read("turn/completed", { turn: { id: "u", status: "completed" } });
+    expect(events?.[0]).toMatchObject({ type: "message_end", usage: { inputTokens: 16, cacheReadTokens: 8, outputTokens: 5 }, context: { inputTokens: 24, windowTokens: null } });
+  });
+
   test("usage: input minus cached, never negative", () => {
     expect(usageOf({ inputTokens: 5, cachedInputTokens: 9, outputTokens: 1 })).toMatchObject({ inputTokens: 0, cacheReadTokens: 9 });
   });

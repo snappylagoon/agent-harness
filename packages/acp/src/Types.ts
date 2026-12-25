@@ -209,7 +209,14 @@ export type AcpSessionUpdate =
   | { sessionUpdate: typeof AcpSessionUpdateKind.CurrentModeUpdate; currentModeId: string }
   | { sessionUpdate: typeof AcpSessionUpdateKind.ConfigOptionUpdate; configOptions: unknown[] }
   | { sessionUpdate: typeof AcpSessionUpdateKind.SessionInfoUpdate; title?: string | null; updatedAt?: string | null }
-  | { sessionUpdate: typeof AcpSessionUpdateKind.UsageUpdate; [field: string]: unknown };
+  | {
+      sessionUpdate: typeof AcpSessionUpdateKind.UsageUpdate;
+      /** The tokens of the latest request's prompt (cached input counted once). */
+      used?: number | null;
+      /** The context window of the model that served it. */
+      size?: number | null;
+      [field: string]: unknown;
+    };
 
 export interface AcpSessionUpdateParams {
   sessionId: string;

@@ -96638,6 +96638,35 @@
               }
             ]
           },
+          "window_tokens": {
+            "default": null,
+            "description": "The context window the running harness reported with the last request; null when it reported none or the measurement is stale",
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "route": {
+            "default": null,
+            "description": "The model address the last request ran on; a runtime window applies only while it matches the session's selected model",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "harness_session_id": {
+            "default": null,
+            "description": "The harness's own session or thread id that served the last request",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "components": {
             "type": "array",
             "items": {
@@ -96858,6 +96887,9 @@
           "output_tokens",
           "input_cost_usd",
           "output_cost_usd",
+          "window_tokens",
+          "route",
+          "harness_session_id",
           "components",
           "not_recorded",
           "by_kind",

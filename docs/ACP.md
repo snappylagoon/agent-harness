@@ -135,7 +135,7 @@ This is the one-page summary. The sections after it give the detail.
 | `session/request_permission` | agha to editor | `tool.approval_requested`, `approvals.watch` |
 | `session/prompt` result `end_turn`, `max_tokens`, `max_turn_requests`, `refusal`, `cancelled` | agha to editor | `turn.ended` (`AiTurnEnd`, `StopReason.ts`) |
 
-The update kinds `plan`, `config_option_update`, `session_info_update` and `usage_update` are never sent: agha has no matching event yet.
+The update kinds `plan` and `config_option_update` are never sent: agha has no matching event yet. `session_info_update` carries a session title, and `usage_update` (`used` and `size`) becomes the context measurement of the turn's model call (the latest request's prompt and the reported window), not a visible event.
 
 ## What `packages/acp` implements
 

@@ -71,6 +71,25 @@ describe("codex over a scripted app-server", () => {
     expect(result.outcome).toBe("completed");
   }, 60_000);
 
+  test.each([
+    { mode: "patch", isError: false, says: ["output: applied notes.txt", "--- a/notes.txt"] },
+    { mode: "patch-fail", isError: true, says: ["status: failed", "Failed to find expected lines in notes.txt"] },
+  ])("a native file change ($mode) reaches the transcript", async ({ mode, isError, says }) => {
+    const harness = new CodexAppServerHarness({ cwd: dir, command: [process.execPath, stub, mode] });
+    try {
+      const agent = new AiAgent("worker", { model: "x:y", client: new GatewayModel([]), harness, instructions: "Be brief.", approver: async () => false } as never);
+      const response = await agent.request("patch the notes", { caller: USER });
+      expect(response.status).toBe("completed");
+      const result = response.output.flatMap((message) => message.content).find((part) => part.kind === "tool_result");
+      expect(result?.isError).toBe(isError);
+      for (const said of says) {
+        expect(result?.output ?? "").toContain(said);
+      }
+    } finally {
+      harness.stop();
+    }
+  }, 60_000);
+
   test.each(["signed-out", "api-key"])("%s cannot start a subscription turn", async (mode) => {
     const harness = new CodexAppServerHarness({ cwd: dir, command: [process.execPath, stub, mode], options: { codexRoute: { kind: CodexModelRouteKind.Account, modelId: "native-one" } } });
     try {

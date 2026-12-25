@@ -36,6 +36,21 @@ Feature: Codex runs a turn through the harness plugins
       assistant: text "codex says hello"
       """
 
+  Scenario Outline: a file change on codex carries its status, native text and diff
+    Given the extra plugin "codex" from "$REPO/packages/plugin-harnesses/src/Codex.ts" with the options '{"allowAmbientLogin": true, "command": ["bun", "$REPO/tests/bdd/plugins/Harnesses/StubCodex.ts", "codex says hello", "0", "<mode>"]}'
+    And a kernel booted from the standard plugins
+    And the agent is on the harness "codex" with the model "fake:scripted"
+    When I run the agent: "patch the notes"
+    Then the agent's turn ended as "completed"
+    And the turn's tool results were "apply_patch:<state>"
+    And the turn's tool result for "apply_patch" says "<first>"
+    And the turn's tool result for "apply_patch" says "<second>"
+
+    Examples:
+      | mode       | state     | first                     | second                                     |
+      | patch      | succeeded | output: applied notes.txt | --- a/notes.txt                            |
+      | patch-fail | failed    | status: failed            | Failed to find expected lines in notes.txt |
+
   Scenario Outline: a command that codex asks to run is put to the person and answered by <person>: the turn ends <status>
     Given the extra plugin "codex" from "$REPO/packages/plugin-harnesses/src/Codex.ts" with the options '{"allowAmbientLogin": true, "command": ["bun", "$REPO/tests/bdd/plugins/Harnesses/StubCodex.ts", "codex says", "0", "approve"]}'
     And a kernel booted from the standard plugins

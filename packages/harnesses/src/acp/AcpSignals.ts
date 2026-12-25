@@ -81,9 +81,10 @@ export function outputOfCall(content: readonly AcpToolCallContent[] | null | und
     else parts.push(`terminal ${entry.terminalId}`);
   }
   const text = parts.filter((p) => p !== "").join("\n");
-  if (text !== "") return text;
-  if (rawOutput === undefined || rawOutput === null) return "";
-  return typeof rawOutput === "string" ? rawOutput : JSON.stringify(rawOutput);
+  const raw = rawOutput === undefined || rawOutput === null ? "" : typeof rawOutput === "string" ? rawOutput : JSON.stringify(rawOutput);
+  if (text === "") return raw;
+  if (raw === "" || text.includes(raw)) return text;
+  return `${text}\n${raw}`;
 }
 
 export interface AcpTurnSignalsOptions {

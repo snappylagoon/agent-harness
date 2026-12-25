@@ -1,5 +1,5 @@
 import type { AiCliEvent } from "@agent-harness/agent/harness/cli/Events";
-import { AiStopReason, AiUsageSchema } from "@agent-harness/core";
+import { AiStopReason, AiUsageSchema, shown } from "@agent-harness/core";
 import type { AiUsage } from "@agent-harness/core/generation/Result";
 import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness/core/Messages";
 import { AGHA_MCP_SERVER, mcpToolName } from "@agent-harness/core/McpNames";
@@ -57,6 +57,27 @@ function kindOf(value: unknown): string {
   return isRow(value) ? text(value.type) : text(value);
 }
 
+const FILE_CHANGE_DIFF_CHARS = 4_000;
+const FILE_CHANGE_OUTPUT_CHARS = 12_000;
+
+function fileChangeResult(item: Row, changes: readonly Row[], streamed: string): { readonly output: string; readonly isError: boolean } {
+  const status = text(item.status);
+  const isError = status === CodexItemStatus.Failed || status === CodexItemStatus.Declined;
+  const lines = changes.map((change) => `${kindOf(change.kind)} ${text(change.path)}`);
+  if (isError) lines.push(`status: ${status}`);
+  const error = text(rowOf(item.error).message);
+  if (error !== "") lines.push(`error: ${error}`);
+  const output = text(item.output);
+  const delta = streamed !== "" && (output === "" || !output.includes(streamed)) ? streamed : "";
+  const native = [output, delta].filter((part) => part !== "");
+  if (native.length > 0) lines.push(`output: ${native.join("\n")}`);
+  for (const change of changes) {
+    const diff = text(change.diff);
+    if (diff !== "") lines.push(shown(diff, FILE_CHANGE_DIFF_CHARS));
+  }
+  return { output: shown(lines.join("\n"), FILE_CHANGE_OUTPUT_CHARS), isError };
+}
+
 export class CodexReader {
   private thread = "";
   private counter = 0;
@@ -65,6 +86,7 @@ export class CodexReader {
   private readonly textItems = new Map<string, number>();
   private readonly shown = new Set<string>();
   private readonly openCalls = new Set<string>();
+  private readonly fileChangeOutput = new Map<string, string>();
   private readonly deferred: { readonly method: string; readonly params: Row }[] = [];
   private lastText = "";
   private turns = 0;
@@ -184,6 +206,14 @@ export class CodexReader {
         this.usage = addUsage(this.usage, usageOf(rowOf(rowOf(params.tokenUsage).last)));
         return [];
       }
+      case CodexNotification.FileChangeOutputDelta: {
+        const itemId = text(params.itemId);
+        const delta = text(params.delta);
+        if (itemId !== "" && delta !== "") {
+          this.fileChangeOutput.set(itemId, (this.fileChangeOutput.get(itemId) ?? "") + delta);
+        }
+        return [];
+      }
       case CodexNotification.ThreadNameUpdated: {
         const title = (text(params.threadName) || text(params.name) || text(params.title)).trim();
         return title === "" ? [] : [{ type: "session_title", title }];
@@ -226,6 +256,7 @@ export class CodexReader {
 
   private completed(turn: Row): AiCliEvent[] {
     const status = text(turn.status);
+    this.fileChangeOutput.clear();
     const events: AiCliEvent[] = [];
     if (status === CodexTurnStatus.Interrupted) {
       this.message = null;
@@ -278,10 +309,11 @@ export class CodexReader {
       case CodexItemType.FileChange: {
         const changes = Array.isArray(item.changes) ? item.changes.map(rowOf) : [];
         const input = { changes: changes.map((change) => ({ path: text(change.path), kind: kindOf(change.kind) })) };
-        return this.call(done, id, CodexTool.ApplyPatch, input, () => ({
-          output: changes.map((change) => `${kindOf(change.kind)} ${text(change.path)}`).join("\n"),
-          isError: item.status === CodexItemStatus.Failed || item.status === CodexItemStatus.Declined,
-        }));
+        return this.call(done, id, CodexTool.ApplyPatch, input, () => {
+          const streamed = this.fileChangeOutput.get(id) ?? "";
+          this.fileChangeOutput.delete(id);
+          return fileChangeResult(item, changes, streamed);
+        });
       }
       case CodexItemType.McpToolCall: {
         const name = text(item.server) === this.server ? text(item.tool) : mcpToolName(text(item.server), text(item.tool));

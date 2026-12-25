@@ -3,14 +3,16 @@ import {
   AcpPermissionOptionKind as OK,
   AcpSessionUpdateKind as U,
   AcpStopReason as S,
+  AcpToolCallContentType,
   AcpToolCallStatus,
   AcpToolKind,
   type AcpPermissionOption,
   type AcpStopReason,
   type AcpSessionUpdate,
+  type AcpToolCallContent,
 } from "../../packages/acp/src";
 import { AiApprovalDuration } from "@agent-harness/core/ask/index";
-import { AcpTurnSignals, endOfStopReason, permissionOutcome, toolNameOfKind, usageOfAcpResult } from "@agent-harness/harnesses";
+import { AcpTurnSignals, endOfStopReason, outputOfCall, permissionOutcome, toolNameOfKind, usageOfAcpResult } from "@agent-harness/harnesses";
 
 const text = (t: string): AcpSessionUpdate => ({ sessionUpdate: U.AgentMessageChunk, content: { type: "text", text: t } });
 const mapper = () => new AcpTurnSignals({ turnId: "t1", address: "grok-test" });
@@ -48,6 +50,29 @@ describe("session/update to signals", () => {
       ...m.update({ sessionUpdate: U.ToolCallUpdate, toolCallId: "c1", status: AcpToolCallStatus.Failed }),
     ];
     expect((out.at(-1) as { outcome: { kind: string } }).outcome.kind).toBe("failed");
+  });
+
+  test("a diff entry does not mask error text from rawOutput", () => {
+    const diff: AcpToolCallContent[] = [{ type: AcpToolCallContentType.Diff, path: "a.txt", newText: "x" }];
+    expect(outputOfCall(diff, undefined)).toBe("changed a.txt");
+    expect(outputOfCall(diff, "patch does not apply")).toBe("changed a.txt\npatch does not apply");
+    const content: AcpToolCallContent[] = [{ type: AcpToolCallContentType.Content, content: { type: "text", text: "patch does not apply" } }];
+    expect(outputOfCall(content, "patch does not apply")).toBe("patch does not apply");
+
+    const m = mapper();
+    const out = [
+      ...m.update({ sessionUpdate: U.ToolCall, toolCallId: "c1", title: "Edit a.txt", kind: AcpToolKind.Edit, status: AcpToolCallStatus.InProgress }),
+      ...m.update({
+        sessionUpdate: U.ToolCallUpdate,
+        toolCallId: "c1",
+        status: AcpToolCallStatus.Failed,
+        content: diff,
+        rawOutput: "patch does not apply",
+      }),
+    ];
+    const ended = out.at(-1) as { outcome: { kind: string; error?: { message: string } } };
+    expect(ended.outcome.kind).toBe("failed");
+    expect(ended.outcome.error?.message).toBe("changed a.txt\npatch does not apply");
   });
 
   test("a call that waits for a person is not started by an in-progress update", () => {

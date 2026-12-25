@@ -223,11 +223,12 @@ Facts behind it:
 | server request | `item/commandExecution/requestApproval`, `item/fileChange/requestApproval` | reply `{ decision }`: `accept`, `decline`, `cancel` (`acceptForSession` is never sent) |
 | server request | `item/permissions/requestApproval` | reply `{ permissions, scope }`; a refusal is `{ permissions: {} }` |
 | notification | `turn/started`, `turn/completed` | the turn's status: `completed`, `interrupted`, `failed` |
-| notification | `item/started`, `item/completed` | `agentMessage`, `reasoning`, `commandExecution` (tool `shell`), `fileChange` (`apply_patch`), `mcpToolCall` |
+| notification | `item/started`, `item/completed` | `agentMessage`, `reasoning`, `commandExecution` (tool `shell`), `fileChange` (`apply_patch`), `mcpToolCall`; a finished `fileChange` result keeps its native `output`, `error.message`, a failure `status` marker and a bounded `diff` |
+| notification | `item/fileChange/outputDelta` | text of a running `apply_patch`, appended to its result when the item completes |
 | notification | `item/agentMessage/delta`, `item/reasoning/*Delta` | text and reasoning deltas |
 | notification | `thread/tokenUsage/updated`, `error` | usage; `error` with `willRetry: true` keeps the turn active |
 
-A person's refusal ends the turn (`cancel`), as for the other CLI harnesses. The offline stub is `tests/bdd/plugins/Harnesses/StubCodex.ts`: `bun StubCodex.ts <text> <delay ms> <mode>` with the modes `tools`, `approve`, `fail`, `crash`; the harness appends `app-server`.
+A person's refusal ends the turn (`cancel`), as for the other CLI harnesses. The offline stub is `tests/bdd/plugins/Harnesses/StubCodex.ts`: `bun StubCodex.ts <text> <delay ms> <mode>` with the modes `tools`, `approve`, `patch`, `patch-fail`, `fail`, `crash`; the harness appends `app-server`.
 
 ## The six harnesses compared
 

@@ -32,7 +32,6 @@
     "./SyncCalls": "./src/SyncCalls.ts",
     "./Counters": "./src/Counters.ts",
     "./Coalesce": "./src/Coalesce.ts",
-    "./StallWatchdog": "./src/StallWatchdog.ts",
     "./TaskFolderErrorReasons": "./src/TaskFolderErrorReasons.ts",
     "./*": {
       "repo": "./src/*.ts"

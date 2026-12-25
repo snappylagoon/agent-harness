@@ -265,7 +265,7 @@ export function composerTests(): void {
       expect(await waitingKinds(ui)).toEqual([]);
     });
 
-    test("Ctrl+Enter while editing a queued message saves it and does not steer", async () => {
+    test("Ctrl+Enter while editing a queued message saves it and steers it", async () => {
       const ui = await chat(true);
       await ui.client.turns.start({ sessionId: ui.sessionId, message: "queued text" });
       const chip = await waitFor(() => queueButton(ui, 1));
@@ -275,7 +275,7 @@ export function composerTests(): void {
       type(ui.box, "edited text");
       press(ui.box, { ctrlKey: true });
       await waitUntilGone(() => ui.form.queryByRole("button", { name: "Save edit" }));
-      expect(await waitingKinds(ui)).toEqual(["message"]);
+      await waitFor(async () => expect(await waitingKinds(ui)).toEqual(["steer"]));
     });
 
     test("Ctrl+Enter when the turn takes no steer queues the message and says so", async () => {

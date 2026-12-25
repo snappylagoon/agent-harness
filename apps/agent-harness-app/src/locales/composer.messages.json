@@ -6,7 +6,7 @@
   { "id": "app.composer.removeFile", "message": "Remove {name}", "comment": "Attachment action accessible name; name is an unchanged filename." },
   { "id": "app.composer.removeAttachment", "message": "Remove attachment {name}", "comment": "Accessible name of the round remove button on an image preview; name is an unchanged filename." },
   { "id": "app.composer.message", "message": "Message", "comment": "Composer textarea accessible name." },
-  { "id": "app.composer.editHint", "message": "Editing a queued message. Enter to save, Esc to cancel", "comment": "Queued edit placeholder." },
+  { "id": "app.composer.editHint", "message": "Editing a queued message. Enter to save, Ctrl+Enter to steer, Esc to cancel", "comment": "Queued edit placeholder." },
   { "id": "app.composer.queueHint", "message": "Enter to queue, Ctrl+Enter to steer", "comment": "Running turn placeholder." },
   { "id": "app.composer.sendHint", "message": "Ask anything, @ to mention, / for actions", "comment": "Idle composer placeholder." },
   { "id": "app.composer.cancelEditTip", "message": "Cancel edit (Esc)", "comment": "Composer action tooltip." },

@@ -326,7 +326,7 @@ export const messages: Messages = {
     "Dictation is not supported on this platform."
   ],
   "app.composer.editHint": [
-    "Editing a queued message. Enter to save, Esc to cancel"
+    "Editing a queued message. Enter to save, Ctrl+Enter to steer, Esc to cancel"
   ],
   "app.composer.editingQueued": [
     "Editing a queued message"

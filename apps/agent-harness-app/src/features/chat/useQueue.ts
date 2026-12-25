@@ -57,7 +57,7 @@ export type UseQueue = {
   readonly remove: (requestId: string) => Promise<void>;
   readonly beginEdit: (requestId: string) => Promise<EditStarted | null>;
   readonly renew: (requestId: string, leaseId: string) => Promise<void>;
-  readonly commit: (requestId: string, leaseId: string, text: string) => Promise<void>;
+  readonly commit: (requestId: string, leaseId: string, text: string, options?: { readonly steer?: boolean }) => Promise<void>;
   readonly cancel: (requestId: string, leaseId: string) => Promise<void>;
 };
 
@@ -158,10 +158,23 @@ export function useQueue(sessionId: string | null, options: { readonly editing: 
     }
   };
 
-  const commit = async (requestId: string, leaseId: string, text: string): Promise<void> => {
+  const commit = async (requestId: string, leaseId: string, text: string, options?: { readonly steer?: boolean }): Promise<void> => {
     if (sessionId !== null) {
       try {
-        await client.turns.queue.edit.commit({ sessionId, requestId, leaseId, message: text });
+        const out = await client.turns.queue.edit.commit({ sessionId, requestId, leaseId, message: text });
+        if (options?.steer && out.turn === null && out.request.state === "queued") {
+          apply({ id: requestId, event: { type: ItemEventType.Steer } });
+          try {
+            await client.turns.queue.promote({ sessionId, requestId });
+            apply({ id: requestId, event: { type: ItemEventType.Promoted } });
+          } catch (error) {
+            if (reasonOf(error) === FailReason.Gone || reasonOf(error) === FailReason.NothingToSteer) {
+              apply({ id: requestId, event: { type: ItemEventType.Promoted } });
+            } else {
+              refused(requestId, error);
+            }
+          }
+        }
       } finally {
         await refreshAfter();
       }

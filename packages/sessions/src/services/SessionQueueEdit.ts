@@ -21,13 +21,16 @@ import {
   SessionState,
   type SessionTurn,
   SessionTurnState,
+  TurnActionKind,
   newSessionQueueLease,
+  newSessionTurnAction,
   requestPromotedAt,
 } from "../records";
 import { drainQueue } from "./QueueDrain";
 import { LeaseKind, announce, leaseState, releaseLease } from "./QueueLeases";
-import { type SessionEnv, loadSession, sessionAccess, requireState } from "./Support";
+import { type SessionEnv, loadSession, sessionAccess, requireState, wakeTurnAfterCommit } from "./Support";
 import { loadRunSettings } from "./TurnRunner";
+import { actorOfCaller } from "./TurnStart";
 
 const requestMissing = (requestId: string): SessionNotFound =>
   new SessionNotFound("request_not_found", `no request ${requestId} in this session`);
@@ -88,7 +91,12 @@ export async function promoteRequest(env: SessionEnv, input: PromoteRequestInput
   request.disposition = SessionRequestDisposition.Inject;
   request.options = { ...request.options, [PROMOTED_AT]: env.clock.now().toISOString() };
   await env.uow.requests.save(request);
+  const steerer = actorOfCaller(input.caller);
+  await env.uow.turnActions.append(
+    newSessionTurnAction({ sessionId: session.id, turnId: turn.id, requestId: request.id, kind: TurnActionKind.Steer, actorId: steerer.id, actorKind: steerer.kind }),
+  );
   await touch(env, session);
+  wakeTurnAfterCommit(env, turn.id);
   announce(env, session.id, { kind: SessionEventKind.RequestPromoted, requestId: request.id });
   return { request };
 }

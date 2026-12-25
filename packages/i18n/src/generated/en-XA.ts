@@ -326,7 +326,7 @@ export const messages: Messages = {
     "Dïïctáátïïôôn ïïs nôôt süüppôôrtëëd ôôn thïïs pláátfôôrm."
   ],
   "app.composer.editHint": [
-    "ËËdïïtïïng áá qüüëëüüëëd mëëssáágëë. ËËntëër tôô sáávëë, ËËsc tôô cááncëël"
+    "ËËdïïtïïng áá qüüëëüüëëd mëëssáágëë. ËËntëër tôô sáávëë, Ctrl+ËËntëër tôô stëëëër, ËËsc tôô cááncëël"
   ],
   "app.composer.editingQueued": [
     "ËËdïïtïïng áá qüüëëüüëëd mëëssáágëë"

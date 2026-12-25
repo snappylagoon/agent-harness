@@ -6,6 +6,7 @@ import type { SqlEntityManager } from "@mikro-orm/sql";
 
 import { AsyncLock, deferred, type IClock, SystemClock } from "@agent-harness/core";
 import { HostLogKind, HostLogLevel, HostLogThresholdMs, hostLog } from "@agent-harness/core/HostLog";
+import { registerLeaseProbe } from "@agent-harness/core/LeaseGuard";
 import { CONSTRAINT_PREFIX } from "./Columns";
 
 export type MikroEntity = EntitySchema<any>;
@@ -78,6 +79,8 @@ const heldFlow = (): FlowToken | undefined => {
   const token = leaseFlow.getStore();
   return token !== undefined && token.held && !token.released ? token : undefined;
 };
+
+registerLeaseProbe(() => { const token = heldFlow(); return token === undefined ? null : { label: token.label }; });
 
 export type ConnectionTransactionsOptions = {
   readonly timeoutMs?: number;
@@ -439,6 +442,15 @@ export class MikroUnit {
       } catch {
       }
     }
+  }
+
+  /**
+   * Commits the unit if it is active (this frees the lease and releases the flow token), then runs `fn` with no lease context.
+   * The unit begins again at its next use() with a new flow token. Legal only when the caller accepts that earlier writes are committed.
+   */
+  async outside<T>(fn: () => Promise<T>): Promise<T> {
+    await this.commit();
+    return await runDetached(fn);
   }
 
   async rollback(): Promise<void> {

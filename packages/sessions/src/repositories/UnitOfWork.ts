@@ -103,6 +103,9 @@ export interface ISessionUnitOfWork extends AsyncDisposable {
 
   commit(): Promise<void>;
 
+  /** Commits the unit, runs `fn` with the lease free, then lets the unit begin again at its next statement. */
+  outside<T>(fn: () => Promise<T>): Promise<T>;
+
   rollback(): Promise<void>;
 
   lostConnection(error: unknown): boolean;

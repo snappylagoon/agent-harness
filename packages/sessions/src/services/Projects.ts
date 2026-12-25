@@ -14,6 +14,7 @@ import { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused } fr
 import { SessionState, newProject, newProjectPerson, newProjectRepo } from "../records";
 import type { Project, ProjectPerson, ProjectRepo, ProjectRepoDetected } from "../records";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
+import { outsideSafe } from "./OutsideUnit";
 
 export type ProjectServiceOptions = {
   readonly uow: ISessionUnitOfWork;
@@ -81,7 +82,7 @@ export class ProjectService {
 
   constructor(private readonly options: ProjectServiceOptions) {
     this.clock = options.clock ?? systemClock;
-    this.git = options.runGit ?? runGitAsync;
+    this.git = outsideSafe(options.uow, options.runGit ?? runGitAsync);
   }
 
   private get projects() {

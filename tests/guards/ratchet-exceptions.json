@@ -2,6 +2,7 @@
   "modelCallInUnit": {
     "packages/sessions/src/services/SessionOperationRuns.ts": 1
   },
+  "gitInUnit": {},
   "eventKind": {
     "packages/event-bus/src/Types.ts": 4
   },

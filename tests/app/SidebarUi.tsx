@@ -618,6 +618,33 @@ export function sidebarTests(): void {
       expect(window.location.hash).toBe(`#${base}/sessions/${child}`);
     });
 
+    test.each([
+      ["a press on the open row", async (_lead: string, _child: string, row: HTMLElement) => { fireEvent.click(row); }],
+      ["navigation from elsewhere", async (lead: string, _child: string, row: HTMLElement, other: string) => {
+        window.location.hash = `#/chats/sessions/${other}`;
+        await waitFor(() => expect(row.hasAttribute("aria-current")).toBe(false));
+        window.location.hash = `#/sessions/${lead}`;
+      }],
+      ["a press on its sub-agent's strip icon", async (_lead: string, _child: string, row: HTMLElement) => { fireEvent.click(within(row.closest("li")!).getByRole("button", { name: /^researcher:/ })); }],
+      ["navigation to its sub-agent", async (_lead: string, child: string) => { window.location.hash = `#/sessions/${child}`; }],
+    ] as const)("%s expands a collapsed tree, which can be collapsed again", async (_how, select) => {
+      const connection = demoConnection();
+      const { client } = connection;
+      const other = (await client.sessions.create({ title: "Other" })).session.id;
+      const lead = (await client.sessions.create({ title: "Lead" })).session.id;
+      await client.turns.start({ sessionId: lead, message: "delegate it" });
+      const child = await waitFor(async () => (await client.sessions.delegates({ sessionId: lead })).items[0]!.id, { timeout: 3000 });
+      open(`#/sessions/${lead}`, connection);
+      const toggle = await waitFor(() => within(sidebar()).getByRole("button", { name: "Collapse 1 sub-agent of Lead" }), { timeout: 5000 });
+      const row = toggle.closest("li")!.querySelector("a")!;
+      fireEvent.click(toggle);
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      await select(lead, child, row, other);
+      await waitFor(() => expect(toggle.getAttribute("aria-expanded")).toBe("true"));
+      fireEvent.click(toggle);
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    });
+
     test("with the sub-agent's tab shown, the chat's own row is selectable again: a click shows its Chat tab and marks it, not the sub-agent", async () => {
       const { connection } = await seed();
       const { client } = connection;

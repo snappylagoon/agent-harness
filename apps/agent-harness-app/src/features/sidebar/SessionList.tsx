@@ -57,6 +57,8 @@ function useRowDrag(sessionId: string): { draggable?: true; onDragStart?: (event
 
 const WorkingChildren = createContext<ReadonlySet<string>>(new Set());
 
+const PressRow = createContext<() => void>(() => undefined);
+
 const SESSION_LINK = "block pt-1 outline-none after:absolute after:inset-y-0 after:-inset-x-1 after:z-[1] after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-sidebar-ring/50";
 
 const SESSION_ROW = "rounded-lg px-1 hover:bg-sidebar-accent/50 has-[[aria-current=page]]:bg-sidebar-accent has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-accent";
@@ -68,11 +70,12 @@ function SessionItem({ row, current, to, tier, approval = false, showTier = fals
   const prefetch = usePrefetchTranscript();
   const warm = (): void => { if (!current) prefetch(row.id); };
   const subAgentWorking = useContext(WorkingChildren).has(row.id);
+  const press = useContext(PressRow);
   const indicator = approval ? (subAgentWorking ? RowIndicator.Working : RowIndicator.None) : rowIndicatorOf(tier?.tier, current, subAgentWorking);
   return (
     <div className="group/session-row min-w-0 pb-1 text-muted-foreground">
       <Tip label={sessionTitle(row)} side="right">
-        <Link to={to} {...drag} onPointerEnter={warm} onFocus={warm} aria-current={current ? "page" : undefined} className={cn(SESSION_LINK, "aria-[current=page]:text-foreground")}>
+        <Link to={to} {...drag} onPointerEnter={warm} onFocus={warm} onClick={press} aria-current={current ? "page" : undefined} className={cn(SESSION_LINK, "aria-[current=page]:text-foreground")}>
           <SessionRowTitle row={row} approval={approval} indicator={indicator} />
         </Link>
       </Tip>
@@ -82,9 +85,9 @@ function SessionItem({ row, current, to, tier, approval = false, showTier = fals
   );
 }
 
-function SessionSection({ row, label, actions, run, menu, currentId, isRoot, checkoutOf, children: item }: { row: SessionRow; label: string; actions: readonly RowAction[]; run: (action: RowAction) => void; menu: (onOpenChange: (open: boolean) => void) => ReactNode; currentId: string | null; isRoot: boolean; checkoutOf: (id: string) => Checkout | undefined; children: ReactNode }) {
+function SessionSection({ row, label, actions, run, menu, currentId, focusedId, isRoot, checkoutOf, children: item }: { row: SessionRow; label: string; actions: readonly RowAction[]; run: (action: RowAction) => void; menu: (onOpenChange: (open: boolean) => void) => ReactNode; currentId: string | null; focusedId: string | null; isRoot: boolean; checkoutOf: (id: string) => Checkout | undefined; children: ReactNode }) {
   const reveal = useRowReveal();
-  const disclosure = useNestedDisclosure(row.id, isRoot);
+  const disclosure = useNestedDisclosure(row.id, isRoot, isRoot ? focusedId ?? undefined : null);
   const title = sessionTitle(row);
   const working = workingSessionsOf(disclosure.query.data ?? []);
   const menuOpenChange = (open: boolean): void => {
@@ -93,7 +96,9 @@ function SessionSection({ row, label, actions, run, menu, currentId, isRoot, che
   return (
     <div data-slot="session-section" className={SESSION_ROW}>
       <RowContextMenu className={cn("relative", REVEAL_ROW)} rowProps={reveal.rowProps} label={label} actions={actions} run={run}>
-        <WorkingChildren.Provider value={working}>{item}</WorkingChildren.Provider>
+        <PressRow.Provider value={disclosure.press}>
+          <WorkingChildren.Provider value={working}>{item}</WorkingChildren.Provider>
+        </PressRow.Provider>
         <div className={cn("relative z-10", REVEAL_CELL)} data-reveal={reveal.revealed}>
           {menu(menuOpenChange)}
         </div>
@@ -133,7 +138,7 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
     const rowMenu = (onOpenChange: (open: boolean) => void): ReactNode => menu(row, { onOpenChange });
     return (
       <li key={row.id}>
-        <SessionSection row={row} label={rowLabel} actions={rowActionsList} run={rowRun} menu={rowMenu} currentId={currentId} isRoot={row.id === rootId} checkoutOf={checkoutOf}>
+        <SessionSection row={row} label={rowLabel} actions={rowActionsList} run={rowRun} menu={rowMenu} currentId={currentId} focusedId={focusedId} isRoot={row.id === rootId} checkoutOf={checkoutOf}>
           {item}
         </SessionSection>
       </li>

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { CALL_ERROR_KINDS, CAUSE_CATEGORIES, CAUSE_CODES } from "./Errors";
 import { Count, DateOnly, Id, IsoInstant, Money, OpenMap, StringMap, Timestamp } from "./Primitives";
 import { AttentionTier } from "../AttentionTier";
+import { SessionActivity } from "../SessionActivity";
 import { DelegateState, DelegateStateCause } from "../DelegateState";
 import { LINEAGE_KINDS, LINEAGE_ORIGINS } from "../Lineage";
 import { STATUS_FRESHNESSES } from "../StatusFreshness";
@@ -138,6 +139,12 @@ export const SessionAttention = z.object({
   stamped_at: Timestamp.meta({ description: "When the host last wrote this tier; not rewritten for an unchanged tier within 10 seconds" }),
   last_activity_at: Timestamp.meta({ description: "The newest sign of life of the session" }),
   restored: z.boolean().meta({ description: "True until a live event confirmed the row after the host started" }),
+});
+
+export const SessionActivityItem = z.object({
+  session_id: Id,
+  project_id: Id.nullable().meta({ description: "The project the session is bound to, or else that of its nearest bound ancestor" }),
+  activity: z.enum(Object.values(SessionActivity) as [SessionActivity, ...SessionActivity[]]).meta({ description: "turn: the session's own turn is pending, running or awaiting a tool; background: only a job, a process or a descendant session is working" }),
 });
 
 export const TimelineView = z.object({

@@ -53,6 +53,7 @@ type Ids = { readonly sessionId: string; readonly turnId: string };
 type Call = (host: IHost, ids: Ids) => Promise<unknown>;
 
 const READS: readonly (readonly [string, Call])[] = [
+  ["sessions.activity", (host) => host.listSessionActivity({ caller: ann })],
   ["sessions.attention", (host) => host.listSessionAttention({ caller: ann })],
   ["approvals.pending", (host, { sessionId }) => host.listPendingApprovals({ caller: ann, sessionId })],
   ["approvals.waiting", (host) => host.listWaiting({ caller: ann })],

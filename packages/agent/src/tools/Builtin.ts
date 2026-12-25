@@ -21,6 +21,7 @@ import type { CandidateOptions } from "./Candidates";
 import type { CandidateViewOptions } from "./CandidateView";
 import { registerLogRead } from "./LogRead";
 import { ProcessRegistry, registerProcessTools } from "./Processes";
+import type { ProcessListener } from "./Processes";
 import { registerTerminalTools } from "./Terminals";
 import type { TaskCheckout } from "./Bash";
 import { writeGateOf } from "./WriterGate";
@@ -68,16 +69,18 @@ export type BuiltinOptions = {
   writeRefusal?: WriteRefusal;
   spillDir?: string;
   candidates?: CandidateOptions;
+  processListener?: ProcessListener;
   candidateView?: CandidateViewOptions;
   terminals?: (call: ToolCallContext) => AgentTerminalPort | null;
 };
 
 export class BuiltinRuntime extends LocalRuntime {
-  readonly processes = new ProcessRegistry();
+  readonly processes: ProcessRegistry;
   readonly candidates: CandidateRegistry;
 
-  constructor(candidateOptions: CandidateOptions = {}) {
+  constructor(candidateOptions: CandidateOptions = {}, processListener?: ProcessListener) {
     super();
+    this.processes = new ProcessRegistry(processListener);
     this.candidates = new CandidateRegistry(this.processes, candidateOptions);
   }
 
@@ -102,7 +105,7 @@ export function builtinTools(root: string | WorkspaceResolver, options: BuiltinO
   };
   const gate = writeGateOf(options.writeRefusal);
   const allowed = [...(options.hosts ?? DEFAULT_HOSTS)].map((host) => host.toLowerCase());
-  const runtime = new BuiltinRuntime(options.candidates);
+  const runtime = new BuiltinRuntime(options.candidates, options.processListener);
   const serve = <S extends z.ZodObject>(declaration: AiToolOptions<S>): void => {
     if (serving.has(declaration.name as BuiltinTool)) {
       runtime.tool(declaration);

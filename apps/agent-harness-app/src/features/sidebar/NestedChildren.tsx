@@ -12,6 +12,8 @@ import { useDelegates } from "../subagents/useDelegates";
 import { isArchived } from "../sessions/Edit";
 import { useFlag } from "../settings/Flags";
 import { rowView, stripDot, stripOf } from "./Agents";
+import { DisclosureChoice, DisclosureEventKind, disclosureTransition, isExpanded } from "./Disclosure";
+import type { Disclosure, DisclosureEvent } from "./Disclosure";
 import { useRowActionRunner } from "./RowActions";
 import { RowContextMenu } from "./RowContextMenu";
 import { RowAction, RowKind, rowActions } from "./RowMenu";
@@ -27,19 +29,24 @@ export type NestedDisclosure = {
   readonly children: readonly AgentRowView[];
   readonly expanded: boolean;
   readonly toggle: () => void;
+  readonly press: () => void;
   readonly listId: string;
   readonly hasChildren: boolean;
 };
 
-export function useNestedDisclosure(rootId: string, defaultExpanded = true): NestedDisclosure {
+export function useNestedDisclosure(rootId: string, defaultExpanded = true, selected?: string | null): NestedDisclosure {
   const query = useDelegates({ sessionId: rootId });
   const children = (query.data ?? []).filter((item) => !isArchived(item)).map(rowView);
-  const [choice, setChoice] = useState<boolean | null>(null);
-  const expanded = choice ?? defaultExpanded;
+  const [stored, setStored] = useState<Disclosure>({ choice: DisclosureChoice.Default, selected: selected ?? null });
+  const state = disclosureTransition(stored, { kind: DisclosureEventKind.SelectionChanged, selected });
+  if (state !== stored) setStored(state);
+  const expanded = isExpanded(state, defaultExpanded);
   const listId = useId();
-  const toggle = useCallback((): void => setChoice((current) => !(current ?? defaultExpanded)), [defaultExpanded]);
+  const send = useCallback((event: DisclosureEvent): void => setStored((current) => disclosureTransition(current, event)), []);
+  const toggle = useCallback((): void => send({ kind: DisclosureEventKind.Toggled, byDefault: defaultExpanded }), [send, defaultExpanded]);
+  const press = useCallback((): void => send({ kind: DisclosureEventKind.Pressed }), [send]);
   const settled = children.length > 0 && !query.isPending && !(query.isError && query.data === undefined);
-  return { query, children, expanded, toggle, listId, hasChildren: settled };
+  return { query, children, expanded, toggle, press, listId, hasChildren: settled };
 }
 
 export function SubAgentToggle({ disclosure, title }: { disclosure: NestedDisclosure; title: string }) {
@@ -81,7 +88,11 @@ export function NestedChildren({ rootId, currentId, title, disclosure, showStatu
   if (children.length === 0) {
     return showStatus && query.isError ? <p role="alert" className="px-4 py-1 text-xs text-destructive">Sub-agents could not be refreshed.</p> : null;
   }
-  const open = (id: string): void => run(RowAction.Open, { id, rootId });
+  const open = (id: string): void => {
+    // Opening another session changes the selection; pressing the open one only shows here.
+    if (id === focusedId) disclosure.press();
+    run(RowAction.Open, { id, rootId });
+  };
   const strip = stripOf(children);
   return (
     <div className="pb-1">

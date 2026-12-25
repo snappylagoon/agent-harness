@@ -5,6 +5,8 @@ import { DelegateState } from "@agent-harness/client-sdk";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { createQueryClient, keys, QueryClientProvider } from "@agent-harness/app/client/Query";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
+import { DisclosureChoice, DisclosureEventKind, disclosureTransition } from "@agent-harness/app/features/sidebar/Disclosure";
+import type { DisclosureEvent } from "@agent-harness/app/features/sidebar/Disclosure";
 import { NestedChildren, useNestedDisclosure } from "@agent-harness/app/features/sidebar/NestedChildren";
 
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
@@ -22,6 +24,21 @@ export function nestedChildrenTests(): void {
   afterEach(() => { cleanup(); });
 
   describe("hierarchy disclosure", () => {
+    const { Default, Expanded, Collapsed } = DisclosureChoice;
+    const { Toggled, Pressed, SelectionChanged } = DisclosureEventKind;
+    test.each<[string, DisclosureChoice, string | null, DisclosureEvent, DisclosureChoice]>([
+      ["a toggle from the expanded default collapses", Default, "a", { kind: Toggled, byDefault: true }, Collapsed],
+      ["a toggle from the collapsed default expands", Default, null, { kind: Toggled, byDefault: false }, Expanded],
+      ["a press clears a collapse", Collapsed, "a", { kind: Pressed }, Default],
+      ["a newly selected tree clears a collapse", Collapsed, null, { kind: SelectionChanged, selected: "a" }, Default],
+      ["another session of the tree clears a collapse", Collapsed, "a", { kind: SelectionChanged, selected: "b" }, Default],
+      ["the same selection keeps a collapse", Collapsed, "a", { kind: SelectionChanged, selected: "a" }, Collapsed],
+      ["a focused non-chat tab keeps the choice", Collapsed, "a", { kind: SelectionChanged, selected: undefined }, Collapsed],
+      ["leaving the tree keeps the choice", Expanded, "a", { kind: SelectionChanged, selected: null }, Expanded],
+    ])("%s", (_name, choice, selected, event, expected) => {
+      expect(disclosureTransition({ choice, selected }, event).choice).toBe(expected);
+    });
+
     test("collapse survives refresh and parent rerender, keeps status visible, and expansion restores reachable children", async () => {
       const demo = createDemoBackend({ validate: true });
       const { session } = await demo.client.sessions.create({ title: "Lead" });

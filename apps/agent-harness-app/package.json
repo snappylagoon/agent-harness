@@ -51,6 +51,8 @@
     "@tauri-apps/plugin-opener": "2.7.3",
     "@tauri-apps/plugin-shell": "2.6.0",
     "@types/js-yaml": "4.0.9",
+    "@ui-sdk/core": "0.1.0-beta.23",
+    "@ui-sdk/react": "0.1.0-beta.23",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/addon-search": "0.16.0",
     "@xterm/addon-webgl": "0.19.0",

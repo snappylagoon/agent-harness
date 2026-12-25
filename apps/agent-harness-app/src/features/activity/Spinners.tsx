@@ -2,7 +2,7 @@ import { useLocalization } from "@agent-harness/i18n/react";
 import { SessionActivity } from "@agent-harness/protocol";
 import { cn } from "cn";
 
-import { Spinner } from "@/components/ui/spinner";
+import { DotMatrix } from "@/components/ui/dot-matrix/dot-matrix";
 
 import { ATTENTION_TEXT } from "../attention/Attention";
 import { Tip } from "../sidebar/Tip";
@@ -18,9 +18,25 @@ export const ACTIVITY_LABEL: Readonly<Record<SessionActivity, string>> = {
   [SessionActivity.Background]: ATTENTION_TEXT.backgroundWork,
 };
 
-/** A session's spinner: blue for its own turn, gray for background work. Decorative: the element around it says which (`ACTIVITY_LABEL`). */
-export function ActivitySpinner({ activity, className }: { readonly activity: SessionActivity; readonly className?: string }) {
-  return <Spinner decorative data-slot="session-working" data-activity={activity} className={cn(TONE[activity], className)} />;
+/** The dots of an activity spinner: a 3x3 grid that takes the text colour of the element around it. */
+export const ACTIVITY_GRID = 3;
+
+/** The 3x3 dot grid itself, decorative and `size` px square; the tone class of the element around it colours the dots. */
+function ActivityDots({ size, className }: { readonly size: number; readonly className?: string }) {
+  return (
+    <span aria-hidden="true" data-slot="activity-dots" className={cn("inline-flex shrink-0 items-center justify-center", className)}>
+      <DotMatrix pattern="orbit" lattice="square" look={{ grid: ACTIVITY_GRID }} size={size} />
+    </span>
+  );
+}
+
+/** A session's spinner: a 3x3 dot grid, blue for its own turn and gray for background work. Decorative: the element around it says which (`ACTIVITY_LABEL`). `size` is the square box in px. */
+export function ActivitySpinner({ activity, className, size = 16 }: { readonly activity: SessionActivity; readonly className?: string; readonly size?: number }) {
+  return (
+    <span aria-hidden="true" data-slot="session-working" data-activity={activity} className={cn("inline-flex shrink-0 items-center justify-center", TONE[activity], className)}>
+      <ActivityDots size={size} />
+    </span>
+  );
 }
 
 /** A session tab's named activity spinner: blue for its own turn, gray for background work. */
@@ -29,20 +45,20 @@ export function TabActivityStatus({ activity }: { readonly activity: SessionActi
   const label = ACTIVITY_LABEL[activity];
   return (
     <span data-slot="tab-session-status" data-status={activity} role="img" aria-label={label} title={label} className="inline-flex size-4 shrink-0 items-center justify-center">
-      <ActivitySpinner activity={activity} className="size-3.5" />
+      <ActivitySpinner activity={activity} className="size-3.5" size={14} />
     </span>
   );
 }
 
 export const useProjectActivityLabel = (): string => useLocalization().engine.t("app.projects.working");
 
-/** Gray: some session of the project is at work. */
-export function ProjectSpinner({ className }: { readonly className?: string }) {
+/** Gray: some session of the project is at work. Same 3x3 dot grid as a session's background-work spinner. */
+export function ProjectSpinner({ className, size = 14 }: { readonly className?: string; readonly size?: number }) {
   const label = useProjectActivityLabel();
   return (
     <Tip label={label}>
-      <span data-slot="project-working" role="img" aria-label={label} className={cn("inline-flex shrink-0", className)}>
-        <Spinner decorative className={cn("size-3.5", TONE[SessionActivity.Background])} />
+      <span data-slot="project-working" role="img" aria-label={label} className={cn("inline-flex shrink-0 items-center justify-center", TONE[SessionActivity.Background], className)}>
+        <ActivityDots size={size} />
       </span>
     </Tip>
   );

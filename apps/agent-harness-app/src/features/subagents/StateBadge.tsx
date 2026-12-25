@@ -24,7 +24,7 @@ const FAILED = "border-destructive/40 bg-destructive/10 text-destructive";
 export function ActivityMark({ activity }: { activity: SessionActivity }) {
   return (
     <span role="img" aria-label={ACTIVITY_LABEL[activity]} title={ACTIVITY_LABEL[activity]} className="inline-flex shrink-0">
-      <ActivitySpinner activity={activity} className="size-3.5" />
+      <ActivitySpinner activity={activity} className="size-3.5" size={14} />
     </span>
   );
 }

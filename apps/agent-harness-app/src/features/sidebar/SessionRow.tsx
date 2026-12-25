@@ -43,7 +43,7 @@ export function RowStatus({ indicator }: { indicator: RowIndicator }) {
       {indicator === RowIndicator.DoneUnseen ? (
         <StateDot state={AttentionState.DoneUnseen} />
       ) : (
-        <ActivitySpinner activity={indicator} className="size-3.5" />
+        <ActivitySpinner activity={indicator} className="size-3.5" size={14} />
       )}
     </span>
   );

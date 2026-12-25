@@ -47,7 +47,7 @@ test("a running turn spins blue and background work spins gray, each with its ow
   const rowOf = (name: string): HTMLElement => view.getByText(name).closest("li")!;
   await waitFor(() => view.getByRole("img", { name: "Working" }));
 
-  const toneOf = (name: string): string => rowOf(name).querySelector("[data-slot=spin-frame]")!.getAttribute("class")!;
+  const toneOf = (name: string): string => rowOf(name).querySelector("[data-slot=session-working]")!.getAttribute("class")!;
   expect(within(rowOf("Alpha")).getByRole("img", { name: "Working" })).toBeTruthy();
   expect(toneOf("Alpha")).toContain("text-sky-700");
   expect(within(rowOf("Beta")).getByRole("img", { name: "Background work" })).toBeTruthy();
@@ -64,7 +64,8 @@ test("a project with a busy session has a named gray spinner in the projects lis
   const view = show(<ProjectsScreen />);
   const spinner = await waitFor(() => view.getByRole("img", { name: "Work is running in this project" }));
   expect(spinner.closest("a")!.textContent).toContain("Busy");
-  expect(spinner.querySelector("[data-slot=spin-frame]")!.getAttribute("class")).toContain("text-muted-foreground");
+  expect(spinner.getAttribute("class")).toContain("text-muted-foreground");
+  expect(spinner.querySelector("[data-slot=activity-dots] [data-slot=dot-matrix]")!.getAttribute("data-pattern")).toBe("orbit");
   expect(view.getByText("Quiet").closest("a")!.querySelector("[data-slot=project-working]")).toBeNull();
 });
 
@@ -100,7 +101,7 @@ test("dock chat tabs show blue turn and gray background spinners, omit them on i
   expect(alphaStatus.getAttribute("title")).toBe("Working");
   const alphaSpinner = alphaTab.querySelector<HTMLElement>("[data-slot=session-working]")!;
   expect(alphaSpinner.getAttribute("data-activity")).toBe(SessionActivity.Turn);
-  expect(alphaTab.querySelector("[data-slot=spin-frame]")!.getAttribute("class")).toContain("text-sky-700");
+  expect(alphaTab.querySelector("[data-slot=session-working]")!.getAttribute("class")).toContain("text-sky-700");
 
   const betaStatus = betaTab.querySelector<HTMLElement>("[data-slot=tab-session-status]")!;
   expect(within(betaTab).getByRole("img", { name: "Background work" })).toBe(betaStatus);
@@ -108,7 +109,7 @@ test("dock chat tabs show blue turn and gray background spinners, omit them on i
   expect(betaStatus.getAttribute("title")).toBe("Background work");
   const betaSpinner = betaTab.querySelector<HTMLElement>("[data-slot=session-working]")!;
   expect(betaSpinner.getAttribute("data-activity")).toBe(SessionActivity.Background);
-  expect(betaTab.querySelector("[data-slot=spin-frame]")!.getAttribute("class")).toContain("text-muted-foreground");
+  expect(betaTab.querySelector("[data-slot=session-working]")!.getAttribute("class")).toContain("text-muted-foreground");
 
   expect(gammaTab.querySelector("[data-slot=session-working]")).toBeNull();
   expect(gammaTab.querySelector("[data-slot=tab-session-status]")).toBeNull();
@@ -177,9 +178,9 @@ test("fallback workspace chat tabs show the session activity spinner and keep th
     const gammaTab = view.getByRole("tab", { name: "Gamma" });
 
     await waitFor(() => within(alphaTab).getByRole("img", { name: "Working" }));
-    expect(alphaTab.querySelector("[data-slot=spin-frame]")!.getAttribute("class")).toContain("text-sky-700");
+    expect(alphaTab.querySelector("[data-slot=session-working]")!.getAttribute("class")).toContain("text-sky-700");
     expect(within(betaTab).getByRole("img", { name: "Background work" })).toBeTruthy();
-    expect(betaTab.querySelector("[data-slot=spin-frame]")!.getAttribute("class")).toContain("text-muted-foreground");
+    expect(betaTab.querySelector("[data-slot=session-working]")!.getAttribute("class")).toContain("text-muted-foreground");
     expect(gammaTab.querySelector("[data-slot=session-working]")).toBeNull();
   } finally {
     resetFlags();

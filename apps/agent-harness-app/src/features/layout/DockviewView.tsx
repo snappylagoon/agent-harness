@@ -8,6 +8,8 @@ import { createContext, createElement, useCallback, useContext, useEffect, useMe
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
+import { TabActivityStatus } from "../activity/Spinners";
+import { useSessionActivityOf } from "../activity/useActivity";
 import { occludeBrowsers } from "../browser/Surface";
 import { MainSurface } from "../../layout/MainSurface";
 import { WindowControlsSpace } from "../shell/WindowControls";
@@ -98,6 +100,7 @@ function DockTab({ api }: IDockviewPanelHeaderProps) {
   const color = isTabColor(colorName) ? TAB_COLOR_PAINT[colorName] : null;
   const client = useClient();
   const chatSessionId = ref?.kind === PaneKind.Chat ? ref.sessionId : undefined;
+  const activity = useSessionActivityOf(chatSessionId);
   const bound = useQuery({ queryKey: keys.sessions.agent(chatSessionId ?? ""), queryFn: () => client.sessions.agent.get({ sessionId: chatSessionId as string }), enabled: chatSessionId !== undefined, retry: false });
   const detail = useQuery({ queryKey: keys.sessions.get(chatSessionId ?? ""), queryFn: () => client.sessions.get({ sessionId: chatSessionId as string }), enabled: chatSessionId !== undefined, retry: false });
   const council = detail.data !== undefined && isCouncilConversation(detail.data.session);
@@ -109,7 +112,7 @@ function DockTab({ api }: IDockviewPanelHeaderProps) {
     return () => subscription.dispose();
   }, [api]);
   return (
-    <TabPreview paneId={api.id} pane={ref} title={title ?? ""}>
+    <TabPreview paneId={api.id} pane={ref} title={title ?? ""} activity={activity}>
     <div className="dv-default-tab gap-2"
       onMouseDown={(event) => { if (event.button === 1) { event.preventDefault(); event.stopPropagation(); } }}
       onAuxClick={(event) => {
@@ -122,6 +125,7 @@ function DockTab({ api }: IDockviewPanelHeaderProps) {
       {TabIcon === null ? null : <TabIcon data-tab-icon className="size-4 shrink-0" aria-hidden="true" />}
       {pinned && !tasks ? <PinIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
       <FadeText className="dv-default-tab-content">{title}</FadeText>
+      <TabActivityStatus activity={activity} />
       {pinned ? null : <div
         className="dv-default-tab-action"
         aria-hidden="true"

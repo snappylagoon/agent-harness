@@ -23,6 +23,17 @@ export function ActivitySpinner({ activity, className }: { readonly activity: Se
   return <Spinner decorative data-slot="session-working" data-activity={activity} className={cn(TONE[activity], className)} />;
 }
 
+/** A session tab's named activity spinner: blue for its own turn, gray for background work. */
+export function TabActivityStatus({ activity }: { readonly activity: SessionActivity | undefined }) {
+  if (activity === undefined) return null;
+  const label = ACTIVITY_LABEL[activity];
+  return (
+    <span data-slot="tab-session-status" data-status={activity} role="img" aria-label={label} title={label} className="inline-flex size-4 shrink-0 items-center justify-center">
+      <ActivitySpinner activity={activity} className="size-3.5" />
+    </span>
+  );
+}
+
 export const useProjectActivityLabel = (): string => useLocalization().engine.t("app.projects.working");
 
 /** Gray: some session of the project is at work. */

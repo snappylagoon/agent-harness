@@ -26,5 +26,9 @@ function useActivityQuery<T>(select: (items: ActivityItem[]) => T): T | undefine
 /** What each session is doing now. A list reads it once and hands each row its value. */
 export const useSessionActivity = (): ActivityMap => useActivityQuery(activityBySession) ?? NO_SESSIONS;
 
+/** What one session is doing now, selecting only its own entry from the shared query. */
+export const useSessionActivityOf = (sessionId: string | undefined): SessionActivity | undefined =>
+  useActivityQuery((items) => (sessionId === undefined ? undefined : items.find((item) => item.sessionId === sessionId)?.activity));
+
 /** The projects with any session, top level or sub-agent, at work. */
 export const useActiveProjects = (): ReadonlySet<string> => useActivityQuery(activeProjectsOf) ?? NO_PROJECTS;

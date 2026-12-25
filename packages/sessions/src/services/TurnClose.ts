@@ -15,9 +15,9 @@ import {
 import { type TraceWriter, readTrace } from "../Trace";
 import { clearCause, logTurnEnd, needsCauseAt, writeCause } from "../TurnCause";
 import type { TurnEvents } from "../TurnEvents";
+import { emitTurnNotification } from "../Hooks";
 import { offeringPricesOf, settleTurn } from "../Usage";
 import { afterTurnEnded } from "./QueueDrain";
-import { afterTurnClosedCheckpoint } from "./SessionCheckpoints";
 import { reportDelegateFollowUp, startAgentMessageTurn } from "./DelegateMessages";
 import type { SessionEnv } from "./Support";
 
@@ -114,8 +114,8 @@ export async function close(
   await events.persisted(turn);
   await events.flush();
   await uow.commit();
+  emitTurnNotification(env, turn);
   startAgentMessageTurn(env, parentTurnId);
-  await afterTurnClosedCheckpoint(env, sessionId, turn.request);
   logTurnEnd(turn);
   return [turn, nextTurn];
 }

@@ -45,6 +45,7 @@ import { SessionJobHost } from "./SessionJobs";
 import { type SessionEnv, sessionEmbeddingOf } from "./Support";
 import { StoppedIterating, endEdges, failed } from "./TurnAbandon";
 import { isAgentResponse, memoryAccess, resumption } from "./TurnAgent";
+import { afterTurnClosedCheckpoint } from "./SessionCheckpoints";
 import { closeOnceMore, endFeed, finishTrace, suspend } from "./TurnClose";
 
 import { newTurnRequest, turnMemoryTags, turnRequestOf } from "./TurnRequest";
@@ -119,20 +120,7 @@ export async function* executeClaimed(
   const run = options.run;
   const uow = env.uow;
   let request = turnRequestOf(turn.request);
-  const ran = await loadRunSettings(env, session);
-  let config = withTrustedWake(ran.config, request.metadata);
-  let runtime = ran.runtime;
-  const spec = request.agent ?? (await latestSpec(uow, session));
-  if (spec !== null && !spec.remembers) {
-    config = withoutMemory(config);
-  }
   const firstOfSession = turn.depth === 1 && timeline.parentTimelineId === null;
-
-  const turns = [...(await uow.turns.onTimeline(timeline.id, { throughDepth: turn.depth - 1 }))];
-  const grouped = hydrateTurns(turns, await uow.messages.ofTurns(turns.map((earlier) => earlier.id)));
-  const handed = fittedTurns(grouped, operationSettings(config.operations, OPERATIONS["compaction.context"].id).options);
-  const history = handed.flatMap(([, group]) => [...group]);
-
   const resumed = sessionTurnResuming(turn);
   let attempt = resumed ? 2 : 1;
   let span: SessionTurnTrace | null = null;
@@ -176,6 +164,28 @@ export async function* executeClaimed(
   let agent: AiAgent | null = null;
   let workflow: TurnWorkflow | null = null;
   try {
+    const requests =
+      attempt === 1
+        ? await uow.requests.appliedTo(session.id, turnId)
+        : [];
+    await beforeTheLoop(events, session, turn, {
+      firstOfSession,
+      requests,
+      queuedAt: request.queuedAt,
+      attempt,
+      inline: turn.claimedBy === INLINE,
+    });
+    const ran = await loadRunSettings(env, session);
+    let config = withTrustedWake(ran.config, request.metadata);
+    let runtime = ran.runtime;
+    const spec = request.agent ?? (await latestSpec(uow, session));
+    if (spec !== null && !spec.remembers) {
+      config = withoutMemory(config);
+    }
+    const turns = [...(await uow.turns.onTimeline(timeline.id, { throughDepth: turn.depth - 1 }))];
+    const grouped = hydrateTurns(turns, await uow.messages.ofTurns(turns.map((earlier) => earlier.id)));
+    const handed = fittedTurns(grouped, operationSettings(config.operations, OPERATIONS["compaction.context"].id).options);
+    const history = handed.flatMap(([, group]) => [...group]);
     if (!resumed && env.turnWorkflow !== undefined) {
       workflow = await env.turnWorkflow({ env, session, turn, request, config });
       if (workflow !== null) {
@@ -190,17 +200,6 @@ export async function* executeClaimed(
       config = { ...config, operations: { ...config.operations, title: { ...config.operations?.title, enabled: false } } };
     }
     journalPolicy = { ...policy, title, memoryTags: turnMemoryTags(request) };
-    const requests =
-      attempt === 1
-        ? await uow.requests.appliedTo(session.id, turnId)
-        : [];
-    await beforeTheLoop(events, session, turn, {
-      firstOfSession,
-      requests,
-      queuedAt: request.queuedAt,
-      attempt,
-      inline: turn.claimedBy === INLINE,
-    });
     journal = new SessionJournal(uow, session, turn, journalPolicy, {
       edges: true,
       embeddingModel: sessionEmbeddingOf(env)?.model ?? null,
@@ -469,8 +468,8 @@ export async function* executeClaimed(
   if (done.suspension !== null) {
     await workflow?.finish(null);
     const waiting = await suspend(env, sessionId, turnId, done, events, holder);
-    await finishTrace(env, spanId, tracer);
     endFeed(env, turnId, waiting.state);
+    await finishTrace(env, spanId, tracer);
     yield { kind: "turn_result", turn: waiting, response: done, nextTurn: null } satisfies TurnResult;
     return;
   }
@@ -481,9 +480,10 @@ export async function* executeClaimed(
     }
     throw error;
   });
+  endFeed(env, turnId, closed.state);
+  await afterTurnClosedCheckpoint(env, sessionId, closed.request);
   await workflow?.finish(done);
   await finishTrace(env, spanId, tracer);
-  endFeed(env, turnId, closed.state);
   const hasGraph = agent.harness.capabilities.graph;
   if (closed.state === SessionTurnState.FinalAnswer && done.context !== null && hasAfterTurnWork(journalPolicy, hasGraph)) {
     if (env.startFacts !== undefined) {

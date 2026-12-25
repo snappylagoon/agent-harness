@@ -3,6 +3,7 @@ import { CANCELED_TEXT } from "@agent-harness/agent/default/nodes/Close";
 import { AiCauseCode, turnCause } from "@agent-harness/agent/records/Cause";
 import { AiRole, aiMessageFromText, newId } from "@agent-harness/core";
 import { isCodingRequest } from "../Coding";
+import { emitTurnNotification } from "../Hooks";
 import { type SessionTurn, SessionTurnState, sessionMessageOf, sessionTurnStateHeld, TurnEventKind } from "../records";
 import { logTurnEnd, writeCause } from "../TurnCause";
 import { sweepPersisted } from "../TurnEvents";
@@ -147,6 +148,7 @@ async function closed(
     }
   }
   await env.uow.commit();
+  emitTurnNotification(env, turn);
   await writeEdgesOfClosed(env, turn);
   return true;
 }

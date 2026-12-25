@@ -587,7 +587,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
       <div className="flex min-h-0 flex-1">
         { }
         <div className="chat-transcript-column relative flex min-w-0 flex-1 flex-col">
-        <TranscriptScroller handle={scroller} ready={isLoaded(transcriptState) && editorReady} className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} liveMark={liveView === null ? null : railMarkOf(presented(liveView), railAgentRefs)} inset={dock.height} messageIdOf={slotKey} onReveal={revealTurn} />}>
+        <TranscriptScroller handle={scroller} ready={isLoaded(transcriptState) && editorReady} arrived={isLoaded(transcriptState)} className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} liveMark={liveView === null ? null : railMarkOf(presented(liveView), railAgentRefs)} inset={dock.height} messageIdOf={slotKey} onReveal={revealTurn} />}>
               <MessageScrollerContent>
                 <ThreadNotice mode={mode} message={transcript.error === null ? "" : messageOf(transcript.error)} onRetry={() => void transcript.refetch()} />
                 <Slot slot={UiSlot.ChatThreadBefore} ctx={slotContext} />

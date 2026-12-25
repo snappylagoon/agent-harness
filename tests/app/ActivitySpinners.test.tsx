@@ -64,7 +64,8 @@ test("a project with a busy session has a named gray spinner in the projects lis
   const view = show(<ProjectsScreen />);
   const spinner = await waitFor(() => view.getByRole("img", { name: "Work is running in this project" }));
   expect(spinner.closest("a")!.textContent).toContain("Busy");
-  expect(spinner.querySelector("[data-slot=spin-frame]")!.getAttribute("class")).toContain("text-muted-foreground");
+  expect(spinner.getAttribute("class")).toContain("text-muted-foreground");
+  expect(spinner.querySelector("[data-slot=activity-dots] [data-slot=dot-matrix]")!.getAttribute("data-pattern")).toBe("orbit");
   expect(view.getByText("Quiet").closest("a")!.querySelector("[data-slot=project-working]")).toBeNull();
 });
 

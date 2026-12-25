@@ -684,6 +684,8 @@ In a sent message of the person, `$skill`, `@file` and `@folder` tokens are draw
 
 ## Long messages
 
+The person's message is drawn as markdown (`TypedMarkdown`), like the assistant's text, with two differences for typed text (`features/markdown/TypedText.ts`): every line break stays, and HTML shows as typed. Reference and attachment pills stay in place, and inside code they read as typed. The queue keeps the plain text (`UserText`).
+
 A message longer than 15 lines is cut. Expanded, the person's bubble is as tall as its text, and tool text and agent blocks scroll in a box of limited height (below). The person's bubble, a tool call's request (its input) and result (its output, a shell call's command and output too), and a sub-agent's Input and Output bubbles show their first 15 lines with a feather over the last two and a "Show full message" button at the bottom right for the person's bubble, and at the bottom left for an agent message and for tool text (`toggleSide`). The button turns into "Show less". The assistant's own answer and its streaming text are not cut.
 
 - One component, `components/ui/clamped-content.tsx` (`ClampedContent`), and one rule file, `lib/Clamp.ts`. `CLAMP_LINES` is 15.

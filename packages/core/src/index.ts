@@ -67,6 +67,7 @@ export {
   type AiStoredFileRef,
   type AiStoredFileRestore,
   type IAiFileResolver,
+  STORED_FILE_TEXT_CAPABILITIES,
   aiFileDelivery,
   aiFileRefOf,
   carriesStoredFile,

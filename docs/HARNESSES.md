@@ -196,7 +196,11 @@ Facts behind it:
   skills are written as directories into the binding's `skillsHome`. `AiCliHost.open()` serves our tools over a local MCP
   endpoint and writes its config to a file (the token is never in an argument).
 - **Replay bound.** The prompt on stdin is built by `conversationPrompt` (`cli/Prompt.ts`): instructions, the conversation
-  before this turn (user and assistant text only, not earlier tool traffic), recalled facts, the user's message. The replayed
+  before this turn (user and assistant text only, not earlier tool traffic), recalled facts, the user's message. Before it is
+  rendered, stored text attachments in those messages are resolved into their labelled text part (same 100,000-character cap
+  and escaping as the model path) and their `[name](attachment:<id>)` link becomes the label; a file that cannot be read
+  keeps its link and gets a short note instead of failing the turn. The recorded messages keep the `stored_file` reference.
+  The replayed
   conversation is capped at `REPLAY_TOKENS = 60_000` rough tokens: newest messages are kept, a summary is always kept, and
   the loop stops at the first non-summary message that does not fit, with a note `(N earlier messages are left out: too long to
   repeat)`.

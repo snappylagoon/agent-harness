@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AiMessageSchema } from "@agent-harness/core/Messages";
+import { AiRole, storedFileTextPart, type IAiFileResolver } from "@agent-harness/core";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { AGHA_MCP_SERVER } from "@agent-harness/core/McpNames";
 import { AiPermissionMode, AiToolAccess, BuiltinTool } from "@agent-harness/agent";
@@ -86,6 +87,34 @@ test.each([true, false])("Antigravity uses the native replay window when model s
   await peer.done();
   const prompt = peer.received.find((message) => "method" in message && message.method === "session/prompt");
   expect(JSON.stringify(prompt).includes("Earlier detail.")).toBe(accepted);
+});
+
+test("a stored text attachment reaches the session prompt as inlined text", async () => {
+  const { peer, harness } = harnessOver([...handshake(), PROMPT, END]);
+  const attached = AiMessageSchema.parse({
+    id: "u1",
+    role: AiRole.USER,
+    content: [
+      { kind: "text", text: "read [pasted-text.txt](attachment:file_1)" },
+      { kind: "file", mediaType: "text/plain", name: "pasted-text", source: { kind: "stored_file", fileId: "file_1", sha256: "a".repeat(64) } },
+    ],
+  });
+  const withFile = { settings: { modelId: "grok-test" }, system: null, messages: [attached], availableSummaries: [], turn: { messages: [attached] } } as unknown as AiAgentContext;
+  const files: IAiFileResolver = {
+    async resolve(ref, capabilities) {
+      return storedFileTextPart({ name: "pasted-text.txt", mediaType: ref.mediaType }, "pasted fixture", capabilities);
+    },
+  };
+  const signals: AiHarnessSignal[] = [];
+  for await (const signal of harness.signals(withFile, { ...stepOf(async () => false), files })) signals.push(signal);
+  expect(endOf(signals).status).toBe("completed");
+  await peer.done();
+  const prompt = peer.received.find((message) => "method" in message && message.method === "session/prompt") as
+    | { params?: { prompt?: { text?: string }[] } }
+    | undefined;
+  const text = prompt?.params?.prompt?.[0]?.text ?? "";
+  expect(text).toContain('read pasted-text.txt\n<file name="pasted-text.txt" media_type="text/plain">\npasted fixture\n</file>');
+  expect(text).not.toContain("](attachment:file_1)");
 });
 
 const toolCall = (kind: string) =>

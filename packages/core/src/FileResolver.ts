@@ -5,7 +5,7 @@ import { aiCallError, isAiCallError } from "./generation/Result";
 import { AiFileMedium, documentNameFrom, mediaTypeFor } from "./Media";
 import { AiFileSchema, AiMessageSchema, AiTextSchema } from "./Messages";
 import type { AiContent, AiFile, AiMessage, AiStoredFile } from "./Messages";
-import { accepts, mediaLimitViolation, mediaLimits, textLimits } from "./models/Capabilities";
+import { accepts, mediaLimitViolation, mediaLimits, textInTextOut, textLimits } from "./models/Capabilities";
 import type { AiModelCapabilities } from "./models/Capabilities";
 import { escapeTags } from "./operations/Inputs";
 import { shown, wellFormedPrefix } from "./Truncate";
@@ -56,6 +56,12 @@ export function aiFileDelivery(
 }
 
 const OUR_TAG = /<(\s*\/?\s*)file(?![\w-])/gi;
+
+/** What a text-only prompt (a CLI harness) can show of a file: its text, within the same cap as any stored file. */
+export const STORED_FILE_TEXT_CAPABILITIES: AiModelCapabilities = textInTextOut({
+  contextTokens: STORED_FILE_TEXT_CHARS,
+  outputTokens: 1,
+});
 
 export function storedFileTextPart(
   file: { readonly name: string; readonly mediaType: string },

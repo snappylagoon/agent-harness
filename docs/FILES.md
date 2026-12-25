@@ -120,6 +120,8 @@ Just before a model call, `AiFileResolvingGenerator` (`core/src/FileResolver.ts`
 
 A resolved file is fetched at each model call of the turn (a tool loop fetches it again); there is no cache.
 
+**CLI and ACP prompts.** An external harness gets a rendered prompt, not a model request, so `conversationPromptResolved` and `continuedConversationPromptResolved` (`agent/src/harness/cli/Prompt.ts`, awaited by `CliHarness.hosted` and `AcpHarness.signals`) resolve the stored files of a copy of the context with the services' file resolver before rendering: the text-only capabilities inline a text file (or the units text of a document) as its labelled text part, with the same cap and escaping, and the `[label](attachment:<id>)` link becomes the label. A file that cannot be read (a missing blob, an unsupported medium) keeps its link and gets a short `[attachment "…" was not inlined: …]` note instead of failing the turn. The stored messages keep their `stored_file` reference.
+
 ## The gate and the text fallback
 
 `aiFileDelivery(capabilities, { mediaType, bytes })` decides from the row alone:

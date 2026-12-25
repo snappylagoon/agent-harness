@@ -108,7 +108,9 @@ packages the instructions, eligible prior messages, recalled memory, and the cur
 - The conversation in that prompt is **what a model would be shown** (`aiAgentContextSentMessages`): a summary our own loop wrote
   in an earlier turn stands in for the messages it covers. Before this audit it was the raw transcript, so a session that moved
   from our loop to a CLI sent the covered messages **and** the summary (the earlier conversation twice).
-- Only what was **said** is replayed (user and assistant text), not tool traffic.
+- Only what was **said** is replayed (user and assistant text), not tool traffic. Stored text attachments in those messages are
+  inlined as labelled text (and their attachment link becomes the label); a file that cannot be read keeps its link with a
+  short note instead of failing the turn.
 - The replay fits the newest messages, including any previous summary that fits, in 70% of the selected model's input allowance.
   The allowance reserves reply space from the total window, or from the prompt limit when only that limit is known. Instructions, skills, recalled
   memory, notes, and the current request take precedence. Models with unknown limits use a 60,000-token replay budget.

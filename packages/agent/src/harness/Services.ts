@@ -1,6 +1,7 @@
 
 import type { AiCaller } from "@agent-harness/core/Caller";
 import type { Clock } from "@agent-harness/core/Clock";
+import type { IAiFileResolver } from "@agent-harness/core";
 import type { IAiGenerator } from "@agent-harness/core/Execution";
 import type { IdFactory } from "@agent-harness/core/Ids";
 import type { AiApprover } from "../tools/Approval";
@@ -31,4 +32,6 @@ export interface IAiHarnessServices {
   readonly clock: Clock;
   readonly jobs?: IAiJobHost | null;
   readonly delegates?: IAiDelegateRunner | null;
+  /** Resolves stored file references for a prompt that carries them (a CLI harness prompt inlines the text files). */
+  readonly files?: IAiFileResolver | null;
 }

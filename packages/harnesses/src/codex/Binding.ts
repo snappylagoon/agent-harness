@@ -158,7 +158,7 @@ export class CodexBinding implements IAiCliBinding {
   }
 
   hostArgv(plan: AiHostPlan): string[] {
-    const own = plan.allowed.filter((tool) => ownMcpTool(this.server, tool) !== null).map((tool) => this.plain(tool));
+    const own = [...new Set(plan.tools.filter((tool) => ownMcpTool(this.server, tool) !== null).map((tool) => this.plain(tool)))];
     if (plan.url === "" || own.length === 0) {
       return [];
     }

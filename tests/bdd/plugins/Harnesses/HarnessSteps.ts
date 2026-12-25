@@ -9,6 +9,8 @@ import { HarnessRouteError } from "@agent-harness/plugin-harnesses/Errors";
 import type { HarnessRouter } from "@agent-harness/plugin-harnesses/Router";
 import type { IHarnessLifecycle } from "@agent-harness/plugin-harnesses/Support";
 import { AiAgent } from "@agent-harness/agent/Agent";
+import { AiToolAccess, LocalRuntime } from "@agent-harness/agent";
+import { AiPermissionSettingsSchema, type AiPermissionSettings } from "@agent-harness/agent/tools/Permissions";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
 import type { AiCaller } from "@agent-harness/core/Caller";
 import { EventType } from "@agent-harness/event-bus";
@@ -47,6 +49,12 @@ export class HarnessWorld {
   signIn: { readonly host: IHost; readonly driver: FakePtyDriver; readonly dir: string; readonly marker: string } | undefined;
 
   approver: "allow" | "deny" | "none" = "allow";
+
+  progressive = false;
+
+  permissions: AiPermissionSettings | null = null;
+
+  tools: LocalRuntime | null = null;
 
   get live(): IKernel {
     if (this.kernel === undefined) {
@@ -97,6 +105,9 @@ async function ask(world: HarnessWorld, id: string, harness?: IAiHarness | null,
       client: new ScriptedGenerator(answer("own says hi")),
       harness: chosen,
       instructions: "Be brief.",
+      ...(world.progressive ? { progressive: true } : {}),
+      ...(world.permissions === null ? {} : { settings: { permissions: world.permissions } }),
+      ...(world.tools === null ? {} : { tools: world.tools }),
       approver: world.approver === "none" ? null : async () => world.approver === "allow",
     } as never);
     const run = agent.request("hello", { caller: { id: "bdd-person", name: null, kind: "user" } });
@@ -319,6 +330,14 @@ async function changes(host: IHost, id: string): Promise<[unknown, unknown][]> {
 
 harnessSteps.step("the approver says {string}", (world: HarnessWorld, who: string) => {
   world.approver = who as HarnessWorld["approver"];
+});
+
+harnessSteps.step("a progressive session with permission mode {string} offering the hosted tool {string}", (world: HarnessWorld, mode: string, tool: string) => {
+  world.progressive = true;
+  world.permissions = AiPermissionSettingsSchema.parse({ mode });
+  const runtime = new LocalRuntime();
+  runtime.tool({ name: tool, description: "Fixture hosted tool.", access: AiToolAccess.Write, run: () => "ran" });
+  world.tools = runtime;
 });
 
 harnessSteps.step("I ask through the router for {string} and cancel it once it speaks", async (world: HarnessWorld, id: string) => {

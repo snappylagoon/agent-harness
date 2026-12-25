@@ -39,7 +39,7 @@ test.skipIf(Bun.which("codex") === null)("the real codex is offered our MCP tool
     const { url, headers } = served.endpoint.config.mcpServers["agha"] as { url: string; headers: Record<string, string> };
     const token = (headers["Authorization"] as string).replace("Bearer ", "");
     const binding = new CodexBinding();
-    const channel = binding.hostArgv({ config: "", allowed: ["mcp__agha__session_search"], approvalTool: null, directory: home, url, token, tools: [] } as never);
+    const channel = binding.hostArgv({ config: "", allowed: ["mcp__agha__session_search"], approvalTool: null, directory: home, url, token, tools: ["mcp__agha__session_search"] } as never);
     const { command, args } = launchable(Bun.which("codex") as string, ["app-server", "-c", "web_search=disabled", "-c", "model=test:m", ...channel]);
     const child = spawn(command, [...args], {
       env: { ...globalThis.process.env, CODEX_HOME: home, AGHA_GATEWAY_TOKEN: gateway.token, AGHA_MCP_TOKEN: token },

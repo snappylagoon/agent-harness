@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { AiHost, AiPermissionMode } from "@agent-harness/agent";
+import { AiCliHost, AiHost, AiPermissionMode, AiToolAccess } from "@agent-harness/agent";
 import type { IAiHarnessServices } from "@agent-harness/agent";
+import { AiToolSpecSchema } from "@agent-harness/agent/tools/Contract";
+import { AiPermissionSettingsSchema } from "@agent-harness/agent/tools/Permissions";
 import {
   CodexApprovalPolicy,
+  CodexBinding,
   CodexSandbox,
   antigravityPermissionsFor,
   claudePermissionMode,
@@ -204,5 +207,66 @@ describe("AiHost permission modes for external harness built-ins", () => {
     const [signals, ended] = host.release({ flushFor: () => [] });
     expect(ended).toBe(false);
     expect(signals.map((s) => s.signal)).toEqual(["question_asked", "question_expired"]);
+  });
+
+  const writeBash = AiToolSpecSchema.parse({
+    tool: { name: "bash", description: "Run a command.", inputSchema: { type: "object", properties: { command: { type: "string" } } } },
+    access: AiToolAccess.Write,
+  });
+  const progressiveStep = (mode: AiPermissionMode, approver: IAiHarnessServices["approver"]): IAiHarnessServices => {
+    const base = makeStep(AiPermissionSettingsSchema.parse({ mode }) as never, approver);
+    return {
+      ...base,
+      toolset: {
+        specs: new Map([["bash", writeBash]]),
+        enabled: { names: new Set(["bash"]), every: false },
+        withheld: [],
+        progressive: true,
+        runtime: { tools: async () => [], call: async () => { throw new Error("unused"); } },
+      },
+    } as unknown as IAiHarnessServices;
+  };
+
+  test.each([
+    ["manual", AiPermissionMode.Manual, false],
+    ["auto", AiPermissionMode.Auto, false],
+    ["full access", AiPermissionMode.Bypass, true],
+    ["autonomous", AiPermissionMode.Autonomous, true],
+  ])("a progressive hosted write in %s starts unasked only when approved automatically (%s)", (_label, mode, starts) => {
+    const host = new AiHost(naming, progressiveStep(mode, async () => true), []);
+    expect(host.starts("bash")).toBe(starts);
+  });
+
+  test("a progressive hosted write in Manual mode is approved by the host before it runs", async () => {
+    let asked = 0;
+    const invoked: string[] = [];
+    const base = progressiveStep(AiPermissionMode.Manual, async () => {
+      asked += 1;
+      return true;
+    });
+    const step = {
+      ...base,
+      tools: { invoke: async (invocation: { tool: string }) => { invoked.push(invocation.tool); return { kind: "completed", output: "ok" }; } },
+    } as unknown as IAiHarnessServices;
+    const host = new AiHost(naming, step, []);
+    const outcome = await host.call("bash", { command: "write fixture.txt" }, "call-1");
+    expect(asked).toBe(1);
+    expect(outcome.kind).toBe("completed");
+    expect(invoked).toEqual(["bash"]);
+  });
+
+  test("Codex enabled_tools includes a hosted bash offered in Manual mode and keeps server-side approval", async () => {
+    const binding = new CodexBinding();
+    const host = new AiCliHost(binding, progressiveStep(AiPermissionMode.Manual, async () => true), []);
+    try {
+      const plan = await host.open();
+      expect(plan.allowed).not.toContain("mcp__agha__bash");
+      expect(plan.tools).toContain("mcp__agha__bash");
+      const argv = binding.hostArgv(plan).join(" ");
+      expect(argv).toMatch(/mcp_servers\.agha\.enabled_tools=\[[^\]]*'bash'/);
+      expect(argv).toContain("mcp_servers.agha.default_tools_approval_mode=approve");
+    } finally {
+      await host.aclose();
+    }
   });
 });

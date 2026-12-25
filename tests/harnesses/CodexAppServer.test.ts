@@ -5,7 +5,8 @@ import { join } from "node:path";
 
 import { AiAgent } from "@agent-harness/agent/Agent";
 import { aiAgentResponseOutputText } from "@agent-harness/agent/Response";
-import { CodexAppServerHarness, CodexBinding } from "@agent-harness/harnesses";
+import { AiPermissionMode } from "@agent-harness/agent";
+import { CodexAppServerHarness, CodexApprovalPolicy, CodexBinding, CodexSandbox } from "@agent-harness/harnesses";
 import { USER } from "../agent/harnessSupport";
 import { GatewayModel } from "../bdd/plugins/ModelGateway/GatewaySteps";
 import { CodexModelRouteKind } from "@agent-harness/harnesses/codex/Protocol";
@@ -64,6 +65,32 @@ describe("codex over a scripted app-server", () => {
       expect(JSON.parse(readFileSync(recorded, "utf8"))).toMatchObject({ model: "selected-native", modelProvider: "openai" });
     } finally { harness.stop(); }
   }, 20_000);
+
+  test.each([
+    { label: "full access", mode: AiPermissionMode.Bypass, sandbox: CodexSandbox.DangerFullAccess, approvalPolicy: CodexApprovalPolicy.Never },
+    { label: "auto", mode: AiPermissionMode.Auto, sandbox: CodexSandbox.WorkspaceWrite, approvalPolicy: CodexApprovalPolicy.OnRequest },
+    { label: "manual", mode: AiPermissionMode.Manual, sandbox: CodexSandbox.WorkspaceWrite, approvalPolicy: CodexApprovalPolicy.Untrusted },
+    { label: "autonomous", mode: AiPermissionMode.Autonomous, sandbox: CodexSandbox.DangerFullAccess, approvalPolicy: CodexApprovalPolicy.Never },
+  ])("a progressive session with $label asks the app-server for $sandbox with approval $approvalPolicy", async ({ label, mode, sandbox, approvalPolicy }) => {
+    const recorded = join(dir, `progressive-${label.replace(" ", "-")}.json`);
+    const harness = new CodexAppServerHarness({ cwd: dir, command: [process.execPath, stub, "thread", recorded] });
+    try {
+      const agent = new AiAgent("worker", {
+        model: "x:y",
+        client: new GatewayModel([]),
+        harness,
+        instructions: "Be brief.",
+        approver: async () => false,
+        progressive: true,
+        settings: { permissions: { mode } },
+      } as never);
+      const response = await agent.request("work", { caller: USER });
+      expect(response.status).toBe("completed");
+    } finally {
+      harness.stop();
+    }
+    expect(JSON.parse(readFileSync(recorded, "utf8"))).toMatchObject({ sandbox, approvalPolicy });
+  }, 60_000);
 
   test("a turn: handshake, streamed text, the answer", async () => {
     const result = await turn("text", true);

@@ -46,7 +46,7 @@ async function handle(message: Record<string, unknown>): Promise<void> {
         ? { data: [{ id: "first", model: "native-one", displayName: "Native one", isDefault: true, defaultReasoningEffort: "medium", supportedReasoningEfforts: mode === "malformed-reasoning" ? [{}] : ["none", "low", "medium", "high", "max", "ultra", "persistent"].map(reasoningEffort => ({ reasoningEffort, description: "Fixture effort" })) }, { id: "hidden", hidden: true }], nextCursor: "page-two" }
         : { data: [{ id: "duplicate", model: "native-one" }, { id: "native-two" }], nextCursor: "page-two" } });
     case "thread/start":
-      if (mode === "account") writeFileSync(decisionFile, JSON.stringify(message.params));
+      if (mode === "account" || mode === "thread") writeFileSync(decisionFile, JSON.stringify(message.params));
       return send({ id, result: { thread: { id: "thr_1" } } });
     case "turn/start":
       if (mode === "account") writeFileSync(`${decisionFile}.turn.json`, JSON.stringify(message.params));

@@ -317,17 +317,20 @@ describe("AcpClient", () => {
   });
 
   test.each([
-    ["manual", AiPermissionMode.Manual, false, "default", false],
-    ["auto decide", AiPermissionMode.Auto, false, "auto", false],
-    ["full access", AiPermissionMode.Bypass, false, "auto", true],
-    ["read-only in full access", AiPermissionMode.Bypass, true, "default", false],
-  ])("Antigravity translates %s into session/set_mode and skip flag", async (_label, mode, readOnly, expectedMode, expectedSkip) => {
+    ["manual", AiPermissionMode.Manual, false, false, "default", false],
+    ["auto decide", AiPermissionMode.Auto, false, false, "auto", false],
+    ["full access", AiPermissionMode.Bypass, false, false, "auto", true],
+    ["read-only in full access", AiPermissionMode.Bypass, true, false, "default", false],
+    ["progressive manual", AiPermissionMode.Manual, false, true, "default", false],
+    ["progressive auto decide", AiPermissionMode.Auto, false, true, "auto", false],
+    ["progressive full access", AiPermissionMode.Bypass, false, true, "auto", true],
+  ])("Antigravity translates %s into session/set_mode and skip flag", async (_label, mode, readOnly, progressive, expectedMode, expectedSkip) => {
     let capturedArgv: readonly string[] = [];
     const { peer, duplex } = createScriptedAcpPeer({
       role: "agent",
       script: [
         step.expect("initialize", {}, { reply: { protocolVersion: 1, agentCapabilities: {}, authMethods: [] } }),
-        step.expect("session/new", { cwd: "/work", mcpServers: [] }, { reply: { sessionId: "sess1" } }),
+        step.expect("session/new", progressive ? { cwd: "/work" } : { cwd: "/work", mcpServers: [] }, { reply: { sessionId: "sess1" } }),
         step.expect("session/set_mode", { sessionId: "sess1", modeId: expectedMode }, { reply: {} }),
         PROMPT,
         chunk("ok"),
@@ -342,8 +345,10 @@ describe("AcpClient", () => {
         return AcpClient.over(duplex, options);
       },
     });
+    const base = stepOf(async () => true);
     const services = {
-      ...stepOf(async () => true),
+      ...base,
+      ...(progressive ? { toolset: { ...base.toolset, progressive: true } } : {}),
       ...(readOnly ? { toolAccess: AiToolAccess.Read } : {}),
       permissions: AiPermissionSettingsSchema.parse({ mode }),
     };
@@ -368,12 +373,16 @@ describe("AcpClient", () => {
   });
 });
 
-test.each([
-  { server: AGHA_MCP_SERVER, tool: SKILLS_TOOL, access: AiToolAccess.Read, offered: true, allowed: true },
-  { server: "external", tool: SKILLS_TOOL, access: AiToolAccess.Read, offered: true, allowed: false },
-  { server: AGHA_MCP_SERVER, tool: BuiltinTool.Bash, access: AiToolAccess.Write, offered: true, allowed: true },
-  { server: AGHA_MCP_SERVER, tool: BuiltinTool.Bash, access: AiToolAccess.Write, offered: false, allowed: false },
-])("Antigravity applies host permission to $server.$tool (offered: $offered)", async ({ server, tool, access, offered, allowed }) => {
+const hostPermissionCases = [
+  { dialect: ANTIGRAVITY_DIALECT, dialectLabel: "Antigravity" },
+  { dialect: GROK_DIALECT, dialectLabel: "Grok" },
+].flatMap(({ dialect, dialectLabel }) => [
+  { dialect, dialectLabel, server: AGHA_MCP_SERVER, tool: SKILLS_TOOL, access: AiToolAccess.Read, offered: true, allowed: true },
+  { dialect, dialectLabel, server: "external", tool: SKILLS_TOOL, access: AiToolAccess.Read, offered: true, allowed: false },
+  { dialect, dialectLabel, server: AGHA_MCP_SERVER, tool: BuiltinTool.Bash, access: AiToolAccess.Write, offered: true, allowed: true },
+  { dialect, dialectLabel, server: AGHA_MCP_SERVER, tool: BuiltinTool.Bash, access: AiToolAccess.Write, offered: false, allowed: false },
+]);
+test.each(hostPermissionCases)("$dialectLabel applies host permission to $server.$tool (offered: $offered)", async ({ dialect, server, tool, access, offered, allowed }) => {
   const request = {
     sessionId: "sess1",
     toolCall: {
@@ -391,12 +400,16 @@ test.each([
       { optionId: "reject", name: "Reject", kind: "reject_once" },
     ],
   };
+  const isAntigravity = dialect === ANTIGRAVITY_DIALECT;
   const { peer, duplex } = createScriptedAcpPeer({
     role: "agent",
     script: [
       step.expect("initialize", { protocolVersion: 1, clientCapabilities: { terminal: false } }, { reply: INIT }),
+      ...(dialect.authenticateMethodId === null ? [] : [step.expect("authenticate", { methodId: dialect.authenticateMethodId }, { reply: {} })]),
       step.expect("session/new", { cwd: "/work" }, { reply: { sessionId: "sess1" } }),
-      step.expect("session/set_mode", { sessionId: "sess1", modeId: "default" }, { reply: {} }),
+      ...(isAntigravity
+        ? [step.expect("session/set_mode", { sessionId: "sess1", modeId: access === AiToolAccess.Read ? "default" : "auto" }, { reply: {} })]
+        : []),
       PROMPT,
       step.notify("session/update", { sessionId: "sess1", update: { sessionUpdate: "tool_call", ...request.toolCall, status: "pending" } }),
       step.request("session/request_permission", request, { result: { outcome: { outcome: "selected", optionId: allowed ? "allow" : "reject" } } }),
@@ -405,7 +418,7 @@ test.each([
     ],
   });
   const harness = new AcpHarness({
-    dialect: ANTIGRAVITY_DIALECT,
+    dialect,
     cwd: "/work",
     clientFactory: (options) => AcpClient.over(duplex, options),
   });

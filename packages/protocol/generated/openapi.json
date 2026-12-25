@@ -21798,6 +21798,146 @@
         }
       }
     },
+    "/api/v1/harness/sessions/activity": {
+      "get": {
+        "operationId": "sessions_activity",
+        "summary": "The sessions that have work going on now (a turn, or only background work), with their project",
+        "tags": [
+          "sessions"
+        ],
+        "x-method": "sessions.activity",
+        "x-transport": "rest",
+        "x-scope": "sessions:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "session_id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "project_id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The project the session is bound to, or else that of its nearest bound ancestor"
+                              },
+                              "activity": {
+                                "type": "string",
+                                "enum": [
+                                  "turn",
+                                  "background"
+                                ],
+                                "description": "turn: the session's own turn is pending, running or awaiting a tool; background: only a job, a process or a descendant session is working"
+                              }
+                            },
+                            "required": [
+                              "session_id",
+                              "project_id",
+                              "activity"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
     "/api/v1/harness/sessions/{session_id}/seen": {
       "post": {
         "operationId": "sessions_mark_seen",
@@ -24113,7 +24253,8 @@
                             "file",
                             "folder",
                             "attachment",
-                            "image"
+                            "image",
+                            "issue"
                           ]
                         },
                         "id": {
@@ -24604,7 +24745,8 @@
                             "file",
                             "folder",
                             "attachment",
-                            "image"
+                            "image",
+                            "issue"
                           ]
                         },
                         "id": {
@@ -36294,7 +36436,7 @@
     "/api/v1/harness/git/pr/detail": {
       "post": {
         "operationId": "git_pr_detail",
-        "summary": "The pull request, its CI checks and its review threads and issue comments, from one forge read; the pull request carries the full comment counts",
+        "summary": "The pull request, its CI checks and its review threads and issue comments, from one forge read; the pull request carries the full comment counts. `stack` is the chain of pull requests it belongs to (two or more, root first), or null when it is alone or the provider has no stacks",
         "tags": [
           "git"
         ],
@@ -36693,12 +36835,95 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "stack": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "key": {
+                                  "type": "string",
+                                  "description": "The number of the root pull request of the stack"
+                                },
+                                "members": {
+                                  "minItems": 2,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "number": {
+                                        "type": "integer",
+                                        "exclusiveMinimum": 0,
+                                        "description": "The number of the pull request"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "url": {
+                                        "type": "string"
+                                      },
+                                      "state": {
+                                        "type": "string",
+                                        "enum": [
+                                          "OPEN",
+                                          "DRAFT",
+                                          "MERGED",
+                                          "CLOSED"
+                                        ]
+                                      },
+                                      "head_ref": {
+                                        "type": "string"
+                                      },
+                                      "base_ref": {
+                                        "type": "string"
+                                      },
+                                      "is_current": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "number",
+                                      "title",
+                                      "url",
+                                      "state",
+                                      "head_ref",
+                                      "base_ref",
+                                      "is_current"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "description": "Root first; each member targets the branch of the one before it"
+                                },
+                                "position": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "description": "1-based index of this pull request in `members`"
+                                },
+                                "size": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "description": "The number of the pull request"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "members",
+                                "position",
+                                "size"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
                         "pr",
                         "checks",
-                        "threads"
+                        "threads",
+                        "stack"
                       ],
                       "additionalProperties": false
                     }
@@ -95386,7 +95611,8 @@
                     "file",
                     "folder",
                     "attachment",
-                    "image"
+                    "image",
+                    "issue"
                   ]
                 },
                 "id": {

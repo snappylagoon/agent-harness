@@ -306,6 +306,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "sessions.regenerate": (c, p) => c.host.startRegenerate({ ...p, caller: who(c) } as never),
   "sessions.edit_and_regenerate": (c, p) => c.host.startEdit({ ...p, caller: who(c), message: messageOf(p.message) } as never),
   "sessions.delegates": async (c, p) => pageOf(await c.host.listDelegateSessions({ caller: who(c), sessionId: p.sessionId, projectId: p.projectId })),
+  "sessions.activity": async (c) => ({ items: await c.host.listSessionActivity({ caller: who(c) }) }),
   "sessions.attention": async (c, p) => ({
     items: await c.host.listSessionAttention({ caller: who(c), projectId: p.projectId, noProject: p.noProject, topLevel: p.topLevel }),
   }),

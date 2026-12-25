@@ -74,6 +74,9 @@ export const HELD_TURN_STATES = statesOf(TurnStateClass.Running, TurnStateClass.
 
 export const SUSPENDED_TURN_STATES = statesOf(TurnStateClass.Suspended);
 
+/** The open states in which a turn goes on without a person. */
+export const WORKING_TURN_STATES: readonly SessionTurnState[] = [SessionTurnState.Pending, SessionTurnState.Running, SessionTurnState.AwaitingTool];
+
 export const WAITING_TURN_STATES = statesOf(TurnStateClass.Approval, TurnStateClass.Suspended);
 
 export const CANCELLABLE_TURN_STATES = statesOf(TurnStateClass.Running, TurnStateClass.Approval, TurnStateClass.Suspended);

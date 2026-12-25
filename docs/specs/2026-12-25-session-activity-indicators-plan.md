@@ -1,6 +1,6 @@
 # Session and project activity indicators: plan
 
-Status: Plan, agreed 2026-12-25 (nothing built; steps a1 to a3).
+Status: Plan, agreed 2026-12-25 (step a2 built: `sessions.activity` and the process events, described in `docs/AGENT_SESSIONS.md`; a1 and a3 are not part of this change).
 
 ## Goal
 

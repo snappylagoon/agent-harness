@@ -15,6 +15,7 @@ import {
   TurnActionKind as ActionKind,
   TurnEventKind,
   WAITING_TURN_STATES,
+  WORKING_TURN_STATES,
   turnSources,
   turnTarget,
 } from "@agent-harness/sessions";
@@ -23,6 +24,7 @@ import {
   type SessionUsage,
   type TurnLiveness,
   type UsageFilter,
+  type WorkingTurn,
   UsageGroup,
   type UsageRow,
   sessionUsage,
@@ -319,6 +321,18 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
     this.unit.refresh(KIND, turnId, turn);
     await this.announce(turn, EventType.TurnStarted, {}, options);
     return turn;
+  }
+
+  async working(): Promise<readonly WorkingTurn[]> {
+    // The first term is the predicate of the one-open-turn partial index, written out so the read does not scan the ended turns.
+    const open = OPEN_TURN_STATES.map((state) => `'${state}'`).join(", ");
+    const wanted = inList("state", [...WORKING_TURN_STATES]);
+    const rows = await select<{ id: string; session_id: string }>(
+      this.unit,
+      `select id, session_id from session_turns where state in (${open}) and ${wanted.text}`,
+      wanted.params,
+    );
+    return rows.map((row) => ({ turnId: row.id, sessionId: row.session_id }));
   }
 
   async anyPending(): Promise<boolean> {

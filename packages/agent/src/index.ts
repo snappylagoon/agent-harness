@@ -282,7 +282,8 @@ export type {
 export { BuiltinRuntime, builtinTools } from "./tools/Builtin";
 export { fnmatchCase } from "./tools/Fnmatch";
 export { holdsSecrets } from "./tools/FilePaths";
-export { ProcessRegistry } from "./tools/Processes";
+export { ProcessRegistry, ProcessState } from "./tools/Processes";
+export type { ProcessChange, ProcessListener } from "./tools/Processes";
 export { BuiltinTool, FileReadOp, FileWriteOp, CANDIDATE_TOOLS, DEFAULT_BUILTIN_TOOLS, FILE_TOOLS, FOLDER_TOOLS, PROCESS_TOOLS, TERMINAL_TOOLS } from "./tools/BuiltinNames";
 export { ASK_USER_QUESTION, AiAskInputInvalid, answerResult, askUserQuestion, askUserQuestionSpec } from "./tools/Ask";
 export type { AgentTerminalPort } from "@agent-harness/core";

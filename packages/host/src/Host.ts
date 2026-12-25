@@ -101,6 +101,9 @@ import { filesView } from "./methods/FilesView";
 import { filesFind } from "./methods/FilesFind";
 import { AttentionStamps, followAttention, type AttentionItem } from "./AttentionStamps";
 import { listAttentionOf, type ListAttentionInput } from "./methods/Attention";
+import { listActivityOf, type ListActivityInput } from "./methods/Activity";
+import type { SessionActivityEntry } from "@agent-harness/sessions/services";
+import { RunningProcesses } from "./RunningProcesses";
 import { branchChangesDiff, branchChangesList } from "./methods/BranchChanges";
 import { branchesHistory, branchesList, branchesSwitch, projectBranchesHistory, projectBranchesList, projectBranchesSwitch } from "./methods/Branches";
 import type { BranchHistory, BranchesInput, BranchesListOutput, BranchesSwitchInput, ProjectBranchesInput, ProjectBranchesSwitchInput, RepoBranches } from "./methods/Branches";
@@ -162,7 +165,7 @@ import type { SelfEditCommandInput } from "@agent-harness/sessions/services";
 import type { CallerInput as IssueCaller } from "./methods/Issues";
 import type { CreateIssueInput, CreateMilestoneInput, IssueView, ListIssuesInput, MilestoneView, UpdateIssueInput, UpdateMilestoneInput } from "@agent-harness/sessions/services";
 import { removeSessionToolOutput, sweepToolOutput } from "./ToolOutput";
-import { rowsWithFolders, rowsWithPrompts, rowsWithSessionHooks, rowsWithToolOutput, rowsWithUserPrompts, rowsWithWorkspaces, sessionShell, sessionWorkspace, workspaceSkill } from "./Workspace";
+import { rowsWithFolders, rowsWithProcessListener, rowsWithPrompts, rowsWithSessionHooks, rowsWithToolOutput, rowsWithUserPrompts, rowsWithWorkspaces, sessionShell, sessionWorkspace, workspaceSkill } from "./Workspace";
 import {
   hostAddProject,
   hostAddProjectPerson,
@@ -894,6 +897,8 @@ export interface IHost {
   listDelegateSessions(input: ListDelegatesInput): Promise<DelegateSession[]>;
   markSessionSeen(input: MarkSeenInput): Promise<MarkSeenOutput>;
   listSessionAttention(input: ListAttentionInput): Promise<readonly AttentionItem[]>;
+  /** The sessions with a turn or background work now that the caller may view. */
+  listSessionActivity(input: ListActivityInput): Promise<readonly SessionActivityEntry[]>;
   listSummaries(input: ListSessionSummariesInput): Promise<ListSessionSummariesOutput>;
   getTranscript(input: GetTranscriptInput): Promise<GetTranscriptOutput>;
   startRegenerate(input: HostStartRegenerateInput): Promise<HostStartAnswerAgainOutput>;
@@ -1347,8 +1352,8 @@ async function rowsOf(plugins: HostOptions["plugins"]): Promise<readonly IPlugin
   return typeof plugins === "string" ? loadPluginsConfig(plugins).plugins : (plugins ?? []);
 }
 
-function rowsOfOptions(rows: readonly IPluginRowInput[], options: HostOptions, bindings: ProjectBindings): readonly IPluginRowInput[] {
-  const withHooks = rowsWithSessionHooks(rows, bindings);
+function rowsOfOptions(rows: readonly IPluginRowInput[], options: HostOptions, bindings: ProjectBindings, processes: RunningProcesses): readonly IPluginRowInput[] {
+  const withHooks = rowsWithProcessListener(rowsWithSessionHooks(rows, bindings), processes.listener);
   const withWorkspaces = options.workspaces === undefined ? withHooks : rowsWithWorkspaces(withHooks, options.workspaces);
   const withFolders = options.workspaceFolders === undefined ? withWorkspaces : rowsWithFolders(withWorkspaces, options.workspaceFolders);
   const withOutput = options.toolOutputDir === undefined ? withFolders : rowsWithToolOutput(withFolders, options.toolOutputDir);
@@ -1363,11 +1368,12 @@ export async function createHost(options: HostOptions = {}): Promise<IHost> {
   }
   const owned = options.kernel === undefined;
   const bindings = new ProjectBindings();
+  const processes = new RunningProcesses();
   if (options.promptsDir !== undefined) {
     mkdirSync(options.promptsDir, { recursive: true });
   }
   const overridesPath = options.pluginOverrides ?? process.env[PLUGIN_OVERRIDES_ENV];
-  const shippedRows = options.kernel === undefined ? rowsOfOptions(await rowsOf(options.plugins), options, bindings) : [];
+  const shippedRows = options.kernel === undefined ? rowsOfOptions(await rowsOf(options.plugins), options, bindings, processes) : [];
   const pluginOverrides = new PluginOverrides(overridesPath, shippedRows);
   const allow = typeof options.plugins === "string" ? loadPluginsConfig(options.plugins).allow : {};
   let kernelRef: IKernel | undefined;
@@ -1396,7 +1402,7 @@ export async function createHost(options: HostOptions = {}): Promise<IHost> {
     options.kernel ??
     (await bootHarness({ grants: pluginGrants, onCapabilityDenied: pluginAudit.denied, allow, safeMode, plugins: [...rowsWithEmbeddingChoice(rowsWithPluginOverrides(shippedRows, readPluginOverrides(overridesPath)), readEmbeddingChoice(embeddingChoicePath(overridesPath))), ...communityRows], ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }), ...(options.modules === undefined ? {} : { modules: options.modules }) }));
   kernelRef = kernel;
-  const host = new Host(kernel, owned, options, bindings, pluginOverrides, pluginGrants, pluginAudit, community);
+  const host = new Host(kernel, owned, options, bindings, pluginOverrides, pluginGrants, pluginAudit, community, processes);
   hostRef = host;
   try {
     await host.open();
@@ -1587,7 +1593,9 @@ class Host implements IHost {
     readonly pluginGrants: PluginGrants,
     readonly pluginAudit: PluginAudit,
     readonly community: CommunityRuntime = new CommunityRuntime(undefined),
+    private readonly processes: RunningProcesses = new RunningProcesses(),
   ) {
+    processes.attach((type, sessionId, processId) => void publishHostEvent(this, type, sessionId, { session_id: sessionId, process_id: processId }));
     if (options.limits !== undefined) {
       applyLaunchLimits(options.limits);
     }
@@ -3054,6 +3062,10 @@ class Host implements IHost {
     const seen = await markSessionSeenOf(this.methods(), input);
     await markSessionNoticesSeenOf(await this.notifications(), input.caller.id, seen.sessionId);
     return seen;
+  }
+
+  async listSessionActivity(input: ListActivityInput): Promise<readonly SessionActivityEntry[]> {
+    return await listActivityOf(this.methods(), this.tenant, this.processes.sessionIds(), input);
   }
 
   async listSessionAttention(input: ListAttentionInput): Promise<readonly AttentionItem[]> {

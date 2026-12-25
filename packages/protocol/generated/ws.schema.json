@@ -586,7 +586,8 @@
                   "file",
                   "folder",
                   "attachment",
-                  "image"
+                  "image",
+                  "issue"
                 ]
               },
               "id": {
@@ -4090,7 +4091,8 @@
                   "file",
                   "folder",
                   "attachment",
-                  "image"
+                  "image",
+                  "issue"
                 ]
               },
               "id": {
@@ -4266,7 +4268,8 @@
                   "file",
                   "folder",
                   "attachment",
-                  "image"
+                  "image",
+                  "issue"
                 ]
               },
               "id": {

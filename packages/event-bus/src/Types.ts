@@ -52,6 +52,8 @@ export const EventType = {
   TimerUpdated: "timer.updated",
   DelegateStarted: "delegate.started",
   DelegateFinished: "delegate.finished",
+  ProcessStarted: "process.started",
+  ProcessExited: "process.exited",
   ApprovalAsked: "approval.asked",
   ApprovalSettled: "approval.settled",
   MemoryChanged: "memory.changed",

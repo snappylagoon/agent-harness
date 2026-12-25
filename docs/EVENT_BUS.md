@@ -36,6 +36,7 @@ A publisher passes a `NewEvent` (no `seq`; `id` and `time` optional); `completeE
 | turns | `turn.started`, `turn.ended`, `turn.failed`, `turn.cancelled`, `turn.waiting` |
 | turn changes | `turn_changes.recorded` (the end-of-turn snapshot is taken; `session_id`, `turn_id`, `files`), `turn_changes.undone` (the audit record of an undo; `session_id`, `turn_id`, `after`, `files`, `caller`) |
 | jobs and delegates | `job.started`, `job.finished`, `job.failed`, `delegate.started`, `delegate.finished` |
+| processes | `process.started`, `process.exited` (a process of the process or candidate tools of a session started or ended: `session_id`, `process_id`, `tenant`; subject the session id; published by the host, no storage unit) |
 | timers | `timer.created`, `timer.updated` (a state or progress change, so a firing too: `fire_count` goes up) |
 | approvals | `approval.asked`, `approval.settled` |
 | approval claims | `approval.claimed`, `approval.released` |
@@ -146,6 +147,7 @@ The host is the publisher (source `host`). Each repository write appends its eve
 | timer `add`, `move` | `timer.created`, `timer.updated` | `timer_id`, `session_id`, `status` (the state), `fire_count` |
 | job `add`, `finish`, `markLost` | `job.started`, `job.finished`, `job.failed` | `job_id`, `session_id`, `status` |
 | the same, for a job that started a sub-agent | `delegate.started`, `delegate.finished` | `session_id` (the child), `parent_session_id`, `job_id`, `status` |
+| a process of a session starts or exits (host, no storage unit: `publishHostEvent`) | `process.started`, `process.exited` | `session_id`, `process_id` |
 | approval ask `add`, `close` | `approval.asked`, `approval.settled` | `approval_id`, `session_id` (the root), `tool`, `decision?`; `approval.settled` also `actor_id`, `actor_kind` |
 | a claim taken or refreshed, a claim released | `approval.claimed`, `approval.released` | `approval_id`, `session_id` (the root), `actor_id`, `actor_kind` (who claimed or released) |
 | a probe whose state kind differs from the last one announced (host, no storage unit: `publishHostEvent`) | `harness.availability_changed` | `harness_id`, `state`, `previous_state`, `probe_id` |

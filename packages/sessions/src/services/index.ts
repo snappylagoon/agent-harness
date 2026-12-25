@@ -97,3 +97,4 @@ export * from "./ComputerCaptures";
 export { TRUSTED_WAKE_METADATA } from "./TrustedWake";
 
 export * from "./Labels";
+export * from "./SessionActivity";

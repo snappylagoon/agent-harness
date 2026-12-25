@@ -166,6 +166,17 @@ Each delegate of `sessions.delegates` also carries `agent_state`, `agent_state_c
 
 `agent_state_cause` says why a state is `unknown` (`no_turn`, `failed`, `exhausted`, `timed_out`, `canceled`, `stale`) and is null otherwise: a failed or canceled delegate is never shown as idle. "Viewed" is the table `session_views` (`tenant`, `session_id`, `viewer_id`, `viewed_at`; docs/STORAGE.md): `markSeen` (protocol `sessions.mark_seen`) stamps it with the server's clock for the caller and needs the right to view the session, so `done` turns `idle` for that person only. The viewer rows of every listed delegate are read in one query, so the listing stays a fixed number of queries.
 
+#### Activity
+
+`sessions.activity` says which sessions have work going on now (`readSessionActivity`, values `SessionActivity`). It returns only sessions that have activity and that the caller may view: `{ session_id, project_id, activity }`. There is no quiet-time rule: a turn that runs for hours is still `turn`.
+
+| `activity` | When |
+|---|---|
+| `turn` | the latest turn of the active timeline is `pending`, `running` or `awaiting_tool` |
+| `background` | not `turn`, and the session has a running job or process, or a descendant session has activity |
+
+A turn that awaits approval or input is not `turn`. `project_id` is the session's own binding, else that of its nearest bound ancestor, else null. A process is one of the process or candidate tools (`process.started`, `process.exited`); it dies with the host. A command detached from a shell is not recorded.
+
 #### Attention tiers
 
 The session list also has a tier per session for Smart sort, from one pure function, `attentionTier` (`packages/protocol/src/AttentionTier.ts`). The host serves it as `sessions.attention`. Smart sort shows the tiers in this order, newest activity first inside a tier.

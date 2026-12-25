@@ -85,8 +85,10 @@ describe("the cap of background delegates is off until it is set", () => {
     await generate(world.env, { caller: ann, sessionId: world.session.id, message: "go" });
     await world.uow.commit();
     const children = await childrenOfLead(world);
-    const states = await Promise.all(children.map(async (child) => (await world.uow.turns.current(child.id))?.state));
-    expect(states).not.toContain(SessionTurnState.Pending);
+    // Child starts are spaced one gap apart (CHILD_START_GAP_MS), so a child may be pending for a moment; with no cap none stays so.
+    const pending = async () => (await Promise.all(children.map(async (child) => (await world.uow.turns.current(child.id))?.state))).includes(SessionTurnState.Pending);
+    await until(async () => !(await pending()), 5_000);
+    expect(await pending()).toBe(false);
   });
 
   test("an unset session limit parses to no cap in the settings (the host applies the default of 3)", () => {

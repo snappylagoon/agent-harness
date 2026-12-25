@@ -174,12 +174,11 @@ export class AcpHarness extends AiSignalHarness {
     const turnId = step.ids();
     this.turnId = turnId;
     const isAntigravity = dialect.harness === HarnessId.Antigravity;
-    const hostedCall: AcpHostedCall = (kind, input) =>
-      isAntigravity ? readAcpHostedCall(kind, input, (name) => host.offers(name)) : null;
+    const hostedCall: AcpHostedCall = (kind, input) => readAcpHostedCall(kind, input, (name) => host.offers(name));
     const mapper = new AcpTurnSignals({ turnId, address: context.settings.modelId, hostedCall });
     const seen = new Set<string>();
     const permissionMode = step.permissions ? aiPermissionSettingsEffectiveMode(step.permissions) : AiPermissionMode.Manual;
-    const readOnly = step.toolset.progressive === true || step.toolAccess === AiToolAccess.Read || step.permissions?.shellProfile === AiShellProfile.ReadOnly;
+    const readOnly = step.toolAccess === AiToolAccess.Read || step.permissions?.shellProfile === AiShellProfile.ReadOnly;
     const handlers: AcpClientHandlers = {
       onUpdate: (update) => {
         if (update.sessionUpdate === AcpSessionUpdateKind.ToolCall || update.sessionUpdate === AcpSessionUpdateKind.ToolCallUpdate) {

@@ -43,6 +43,27 @@ Feature: The grok harness over ACP
       | allow    | completed | the file was written |
       | deny     | canceled  |                      |
 
+  Scenario Outline: a progressive turn recognises a hosted Agha call and follows the session permissions
+    Given the plugins file becomes:
+      """
+      plugins:
+        - id: grok
+          module: ./packages/plugin-harnesses/src/Grok.ts
+          options: { allowAmbientLogin: true, command: ["bun", "$STUB_GROK", "hosted", "the file was written"] }
+        - id: router
+          module: ./packages/plugin-harnesses/src/Router.ts
+      """
+    And a progressive session with permission mode "<mode>" offering the hosted tool "bash"
+    And the approver says "<approver>"
+    When I ask through the router for "grok"
+    Then the turn ends "<status>" saying "<text>"
+
+    Examples:
+      | mode               | approver | status    | text                 |
+      | bypass_permissions | deny     | completed | the file was written |
+      | manual             | allow    | completed | the file was written |
+      | manual             | deny     | canceled  |                      |
+
   Scenario: a turn the person cancels ends canceled
     Given the plugins file becomes:
       """

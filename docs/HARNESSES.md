@@ -234,7 +234,7 @@ A person's refusal ends the turn (`cancel`), as for the other CLI harnesses. The
 | | `agent-harness` | `claude_code` | `pi` | `codex` | `grok` | `antigravity` |
 |---|---|---|---|---|---|---|
 | Who runs the loop | our graph (`InternalHarness`) | `claude -p --output-format stream-json` process | `pi --mode json` process | `codex app-server` process: JSON-RPC both ways on stdio | `grok agent stdio` process, over ACP (`AcpHarness`, `GROK_DIALECT`) | `agy acp` process, over ACP (`AcpHarness`, `ANTIGRAVITY_DIALECT`) |
-| Who owns the tools | our tool runtime | the CLI's built-ins (`Bash`, `Read`, `Edit`, ... for a coding turn) plus ours over MCP (`mcp__agha__<tool>`) | the CLI's built-ins (`read`, `bash`, `edit`, ...) plus ours via the `pi_agha_mcp.ts` extension (Pi has no MCP) | the CLI's `shell` and `apply_patch` plus ours over MCP (`enabled_tools`: only those needing no approval of ours) | the agent's own tools plus ours over MCP (`agha`); we report them as signals. v1 gives it no client file or terminal methods | the agent's own tools plus ours over MCP (`agha`), as for `grok` |
+| Who owns the tools | our tool runtime | the CLI's built-ins (`Bash`, `Read`, `Edit`, ... for a coding turn) plus ours over MCP (`mcp__agha__<tool>`) | the CLI's built-ins (`read`, `bash`, `edit`, ...) plus ours via the `pi_agha_mcp.ts` extension (Pi has no MCP) | the CLI's `shell` and `apply_patch` plus ours over MCP (`enabled_tools`: every offered tool of ours; approval stays server-side) | the agent's own tools plus ours over MCP (`agha`); we report them as signals. v1 gives it no client file or terminal methods | the agent's own tools plus ours over MCP (`agha`), as for `grok` |
 | Sessions / history | our records; the graph holds the transcript; `suspend` and `resume` supported | prompt rebuilt from our records each turn (replay capped at 60,000 rough tokens). With `stateDir` the CLI keeps its session (`persist`; `sessionId`/`resume` options; needs a UUID and the same absolute cwd) | same replay; with `stateDir`, `--session-id` keeps/resumes Pi's session | same replay for a new thread; **resume supported**: `options.resume` is sent as `thread/resume` | `session/new`, or `session/load` to resume (UNCONFIRMED until the live gate) | as `grok` (UNCONFIRMED until the live gate) |
 | Streaming | graph emits `model.delta` | partial messages (`--include-partial-messages`) become text and reasoning deltas | `text_delta`, `thinking_delta`, tool-call start events | `item/agentMessage/delta` and the reasoning deltas | `session/update` chunks become text and reasoning deltas | as `grok` |
 | Approvals | `hold` | `hold` for our tools: `--permission-prompt-tool` asks us; `--allowedTools` lists what runs unasked; a PreToolUse hook on `Bash` enforces command rules. On the ambient route the person's own `~/.claude` settings also apply | `hold`: the extension blocks any tool the person did not approve, fails closed | `hold`: `approvalPolicy: on-request`; server requests go to `AiCliHost.approve` (a yes is `accept`, a refusal cancels the turn) | `hold`: `session/request_permission` is put to the person | `hold`: as `grok` |
@@ -366,7 +366,11 @@ the person's own `grok` install. Turn it on there, or add the row of `config/plu
 prompts; it does not lift an agent's `tools.access: read` or
 `shell_profile: read_only` ceiling. The shipped Orchestrator is read-only and
 delegates implementation to Builder. ACP keeps such an agent in `default` mode,
-even when its session selected Full access. Its execute requests are classified
+even when its session selected Full access, and the same rule applies in progressive
+sessions: only the read-only ceiling, not progressive disclosure, keeps a turn in
+`default` mode. Both `grok` and `antigravity` recognise hosted Agha MCP calls by their
+`agha` server envelope (`ServerName`, `ToolName`, `Arguments`), relay them under the
+real tool name, and apply the host's permission. Its execute requests are classified
 from `CommandLine` (Antigravity), `command_line`, or the existing command fields;
 unreadable, unknown or writing commands remain blocked. A CLI may describe a
 policy rejection as "user denied permission" even when no person was asked.

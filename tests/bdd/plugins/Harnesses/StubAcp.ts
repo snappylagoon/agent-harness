@@ -7,7 +7,7 @@ export interface AcpStubConfig {
 }
 
 export async function runAcpStub(config: AcpStubConfig): Promise<void> {
-  const modes = new Set(["tools", "slow", "crash", "resume", "old", "echo-argv", ...config.harnessArgs]);
+  const modes = new Set(["tools", "hosted", "slow", "crash", "resume", "old", "echo-argv", ...config.harnessArgs]);
   const argv = process.argv.slice(2);
 
   if (argv.includes("--version")) {
@@ -17,6 +17,7 @@ export async function runAcpStub(config: AcpStubConfig): Promise<void> {
 
   const text = argv.includes("echo-argv") ? argv.join(" ") : (argv.find((arg) => !modes.has(arg)) ?? config.defaultText);
   const tools = argv.includes("tools");
+  const hosted = argv.includes("hosted");
   const slow = argv.includes("slow");
   const crash = argv.includes("crash");
   const canLoad = argv.includes("resume");
@@ -85,6 +86,27 @@ export async function runAcpStub(config: AcpStubConfig): Promise<void> {
         }
         if (slow) {
           chunk("working");
+        } else if (hosted) {
+          const toolCall = {
+            toolCallId: "call-1",
+            title: "MCP tool",
+            kind: "execute",
+            rawInput: { ServerName: "agha", ToolName: "bash", Arguments: { command: "write fixture.txt" } },
+          };
+          update({ sessionUpdate: "tool_call", ...toolCall, status: "pending" });
+          askId = nextId++;
+          send({
+            id: askId,
+            method: "session/request_permission",
+            params: {
+              sessionId: session,
+              toolCall,
+              options: [
+                { optionId: "allow", name: "Allow", kind: "allow_once" },
+                { optionId: "deny", name: "Reject", kind: "reject_once" },
+              ],
+            },
+          });
         } else if (tools) {
           update({ sessionUpdate: "tool_call", toolCallId: "call-1", title: "Write notes.txt", kind: "edit", status: "pending", rawInput: { path: "notes.txt" } });
           askId = nextId++;

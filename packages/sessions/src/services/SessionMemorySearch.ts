@@ -17,6 +17,7 @@ import { visibleTypes } from "./SessionMemoryForget";
 import { DEFAULT_MEANING_FLOOR, meaningFloorOf } from "../search/RelevanceFloors";
 import type { SessionEnv } from "./Support";
 import { invalid, requireText } from "./SessionMemoryShared";
+import { outsideOf } from "./OutsideUnit";
 
 export const MIN_FETCHED = 100;
 export const MAX_FETCHED = 400;
@@ -84,12 +85,13 @@ export async function queryVector(
   const client = env.client as unknown as EmbeddingClient;
   let result: unknown;
   try {
-    const settings = await embeddingSettings(client, embedding, AiEmbeddingPurpose.Query);
+    // The embedding call is a network call: it runs with the unit committed and the lease free.
+    const settings = await outsideOf(env.uow, async () => await embeddingSettings(client, embedding, AiEmbeddingPurpose.Query));
     if (isAiCallError(settings)) {
       console.warn(`${label}: no embedding model ${embedding.model} (${settings.code}); full text only`);
       return null;
     }
-    result = await client.embed(embedding.model, [text], settings);
+    result = await outsideOf(env.uow, async () => await client.embed(embedding.model, [text], settings));
   } catch (error) {
     console.warn(`${label}: the query could not be embedded; full text only`, error);
     return null;

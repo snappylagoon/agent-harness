@@ -163,6 +163,7 @@ export const Turn = z.object({
   agent_revision: nstr,
   external_ref: nstr,
   state: TurnState,
+  last_applied_seq: Count.optional().meta({ description: "The `seq` of the newest event of the turn stored in its messages and tool calls, in the numbering of `turns.follow`. A lower bound: it does not count streamed deltas, so a follow resumed from it can repeat or lose text" }),
   suspended_at: nts,
   suspension: OpenMap,
   deadline_at: nts,

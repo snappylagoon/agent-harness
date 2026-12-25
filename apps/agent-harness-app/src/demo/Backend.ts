@@ -374,13 +374,16 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     waiting.forEach((resolve) => resolve());
   };
 
-  const finish = (turn: DemoTurn, state: string): void => {
+  const finish = (turn: DemoTurn, state: string, persisted?: Record<string, unknown>): void => {
     turn.state = state;
     turn.ended = true;
     turn.endedAt = now();
     emit(turn, "observe", FeedKind.turnEnded, { state });
-    emit(turn, "marker", FeedKind.feedEnd, { state });
+    if (persisted !== undefined) {
+      emit(turn, "session", FeedKind.turnPersisted, { sessionId: turn.sessionId, state, ...persisted });
+    }
     publish(state === "failed" ? EventType.TurnFailed : state === "canceled" ? EventType.TurnCancelled : EventType.TurnEnded, turn.sessionId, { session_id: turn.sessionId, turn_id: turn.id, state });
+    emit(turn, "marker", FeedKind.feedEnd, { state });
     settleJob(turn, state);
     queue.drain(turn.sessionId, turn);
     reportBack(turn);
@@ -466,23 +469,33 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     turn.tool.output = output;
     emit(turn, "commit", FeedKind.toolResult, { call: { ...call, state: turn.tool.state, result: { kind: "tool_result", toolUseId, output, isError: script.fail } }, why: "completed" });
     if (script.fail) {
-      emit(turn, "session", FeedKind.turnPersisted, { sessionId: turn.sessionId, state: "failed", inputTokens: 120, outputTokens: 0, costUsd: "0.0002" });
-      finish(turn, "failed");
+      finish(turn, "failed", { inputTokens: 120, outputTokens: 0, costUsd: "0.0002" });
       return;
     }
     turn.answerText = script.answer;
     turn.answerMessageId = `${turn.id}-m3`;
     emit(turn, "commit", FeedKind.messageAppended, { message: { role: "assistant", content: [{ kind: "text", text: script.answer }] }, index: 2 });
-    emit(turn, "session", FeedKind.turnPersisted, { sessionId: turn.sessionId, state: "final_answer", inputTokens: 120, outputTokens: 40, costUsd: "0.0004" });
-    finish(turn, "final_answer");
+    emit(turn, "observe", FeedKind.graphEntered, { node: "afterwards", step: 1 });
+    finish(turn, "final_answer", { inputTokens: 120, outputTokens: 40, costUsd: "0.0004" });
   };
 
   const run = async (turn: DemoTurn): Promise<void> => {
+    const session = sessions.get(turn.sessionId);
+    emit(turn, "session", FeedKind.turnClaimed, { sessionId: turn.sessionId, worker: "demo", queuedMs: 0, attempt: 1 });
     for (const separator of turn.separators) {
       emit(turn, "session", FeedKind.turnSeparator, { sessionId: turn.sessionId, separator });
     }
+    emit(turn, "session", FeedKind.turnPrepared, {
+      sessionId: turn.sessionId,
+      sessionType: session?.sessionType ?? "chat",
+      graph: "default",
+      harness: "agent-harness",
+      model: turn.model,
+      historyTurns: Math.max(0, turn.depth - 1),
+      memories: 0,
+      settings: {},
+    });
     emit(turn, "commit", FeedKind.turnStarted, { step: 1 });
-    emit(turn, "commit", FeedKind.modelRequested, { step: 1, purpose: "agent", address: turn.model, messageId: `${turn.id}-live` });
     emit(turn, "commit", FeedKind.messageAppended, {
       message: {
         role: "user",
@@ -491,6 +504,10 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       },
       index: 0,
     });
+    emit(turn, "observe", FeedKind.graphEntered, { node: "generate", step: 1 });
+    emit(turn, "observe", FeedKind.contextBuilding, { step: 1 });
+    emit(turn, "commit", FeedKind.contextBuilt, { step: 1, messages: 1, tools: [], unavailable: [] });
+    emit(turn, "commit", FeedKind.modelRequested, { step: 1, purpose: "turn", node: "generate", address: turn.model, messageId: `${turn.id}-live` });
     await sleep();
     await announceDelegations(turn);
     if (turn.scripted !== undefined) {
@@ -505,8 +522,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       return;
     }
     if (isChild(turn) && /\bfail\b/i.test(turn.userText)) {
-      emit(turn, "session", FeedKind.turnPersisted, { sessionId: turn.sessionId, state: "failed", inputTokens: 120, outputTokens: 0, costUsd: "0.0002" });
-      finish(turn, "failed");
+      finish(turn, "failed", { inputTokens: 120, outputTokens: 0, costUsd: "0.0002" });
       return;
     }
     const isResult = turn.trigger !== undefined || /<delegate_result /.test(turn.userText);
@@ -580,9 +596,9 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     turn.answerText = answer;
     turn.answerMessageId = `${turn.id}-m3`;
     emit(turn, "commit", FeedKind.messageAppended, { message: { role: "assistant", content: [{ kind: "text", text: answer }] }, index: 2 });
-    emit(turn, "commit", FeedKind.modelGenerated, { step: 1, purpose: "agent", address: turn.model, generation: { usage: { inputTokens: 120, outputTokens: 40 }, costUsd: "0.0004" } });
-    emit(turn, "session", FeedKind.turnPersisted, { sessionId: turn.sessionId, state: "final_answer", inputTokens: 120, outputTokens: 40, ...demoCache(turn.depth), costUsd: "0.0004" });
-    finish(turn, "final_answer");
+    emit(turn, "commit", FeedKind.modelGenerated, { step: 1, purpose: "turn", node: "generate", address: turn.model, generation: { usage: { inputTokens: 120, outputTokens: 40 }, costUsd: "0.0004" } });
+    emit(turn, "observe", FeedKind.graphEntered, { node: "afterwards", step: 1 });
+    finish(turn, "final_answer", { inputTokens: 120, outputTokens: 40, ...demoCache(turn.depth), costUsd: "0.0004" });
   };
 
   const newTurn = (session: DemoSession, timelineId: string, text: string, settings?: unknown, command?: DemoCommandLine): DemoTurn => {

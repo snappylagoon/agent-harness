@@ -27,3 +27,25 @@ Object.assign(window, { IntersectionObserver: ReportingObserver });
 for (const name of NATIVE) {
   Object.defineProperty(globalThis, name, { value: native[name], writable: true, configurable: true });
 }
+
+// happy-dom has no canvas 2D context (getContext returns null). A no-op one lets canvas-drawn UI (Dot Matrix) mount in tests; nothing is painted.
+function context2d(): CanvasRenderingContext2D {
+  const values: Record<PropertyKey, unknown> = { filter: "none", globalAlpha: 1, lineWidth: 1 };
+  const calls: Record<string, (...args: never[]) => unknown> = {
+    getImageData: ((_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h })) as (...args: never[]) => unknown,
+    measureText: (() => ({ width: 0 })) as (...args: never[]) => unknown,
+  };
+  return new Proxy({} as CanvasRenderingContext2D, {
+    get: (_target, key) => (key in values ? values[key] : (calls[key as string] ?? ((): void => {}))),
+    set: (_target, key, value) => {
+      values[key] = value;
+      return true;
+    },
+  });
+}
+
+const nativeGetContext = HTMLCanvasElement.prototype.getContext;
+HTMLCanvasElement.prototype.getContext = function getContext(this: HTMLCanvasElement, kind: string, ...rest: unknown[]): unknown {
+  const real = (nativeGetContext as (...args: unknown[]) => unknown).call(this, kind, ...rest);
+  return real ?? (kind === "2d" ? context2d() : real);
+} as typeof HTMLCanvasElement.prototype.getContext;

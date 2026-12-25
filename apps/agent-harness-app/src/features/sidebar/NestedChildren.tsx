@@ -147,7 +147,7 @@ export function NestedChildren({ rootId, currentId, title, disclosure, showStatu
                   className="relative inline-flex size-6 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-foreground"
                 >
                   <Icon className="size-3.5" aria-hidden="true" />
-                  {work === undefined ? null : <ActivitySpinner activity={work} className="absolute right-0 bottom-0 size-2.5" />}
+                  {work === undefined ? null : <ActivitySpinner activity={work} className="absolute right-0 bottom-0 size-2.5" size={10} />}
                   {dot === null ? null : <StateDot state={dot} className={cn("absolute right-0 size-1.5", work === undefined ? "bottom-0" : "top-0")} />}
                 </button>
                 </Tip>

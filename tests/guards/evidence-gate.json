@@ -6,7 +6,7 @@
   { "id": "note_environment", "kind": "note", "sha256": "f0e2230fbb2d71d76390d968037b280f016ec1088173d6de30c58b2817d6b15b", "report": "docs/specs/reports/FREEHAND_EVIDENCE_BASELINE.md" },
   { "id": "note_user", "kind": "note", "sha256": "5f698dab3614bbd18a858b8ba033e5674b69e33c37539024374e8189af7ea869", "report": "docs/specs/reports/FREEHAND_EVIDENCE_BASELINE.md" },
   { "id": "note_names", "kind": "note", "sha256": "964d0d89b05809e9edcabb8d3fdfa584af8ce9aa07a4ea6a00ffc51cb969a7ab", "report": "docs/specs/reports/2026-12-20-system-reminder-note.md" },
-  { "id": "repository_agent_instructions", "kind": "instructions", "sha256": "11cbee9811a623b22d6c7154ff2bb6176a3aba4b96c73063ce72ce8ec372d94f", "report": "docs/specs/reports/2026-12-16-session-tool-merge.md" },
+  { "id": "repository_agent_instructions", "kind": "instructions", "sha256": "e63727e60b31c628bb2a07cca1c72653eaeeda7f384c0a69c763201661e49fe7", "report": "docs/specs/reports/2026-12-24-nested-lease-guard-agents-rule.md" },
   { "id": "orchestrator_agent_instructions", "kind": "instructions", "sha256": "b652df0ed6a1b48479efb6c1ddaa1d2564ffe81dc43ae4e185149beaa8aa61f6", "report": "docs/specs/reports/2026-12-19-task-board-plugin-built-not-benchmarked.md" },
   { "id": "write_file_description", "kind": "tool_description", "sha256": "18da1b68d4214f14f5e2031157d9722c22fe998f95b6952d6141fa7b9cbe3549", "report": "docs/specs/reports/2026-12-13-full-access-wording-benchmark.md" },
   { "id": "edit_file_description", "kind": "tool_description", "sha256": "49a7cd0fc04a217507bcba1d3ccd17c424143c9f69429bc955b56c46dc3cca3a", "report": "docs/specs/reports/2026-12-13-full-access-wording-benchmark.md" },

@@ -110,7 +110,7 @@ async function abandon(
       writeCause(turn, cause, { where: "turn_runner.abandon", screen: env.screen });
       await closeOpenCalls(env, turn, {
         code: cancelled ? AiErrorCode.Canceled : AiErrorCode.Failed,
-        reason: cause.message || CANCELED_TEXT,
+        reason: cause?.message || CANCELED_TEXT,
         failed: !cancelled,
       });
       turn.endedAt = env.clock.now();

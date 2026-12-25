@@ -320,6 +320,23 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     return { turn: turnView(turn), messages, toolCalls: toolCallView(turn), separators: turn.separators };
   };
 
+  /** The newest `limit` messages below `before`, with the calls they name, the way the host pages a turn. */
+  const messagePage = (whole: ReturnType<typeof transcriptTurn>, before: number | undefined, limit: number) => {
+    const below = whole.messages.filter((one) => before === undefined || one.sequence < before);
+    const messages = below.slice(Math.max(0, below.length - limit));
+    const named = new Set(messages.flatMap((one) => (one.message["content"] as { toolUseId?: string }[]).flatMap((part) => part.toolUseId ?? [])));
+    return { messages, toolCalls: whole.toolCalls.filter((call) => named.has(call.toolUseId)), separators: whole.separators, olderBeforeSequence: below.length > messages.length ? messages[0]!.sequence : null };
+  };
+
+  /** `sessions.transcript` with `tail`: the opening message and the newest ones. */
+  const tailedTurn = (turn: DemoTurn, tail: number | undefined) => {
+    const whole = transcriptTurn(turn);
+    if (tail === undefined) return whole;
+    const page = messagePage(whole, undefined, tail);
+    const opening = whole.messages[0]!;
+    return { ...whole, messages: page.messages.includes(opening) ? page.messages : [opening, ...page.messages], toolCalls: page.toolCalls, olderBeforeSequence: page.olderBeforeSequence };
+  };
+
   const DELEGATING = "I will hand this out to sub-agents.";
 
   const sessionData = (session: DemoSession): Record<string, unknown> => ({ session_id: session.id, title: session.title });
@@ -1127,11 +1144,11 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       if (params.order === "desc") {
         const below = timelineTurns(session.id, timelineId).filter((turn) => params.cursor === undefined || turn.depth < Number(params.cursor));
         const newest = below.slice(Math.max(0, below.length - limit));
-        return { timeline: timelineView(session, timelineId), items: newest.map(transcriptTurn), nextCursor: below.length > newest.length ? String(newest[0]!.depth) : null };
+        return { timeline: timelineView(session, timelineId), items: newest.map((turn) => tailedTurn(turn, params.tail)), nextCursor: below.length > newest.length ? String(newest[0]!.depth) : null };
       }
       const ahead = timelineTurns(session.id, timelineId).filter((turn) => turn.depth > Number(params.cursor ?? 0));
       const page = ahead.slice(0, limit);
-      return { timeline: timelineView(session, timelineId), items: page.map(transcriptTurn), nextCursor: ahead.length > page.length ? String(page[page.length - 1]!.depth) : null };
+      return { timeline: timelineView(session, timelineId), items: page.map((turn) => tailedTurn(turn, params.tail)), nextCursor: ahead.length > page.length ? String(page[page.length - 1]!.depth) : null };
     },
     "sessions.regenerate": (params) => regenerate(params.sessionId, params.turnId, null, params.timelineId, params.settings, { timelineId: params.newTimelineId, externalRef: params.externalRef }),
     "sessions.edit_and_regenerate": (params) => regenerate(params.sessionId, params.turnId, messageText(params.message), params.timelineId, params.settings, { timelineId: params.newTimelineId, externalRef: params.externalRef }),
@@ -1256,6 +1273,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       return { feedback: feedbackView(entry), changed: true, tally: tally() };
     },
     "turns.feedback.remove": (params) => ({ removed: ratings.delete(ratingKey(params.turnId, params.messageId)), tally: tally() }),
+    "turns.messages.list": (params) => messagePage(transcriptTurn(turnOf(params.sessionId, params.turnId)), params.beforeSequence, params.limit ?? 50),
     "turns.tool_results": (params) => {
       const turn = turnOf(params.sessionId, params.turnId);
       const wanted = new Set(params.toolUseIds);

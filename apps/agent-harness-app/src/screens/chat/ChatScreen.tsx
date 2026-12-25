@@ -34,7 +34,7 @@ import { viewOfLive } from "../../feed/TurnView";
 import type { TurnView } from "../../feed/TurnView";
 import { actionsOff, modeOf, mutationOf } from "./ChatMode";
 import { useCodeEditorReady } from "../../features/markdown/CodeFence";
-import { MEASURED_TURNS, TRANSCRIPT_WINDOW, hiddenTurns, readTranscript, viewOfStored, widenedWindow } from "../../features/chat/Transcript";
+import { MEASURED_TURNS, TRANSCRIPT_WINDOW, hiddenTurns, keepLoaded, readTranscript, viewOfStored, widenedWindow } from "../../features/chat/Transcript";
 import { useOlderTurns } from "../../features/chat/useOlderTurns";
 import type { Transcript } from "../../features/chat/Transcript";
 import { Overlay, OverlayEventType, reduceOverlay } from "./Overlay";
@@ -156,7 +156,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const transcript = useQuery({
     queryKey: threadKey,
     enabled: !isOptimistic(regen.state),
-    queryFn: () => readTranscript(client, sessionId, timelineId, queries.getQueryData<Transcript>(threadKey)),
+    queryFn: async () => keepLoaded(await readTranscript(client, sessionId, timelineId, queries.getQueryData<Transcript>(threadKey)), queries.getQueryData<Transcript>(threadKey)),
   });
 
   const branches = timelines.data?.items ?? [];

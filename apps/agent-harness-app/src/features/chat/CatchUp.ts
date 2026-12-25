@@ -24,7 +24,7 @@ export const HOLD_MAX_MS = 5_000;
 export type StoredBaseline = {
   /** The turn's `last_applied_seq`: the stored turn holds every journaled event up to it. */
   readonly cursor: number;
-  readonly view: Pick<TurnView, "parts" | "tools">;
+  readonly view: Pick<TurnView, "parts" | "tools" | "older">;
 };
 
 export type Shown = { readonly kind: typeof ShownKind.Stored; readonly baseline: StoredBaseline } | { readonly kind: typeof ShownKind.Live };
@@ -43,11 +43,19 @@ const countOf = (parts: TurnView["parts"], kind: (typeof COUNTED)[number]): numb
 /** By tool use id: a stored call read before its row was written has no other id. */
 const toolsByUse = (tools: TurnView["tools"]) => new Map(Object.values(tools).map((tool) => [tool.toolUseId, tool]));
 
+/** A partial stored turn's counts are a floor a half-done replay can pass, so its newest text must be in the replay too. */
+function holdsNewest(parts: TurnView["parts"], view: StoredBaseline["view"]): boolean {
+  if (view.older === undefined) return true;
+  const last = view.parts.findLast((part) => part.kind === "text");
+  return last === undefined || parts.some((part) => part.kind === "text" && part.text === last.text);
+}
+
 /** True when drawing the replay instead of the stored turn takes nothing away. */
 function covers(live: LiveTurn, { cursor, view }: StoredBaseline): boolean {
   const replayed = toolsByUse(live.tools);
   return (
     live.lastSeq >= cursor &&
+    holdsNewest(live.parts, view) &&
     COUNTED.every((kind) => countOf(live.parts, kind) >= countOf(view.parts, kind)) &&
     Object.values(view.tools).every((tool) => {
       const now = replayed.get(tool.toolUseId);

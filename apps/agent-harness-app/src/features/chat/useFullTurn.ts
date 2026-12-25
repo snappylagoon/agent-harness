@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import type { ToolView } from "../../feed/Reducer";
-import { clippedIdsOf, foldedGroups, workOf } from "../../feed/TurnWork";
+import { clippedIdsOf, foldedGroups, sectionEndOf, workOf } from "../../feed/TurnWork";
 import type { TurnView } from "../../feed/TurnView";
 import { useOpenGroups } from "./WorkDrawerState";
 
@@ -35,11 +35,14 @@ export function withWholeResults(view: TurnView, results: readonly Whole[]): Tur
 export function useFullTurn(sessionId: string, view: TurnView): TurnView {
   const client = useClient();
   const open = useOpenGroups(view.turnId);
-  const groups = useMemo(() => foldedGroups(workOf(view)).map((group) => ({ group, ids: clippedIdsOf(view, group) })).filter((one) => one.ids.length > 0), [view]);
+  const groups = useMemo(() => {
+    const work = workOf(view);
+    return foldedGroups(work).map((group) => ({ name: sectionEndOf(view, work, group.at + group.length), ids: clippedIdsOf(view, group) })).filter((one) => one.ids.length > 0);
+  }, [view]);
   const reads = useQueries({
-    queries: groups.map(({ group, ids }) => ({
-      queryKey: keys.sessions.toolResults(sessionId, view.turnId, `${group.at}:${ids.length}:${ids[0]}`),
-      enabled: open.has(group.at),
+    queries: groups.map(({ name, ids }) => ({
+      queryKey: keys.sessions.toolResults(sessionId, view.turnId, `${name}:${ids.length}:${ids[0]}`),
+      enabled: open.has(name),
       staleTime: Number.POSITIVE_INFINITY,
       queryFn: async (): Promise<readonly Whole[]> => {
         const out: Whole[] = [];

@@ -54,3 +54,11 @@ describe("opening a turn that is not over", () => {
     expect(followReducer(held, { type: "release", turnId: "t1" }).shown.kind).toBe(Live);
   });
 });
+
+test.each([
+  ["another reply", "newest", Stored],
+  ["the same reply", "first", Live],
+] as const)("a partial stored turn, its newest text being %s than the replay's", (_name, newest, shown) => {
+  const whole = baseline(undefined, [{ kind: "text", text: newest }]);
+  expect(replay({ ...whole, view: { ...whole.view, older: 9 } } as ReturnType<typeof baseline>, [said(3)]).shown.kind).toBe(shown);
+});

@@ -272,17 +272,52 @@ export function queueTests(): void {
       type(ui.box, "first, saved");
       fireEvent.keyDown(ui.box, key);
       await waitUntilGone(() => ui.form.queryByRole("button", { name: "Save edit" }));
-      expect((await waitingTexts(ui))[0]!.text).toBe(text);
+      expect((await waitingTexts(ui))[0]).toMatchObject({ kind: "message", text });
     });
 
-    test("an empty text cannot be saved: Save is off and Enter does nothing", async () => {
+    test.each([
+      ["Ctrl+Enter", { key: "Enter", ctrlKey: true }],
+      ["Cmd+Enter", { key: "Enter", metaKey: true }],
+    ])("%s in the box commits the edit, sends it to steer, and restores the draft", async (_name, key) => {
+      const ui = await queued("first", "second");
+      type(ui.box, "my draft");
+      const menu = await startEdit(ui, "second");
+      type(ui.box, "second, steered");
+      fireEvent.keyDown(ui.box, key);
+      await waitUntilGone(() => ui.form.queryByRole("button", { name: "Save edit" }));
+      expect(ui.box.value).toBe("my draft");
+      await waitFor(() => within(within(menu).getByRole("region", { name: "Steering (said right away)" })).getByText("second, steered"));
+      expect(within(within(menu).getByRole("region", { name: "Queued (next turns)" })).queryByText("second, steered")).toBeNull();
+      expect(await waitingTexts(ui)).toEqual([
+        expect.objectContaining({ kind: "message", text: "first" }),
+        expect.objectContaining({ kind: "steer", text: "second, steered" }),
+      ]);
+    });
+
+    test("Ctrl+Enter while editing on a turn that takes no steer saves the edited text and shows the refusal", async () => {
+      const ui = await chat(true, [], { message: "approve it, no steer" });
+      await ui.client.turns.start({ sessionId: ui.sessionId, message: "later" });
+      const button = await waitFor(() => ui.form.getByRole("button", { name: "Queued messages (1)" }));
+      const menu = await openMenu({ button });
+      fireEvent.click(within(rowOf(menu, "later")).getByRole("button", { name: "Edit message" }));
+      await waitFor(() => ui.form.getByRole("button", { name: "Save edit" }));
+      type(ui.box, "later, edited");
+      fireEvent.keyDown(ui.box, { key: "Enter", ctrlKey: true });
+      await waitUntilGone(() => ui.form.queryByRole("button", { name: "Save edit" }));
+      await waitFor(() => within(menu).getByText(/takes no message while it works/));
+      expect((await waitingTexts(ui))[0]).toMatchObject({ kind: "message", text: "later, edited" });
+    });
+
+    test("an empty text cannot be saved: Save is off and Enter or Ctrl+Enter does nothing", async () => {
       const ui = await queued("first");
       await startEdit(ui, "first");
       type(ui.box, "  ");
       expect(ui.form.getByRole("button", { name: "Save edit" }).hasAttribute("disabled")).toBe(true);
       press(ui.box, {});
+      press(ui.box, { ctrlKey: true });
       await new Promise((resolve) => setTimeout(resolve, 50));
-      expect((await waitingTexts(ui))[0]!.text).toBe("first");
+      expect(ui.form.queryByRole("button", { name: "Save edit" })).not.toBeNull();
+      expect((await waitingTexts(ui))[0]).toMatchObject({ kind: "message", text: "first" });
     });
 
     test("the lease is renewed while the edit lasts", async () => {

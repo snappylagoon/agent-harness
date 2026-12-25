@@ -86,10 +86,12 @@ describe("promote: a queued message becomes a steer in one step", () => {
     await expect(run(w)).rejects.toMatchObject({ code });
   });
 
-  test("the row is reused: same id, text and place; now a queued steer, and a retry returns it as it is", async () => {
+  test("the row is reused: same id, text and place; now a queued steer, wakes the turn, and a retry returns it as it is", async () => {
+    const poked: string[] = [];
     const w = await busy();
+    const env = { ...w.env, wakeups: { poke: (id: string) => void poked.push(id), event: () => ({ wait: async () => undefined, clear: () => undefined }) } as unknown as NonNullable<World["env"]["wakeups"]> };
     const before = (await w.uow.requests.get(w.ids[1]!))!;
-    const { request } = await promoteRequest(w.env, { ...w.of, requestId: w.ids[1]! });
+    const { request } = await promoteRequest(env, { ...w.of, requestId: w.ids[1]! });
     expect(request).toMatchObject({
       id: before.id,
       seq: before.seq,
@@ -100,7 +102,11 @@ describe("promote: a queued message becomes a steer in one step", () => {
     });
     expect(text(request)).toBe("two");
     expect(requestPromotedAt(request)).not.toBeNull();
-    const again = await promoteRequest(w.env, { ...w.of, requestId: w.ids[1]! });
+    await w.uow.commit();
+    expect(poked).toEqual([w.turnId]);
+    const action = await w.uow.turnActions.latest(w.turnId, "steer");
+    expect(action).toMatchObject({ kind: "steer", requestId: w.ids[1] });
+    const again = await promoteRequest(env, { ...w.of, requestId: w.ids[1]! });
     expect(again.request).toEqual(request);
     expect(w.events.map((e) => e.kind)).toEqual(["request.promoted"]);
   });

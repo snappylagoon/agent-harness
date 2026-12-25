@@ -234,13 +234,13 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
     if (activeBox.current === boxId) box.current?.focus();
   };
 
-  const save = async (): Promise<void> => {
+  const save = async (delivery: SendDelivery = SendDelivery.Queue): Promise<void> => {
     if (editing === null) {
       return;
     }
     dispatch({ type: PendingEventType.BeginSave });
     try {
-      await queue.commit(editing.requestId, editing.leaseId, draft.trim());
+      await queue.commit(editing.requestId, editing.leaseId, draft.trim(), delivery === SendDelivery.Steer ? { steer: true } : undefined);
       endEdit(EditEventType.Saved);
       if (activeBox.current === boxId) dispatch({ type: PendingEventType.Answered });
     } catch (error) {
@@ -457,7 +457,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
       return;
     }
     if (action === EnterAction.Save) {
-      await save();
+      await save(delivery);
       return;
     }
     picker.close();
@@ -701,7 +701,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
       return true;
     }
     const steerKey = event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey;
-    if (steerKey && running && editing === null && !readOnly && !composing.current && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+    if (steerKey && (editing !== null || running) && !readOnly && !composing.current && !event.nativeEvent.isComposing && event.keyCode !== 229) {
       event.preventDefault();
       void submit(undefined, false, SendDelivery.Steer);
       return true;

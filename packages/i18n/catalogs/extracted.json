@@ -340,7 +340,7 @@
     "comment": "Reason shown in settings when dictation is not available."
   },
   "app.composer.editHint": {
-    "message": "Editing a queued message. Enter to save, Esc to cancel",
+    "message": "Editing a queued message. Enter to save, Ctrl+Enter to steer, Esc to cancel",
     "comment": "Queued edit placeholder."
   },
   "app.composer.editingQueued": {

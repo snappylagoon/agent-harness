@@ -1,6 +1,6 @@
 import type { ISessionUnitOfWork } from "./repositories/UnitOfWork";
 
-type ServiceRepositories = Omit<ISessionUnitOfWork, keyof AsyncDisposable | "commit" | "rollback" | "lostConnection" | "leaseTimeout" | "pluginTable">;
+type ServiceRepositories = Omit<ISessionUnitOfWork, keyof AsyncDisposable | "commit" | "rollback" | "lostConnection" | "leaseTimeout" | "pluginTable" | "outside">;
 
 const REPOSITORIES = {
   browserAutomation: { get: true, byRequest: true, list: true, pendingCaptures: true, pendingActions: true, add: true, replace: true, deleteForSession: true },

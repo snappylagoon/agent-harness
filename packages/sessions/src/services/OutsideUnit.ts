@@ -6,6 +6,6 @@ export async function outsideOf<T>(uow: ISessionUnitOfWork, fn: () => Promise<T>
 }
 
 /** Wraps `fn` so each call runs through `outsideOf` (a git runner that never holds the lease). */
-export function outsideSafe<A extends unknown[], R>(uow: ISessionUnitOfWork, fn: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
-  return (...args) => outsideOf(uow, () => fn(...args));
+export function outsideSafe<A extends unknown[], R>(uow: ISessionUnitOfWork, fn: (...args: A) => R | Promise<R>): (...args: A) => Promise<R> {
+  return (...args) => outsideOf(uow, async () => await fn(...args));
 }

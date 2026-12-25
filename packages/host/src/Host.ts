@@ -670,6 +670,7 @@ export interface IHost {
   readonly modelApi: ModelApi;
   env(overrides?: Partial<SessionEnv>): Promise<SessionEnv>;
   withEnv<T>(work: (env: SessionEnv) => PromiseLike<T>, overrides?: Partial<SessionEnv>, label?: string): Promise<T>;
+  withCurrentEnv<T>(work: (env: SessionEnv) => PromiseLike<T>, label?: string): Promise<T>;
   withReadEnv<T>(work: (env: SessionEnv) => PromiseLike<T>, label?: string): Promise<T>;
   createAutomationScript(input: automationCatalogue.CreateAutomationScriptInput): Promise<AutomationScriptDocument>;
   updateAutomationScript(input: automationCatalogue.UpdateAutomationScriptInput): Promise<AutomationScriptDocument>;
@@ -1609,7 +1610,7 @@ class Host implements IHost {
     const following = options.following === undefined || options.following === true ? {} : options.following;
     this.feed = options.feed ?? (options.following === undefined ? null : new MemoryTurnFeed(following.feed));
     this.stopConfigHooks = forwardRegistryChanges(kernel, this.hooks, { clock: liveClock(kernel.root), tenant: () => this.tenant });
-    this.stopPluginHooks = this.hooks === null ? () => undefined : mountPluginHooks(kernel, this.hooks, () => options.pluginHooks !== false, hostLookupSource((work) => this.withEnv(work), () => this.tenant));
+    this.stopPluginHooks = this.hooks === null ? () => undefined : mountPluginHooks(kernel, this.hooks, () => options.pluginHooks !== false, hostLookupSource((work) => this.withCurrentEnv(work, "host.hook_lookup"), () => this.tenant));
     this.stopUiWatch = this.forwardUiChanges();
     this.stopScriptToolsWatch = this.forwardScriptToolChanges();
     if (options.onEvent !== undefined) {
@@ -1789,7 +1790,7 @@ class Host implements IHost {
       worker: this.worker,
       projectTitleForSession: isCouncilConversation,
       turnWorkflow: councilTurnWorkflow(this),
-      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, withOperationModels(options.agent, options.operationModels), options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf(this, session), (session, turnId, reserved, toolsEnabled) => pluginTurnTools(this.kernel, session, { ...(turnId === undefined ? {} : { turnId }), reserved, toolsEnabled, enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (session, owners) => this.toolOwners.set(session.id, owners), (scope, delegateIds) => pluginDelegateOptions(this.kernel, delegateIds, scope, { enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), options.delegateToolPerAgent === true)),
+      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, withOperationModels(options.agent, options.operationModels), options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf({ withEnv: (work) => this.withCurrentEnv(work, "host.meter") }, session), (session, turnId, reserved, toolsEnabled) => pluginTurnTools(this.kernel, session, { ...(turnId === undefined ? {} : { turnId }), reserved, toolsEnabled, enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (session, owners) => this.toolOwners.set(session.id, owners), (scope, delegateIds) => pluginDelegateOptions(this.kernel, delegateIds, scope, { enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), options.delegateToolPerAgent === true)),
       cancelPollSeconds: options.polling?.cancelSeconds ?? 2,
       heartbeatSeconds: options.polling?.heartbeatSeconds ?? 15,
       feed: this.feed,
@@ -1856,6 +1857,16 @@ class Host implements IHost {
 
   async withEnv<T>(work: (env: SessionEnv) => PromiseLike<T>, overrides: Partial<SessionEnv> = {}, label: string = "host.withEnv"): Promise<T> {
     return this.runEnv(work, overrides, label, "write");
+  }
+
+  /** For a hook or a lookup that may run inside a unit: inside a flow that holds a unit, it runs on that unit and opens none; outside any unit, it opens its own. */
+  async withCurrentEnv<T>(work: (env: SessionEnv) => PromiseLike<T>, label = "host.withCurrentEnv"): Promise<T> {
+    const outer = this.flowUnit.getStore();
+    if (outer !== undefined && outer.unit.holdsLease?.() === true) {
+      this.assertOpen("work");
+      return await work(liveSessionEnv(this.kernel.root, outer.unit, this.fixed(), {}));
+    }
+    return await this.withEnv(work, {}, label);
   }
 
   async withReadEnv<T>(work: (env: SessionEnv) => PromiseLike<T>, label = "host.withReadEnv"): Promise<T> {
@@ -3890,7 +3901,7 @@ class Host implements IHost {
   setSafeModeFor = (input: Parameters<typeof setSafeMode>[1]) => setSafeMode(this, input);
   setGlobalKillFor = (input: Parameters<typeof setGlobalKillFlag>[1]) => setGlobalKillFlag(this, input);
   async withGrantStore<T>(work: (store: IGrantStore) => Promise<T>): Promise<T | undefined> {
-    return this.kernel.root.get("storage") === undefined ? undefined : await this.withEnv((env) => work((env.uow as unknown as { pluginGrants: IGrantStore }).pluginGrants));
+    return this.kernel.root.get("storage") === undefined ? undefined : await this.withCurrentEnv((env) => work((env.uow as unknown as { pluginGrants: IGrantStore }).pluginGrants), "host.grant_store");
   }
   removeUiPlugin = (input: Parameters<typeof removeUiPlugin>[1], caller: Parameters<typeof removeUiPlugin>[2]) => removeUiPlugin(this, input, caller);
   listUiPlugins = () => listUiPlugins();

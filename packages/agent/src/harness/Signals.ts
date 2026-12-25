@@ -5,8 +5,8 @@ import { AiAnswerSchema, AiApprovalAskSchema, AiApprovalDurationSchema, AiQuesti
 import { type AiAnswer, type AiApprovalDuration, type AiCallError, AiTurnSchema, type AiTurn } from "@agent-harness/core";
 import type { AiApprovalAsk, AiQuestionAsk } from "@agent-harness/core/ask/index";
 import { AiCallErrorSchema } from "@agent-harness/core/Errors";
-import { AiDeltaSchema } from "@agent-harness/core/generation/index";
-import type { AiDelta } from "@agent-harness/core/generation/index";
+import { AiContextMeasurementSchema, AiDeltaSchema } from "@agent-harness/core/generation/index";
+import type { AiContextMeasurement, AiDelta } from "@agent-harness/core/generation/index";
 import { AiToolCompletedSchema, AiToolFailedSchema } from "../tools/Contract";
 import type { AiToolCompleted, AiToolFailed } from "../tools/Contract";
 import { AiTurnCauseSchema } from "../records/Cause";
@@ -35,7 +35,11 @@ export const AiModelDeltaSchema = z
 export type AiModelDelta = z.infer<typeof AiModelDeltaSchema>;
 
 export const AiModelFinishedSchema = z
-  .strictObject({ signal: z.literal("model_finished"), generation: AiTurnSchema })
+  .strictObject({
+    signal: z.literal("model_finished"),
+    generation: AiTurnSchema,
+    context: AiContextMeasurementSchema.nullable().default(null),
+  })
   .readonly();
 export type AiModelFinished = z.infer<typeof AiModelFinishedSchema>;
 
@@ -201,8 +205,8 @@ export function aiModelDelta(messageId: string, delta: AiDelta): AiModelDelta {
   return { signal: "model_delta", messageId, delta };
 }
 
-export function aiModelFinished(generation: AiTurn): AiModelFinished {
-  return { signal: "model_finished", generation };
+export function aiModelFinished(generation: AiTurn, context: AiContextMeasurement | null = null): AiModelFinished {
+  return { signal: "model_finished", generation, context };
 }
 
 export function aiModelFailure(error: AiCallError): AiModelFailure {

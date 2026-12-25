@@ -1,4 +1,4 @@
-import type { AiUsage } from "@agent-harness/core/generation/index";
+import type { AiContextMeasurement, AiUsage } from "@agent-harness/core/generation/index";
 import { type AiCallError, isResolvedModel, apportion, type AiContextComponent, type AiPricing } from "@agent-harness/core";
 import type { AiResolvedModel } from "@agent-harness/core/models/Catalogue";
 import { priceUsage as priceCatalogueUsage } from "@agent-harness/core/models/Pricing";
@@ -154,6 +154,8 @@ export type RecordUsageInput = {
   readonly components?: readonly AiContextComponent[] | null;
   /** What was sent: stored as a shared snapshot when the context row is written. */
   readonly prompt?: { readonly systemParts: readonly SessionPromptSystemPart[]; readonly tools: readonly SessionPromptTool[] } | null;
+  /** The latest request's prompt size and the window its harness reported, kept apart from the billed usage. */
+  readonly context?: AiContextMeasurement | null;
 };
 
 export async function recordUsage(uow: ISessionUnitOfWork, input: RecordUsageInput): Promise<SessionMessageUsage | null> {
@@ -215,7 +217,8 @@ export async function recordUsage(uow: ISessionUnitOfWork, input: RecordUsageInp
 async function recordContext(uow: ISessionUnitOfWork, input: RecordUsageInput, header: SessionMessageUsage, parts: Readonly<Record<string, string>>): Promise<void> {
   const components = input.components ?? [];
   const estimated = components.reduce((total, part) => total + part.tokens, 0);
-  const counted = input.usage.inputTokens + input.usage.cacheReadTokens + input.usage.cacheWriteTokens;
+  const measured = input.context ?? null;
+  const counted = measured !== null && measured.inputTokens > 0 ? measured.inputTokens : input.usage.inputTokens + input.usage.cacheReadTokens + input.usage.cacheWriteTokens;
   if (components.length === 0 || estimated === 0) {
     return;
   }
@@ -254,6 +257,9 @@ async function recordContext(uow: ISessionUnitOfWork, input: RecordUsageInput, h
       outputCostUsd: outputCost,
       components: components.map((part, index) => ({ kind: part.kind, name: part.name, tokens: tokens[index] ?? 0, estimatedTokens: part.tokens, costUsd: costs[index] ?? null })),
       promptDigest: digest,
+      windowTokens: measured?.windowTokens ?? null,
+      route: measured?.route ?? null,
+      harnessSessionId: measured?.harnessSessionId ?? null,
       at: header.at,
     }),
   );

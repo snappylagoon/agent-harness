@@ -4,11 +4,12 @@ import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { formatCacheHit, formatTokens } from "../../lib/Format";
 import { ContextBreakdown } from "../chat/ContextMeter";
+import { shownContextWindow } from "../chat/ContextWindow";
 import type { ContextMeasure } from "../chat/Adapter";
 import { costText } from "./Cost";
 
 
-export function SessionUsage({ sessionId, timelineId, window }: { sessionId: string; timelineId: string | null; window: number | null }) {
+export function SessionUsage({ sessionId, timelineId, window, route = null }: { sessionId: string; timelineId: string | null; window: number | null; route?: string | null }) {
   const client = useClient();
   const usage = useQuery({ queryKey: keys.usage.session(sessionId), queryFn: () => client.sessions.usage({ sessionId }) });
   const context = useQuery({
@@ -16,6 +17,7 @@ export function SessionUsage({ sessionId, timelineId, window }: { sessionId: str
     queryFn: () => client.sessions.context.measure({ sessionId, ...(timelineId === null ? {} : { timelineId }) }),
   });
   const now = context.data;
+  const shown = shownContextWindow(now as ContextMeasure | undefined, window, route ?? "");
   const approx = now === undefined || now.reported ? "" : "~";
   return (
     <section aria-label="Usage and context" className="flex flex-col gap-2 rounded-lg border p-4">
@@ -25,7 +27,7 @@ export function SessionUsage({ sessionId, timelineId, window }: { sessionId: str
       ) : (
         <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
           <dt className="text-muted-foreground">Context now</dt>
-          <dd data-quantity="context-now">{now === undefined ? "..." : `${approx}${formatTokens(now.totalTokens)}${window === null ? "" : ` of ${formatTokens(window)}`}`}</dd>
+          <dd data-quantity="context-now">{now === undefined ? "..." : `${approx}${formatTokens(now.totalTokens)}${shown === null ? "" : ` of ${formatTokens(shown)}`}`}</dd>
           <dt className="text-muted-foreground">Used in total</dt>
           <dd data-quantity="used-in-total">{formatTokens(usage.data.tokens)} tokens</dd>
           <dt className="text-muted-foreground">Turns</dt>
@@ -40,7 +42,7 @@ export function SessionUsage({ sessionId, timelineId, window }: { sessionId: str
         <details className="text-sm" data-slot="context-components">
           <summary className="cursor-pointer font-medium">What the context is made of</summary>
           <div className="mt-2">
-            <ContextBreakdown data={now as ContextMeasure} window={window} />
+            <ContextBreakdown data={now as ContextMeasure} window={shown} />
           </div>
         </details>
       )}

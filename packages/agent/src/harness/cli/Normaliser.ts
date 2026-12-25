@@ -11,7 +11,7 @@ import {
 } from "@agent-harness/core";
 import { AiCallErrorKind } from "@agent-harness/core/Errors";
 import { aiCallError } from "@agent-harness/core/generation/index";
-import type { AiReasoningDelta, AiTextDelta, AiToolUseStart, AiUsage } from "@agent-harness/core/generation/index";
+import type { AiContextMeasurement, AiReasoningDelta, AiTextDelta, AiToolUseStart, AiUsage } from "@agent-harness/core/generation/index";
 import type { AiContent, AiToolUse } from "@agent-harness/core/Messages";
 import { AiToolErrorKind, aiToolCompleted, aiToolFailed, aiToolError } from "../../tools/Contract";
 import { AiBudgetDimension } from "../../records/Context";
@@ -73,9 +73,15 @@ export class Normaliser {
 
   private apiError: string | null = null;
 
+  private context: AiContextMeasurement | null = null;
+
+  /** The model address the turn asked for, before the harness reports its own model on `init`. */
+  private readonly requestedAddress: string;
+
 
   constructor(options: { address: string; starts?: (name: string) => boolean; route?: string | null }) {
     this.address = options.address;
+    this.requestedAddress = options.address;
     this.starts = options.starts ?? ((): boolean => true);
     this.route = options.route ?? null;
   }
@@ -128,6 +134,9 @@ export class Normaliser {
       case "message_end": {
         this.stop = event.stopReason ?? this.stop;
         this.usage = event.usage ?? this.usage;
+        if (event.context !== undefined && event.context !== null) {
+          this.context = this.measurement(event.context);
+        }
         if (event.costUsd !== undefined && event.costUsd !== null) {
           this.cost = (this.cost ?? 0) + event.costUsd;
         }
@@ -180,6 +189,17 @@ export class Normaliser {
     this.parts = [];
     this.usage = null;
     this.stop = null;
+    this.context = null;
+  }
+
+  /** The measurement with the route and harness session that identify it, when the harness gave none of its own. */
+  private measurement(context: AiContextMeasurement): AiContextMeasurement {
+    return {
+      inputTokens: context.inputTokens,
+      windowTokens: context.windowTokens ?? null,
+      route: context.route ?? (this.requestedAddress !== "" ? this.requestedAddress : this.address !== "" ? this.address : null),
+      harnessSessionId: context.harnessSessionId ?? this.sessionId,
+    };
   }
 
   private delta(delta: AiTextDelta | AiReasoningDelta | AiToolUseStart): AiHarnessSignal[] {
@@ -199,14 +219,16 @@ export class Normaliser {
       stop = AiStopReason.ToolUse;
     }
     const generation = AiTurnSchema.parse({ message, stopReason: stop, usage: this.usage ?? NO_USAGE });
+    const context = this.context;
     this.id = null;
     this.raw = null;
     this.parts = [];
+    this.context = null;
     for (const use of uses) {
       this.flushedUses.add(use.toolUseId);
     }
     return [
-      aiModelFinished(generation),
+      aiModelFinished(generation, context),
       ...uses.filter((use) => this.starts(use.name)).map((use) => aiToolStarted(use.toolUseId)),
     ];
   }

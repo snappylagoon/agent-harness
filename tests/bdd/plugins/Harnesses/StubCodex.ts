@@ -100,7 +100,13 @@ async function runTurn(): Promise<void> {
   notify("item/agentMessage/delta", at({ itemId: "msg_1", delta: said.slice(0, middle) }));
   notify("item/agentMessage/delta", at({ itemId: "msg_1", delta: said.slice(middle) }));
   notify("item/completed", at({ item: { id: "msg_1", type: "agentMessage", text: said } }));
-  const tokens = { totalTokens: 29, inputTokens: 24, cachedInputTokens: 8, cacheWriteInputTokens: 0, outputTokens: 5, reasoningOutputTokens: 0 };
-  notify("thread/tokenUsage/updated", at({ tokenUsage: { last: tokens, total: tokens, modelContextWindow: 200000 } }));
+  // Three requests of one turn: each reports its own 80k prompt as `last`, while `total` grows to 240k.
+  for (let request = 1; request <= 3; request += 1) {
+    const prompt = request * 80_000;
+    const response = request * 1_000;
+    const last = { totalTokens: 81_000, inputTokens: 80_000, cachedInputTokens: 20_000, cacheWriteInputTokens: 0, outputTokens: 1_000, reasoningOutputTokens: 0 };
+    const total = { totalTokens: prompt + response, inputTokens: prompt, cachedInputTokens: request * 20_000, cacheWriteInputTokens: 0, outputTokens: response, reasoningOutputTokens: 0 };
+    notify("thread/tokenUsage/updated", at({ tokenUsage: { last, total, modelContextWindow: 200_000 } }));
+  }
   notify("turn/completed", { threadId: thread, turn: turn("completed") });
 }

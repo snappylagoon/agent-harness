@@ -1,6 +1,6 @@
 import type { AiCliEvent } from "@agent-harness/agent/harness/cli/Events";
 import { AiStopReason, AiUsageSchema, shown } from "@agent-harness/core";
-import type { AiUsage } from "@agent-harness/core/generation/Result";
+import type { AiContextMeasurement, AiUsage } from "@agent-harness/core/generation/Result";
 import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness/core/Messages";
 import { AGHA_MCP_SERVER, mcpToolName } from "@agent-harness/core/McpNames";
 
@@ -53,6 +53,35 @@ function addUsage(a: AiUsage, b: AiUsage): AiUsage {
   });
 }
 
+type Totals = { readonly input: number; readonly cached: number; readonly output: number };
+
+/** The thread's cumulative token counts of a `thread/tokenUsage/updated`; null when the payload has no `total`. */
+function totalsOf(raw: Row): Totals | null {
+  const fields = ["inputTokens", "cachedInputTokens", "outputTokens", "totalTokens"];
+  if (!fields.some((field) => typeof raw[field] === "number")) {
+    return null;
+  }
+  return { input: num(raw.inputTokens), cached: num(raw.cachedInputTokens), output: num(raw.outputTokens) };
+}
+
+/** The latest request's prompt size (cached input counted once) and the window Codex reports with it. */
+function contextOf(tokenUsage: Row, last: Row, thread: string | null, fallbackThread: string): AiContextMeasurement | null {
+  const input = num(last.inputTokens);
+  const output = num(last.outputTokens);
+  const cached = num(last.cachedInputTokens);
+  if (input <= 0 && output <= 0 && cached <= 0) {
+    return null;
+  }
+  const rawWindow = tokenUsage.modelContextWindow;
+  const windowTokens = typeof rawWindow === "number" && Number.isSafeInteger(rawWindow) && rawWindow > 0 ? rawWindow : null;
+  return {
+    inputTokens: input,
+    windowTokens,
+    route: null,
+    harnessSessionId: thread !== null && thread !== "" ? thread : fallbackThread !== "" ? fallbackThread : null,
+  };
+}
+
 function kindOf(value: unknown): string {
   return isRow(value) ? text(value.type) : text(value);
 }
@@ -91,6 +120,10 @@ export class CodexReader {
   private lastText = "";
   private turns = 0;
   private usage: AiUsage = AiUsageSchema.parse({ inputTokens: 0, outputTokens: 0 });
+  private total: Totals | null = null;
+  private totalThread: string | null = null;
+  private lastUsage = "";
+  private context: AiContextMeasurement | null = null;
 
   constructor(private readonly server: string = AGHA_MCP_SERVER) {}
 
@@ -203,7 +236,14 @@ export class CodexReader {
         return delta === "" ? [] : [...this.begin(), { type: "reasoning_delta", text: delta }];
       }
       case CodexNotification.TokenUsageUpdated: {
-        this.usage = addUsage(this.usage, usageOf(rowOf(rowOf(params.tokenUsage).last)));
+        const tokenUsage = rowOf(params.tokenUsage);
+        const last = rowOf(tokenUsage.last);
+        const thread = text(params.threadId);
+        this.addBilling(totalsOf(rowOf(tokenUsage.total)), last, thread);
+        const measured = contextOf(tokenUsage, last, thread === "" ? null : thread, this.thread);
+        if (measured !== null) {
+          this.context = measured;
+        }
         return [];
       }
       case CodexNotification.FileChangeOutputDelta: {
@@ -246,6 +286,37 @@ export class CodexReader {
     return this.message;
   }
 
+  /**
+   * Turns are billed by the growth of the thread's cumulative `total`, so a repeated notification with the same
+   * counts bills nothing twice. Without a `total` (older servers, fixtures) each new `last` is added once.
+   */
+  private addBilling(total: Totals | null, last: Row, thread: string): void {
+    if (total !== null) {
+      const known = this.total !== null && this.totalThread === thread;
+      const before = known ? (this.total as Totals) : { input: 0, cached: 0, output: 0 };
+      const delta = {
+        input: Math.max(0, total.input - before.input),
+        cached: Math.max(0, total.cached - before.cached),
+        output: Math.max(0, total.output - before.output),
+      };
+      this.total = total;
+      this.totalThread = thread;
+      if (delta.input > 0 || delta.cached > 0 || delta.output > 0) {
+        this.usage = addUsage(this.usage, usageOf({ inputTokens: delta.input, cachedInputTokens: delta.cached, outputTokens: delta.output }));
+      }
+      return;
+    }
+    if (Object.keys(last).length === 0) {
+      return;
+    }
+    const raw = JSON.stringify(last);
+    if (raw === this.lastUsage) {
+      return;
+    }
+    this.lastUsage = raw;
+    this.usage = addUsage(this.usage, usageOf(last));
+  }
+
   private begin(): AiCliEvent[] {
     const messageId = this.current();
     if (this.started) return [];
@@ -263,7 +334,7 @@ export class CodexReader {
       return events;
     }
     if (this.message !== null) {
-      events.push({ type: "message_end", stopReason: AiStopReason.EndTurn, usage: this.usage }, { type: "message_stop" });
+      events.push({ type: "message_end", stopReason: AiStopReason.EndTurn, usage: this.usage, context: this.context }, { type: "message_stop" });
       this.message = null;
     }
     if (status === CodexTurnStatus.Failed) {

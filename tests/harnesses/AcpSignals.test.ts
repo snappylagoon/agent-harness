@@ -113,7 +113,16 @@ describe("session/update to signals", () => {
     expect(usageOfAcpResult({ stopReason: "end_turn" })).toBeNull();
   });
 
-  test("plan and usage updates give no signal and are counted", () => {
+  test("a usage update with used and size is the context measurement on model_finished", () => {
+    const m = mapper();
+    m.harnessSessionId = "session-1";
+    const out = [...m.update(text("Done")), ...m.update({ sessionUpdate: U.UsageUpdate, used: 80_000, size: 200_000 }), ...m.finish(endOfStopReason(S.EndTurn))];
+    const finished = out.find((s) => s.signal === "model_finished") as { context?: unknown } | undefined;
+    expect(finished?.context).toMatchObject({ inputTokens: 80_000, windowTokens: 200_000, route: "grok-test", harnessSessionId: "session-1" });
+    expect(Object.fromEntries(m.ignored)).toEqual({});
+  });
+
+  test("a usage update without used gives no signal and is counted", () => {
     const m = mapper();
     expect(m.update({ sessionUpdate: U.Plan, entries: [] })).toEqual([]);
     expect(m.update({ sessionUpdate: U.UsageUpdate })).toEqual([]);

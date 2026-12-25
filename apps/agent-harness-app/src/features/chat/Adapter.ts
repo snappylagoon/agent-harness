@@ -102,6 +102,9 @@ export type ContextMeasure = {
   readonly inputCostUsd: string | null;
   readonly outputCostUsd: string | null;
   readonly components: readonly ContextComponent[];
+  readonly windowTokens?: number | null;
+  readonly route?: string | null;
+  readonly harnessSessionId?: string | null;
   readonly notRecorded: readonly string[];
   readonly byServer?: readonly ContextServer[];
 };

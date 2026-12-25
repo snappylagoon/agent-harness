@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { contextWindowOfSession, HARNESS_CONTEXT_MIN_TOKENS, harnessContextWindowOf, harnessModelFor } from "@agent-harness/app/features/chat/ContextWindow";
+import { contextWindowOfSession, HARNESS_CONTEXT_MIN_TOKENS, harnessContextWindowOf, harnessModelFor, runtimeContextWindowOf, shownContextWindow } from "@agent-harness/app/features/chat/ContextWindow";
 import type { HarnessWindowList, HarnessWindowModel } from "@agent-harness/app/features/chat/ContextWindow";
 import type { HarnessLimitMetadata } from "@agent-harness/app/features/models/Limits";
 
@@ -53,6 +53,27 @@ describe("harnessModelFor", () => {
     ["an unknown harness", "grok", "sonnet", undefined],
   ] as const)("%s", (_name, harness, modelId, expected) => {
     expect(harnessModelFor(lists, harness, modelId)?.id).toBe(expected);
+  });
+});
+
+describe("the runtime context window", () => {
+  const measured = (source: string, windowTokens: number | null, route: string | null) => ({ source, windowTokens, route });
+  test.each([
+    ["the last request of the selected model route", measured("last_request", 200_000, "codex:gpt-5"), "codex:gpt-5", 200_000],
+    ["another route does not match", measured("last_request", 200_000, "codex:gpt-5"), "codex:gpt-4", null],
+    ["a transcript estimate carries no window", measured("transcript", 200_000, "codex:gpt-5"), "codex:gpt-5", null],
+    ["no window was reported", measured("last_request", null, "codex:gpt-5"), "codex:gpt-5", null],
+    ["the session selects no model", measured("last_request", 200_000, "codex:gpt-5"), "", null],
+    ["no measurement yet", undefined, "codex:gpt-5", null],
+  ] as const)("%s", (_name, measure, route, expected) => {
+    expect(runtimeContextWindowOf(measure, route)).toBe(expected);
+  });
+
+  test("a matching runtime window wins over the halved catalogue budget, and a mismatched route keeps the fallback", () => {
+    const measure = measured("last_request", 200_000, "codex:gpt-5");
+    expect(shownContextWindow(measure, 461_000, "codex:gpt-5")).toBe(200_000);
+    expect(shownContextWindow(measure, 461_000, "codex:gpt-4")).toBe(461_000);
+    expect(shownContextWindow(measure, null, "codex:gpt-4")).toBeNull();
   });
 });
 

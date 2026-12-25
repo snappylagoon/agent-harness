@@ -11,6 +11,7 @@ import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { formatTokens, formatUsd, formatUsdShort } from "../../lib/Format";
 import { contextMeter } from "./Adapter";
+import { shownContextWindow } from "./ContextWindow";
 import { METER_COMPACT } from "./ComposerCompact";
 import { RING_CIRCUMFERENCE, RING_RADIUS, RING_SIZE, RING_STROKE, ringColor, ringDashOffset, ringFraction, ringWarnT } from "./ContextRing";
 import type { ContextMeasure, ContextTone } from "./Adapter";
@@ -152,7 +153,7 @@ export function ContextBreakdown({ data, window }: { data: ContextMeasure; windo
   );
 }
 
-export function ContextMeter({ sessionId, timelineId, window, open, onOpenChange }: { sessionId: string; timelineId: string | null; window: number | null; open?: boolean; onOpenChange?: (open: boolean) => void }) {
+export function ContextMeter({ sessionId, timelineId, window, route = null, open, onOpenChange }: { sessionId: string; timelineId: string | null; window: number | null; route?: string | null; open?: boolean; onOpenChange?: (open: boolean) => void }) {
   const client = useClient();
   const [localOpen, setLocalOpen] = useState(false);
   const detailsOpen = open ?? localOpen;
@@ -164,7 +165,8 @@ export function ContextMeter({ sessionId, timelineId, window, open, onOpenChange
     return null;
   }
   const data = measure.data as ContextMeasure;
-  const meter = contextMeter(data, window);
+  const shown = shownContextWindow(data, window, route ?? "");
+  const meter = contextMeter(data, shown);
   const fraction = ringFraction(meter.tokens, meter.window);
   const approx = data.reported ? "" : "~";
   const previewSummary = meter.window === null ? `${approx}${formatTokens(meter.tokens)} tokens · window unknown` : `${approx}${formatTokens(meter.tokens)}/${formatTokens(meter.window)} (${meter.percent}%)`;
@@ -213,7 +215,7 @@ export function ContextMeter({ sessionId, timelineId, window, open, onOpenChange
         </TooltipContent>
       </Tooltip>
       <PopoverContent aria-label="Context details" className="w-[26rem] max-w-[calc(100vw-2rem)]" side="top">
-        <ContextBreakdown data={data} window={window} />
+        <ContextBreakdown data={data} window={shown} />
       </PopoverContent>
     </Popover>
   );

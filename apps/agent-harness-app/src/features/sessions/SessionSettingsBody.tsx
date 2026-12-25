@@ -201,7 +201,7 @@ function Editor({ sessionId, session, settings, onClose, shownTimelineId, onShow
           <Summaries sessionId={sessionId} timelineId={shownTimelineId ?? timelines.data?.activeTimelineId ?? null} />
         </section>
 
-        <SessionUsage sessionId={sessionId} timelineId={shownTimelineId ?? timelines.data?.activeTimelineId ?? null} window={window} />
+        <SessionUsage sessionId={sessionId} timelineId={shownTimelineId ?? timelines.data?.activeTimelineId ?? null} window={window} route={session.labels[MODEL_LABEL] ?? ""} />
       </div>
       <DialogFooter className="mx-0 mb-0 flex-col items-stretch gap-2 rounded-b-xl px-6 py-4 sm:flex-col">
         {save.isError ? <ProblemAlert message={messageOf(save.error)} /> : null}

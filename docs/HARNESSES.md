@@ -6,15 +6,24 @@ A harness is whatever runs the loop of one turn. This page covers the six we hav
 
 ## Model metadata and availability
 
+The context meter and session usage prefer the context window the running harness reports with its latest request:
+Codex's `modelContextWindow` in `thread/tokenUsage/updated`, and the `size` sent with `used` in ACP `usage_update` (Grok,
+Antigravity). That runtime window is used only while the measurement is the latest request of the turn's session, the
+session's selected model route is the one it ran on, and no compaction, settings change, model change, resume or new turn
+has made it stale; otherwise the catalogue budget below applies. The measurement carries the latest request's full prompt
+(`inputTokens`, cached input counted once) apart from the billed usage, which keeps the cumulative turn totals.
+
 The optional `harnesses.models` limit metadata carries context, maximum prompt and maximum output independently.
 Each value names the installed model, source field, discovery source, retrieval time and installed-model scope
 (plus harness version when available). Invalid values or a different identity are discarded. The shipped descriptor
 rows and discovery adapters supply documented limits for their known exact identities (Claude Code models and current
 aliases, Codex account GPT models, Antigravity Gemini/Claude families, Grok models); an identity with no documented
 figures stays unknown, and names never supply a limit.
-Settings > Harnesses shows these quantities on expandable model cards, and the model picker preserves them. The
-context meter and session usage use half of a harness model's input ceiling (its prompt limit, else its context window),
-with a minimum of 4,096 tokens, as the session's context budget (`contextWindowOfSession`).
+Settings > Harnesses shows these quantities on expandable model cards, and the model picker preserves them. As the
+fallback when no current runtime window applies, the context meter and session usage use half of a harness model's input
+ceiling (its prompt limit, else its context window), with a minimum of 4,096 tokens, as the session's context budget
+(`contextWindowOfSession`). Claude Code and Pi report no window (their protocol has none), and the native `agent-harness`
+loop uses the model's catalogue window.
 
 The existing availability event invalidates both status and models after probing or sign-in. Model discovery is
 single-flight per probe. Older probes cannot replace newer pending probes, stale discovery returns the latest
@@ -230,7 +239,9 @@ Facts behind it:
 | notification | `item/started`, `item/completed` | `agentMessage`, `reasoning`, `commandExecution` (tool `shell`), `fileChange` (`apply_patch`), `mcpToolCall`; a finished `fileChange` result keeps its native `output`, `error.message`, a failure `status` marker and a bounded `diff` |
 | notification | `item/fileChange/outputDelta` | text of a running `apply_patch`, appended to its result when the item completes |
 | notification | `item/agentMessage/delta`, `item/reasoning/*Delta` | text and reasoning deltas |
-| notification | `thread/tokenUsage/updated`, `error` | usage; `error` with `willRetry: true` keeps the turn active |
+| notification | `thread/tokenUsage/updated`, `error` | usage and context; `error` with `willRetry: true` keeps the turn active |
+
+`thread/tokenUsage/updated` carries `tokenUsage.last` (this request's counts), `tokenUsage.total` (the thread's running sum) and `modelContextWindow`. Turn billing adds the growth of `total`, so a repeated notification with the same counts bills nothing twice and three 80k requests bill 240k input; the latest request's `last.inputTokens` (cached included once) and `modelContextWindow` are kept as the context measurement on the turn's `message_end` and stored on the context row apart from the billing header.
 
 A person's refusal ends the turn (`cancel`), as for the other CLI harnesses. The offline stub is `tests/bdd/plugins/Harnesses/StubCodex.ts`: `bun StubCodex.ts <text> <delay ms> <mode>` with the modes `tools`, `approve`, `patch`, `patch-fail`, `fail`, `crash`; the harness appends `app-server`.
 

@@ -237,6 +237,7 @@ export class AcpHarness extends AiSignalHarness {
         throw error;
       }
       this.sessionId = opened.sessionId;
+      mapper.harnessSessionId = opened.sessionId;
       this.resumeNote = opened.resumeNote;
       if (antigravityPermissions !== null) {
         await client.setMode(antigravityPermissions.modeId);

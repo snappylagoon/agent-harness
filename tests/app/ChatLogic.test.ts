@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { AiAgentConfigSchema } from "@agent-harness/agent";
 import { bashTitle, bashView, contextMeter, contextUsage, contextWindowOf } from "@agent-harness/app/features/chat/Adapter";
+import { shownContextWindow } from "@agent-harness/app/features/chat/ContextWindow";
 import type { ToolView } from "@agent-harness/app/feed/Reducer";
 import type { ContextMeasure } from "@agent-harness/app/features/chat/Adapter";
 import { toolServerTotals } from "@agent-harness/app/features/settings/Collection";
@@ -95,6 +96,13 @@ describe("contextMeter", () => {
     [900, null, null, "ok"],
   ] as const)("%j tokens in a window of %j is %j percent, %s", (tokens, window, percent, tone) => {
     expect(contextMeter(measure(tokens), window)).toMatchObject({ percent, tone });
+  });
+
+  test("80k of a reported 200k window is 40%, and another model route keeps the catalogue fallback", () => {
+    const data: ContextMeasure = { ...measure(80_000, [part("user", 80_000)]), windowTokens: 200_000, route: "demo:slow" };
+    expect(contextMeter(data, shownContextWindow(data, 461_000, "demo:slow"))).toMatchObject({ tokens: 80_000, window: 200_000, percent: 40 });
+    expect(contextMeter(data, shownContextWindow(data, 461_000, "demo:fast"))).toMatchObject({ window: 461_000, percent: 17 });
+    expect(contextMeter(data, shownContextWindow(data, null, "demo:fast"))).toMatchObject({ window: null, percent: null });
   });
 
   test("every group of a recorded request is a row, with its share; the named parts sit under it, largest first, and costs add up exactly", () => {

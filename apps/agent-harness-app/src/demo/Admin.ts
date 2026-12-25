@@ -316,7 +316,7 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
       const turns = context.timelineTurns(session.id, timelineId).filter((turn) => turn.ended);
       const last = turns[turns.length - 1];
       if (last === undefined) {
-        return { timelineId, source: "transcript", turnId: null, messageId: null, model: null, totalTokens: 0, reported: false, estimatedTokens: 0, outputTokens: null, inputCostUsd: null, outputCostUsd: null, components: [], notRecorded: ["system", "skill", "tool_definition"], byKind: { system: { tokens: 0 }, user: { tokens: 0 }, assistant: { tokens: 0 }, toolCall: { tokens: 0 }, toolResult: { tokens: 0 }, toolDefinitions: { tokens: 0 } }, byServer: [] };
+        return { timelineId, source: "transcript", turnId: null, messageId: null, model: null, totalTokens: 0, reported: false, estimatedTokens: 0, outputTokens: null, inputCostUsd: null, outputCostUsd: null, components: [], windowTokens: null, route: null, harnessSessionId: null, notRecorded: ["system", "skill", "tool_definition"], byKind: { system: { tokens: 0 }, user: { tokens: 0 }, assistant: { tokens: 0 }, toolCall: { tokens: 0 }, toolResult: { tokens: 0 }, toolDefinitions: { tokens: 0 } }, byServer: [] };
       }
       const { components, estimated } = demoComposition(turns);
       const by = (...kinds: string[]): { tokens: number } => ({ tokens: components.filter((part) => kinds.includes(part.kind)).reduce((total, part) => total + part.tokens, 0) });
@@ -329,7 +329,7 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
         servers.set(server, { tools: row.tools + 1, tokens: row.tokens + part.tokens });
       }
       const byServer = [...servers].map(([server, row]) => ({ server, ...row, costUsd: null })).sort((x, y) => y.tokens - x.tokens);
-      return { timelineId, source: "last_request", turnId: last.id, messageId: last.answerMessageId, model: "demo:fast", totalTokens: DEMO_INPUT_TOKENS, reported: true, estimatedTokens: estimated, outputTokens: DEMO_OUTPUT_TOKENS, inputCostUsd: demoInputCost, outputCostUsd: demoOutputCost, components: [...components].sort((x, y) => y.tokens - x.tokens), notRecorded: [], byKind, byServer };
+      return { timelineId, source: "last_request", turnId: last.id, messageId: last.answerMessageId, model: "demo:fast", totalTokens: DEMO_INPUT_TOKENS, reported: true, estimatedTokens: estimated, outputTokens: DEMO_OUTPUT_TOKENS, inputCostUsd: demoInputCost, outputCostUsd: demoOutputCost, components: [...components].sort((x, y) => y.tokens - x.tokens), windowTokens: null, route: null, harnessSessionId: null, notRecorded: [], byKind, byServer };
     },
     "sessions.inspect": (params) => {
       const session = context.sessionOf(params.sessionId);

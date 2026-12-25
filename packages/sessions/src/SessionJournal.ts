@@ -522,6 +522,7 @@ export class SessionJournal implements IAiPricer {
       latencyMs: asked !== undefined ? Math.trunc(event.at.getTime() - asked.at.getTime()) : null,
       components: asked?.composition ?? null,
       prompt: asked?.prompt ?? null,
+      context: event.context,
     });
   }
 

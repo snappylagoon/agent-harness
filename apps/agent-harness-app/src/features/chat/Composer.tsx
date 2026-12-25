@@ -106,6 +106,7 @@ export type ComposerProps = {
   readonly projectId?: string | null;
   readonly timelineId?: string | null;
   readonly contextWindow?: number | null;
+  readonly contextRoute?: string | null;
   readonly labels: Readonly<Record<string, string>> | undefined;
   readonly running: boolean;
   readonly onSend: ComposerSlotContext["send"];
@@ -130,7 +131,7 @@ export type ComposerProps = {
 
 export const READ_ONLY_NOTE = "Read-only: this session is focused in another pane";
 
-export function Composer({ sessionId, projectId = null, timelineId = null, contextWindow = null, labels, running, onSend, onFirstCouncil, onStop, onViewAttachments, onStarted, onOpenSettings, lastTurnId = null, onTestChatMessages, onEditLast, draftModel, draftHarness, autoFocus, ask = null, onAnswer, sessionType = null, onSessionTypeChange, councilFlush }: ComposerProps) {
+export function Composer({ sessionId, projectId = null, timelineId = null, contextWindow = null, contextRoute = null, labels, running, onSend, onFirstCouncil, onStop, onViewAttachments, onStarted, onOpenSettings, lastTurnId = null, onTestChatMessages, onEditLast, draftModel, draftHarness, autoFocus, ask = null, onAnswer, sessionType = null, onSessionTypeChange, councilFlush }: ComposerProps) {
   const { engine } = useLocalization();
   const display = useDisplayFormat();
   const boxId = boxKey(sessionId ?? undefined);
@@ -915,7 +916,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
             ) : null}
           </div>
           <div className={FOOTER_END}>
-            {sessionId === null ? null : <ContextMeter sessionId={sessionId} timelineId={timelineId} window={contextWindow} open={popup.kind === PopupKind.Meter} onOpenChange={meterOpen} />}
+            {sessionId === null ? null : <ContextMeter sessionId={sessionId} timelineId={timelineId} window={contextWindow} route={contextRoute} open={popup.kind === PopupKind.Meter} onOpenChange={meterOpen} />}
             {continuousCouncil ? <InputGroupButton type="button" aria-expanded={councilOpen} disabled={!council.available || pending !== null} onClick={() => { if (councilOpen) council.reset(); else council.open(); }}>{engine.t("app.composer.councilMembers")}</InputGroupButton>
               : <ModelSelector sessionId={sessionId} labels={labels} {...(draftModel === undefined ? {} : { draft: draftModel })} {...(draftHarness === undefined ? {} : { draftHarness })} />}
             <DictationButton dictation={dictation} />

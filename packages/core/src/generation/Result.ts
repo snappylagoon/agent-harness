@@ -44,6 +44,25 @@ export const AiUsageSchema = z
   .readonly();
 export type AiUsage = z.infer<typeof AiUsageSchema>;
 
+/**
+ * The latest request's prompt size and the context window a harness reported with it, apart from the billed usage:
+ * `inputTokens` is the full prompt of that one request (cached input counted once) and `windowTokens` the effective
+ * window of the model that served it. `route` (the model address / route it ran on) and `harnessSessionId` (the
+ * harness's own session or thread id) are the identity that lets a reader reject a stale measurement.
+ */
+const ContextCount = z.number().int().min(0);
+const ContextWindowCount = ContextCount.nullable().default(null);
+
+export const AiContextMeasurementSchema = z
+  .strictObject({
+    inputTokens: ContextCount,
+    windowTokens: ContextWindowCount,
+    route: z.string().nullable().default(null),
+    harnessSessionId: z.string().nullable().default(null),
+  })
+  .readonly();
+export type AiContextMeasurement = z.infer<typeof AiContextMeasurementSchema>;
+
 export function cacheHitRate(usage: Pick<AiUsage, "inputTokens" | "cacheReadTokens" | "cacheWriteTokens">): number {
   const total = usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
   return total === 0 ? 0 : usage.cacheReadTokens / total;

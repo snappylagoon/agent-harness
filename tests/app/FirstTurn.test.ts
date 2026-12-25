@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import { firstSlotKey, firstTurnId, firstTurnView, isFirstTurnId, slotOf, storedFirst } from "@agent-harness/app/features/chat/FirstTurn";
+import { firstSlotKey, firstTurnId, firstTurnView, isFirstTurnId, phaseOfSendStep, slotOf, storedFirst } from "@agent-harness/app/features/chat/FirstTurn";
+import { SendStep } from "@agent-harness/app/features/chat/SendSteps";
+import { LiveTurnPhase } from "@agent-harness/app/feed/TurnStatus";
 
 
 describe("the first turn's slot key", () => {

@@ -2,6 +2,7 @@
 import { CANCELED_TEXT } from "@agent-harness/agent/default/nodes/Close";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { AiCauseCode, type AiTurnCause, VOCABULARY, exceptionCause, safeCause, turnCause } from "@agent-harness/agent/records/Cause";
+import { emitTurnNotification } from "../Hooks";
 import { SessionTurnState, type SessionTurn, TurnEventKind, sessionTurnStateTerminal } from "../records";
 import type { TraceWriter } from "../Trace";
 import { logTurnEnd, writeCause } from "../TurnCause";
@@ -47,9 +48,9 @@ export async function failed(env: SessionEnv, error: unknown, about: Failure): P
     env.wakeups.release(about.turnId);
   }
   await abandon(env, about.turnId, error, about.events, about.holder);
+  endFeed(env, about.turnId, await stateOf(env, about.turnId, error));
   await endEdges(env, about.turnId);
   await finishTrace(env, about.spanId, about.tracer);
-  endFeed(env, about.turnId, await stateOf(env, about.turnId, error));
 }
 
 export async function endEdges(env: SessionEnv, turnId: string): Promise<void> {
@@ -123,6 +124,7 @@ async function abandon(
       await events.persisted(turn);
       await events.flush();
       await env.uow.commit();
+      emitTurnNotification(env, turn);
       cancelCheckpoint(turn.sessionId, turn.originTimelineId);
       logTurnEnd(turn);
     }

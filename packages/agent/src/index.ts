@@ -259,7 +259,7 @@ export { FirstTitle, SYSTEM_PROMPT_CHARS } from "./default/nodes/Title";
 export { aiAgentConfigOverriddenBy } from "./records/AgentConfig";
 export { aiContextSettingsLifted } from "./records/Settings";
 export { HOOK_DEFAULT_TENANT } from "./hooks/Payload";
-export { NOTIFICATION_TITLES, NotificationKind } from "./hooks/Notifications";
+export { NOTIFICATION_TITLES, NotificationKind, ORIGIN_SESSION_METADATA } from "./hooks/Notifications";
 export type {
   HookCall,
   HookDecision,

@@ -2,6 +2,16 @@ import "./chat-chrome.css";
 
 import { PendingEventKind, PendingSessionKind, dispatchPending, usePendingSession } from "../../features/chat/PendingSession";
 import { firstTurnView, hasUserMessage, isFirstTurnId, slotOf, storedFirst, withFirstText } from "../../features/chat/FirstTurn";
+import {
+  OptimisticSendEventKind,
+  OptimisticSendKind,
+  isOptimisticTurnId,
+  optimisticSendIdle,
+  optimisticSendView,
+  optimisticSlotOf,
+  optimisticTurnId,
+  reduceOptimisticSend,
+} from "../../features/chat/OptimisticTurn";
 import { PendingChat } from "./PendingChat";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArchiveIcon } from "lucide-react";
@@ -234,6 +244,8 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const sendScope = useMemo((): SendScope => ({ sessionId, timelineId: activeTimeline }), [sessionId, activeTimeline]);
   const [pendingScrolls, setPendingScrolls] = useState<readonly PendingScroll[]>([]);
   const [reserved, setReserved] = useState<readonly SendScope[]>([]);
+  const [optimisticSend, dispatchOptimisticSend] = useReducer(reduceOptimisticSend, optimisticSendIdle);
+  const sendNonce = useRef(0);
   const scrollAfterSend = (scope: SendScope, turnId: string | null, messageId?: string | null): void => {
     const target = sentTargetOf(turnId, messageId);
     if (target === null) return;
@@ -242,21 +254,40 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   };
   const send = useMutation({
     mutationFn: async ({ text, files, references, delivery }: Outgoing) => {
+      const nonce = (sendNonce.current += 1);
+      const showOptimistic = delivery !== SendDelivery.Steer;
+      const scope = sendScope;
+      if (showOptimistic) {
+        dispatchOptimisticSend({ type: OptimisticSendEventKind.Submit, nonce, sessionId, timelineId: activeTimeline, text, startedAt: Date.now() });
+        scrollAfterSend(scope, optimisticTurnId(nonce));
+      }
       const result: { value: Awaited<ReturnType<typeof client.turns.start>> | null } = { value: null };
-      await runSend(boxSendStore(boxKey(sessionId)), {
-        create: async () => sessionId,
-        attach: (id, file, signal) => client.files.attach({ sessionId: id, name: file.name }, file, { contentType: file.type === "" ? "application/octet-stream" : file.type, signal }),
-        start: async (id, message, idempotencyKey, signal) => {
-          const input = { sessionId: id, message, references, timelineId: activeTimeline, settings };
-          result.value = delivery === SendDelivery.Steer ? await client.turns.steer(steerRequest(input), { idempotencyKey, signal }) : await client.turns.start(startRequest(input), { idempotencyKey, signal });
-        },
-      }, files, text);
-      if (result.value === null) throw new Error("This session already has a send in flight.");
-      return { started: result.value, scope: sendScope };
+      try {
+        await runSend(boxSendStore(boxKey(sessionId)), {
+          create: async () => sessionId,
+          attach: (id, file, signal) => client.files.attach({ sessionId: id, name: file.name }, file, { contentType: file.type === "" ? "application/octet-stream" : file.type, signal }),
+          start: async (id, message, idempotencyKey, signal) => {
+            const input = { sessionId: id, message, references, timelineId: activeTimeline, settings };
+            result.value = delivery === SendDelivery.Steer ? await client.turns.steer(steerRequest(input), { idempotencyKey, signal }) : await client.turns.start(startRequest(input), { idempotencyKey, signal });
+          },
+        }, files, text);
+        if (result.value === null) throw new Error("This session already has a send in flight.");
+        return { started: result.value, scope, nonce, showOptimistic };
+      } catch (error) {
+        if (showOptimistic) dispatchOptimisticSend({ type: OptimisticSendEventKind.Failed, nonce });
+        throw error;
+      }
     },
-    onSuccess: ({ started, scope }, { text, delivery }) => {
+    onSuccess: ({ started, scope, nonce, showOptimistic }, { text, delivery }) => {
       const notice = delivery === SendDelivery.Steer ? steerFallbackNotice(started) : null;
       if (notice !== null) notifyInfo(notice);
+      if (showOptimistic) {
+        if (started.turn !== null) {
+          dispatchOptimisticSend({ type: OptimisticSendEventKind.Accepted, nonce, turnId: started.turn.id, timelineId: started.turn.originTimelineId ?? null });
+        } else {
+          dispatchOptimisticSend({ type: OptimisticSendEventKind.Settled, nonce });
+        }
+      }
       scrollAfterSend(scope, started.turn?.id ?? null, started.request.content.id);
       settle(started, text);
     },
@@ -393,21 +424,38 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   if (first !== null) firstRef.current = first.externalRef;
   const heldFirst = useMemo(() => firstRef.current === null ? null : storedFirst(transcript.data?.items, firstRef.current), [transcript.data, first?.externalRef]);
   const firstAt = useMemo(() => heldFirst === null ? -1 : threadViews.findIndex((view) => view.turnId === heldFirst.id), [threadViews, heldFirst]);
+  const optimisticMatchesTimeline = (entry: Extract<typeof optimisticSend, { readonly kind: typeof OptimisticSendKind.Sending | typeof OptimisticSendKind.Confirmed }>): boolean =>
+    entry.sessionId === sessionId && (entry.timelineId === null || shownTimeline === null || entry.timelineId === shownTimeline);
+  const activeOptimistic = optimisticSend.kind === OptimisticSendKind.Sending && optimisticMatchesTimeline(optimisticSend) ? optimisticSend : null;
+  const confirmedOptimistic = optimisticSend.kind === OptimisticSendKind.Confirmed && optimisticMatchesTimeline(optimisticSend) ? optimisticSend : null;
   const views: TurnView[] = useMemo(() => {
-    if (first === null) return threadViews;
-    if (firstAt < 0) return [...threadViews, firstTurnView(first.externalRef, first.text)];
-    return threadViews.map((view, at) => (at === firstAt ? withFirstText(view, first.text) : view));
-  }, [threadViews, first, firstAt]);
+    let list: TurnView[];
+    if (first === null) list = threadViews;
+    else if (firstAt < 0) list = [...threadViews, firstTurnView(first.externalRef, first.text)];
+    else list = threadViews.map((view, at) => (at === firstAt ? withFirstText(view, first.text) : view));
+    if (activeOptimistic !== null) return [...list, optimisticSendView(activeOptimistic)];
+    return list;
+  }, [threadViews, first, firstAt, activeOptimistic]);
   const firstView = firstAt >= 0 ? threadViews[firstAt] : undefined;
   const firstHasMessage = firstView !== undefined && hasUserMessage(liveView?.turnId === firstView.turnId ? liveView : firstView);
   useEffect(() => {
     if (first !== null && firstHasMessage) dispatchPending({ kind: PendingEventKind.Confirmed, sessionId, externalRef: first.externalRef });
   }, [first, firstHasMessage, sessionId]);
+  useEffect(() => {
+    if (confirmedOptimistic !== null && liveId !== confirmedOptimistic.turnId && stored.some((view) => view.turnId === confirmedOptimistic.turnId && isTerminal(view.state))) {
+      dispatchOptimisticSend({ type: OptimisticSendEventKind.Settled, nonce: confirmedOptimistic.nonce });
+    }
+  }, [confirmedOptimistic, liveId, stored]);
   const presented = (view: TurnView): TurnView => {
     const current = liveView?.turnId === view.turnId ? liveView : view;
-    return first !== null && heldFirst?.id === current.turnId ? withFirstText(current, first.text) : current;
+    if (first !== null && heldFirst?.id === current.turnId) return withFirstText(current, first.text);
+    if (confirmedOptimistic !== null && confirmedOptimistic.turnId === current.turnId) return withFirstText(current, confirmedOptimistic.text);
+    return current;
   };
-  const slotKey = useCallback((turnId: string): string => slotOf(turnId, firstRef.current, heldFirst?.id ?? null) ?? slotKeyOf(regen.state, turnId), [first, heldFirst, regen.state]);
+  const slotKey = useCallback(
+    (turnId: string): string => slotOf(turnId, firstRef.current, heldFirst?.id ?? null) ?? optimisticSlotOf(optimisticSend, turnId) ?? slotKeyOf(regen.state, turnId),
+    [first, heldFirst, optimisticSend, regen.state],
+  );
 
   const modelName = useCallback((address: string): string => offerings.data?.find((offering) => offering.address === address)?.name ?? address, [offerings.data]);
 
@@ -418,7 +466,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   useLayoutEffect(() => {
     if (pendingScrolls.length === 0) return;
     const rendered = views.slice(hidden).map((view) => liveView?.turnId === view.turnId ? liveView : view);
-    const liveWithUser = liveId;
+    const liveWithUser = liveId ?? (activeOptimistic === null ? null : optimisticTurnId(activeOptimistic.nonce));
     const ready = pendingScrolls.filter(({ scope, target }) =>
       scope === sendScope && visible && hasSentMessage(target, rendered, stored, liveWithUser),
     );
@@ -426,7 +474,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
     if (ready.length > 0 || pendingScrolls.some(({ scope }) => scope !== sendScope)) {
       setPendingScrolls((current) => current.filter((entry) => entry.scope === sendScope && !ready.includes(entry)));
     }
-  }, [pendingScrolls, sendScope, visible, views, hidden, stored, liveView, liveId]);
+  }, [pendingScrolls, sendScope, visible, views, hidden, stored, liveView, liveId, activeOptimistic]);
   const railDelegates = useDelegatesOfRoot(sessionId).query.data;
   const railAgentRefs = useMemo(() => new Map(railDelegates?.map(item => [item.id, item.agentRef]) ?? []), [railDelegates]);
   const railMarks = useMemo(() => { probeRender("transcript-rail"); return railMarksOf(views, railAgentRefs); }, [views, railAgentRefs]);
@@ -576,7 +624,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                         && isCouncilConversation(session.data.session) ? null : undefined)}
                       beforeAnswer={councilActivity?.length ? <CouncilTranscriptRows rows={councilActivity} sessionId={sessionId} inline /> : undefined}
                       actions={{
-                        onCancel: () => (isOptimistic(regen.state) || isFirstTurnId(view.turnId) ? undefined : cancel.mutate(view.turnId)),
+                        onCancel: () => (isOptimistic(regen.state) || isFirstTurnId(view.turnId) || isOptimisticTurnId(view.turnId) ? undefined : cancel.mutate(view.turnId)),
                         onRegenerate: () => branchAgain(view.turnId, null),
                         onEdit: (text) => branchAgain(view.turnId, text),
                         onBranch: (messageId) => branch.mutate(messageId),
@@ -605,7 +653,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
           <StableComposerSlot councilFlush={councilFlush} onTestChatMessages={() => setTestMessagesSession(sessionId)} sessionId={sessionId} timelineId={activeTimeline} ask={openAskOf(open) ?? councilQuestion?.ask ?? null} onAnswer={respond} sessionType={session.data === undefined ? null : isCouncilConversation(session.data.session) ? COUNCIL_SESSION_TYPE : session.data.session.sessionType} onStarted={(started) => {
             scrollAfterSend(sendScope, started.turn?.id ?? null);
             settle(started, started.text);
-          }} onOpenSettings={() => openOverlay(Overlay.Settings)} lastTurnId={open?.turnId ?? null} onEditLast={() => setEditAsked((count) => count + 1)} contextWindow={contextWindow} labels={labels} running={running} onSend={(text, files, references, delivery) => send.mutateAsync({ text, files, references, delivery }).then(() => undefined)} onStop={() => open !== undefined && !isOptimistic(regen.state) && !isFirstTurnId(open.turnId) && cancel.mutate(open.turnId)} onViewAttachments={() => openOverlay(Overlay.Attachments)} />
+          }} onOpenSettings={() => openOverlay(Overlay.Settings)} lastTurnId={open?.turnId ?? null} onEditLast={() => setEditAsked((count) => count + 1)} contextWindow={contextWindow} labels={labels} running={running} onSend={(text, files, references, delivery) => send.mutateAsync({ text, files, references, delivery }).then(() => undefined)} onStop={() => open !== undefined && !isOptimistic(regen.state) && !isFirstTurnId(open.turnId) && !isOptimisticTurnId(open.turnId) && cancel.mutate(open.turnId)} onViewAttachments={() => openOverlay(Overlay.Attachments)} />
         </ComposerDock>
         )}
         </div>

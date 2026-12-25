@@ -4,14 +4,15 @@ import { useMemo } from "react";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import type { DelegateResult } from "../../feed/Reducer";
+import { readNewestTurns } from "../sessions/TranscriptReads";
 import { viewOfTranscript, type TurnView } from "../../feed/TurnView";
 
 export const CHILD_POLL_MS = 10_000;
 export function useChildTurns(sessionId: string | null, open: boolean, working: boolean): TurnView[] {
   const client = useClient();
   const query = useQuery({
-    queryKey: keys.sessions.transcript(sessionId ?? "", null),
-    queryFn: () => client.sessions.transcript({ sessionId: sessionId as string }),
+    queryKey: [...keys.sessions.transcript(sessionId ?? "", null), "newest"],
+    queryFn: () => readNewestTurns(client, { sessionId: sessionId as string }),
     enabled: open && sessionId !== null,
     refetchInterval: working ? CHILD_POLL_MS : false,
     retry: false,

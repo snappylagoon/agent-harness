@@ -28,6 +28,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 import { useClient } from "../../client/ClientProvider";
+import { readNewestTurns } from "../../features/sessions/TranscriptReads";
 import { keys } from "../../client/Query";
 import { CodeText } from "../../features/code/CodeText";
 import { Markdown } from "../../features/markdown/Markdown";
@@ -293,7 +294,7 @@ function ThreadTranscriptView({
   const client = useClient();
   const transcript = useQuery({
     queryKey: keys.sessions.transcript(sessionId, null),
-    queryFn: () => client.sessions.transcript({ sessionId, limit: 100 }),
+    queryFn: () => readNewestTurns(client, { sessionId, limit: 100 }),
     retry: false,
   });
   const needle = query.trim().toLowerCase();

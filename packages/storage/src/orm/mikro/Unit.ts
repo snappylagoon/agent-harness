@@ -1,4 +1,6 @@
 
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { LockMode, type EntitySchema } from "@mikro-orm/core";
 import type { SqlEntityManager } from "@mikro-orm/sql";
 
@@ -54,9 +56,34 @@ export class NestedLeaseError extends Error {
   }
 }
 
+/** How long a nested lease request waits in normal mode before it fails with NestedLeaseError. */
+export const NESTED_LEASE_GRACE_MS = 2_000;
+
+/** The lease of one flow: set in the async context of the code that opened a unit, live while the unit's transaction is active. */
+export type FlowToken = { readonly label: string; held: boolean; released: boolean };
+
+const leaseFlow = new AsyncLocalStorage<FlowToken | undefined>();
+
+let strictNestedLease = false;
+
+/** Developers and tests: a nested lease request throws NestedLeaseError at once instead of logging and waiting a grace. */
+export function setStrictNestedLease(strict: boolean): void { strictNestedLease = strict; }
+
+/** Runs `fn` with the lease context cleared: work started from inside a unit that may legitimately wait for the unit to end. */
+export function runDetached<T>(fn: () => T): T { return leaseFlow.run(undefined, fn); }
+
+/** The token of the flow if it holds the lease now (a snapshot taken at the call; `released` stays live). */
+const heldFlow = (): FlowToken | undefined => {
+  const token = leaseFlow.getStore();
+  return token !== undefined && token.held && !token.released ? token : undefined;
+};
+
 export type ConnectionTransactionsOptions = {
   readonly timeoutMs?: number;
   readonly heldWarnMs?: number;
+  /** Overrides the module switch (setStrictNestedLease) for this lease. */
+  readonly strict?: boolean;
+  readonly nestedGraceMs?: number;
 };
 
 export const UNLABELLED_UNIT = "unlabelled";
@@ -71,8 +98,12 @@ export class ConnectionTransactions {
   private readonly grantedByLabel = new Map<string, number>();
   readonly timeoutMs: number;
   private readonly heldWarnMs: number;
+  private readonly strict: boolean | undefined;
+  private readonly nestedGraceMs: number;
 
   constructor(options: ConnectionTransactionsOptions = {}) {
+    this.strict = options.strict;
+    this.nestedGraceMs = options.nestedGraceMs ?? NESTED_LEASE_GRACE_MS;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_LEASE_TIMEOUT_MS;
     this.heldWarnMs = options.heldWarnMs ?? HostLogThresholdMs.LeaseHeld;
   }
@@ -96,18 +127,20 @@ export class ConnectionTransactions {
   /** Units waiting for the lease now. */
   get waiters(): number { return this.waiting; }
 
-  assertNotHeld(waiter: string): void {
-    const held = this.holder;
-    if (held !== null) throw new NestedLeaseError(held.label, waiter);
-  }
-
   timeout(waiter: string, waitedMs: number): LeaseTimeoutError {
     const held = this.holder;
     return new LeaseTimeoutError(waiter, waitedMs, held?.label ?? null, held === null ? null : performance.now() - held.since);
   }
 
-  async acquire(signal?: AbortSignal, label: string = UNLABELLED_UNIT): Promise<() => void> {
+  /** `outer`: the token of the flow that asks, when that flow already holds a lease (a nested request). */
+  async acquire(signal?: AbortSignal, label: string = UNLABELLED_UNIT, outer?: FlowToken): Promise<() => void> {
     signal?.throwIfAborted();
+    let nested: NestedLeaseError | null = null;
+    if (outer !== undefined && !outer.released) {
+      nested = new NestedLeaseError(outer.label, label);
+      if (this.strict ?? strictNestedLease) throw nested;
+      hostLog(HostLogLevel.Warn, HostLogKind.NestedLease, { holder: outer.label, waiter: label, stack: nested.stack ?? null });
+    }
     const ended = deferred();
     const requested = performance.now();
     const blocker = this.holder;
@@ -119,7 +152,9 @@ export class ConnectionTransactions {
       return await new Promise<() => void>((resolve, reject) => {
         const cancel = (): void => { gaveUp = true; reject(signal?.reason); };
         signal?.addEventListener("abort", cancel, { once: true });
-        if (this.timeoutMs > 0) {
+        if (nested !== null) {
+          timer = setTimeout(() => { gaveUp = true; reject(nested); }, this.nestedGraceMs);
+        } else if (this.timeoutMs > 0) {
           timer = setTimeout(() => {
             gaveUp = true;
             const error = this.timeout(label, performance.now() - requested);
@@ -168,6 +203,7 @@ type Transaction = { readonly kind: "idle" } | { readonly kind: "active"; readon
 
 export class MikroUnit {
   private transaction: Transaction = { kind: "idle" };
+  private flow: FlowToken | null = null;
 
   label: string = UNLABELLED_UNIT;
   private statements = 0;
@@ -213,15 +249,36 @@ export class MikroUnit {
     return run;
   }
 
-  private async begun(): Promise<SqlEntityManager> {
+  /**
+   * Runs in the synchronous prefix of use(), in the caller's context: a flow that opened a unit keeps its token for the rest of the flow
+   * (enterWith inside an awaited function would not reach the caller). Returns the token of an outer unit that this flow holds.
+   */
+  private enterFlow(): FlowToken | undefined {
+    if (this.connectionTransactions === null || this.mode === "autocommit") return heldFlow();
+    const outer = heldFlow();
+    if (this.flow === null || this.flow.released) this.flow = { label: this.label, held: false, released: false };
+    leaseFlow.enterWith(this.flow);
+    return outer;
+  }
+
+  private async begun(outer: FlowToken | undefined): Promise<SqlEntityManager> {
     if (!this.open) {
-      const release = await this.connectionTransactions?.acquire(undefined, this.label) ?? (() => undefined);
+      const flow = this.flow;
+      let release: () => void;
+      try {
+        release = await this.connectionTransactions?.acquire(undefined, this.label, outer) ?? (() => undefined);
+      } catch (error) {
+        if (flow !== null) flow.released = true;
+        throw error;
+      }
       try {
         await this.manager.begin();
       } catch (error) {
         release();
+        if (flow !== null) flow.released = true;
         throw error;
       }
+      if (flow !== null && !flow.released) flow.held = true;
       this.statements = 0;
       this.transaction = { kind: "active", release, startedAt: performance.now() };
       if (this.schema !== null) {
@@ -232,15 +289,18 @@ export class MikroUnit {
   }
 
   async use<T>(work: (em: SqlEntityManager) => Promise<T>): Promise<T> {
+    const outer = this.enterFlow();
     return await this.exclusive(async () => {
-      const release = this.mode === "autocommit" ? await this.connectionTransactions?.acquire(undefined, this.label) : undefined;
+      const own: FlowToken | null = this.mode === "autocommit" && this.connectionTransactions !== null ? { label: this.label, held: false, released: false } : null;
+      const release = this.mode === "autocommit" ? await this.connectionTransactions?.acquire(undefined, this.label, outer) : undefined;
+      if (own !== null) own.held = true;
       try {
-        const em = this.mode === "autocommit" ? this.manager : await this.begun();
+        const em = this.mode === "autocommit" ? this.manager : await this.begun(outer);
         this.statements += 1;
         const held = this.connectionTransactions?.current ?? null;
         const started = performance.now();
         try {
-          return await work(em);
+          return await (own === null ? work(em) : leaseFlow.run(own, () => work(em)));
         } finally {
           if (held !== null) held.sqlMs += performance.now() - started;
         }
@@ -251,6 +311,7 @@ export class MikroUnit {
         }
         throw error;
       } finally {
+        if (own !== null) own.released = true;
         release?.();
       }
     });
@@ -267,6 +328,7 @@ export class MikroUnit {
   private settled(): void {
     const transaction = this.transaction;
     this.transaction = { kind: "idle" };
+    if (this.flow !== null) this.flow.released = true;
     if (transaction.kind === "active") {
       const ms = performance.now() - transaction.startedAt;
       if (ms >= HostLogThresholdMs.SlowTransaction) {
@@ -289,6 +351,7 @@ export class MikroUnit {
   }
 
   async withSettledEventLog<T>(work: (unit: MikroUnit) => Promise<T>, signal?: AbortSignal): Promise<T> {
+    const outer = heldFlow();
     while (true) {
       const step = await this.exclusive(async (): Promise<SettledEventLogStep<T>> => {
         signal?.throwIfAborted();
@@ -318,11 +381,13 @@ export class MikroUnit {
         const lease = this.mode === "transaction" ? this.connectionTransactions : null;
         const operation = new MikroUnit(this.manager, this.clock, this.dialect, this.schema, this.replacement, lease, this.mode);
         operation.label = `${this.label} (event log)`;
-        const releaseRead = this.mode === "autocommit" ? await this.connectionTransactions?.acquire(signal, operation.label) : undefined;
+        const flow: FlowToken = { label: operation.label, held: false, released: false };
+        operation.flow = flow;
+        const releaseRead = this.mode === "autocommit" ? await this.connectionTransactions?.acquire(signal, operation.label, outer) : undefined;
         try {
           signal?.throwIfAborted();
           if (this.mode === "transaction" && this.connectionTransactions !== null) {
-            const release = await this.connectionTransactions.acquire(signal, operation.label);
+            const release = await this.connectionTransactions.acquire(signal, operation.label, outer);
             try {
               signal?.throwIfAborted();
               await operation.manager.begin();
@@ -332,7 +397,8 @@ export class MikroUnit {
               throw error;
             }
           }
-          const value = await work(operation);
+          flow.held = true;
+          const value = await leaseFlow.run(flow, () => work(operation));
           signal?.throwIfAborted();
           await operation.commit();
           return { kind: "complete", value };
@@ -340,6 +406,7 @@ export class MikroUnit {
           await operation.rollback();
           throw error;
         } finally {
+          flow.released = true;
           releaseRead?.();
           this.manager = operation.manager;
         }

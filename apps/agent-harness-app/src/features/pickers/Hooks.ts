@@ -1,13 +1,15 @@
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { listAllSessions } from "../sessions/ListAll";
+import { drawingFirstPage } from "../sessions/ListAll";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 
 
-export function useSessionList() {
+export function useSessionList(enabled = true) {
   const client = useClient();
-  return useQuery({ queryKey: keys.sessions.list(), queryFn: () => listAllSessions(client, {}) });
+  const queries = useQueryClient();
+  const queryKey = keys.sessions.list();
+  return useQuery({ queryKey, queryFn: drawingFirstPage(queries, queryKey, client, {}), enabled });
 }
 
 export function useAgentList() {

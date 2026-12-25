@@ -6,6 +6,7 @@ import { AiErrorCode, LineageKind, LineageOrigin, sessionIdOfConversation } from
 import type { AiCaller } from "@agent-harness/core";
 import { AiToolAccess, AiToolErrorKind, aiToolError } from "@agent-harness/agent";
 import type { AiToolError, AiToolSpec, IAiToolRuntime } from "@agent-harness/agent";
+import { KeyedLock } from "@agent-harness/plugin-projects";
 import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 import { OWNER_ONLY } from "./Access";
 import type { IAccessPolicy } from "./Access";
@@ -128,6 +129,8 @@ async function projectOf(unit: LookupUnit, conversationId: string | null): Promi
   throw new SessionRefused(AiErrorCode.ProjectNotFound, "this chat is not attached to a project: attach a project before using worktree tools");
 }
 
+const QUEUE_ABORTED = Symbol("queue_aborted");
+
 export function worktreeTools(init: WorktreeToolsInit): IAiToolRuntime[] {
   const policy = init.policy ?? OWNER_ONLY;
   const clean = init.scrub ?? ((text: string) => text);
@@ -138,6 +141,40 @@ export function worktreeTools(init: WorktreeToolsInit): IAiToolRuntime[] {
 
   const render = (payload: unknown): string => `${WORKTREE_LEAD}\n\n${clean(yamlText(payload))}`;
 
+  /** One worktree_write per project at a time. Per tool set (not module-global); the lock drops an idle key. */
+  const writeQueue = new KeyedLock();
+
+  /**
+   * Runs `task` after the earlier writes of the project, in submission order. A call that is aborted while it
+   * waits leaves at once and never runs; its slot passes to the next call. An abort after the start is ignored here.
+   */
+  function queued<T>(projectId: string, signal: AbortSignal | undefined, task: () => Promise<T>): Promise<T | typeof QUEUE_ABORTED> {
+    if (signal?.aborted === true) return Promise.resolve(QUEUE_ABORTED);
+    return new Promise((resolve, reject) => {
+      let started = false;
+      let left = false;
+      const onAbort = (): void => {
+        if (started) return;
+        left = true;
+        resolve(QUEUE_ABORTED);
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      writeQueue
+        .run(projectId, async () => {
+          if (left) return QUEUE_ABORTED;
+          started = true;
+          return await task();
+        })
+        .then(resolve, reject)
+        .finally(() => signal?.removeEventListener("abort", onAbort));
+    });
+  }
+
+  /**
+   * Phase 1 opens a unit only to resolve the session, the project and the caller, then releases it: no unit is
+   * held while a call waits in the queue. Phase 2 opens a fresh unit for the work. The services keep short reads
+   * and writes on that unit and run every git call through `uow.outside`, so the lease is never held across git.
+   */
   async function calling(
     tool: string,
     caller: AiCaller | null,
@@ -149,34 +186,50 @@ export function worktreeTools(init: WorktreeToolsInit): IAiToolRuntime[] {
       projectId: string;
       workspaces: ProjectWorkspaceService;
     }) => Promise<unknown>,
+    queue?: { readonly signal: AbortSignal | undefined },
   ): Promise<string | AiToolError> {
     if (caller === null) {
       return aiToolError(AiToolErrorKind.Denied, "no_caller", "this call is for a person, and it named none", false);
     }
-    const unit = await init.open();
     try {
-      const { sessionId, projectId } = await projectOf(unit, conversationId);
-      const tenant = tenantOf();
-      const projects = new ProjectService({
-        uow: unit.uow,
-        access: policy,
-        tenant,
-        base: baseOf(),
-        ...(init.runGit === undefined ? {} : { runGit: init.runGit }),
-      });
-      const workspaces = new ProjectWorkspaceService({
-        uow: unit.uow,
-        access: policy,
-        tenant,
-        projects,
-        ...(init.runGit === undefined ? {} : { runGit: init.runGit }),
-      });
-      const result = await work({ unit, who: caller, sessionId, projectId, workspaces });
-      return render(result);
+      const first = await init.open();
+      let target: { sessionId: string; projectId: string };
+      try {
+        target = await projectOf(first, conversationId);
+      } finally {
+        await first.release();
+      }
+      const { sessionId, projectId } = target;
+      const run = async (): Promise<string> => {
+        const unit = await init.open();
+        try {
+          const tenant = tenantOf();
+          const projects = new ProjectService({
+            uow: unit.uow,
+            access: policy,
+            tenant,
+            base: baseOf(),
+            ...(init.runGit === undefined ? {} : { runGit: init.runGit }),
+          });
+          const workspaces = new ProjectWorkspaceService({
+            uow: unit.uow,
+            access: policy,
+            tenant,
+            projects,
+            ...(init.runGit === undefined ? {} : { runGit: init.runGit }),
+          });
+          return render(await work({ unit, who: caller, sessionId, projectId, workspaces }));
+        } finally {
+          await unit.release();
+        }
+      };
+      if (queue === undefined) return await run();
+      const done = await queued(projectId, queue.signal, run);
+      return done === QUEUE_ABORTED
+        ? aiToolError(AiToolErrorKind.Timeout, "queue_aborted", "the call was cancelled while it waited for an earlier worktree_write of this project", true)
+        : done;
     } catch (error) {
       return failure(tool, error);
-    } finally {
-      await unit.release();
     }
   }
 
@@ -226,7 +279,7 @@ export function worktreeTools(init: WorktreeToolsInit): IAiToolRuntime[] {
             ...(input.force === undefined ? {} : { force: input.force }),
           });
       }
-    }),
+    }, { signal: where.signal }),
   );
 
   return [read, write];

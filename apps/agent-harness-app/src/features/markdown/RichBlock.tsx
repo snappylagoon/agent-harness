@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { HeaderPosition, headerPosition } from "./HeaderPosition";
 import { CheckIcon, CodeIcon, CopyIcon, DownloadIcon, EllipsisIcon, ImageIcon, MaximizeIcon } from "lucide-react";
@@ -10,6 +10,7 @@ import { Tip, TooltipGroup } from "../sidebar/Tip";
 import { VisualModal } from "./VisualModal";
 import { downloadVisual, visualPng } from "./VisualExport";
 import { notifyError } from "../../lib/Toast";
+import { useNearScroll } from "./useNearScroll";
 
 const SourceCode = lazy(() => import("./CodeFence").then(module => ({ default: module.CodeFence })));
 const BlockView = { Inline: "inline", Source: "source", Expanded: "expanded" } as const;
@@ -25,7 +26,11 @@ export function RichBlock({ type, copyText, transparent = false, code = false, a
   const root = useRef<HTMLElement>(null);
   const header = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<HeaderPosition>(HeaderPosition.Flow);
+  // Placing the header forces a layout of the page: only blocks near what is seen pay for it, not every block of a chat that opens.
+  const [watch, near] = useNearScroll();
+  const setRoot = useCallback((node: HTMLElement | null) => { root.current = node; watch(node); }, [watch]);
   useEffect(() => {
+    if (!near) return;
     const block = root.current, heading = header.current;
     if (block === null || heading === null) return;
     let viewport: HTMLElement | null = block.parentElement;
@@ -53,8 +58,8 @@ export function RichBlock({ type, copyText, transparent = false, code = false, a
     if (viewport !== null) observer?.observe(viewport);
     measure();
     return () => { scrollOwner.removeEventListener("scroll", schedule); window.removeEventListener("resize", schedule); observer?.disconnect(); if (frame !== null) cancelAnimationFrame(frame); };
-  }, [floating]);
-  return <section ref={root} data-floating-controls={floating} data-code-block={code} data-header-position={position} data-transparent-header={transparent} data-slot="markdown-rich-block" data-type={type} className="relative mb-2! min-w-0">
+  }, [floating, near]);
+  return <section ref={setRoot} data-floating-controls={floating} data-code-block={code} data-header-position={position} data-transparent-header={transparent} data-slot="markdown-rich-block" data-type={type} className="relative mb-2! min-w-0">
     <div ref={header} data-slot="markdown-block-header" className="sticky top-0 z-10 flex items-center justify-between gap-2 text-xs text-muted-foreground" data-visual-controls>
       {floating ? null : <span className="truncate font-mono">{type}</span>}
       <TooltipGroup><div data-slot="markdown-block-actions" className="flex shrink-0 items-center gap-1">

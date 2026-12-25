@@ -46,7 +46,34 @@ async function record(page: import("playwright-core").Page, query: string): Prom
 
 const median = (values: readonly number[]): number => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
 
+/** A newest turn with 50 code blocks: few are editors at once, and the ones above become editors on the way up without changing a height. */
+async function heavyTurn(): Promise<void> {
+  const page = await browser.newPage({ viewport: { width: 500, height: 700 } });
+  page.setDefaultTimeout(20_000);
+  await page.goto(`${origin}/open-fixture.html?n=30&blocks=50`);
+  await page.waitForSelector(".cm-editor");
+  await page.waitForTimeout(SETTLE_AFTER_MS);
+  const seen = await page.evaluate(async () => {
+    const viewport = document.querySelector<HTMLElement>("[data-slot=message-scroller-viewport]")!;
+    const last = [...viewport.querySelectorAll<HTMLElement>("[data-turn]")].at(-1)!;
+    const editors = (): number => last.querySelectorAll(".cm-editor").length;
+    const atOpen = editors();
+    const height = viewport.scrollHeight;
+    viewport.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, bubbles: true }));
+    while (viewport.scrollTop > last.offsetTop) {
+      viewport.scrollTop -= 500;
+      await new Promise((done) => setTimeout(done, 80));
+    }
+    return { atOpen, after: editors(), heightChange: viewport.scrollHeight - height };
+  });
+  console.log("heavy turn", JSON.stringify(seen));
+  assert.ok(seen.atOpen < 10 && seen.after > 40, "code blocks become editors near what is seen");
+  assert.ok(Math.abs(seen.heightChange) <= 1, "hydrating a block changes no height");
+  await page.close();
+}
+
 try {
+  await heavyTurn();
   const summary: Record<string, { wrong: number; moves: number; firstDrawn: number; settled: number }> = {};
   for (const [label, query] of [["before, warm", "gate=0&measured=0&warm=1"], ["after, warm", "gate=1&measured=1&warm=1"], ["before, cold", "gate=0&measured=0&warm=0"], ["after, cold", "gate=1&measured=1&warm=0"]] as const) {
     const results: Result[] = [];

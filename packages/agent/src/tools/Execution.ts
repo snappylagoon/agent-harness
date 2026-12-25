@@ -1,3 +1,4 @@
+import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { AiToolResultSchema } from "@agent-harness/core/Messages";
 import { span } from "@agent-harness/core/Tracing";
 import type { IAiDelegateRunner } from "../Delegates";
@@ -17,6 +18,14 @@ import type { IAiJobHost } from "./Jobs";
 import type { AiPermissionSettings } from "./Permissions";
 import { SEPARATOR } from "./Router";
 
+
+// The agent package does not import storage: a lease timeout is matched by its name, as the unit of work does.
+function isLeaseTimeout(error: unknown): boolean {
+  for (let current: unknown = error, depth = 0; current instanceof Error && depth < 5; current = current.cause, depth += 1) {
+    if (current.name === "LeaseTimeoutError") return true;
+  }
+  return false;
+}
 
 export async function invokeSafely(
   runtime: IAiToolRuntime | null | undefined,
@@ -45,6 +54,9 @@ export async function invokeSafely(
       return answered;
     } catch (error) {
       current.set("agent_kit.tool.status", "error");
+      if (isLeaseTimeout(error)) {
+        return aiToolFailedWith(AiToolErrorKind.Timeout, AiErrorCode.DatabaseBusy, "the database was busy: try this tool call again", true);
+      }
       return aiToolFailedWith(
         AiToolErrorKind.Target,
         "runtime_raised",

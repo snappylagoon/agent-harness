@@ -304,7 +304,7 @@ Everything else is information for the model and the loop goes on: a failing com
 | Stream with no terminal value | `stream_incomplete`, transport error, not retryable | ModelCall.ts |
 | Rule/condition throws or times out | Turn `failed`, `routing_failed` | Graph.ts |
 | Tool fails | Error result for the model, loop continues. Retryable `input` errors can get a repair request | RunTools.ts |
-| Tool runtime throws / missing | Failed result (`runtime_raised`, `no_runtime`), never an exception | tools/Execution.ts |
+| Tool runtime throws / missing | Failed result (`runtime_raised`, `no_runtime`), never an exception. A database lease timeout is a retryable `timeout` error (`database_busy`: "the database was busy: try this tool call again"); the turn goes on | tools/Execution.ts |
 | Denied by a person | Default: turn ends `canceled` (`approval_declined`); `tell_model`: loop goes on | Approval.ts |
 | Approval timeout / approver throws | Turn `failed` | Approval.ts |
 | Question unanswered | Call fails `timeout`, run continues | Ask.ts |

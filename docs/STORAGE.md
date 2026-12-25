@@ -84,6 +84,8 @@ A database says what it can do (`IStorage.capabilities`), so code asks and does 
 | Active | Rollback cannot establish a clean shared connection | Refuse queued and future owners until storage is reopened |
 | Idle | Next statement after settlement | Acquire a new lease; no previous transaction is reused |
 
+**One lease per flow.** One unit holds the lease. A callback, option or hook that runs inside it gets that unit as a parameter and never opens its own: a second unit that waits for the lease of its own flow cannot get it, and ends with `LeaseTimeoutError` after the wait limit. Example: `reviewRequired` of the issue service takes the service's own unit. In the host, `withCurrentEnv` (for hook lookups, the meter reader and the grant store) runs on the unit the flow already holds, and opens its own only when the flow holds none (`tests/host/WithCurrentEnv.test.ts`). To open a unit after `commit` is fine: the lease is free then. The planned detector (`NestedLeaseError`, host-log kind `nested_lease`) is described in [the plan](specs/2026-12-24-nested-lease-guard-plan.md). The audit of the sites is in the same plan, section "Audit result".
+
 Every lease grant is counted (`ConnectionTransactions.acquisitions`, `acquisitionsByLabel()`, at most 64 labels); the `memory` host-log line carries the sum of the write and read leases as `leaseAcquisitions`. A bus publish outside a unit is grouped: one lease and one commit per batch, not per event (docs/EVENT_BUS.md, `StoredBus`).
 
 Generation keeps its logical unit while the journal settles each event and heartbeat separately. Model waits hold no lease.

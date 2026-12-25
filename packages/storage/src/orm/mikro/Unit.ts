@@ -60,7 +60,8 @@ export class NestedLeaseError extends Error {
 export const NESTED_LEASE_GRACE_MS = 2_000;
 
 /** The lease of one flow: set in the async context of the code that opened a unit, live while the unit's transaction is active. */
-export type FlowToken = { readonly label: string; held: boolean; released: boolean };
+/** `lease`: the lease the flow holds. A flow that holds the write lease may ask the separate read lease (another connection): that wait ends. */
+export type FlowToken = { readonly label: string; readonly lease?: ConnectionTransactions | null; held: boolean; released: boolean };
 
 const leaseFlow = new AsyncLocalStorage<FlowToken | undefined>();
 
@@ -136,7 +137,7 @@ export class ConnectionTransactions {
   async acquire(signal?: AbortSignal, label: string = UNLABELLED_UNIT, outer?: FlowToken): Promise<() => void> {
     signal?.throwIfAborted();
     let nested: NestedLeaseError | null = null;
-    if (outer !== undefined && !outer.released) {
+    if (outer !== undefined && !outer.released && (outer.lease === undefined || outer.lease === this)) {
       nested = new NestedLeaseError(outer.label, label);
       if (this.strict ?? strictNestedLease) throw nested;
       hostLog(HostLogLevel.Warn, HostLogKind.NestedLease, { holder: outer.label, waiter: label, stack: nested.stack ?? null });
@@ -256,7 +257,7 @@ export class MikroUnit {
   private enterFlow(): FlowToken | undefined {
     if (this.connectionTransactions === null || this.mode === "autocommit") return heldFlow();
     const outer = heldFlow();
-    if (this.flow === null || this.flow.released) this.flow = { label: this.label, held: false, released: false };
+    if (this.flow === null || this.flow.released) this.flow = { label: this.label, lease: this.connectionTransactions, held: false, released: false };
     leaseFlow.enterWith(this.flow);
     return outer;
   }
@@ -291,7 +292,7 @@ export class MikroUnit {
   async use<T>(work: (em: SqlEntityManager) => Promise<T>): Promise<T> {
     const outer = this.enterFlow();
     return await this.exclusive(async () => {
-      const own: FlowToken | null = this.mode === "autocommit" && this.connectionTransactions !== null ? { label: this.label, held: false, released: false } : null;
+      const own: FlowToken | null = this.mode === "autocommit" && this.connectionTransactions !== null ? { label: this.label, lease: this.connectionTransactions, held: false, released: false } : null;
       const release = this.mode === "autocommit" ? await this.connectionTransactions?.acquire(undefined, this.label, outer) : undefined;
       if (own !== null) own.held = true;
       try {
@@ -381,7 +382,7 @@ export class MikroUnit {
         const lease = this.mode === "transaction" ? this.connectionTransactions : null;
         const operation = new MikroUnit(this.manager, this.clock, this.dialect, this.schema, this.replacement, lease, this.mode);
         operation.label = `${this.label} (event log)`;
-        const flow: FlowToken = { label: operation.label, held: false, released: false };
+        const flow: FlowToken = { label: operation.label, lease: this.connectionTransactions, held: false, released: false };
         operation.flow = flow;
         const releaseRead = this.mode === "autocommit" ? await this.connectionTransactions?.acquire(signal, operation.label, outer) : undefined;
         try {

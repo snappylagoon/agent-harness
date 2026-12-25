@@ -368,6 +368,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const last = stored[stored.length - 1];
   useEffect(() => {
     if (last !== undefined && !isTerminal(last.state) && follower.turnId === null) {
+      const opened = transcript.data?.items[transcript.data.items.length - 1]?.turn;
       follower.follow(
         last.turnId,
         last.userText,
@@ -377,7 +378,8 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
         },
         () => void refresh(),
         refreshContext,
-        transcript.data?.items[transcript.data.items.length - 1]?.turn.originTimelineId ?? null,
+        opened?.originTimelineId ?? null,
+        { cursor: opened?.lastAppliedSeq ?? 0, view: last },
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -387,7 +389,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const shownTimeline = transcript.data?.timeline.id ?? activeTimeline;
   const liveHere = follower.timelineId === null || shownTimeline === null || follower.timelineId === shownTimeline;
   const liveElsewhere = follower.live === null || liveHere ? null : follower.timelineId;
-  const liveId = follower.live === null || !liveHere ? null : follower.turnId;
+  const liveId = follower.live === null || follower.holding || !liveHere ? null : follower.turnId;
   const liveUserText = follower.live?.userText ?? "";
   const merged: TurnView[] = useMemo(() => {
     probeRender("transcript-structure");

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { ConnectionTransactions, MikroUnit } from "@agent-harness/storage/orm/mikro/Unit";
+import { ConnectionTransactions, MikroUnit, runDetached } from "@agent-harness/storage/orm/mikro/Unit";
 
 function manager(failure: "begin" | "commit" | "rollback" | null = null) {
   let fail = failure;
@@ -40,8 +40,9 @@ test.each(["explicit", "busy"] as const)("an uncertain %s rollback refuses queue
   const other = new MikroUnit(otherManager.em, undefined, "sqlite", null, null, connection);
   const readerManager = manager();
   const reader = new MikroUnit(readerManager.em, undefined, "sqlite", null, null, connection);
-  const queued = other.use(async () => undefined).then(() => null, error => error);
-  const subscription = reader.withSettledEventLog(async () => undefined).then(() => null, error => error);
+  // Other requests: they run in their own flow, so they wait for the lease of `first` without being nested in it.
+  const queued = runDetached(() => other.use(async () => undefined)).then(() => null, error => error);
+  const subscription = runDetached(() => reader.withSettledEventLog(async () => undefined)).then(() => null, error => error);
   const rollback = path === "explicit" ? first.rollback() : first.use(async () => {
     throw Object.assign(new Error("fixture busy"), { code: "SQLITE_BUSY" });
   });
@@ -60,7 +61,7 @@ test("an aborted queued event-log read never starts later and leaves the next ow
   await writer.use(async () => undefined);
   const stop = new AbortController();
   let read = false;
-  const queued = reader.withSettledEventLog(async () => { read = true; }, stop.signal);
+  const queued = runDetached(() => reader.withSettledEventLog(async () => { read = true; }, stop.signal));
   await Bun.sleep(0);
   stop.abort(new Error("fixture cancel"));
   await expect(queued).rejects.toThrow("fixture cancel");

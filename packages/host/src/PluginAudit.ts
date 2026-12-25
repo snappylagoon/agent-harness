@@ -3,6 +3,7 @@ import { AsyncLock } from "@agent-harness/core";
 import { PluginAuditKind } from "@agent-harness/event-bus";
 import type { PluginAuditPayload } from "@agent-harness/event-bus";
 import { PluginCapability } from "@agent-harness/kernel";
+import { runDetached } from "@agent-harness/storage";
 
 export { PluginAuditKind };
 
@@ -44,12 +45,13 @@ export class PluginAudit {
       ...(entry.beforeHash === undefined ? {} : { before_hash: entry.beforeHash }),
       ...(entry.afterHash === undefined ? {} : { after_hash: entry.afterHash }),
     };
-    void this.queue.run(async () => {
+    // A grant write records its audit inside its unit; the publish opens its own unit and must wait for that one to end, so it starts without the lease context.
+    void runDetached(() => this.queue.run(async () => {
       try {
         await this.deps.publish(payload);
       } catch {
       }
-    });
+    }));
   }
 
   recordFor(kind: PluginAuditKind, plugin: string, capability: string, actor: string, hashes: { readonly beforeHash?: string; readonly afterHash?: string } = {}): void {

@@ -1,6 +1,6 @@
 # Nested database lease guard: plan
 
-Status: Plan, proposed 2026-12-24. Step n2 built (hooks get the unit, audit, rule); steps n1 and n3 not built here.
+Status: Plan, proposed 2026-12-24. Steps n1, n2 and n3 are built. n1: the flow-aware detector. n2: hooks get the unit, audit, rule. n3: strict mode on in every test file (preload `tests/setup/NestedLeaseStrict.ts`, set in `bunfig.toml`), a per-plugin table test and the `agent_session` wait test.
 
 ## Problem
 
@@ -70,3 +70,13 @@ Step n2 audited each site that runs inside a unit and may open a unit.
 | `plugin-tools` `open` options (`DelegateTalk`, `Files`, `Issues`, `Memory`, `Timers`, `Worktrees`, `Runtime`) | not nested | Each tool call opens its unit at its start and no tool callback opens a second one. |
 | `plugin-task-board/TaskBoard.ts` `open` option | not nested | Same as the plugin tools: one unit per call. Its `reviewRequired` is the fixed row above. |
 | `host/Env.ts`, `CouncilDelegate.ts`, `selfedit/Preparation.ts` | not nested | No hook in them opens a unit inside another unit. |
+
+## n3 result
+
+Strict mode is on for all tests (`tests/setup/NestedLeaseStrict.ts`). The suites of storage, sessions, plugins and host found these nestings:
+
+| Where | Kind | Fix |
+|---|---|---|
+| `PluginAudit.record` and `PluginGrants.enqueue` (`packages/host`) | Detached work started inside a unit (a grant write records its audit, the publish opens a unit) inherited the lease context and waited for the unit it was started in. | The start runs in `runDetached`. |
+| `ConnectionTransactions.acquire` (`packages/storage`) | The detector ignored which lease a flow held. A flow that holds the write lease and opens a read-only unit (a separate connection and lease) was reported as nested. | A flow token names its lease; only a request for the same lease is nested. |
+| `tests/storage/TransactionOwner.test.ts` | The test opened the competing units in the flow of the holder. | They start in `runDetached`, as separate requests. |

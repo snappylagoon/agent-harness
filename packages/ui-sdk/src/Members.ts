@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { UI_SDK_DIR_ENV } from "./Template";
 
-const SDK_INDEX = join(import.meta.dir, "index.ts");
+const DEFAULT_SDK_INDEX = join(import.meta.dir, "index.ts");
 
-const sdkSource = (): string => readFileSync(SDK_INDEX, "utf8");
+const sdkSource = (): string => readFileSync(process.env[UI_SDK_DIR_ENV] === undefined ? DEFAULT_SDK_INDEX : join(process.env[UI_SDK_DIR_ENV]!, "src", "index.ts"), "utf8");
 
 const withoutComments = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 

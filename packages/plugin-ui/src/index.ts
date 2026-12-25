@@ -11,6 +11,7 @@ export {
   integrityOf,
   integrityOk,
   listPlugins,
+  moduleFilesOf,
   readPlugin,
   readStatus,
   restoreSnapshot,
@@ -24,3 +25,38 @@ export type { IFolderCheck, IHostFacts, IInstallOptions, IPluginRead, IPluginSna
 export { PREVIEW_PREFIX, PREVIEW_STALE, previewHandler, runningPreviews, startPreview, stopPreview } from "./Preview";
 export type { IPreviewDeps, IPreviewOptions, IProcess, IProcessSpec, IRunningPreview } from "./Preview";
 export { UI_DOC_TEMPLATES, uiMinimalEntry, uiPluginContractMarkdown, uiPluginDocTopics, uiPluginDocs, uiScaffoldContract, uiTemplateSlot } from "./Docs";
+export {
+  UI_PLUGIN_ID_MAX,
+  UI_PLUGIN_ID_PATTERN,
+  UI_SCAFFOLD_CONTEXT_NOTE,
+  UI_SCAFFOLD_TEMPLATES,
+  derivedUiPluginName,
+  isPathInside,
+  isUiScaffoldTemplate,
+  scaffoldChangelog,
+  scaffoldManifest,
+  scaffoldUiPlugin,
+  validateUiPluginId,
+  writeModuleScaffold,
+  writeScaffoldContext,
+} from "./Scaffold";
+export type { IScaffoldUiPluginInput, IScaffoldUiPluginResult, UiScaffoldTemplate } from "./Scaffold";
+export {
+  UI_MODULE_BUILD_TIMEOUT_MS,
+  buildAndCheckUiPluginFolder,
+  buildUiPluginModule,
+  defaultUiHostFacts,
+  ensureUiPluginModuleBuilt,
+  findUiModuleSource,
+  spawnRunner,
+  uiPluginEntriesSummary,
+} from "./Check";
+export type {
+  ICheckUiPluginOptions,
+  ICheckUiPluginResult,
+  IRunUiModuleBuildOptions,
+  IUiToolRun,
+  UiCheckFinding,
+  UiToolRunResult,
+  UiToolRunner,
+} from "./Check";

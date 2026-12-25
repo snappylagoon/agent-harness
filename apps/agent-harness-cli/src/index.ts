@@ -15,3 +15,4 @@ export { configPath } from "./ConfigFile";
 export { resolveSettings, redactor } from "./Settings";
 export type { ConfigFile, Settings } from "./Settings";
 export { VERSION } from "./Version";
+export { isIgnoredUiPluginWatchPath } from "./commands/Ui";

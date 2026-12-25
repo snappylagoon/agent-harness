@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./Build": "./src/Build.ts",
+    "./BuildCli": "./src/BuildCli.ts",
     "./Components": "./src/Components.ts",
     "./Declarations": "./src/Declarations.ts",
     "./Template": "./src/Template.ts",

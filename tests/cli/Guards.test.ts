@@ -16,10 +16,11 @@ const scoped = (names: string, tail = ""): RegExp => new RegExp(`^@${HARNESS_NAM
 const SERVER_SIDE = scoped("api|host|core");
 const PUBLIC = scoped("client-sdk|protocol", "$");
 const ACP = scoped("acp|acp-agent", "$");
+const UI_AUTHORING = scoped("plugin-ui", "(/Check|/Scaffold)?$");
 
 describe("what the CLI imports", () => {
   test("only the SDK, the protocol, node and its own files, apart from the server-side entry points", () => {
-    const offenders = sources.flatMap((file) => imports(file).filter((s) => !/^(\.|node:)/.test(s) && !PUBLIC.test(s) && !SERVER_SIDE.test(s) && !ACP.test(s)).map((s) => `${file}: ${s}`));
+    const offenders = sources.flatMap((file) => imports(file).filter((s) => !/^(\.|node:)/.test(s) && !PUBLIC.test(s) && !SERVER_SIDE.test(s) && !ACP.test(s) && !UI_AUTHORING.test(s)).map((s) => `${file}: ${s}`));
     expect(offenders).toEqual([]);
   });
 
@@ -30,6 +31,10 @@ describe("what the CLI imports", () => {
 
   test("the ACP packages are imported by `acp` only", () => {
     expect(sources.filter((file) => imports(file).some((s) => ACP.test(s)))).toEqual(["commands/Acp.ts"]);
+  });
+
+  test("the UI plugin authoring helpers are imported by `ui` only", () => {
+    expect(sources.filter((file) => imports(file).some((s) => UI_AUTHORING.test(s)))).toEqual(["commands/Ui.ts"]);
   });
 
   test("the core is imported by the `--local` caller only (the issue and project commands take their enums from the protocol)", () => {

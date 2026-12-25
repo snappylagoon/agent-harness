@@ -60,7 +60,21 @@ On the desktop (`config/plugins.desktop.yaml`): rows `ui-plugins` (`@agent-harne
 
 - Safe mode (`AGENT_HARNESS_SAFE_MODE=1`, also the host-wide safe mode that mounts bundled plugins only: [PLUGIN_CAPABILITIES.md](PLUGIN_CAPABILITIES.md)): `ui-plugins` registers nothing, and `ui.contributions.list { safe: true }` serves only what ships.
 - Versions: each install records a `ui_plugin` document version (key: the plugin id; content: manifest, every file, status). `ui_plugin_write` op `restore` and `versions.restore` rewrite the folder through the install path, so every check runs again.
-- Host methods: `ui.plugins.*` (validate, install, list, set status, remove, restore) and `ui.watch` (a push event when the served set changes). The CLI is `agha ui plugins`. See docs/specs/PROTOCOL_CATALOGUE.md.
+- Host methods: `ui.plugins.*` (validate, install, list, set status, remove, restore) and `ui.watch` (a push event when the served set changes). The CLI is `agha ui plugins` (below). See docs/specs/PROTOCOL_CATALOGUE.md.
+
+## Authoring from the CLI (`agha ui plugins`)
+
+The CLI ([CLI.md](CLI.md)) shares the scaffold and check helpers (`@agent-harness/plugin-ui/Scaffold`, `@agent-harness/plugin-ui/Check`) with `ui-tools`, so an extension author can scaffold, build, check and hot-swap UI plugins from the terminal:
+
+| Command | Server needed | What it does |
+|---|---|---|
+| `agha ui plugins new <folder> [--id <id>] [--name <title>] [--template manifest\|module\|composer] [--install] [--active]` | no (unless `--install` or `--active`) | Stages `<folder>` atomically in `.agh-ui-new-*` and renames it into place (`ui.plugin.json`, `CHANGELOG.md`, `<plugin>/sdk.d.ts`, `<plugin>/CONTRACT.md`, plus `package.json` and `src/index.tsx` for `module` and `composer`). Derives `--id` from the folder basename and `--name` from the id when omitted; refuses an existing target or a folder inside `AGENT_HARNESS_UI_PLUGINS_DIR`. With `--install` or `--active`, builds and installs on the running host |
+| `agha ui plugins check [<folder>]` | no | Defaults `<folder>` to `.`. Builds `src/index.tsx` or `src/index.ts` (when present on a module plugin) into `module.js` and `module.css` via `@agent-harness/ui-sdk/BuildCli` (resolving Bun from `AGENT_HARNESS_BUN`, the running Bun executable, or `bun`), runs TypeScript typechecking, validates the manifest and folder locally, and prints structured findings (`--json` outputs `{ ok, built, problems, findings, entries, hasModule }`) |
+| `agha ui plugins validate <folder>` | yes | Builds module source when present (`--no-build` skips it) and checks the folder against the running host (`ui.plugins.validate`) |
+| `agha ui plugins install <folder> [--preview\|--active] [--accept-risk <host-version>]` | yes | Builds module source when present (`--no-build` skips it) and installs into the host's live plugins folder (`preview` by default, `active` with `--active`) |
+| `agha ui plugins apply [<folder>] [--preview\|--active]` | yes | Defaults `<folder>` to `.`. Builds module source when present, validates and installs on the running host, preserving `active` status when the plugin is already installed and active (`--preview` or `--active` overrides it), resealing `integrity` and publishing `ui.plugin.installed` so the running app hot-swaps `module.js` and `module.css` |
+| `agha ui plugins watch [<folder>] [--preview\|--active]` | yes | Watches `ui.plugin.json` and `src/` (ignoring generated `module.js` and `module.css` build outputs), debounces edits (~150 ms), runs build and `install`, and prints timestamped status lines until stopped |
+| `agha ui plugins ls`, `enable <id>`, `disable <id>`, `restore <id> <version>` | yes | Lists installed plugins, changes status, or restores a recorded `ui_plugin` version |
 
 ## Code modules (contract 5)
 

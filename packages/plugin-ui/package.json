@@ -6,9 +6,11 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
+    "./Check": "./src/Check.ts",
     "./Directory": "./src/Directory.ts",
     "./Docs": "./src/Docs.ts",
     "./Plugins": "./src/Plugins.ts",
+    "./Scaffold": "./src/Scaffold.ts",
     "./Tools": "./src/Tools.ts",
     "./Store": "./src/Store.ts",
     "./*": {

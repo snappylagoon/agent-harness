@@ -1,4 +1,5 @@
 
+import { AiErrorCode, deferred } from "@agent-harness/core";
 import { AiMessageSchema, AiRole, AiToolResultSchema, aiMessageFromText } from "@agent-harness/core/Messages";
 import type { AiExtension, AiFile, AiMessage, AiToolResult } from "@agent-harness/core/Messages";
 import { AiAskInputInvalid, answerResult, askUserQuestion, expiredQuestionResult } from "../../tools/Ask";
@@ -14,7 +15,8 @@ import {
   aiToolSpecNeedsApproval,
 } from "../../tools/Contract";
 import type { AiToolCompleted, AiToolFailed, AiToolOutcome } from "../../tools/Contract";
-import { AiToolBatch, ended } from "../../tools/Execution";
+import { AiToolBatch, ended, type DetachedToolCall } from "../../tools/Execution";
+import { jobMovedToBackgroundText } from "../../tools/Jobs";
 import { AiNode, AiNodeOutput } from "../../engine/Node";
 import type { AiNodeInput } from "../../engine/Node";
 import { wrapUpReached } from "../../engine/Budget";
@@ -41,7 +43,6 @@ import {
 } from "../../records/Messages";
 import type { AiAnswered, AiAskExpired, AiRepairRequested } from "../../records/Messages";
 import { postToolBatch, postToolUse } from "./ToolHooks";
-import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
 const C = AiToolCallState;
 
@@ -128,7 +129,9 @@ export class RunTools extends AiNode {
     }
 
     try {
-      for await (const [running, outcome] of batch.results(Promise.race([step.cancellation.wait(), step.steering.waitInject()]))) {
+      const stop = Promise.race([step.cancellation.wait(), step.steering.waitInject()]);
+      const detachRunning = () => step.cancellation.requested === null && step.jobs !== null;
+      for await (const [running, outcome] of batch.results(stop, { detachRunning })) {
         const raw = answeredBy(outcome);
         const answered = raw.kind === "completed" ? await postToolUse(step, running, raw) : raw;
         const done = ended(running, answered, { resultId, now: aiGraphStepNow(step) });
@@ -151,6 +154,13 @@ export class RunTools extends AiNode {
     }
     const interrupted = batch.stopped && step.cancellation.requested === null;
     const canceled = batch.stopped && !interrupted;
+    if (interrupted && batch.detachedCalls.length > 0 && step.jobs !== null) {
+      await backgroundDetached(step, batch.detachedCalls, results, settled, resultId);
+    } else if (batch.detachedCalls.length > 0) {
+      for (const active of batch.detachedCalls) {
+        active.controller.abort();
+      }
+    }
     if (interrupted) {
       await interruptOpen(step, calls, results, settled, recorded, resultId);
     }
@@ -179,6 +189,69 @@ export class RunTools extends AiNode {
 }
 
 const INTERRUPTED = "interrupted: the person sent a new message, so this call was stopped before it finished; read the message and answer it";
+
+async function backgroundDetached(
+  step: AiGraphStep,
+  detached: readonly DetachedToolCall[],
+  results: Map<string, AiToolResult>,
+  settled: Map<string, AiToolCall>,
+  resultId: string,
+): Promise<void> {
+  const jobs = step.jobs;
+  if (jobs === null) {
+    return;
+  }
+  for (const active of detached) {
+    if (results.has(active.call.toolUseId)) {
+      continue;
+    }
+    const spec = step.toolset.specs.get(active.call.name);
+    const elapsedSeconds = Math.max(0, (Date.now() - active.startedAtMs) / 1000);
+    const timeoutSeconds = spec === undefined ? undefined : Math.max(1, Math.ceil(spec.timeoutSeconds - elapsedSeconds));
+    const doneInBackground = deferred();
+    try {
+      const job = await jobs.start({
+        tool: active.call.name,
+        callId: active.call.callId,
+        caller: active.call.caller ?? step.caller,
+        ...(timeoutSeconds === undefined ? {} : { timeoutSeconds }),
+        run: async (signal) => {
+          const onAbort = (): void => {
+            active.controller.abort(signal.reason);
+          };
+          if (signal.aborted) {
+            onAbort();
+          } else {
+            signal.addEventListener("abort", onAbort, { once: true });
+          }
+          try {
+            const outcome = answeredBy(await active.outcome);
+            if (outcome.kind === "failed") {
+              throw new Error(aiToolErrorForModel(outcome.error));
+            }
+            return outcome.output;
+          } finally {
+            signal.removeEventListener("abort", onAbort);
+            doneInBackground.resolve();
+          }
+        },
+      });
+      jobs.noteDetached?.(doneInBackground.promise);
+      const done = ended(active.call, aiToolCompleted(jobMovedToBackgroundText(job)), {
+        resultId,
+        now: aiGraphStepNow(step),
+      });
+      if (done.result === null) {
+        throw new Error("an ended call carries its result");
+      }
+      results.set(active.call.toolUseId, done.result);
+      settled.set(active.call.toolUseId, done);
+      await emitEvent(step, AiToolResultEvent, { call: done, why: null });
+    } catch {
+      active.controller.abort();
+    }
+  }
+}
 
 async function interruptOpen(
   step: AiGraphStep,

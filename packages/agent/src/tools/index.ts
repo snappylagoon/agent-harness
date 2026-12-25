@@ -80,7 +80,7 @@ export type {
   AiToolSpecInput,
   IAiToolRuntime,
 } from "./Contract";
-export { AiToolBatch, ended, invokeSafely } from "./Execution";
+export { AiToolBatch, BatchStopReason, ended, invokeSafely, type DetachedToolCall } from "./Execution";
 export { fnmatchCase, fnmatchTranslate } from "./Fnmatch";
 export { AiLifetimes, enterAll } from "./Lifetime";
 export { AiToolFailure, LocalRuntime, declared, inputSchemaOf, tool, validationMessage } from "./Local";
@@ -122,6 +122,6 @@ export type { AiRedaction, IAiRedactor } from "./Screen";
 export { aiToolSetTools, emptyToolSet, resolveTools } from "./Toolset";
 export type { AiToolSet } from "./Toolset";
 export { AiGrantedTools, AiToolUnion, union } from "./Union";
-export { AiJobState, DEFAULT_JOB_SECONDS, DELEGATE_BUDGET_MARK, DELEGATE_RESULT_MAX_CHARS, DELEGATE_REVIEW_ATTRIBUTE, DelegateResultStatus, aiJobStateTerminal, jobHandleText, jobResultText } from "./Jobs";
+export { AiJobState, DEFAULT_JOB_SECONDS, DELEGATE_BUDGET_MARK, DELEGATE_RESULT_MAX_CHARS, DELEGATE_REVIEW_ATTRIBUTE, DelegateResultStatus, aiJobStateTerminal, jobHandleText, jobMovedToBackgroundText, jobResultText } from "./Jobs";
 export type { AiJobRecord, AiJobStart, IAiJobHost } from "./Jobs";
 export { AiJobs, JOB_OUTPUT_LIMIT, jobTextCapped } from "./JobsMemory";

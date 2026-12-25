@@ -57,6 +57,11 @@ describe("the mark of a turn", () => {
     expect(railMarksOf([one], new Map([["child", "reviewer"]]))[0]?.title).toBe("Reviewer result");
   });
 
+  test("a turn started by a background tool job result names the tool", () => {
+    const toolJob: DelegateResult = { session_id: null, tool: "bash", job_id: "j1", call_id: "c1", status: "done", issue: null, summary: "ok", text: "ok" };
+    expect(railMarksOf([view({ userText: "", userMessages: [], trigger: "job_result", delegateResults: [toolJob] })])[0]?.title).toBe("Background bash finished");
+  });
+
   const rows: readonly (readonly [string, Partial<TurnView>, Partial<RailMark>])[] = [
     ["title is the first non-empty line of what the person said", { userText: "\n\n  First line \nsecond" }, { title: "First line" }],
     ["a turn with only attachments is Attachment", { userText: "", userMessages: [{ messageId: null, text: "", attachments: [{ fileId: "f", name: "a.png", mediaType: "image/png" }] }] }, { title: RailLabel.Attachment }],

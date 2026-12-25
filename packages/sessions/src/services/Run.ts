@@ -1,7 +1,7 @@
 
 import type { AiAgentRun } from "@agent-harness/agent/Run";
 import { type AiCaller, type AiCallerKind } from "@agent-harness/core/Caller";
-import { type SessionRequest, SessionRequestDisposition } from "../records/Request";
+import { type SessionRequest, SessionRequestDisposition, requestInterrupts } from "../records/Request";
 
 export interface ISessionRun {
   readonly signal: AbortSignal;
@@ -63,7 +63,7 @@ export class SessionRun<T> implements ISessionRun, PromiseLike<T>, AsyncIterable
     if (request.disposition === SessionRequestDisposition.Redirect) {
       return this.agentRun.redirect(request.content, request.reason ?? "the request changed", { by, ref: request.id });
     }
-    return this.agentRun.inject(request.content, { by, ref: request.id });
+    return this.agentRun.inject(request.content, { by, ref: request.id, interrupt: requestInterrupts(request) });
   }
 
   [Symbol.asyncIterator](): AsyncIterator<unknown> {

@@ -1364,6 +1364,7 @@ export const DelegateResultStatus = z.enum(DELEGATE_RESULT_STATUSES);
 export const DelegateResult = z.object({
   job_id: Id,
   call_id: nstr,
+  tool: nstr.optional(),
   status: DelegateResultStatus,
   session_id: nstr,
   issue: int.nullable(),

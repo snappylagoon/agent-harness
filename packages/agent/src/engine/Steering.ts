@@ -1,4 +1,5 @@
 
+import { AiCallerKind } from "@agent-harness/core";
 import type { AiMessage } from "@agent-harness/core/Messages";
 import { AiAgentCommandName } from "../events/Kinds";
 
@@ -9,13 +10,15 @@ export type AiSteer = {
   by: string | null;
   ref: string | null;
   commandId: string | null;
+  interrupt: boolean;
 };
 
 export function aiSteer(
   command: AiAgentCommandName,
   message: AiMessage,
-  options: { reason?: string | null; by?: string | null; ref?: string | null } = {},
+  options: { reason?: string | null; by?: string | null; ref?: string | null; interrupt?: boolean } = {},
 ): AiSteer {
+  const interrupt = options.interrupt ?? (message.caller === null || message.caller.kind === AiCallerKind.User);
   return {
     command,
     message,
@@ -23,6 +26,7 @@ export function aiSteer(
     by: options.by ?? null,
     ref: options.ref ?? null,
     commandId: null,
+    interrupt,
   };
 }
 
@@ -36,7 +40,7 @@ export class AiSteering {
       return false;
     }
     this.pending.push(steer);
-    if (steer.command === AiAgentCommandName.Inject) {
+    if (steer.command === AiAgentCommandName.Inject && steer.interrupt) {
       const waiters = this.injectWaiters;
       this.injectWaiters = [];
       waiters.forEach((wake) => wake());
@@ -52,7 +56,7 @@ export class AiSteering {
   }
 
   waitInject(): Promise<void> {
-    if (this.has(AiAgentCommandName.Inject)) {
+    if (this.pending.some((steer) => steer.command === AiAgentCommandName.Inject && steer.interrupt)) {
       return Promise.resolve();
     }
     return new Promise<void>((resolve) => {

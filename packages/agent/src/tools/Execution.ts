@@ -102,6 +102,19 @@ class Semaphore {
 
 type Finished = { readonly call: AiToolCall; readonly outcome: AiToolOutcome } | { readonly call: AiToolCall; readonly error: unknown };
 
+export type DetachedToolCall = {
+  readonly call: AiToolCall;
+  readonly outcome: Promise<AiToolOutcome>;
+  readonly controller: AbortController;
+  readonly startedAtMs: number;
+};
+
+export const BatchStopReason = {
+  Cancel: "cancel",
+  Interrupt: "interrupt",
+} as const;
+export type BatchStopReason = (typeof BatchStopReason)[keyof typeof BatchStopReason];
+
 export class AiToolBatch {
   stopped = false;
 
@@ -109,11 +122,15 @@ export class AiToolBatch {
 
   private waiting = new Set<AiToolCall>();
 
+  private readonly running = new Map<string, { readonly call: AiToolCall; readonly controller: AbortController; readonly outcome: Promise<AiToolOutcome>; readonly startedAtMs: number }>();
+
   private finished: Finished[] = [];
+
+  private readonly detached: DetachedToolCall[] = [];
 
   private closed = false;
 
-  private readonly abort = new AbortController();
+  private detachOnClose = false;
 
   private wake: (() => void) | null = null;
 
@@ -132,6 +149,10 @@ export class AiToolBatch {
     this.bound = new Semaphore(options.limit);
   }
 
+  get detachedCalls(): readonly DetachedToolCall[] {
+    return this.detached;
+  }
+
   dispatch(call: AiToolCall): void {
     this.waiting.add(call);
     void this.run(call).then(
@@ -145,6 +166,7 @@ export class AiToolBatch {
   }
 
   private settle(finished: Finished): void {
+    this.running.delete(finished.call.toolUseId);
     if (this.closed || !this.waiting.delete(finished.call)) {
       return;
     }
@@ -152,7 +174,10 @@ export class AiToolBatch {
     this.wake?.();
   }
 
-  async *results(stop?: Promise<unknown> | null): AsyncGenerator<[AiToolCall, AiToolOutcome]> {
+  async *results(
+    stop?: Promise<unknown> | null,
+    options?: { readonly detachRunning?: () => boolean },
+  ): AsyncGenerator<[AiToolCall, AiToolOutcome]> {
     let stopDone = false;
     if (stop !== null && stop !== undefined) {
       const done = (): void => {
@@ -175,6 +200,7 @@ export class AiToolBatch {
         }
         if (this.waiting.size > 0 && stopDone) {
           this.stopped = true;
+          this.detachOnClose = options?.detachRunning?.() === true;
           break;
         }
         if (this.waiting.size > 0 && this.finished.length === 0) {
@@ -190,8 +216,18 @@ export class AiToolBatch {
   }
 
   close(): void {
-    this.abort.abort();
+    if (this.closed) {
+      return;
+    }
     this.closed = true;
+    for (const active of this.running.values()) {
+      if (this.detachOnClose) {
+        this.detached.push(active);
+      } else {
+        active.controller.abort();
+      }
+    }
+    this.running.clear();
     this.waiting.clear();
     this.finished = [];
   }
@@ -205,7 +241,13 @@ export class AiToolBatch {
       if (this.closed) {
         return aiToolFailedWith(AiToolErrorKind.Target, "abandoned", "the batch was closed before this call started", false);
       }
+      const controller = new AbortController();
+      const startedAtMs = Date.now();
       await this.options.onStart(call);
+      if (this.closed) {
+        controller.abort();
+        return aiToolFailedWith(AiToolErrorKind.Target, "abandoned", "the batch was closed before this call started", false);
+      }
       const invocation: AiToolInvocation = Object.freeze({
         callId: call.callId,
         tool: call.name,
@@ -213,13 +255,15 @@ export class AiToolBatch {
         enabled: this.enabled,
         deadline: null,
         caller: call.caller,
-        signal: this.abort.signal,
+        signal: controller.signal,
         ...(this.options.jobs ? { jobs: this.options.jobs } : {}),
         ...(this.options.delegates ? { delegates: this.options.delegates } : {}),
         ...(this.options.conversationId ? { conversationId: this.options.conversationId } : {}),
         ...(this.options.permissions ? { permissions: this.options.permissions } : {}),
       });
-      return await invokeSafely(this.runtime, invocation, { defer: true });
+      const outcome = invokeSafely(this.runtime, invocation, { defer: true });
+      this.running.set(call.toolUseId, { call, controller, outcome, startedAtMs });
+      return await outcome;
     } finally {
       this.bound.release();
     }

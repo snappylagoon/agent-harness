@@ -26,10 +26,12 @@ test.each<[string, Partial<ToolView>, ToolStatus, string | null]>([
   ["embedded text is not shell protocol", { output: "log\n[exit 3 in 0.1 s]" }, "succeeded", null],
   ["incomplete header", { output: "[exit 3 in" }, "succeeded", null],
   ["CRLF header", { output: "[exit 3 in 0.1 s]\r\nproblem" }, "failed", "exit 3"],
+  ["moved to background on steer", { output: "Moved running bash call into background job j_123 because the person sent a new message." }, "succeeded", "moved to background"],
 ])("presentation: %s", (_label, over, status, detail) => {
   const tool = presentationTool(over);
-  expect(toolPresentationOutcome(tool)).toEqual(status === "failed" ? { status, detail } : { status });
+  expect(toolPresentationOutcome(tool)).toEqual(status === "failed" || detail !== null ? { status, detail } : { status });
   if (status === "failed" && detail !== null) expect(toolLine(tool)).toEqual({ status: detail === "cancelled" ? "warning" : "error", title: `Failed ${tool.name} (${detail})` });
+  if (status === "succeeded" && detail === "moved to background") expect(toolLine(tool)).toEqual({ status: undefined, title: `Moved ${tool.name} to background` });
 });
 
 test("live and stored completed shell calls retain transport success and present the same failure", () => {

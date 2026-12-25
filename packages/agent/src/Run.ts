@@ -98,8 +98,11 @@ export class AiAgentRun
     return this.cancellation.cancel(reason);
   }
 
-  inject(message: string | AiMessage, options: { by?: AiCaller | null; ref?: string | null } = {}): boolean {
-    return this.steer(AiAgentCommandName.Inject, message, null, options.by ?? null, options.ref ?? null);
+  inject(
+    message: string | AiMessage,
+    options: { by?: AiCaller | null; ref?: string | null; interrupt?: boolean } = {},
+  ): boolean {
+    return this.steer(AiAgentCommandName.Inject, message, null, options.by ?? null, options.ref ?? null, options.interrupt);
   }
 
   redirect(
@@ -116,6 +119,7 @@ export class AiAgentRun
     reason: string | null,
     by: AiCaller | null,
     ref: string | null,
+    interrupt?: boolean,
   ): boolean {
     if (this.done) {
       return false;
@@ -127,7 +131,14 @@ export class AiAgentRun
     if (said.caller === null && by !== null) {
       said = aiMessageWithCaller(said, by);
     }
-    return this.steering.submit(aiSteer(command, said, { reason, by: by !== null ? by.id : null, ref }));
+    return this.steering.submit(
+      aiSteer(command, said, {
+        reason,
+        by: by !== null ? by.id : null,
+        ref,
+        ...(interrupt === undefined ? {} : { interrupt }),
+      }),
+    );
   }
 
   async settled(): Promise<AiAgentResponse> {

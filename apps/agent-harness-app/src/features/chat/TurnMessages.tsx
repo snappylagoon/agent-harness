@@ -54,7 +54,15 @@ function ToolText({ messageKey, text }: { readonly messageKey: string; readonly 
 }
 
 function BashBlocks({ view, failed, callKey }: { readonly view: BashView; readonly failed: boolean; readonly callKey: string }): ReactNode {
-  const ending = view.timedOut ? "timed out" : view.aborted ? "aborted" : view.exit === null ? "no exit code" : `exit ${view.exit}`;
+  const ending = view.timedOut
+    ? "timed out"
+    : view.aborted
+      ? "aborted"
+      : view.backgrounded
+        ? "running in background"
+        : view.exit === null
+          ? "no exit code"
+          : `exit ${view.exit}`;
   return (
     <>
       <CodeBlock size="sm">

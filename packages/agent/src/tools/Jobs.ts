@@ -60,6 +60,7 @@ export interface IAiJobHost {
   cancel(id: string, reason?: string): Promise<boolean>;
   running(options?: { readonly subAgents?: boolean }): Promise<number>;
   onSettled(listener: (job: AiJobRecord) => void | Promise<void>): () => void;
+  noteDetached?(done: Promise<unknown>): void;
 }
 
 export function jobHandleText(job: Pick<AiJobRecord, "id" | "tool" | "childSessionId">): string {
@@ -67,6 +68,13 @@ export function jobHandleText(job: Pick<AiJobRecord, "id" | "tool" | "childSessi
   return (
     `Started job ${job.id} for ${job.tool}.${session} It runs in the background and its result will arrive later in this ` +
     "conversation. Carry on with other work, or tell the person it is running."
+  );
+}
+
+export function jobMovedToBackgroundText(job: Pick<AiJobRecord, "id" | "tool">): string {
+  return (
+    `Moved running ${job.tool} call into background job ${job.id} because the person sent a new message. ` +
+    "It continues running in the background and its result will arrive later in this conversation; read the new message and answer it."
   );
 }
 

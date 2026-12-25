@@ -906,7 +906,12 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
           }
         } finally {
           if (opened !== null) {
-            await opened.aclose?.();
+            if (turnJobs !== null && turnJobs.hasDetached) {
+              const closeRuntime = () => opened.aclose?.();
+              void turnJobs.waitDone().then(closeRuntime, closeRuntime);
+            } else {
+              await opened.aclose?.();
+            }
           }
         }
       } catch (error) {

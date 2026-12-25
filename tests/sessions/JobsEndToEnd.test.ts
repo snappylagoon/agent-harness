@@ -121,4 +121,94 @@ describe("a background tool, run by a real agent in a session", () => {
     const text = delivered!.request?.message;
     expect(typeof text === "string" ? text : aiMessageText(text as never)).toContain("canceled");
   });
+
+  test("a person's steer moves an in-flight foreground tool into a background job that wakes the session as a continuation when it finishes", async () => {
+    const { promise: started, resolve: onStarted } = Promise.withResolvers<void>();
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+    let aborted = false;
+    const foreground = tool({
+      name: "long_command",
+      description: "Runs a long foreground command.",
+      input: z.object({}),
+      access: AiToolAccess.Read,
+      run: async (_input, { signal }) => {
+        signal.addEventListener("abort", () => {
+          aborted = true;
+        });
+        onStarted();
+        await gate;
+        return "[exit 0 in 2.5 s]\ncleaned 3 worktrees";
+      },
+    });
+    const model = new ScriptedGenerator(
+      toolCall("long_command"),
+      answer("Moved it to the background; waiting for its completion."),
+      answer("The background command finished: cleaned 3 worktrees."),
+    );
+    const { twoProcesses } = await import("./ServicesCSupport");
+    const { steerMessage } = await import("@agent-harness/sessions/services/SessionQueue");
+    const procs = await twoProcesses(model, { tools: [foreground] });
+    const ran: Promise<unknown>[] = [];
+    const runningEnv = {
+      ...procs.running,
+      onTurnPending: (turnId: string) => {
+        const unit = procs.running.openUnit!();
+        ran.push(
+          Promise.resolve(executeTurn({ ...runningEnv, uow: unit }, { turnId, worker: "w1" })).finally(() =>
+            unit[Symbol.asyncDispose](),
+          ),
+        );
+      },
+    };
+
+    const firstTurnPromise = Promise.resolve(
+      generate(runningEnv, {
+        caller: ann,
+        sessionId: procs.session.id,
+        message: "Run the cleanup.",
+      }),
+    );
+    await started;
+
+    await steerMessage(procs.other, {
+      caller: ann,
+      sessionId: procs.session.id,
+      message: "Move the command into the background and wait for completion",
+    });
+    await procs.other.uow.commit();
+
+    const first = await firstTurnPromise;
+    await runningEnv.uow.commit();
+    expect(first.turn.state).toBe("final_answer");
+    expect(aborted).toBe(false);
+
+    const [runningJob] = await procs.other.uow.jobs.listBySession(procs.session.id, {});
+    await procs.other.uow.commit();
+    expect(runningJob).toMatchObject({ tool: "long_command", state: "running", turnId: first.turn.id });
+    const secondPrompt = JSON.stringify(model.requests[1]!.messages);
+    expect(secondPrompt).toContain(`Moved running long_command call into background job ${runningJob!.id}`);
+    expect(secondPrompt).not.toContain("interrupted: the person sent a new message");
+
+    release();
+    await until(async () => {
+      const [job] = await procs.other.uow.jobs.listBySession(procs.session.id, {});
+      await procs.other.uow.commit();
+      return job?.deliveredAt != null && job.delivery !== null;
+    });
+    const [doneJob] = await procs.other.uow.jobs.listBySession(procs.session.id, {});
+    await procs.other.uow.commit();
+    expect(doneJob).toMatchObject({
+      state: "succeeded",
+      output: "[exit 0 in 2.5 s]\ncleaned 3 worktrees",
+      delivery: "continuation",
+    });
+
+    await until(async () => ran.length === 1);
+    await Promise.all(ran);
+    const continued = await procs.other.uow.turns.get(doneJob!.deliveredTurnId!);
+    await procs.other.uow.commit();
+    expect(continued?.state).toBe("final_answer");
+    expect(continued?.continuesTurnId).toBe(first.turn.id);
+    expect(model.calls).toBe(3);
+  });
 });

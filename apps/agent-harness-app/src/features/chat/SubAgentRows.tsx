@@ -4,17 +4,19 @@ import type { ReactNode } from "react";
 
 import { cn } from "cn";
 
-import { Trace, TraceChevron, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceLine, TraceTitle } from "@/components/ui/trace";
+import { Trace, TraceChevron, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import type { DelegateResult } from "../../feed/Reducer";
 import { taskLine } from "../sidebar/Agents";
 import type { DelegateItem } from "../sidebar/Agents";
 import { OpenSessionsBesideButton } from "../layout/OpenSessionsBesideButton";
 import { openSubAgentOnDock } from "../layout/useDockKeys";
 import { useFlag } from "../settings/Flags";
+import { TOOL_ICONS } from "../kinds/KindIcons";
+import { ToolIconKind, toolKindOf } from "./ToolIcons";
 import { AgentAvatar } from "./AgentAvatar";
 import { BlockBubble } from "./MessageBubble";
 import { Mark, markOf, taskOf } from "../subagents/States";
-import { GroupKind, GroupLayout, RowState, SubAgentRowPrefix, agentLabel, agentRowLabel, summaryDetails, headerText, layoutOf, reportLabel, rowStateOf, summarise, timeOfDay } from "../subagents/Rows";
+import { GroupKind, GroupLayout, RowState, SubAgentRowPrefix, agentLabel, agentRowLabel, backgroundJobGroupText, backgroundJobLabel, summaryDetails, headerText, layoutOf, reportLabel, rowStateOf, summarise, timeOfDay } from "../subagents/Rows";
 import type { Delegation, Member } from "../subagents/Rows";
 import { useReportTurn } from "../subagents/useChildTurns";
 import { useDelegatesOfRoot } from "../subagents/useDelegates";
@@ -99,11 +101,18 @@ function OpenChat({ sessionId }: { readonly sessionId: string }): ReactNode {
   );
 }
 
-function RowTrigger({ agentRef, mark, title, label, phase, working, open, onToggle }: { readonly agentRef: string; readonly mark: Mark; readonly title: string; readonly label: string; readonly phase: Phase; readonly working: boolean; readonly open: boolean; readonly onToggle: () => void }): ReactNode {
+const isToolJobResult = (result: DelegateResult | null): result is DelegateResult & { readonly tool: string } =>
+  result !== null && result.session_id === null && typeof result.tool === "string" && result.tool.trim() !== "";
+
+function RowTrigger({ agentRef, toolName, mark, title, label, phase, working, open, onToggle }: { readonly agentRef: string; readonly toolName: string | null; readonly mark: Mark; readonly title: string; readonly label: string; readonly phase: Phase; readonly working: boolean; readonly open: boolean; readonly onToggle: () => void }): ReactNode {
+  const iconKind = toolName === null ? null : (mark === Mark.Cross ? ToolIconKind.Alert : toolKindOf(toolName));
+  const Icon = iconKind === null ? null : TOOL_ICONS[iconKind];
   return (
     <TraceCollapsibleTrigger data-slot={phase === Phases.Message ? "subagent-report-trigger" : "subagent-trigger"} aria-label={label} aria-expanded={open} title={title} onClick={onToggle} chevron="after-title" className="min-w-0 flex-1">
-      <TraceLine data-phase={phase} status={working ? "running" : undefined}>
-        <AgentAvatar agentRef={agentRef} mark={mark} />
+      <TraceLine data-phase={phase} status={working ? "running" : (toolName !== null && mark === Mark.Cross ? "error" : undefined)}>
+        {Icon !== null && iconKind !== null
+          ? <TraceIcon data-tool-icon={iconKind}><Icon /></TraceIcon>
+          : <AgentAvatar agentRef={agentRef} mark={mark} />}
         <TraceTitle>{label}</TraceTitle>
         <TraceChevron />
       </TraceLine>
@@ -117,15 +126,21 @@ function ChildRow({ entry, item, open, setOpen, merged, details }: { readonly en
   const title = titleOf(entry, item);
   const agentRef = item?.agentRef ?? entry.agentRef;
   const result = entry.result;
+  const toolJob = isToolJobResult(result);
+  const toolName = toolJob ? result.tool : null;
   const working = state === RowState.Working;
   const toggle = (): void => setOpen(!open);
   const phase = result !== null ? Phases.Message : working ? Phases.Starting : Phases.Started;
-  const label = result !== null ? reportLabel(agentRef) : agentRowLabel(working ? SubAgentRowPrefix.Starting : SubAgentRowPrefix.Started, agentRef);
+  const label = toolName !== null
+    ? backgroundJobLabel(toolName)
+    : result !== null
+      ? reportLabel(agentRef)
+      : agentRowLabel(working ? SubAgentRowPrefix.Starting : SubAgentRowPrefix.Started, agentRef);
   return (
     <Trace data-slot="subagent-row" data-state={state} data-merged={merged ? "true" : undefined} data-session={entry.sessionId ?? undefined} data-kind={phase}>
       <TraceCollapsible open={open} onOpenChange={setOpen}>
         <div className="flex w-full min-w-0 items-center gap-1 text-sm text-muted-foreground">
-          <RowTrigger agentRef={agentRef} mark={mark} title={title} label={label} phase={phase} working={working} open={open} onToggle={toggle} />
+          <RowTrigger agentRef={agentRef} toolName={toolName} mark={mark} title={title} label={label} phase={phase} working={working} open={open} onToggle={toggle} />
           {entry.sessionId === null ? null : <OpenChat sessionId={entry.sessionId} />}
           {dock && entry.sessionId !== null ? <OpenSessionsBesideButton name={title === "" ? "sub-agent" : title} sessionIds={[entry.sessionId]} /> : null}
           {result !== null ? null : <span data-slot="subagent-time" className="w-16 shrink-0 text-right text-xs tabular-nums">{timeOfDay(item?.startedAt ?? null)}</span>}
@@ -196,11 +211,13 @@ export function SubAgentGroup({ kind, entries, sessionId, launch, grouped = fals
   if (layout === GroupLayout.Single) {
     return row(states[0] as (typeof states)[number], true);
   }
+  const allToolJobs = kind === GroupKind.Reported && entries.every((entry) => isToolJobResult(entry.result));
+  const GroupIcon = allToolJobs ? TOOL_ICONS[ToolIconKind.Shell] : BotIcon;
   const header = (
     <TraceCollapsibleTrigger title={summaryDetails(summary)} chevron="after-title">
       <TraceLine status={running ? "running" : undefined}>
-        <BotIcon aria-hidden className="size-4 shrink-0" />
-        <TraceTitle>{headerText(kind, summary)}</TraceTitle>
+        <GroupIcon aria-hidden className="size-4 shrink-0" />
+        <TraceTitle>{allToolJobs ? backgroundJobGroupText(summary) : headerText(kind, summary)}</TraceTitle>
         <TraceChevron />
       </TraceLine>
     </TraceCollapsibleTrigger>

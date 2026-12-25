@@ -50,9 +50,9 @@ export class AiJobs implements IAiJobHost {
     this.entries.set(id, entry);
     const started = entry.record;
     const seconds = job.timeoutSeconds === undefined ? DEFAULT_JOB_SECONDS : job.timeoutSeconds;
-    entry.timer = seconds === null ? null : setTimeout(() => {
+    entry.timer = typeof seconds === "number" && seconds > 0 ? setTimeout(() => {
       void this.finish(entry, AiJobState.Canceled, { error: "time limit" });
-    }, seconds * 1000);
+    }, seconds * 1000) : null;
     queueMicrotask(() => {
       void this.work(entry, job);
     });

@@ -1,4 +1,5 @@
 
+import { softTimeLimitReached } from "@agent-harness/agent";
 import type { AiAgentResponse } from "@agent-harness/agent/Response";
 import { type AiSuspension } from "@agent-harness/agent/records/Suspension";
 import { AiBudgetDimension } from "@agent-harness/agent/records/Context";
@@ -19,6 +20,7 @@ import { emitTurnNotification } from "../Hooks";
 import { offeringPricesOf, settleTurn } from "../Usage";
 import { afterTurnEnded } from "./QueueDrain";
 import { reportDelegateFollowUp, startAgentMessageTurn } from "./DelegateMessages";
+import { SUBAGENT_SESSION_TYPE, SUBAGENT_TIME_LIMIT_REACHED_LABEL } from "./SessionSubAgents";
 import type { SessionEnv } from "./Support";
 
 async function takenOver(env: SessionEnv, turnId: string, holder: string | null): Promise<boolean> {
@@ -107,7 +109,15 @@ export async function close(
   if (session === null) {
     throw new Error(`the run is of a session that exists: ${sessionId}`);
   }
-  session.updatedAt = env.clock.now();
+  const now = env.clock.now();
+  if (
+    session.sessionType === SUBAGENT_SESSION_TYPE &&
+    response.context !== null &&
+    softTimeLimitReached(response.context, response.endedAt ?? now)
+  ) {
+    session.labels = { ...session.labels, [SUBAGENT_TIME_LIMIT_REACHED_LABEL]: "true" };
+  }
+  session.updatedAt = now;
   await uow.sessions.save(session);
   const nextTurn = await afterTurnEnded(env, sessionId);
   const parentTurnId = await reportDelegateFollowUp(env, session, turn, response);

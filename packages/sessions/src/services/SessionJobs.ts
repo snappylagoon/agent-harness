@@ -335,10 +335,10 @@ export class SessionJobHost implements IAiJobHost {
   private async work(stored: SessionJob, job: AiJobStart, controls: Running): Promise<void> {
     const seconds = job.timeoutSeconds === undefined ? DEFAULT_JOB_SECONDS : job.timeoutSeconds;
     let timedOut = false;
-    const timer = seconds === null ? null : setTimeout(() => {
+    const timer = typeof seconds === "number" && seconds > 0 ? setTimeout(() => {
       timedOut = true;
       controls.controller.abort(`timed out after ${seconds} seconds`);
-    }, seconds * 1000);
+    }, seconds * 1000) : null;
     if (typeof timer === "object" && timer !== null && "unref" in timer) {
       timer.unref();
     }

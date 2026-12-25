@@ -60,8 +60,9 @@ it. Durable work that survives a process is a different thing (a queue and worke
 ### Cancelling
 
 Cancelling a job aborts its signal. Cancelling the turn that started it does **not** cancel its jobs (they are background
-work, the point is that they outlive the turn). The person can cancel a job by id. A job has a time limit (default one
-hour), after which it is cancelled and delivered as `canceled`.
+work, the point is that they outlive the turn). The person can cancel a job by id. A job starts with unlimited time by
+default (`timeoutSeconds` unset or `null`), and optionally takes a positive `timeoutSeconds` after which it is cancelled
+and delivered as `canceled`.
 
 ## 2. Sub-agents with sessions
 
@@ -271,12 +272,12 @@ A slot is `pending`, then `held`, then `released`. A stop while `pending` ends t
 
 ## Sub-agent time limit
 
-A sub-agent has no time limit of its own. Its job is started with no deadline. A limit is optional: the agent's `limits.maxSeconds` (the "Time" setting), or any `budget.maxSeconds` that reaches the child session. In a sub-agent session the turn's budget has `softSeconds`, so the limit does not stop the turn:
+A sub-agent has no time limit of its own. Its job is started with no deadline. A limit is optional: the agent's `limits.maxSeconds` (the "Time" setting), an optional `timeout_seconds` passed when starting the delegate, or any `budget.maxSeconds` that reaches the child session. In a sub-agent session the turn's budget has `softSeconds`, so the limit does not hard-stop the session—it steers the sub-agent to finish and disables tool calls for that session:
 
 | State | Event | Next |
 |---|---|---|
-| working | limit passed, seen before a model call | asked: `TIME_LIMIT_TEXT` is injected as a steer, once |
-| asked | the sub-agent answers | completed; the lead reads "(stopped at its time limit; this is its summary)" |
+| working | limit passed, seen before a model call | asked: `TIME_LIMIT_TEXT` is injected as a steer once, and tool calls are disabled (`WRAP_UP_TEXT` added, no new tools offered, any attempted tool call refused with `budget_spent`) |
+| asked | the sub-agent answers | completed; the session records `subagent_time_limit_reached` so tool calls stay disabled on any follow-up turn, and the lead reads "(stopped at its time limit; this is its summary)" |
 | working or asked | cancel | canceled |
 
-The running tool is never interrupted: the check is between nodes, so a long tool delays the summary. Time spent waiting for an approval or for a free delegate place does not count. Nothing forces the stop: a model that ignores the message goes on until it is canceled or another budget ends it. The CLI harnesses (Claude, Codex) take no message mid-turn, so a sub-agent on them has no time limit.
+The running tool is never interrupted: the check is between nodes, so a long tool delays the summary. Time spent waiting for an approval or for a free delegate place does not count. Once the limit is reached, tool calls are refused by `run_tools` without asking for approval or answers, so the model can only write its final summary. The CLI harnesses (Claude, Codex) take no message mid-turn, so a sub-agent on them has no time limit.

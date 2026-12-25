@@ -93,19 +93,19 @@ export class Generate extends AiNode {
     let context = input.context;
     const pass = context.turn.spend.steps;
     await emitEvent(step, AiContextBuildingEvent, { step: pass });
-    const catalog = latest(context.turn.messages, AiGeneratedExtension) === null ? catalogMessageFor(step.toolset, context.messages) : null;
+    const timeUp = wrapUpReached(context, aiGraphStepNow(step));
+    const catalog = !timeUp && latest(context.turn.messages, AiGeneratedExtension) === null ? catalogMessageFor(step.toolset, context.messages) : null;
     const stored = catalog === null ? [] : [catalog];
     if (catalog !== null) {
       context = aiAgentContextAppended(context, catalog);
     }
-    const skillTools = await this.loadSkillTools(context, step);
+    const skillTools = timeUp ? null : await this.loadSkillTools(context, step);
     if (skillTools !== null) {
       stored.push(skillTools);
       context = aiAgentContextAppended(context, skillTools);
     }
     const offered = step.toolset.catalog.size > 0 || skillTools !== null ? aiToolSetTools(step.toolset) : context.tools;
     // Time is up: no new tools. A history that already used tools must still declare them, so the call is answered, not refused, by the tool node.
-    const timeUp = wrapUpReached(context, aiGraphStepNow(step));
     const replays = context.messages.some((message) => aiMessageToolUses(message).length > 0);
     const tools = timeUp && !replays ? [] : offered;
     const declared = declaredBy(context, step, tools);

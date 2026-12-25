@@ -396,3 +396,60 @@ describe("a delegate's task_folder argument", () => {
     expect(child.calls).toBe(0);
   });
 });
+
+describe("a delegate's optional timeout_seconds argument", () => {
+  test("is offered on both direct delegates and agent_start entries, rejects non-positive inputs, and steers + disables tools instead of hard-stopping", async () => {
+    let toolRuns = 0;
+    const slowLookup = tool({
+      name: "slow_lookup",
+      description: "Slow lookup.",
+      input: z.object({}),
+      access: AiToolAccess.Read,
+      run: async () => {
+        toolRuns += 1;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        return "found";
+      },
+    });
+    const childGen = new ScriptedGenerator(
+      toolCall("slow_lookup", { id: "tu-1" }),
+      toolCall("slow_lookup", { id: "tu-2" }),
+      answer("wrapped up summary"),
+    );
+    const worker = agent("worker", childGen, { tools: [slowLookup] });
+    const leadGen = new ScriptedGenerator(
+      toolCall("worker", { input: { task: "search", timeout_seconds: 0.01 } }),
+      answer("lead done"),
+    );
+    const lead = agent("lead", leadGen, {
+      delegates: [{ name: "worker", description: "Searches.", agent: worker }],
+    });
+    const { response, calls } = await ask(lead);
+    expect(response.status).toBe("completed");
+    expect(calls).toEqual([{ name: "worker", state: "succeeded" }]);
+    // First tool ran before the 10ms soft limit expired; second attempted tool call was blocked by RunTools!
+    expect(toolRuns).toBe(1);
+    const secondChildReq = JSON.stringify(childGen.requests[1]);
+    expect(secondChildReq).toContain("reached your time limit");
+    expect(secondChildReq).toContain("Tool calls are now disabled");
+    const thirdChildReq = JSON.stringify(childGen.requests[2]);
+    expect(thirdChildReq).toContain("the time for this turn is up: tools are off, write your final answer now");
+    expect(JSON.stringify(leadGen.requests[1])).toContain("(stopped at its time limit; this is its summary)");
+
+    for (const bad of [0, -5, "10"]) {
+      const never = new ScriptedGenerator(answer("never"));
+      const badLead = agent("lead", new ScriptedGenerator(toolCall("worker", { input: { task: "t", timeout_seconds: bad } }), answer("no")), {
+        delegates: [{ name: "worker", description: "d", agent: agent("worker", never) }],
+      });
+      expect((await ask(badLead)).calls).toEqual([{ name: "worker", state: "failed" }]);
+      expect(never.calls).toBe(0);
+    }
+
+    const groupedGen = new ScriptedGenerator(answer("ok"));
+    await ask(agent("lead", groupedGen, {
+      delegates: [{ name: "agent_worker", agentId: "worker", grouped: true, description: "Searches.", agent: agent("worker", new ScriptedGenerator(answer("x"))) }],
+    }));
+    const startTool = (groupedGen.requests[0]!.tools as { function: { name: string; parameters?: { properties: { agents: { items: { properties: Record<string, unknown> } } } } } }[]).find((one) => one.function.name === "agent_start")!;
+    expect(Object.hasOwn(startTool.function.parameters!.properties.agents.items.properties, "timeout_seconds")).toBe(true);
+  });
+});

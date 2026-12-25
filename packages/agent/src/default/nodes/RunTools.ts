@@ -17,7 +17,7 @@ import type { AiToolCompleted, AiToolFailed, AiToolOutcome } from "../../tools/C
 import { AiToolBatch, ended } from "../../tools/Execution";
 import { AiNode, AiNodeOutput } from "../../engine/Node";
 import type { AiNodeInput } from "../../engine/Node";
-import { wrapUpReached } from "../../engine/Budget";
+import { TIME_UP_TOOL_REFUSAL, wrapUpReached } from "../../engine/Budget";
 import { aiGraphStepNow, emitEvent } from "../../engine/Step";
 import type { AiGraphStep } from "../../engine/Step";
 import { announce } from "../../engine/ToolNotes";
@@ -88,8 +88,9 @@ export class RunTools extends AiNode {
         if (call.state !== C.Pending && call.state !== C.Replied) {
           continue;
         }
+        const timeUp = wrapUpReached(input.context, now);
         const spec = step.toolset.specs.get(call.name);
-        if (spec !== undefined && spec.location === "client") {
+        if (!timeUp && spec !== undefined && spec.location === "client") {
           const done = asked(call, answers, expiredAsks, resultId, now);
           if (done.result === null) {
             throw new Error("an asked call ends with a result");
@@ -102,12 +103,11 @@ export class RunTools extends AiNode {
           await emitEvent(step, AiToolResultEvent, { call: done, why: null });
           continue;
         }
-        const timeUp = wrapUpReached(input.context, now);
         if (timeUp || needsApproval(step, call)) {
           const error = AiToolErrorSchema.parse({
             kind: AiToolErrorKind.Denied,
             code: timeUp ? AiErrorCode.BudgetSpent : AiErrorCode.NotApproved,
-            message: timeUp ? "the time for this turn is up: tools are off, write your final answer now" : "it needs a person's approval, and has none",
+            message: timeUp ? TIME_UP_TOOL_REFUSAL : "it needs a person's approval, and has none",
             retryable: false,
           });
           const result = aiToolCallErrorResult(call, aiToolErrorForModel(error));

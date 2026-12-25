@@ -46,6 +46,7 @@ import { classifyCommand } from "../../tools/ShellRisk";
 import { readOnlyRefusal } from "../../tools/ShellHints";
 import { AiNode, AiNodeOutput } from "../../engine/Node";
 import type { AiNodeInput } from "../../engine/Node";
+import { wrapUpReached } from "../../engine/Budget";
 import { aiGraphStepNow, emitEvent } from "../../engine/Step";
 import type { AiGraphStep } from "../../engine/Step";
 import {
@@ -98,6 +99,10 @@ export class Approval extends AiNode {
     const waiting: AiWaitingOn[] = [];
     const batch = { tokens: 0 };
     const recorded = (): AiMessage[] => (decided.length > 0 ? [stepMessage(decided)] : []);
+
+    if (wrapUpReached(input.context, aiGraphStepNow(step))) {
+      return AiNodeOutput.success();
+    }
 
     const listed = aiAgentContextCalls(input.context);
     const pre = await preToolUse(step, listed, (call, spec) => {

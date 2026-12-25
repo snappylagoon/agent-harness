@@ -219,6 +219,7 @@ describe("how long the turn worked", () => {
     let live = emptyLiveTurn("hi", "t1");
     live = reduceFeed(live, { e: { kind: "turn.started", seq: 1, at: "2026-01-01T00:00:00.000Z", turnId: "t1" } });
     live = reduceFeed(live, { e: { kind: "turn.ended", seq: 2, at: "2026-01-01T00:01:16.000Z", turnId: "t1", state: "final_answer" } });
+    live = reduceFeed(live, { e: { kind: "feed.end", seq: 2, at: "2026-01-01T00:01:16.000Z", turnId: "t1", state: "final_answer" } });
     const view = viewOfLive(live, "t1");
     expect(view.startedAt).toBe(Date.parse("2026-01-01T00:00:00.000Z"));
     expect(formatElapsed(elapsedOf(view, 0))).toBe("1m 16s");

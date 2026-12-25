@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { QueryKey } from "@tanstack/react-query";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import type { AgentClient } from "@agent-harness/client-sdk";
@@ -18,6 +18,8 @@ import type {ComputerActionFeed} from "../computer/Automation";
 import {connectComputerFacts} from "../computer/Facts";
 import {dockChatSessionIds} from "../computer/Sessions";
 import {dockOnScreen,onDockChange} from "../layout/useDockKeys";
+import { applyTurnEventToAttentionMap } from "../sidebar/AttentionTiers";
+import type { AttentionItem } from "../sidebar/Grouping";
 import { recordForgeEvent } from "./ForgeRevisions";
 import { createVisibleInvalidator } from "./VisibleInvalidate";
 import {eventHubOf} from "./EventHub";
@@ -80,10 +82,18 @@ export const TYPES = [...new Set([...Object.keys(INVALIDATES), EventType.HostRes
 
 const keyId = (key: QueryKey): string => JSON.stringify(key);
 
-type Item = { readonly kind?: unknown; readonly type?: unknown;readonly data?:unknown };
+type Item = { readonly kind?: unknown; readonly type?: unknown; readonly time?: unknown; readonly data?: unknown };
 
-export function startBusInvalidation(client: AgentClient, invalidate: (keys: readonly QueryKey[]) => void, options: { readonly swap?: SwapChannel;readonly browser?:BrowserActionFeed;readonly computer?:ComputerActionFeed;readonly halves?:NativeHalves } = {}): () => void {
-  const { swap,browser,computer,halves } = options;
+export type BusInvalidationOptions = {
+  readonly swap?: SwapChannel;
+  readonly browser?: BrowserActionFeed;
+  readonly computer?: ComputerActionFeed;
+  readonly halves?: NativeHalves;
+  readonly queries?: Pick<QueryClient, "setQueriesData">;
+};
+
+export function startBusInvalidation(client: AgentClient, invalidate: (keys: readonly QueryKey[]) => void, options: BusInvalidationOptions = {}): () => void {
+  const { swap, browser, computer, halves, queries } = options;
   const hub = eventHubOf(client);
   const abort = new AbortController();
   const pending = new Map<string, QueryKey>();
@@ -155,9 +165,14 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
           swap?.markPending();
         } else {
           browser?.fact(one);computer?.fact(one);hub.publish(one);
-          recordForgeEvent(String(one.type), one.data);
-          const wanted = invalidatesOf(String(one.type), one.data);
-          if (WORKTREE_FAMILY.has(String(one.type)) && projectIdOf(one.data) !== null) markSlow(wanted); else mark(wanted);
+          const type = String(one.type);
+          recordForgeEvent(type, one.data);
+          queries?.setQueriesData<ReadonlyMap<string, AttentionItem>>(
+            { queryKey: keys.sessions.attentionAll },
+            (old) => old === undefined ? old : applyTurnEventToAttentionMap(old, { type, time: typeof one.time === "string" ? one.time : undefined, data: one.data }),
+          );
+          const wanted = invalidatesOf(type, one.data);
+          if (WORKTREE_FAMILY.has(type) && projectIdOf(one.data) !== null) markSlow(wanted); else mark(wanted);
         }
       }
     } catch {
@@ -211,7 +226,7 @@ export function useBusInvalidation(): void {
       const invalidate=visible.invalidate;
       const stopFacts=shell?connectComputerFacts(client,shell,dockChatSessionIds,()=>invalidate([keys.computer.all])):undefined;
       const halves=computer?createNativeHalves([{id:"computer",bind:computer.bind,unbind:computer.unbind}],{bindWhen:dockOnScreen}):undefined;
-      const stopBus=startBusInvalidation(client, invalidate, { swap,browser,computer,halves });
+      const stopBus=startBusInvalidation(client, invalidate, { swap,browser,computer,halves,queries });
       const stopDock=halves?onDockChange(()=>halves.dockChanged()):undefined;
       return ()=>{stopDock?.();stopFacts?.();stopBus();visible.stop();};
     },

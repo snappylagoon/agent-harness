@@ -4,7 +4,7 @@ import { AGENT_SESSION } from "../../../../packages/core/src/DelegateTalk";
 import { BuiltinTool } from "../../../../packages/agent/src/tools/BuiltinNames";
 import type { ToolView } from "./Reducer";
 import { TurnStage } from "./TurnStage";
-import { TURN_STATUS_COPY, describeActiveTurnLabel, elapsedOf, formatActiveTurnLabel, formatElapsed } from "./TurnStatus";
+import { LiveTurnPhase, TURN_STATUS_COPY, describeActiveTurnLabel, elapsedOf, formatActiveTurnLabel, formatElapsed } from "./TurnStatus";
 import type { TurnView } from "./TurnView";
 
 
@@ -157,7 +157,7 @@ function activityLabel(tool: ToolView, recipient?: string): string {
   }
 }
 
-export function activityOf(view: Pick<TurnView, "parts" | "tools">, recipientOf?: (tool: ToolView) => string | undefined): TurnActivity {
+export function activityOf(view: Pick<TurnView, "parts" | "tools"> & { readonly loopActivity?: string | null }, recipientOf?: (tool: ToolView) => string | undefined): TurnActivity {
   const seen = new Set<string>();
   const labels: string[] = [];
   for (const part of view.parts) {
@@ -166,16 +166,24 @@ export function activityOf(view: Pick<TurnView, "parts" | "tools">, recipientOf?
     const tool = view.tools[part.callId];
     if (tool !== undefined && tool.status === "running") labels.push(activityLabel(tool, recipientOf?.(tool)));
   }
-  if (labels.length === 0) return { labels: [ACTIVITY_THINKING], more: 0 };
+  if (labels.length === 0) {
+    const loop = view.loopActivity !== null && view.loopActivity !== undefined && view.loopActivity !== "" ? view.loopActivity : ACTIVITY_THINKING;
+    return { labels: [loop], more: 0 };
+  }
   return { labels: labels.slice(0, ACTIVITY_MAX), more: Math.max(0, labels.length - ACTIVITY_MAX) };
 }
 
 export function turnSpinnerStatus(
-  view: Pick<TurnView, "parts" | "streaming" | "reasoning"> & { readonly cancelling?: boolean; readonly retrying?: string | null },
+  view: Pick<TurnView, "parts" | "streaming" | "reasoning"> & { readonly cancelling?: boolean; readonly retrying?: string | null; readonly phase?: LiveTurnPhase },
   harnessName: string | null,
 ): { readonly label: string; readonly aria: string } {
+  const phase = view.phase;
   const preparing = view.parts.length === 0 && view.streaming === "" && view.reasoning === "";
-  return formatActiveTurnLabel(describeActiveTurnLabel({ cancelling: view.cancelling, retrying: view.retrying, waitingFor: preparing ? harnessName : null }), true);
+  const waitingFor = (phase === undefined && preparing) || phase === LiveTurnPhase.StartingAgent ? harnessName : null;
+  return formatActiveTurnLabel(
+    describeActiveTurnLabel({ cancelling: view.cancelling, retrying: view.retrying, waitingFor }, phase),
+    true,
+  );
 }
 
 export function activityText(activity: TurnActivity): string {

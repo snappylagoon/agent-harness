@@ -130,7 +130,9 @@ describe("reduceFeed", () => {
   test("a failed turn keeps the error text; model retries show and clear", () => {
     const retrying = fold([line(1, FeedKind.modelRetrying, { reason: "throttled" })]);
     expect(retrying.retrying).toBe("throttled");
-    const failed = fold([line(2, FeedKind.modelFailed, { error: { message: "no capacity" } }), line(3, FeedKind.turnEnded, { state: "failed" })], retrying);
+    const finishing = fold([line(2, FeedKind.modelFailed, { error: { message: "no capacity" } }), line(3, FeedKind.turnEnded, { state: "failed" })], retrying);
+    expect(finishing).toMatchObject({ error: "no capacity", state: "failed", ended: false, retrying: null });
+    const failed = fold([line(4, FeedKind.feedEnd, { state: "failed" })], finishing);
     expect(failed).toMatchObject({ error: "no capacity", state: "failed", ended: true, retrying: null });
   });
 

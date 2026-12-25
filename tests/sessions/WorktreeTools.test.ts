@@ -13,12 +13,16 @@ import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 import {
   WORKTREE_READ,
   WORKTREE_WRITE,
+  WorktreeLogDisposition,
+  WorktreePruneSkipReason,
   WorktreeReadOp,
   WorktreeWriteOp,
+  classifyWorktreeDisposition,
   worktreeTools,
 } from "@agent-harness/sessions";
+import { LineageKind, LineageOrigin } from "@agent-harness/core";
 import { OWNER_ONLY } from "@agent-harness/sessions/Access";
-import { newSessionProject } from "@agent-harness/sessions/records/index";
+import { newLineage, newSessionProject } from "@agent-harness/sessions/records/index";
 import { ProjectService } from "@agent-harness/sessions/services/Projects";
 import { fresh, seedSession } from "../db/support";
 
@@ -308,4 +312,176 @@ describe("worktree_write queue", () => {
     await drain(world, [blocked]);
     await blocked;
   }, 30_000);
+});
+
+describe("worktree_read op=log and worktree_write op=prune", () => {
+  test.each([
+    [{ presentOnDisk: false, dirty: false, unmerged: false, activeSessionCount: 0 }, WorktreeLogDisposition.Removed],
+    [{ presentOnDisk: true, dirty: false, unmerged: true, activeSessionCount: 0 }, WorktreeLogDisposition.Unmerged],
+    [{ presentOnDisk: true, dirty: true, unmerged: true, activeSessionCount: 1 }, WorktreeLogDisposition.Unmerged],
+    [{ presentOnDisk: true, dirty: true, unmerged: false, activeSessionCount: 0 }, WorktreeLogDisposition.Dirty],
+    [{ presentOnDisk: true, dirty: false, unmerged: false, activeSessionCount: 2 }, WorktreeLogDisposition.InUse],
+    [{ presentOnDisk: true, dirty: false, unmerged: false, activeSessionCount: 0 }, WorktreeLogDisposition.MergedClean],
+  ] as const)("classifyWorktreeDisposition(%p) -> %s", (input, expected) => {
+    expect(classifyWorktreeDisposition(input)).toBe(expected);
+  });
+
+  test("groups worktrees by session with titles, deduplicates lineage rows, classifies live states, and prunes only merged_clean worktrees", async () => {
+    const world = await setupWorld();
+    await world.db.uow.sessions.setTitle(world.session.id, "Lead Orchestrator", null);
+    const { session: otherSession } = await seedSession(world.db.uow, { ownerId: "ann", tenant: "default" });
+    await world.db.uow.sessions.setTitle(otherSession.id, "Feature Builder", null);
+    await world.db.uow.sessionProjects.bind(newSessionProject({ sessionId: otherSession.id, projectId: world.project.id, workspace: null }));
+    await world.db.uow.commit();
+
+    const otherConv = otherSession.id.replaceAll("-", "");
+
+    // 1. merged-wt created by world.session (stays at devTip -> merged & clean)
+    const mergedOut = await world.invoke(WORKTREE_WRITE, { op: WorktreeWriteOp.Create, name: "merged-wt" });
+    expect(mergedOut.kind).toBe("completed");
+    // Simulate a follow-up bind lineage row with empty checkouts for the same (session, workspace)
+    await world.db.uow.lineage.put(
+      newLineage({
+        tenant: "default",
+        projectId: world.project.id,
+        parentKind: LineageKind.Session,
+        parentId: world.session.id,
+        childKind: LineageKind.TaskFolder,
+        childId: `${world.project.id}/merged-wt`,
+        origin: LineageOrigin.Orchestrator,
+        createdBy: "ann",
+        checkouts: [],
+      }),
+    );
+    await world.db.uow.commit();
+
+    // 2. unmerged-wt created by world.session (has an unmerged commit)
+    const unmergedOut = await world.invoke(WORKTREE_WRITE, { op: WorktreeWriteOp.Create, name: "unmerged-wt" });
+    expect(unmergedOut.kind).toBe("completed");
+    const unmergedCreated = toolData((unmergedOut as { kind: "completed"; output: string }).output) as { repos: { path: string }[] };
+    const unmergedPath = unmergedCreated.repos[0]!.path;
+    writeFileSync(join(unmergedPath, "feature.ts"), "export const x = 1;\n");
+    runGit(["add", "."], unmergedPath);
+    runGit(["commit", "-m", "unmerged feature commit"], unmergedPath);
+
+    // 3. dirty-wt created by otherSession (has uncommitted file)
+    const dirtyOut = await world.invoke(WORKTREE_WRITE, { op: WorktreeWriteOp.Create, name: "dirty-wt" }, otherConv);
+    expect(dirtyOut.kind).toBe("completed");
+    const dirtyCreated = toolData((dirtyOut as { kind: "completed"; output: string }).output) as { repos: { path: string }[] };
+    const dirtyPath = dirtyCreated.repos[0]!.path;
+    writeFileSync(join(dirtyPath, "wip.txt"), "uncommitted\n");
+
+    // 4. active-wt created by otherSession (bound to an active child session)
+    const activeOut = await world.invoke(WORKTREE_WRITE, { op: WorktreeWriteOp.Create, name: "active-wt" }, otherConv);
+    expect(activeOut.kind).toBe("completed");
+    const { session: boundWorker } = await seedSession(world.db.uow, { ownerId: "ann", tenant: "default" });
+    await world.db.uow.sessionProjects.bind(newSessionProject({ sessionId: boundWorker.id, projectId: world.project.id, workspace: "active-wt" }));
+    await world.db.uow.commit();
+
+    // 5. other-clean-wt created by otherSession (merged & clean)
+    const otherCleanOut = await world.invoke(WORKTREE_WRITE, { op: WorktreeWriteOp.Create, name: "other-clean-wt" }, otherConv);
+    expect(otherCleanOut.kind).toBe("completed");
+
+    type LogData = {
+      summary: { totalLogged: number; presentOnDisk: number; mergedClean: number; unmerged: number; dirty: number; inUse: number; removed: number };
+      sessions: {
+        sessionId: string;
+        sessionTitle: string | null;
+        entries: { workspace: string; disposition: string; safeToClean: boolean; checkouts: { branch: string | null }[] }[];
+      }[];
+    };
+
+    // Inspect full session log
+    const logRes = await world.invoke(WORKTREE_READ, { op: WorktreeReadOp.Log });
+    expect(logRes.kind).toBe("completed");
+    if (logRes.kind !== "completed") return;
+    const log = toolData(logRes.output) as LogData;
+    expect(log.summary).toEqual({
+      totalLogged: 5,
+      presentOnDisk: 5,
+      mergedClean: 2,
+      unmerged: 1,
+      dirty: 1,
+      inUse: 1,
+      removed: 0,
+    });
+    expect(log.sessions.length).toBe(2);
+
+    const leadGroup = log.sessions.find((g) => g.sessionId === world.session.id)!;
+    expect(leadGroup.sessionTitle).toBe("Lead Orchestrator");
+    // Deduplicated merged-wt + unmerged-wt = 2 entries, and merged-wt preserved its checkout record
+    expect(leadGroup.entries.length).toBe(2);
+    const mergedEntry = leadGroup.entries.find((e) => e.workspace === "merged-wt")!;
+    expect(mergedEntry.disposition).toBe(WorktreeLogDisposition.MergedClean);
+    expect(mergedEntry.safeToClean).toBe(true);
+    expect(mergedEntry.checkouts.length).toBe(1);
+    expect(mergedEntry.checkouts[0]!.branch).toBe("merged-wt");
+
+    const unmergedEntry = leadGroup.entries.find((e) => e.workspace === "unmerged-wt")!;
+    expect(unmergedEntry.disposition).toBe(WorktreeLogDisposition.Unmerged);
+    expect(unmergedEntry.safeToClean).toBe(false);
+
+    // Filter log by session_id
+    const filteredLogRes = await world.invoke(WORKTREE_READ, { op: WorktreeReadOp.Log, session_id: otherSession.id });
+    expect(filteredLogRes.kind).toBe("completed");
+    if (filteredLogRes.kind === "completed") {
+      const filtered = toolData(filteredLogRes.output) as LogData;
+      expect(filtered.sessions.length).toBe(1);
+      expect(filtered.sessions[0]!.sessionId).toBe(otherSession.id);
+      expect(filtered.sessions[0]!.sessionTitle).toBe("Feature Builder");
+      expect(filtered.summary.totalLogged).toBe(3);
+    }
+
+    type PruneData = { dryRun: boolean; wouldRemove?: string[]; removed: string[]; skipped: { name: string; reason: string; branch: string | null }[] };
+
+    // Dry-run prune scoped to world.session
+    const dryPrune = await world.invoke(WORKTREE_WRITE, { op: WorktreeWriteOp.Prune, session_id: world.session.id, dry_run: true });
+    expect(dryPrune.kind).toBe("completed");
+    if (dryPrune.kind === "completed") {
+      const dryData = toolData(dryPrune.output) as PruneData;
+      expect(dryData.dryRun).toBe(true);
+      expect(dryData.wouldRemove).toEqual(["merged-wt"]);
+      expect(dryData.removed).toEqual([]);
+      expect(dryData.skipped).toEqual([{ name: "unmerged-wt", reason: WorktreePruneSkipReason.Unmerged, branch: "unmerged-wt" }]);
+    }
+
+    // Scoped prune for world.session removes only merged-wt, leaves other-clean-wt untouched
+    const scopedPrune = await world.invoke(WORKTREE_WRITE, { op: WorktreeWriteOp.Prune, session_id: world.session.id });
+    expect(scopedPrune.kind).toBe("completed");
+    if (scopedPrune.kind === "completed") {
+      const scopedData = toolData(scopedPrune.output) as PruneData;
+      expect(scopedData.removed).toEqual(["merged-wt"]);
+      expect(scopedData.skipped).toEqual([{ name: "unmerged-wt", reason: WorktreePruneSkipReason.Unmerged, branch: "unmerged-wt" }]);
+    }
+
+    // Project-wide prune removes remaining merged_clean (other-clean-wt) and reports all 3 kept worktrees
+    const fullPrune = await world.invoke(WORKTREE_WRITE, { op: WorktreeWriteOp.Prune });
+    expect(fullPrune.kind).toBe("completed");
+    if (fullPrune.kind === "completed") {
+      const fullData = toolData(fullPrune.output) as PruneData;
+      expect(fullData.removed).toEqual(["other-clean-wt"]);
+      const reasons = Object.fromEntries(fullData.skipped.map((s) => [s.name, s.reason]));
+      expect(reasons).toEqual({
+        "active-wt": WorktreePruneSkipReason.InUse,
+        "dirty-wt": WorktreePruneSkipReason.Dirty,
+        "unmerged-wt": WorktreePruneSkipReason.Unmerged,
+      });
+    }
+
+    // Log after prune keeps removed worktrees in historical log with disposition "removed"
+    const afterLogRes = await world.invoke(WORKTREE_READ, { op: WorktreeReadOp.Log });
+    expect(afterLogRes.kind).toBe("completed");
+    if (afterLogRes.kind === "completed") {
+      const afterLog = toolData(afterLogRes.output) as LogData;
+      expect(afterLog.summary).toEqual({
+        totalLogged: 5,
+        presentOnDisk: 3,
+        mergedClean: 0,
+        unmerged: 1,
+        dirty: 1,
+        inUse: 1,
+        removed: 2,
+      });
+    }
+  }, 45_000);
 });

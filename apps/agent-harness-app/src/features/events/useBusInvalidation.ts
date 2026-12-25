@@ -53,7 +53,12 @@ const projectIdOf = (data: unknown): string | null => {
 };
 
 /** The queries one project's workspaces and worktrees feed: its workspaces (with lineage), their status and its branches. */
-export const projectWorkspaceKeys = (projectId: string): readonly QueryKey[] => [keys.projects.workspaces(projectId), keys.projects.workspaceStatus(projectId), keys.projects.gitBranchesOf(projectId)];
+export const projectWorkspaceKeys = (projectId: string): readonly QueryKey[] => [
+  keys.projects.workspaces(projectId),
+  keys.projects.workspaceLineage(projectId),
+  keys.projects.workspaceStatus(projectId),
+  keys.projects.gitBranchesOf(projectId),
+];
 
 export function invalidatesOf(type: string, data?: unknown): readonly QueryKey[] {
   const exact = INVALIDATES[type];

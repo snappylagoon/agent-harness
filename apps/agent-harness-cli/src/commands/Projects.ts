@@ -1,4 +1,4 @@
-import { LINEAGE_KINDS, LINEAGE_ORIGINS, LineageOrigin, ProjectKind, ProjectRole } from "@agent-harness/protocol";
+import { LINEAGE_KINDS, LINEAGE_ORIGINS, LineageKind, LineageOrigin, ProjectKind, ProjectRole, TaskFolderPhase } from "@agent-harness/protocol";
 
 import { UsageError } from "../Args";
 import { flag } from "../Command";
@@ -480,4 +480,160 @@ const workspacesRm: Command = {
   },
 };
 
-export const PROJECT_COMMANDS: readonly Command[] = [projectsCreate, projectsAdd, projectsLs, projectsShow, projectsUpdate, projectsRm, reposLs, foldersShared, reposAdd, reposRm, reposRedetect, peopleLs, peopleAdd, peopleRm, workspacesCreate, workspacesSetupApprove, workspacesRecreate, workspacesLs, workspacesLineage, workspacesStatus, workspacesRm];
+const cliWorkspaceName = (projectId: string, childId: string): string =>
+  childId.startsWith(`${projectId}/`) ? childId.slice(projectId.length + 1) : childId;
+
+type LiveWorkspaceRow = {
+  readonly name: string;
+  readonly phase: string;
+  readonly dirty: boolean;
+  readonly unmerged: boolean;
+  readonly sessions: readonly string[];
+  readonly repos: readonly { readonly name: string; readonly branch: string | null; readonly worktree?: boolean }[];
+};
+
+const cliDisposition = (live: LiveWorkspaceRow | undefined): string => {
+  if (live === undefined || live.phase === TaskFolderPhase.Missing) return "removed";
+  if (live.unmerged) return "unmerged";
+  if (live.dirty) return "dirty";
+  if (live.sessions.length > 0 || live.phase !== TaskFolderPhase.Ready) return "in_use";
+  return "merged_clean";
+};
+
+const workspacesLog: Command = {
+  path: ["projects", "workspaces", "log"],
+  summary: "Per-session worktree log: every task folder created by each session with its branch and live status (merged_clean, unmerged, dirty, in_use, removed)",
+  usage: "<project>",
+  min: 1,
+  max: 1,
+  client: true,
+  flags: [flag("session", "string", "Filter to worktrees created by this session id", { value: "<id>" })],
+  examples: ["agha projects workspaces log shop", "agha projects workspaces log shop --session sess_123"],
+  async run(ctx) {
+    const project = await ctx.client.projects.get({ projectId: ctx.args[0]! });
+    const sessionFilter = ctx.flags.string("session");
+    const [lineagePage, listPage, sessionsPage] = await Promise.all([
+      ctx.client.projects.workspaces.lineage({ projectId: project.id }),
+      ctx.client.projects.workspaces.list({ projectId: project.id }),
+      ctx.client.sessions.list({ projectId: project.id, limit: 200 }),
+    ]);
+    const liveByName = new Map<string, LiveWorkspaceRow>(listPage.items.map((w) => [w.name, w]));
+    const titles = new Map(sessionsPage.items.map((s) => [s.id, s.title]));
+    const seen = new Map<string, { workspace: string; parentKind: string; parentId: string; sessionTitle: string | null; branch: string | null; disposition: string; createdAt: string }>();
+    for (const row of lineagePage.items) {
+      if (row.child.kind !== LineageKind.TaskFolder) continue;
+      if (sessionFilter !== undefined && (row.parent.kind !== LineageKind.Session || row.parent.id !== sessionFilter)) continue;
+      const workspace = cliWorkspaceName(project.id, row.child.id);
+      const key = `${row.parent.kind}:${row.parent.id}:${workspace}`;
+      const live = liveByName.get(workspace);
+      const branch = live?.repos.find((r) => r.branch !== null)?.branch ?? row.checkouts?.find((c) => c.branch !== null)?.branch ?? null;
+      const prev = seen.get(key);
+      if (prev === undefined) {
+        seen.set(key, {
+          workspace,
+          parentKind: row.parent.kind,
+          parentId: row.parent.id,
+          sessionTitle: row.parent.kind === LineageKind.Session ? (titles.get(row.parent.id) ?? null) : null,
+          branch,
+          disposition: cliDisposition(live),
+          createdAt: row.createdAt,
+        });
+      } else {
+        if (row.createdAt < prev.createdAt) prev.createdAt = row.createdAt;
+        if (prev.branch === null && branch !== null) prev.branch = branch;
+      }
+    }
+    const entries = [...seen.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.workspace.localeCompare(b.workspace));
+    const payload = { projectId: project.id, sessionFilter: sessionFilter ?? null, items: entries };
+    ctx.print(payload, () =>
+      orNone(
+        renderTable(
+          ["session", "title", "workspace", "branch", "status", "created at"],
+          entries.map((e) => [
+            e.parentKind === LineageKind.Session ? e.parentId : `${e.parentKind}:${e.parentId}`,
+            e.sessionTitle ?? "-",
+            e.workspace,
+            e.branch ?? "-",
+            e.disposition,
+            e.createdAt,
+          ]),
+        ),
+        entries.length,
+        "logged worktrees",
+      ),
+    );
+  },
+};
+
+const workspacesPrune: Command = {
+  path: ["projects", "workspaces", "prune"],
+  summary: "Clean up all merged, clean, inactive task folders in one call (preserving unmerged, dirty, and active ones)",
+  usage: "<project>",
+  min: 1,
+  max: 1,
+  client: true,
+  flags: [
+    flag("session", "string", "Prune only task folders created by this session id", { value: "<id>" }),
+    flag("dry-run", "boolean", "List which task folders would be removed without deleting them"),
+  ],
+  examples: ["agha projects workspaces prune shop", "agha projects workspaces prune shop --session sess_123 --dry-run"],
+  async run(ctx) {
+    const project = await ctx.client.projects.get({ projectId: ctx.args[0]! });
+    const sessionFilter = ctx.flags.string("session");
+    const dryRun = ctx.flags.bool("dry-run");
+    const [listPage, lineagePage] = await Promise.all([
+      ctx.client.projects.workspaces.list({ projectId: project.id }),
+      sessionFilter === undefined ? Promise.resolve(null) : ctx.client.projects.workspaces.lineage({ projectId: project.id }),
+    ]);
+    const allowed =
+      lineagePage === null
+        ? null
+        : new Set(
+            lineagePage.items
+              .filter((r) => r.child.kind === LineageKind.TaskFolder && r.parent.kind === LineageKind.Session && r.parent.id === sessionFilter)
+              .map((r) => cliWorkspaceName(project.id, r.child.id)),
+          );
+    const eligible: string[] = [];
+    const skipped: { name: string; reason: string; branch: string | null }[] = [];
+    for (const ws of listPage.items) {
+      if (allowed !== null && !allowed.has(ws.name)) continue;
+      if (ws.phase === TaskFolderPhase.Missing) continue;
+      const branch = ws.repos.find((r) => r.branch !== null)?.branch ?? null;
+      if (ws.sessions.length > 0 || ws.phase !== TaskFolderPhase.Ready) {
+        skipped.push({ name: ws.name, reason: "in_use", branch });
+      } else if (ws.unmerged) {
+        skipped.push({ name: ws.name, reason: "unmerged", branch });
+      } else if (ws.dirty) {
+        skipped.push({ name: ws.name, reason: "dirty", branch });
+      } else {
+        eligible.push(ws.name);
+      }
+    }
+    if (dryRun) {
+      const out = { dryRun: true, sessionFilter: sessionFilter ?? null, wouldRemove: eligible, removed: [] as string[], skipped };
+      ctx.print(out, () => {
+        const lines = [
+          eligible.length === 0 ? "would remove: none" : `would remove (${eligible.length}): ${eligible.join(", ")}`,
+          ...skipped.map((s) => `kept ${s.name}: ${s.reason}`),
+        ];
+        return lines.join("\n");
+      });
+      return;
+    }
+    const removed: string[] = [];
+    for (const name of eligible) {
+      await ctx.client.projects.workspaces.remove({ projectId: project.id, name });
+      removed.push(name);
+    }
+    const out = { dryRun: false, sessionFilter: sessionFilter ?? null, removed, skipped };
+    ctx.print(out, () => {
+      const lines = [
+        removed.length === 0 ? "removed: none" : `removed (${removed.length}): ${removed.join(", ")}`,
+        ...skipped.map((s) => `kept ${s.name}: ${s.reason}`),
+      ];
+      return lines.join("\n");
+    });
+  },
+};
+
+export const PROJECT_COMMANDS: readonly Command[] = [projectsCreate, projectsAdd, projectsLs, projectsShow, projectsUpdate, projectsRm, reposLs, foldersShared, reposAdd, reposRm, reposRedetect, peopleLs, peopleAdd, peopleRm, workspacesCreate, workspacesSetupApprove, workspacesRecreate, workspacesLs, workspacesLineage, workspacesLog, workspacesStatus, workspacesRm, workspacesPrune];

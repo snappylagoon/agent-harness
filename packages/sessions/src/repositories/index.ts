@@ -42,7 +42,7 @@ export type { ISessionTimelineRepository } from "./Timelines";
 export type { ISessionToolCallRepository } from "./ToolCalls";
 export type { ISessionTraceRepository } from "./Traces";
 export { UsageGroup, sessionUsage } from "./Turns";
-export type { ISessionTurnRepository, SessionUsage, TurnLiveness, UsageFilter, UsageRow } from "./Turns";
+export type { ISessionTurnRepository, SessionUsage, TurnLiveness, UsageFilter, UsageRow, WorkingTurn } from "./Turns";
 export type { IVectorIndex, Nearest, NearestHit, NearestQuery, VectorWithin } from "./VectorIndex";
 export type { ISessionUnitOfWork } from "./UnitOfWork";
 export { OperationUsageGroup, usageTotals, usageTotalsComplete } from "./Usage";

@@ -1,7 +1,7 @@
 import type { IKernel, IPluginRowInput } from "@agent-harness/kernel";
 import type { NoteSection } from "./NoteSection";
 import { AiSkillSchema } from "@agent-harness/agent";
-import type { AgentTerminalPort, AiSkill, TaskCheckout, ToolCallContext, WorkspaceFolder } from "@agent-harness/agent";
+import type { AgentTerminalPort, AiSkill, ProcessListener, TaskCheckout, ToolCallContext, WorkspaceFolder } from "@agent-harness/agent";
 
 
 export const WORKSPACE_PART = "workspace";
@@ -122,6 +122,14 @@ export function rowsWithSessionHooks(rows: readonly IPluginRowInput[], hooks: Se
       return row;
     }
     return { ...row, options: { ...options, sessionFolder: hooks.folderOf, sessionFolders: hooks.foldersOf, projectBound: hooks.projectBound, sessionCheckouts: hooks.checkoutsOf, terminals: hooks.terminalsOf, sessionWriteRefusal: hooks.writeRefusalOf } };
+  });
+}
+
+/** Every built-in tools row, one with a fixed `root` too: its processes count as session activity. */
+export function rowsWithProcessListener(rows: readonly IPluginRowInput[], processListener: ProcessListener): readonly IPluginRowInput[] {
+  return rows.map((row) => {
+    const options = (row.options ?? {}) as Record<string, unknown>;
+    return row.module !== BUILTIN_TOOLS_MODULE || "processListener" in options ? row : { ...row, options: { ...options, processListener } };
   });
 }
 

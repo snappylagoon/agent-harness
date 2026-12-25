@@ -53,7 +53,12 @@ export type TurnLiveness = {
   readonly cancelReason: string | null;
 };
 
+export type WorkingTurn = { readonly turnId: string; readonly sessionId: string };
+
 export interface ISessionTurnRepository {
+  /** The open turns of all sessions that do not wait for a person: pending, running or awaiting a tool. */
+  working(): Promise<readonly WorkingTurn[]>;
+
   personAsked(turn: SessionTurn, kind: "question" | "approval", askId: string): Promise<void>;
   usage(sessionId: string): Promise<SessionUsage>;
 

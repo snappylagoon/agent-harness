@@ -54,6 +54,8 @@ export const NO_UI_EFFECT: readonly string[] = [
   EventType.WebhookDeliveryFailed,
   EventType.TimerCreated,
   EventType.TimerUpdated,
+  EventType.ProcessStarted,
+  EventType.ProcessExited,
 ];
 
 const prefixOf = (type: string): string => type.split(".")[0]!;

@@ -38,6 +38,14 @@ const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,99}$/;
 export const ProcessState = { Running: "running", Exited: "exited" } as const;
 export type ProcessState = (typeof ProcessState)[keyof typeof ProcessState];
 
+/** Told when a process starts and when it ends; a host subscribes, the registry knows no host. */
+export type ProcessChange = {
+  readonly state: ProcessState;
+  readonly conversationId: string | null;
+  readonly processId: string;
+};
+export type ProcessListener = (change: ProcessChange) => void;
+
 export type ProcessSpec = {
   readonly conversationId: string | null;
   readonly shell: ShellSpec;
@@ -79,6 +87,8 @@ const sessionKey = (conversationId: string | null): string => conversationId ?? 
 export class ProcessRegistry {
   private readonly entries = new Map<string, Entry>();
   private readonly logs = new Set<string>();
+
+  constructor(private readonly onChange: ProcessListener = () => undefined) {}
 
   async start(spec: ProcessSpec): Promise<ProcessInfo> {
     const session = sessionKey(spec.conversationId);
@@ -126,11 +136,13 @@ export class ProcessRegistry {
           entry.exitCode = code;
           entry.endedAt = Date.now();
           finished();
+          this.onChange({ state: ProcessState.Exited, conversationId: spec.conversationId, processId: id });
         });
       }),
     };
     this.entries.set(id, entry);
     this.logs.add(resolveReal(spec.logFile));
+    this.onChange({ state: ProcessState.Running, conversationId: spec.conversationId, processId: id });
     return this.info(entry);
   }
 

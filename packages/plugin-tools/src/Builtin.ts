@@ -3,7 +3,7 @@ import { join, resolve } from "node:path";
 import { definePlugin, liveClock, PluginCapability } from "@agent-harness/kernel";
 
 import { BuiltinTool, DEFAULT_BUILTIN_TOOLS, FOLDER_TOOLS, WORKSPACES_ENV, bashUnasked, terminalRunUnasked, terminalSendUnasked, builtinTools, chooseShell, describeShell, inFullFolder, isShellKind, ShellKind, sessionReach, sessionWorkspaces, toolCallContext } from "@agent-harness/agent";
-import type { AgentTerminalPort, TaskCheckout, ToolCallContext, WorkspaceFolder } from "@agent-harness/agent";
+import type { AgentTerminalPort, ProcessListener, TaskCheckout, ToolCallContext, WorkspaceFolder } from "@agent-harness/agent";
 import { registerRuntime } from "@agent-harness/plugin-tools/Runtime";
 
 export interface IBuiltinToolsOptions {
@@ -16,6 +16,7 @@ export interface IBuiltinToolsOptions {
   readonly sessionCheckouts?: (context: ToolCallContext) => readonly TaskCheckout[];
   readonly sessionWriteRefusal?: (context: ToolCallContext) => string | null;
   readonly spillDir?: string;
+  readonly processListener?: ProcessListener;
   readonly terminals?: (context: ToolCallContext) => AgentTerminalPort | null;
   readonly tools?: readonly BuiltinTool[];
   readonly hosts?: readonly string[];
@@ -52,6 +53,7 @@ export default definePlugin<IBuiltinToolsOptions>({
       ...(options.sessionCheckouts === undefined ? {} : { checkouts: options.sessionCheckouts }),
       ...(options.sessionWriteRefusal === undefined ? {} : { writeRefusal: options.sessionWriteRefusal }),
       ...(options.spillDir === undefined ? {} : { spillDir: options.spillDir }),
+      ...(options.processListener === undefined ? {} : { processListener: options.processListener }),
       ...(options.terminals === undefined ? {} : { terminals: options.terminals }),
       ...(options.tools === undefined ? {} : { tools: options.tools }),
       ...(options.hosts === undefined ? {} : { hosts: options.hosts }),

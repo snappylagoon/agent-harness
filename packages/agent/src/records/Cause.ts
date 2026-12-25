@@ -4,6 +4,7 @@ import { assertNever } from "@agent-harness/core";
 
 import { JsonValueSchema } from "@agent-harness/core/Base";
 import type { JsonValue } from "@agent-harness/core/Base";
+import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { AiCallErrorKind } from "@agent-harness/core/Errors";
 import type { AiCallError } from "@agent-harness/core/Errors";
 import { AiStopReason } from "@agent-harness/core/generation/index";
@@ -53,7 +54,7 @@ export const AiCauseCode = {
   TurnLost: "turn_lost",
   WorkerLost: "worker_lost",
   ConnectionLost: "connection_lost",
-  DatabaseBusy: "database_busy",
+  DatabaseBusy: AiErrorCode.DatabaseBusy,
   CanceledByUser: "canceled_by_user",
   CanceledBySession: "canceled_by_session",
   CanceledBySystem: "canceled_by_system",

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { LIST_PAGE_CAP, listAllSessions } from "@agent-harness/app/features/sessions/ListAll";
+import { createQueryClient } from "@agent-harness/app/client/Query";
+import { LIST_PAGE_CAP, drawingFirstPage, listAllSessions } from "@agent-harness/app/features/sessions/ListAll";
 import { chatsOf } from "@agent-harness/app/features/sidebar/ScopedSessions";
 
 type Params = { topLevel?: boolean; limit: number; cursor?: string };
@@ -42,5 +43,29 @@ describe("chatsOf", () => {
     const client = { sessions: { list: async (params: Record<string, unknown>) => (calls.push(params), { items: [{ id: "s1" }], nextCursor: null }) } };
     expect(await chatsOf(client as never, null)).toEqual([{ id: "s1" }] as never);
     expect(calls).toEqual([{ noProject: true, topLevel: true, limit: 200 }]);
+  });
+});
+
+describe("drawingFirstPage", () => {
+  test.each<[string, string[] | undefined, string[]]>([
+    ["a first load caches page one before the rest", undefined, ["new"]],
+    ["a refresh keeps the cached rows until every page is read", ["kept"], ["kept"]],
+  ])("%s", async (_name, cached, whilePageTwoLoads) => {
+    const queries = createQueryClient();
+    const key = ["sessions", "list"];
+    if (cached !== undefined) queries.setQueryData(key, cached);
+    let seen: unknown;
+    const client = {
+      sessions: {
+        list: async (params: Params) => {
+          if (params.cursor === undefined) return { items: ["new"], nextCursor: "c1" };
+          seen = queries.getQueryData(key);
+          return { items: ["old"], nextCursor: null };
+        },
+      },
+    };
+    const read = drawingFirstPage(queries, key, client, {});
+    expect(await read()).toEqual(["new", "old"]);
+    expect(seen).toEqual(whilePageTwoLoads);
   });
 });

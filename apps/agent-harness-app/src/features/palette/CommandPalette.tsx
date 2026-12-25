@@ -1,10 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
-import { listAllSessions } from "../sessions/ListAll";
+import { useSessionList } from "../pickers/Hooks";
 import { useCallback, useEffect, useState } from "react";
 
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { useClient } from "../../client/ClientProvider";
-import { keys } from "../../client/Query";
 import { navigate, pathFor } from "../../router/Router";
 import type { RouteDef } from "../../router/Router";
 import { usePaneEntries } from "../../slots/Entries";
@@ -47,7 +45,7 @@ export function CommandPalette({ routes }: { routes: readonly RouteDef[] }) {
   const pluginPanes = usePaneEntries().filter((entry) => entry.replaces === undefined);
   const rebuild = useRebuild(false);
   useRebuildDone();
-  const sessions = useQuery({ queryKey: keys.sessions.list(), queryFn: () => listAllSessions(client, {}), enabled: open });
+  const sessions = useSessionList(open);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

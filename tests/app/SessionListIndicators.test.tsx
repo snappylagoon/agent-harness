@@ -94,6 +94,29 @@ describe("SessionList row indicators", () => {
     expect(rowOf("Beta").querySelector("[data-slot=session-working]")).not.toBeNull();
   });
 
+  test("keeps the drawn rows when a later page fails, and Retry reads again", async () => {
+    const demo = createDemoBackend({ validate: true });
+    const connection: Connection = { mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() };
+    await demo.client.sessions.create({ title: "Alpha" });
+    const base = demo.client.sessions.list.bind(demo.client.sessions);
+    let broken = true;
+    demo.client.sessions.list = async (params) => {
+      if (params?.cursor !== undefined) throw new Error("page two failed");
+      return { ...(await base(params)), nextCursor: broken ? "c1" : null };
+    };
+    const queries = createQueryClient();
+    queries.setDefaultOptions({ queries: { retry: false } });
+
+    const view = render(<HarnessWithQueries connection={connection} queries={queries} currentId={null} />);
+    const retry = await waitFor(() => view.getByRole("button", { name: "Retry" }));
+    expect(view.getByText("Alpha")).toBeTruthy();
+
+    broken = false;
+    fireEvent.click(retry);
+    await waitUntilGone(() => view.queryByRole("button", { name: "Retry" }));
+    expect(view.getByText("Alpha")).toBeTruthy();
+  });
+
   test("shows the working status indicator for a parent while one of its sub-agents is working", async () => {
     const demo = createDemoBackend({ validate: true });
     const connection: Connection = { mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() };

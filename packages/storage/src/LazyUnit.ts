@@ -31,6 +31,9 @@ export function lazyUnit(real: Promise<ISessionUnitOfWork>): ISessionUnitOfWork 
       if (property === "commit" || property === "rollback") {
         return async (): Promise<void> => await (await real)[property]();
       }
+      if (property === "outside") {
+        return async (fn: () => Promise<unknown>): Promise<unknown> => await (await real).outside(fn);
+      }
       if (property === Symbol.asyncDispose) {
         return async (): Promise<void> => await (await real).rollback();
       }

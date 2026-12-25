@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added **activity spinners** (app): blue for a session whose own turn runs, gray for background work, and a gray spinner on projects with any such session. See docs/APP.md.
+
 - Added the method `sessions.activity` (`GET /api/v1/harness/sessions/activity`, scope `sessions:read`, client `sessions.activity({})`, host `listSessionActivity`): `{ items: [{ session_id, project_id | null, activity: "turn" | "background" }] }`, only the sessions with work going on that the caller may view (values: `SessionActivity` of `@agent-harness/protocol`, also from `core`). Added the bus events `process.started` and `process.exited` (`session_id`, `process_id`) for the processes of the process and candidate tools, the `processListener` option of `@agent-harness/plugin-tools/Builtin` and `ProcessListener` of `agent`, and `ISessionTurnRepository.working()` (a custom repository must add it).
 
 - Added **strict nested-lease mode in tests** (storage, host, tests): every test file now runs with `setStrictNestedLease(true)` (preload `tests/setup/NestedLeaseStrict.ts`), so a unit opened inside a flow that holds the lease throws `NestedLeaseError` at once. The detector only counts a request for the same lease as nested (a read-only unit has its own), and the plugin audit and grant writes start without the lease context (`runDetached`).

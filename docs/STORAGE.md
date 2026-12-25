@@ -88,6 +88,8 @@ A database says what it can do (`IStorage.capabilities`), so code asks and does 
 
 Every lease grant is counted (`ConnectionTransactions.acquisitions`, `acquisitionsByLabel()`, at most 64 labels); the `memory` host-log line carries the sum of the write and read leases as `leaseAcquisitions`. A bus publish outside a unit is grouped: one lease and one commit per batch, not per event (docs/EVENT_BUS.md, `StoredBus`).
 
+**Nested lease detector.** A unit that asks for the lease while its own flow already holds it through another unit waits for itself. `Unit.ts` keeps a token `{ label, held, released }` in an `AsyncLocalStorage`: `MikroUnit.use()` sets it in the synchronous part of the call (before its first await, so the caller keeps it), and `settled()` marks it released, so a unit opened after the flow's own commit or rollback passes. A request in another async context waits as usual. `ConnectionTransactions.acquire(signal, label, outer)` takes the token of the flow that asks. In strict mode (`setStrictNestedLease(true)` or the option `strict`; off by default) it throws `NestedLeaseError` at once, with both labels in the message and the stack of the waiter. In normal mode it writes the host-log line `nested_lease` ([LOGGING.md](LOGGING.md)) at once, waits a grace of 2 s (`NESTED_LEASE_GRACE_MS`, option `nestedGraceMs`) for the lease, then throws the same error. Work that a unit starts and that may wait for the unit to end (a detached task, a bus handler, a timer) inherits the token: start it inside `runDetached(fn)`, which clears the lease context. `NestedLeaseError` is handled like `LeaseTimeoutError`: not a lost connection, and the turn closes with the cause `database_busy`. Test: `tests/storage/ConnectionLease.test.ts`.
+
 Generation keeps its logical unit while the journal settles each event and heartbeat separately. Model waits hold no lease.
 Trusted tools receive `AgentForOptions.services`, a per-generation `TurnServices` callback port: provide its exact session and
 turn IDs and the tool's abort signal, then await all short service work inside `run(scope, work)`. The journal serializes it
@@ -421,7 +423,7 @@ conformance suite and the session tests pass on it. `poolSize` is the pool's `ma
 their schema qualification; raw SQL spelled for SQLite (`json_extract`, `where 1`, camelCase aliases unquoted, NULLs first, the
 unqualified table names, backtick quoting); row locks and `SKIP LOCKED` (new: `lock` on reads, `lockClause` on raw selects);
 schema creation as one locked transaction; a unit per connection instead of one shared; a rollback on a connection the server ended
-(the entity manager keeps its dead transaction, so the unit continues on a new one); and `lostConnection` (false for a `LeaseTimeoutError`, even when its text looks like a lost connection) recognising `pg`'s "Client has
+(the entity manager keeps its dead transaction, so the unit continues on a new one); and `lostConnection` (false for a `LeaseTimeoutError` or a `NestedLeaseError`, even when its text looks like a lost connection) recognising `pg`'s "Client has
 encountered a connection error and is not queryable" and "terminating connection".
 
 **Shared units.** A `SessionEnv` with `openUnit: null` shares one unit between concurrent flows (a heartbeat beside a turn, a delegate

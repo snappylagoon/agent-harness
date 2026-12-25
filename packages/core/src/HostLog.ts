@@ -15,6 +15,7 @@ export const HostLogKind = {
   SlowTransaction: "slow_transaction",
   LeaseWait: "lease_wait",
   LeaseHeld: "lease_held",
+  NestedLease: "nested_lease",
   SqlBusy: "sql_busy",
   Upkeep: "upkeep",
   ChildSpawn: "child_spawn",

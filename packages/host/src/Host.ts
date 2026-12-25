@@ -424,7 +424,7 @@ import type { CreateLabelInput, DeleteLabelInput, ListLabelsInput, UpdateLabelIn
 import { exportMemoriesOf, liftTombstone, listTombstones, memoryEmbeddingStatusOf, tagMemories } from "./methods/MemoryAdmin";
 import type { ExportMemoriesHostInput, LiftTombstoneInput, ListTombstonesInput, MemoryEmbeddingStatusHostInput, TagMemoriesInput } from "./methods/MemoryAdmin";
 import { lazyUnit } from "@agent-harness/storage/LazyUnit";
-import { NestedLeaseError } from "@agent-harness/storage";
+import { NestedLeaseError, runDetached as runWithoutLease } from "@agent-harness/storage";
 import type { ReadingSink } from "@agent-harness/sessions";
 import { createDbSecretProvider, defaultMasterKey, deleteSecret, listSecrets, rotateDataKey, rotateMasterKey, setSecret } from "@agent-harness/plugin-secrets/Db";
 import type { DeleteSecretInput, ListSecretsInput, MasterKeyFn, RotateDataKeyOutput, RotateMasterKeyInput, RotateMasterKeyOutput, SecretListing, SetSecretInput } from "@agent-harness/plugin-secrets/Db";
@@ -1815,8 +1815,10 @@ class Host implements IHost {
   }
 
   private trackBackgroundJob(work: () => Promise<unknown>): void {
-    const running = this.flowUnit.exit(
-      () =>
+    // runWithoutLease: the timer inherits the caller flow lease context; this job may start while that unit is still active and legitimately waits for it to end.
+    const running = this.flowUnit.exit(() =>
+      runWithoutLease(
+        () =>
         new Promise<void>((resolve) => {
           setTimeout(() => {
             if (!hostAllows(this.phase, "detach")) {
@@ -1829,6 +1831,7 @@ class Host implements IHost {
             );
           }, 0);
         }),
+      ),
     );
     this.detached.add(running);
     void running.finally(() => this.detached.delete(running));
@@ -3548,7 +3551,8 @@ class Host implements IHost {
   }
 
   runDetached(turnId: string): void {
-    const run = this.flowUnit.exit(async () => {
+    // runWithoutLease: a turn may be started while the unit that made it pending is still active; the turn opens its own units and waits for that one to end.
+    const run = this.flowUnit.exit(() => runWithoutLease(async () => {
       for (let next: string | null = turnId; next !== null && hostAllows(this.phase, "detach"); ) {
         const id: string = next;
         // The launch semaphore: a burst of starts queues here. The place is held from now until the turn emits
@@ -3572,7 +3576,7 @@ class Host implements IHost {
           start.release();
         }
       }
-    });
+    }));
     this.detached.add(run);
     void run.finally(() => this.detached.delete(run));
   }

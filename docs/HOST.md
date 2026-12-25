@@ -239,6 +239,8 @@ The lease grants are counted: the `memory` host-log line has `leaseAcquisitions`
 
 `withEnv` takes the write lease. `withReadEnv(work, label)` opens a read unit (`Storage.readOnlyUnit`, a snapshot on the reader connection) and does not wait for the write lease, so a read answers while a long write holds it. The rule: a read unit sees only committed data, stays short, writes nothing, publishes no event and takes no row lock (`locked`, `{ lock: true }`). A method that writes, even lazily (a repair, a cache, a seen mark), stays on `withEnv`. Every call carries a label, so the `lease_wait` and `lease_held` lines name it.
 
+The nested-lease detector (docs/STORAGE.md) follows the async flow of a unit. Work that starts apart from a unit and may begin while that unit is still active runs inside `runDetached` of `@agent-harness/storage`, so it does not inherit the lease context: the detached turn start (`Host.runDetached`) and the background jobs of `trackBackgroundJob` (checkpoint, facts, title). Sites that start after the commit, or from a timer made at startup, need nothing.
+
 | Public method | Host function | Label |
 |---|---|---|
 | `sessions.attention` | `listSessionAttention` (two read units) | `sessions.attention` |

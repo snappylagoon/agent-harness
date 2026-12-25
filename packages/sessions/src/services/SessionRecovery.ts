@@ -1,8 +1,7 @@
 
 import { CANCELED_TEXT } from "@agent-harness/agent/default/nodes/Close";
 import { AiCauseCode, turnCause } from "@agent-harness/agent/records/Cause";
-import { newId } from "@agent-harness/core/Ids";
-import { AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
+import { AiRole, aiMessageFromText, newId } from "@agent-harness/core";
 import { isCodingRequest } from "../Coding";
 import { type SessionTurn, SessionTurnState, sessionMessageOf, sessionTurnStateHeld, TurnEventKind } from "../records";
 import { logTurnEnd, writeCause } from "../TurnCause";

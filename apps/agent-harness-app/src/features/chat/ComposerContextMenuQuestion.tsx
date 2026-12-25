@@ -121,31 +121,35 @@ export function ComposerContextMenuQuestion({ ask, onAnswer, onFolderChosen }: C
           {question.required ? null : <span className="ml-1 text-xs font-normal text-muted-foreground">(optional)</span>}
         </legend>
         {question.description === "" ? null : <p className="text-xs text-muted-foreground">{question.description}</p>}
-        {question.options.map((option) => (
-          <label key={option.id} className="flex items-start gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted">
-            {question.multiple ? (
-              <Checkbox
-                className="mt-1"
-                disabled={busy}
-                checked={choice.chosen.includes(option.id)}
-                onCheckedChange={() => send({ type: AnswerEventType.Chose, question: question.id, option: option.id, multiple: true })}
-              />
-            ) : (
-              <input
-                type="radio"
-                name={`${ask.askId}/${question.id}`}
-                className="mt-1"
-                checked={choice.chosen.includes(option.id)}
-                onChange={() => undefined}
-                onClick={() => send({ type: AnswerEventType.Chose, question: question.id, option: option.id, multiple: false })}
-              />
-            )}
-            <span className="flex flex-col">
-              <span>{option.title}</span>
-              {option.description === "" ? null : <span className="text-xs text-muted-foreground">{option.description}</span>}
-            </span>
-          </label>
-        ))}
+        {question.options.length === 0 ? null : (
+          <div data-slot="question-options" className={`flex max-h-64 flex-col gap-1.5 overflow-y-auto pr-1 ${scrollbar}`}>
+          {question.options.map((option) => (
+            <label key={option.id} className="flex items-start gap-2 rounded-md px-2 py-1 text-sm hover:bg-muted">
+              {question.multiple ? (
+                <Checkbox
+                  className="mt-1"
+                  disabled={busy}
+                  checked={choice.chosen.includes(option.id)}
+                  onCheckedChange={() => send({ type: AnswerEventType.Chose, question: question.id, option: option.id, multiple: true })}
+                />
+              ) : (
+                <input
+                  type="radio"
+                  name={`${ask.askId}/${question.id}`}
+                  className="mt-1"
+                  checked={choice.chosen.includes(option.id)}
+                  onChange={() => undefined}
+                  onClick={() => send({ type: AnswerEventType.Chose, question: question.id, option: option.id, multiple: false })}
+                />
+              )}
+              <span className="flex flex-col">
+                <span>{option.title}</span>
+                {option.description === "" ? null : <span className="text-xs text-muted-foreground">{option.description}</span>}
+              </span>
+            </label>
+          ))}
+          </div>
+        )}
         <Input
           aria-label={`Your own answer to: ${question.title}`}
           placeholder={question.options.length === 0 ? "Your answer" : "Or answer in your own words"}
@@ -185,7 +189,7 @@ export function ComposerContextMenuQuestion({ ask, onAnswer, onFolderChosen }: C
           </ItemActions>
         ) : null}
       </ItemHeader>
-      <div className={`flex max-h-64 flex-col gap-3 overflow-y-auto pr-1 ${scrollbar}`}>{current === undefined ? null : field(current)}</div>
+      {current === undefined ? null : field(current)}
       {state.message === null ? null : <ProblemAlert message={state.message} />}
       <ItemFooter>
         <span className="text-xs text-muted-foreground">{hasNext ? (canNext ? "" : "Answer this question to continue.") : ready ? "" : "Answer the questions that are not marked optional."}</span>

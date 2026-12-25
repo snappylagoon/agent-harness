@@ -71,11 +71,17 @@ test("a tracked request above the threshold logs slow_request with its operation
 test("an unhandled rejection is logged with its stack; an exception also exits non-zero", () => {
   start();
   const exits: number[] = [];
+  // A serve() started by an earlier file of a full run may leave its real handler (it exits the process): set it aside.
+  const others = { rejection: process.listeners("unhandledRejection"), exception: process.listeners("uncaughtException") };
+  process.removeAllListeners("unhandledRejection");
+  process.removeAllListeners("uncaughtException");
   const remove = installCrashHandlers({ exit: (code) => exits.push(code) });
   process.emit("unhandledRejection", new Error("boom-rejection"), Promise.resolve());
   expect(exits).toEqual([]);
   process.emit("uncaughtException", new Error("boom-exception"), "uncaughtException");
   remove();
+  for (const listener of others.rejection) process.on("unhandledRejection", listener);
+  for (const listener of others.exception) process.on("uncaughtException", listener);
   const crashes = logged().filter((row) => row.kind === HostLogKind.Crash) as unknown as { source: string; error: { stack: string } }[];
   expect(crashes.map((row) => row.source)).toEqual(["unhandledRejection", "uncaughtException"]);
   expect(crashes[0]!.error.stack).toContain("boom-rejection");

@@ -140,7 +140,7 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
     );
   };
 
-  const state = loadState(sessions);
+  const state = sessions.data === undefined ? loadState(sessions) : LoadState.Ready;
   switch (state) {
     case LoadState.Loading:
       return (
@@ -165,6 +165,12 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
     <TooltipGroup>
     <div className="flex flex-col gap-2 px-1 pb-2">
       {dock ? <NeedsYou /> : null}
+      {sessions.isError ? (
+        <p role="alert" className="px-2 text-xs text-destructive">
+          Not all sessions could be loaded.{" "}
+          <button type="button" className="underline" disabled={sessions.isFetching} onClick={() => void sessions.refetch()}>Retry</button>
+        </p>
+      ) : null}
       {empty ? (
         <p className="px-2 py-2 text-xs text-muted-foreground">{none}</p>
       ) : (

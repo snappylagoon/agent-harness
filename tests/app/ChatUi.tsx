@@ -396,6 +396,18 @@ export function chatTests(): void {
       expect(within(preview).queryByRole("progressbar") !== null).toBe(hasProgress);
     });
 
+    test("the meter prefers the window the running harness reported for the selected model route: 80k of 200k is 40%", async () => {
+      const demo = createDemoBackend({ validate: true });
+      const measure = { source: "last_request", totalTokens: 80_000, reported: true, estimatedTokens: 80_000, outputTokens: null, inputCostUsd: null, outputCostUsd: null, windowTokens: 200_000, route: "demo:slow", harnessSessionId: "thread-1", components: [], notRecorded: [] };
+      (demo.client.sessions.context as { measure: unknown }).measure = async () => measure;
+      const renderOne = (route: string) => render(<ClientProvider value={{ client: demo.client, mode: "demo", label: "t" }}><QueryClientProvider client={createQueryClient()}><ContextMeter sessionId="s1" timelineId={null} window={461_000} route={route} /></QueryClientProvider></ClientProvider>);
+      const chosen = renderOne("demo:slow");
+      await waitFor(() => chosen.getByRole("button", { name: "Context window: 40% used, 80k of 200k tokens" }));
+      chosen.unmount();
+      const other = renderOne("demo:fast");
+      await waitFor(() => other.getByRole("button", { name: "Context window: 17% used, 80k of 461k tokens" }));
+    });
+
     test.each([
       ["under 80 percent", 62_000, "Context window: 62% used, 62k of 100k tokens", false],
       ["over 80 percent", 95_000, "Context window: 95% used, 95k of 100k tokens", true],

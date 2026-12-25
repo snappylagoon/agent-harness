@@ -188,6 +188,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
     offering: offerings.data?.find((offering) => offering.address === labels?.[MODEL_LABEL]),
     harnessModels: harnessModels.data?.harnesses,
   });
+  const contextRoute = labels?.[MODEL_LABEL] ?? "";
   const activeHarnessName = activeHarness === INHERIT_HARNESS ? null : harnessLabel(activeHarness, harnessStatus.data?.harnesses ?? []).name;
 
   const refresh = async (): Promise<void> => {
@@ -655,7 +656,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
           <StableComposerSlot councilFlush={councilFlush} onTestChatMessages={() => setTestMessagesSession(sessionId)} sessionId={sessionId} timelineId={activeTimeline} ask={openAskOf(open) ?? councilQuestion?.ask ?? null} onAnswer={respond} sessionType={session.data === undefined ? null : isCouncilConversation(session.data.session) ? COUNCIL_SESSION_TYPE : session.data.session.sessionType} onStarted={(started) => {
             scrollAfterSend(sendScope, started.turn?.id ?? null);
             settle(started, started.text);
-          }} onOpenSettings={() => openOverlay(Overlay.Settings)} lastTurnId={open?.turnId ?? null} onEditLast={() => setEditAsked((count) => count + 1)} contextWindow={contextWindow} labels={labels} running={running} onSend={(text, files, references, delivery) => send.mutateAsync({ text, files, references, delivery }).then(() => undefined)} onStop={() => open !== undefined && !isOptimistic(regen.state) && !isFirstTurnId(open.turnId) && !isOptimisticTurnId(open.turnId) && cancel.mutate(open.turnId)} onViewAttachments={() => openOverlay(Overlay.Attachments)} />
+          }} onOpenSettings={() => openOverlay(Overlay.Settings)} lastTurnId={open?.turnId ?? null} onEditLast={() => setEditAsked((count) => count + 1)} contextWindow={contextWindow} contextRoute={contextRoute} labels={labels} running={running} onSend={(text, files, references, delivery) => send.mutateAsync({ text, files, references, delivery }).then(() => undefined)} onStop={() => open !== undefined && !isOptimistic(regen.state) && !isFirstTurnId(open.turnId) && !isOptimisticTurnId(open.turnId) && cancel.mutate(open.turnId)} onViewAttachments={() => openOverlay(Overlay.Attachments)} />
         </ComposerDock>
         )}
         </div>

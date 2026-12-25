@@ -40,6 +40,29 @@ export function harnessContextWindowOf(model: HarnessWindowModel | undefined): n
   return Math.max(HARNESS_CONTEXT_MIN_TOKENS, Math.floor(input * HARNESS_CONTEXT_SHARE));
 }
 
+export type RuntimeWindowMeasure = {
+  readonly source?: string | null;
+  readonly windowTokens?: number | null;
+  readonly route?: string | null;
+};
+
+/**
+ * The context window a running harness reported with its latest request: only when the measurement is the current
+ * last request and it ran on the model route the session selects now.
+ */
+export function runtimeContextWindowOf(measure: RuntimeWindowMeasure | null | undefined, route: string): number | null {
+  if (measure === null || measure === undefined || measure.source !== "last_request") return null;
+  const window = measure.windowTokens;
+  if (typeof window !== "number" || !Number.isSafeInteger(window) || window <= 0) return null;
+  if (route === "" || measure.route !== route) return null;
+  return window;
+}
+
+/** The window the meter shows: the matching runtime window when there is one, else the catalogue budget. */
+export function shownContextWindow(measure: RuntimeWindowMeasure | null | undefined, fallback: number | null, route: string): number | null {
+  return runtimeContextWindowOf(measure, route) ?? fallback;
+}
+
 /** The window shown by the context meter and session usage: provider model window, or the harness model budget. */
 export function contextWindowOfSession(input: {
   readonly model: string;

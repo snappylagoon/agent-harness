@@ -34,7 +34,7 @@ import { viewOfLive } from "../../feed/TurnView";
 import type { TurnView } from "../../feed/TurnView";
 import { actionsOff, modeOf, mutationOf } from "./ChatMode";
 import { useCodeEditorReady } from "../../features/markdown/CodeFence";
-import { MEASURED_TURNS, TRANSCRIPT_WINDOW, hiddenTurns, readTranscript, viewOfStored, widenedWindow } from "../../features/chat/Transcript";
+import { MEASURED_TURNS, TRANSCRIPT_WINDOW, hiddenTurns, keepLoaded, readTranscript, viewOfStored, widenedWindow } from "../../features/chat/Transcript";
 import { useOlderTurns } from "../../features/chat/useOlderTurns";
 import type { Transcript } from "../../features/chat/Transcript";
 import { Overlay, OverlayEventType, reduceOverlay } from "./Overlay";
@@ -156,7 +156,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const transcript = useQuery({
     queryKey: threadKey,
     enabled: !isOptimistic(regen.state),
-    queryFn: () => readTranscript(client, sessionId, timelineId, queries.getQueryData<Transcript>(threadKey)),
+    queryFn: async () => keepLoaded(await readTranscript(client, sessionId, timelineId, queries.getQueryData<Transcript>(threadKey)), queries.getQueryData<Transcript>(threadKey)),
   });
 
   const branches = timelines.data?.items ?? [];
@@ -368,6 +368,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const last = stored[stored.length - 1];
   useEffect(() => {
     if (last !== undefined && !isTerminal(last.state) && follower.turnId === null) {
+      const opened = transcript.data?.items[transcript.data.items.length - 1]?.turn;
       follower.follow(
         last.turnId,
         last.userText,
@@ -377,7 +378,8 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
         },
         () => void refresh(),
         refreshContext,
-        transcript.data?.items[transcript.data.items.length - 1]?.turn.originTimelineId ?? null,
+        opened?.originTimelineId ?? null,
+        { cursor: opened?.lastAppliedSeq ?? 0, view: last },
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -387,7 +389,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const shownTimeline = transcript.data?.timeline.id ?? activeTimeline;
   const liveHere = follower.timelineId === null || shownTimeline === null || follower.timelineId === shownTimeline;
   const liveElsewhere = follower.live === null || liveHere ? null : follower.timelineId;
-  const liveId = follower.live === null || !liveHere ? null : follower.turnId;
+  const liveId = follower.live === null || follower.holding || !liveHere ? null : follower.turnId;
   const liveUserText = follower.live?.userText ?? "";
   const merged: TurnView[] = useMemo(() => {
     probeRender("transcript-structure");
@@ -587,7 +589,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
       <div className="flex min-h-0 flex-1">
         { }
         <div className="chat-transcript-column relative flex min-w-0 flex-1 flex-col">
-        <TranscriptScroller handle={scroller} ready={isLoaded(transcriptState) && editorReady} className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} liveMark={liveView === null ? null : railMarkOf(presented(liveView), railAgentRefs)} inset={dock.height} messageIdOf={slotKey} onReveal={revealTurn} />}>
+        <TranscriptScroller handle={scroller} ready={isLoaded(transcriptState) && editorReady} arrived={isLoaded(transcriptState)} className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} liveMark={liveView === null ? null : railMarkOf(presented(liveView), railAgentRefs)} inset={dock.height} messageIdOf={slotKey} onReveal={revealTurn} />}>
               <MessageScrollerContent>
                 <ThreadNotice mode={mode} message={transcript.error === null ? "" : messageOf(transcript.error)} onRetry={() => void transcript.refetch()} />
                 <Slot slot={UiSlot.ChatThreadBefore} ctx={slotContext} />

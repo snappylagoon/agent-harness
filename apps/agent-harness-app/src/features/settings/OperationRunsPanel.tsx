@@ -1,5 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
-import { listAllSessions } from "../sessions/ListAll";
+import { useSessionList } from "../pickers/Hooks";
 import { useState } from "react";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
@@ -13,7 +12,6 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import { SettingsStatus, SettingsTable } from "@/features/settings/SettingsTable";
 
 import { useClient } from "../../client/ClientProvider";
-import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
 import { formatTime, formatTokens, formatUsd } from "../../lib/Format";
 import { operationLabel } from "../operations/Catalogue";
@@ -103,7 +101,7 @@ export function OperationRunsTable({ sessionId, aspect }: { sessionId: string; a
 
 export function OperationRunsPanel({ aspect, open, onClose }: { aspect: CatalogueAspect; open: boolean; onClose: () => void }) {
   const client = useClient();
-  const sessions = useQuery({ queryKey: keys.sessions.list(), queryFn: () => listAllSessions(client, {}), enabled: open });
+  const sessions = useSessionList(open);
   const [picked, setPicked] = useState<string | null>(null);
   const items = sessions.data ?? [];
   const sessionId = picked ?? items[0]?.id ?? null;

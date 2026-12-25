@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
+import { shownLive } from "@agent-harness/app/features/chat/CatchUp";
 import { followReducer } from "@agent-harness/app/features/chat/useFollow";
 import { emptyLiveTurn } from "@agent-harness/app/feed/Reducer";
 import { FeedKind } from "@agent-harness/app/feed/Kinds";
 
 
-const running = { turnId: "t1", timelineId: null, live: emptyLiveTurn("hello", "t1"), error: null };
+const running = { turnId: "t1", timelineId: null, live: emptyLiveTurn("hello", "t1"), shown: shownLive, error: null };
 
 const staleLine = { e: { seq: 1, kind: FeedKind.modelDelta, delta: { kind: "text", text: "old" } } };
 test.each([
@@ -17,7 +18,7 @@ test.each([
 
 describe("followReducer, a failed feed", () => {
   test("clears the live view, keeps the turn id (no second follow) and the message", () => {
-    expect(followReducer(running, { type: "failed", turnId: "t1", message: "dropped" })).toEqual({ turnId: "t1", timelineId: null, live: null, error: "dropped" });
+    expect(followReducer(running, { type: "failed", turnId: "t1", message: "dropped" })).toEqual({ turnId: "t1", timelineId: null, live: null, shown: shownLive, error: "dropped" });
   });
 
   test("of another turn changes nothing", () => {

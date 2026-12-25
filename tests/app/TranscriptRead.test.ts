@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { TRANSCRIPT_STEP, TRANSCRIPT_WINDOW, readOlder, readTranscript, withOlder } from "@agent-harness/app/features/chat/Transcript";
+import { REFRESH_PAGE, TRANSCRIPT_STEP, TRANSCRIPT_WINDOW, readOlder, readTranscript, withOlder } from "@agent-harness/app/features/chat/Transcript";
 import type { Transcript } from "@agent-harness/app/features/chat/Transcript";
 
 const timeline = { id: "tl" };
@@ -67,34 +67,25 @@ describe("the thread is read newest first", () => {
   });
 });
 
-describe("a refresh keeps what is loaded and reads forward", () => {
-  test("it asks only after the last settled turn and keeps the older cursor", async () => {
-    const { client, asked } = host();
-    const first = await readTranscript(client, "s", null, undefined);
-    const grown = [...ALL, turn(121)];
+describe("a refresh reads newest first back to the last known ended turn", () => {
+  test.each([
+    { added: 1, pages: 1 },
+    { added: REFRESH_PAGE + 2, pages: 2 },
+  ])("$added new turns take $pages page(s) and keep the older cursor", async ({ added, pages }) => {
+    const first = await readTranscript(host().client, "s", null, undefined);
+    const grown = [...ALL, ...Array.from({ length: added }, (_, at) => turn(121 + at))];
     const next = host(grown);
     const read = await readTranscript(next.client, "s", null, first);
-    expect(next.asked.every((ask) => ask.order === undefined)).toBe(true);
-    expect(next.asked[0]!.cursor).toBe("119");
-    expect(depths(read)).toEqual([...depths(first), 121]);
+    expect(next.asked).toHaveLength(pages);
+    expect(next.asked.every((ask) => ask.order === "desc" && ask.limit === REFRESH_PAGE)).toBe(true);
+    expect(depths(read)).toEqual(grown.slice(first.items[0]!.turn.depth - 1).map((one) => one.turn.depth));
     expect(read.nextCursor).toBe(first.nextCursor);
-    expect(asked).toHaveLength(1);
   });
 
-  test("a loaded window with one settled turn reads from just before it", async () => {
-    const turns = [turn(1), turn(2, "running")];
-    const { client, asked } = host(turns);
-    const first = await readTranscript(client, "s", null, undefined);
-    const again = await readTranscript(client, "s", null, { ...first, items: [turns[0]!, turns[1]!] } as never);
-    expect(asked.at(-1)).toEqual({ order: undefined, cursor: "0", limit: 200 });
-    expect(depths(again)).toEqual([1, 2]);
-  });
-
-  test("a thread with no settled turn is read again from the newest page", async () => {
-    const turns = [turn(1, "running")];
-    const { client, asked } = host(turns);
+  test("a thread with no ended turn is read again from the newest page", async () => {
+    const { client, asked } = host([turn(1, "running")]);
     const first = await readTranscript(client, "s", null, undefined);
     await readTranscript(client, "s", null, first);
-    expect(asked.map((ask) => ask.order)).toEqual(["desc", "desc"]);
+    expect(asked.map((ask) => ask.limit)).toEqual([TRANSCRIPT_WINDOW, TRANSCRIPT_WINDOW]);
   });
 });

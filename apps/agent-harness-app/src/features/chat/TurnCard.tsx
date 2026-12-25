@@ -57,7 +57,8 @@ export { turnSpinnerStatus } from "../../feed/TurnWork";
 
 /** A turn with clipped tool results reads its whole self when a work drawer opens; any other turn is drawn as it is. */
 function TurnCardView(props: TurnCardProps) {
-  return props.view.clipped === true ? <ClippedTurnCard {...props} /> : <TurnCardBody {...props} />;
+  // A paged turn can gain clipped results with an older page: it takes this path from the start, so the card is not remounted.
+  return props.view.clipped === true || props.view.paged === true ? <ClippedTurnCard {...props} /> : <TurnCardBody {...props} />;
 }
 
 function ClippedTurnCard(props: TurnCardProps) {

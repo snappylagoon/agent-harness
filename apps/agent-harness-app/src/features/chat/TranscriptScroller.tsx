@@ -21,6 +21,8 @@ type Props = {
   readonly handle?: Ref<TranscriptScrollerHandle>;
   /** Opt in to the open gate: false while the transcript loads, true once its turns are in. The chat is hidden until its end holds still. */
   readonly ready?: boolean;
+  /** The turns are in the page but `ready` is not yet true: keep them hidden. */
+  readonly arrived?: boolean;
 };
 
 export type TranscriptScrollerHandle = {
@@ -89,12 +91,12 @@ function ours(viewport: HTMLElement, top: number, pending: Pending): boolean {
   return top <= pending.settledTop + 1 || Math.abs(top - edge) <= 1;
 }
 
-export function TranscriptScroller({ className, viewportClassName, viewportStyle, buttonStyle, children, overlay, handle, ready }: Props) {
+export function TranscriptScroller({ className, viewportClassName, viewportStyle, buttonStyle, children, overlay, handle, ready, arrived }: Props) {
   const [state, dispatch] = useReducer(reduceFollow, FOLLOWING);
   const [jump, setJump] = useState<ScrollJump | null>(null);
   const previousTop = useRef(0);
   const viewport = useRef<HTMLDivElement | null>(null);
-  const settle = useOpenSettle(viewport, ready);
+  const settle = useOpenSettle(viewport, ready, arrived);
   const phase = useRef<FollowState>(state);
   const reveal = useRef<Pending | null>(null);
   const token = useRef(0);

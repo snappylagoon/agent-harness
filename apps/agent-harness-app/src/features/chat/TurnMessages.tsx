@@ -385,12 +385,14 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
           <MessageAttachments attachments={view.attachments} align="start" />
           {waitingForMembers ? null : <WorkLayout
             view={view}
+            sessionId={sessionId}
             work={workOf(view)}
             harnessName={harnessName}
             label={chairStarted ? "Starting Chair Synthesis" : undefined}
             recipientOf={recipientOf}
             tail={view.reasoning === "" ? null : thought(view.reasoning, view.live, "thinking")}
             nodes={view.parts.map((part, index) => {
+            const row = view.paged === true ? index - view.parts.length : index;
             switch (part.kind) {
               case "text": {
                 if (index === lastText && councilRun != null) {
@@ -399,29 +401,29 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
                 if (sessionType === COUNCIL_SESSION_TYPE) {
                   const { block, rest } = parseAgentBlock(part.text);
                   if (block?.kind === AgentBlockKind.Council) return (
-                    <Fragment key={`p${index}`}>
-                      <CouncilResult block={block} sessionId={sessionId} clampKey={`${view.turnId}:council:${index}`} />
+                    <Fragment key={`p${row}`}>
+                      <CouncilResult block={block} sessionId={sessionId} clampKey={`${view.turnId}:council:${row}`} />
                       {rest === "" ? null : <Markdown>{rest}</Markdown>}
                     </Fragment>
                   );
                 }
-                return <Markdown key={`p${index}`}>{part.text}</Markdown>;
+                return <Markdown key={`p${row}`}>{part.text}</Markdown>;
               }
               case "reasoning":
-                return thought(part.text, false, `p${index}`);
+                return thought(part.text, false, `p${row}`);
               case "user":
                 return (
-                  <div key={`p${index}`} data-event="user" data-status={part.status} className="flex w-full flex-col items-end gap-2">
+                  <div key={`p${row}`} data-event="user" data-status={part.status} className="flex w-full flex-col items-end gap-2">
                     {userRow(part.message, 1)}
                   </div>
                 );
               case "compaction":
-                return <CompactionRow key={`p${index}`} part={part} />;
+                return <CompactionRow key={`p${row}`} part={part} />;
               case "skill":
-                return <SkillRows key={`p${index}`} part={part} />;
+                return <SkillRows key={`p${row}`} part={part} />;
               case "report":
                 return (
-                  <div key={`p${index}`} data-event="report" data-status={part.status} className="contents">
+                  <div key={`p${row}`} data-event="report" data-status={part.status} className="contents">
                     <SubAgentGroup kind={GroupKind.Reported} entries={entriesOfResults(part.results)} sessionId={sessionId ?? ""} />
                   </div>
                 );

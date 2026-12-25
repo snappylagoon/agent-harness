@@ -22,6 +22,10 @@ const gate = params.get("gate") !== "0";
 const measured = params.get("measured") !== "0";
 // warm=1: the code editor is loaded before the chat opens (an app that has been open a while); warm=0: the very first chat after a cold start.
 const warm = params.get("warm") !== "0";
+// A heavy newest turn: `blocks` code blocks in its answer, `md` KiB of prose in it, `tools` tool calls before it.
+const blocks = Number(params.get("blocks") ?? "0");
+const prose = Number(params.get("md") ?? "0");
+const toolCount = Number(params.get("tools") ?? "0");
 
 const demo = createDemoBackend({ validate: true });
 const queries = createQueryClient();
@@ -55,21 +59,36 @@ const turn = (at: number): TurnView => ({
   endedAt: NOW - 600_000 + at * 1000 + 20_000,
 });
 
-const TURNS = Array.from({ length: count }, (_, at) => turn(at));
+const SENTENCE = "It reads the **value**, checks `the input` and writes the [result](https://example.com). ";
+const heavyAnswer = (): string => {
+  const sections = Math.max(1, blocks, Math.ceil(prose / 2));
+  const repeat = prose > 0 ? Math.ceil((prose * 1024) / (SENTENCE.length * sections)) : 2;
+  return Array.from({ length: sections }, (_, at) => `## Section ${at + 1}\n\n${SENTENCE.repeat(repeat)}${at < blocks ? `\n\n${code(8 + (at % 9), at)}` : ""}`).join("\n\n");
+};
+
+function heavy(view: TurnView): TurnView {
+  if (blocks === 0 && prose === 0 && toolCount === 0) return view;
+  const calls = Array.from({ length: toolCount }, (_, at) => `call${at}`);
+  const tools = Object.fromEntries(calls.map((callId) => [callId, { callId, toolUseId: callId, name: "bash", input: { command: `echo ${callId}` }, status: "succeeded" as const, output: "line of output\n".repeat(20), isError: false }]));
+  const answer = blocks === 0 && prose === 0 ? view.parts : [{ kind: "text" as const, text: `${heavyAnswer()}\n\nThe end of the answer.` }];
+  return { ...view, tools, parts: [...calls.map((callId) => ({ kind: "tool" as const, callId })), ...answer] };
+}
+
+const TURNS = Array.from({ length: count }, (_, at) => (at === count - 1 ? heavy(turn(at)) : turn(at)));
 
 function Fixture() {
   const [loaded, setLoaded] = useState(false);
   const editorReady = useCodeEditorReady(gate ? 400 : 0);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    void (warm ? preloadCodeEditor() : Promise.resolve()).then(() => { timer = setTimeout(() => setLoaded(true), delay); });
+    void (warm ? preloadCodeEditor() : Promise.resolve()).then(() => { timer = setTimeout(() => { performance.mark("open-loaded"); setLoaded(true); }, delay); });
     return () => clearTimeout(timer);
   }, []);
   return (
     <ClientProvider value={{ mode: "demo", client: demo.client, label: "fixture" }}>
       <QueryClientProvider client={queries}>
         <div className="mx-auto flex h-full max-w-3xl flex-col bg-background text-foreground">
-          <TranscriptScroller {...(gate ? { ready: loaded && editorReady } : {})} viewportClassName="pt-6 px-4">
+          <TranscriptScroller {...(gate ? { ready: loaded && editorReady, arrived: loaded } : {})} viewportClassName="pt-6 px-4">
             <MessageScrollerContent>
               {loaded ? null : <p role="status" className="text-sm text-muted-foreground">Loading…</p>}
               {loaded ? TURNS.map((view, index) => (

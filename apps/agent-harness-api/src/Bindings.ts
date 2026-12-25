@@ -319,7 +319,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "sessions.transcript": async (c, p) => {
     const depth = afterDepthOf(p.cursor);
     const newest = p.order === "desc";
-    const out = await c.host.getTranscript({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId, ...(newest ? { newestFirst: true, beforeDepth: depth ?? null } : { afterDepth: depth }), limit: p.limit });
+    const out = await c.host.getTranscript({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId, ...(newest ? { newestFirst: true, beforeDepth: depth ?? null } : { afterDepth: depth }), limit: p.limit, tail: p.tail });
     const next = newest ? out.nextBeforeDepth : out.nextAfterDepth;
     return { timeline: out.timeline, items: out.items.map((item) => transcriptTurnView(item, { lean: p.lean === true })), nextCursor: next === null ? null : String(next) };
   },
@@ -505,6 +505,11 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "marketplace.remove": (c, p) => c.host.marketplaceRemove({ kind: p.kind, ref: p.ref, scope: p.scope }),
   "marketplace.upload": async (c, p) => c.host.marketplaceUpload({ name: p.name, data: await bodyBytes(c.body, ZIP_LIMITS.zipBytes) }),
   "marketplace.set_enabled": (c, p) => c.host.marketplaceSetEnabled({ ref: p.ref, enabled: p.enabled, scope: p.scope }),
+  "turns.messages.list": async (c, p) => {
+    const out = await c.host.listTurnMessages({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, beforeSequence: p.beforeSequence, limit: p.limit });
+    const { turn: _turn, ...page } = transcriptTurnView(out, { lean: p.lean === true }) as ReturnType<typeof transcriptTurnView> & { readonly olderBeforeSequence: number | null };
+    return page;
+  },
   "turns.tool_results": async (c, p) => ({ items: await c.host.getToolResults({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, toolUseIds: p.toolUseIds }) }),
   "turns.get": async (c, p) => transcriptTurnView(await c.host.getTurn({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId })),
   "turns.calls": async (c, p) => turnCallsView(await c.host.turnCalls({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId })),

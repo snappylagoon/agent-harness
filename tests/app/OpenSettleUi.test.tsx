@@ -9,7 +9,7 @@ import { cleanup, fireEvent, releaseDom, render } from "./Dom";
 releaseDom();
 afterEach(cleanup);
 
-const view = (ready?: boolean) => <TranscriptScroller {...(ready === undefined ? {} : { ready })}><MessageScrollerContent><p>Messages</p></MessageScrollerContent></TranscriptScroller>;
+const view = (ready?: boolean, arrived = false) => <TranscriptScroller {...(ready === undefined ? {} : { ready })} arrived={arrived}><MessageScrollerContent><p>Messages</p></MessageScrollerContent></TranscriptScroller>;
 const settling = (container: HTMLElement): string | null => container.querySelector("[data-slot=message-scroller-viewport]")!.getAttribute("data-settling");
 const frames = async (count: number): Promise<void> => {
   for (let step = 0; step < count; step += 1) await act(async () => { await new Promise<void>((resolve) => requestAnimationFrame(() => resolve())); });
@@ -28,6 +28,17 @@ describe("the open gate of the transcript", () => {
     rerender(view(true));
     await frames(0);
     expect(settling(container)).toBe("true");
+    await frames(4);
+    expect(settling(container)).toBeNull();
+  });
+
+  test("turns that arrive before the chat is ready are never drawn unsettled", async () => {
+    const { container, rerender } = render(view(false));
+    rerender(view(false, true));
+    expect(settling(container)).toBe("true");
+    await frames(4);
+    expect(settling(container)).toBe("true");
+    rerender(view(true, true));
     await frames(4);
     expect(settling(container)).toBeNull();
   });

@@ -84,3 +84,4 @@ export type { ComputerAutomationRecord, ComputerGrant, ComputerTarget, ComputerA
 export { holdTurnUnit, turnUnitOf } from "./TurnUnits";
 
 export type { ILabelRepository } from "./repositories/Labels";
+export { hiddenMessageIds, isShownMessage, shownParts } from "./TranscriptVisibility";

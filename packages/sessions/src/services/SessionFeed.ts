@@ -138,7 +138,8 @@ async function* followRaw(env: SessionEnv, input: FollowTurnInput): AsyncGenerat
       try {
         const head = attached.backlog[0];
         const first = head !== undefined ? seqOf(head) : null;
-        if (attached.trimmed && (first === null || first > last + 1)) {
+        // A channel can also start late without trimming: a turn resumed after its channel was dropped, or after a restart.
+        if (first !== null ? first > last + 1 : attached.trimmed) {
           const through = first !== null ? first - 1 : null;
           for await (const line of stored(env, turnId, last, through, deltas)) {
             last = seqOf(line);

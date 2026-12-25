@@ -17,7 +17,19 @@ const resources = join(native, "resources/managed"), stage = join(resources, `st
 mkdirSync(stage, { recursive: true });
 const start = Date.now();
 const progress = (step: string) => console.log(`managed preparation ${step} elapsed=${Math.round((Date.now() - start) / 1000)}s`);
-const buildEnv = { SystemRoot: process.env.SystemRoot ?? "C:/Windows", PATH: `${join(homedir(), ".cargo/bin")};C:/Windows/system32;C:/Program Files/Git/cmd` };
+const sysRoot = process.env.SystemRoot ?? "C:/Windows";
+const sysDrive = process.env.SystemDrive ?? (/^[A-Za-z]:/.exec(sysRoot)?.[0] ?? "C:");
+const buildEnv = {
+  SystemRoot: sysRoot,
+  SystemDrive: sysDrive,
+  ProgramData: process.env.ProgramData ?? `${sysDrive}/ProgramData`,
+  ProgramFiles: process.env.ProgramFiles ?? `${sysDrive}/Program Files`,
+  "ProgramFiles(x86)": process.env["ProgramFiles(x86)"] ?? `${sysDrive}/Program Files (x86)`,
+  USERPROFILE: process.env.USERPROFILE ?? homedir(),
+  ...(process.env.TEMP ? { TEMP: process.env.TEMP } : {}),
+  ...(process.env.TMP ? { TMP: process.env.TMP } : {}),
+  PATH: `${join(homedir(), ".cargo/bin")};${sysDrive}/Windows/system32;${sysDrive}/Program Files/Git/cmd`,
+};
 async function run(step: string, program: string, args: string[], compilerSource?: string, extraEnv: Record<string, string> = {}) {
   progress(step);
   const child = Bun.spawn([program, ...args], { cwd: root, env: { ...buildEnv, ...(compilerSource ? { NORMAL_PROVIDER_BUILD_SOURCE: compilerSource } : {}), ...extraEnv }, stdin: "ignore", stdout: "inherit", stderr: "inherit", windowsHide: true });

@@ -1,12 +1,24 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
-import { buildEnv, hookOf, slotsOf } from "@agent-harness/app/features/rebuild/Plan";
+import { buildEnv, hookOf, plainWindowsPath, slotsOf } from "@agent-harness/app/features/rebuild/Plan";
+import { expandWindowsVars, windowsRunnerEnv } from "@agent-harness/app-scripts/RebuildDesktop";
+
+describe("plainWindowsPath", () => {
+  test.each([
+    ["a verbatim drive path", "\\\\?\\C:\\Users\\me\\AppData\\Roaming\\com.agentharness.desktop", "C:\\Users\\me\\AppData\\Roaming\\com.agentharness.desktop"],
+    ["a verbatim UNC path", "\\\\?\\UNC\\server\\share\\folder", "\\\\server\\share\\folder"],
+    ["an ordinary Win32 path", "C:\\orca\\repo", "C:\\orca\\repo"],
+  ])("%s", (_name, input, expected) => {
+    expect(plainWindowsPath(input)).toBe(expected);
+  });
+});
 
 describe("the slots", () => {
-  test("two worktrees next to the main checkout", () => {
+  test("two worktrees next to the main checkout, stripping any verbatim prefix", () => {
     const main = join("C:\\", "orca", "repo");
     expect(slotsOf(main)).toEqual([join("C:\\", "orca", "repo-worktrees", "app-run"), join("C:\\", "orca", "repo-worktrees", "app-run-b")]);
+    expect(slotsOf(`\\\\?\\${main}`)).toEqual([join("C:\\", "orca", "repo-worktrees", "app-run"), join("C:\\", "orca", "repo-worktrees", "app-run-b")]);
   });
 });
 
@@ -17,6 +29,38 @@ describe("the environment of the build", () => {
   });
   test("sets the chosen profile", () => {
     expect(buildEnv(base, "gw")).toEqual({ PATH: "p", HOME: "h", AGENT_HARNESS_MODEL_PROFILE: "gw" });
+  });
+
+  test("reconstructs standard Windows variables and PATH when started from the scrubbed managed launcher", () => {
+    const scrubbed = {
+      AGENT_HARNESS_DATA_DIR: "\\\\?\\C:\\Users\\me\\AppData\\Roaming\\com.agentharness.desktop",
+      APPDATA: "C:\\Users\\me\\AppData\\Roaming",
+      LOCALAPPDATA: "C:\\Users\\me\\AppData\\Local",
+      SystemRoot: "C:\\Windows",
+      TEMP: "C:\\Users\\me\\AppData\\Local\\Temp",
+      TMP: "C:\\Users\\me\\AppData\\Local\\Temp",
+    };
+    const env = windowsRunnerEnv(scrubbed, "os-llm-gateway-apex", {
+      bunPath: "\\\\?\\C:\\Users\\me\\AppData\\Roaming\\npm\\node_modules\\bun\\bin\\bun.exe",
+      home: "C:\\Users\\me",
+      registryPaths: () => ["%SystemRoot%\\system32;C:\\Program Files\\Git\\cmd", "%USERPROFILE%\\AppData\\Roaming\\npm"],
+    });
+    expect(env.AGENT_HARNESS_DATA_DIR).toBeUndefined();
+    expect(env.AGENT_HARNESS_MODEL_PROFILE).toBe("os-llm-gateway-apex");
+    expect(env.SystemDrive).toBe("C:");
+    expect(env.USERPROFILE).toBe("C:\\Users\\me");
+    expect(env.ProgramData).toBe("C:\\ProgramData");
+    expect(env.ComSpec).toBe(join("C:\\Windows", "System32", "cmd.exe"));
+    expect(env.PATH?.split(";").slice(0, 4)).toEqual([
+      "C:\\Users\\me\\AppData\\Roaming\\npm\\node_modules\\bun\\bin",
+      "C:\\Windows\\system32",
+      "C:\\Program Files\\Git\\cmd",
+      "C:\\Users\\me\\AppData\\Roaming\\npm",
+    ]);
+  });
+
+  test("expandWindowsVars resolves placeholders case-insensitively and leaves unknown ones intact", () => {
+    expect(expandWindowsVars("%userprofile%\\bin;%UNKNOWN%", { USERPROFILE: "C:\\Users\\me" })).toBe("C:\\Users\\me\\bin;%UNKNOWN%");
   });
 });
 

@@ -6,6 +6,7 @@
 !/binaries/.gitkeep
 # Copied from config/plugins.consumer.yaml by `bun run sidecar`
 /resources/plugins.yaml
+/resources/profile_plugins.yaml
 /resources/model_labs.yaml
 /resources/model_providers.yaml
 /resources/system_prompt.md

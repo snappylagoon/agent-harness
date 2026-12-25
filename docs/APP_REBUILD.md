@@ -2,7 +2,7 @@
 
 The command palette has **Rebuild the app**. It builds the latest `dev` in a separate folder while the app keeps working, then swaps: the app closes and the new build opens. It exists for the desktop app that runs from a checkout (`bun run app:desktop:local`). An installed app is not built from a checkout, so the command is hidden there.
 
-The app starts the runner with full paths. It does not trust its own `PATH`, which can be short when the app starts from a shortcut or from the managed launcher. Windows PowerShell comes from `%SystemRoot%\System32\WindowsPowerShell\v1.0`. Bun comes from the file named by `AGENT_HARNESS_BUN` (a path to `bun.exe`), then `PATH`, then `BUN_INSTALL\bin`, then `%USERPROFILE%\.bun\bin`, then the npm global folder `%APPDATA%\npm`. In each folder the app looks for `bun.exe` and for `node_modules\bun\bin\bun.exe`: a bun installed with `npm install -g bun` has only a `bun.cmd` shim in the npm folder, and the real program sits in that package. When bun is nowhere, the start fails with `rebuild_start_failed: bun was not found`, and the message lists the places it looked in.
+The app starts the runner with full plain Win32 paths (stripping any Windows `\\?\` verbatim prefix). It does not trust its own `PATH`, which is cleared when the app starts from the managed launcher. Bun comes from the file named by `AGENT_HARNESS_BUN` (a path to `bun.exe`), then `PATH`, then `BUN_INSTALL\bin`, then `%USERPROFILE%\.bun\bin` (recovering the home folder from `%LOCALAPPDATA%` or `%APPDATA%` when `USERPROFILE` was cleared), then the npm global folder `%APPDATA%\npm`. In each folder the app looks for `bun.exe` and for `node_modules\bun\bin\bun.exe`: a bun installed with `npm install -g bun` has only a `bun.cmd` shim in the npm folder, and the real program sits in that package. When bun is nowhere, the start fails with `rebuild_start_failed: bun was not found`, and the message lists the places it looked in.
 
 ## What the person sees
 
@@ -23,7 +23,7 @@ The app starts the runner with full paths. It does not trust its own `PATH`, whi
 
 The page sends only a profile name. It never sends a command line. The native command checks the name (`[a-z0-9-]`, at most 64 characters, or empty for the default) and starts the runner; the runner checks it again and refuses a name that has no profile folder.
 
-**Detached.** The native command starts the runner through `Start-Process`, so the runner is not a descendant of the app: the last step stops the app (`taskkill /T`), and a descendant would die with it. Output goes to `<data>/rebuild/rebuild.log` and `rebuild-error.log`.
+**Detached.** The native command runs `bun.exe ... RebuildDesktop.ts --spawn`, which opens `<data>/rebuild/rebuild.log` directly, spawns a detached background copy of `RebuildDesktop.ts` without `--spawn`, and exits at once. The background runner's parent is that short-lived trampoline rather than the app, so the swap step (`taskkill /T`) stops the app without stopping the runner. Passing literal paths directly to Bun avoids PowerShell `Start-Process` wildcard path resolution on `\\?\` or `[...]` paths. When the app started under the managed launcher's scrubbed environment, `windowsRunnerEnv` reconstructs standard Windows system variables (`SystemDrive`, `USERPROFILE`, `ProgramData`, `ComSpec`) and `PATH` from the Windows environment registry without leaking `AGENT_HARNESS_*` or `TAURI_*` variables of the running app. Output (stdout and stderr) goes to `<data>/rebuild/rebuild.log`.
 
 **Two slots.** A running exe is locked on Windows and cannot be built over. The runner builds in `<repo>-worktrees/app-run` or `app-run-b`, whichever the running app is not in (`slotFor`). The first rebuild creates a slot; later ones move it to the ref (`git checkout --detach`) and reuse its caches. A slot must have no tracked changes.
 
@@ -60,6 +60,6 @@ bun apps/agent-harness-app/scripts/RebuildDesktop.ts --data <app data folder> --
 
 ## Tests
 
-`tests/app/Rebuild.test.ts` (the transition table, stale events, what the person may do, the file reading, the slot, the profile name), `tests/scripts/RebuildDesktop.test.ts` (the helpers), `tests/scripts/RebuildDesktopFlow.test.ts` (the real runner against a throwaway checkout with stub build and run steps: the swap, a failed build, a cancel, an unknown profile, a second runner), and the Rust unit tests in `rebuild.rs`.
+`tests/app/Rebuild.test.ts` (the transition table, stale events, what the person may do, the file reading, the slot, the profile name), `tests/scripts/RebuildDesktop.test.ts` (the helpers and scrubbed Windows environment reconstruction), `tests/scripts/RebuildDesktopFlow.test.ts` (the real runner and `--spawn` detach against a throwaway checkout with stub build and run steps: the swap, a verbatim `\\?\` data path under a scrubbed environment with a profile hook and `plugins.yaml`, a failed build, a cancel, an unknown profile, a second runner), and the Rust unit tests in `rebuild.rs`.
 
-Not covered by a test: the real build, the PowerShell launch from the Tauri command, and the dialog in a real window. Try it once by hand after the first build that has this feature.
+Not covered by a test: the real managed build, the Tauri IPC handler call itself, and the dialog in a real window. Try it once by hand after building the desktop app.

@@ -124,6 +124,7 @@ describe("the slot", () => {
     ["the first slot builds into the second", "C:\\w\\app-run", "C:\\w\\app-run-b"],
     ["the second builds into the first", "C:/w/app-run-b/", "C:\\w\\app-run"],
     ["the case of the path does not matter", "c:\\W\\APP-RUN", "C:\\w\\app-run-b"],
+    ["a Windows verbatim prefix on the running slot still picks the other slot", "\\\\?\\C:\\w\\app-run", "C:\\w\\app-run-b"],
   ])("%s", (_name, running, expected) => {
     expect(slotFor(running, slots)).toBe(expected);
   });

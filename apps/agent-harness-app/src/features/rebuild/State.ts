@@ -13,6 +13,7 @@
 // Any other pair is a stale event: the state stays as it is.
 
 import { assertNever } from "@agent-harness/client-sdk";
+import { plainWindowsPath } from "./Plan";
 
 export const RebuildState = {
   Idle: "idle",
@@ -147,6 +148,6 @@ export const canAck = (status: RebuildStatus): boolean => status.state === Rebui
  * slots take turns.
  */
 export function slotFor(runningRoot: string, slots: readonly [string, string]): string {
-  const norm = (path: string): string => path.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
+  const norm = (path: string): string => plainWindowsPath(path).replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
   return norm(runningRoot) === norm(slots[0]) ? slots[1] : slots[0];
 }

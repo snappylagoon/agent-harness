@@ -1,11 +1,22 @@
-import { basename, dirname, join } from "node:path";
+// The pure parts of the rebuild runner (`scripts/RebuildDesktop.ts`), kept browser-safe (no `node:*` imports) so tests and the app
+// share one public module without breaking `BrowserSafeImports.test.ts`.
 
-// The pure parts of the rebuild runner (scripts/RebuildDesktop.ts), kept here so tests reach them through the app's public alias.
+/** Drops a Windows `\\?\` verbatim prefix (`\\?\C:\...` -> `C:\...`, `\\?\UNC\srv\share` -> `\\srv\share`). */
+export function plainWindowsPath(path: string): string {
+  if (path.startsWith("\\\\?\\UNC\\")) return `\\\\${path.slice("\\\\?\\UNC\\".length)}`;
+  if (/^\\\\\?\\[A-Za-z]:/.test(path)) return path.slice("\\\\?\\".length);
+  return path;
+}
 
-/** The two slots of a checkout: sibling worktrees next to the main checkout. */
+/** The two slots of a checkout: sibling worktrees next to the main checkout, preserving the path's separator. */
 export function slotsOf(main: string): readonly [string, string] {
-  const worktrees = join(dirname(main), `${basename(main)}-worktrees`);
-  return [join(worktrees, "app-run"), join(worktrees, "app-run-b")];
+  const clean = plainWindowsPath(main).replace(/[\\/]+$/, "");
+  const sep = clean.includes("\\") ? "\\" : "/";
+  const at = Math.max(clean.lastIndexOf("\\"), clean.lastIndexOf("/"));
+  const parent = at >= 0 ? clean.slice(0, at) : ".";
+  const name = at >= 0 ? clean.slice(at + 1) : clean;
+  const worktrees = `${parent}${sep}${name}-worktrees`;
+  return [`${worktrees}${sep}app-run`, `${worktrees}${sep}app-run-b`];
 }
 
 /** The environment of the build: nothing of the running app's own settings, only the chosen model profile. */

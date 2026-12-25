@@ -18,7 +18,6 @@ use tauri::AppHandle;
 const RUNNER: &str = "apps/agent-harness-app/scripts/RebuildDesktop.ts";
 const STATUS_FILE: &str = "status.json";
 const LOG_FILE: &str = "rebuild.log";
-const ERROR_LOG_FILE: &str = "rebuild-error.log";
 const LAST_PROFILE_FILE: &str = "last-profile.txt";
 const LOCK_FILE: &str = "lock";
 /// A runner writes its status every few seconds; a status newer than this is a live runner.
@@ -35,9 +34,25 @@ pub(crate) struct RebuildInfo {
     last_profile: Option<String>,
 }
 
+/// Drops the Windows `\\?\` verbatim prefix (`\\?\C:\...` -> `C:\...`, `\\?\UNC\server\share` -> `\\server\share`) so child tools
+/// (`git`, `cmd`, Node `path.resolve`, PowerShell) receive an ordinary Win32 path.
+pub(crate) fn plain_path(path: &Path) -> PathBuf {
+    let Some(text) = path.to_str() else { return path.to_path_buf() };
+    if let Some(unc) = text.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{unc}"));
+    }
+    if let Some(rest) = text.strip_prefix(r"\\?\") {
+        if rest.as_bytes().get(1) == Some(&b':') {
+            return PathBuf::from(rest);
+        }
+    }
+    path.to_path_buf()
+}
+
 /// The checkout an executable was built in: the nearest folder above it that holds the runner.
 pub(crate) fn find_root(exe: &Path) -> Option<PathBuf> {
-    exe.ancestors().skip(1).find(|dir| dir.join(RUNNER).is_file()).map(Path::to_path_buf)
+    let clean = plain_path(exe);
+    clean.ancestors().skip(1).find(|dir| dir.join(RUNNER).is_file()).map(Path::to_path_buf)
 }
 
 /// One plain word, or nothing (the default profile). The same rule as `PROFILE_PATTERN` in `State.ts`.
@@ -78,51 +93,41 @@ pub(crate) fn tail_of(path: &Path, max: u64) -> String {
     }
 }
 
-/// A value inside a single-quoted PowerShell string.
-pub(crate) fn ps_quote(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "''"))
-}
-
-/// The PowerShell that starts the runner apart from the app. `Start-Process` makes the runner a child of a PowerShell that
-/// exits at once, so it is not a descendant of the app: stopping the app (`taskkill /T`) does not stop it.
-pub(crate) fn launch_script(bun: &Path, root: &Path, dir: &Path, data: &Path, profile: &str) -> String {
-    let runner = root.join(RUNNER);
-    let arg = |value: &str| ps_quote(&format!("\"{value}\""));
-    let args = [
-        arg(&runner.to_string_lossy()),
-        ps_quote("--data"),
-        arg(&data.to_string_lossy()),
-        ps_quote("--root"),
-        arg(&root.to_string_lossy()),
-        ps_quote("--profile"),
-        arg(profile),
+/// The arguments passed to `bun.exe` to start the runner detached. `--spawn` tells `RebuildDesktop.ts` to open `<data>/rebuild/rebuild.log`,
+/// spawn a detached background copy of itself without `--spawn`, and return at once: the background runner's parent is the short-lived
+/// trampoline, not the app, so `taskkill /T` on the app during the swap does not kill the runner. Passing arguments directly avoids
+/// PowerShell `Start-Process` wildcard path resolution on `\\?\` or `[...]` paths.
+pub(crate) fn launch_args(root: &Path, data: &Path, profile: &str) -> Vec<OsString> {
+    let clean_root = plain_path(root);
+    let clean_data = plain_path(data);
+    vec![
+        OsString::from("--no-install"),
+        OsString::from("--no-env-file"),
+        clean_root.join(RUNNER).into_os_string(),
+        OsString::from("--spawn"),
+        OsString::from("--data"),
+        clean_data.into_os_string(),
+        OsString::from("--root"),
+        clean_root.into_os_string(),
+        OsString::from("--profile"),
+        OsString::from(profile),
     ]
-    .join(",");
-    format!(
-        "Start-Process -WindowStyle Hidden -FilePath {} -WorkingDirectory {} -ArgumentList @({}) -RedirectStandardOutput {} -RedirectStandardError {}",
-        ps_quote(&bun.to_string_lossy()),
-        ps_quote(&root.to_string_lossy()),
-        args,
-        ps_quote(&dir.join(LOG_FILE).to_string_lossy()),
-        ps_quote(&dir.join(ERROR_LOG_FILE).to_string_lossy()),
-    )
-}
-
-/// Where a program lives, without trusting the app's own PATH: a packaged or managed app can start with a short PATH, and a bare
-/// `powershell.exe` or `bun` is then "program not found". Looks in the given PATH first, then in the fixed places.
-pub(crate) fn find_program(file: &str, path: Option<&OsString>, fixed: &[PathBuf]) -> Option<PathBuf> {
-    let on_path = path.into_iter().flat_map(|value| std::env::split_paths(value).collect::<Vec<_>>());
-    on_path.chain(fixed.iter().cloned()).map(|dir| dir.join(file)).find(|candidate| candidate.is_file())
 }
 
 fn env_dir(name: &str) -> Option<PathBuf> {
-    std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from)
+    std::env::var_os(name).filter(|value| !value.is_empty()).map(|value| plain_path(Path::new(&value)))
 }
 
-/// Windows PowerShell: the full path under `%SystemRoot%`, which is not in the directories Windows searches for a bare name.
-fn powershell_program() -> PathBuf {
-    let fixed: Vec<PathBuf> = ["SystemRoot", "windir"].iter().filter_map(|name| env_dir(name)).map(|root| root.join("System32").join("WindowsPowerShell").join("v1.0")).collect();
-    find_program("powershell.exe", std::env::var_os("PATH").as_ref(), &fixed).unwrap_or_else(|| PathBuf::from("powershell.exe"))
+/// The user's home folder, even when the managed launcher cleared `USERPROFILE` and kept only `LOCALAPPDATA` / `APPDATA`
+/// (`<home>\AppData\Local` or `<home>\AppData\Roaming`).
+pub(crate) fn home_from_env(userprofile: Option<PathBuf>, local_appdata: Option<PathBuf>, appdata: Option<PathBuf>) -> Option<PathBuf> {
+    if userprofile.is_some() {
+        return userprofile;
+    }
+    [local_appdata, appdata].into_iter().flatten().find_map(|dir| {
+        let app_data = dir.parent()?;
+        app_data.file_name().is_some_and(|name| name.eq_ignore_ascii_case("AppData")).then(|| app_data.parent().map(Path::to_path_buf)).flatten()
+    })
 }
 
 /// The variable that names a `bun.exe` by hand, for a machine where none of the places below holds it.
@@ -134,12 +139,13 @@ const BUN_LAYOUTS: [&[&str]; 2] = [&["bun.exe"], &["node_modules", "bun", "bin",
 
 /// Finds `bun.exe`: the override first, then each directory of PATH and the fixed places, each in both layouts.
 pub(crate) fn find_bun(path: Option<&OsString>, over: Option<PathBuf>, fixed: &[PathBuf]) -> Option<PathBuf> {
-    if let Some(file) = over.filter(|file| file.is_file()) {
+    if let Some(file) = over.map(|p| plain_path(&p)).filter(|file| file.is_file()) {
         return Some(file);
     }
     let on_path = path.into_iter().flat_map(|value| std::env::split_paths(value).collect::<Vec<_>>());
     on_path
         .chain(fixed.iter().cloned())
+        .map(|dir| plain_path(&dir))
         .flat_map(|dir| BUN_LAYOUTS.iter().map(move |layout| layout.iter().fold(dir.clone(), |at, part| at.join(part))))
         .find(|candidate| candidate.is_file())
 }
@@ -150,7 +156,7 @@ fn bun_program() -> Option<PathBuf> {
     if let Some(install) = env_dir("BUN_INSTALL") {
         fixed.push(install.join("bin"));
     }
-    if let Some(home) = env_dir("USERPROFILE") {
+    if let Some(home) = home_from_env(env_dir("USERPROFILE"), env_dir("LOCALAPPDATA"), env_dir("APPDATA")) {
         fixed.push(home.join(".bun").join("bin"));
     }
     if let Some(roaming) = env_dir("APPDATA") {
@@ -159,8 +165,12 @@ fn bun_program() -> Option<PathBuf> {
     find_bun(std::env::var_os("PATH").as_ref(), env_dir(BUN_OVERRIDE_ENV), &fixed)
 }
 
+fn plain_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    crate::data_dir(app).map(|dir| plain_path(&dir)).map_err(|error| error.to_string())
+}
+
 fn rebuild_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = crate::data_dir(app).map_err(|error| error.to_string())?.join("rebuild");
+    let dir = plain_data_dir(app)?.join("rebuild");
     fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
     Ok(dir)
 }
@@ -217,11 +227,10 @@ pub(crate) fn app_rebuild_start(app: AppHandle, profile: String) -> Result<(), S
     if runner_live(&dir) {
         return Err("rebuild_running".into());
     }
-    let data = crate::data_dir(&app).map_err(|error| error.to_string())?;
+    let data = plain_data_dir(&app)?;
     let bun = bun_program().ok_or("rebuild_start_failed: bun was not found (looked in PATH, BUN_INSTALL, the .bun folder of the user profile and the npm global folder; set AGENT_HARNESS_BUN to the path of bun.exe)")?;
-    let script = launch_script(&bun, &root, &dir, &data, &profile);
-    let mut command = std::process::Command::new(powershell_program());
-    command.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
+    let mut command = std::process::Command::new(&bun);
+    command.current_dir(&root).args(launch_args(&root, &data, &profile));
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -232,7 +241,10 @@ pub(crate) fn app_rebuild_start(app: AppHandle, profile: String) -> Result<(), S
     if output.status.success() {
         Ok(())
     } else {
-        Err(format!("rebuild_start_failed: {}", String::from_utf8_lossy(&output.stderr).trim()))
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let detail = if !stderr.trim().is_empty() { stderr.trim() } else { stdout.trim() };
+        Err(format!("rebuild_start_failed: {}", if detail.is_empty() { format!("exit {}", output.status) } else { detail.to_owned() }))
     }
 }
 
@@ -266,18 +278,25 @@ mod tests {
     use super::*;
 
     fn folder(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("agha-rebuild-{name}-{}", std::process::id()));
+        let dir = plain_path(&std::env::temp_dir()).join(format!("agha-rebuild-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
     }
 
     #[test]
-    fn the_root_is_the_nearest_checkout_above_the_exe() {
+    fn verbatim_windows_prefixes_become_plain_win32_paths() {
+        assert_eq!(plain_path(Path::new(r"\\?\C:\Users\me\AppData\Roaming\com.agentharness.desktop")), PathBuf::from(r"C:\Users\me\AppData\Roaming\com.agentharness.desktop"));
+        assert_eq!(plain_path(Path::new(r"\\?\UNC\srv\share\dir")), PathBuf::from(r"\\srv\share\dir"));
+        assert_eq!(plain_path(Path::new(r"C:\Users\me\repo")), PathBuf::from(r"C:\Users\me\repo"));
+    }
+
+    #[test]
+    fn the_root_is_the_nearest_checkout_above_the_exe_without_verbatim_prefix() {
         let root = folder("root");
         fs::create_dir_all(root.join("apps/agent-harness-app/scripts")).unwrap();
         fs::write(root.join(RUNNER), "").unwrap();
-        let exe = root.join("apps/agent-harness-app/src-tauri/target/debug/managed/abc/normal-outer.exe");
+        let exe = PathBuf::from(format!(r"\\?\{}", root.join("apps/agent-harness-app/src-tauri/target/debug/agent-harness-app.exe").display()));
         assert_eq!(find_root(&exe), Some(root.clone()));
         assert_eq!(find_root(&std::env::temp_dir().join("elsewhere/app.exe")), None);
         let _ = fs::remove_dir_all(root);
@@ -317,29 +336,47 @@ mod tests {
     }
 
     #[test]
-    fn a_quote_in_a_path_cannot_leave_its_string() {
-        assert_eq!(ps_quote("a'b"), "'a''b'");
-        let script = launch_script(Path::new("C:\\b\\bun.exe"), Path::new("C:\\it's\\repo"), Path::new("C:\\d\\rebuild"), Path::new("C:\\d"), "gw");
-        assert!(script.contains("'C:\\it''s\\repo'"));
-        assert!(script.contains("'\"C:\\d\"'"));
-        assert!(script.contains("'--profile','\"gw\"'"));
-        assert!(script.starts_with("Start-Process -WindowStyle Hidden -FilePath 'C:\\b\\bun.exe'"));
+    fn launch_args_pass_plain_paths_and_keep_special_characters_literal() {
+        let args: Vec<String> = launch_args(
+            Path::new(r"\\?\C:\it's [here]\repo"),
+            Path::new(r"\\?\C:\Users\me\AppData\Roaming\com.agentharness.desktop"),
+            "os-llm-gateway-apex",
+        )
+        .into_iter()
+        .map(|s| s.to_string_lossy().into_owned())
+        .collect();
+        assert_eq!(
+            args,
+            vec![
+                "--no-install",
+                "--no-env-file",
+                &Path::new(r"C:\it's [here]\repo").join(RUNNER).to_string_lossy(),
+                "--spawn",
+                "--data",
+                r"C:\Users\me\AppData\Roaming\com.agentharness.desktop",
+                "--root",
+                r"C:\it's [here]\repo",
+                "--profile",
+                "os-llm-gateway-apex",
+            ]
+        );
     }
 
     #[test]
-    fn a_program_is_found_on_the_path_or_in_a_fixed_place() {
-        let dir = folder("program");
-        let (on_path, fixed) = (dir.join("a"), dir.join("b"));
-        fs::create_dir_all(&on_path).unwrap();
-        fs::create_dir_all(&fixed).unwrap();
-        fs::write(on_path.join("one.exe"), b"").unwrap();
-        fs::write(fixed.join("two.exe"), b"").unwrap();
-        let path = std::env::join_paths([&on_path]).unwrap();
-        assert_eq!(find_program("one.exe", Some(&path), &[fixed.clone()]), Some(on_path.join("one.exe")));
-        assert_eq!(find_program("two.exe", Some(&path), &[fixed.clone()]), Some(fixed.join("two.exe")));
-        assert_eq!(find_program("two.exe", None, &[fixed.clone()]), Some(fixed.join("two.exe")));
-        assert_eq!(find_program("three.exe", Some(&path), &[fixed]), None);
-        let _ = fs::remove_dir_all(dir);
+    fn home_is_recovered_from_appdata_when_userprofile_was_cleared() {
+        assert_eq!(
+            home_from_env(Some(PathBuf::from(r"C:\Users\direct")), Some(PathBuf::from(r"C:\Users\other\AppData\Local")), None),
+            Some(PathBuf::from(r"C:\Users\direct"))
+        );
+        assert_eq!(
+            home_from_env(None, Some(PathBuf::from(r"C:\Users\U005345\AppData\Local")), None),
+            Some(PathBuf::from(r"C:\Users\U005345"))
+        );
+        assert_eq!(
+            home_from_env(None, None, Some(PathBuf::from(r"C:\Users\U005345\AppData\Roaming"))),
+            Some(PathBuf::from(r"C:\Users\U005345"))
+        );
+        assert_eq!(home_from_env(None, Some(PathBuf::from(r"C:\custom\local")), None), None);
     }
 
     #[test]

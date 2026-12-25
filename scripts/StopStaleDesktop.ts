@@ -42,9 +42,15 @@ export function staleOf(running: readonly Running[], root: string, self: number 
   });
 }
 
+const systemBinary = (...parts: string[]): string => {
+  const root = process.env.SystemRoot ?? process.env.windir ?? "C:\\Windows";
+  const candidate = join(root, "System32", ...parts);
+  return existsSync(candidate) ? candidate : parts[parts.length - 1]!;
+};
+
 export function listRunning(): Running[] {
   const script = "Get-CimInstance Win32_Process | Select-Object @{n='id';e={[int]$_.ProcessId}},@{n='name';e={$_.Name}},@{n='path';e={$_.ExecutablePath}},@{n='command';e={$_.CommandLine}},@{n='parentId';e={[int]$_.ParentProcessId}} | ConvertTo-Json -Compress";
-  const out = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 5000 });
+  const out = spawnSync(systemBinary("WindowsPowerShell", "v1.0", "powershell.exe"), ["-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 5000 });
   if (out.status !== 0 || out.stdout.trim() === "") {
     throw new Error(`could not list the running processes: ${out.stderr.trim() || `exit ${out.status}`}`);
   }
@@ -80,7 +86,10 @@ export type RegistrationPorts = { read(path: string): unknown; exists(path: stri
 
 const appData = (): string | null => {
   const override = process.env.AGENT_HARNESS_DATA_DIR;
-  if (override) return resolve(override);
+  if (override) {
+    const clean = override.startsWith("\\\\?\\UNC\\") ? `\\\\${override.slice(8)}` : /^\\\\\?\\[A-Za-z]:/.test(override) ? override.slice(4) : override;
+    return resolve(clean);
+  }
   return process.env.APPDATA === undefined ? null : join(process.env.APPDATA, "com.agentharness.desktop");
 };
 
@@ -132,7 +141,7 @@ export type DesktopStopPorts = { list(): Running[]; stop(process: Running, timeo
 export function stopStaleDesktop(root: string = ROOT, ports?: DesktopStopPorts): { stopped: Running[]; failed: { process: Running; why: string }[] } {
   if (process.platform !== "win32" && ports === undefined) return { stopped: [], failed: [] };
   const native: DesktopStopPorts = ports ?? { list: listRunning, stop(one, timeoutMs) {
-    const killed = spawnSync("taskkill.exe", ["/PID", String(one.id), "/T", "/F"], { encoding: "utf8", timeout: timeoutMs });
+    const killed = spawnSync(systemBinary("taskkill.exe"), ["/PID", String(one.id), "/T", "/F"], { encoding: "utf8", timeout: timeoutMs });
     return killed.status === 0 ? null : (killed.stderr || killed.stdout || "stop timed out").trim();
   } };
   const attempted = new Map<number, Running>();
@@ -193,7 +202,7 @@ export function instanceProcessesOf(running: readonly Running[], rootPid: number
 }
 
 const killTree: DesktopStopPorts = { list: listRunning, stop(one, timeoutMs) {
-  const killed = spawnSync("taskkill.exe", ["/PID", String(one.id), "/T", "/F"], { encoding: "utf8", timeout: timeoutMs });
+  const killed = spawnSync(systemBinary("taskkill.exe"), ["/PID", String(one.id), "/T", "/F"], { encoding: "utf8", timeout: timeoutMs });
   return killed.status === 0 ? null : (killed.stderr || killed.stdout || "stop timed out").trim();
 } };
 

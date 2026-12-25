@@ -23,8 +23,13 @@ function checkout(build: string) {
   const data = join(base, "data");
   mkdirSync(join(main, "config"), { recursive: true });
   mkdirSync(join(main, "scripts"), { recursive: true });
+  mkdirSync(join(main, "apps", "agent-harness-app", "src-tauri"), { recursive: true });
   mkdirSync(data, { recursive: true });
   for (const name of ["model_labs.yaml", "model_providers.yaml", "system_prompt.md", "plugins.desktop.yaml"]) writeFileSync(join(main, "config", name), "x");
+  writeFileSync(
+    join(main, "apps", "agent-harness-app", "src-tauri", ".gitignore"),
+    "/resources/plugins.yaml\n/resources/profile_plugins.yaml\n/resources/model_labs.yaml\n/resources/model_providers.yaml\n/resources/system_prompt.md\n",
+  );
   const marks = join(base, "marks").replaceAll("\\", "/");
   mkdirSync(marks);
   const stub = (file: string): string => `bun -e "require('fs').writeFileSync('${marks}/${file}', process.env.AGENT_HARNESS_MODEL_PROFILE ?? 'default')"`;
@@ -37,7 +42,7 @@ function checkout(build: string) {
   // an empty project gets no lockfile, so the stub has one local dependency
   mkdirSync(join(main, "left"));
   writeFileSync(join(main, "left", "package.json"), JSON.stringify({ name: "left", version: "1.0.0" }));
-  writeFileSync(join(main, ".gitignore"), "node_modules\n");
+  writeFileSync(join(main, ".gitignore"), "node_modules\n/local/\n");
   sh(main, process.execPath, "install");
   sh(main, "git", "add", "-A");
   sh(main, "git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "stub");
@@ -53,7 +58,8 @@ async function until(check: () => boolean, what: string, ms = 90_000, data?: str
     if (check()) return;
     await Bun.sleep(100);
   }
-  const log = data !== undefined && existsSync(join(data, "runner.log")) ? readFileSync(join(data, "runner.log"), "utf8").slice(-2000) : "";
+  const logPath = data === undefined ? null : [join(data, "runner.log"), join(data, "rebuild", "rebuild.log")].find((path) => existsSync(path)) ?? null;
+  const log = logPath !== null ? readFileSync(logPath, "utf8").slice(-2000) : "";
   throw new Error(`STALE: ${what}\n${log}`);
 }
 
@@ -85,6 +91,41 @@ describe.skipIf(!windows)("the rebuild runner", () => {
     expect(await proc.exited).toBe(0);
     expect(existsSync(join(data, "rebuild", "lock"))).toBe(false);
   });
+
+  test("detaches with --spawn under a scrubbed managed-outer environment, a verbatim \\\\?\\ data path, a bun hook and profile plugins, and reuses the slot cleanly", async () => {
+    const { main, marks } = checkout("{built}");
+    const bracketData = join(main, "..", "data [managed] '1'");
+    mkdirSync(bracketData, { recursive: true });
+    mkdirSync(join(main, "local", "profiles", "gw"), { recursive: true });
+    writeFileSync(join(main, "local", "profiles", "gw", "plugins.yaml"), "plugins: []\n");
+    writeFileSync(
+      join(main, "local", "rebuild.json"),
+      JSON.stringify({ before: { gw: ["bun", "-e", `require("fs").writeFileSync(${JSON.stringify(join(marks, "hooked"))}, process.env.SystemDrive ?? "")`] } }),
+    );
+    const scrubbedEnv: Record<string, string> = {
+      AGENT_HARNESS_DATA_DIR: `\\\\?\\${bracketData}`,
+      APPDATA: process.env.APPDATA ?? join(tmpdir(), "roaming"),
+      LOCALAPPDATA: process.env.LOCALAPPDATA ?? join(tmpdir(), "local"),
+      SystemRoot: process.env.SystemRoot ?? "C:\\Windows",
+      TEMP: tmpdir(),
+      TMP: tmpdir(),
+    };
+    for (let pass = 1; pass <= 2; pass++) {
+      rmSync(join(marks, "hooked"), { force: true });
+      rmSync(join(marks, "ran"), { force: true });
+      const tramp = Bun.spawnSync(
+        [process.execPath, "--no-install", "--no-env-file", RUNNER, "--spawn", "--data", `\\\\?\\${bracketData}`, "--root", `\\\\?\\${main}`, "--profile", "gw"],
+        { cwd: main, env: scrubbedEnv, windowsHide: true },
+      );
+      expect(tramp.exitCode).toBe(0);
+      await until(() => statusOf(bracketData).state === "ready_to_swap", `pass ${pass} build finishes`, 90_000, bracketData);
+      expect(readFileSync(join(marks, "hooked"), "utf8")).toMatch(/^[A-Za-z]:$/);
+      writeFileSync(join(bracketData, "rebuild", "go"), "");
+      await until(() => statusOf(bracketData).state === "done", `pass ${pass} swap ends`, 30_000, bracketData);
+      expect(readFileSync(join(marks, "ran"), "utf8")).toBe("gw");
+    }
+    expect(readFileSync(join(bracketData, "rebuild", "rebuild.log"), "utf8")).toContain("done:");
+  }, 60_000);
 
   test("a failed build is failed at the build step and the app is never stopped", async () => {
     const { main, data, marks } = checkout('bun -e "process.exit(3)"');

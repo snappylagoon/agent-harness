@@ -223,19 +223,122 @@ describe("a person's no, or no answer", () => {
     expect([result.status, generator.calls]).toEqual([status, requests]);
   });
 
-  test("nobody answering in time is a denial by timeout, and ends the turn failed", async () => {
+  test.each([
+    ["the default (end_turn)", {}],
+    ["tell_model", { onDeny: "tell_model" as const }],
+  ])("nobody answering in time with %s rejects the call, tells the model to proceed differently, and the loop goes on", async (_name, extra) => {
+    const ran = runtime();
     const never = (): Promise<AiAnswer> => new Promise<AiAnswer>(() => undefined);
+    const generator = new ScriptedGenerator(toolCall("save"), answer("I will proceed in a different way."));
 
-    const { result } = await runDefault(
-      runtime(),
-      new ScriptedGenerator(toolCall("save"), answer("never")),
-      { approver: never, caller, approvalTimeout: 0.01 },
+    const { result, events } = await runDefault(
+      ran,
+      generator,
+      { approver: never, caller, approvalTimeout: 0.01, ...extra },
       true,
     );
 
-    expect(result.status).toBe(AiTurnOutcome.Failed);
-    expect(result.error?.code).toBe("approval_timeout");
-    expect(result.error?.message).toContain("nobody answered in 0.01 s");
+    expect(result.status).toBe(AiTurnOutcome.Completed);
+    expect(generator.calls).toBe(2);
+    expect(ran.invoked).toEqual([]);
+    const denied = eventsOf(events, "tool.approval_denied");
+    expect(denied).toHaveLength(1);
+    expect(denied[0]?.decidedBy).toBe("timeout");
+    expect(denied[0]?.reason).toContain("nobody answered in 0.01 s");
+    expect(denied[0]?.reason).toContain("proceed in a different way");
+    const tool = result.context.turn.messages.find((m) => m.role === AiRole.TOOL)?.content[0] as { output: string; isError: boolean };
+    expect(tool.isError).toBe(true);
+    expect(tool.output).toContain("approval_timeout");
+    expect(tool.output).toContain("proceed in a different way");
+  });
+
+  test("a question not answered within askTimeout completes with a recommendation prompt, and the loop goes on", async () => {
+    const never = (): Promise<AiAnswer> => new Promise<AiAnswer>(() => undefined);
+    const questionInput = {
+      title: "Architecture",
+      questions: [
+        { id: "db", title: "Which database?", options: [{ id: "sqlite", title: "SQLite" }, { id: "pg", title: "PostgreSQL" }] },
+        { id: "dir", title: "Which folder?", kind: "path", params: { kind: "folder" } },
+      ],
+    };
+    const generator = new ScriptedGenerator(
+      toolCall("ask_user_question", { input: questionInput }),
+      answer("Using SQLite as recommended, without guessing a folder."),
+    );
+
+    const { result, events } = await runDefault(
+      runtime(),
+      generator,
+      { approver: never, caller, askTimeout: 0.01 },
+      true,
+      { clientTools: [(await import("@agent-harness/agent/tools/Ask")).askUserQuestionSpec()] },
+    );
+
+    expect(result.status).toBe(AiTurnOutcome.Completed);
+    expect(generator.calls).toBe(2);
+    expect(eventsOf(events, "ask.expired")).toHaveLength(1);
+    const tool = result.context.turn.messages.find((m) => m.role === AiRole.TOOL)?.content[0] as { output: string; isError: boolean };
+    expect(tool.isError).toBe(false);
+    const parsed = JSON.parse(tool.output) as {
+      answered_by: string;
+      outcome: string;
+      timed_out: boolean;
+      note: string;
+      answers: readonly Record<string, unknown>[];
+    };
+    expect(parsed.answered_by).toBe("timeout");
+    expect(parsed.outcome).toBe("expired");
+    expect(parsed.timed_out).toBe(true);
+    expect(parsed.note).toContain("recommendation");
+    expect(parsed.note).toContain("do not guess a path");
+    expect(parsed.answers[1]?.["note"]).toContain("do not guess a path");
+  });
+
+  test("a resumed turn with AiExpired resolutions rejects timed-out approvals and lets timed-out questions proceed", async () => {
+    const ran = runtime();
+    const askSpec = (await import("@agent-harness/agent/tools/Ask")).askUserQuestionSpec();
+    const { AiExpiredSchema } = await import("@agent-harness/agent/records/Suspension");
+
+    const approvalGen = new ScriptedGenerator(toolCall("save", { id: "tu-a" }), answer("Proceeding without saving."));
+    const { result: resumedApproval } = await runDefault(
+      ran,
+      approvalGen,
+      {
+        suspend: true,
+        waitSeconds: 60,
+        resolutions: new Map([["approve:tu-a", AiExpiredSchema.parse({ askId: "approve:tu-a" })]]),
+        caller,
+      },
+      true,
+    );
+    expect(resumedApproval.status).toBe(AiTurnOutcome.Completed);
+    expect(approvalGen.calls).toBe(2);
+    expect(ran.invoked).toEqual([]);
+
+    const questionGen = new ScriptedGenerator(
+      toolCall("ask_user_question", {
+        id: "tu-q",
+        input: { title: "Pick", questions: [{ id: "q1", title: "Mode?", options: [{ id: "fast", title: "Fast" }] }] },
+      }),
+      answer("Proceeding with Fast."),
+    );
+    const { result: resumedQuestion } = await runDefault(
+      ran,
+      questionGen,
+      {
+        suspend: true,
+        waitSeconds: 60,
+        resolutions: new Map([["ask:tu-q", AiExpiredSchema.parse({ askId: "ask:tu-q" })]]),
+        caller,
+      },
+      true,
+      { clientTools: [askSpec] },
+    );
+    expect(resumedQuestion.status).toBe(AiTurnOutcome.Completed);
+    expect(questionGen.calls).toBe(2);
+    const tool = resumedQuestion.context.turn.messages.find((m) => m.role === AiRole.TOOL)?.content[0] as { output: string; isError: boolean };
+    expect(tool.isError).toBe(false);
+    expect(JSON.parse(tool.output)).toMatchObject({ outcome: "expired", timed_out: true, seconds: 60 });
   });
 
   test("an approver that throws is a denial by approver, and ends the turn failed", async () => {

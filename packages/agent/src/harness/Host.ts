@@ -12,7 +12,7 @@ import {
   approvalVerdictOfHeld,
 } from "../tools/ApprovalVerdict";
 import { AiErrorCode, CATALOG_TOOLS, assertNever } from "@agent-harness/core";
-import { ASK_USER_QUESTION, AiAskInputInvalid, answerResult, askUserQuestion } from "../tools/Ask";
+import { ASK_USER_QUESTION, AiAskInputInvalid, answerResult, askUserQuestion, expiredQuestionResult } from "../tools/Ask";
 import { AiToolCallSchema } from "../tools/Call";
 import { denied, refusal } from "../tools/Commands";
 import {
@@ -391,14 +391,7 @@ export class AiHost {
       }
       if (held instanceof AiHoldExpired) {
         this.inbox.put({ kind: "question_expired", toolUseId, ask, seconds: held.seconds } satisfies AiHostQuestionExpired);
-        return aiToolFailed(
-          aiToolError(
-            AiToolErrorKind.Timeout,
-            "question_expired",
-            `the person did not answer in ${held.seconds} s; no answer was filled in`,
-            false,
-          ),
-        );
+        return aiToolCompleted(expiredQuestionResult(ask, held.seconds));
       }
       if (held instanceof AiHoldBroke) {
         const ends = failedEnd(AiErrorCode.AskFailed, `${ASK_USER_QUESTION}: the question hold failed: ${describeError(held.error)}`);
@@ -509,7 +502,11 @@ export class AiHost {
           });
           break;
         }
-        case AiApprovalVerdictKind.TimedOut:
+        case AiApprovalVerdictKind.TimedOut: {
+          const { by, reason: why } = approvalDenialOf(verdict);
+          decided = decidedItem(request, ask, false, by, why);
+          break;
+        }
         case AiApprovalVerdictKind.ApproverFailed: {
           const { by, reason: why, code } = approvalDenialOf(verdict);
           decided = decidedItem(request, ask, false, by, why, { ends: failedEnd(code, `${plain}: ${why}`) });

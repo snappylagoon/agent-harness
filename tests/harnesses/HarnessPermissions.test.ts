@@ -145,4 +145,64 @@ describe("AiHost permission modes for external harness built-ins", () => {
 
     expect(seen).toEqual(["0418765239a2499c9cb430a1c5076d45", undefined]);
   });
+
+  test("AiHost.approve rejects on approvalTimeout without ending the turn failed", async () => {
+    const step = {
+      ...makeStep(
+        { mode: AiPermissionMode.Manual, allow: [], ask: [], deny: [], denyCommands: [], autonomous: false } as never,
+        () => new Promise(() => undefined),
+      ),
+      approvalTimeout: 0.01,
+    } as unknown as IAiHarnessServices;
+    const host = new AiHost(naming, step, ["execute"]);
+    const verdict = await host.approve({ toolName: "execute", input: { CommandLine: "rm -rf /tmp/x" }, toolUseId: "c1" });
+    expect(verdict.allow).toBe(false);
+    expect(verdict.message).toContain("approval was rejected; proceed in a different way");
+
+    const item1 = await host.inbox.get();
+    const item2 = await host.inbox.get();
+    expect(item1).toMatchObject({ kind: "asked" });
+    expect(item2).toMatchObject({ kind: "decided", approved: false, by: "timeout", ends: null });
+    host.stash(item1 as never);
+    host.stash(item2 as never);
+    const [signals, ended] = host.release({ flushFor: () => [] });
+    expect(ended).toBe(false);
+    expect(signals.map((s) => s.signal)).toEqual(["approval_asked", "approval_decided"]);
+  });
+
+  test("AiHost.question completes with expiredQuestionResult on askTimeout without failing the tool or ending the turn", async () => {
+    const { askUserQuestionSpec } = await import("@agent-harness/agent/tools/Ask");
+    const qSpec = askUserQuestionSpec();
+    const step = {
+      ...makeStep(
+        { mode: AiPermissionMode.Manual, allow: [], ask: [], deny: [], denyCommands: [], autonomous: false } as never,
+        () => new Promise(() => undefined),
+      ),
+      askTimeout: 0.01,
+      toolset: { specs: new Map([[qSpec.tool.name, qSpec]]), enabled: {}, withheld: [] },
+    } as unknown as IAiHarnessServices;
+    const host = new AiHost(naming, step, []);
+    const outcome = await host.question(
+      {
+        title: "Choice",
+        questions: [{ id: "q1", title: "Which?", options: [{ id: "a", title: "Option A" }] }],
+      },
+      "q-call-1",
+    );
+    expect(outcome.kind).toBe("completed");
+    if (outcome.kind === "completed") {
+      const parsed = JSON.parse(outcome.output) as Record<string, unknown>;
+      expect(parsed).toMatchObject({ answered_by: "timeout", outcome: "expired", timed_out: true });
+      expect(String(parsed["note"])).toContain("recommendation");
+    }
+    const item1 = await host.inbox.get();
+    const item2 = await host.inbox.get();
+    expect(item1).toMatchObject({ kind: "question_asked" });
+    expect(item2).toMatchObject({ kind: "question_expired", toolUseId: "q-call-1" });
+    host.stash(item1 as never);
+    host.stash(item2 as never);
+    const [signals, ended] = host.release({ flushFor: () => [] });
+    expect(ended).toBe(false);
+    expect(signals.map((s) => s.signal)).toEqual(["question_asked", "question_expired"]);
+  });
 });

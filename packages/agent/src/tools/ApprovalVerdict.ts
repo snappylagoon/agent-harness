@@ -60,7 +60,11 @@ export function approvalDenialOf(
     case AiApprovalVerdictKind.Declined:
       return { by: verdict.by, reason: verdict.reason || APPROVAL_NOT_APPROVED, code: AiErrorCode.ApprovalDenied };
     case AiApprovalVerdictKind.TimedOut:
-      return { by: "timeout", reason: `nobody answered in ${verdict.seconds} s`, code: AiErrorCode.ApprovalTimeout };
+      return {
+        by: "timeout",
+        reason: `nobody answered in ${verdict.seconds} s, so the approval was rejected; proceed in a different way`,
+        code: AiErrorCode.ApprovalTimeout,
+      };
     case AiApprovalVerdictKind.ApproverFailed:
       return { by: "approver", reason: `the approval hold failed: ${describeError(verdict.error)}`, code: AiErrorCode.ApproverFailed };
     default:

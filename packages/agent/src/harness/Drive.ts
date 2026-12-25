@@ -52,13 +52,14 @@ import {
   AiToolResultEvent,
   AiToolStartedEvent,
 } from "../events/Kinds";
-import { answersOf } from "../records/Calls";
+import { answersOf, expiredAsksOf } from "../records/Calls";
 import { budgetCause, safeCause, safeCauseOfEnd } from "../records/Cause";
 import { AiBudgetDimension, aiAgentContextCalls, aiAgentContextSentMessages, aiAgentContextToContext, aiAgentContextWithTurn, aiTurnContextStep, aiTurnSpendWithStep } from "../records/Context";
 import type { AiAgentContext } from "../records/Context";
 import {
   AiAnsweredExtension,
   AiApprovalExtension,
+  AiAskExpiredExtension,
   AiGeneratedExtension,
   AiHarnessRunExtension,
   AiPermissionDecidedExtension,
@@ -325,8 +326,14 @@ class Turn {
   }
 
   async questionExpired(signal: AiQuestionExpired): Promise<void> {
-    const asking = aiToolCallMoved(this.call(signal.toolUseId), AiToolCallState.AwaitingReply);
-    await emitEvent(this.step, AiAskExpiredEvent, { ask: signal.ask, call: asking, seconds: signal.seconds });
+    const record = AiAskExpiredExtension.schema.parse({
+      toolUseId: signal.toolUseId,
+      ask: signal.ask,
+      seconds: signal.seconds,
+    });
+    this.context = await appendMessages(this.context, [stepMessage([record])], this.step);
+    const call = this.call(signal.toolUseId);
+    await emitEvent(this.step, AiAskExpiredEvent, { ask: signal.ask, call, seconds: signal.seconds });
   }
 
   async toolStarted(signal: AiToolStarted): Promise<void> {
@@ -359,7 +366,10 @@ class Turn {
       this.results.set(call.toolUseId, aiToolCallErrorResult(call, aiToolErrorForModel(call.error)));
     } else {
       let running: AiToolCall;
-      if (answersOf(this.context.turn.messages).has(signal.toolUseId)) {
+      if (
+        answersOf(this.context.turn.messages).has(signal.toolUseId) ||
+        expiredAsksOf(this.context.turn.messages).has(signal.toolUseId)
+      ) {
         running = aiToolCallMoved(call, AiToolCallState.Running, { dispatchedAt: aiGraphStepNow(this.step) });
       } else {
         if (call.state === AiToolCallState.Pending || call.state === AiToolCallState.Replied) {

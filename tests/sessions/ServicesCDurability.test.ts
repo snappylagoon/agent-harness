@@ -4,6 +4,7 @@ import { AiRole, AiMessageSchema, aiMessageFromText } from "@agent-harness/core/
 import { SessionState, SessionTurnState, sessionMessageOf } from "@agent-harness/sessions/records/index";
 import { TURN_ENDED_OPEN_CALL_REASON } from "@agent-harness/sessions/Hydrate";
 import { answerTurn } from "@agent-harness/sessions/services/SessionAnswers";
+import { expireWaitingTurns } from "@agent-harness/sessions/services/SessionResolution";
 import { requestCancel } from "@agent-harness/sessions/services/SessionCancel";
 import { generate } from "@agent-harness/sessions/services/SessionGeneration";
 import { recoverStaleTurns, timeOutTurn } from "@agent-harness/sessions/services/SessionRecovery";
@@ -267,5 +268,24 @@ describe("approvals: a turn waits for a person and an answer resumes it", () => 
     expect(out.response.status).toBe("completed");
     expect(out.turn.state).toBe(SessionTurnState.FinalAnswer);
     expect(ran).toEqual(["note:hi"]);
+  });
+
+  test("an expired suspended turn resumes via expireWaitingTurns and proceeds instead of stopping", async () => {
+    const { runtime, ran } = runtimeWithRuns();
+    const generator = new ScriptedGenerator(toolCall("note", { input: { text: "hi" } }), answer("Proceeding without writing."));
+    const env = await freshEnv(generator, { tools: runtime, settings: { wait: { suspend: true, deadlineSeconds: 10 } } });
+
+    const first = await generate(env.env, { caller: ann, sessionId: env.session.id, message: "note it" });
+    expect(first.turn.state).toBe(SessionTurnState.AwaitingInput);
+
+    env.clock.advance(15);
+    const swept = await expireWaitingTurns(env.env);
+    await env.uow.commit();
+    expect(swept.resolved).toEqual([first.turn.id]);
+
+    const resumed = await executeTurn(env.env, { turnId: first.turn.id, worker: "w2" });
+    expect(resumed.turn.state).toBe(SessionTurnState.FinalAnswer);
+    expect(resumed.response.status).toBe("completed");
+    expect(ran).toEqual([]);
   });
 });

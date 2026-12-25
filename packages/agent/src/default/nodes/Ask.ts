@@ -29,7 +29,7 @@ import {
   AiToolResultEvent,
 } from "../../events/Kinds";
 import { aiAgentContextCalls } from "../../records/Context";
-import { AiAnsweredSchema, AiToolErroredSchema, stepMessage } from "../../records/Messages";
+import { AiAnsweredSchema, AiAskExpiredSchema, AiToolErroredSchema, stepMessage } from "../../records/Messages";
 import type { AiWaitingOn } from "../../records/Suspension";
 import { isExpired, waitingOn } from "./Approval";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
@@ -131,16 +131,9 @@ async function questions(
     return null;
   }
   if (held instanceof AiHoldExpired) {
-    const error = AiToolErrorSchema.parse({
-      kind: AiToolErrorKind.Timeout,
-      code: AiErrorCode.QuestionExpired,
-      message: `the person did not answer in ${held.seconds} s; no answer was filled in`,
-      retryable: false,
-    });
-    decided.push(AiToolErroredSchema.parse({ toolUseId: call.toolUseId, error }));
-    await emitEvent(step, AiAskExpiredEvent, { ask, call: asking, seconds: held.seconds });
-    const failed = aiToolCallMoved(asking, C.Failed, { error, resolvedAt: aiGraphStepNow(step) });
-    await emitEvent(step, AiToolResultEvent, { call: failed, why: error.message });
+    decided.push(AiAskExpiredSchema.parse({ toolUseId: call.toolUseId, ask, seconds: held.seconds }));
+    const replied = aiToolCallMoved(asking, C.Replied, { decidedBy: "timeout" });
+    await emitEvent(step, AiAskExpiredEvent, { ask, call: replied, seconds: held.seconds });
     return null;
   }
   if (!(held instanceof AiHoldBroke)) {

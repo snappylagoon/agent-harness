@@ -59,6 +59,10 @@ export function answersOf(output: string | null): readonly Answered[] | null {
   if (asString(result["outcome"]) === "declined") {
     return [{ question: "Declined", line: asString(result["reason"], "the person chose not to answer") }];
   }
+  if (asString(result["outcome"]) === "expired") {
+    const seconds = typeof result["seconds"] === "number" ? ` after ${result["seconds"]}s` : "";
+    return [{ question: "Timed out", line: `no answer${seconds}; proceeding with a recommendation` }];
+  }
   return asArray(result["answers"]).map((raw) => {
     const answer = asDict(raw);
     const chosen = asArray(answer["chosen"]).map((one) => asString(asDict(one)["title"], asString(asDict(one)["id"])));

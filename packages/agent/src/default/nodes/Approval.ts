@@ -256,6 +256,9 @@ async function approvalOf(
   });
   await emitEvent(step, AiToolApprovalDeniedEvent, { call: denied, decidedBy: by, reason: why });
   await emitEvent(step, AiToolResultEvent, { call: denied, why });
+  if (answer.kind === AiApprovalVerdictKind.TimedOut) {
+    return null;
+  }
   if (step.onDeny === "tell_model" && answer.kind !== AiApprovalVerdictKind.ApproverFailed) {
     return null;
   }
@@ -311,7 +314,7 @@ async function refused(
   reason: string,
   code: string = AiErrorCode.DeniedByRule,
 ): Promise<void> {
-  decided.push(AiApprovalSchema.parse({ toolUseId: call.toolUseId, approved: false, by, reason, tool: call.name }));
+  decided.push(AiApprovalSchema.parse({ toolUseId: call.toolUseId, approved: false, by, reason, code, tool: call.name }));
   const denied = aiToolCallMoved(call, C.Denied, {
     decidedBy: by,
     resolvedAt: aiGraphStepNow(step),

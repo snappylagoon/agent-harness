@@ -237,7 +237,7 @@ Details verified in `SessionApprovals.ts`:
 
 - The record's own `id` keys the in-process waiter, because agent ask ids repeat across sessions. `answerApproval` takes an optional `raisedSessionId` and throws `ambiguous_ask` if two pending asks match.
 - `answerApproval` needs `run` on the session you name (not on the child), and it commits **before** waking the waiter, because the waiting run also reads the store.
-- Expired or canceled asks give the run a refusal ("nobody answered in time" / "the run that asked ended first"). The default timeout is the child agent's approvals timeout (90 s per the doc; null waits until the turn ends).
+- Expired asks raise `AiAskUnanswered` so the run treats an unanswered approval as rejected (the model proceeds in a different way) and an unanswered question as expired (the model proceeds with its own recommendation); canceled asks give a refusal ("the run that asked ended first"). The default timeout is the child agent's approvals timeout (90 s per the doc; null waits until the turn ends).
 - `chainOf` follows parent links up to `MAX_DEPTH` 64.
 
 ## 5. Main records

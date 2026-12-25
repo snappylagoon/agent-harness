@@ -7,13 +7,14 @@ import type { AiToolError } from "../tools/Contract";
 import {
   AiAnsweredExtension,
   AiApprovalExtension,
+  AiAskExpiredExtension,
   AiToolClosedExtension,
   AiToolDispatchedExtension,
   AiToolErroredExtension,
   AiToolInputModifiedExtension,
   STEP,
 } from "./Messages";
-import type { AiAnswered, AiApproval, AiToolClosed, AiToolDispatched, AiToolErrored } from "./Messages";
+import type { AiAnswered, AiApproval, AiAskExpired, AiToolClosed, AiToolDispatched, AiToolErrored } from "./Messages";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
 
@@ -32,6 +33,7 @@ export function callsOf(messages: readonly AiMessage[], options: { readonly step
   const source = messages[at] as AiMessage;
   const approvals = new Map<string, AiApproval>();
   const answers = new Map<string, AiAnswered>();
+  const expiredAsks = new Map<string, AiAskExpired>();
   const dispatches = new Map<string, AiToolDispatched[]>();
   const failures = new Map<string, AiToolErrored>();
   const closings = new Map<string, AiToolClosed>();
@@ -48,6 +50,9 @@ export function callsOf(messages: readonly AiMessage[], options: { readonly step
       }
       for (const part of aiMessageExtensions(message, AiAnsweredExtension)) {
         answers.set(part.toolUseId, part);
+      }
+      for (const part of aiMessageExtensions(message, AiAskExpiredExtension)) {
+        expiredAsks.set(part.toolUseId, part);
       }
       for (const part of aiMessageExtensions(message, AiToolDispatchedExtension)) {
         dispatches.set(part.toolUseId, [...(dispatches.get(part.toolUseId) ?? []), part]);
@@ -72,12 +77,13 @@ export function callsOf(messages: readonly AiMessage[], options: { readonly step
     const key = use.toolUseId;
     const approval = approvals.get(key) ?? null;
     const answered = answers.get(key) ?? null;
+    const expiredAsk = expiredAsks.get(key) ?? null;
     const sent = dispatches.get(key) ?? [];
     const failure = failures.get(key) ?? null;
     const closed = closings.get(key) ?? null;
     const found = results.get(key);
     const result = found?.result ?? null;
-    const [state, error] = stateOf(approval, answered, sent, failure, closed, result);
+    const [state, error] = stateOf(approval, answered, expiredAsk, sent, failure, closed, result);
     calls.push(
       AiToolCallSchema.parse({
         callId: key,
@@ -91,7 +97,7 @@ export function callsOf(messages: readonly AiMessage[], options: { readonly step
         sourceContentIndex: index,
         caller: source.caller,
         resultMessageId: result !== null ? (found?.messageId ?? null) : null,
-        decidedBy: approval !== null ? approval.by : answered !== null ? answered.answer.by : null,
+        decidedBy: approval !== null ? approval.by : answered !== null ? answered.answer.by : expiredAsk !== null ? "timeout" : null,
         dispatchedAt: sent.length > 0 ? (sent[sent.length - 1] as AiToolDispatched).at : null,
         error,
         result,
@@ -113,6 +119,18 @@ export function answersOf(messages: readonly AiMessage[]): Map<string, AiAnswere
   return found;
 }
 
+export function expiredAsksOf(messages: readonly AiMessage[]): Map<string, AiAskExpired> {
+  const found = new Map<string, AiAskExpired>();
+  for (const message of messages) {
+    if (message.role === STEP) {
+      for (const part of aiMessageExtensions(message, AiAskExpiredExtension)) {
+        found.set(part.toolUseId, part);
+      }
+    }
+  }
+  return found;
+}
+
 function asks(message: AiMessage): boolean {
   return message.role === AiRole.ASSISTANT && aiMessageToolUses(message).length > 0 && message.id !== null;
 }
@@ -120,6 +138,7 @@ function asks(message: AiMessage): boolean {
 function stateOf(
   approval: AiApproval | null,
   answered: AiAnswered | null,
+  expiredAsk: AiAskExpired | null,
   sent: readonly AiToolDispatched[],
   failure: AiToolErrored | null,
   closed: AiToolClosed | null,
@@ -143,9 +162,10 @@ function stateOf(
   }
   if (denied) {
     const reason = approval !== null && approval.reason ? approval.reason : "the call was not approved";
+    const code = approval?.code ?? (approval?.by === "timeout" ? AiErrorCode.ApprovalTimeout : AiErrorCode.ApprovalDenied);
     return [
       AiToolCallState.Denied,
-      { kind: AiToolErrorKind.Denied, code: AiErrorCode.ApprovalDenied, message: reason, retryable: false },
+      { kind: AiToolErrorKind.Denied, code, message: reason, retryable: false },
     ];
   }
   if (result !== null) {
@@ -154,7 +174,7 @@ function stateOf(
   if (sent.length > 0) {
     return [AiToolCallState.Running, null];
   }
-  if (approval !== null || answered !== null) {
+  if (approval !== null || answered !== null || expiredAsk !== null) {
     return [AiToolCallState.Replied, null];
   }
   return [AiToolCallState.Pending, null];

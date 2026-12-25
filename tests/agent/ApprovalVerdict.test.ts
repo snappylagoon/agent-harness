@@ -27,7 +27,11 @@ describe("the verdict of one approval hold, and the denial it means", () => {
       name: "a deadline",
       held: new AiHoldExpired(30),
       kind: AiApprovalVerdictKind.TimedOut,
-      denial: ["timeout", "nobody answered in 30 s", AiErrorCode.ApprovalTimeout],
+      denial: [
+        "timeout",
+        "nobody answered in 30 s, so the approval was rejected; proceed in a different way",
+        AiErrorCode.ApprovalTimeout,
+      ],
     },
     {
       name: "a broken hold",

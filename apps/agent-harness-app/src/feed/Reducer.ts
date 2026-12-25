@@ -488,14 +488,22 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
         askId: asString(asDict(event["ask"])["id"]) || undefined,
       });
     case FeedKind.askAnswered:
+    case FeedKind.askExpired:
       return withTool({ ...state, state: TurnStage.Running, phase: LiveTurnPhase.Working }, asDict(event["call"]), "running", { status: "running" });
     case FeedKind.askDeclined:
-    case FeedKind.askExpired:
       return withTool({ ...state, state: TurnStage.Running, phase: LiveTurnPhase.Working }, asDict(event["call"]), "failed", { status: "failed" });
     case FeedKind.toolApprovalAccepted:
       return withTool({ ...state, state: TurnStage.Running, phase: LiveTurnPhase.Working }, asDict(event["call"]), "running", { status: "running" });
-    case FeedKind.toolApprovalDenied:
-      return withTool(state, asDict(event["call"]), "denied", { status: "denied", reason: asString(event["reason"]) || undefined });
+    case FeedKind.toolApprovalDenied: {
+      const denied = withTool(state, asDict(event["call"]), "denied", {
+        status: "denied",
+        reason: asString(event["reason"]) || undefined,
+      });
+      const stillAwaiting = Object.values(denied.tools).some((tool) => tool.status === "awaiting_approval");
+      return denied.state === TurnStage.AwaitingApproval && !stillAwaiting
+        ? { ...denied, state: TurnStage.Running, phase: LiveTurnPhase.Working }
+        : denied;
+    }
     case FeedKind.toolStarted:
       return withTool({ ...state, phase: LiveTurnPhase.Working, loopActivity: null }, asDict(event["call"]), "running", { status: "running" });
     case FeedKind.toolResult:

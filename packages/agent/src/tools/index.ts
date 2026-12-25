@@ -7,6 +7,7 @@ export {
   answerResult,
   askUserQuestion,
   askUserQuestionSpec,
+  expiredQuestionResult,
   inlined,
   modelSchemaOf,
 } from "./Ask";

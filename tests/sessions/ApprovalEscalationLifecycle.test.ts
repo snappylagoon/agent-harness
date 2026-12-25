@@ -195,14 +195,14 @@ describe("expiry", () => {
     {
       name: "scribe",
       description: "Saves notes.",
-      agent: delegateAgent("scribe", new ScriptedGenerator(toolCall("save_note", { input: { text: "late" } }), answer("saved")), {
+      agent: delegateAgent("scribe", new ScriptedGenerator(toolCall("save_note", { input: { text: "late" } }), answer("proceeded differently")), {
         tools: [noteTool(saved)],
         settings: { approvals: { approvalTimeout: null } },
       }),
     },
   ];
 
-  test("an ask past expiresAt is expired by the sweep, and the child's turn is refused and ends", async () => {
+  test("an ask past expiresAt is expired by the sweep, the call is rejected, and the child's turn proceeds", async () => {
     const world = await escalationWorld({ lead: leadCalling("scribe"), delegates: patient });
     const run = world.run();
     const [pending] = await waitPending(world, world.rootId);
@@ -216,18 +216,18 @@ describe("expiry", () => {
     expect(swept.expired).toEqual([pending!.id]);
     const out = await run;
     const child = (await childrenOf(world, world.rootId))[0]!;
-    expect((await turnOf(world, child)).state).toBe(SessionTurnState.Canceled);
+    expect((await turnOf(world, child)).state).toBe(SessionTurnState.FinalAnswer);
     expect(world.saved).toEqual([]);
     expect(await askStateOf(world, pending!.id)).toBe("expired");
     const calls = await world.other.uow.toolCalls.ofTurn(out.turn.id);
     await world.other.uow.commit();
-    expect(calls.find((row) => row.call.name === "scribe")?.call.state).toBe("failed");
+    expect(calls.find((row) => row.call.name === "scribe")?.call.state).toBe("succeeded");
     await expect(answerApproval(world.other, { caller: ann, sessionId: world.rootId, askId: pending!.askId, approved: true })).rejects.toMatchObject({
       code: "not_pending",
     });
   });
 
-  test("without a sweep the waiting run notices a lapsed ask itself", async () => {
+  test("without a sweep the waiting run notices a lapsed ask itself and proceeds without running the rejected call", async () => {
     const world = await escalationWorld({ lead: leadCalling("scribe"), delegates: patient });
     const run = world.run();
     const [pending] = await waitPending(world, world.rootId);
@@ -237,8 +237,44 @@ describe("expiry", () => {
     await world.other.uow.commit();
     world.clock.advance(5);
     await run;
+    const child = (await childrenOf(world, world.rootId))[0]!;
+    expect((await turnOf(world, child)).state).toBe(SessionTurnState.FinalAnswer);
     expect(await askStateOf(world, pending!.id)).toBe("expired");
     expect(world.saved).toEqual([]);
+  });
+
+  test("an escalated question that expires lets the child proceed with its own recommendation", async () => {
+    const questionDelegates = () => [
+      {
+        name: "asker",
+        description: "Asks a question.",
+        agent: delegateAgent(
+          "asker",
+          new ScriptedGenerator(
+            toolCall("ask_user_question", {
+              input: { title: "Pick", questions: [{ id: "q1", title: "Which?", options: [{ id: "a", title: "A" }] }] },
+            }),
+            answer("proceeded with my recommendation"),
+          ),
+          { settings: { approvals: { approvalTimeout: null, askTimeout: null } } },
+        ),
+      },
+    ];
+    const world = await escalationWorld({ lead: leadCalling("asker"), delegates: questionDelegates });
+    const run = world.run();
+    const [pending] = await waitPending(world, world.rootId);
+    expect(pending!.tool).toBe("question");
+    const stored = (await world.other.uow.approvalAsks.get(pending!.id))!;
+    stored.expiresAt = new Date(Date.now() - 1000);
+    await world.other.uow.approvalAsks.save(stored);
+    await world.other.uow.commit();
+
+    const swept = await expireApprovals(world.other, { now: new Date() });
+    expect(swept.expired).toEqual([pending!.id]);
+    const out = await run;
+    const child = (await childrenOf(world, world.rootId))[0]!;
+    expect((await turnOf(world, child)).state).toBe(SessionTurnState.FinalAnswer);
+    expect(out.turn.state).toBe(SessionTurnState.FinalAnswer);
   });
 
   test("by default an ask expires when the approvals timeout does", async () => {

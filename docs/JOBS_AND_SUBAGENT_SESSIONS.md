@@ -98,7 +98,7 @@ active permissions and safety guards; fallback folder access does not instruct a
     `answerApproval(session, askId, ...)` answers one from the root or any ancestor of the session that raised it; it needs
     the right to run *that* session and none on the child. It is recorded exactly once: of two answerers that race, one wins and
     the other gets `not_pending`. An unknown ask is `ask_not_found`.
-  - A refusal, or an ask that expired, ends the child's turn `canceled` and the lead's delegate call fails `denied`. A
+  - A refusal ends the child's turn `canceled` and the lead's delegate call fails `denied`; an ask that expired rejects that approval so the child proceeds in a different way (or lets an unanswered question proceed with the child's recommendation). A
     background child escalates the same way: its ask stays pending at the root after the lead's turn ended.
   - Stopping the lead's turn stops the child's, and the child's pending asks become `canceled`. The stale-turn sweep
     (`recoverStaleTurns`) expires asks past `expiresAt` and cancels those whose turn is gone.

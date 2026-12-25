@@ -92,9 +92,9 @@ stateDiagram-v2
   ModelCall --> Approval : tool calls
   ModelCall --> Gate : more to do, or steered by an inject
   ModelCall --> Close : final answer, completed
-  Approval --> Ask : allowed or approved
+  Approval --> Ask : allowed, approved, or timed out (rejected)
   Approval --> Close : denied with end_turn, canceled
-  Approval --> Close : timeout or approver error, failed
+  Approval --> Close : approver error, failed
   Ask --> RunTools
   RunTools --> Summarize : next pass, conversation graph
   RunTools --> Gate : next pass, default graph
@@ -236,7 +236,7 @@ at a time, for the exact input, with `tool.approval_requested`, then `accepted` 
 - **A decision model on the permission check is allow-only and guarded.** The default chain of `permission.check` is the single `chat` entry; a `decision` entry may be added in front of it, and it can only contribute an allow: a yes at or above `ALLOW_CONFIDENCE` (0.97) and the entry's `min_confidence`. A no, an abstention, a refusal, an error, a timeout, a low, missing or out-of-range confidence, an unknown label and a `shadow` yes are never a deny and never an allow: the chain goes on, and when none decides the run is `escalated` to a person, exactly as with the chat leg alone. The decision model is not consulted (`checkedBy` cuts the chain to its `chat` entries before the run) when a command rule or a standing approval already covers the call, or when the call is high-risk (`isHighRisk`, [tools/Permissions.ts](../packages/agent/src/tools/Permissions.ts): `HIGH_RISK_TOOLS` names the shell tools, the network and destructive programs and the files that hold secrets; a shell tool whose command cannot be read, and a write outside the working folder, are high-risk too). Deny rules, hooks, ask rules and `full_folder` are decided before the check is reached. The side-call allowance stops the `chat` leg only.
 - With `wait.suspend` on and nobody to answer, the node returns `suspended` instead.
 
-**`ask` node** asks the model's `ask_user_question` calls. Declined is an answer; a `path` question (a folder or a file, docs/FILES.md) is declined by leaving it empty, and the model reads `declined: true`. An unanswered question (`ask.expired`) fails only that call with `timeout` and the run goes on: "not a safety gate". An approver that throws or a mismatched answer fails the turn (`ask_failed`).
+**`ask` node** asks the model's `ask_user_question` calls. Declined is an answer; a `path` question (a folder or a file, docs/FILES.md) is declined by leaving it empty, and the model reads `declined: true`. An unanswered question (`ask.expired`) records `AiAskExpiredExtension` and completes that call with `expiredQuestionResult` (`outcome: "expired"`, telling the model nobody answered within the time limit and to proceed with its own sensible recommendation, without guessing a filesystem path on `path` questions), so the run goes on. An approver that throws or a mismatched answer fails the turn (`ask_failed`).
 
 **`run_tools` node** ([default/nodes/RunTools.ts](../packages/agent/src/default/nodes/RunTools.ts)).
 

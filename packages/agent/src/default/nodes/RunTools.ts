@@ -1,7 +1,7 @@
 
 import { AiMessageSchema, AiRole, AiToolResultSchema, aiMessageFromText } from "@agent-harness/core/Messages";
 import type { AiExtension, AiFile, AiMessage, AiToolResult } from "@agent-harness/core/Messages";
-import { AiAskInputInvalid, answerResult, askUserQuestion } from "../../tools/Ask";
+import { AiAskInputInvalid, answerResult, askUserQuestion, expiredQuestionResult } from "../../tools/Ask";
 import { AiToolCallState, aiToolCallErrorResult, aiToolCallMoved, aiToolCallRepairRequest } from "../../tools/Call";
 import type { AiToolCall } from "../../tools/Call";
 import {
@@ -27,7 +27,7 @@ import {
   AiToolResultEvent,
   AiToolStartedEvent,
 } from "../../events/Kinds";
-import { answersOf } from "../../records/Calls";
+import { answersOf, expiredAsksOf } from "../../records/Calls";
 import { aiAgentContextCalls } from "../../records/Context";
 import type { AiAgentContext } from "../../records/Context";
 import {
@@ -39,7 +39,7 @@ import {
   requestAnsweredBy,
   stepMessage,
 } from "../../records/Messages";
-import type { AiAnswered, AiRepairRequested } from "../../records/Messages";
+import type { AiAnswered, AiAskExpired, AiRepairRequested } from "../../records/Messages";
 import { postToolBatch, postToolUse } from "./ToolHooks";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
@@ -64,6 +64,7 @@ export class RunTools extends AiNode {
     const files = new Map<string, readonly AiFile[]>();
     const settled = new Map<string, AiToolCall>();
     const answers = answersOf(input.context.turn.messages);
+    const expiredAsks = expiredAsksOf(input.context.turn.messages);
 
     const started = async (call: AiToolCall): Promise<void> => {
       await emitEvent(step, AiToolStartedEvent, { call });
@@ -89,7 +90,7 @@ export class RunTools extends AiNode {
         }
         const spec = step.toolset.specs.get(call.name);
         if (spec !== undefined && spec.location === "client") {
-          const done = asked(call, answers, resultId, now);
+          const done = asked(call, answers, expiredAsks, resultId, now);
           if (done.result === null) {
             throw new Error("an asked call ends with a result");
           }
@@ -272,13 +273,22 @@ async function repaired(
   }
 }
 
-function asked(call: AiToolCall, answers: ReadonlyMap<string, AiAnswered>, resultId: string, now: Date): AiToolCall {
+function asked(
+  call: AiToolCall,
+  answers: ReadonlyMap<string, AiAnswered>,
+  expiredAsks: ReadonlyMap<string, AiAskExpired>,
+  resultId: string,
+  now: Date,
+): AiToolCall {
   let outcome: AiToolCompleted | AiToolFailed;
   try {
     const ask = askUserQuestion(call);
     const answered = answers.get(call.toolUseId);
+    const expired = expiredAsks.get(call.toolUseId);
     if (call.state === C.Replied && answered !== undefined) {
       outcome = aiToolCompleted(answerResult(ask, answered.answer));
+    } else if (call.state === C.Replied && expired !== undefined) {
+      outcome = aiToolCompleted(expiredQuestionResult(ask, expired.seconds));
     } else {
       outcome = aiToolFailed(
         AiToolErrorSchema.parse({

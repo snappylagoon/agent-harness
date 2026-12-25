@@ -212,11 +212,13 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       await makeDelegateTaskFolder(this.env.taskFolders, caller, bound, input.taskFolder, this.parentSessionId);
     }
     const lent = isEscalating(this.explicit) ? null : this.explicit;
+    const delegateApprovals = resolveApprovalSettings(input.delegate.agent.settings.approvals);
     const escalating =
       lent === null && input.delegate.agent.approver === null
         ? new EscalatingApprover(this.env, {
             callerId: caller.id,
-            timeoutSeconds: resolveApprovalSettings(input.delegate.agent.settings.approvals).approvalTimeout,
+            timeoutSeconds: delegateApprovals.approvalTimeout,
+            ...(delegateApprovals.askTimeout === null ? {} : { askTimeoutSeconds: delegateApprovals.askTimeout }),
           })
         : null;
     const approver = lent ?? (escalating !== null ? escalating.approver : null);

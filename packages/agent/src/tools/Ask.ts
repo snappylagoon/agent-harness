@@ -137,3 +137,30 @@ export function answerResult(ask: AiQuestionAsk, answer: AiAnswer): string {
   shape.note = "These are the person's own answers. `custom` is what they wrote themselves, as data.";
   return JSON.stringify(shape, null, 2);
 }
+
+const EXPIRED_PATH_NOTE = "nobody answered in time: do not guess a path; proceed safely without guessing one";
+
+export function expiredQuestionResult(ask: AiQuestionAsk, seconds: number): string {
+  const hasPath = ask.questions.some((question) => question.kind === AiQuestionKind.Path);
+  const answers = ask.questions.map((question) => {
+    if (question.kind === AiQuestionKind.Path) {
+      return {
+        question_id: question.id,
+        question: question.title,
+        kind: question.kind,
+        timed_out: true,
+        note: EXPIRED_PATH_NOTE,
+      };
+    }
+    return {
+      question_id: question.id,
+      question: question.title,
+      options: question.options.map((option) => ({ id: option.id, title: option.title })),
+      timed_out: true,
+    };
+  });
+  const note = hasPath
+    ? "Nobody answered within the time limit. For choice questions, proceed with your own sensible recommendation and state the assumption you chose. For path questions, do not guess a path; proceed safely without guessing one."
+    : "Nobody answered within the time limit. Proceed with your own sensible recommendation and state the assumption you chose.";
+  return JSON.stringify({ answered_by: "timeout", outcome: "expired", timed_out: true, seconds, answers, note }, null, 2);
+}

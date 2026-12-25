@@ -42,5 +42,5 @@ export type {
   AiQuestion,
   AiQuestionAsk,
 } from "./Asks";
-export { AiHoldAnswered, AiHoldBroke, AiHoldExpired, AiHoldStopped, hold } from "./Hold";
+export { AiAskUnanswered, AiHoldAnswered, AiHoldBroke, AiHoldExpired, AiHoldStopped, hold } from "./Hold";
 export type { AiHeld, AiResponder } from "./Hold";

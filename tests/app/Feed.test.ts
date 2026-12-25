@@ -108,12 +108,45 @@ describe("reduceFeed", () => {
     expect(done.parts).toHaveLength(2);
   });
 
-  test("a denied call is marked denied with the reason, and its error is the output", () => {
-    const denied = fold([
+  test("a denied call is marked denied with the reason, its error is the output, and the turn resumes running when no ask remains", () => {
+    const asked = fold([
       line(1, FeedKind.toolCallsRequested, { calls: [call("pending")] }),
-      line(2, FeedKind.toolApprovalDenied, { call: call("denied", { error: { message: "denied by the person" } }), reason: "not now" }),
+      line(2, FeedKind.toolApprovalRequested, { call: call("awaiting_reply"), access: "write", askId: "approve:u1" }),
     ]);
-    expect(denied.tools["c1"]).toMatchObject({ status: "denied", reason: "not now", output: "denied by the person", isError: true });
+    expect(asked.state).toBe("awaiting_approval");
+    const denied = fold(
+      [line(3, FeedKind.toolApprovalDenied, { call: call("denied", { error: { message: "denied by timeout" } }), reason: "not now" })],
+      asked,
+    );
+    expect(denied.state).toBe("running");
+    expect(denied.tools["c1"]).toMatchObject({ status: "denied", reason: "not now", output: "denied by timeout", isError: true });
+  });
+
+  test("an expired question clears awaiting_input and completes with the recommendation result", () => {
+    const qCall = (state: string, extra: Record<string, unknown> = {}) => ({
+      callId: "c1",
+      toolUseId: "u1",
+      name: "ask_user_question",
+      input: { title: "Pick" },
+      state,
+      ...extra,
+    });
+    const asked = fold([
+      line(1, FeedKind.toolCallsRequested, { calls: [qCall("pending")] }),
+      line(2, FeedKind.askRequested, { ask: { id: "ask:u1" }, call: qCall("awaiting_reply") }),
+    ]);
+    expect(asked.state).toBe("awaiting_input");
+    const expired = fold(
+      [
+        line(3, FeedKind.askExpired, { ask: { id: "ask:u1" }, call: qCall("replied"), seconds: 30 }),
+        line(4, FeedKind.toolResult, {
+          call: qCall("succeeded", { result: { kind: "tool_result", toolUseId: "u1", output: '{"outcome":"expired"}', isError: false } }),
+        }),
+      ],
+      asked,
+    );
+    expect(expired.state).toBe("running");
+    expect(expired.tools["c1"]).toMatchObject({ status: "succeeded", output: '{"outcome":"expired"}', isError: false });
   });
 
   test("a line at or below the last seq is dropped (a resume replay)", () => {

@@ -11,6 +11,13 @@ export class AiHoldExpired {
   constructor(readonly seconds: number) {}
 }
 
+export class AiAskUnanswered extends Error {
+  constructor(readonly seconds: number) {
+    super(`nobody answered in ${seconds} s`);
+    this.name = "AiAskUnanswered";
+  }
+}
+
 export class AiHoldStopped {}
 
 export class AiHoldBroke {
@@ -66,6 +73,9 @@ export async function hold(
   const result = answered as Settled<AiAnswer> | null;
   if (result !== null) {
     if (!result.ok) {
+      if (result.error instanceof AiAskUnanswered) {
+        return new AiHoldExpired(result.error.seconds);
+      }
       return new AiHoldBroke(result.error);
     }
     try {

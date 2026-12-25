@@ -51,6 +51,7 @@ export const AiApprovalExtension = defineExtension("approval", {
   approved: z.boolean(),
   by: z.string().nullable().default(null),
   reason: z.string().nullable().default(null),
+  code: z.string().nullable().default(null),
   tool: z.string().nullable().default(null),
   duration: z.string().nullable().default(null),
   automatic: z.boolean().default(false),
@@ -65,6 +66,14 @@ export const AiAnsweredExtension = defineExtension("answered", {
 });
 export const AiAnsweredSchema = AiAnsweredExtension.schema;
 export type AiAnswered = z.infer<typeof AiAnsweredSchema>;
+
+export const AiAskExpiredExtension = defineExtension("ask_expired", {
+  toolUseId: z.string().min(1),
+  ask: AiQuestionAskSchema,
+  seconds: z.number(),
+});
+export const AiAskExpiredSchema = AiAskExpiredExtension.schema;
+export type AiAskExpired = z.infer<typeof AiAskExpiredSchema>;
 
 export const AiRoutedExtension = defineExtension("routed", {
   source: z.string().min(1),

@@ -130,6 +130,8 @@ export type { ModelInput } from "./records/ModelInput";
 export {
   STEP,
   AiAnsweredSchema,
+  AiAskExpiredExtension,
+  AiAskExpiredSchema,
   AiApprovalSchema,
   AiClassifiedSchema,
   AiDecidedSchema,
@@ -151,6 +153,7 @@ export {
 } from "./records/Messages";
 export type {
   AiAnswered,
+  AiAskExpired,
   AiApproval,
   AiClassified,
   AiDecided,
@@ -285,7 +288,7 @@ export { holdsSecrets } from "./tools/FilePaths";
 export { ProcessRegistry, ProcessState } from "./tools/Processes";
 export type { ProcessChange, ProcessListener } from "./tools/Processes";
 export { BuiltinTool, FileReadOp, FileWriteOp, CANDIDATE_TOOLS, DEFAULT_BUILTIN_TOOLS, FILE_TOOLS, FOLDER_TOOLS, PROCESS_TOOLS, TERMINAL_TOOLS } from "./tools/BuiltinNames";
-export { ASK_USER_QUESTION, AiAskInputInvalid, answerResult, askUserQuestion, askUserQuestionSpec } from "./tools/Ask";
+export { ASK_USER_QUESTION, AiAskInputInvalid, answerResult, askUserQuestion, askUserQuestionSpec, expiredQuestionResult } from "./tools/Ask";
 export type { AgentTerminalPort } from "@agent-harness/core";
 export { TerminalReadMode, registerTerminalTools, terminalRunUnasked, terminalSendUnasked } from "./tools/Terminals";
 export { CandidateRegistry } from "./tools/Candidates";

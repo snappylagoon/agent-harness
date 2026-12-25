@@ -153,6 +153,7 @@ describe("the small version in the tool's trace", () => {
     ["not JSON", "plain", null],
     ["a choice, some words and a skipped question", JSON.stringify({ outcome: "answered", answers: [{ question: "Color", chosen: [{ id: "red", title: "Red" }], custom: "dark" }, { question: "Sizes", skipped: true }] }), [{ question: "Color", line: "Red, dark" }, { question: "Sizes", line: "skipped" }]],
     ["declined", JSON.stringify({ outcome: "declined", reason: "busy" }), [{ question: "Declined", line: "busy" }]],
+    ["expired", JSON.stringify({ outcome: "expired", seconds: 30 }), [{ question: "Timed out", line: "no answer after 30s; proceeding with a recommendation" }]],
   ])("%s", (_name, output, expected) => {
     expect(answersOf(output)).toEqual(expected);
   });

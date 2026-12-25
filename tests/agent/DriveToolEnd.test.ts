@@ -6,6 +6,8 @@ import {
   aiHarnessEnd,
   aiModelFinished,
   aiModelStarted,
+  aiQuestionAsked,
+  aiQuestionExpired,
   aiSessionTitled,
   aiToolEnded,
   aiToolStarted,
@@ -202,5 +204,34 @@ describe("external harness session titles", () => {
       text: "Refactor sidebar layout",
       address: FIRST_SENTENCE,
     });
+  });
+
+  test("drive handles question_asked -> question_expired -> tool_ended cleanly as a completed question result", async () => {
+    const { askUserQuestion, expiredQuestionResult } = await import("@agent-harness/agent/tools/Ask");
+    const { step, events } = recordingStep();
+    const qInput = { title: "Pick", questions: [{ id: "q1", title: "Which?", options: [{ id: "a", title: "A" }] }] };
+    const ask = askUserQuestion({ callId: "q1", toolUseId: "q1", input: qInput });
+    const result = await drive(
+      script(
+        aiModelStarted("m1", "codex:test"),
+        aiModelFinished(toolCall("ask_user_question", { id: "q1", input: qInput })),
+        aiQuestionAsked("q1", ask, null),
+        aiQuestionExpired("q1", ask, 15),
+        aiToolEnded("q1", aiToolCompleted(expiredQuestionResult(ask, 15))),
+        aiModelStarted("m2", "codex:test"),
+        aiModelFinished(answer("Proceeding with A.")),
+        aiHarnessEnd(AiTurnOutcome.Completed),
+      ),
+      agentContext(),
+      step,
+      { name: "codex", closer: CLOSE },
+    );
+    expect(result.status).toBe(AiTurnOutcome.Completed);
+    expect(eventsOf(events, "ask.expired")).toHaveLength(1);
+    const toolMessages = result.context.turn.messages.filter((m) => m.role === AiRole.TOOL);
+    expect(toolMessages).toHaveLength(1);
+    const tr = aiMessageToolResults(toolMessages[0]!)[0];
+    expect(tr?.isError).toBe(false);
+    expect(JSON.parse(tr?.output ?? "{}")).toMatchObject({ outcome: "expired", timed_out: true, seconds: 15 });
   });
 });

@@ -1,6 +1,15 @@
 
-import { type AiAnswer, AiAnswerOutcome, AiAnswerSchema, type AiApprovalAsk, type AiApprovalDuration, type AiQuestionAsk, type AiReply } from "@agent-harness/core/ask/index";
-import type { AiCaller } from "@agent-harness/core/Caller";
+import {
+  type AiAnswer,
+  AiAnswerOutcome,
+  AiAnswerSchema,
+  type AiApprovalAsk,
+  type AiApprovalDuration,
+  AiAskUnanswered,
+  type AiCaller,
+  type AiQuestionAsk,
+  type AiReply,
+} from "@agent-harness/core";
 import { jsonCopy } from "@agent-harness/core/JsonCopy";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";
 import { SessionAction } from "../Access";
@@ -20,7 +29,7 @@ const MAX_DEPTH = 64;
 const CLOSE_ATTEMPTS = 50;
 const CLOSE_WAIT_MS = 10;
 
-const WAITING = new Map<string, (answer: AiAnswer) => void>();
+const WAITING = new Map<string, (answer: AiAnswer | AiAskUnanswered) => void>();
 
 const ESCALATING = new WeakSet<AiApprover>();
 
@@ -75,12 +84,19 @@ function subjectOf(ask: AiApprovalAsk | AiQuestionAsk): { readonly tool: string;
   return { tool, input: jsonCopy(given) };
 }
 
-function settledOf(record: SessionApprovalAsk, now: Date): AiAnswer {
+function timeoutSecondsOf(record: SessionApprovalAsk, now: Date): number {
+  const endedAt = record.answeredAt ?? record.expiresAt ?? now;
+  return Math.max(0, Math.round((endedAt.getTime() - record.createdAt.getTime()) / 1000));
+}
+
+function settledOf(record: SessionApprovalAsk, now: Date): AiAnswer | AiAskUnanswered {
   if (record.state === SessionApprovalState.Answered && record.answer !== null) {
     return AiAnswerSchema.parse(record.answer);
   }
-  const why = record.state === SessionApprovalState.Expired ? "nobody answered in time" : "the run that asked ended first";
-  return refusal(record.askId, why, record.answeredAt ?? now);
+  if (record.state === SessionApprovalState.Expired) {
+    return new AiAskUnanswered(timeoutSecondsOf(record, now));
+  }
+  return refusal(record.askId, "the run that asked ended first", record.answeredAt ?? now);
 }
 
 export type EscalationTarget = { readonly chain: readonly string[]; readonly turnId: string };
@@ -88,9 +104,10 @@ export type EscalationTarget = { readonly chain: readonly string[]; readonly tur
 export type EscalatingApproverOptions = {
   readonly callerId?: string | null;
   readonly timeoutSeconds?: number | null;
+  readonly askTimeoutSeconds?: number | null;
 };
 
-type Raced = { readonly kind: "answer"; readonly answer: AiAnswer } | { readonly kind: "closed" } | { readonly kind: "tick" };
+type Raced = { readonly kind: "answer"; readonly answer: AiAnswer | AiAskUnanswered } | { readonly kind: "closed" } | { readonly kind: "tick" };
 
 export class EscalatingApprover {
   readonly approver: AiApprover;
@@ -122,7 +139,7 @@ export class EscalatingApprover {
     }
     const env = this.env;
     const now = env.clock.now();
-    const seconds = this.options.timeoutSeconds ?? null;
+    const seconds = ask.kind === "question" ? (this.options.askTimeoutSeconds ?? this.options.timeoutSeconds ?? null) : (this.options.timeoutSeconds ?? null);
     const subject = subjectOf(ask);
     const record = newSessionApprovalAsk({
       askId: ask.id,
@@ -162,6 +179,9 @@ export class EscalatingApprover {
         const raced = await Promise.race([pushed, closed, tick]);
         clearTimeout(timer);
         if (raced.kind === "answer") {
+          if (raced.answer instanceof AiAskUnanswered) {
+            throw raced.answer;
+          }
           return raced.answer;
         }
         if (raced.kind === "closed") {
@@ -170,6 +190,9 @@ export class EscalatingApprover {
         }
         const settled = await this.look(record);
         if (settled !== null) {
+          if (settled instanceof AiAskUnanswered) {
+            throw settled;
+          }
           return settled;
         }
       }
@@ -180,7 +203,7 @@ export class EscalatingApprover {
     }
   }
 
-  private async look(record: SessionApprovalAsk): Promise<AiAnswer | null> {
+  private async look(record: SessionApprovalAsk): Promise<AiAnswer | AiAskUnanswered | null> {
     try {
       const now = this.env.clock.now();
       return await withUnit(this.env, async (own) => {
@@ -384,7 +407,7 @@ export async function expireApprovals(env: SessionEnv, input: ExpireApprovalsInp
       if (await env.uow.approvalAsks.close(ask.id, { state: SessionApprovalState.Expired, at: input.now })) {
         await env.uow.commit();
         expired.push(ask.id);
-        WAITING.get(ask.id)?.(refusal(ask.askId, "nobody answered in time", input.now));
+        WAITING.get(ask.id)?.(new AiAskUnanswered(timeoutSecondsOf(ask, input.now)));
       }
       continue;
     }

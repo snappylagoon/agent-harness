@@ -1,6 +1,6 @@
 # Turn step status and turn-finished settlement: plan
 
-Status: Plan, proposed 2026-12-24 (nothing built). Replaces generic `"Sending..."` / bare `"Working"` during a turn's boot and loop with an explicit lifecycle phase state machine (`Creating session` → `Preparing request` → `Starting agent` → `Working for Ns · <activity>` → `Final answer` → `Finishing` → settled `Worked for Ns`), adds optimistic turn presentation on existing-session sends, and eliminates the race where `"Turn finished"` notifications/sounds fire while the chat drawer or sidebar still displays `"Working"`.
+Status: Built 2026-12-25 (slices s1 to s5; how it works: [APP.md](../APP.md#working-and-worked-for)). Implemented the explicit `LiveTurnPhase` state machine (`Creating session` → `Preparing request` → `Starting agent` / `Starting {agent}` → `Working for Ns · <activity>` → `Final answer` → `Finishing` → settled `Worked for Ns` / `Plain`), unified optimistic turn cards for both new-session and existing-session sends, realistic demo lifecycle feed events, post-commit `turn_finished`/`turn_failed` hook dispatch, `endFeed()` immediately after DB commit ahead of checkpoint/trace post-work, synchronous terminal feed flushes in `useFollow`, and zero-lag `sessions.attention` cache updates on turn lifecycle bus events.
 
 ## 1. Problems and evidence
 

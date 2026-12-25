@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { FeedKind } from "@agent-harness/app/feed/Kinds";
 import { emptyLiveTurn, reduceFeed } from "@agent-harness/app/feed/Reducer";
@@ -107,7 +108,7 @@ describe("demo backend realistic turn lifecycle feed", () => {
 
     expect(live.ended).toBe(true);
     expect(live.state).toBe("final_answer");
-    expect(live.harness).toBe("agent-harness");
+    expect(live.harness).toBe(HARNESS_NAME);
     expect(live.model).toBe("demo:fast");
   });
 

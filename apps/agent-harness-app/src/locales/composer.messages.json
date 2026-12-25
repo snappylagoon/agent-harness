@@ -1,5 +1,4 @@
 [
-  { "id": "app.composer.queuedAttachments", "message": "Queued message attachments", "comment": "Accessible name of the attachments of a queued message while it is edited in the composer." },
   { "id": "app.composer.files", "message": "Files to attach", "comment": "Accessible name of staged attachments." },
   { "id": "app.composer.queuedAttachments", "message": "Queued message attachments", "comment": "Accessible name of the attachments of a queued message while it is edited in the composer." },
   { "id": "app.composer.pastedTextSize", "message": "Pasted text · {size}", "comment": "Complete attachment description; size is formatted bytes." },

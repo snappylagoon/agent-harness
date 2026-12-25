@@ -46,7 +46,7 @@ describe("dock theme", () => {
   });
 
   test("split dividers stay transparent at rest and reveal the sash on hover", () => {
-    expect(surfaceCss).toMatch(/\.main-surface\s*\{[^}]*border: 1px solid var\(--border\);/);
+    expect(surfaceCss).toMatch(/\.main-surface\s*\{[^}]*border: var\(--surface-border-width\) solid var\(--border\);/);
     expect(tabCss).toMatch(/\.dv-sash::after\s*\{[^}]*background: transparent;/);
     expect(tabCss).toContain(".dv-sash:hover::after");
     expect(tabCss).toContain("background: var(--ring);");

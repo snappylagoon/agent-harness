@@ -1,6 +1,6 @@
 import { assertNever, isBackgroundJobHandle } from "@agent-harness/client-sdk";
 import { TurnTrigger } from "../../../../../packages/core/src/TurnTrigger";
-import { AGENT_SESSION, SEND_MESSAGE } from "../../../../../packages/core/src/DelegateTalk";
+import { AGENT_SESSION, AGENT_STOP, SEND_MESSAGE } from "../../../../../packages/core/src/DelegateTalk";
 import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -273,15 +273,17 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
   const hint = stepsHint(view.state, view.error, sessionType);
   const delegationGroups = delegationGroupsOf(view);
   const hasTargetedTool = Object.values(view.tools).some((tool) =>
-    tool.name === SEND_MESSAGE || (tool.name === AGENT_SESSION && typeof tool.input.target === "string"));
+    tool.name === AGENT_STOP || tool.name === SEND_MESSAGE || (tool.name === AGENT_SESSION && typeof tool.input.target === "string"));
   const recipients = useDelegatesOfRoot(hasTargetedTool && sessionId ? sessionId : null).query.data;
   const recipientOf = (tool: ToolView): string | undefined => {
-    if (tool.name !== SEND_MESSAGE && tool.name !== AGENT_SESSION) return undefined;
-    const target = tool.name === SEND_MESSAGE ? tool.input.to : tool.input.target;
+    if (tool.name !== AGENT_STOP && tool.name !== SEND_MESSAGE && tool.name !== AGENT_SESSION) return undefined;
+    const target = tool.name === AGENT_SESSION ? tool.input.target : tool.input.to;
     if (typeof target !== "string") return undefined;
     const resolvedSession = tool.name === SEND_MESSAGE
       ? /^Sent to (\S+?)(?:[.;]| \(job )/.exec(tool.output ?? "")?.[1]
-      : /^<agent_session session="([^"]+)"/.exec(tool.output ?? "")?.[1];
+      : tool.name === AGENT_STOP
+        ? /^Stopped \S+ \(([^,)\s]+)/.exec(tool.output ?? "")?.[1]
+        : /^<agent_session session="([^"]+)"/.exec(tool.output ?? "")?.[1];
     const councilMember = (councilRun?.members ?? []).find((one) => one.sessionId !== undefined && (one.sessionId === target || one.sessionId === resolvedSession));
     if (councilMember !== undefined) {
       const index = councilMember.index;

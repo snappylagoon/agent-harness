@@ -32,7 +32,7 @@ plugins:
   - id: task-board
     module: "@agent-harness/plugin-task-board/TaskBoard"
 
-  # the three delegate talk tools (agent_message, agent_session, agent_ask_parent) a lead and its delegates talk with
+  # the four delegate talk tools (agent_message, agent_session, agent_ask_parent, agent_stop) a lead and its delegates talk with
   - id: delegate-talk
     module: "@agent-harness/plugin-tools/DelegateTalk"
   - id: tools-worktrees

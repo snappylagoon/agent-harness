@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { AGENT_SESSION, ASK_PARENT, SEND_MESSAGE } from "@agent-harness/core";
+import { AGENT_SESSION, AGENT_STOP, ASK_PARENT, SEND_MESSAGE } from "@agent-harness/core";
 import { AiToolInvocationSchema, aiToolListEverything } from "@agent-harness/agent/tools/Contract";
 import type { AiToolOutcome } from "@agent-harness/agent/tools/Contract";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
@@ -50,6 +50,7 @@ describe("delegate talk storage units", () => {
     [SEND_MESSAGE, { to: "x", text: "hi" }],
     [AGENT_SESSION, { target: "x" }],
     [ASK_PARENT, { text: "q" }],
+    [AGENT_STOP, { to: "x" }],
   ])("%s opens its unit with a label", async (tool, input) => {
     const w = await world();
     await w.call(tool, input);

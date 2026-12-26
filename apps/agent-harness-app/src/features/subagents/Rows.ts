@@ -1,5 +1,5 @@
 import { canonicalAgentId, parseJobHandle } from "@agent-harness/client-sdk";
-import { AGENT_SESSION, AGENT_START, ASK_PARENT, CATALOG_DELEGATE_PREFIX, AgentSessionDetail, DELEGATE_TALK_TOOL_NAMES, SEND_MESSAGE } from "../../../../../packages/core/src/DelegateTalk";
+import { AGENT_SESSION, AGENT_START, AGENT_STOP, ASK_PARENT, CATALOG_DELEGATE_PREFIX, AgentSessionDetail, DELEGATE_TALK_TOOL_NAMES, SEND_MESSAGE } from "../../../../../packages/core/src/DelegateTalk";
 
 import type { ToolView } from "../../feed/Reducer";
 import type { TurnView } from "../../feed/TurnView";
@@ -36,6 +36,10 @@ export function agentToolLabel({ name, input }: Pick<ToolView, "name" | "input">
       return `Send message to ${agentLabel(recipientRef)}`;
     case ASK_PARENT:
       return "Ask parent agent";
+    case AGENT_STOP: {
+      const agent = recipientRef === "" ? null : agentLabel(recipientRef);
+      return agent === null ? "Stop agent" : `Stop ${agent}`;
+    }
     case AGENT_SESSION: {
       const { target, detail } = input;
       if (target !== undefined && (typeof target !== "string" || target.trim() === "")) return "Inspect agent session";

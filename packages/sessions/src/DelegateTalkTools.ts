@@ -7,16 +7,19 @@ import {
   AGENT_SESSION,
   AGENT_SESSION_DEFAULT_LAST,
   AGENT_SESSION_MAX_LAST,
+  AGENT_STOP,
   AgentSessionDetail,
+  IssueActorKind,
   SEND_MESSAGE,
   shown,
   sessionIdOfConversation,
 } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { AiCauseCode, AiJobState, AiToolErrorKind, DELEGATE_RESULT_MAX_CHARS, HookEvent, aiToolError } from "@agent-harness/agent";
+import { AiJobState, AiToolErrorKind, DELEGATE_RESULT_MAX_CHARS, HookEvent, aiJobStateTerminal, aiToolError } from "@agent-harness/agent";
 import type { AiToolError, AiToolSpec, IAiToolRuntime } from "@agent-harness/agent";
 import { OWNER_ONLY, SessionAction } from "./Access";
 import { readAgentSession } from "./AgentSessionRead";
+import { agentSessionStateOf } from "./AgentSessionState";
 import { childListText, listRunningChildren } from "./RunningChildren";
 import { renderAgentSession } from "./AgentSessionRender";
 import type { IAccessPolicy } from "./Access";
@@ -24,10 +27,12 @@ import { SessionRefused } from "./Errors";
 import { emitDelegateDelivery } from "./Hooks";
 import type { LookupUnit } from "./MemoryLookup";
 import type { Session, SessionJob, SessionTurn } from "./records";
-import { SessionTurnState } from "./records";
+import { SessionTurnState, TurnActionKind, sessionTurnStateTerminal } from "./records";
 import { failure, spec, validated } from "./SearchTools";
 import { reopenArchivedSubAgent } from "./services/SessionSubAgentArchive";
 import { deliverAgentMessage, startAgentMessageTurn } from "./services/DelegateMessages";
+import { requestCancel } from "./services/SessionCancel";
+import { cancelJob } from "./services/SessionJobs";
 import { createSessionEnv, loadSession } from "./services/Support";
 import type { SessionEnv } from "./services/Support";
 import type { ISessionUnitOfWork } from "./repositories/UnitOfWork";
@@ -59,6 +64,12 @@ const SessionSchema = z.strictObject({
   before: z.string().min(1).max(200).optional().describe("The next_before cursor of an earlier result, to read older messages."),
 });
 const AskSchema = z.strictObject({ text: z.string().min(1).max(TALK_MAX_CHARS).describe("Your question to the agent that started you.") });
+const StopSchema = z.strictObject({
+  to: Target.describe("The job id (j_...) or the session id of one of your own delegates."),
+});
+
+/** Why `agent_stop` cancels: kept out of the "canceled by <caller>" wording that marks a stop a person made. */
+export const AGENT_STOP_REASON = `its lead stopped it with ${AGENT_STOP}`;
 
 export function delegateTalkToolSpecs(seconds: number = 15): Record<string, AiToolSpec> {
   return {
@@ -82,6 +93,13 @@ export function delegateTalkToolSpecs(seconds: number = 15): Record<string, AiTo
       ASK_PARENT,
       "Ask the agent that started you a question (only a delegate has one). It returns at once; the answer arrives as a message from your parent.",
       AskSchema,
+      seconds,
+    ),
+    [AGENT_STOP]: spec(
+      AGENT_STOP,
+      "Stop one of your own delegates (by job id or session id): its current turn is canceled, its queued messages are dropped and, when it runs as a background job, " +
+        "the job ends stopped and that result arrives in this conversation. Nothing it did before is undone, and its session is kept: send it a new message when the work is wanted again.",
+      StopSchema,
       seconds,
     ),
   };
@@ -124,12 +142,26 @@ async function delegateOf(unit: LookupUnit, parent: Session, ref: string): Promi
   return { child, job: own.find((row) => row.childSessionId === child.id) ?? null };
 }
 
+/**
+ * Whether a person stopped this delegate: the person cancelled its job (`cancelJob` writes "canceled by <caller>"), or a
+ * person took the cancel action of its last turn. A turn a system cancel ended (a stopped lead, the lead's own
+ * `agent_stop`) leaves the child resumable: the lead may send it a new message.
+ */
 async function stoppedByPerson(unit: LookupUnit, { child, job }: Delegate): Promise<boolean> {
   if (job !== null && job.state === AiJobState.Canceled && (job.error ?? "").startsWith("canceled by ")) {
     return true;
   }
   const last = await lastTurnOf(unit, child);
-  return last !== null && last.state === SessionTurnState.Canceled && last.causeCode === AiCauseCode.CanceledByUser;
+  if (last === null || last.state !== SessionTurnState.Canceled) {
+    return false;
+  }
+  const cancel = await unit.uow.turnActions.latest(last.id, TurnActionKind.Cancel);
+  return cancel !== null && cancel.actorKind === IssueActorKind.Person;
+}
+
+/** How a stopped delegate is named in a tool result: its agent, its session and, when it has one, its job. */
+function stoppedLabel({ child, job }: Delegate): string {
+  return `${child.agentRef} (${child.id}${job === null ? "" : `, job ${job.id}`})`;
 }
 
 let hostEnv: ((uow: ISessionUnitOfWork) => SessionEnv) | null = null;
@@ -238,5 +270,31 @@ export function delegateTalkTools(init: DelegateTalkToolsInit): IAiToolRuntime[]
     }),
   );
 
-  return [send, look, ask];
+  const stop = validated(specs[AGENT_STOP] as AiToolSpec, StopSchema, (input, caller, where) =>
+    calling(AGENT_STOP, caller, where.conversationId, async ({ unit, who, session }) => {
+      const found = await delegateOf(unit, session, input.to);
+      const env = envOf(unit);
+      const running = found.job !== null && !aiJobStateTerminal(found.job.state) ? found.job : null;
+      const turn = await unit.uow.turns.current(found.child.id);
+      const open = turn !== null && !sessionTurnStateTerminal(turn.state);
+      if (running === null && !open) {
+        const state = agentSessionStateOf({ currentTurn: null, lastTurn: await lastTurnOf(unit, found.child), job: found.job });
+        return `Nothing to stop: ${stoppedLabel(found)} is ${state}.`;
+      }
+      const cancelled = open ? await requestCancel(env, { caller: who, sessionId: found.child.id, reason: AGENT_STOP_REASON, by: "system", clearQueue: true }) : null;
+      const jobCanceled = running === null ? false : (await cancelJob(env, { caller: who, jobId: running.id, reason: AGENT_STOP_REASON })).canceled;
+      await unit.uow.commit();
+      const did = [
+        ...(cancelled !== null && cancelled.changed ? ["its turn was canceled"] : []),
+        ...(jobCanceled ? ["its job was canceled"] : []),
+      ];
+      if (did.length === 0) {
+        return `Nothing to stop: ${stoppedLabel(found)} is no longer running.`;
+      }
+      const result = jobCanceled ? "; its stopped result will arrive in this conversation" : "";
+      return `Stopped ${stoppedLabel(found)}: ${did.join(" and ")}${result}.`;
+    }),
+  );
+
+  return [send, look, ask, stop];
 }

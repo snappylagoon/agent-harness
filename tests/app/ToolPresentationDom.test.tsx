@@ -81,6 +81,7 @@ test.each([
   ["agent_message", "agent"],
   ["agent_session", "agent"],
   ["agent_ask_parent", "agent"],
+  ["agent_stop", "agent"],
 ])("agent tool %s places its chevron immediately after the label", (name, iconKind) => {
   const view = render(<ToolTrace tool={presentationTool({ name, input: {}, output: "x" })} />);
   const trigger = view.container.querySelector('[data-slot="trace-collapsible-trigger"]')!;

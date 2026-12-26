@@ -470,7 +470,12 @@ export async function listJobs(env: SessionEnv, input: ListJobsInput): Promise<r
   return await env.uow.jobs.listBySession(session.id, { states: input.states, limit: input.limit });
 }
 
-export type CancelJobInput = { readonly caller: AiCaller; readonly jobId: string };
+export type CancelJobInput = {
+  readonly caller: AiCaller;
+  readonly jobId: string;
+  /** Why it was canceled: the text the lead reads as the stopped result. Unset: `canceled by <caller>`, the wording of a stop a person made. */
+  readonly reason?: string;
+};
 
 export type CancelJobOutput = {
   readonly job: SessionJob;
@@ -482,15 +487,16 @@ export async function cancelJob(env: SessionEnv, input: CancelJobInput): Promise
   if (aiJobStateTerminal(job.state)) {
     return { job, canceled: false };
   }
+  const reason = input.reason ?? `canceled by ${input.caller.id}`;
   const controls = RUNNING.get(job.id);
   if (controls !== undefined) {
-    controls.reason = `canceled by ${input.caller.id}`;
+    controls.reason = reason;
     controls.controller.abort(controls.reason);
     return { job, canceled: true };
   }
   const closed = await env.uow.jobs.finish(job.id, {
     state: AiJobState.Canceled,
-    error: `canceled by ${input.caller.id}`,
+    error: reason,
     at: env.clock.now(),
   });
   const fresh = (await env.uow.jobs.get(job.id)) ?? job;

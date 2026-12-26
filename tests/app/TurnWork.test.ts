@@ -74,7 +74,7 @@ describe("what folds into the drawer", () => {
     expect(work.phase).toBe(phase);
   });
 
-  test.each(["agent_builder", "agent_explorer", "agent_reviewer", "agent_message", "agent_ask_parent"])(
+  test.each(["agent_builder", "agent_explorer", "agent_reviewer", "agent_message", "agent_ask_parent", "agent_stop"])(
     "%s stays outside across tool states without a job handle", (name) => {
       for (const status of ["pending", "running", "awaiting_approval", "succeeded", "failed", "denied"] as const) {
         const view = build({ parts: "c1 c2 c3 t", tools: { c2: { name, status, output: null } } });

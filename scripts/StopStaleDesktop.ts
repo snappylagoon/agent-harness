@@ -42,6 +42,59 @@ export function staleOf(running: readonly Running[], root: string, self: number 
   });
 }
 
+export const DesktopCleanupMode = {
+  Full: "full",
+  DesktopOnly: "desktop_only",
+} as const;
+export type DesktopCleanupMode = typeof DesktopCleanupMode[keyof typeof DesktopCleanupMode];
+
+export type DesktopCleanupPlan = {
+  readonly mode: DesktopCleanupMode;
+  readonly targets: readonly { readonly process: Running; readonly args: readonly string[] }[];
+  readonly ambiguous: readonly Running[];
+};
+
+/** Snapshot-only planning. Desktop-only plans are not wired to the shutdown executor or CLI. */
+export function planDesktopCleanup(running: readonly Running[], root: string, mode: DesktopCleanupMode = DesktopCleanupMode.Full, self: number = process.pid): DesktopCleanupPlan {
+  switch (mode) {
+    case DesktopCleanupMode.Full:
+      return { mode, targets: staleOf(running, root, self).map((process) => ({ process, args: ["/PID", String(process.id), "/T", "/F"] })), ambiguous: [] };
+    case DesktopCleanupMode.DesktopOnly: {
+      const target = norm(win32.resolve(root, "apps", "agent-harness-app", "src-tauri", "target")) + "\\";
+      const desktop = "agent-harness-app.exe";
+      const counts = new Map<number, number>();
+      for (const one of running) counts.set(one.id, (counts.get(one.id) ?? 0) + 1);
+      const targets: DesktopCleanupPlan["targets"][number][] = [];
+      const ambiguous: Running[] = [];
+      for (const one of running) {
+        if (one.id === self) continue;
+        const executable = one.command?.match(/^\s*(?:"([^"]+)"|(\S+))/);
+        const commandPath = executable?.[1] ?? executable?.[2];
+        const path = one.path ?? commandPath;
+        const looksDesktop = one.name.toLowerCase() === desktop
+          || (path !== undefined && win32.basename(path).toLowerCase() === desktop);
+        if (!looksDesktop) continue;
+        // Metadata must agree. Neither ancestry nor a mention in arguments proves desktop identity.
+        if (one.name.toLowerCase() !== desktop || path === undefined || !win32.isAbsolute(path)
+            || win32.basename(path).toLowerCase() !== desktop
+            || (one.command !== null && (commandPath === undefined || !win32.isAbsolute(commandPath)
+              || norm(win32.normalize(commandPath)) !== norm(win32.normalize(path))))
+            || !Number.isSafeInteger(one.id) || one.id <= 0 || counts.get(one.id) !== 1) {
+          ambiguous.push(one);
+          continue;
+        }
+        if (!norm(win32.normalize(path)).startsWith(target)) continue;
+        targets.push({ process: one, args: ["/PID", String(one.id), "/F"] });
+      }
+      return { mode, targets, ambiguous };
+    }
+    default: {
+      const invalid: never = mode;
+      throw new Error("unknown desktop cleanup mode: " + invalid);
+    }
+  }
+}
+
 const systemBinary = (...parts: string[]): string => {
   const root = process.env.SystemRoot ?? process.env.windir ?? "C:\\Windows";
   const candidate = join(root, "System32", ...parts);

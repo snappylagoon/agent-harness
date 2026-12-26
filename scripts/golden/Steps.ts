@@ -169,6 +169,7 @@ export const RUNNER_TESTS: readonly string[] = [
   "tests/scripts/GoldenProgress.test.ts",
   "tests/scripts/DesktopCheck.test.ts",
   "tests/scripts/StopStaleDesktop.test.ts",
+  "tests/scripts/StressDesktopRamp.test.ts",
   "tests/scripts/DevPort.test.ts",
 ];
 

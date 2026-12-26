@@ -27,6 +27,7 @@ export class AiSlots {
   constructor(
     readonly name: string,
     private readonly onIdle: () => void = () => undefined,
+    readonly limitSource: "acquire_argument" | "max_model_streams" = "acquire_argument",
   ) {}
 
   get running(): number {
@@ -39,11 +40,12 @@ export class AiSlots {
 
   acquire(limit: number, signal?: AbortSignal): Promise<AiSlot | null> {
     if (signal?.aborted === true) {
+      this.logAdmission(AiSlotState.Canceled, 0, limit, false);
       return Promise.resolve(null);
     }
-    const since = Date.now();
+    const since = performance.now();
     if (this.queue.length === 0 && this.held < limit) {
-      return Promise.resolve(this.take(since));
+      return Promise.resolve(this.take(since, limit, false));
     }
     return new Promise<AiSlot | null>((resolve) => {
       const waiter: Waiter = {
@@ -58,6 +60,7 @@ export class AiSlots {
         const at = this.queue.indexOf(waiter);
         if (at >= 0) {
           this.queue.splice(at, 1);
+          this.logAdmission(AiSlotState.Canceled, this.waitedSince(since), limit, true);
           resolve(null);
           this.pump();
         }
@@ -67,11 +70,24 @@ export class AiSlots {
     });
   }
 
-  private take(since: number): AiSlot {
+  private waitedSince(since: number): number {
+    return Math.max(0, performance.now() - since);
+  }
+
+  private logAdmission(state: typeof AiSlotState.Held | typeof AiSlotState.Canceled, waitedMs: number, limit: number, queued: boolean): void {
+    hostLog(HostLogLevel.Info, state === AiSlotState.Held ? HostLogKind.JobStart : HostLogKind.JobEnd, {
+      what: "ai_slot", pool: this.name, state, queued, waitedMs, limit, limitSource: this.limitSource,
+      running: this.running, waiting: this.waiting,
+    });
+  }
+
+  private take(since: number, limit: number, queued: boolean): AiSlot {
     this.held += 1;
+    const waitedMs = queued ? this.waitedSince(since) : 0;
+    this.logAdmission(AiSlotState.Held, waitedMs, limit, queued);
     let state: AiSlotState = AiSlotState.Held;
     return {
-      waitedMs: Date.now() - since,
+      waitedMs,
       release: () => {
         if (state !== AiSlotState.Held) {
           return;
@@ -90,7 +106,7 @@ export class AiSlots {
         break;
       }
       this.queue.shift();
-      head.grant(this.take(head.since));
+      head.grant(this.take(head.since, head.limit, true));
     }
     if (this.held === 0 && this.queue.length === 0) {
       this.onIdle();
@@ -115,7 +131,7 @@ export function delegateSlotsOf(chatId: string): AiSlots {
 }
 
 let streamLimit = DEFAULT_MAX_MODEL_STREAMS;
-export const modelStreamSlots = new AiSlots("model_streams");
+export const modelStreamSlots = new AiSlots("model_streams", undefined, "max_model_streams");
 
 export function setMaxModelStreams(limit: number | undefined): void {
   streamLimit = limit !== undefined && Number.isInteger(limit) && limit >= 1 ? limit : DEFAULT_MAX_MODEL_STREAMS;

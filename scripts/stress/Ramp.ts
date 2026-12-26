@@ -21,7 +21,7 @@ export const EXIT_STALE = 2;
 export const EXIT_USAGE = 64;
 export const EXIT_INTERRUPTED = 130;
 
-export const RampMode = { Ramp: "ramp", Soak: "soak" } as const;
+export const RampMode = { Ramp: "ramp", Soak: "soak", DesktopMock: "desktop_mock" } as const;
 export type RampMode = (typeof RampMode)[keyof typeof RampMode];
 
 export type RampArgs = {
@@ -41,10 +41,11 @@ export type RampArgs = {
 
 const USAGE = [
   "usage: bun run stress:ramp [--scenario R1|R1,R3|all] [--step-duration S] [--wall-minutes M] [--budgets PATH] [--report-dir DIR] [--name NAME] [--seed X] [--profile NAME] [--dry-run]",
+  "       bun run stress:ramp --desktop-mock [--step-duration S] [--wall-minutes M] [--seed X] [--report-dir DIR] [--name NAME] [--dry-run]",
   "       bun run stress:soak [--hours H] [--of-breaking-point N] [--budgets PATH] [--report-dir DIR] [--name NAME] [--seed X] [--profile NAME] [--dry-run]",
 ].join("\n");
 const VALUE_FLAGS = ["scenario", "step-duration", "wall-minutes", "budgets", "report-dir", "name", "seed", "profile", "hours", "of-breaking-point"];
-const SWITCH_FLAGS = ["dry-run", "soak"];
+const SWITCH_FLAGS = ["dry-run", "soak", "desktop-mock"];
 export const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 /** Parses the command line. Throws a message with the usage on a bad flag or value. `--soak` selects the soak mode (the `stress:soak` script). */
@@ -64,7 +65,10 @@ export function parseRampArgs(argv: readonly string[]): RampArgs {
     if (value === undefined || value === "") throw new Error(`missing value for --${key}\n${USAGE}`);
     values.set(key, value);
   }
-  const mode = switches.has("soak") ? RampMode.Soak : RampMode.Ramp;
+  if (switches.has("desktop-mock") && (switches.has("soak") || values.has("scenario") || values.has("profile") || values.has("hours") || values.has("of-breaking-point"))) {
+    throw new Error(`--desktop-mock fixes R13 and profile stress-mock; soak and scenario/profile overrides do not apply\n${USAGE}`);
+  }
+  const mode = switches.has("desktop-mock") ? RampMode.DesktopMock : switches.has("soak") ? RampMode.Soak : RampMode.Ramp;
   const number = (key: string, fallback: number, min: number, whole: boolean): number => {
     const raw = values.get(key);
     if (raw === undefined) return fallback;
@@ -78,14 +82,14 @@ export function parseRampArgs(argv: readonly string[]): RampArgs {
   if (!SAFE_NAME.test(name)) throw new Error(`--name must be letters, digits, dot, dash or underscore\n${USAGE}`);
   return {
     mode,
-    scenarios: mode === RampMode.Soak ? [Ids.R11] : parseScenarios(values.get("scenario")),
+    scenarios: mode === RampMode.DesktopMock ? [Ids.R13] : mode === RampMode.Soak ? [Ids.R11] : parseScenarios(values.get("scenario")),
     stepDurationS: number("step-duration", DEFAULT_STEP_DURATION_S, 1, true),
     wallMinutes: number("wall-minutes", DEFAULT_WALL_MINUTES, 1, false),
     budgetsPath: values.get("budgets") ?? DEFAULT_BUDGETS_PATH,
     reportDir: values.get("report-dir"),
     name,
     seed: values.get("seed") ?? "1",
-    profile: values.get("profile") ?? STRESS_PROFILE,
+    profile: mode === RampMode.DesktopMock ? "stress-mock" : values.get("profile") ?? STRESS_PROFILE,
     dryRun: switches.has("dry-run"),
     hours: number("hours", DEFAULT_SOAK_HOURS, 0.001, false),
     ofBreakingPoint: number("of-breaking-point", SOAK_DEFAULT_BREAKING_POINT, 1, true),
@@ -115,7 +119,7 @@ export function buildPlan(args: RampArgs): PlannedScenario[] {
   const base = baseArgsOf(args, args.mode === RampMode.Soak ? Math.round(args.hours * 3600) : args.stepDurationS);
   return args.scenarios.map((id) => {
     const scenario = SCENARIOS[id];
-    const rungs = id === Ids.R11 ? [{ n: args.ofBreakingPoint, label: `50% of N=${args.ofBreakingPoint}` }] : scenario.ladder;
+    const rungs = args.mode === RampMode.DesktopMock ? [6, 7, 8].map((n) => ({ n, label: `${n} children` })) : id === Ids.R11 ? [{ n: args.ofBreakingPoint, label: `50% of N=${args.ofBreakingPoint}` }] : scenario.ladder;
     return { id, scenario, steps: scenario.available ? rungs.map((rung) => ({ n: rung.n, label: rung.label, args: argsFor(id, rung.n, base) })) : [] };
   });
 }
@@ -127,7 +131,8 @@ export function describePlan(plan: readonly PlannedScenario[], args: RampArgs): 
     lines.push(`${scenario.short} ${scenario.title} (${scenario.id})${scenario.available ? "" : ` NOT RUN: ${scenario.reason}`}`);
     for (const step of steps) {
       const a = step.args;
-      lines.push(`  ${step.label}: typists=${a.sessions} personas=${a.personas ?? "-"} duration=${a.durationS}s transcript=${a.transcriptSessions}x${a.transcriptMessages} repo-files=${a.repoFiles} ui=${a.ui}`);
+      const desktop = args.mode === RampMode.DesktopMock ? ` children=${a.children} seed=${a.seed} profile=${a.profile}` : "";
+      lines.push(`  ${step.label}: typists=${a.sessions} personas=${a.personas ?? "-"} duration=${a.durationS}s${desktop} transcript=${a.transcriptSessions}x${a.transcriptMessages} repo-files=${a.repoFiles} ui=${a.ui}`);
     }
   }
   return lines;
@@ -163,6 +168,10 @@ export function saveStepResult(rawDir: string, label: string, result: StressResu
 
 /** Runs the plan: the search of each scenario, then the report. One host at a time (`runStress` holds the run lock). */
 export async function runRamp(args: RampArgs, deps: RampDeps): Promise<RampOutcome> {
+  if (args.mode === RampMode.DesktopMock) {
+    const { runDesktopRamp } = await import("./DesktopRamp");
+    return runDesktopRamp(args, deps);
+  }
   const now = deps.now ?? Date.now;
   const started = now();
   const wallMs = args.wallMinutes * 60_000;
@@ -253,6 +262,16 @@ async function main(): Promise<void> {
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exit(EXIT_USAGE);
+  }
+  if (args.mode === RampMode.DesktopMock) {
+    try {
+      const { desktopRampConfiguration } = await import("./DesktopRamp");
+      const configuration = desktopRampConfiguration();
+      console.error(`desktop mock: profile=${configuration.profile} source defaults=${JSON.stringify(configuration.limits)}`);
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exit(EXIT_USAGE);
+    }
   }
   const plan = buildPlan(args);
   if (args.dryRun) {

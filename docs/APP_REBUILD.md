@@ -63,3 +63,19 @@ bun apps/agent-harness-app/scripts/RebuildDesktop.ts --data <app data folder> --
 `tests/app/Rebuild.test.ts` (the transition table, stale events, what the person may do, the file reading, the slot, the profile name), `tests/scripts/RebuildDesktop.test.ts` (the helpers and scrubbed Windows environment reconstruction), `tests/scripts/RebuildDesktopFlow.test.ts` (the real runner and `--spawn` detach against a throwaway checkout with stub build and run steps: the swap, a verbatim `\\?\` data path under a scrubbed environment with a profile hook and `plugins.yaml`, a failed build, a cancel, an unknown profile, a second runner), and the Rust unit tests in `rebuild.rs`.
 
 Not covered by a test: the real managed build, the Tauri IPC handler call itself, and the dialog in a real window. Try it once by hand after building the desktop app.
+
+## Desktop-only cleanup planning (not active in rebuild)
+
+`scripts/StopStaleDesktop.ts` exports the pure `planDesktopCleanup(running, root, mode?, self?)` helper. It consumes a process snapshot and returns `targets` (process records and taskkill arguments) and `ambiguous` records; it lists no processes, runs no commands and changes no registration. `DesktopCleanupMode.Full` is the default and uses the existing `staleOf` selection with `/PID <pid> /T /F`. The existing CLI, `stopStaleDesktop`, parallel-instance cleanup and rebuild swap still perform full cleanup.
+
+Explicit `DesktopCleanupMode.DesktopOnly` plans only positively identified `agent-harness-app.exe` processes inside the checkout's Tauri target directory. Executable metadata or the command's first executable token must supply an absolute path; available name, path and command metadata must agree. Missing or conflicting identity and invalid or duplicate PIDs are returned as ambiguous without commands. Foreign executables and the caller are excluded. Parent links and data-folder arguments do not grant desktop identity: engines, owners, workers, managed runtimes, launchers and Vite are not selected, even when they are parents or children of the desktop. Each desktop-only target has `/PID <pid> /F`, never `/T`.
+
+This is a planning seam for future independent background ownership, not a swap-survival guarantee. A snapshot can become stale, including through PID reuse. Before enabling desktop-only cleanup in rebuild:
+
+- Give the engine/owner and workers an independent lifetime: desktop exit, launcher shutdown and native job-object/sidecar teardown must not terminate them.
+- Establish a durable, authenticated owner identity and reconnect protocol so the replacement desktop reattaches to the same engine, sessions and running turns. Recovery must distinguish a live owner from an abandoned turn.
+- Revalidate process identity immediately before executing a plan, fail closed on ambiguity or stale identity, and retain bounded failure reporting. A plan alone is not authorization to execute it later.
+- Coordinate registration, runtime-generation retention and build cleanup so a running owner's resources remain usable across the swap.
+- Prove ongoing turn and worker survival, reconnect, cancellation and failure recovery across a real swap before switching the rebuild caller to this mode.
+
+`tests/scripts/StopStaleDesktop.test.ts` exercises this seam with synthetic process snapshots and a mocked taskkill interpreter, including parent-linked engines/workers, ambiguous identity and unchanged default full plans. It does not launch or terminate processes.

@@ -24,13 +24,13 @@ import type { AiClassification, AiCommitSummary, AiDecision, AiFacts, AiSummary,
 import type { AiOperationInput } from "@agent-harness/core/operations/Inputs";
 import type { AiSkill } from "./skills/Skill";
 import type { AiApprover } from "./tools/Approval";
-import { AiDelegateRuntime, checkDelegates, delegationDepthOf } from "./Delegates";
-import type { IAiDelegateRunner } from "./Delegates";
+import { AgentAssignmentRuntime, checkAssignments, subagentDepthOf } from "./AgentAssignments";
+import type { IAgentAssignmentRunner, LegacyAssignmentRunner } from "./AgentAssignments";
 import { AiTurnJobs } from "./Jobs";
 import { AiJobs } from "./tools/JobsMemory";
 import { jobResultText } from "./tools/Jobs";
 import type { AiJobRecord, IAiJobHost } from "./tools/Jobs";
-import type { AiDelegate } from "./Delegates";
+import type { AgentAssignment } from "./AgentAssignments";
 import { runtimeOf } from "./tools/Compose";
 import type { AiTools } from "./tools/Compose";
 import { AiToolsUnavailable } from "./tools/Contract";
@@ -142,7 +142,9 @@ export type AiAgentOptions = {
   readonly commit?: AiEventSink | null;
   readonly pricer?: IAiPricer | null;
   readonly memory?: AiAgentMemory | null;
-  readonly delegates?: readonly AiDelegate[];
+  readonly assignments?: readonly AgentAssignment[];
+  /** @deprecated Use assignments. */
+  readonly delegates?: readonly AgentAssignment[];
   readonly jobs?: IAiJobHost;
 };
 
@@ -162,7 +164,9 @@ export type AiRequestOptions = {
   readonly traceparent?: string | null;
   readonly approver?: AiApprover | null;
   readonly jobs?: IAiJobHost | null;
-  readonly delegateRunner?: IAiDelegateRunner | null;
+  readonly assignmentRunner?: IAgentAssignmentRunner | null;
+  /** @deprecated Use assignmentRunner. */
+  readonly delegateRunner?: LegacyAssignmentRunner | null;
   readonly recall?: AiRecall | null;
   readonly hooks?: HookRunScope | null;
   readonly knobs?: Readonly<Record<string, unknown>>;
@@ -224,7 +228,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
 
   private readonly commit: AiEventSink | null;
 
-  private readonly delegateList: readonly AiDelegate[];
+  private readonly assignmentList: readonly AgentAssignment[];
 
   private jobHost: IAiJobHost | null;
 
@@ -282,11 +286,11 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
     }
     this.jobHost = options.jobs ?? null;
     this.ownJobHost = options.jobs === undefined;
-    const delegates = options.delegates ?? [];
-    checkDelegates(this.agentIdentity.id, delegates);
-    this.delegateList = delegates;
-    if (delegates.length > 0) {
-      this.tools = withOwnTools(this.tools, new AiDelegateRuntime({ approver: () => this.person }, delegates));
+    const assignments = options.assignments ?? options.delegates ?? [];
+    checkAssignments(this.agentIdentity.id, assignments);
+    this.assignmentList = assignments;
+    if (assignments.length > 0) {
+      this.tools = withOwnTools(this.tools, new AgentAssignmentRuntime({ approver: () => this.person }, assignments));
     }
     this.person = options.approver ?? null;
     this.redact = options.redact ?? null;
@@ -482,12 +486,14 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
     return this.request(jobResultText(job), { previous: previous ?? null });
   }
 
-  get configuredDelegates(): readonly AiDelegate[] {
-    return Object.freeze(this.delegateList.map(delegate => Object.freeze({ ...delegate })));
+  get configuredAssignments(): readonly AgentAssignment[] {
+    return Object.freeze(this.assignmentList.map(assignment => Object.freeze({ ...assignment })));
   }
-  get delegationDepth(): number {
-    return delegationDepthOf(this.delegateList);
-  }
+  /** @deprecated Use configuredAssignments. */
+  get configuredDelegates(): readonly AgentAssignment[] { return this.configuredAssignments; }
+  get subagentDepth(): number { return subagentDepthOf(this.assignmentList); }
+  /** @deprecated Use subagentDepth. */
+  get delegationDepth(): number { return this.subagentDepth; }
 
   approveWith(approver: AiApprover | null): void {
     this.person = approver;
@@ -608,7 +614,8 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
       traceparent: options.traceparent ?? null,
       approver: options.approver ?? null,
       jobs: options.jobs,
-      delegateRunner: options.delegateRunner ?? null,
+      assignmentRunner: options.assignmentRunner ?? null,
+      delegateRunner: options.assignmentRunner ? null : options.delegateRunner ?? null,
       hooks: options.hooks ?? null,
     });
   }
@@ -735,7 +742,8 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
       traceparent?: string | null;
       approver?: AiApprover | null;
       jobs?: IAiJobHost | null;
-      delegateRunner?: IAiDelegateRunner | null;
+      assignmentRunner?: IAgentAssignmentRunner | null;
+      delegateRunner?: LegacyAssignmentRunner | null;
       hooks?: HookRunScope | null;
     },
   ): AiAgentRun {
@@ -795,6 +803,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
         turnJobs = new AiTurnJobs(host, step.emit, options.jobs === undefined && this.ownJobHost ? steering : null);
         step.jobs = turnJobs;
       }
+      step.assignments = options.assignmentRunner ?? null;
       step.delegates = options.delegateRunner ?? null;
       let dispatcher = this.hookDispatcher;
       if (runHooks.length > 0) {
@@ -810,7 +819,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
         now: () => this.clock.now(),
         seq: () => step.emit.seq || null,
         record: hookRecorderFor(step.emit),
-        delegate: scope?.delegate ?? null,
+        subagent: scope?.subagent ?? scope?.delegate ?? null,
         deferTurnEndNotification: scope?.deferTurnEndNotification,
       });
       turnHooks = hooks;

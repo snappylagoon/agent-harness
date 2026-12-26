@@ -133,6 +133,7 @@ export class AiToolRouter implements IAiToolRuntime {
       caller: call.caller,
       ...(call.signal ? { signal: call.signal } : {}),
       ...(call.jobs ? { jobs: call.jobs } : {}),
+      ...(call.assignments ? { assignments: call.assignments } : {}),
       ...(call.delegates ? { delegates: call.delegates } : {}),
       ...(call.conversationId ? { conversationId: call.conversationId } : {}),
     });

@@ -21,7 +21,7 @@ import type { AiCatalog } from "../Catalog";
 import type { SkillsTaken } from "../SkillResources";
 import type { AiToolSet } from "../tools/Toolset";
 import type { AiAgentIdentity } from "../AgentIdentity";
-import type { IAiDelegateRunner } from "../Delegates";
+import type { IAgentAssignmentRunner, LegacyAssignmentRunner } from "../AgentAssignments";
 import type { z } from "zod";
 
 import type { AiAnyEventDefinition, AiEmitter, AiEventPayload } from "../events/Emitter";
@@ -147,7 +147,9 @@ export type AiGraphStep = {
   skillsTaken: SkillsTaken | null;
   hooks: TurnHooks;
   jobs: IAiJobHost | null;
-  delegates: IAiDelegateRunner | null;
+  assignments: IAgentAssignmentRunner | null;
+  /** @deprecated Use assignments. */
+  delegates: LegacyAssignmentRunner | null;
   askTimeout: number | null;
   approver: AiApprover | null;
   approvalTimeout: number | null;
@@ -198,6 +200,7 @@ export function aiGraphStep(init: AiGraphStepInit): AiGraphStep {
     skillsTaken: null,
     hooks: TurnHooks.none,
     jobs: null,
+    assignments: null,
     delegates: null,
     askTimeout: null,
     approver: null,

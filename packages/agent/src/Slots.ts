@@ -2,9 +2,9 @@
 import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
 import { maxConcurrentStarts, setMaxConcurrentStarts, setMaxLiveSubagentsPerTree } from "./LaunchLimits";
 
-export const DEFAULT_MAX_RUNNING_DELEGATES = 3;
+export const DEFAULT_MAX_RUNNING_SUBAGENTS = 3;
 export const DEFAULT_MAX_MODEL_STREAMS = 4;
-export const MAX_PENDING_DELEGATES = 20;
+export const MAX_PENDING_SUBAGENTS = 20;
 
 export const AiSlotState = { Pending: "pending", Held: "held", Released: "released", Canceled: "canceled" } as const;
 export type AiSlotState = (typeof AiSlotState)[keyof typeof AiSlotState];
@@ -116,10 +116,10 @@ export class AiSlots {
 
 const chats = new Map<string, AiSlots>();
 
-export function delegateSlotsOf(chatId: string): AiSlots {
+export function subagentSlotsOf(chatId: string): AiSlots {
   let slots = chats.get(chatId);
   if (slots === undefined) {
-    const made: AiSlots = new AiSlots(`delegates:${chatId}`, () => {
+    const made: AiSlots = new AiSlots(`subagents:${chatId}`, () => {
       if (chats.get(chatId) === made) {
         chats.delete(chatId);
       }
@@ -141,32 +141,32 @@ export function maxModelStreams(): number {
   return streamLimit;
 }
 
-let delegateLimit = DEFAULT_MAX_RUNNING_DELEGATES;
+let subagentLimit = DEFAULT_MAX_RUNNING_SUBAGENTS;
 
-export function setDefaultRunningDelegates(limit: number | undefined): void {
-  delegateLimit = limit !== undefined && Number.isInteger(limit) && limit >= 1 ? limit : DEFAULT_MAX_RUNNING_DELEGATES;
+export function setDefaultRunningSubagents(limit: number | undefined): void {
+  subagentLimit = limit !== undefined && Number.isInteger(limit) && limit >= 1 ? limit : DEFAULT_MAX_RUNNING_SUBAGENTS;
 }
 
-export function defaultRunningDelegates(): number {
-  return delegateLimit;
+export function defaultRunningSubagents(): number {
+  return subagentLimit;
 }
 
 /** One call for a stress-test plugin; pass undefined values (or call with none) to restore the defaults. */
 export function raiseHostLimits(
-  limits: { readonly modelStreams?: number; readonly runningDelegates?: number; readonly maxLiveSubagentsPerTree?: number; readonly maxConcurrentStarts?: number } = {},
+  limits: { readonly modelStreams?: number; readonly runningSubagents?: number; readonly runningDelegates?: number; readonly maxLiveSubagentsPerTree?: number; readonly maxConcurrentStarts?: number } = {},
 ): void {
   setMaxModelStreams(limits.modelStreams);
-  setDefaultRunningDelegates(limits.runningDelegates);
+  setDefaultRunningSubagents(limits.runningSubagents ?? limits.runningDelegates);
   setMaxLiveSubagentsPerTree(limits.maxLiveSubagentsPerTree);
   setMaxConcurrentStarts(limits.maxConcurrentStarts);
 }
 
-export function logDelegateWait(fields: { readonly chat: string; readonly delegate: string; readonly waitedMs: number; readonly running: number; readonly waiting: number; readonly limit: number }): void {
-  hostLog(fields.waitedMs > 0 ? HostLogLevel.Warn : HostLogLevel.Info, HostLogKind.JobStart, { what: "delegate_slot", ...fields });
+export function logSubagentWait(fields: { readonly chat: string; readonly subagent: string; readonly waitedMs: number; readonly running: number; readonly waiting: number; readonly limit: number }): void {
+  hostLog(fields.waitedMs > 0 ? HostLogLevel.Warn : HostLogLevel.Info, HostLogKind.JobStart, { what: "subagent_slot", ...fields });
 }
 
-export function logDelegateDone(fields: { readonly chat: string; readonly delegate: string; readonly running: number; readonly waiting: number }): void {
-  hostLog(HostLogLevel.Info, HostLogKind.JobEnd, { what: "delegate_slot", ...fields });
+export function logSubagentDone(fields: { readonly chat: string; readonly subagent: string; readonly running: number; readonly waiting: number }): void {
+  hostLog(HostLogLevel.Info, HostLogKind.JobEnd, { what: "subagent_slot", ...fields });
 }
 
 export function logStreamWait(waitedMs: number, running: number, waiting: number): void {
@@ -186,4 +186,20 @@ export function logStartWait(fields: { readonly session: string; readonly waited
   if (fields.waitedMs > 0) {
     hostLog(HostLogLevel.Warn, HostLogKind.JobStart, { what: "launch_slot", ...fields, limit: maxConcurrentStarts() });
   }
+}
+
+/** Compatibility names share the same pool and limit; they never create a second semaphore. */
+export const DEFAULT_MAX_RUNNING_DELEGATES = DEFAULT_MAX_RUNNING_SUBAGENTS;
+export const MAX_PENDING_DELEGATES = MAX_PENDING_SUBAGENTS;
+export const delegateSlotsOf = subagentSlotsOf;
+export const defaultRunningDelegates = defaultRunningSubagents;
+export const maxRunningSubagents = defaultRunningSubagents;
+export const setDefaultRunningDelegates = setDefaultRunningSubagents;
+export function logDelegateWait(fields: Omit<Parameters<typeof logSubagentWait>[0], "subagent"> & { readonly delegate: string }): void {
+  const { delegate, ...rest } = fields;
+  logSubagentWait({ ...rest, subagent: delegate });
+}
+export function logDelegateDone(fields: Omit<Parameters<typeof logSubagentDone>[0], "subagent"> & { readonly delegate: string }): void {
+  const { delegate, ...rest } = fields;
+  logSubagentDone({ ...rest, subagent: delegate });
 }

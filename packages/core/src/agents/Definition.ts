@@ -64,6 +64,10 @@ export type AgentTools = z.infer<typeof AgentToolsSchema>;
 export const AgentApprovalsSchema = z.strictObject({ autoApprove: AgentAccessSchema.optional() });
 export type AgentApprovals = z.infer<typeof AgentApprovalsSchema>;
 
+const AssignableAgentsSchema = z
+  .array(z.string().regex(AGENT_SLUG, "lowercase words joined by hyphens"))
+  .refine((names) => new Set(names).size === names.length, "each assignable agent once");
+
 const DenyCommandSchema = z.string().refine((rule) => rule.trim() !== "" && rule.length <= 500 && !/[\n\r\0]/.test(rule), "a command rule is one line, up to 500 characters");
 const AgentShellProfileSchema = z.enum([AgentShellProfile.Default, AgentShellProfile.ReadOnly]);
 
@@ -83,14 +87,18 @@ export const AgentDefinitionSchema = z
     tools: AgentToolsSchema.optional(),
     limits: AgentLimitsSchema.optional(),
     approvals: AgentApprovalsSchema.optional(),
-    delegates: z
-      .array(z.string().regex(AGENT_SLUG, "lowercase words joined by hyphens"))
-      .refine((names) => new Set(names).size === names.length, "each delegate once")
-      .optional(),
+    assignableAgents: AssignableAgentsSchema.optional(),
+    /** @deprecated Legacy YAML and definition snapshots. */
+    delegates: AssignableAgentsSchema.optional(),
     deny_commands: z.array(DenyCommandSchema).optional(),
     shell_profile: AgentShellProfileSchema.optional(),
     browser_profile: z.string().trim().min(1).max(80).optional(),
     computer_profile: z.string().trim().min(1).max(80).optional(),
+  })
+  .refine((file) => file.assignableAgents === undefined || file.delegates === undefined ||
+    file.assignableAgents.length === file.delegates.length && file.assignableAgents.every((name) => file.delegates!.includes(name)), {
+    path: ["assignableAgents"],
+    message: "assignableAgents and legacy delegates must name the same agents",
   })
   .refine((file) => (file.instructions === undefined) !== (file.instructionsFile === undefined), {
     path: ["instructions"],

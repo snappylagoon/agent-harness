@@ -6,7 +6,7 @@ import type { IAiGenerator } from "@agent-harness/core/Execution";
 import type { IdFactory } from "@agent-harness/core/Ids";
 import type { AiApprover } from "../tools/Approval";
 import type { IAiJobHost } from "../tools/Jobs";
-import type { IAiDelegateRunner } from "../Delegates";
+import type { IAgentAssignmentRunner, LegacyAssignmentRunner } from "../AgentAssignments";
 import type { AiToolAccess, IAiToolRuntime } from "../tools/Contract";
 import type { AiPermissionSettings } from "../tools/Permissions";
 import type { AiToolSet } from "../tools/Toolset";
@@ -31,7 +31,8 @@ export interface IAiHarnessServices {
   readonly cancellation: IAiCancelView;
   readonly clock: Clock;
   readonly jobs?: IAiJobHost | null;
-  readonly delegates?: IAiDelegateRunner | null;
+  readonly assignments?: IAgentAssignmentRunner | null;
+  readonly delegates?: LegacyAssignmentRunner | null;
   /** Resolves stored file references for a prompt that carries them (a CLI harness prompt inlines the text files). */
   readonly files?: IAiFileResolver | null;
 }

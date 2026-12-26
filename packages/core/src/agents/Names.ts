@@ -8,9 +8,25 @@ export type AgentScope = (typeof AgentScope)[keyof typeof AgentScope];
 
 export const AgentRole = {
   Primary: "primary",
+  Subagent: "subagent",
+  /** @deprecated Legacy stored role; read it through agentRoleOf. */
   Delegate: "delegate",
 } as const;
 export type AgentRole = (typeof AgentRole)[keyof typeof AgentRole];
+export type CanonicalAgentRole = Exclude<AgentRole, typeof AgentRole.Delegate>;
+
+/** Read both stored role spellings without changing persisted history. */
+export function agentRoleOf(role: unknown): CanonicalAgentRole | null {
+  switch (role) {
+    case AgentRole.Primary:
+      return AgentRole.Primary;
+    case AgentRole.Subagent:
+    case AgentRole.Delegate:
+      return AgentRole.Subagent;
+    default:
+      return null;
+  }
+}
 
 export const AgentShellProfile = { Default: "default", ReadOnly: "read_only" } as const;
 export type AgentShellProfile = (typeof AgentShellProfile)[keyof typeof AgentShellProfile];

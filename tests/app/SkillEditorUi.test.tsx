@@ -5,9 +5,8 @@ import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { AgentError } from "@agent-harness/client-sdk";
 import type { AgentClient } from "@agent-harness/client-sdk";
-import { METHODS, fromWire, toWire } from "@agent-harness/protocol";
 
-import { cleanup, fireEvent, releaseDom, render, waitFor, within } from "./Dom";
+import { cleanup, fireEvent, releaseDom, render, waitFor } from "./Dom";
 
 
 releaseDom();
@@ -16,19 +15,12 @@ const SKILL_MD = "---\nname: old-skill\ndescription: Old description\nallowed-to
 
 function connect(options: { readonly operator?: boolean } = {}) {
   const demo = createDemoBackend({ validate: true, ...(options.operator === false ? { operator: false } : {}) });
-  const definition = METHODS["skills.put"];
   let refuse: string | null = null;
-  // The rename field (previousName) lands in the protocol with the backend; send the call straight to the demo until then.
   const put = async (params: Parameters<AgentClient["skills"]["put"]>[0]): Promise<Awaited<ReturnType<AgentClient["skills"]["put"]>>> => {
     if (refuse !== null) {
       throw new AgentError({ code: "invalid_input", message: refuse });
     }
-    const answer = await demo.dispatch({ method: "skills.put", params: toWire(definition.params, params) as Record<string, unknown> });
-    if (typeof answer === "object" && answer !== null && (answer as { ok?: unknown }).ok === false) {
-      const error = (answer as { error: { code: string; message: string; details?: Record<string, unknown> | null } }).error;
-      throw new AgentError({ code: error.code, message: error.message, details: error.details ?? null });
-    }
-    return fromWire(definition.result, answer) as Awaited<ReturnType<AgentClient["skills"]["put"]>>;
+    return demo.client.skills.put(params);
   };
   const client = { ...demo.client, skills: { ...demo.client.skills, put } } as AgentClient;
   const connection: Connection = { mode: "demo", client, label: "Demo data (in memory)", dispose: () => demo.client.close() };

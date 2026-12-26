@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { AiAgentConfigSchema, OPERATIONS_MERGE_RULES, OperationsSettingsSchema, operationSettings } from "@agent-harness/agent";
 import { AGENT_CONFIG_MERGE_RULES } from "@agent-harness/agent/records/AgentConfig";
-import { DEFAULT_MEMORY_KINDS, HISTORY_STRATEGY, OPERATIONS, DelegationReviewMode, HistoryStrategySchema, MemoryLabelsMode, MemoryLabelsModeSchema, MemoryVisibilitySchema, RecallSourcesSchema } from "@agent-harness/core";
+import { DEFAULT_MEMORY_KINDS, HISTORY_STRATEGY, OPERATIONS, AssignmentReviewMode, HistoryStrategySchema, MemoryLabelsMode, MemoryLabelsModeSchema, MemoryVisibilitySchema, RecallSourcesSchema } from "@agent-harness/core";
 import type { HistoryStrategy as HistoryStrategyValue, MemoryVisibility, RecallSources } from "@agent-harness/core";
 import { merged, sparseObject } from "@agent-harness/core/Base";
 import type { MergeRules } from "@agent-harness/core/Base";
@@ -121,7 +121,7 @@ export function referencePathsOf(config: SessionConfig): readonly string[] {
 }
 
 export const SessionAssignmentSettingsSchema = sparseObject({
-  review: z.enum(DelegationReviewMode).optional(),
+  review: z.enum(AssignmentReviewMode).optional(),
 }).readonly();
 
 export const SessionConfigSchema = sparseObject({

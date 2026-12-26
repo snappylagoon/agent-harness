@@ -306,7 +306,7 @@ export class SessionAssignmentRunner implements IAgentAssignmentRunner {
       const made = await createSession(childEnv, {
         caller,
         agentRef: catalogId ?? input.assignment.name,
-        ...(catalogId === null ? {} : { agent: catalogId, agentRole: AgentRole.Delegate }),
+        ...(catalogId === null ? {} : { agent: catalogId, agentRole: AgentRole.Subagent }),
         tenant: parent.tenant,
         sessionType: SUBAGENT_SESSION_TYPE,
         title: `${input.assignment.name}: ${input.task.slice(0, TITLE_TASK_CHARS)}`,

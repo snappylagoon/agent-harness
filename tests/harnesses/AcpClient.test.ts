@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AiMessageSchema } from "@agent-harness/core/Messages";
-import { AiRole, storedFileTextPart, type IAiFileResolver } from "@agent-harness/core";
+import { AiRole, storedFileBytesPart, storedFileTextPart, type IAiFileResolver } from "@agent-harness/core";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { AGHA_MCP_SERVER } from "@agent-harness/core/McpNames";
 import { AiSteering, aiSteer } from "@agent-harness/agent/engine/Steering";
@@ -272,7 +272,8 @@ test.each([true, false])("Antigravity uses the native replay window when model s
     dialect: ANTIGRAVITY_DIALECT, cwd: "/work", model,
     clientFactory: (options) => AcpClient.over(duplex, options),
   });
-  const previous = userMessage("old", "Earlier detail. " + "word ".repeat(52_000));
+  // About 150k tokens, above the default replay budget (~140k) and below the accepted model's.
+  const previous = userMessage("old", "Earlier detail. " + "word ".repeat(120_000));
   const replay = agentContext([previous, userMessage("now", "Current request.")], { turnLength: 1 });
   const signals: AiHarnessSignal[] = [];
   for await (const signal of harness.signals(replay, stepOf(async () => false))) signals.push(signal);
@@ -280,6 +281,27 @@ test.each([true, false])("Antigravity uses the native replay window when model s
   await peer.done();
   const prompt = peer.received.find((message) => "method" in message && message.method === "session/prompt");
   expect(JSON.stringify(prompt).includes("Earlier detail.")).toBe(accepted);
+});
+
+test.each([true, false])("image delivery follows negotiated ACP support (%s)", async image => {
+  const { peer, harness } = harnessOver([...handshake({ ...INIT, agentCapabilities: { promptCapabilities: { image } } }), PROMPT, END]);
+  const message = AiMessageSchema.parse({ id: "u1", role: AiRole.USER, content: [
+    { kind: "text", text: "describe [Image](image:shot)" },
+    { kind: "file", mediaType: "image/png", name: "shot.png", source: { kind: "stored_file", fileId: "shot", sha256: "b".repeat(64) } },
+  ] });
+  const files: IAiFileResolver = {
+    async resolve(ref, caps) {
+      if (!caps.input.modalities.has("image")) throw new Error("unsupported image");
+      return storedFileBytesPart(ref, new Uint8Array([1, 2, 3]));
+    },
+  };
+  const ctx = agentContext([message], { turnLength: 1 });
+  for await (const _ of harness.signals(ctx, { ...stepOf(async () => false), files })) {}
+  await peer.done();
+  const request = peer.received.find(m => "method" in m && m.method === "session/prompt") as { params: { prompt: { text?: string }[] } };
+  const blocks = request.params.prompt;
+  expect(blocks[0]?.text).toContain(image ? "describe Image" : "unsupported image");
+  expect(blocks[1]).toEqual(image ? { type: "image", mimeType: "image/png", data: "AQID" } : undefined);
 });
 
 test("a stored text attachment reaches the session prompt as inlined text", async () => {

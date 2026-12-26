@@ -310,14 +310,14 @@ export class AcpClient {
     }
   }
 
-  async prompt(turnId: string, text: string): Promise<AcpPromptOutcome> {
+  async prompt(turnId: string, text: string, images: readonly { mimeType: string; data: string }[] = []): Promise<AcpPromptOutcome> {
     const before = this.session;
     if (before.phase !== AcpSessionPhase.Idle) {
       return { kind: "failed", message: `the session cannot take a prompt now (${before.phase})` };
     }
     this.turnId = turnId;
     this.dispatch({ kind: AcpSessionEventKind.TurnStart, turnId });
-    const params: AcpPromptParams = { sessionId: before.sessionId, prompt: [{ type: "text", text }] };
+    const params: AcpPromptParams = { sessionId: before.sessionId, prompt: [{ type: "text", text }, ...images.map(image => ({ type: "image" as const, ...image }))] };
     try {
       const result = await this.connection.request<AcpPromptResult>(AcpAgentMethod.SessionPrompt, params);
       const stopReason = result.stopReason;

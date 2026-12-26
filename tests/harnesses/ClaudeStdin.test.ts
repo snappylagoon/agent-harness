@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { AiMessageSchema, AiRole } from "@agent-harness/core";
 import { AiPermissionMode, AiShellProfile, AiToolAccess } from "@agent-harness/agent";
 import { CliHarness } from "@agent-harness/agent/harness/cli/index";
 import type { IAiHarnessServices } from "@agent-harness/agent/harness/Services";
@@ -118,6 +119,7 @@ async function runStub(input: {
   readonly options?: Readonly<Record<string, unknown>>;
   readonly stateDir?: boolean;
   readonly prompt?: string;
+  readonly image?: boolean;
 }): Promise<{ readonly signals: AiHarnessSignal[]; readonly record: StubRecord; readonly harness: CliHarness }> {
   const recordPath = nextPath(`${input.label}.json`);
   const stateDir = input.stateDir === true ? nextPath(`${input.label}-state`) : null;
@@ -129,7 +131,10 @@ async function runStub(input: {
     stateDir,
     options: { ...(input.options ?? {}) },
   });
-  const context = agentContext([user("u1", input.prompt ?? "synthetic prompt marker")], { turnLength: 1 });
+  const context = agentContext([input.image ? AiMessageSchema.parse({ role: AiRole.USER, id: "u1", content: [
+      { kind: "text", text: "describe" },
+      { kind: "file", mediaType: "image/png", source: { kind: "bytes", data: new Uint8Array([1, 2, 3]) } },
+    ] }) : user("u1", input.prompt ?? "synthetic prompt marker")], { turnLength: 1 });
   const signals: AiHarnessSignal[] = [];
   try {
     for await (const signal of harness.signals(context, await servicesOf())) {
@@ -510,6 +515,14 @@ describe("Claude Code synthetic scripted stream child (not verified CLI support)
     expect(end.error?.message).toContain("stub: fatal");
     expect(end.error?.message).toContain("exit code 2");
   }, 20_000);
+
+  test("Claude receives one image frame followed by EOF", async () => {
+    const { record } = await runStub({ binding: new ClaudeCodeBinding(), mode: "oneshot-text", label: "image", image: true });
+    expect(valueAfter(record.argv ?? [], "--input-format")).toBe("stream-json");
+    expect(JSON.parse(record.stdin ?? "").message.content[1]).toEqual({
+      type: "image", source: { type: "base64", media_type: "image/png", data: "AQID" },
+    });
+  });
 
   test("the production Claude binding through CliHarness stays one-shot", async () => {
     const { signals, record } = await runStub({

@@ -5,7 +5,7 @@ import { AcpConnection, AcpDiagnosticKind, AcpRpcError, JsonRpcErrorCode, acpDup
 import { CliHarness } from "@agent-harness/agent/harness/cli/Harness";
 import type { CliHarnessOptions } from "@agent-harness/agent/harness/cli/Harness";
 import { aiCliExit, stopProcess } from "@agent-harness/agent/harness/cli/Process";
-import { steerPrompt, type AiAgentContext, AiPermissionMode, AiShellProfile, AiSteerDeliveryUncertainty, AiToolAccess, aiPermissionSettingsEffectiveMode, launchable, aiHarnessCapabilities, type AiHarnessCapabilities, type IAiHarnessServices, type IAiSteerDeliveryAttempt } from "@agent-harness/agent";
+import { nativeSteer, promptImages, type AiAgentContext, AiPermissionMode, AiShellProfile, AiSteerDeliveryUncertainty, AiToolAccess, aiPermissionSettingsEffectiveMode, launchable, aiHarnessCapabilities, type AiHarnessCapabilities, type IAiHarnessServices, type IAiSteerDeliveryAttempt } from "@agent-harness/agent";
 import type { AsyncQueue } from "@agent-harness/agent/harness/Queue";
 
 import { approvalReplyOf, approvalRequestOf } from "./Approvals";
@@ -52,6 +52,10 @@ type Row = Record<string, unknown>;
 
 function rowOf(value: unknown): Row {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Row) : {};
+}
+
+function codexInput(text: string, images: ReturnType<typeof promptImages>) {
+  return [{ type: "text", text }, ...images.map(({ mimeType, data }) => ({ type: "image", url: "data:" + mimeType + ";base64," + data }))];
 }
 
 class Halt extends Error {
@@ -317,7 +321,7 @@ export class CodexAppServerHarness extends CliHarness {
       inbox.put(JSON.stringify({ method: CodexNotification.ThreadStarted, params: { thread: { id: threadId } } }));
       move({ kind: CodexEventKind.ThreadStarted, threadId });
       const turn = rowOf(
-        await until(connection.request(CodexMethod.TurnStart, { threadId, ...(this.accountEffort === null ? {} : { effort: this.accountEffort }), input: [{ type: "text", text: prompt }] })),
+        await until(connection.request(CodexMethod.TurnStart, { threadId, ...(this.accountEffort === null ? {} : { effort: this.accountEffort }), input: codexInput(prompt, promptImages(context)) })),
       );
       turnId = String(rowOf(turn.turn).id ?? "");
       move({ kind: CodexEventKind.TurnStarted, turnId });
@@ -326,8 +330,8 @@ export class CodexAppServerHarness extends CliHarness {
       const unsubscribe = step.steering?.observe((steer) => {
         delivery = delivery.then(async (ready) => {
           if (!ready || !admissionOpen || !steer.interrupt || !threadId || !turnId || !isInFlight(state)) return false;
-          const text = await steerPrompt(context, steer.message, step);
-          if (!text || signal.aborted || step.cancellation.requested !== null || !admissionOpen || !isInFlight(state)) return false;
+          const { text, images } = await nativeSteer(context, steer.message, step, true);
+          if ((!text && !images.length) || signal.aborted || step.cancellation.requested !== null || !admissionOpen || !isInFlight(state)) return false;
           let acknowledged = false;
           const work = (async (): Promise<boolean> => {
             let attempt: IAiSteerDeliveryAttempt | null = null;
@@ -360,7 +364,7 @@ export class CodexAppServerHarness extends CliHarness {
             const bound = Math.max(0, Math.min(STEER_SETTLE_MS, left === null ? STEER_SETTLE_MS : left));
             let replyTimer: ReturnType<typeof setTimeout> | undefined;
             const request = connection.request<{ turnId: string }>(CodexMethod.TurnSteer, {
-              threadId, expectedTurnId: turnId, input: [{ type: "text", text }],
+              threadId, expectedTurnId: turnId, input: codexInput(text, images),
             });
             try {
               const outcome = await Promise.race([

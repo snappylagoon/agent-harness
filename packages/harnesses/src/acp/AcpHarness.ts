@@ -11,7 +11,9 @@ import { adaptReasoningEffort } from "@agent-harness/core/ModelSelection";
 import {
   AiCliHost,
   AiTurnOutcome,
-  steerPrompt,
+  nativeSteer,
+  promptImages,
+  promptContextResolved,
   AiPermissionMode,
   AiShellProfile,
   AiToolAccess,
@@ -30,8 +32,8 @@ import {
   type AiHarnessEnd,
   type AiHarnessSignal,
   type AiAgentContext,
-  conversationPromptResolved,
-  continuedConversationPromptResolved,
+  conversationPrompt,
+  continuedConversationPrompt,
 } from "@agent-harness/agent";
 import {
   AcpSessionUpdateKind,
@@ -260,12 +262,12 @@ export class AcpHarness extends AiSignalHarness {
       if (this.selectedThoughtLevel !== null && this.selectedThoughtLevel !== "") {
         await client.setConfigOption("thought_level", this.selectedThoughtLevel);
       }
-      const text = opened.resumed
-        ? await continuedConversationPromptResolved(context, step)
-        : await conversationPromptResolved(context, step, limits);
+      const supportsImages = opened.agent.agentCapabilities?.promptCapabilities?.image === true;
+      const resolved = await promptContextResolved(context, step.files, supportsImages);
+      const text = opened.resumed ? continuedConversationPrompt(resolved) : conversationPrompt(resolved, limits);
       const pending: AiSteer[] = [];
       const active = client;
-      let next = text;
+      let next = { text, images: supportsImages ? promptImages(resolved) : [] };
       const staleMessageIds = new Set<string>();
       let attemptMessageIds = new Set<string>();
       let cancelledTurn: string | null = null;
@@ -326,7 +328,7 @@ export class AcpHarness extends AiSignalHarness {
           }
           cancelledTurn = null;
           attemptMessageIds = new Set<string>();
-          void active.prompt(this.turnId, next).then((outcome) => host.inbox.put({ type: "outcome", outcome } satisfies Item));
+          void active.prompt(this.turnId, next.text, next.images).then((outcome) => host.inbox.put({ type: "outcome", outcome } satisfies Item));
           if (firstPrompt && pending.some((steer) => steer.interrupt)) requestCancel();
           firstPrompt = false;
           let end: AiHarnessEnd | undefined;
@@ -355,7 +357,7 @@ export class AcpHarness extends AiSignalHarness {
             yield end;
             return;
           }
-          const converted = await steerPrompt(context, head.message, step);
+          const converted = await nativeSteer(context, head.message, step, supportsImages);
           if (step.cancellation.requested !== null) {
             yield aiHarnessEnd(AiTurnOutcome.Canceled, { reason: step.cancellation.requested });
             return;

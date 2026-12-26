@@ -33,6 +33,7 @@ export interface IAiCliBinding extends IAiCliNaming {
   readonly name: string;
   readonly executable: string;
   readonly recordedAgainst: readonly string[];
+  readonly imageInput?: "native" | "file";
   readonly versionArgv: readonly string[] | null;
   readonly versionEnv: Readonly<Record<string, string>>;
 
@@ -362,12 +363,14 @@ export class CliHarness extends AiSignalHarness {
     baseEnv: Readonly<Record<string, string>>,
   ): AsyncGenerator<AiHarnessSignal, void, undefined> {
     const plan = await host.open();
+    let imageDir: string | undefined;
     try {
       const env = { ...baseEnv, ...this.binding.hostEnv(plan) };
       const options = this.stateDir !== null ? { ...this.options, persist: true } : this.options;
+      const resolved = await promptContextResolved(context, step.files, this.binding.imageInput !== undefined);
       const argv = [
         ...command,
-        ...this.binding.argv(context, step, options),
+        ...this.binding.argv(resolved, step, options),
         ...(launch !== null ? launch.argv : []),
         ...this.binding.hostArgv(plan),
         ...skills,
@@ -379,7 +382,17 @@ export class CliHarness extends AiSignalHarness {
       });
       this.unrecognised = [];
       const limits = launch === null ? undefined : { contextTokens: launch.contextTokens, maxPromptTokens: launch.maxPromptTokens };
-      const resolved = await promptContextResolved(context, step.files);
+      if (this.binding.imageInput === "file") {
+        for (const part of resolved.turn.messages[0]?.content ?? []) {
+          if (part.kind !== "file" || part.source.kind !== "bytes") continue;
+          const extension = /^image\/(png|jpeg|webp|gif)$/.exec(part.mediaType)?.[1];
+          if (!extension) continue;
+          imageDir ??= await mkdtemp(join(tmpdir(), "agha-images-"));
+          const path = join(imageDir, argv.length + "." + extension);
+          await writeFile(path, part.source.data, { mode: 0o600 });
+          argv.push("@" + path);
+        }
+      }
       const prompt = this.binding.prompt(resolved, limits, options);
       const frames =
         prompt !== null && this.binding.inputFrames !== undefined
@@ -387,7 +400,7 @@ export class CliHarness extends AiSignalHarness {
           : null;
       const streaming: AiCliPumpInput | null = frames !== null ? { frames, handle: null } : null;
       const stop = new AbortController();
-      const pump = this.pump(argv, env, prompt, host.inbox, deadline, () => host.held(), stop.signal, context, step, streaming ?? undefined);
+      const pump = this.pump(argv, env, prompt, host.inbox, deadline, () => host.held(), stop.signal, resolved, step, streaming ?? undefined);
       this.halt = (): void => {
         stop.abort();
         host.inbox.put({ type: "stopped" });
@@ -446,7 +459,9 @@ export class CliHarness extends AiSignalHarness {
         await pump;
       }
     } finally {
-      await host.aclose();
+      try { await host.aclose(); } finally {
+        if (imageDir) await rm(imageDir, { recursive: true, force: true });
+      }
     }
   }
 

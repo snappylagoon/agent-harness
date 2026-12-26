@@ -6,7 +6,7 @@ export {
   AiReplySchema,
   checkAnswer,
 } from "./Answers";
-export type { AiAnswer, AiReply } from "./Answers";
+export type { AiAnswer, AiReply, AiReplyInput } from "./Answers";
 export {
   AiApprovalAskSchema,
   AiApprovalDuration,

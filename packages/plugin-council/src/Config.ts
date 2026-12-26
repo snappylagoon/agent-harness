@@ -124,7 +124,7 @@ export const presetSchema = z.strictObject({
   path: ["count"], message: "Choose a count between the minimum replies and roster size.",
 });
 
-export type Preset = z.infer<typeof presetSchema>;
+export type Preset = Omit<z.infer<typeof presetSchema>, "members"> & { readonly members: readonly Member[] };
 export type Member = z.infer<typeof boardMemberSchema> & { readonly personalitySnapshot?: PersonalitySnapshot | null };
 export type CouncilRoster = z.infer<typeof rosterSchema>;
 export type CouncilReference = z.infer<typeof referenceSchema>;

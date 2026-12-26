@@ -42,7 +42,7 @@ export {
   AiHoldExpired,
   AiHoldStopped,
 } from "./ask/index";
-export type { AiAnswer, AiApprovalAsk, AiHeld, AiQuestionAsk, AiReply } from "./ask/index";
+export type { AiAnswer, AiApprovalAsk, AiHeld, AiQuestionAsk, AiReply, AiReplyInput } from "./ask/index";
 export type { ChatStreamItem } from "./Execution";
 export { BINDING_SHAPE_CHAT } from "./Execution";
 export type { ChatCallOptions, ChatRoute, EmbedRequest, IAiBinding, IAiDecider, IAiGenerator, IAiMedia, MediaRequest, MediaWireKind } from "./Execution";

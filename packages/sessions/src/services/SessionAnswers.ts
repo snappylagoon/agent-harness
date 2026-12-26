@@ -1,6 +1,6 @@
 
 import { type AiAnswer, AiAnswerSchema } from "@agent-harness/core/ask/Answers";
-import { AiAnswerOutcome, type AiApprovalDuration, type AiReply } from "@agent-harness/core/ask/index";
+import { AiAnswerOutcome, type AiApprovalDuration, type AiReplyInput } from "@agent-harness/core/ask/index";
 import type { AiCaller } from "@agent-harness/core/Caller";
 import { jsonCopy } from "@agent-harness/core/JsonCopy";
 import { AiRole, aiMessageFromText, aiMessageWithCaller } from "@agent-harness/core/Messages";
@@ -31,7 +31,7 @@ export type AnswerTurnInput = {
   readonly approved?: boolean | null;
   readonly reason?: string;
   readonly duration?: AiApprovalDuration | null;
-  readonly replies?: readonly AiReply[];
+  readonly replies?: readonly AiReplyInput[];
 };
 
 export type AnswerTurnOutput = {

@@ -790,6 +790,7 @@ export interface IHost {
   sessionWorkspace(input: GetSessionInput): Promise<{ readonly path: string | null; readonly exists: boolean; readonly projectContext?: ProjectContextSummaryView }>;
   toolOwner(sessionId: string, name: string): string | undefined;
   sessionTaskFolder(input: GetSessionInput): Promise<SessionTaskFolder | null>;
+  sessionGitFolders(sessionId: string, uow?: ISessionUnitOfWork): Promise<readonly string[]>;
   getSessionProject(input: GetSessionProjectInput): Promise<SessionProjectView>;
   unbindSessionProject(input: GetSessionProjectInput): Promise<SessionProjectView>;
   readonly workspaceFoldersFile: string | null;

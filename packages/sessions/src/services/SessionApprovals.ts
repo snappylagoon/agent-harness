@@ -8,7 +8,7 @@ import {
   AiAskUnanswered,
   type AiCaller,
   type AiQuestionAsk,
-  type AiReply,
+  type AiReplyInput,
 } from "@agent-harness/core";
 import { jsonCopy } from "@agent-harness/core/JsonCopy";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";
@@ -291,7 +291,7 @@ export type AnswerApprovalInput = {
   readonly approved?: boolean | null;
   readonly reason?: string;
   readonly duration?: AiApprovalDuration | null;
-  readonly replies?: readonly AiReply[];
+  readonly replies?: readonly AiReplyInput[];
 };
 
 export type AnswerApprovalOutput = {

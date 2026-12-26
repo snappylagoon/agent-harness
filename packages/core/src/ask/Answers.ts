@@ -30,6 +30,7 @@ export const AiReplySchema = z
   })
   .readonly();
 export type AiReply = z.infer<typeof AiReplySchema>;
+export type AiReplyInput = z.input<typeof AiReplySchema>;
 
 export const AiAnswerSchema = z
   .strictObject({

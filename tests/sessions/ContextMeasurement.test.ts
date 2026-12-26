@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { ContextKind } from "@agent-harness/core";
+import { ContextKind, HarnessId } from "@agent-harness/core";
 import type { AiContextComponent } from "@agent-harness/core";
 import { SessionTurnState } from "@agent-harness/sessions/records/index";
 import type { SessionTurn } from "@agent-harness/sessions/records/index";
@@ -49,6 +49,7 @@ async function world(): Promise<{
     usage: CALL.usage,
     at: AT,
     components: COMPONENTS,
+    harness: turn.harness,
     context: CALL.context,
   });
   await w.uow.commit();
@@ -79,9 +80,14 @@ describe("sessions.context.measure with a runtime measurement", () => {
     expect(context.windowTokens === null ? 0 : Math.round((context.totalTokens / context.windowTokens) * 100)).toBe(40);
   });
 
-  test("a call with no measured context keeps the usage-derived count and no window", async () => {
+  test.each([
+    [HarnessId.Codex, 80_000, false],
+    [HarnessId.Antigravity, 80_000, false],
+    [HarnessId.Grok, 80_000, false],
+    [null, 240_000, true],
+  ] as const)("without a context measurement, only per-request usage counts as reported (%s)", async (harness, totalTokens, reported) => {
     const w = await freshEnv(new ScriptedGenerator(answer("x")));
-    const turn = await seedTurn(w.uow, w.session, w.timeline, 1, { state: SessionTurnState.FinalAnswer, model: CALL.model, harness: CALL.harness });
+    const turn = await seedTurn(w.uow, w.session, w.timeline, 1, { state: SessionTurnState.FinalAnswer, model: CALL.model, harness });
     await recordUsage(w.uow, {
       tenant: w.session.tenant,
       sessionId: w.session.id,
@@ -92,12 +98,13 @@ describe("sessions.context.measure with a runtime measurement", () => {
       node: "generate",
       address: CALL.model,
       stopReason: "end_turn",
+      harness,
       usage: { inputTokens: 240_000, outputTokens: 3_000, cacheReadTokens: 0, cacheWriteTokens: 0, units: [] },
       at: AT,
       components: COMPONENTS,
     });
     await w.uow.commit();
-    expect(await measured(w)).toMatchObject({ source: "last_request", totalTokens: 240_000, windowTokens: null, route: null, harnessSessionId: null });
+    expect(await measured(w)).toMatchObject({ source: "last_request", totalTokens, reported, windowTokens: null, route: null, harnessSessionId: null });
   });
 });
 

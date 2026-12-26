@@ -1,5 +1,5 @@
 import type { AiContextMeasurement, AiUsage } from "@agent-harness/core/generation/index";
-import { type AiCallError, isResolvedModel, apportion, type AiContextComponent, type AiPricing } from "@agent-harness/core";
+import { HarnessId, type AiCallError, isResolvedModel, apportion, type AiContextComponent, type AiPricing } from "@agent-harness/core";
 import type { AiResolvedModel } from "@agent-harness/core/models/Catalogue";
 import { priceUsage as priceCatalogueUsage } from "@agent-harness/core/models/Pricing";
 import { decimalAdd, decimalShares } from "@agent-harness/agent";
@@ -156,6 +156,7 @@ export type RecordUsageInput = {
   readonly prompt?: { readonly systemParts: readonly SessionPromptSystemPart[]; readonly tools: readonly SessionPromptTool[] } | null;
   /** The latest request's prompt size and the window its harness reported, kept apart from the billed usage. */
   readonly context?: AiContextMeasurement | null;
+  readonly harness?: string | null;
 };
 
 export async function recordUsage(uow: ISessionUnitOfWork, input: RecordUsageInput): Promise<SessionMessageUsage | null> {
@@ -218,7 +219,10 @@ async function recordContext(uow: ISessionUnitOfWork, input: RecordUsageInput, h
   const components = input.components ?? [];
   const estimated = components.reduce((total, part) => total + part.tokens, 0);
   const measured = input.context ?? null;
-  const counted = measured !== null && measured.inputTokens > 0 ? measured.inputTokens : input.usage.inputTokens + input.usage.cacheReadTokens + input.usage.cacheWriteTokens;
+  // Codex thread deltas and ACP prompt results can bill multiple model calls.
+  const aggregate = input.harness === HarnessId.Codex || input.harness === HarnessId.Antigravity || input.harness === HarnessId.Grok;
+  const billed = input.usage.inputTokens + input.usage.cacheReadTokens + input.usage.cacheWriteTokens;
+  const counted = measured?.inputTokens ?? (aggregate ? 0 : billed);
   if (components.length === 0 || estimated === 0) {
     return;
   }

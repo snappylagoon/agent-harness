@@ -38,7 +38,7 @@ test.each([
 });
 
 test.each([
-  [AgentRole.Primary, AgentRole.Primary],
+  [AgentRole.Primary, AgentRole.Lead],
   [AgentRole.Subagent, AgentRole.Subagent],
   [AgentRole.Delegate, AgentRole.Subagent],
   [null, null],

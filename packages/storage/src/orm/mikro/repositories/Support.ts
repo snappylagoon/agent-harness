@@ -48,7 +48,7 @@ export function jsonKey(dialect: Dialect, column: string, key: string): string {
 }
 
 export function effectiveAgent(table = "sessions"): string {
-  return `coalesce((select sa.agent_id from session_agents sa where sa.session_id = ${table}.id and sa.role = '${AgentRole.Primary}' and sa.ended_at is null), ${table}.agent_ref)`;
+  return `coalesce((select sa.agent_id from session_agents sa where sa.session_id = ${table}.id and sa.role = '${AgentRole.Lead}' and sa.ended_at is null), ${table}.agent_ref)`;
 }
 
 export function visibilityClause(dialect: Dialect, visible: Visibility | null | undefined, table = "sessions"): Sql {

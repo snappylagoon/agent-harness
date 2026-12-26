@@ -139,7 +139,7 @@ const SCENARIOS: Readonly<Record<string, () => TurnView>> = {
       tool("reviewer", { name: "agent_reviewer", input: { task: "Review the transcript change" }, status: live ? "pending" : "failed", isError: !live, output: live ? null : "The reviewer was unavailable." }),
       tool("message", { name: "agent_message", input: { to: "s2", text: "Please check the error row." }, output: "Sent to s2." }),
       tool("session", { name: "agent_session", input: { target: "s2", detail: "status" }, output: "Session state: done." }),
-      tool("parent", { name: "agent_ask_parent", input: { text: "Is there another case to check?" }, output: "Sent. The answer arrives as a message from your parent." }),
+      tool("parent", { name: "agent_ask_parent", input: { text: "Is there another case to check?" }, output: "Sent. The answer arrives as a message from your lead agent." }),
       command("after", "git diff --stat"),
     ];
     return base("agentTools", {

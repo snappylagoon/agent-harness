@@ -266,7 +266,7 @@ export function assignmentTalkTools(init: AssignmentTalkToolsInit): IAiToolRunti
         job_id: job?.id ?? null,
         question_chars: input.text.length,
       });
-      return `sent; the answer arrives as a message from your parent (${SEND_MESSAGE}).`;
+      return `sent; the answer arrives as a message from your lead agent (${SEND_MESSAGE}).`;
     }),
   );
 

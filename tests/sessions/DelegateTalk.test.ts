@@ -298,14 +298,14 @@ describe("agent_session", () => {
 });
 
 describe("agent_ask_parent", () => {
-  test("an idle parent starts a turn with the question", async () => {
+  test("an idle lead agent starts a turn with the question", async () => {
     const hooks = new HookDispatcher();
     const seen: HookPayload[] = [];
     hooks.register({ id: "see_question", event: HookEvent.SubagentQuestion, handler: (payload) => void seen.push(payload) });
     const w = await world(hooks);
     await w.turnOn(w.lead, 1, { state: SessionTurnState.FinalAnswer, endedAt: START });
     const job = await w.jobFor(await w.turnOn(w.lead, 2, { state: SessionTurnState.FinalAnswer, endedAt: START }));
-    expect(w.text(await w.call(ASK_PARENT, { text: "which db?" }, w.child.session))).toContain("sent");
+    expect(w.text(await w.call(ASK_PARENT, { text: "which db?" }, w.child.session))).toContain("from your lead agent");
     const current = await w.made.uow.turns.current(w.lead.session.id);
     expect(w.started).toEqual([current!.id]);
     const sent = aiMessageText(current!.request["message"] as never);
@@ -314,7 +314,7 @@ describe("agent_ask_parent", () => {
     expect(seen).toMatchObject([{ session_id: w.lead.session.id, child_session_id: w.child.session.id, job_id: job.id, question_chars: 9 }]);
   });
 
-  test("a running parent is steered", async () => {
+  test("a running lead agent is steered", async () => {
     const w = await world();
     await w.turnOn(w.lead, 1, { state: SessionTurnState.Running, claimedBy: "w1" });
     expect(w.text(await w.call(ASK_PARENT, { text: "which db?" }, w.child.session))).toContain("sent");

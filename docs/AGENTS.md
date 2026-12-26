@@ -187,11 +187,13 @@ The default `agha` agent starts with the `agha` index skill, bash, and the catal
 
 Catalog edits apply to new bindings. Existing sessions retain their saved instruction snapshot after a restart. To use an updated definition in an existing idle session, call `sessions.agent.bind` again with the same agent id after the updated catalog loads. The prior binding remains in history, and the next turn uses the new revision. Project and user definitions still override shipped definitions.
 
+The **Lead Agent** assigns work to subagents. For nested assignments, the agent that issued each assignment is the lead for that assignment. The session role `AgentRole.Lead` retains the stored and API value `primary`. `AgentRole.Primary` remains a compatibility alias.
+
 A session does not hold an agent id. The **binding** is a row of the table `session_agents` (`SessionAgent`, `packages/sessions/src/records/SessionAgent.ts`): `session_id`, `agent_id` (the catalog id), `agent_revision` (the hash that was bound), `role` (`AgentRole`: `primary`, or `subagent` for the child session of a catalog assignment, below), `definition_snapshot` (the normalised definition, its instructions as text, and the skills by name with the hash they had), `bound_at`, `bound_by`, `ended_at`. A session has **at most one active primary row** (`ended_at` null): a partial unique index of the table holds it on libSQL, SQLite and PostgreSQL (docs/STORAGE.md). A session with no binding runs as the host's one agent, exactly as before.
 
 | Method | Does |
 |---|---|
-| `sessions.agent.get` | the active primary binding, else the active subagent binding (a sub-agent's session), or `null` |
+| `sessions.agent.get` | the active lead agent binding, else the active subagent binding (a sub-agent's session), or `null` |
 | `sessions.agent.bind` (`agent`) | ends the active row and inserts the new one, in one unit of work; takes effect from the **next turn** |
 | `sessions.agent.unbind` | ends the active row; the session runs as the host's agent again |
 | `sessions.agent.history` | every row, newest first; a replaced binding stays |

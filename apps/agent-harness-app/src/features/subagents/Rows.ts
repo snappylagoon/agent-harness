@@ -35,7 +35,7 @@ export function agentToolLabel({ name, input }: Pick<ToolView, "name" | "input">
     case SEND_MESSAGE:
       return `Send message to ${agentLabel(recipientRef)}`;
     case ASK_PARENT:
-      return "Ask parent agent";
+      return "Ask lead agent";
     case AGENT_STOP: {
       const agent = recipientRef === "" ? null : agentLabel(recipientRef);
       return agent === null ? "Stop agent" : `Stop ${agent}`;

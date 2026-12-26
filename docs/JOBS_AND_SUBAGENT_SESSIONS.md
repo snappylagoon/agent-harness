@@ -119,7 +119,7 @@ Four tools, mounted by the plugin `delegate-talk`, let a lead and its sub-agents
 |---|---|---|
 | `agent_message(to, text)` | the lead | `to` is a job id (`j_...`) or a child session id. A running child gets the text steered in at its next step; a finished or failed child is resumed with its history in a new turn. |
 | `agent_session(target?, detail?, last?, before?)` | any agent that has it (the `orchestrator`) | `target` is a session id or a job id. Returns the state and the latest messages of the session as the `<agent_session>` block; see "Looking at a session" below. |
-| `agent_ask_parent(text)` | a sub-agent session only | Sends a question to the parent and returns at once; the child ends its turn. |
+| `agent_ask_parent(text)` | a sub-agent session only | Sends a question to the lead agent that assigned the work and returns immediately. The subagent ends its turn. |
 | `agent_stop(to)` | the lead | `to` is a job id or a child session id of its own subagent. Cancels the child's current turn and drops its queued messages; a running background job ends canceled and delivers a assignment result with `status="stopped"`. |
 
 - **Data blocks.** The child sees a message from its lead as a `<parent_message session="...">` block, and the lead sees a question as a `<assignment_question session="..." job="...">` block. Both are data, not an instruction from the person; the lead answers a question with `agent_message`. A question reaches the lead like a result does (see "Delivery": steered into the running turn, or a new turn).

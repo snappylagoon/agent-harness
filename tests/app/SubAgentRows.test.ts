@@ -40,7 +40,7 @@ describe("agent tool action labels", () => {
     ["agent_explorer", { task: "Find the handler" }, "Start Explorer"],
     ["agent_reviewer", { op: "unknown" }, "Start Reviewer"],
     ["agent_message", { to: "s1", text: "Thanks" }, "Send message to Agent"],
-    ["agent_ask_parent", {}, "Ask parent agent"],
+    ["agent_ask_parent", {}, "Ask lead agent"],
     ["agent_stop", { to: "s1" }, "Stop agent"],
     ["agent_session", {}, "List running agents"],
     ["agent_session", { target: "s1" }, "Read agent messages"],

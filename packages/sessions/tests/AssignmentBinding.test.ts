@@ -5,10 +5,10 @@ import type { SessionAgent } from "../src/records";
 import type { ISessionUnitOfWork } from "../src/repositories";
 
 test.each([
-  { name: "primary wins", roles: [AgentRole.Primary, AgentRole.Subagent, AgentRole.Delegate], expected: AgentRole.Primary, lookups: [AgentRole.Primary] },
-  { name: "canonical child wins", roles: [AgentRole.Subagent, AgentRole.Delegate], expected: AgentRole.Subagent, lookups: [AgentRole.Primary, AgentRole.Subagent] },
-  { name: "legacy child is normalized", roles: [AgentRole.Delegate], expected: AgentRole.Subagent, lookups: [AgentRole.Primary, AgentRole.Subagent, AgentRole.Delegate] },
-  { name: "no binding", roles: [], expected: null, lookups: [AgentRole.Primary, AgentRole.Subagent, AgentRole.Delegate] },
+  { name: "lead wins", roles: [AgentRole.Lead, AgentRole.Subagent, AgentRole.Delegate], expected: AgentRole.Lead, lookups: [AgentRole.Lead] },
+  { name: "canonical child wins", roles: [AgentRole.Subagent, AgentRole.Delegate], expected: AgentRole.Subagent, lookups: [AgentRole.Lead, AgentRole.Subagent] },
+  { name: "legacy child is normalized", roles: [AgentRole.Delegate], expected: AgentRole.Subagent, lookups: [AgentRole.Lead, AgentRole.Subagent, AgentRole.Delegate] },
+  { name: "no binding", roles: [], expected: null, lookups: [AgentRole.Lead, AgentRole.Subagent, AgentRole.Delegate] },
 ])("active binding: $name", async ({ roles, expected, lookups }) => {
   const active = mock(async (_sessionId: string, role: AgentRole) => (roles as readonly AgentRole[]).includes(role)
     ? { agentId: "builder", role } as SessionAgent : null);

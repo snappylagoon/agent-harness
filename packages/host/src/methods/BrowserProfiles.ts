@@ -149,7 +149,7 @@ export async function sessionBrowserRestriction(
   const [type, own, binding] = await Promise.all([
     env.uow.sessionTypes.latestSettings(session.sessionType),
     env.uow.sessionSettings.latest(session.id),
-    env.uow.sessionAgents.active(session.id, AgentRole.Primary),
+    env.uow.sessionAgents.active(session.id, AgentRole.Lead),
   ]);
   const names = browserProfileNames(type?.config, agentLayerOf(binding), own?.config);
   const found = new Map<string, BrowserProfileRecord | null>();

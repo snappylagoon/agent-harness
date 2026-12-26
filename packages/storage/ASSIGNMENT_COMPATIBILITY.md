@@ -21,14 +21,21 @@ Integration requirements for the other slices:
 - Depends on core/event-bus commit `db51019b8`: `AgentRole.Subagent`,
   `agentRoleOf`, `EventType.AssignmentStarted/AssignmentFinished` and
   `assignmentEventTypeOf`. Storage reuses these shared compatibility helpers.
-- Session/agent consumers must read both legacy `delegate` / `delegated_by_call`
-  metadata and their chosen new keys. Worker claim exclusions must include both
-  launch-marker keys: storage's `skipMetadataKeys` deliberately stays generic.
+- Runtime commit `49e9a501d` exports `AgentAssignment`, `AgentRun` and
+  `IAgentAssignmentRunner`, using `assignmentRunner` and `assignments` with legacy
+  aliases. It dual-writes `assignment` / `assigned_by_call` and
+  `delegate` / `delegated_by_call` for the same work. Consumers must read either
+  spelling and count the assignment once, not once per metadata key. Worker claim
+  exclusions must include both launch-marker keys: storage's `skipMetadataKeys`
+  deliberately stays generic. Storage preserves all supplied keys unchanged.
 - Settings owners must read stored `delegation.review` as a fallback for
   `assignment.review`. Storage preserves versioned settings JSON as supplied.
 - Transcript parsers must accept old `delegate_result` / `delegate_question`
-  alongside `assignment_result` / `assignment_question`. Existing
-  `delegate-reply:<turnId>` delivery identities need to remain recognized.
+  alongside canonical `assignment_result` / `assignment_question` tags. Runtime
+  `packages/agent/src/tools/Jobs.ts` at `49e9a501d` still emits `<delegate_result>`
+  pending benchmark evidence; this is current emission, not only historical data.
+  Storage keeps transcript text opaque. Existing `delegate-reply:<turnId>`
+  delivery identities need to remain recognized.
 - Wire/API compatibility owners must translate legacy client subscriptions and
   responses as required. Interpret replayed facts with `parseAssignmentFact`;
   storage preserves their historical names and does not duplicate events.

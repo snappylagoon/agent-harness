@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, normalize, resolve } from "node:path";
 
 import { definePlugin, PluginCapability } from "@agent-harness/kernel";
@@ -76,6 +76,25 @@ function filesRefusal(files: Readonly<Record<string, string>>): string | null {
 
 const posix = (path: string): string => normalize(path).replaceAll("\\", "/");
 
+function removeEmptyParents(folder: string, path: string): void {
+  let dir = dirname(join(folder, path));
+  while (dir !== folder && dir.startsWith(folder)) {
+    try {
+      if (readdirSync(dir).length > 0) {
+        return;
+      }
+      rmdirSync(dir);
+    } catch {
+      return;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) {
+      return;
+    }
+    dir = parent;
+  }
+}
+
 export function writeSkillFolder(directory: string, name: string, skillMd: string, files: Readonly<Record<string, string>>): ISkillRead {
   const refusal = filesRefusal(files);
   if (refusal !== null) {
@@ -114,11 +133,55 @@ export function writeSkillFolder(directory: string, name: string, skillMd: strin
       for (const path of Object.keys(files)) {
         if (!(path in before.files)) {
           rmSync(join(folder, path), { force: true });
+          removeEmptyParents(folder, path);
         }
       }
       put(before.files, before.skillMd);
     }
     throw new Error(`the skill did not load: ${reason(error)}`);
+  }
+}
+
+/**
+ * Renames one user-owned skill folder inside one root: the whole folder moves first (so files the
+ * loader does not read travel with it), then the new SKILL.md and the existing files plus `files`
+ * are written through `writeSkillFolder`. If anything fails, the folder returns to its old name
+ * and content: a failed rename never loses the skill.
+ */
+export function renameSkillFolder(directory: string, previousName: string, name: string, skillMd: string, files: Readonly<Record<string, string>>): ISkillRead {
+  if (previousName === name) {
+    return writeSkillFolder(directory, name, skillMd, files);
+  }
+  if (!SKILL_NAME_RULE.test(previousName)) {
+    throw new Error(`"${previousName}" is not a skill name: lowercase words joined by single hyphens`);
+  }
+  if (!SKILL_NAME_RULE.test(name)) {
+    throw new Error(`"${name}" is not a skill name: lowercase words joined by single hyphens`);
+  }
+  const root = resolve(directory);
+  const from = join(root, previousName);
+  const to = join(root, name);
+  if (!existsSync(join(from, "SKILL.md"))) {
+    throw new Error(`no skill named "${previousName}" exists in this folder`);
+  }
+  if (existsSync(to)) {
+    throw new Error(`a skill named "${name}" already exists: choose another name`);
+  }
+  const before = { skillMd: readFileSync(join(from, "SKILL.md"), "utf8"), files: readSkillFiles(from).files };
+  try {
+    renameSync(from, to);
+  } catch (error) {
+    throw new Error(`the skill folder could not be moved to "${name}": ${reason(error)}`);
+  }
+  try {
+    return writeSkillFolder(root, name, skillMd, { ...before.files, ...files });
+  } catch (error) {
+    try {
+      renameSync(to, from);
+    } catch (undo) {
+      throw new Error(`${reason(error)}; the old folder could not be moved back: ${reason(undo)}`);
+    }
+    throw error;
   }
 }
 
@@ -187,27 +250,36 @@ export default definePlugin<ISkillsAuthoredOptions>({
   apply(ctx, options) {
     const directory = resolve(options.directory);
     mkdirSync(directory, { recursive: true });
-    const registered = new Map<string, () => void>();
-    const register = (skill: SkillEntry): void => {
-      registered.get(skill.name)?.();
-      registered.set(skill.name, registerSkill(ctx, skill, skill.name));
+    const registered = new Map<string, { readonly folder: string; readonly dispose: () => void }>();
+    const register = (skill: SkillEntry, folder: string): void => {
+      registered.get(skill.name)?.dispose();
+      registered.set(skill.name, { folder: resolve(folder), dispose: registerSkill(ctx, skill, skill.name) });
     };
     const unregister = (name: string): void => {
-      registered.get(name)?.();
+      registered.get(name)?.dispose();
       registered.delete(name);
     };
     const loadDir = (dir: string, announce: boolean): { folder: string; skill: SkillEntry }[] => {
+      const root = resolve(dir);
       const loaded: { folder: string; skill: SkillEntry }[] = [];
+      const found = new Set<string>();
       for (const folder of skillFolders(dir)) {
         try {
           const { skill, warnings } = readSkillFolder(folder);
-          register(skill);
+          register(skill, folder);
           loaded.push({ folder, skill });
+          found.add(`${skill.name}:${resolve(folder)}`);
           for (const warning of announce ? warnings : []) {
             console.warn(`skill warning: ${warning.message}`);
           }
         } catch (error) {
           console.warn(`skill refused: ${folder}: ${reason(error)}`);
+        }
+      }
+      for (const [name, entry] of [...registered]) {
+        if ((entry.folder === root || dirname(entry.folder) === root) && !found.has(`${name}:${entry.folder}`)) {
+          entry.dispose();
+          registered.delete(name);
         }
       }
       return loaded;
@@ -325,7 +397,7 @@ export default definePlugin<ISkillsAuthoredOptions>({
 
     const commit = async (planned: IPlan, name: string, scope: SkillWriterScope, author: string | null): Promise<SkillEntry> => {
       const { skill } = writeSkillFolder(planned.dir, name, planned.skillMd, planned.files);
-      register(skill);
+      register(skill, planned.folder);
       await record(scope, name, skillFolderSnapshot(planned.folder, skill), author);
       refresh();
       return skill;

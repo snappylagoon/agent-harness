@@ -145,3 +145,122 @@ describe("the file hook and the restore", () => {
     expect(readFileSync(join(mine, "notes", "SKILL.md"), "utf8")).toBe(md("notes", "edited meanwhile"));
   });
 });
+
+describe("skills.put rename", () => {
+  const caller = { id: "u1" } as never;
+
+  test("moves the folder to the new name, keeps its supporting files and updates the live registry", async () => {
+    const { host, mine } = await open();
+    const first = await host.putSkill({ name: "notes", skillMd: md("notes", "one"), files: { "refs/a.txt": "a", "scripts/run.sh": "run" }, caller });
+    const renamed = await host.putSkill({ name: "release-notes", previousName: "notes", skillMd: md("release-notes", "one"), files: {}, expectedRevision: first.contentHash, caller });
+    expect(renamed.skill).toMatchObject({ name: "release-notes", origin: "user", editable: true, body: "one" });
+    expect(renamed.contentHash).not.toBe(first.contentHash);
+    expect(existsSync(join(mine, "notes"))).toBe(false);
+    expect(readFileSync(join(mine, "release-notes", "SKILL.md"), "utf8")).toBe(md("release-notes", "one"));
+    expect(readFileSync(join(mine, "release-notes", "refs", "a.txt"), "utf8")).toBe("a");
+    expect(readFileSync(join(mine, "release-notes", "scripts", "run.sh"), "utf8")).toBe("run");
+    expect((await host.listSkills({ caller })).items.filter((item) => item.editable).map((item) => item.name)).toEqual(["release-notes"]);
+    await expect(host.getSkill("notes", { caller })).rejects.toMatchObject({ code: "skill_not_found" });
+    expect((await host.getSkill("release-notes", { caller })).files).toEqual({ "refs/a.txt": "a", "scripts/run.sh": "run" });
+    expect(host.kernel.root.skills.has("notes")).toBe(false);
+  });
+
+  test("files named in the rename are added or replaced, and the other supporting files stay", async () => {
+    const { host, mine } = await open();
+    await host.putSkill({ name: "notes", skillMd: md("notes", "one"), files: { "refs/a.txt": "a", "keep.txt": "keep" } });
+    await host.putSkill({ name: "moved", previousName: "notes", skillMd: md("moved", "one"), files: { "refs/a.txt": "changed", "new.txt": "n" } });
+    expect(readFileSync(join(mine, "moved", "refs", "a.txt"), "utf8")).toBe("changed");
+    expect(readFileSync(join(mine, "moved", "keep.txt"), "utf8")).toBe("keep");
+    expect(readFileSync(join(mine, "moved", "new.txt"), "utf8")).toBe("n");
+  });
+
+  test("moves the history: a tombstone under the old name and version 1 under the new name with renamed_from", async () => {
+    const { host } = await open();
+    await host.putSkill({ name: "notes", skillMd: md("notes", "one"), files: { "refs/a.txt": "a" }, caller });
+    await host.putSkill({ name: "notes", skillMd: md("notes", "two"), files: { "refs/a.txt": "a" } });
+    const renamed = await host.putSkill({ name: "moved", previousName: "notes", skillMd: md("moved", "two"), files: {}, caller });
+    expect(renamed.version).toBe(1);
+    expect((await versionsOf(host, "notes")).map((row) => [row.version, row.source, row.author])).toEqual([[3, "api", "u1"], [2, "api", null], [1, "api", "u1"]]);
+    expect((await host.getVersion({ kind: "skill", key: "notes", version: "latest" })).content).toBeNull();
+    expect((await versionsOf(host, "moved")).map((row) => [row.version, row.renamedFrom, row.source, row.author])).toEqual([[1, "notes", "api", "u1"]]);
+    expect((await host.getVersion({ kind: "skill", key: "moved", version: "1" })).content).toMatchObject({ name: "moved", skillMd: md("moved", "two"), files: { "refs/a.txt": "a" } });
+    expect((await host.getVersion({ kind: "skill", key: "notes", version: "1" })).content).toMatchObject({ skillMd: md("notes", "one"), files: { "refs/a.txt": "a" } });
+    expect((await host.versionKeys({ kind: "skill", prefix: "notes" })).items.find((row) => row.key === "notes")).toMatchObject({ latestVersion: 3, deleted: true });
+    expect((await host.versionKeys({ kind: "skill", prefix: "moved" })).items.find((row) => row.key === "moved")).toMatchObject({ latestVersion: 1, deleted: false });
+  });
+
+  test("previous_name equal to name is an ordinary write", async () => {
+    const { host, mine } = await open();
+    const first = await host.putSkill({ name: "notes", skillMd: md("notes", "one"), files: { "a.txt": "a" } });
+    const second = await host.putSkill({ name: "notes", previousName: "notes", skillMd: md("notes", "two"), files: {}, expectedRevision: first.contentHash });
+    expect(second.version).toBe(2);
+    expect(existsSync(join(mine, "notes", "a.txt"))).toBe(false);
+    expect((await versionsOf(host, "notes")).map((row) => row.version)).toEqual([2, 1]);
+  });
+
+  test("a stale expected_revision is version_conflict and nothing moves", async () => {
+    const { host, mine } = await open();
+    const first = await host.putSkill({ name: "notes", skillMd: md("notes", "one"), files: { "a.txt": "a" } });
+    await host.putSkill({ name: "notes", skillMd: md("notes", "two"), files: { "a.txt": "a" } });
+    await expect(host.putSkill({ name: "moved", previousName: "notes", skillMd: md("moved", "two"), files: {}, expectedRevision: first.contentHash })).rejects.toMatchObject({ code: "version_conflict" });
+    expect(readFileSync(join(mine, "notes", "SKILL.md"), "utf8")).toBe(md("notes", "two"));
+    expect(readFileSync(join(mine, "notes", "a.txt"), "utf8")).toBe("a");
+    expect(existsSync(join(mine, "moved"))).toBe(false);
+    expect(await versionsOf(host, "notes")).toHaveLength(2);
+  });
+
+  test("a taken new name is refused and both skills stay as they were", async () => {
+    const { host, mine } = await open();
+    await host.putSkill({ name: "notes", skillMd: md("notes", "one"), files: { "a.txt": "a" } });
+    await host.putSkill({ name: "other", skillMd: md("other", "two"), files: { "b.txt": "b" } });
+    await expect(host.putSkill({ name: "other", previousName: "notes", skillMd: md("other", "three"), files: {} })).rejects.toMatchObject({ code: "invalid_input", message: expect.stringContaining("already exists") });
+    expect(readFileSync(join(mine, "notes", "SKILL.md"), "utf8")).toBe(md("notes", "one"));
+    expect(readFileSync(join(mine, "notes", "a.txt"), "utf8")).toBe("a");
+    expect(readFileSync(join(mine, "other", "SKILL.md"), "utf8")).toBe(md("other", "two"));
+    await expect(host.putSkill({ name: "agha-add-mcp", previousName: "notes", skillMd: md("agha-add-mcp", "three"), files: {} })).rejects.toMatchObject({ code: "invalid_input", message: expect.stringContaining("already exists") });
+    expect(readFileSync(join(mine, "notes", "SKILL.md"), "utf8")).toBe(md("notes", "one"));
+    expect(await versionsOf(host, "notes")).toHaveLength(1);
+  });
+
+  test.each<[string, { name: string; previousName: string }, string, string]>([
+    ["a missing old skill", { name: "moved", previousName: "nope" }, "skill_not_found", "no skill named 'nope'"],
+    ["an internal old skill", { name: "moved", previousName: "agha-add-mcp" }, "invalid_input", "cannot be edited"],
+    ["an old name off the rule", { name: "moved", previousName: "Not A Name" }, "invalid_input", "not a skill name"],
+  ])("%s is refused", async (_what, names, code, message) => {
+    const { host } = await open();
+    await host.putSkill({ name: "notes", skillMd: md("notes", "one"), files: {} });
+    await expect(host.putSkill({ ...names, skillMd: md(String(names.name), "x"), files: {} })).rejects.toMatchObject({ code, message: expect.stringContaining(message) });
+    expect((await host.listSkills({ caller })).items.filter((item) => item.editable).map((item) => item.name)).toEqual(["notes"]);
+  });
+
+  test.each<[string, { skillMd: string; files: Record<string, string> }, string]>([
+    ["front matter naming the old skill", { skillMd: md("notes", "one"), files: {} }, "front matter names"],
+    ["a file outside the folder", { skillMd: md("moved", "one"), files: { "../escape.txt": "x" } }, "not a path inside"],
+  ])("a failed rename (%s) restores the old folder, files and history", async (_what, change, message) => {
+    const { host, mine } = await open();
+    await host.putSkill({ name: "notes", skillMd: md("notes", "one"), files: { "a.txt": "a" } });
+    await expect(host.putSkill({ name: "moved", previousName: "notes", skillMd: change.skillMd, files: { "new.txt": "n", "nested/deep/new.txt": "n", ...change.files } })).rejects.toMatchObject({ code: "invalid_input", message: expect.stringContaining(message) });
+    expect(existsSync(join(mine, "notes", "SKILL.md"))).toBe(true);
+    expect(existsSync(join(mine, "moved"))).toBe(false);
+    expect(readFileSync(join(mine, "notes", "SKILL.md"), "utf8")).toBe(md("notes", "one"));
+    expect(readFileSync(join(mine, "notes", "a.txt"), "utf8")).toBe("a");
+    expect(existsSync(join(mine, "notes", "new.txt"))).toBe(false);
+    expect(existsSync(join(mine, "notes", "nested"))).toBe(false);
+    expect((await versionsOf(host, "notes")).map((row) => row.version)).toEqual([1]);
+    expect(await host.listSkills({ caller })).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ name: "notes" })]) });
+    expect(host.kernel.root.skills.has("moved")).toBe(false);
+  });
+
+  test("a skill read through skills-directory is re-registered under the new name", async () => {
+    const { host, mine } = await open(true);
+    await host.putSkill({ name: "notes", skillMd: md("notes", "one"), files: { "a.txt": "a" }, caller });
+    await until(async () => (await host.listSkills({ caller })).items.some((item) => item.name === "notes"));
+    const renamed = await host.putSkill({ name: "moved", previousName: "notes", skillMd: md("moved", "one"), files: {}, caller });
+    expect(renamed.skill).toMatchObject({ name: "moved", origin: "user", editable: true });
+    await until(async () => (await host.listSkills({ caller })).items.some((item) => item.name === "moved"));
+    expect((await host.listSkills({ caller })).items.filter((item) => item.editable).map((item) => item.name)).toEqual(["moved"]);
+    expect(readFileSync(join(mine, "moved", "a.txt"), "utf8")).toBe("a");
+    await Bun.sleep(300);
+    expect((await versionsOf(host, "moved")).map((row) => [row.version, row.source])).toEqual([[1, "api"]]);
+  });
+});

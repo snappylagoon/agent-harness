@@ -401,7 +401,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "skills.list": async (c, p) => pageOf((await c.host.listSkills({ caller: who(c), sessionId: p.sessionId })).items),
   "skills.get": async (c, p) => ({ skill: await c.host.getSkill(p.name, { caller: who(c), sessionId: p.sessionId }) }),
   "skills.export": (c, p) => c.host.exportSkill(p.name, p.format),
-  "skills.put": (c, p) => c.host.putSkill({ name: p.name, skillMd: p.skillMd, files: p.files, ...(p.expectedRevision === undefined ? {} : { expectedRevision: p.expectedRevision }), ...(p.note === undefined ? {} : { note: p.note }), caller: who(c) }),
+  "skills.put": (c, p) => c.host.putSkill({ name: p.name, skillMd: p.skillMd, files: p.files, ...(p.expectedRevision === undefined ? {} : { expectedRevision: p.expectedRevision }), ...(p.note === undefined ? {} : { note: p.note }), ...(p.previousName === undefined ? {} : { previousName: p.previousName }), caller: who(c) }),
   "versions.keys": (c, p) => c.host.versionKeys({ kind: p.kind, ...(p.prefix === undefined ? {} : { prefix: p.prefix }), ...(p.cursor === undefined ? {} : { cursor: p.cursor }), ...(p.limit === undefined ? {} : { limit: p.limit }) }),
   "versions.list": (c, p) => c.host.listVersions({ kind: p.kind, key: p.key, ...(p.cursor === undefined ? {} : { cursor: p.cursor }), ...(p.limit === undefined ? {} : { limit: p.limit }) }),
   "versions.get": (c, p) => c.host.getVersion({ kind: p.kind, key: p.key, version: p.version }),

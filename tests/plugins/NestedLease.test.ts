@@ -44,7 +44,7 @@ const ROWS: readonly Row[] = [
   ["worktrees.open", WORKTREE_READ, { op: "list" }, (w) => worktreeTools({ open: w.openAs("worktrees.open"), tenant: "default", projectsBase: "unused" })],
   ["issues.open", ISSUE_READ, {}, (w) => issueTools({ open: w.openAs("issues.open"), tenant: "default" })],
   ["task_board.open", ISSUE_READ, {}, (w) => issueTools({ open: w.openAs("task_board.open"), tenant: "default" })],
-  ["delegate_talk", AGENT_SESSION, { target: "x" }, (w) => delegateTalkTools({ open: async (label) => await w.openAs(label ?? "delegate_talk")(), pollMilliseconds: 5 })],
+  ["delegate_talk", AGENT_SESSION, { target: "x" }, (w) => delegateTalkTools({ open: async (label) => await w.openAs(label ?? "delegate_talk")() })],
 ];
 
 const runtimeFor = async (runtimes: IAiToolRuntime[], tool: string): Promise<IAiToolRuntime> => {

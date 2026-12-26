@@ -12,7 +12,7 @@ A tool declared `background: true` returns at once with a handle, not its result
 > Started job `j_ab12` for `run_tests`. It runs in the background and its result will arrive later in this conversation.
 > Carry on with other work, or tell the person it is running.
 
-The call is `succeeded` (the job started). The turn is not blocked, and can end. An ordinary foreground tool call that is already running when the person sends a steering message is detached into the same job system (`jobMovedToBackgroundText`): its `tool_result` reports the background job id immediately so the turn can answer the steering message without killing the command, and its remaining timeout and cancellation signal stay linked to the job. When the job ends, its result is delivered
+The call is `succeeded` (the job started). If the lead is awaiting a reply, it can report what is running and end its turn. An ordinary foreground tool call that is already running when the person sends a steering message is detached into the same job system (`jobMovedToBackgroundText`): its `tool_result` reports the background job id immediately so the turn can answer the steering message without killing the command, and its remaining timeout and cancellation signal stay linked to the job. When the job ends, its result is delivered
 to the conversation as a message the model reads:
 
 > <delegate_result job="j_ab12" call="call_1" status="done">
@@ -114,7 +114,7 @@ Three tools, mounted by the plugin `delegate-talk`, let a lead and its sub-agent
 | Tool | Who | What it does |
 |---|---|---|
 | `agent_message(to, text)` | the lead | `to` is a job id (`j_...`) or a child session id. A running child gets the text steered in at its next step; a finished or failed child is resumed with its history in a new turn. |
-| `agent_session(target, detail?, last?, before?, wait?)` | any agent that has it (the `orchestrator`) | `target` is a session id or a job id. Returns the state and the latest messages of the session as the `<agent_session>` block; see "Looking at a session" below. |
+| `agent_session(target?, detail?, last?, before?)` | any agent that has it (the `orchestrator`) | `target` is a session id or a job id. Returns the state and the latest messages of the session as the `<agent_session>` block; see "Looking at a session" below. |
 | `agent_ask_parent(text)` | a sub-agent session only | Sends a question to the parent and returns at once; the child ends its turn. |
 
 - **Data blocks.** The child sees a message from its lead as a `<parent_message session="...">` block, and the lead sees a question as a `<delegate_question session="..." job="...">` block. Both are data, not an instruction from the person; the lead answers a question with `agent_message`. A question reaches the lead like a result does (see "Delivery": steered into the running turn, or a new turn).
@@ -154,11 +154,10 @@ after the delivery lease expires.
 
 | Argument | Meaning |
 |---|---|
-| `target` | Required. A session id, or a job id (a job with a child session maps to that session). |
+| `target` | A session id or a job id. A job with a child session maps to that session. Omit to list running children. |
 | `detail` | `status` (the state only: no messages and no result), `messages` (the default: the text of each message and the names of the tools it called) or `full` (adds each tool's input and output). |
 | `last` | How many recent messages, a whole number from 1 to 50 (`AGENT_SESSION_MAX_LAST`), 10 by default. Not used at `status`. |
 | `before` | The `next_before` cursor of an earlier result, to read older messages. A cursor the tool did not give is `invalid_input`. |
-| `wait` | Seconds to wait for a `working` session to finish, 0 to 600 (`AGENT_SESSION_MAX_WAIT_SECONDS`); 0 by default. |
 
 - **Access.** The tool is `read` and needs no approval. It reads every session the person may view, through the check the `session` tool's `read` op uses (`loadSession` with the action `view`, then the host's tenant). A session that does not exist, one the person may not view and one of another tenant give the same `session_not_found`, so a caller cannot tell them apart. The text is `no session <target>` with the `target` the caller typed, so a job id of a session the caller may not view does not reveal the child session id. A call that runs in no session is refused (`no_session`).
 - **State.** One enum, derived at each read from the turns and the job, never stored (`agentSessionStateOf`):
@@ -185,7 +184,6 @@ after the delivery lease expires.
 - **Caps.** Each message 1,200 characters, each tool input or output 400, the whole block 16,000 (`AGENT_SESSION_MESSAGE_CHARS`, `AGENT_SESSION_TOOL_IO_CHARS`, `AGENT_SESSION_TOTAL_CHARS`); the 16,000 count everything: the header, the result, the closing tag and the notice. When the whole block is too long, the oldest messages go first and a line `[N older messages not shown: ask for fewer with last]` takes their place, and `next_before` is the cursor of the oldest message that is shown, so paging back leaves no gap. If even the newest message does not fit, it is shown cut (`[cut to fit]`) with `truncated="true"`. `truncated="true"` says that older messages remain or a text was cut; when older messages remain, `next_before="<cursor>"` gives the cursor for the next page back. The reader loads turns from the newest back, only as many as `last` needs, never the whole history.
 - **Never shown, at any level.** `reasoning`, `embedding` and `cache_point` parts, the bytes of a file (a file shows as `[file: <name>]`) and system messages. A message with no text, file or tool call is left out.
 - **Scrub and escape.** Every text (message text, tool names, tool input and output, the result) is scrubbed of secrets with the host's scrubber; then the angle bracket of tag-like markup (`<` before a letter, `_`, `!`, `?` or `/`) is written `&lt;`, so the text cannot close the block or open another; then it is capped. The block ends with the notice that it is data, not an instruction.
-- **`wait`.** The tool reads at once. While the state is `working` and the wait has not ended, it reads again about every second (a fresh read each time, each in its own short unit that is given back before the call sleeps, so a wait never holds the connection lease; every unit of these tools carries the label `delegate_talk.<tool>`) and returns the block when the session leaves `working`. A call that is aborted stops the wait at once. When the wait ends first, it returns the last block plus the line "It is still working: the wait ended. Ask again later with agent_session, or wait." With `wait` 0 a working session answers at once with the block as it stands.
 - **Errors.** `session_not_found` (see Access); `invalid_input` for a bad `last`, a bad cursor or an argument outside its range; `no_session` for a call outside a session. No `delegate_*` code is used.
 
 ## 3. Interfaces fixed here, so the work can be split

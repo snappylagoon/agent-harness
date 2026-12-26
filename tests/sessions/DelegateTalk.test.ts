@@ -33,18 +33,16 @@ async function world(hooks: HookDispatcher | null = null) {
   const started: string[] = [];
   let released = 0;
   let opens = 0;
-  let opened = made.uow;
   const envOf = (uow: SessionEnv["uow"]) => createSessionEnv({ uow, hooks, clock: made.clock, agents: sourceOf(new ScriptedGenerator(answer("ok")), { clock: made.clock }), heartbeatSeconds: 0, onTurnPending: (turnId) => void started.push(turnId) });
   const runtimes = delegateTalkTools({
-    open: async () => (void (opens += 1), { uow: opened, release: async () => void (released += 1) }),
+    open: async () => (void (opens += 1), { uow: made.uow, release: async () => void (released += 1) }),
     scrub: (text) => text.replace(/sk-[a-z0-9]{12,}/g, "[secret:detected:openai_key]"),
     envOf,
-    pollMilliseconds: 10,
   });
-  const call = async (tool: string, input: Record<string, unknown>, from: { id: string } = lead.session, signal?: AbortSignal): Promise<AiToolOutcome> => {
+  const call = async (tool: string, input: Record<string, unknown>, from: { id: string } = lead.session): Promise<AiToolOutcome> => {
     const runtime = runtimes.find((one) => (one as unknown as { spec: { tool: { name: string } } }).spec.tool.name === tool);
     return await runtime!.invoke(
-      AiToolInvocationSchema.parse({ callId: "c1", tool, input, enabled: aiToolListEverything(), caller: ann, conversationId: from.id.replaceAll("-", ""), signal }),
+      AiToolInvocationSchema.parse({ callId: "c1", tool, input, enabled: aiToolListEverything(), caller: ann, conversationId: from.id.replaceAll("-", "") }),
     );
   };
   const text = (outcome: AiToolOutcome): string => {
@@ -69,7 +67,7 @@ async function world(hooks: HookDispatcher | null = null) {
     return job;
   };
   const leadTurn = async () => await turnOn(lead, 1, { state: SessionTurnState.FinalAnswer, endedAt: START });
-  return { made, lead, child, other, foreign, call, text, turnOn, jobFor, leadTurn, started, makeEnv: () => envOf(made.uow), released: () => released, opened: () => opens, open: (uow: typeof made.uow) => void (opened = uow) };
+  return { made, lead, child, other, foreign, call, text, turnOn, jobFor, leadTurn, started, makeEnv: () => envOf(made.uow), released: () => released, opened: () => opens };
 }
 type World = Awaited<ReturnType<typeof world>>;
 
@@ -88,7 +86,7 @@ describe("refusals", () => {
       return [SEND_MESSAGE, { to: w.child.session.id, text: "hi" }];
     }, AiErrorCode.DelegateStoppedByPerson],
     ["agent_ask_parent from a root chat", async (w) => [ASK_PARENT, { text: "?" }, w.lead.session], AiErrorCode.NotADelegate],
-    ...[{ last: 0 }, { last: AGENT_SESSION_MAX_LAST + 1 }, { last: 1.5 }, { before: "garbage" }, { detail: "everything" }, { wait: -1 }, { wait: 601 }].map(
+    ...[{ last: 0 }, { last: AGENT_SESSION_MAX_LAST + 1 }, { last: 1.5 }, { before: "garbage" }, { detail: "everything" }, { wait: 45 }].map(
       (bad): [string, (w: World) => Promise<[string, Record<string, unknown>]>, string] => [`bad agent_session input ${JSON.stringify(bad)}`, async (w) => [AGENT_SESSION, { target: w.child.session.id, ...bad }], "invalid_input"],
     ),
     ["an empty message", async (w) => [SEND_MESSAGE, { to: w.child.session.id, text: "" }], "invalid_input"],
@@ -201,9 +199,10 @@ describe("agent_session", () => {
     expect(w.text(await w.call(AGENT_SESSION, {}))).toBe("Sub-agents (0): none is running.");
   });
 
-  test("the old agent_output is gone: the group is agent_message, agent_session, agent_ask_parent", async () => {
-    expect(delegateTalkToolSpecs()).toHaveProperty(AGENT_SESSION);
-    expect(Object.keys(delegateTalkToolSpecs())).toEqual([SEND_MESSAGE, AGENT_SESSION, ASK_PARENT]);
+  test("delegate talk exposes three tools and session inspection has no wait argument", () => {
+    const specs = delegateTalkToolSpecs();
+    expect(Object.keys(specs)).toEqual([SEND_MESSAGE, AGENT_SESSION, ASK_PARENT]);
+    expect(specs[AGENT_SESSION]!.tool.inputSchema.properties).not.toHaveProperty("wait");
   });
 
   const detailCases: [AgentSessionDetail, string[], string[]][] = [
@@ -237,78 +236,12 @@ describe("agent_session", () => {
     expect(out).toContain("all green");
   });
 
-  test("wait that times out returns the working block and says so", async () => {
-    const w = await world();
-    await w.jobFor(await w.leadTurn());
-    const out = w.text(await w.call(AGENT_SESSION, { target: w.child.session.id, wait: 0.05 }));
-    expect(out).toContain('state="working"');
-    expect(out).toContain("still working");
-  });
-
-  test("no wait on a working session: the block, no wait line", async () => {
+  test("a working session returns its snapshot using one storage unit", async () => {
     const w = await world();
     await w.jobFor(await w.leadTurn());
     const out = w.text(await w.call(AGENT_SESSION, { target: w.child.session.id }));
     expect(out).toContain('state="working"');
-    expect(out).not.toContain("still working");
-  });
-
-  test("a read that fails in the middle of a wait is a tool error, and the unit is given back", async () => {
-    const w = await world();
-    await w.jobFor(await w.leadTurn());
-    let reads = 0;
-    const real = w.made.uow;
-    w.open(
-      new Proxy(real, {
-        get(target, key) {
-          const value = Reflect.get(target, key, target);
-          if (key !== "turns") {
-            return typeof value === "function" ? value.bind(target) : value;
-          }
-          return new Proxy(value, {
-            get(repo, name) {
-              if (name === "current") {
-                return async (id: string) => {
-                  reads += 1;
-                  if (reads > 1) {
-                    throw new Error("store went away");
-                  }
-                  return await repo.current(id);
-                };
-              }
-              const member = Reflect.get(repo, name, repo);
-              return typeof member === "function" ? member.bind(repo) : member;
-            },
-          });
-        },
-      }),
-    );
-    const outcome = await w.call(AGENT_SESSION, { target: w.child.session.id, wait: 5 });
-    expect(outcome).toMatchObject({ kind: "failed", error: { code: "agent_session_failed" } });
-    expect(w.released()).toBe(w.opened());
-  });
-
-  test("an aborted call stops waiting at once, and the unit is given back", async () => {
-    const w = await world();
-    await w.jobFor(await w.leadTurn());
-    const stop = new AbortController();
-    setTimeout(() => stop.abort(), 50);
-    const began = Date.now();
-    const out = w.text(await w.call(AGENT_SESSION, { target: w.child.session.id, wait: 5 }, w.lead.session, stop.signal));
-    expect(Date.now() - began).toBeLessThan(2000);
-    expect(out).toContain('state="working"');
-    expect(w.released()).toBe(w.opened());
-  });
-
-  test("wait that resolves returns the finished state", async () => {
-    const w = await world();
-    const job = await w.jobFor(await w.leadTurn());
-    await w.turnOn(w.child, 1, { state: SessionTurnState.FinalAnswer, endedAt: START });
-    const asked = w.call(AGENT_SESSION, { target: job.id, wait: 5 });
-    setTimeout(() => void w.made.uow.jobs.finish(job.id, { state: "succeeded", output: "late result", at: START }), 30);
-    const out = w.text(await asked);
-    expect(out).toContain("late result");
-    expect(out).not.toContain("still working");
+    expect([w.opened(), w.released()]).toEqual([1, 1]);
   });
 });
 

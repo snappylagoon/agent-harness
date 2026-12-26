@@ -252,7 +252,7 @@ async function runLive(args: { model: string; sleepSeconds: number }): Promise<v
       for (const c of calls) log(`${label}: agent_session result for ${JSON.stringify(c.input)}:\n${shortText(outputOf(c.id), 1800)}`);
       const first = calls[0];
       const firstOut = first === undefined ? "" : outputOf(first.id);
-      fact(label, "agent_session was called (the first call)", first !== undefined, first === undefined ? `the model called nothing` : `detail=${JSON.stringify(first.input["detail"] ?? "(default)")} last=${JSON.stringify(first.input["last"] ?? "(default)")} wait=${JSON.stringify(first.input["wait"] ?? "(none)")} target=${first.input["target"] === builderId ? "builder session id" : String(first.input["target"]).slice(0, 12)}`);
+      fact(label, "agent_session was called (the first call)", first !== undefined, first === undefined ? `the model called nothing` : `detail=${JSON.stringify(first.input["detail"] ?? "(default)")} last=${JSON.stringify(first.input["last"] ?? "(default)")} target=${first.input["target"] === builderId ? "builder session id" : String(first.input["target"]).slice(0, 12)}`);
       if (first === undefined) return;
       fact(label, 'the tool result shows state="working"', /state="working"/.test(firstOut), shortText(firstOut.split("\n")[0] ?? "", 250));
       const allReasoning = builder.flatMap((m) => m.parts.filter((p) => p.kind === "reasoning"));
@@ -424,7 +424,7 @@ async function runDirect(): Promise<void> {
       return TERMINAL.has(got.turn.state) ? true : null;
     }, 200);
     const storage = (host as any).kernel.root.storage as { unitOfWork(): Promise<any> };
-    const runtimes = delegateTalkTools({ open: async () => { const uow = await storage.unitOfWork(); return { uow, release: async () => await uow.commit() }; }, pollMilliseconds: 50 });
+    const runtimes = delegateTalkTools({ open: async () => { const uow = await storage.unitOfWork(); return { uow, release: async () => await uow.commit() }; } });
     const invoke = async (input: Record<string, unknown>): Promise<{ kind: string; output: string; code: string }> => {
       const runtime = runtimes.find((one) => (one as any).spec.tool.name === TOOL)!;
       const out: any = await runtime.invoke(AiToolInvocationSchema.parse({ callId: "c1", tool: TOOL, input, enabled: aiToolListEverything(), caller: ann, conversationId: caller.id.replaceAll("-", "") }));

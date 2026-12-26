@@ -10,8 +10,6 @@ export const ASK_PARENT = "agent_ask_parent";
 
 export const DELEGATE_TALK_TOOL_NAMES = [SEND_MESSAGE, AGENT_SESSION, ASK_PARENT] as const;
 
-export const AGENT_SESSION_MAX_WAIT_SECONDS = 600;
-
 export const AgentSessionDetail = { Status: "status", Messages: "messages", Full: "full" } as const;
 export type AgentSessionDetail = (typeof AgentSessionDetail)[keyof typeof AgentSessionDetail];
 

@@ -217,6 +217,7 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "sessions.regenerate": "turns:run",
   "sessions.edit_and_regenerate": "turns:run",
   "sessions.children": "sessions:read",
+  "sessions.subagents": "sessions:read",
   "sessions.delegates": "sessions:read",
   "sessions.attention": "sessions:read",
   "sessions.activity": "sessions:read",

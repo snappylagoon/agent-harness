@@ -19090,6 +19090,7 @@
                                   "type": "string",
                                   "enum": [
                                     "primary",
+                                    "subagent",
                                     "delegate"
                                   ]
                                 },
@@ -19315,6 +19316,7 @@
                               "type": "string",
                               "enum": [
                                 "primary",
+                                "subagent",
                                 "delegate"
                               ]
                             },
@@ -19394,6 +19396,7 @@
                                   "type": "string",
                                   "enum": [
                                     "primary",
+                                    "subagent",
                                     "delegate"
                                   ]
                                 },
@@ -19636,6 +19639,7 @@
                                   "type": "string",
                                   "enum": [
                                     "primary",
+                                    "subagent",
                                     "delegate"
                                   ]
                                 },
@@ -19859,6 +19863,7 @@
                                 "type": "string",
                                 "enum": [
                                   "primary",
+                                  "subagent",
                                   "delegate"
                                 ]
                               },
@@ -21154,6 +21159,478 @@
         }
       }
     },
+    "/api/v1/harness/subagents": {
+      "get": {
+        "operationId": "sessions_subagents",
+        "summary": "The subagents of one chat or of a whole project, oldest first, each with the state of its work, its task and its chat's title",
+        "tags": [
+          "sessions"
+        ],
+        "x-method": "sessions.subagents",
+        "x-transport": "rest",
+        "x-scope": "sessions:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "The chat; exactly one of `session_id` and `project_id`",
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "The project: every chat of it the caller may view",
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "agent_ref": {
+                                "type": "string"
+                              },
+                              "session_type": {
+                                "type": "string"
+                              },
+                              "owner_id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "tenant": {
+                                "type": "string"
+                              },
+                              "active_timeline_id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "title": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "title_run_id": {
+                                "description": "The run (`sessions.operations.get`) that set the title: a model's, or a person's rename recorded as a run; null while untitled",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "active",
+                                  "suspended",
+                                  "closed"
+                                ]
+                              },
+                              "forked_from_session_id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "forked_from_turn_id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "trigger": {
+                                "type": "string"
+                              },
+                              "source": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "parent_session_id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "parent_turn_id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "parent_call_id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "idempotency_key": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "labels": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              },
+                              "team_ref": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "created_at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "updated_at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "turn_state": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "pending",
+                                      "running",
+                                      "awaiting_approval",
+                                      "awaiting_input",
+                                      "awaiting_tool",
+                                      "final_answer",
+                                      "exhausted",
+                                      "failed",
+                                      "canceled",
+                                      "timed_out"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The state of its latest turn on its active timeline; null before it has one"
+                              },
+                              "model": {
+                                "description": "The latest model used by the child, or its configured model before it runs",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "turn_count": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "total_tokens": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "cost_usd": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "description": "A decimal string, for example 0.0123"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Null when no turn of it was priced"
+                              },
+                              "started_at": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "ended_at": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "child_count": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "How many sessions it started itself"
+                              },
+                              "pending_approvals": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "How many approvals it holds that wait for a person"
+                              },
+                              "task": {
+                                "type": "string",
+                                "description": "The first non-empty line of the assignment, cut to a few hundred characters"
+                              },
+                              "parent_title": {
+                                "description": "The title of the chat that started it; null when that chat has none",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "agent_state": {
+                                "type": "string",
+                                "enum": [
+                                  "working",
+                                  "blocked",
+                                  "done",
+                                  "idle",
+                                  "unknown"
+                                ],
+                                "description": "How its work stands for the caller (docs/AGENT_SESSIONS.md, \"Agent states\"): working, blocked, done, idle or unknown"
+                              },
+                              "agent_state_cause": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "no_turn",
+                                      "failed",
+                                      "exhausted",
+                                      "timed_out",
+                                      "canceled",
+                                      "stale"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "Why `agent_state` is unknown; null for every other state"
+                              },
+                              "viewed_at": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "When the caller last opened it (`sessions.mark_seen`); null when never"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "agent_ref",
+                              "session_type",
+                              "owner_id",
+                              "tenant",
+                              "active_timeline_id",
+                              "title",
+                              "title_run_id",
+                              "state",
+                              "forked_from_session_id",
+                              "forked_from_turn_id",
+                              "trigger",
+                              "source",
+                              "parent_session_id",
+                              "parent_turn_id",
+                              "parent_call_id",
+                              "idempotency_key",
+                              "labels",
+                              "team_ref",
+                              "created_at",
+                              "updated_at",
+                              "turn_state",
+                              "turn_count",
+                              "total_tokens",
+                              "cost_usd",
+                              "started_at",
+                              "ended_at",
+                              "child_count",
+                              "pending_approvals",
+                              "task",
+                              "parent_title",
+                              "agent_state",
+                              "agent_state_cause",
+                              "viewed_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: session_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "session_not_found"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
     "/api/v1/harness/delegates": {
       "get": {
         "operationId": "sessions_delegates",
@@ -21432,7 +21909,7 @@
                               },
                               "task": {
                                 "type": "string",
-                                "description": "The first non-empty line of the delegated task, cut to a few hundred characters"
+                                "description": "The first non-empty line of the assignment, cut to a few hundred characters"
                               },
                               "parent_title": {
                                 "description": "The title of the chat that started it; null when that chat has none",
@@ -21941,7 +22418,7 @@
     "/api/v1/harness/sessions/{session_id}/seen": {
       "post": {
         "operationId": "sessions_mark_seen",
-        "summary": "Mark a session as seen by the caller now (a delegate's done becomes idle for that person only)",
+        "summary": "Mark a session as seen by the caller now (a subagent's done becomes idle for that person only)",
         "tags": [
           "sessions"
         ],
@@ -46848,6 +47325,9 @@
                                       "string",
                                       "null"
                                     ]
+                                  },
+                                  "stale": {
+                                    "type": "boolean"
                                   },
                                   "windows": {
                                     "type": "array",
@@ -89177,7 +89657,7 @@
     "/api/v1/harness/host/drain": {
       "post": {
         "operationId": "host_drain",
-        "summary": "Get the host ready to stop: new turns are refused (shutting_down), running turns end or wait, the rest are cancelled after the timeout, with delegates and jobs (idempotent; not admin.drain, which is the embedder's)",
+        "summary": "Get the host ready to stop: new turns are refused (shutting_down), running turns end or wait, the rest are cancelled after the timeout, with subagents and jobs (idempotent; not admin.drain, which is the embedder's)",
         "tags": [
           "host"
         ],
@@ -89257,9 +89737,14 @@
                           "type": "integer",
                           "minimum": 0
                         },
-                        "delegates_cancelled": {
+                        "subagents_cancelled": {
                           "type": "integer",
                           "minimum": 0
+                        },
+                        "delegates_cancelled": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Legacy alias of subagents_cancelled"
                         },
                         "jobs_cancelled": {
                           "type": "integer",
@@ -89287,6 +89772,7 @@
                         "turns_ended",
                         "turns_waiting",
                         "turns_cancelled",
+                        "subagents_cancelled",
                         "delegates_cancelled",
                         "jobs_cancelled",
                         "turns_running",
@@ -94935,7 +95421,7 @@
                 "type": "null"
               }
             ],
-            "description": "What started the turn when it was not a person's message: `job_result` (a delegate's end delivered into the conversation); null for a person's"
+            "description": "What started the turn when it was not a person's message: `job_result` (an assignment result delivered into the conversation); null for a person's"
           },
           "job_id": {
             "description": "The job whose result started the turn (the first one when several results were batched into it); null unless `trigger` is set",

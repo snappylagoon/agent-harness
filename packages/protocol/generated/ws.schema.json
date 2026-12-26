@@ -1057,7 +1057,7 @@
               "type": "null"
             }
           ],
-          "description": "What started the turn when it was not a person's message: `job_result` (a delegate's end delivered into the conversation); null for a person's"
+          "description": "What started the turn when it was not a person's message: `job_result` (an assignment result delivered into the conversation); null for a person's"
         },
         "job_id": {
           "description": "The job whose result started the turn (the first one when several results were batched into it); null unless `trigger` is set",

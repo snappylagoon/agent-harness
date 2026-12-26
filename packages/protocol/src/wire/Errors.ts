@@ -131,6 +131,7 @@ const LOOKUP: readonly (readonly [number, string])[] = [
 ];
 
 export const AI_ERROR_CODES = [
+  "delegate_cap_reached", "delegate_tree_full", "subagent_cap_reached", "subagent_tree_full",
   "self_edit_invalid", "self_edit_not_found", "self_edit_conflict",
   "turn_in_progress", "nothing_to_commit", "git_failed", "no_model_configured",
   "automation_script_not_found", "automation_resource_not_found", "browser_resource_not_found", "automation_authorization_required", "invalid_input",

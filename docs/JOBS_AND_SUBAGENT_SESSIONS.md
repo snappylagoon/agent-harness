@@ -109,6 +109,24 @@ active permissions and safety guards; fallback folder access does not instruct a
   and the child session id at once, and the child's final answer is delivered as the job's result.
 - A sub-agent that has delegates makes grandchild sessions, linked to the child. The depth limit is unchanged. `sessions.delegates` with `session_id` lists the whole tree under that chat (children, grandchildren, up to 8 generations, oldest first; one query per generation), each row with its own `parent_session_id`; `sessions.children` stays the direct children only. With `project_id` it lists every sub-agent session bound to the project, nested ones included, since they inherit the binding.
 
+### Execution details
+
+`sessions.children` and `sessions.delegates` include `execution` alongside the existing model summary. Its `requested.model` and `requested.reasoning` are the explicit launch arguments (null when omitted). `model_source` and `reasoning_source` describe the launch selection: `override`, `inherited`, `default` (left to the child's settings ladder), or `unknown` for older sessions without provenance. These sources describe the launcher's selection, not a guarantee that a provider honored it.
+
+The first child turn stores the launch detail in string metadata under `SubAgentExecutionMetadata.Request`; the latest active-timeline turn supplies `effective`. Request provenance survives later turns. Result details use `SubAgentExecutionMetadata.Result` and the existing transactional turn save; no storage migration is needed.
+
+| Evidence available on the latest turn | Effective source | Model and reasoning |
+| --- | --- | --- |
+| No settings snapshot or result context | `unknown` | Null; configured labels are not execution evidence |
+| Settings snapshot, including a running or failed turn | `resolved_settings` | Turn model and resolved snapshot reasoning |
+| A returned or suspended engine context | `result_context` | Context model and resolved reasoning, including generator defaults |
+| Retry or resume starts resolving settings again | `resolved_settings` | Prior result evidence is cleared |
+| A later turn is pending | `unknown` | The earlier turn's result is not reused |
+
+Neither snapshot nor result context proves provider-observed execution: a provider can adapt or drop reasoning, and a refused request can return no context. Null reasoning means no value was recorded; explicit `off` remains `off`. Malformed or absent legacy metadata reads as unknown. The protocol field is optional for clients reading older servers.
+
+The public delegation schemas still need to accept and forward a per-child `reasoning` argument through `IAiDelegateRunner.run` to `SessionDelegateRunner.run`. This backend records arguments that reach that runner; it does not change those public tools.
+
 ### Talking to a sub-agent
 
 Four tools, mounted by the plugin `delegate-talk`, let a lead and its sub-agents talk after the brief. `agent_message` and `agent_stop` are scoped to the caller's own direct children: a session id or job id that is not a direct child of the caller is refused, whoever owns it. `agent_session` is not: it reads any session the person may view (see "Looking at a session: `agent_session`").

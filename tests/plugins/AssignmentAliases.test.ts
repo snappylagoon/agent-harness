@@ -66,7 +66,7 @@ test("subagents and delegates commands open the same client action", async () =>
   }
 });
 
-test.each(["assignments", "delegates"])("registry tools forward %s through both invocation aliases", async (key) => {
+test.each(["assignments", "delegates", "both"])("registry tools forward %s through both invocation aliases", async (key) => {
   const kernel = await bootHarness({ plugins: [] });
   const runner = {};
   let received: Record<string, unknown> | undefined;
@@ -76,7 +76,8 @@ test.each(["assignments", "delegates"])("registry tools forward %s through both 
       async handler(_input, call) { received = call.extras; return "ok"; },
     }, kernel.root);
     await new RegistryToolRuntime(kernel.root).invoke({
-      callId: "call", tool: "probe", input: {}, enabled: aiToolListEverything(), [key]: runner,
+      callId: "call", tool: "probe", input: {}, enabled: aiToolListEverything(),
+      ...(key === "both" ? { assignments: runner, delegates: {} } : { [key]: runner }),
     } as never);
     expect(received?.assignments).toBe(runner);
     expect(received?.delegates).toBe(runner);

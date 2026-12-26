@@ -31,6 +31,8 @@ Plugin APIs call work an **assignment** and a child actor/session a **subagent**
 
 When updating plugin config, the module paths above can be changed independently of the row `id`. Keep the row id to preserve its grants, preferences and provenance. The API application's bundled module map must include the preferred module paths before using them in bundled config. Legacy paths remain public exports. Bundle hash changes retain the existing reapproval rule.
 
+The agent runtime currently emits `<delegate_result ...>` for background results; emission of `<assignment_result ...>` is still pending benchmark evidence. Transcript readers must accept both result tags and both `assignment_question` and `delegate_question`. Turn metadata may contain both `assignment` / `assigned_by_call` and `delegate` / `delegated_by_call` for the same work; count that work once. Registry tool handlers receive one runner through both `extras.assignments` and `extras.delegates`; the canonical invocation field wins when both are supplied.
+
 ## Plugin manifest (plugin.json)
 
 A plugin folder may hold a `plugin.json`. The kernel reads it with `loadPluginManifest(folder)`. The file is snake_case. An unknown key is an error.

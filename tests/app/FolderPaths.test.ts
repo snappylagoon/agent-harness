@@ -110,6 +110,11 @@ describe("inspecting before asking to add", () => {
     expect(pathsToCheck(suggested, String.raw`"${DOWNLOADS}\child"`, true)).toEqual([]);
     expect(pathsToCheck([], String.raw`"${DOWNLOADS}" and "${DOWNLOADS}\child"`, true)).toEqual([DOWNLOADS]);
   });
+  test("a deeper typed path replaces a pending prefix inspection", () => {
+    const checking = run([{ type: PathEventType.Detected, path: DOWNLOADS }, { type: PathEventType.Started, path: DOWNLOADS }]);
+    expect(pathsToCheck(checking, String.raw`"${DOWNLOADS}\child"`, true)).toEqual([String.raw`${DOWNLOADS}\child`]);
+    expect(run([{ type: PathEventType.Pruned, path: DOWNLOADS }], checking)).toEqual([]);
+  });
   test("an add refusal retains its inspected path for a direct retry", () => {
     const failed = run([{ type: PathEventType.Detected, path: DOWNLOADS }, { type: PathEventType.Started, path: DOWNLOADS }, { type: PathEventType.Inspected, path: DOWNLOADS, inspection }, { type: PathEventType.AddStarted, path: DOWNLOADS }, { type: PathEventType.Settled, path: DOWNLOADS, outcome: { phase: PathPhase.Refused, message: "busy" } }]);
     expect(failed[0]).toMatchObject({ phase: PathPhase.Refused, inspection, message: "busy" });

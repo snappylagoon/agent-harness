@@ -156,7 +156,7 @@ export function reduceNotices(notices: PathNotices, event: PathEvent): PathNotic
 export const visibleNotices = (notices: PathNotices): PathNotices => notices.filter((notice) => !notice.dismissed && (notice.phase === PathPhase.Suggested || notice.phase === PathPhase.Added || notice.phase === PathPhase.Refused));
 
 export const pathsToCheck = (notices: PathNotices, text: string, pasted: boolean): readonly string[] =>
-  pathsIn(text).filter((path) => !notices.some((notice) => keyOf(notice.path) !== keyOf(path) && isInside(path, notice.path) && (notice.phase === PathPhase.Checking || notice.phase === PathPhase.Suggested || notice.phase === PathPhase.Adding || notice.phase === PathPhase.Added))).filter((path, index, paths) => !paths.some((parent, parentIndex) => parentIndex !== index && isInside(path, parent))).filter((path) => {
+  pathsIn(text).filter((path) => !notices.some((notice) => keyOf(notice.path) !== keyOf(path) && isInside(path, notice.path) && (notice.phase === PathPhase.Suggested || notice.phase === PathPhase.Adding || notice.phase === PathPhase.Added))).filter((path, index, paths) => !paths.some((parent, parentIndex) => parentIndex !== index && isInside(path, parent))).filter((path) => {
     const known = notices.find((notice) => keyOf(notice.path) === keyOf(path));
     return known === undefined || known.phase === PathPhase.Detected || known.phase === PathPhase.Refused || (pasted && known.phase === PathPhase.Undone);
   });

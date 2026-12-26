@@ -36,6 +36,6 @@ export function reduceSkillEdit(current: SkillEdit, event: SkillEditEvent): Skil
   }
 }
 
-/** Save is on only for a changed, non-empty draft that is not already being written. */
-export const canSaveSkill = (edit: SkillEdit, source: string): boolean =>
-  (edit.state === SkillEditState.Editing || edit.state === SkillEditState.Failed) && edit.draft.trim() !== "" && edit.draft !== source;
+/** Save is on only for a changed, non-empty, valid draft that is not already being written. */
+export const canSaveSkill = (edit: SkillEdit, source: string, problems = 0): boolean =>
+  (edit.state === SkillEditState.Editing || edit.state === SkillEditState.Failed) && edit.draft.trim() !== "" && edit.draft !== source && problems === 0;

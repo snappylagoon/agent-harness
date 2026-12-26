@@ -32,4 +32,9 @@ describe("reduceSkillEdit", () => {
   ])("canSaveSkill: %s", (_, edit, expected) => {
     expect(canSaveSkill(edit, "a")).toBe(expected);
   });
+
+  test("canSaveSkill refuses a draft with problems", () => {
+    expect(canSaveSkill(editing, "a", 1)).toBe(false);
+    expect(canSaveSkill(failed, "a", 1)).toBe(false);
+  });
 });

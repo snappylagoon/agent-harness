@@ -203,7 +203,7 @@ function Inspection({ current, back }: { readonly current: Inspected; readonly b
         <DocumentViewSwitch value={view} onChange={setView} />
       </DialogHeader>
       <DialogBody key={view}>
-        {current.kind === "skill" ? <SkillViewer name={current.name} layout={SkillViewerLayout.Modal} view={view} canEdit={operator} onNavigate={closeInspect} /> : current.kind === "tool" ? <ToolBody name={current.name} view={view} /> : <McpBody id={current.id} view={view} />}
+        {current.kind === "skill" ? <SkillViewer name={current.name} layout={SkillViewerLayout.Modal} view={view} canEdit={operator} onNavigate={closeInspect} onRenamed={closeInspect} /> : current.kind === "tool" ? <ToolBody name={current.name} view={view} /> : <McpBody id={current.id} view={view} />}
       </DialogBody>
       <DialogFooter showCloseButton />
     </DialogContent>

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { SkillViewer, SkillViewerLayout } from "../../features/skills/SkillViewer";
 import { useIsOperator } from "../../features/settings/SettingsSidebar";
 import { settingsAddress } from "../../features/settings/SettingsNav";
-import { Link } from "../../router/Router";
+import { Link, navigate } from "../../router/Router";
 
 /** One skill on its own page: the shared viewer, with its editor on for an operator. */
 export function SkillScreen({ name }: { readonly name: string }) {
@@ -19,7 +19,12 @@ export function SkillScreen({ name }: { readonly name: string }) {
         </Button>
         <h1 className="font-mono text-lg font-medium">{name}</h1>
       </div>
-      <SkillViewer name={name} layout={SkillViewerLayout.Page} canEdit={operator} />
+      <SkillViewer
+        name={name}
+        layout={SkillViewerLayout.Page}
+        canEdit={operator}
+        onRenamed={(next) => navigate(`/skills/${encodeURIComponent(next)}`, { replace: true })}
+      />
     </section>
   );
 }

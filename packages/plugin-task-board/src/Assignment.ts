@@ -4,8 +4,8 @@ import {
   IssueService,
   RunKind,
   childLabels,
-  delegateBrief as assignmentBrief,
-  delegateResultNotes as assignmentResultNotes,
+  assignmentBrief,
+  assignmentResultNotes,
   linkedTurnOf,
   reviewBrief,
   runKindOf,
@@ -14,16 +14,16 @@ import {
   startIssueFor,
   startReviewFor,
 } from "@agent-harness/sessions/services";
-import type { DelegatePrepareInput as AssignmentPrepareInput, DelegatePreparedRun as AssignmentPreparedRun, IDelegateLifecycle as AssignmentLifecycle } from "@agent-harness/sessions/services";
+import type { DelegatePrepareInput, AssignmentPreparedRun, IDelegateLifecycle } from "@agent-harness/sessions/services";
 
 export interface ITaskBoardAssignmentTracker {
   acquireRun?(): () => void;
 }
 
-export function createTaskBoardAssignment(tracker: ITaskBoardAssignmentTracker = {}): AssignmentLifecycle {
+export function createTaskBoardAssignment(tracker: ITaskBoardAssignmentTracker = {}): IDelegateLifecycle {
   return {
-    async prepare(input: AssignmentPrepareInput): Promise<AssignmentPreparedRun | null> {
-      const subagent = input.delegate;
+    async prepare(input: DelegatePrepareInput): Promise<AssignmentPreparedRun | null> {
+      const subagent = input.agentName ?? input.delegate;
       const scoped = input.scopedIssueId !== undefined;
       if (input.issueNumber === undefined) {
         if (scoped) {

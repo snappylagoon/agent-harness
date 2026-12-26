@@ -7,7 +7,7 @@ import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { liveTenant } from "@agent-harness/plugin-seams/Tenant";
 import { scrubPatterns } from "@agent-harness/plugin-secrets";
 import { registerRuntime } from "@agent-harness/plugin-tools/Runtime";
-import { delegateTalkTools } from "@agent-harness/sessions";
+import { assignmentTalkTools } from "@agent-harness/sessions";
 import type { ISessionUnitOfWork, LookupUnit } from "@agent-harness/sessions";
 
 export const DelegateTalkOptionsSchema = z.strictObject({
@@ -41,7 +41,7 @@ export default definePlugin<DelegateTalkOptions>({
       const uow = await storage.unitOfWork(label);
       return { uow, release: async () => await uow.commit() };
     };
-    const runtimes = delegateTalkTools({
+    const runtimes = assignmentTalkTools({
       open,
       policy: liveAccess(ctx),
       tenant: liveTenant(ctx),

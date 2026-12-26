@@ -1,7 +1,7 @@
 import { definePlugin, PluginCapability } from "@agent-harness/kernel";
 
-import { AiDelegateRuntime as AgentAssignmentRuntime } from "@agent-harness/agent/Delegates";
-import type { AiDelegate as AgentAssignment, AiDelegateHost as AgentAssignmentHost } from "@agent-harness/agent/Delegates";
+import { AgentAssignmentRuntime } from "@agent-harness/agent";
+import type { AgentAssignment, AgentAssignmentHost } from "@agent-harness/agent";
 import { registerRuntime } from "@agent-harness/plugin-tools/Runtime";
 
 export interface IAssignmentToolsOptions {

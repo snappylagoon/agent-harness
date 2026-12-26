@@ -6,7 +6,7 @@ import type { Context } from "@agent-harness/kernel";
 import {
   AiAgent,
   type AiGraph,
-  type AiDelegate as AgentAssignment,
+  type AgentAssignment,
   type AiAgentEvent,
   AiSkillSchema,
   type AiSkill,
@@ -211,7 +211,7 @@ export async function registryAgent(ctx: Context, spec: IRegistryAgentSpec): Pro
     ...(spec.settings === undefined ? {} : { settings: spec.settings }),
     ...(spec.commit === undefined ? {} : { commit: spec.commit }),
     ...(spec.graph === undefined || spec.graph === null ? {} : { graph: spec.graph }),
-    delegates: assignments,
+    assignments,
   });
   if (spec.provenance !== false) {
     agent.onEvent(provenanceSink(ctx, ctx.harnessRouter.route(harnessId).id, assignments.flatMap((assignment) => (assignment.grouped === true ? [assignment.name, AGENT_LIST, AGENT_START] : [assignment.name]))));

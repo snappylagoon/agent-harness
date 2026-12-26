@@ -1,6 +1,6 @@
 
 import type { AiAgent } from "@agent-harness/agent/Agent";
-import type { AgentRun, IAgentAssignmentRunner, LegacyAssignmentRunner } from "@agent-harness/agent/AgentAssignments";
+import type { AgentRun, IAgentAssignmentRunner, LegacyAssignmentRunner } from "@agent-harness/agent";
 import { type AiSlot, AssignmentRefused, SUBAGENT_TREE_FULL_CODE, subagentSlotsOf, isTreeFull, logSubagentDone, logSubagentWait, maxLiveSubagentsPerTree, treeFullMessage, treeSlots } from "@agent-harness/agent";
 import { aiAgentResponseOutputText, type IAiToolRuntime, AiToolAccess } from "@agent-harness/agent";
 import { AiAgentConfigSchema, resolveApprovalSettings } from "@agent-harness/agent/records/AgentConfig";

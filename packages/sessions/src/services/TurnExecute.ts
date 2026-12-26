@@ -3,7 +3,7 @@ import { AiAgentEventKind, AiMessageSource, type AiAgent, type AiAgentConfig, ai
 import type { AiAgentContext } from "@agent-harness/agent/records/Context";
 import { availableCheckpoints } from "../CheckpointHydrate";
 import { AiMessageAppendedEventSchema, type AiAgentEvent } from "@agent-harness/agent/events/Kinds";
-import type { IAgentAssignmentRunner } from "@agent-harness/agent/AgentAssignments";
+import type { IAgentAssignmentRunner } from "@agent-harness/agent";
 import type { AiRecall } from "@agent-harness/agent/records/Recall";
 import { budgeted } from "@agent-harness/agent/records/Recall";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";

@@ -6,7 +6,7 @@ import { liveTenant } from "@agent-harness/plugin-seams/Tenant";
 import { reviewRequiredFor } from "@agent-harness/sessions";
 import type { ISessionUnitOfWork, IssueEvent, IssueLink, Milestone } from "@agent-harness/sessions";
 import { IssueService } from "@agent-harness/sessions/services";
-import type { IDelegateLifecycle as AssignmentLifecycle, IssueServiceOptions, CreateIssueInput, CreateMilestoneInput, IssueView, ListIssuesInput, MilestoneView, UpdateIssueInput, UpdateMilestoneInput } from "@agent-harness/sessions/services";
+import type { AssignmentLifecycle, IDelegateLifecycle, IssueServiceOptions, CreateIssueInput, CreateMilestoneInput, IssueView, ListIssuesInput, MilestoneView, UpdateIssueInput, UpdateMilestoneInput } from "@agent-harness/sessions/services";
 import { createTaskBoardAssignment } from "./Assignment";
 import type { ITaskBoardAssignmentTracker } from "./Assignment";
 
@@ -19,7 +19,7 @@ export class TaskBoardService extends Service implements ITaskBoardService {
   private readonly tenantOverride: string | undefined;
   readonly assignment: AssignmentLifecycle;
 
-  get delegation(): AssignmentLifecycle { return this.assignment; }
+  get delegation(): IDelegateLifecycle { return this.assignment; }
 
   constructor(ctx: Context, config: ITaskBoardServiceConfig = {}) {
     super(ctx, "taskBoard");

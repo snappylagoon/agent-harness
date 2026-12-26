@@ -1,4 +1,9 @@
 import { expect, test } from "bun:test";
+import { AiClient } from "@agent-harness/core/Client";
+import { defaultClient } from "@agent-harness/core/bindings/Defaults";
+import { BINDING_SHAPE_CHAT } from "@agent-harness/core/Execution";
+import type { ChatRequest, ChatResult } from "@agent-harness/core/converters/Converter";
+import { AiGeneratedSchema, stepMessage } from "@agent-harness/agent/records/Messages";
 import type { AiAgentResponse } from "@agent-harness/agent/Response";
 import { SubAgentExecution, SubAgentExecutionMetadata, SubAgentExecutionSource, SubAgentSelectionSource, fromWire, toWire } from "@agent-harness/protocol";
 import { recordSubAgentResult, subAgentExecutionOf, subAgentRequestMetadata } from "@agent-harness/sessions/SubAgentExecution";
@@ -45,6 +50,57 @@ test("result context survives string-metadata serialization and stays separate f
   const wire = SubAgentExecution.parse(toWire(SubAgentExecution, details));
   expect(wire.reasoning_source).toBe(SubAgentSelectionSource.Override);
   expect(fromWire(SubAgentExecution, wire)).toEqual(details);
+});
+
+test("a latest generation without dispatch evidence uses context rather than an older dispatch", () => {
+  const child = turn();
+  const generated = (dispatchedRequest?: { model: string; reasoning: string }) => stepMessage([
+    AiGeneratedSchema.parse({ stopReason: "end_turn", usage: answer("done").usage, model: "test:latest", dispatchedRequest }),
+  ]);
+  recordSubAgentResult(child, { context: {
+    settings: { modelId: "test:latest", reasoning: "off" },
+    turn: { messages: [generated({ model: "test:old", reasoning: "high" }), generated()] },
+  } } as unknown as AiAgentResponse);
+  expect(subAgentExecutionOf(child).effective).toEqual({ model: "test:latest", reasoning: "off", source: SubAgentExecutionSource.ResultContext });
+});
+
+test("Flash child persists requested medium and dispatched high through the real client and engine", async () => {
+  const requests: ChatRequest[] = [];
+  const client = new AiClient(defaultClient().catalogue, () => ({
+    shape: BINDING_SHAPE_CHAT,
+    async generate(request) {
+      requests.push(request);
+      return { id: "flash", object: "chat.completion", created: 0, model: "deepseek-flash",
+        choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: "found" } }],
+        usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
+      } as ChatResult;
+    },
+    async *stream(request) {
+      requests.push(request);
+      yield { chunk: { id: "flash", object: "chat.completion.chunk", created: 0, model: "deepseek-flash",
+        choices: [{ index: 0, finish_reason: "stop", delta: { role: "assistant", content: "found" } }],
+        usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
+      } };
+    },
+  }));
+  const world = await subAgentWorld([], () => []);
+  const runner = new SessionDelegateRunner(world.env, { startTurn, executeTurn }, world.session.id, null);
+  const result = await runner.run({
+    delegate: { name: "researcher", description: "Finds", agent: delegateAgent("researcher", new ScriptedGenerator(), { client }) },
+    task: "find", callId: "call", caller: ann, approver: null, signal: undefined, instructions: undefined, budget: {},
+    model: "deepseek:deepseek-flash", reasoning: "medium",
+  });
+  await world.uow.commit();
+  expect(requests[0]?.reasoning?.effort).toBe("high");
+  const children = await listSubAgents(world.env, { caller: ann, sessionId: world.session.id });
+  const details = children.find((child) => child.id === result.childSessionId)?.execution;
+  expect(details).toMatchObject({
+    requested: { model: "deepseek:deepseek-flash", reasoning: "medium" },
+    reasoningSource: SubAgentSelectionSource.Override,
+    effective: { model: "deepseek:deepseek-flash", reasoning: "high", source: SubAgentExecutionSource.DispatchedRequest },
+  });
+  expect(fromWire(SubAgentExecution, toWire(SubAgentExecution, details!))).toEqual(details);
+  await world.uow.commit();
 });
 
 test("a newer pending turn keeps launch provenance without borrowing the earlier result", () => {

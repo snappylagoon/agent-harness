@@ -128,12 +128,15 @@ The first child turn stores the launch detail in string metadata under `SubAgent
 | No settings snapshot or result context | `unknown` | Null; configured labels are not execution evidence |
 | Settings snapshot, including a running or failed turn | `resolved_settings` | Turn model and resolved snapshot reasoning |
 | A returned or suspended engine context | `result_context` | Context model and resolved reasoning, including generator defaults |
+| Latest generation carries a dispatched request | `dispatched_request` | Selected binding route and adapted canonical request effort, after `checkChat` |
 | Retry or resume starts resolving settings again | `resolved_settings` | Prior result evidence is cleared |
 | A later turn is pending | `unknown` | The earlier turn's result is not reused |
 
+The latest generation's dispatched request takes precedence over result context; older generators and external harnesses retain the context fallback. Both streaming and non-streaming client results carry this optional record through the generated transcript extension. It describes the canonical request actually sent to the selected binding, before provider conversion. For example, requested Flash `medium` is recorded separately from dispatched `high`. This is not provider confirmation and does not assert native provider wire parameters or provider-observed execution.
+
 Neither snapshot nor result context proves provider-observed execution: a provider can adapt or drop reasoning, and a refused request can return no context. Null reasoning means no value was recorded; explicit `off` remains `off`. Malformed or absent legacy metadata reads as unknown. The protocol field is optional for clients reading older servers.
 
-Both public delegation schemas accept per-child `reasoning` and forward it through `IAiDelegateRunner.run` to `SessionDelegateRunner.run`. Requested values remain separate from engine settings; provider-adapted request evidence is not yet recorded.
+Both public delegation schemas accept per-child `reasoning` and forward it through `IAiDelegateRunner.run` to `SessionDelegateRunner.run`. Requested values remain separate from engine settings and the adapted canonical dispatched request.
 
 ### Talking to a sub-agent
 

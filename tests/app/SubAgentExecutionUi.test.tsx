@@ -13,6 +13,11 @@ afterEach(cleanup);
 
 const cases: { name: string; execution: SubAgentExecution; values: string[] }[] = [
   {
+    name: "requested medium differs from canonical dispatched high without provider confirmation",
+    execution: { model: "deepseek:deepseek-flash", execution: { requested: { model: "deepseek:deepseek-flash", reasoning: "medium" }, modelSource: "override", reasoningSource: "override", effective: { model: "deepseek:deepseek-flash", reasoning: "high", source: "dispatched_request" } } },
+    values: ["deepseek:deepseek-flash", "deepseek:deepseek-flash", "deepseek:deepseek-flash", "medium", "high", "override", "dispatched_request"],
+  },
+  {
     name: "an override differs from result context settings",
     execution: { model: "lab/latest-model", execution: { requested: { model: "lab/requested-model", reasoning: "high" }, modelSource: "override", reasoningSource: "override", effective: { model: "lab/effective-model", reasoning: "medium", source: "result_context" } } },
     values: ["lab/latest-model", "lab/requested-model", "lab/effective-model", "high", "medium", "override", "result_context"],

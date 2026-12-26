@@ -164,6 +164,7 @@ export class Generate extends AiNode {
     await announceCacheMiss(step, request, result.usage, { pass, node: this.name });
     const generated = stepMessage([
       AiGeneratedSchema.parse({
+        dispatchedRequest: result.dispatchedRequest,
         stopReason: result.stopReason,
         usage: result.usage,
         model: request.settings.modelId,

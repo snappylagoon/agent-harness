@@ -14,6 +14,7 @@ import { WorkPhase, activityOf, foldedAt, activityText, sectionEndOf, sectionSpa
 import type { WorkSpan } from "../../feed/TurnWork";
 import type { TurnWork } from "../../feed/TurnWork";
 import type { TurnView } from "../../feed/TurnView";
+import { WORKING_TONE } from "../activity/Tone";
 import { FINAL_ANCHOR } from "./TranscriptJump";
 import { setDrawerOpen, useDrawerOpen, useSecondClock } from "./WorkDrawerState";
 import { useStickyWorkDrawer } from "./WorkDrawerSticky";
@@ -232,10 +233,11 @@ function WorkDrawer({ drawerId, span, settledAs, label, children, earlier }: { r
 }
 function WorkingSpinner({ view, harnessName }: { readonly view: TurnView; readonly harnessName: string | null }): ReactNode {
   const status = turnSpinnerStatus(view, harnessName);
+  const tone = view.phase === LiveTurnPhase.Finishing ? "text-muted-foreground" : WORKING_TONE;
   return (
     <div data-slot="turn-spinner-row" className="flex items-center gap-2 text-sm text-muted-foreground">
-      <span role="status" aria-label={status.aria} data-slot="turn-spinner" className="inline-flex">
-        <DotMatrix aria-hidden="true" className="motion-reduce:invisible" pattern="wave" lattice="square" look={{ grid: 3 }} size={16} />
+      <span role="status" aria-label={status.aria} data-slot="turn-spinner" className={cn("inline-flex", tone)}>
+        <DotMatrix key={tone} aria-hidden="true" className="motion-reduce:invisible" pattern="wave" lattice="square" look={{ grid: 3 }} size={16} />
       </span>
       <span aria-hidden="true">{status.label}</span>
     </div>

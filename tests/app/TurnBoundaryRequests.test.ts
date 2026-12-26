@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 
+import { SessionActivity } from "@agent-harness/protocol";
 import { EventType } from "@agent-harness/event-bus";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { busTiming, startBusInvalidation } from "@agent-harness/app/features/events/useBusInvalidation";
@@ -48,10 +49,13 @@ test("completion during the first activity read gets one fresh snapshot without 
 
 test("a child finishing clears both its activity and its idle parent's background work without navigation", async () => {
   const { demo, queries } = await world();
-  let active = ["parent", SESSION];
+  let active: SessionActivity[] = [SessionActivity.Background, SessionActivity.Turn];
   const observer = new QueryObserver(queries, { queryKey: keys.sessions.activity, queryFn: async () => active });
   stops.push(observer.subscribe(() => undefined));
   await until(() => observer.getCurrentResult().data?.length === 2, "initial activity");
+  active = [SessionActivity.Background, SessionActivity.Background];
+  await demo.bus.publish({ type: EventType.TurnActivityChanged, source: "host", subject: SESSION, data: { session_id: SESSION } });
+  await until(() => observer.getCurrentResult().data?.[1] === SessionActivity.Background, "gray child during finalization", 1000);
   active = [];
   await demo.bus.publish({ type: EventType.TurnEnded, source: "host", subject: SESSION, data: { session_id: SESSION } });
   await until(() => observer.getCurrentResult().data?.length === 0, "activity after completion", 1000);

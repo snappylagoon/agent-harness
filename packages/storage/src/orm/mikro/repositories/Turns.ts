@@ -323,6 +323,17 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
     return turn;
   }
 
+  async updateActivity(turn: SessionTurn, snapshot: SessionTurn["snapshot"]): Promise<boolean> {
+    const changed = await this.unit.race(
+      SessionTurnEntity,
+      { id: turn.id, claimedBy: turn.claimedBy, state: { $in: [...WORKING_TURN_STATES] } },
+      { snapshot },
+    );
+    if (changed !== 1) return false;
+    await this.announce(turn, EventType.TurnActivityChanged);
+    return true;
+  }
+
   async working(): Promise<readonly WorkingTurn[]> {
     // The first term is the predicate of the one-open-turn partial index, written out so the read does not scan the ended turns.
     const open = OPEN_TURN_STATES.map((state) => `'${state}'`).join(", ");

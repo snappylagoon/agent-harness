@@ -14,6 +14,7 @@ export const SESSION_INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> 
   [EventType.TurnEnded]: [...TURN_ENDED, keys.sessions.attentionAll],
   [EventType.TurnFailed]: [...TURN_ENDED, keys.sessions.attentionAll],
   [EventType.TurnCancelled]: [...TURN_ENDED, keys.sessions.attentionAll],
+  [EventType.TurnActivityChanged]: [keys.sessions.activity],
   [EventType.TurnWaiting]: [...BOUNDARY, keys.approvals.all, keys.sessions.attentionAll, keys.sessions.activity],
   [EventType.TurnCancelRequested]: BOUNDARY,
   [EventType.TurnSteered]: BOUNDARY,

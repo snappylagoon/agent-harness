@@ -2,6 +2,7 @@ import { TURN_TRIGGERS, parseAssignmentResults } from "@agent-harness/client-sdk
 import type { MethodResult } from "@agent-harness/client-sdk";
 
 import { OPERATIONS } from "../../../../packages/core/src/operations/Names";
+import { isFinishingNode } from "@agent-harness/protocol";
 import { TextDeltaPhase } from "../../../../packages/core/src/TextDeltaPhase";
 import { TextSourceKind, isHiddenTextSource } from "@agent-harness/protocol/TextSourceKind";
 import { AiMessageSource } from "@agent-harness/protocol/TranscriptMessages";
@@ -78,7 +79,6 @@ const LOOP_OPERATION_ACTIVITY: Readonly<Record<string, string>> = {
   [OPERATIONS["summaries.session"].id]: TURN_STATUS_COPY.compactingContext,
 };
 
-const FINISHING_NODES: ReadonlySet<string> = new Set(["exit_guard", "afterwards"]);
 
 const isPreWorkingPhase = (phase: LiveTurnPhase): boolean =>
   phase === LiveTurnPhase.CreatingSession || phase === LiveTurnPhase.PreparingRequest || phase === LiveTurnPhase.StartingAgent;
@@ -417,13 +417,13 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
       return { ...state, turnId, phase: LiveTurnPhase.Working, loopActivity: null };
     case FeedKind.graphEntered: {
       const node = asString(event["node"]);
-      if (FINISHING_NODES.has(node)) return { ...state, turnId, phase: LiveTurnPhase.Finishing, loopActivity: null };
+      if (isFinishingNode(node)) return { ...state, turnId, phase: LiveTurnPhase.Finishing, loopActivity: null };
       if (node === "generate" && state.phase === LiveTurnPhase.Finishing) return { ...state, turnId, phase: LiveTurnPhase.Working, loopActivity: null };
       return isPreWorkingPhase(state.phase) ? { ...state, turnId, phase: LiveTurnPhase.Working } : state;
     }
     case FeedKind.graphRouted: {
       const toNode = asString(event["toNode"]);
-      if (FINISHING_NODES.has(toNode)) return { ...state, turnId, phase: LiveTurnPhase.Finishing, loopActivity: null };
+      if (isFinishingNode(toNode)) return { ...state, turnId, phase: LiveTurnPhase.Finishing, loopActivity: null };
       if (asString(event["label"]) === "final answer" || typeof event["ends"] === "string") {
         return state.phase === LiveTurnPhase.Finishing ? state : { ...state, turnId, phase: LiveTurnPhase.FinalAnswer, loopActivity: null };
       }

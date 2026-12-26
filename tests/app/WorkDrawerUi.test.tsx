@@ -10,6 +10,7 @@ import { resetDrawers } from "@agent-harness/app/features/chat/WorkDrawerState";
 import { PartStatus } from "@agent-harness/app/feed/Reducer";
 import type { ToolView } from "@agent-harness/app/feed/Reducer";
 import { TurnStage } from "@agent-harness/app/feed/TurnStage";
+import { WORKING_TONE } from "@agent-harness/app/features/activity/Tone";
 import { LiveTurnPhase } from "@agent-harness/app/feed/TurnStatus";
 import type { TurnView } from "@agent-harness/app/feed/TurnView";
 
@@ -639,10 +640,15 @@ describe("LiveTurnPhase headers and spinners", () => {
       startedAt,
       endedAt,
     });
-    const shown = draw(finishing);
+    const shown = draw(working({ startedAt, phase: LiveTurnPhase.FinalAnswer }));
+    fireEvent.click(drawer(shown.container)!);
+    expect(spinner(shown.container)?.className).toContain(WORKING_TONE);
+    const activeDots = spinner(shown.container)?.firstElementChild;
+    shown.rerender(page(finishing));
     expect(drawer(shown.container)!.textContent).toMatch(/^Finishing · 1m 1\ds$/);
     expect(shown.container.querySelector("[data-slot=work-header]")?.classList.contains("shimmer")).toBe(true);
-    fireEvent.click(drawer(shown.container)!);
+    expect(spinner(shown.container)?.className).toContain("text-muted-foreground");
+    expect(spinner(shown.container)?.firstElementChild).not.toBe(activeDots);
     expect(spinnerRow(shown.container)?.textContent).toBe("Finishing…");
 
     shown.rerender(page({ ...finishing, live: false }));

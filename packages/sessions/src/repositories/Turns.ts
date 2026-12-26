@@ -59,6 +59,8 @@ export interface ISessionTurnRepository {
   /** The open turns of all sessions that do not wait for a person: pending, running or awaiting a tool. */
   working(): Promise<readonly WorkingTurn[]>;
 
+  updateActivity(turn: SessionTurn, snapshot: SessionTurn["snapshot"]): Promise<boolean>;
+
   personAsked(turn: SessionTurn, kind: "question" | "approval", askId: string): Promise<void>;
   usage(sessionId: string): Promise<SessionUsage>;
 

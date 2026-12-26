@@ -33,7 +33,7 @@ A publisher passes a `NewEvent` (no `seq`; `id` and `time` optional); `completeE
 | git working tree | `git.working_tree_changed` (a stage, unstage, discard, commit or sync of a repo folder; `repo`, and `session_id` or `project_id` (with `workspace` or null) as the target of the call; scope `projects:read`) |
 | forge pull request | `forge.pr_changed` (the host forge watcher read a watched pull request and its checks or threads changed; `repo`, `provider`, `number`, `revision` that only grows per watch; the first read sets the baseline and publishes nothing; scope `projects:read`) |
 | forge issues | `forge.issues_changed` (the issue list of a repo changed; `repo`, `provider`, `revision`; scope `projects:read`; the type and the app invalidation exist, no host code publishes it yet; see docs/FORGES.md, "Events") |
-| turns | `turn.started`, `turn.ended`, `turn.failed`, `turn.cancelled`, `turn.waiting` |
+| turns | `turn.started`, `turn.ended`, `turn.failed`, `turn.cancelled`, `turn.waiting`, `turn.activity_changed` |
 | turn changes | `turn_changes.recorded` (the end-of-turn snapshot is taken; `session_id`, `turn_id`, `files`), `turn_changes.undone` (the audit record of an undo; `session_id`, `turn_id`, `after`, `files`, `caller`) |
 | jobs and assignments | `job.started`, `job.finished`, `job.failed`, `assignment.started`, `assignment.finished` |
 | processes | `process.started`, `process.exited` (a process of the process or candidate tools of a session started or ended: `session_id`, `process_id`, `tenant`; subject the session id; published by the host, no storage unit) |
@@ -142,6 +142,7 @@ The host is the publisher (source `host`). Each repository write appends its eve
 | turn `add`, `save`, `move`, `resolve`, cancel | `turn.started`, `turn.ended`, `turn.failed`, `turn.cancelled` | `session_id`, `turn_id`, `state`, `outcome?`; `turn.started` and `turn.cancelled` also `actor_id`, `actor_kind` (null for no actor) |
 | a cancel accepted for a running turn (`markCancel`) | `turn.cancel_requested` | `session_id`, `turn_id`, `reason_code`, `actor_id`, `actor_kind` |
 | a steer accepted for a running or waiting turn | `turn.steered` | `session_id`, `turn_id`, `request_id`, `actor_id`, `actor_kind` |
+| a turn entering or leaving finalization | `turn.activity_changed` | `session_id`, `turn_id`, `state` (refresh `sessions.activity`) |
 | a turn that starts waiting | `turn.waiting` | `session_id`, `turn_id`, `reason` (`approval`, `question`), `ask_id` |
 | the journal commits a request for a person | `session.question_asked`, `session.approval_asked` | `session_id`, `turn_id`, `state`, `ask_id` |
 | timer `add`, `move` | `timer.created`, `timer.updated` | `timer_id`, `session_id`, `status` (the state), `fire_count` |

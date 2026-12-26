@@ -19,6 +19,7 @@ import {
   type AiModelRequestedEvent,
 } from "@agent-harness/agent/events/Kinds";
 import type { AiToolCall } from "@agent-harness/agent/tools/Call";
+import { isFinishingNode, SessionActivity } from "@agent-harness/protocol";
 import { AsyncLock } from "@agent-harness/core/Async";
 import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
 import { assertNever, isOperationId, type AiMessage, type AiContextComponent } from "@agent-harness/core";
@@ -413,6 +414,32 @@ export class SessionJournal implements IAiPricer {
       }
     });
   }
+
+  /** Observe phase boundaries without journaling every graph step or streaming delta. */
+  readonly observeActivity: AiEventSink = async (event) => {
+    let next: SessionActivity;
+    switch (event.kind) {
+      case AiAgentEventKind.GraphEntered:
+      case AiAgentEventKind.GraphRouted: {
+        const node = event.kind === AiAgentEventKind.GraphEntered ? event.node : event.toNode;
+        if (node !== null && isFinishingNode(node)) next = SessionActivity.Background;
+        else if (node === "generate") next = SessionActivity.Turn;
+        else return;
+        break;
+      }
+      case AiAgentEventKind.TurnEnded:
+        next = SessionActivity.Background;
+        break;
+      default:
+        return;
+    }
+    if ((this.turn.snapshot["activity"] ?? SessionActivity.Turn) === next) return;
+    const snapshot = { ...this.turn.snapshot, activity: next };
+    // Drain earlier writes under the journal lock. Only a committed change can refresh the UI.
+    if (await this.reading((unit) => unit.turns.updateActivity(this.turn, snapshot))) {
+      this.turn.snapshot = snapshot;
+    }
+  };
 
   private async apply(event: AiAgentEvent): Promise<void> {
     switch (event.kind) {

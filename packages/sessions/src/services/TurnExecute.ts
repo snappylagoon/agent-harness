@@ -443,6 +443,7 @@ export async function* executeClaimed(
       });
     }
     agentRun.onEvent(events.saw);
+    agentRun.onEvent(sourceJournal.observeActivity);
     if (tracer !== null) {
       agentRun.onEvent((event) => { if (!wasRecordedEarly(event)) return tracer.sink(event); });
     }

@@ -33,7 +33,7 @@ export async function readSessionActivity(env: SessionEnv, input: SessionActivit
     const turnId = turnOf.get(session.id);
     const latest = turnId === undefined || session.activeTimelineId === null ? undefined : (await env.uow.turns.tailOfTimeline(session.activeTimelineId, 1))[0];
     if (latest !== undefined && latest.id === turnId) {
-      activity.set(session.id, SessionActivity.Turn);
+      activity.set(session.id, latest.snapshot["activity"] === SessionActivity.Background ? SessionActivity.Background : SessionActivity.Turn);
     } else if (busy.has(session.id)) {
       activity.set(session.id, SessionActivity.Background);
     }

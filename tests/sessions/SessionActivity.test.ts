@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
+import { AiGraphEnteredEvent, AiTurnEndedEvent } from "@agent-harness/agent/events/Kinds";
+import { AiTurnOutcome } from "@agent-harness/agent/records/Outcome";
+import { SessionJournal } from "@agent-harness/sessions/Journal";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { SessionActivity } from "@agent-harness/core";
 import { newProject, newSessionJob, newSessionProject, SessionTurnState, type Session } from "@agent-harness/sessions";
@@ -53,6 +56,25 @@ async function read(work: Work, bound: Partial<Record<Name, string>> = { root: "
 }
 
 describe("session activity", () => {
+  test("the open turn changes tone at finalization and returns to blue if generation resumes", async () => {
+    const { uow, clock } = fresh();
+    const { session, timeline } = await seedSession(uow);
+    const turn = await seedTurn(uow, session, timeline, 1);
+    await uow.commit();
+    const journal = new SessionJournal(uow, session, turn);
+    const env = createSessionEnv({ uow, clock });
+    const input = { caller: AiCallerSchema.parse({ id: "ann" }), tenant: "default", processSessionIds: [] };
+    const stamp = { id: "event", agentId: "agent", turnId: turn.id, at: START };
+    let seq = 0;
+    for (const [node, expected] of [["exit_guard", Background], ["generate", Turn], [null, Background]] as const) {
+      await journal.observeActivity(node === null
+        ? AiTurnEndedEvent.schema.parse({ ...stamp, seq: ++seq, state: AiTurnOutcome.Completed, spend: {} })
+        : AiGraphEnteredEvent.schema.parse({ ...stamp, seq: ++seq, node, step: 1 }));
+      expect((await readSessionActivity(env, input))[0]?.activity).toBe(expected);
+      await uow.commit();
+    }
+  });
+
   test.each<[string, Work, Expected]>([
     ["nothing running", {}, {}],
     ["own turn, quiet for 30 days", { turn: { root: SessionTurnState.Running } }, { root: Turn }],

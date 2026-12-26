@@ -172,8 +172,10 @@ Each subagent of `sessions.subagents` also carries `agent_state`, `agent_state_c
 
 | `activity` | When |
 |---|---|
-| `turn` | the latest turn of the active timeline is `pending`, `running` or `awaiting_tool` |
-| `background` | not `turn`, and the session has a running job or process, or a descendant session has activity |
+| `turn` | the latest turn of the active timeline is `pending`, `running` or `awaiting_tool` and the agent is still working |
+| `background` | the turn is finishing, or only jobs, processes or descendant sessions are active |
+
+The turn journal records background activity on entry to `exit_guard` or `afterwards`, or when the agent emits `turn.ended`. Returning to `generate` restores active work. The snapshot change and `turn.activity_changed` commit together. Once the turn closes, only remaining background work keeps the spinner visible.
 
 A turn that awaits approval or input is not `turn`. `project_id` is the session's own binding, else that of its nearest bound ancestor, else null. A process is one of the process or candidate tools (`process.started`, `process.exited`); it dies with the host. A command detached from a shell is not recorded.
 

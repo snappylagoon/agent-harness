@@ -41,6 +41,7 @@ export const EventType = {
   TurnEnded: "turn.ended",
   TurnFailed: "turn.failed",
   TurnCancelled: "turn.cancelled",
+  TurnActivityChanged: "turn.activity_changed",
   TurnWaiting: "turn.waiting",
   SessionBranchSwitched: "session.branch_switched",
   TurnChangesRecorded: "turn_changes.recorded",

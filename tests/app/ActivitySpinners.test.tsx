@@ -73,7 +73,7 @@ test("an idle chat with working sub-agents shows gray activity on chat and sessi
     <SessionsScreen />
   </>);
   const header = within(view.getByRole("banner", { name: "Chat header" }));
-  const chip = await waitFor(() => view.getByRole("button", { name: /3 sub-agents, Background work/ }));
+  const chip = await waitFor(() => view.getByRole("button", { name: /3 subagents, Background work/ }));
   const row = (await waitFor(() => view.getByRole("link", { name: "Lead" }))).closest("[role=listitem]") as HTMLElement;
   expect(header.getByRole("img", { name: "Background work" })).toBeTruthy();
   expect(within(row).getByRole("img", { name: "Background work" })).toBeTruthy();

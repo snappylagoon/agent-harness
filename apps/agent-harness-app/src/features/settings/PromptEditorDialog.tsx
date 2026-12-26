@@ -92,7 +92,7 @@ export function PromptEditorDialog({ row, view, start, startText, onDuplicate, o
   const [mode, setMode] = useState<DocumentView>(startText === null ? DocumentView.Form : DocumentView.Yaml);
   const [form, setForm] = useState<PromptForm>(start);
   const [text, setText] = useState(startText ?? "");
-  const [touched, setTouched] = useState(startText !== null);
+  const [touched, setTouched] = useState(startText !== null || start.arguments.some((argument) => argument.required));
   const editingId = row !== null && row.canEdit ? row.id : undefined;
   const check = mode === "form" ? checkPrompt(form) : checkPromptText(text);
   const save = useMutation({
@@ -102,6 +102,7 @@ export function PromptEditorDialog({ row, view, start, startText, onDuplicate, o
       onSaved(out.prompt.name);
     },
   });
+  const canSave = !view && !save.isPending && check.errors.length === 0;
   const edit = (patch: Partial<PromptForm>): void => {
     setTouched(true);
     setForm((now) => ({ ...now, ...patch }));
@@ -137,7 +138,7 @@ export function PromptEditorDialog({ row, view, start, startText, onDuplicate, o
               aria-label="Prompt form"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (check.errors.length === 0) {
+                if (canSave) {
                   save.mutate();
                 }
               }}
@@ -183,14 +184,20 @@ export function PromptEditorDialog({ row, view, start, startText, onDuplicate, o
               }}
             />
           )}
-          <PromptCheckPanel check={check} shown={touched} />
+          <PromptCheckPanel check={{ errors: [], warnings: check.warnings }} shown={false} />
           {save.isError ? <ProblemAlert message={messageOf(save.error)} /> : null}
         </DialogBody>
         <DialogFooter>
+          {!view && touched && check.errors.length > 0 ? (
+            <div className="mr-auto max-h-24 min-w-0 overflow-auto text-sm text-destructive">
+              <strong>Cannot save this prompt yet.</strong>
+              <PromptCheckPanel check={{ errors: check.errors, warnings: [] }} shown />
+            </div>
+          ) : null}
           {view ? (
             <Button type="button" onClick={() => onDuplicate(mode === "form" ? form : (parsePrompt(text).form ?? form))}>Duplicate to edit</Button>
           ) : (
-            <Button type="button" disabled={save.isPending || check.errors.length > 0} onClick={() => save.mutate()}>
+            <Button type="button" disabled={!canSave} onClick={() => save.mutate()}>
               {save.isPending ? <Spinner className="mr-1 size-3.5" /> : null}
               Save prompt
             </Button>

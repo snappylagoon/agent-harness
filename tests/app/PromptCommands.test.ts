@@ -83,6 +83,15 @@ describe("the live check", () => {
     expect(check.warnings).toEqual(warnings);
   });
 
+  test.each([
+    ["$focus", true],
+    ["$$focus $focus_more $1 $ARGUMENTS", false],
+    ["$$$focus", true],
+  ] as const)("required argument in %s", (body, valid) => {
+    const draft = form({ body, arguments: [argument({ required: true })] });
+    expect(checkPromptText(serializePrompt(draft)).errors).toEqual(valid ? [] : ["Add $focus to the prompt text or make it optional."]);
+  });
+
   test("the named placeholders of a text", () => {
     expect(namedPlaceholders("$ARGUMENTS $1 $x $$y $x_2")).toEqual(["x", "x_2"]);
   });

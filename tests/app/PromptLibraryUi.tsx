@@ -96,6 +96,22 @@ export function promptLibraryTests(): void {
       expect(within(ui.row("fresh-one")!).getByText("Mine")).toBeTruthy();
     });
 
+    test("a missing required placeholder blocks Save until the body uses it", async () => {
+      const ui = await listed();
+      fireEvent.click(within(ui.region).getByRole("button", { name: "New prompt" }));
+      await waitFor(() => ui.dialog());
+      ui.press("YAML");
+      ui.fill("Prompt file", "---\nname: brief\narguments:\n  - name: topic\n    required: true\n---\nDiscuss $$topic.");
+      const dialog = within(ui.dialog());
+      const save = dialog.getByRole("button", { name: "Save prompt" }) as HTMLButtonElement;
+      expect(save.disabled).toBe(true);
+      ui.press("Form");
+      expect(dialog.getByRole("alert", { name: "Problems in the prompt" }).textContent).toContain("Add $topic");
+      ui.fill("Text", "Discuss $topic.");
+      expect(dialog.queryByRole("alert", { name: "Problems in the prompt" })).toBeNull();
+      expect(save.disabled).toBe(false);
+    });
+
     test("a name that is taken is refused by the host, and its message is shown under the editor", async () => {
       const ui = await listed();
       fireEvent.click(within(ui.region).getByRole("button", { name: "New prompt" }));

@@ -131,7 +131,7 @@ export type PromptCheck = {
 };
 
 export function namedPlaceholders(body: string): string[] {
-  const names = [...body.matchAll(/\$(\$|[A-Za-z_][A-Za-z0-9_]*)/g)].map((found) => found[1]!).filter((name) => name !== "$" && name !== "ARGUMENTS");
+  const names = [...body.matchAll(/\$(\$|ARGUMENTS|[A-Za-z_][A-Za-z0-9_]*)/g)].map((found) => found[1]!).filter((name) => name !== "$" && name !== "ARGUMENTS");
   return [...new Set(names)];
 }
 
@@ -146,6 +146,7 @@ export function checkPrompt(form: PromptForm): PromptCheck {
   if (form.body.trim() === "") {
     errors.push("The text of the prompt is empty.");
   }
+  const used = namedPlaceholders(form.body);
   const seen = new Set<string>();
   form.arguments.forEach((argument, index) => {
     const label = argument.name.trim() === "" ? `Argument ${index + 1}` : `Argument ${argument.name.trim()}`;
@@ -153,13 +154,18 @@ export function checkPrompt(form: PromptForm): PromptCheck {
       errors.push(`${label} needs a name of letters, digits, _ and -.`);
     } else if (seen.has(argument.name.trim())) {
       errors.push(`${label} is declared twice.`);
+    } else if (argument.required && !used.includes(argument.name.trim())) {
+      const key = argument.name.trim();
+      errors.push(key.includes("-") || key.startsWith("ARGUMENTS")
+        ? `Rename required argument ${key}. Placeholders cannot contain hyphens or start with ARGUMENTS.`
+        : `Add $${key} to the prompt text or make it optional.`);
     }
     seen.add(argument.name.trim());
     if (argument.type === "enum" && choicesOf(argument.choices).length === 0) {
       errors.push(`${label} is an enum and needs choices.`);
     }
   });
-  const warnings = namedPlaceholders(form.body)
+  const warnings = used
     .filter((placeholder) => !form.arguments.some((argument) => argument.name.trim() === placeholder))
     .map((placeholder) => `$${placeholder} is not declared as an argument, so it stays as written.`);
   return { errors, warnings };

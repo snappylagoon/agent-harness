@@ -71,7 +71,7 @@ function program(word: string): string {
 
 function pathArguments(name: string, args: readonly string[]): readonly string[] {
   if (name === "echo" || name === "write-output" || name === "printf") {
-    return [];
+    return args.filter((arg, index) => /[<>]/.test(arg) || /[<>]$/.test(args[index - 1] ?? ""));
   }
   if (name !== "grep" && name !== "egrep" && name !== "fgrep") {
     return args;
@@ -81,6 +81,11 @@ function pathArguments(name: string, args: readonly string[]): readonly string[]
   let endOptions = false;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i] ?? "";
+    if (!endOptions && (arg === "--exclude-from" || arg.startsWith("--exclude-from="))) {
+      const file = arg === "--exclude-from" ? args[++i] : arg.slice("--exclude-from=".length);
+      if (file !== undefined) paths.push(file);
+      continue;
+    }
     if (!endOptions && arg === "--") {
       endOptions = true;
       continue;
@@ -116,7 +121,7 @@ function pathArguments(name: string, args: readonly string[]): readonly string[]
       continue;
     }
     if (!endOptions && arg.startsWith("--")) {
-      if (["--include", "--exclude", "--exclude-dir", "--label", "--color", "--binary-files", "--directories", "--devices", "--max-count", "--after-context", "--before-context", "--context"].includes(arg)) {
+      if (["--include", "--exclude", "--exclude-dir", "--label", "--binary-files", "--directories", "--devices", "--max-count", "--after-context", "--before-context", "--context"].includes(arg)) {
         i += 1;
       }
       continue;

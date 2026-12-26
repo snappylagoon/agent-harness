@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { classifyCommand, type ShellRisk } from "@agent-harness/agent/tools/ShellRisk";
+import { classifyCommand, namesSecretPath, type ShellRisk } from "@agent-harness/agent/tools/ShellRisk";
 
 
 const SAFE: readonly string[] = [
@@ -97,6 +97,10 @@ describe("classifyCommand", () => {
     expect(classifyCommand("grep -n needle .git/config").risk).toBe("unsure");
     expect(classifyCommand("grep -f .git/config README.md").risk).toBe("unsure");
     expect(classifyCommand("grep -f.git/config README.md").risk).toBe("unsure");
+  });
+
+  test.each(["echo hello > .git/config", "grep --exclude-from=.git/config needle .", "grep --color needle .git/config"])("protects file operands in %s", command => {
+    expect(namesSecretPath(command)).toBe(true);
   });
 
   test("says why, in a few words", () => {

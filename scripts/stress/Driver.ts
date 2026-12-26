@@ -181,6 +181,11 @@ export function createDriver(options: DriverOptions) {
       return page.items;
     },
 
+    async childSessions(sessionId: string) {
+      const page = await timed("sessions.children", () => client.sessions.children({ sessionId }));
+      return page.items;
+    },
+
     jobCancel(jobId: string) {
       return timed("jobs.cancel", () => client.jobs.cancel({ jobId }));
     },

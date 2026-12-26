@@ -3,7 +3,7 @@
 // I/O of the command through the driver and feeds the result back as the next event. Commands are requests; events are facts.
 import { ASK_USER_QUESTION } from "@agent-harness/agent";
 import { WireErrorCode, WireTurnState } from "@agent-harness/client-sdk";
-import { STRESS_ASK_INPUT, STRESS_ORCH_DEFAULT_ASK_SHARE, StressContinue, mulberry32 } from "@agent-harness/plugin-providers/StressScript";
+import { STRESS_ASK_INPUT, STRESS_ORCH_DEFAULT_ASK_SHARE, STRESS_ORCH_DEFAULT_CHILDREN, StressContinue, mulberry32 } from "@agent-harness/plugin-providers/StressScript";
 
 import { ORCH_LEAD_AGENT } from "./Agents";
 import { isAgentError } from "./Driver";
@@ -403,7 +403,6 @@ export function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
 
 /** The wire state of a job that has not ended (`JobState` of the protocol). */
 const JOB_RUNNING = "running";
-const JOB_SUCCEEDED = "succeeded";
 const DRAIN_TIMEOUT_MS = 20_000;
 const POLL_PAUSE_MS = 150;
 
@@ -497,21 +496,22 @@ export async function runPersona(id: string, name: PersonaName, options: Persona
     return { kind: PersonaEventKind.Acted, more: false };
   }
 
-  /** The orch persona: waits until every job of the lead session has ended, then records the wall time since the send. The lead turn ended before: the jobs are all listed. */
+  /** The lead turn can finish before its child sessions finish. Measure through the last child. */
   async function actOrch(): Promise<PersonaEvent> {
     const session = await ensureSession();
+    const expected = options.children || STRESS_ORCH_DEFAULT_CHILDREN;
     const deadline = Date.now() + options.childTimeoutMs;
-    let jobs = await driver.jobsList(session);
-    while (jobs.some((job) => job.state === JOB_RUNNING) && !signal.aborted && Date.now() < deadline) {
+    let children = await driver.childSessions(session);
+    const unfinished = (): boolean => children.length < expected || children.some((child) => child.endedAt === null);
+    while (unfinished() && !signal.aborted && Date.now() < deadline) {
       await sleep(POLL_PAUSE_MS, signal);
-      jobs = await driver.jobsList(session);
+      children = await driver.childSessions(session);
     }
-    stats.childrenSeen = jobs.length;
-    stats.childrenDone = jobs.filter((job) => job.state === JOB_SUCCEEDED).length;
-    const running = jobs.filter((job) => job.state === JOB_RUNNING).length;
-    if (running > 0) {
+    stats.childrenSeen = children.length;
+    stats.childrenDone = children.filter((child) => child.turnState === WireTurnState.FinalAnswer).length;
+    if (unfinished() && !signal.aborted) {
       stats.turnsStale += 1;
-      log(`STALE: orch ${id}: ${running} of ${jobs.length} children did not end in ${options.childTimeoutMs} ms`);
+      log(`STALE: orch ${id}: ${children.filter((child) => child.endedAt !== null).length} of ${expected} children ended in ${options.childTimeoutMs} ms`);
     }
     stats.orchWallMs = Math.round(performance.now() - (orchStartedAt ?? performance.now()));
     return { kind: PersonaEventKind.Acted, more: false };

@@ -21,6 +21,11 @@ describe("the secret path guard asks about a command that names a place of secre
     ["the exact workspace search keeps quoted grep patterns as data", { command: String.raw`cd "C:/Users/PC/Documents/GitHub/genspire-workspace" && echo "=== grep Batch/independent/extract across workspace (excluding node_modules/.git) ===" && grep -rIn "Batch A\|Batch B\|batch-a\|batch A" --include="*.md" --include="*.json" --include="*.ts" --include="*.yaml" . 2>/dev/null | grep -v node_modules | grep -v "/.git/" | head -50` }, false],
     ["a grep .git file operand is still a credential path", { command: "grep -n needle .git/config" }, true],
     ["a grep pattern file under .git is still a credential path", { command: "grep -f .git/config README.md" }, true],
+    ["the workspace tree search uses .git as a find pattern", { command: `cd "C:/Users/PC/Documents/GitHub/genspire-workspace" && echo "=== ${HARNESS_NAME}-plugins tree ===" && find ${HARNESS_NAME}-plugins -maxdepth 3 -not -path '*/.git/*' | sort | head -80` }, false],
+    ["a find start path is guarded", { command: "find .git -name config" }, true],
+    ["a find file reference is guarded", { command: "find . -newer .git/config" }, true],
+    ["a find output file is guarded", { command: "find . -path '*' -fprint .git/config" }, true],
+    ["a find redirection is guarded", { command: "find . -path '*' > .git/config" }, true],
     ["a spill file of bash output", { command: "grep -n error C:\\Users\\me\\AppData\\Roaming\\app\\tool-output\\3333aaaa\\bash-1765540000000-1a2b3c4d.txt" }, false],
     ["no command at all", { path: ".env" }, false],
   ])("%s", (_name, input, asks) => {

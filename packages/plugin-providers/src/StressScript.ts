@@ -2,7 +2,7 @@
 // No I/O, no timers, no globals, no Date, no Math.random: every draw comes from a seeded PRNG, so a plan replays.
 // Spelling: the script JSON (also the `@stress {json}` control line) is camelCase, as the design grammar shows.
 import { ASK_USER_QUESTION } from "@agent-harness/agent";
-import { ChatFinishReason } from "@agent-harness/core";
+import { AGENT_START, AGENT_START_MAX, ChatFinishReason } from "@agent-harness/core";
 import { z } from "zod";
 
 export const StressLatencyKind = { Fixed: "fixed", Uniform: "uniform", Lognormal: "lognormal" } as const;
@@ -166,7 +166,11 @@ export function buildOrchChild(index: number, askShare: number = STRESS_ORCH_DEF
 
 /** The orchestrator: one step that starts `children` sub-agents at once, then a short answer. A later turn (a delivered child result) only answers briefly: it never starts the children again. */
 export function buildOrchLead(children: number, askShare: number = STRESS_ORCH_DEFAULT_ASK_SHARE): StressScript {
-  const tools = Array.from({ length: children }, (_, index) => ({ name: "agent_builder", input: { task: `${orchChildControl(index, askShare)}\nreply briefly` } }));
+  const agents = Array.from({ length: children }, (_, index) => ({ agent: "builder", task: `${orchChildControl(index, askShare)}\nreply briefly` }));
+  const tools = [];
+  for (let offset = 0; offset < agents.length; offset += AGENT_START_MAX) {
+    tools.push({ name: AGENT_START, input: { agents: agents.slice(offset, offset + AGENT_START_MAX) } });
+  }
   return {
     steps: [{ tools }, { text: { gen: "lorem", chars: 200 } }],
     then: StressContinue.Stop,

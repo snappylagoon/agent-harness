@@ -69,9 +69,25 @@ function program(word: string): string {
   return name.toLowerCase().replace(/\.exe$/, "");
 }
 
+const FIND_PATTERN_TESTS: ReadonlySet<string> = new Set([
+  "-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename",
+  "-regex", "-iregex", "-lname", "-ilname",
+]);
+
 function pathArguments(name: string, args: readonly string[]): readonly string[] {
   if (name === "echo" || name === "write-output" || name === "printf") {
     return args.filter((arg, index) => /[<>]/.test(arg) || /[<>]$/.test(args[index - 1] ?? ""));
+  }
+  if (name === "find" && !args.some((arg) => FIND_RISKY_FLAGS.has(arg))) {
+    const paths: string[] = [];
+    for (let i = 0; i < args.length; i += 1) {
+      const arg = args[i]!;
+      paths.push(arg);
+      if (FIND_PATTERN_TESTS.has(arg) && i + 1 < args.length && !/[<>]/.test(args[i + 1]!)) {
+        i += 1;
+      }
+    }
+    return paths;
   }
   if (name !== "grep" && name !== "egrep" && name !== "fgrep") {
     return args;
@@ -334,7 +350,11 @@ function stageVerdict(stage: string, options: ClassifyOptions): ShellVerdict {
     return verdict("risky", "sed -i rewrites files");
   }
   if (name === "find") {
-    return args.some((arg) => FIND_RISKY_FLAGS.has(arg)) ? verdict("risky", "find deletes or runs commands") : touchesSecrets(args) === null ? verdict("safe", "find") : secretVerdict("find", touchesSecrets(args) ?? "");
+    if (args.some((arg) => FIND_RISKY_FLAGS.has(arg))) {
+      return verdict("risky", "find deletes or runs commands");
+    }
+    const secret = touchesSecrets(args, name);
+    return secret === null ? verdict("safe", "find") : secretVerdict("find", secret);
   }
   if (PACKAGE_MANAGERS.has(name)) {
     const verb = args.find((arg) => !arg.startsWith("-"));

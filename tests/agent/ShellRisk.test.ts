@@ -132,6 +132,7 @@ describe("read chains a Windows agent writes", () => {
     String.raw`git -C "C:\work\repo" status --short | head -20`,
     "git --no-pager diff --stat",
     'rg --files -g "*.md" --glob "!**/node_modules/**" --glob "!**/.git/**"',
+    "find plugins -maxdepth 3 -not -path '*/.git/*' | sort | head -80",
   ];
   const NOT_SAFE = [String.raw`git -C C:\work\repo push`, String.raw`git -C "C:\work\repo\.ssh" status`, "git -c core.pager=x log", "findstr foo a.txt > out.txt", "rg --files .env"];
 

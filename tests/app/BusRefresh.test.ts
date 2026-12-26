@@ -27,6 +27,13 @@ afterEach(() => {
 });
 
 const ids = (list: readonly (readonly unknown[])[]): string[] => list.map((key) => JSON.stringify(key)).sort();
+
+test.each([EventType.ApprovalAsked, EventType.ApprovalSettled])("%s refreshes approval and attention data", (type) => {
+  expect(invalidatesOf(type, { session_id: "root" })).toEqual([
+    keys.approvals.all, keys.sessions.attentionAll, keys.sessions.activity, keys.subagents.all,
+  ]);
+});
+
 test("visible browser facts use the existing single app subscription",async()=>{
  const demo=createDemoBackend({validate:true});let subscriptions=0,sync=0,disconnects=0,stopped=0;const facts:unknown[]=[];
  const events=Object.create(demo.client.events) as AgentClient["events"];

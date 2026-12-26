@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { ChatFinishReason } from "@agent-harness/core";
+import { AGENT_START, AGENT_START_MAX, ChatFinishReason } from "@agent-harness/core";
 import {
   STRESS_DEFAULT_SCRIPTS,
   STRESS_DEFAULT_SCRIPT_NAMES,
@@ -238,7 +238,14 @@ describe("orchestrator scripts", () => {
   };
 
   test.each([1, 3, 12, 64])("a lead with %d children spawns that many distinct children", (children) => {
-    const tasks = spawned(lead(`@stress {"script":"orch","children":${children}}`));
+    const calls = lead(`@stress {"script":"orch","children":${children}}`).steps[0]!.tools!;
+    const batches = calls.map((call) => {
+      expect(call.name).toBe(AGENT_START);
+      const batch = call.input["agents"] as { agent: string; task: string }[];
+      expect(batch.length).toBeLessThanOrEqual(AGENT_START_MAX);
+      return batch;
+    });
+    const tasks = batches.flat().map(({ task }) => task);
     expect(tasks).toHaveLength(children);
     expect(new Set(tasks).size).toBe(children);
     expect(tasks.every((task) => task.startsWith('@stress {"script":"orch_child"'))).toBe(true);
@@ -248,7 +255,7 @@ describe("orchestrator scripts", () => {
     const script = lead('@stress {"script":"orch","children":2}');
     expect(script.steps).toHaveLength(2);
     expect(stepFor(script, 0, false, true).tools).toBeUndefined();
-    expect(stepFor(script, 0, false, false).tools).toHaveLength(2);
+    expect(stepFor(script, 0, false, false).tools?.[0]?.input["agents"]).toHaveLength(2);
   });
 
   test("the fanout script still has 3 children", () => {

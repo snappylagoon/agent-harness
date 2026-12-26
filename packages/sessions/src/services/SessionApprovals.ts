@@ -333,16 +333,17 @@ export async function answerApproval(env: SessionEnv, input: AnswerApprovalInput
     duration: input.duration ?? null,
     replies: input.replies ?? [],
   });
+  const settlement = {
+    state: SessionApprovalState.Answered,
+    answer: answer as unknown as Record<string, unknown>,
+    answeredBy: input.caller.id,
+    at: now,
+  };
   let won = false;
   let failure: unknown = null;
   for (let attempt = 0; attempt < CLOSE_ATTEMPTS; attempt += 1) {
     try {
-      won = await uow.approvalAsks.close(ask.id, {
-        state: SessionApprovalState.Answered,
-        answer: answer as unknown as Record<string, unknown>,
-        answeredBy: input.caller.id,
-        at: now,
-      });
+      won = await uow.approvalAsks.close(ask.id, settlement);
       if (won) {
         await uow.commit();
       }
@@ -369,10 +370,8 @@ export async function answerApproval(env: SessionEnv, input: AnswerApprovalInput
     await uow.commit();
     throw new SessionConflict("not_pending", `ask ${input.askId} was answered first${current !== null ? ` (${current.state})` : ""}`);
   }
-  const closed = (await uow.approvalAsks.get(ask.id)) ?? ask;
-  await uow.commit();
   WAITING.get(ask.id)?.(answer);
-  return { ask: askOf(closed), answer };
+  return { ask: askOf({ ...ask, ...settlement, answeredAt: now }), answer };
 }
 
 export async function cancelApprovalsOf(env: SessionEnv, raisedSessionId: string): Promise<readonly string[]> {

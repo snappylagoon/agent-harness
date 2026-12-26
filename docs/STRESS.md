@@ -48,7 +48,7 @@ Each persona is a small state machine in `scripts/stress/Persona.ts`. The states
 | `tabber` | Send a `chat` turn, open 3 to 30 streams (`sessions.watch` and `turns.follow` of that turn) and drop them at once, without waiting for the end of the feed. Start a second turn while the tabs are gone. Reconnect each stream with its last cursor, read for a short time, count the gap markers (`gaps`) |
 | `gitter` | No turn. Create a project on the repo fixture, make 1 to 10 workspaces (`projects.workspaces.create`), poll `projects.workspaces.list` and `status` every `pollMs` (1 s) for 3 rounds, remove the workspaces. The project is made once and reused |
 | `churner` | Create a session, send a `chat` turn, delete the session: half of the time while the turn runs (a refusal counts as `tolerated`), half of the time after the turn ended (it must work). Repeat with a new session |
-| `orch` | One cycle, then it stops. Send the `orch` lead script with `--children N` sub-agents, follow the lead turn (up to 5 minutes), then poll `jobs.list` of the session until no job is `running` (up to 5 minutes). It never cancels a child. It records the wall time from the send to the last child (`orchWallMs`), the jobs seen and the jobs that `succeeded` (`childrenSeen`, `childrenDone`). A failure ends it at once (no second lead turn). A run with an `orch` persona is not cut off at `--duration`: the duration is the least time, and the run ends when `orch` has stopped (the hard timeout adds 10 minutes) |
+| `orch` | Send the lead script once with `--children N`, follow the lead turn, then read `sessions.children` until all expected child sessions have ended. Each stage has a five-minute deadline. The report records time from send to last child (`orchWallMs`), child sessions seen (`childrenSeen`) and child sessions that reached a final answer (`childrenDone`). The run waits for the orchestrators to finish even if `--duration` has elapsed. |
 | `answerer` | Send a turn that asks a question. Poll `approvals.waiting` and answer any held question or approval after a random delay. The first answer has the wrong kind (it must be refused). The second answer is sent twice (the repeat must be refused or acknowledged as already held) |
 
 The personas `reader`, `tabber` and `gitter` need no turn: their first step is an action (`startsWithAct`). `reader` without seeded sessions and `gitter` without a repo fixture log the line `needs ...` and stop with the reason `broken`. The `stats` gain `gaps`. A stream is dropped from the client side (`stream.close()` and an abort): the SDK offers no way to cut the socket without a close frame, so this is the closest the driver gets. Think times and the other options (`streams`, `pollMs`, `pollRounds`, `workspacesMax`, `pageSize`, `pageDepth`) are in `DEFAULT_PERSONA_OPTIONS`. Calls that can race with a turn (cancel, withdraw, move, answer) may be refused by the host: that counts as `tolerated`. A failure of a call that must work, a turn that ends `failed`, or a wrong-kind answer that is not refused counts as `unexpected`.
@@ -75,6 +75,8 @@ The last line is `stress: result <path>`. The file `result.json` there has:
 Exit codes: 0 clean, 1 unexpected errors, 2 a stale step, 64 bad arguments.
 
 ## Browser UI probes
+
+To exercise two parents with seven children each, run `bun run stress --sessions 0 --personas orch=2,answerer=1 --children 7 --profile stress-mock --ui 1`. Each orchestrator should report seven children seen and seven final answers.
 
 `--ui K` opens K pages in Edge (through `playwright-core`) on the app in browser mode (`<vite>/?api=<host url>&token=<token>`) while the personas run. It is optional. Without Edge or `playwright-core` the run prints `stress: ui probes skipped: <reason>` and goes on; a skipped probe never fails a run. Manual use: `bun scripts/stress/Ui.ts --host-url U --token T --pages K --duration S`.
 
@@ -127,11 +129,11 @@ One orchestrator session starts N sub-agents at once. N goes from `--from` to `-
 
 The scripts (`packages/plugin-providers/src/StressScript.ts`; control line `{"script":"orch","children":N,"askShare":0.25}`):
 
-- `orch` is the lead. Its first step has N `agent_builder` calls; each task is `@stress {"script":"orch_child","index":i,"askShare":s}` and a short brief. Its second step is a short answer. A later turn of the lead session that carries no tool results (the continuation turn that delivers a child result) serves the `later` step (a short answer): it never starts the children again.
+- `orch` is the lead. It uses `agent_start` to submit N assignments in batches of up to ten. Each task contains `@stress {"script":"orch_child","index":i,"askShare":s}` and a short brief. It then answers briefly, including on later turns that deliver child results.
 - `orch_child` (index i) is deterministic per index: a thinking block, 3 to 6 tool calls (`file_read` of `README.md` and `bash` `echo stress`, each in its own step), a final answer, then stop. A share `askShare` of the children (spread evenly: 0.25 is every 4th child) first calls `ask_user_question`; the `answerer` persona answers it.
 - `children` is valid only on `orch` (1 to 256) and `index` only on `orch_child`; any other script refuses them. These two scripts are not default scripts: the hash of a session id never picks them.
 
-How the host runs a subagent (docs/AGENTS.md, docs/JOBS_AND_SUBAGENT_SESSIONS.md): a subagent call returns at once with a job handle; the lead turn does not wait. The result is delivered later, steered into a running turn or as a continuation turn. So the lead turn ends after its second step, and the `orch` persona waits for the jobs: the orchestrator wall time is from the send to the end of the last job. Limits that apply to the lead: `maxRunningSubagents` is 64 in the `stress-mock-wide` profile; the live sub-agents of one task tree are capped at `maxLiveSubagentsPerTree` (16 by default) and a call over the cap is refused at once (`delegate_tree_full`, no child session). A refused child has no job, so a step with N above the cap fails with `orch_children_unfinished`. That cap is a host rule, not a defect of the ramp: a run that needs N above 16 must raise it for the run and say so in its report.
+The host returns a job handle for each accepted assignment and delivers the result later to the lead. The persona measures completion from the child sessions. The `stress-mock-wide` profile sets `maxRunningSubagents` to 64. Each task tree also has a `maxLiveSubagentsPerTree` cap of 16 by default. A refusal at that cap (`delegate_tree_full`) leaves a requested child missing from the completion count. Record any higher cap in the run report.
 
 A step passes only when none of these rows fails (`orchVerdicts` in `scripts/stress/Orch.ts`):
 
@@ -140,13 +142,13 @@ A step passes only when none of these rows fails (`orchVerdicts` in `scripts/str
 | budgets of `budgets.json` | the generic fail rows (`crash`, `loop_lag_max_ms`, `lease_wait_timeouts`, `unexpected_errors`, `git_queue_timed_out`, `sql_busy_gave_up`, `stale`) fail |
 | promoted rows | `loop_lag_p99_ms`, `lease_wait_max_ms` and `git_queue_queued_max` are `warn` in the generic ramp and are **promoted to fail** here (the file itself is not changed). The lease wait has no p99 budget row: the max row stands for it, the p99 is only reported. The heap slope is a soak row and is not measured |
 | `orch_turn_failed` | the lead turn ended `failed`, or there is no `orch` persona report |
-| `orch_children_unfinished` | fewer than N jobs ended `succeeded` |
+| `orch_children_unfinished` | fewer than N child sessions reached a final answer |
 | `orch_stale_turns` | a turn or a child did not end in time |
 | `orch_host_not_stopped` | the host was not stopped cleanly |
 
 Every other `warn` row stays a warning. Per step the report has an `Orchestrator ramp` table (N, result, first violated row, orchestrator wall time, children done, loop lag p50, p99 and max, lease wait p99 and max, git queue max, host RSS max) and the raw dir gets `orch-summary.json` (the same numbers per step, the largest passing N, the first failing N and the row that broke first). Each step also keeps its full result under `steps/`.
 
-The lead is offered `agent_builder` only when its chat is bound to an agent with `delegates`. So a run with an `orch` persona writes two agents (`orchestrator` with `delegates: [builder]`, and `builder`, `scripts/stress/Agents.ts`) into an isolated agents folder (`AGENT_HARNESS_AGENTS_DIR`) and the persona creates its session with `agent: orchestrator`. Beside an `orch` lead the `answerer` only answers (no wrong-kind answer, no second answer: option `answerChecks`). The definition, the target and the measured rounds are in [the orchestrator ramp report](specs/reports/2026-12-24-orchestrator-ramp.md).
+The stress runner writes two agent definitions in an isolated agents folder (`AGENT_HARNESS_AGENTS_DIR`). It binds the lead to `orchestrator`, which can start `builder` through `agent_start`. Beside an `orch` lead the `answerer` skips the wrong-kind and duplicate-answer checks. The definition, the target and the measured rounds are in [the orchestrator ramp report](specs/reports/2026-12-24-orchestrator-ramp.md).
 
 To find what keeps the host loop busy, set `AGENT_HARNESS_STRESS_CPU_PROF_DIR=<dir>` for a run: the host then starts with `bun --cpu-prof --cpu-prof-dir <dir>`. Bun writes the profile only when the host exits by itself (the harness kills a host that does not exit after its stdin closes), so a profile needs a host that exits on its own.
 

@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useEffect, useReducer, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -9,11 +9,17 @@ import { resolveViewer } from "../viewer/Registry";
 import { SuspendedCodeViewer } from "../viewer/LazyCodeViewer";
 import { ViewerEventKind, ViewerStatus, initialViewer, viewerReducer } from "../viewer/ViewerState";
 import { messageFor, reasonOf } from "./ViewerMessages";
+import type { FilePosition } from "./FilePosition";
 
 
 const CACHE_MS = 30_000;
 
-export function FilePane({ projectId, path, sessionId }: { readonly projectId: string; readonly path: string; readonly sessionId?: string }) {
+type FilePaneProps = { readonly path: string; readonly position?: FilePosition | undefined } & (
+  | { readonly projectId: string; readonly sessionId?: string; readonly turnId?: never }
+  | { readonly projectId?: never; readonly sessionId: string; readonly turnId: string }
+);
+
+export function FilePane({ projectId, path, sessionId, turnId, position }: FilePaneProps) {
   const client = useClient();
   const queries = useQueryClient();
   const [viewer, dispatch] = useReducer(viewerReducer, initialViewer);
@@ -22,8 +28,11 @@ export function FilePane({ projectId, path, sessionId }: { readonly projectId: s
   const read = (start: (requestId: string) => void): void => {
     const requestId = `view-${++requests.current}`;
     start(requestId);
+    const queryKey: QueryKey = turnId === undefined
+      ? keys.files.view(projectId, path, sessionId ?? null)
+      : keys.files.viewTranscript(sessionId, turnId, path);
     queries
-      .fetchQuery({ queryKey: keys.files.view(projectId, path, sessionId ?? null), staleTime: CACHE_MS, retry: false, queryFn: () => client.files.view({ projectId, path, ...(sessionId === undefined ? {} : { sessionId }) }) })
+      .fetchQuery({ queryKey, staleTime: turnId === undefined ? CACHE_MS : 0, retry: false, queryFn: () => client.files.view({ projectId, path, sessionId, turnId }) })
       .then(
         (file) => dispatch({ type: ViewerEventKind.Loaded, requestId, file: { path: file.path, content: file.content, size: file.size, mtimeMs: file.mtimeMs, truncated: file.truncated, encoding: file.encoding } }),
         (error: unknown) => dispatch({ type: ViewerEventKind.Failed, requestId, reason: reasonOf(error) }),
@@ -32,7 +41,7 @@ export function FilePane({ projectId, path, sessionId }: { readonly projectId: s
   useEffect(() => {
     read((requestId) => dispatch({ type: ViewerEventKind.Open, path, requestId }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, path, sessionId]);
+  }, [projectId, path, sessionId, turnId]);
 
   return (
     <div data-slot="file-viewer" data-path={path} className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -40,7 +49,7 @@ export function FilePane({ projectId, path, sessionId }: { readonly projectId: s
         <>
           {viewer.file.truncated ? <p className="shrink-0 px-3 py-1 text-xs text-muted-foreground">Truncated: only the start of the file is shown.</p> : null}
           <div className="min-h-0 flex-1">
-            <SuspendedCodeViewer path={viewer.file.path} content={viewer.file.content} language={resolveViewer(viewer.file.path).language} />
+            <SuspendedCodeViewer path={viewer.file.path} content={viewer.file.content} language={resolveViewer(viewer.file.path).language} position={position} />
           </div>
         </>
       ) : viewer.status === ViewerStatus.Error ? (

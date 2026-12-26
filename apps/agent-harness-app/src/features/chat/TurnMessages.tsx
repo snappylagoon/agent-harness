@@ -1,7 +1,7 @@
 import { assertNever, isBackgroundJobHandle } from "@agent-harness/client-sdk";
 import { TurnTrigger } from "../../../../../packages/core/src/TurnTrigger";
 import { AGENT_SESSION, SEND_MESSAGE } from "../../../../../packages/core/src/DelegateTalk";
-import { Fragment, useState } from "react";
+import { Fragment, useCallback, useState } from "react";
 import type { ReactNode } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +28,8 @@ import type { ToolView } from "../../feed/Reducer";
 import type { TurnView } from "../../feed/TurnView";
 import { show } from "../../lib/Json";
 import { Markdown } from "../markdown/Markdown";
+import type { FileLinkTarget } from "../markdown/FileLink";
+import { openTranscriptFile } from "../files/OpenFile";
 import { bashTitle, bashView, reasoningLine, toolLine, toolPresentationOutcome } from "./Adapter";
 import type { BashView } from "./Adapter";
 import { stepsHint } from "../settings/TypeSettings";
@@ -265,6 +267,9 @@ export type TurnMessagesProps = {
 };
 
 export function TurnMessages({ view, userContent, children, beforeAnswer, footer, userFooter, sessionType, sessionId, harnessName = null, councilRun }: TurnMessagesProps) {
+  const openFile = useCallback((target: FileLinkTarget) => {
+    if (sessionId !== undefined) openTranscriptFile(sessionId, view.turnId, target);
+  }, [sessionId, view.turnId]);
   const phase = councilRun?.phase;
   const chairStarted = phase === RunPhase.HandedOver;
   const waitingForMembers = councilRun === null || phase === RunPhase.FanningOut || phase === RunPhase.Waiting;
@@ -411,11 +416,11 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
                   if (block?.kind === AgentBlockKind.Council) return (
                     <Fragment key={`p${row}`}>
                       <CouncilResult block={block} sessionId={sessionId} clampKey={`${view.turnId}:council:${row}`} />
-                      {rest === "" ? null : <Markdown>{rest}</Markdown>}
+                      {rest === "" ? null : <Markdown openFile={sessionId === undefined ? undefined : openFile}>{rest}</Markdown>}
                     </Fragment>
                   );
                 }
-                return <Markdown key={`p${row}`}>{part.text}</Markdown>;
+                return <Markdown key={`p${row}`} openFile={sessionId === undefined ? undefined : openFile}>{part.text}</Markdown>;
               }
               case "reasoning":
                 return thought(part.text, false, `p${row}`);
@@ -463,7 +468,7 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
             }
           })}
           />}
-          {view.streaming === "" ? null : <Markdown streaming>{view.streaming}</Markdown>}
+          {view.streaming === "" ? null : <Markdown streaming openFile={sessionId === undefined ? undefined : openFile}>{view.streaming}</Markdown>}
           {view.retrying === null ? null : <p className="text-sm text-muted-foreground">Retrying: {view.retrying}</p>}
           {children}
           {view.error === null ? null : (

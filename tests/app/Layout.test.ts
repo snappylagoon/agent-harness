@@ -21,6 +21,7 @@ import {
   openChangesPane,
   openTurnDiffPane,
   openFilePane,
+  openTranscriptFilePane,
   openPane,
   openPluginPane,
   openSessionPane,
@@ -469,6 +470,17 @@ describe("file panes", () => {
   test("the saved layout restores the pane with its project and path", () => {
     const saved = JSON.parse(JSON.stringify(openFilePane(base, "p1", "/w/a.ts"))) as unknown;
     expect(parseLayout(saved, scope).panes[filePaneId("p1", "/w/a.ts")]).toEqual(file("/w/a.ts"));
+  });
+});
+
+test("a reopened transcript tab retains its turn, path and latest source position", () => {
+  const first = openTranscriptFilePane(defaultLayout(scope), "s1", "t1", "src/a.ts", { line: 3 });
+  const next = openTranscriptFilePane(first, "s1", "t1", "src/a.ts", { line: 8, column: 2 });
+  expect(Object.keys(next.panes)).toEqual(Object.keys(first.panes));
+  const restored = parseLayout(JSON.parse(JSON.stringify(closeTab(next, next.active!))), scope);
+  const reopened = reopenClosedTab(restored);
+  expect(reopened.panes[reopened.active!]).toMatchObject({
+    sessionId: "s1", fileTurnId: "t1", path: "src/a.ts", filePosition: { line: 8, column: 2 },
   });
 });
 

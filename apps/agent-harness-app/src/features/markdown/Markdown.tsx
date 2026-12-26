@@ -14,6 +14,7 @@ import { probeRender } from "../../lib/RenderProbe";
 import { splitBlocks } from "./Blocks";
 import { remarkTypedText } from "./TypedText";
 import { safeLinkUrl } from "./Sanitize";
+import { parseFileLink, type FileLinkTarget } from "./FileLink";
 import { RichBlock } from "./RichBlock";
 import { CodeFence } from "./CodeFence";
 import { MarkdownImage } from "./MarkdownImage";
@@ -98,8 +99,15 @@ const components: Components = {
 
 };
 
+const OpenFileLink = createContext<((target: FileLinkTarget) => void) | undefined>(undefined);
+
 export function MarkdownLink({ href, children }: { href?: string; children?: ReactNode; node?: Element }) {
+  const openFile = useContext(OpenFileLink);
   const url = href === undefined ? null : safeLinkUrl(href);
+  const file = url === null && href !== undefined && openFile !== undefined ? parseFileLink(href) : null;
+  if (file !== null && openFile !== undefined) {
+    return <button type="button" className={`${LINK} inline text-left`} onClick={() => openFile(file)}>{children}</button>;
+  }
   if (url === null) {
     return <span className={BLOCKED}>{children}</span>;
   }
@@ -124,6 +132,8 @@ export function MarkdownLink({ href, children }: { href?: string; children?: Rea
 }
 
 const urlTransform = (url: string): string => safeLinkUrl(url) ?? "";
+const transcriptUrlTransform: NonNullable<StreamdownProps["urlTransform"]> = (url, key, node) =>
+  safeLinkUrl(url) ?? (key === "href" && node.tagName === "a" && parseFileLink(url) !== null ? url : "");
 const noPlugins: [] = [];
 const mermaid: DiagramPlugin = {
   name: "mermaid", type: "diagram", language: "mermaid",
@@ -176,6 +186,12 @@ export function TypedMarkdown({ text, slots, raws }: { readonly text: string; re
   );
 }
 
-export const Markdown = memo(function Markdown({ children, streaming = false }: { children: string; streaming?: boolean }) {
-  return <Streamdown {...markdownOptions} parseMarkdownIntoBlocksFn={splitBlocks} parseIncompleteMarkdown={streaming} isAnimating={streaming}>{children}</Streamdown>;
+export const Markdown = memo(function Markdown({ children, streaming = false, openFile }: {
+  children: string;
+  streaming?: boolean;
+  openFile?: ((target: FileLinkTarget) => void) | undefined;
+}) {
+  return <OpenFileLink.Provider value={openFile}>
+    <Streamdown {...markdownOptions} urlTransform={openFile === undefined ? urlTransform : transcriptUrlTransform} parseMarkdownIntoBlocksFn={splitBlocks} parseIncompleteMarkdown={streaming} isAnimating={streaming}>{children}</Streamdown>
+  </OpenFileLink.Provider>;
 });

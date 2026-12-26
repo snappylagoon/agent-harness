@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { forgetCodeEditor } from "@agent-harness/app/features/markdown/CodeFence";
 import { Markdown } from "@agent-harness/app/features/markdown/Markdown";
+import { parseFileLink } from "@agent-harness/app/features/markdown/FileLink";
 import { safeLinkUrl } from "@agent-harness/app/features/markdown/Sanitize";
 
 // Another test file may have loaded the code editor already; a static render must start as the first block of a fresh app does.
@@ -66,6 +67,33 @@ test("completed text keeps literal unfinished Markdown", () => {
   const html = renderToStaticMarkup(<Markdown>{"**literal"}</Markdown>);
   expect(html).toContain("**literal");
   expect(html).not.toContain("<strong>");
+});
+
+test.each([
+  ["C:\\repo\\a.ts:12:3", "C:/repo/a.ts", 12, 3],
+  ["/C:/Repo%20Name/a.ts#L7-L9", "C:/Repo Name/a.ts", 7, undefined],
+  ["file:///C:/Repo%20Name/a.ts#L4C2", "C:/Repo Name/a.ts", 4, 2],
+  ["file://localhost/tmp/a.ts:3", "/tmp/a.ts", 3, undefined],
+  ["../my%20folder/a.ts:5", "../my folder/a.ts", 5, undefined],
+])("parses a transcript file destination %s", (href, path, line, column) => {
+  expect(parseFileLink(href)).toEqual({ path, position: { line, ...(column === undefined ? {} : { column }) } });
+});
+
+test.each([
+  "//example.test/a.ts", "file://example.test/a.ts", "file:relative.txt", "javascript:alert(1)",
+  "src/a.ts:0", "src/%broken.ts", "src/a.ts#section", String.raw`\\?\C:\a.ts`,
+])("does not recognize %s as a file destination", (href) => {
+  expect(parseFileLink(href)).toBeNull();
+});
+
+test.each([false, true])("file destinations stay inside assistant Markdown (streaming=%s)", (streaming) => {
+  const text = "[source](</C:/Repo Name/a.ts:12:3>) [web](https://example.test) ![local image](file:///tmp/a.png)";
+  const ordinary = renderToStaticMarkup(<Markdown streaming={streaming}>{text}</Markdown>);
+  const assistant = renderToStaticMarkup(<Markdown streaming={streaming} openFile={() => {}}>{text}</Markdown>);
+  expect(ordinary).not.toContain(">source</button>");
+  expect(assistant).toContain(">source</button>");
+  expect(assistant).toContain('href="https://example.test"');
+  expect(assistant).not.toMatch(/(?:href|src)="(?:file:|\/C:)/);
 });
 
 describe("safeLinkUrl", () => {

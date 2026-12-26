@@ -13,17 +13,19 @@ export type BuiltAgent = {
   readonly revision: string | null;
   readonly definition: Readonly<Record<string, unknown>>;
   readonly extraTools?: readonly string[];
+  readonly workspaceCwd?: string | null;
 };
 
 export function builtAgent(
   agent: AiAgent,
-  options: { readonly revision?: string | null; readonly definition?: Readonly<Record<string, unknown>>; readonly extraTools?: readonly string[] } = {},
+  options: { readonly revision?: string | null; readonly definition?: Readonly<Record<string, unknown>>; readonly extraTools?: readonly string[]; readonly workspaceCwd?: string | null } = {},
 ): BuiltAgent {
   return {
     kind: "built_agent",
     agent,
     revision: options.revision ?? null,
     definition: options.definition ?? {},
+    ...(options.workspaceCwd === undefined ? {} : { workspaceCwd: options.workspaceCwd }),
     ...(options.extraTools && options.extraTools.length > 0 ? { extraTools: options.extraTools } : {}),
   };
 }

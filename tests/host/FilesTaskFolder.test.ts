@@ -20,6 +20,7 @@ const hostOf = (bound: SessionTaskFolder | null): IHost =>
   ({
     sessionTaskFolder: async () => bound,
     sessionWorkspace: async () => ({ path: null, exists: false }),
+    sessionReach: async () => [],
     workspaceFoldersFile: null,
     getProject: async () => ({ project: { id: "p1", rootPath: base } }),
     listProjectRepos: async () => [{ name: "api", path: main }],

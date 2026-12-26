@@ -15,7 +15,7 @@ let work: string;
 let outside: string;
 let linked = false;
 
-const host = { sessionWorkspace: async () => ({ path: work, exists: true }), workspaceFoldersFile: null, listProjectRepos: async () => [] } as unknown as IHost;
+const host = { sessionWorkspace: async () => ({ path: work, exists: true }), sessionReach: async () => [], workspaceFoldersFile: null, listProjectRepos: async () => [] } as unknown as IHost;
 const view = (path: string, maxBytes?: number) => filesView(host, { caller, sessionId: "s", path, maxBytes });
 const put = (name: string, data: string | Buffer) => {
   writeFileSync(join(work, name), data);

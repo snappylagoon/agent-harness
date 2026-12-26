@@ -16,6 +16,8 @@ import { DEMO_PROMPT_ID } from "../lib/Wire";
 
 
 /** The one embedding model of the demo: `models.list` offers it with the `embeddings` output. */
+export const demoWorkspacePath = (sessionId: string): string => String.raw`C:\Demo\Agent Harness` + "\\" + sessionId;
+
 export const DEMO_EMBEDDING_ADDRESS = "demo:embed";
 
 type Dict = Record<string, unknown>;
@@ -419,7 +421,7 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
         createdAt: context.now(),
       };
     },
-    "sessions.workspace.get": (params) => ({ path: String.raw`C:\Demo\Agent Harness` + "\\" + context.sessionOf(params.sessionId).id, exists: turnsOf(params.sessionId).length > 0 }),
+    "sessions.workspace.get": (params) => ({ path: demoWorkspacePath(context.sessionOf(params.sessionId).id), exists: turnsOf(params.sessionId).length > 0 }),
     "sessions.project.get": () => ({ project: null, workspace: null, writer: null }),
     "sessions.export": (params) => {
       const session = context.sessionOf(params.sessionId);

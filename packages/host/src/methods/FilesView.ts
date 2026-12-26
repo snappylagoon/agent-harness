@@ -1,18 +1,22 @@
 
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
-import { resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 
 import { AiErrorCode, BINARY_SNIFF_BYTES, FILE_VIEW_DEFAULT_BYTES, FILE_VIEW_MAX_BYTES, LineEnding } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { SessionRefused } from "@agent-harness/sessions/services";
+import { SessionAction, SessionNotFound, SessionRefused, loadSession } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
+import { loadBinding, projectHarnessCwd } from "../ProjectBinding";
+import { sessionWorkspace } from "../Workspace";
+import { taskFolderRoots } from "./FilesTaskFolder";
 import { insideRoot, realOf, refused, rootsOf } from "./FilesTree";
 
 export type FilesViewInput = {
   readonly caller: AiCaller;
   readonly sessionId?: string | undefined;
   readonly projectId?: string | undefined;
+  readonly turnId?: string | undefined;
   readonly path: string;
   readonly maxBytes?: number | undefined;
 };
@@ -38,11 +42,50 @@ function lineEndingOf(text: string): LineEnding {
   return lf === 0 ? LineEnding.Crlf : LineEnding.Mixed;
 }
 
+async function transcriptScope(host: IHost, input: FilesViewInput, turnId: string) {
+  const { caller, sessionId } = input;
+  if (sessionId === undefined || input.projectId !== undefined) throw refused(input.path);
+  const { cwd, binding } = await host.withReadEnv(async (env) => {
+    const session = await loadSession(env, sessionId, caller, { action: SessionAction.View });
+    const turn = await env.uow.turns.get(turnId);
+    if (turn === null || turn.sessionId !== session.id) {
+      throw new SessionNotFound("turn_not_found", "Turn not found in this session");
+    }
+    const binding = await loadBinding(env.uow, session);
+    const recorded = turn.snapshot["workspace_cwd"];
+    const cwd = recorded === null || typeof recorded === "string"
+      ? recorded
+      : binding === null ? sessionWorkspace(host.kernel.root, session.id) : projectHarnessCwd(binding);
+    return { cwd, binding };
+  }, "files.view.transcript");
+
+  const slashed = input.path.replaceAll("\\", "/");
+  const absolute = isAbsolute(input.path);
+  // Network, device and drive-relative paths have no workspace-relative meaning.
+  const drive = /^[a-z]:\//i.test(slashed);
+  if (slashed.startsWith("//") || (drive && !absolute) || slashed.slice(drive ? 2 : 0).includes(":") ||
+      (process.platform === "win32" && slashed.startsWith("/"))) {
+    throw refused(input.path);
+  }
+  const path = absolute ? resolve(input.path) : cwd !== null && isAbsolute(cwd) ? resolve(cwd, input.path) : null;
+  if (path === null) throw refused(input.path);
+
+  const projectId = binding?.projectId;
+  const roots = binding?.workspace != null
+    ? (await taskFolderRoots(host, caller, sessionId, binding.projectId))?.roots ?? []
+    : await rootsOf(host, { caller, sessionId, projectId });
+  return { path, roots };
+}
+
 export async function filesView(host: IHost, input: FilesViewInput): Promise<FilesViewOutput> {
-  const roots = await rootsOf(host, input);
-  const path = resolve(input.path);
+  const { roots, path } = input.turnId === undefined
+    ? { roots: await rootsOf(host, input), path: resolve(input.path) }
+    : await transcriptScope(host, input, input.turnId);
   const real = realOf(path);
-  if (real === null || !roots.some((root) => insideRoot(realOf(root.path) as string, real))) {
+  if (real === null || !roots.some((root) => {
+    const granted = realOf(root.path);
+    return granted !== null && insideRoot(granted, real);
+  })) {
     throw refused(input.path);
   }
   const maxBytes = Math.min(Math.max(1, Math.floor(input.maxBytes ?? FILE_VIEW_DEFAULT_BYTES)), FILE_VIEW_MAX_BYTES);

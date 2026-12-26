@@ -1285,7 +1285,10 @@ export function registryAgentSource(
         ...(graph === null ? {} : { graph }),
         commit: options.commit,
       })).catch(async error => { await catalogue?.aclose(); await plugged?.aclose?.(); throw error; });
-      return bound === null ? made : builtAgent(made, { revision: bound.revision, definition: bound.definition, extraTools: bound.extraTools });
+      return builtAgent(made, {
+        workspaceCwd: harnessCwd,
+        ...(bound === null ? {} : { revision: bound.revision, definition: bound.definition, extraTools: bound.extraTools }),
+      });
     },
   };
 }

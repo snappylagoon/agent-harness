@@ -202,10 +202,12 @@ const FilesViewParams = z
   .strictObject({
     session_id: Id.optional().meta({ description: "A session: the file must be inside its working folder or a folder given to the file tools. With project_id too, a session in a task folder of that project reads the worktrees of the task folder" }),
     project_id: Id.optional().meta({ description: "A project (id or slug): the file must be inside its own root folder or one of its repos. With session_id too, the session's task folder decides" }),
-    path: str.min(1).meta({ description: "An absolute path of a file under a root (a path of a `files.tree` answer)" }),
+    turn_id: Id.optional().meta({ description: "An assistant transcript turn in session_id. Its recorded workspace resolves relative paths." }),
+    path: str.min(1).meta({ description: "An absolute path under a granted root, or a workspace-relative path when turn_id is given" }),
     max_bytes: Count.optional().meta({ description: `The most bytes the file may have; the default is ${FILE_VIEW_DEFAULT_BYTES} (1 MiB), a larger value is clamped to ${FILE_VIEW_MAX_BYTES} (2 MiB)` }),
   })
-  .refine((params) => params.session_id !== undefined || params.project_id !== undefined, { error: "at least one of session_id or project_id is needed" });
+  .refine((params) => params.session_id !== undefined || params.project_id !== undefined, { error: "at least one of session_id or project_id is needed" })
+  .refine((params) => params.turn_id === undefined || (params.session_id !== undefined && params.project_id === undefined), { error: "turn_id requires session_id as the file scope" });
 
 const FilesViewResult = z.object({
   path: str,
@@ -556,7 +558,7 @@ export const commands = methodsOf([
     summary: "The text of one file inside a granted folder of a session or project, for the read-only file viewer (named `view` because `files.read` is the attachment download): refused `binary_file` (a NUL byte in the first 8 KB) and `file_too_large` (over the cap), never with content",
     params: FilesViewParams,
     result: FilesViewResult,
-    errors: ["session_not_found", "project_not_found", "path_not_granted", "binary_file", "file_too_large", "invalid_params"],
+    errors: ["session_not_found", "project_not_found", "turn_not_found", "path_not_granted", "binary_file", "file_too_large", "invalid_params"],
     scope: Scope.Any,
     host: "NEW",
     hostStatus: "NEW",

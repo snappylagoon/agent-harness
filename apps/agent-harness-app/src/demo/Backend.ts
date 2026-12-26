@@ -977,7 +977,12 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     ...createFileTree((projectId) => {
       const detail = (projects.script["projects.get"] as (input: { projectId: string }) => { rootPath: string; repos: { name: string; path: string }[] })({ projectId });
       return { root: detail.rootPath, repos: detail.repos };
-    }, (sessionId) => context.taskFolderOf?.(sessionId)),
+    }, (sessionId) => context.taskFolderOf?.(sessionId), (sessionId, turnId) => {
+      sessionOf(sessionId);
+      turnOf(sessionId, turnId);
+      const projectOf = projects.script["sessions.project.get"] as (input: { sessionId: string }) => { project: { id: string } | null };
+      return projectOf({ sessionId }).project?.id;
+    }),
     "projects.summaries": () => {
       const list = projects.script["projects.list"] as () => { items: { id: string }[] };
       const detail = projects.script["projects.get"] as (input: { projectId: string }) => { repos: { name: string; path: string; kind: string }[] };

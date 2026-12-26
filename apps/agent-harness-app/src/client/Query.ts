@@ -116,6 +116,7 @@ export const keys = {
     find: (scope: { readonly sessionId: string } | { readonly projectId: string }, kind: "file" | "folder" | null, query: string) => ["files", "find", scope, kind, query] as const,
     viewOf: (projectId: string) => ["files", "view", projectId] as const,
     view: (projectId: string, path: string, sessionId: string | null = null) => ["files", "view", projectId, sessionId, path] as const,
+    viewTranscript: (sessionId: string, turnId: string, path: string) => ["files", "view-transcript", sessionId, turnId, path] as const,
   },
   memory: {
     all: ["memory"] as const,

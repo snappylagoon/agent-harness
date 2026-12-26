@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -60,9 +60,9 @@ async function turn(host: IHost): Promise<string> {
 test("a session's folder is <base>/<session id>: told to its owner before it exists, made by the first tool that needs it", async () => {
   const { host, base } = await open();
   const { session } = await host.createSession({ caller: ann });
-  expect(await host.sessionWorkspace({ caller: ann, sessionId: session.id })).toEqual({ path: join(base, session.id), exists: false });
+  expect(await host.sessionWorkspace({ caller: ann, sessionId: session.id })).toMatchObject({ path: join(base, session.id), exists: false });
   await host.generate({ caller: ann, sessionId: session.id, message: "list" });
-  expect(await host.sessionWorkspace({ caller: ann, sessionId: session.id })).toEqual({ path: join(base, session.id), exists: true });
+  expect(await host.sessionWorkspace({ caller: ann, sessionId: session.id })).toMatchObject({ path: join(base, session.id), exists: true });
   expect(existsSync(join(base, session.id))).toBe(true);
   const other = (await host.createSession({ caller: ann })).session;
   expect((await host.sessionWorkspace({ caller: ann, sessionId: other.id })).path).toBe(join(base, other.id));
@@ -72,6 +72,38 @@ test("the folder is not shown to a caller who may not view the session", async (
   const { host } = await open();
   const sessionId = await turn(host);
   await expect(host.sessionWorkspace({ caller: bob, sessionId })).rejects.toMatchObject({ code: "session_not_found" });
+});
+
+test("a transcript file opens relative to the stored turn workspace", async () => {
+  const { host, base } = await open();
+  const { session } = await host.createSession({ caller: ann });
+  const { turn } = await host.generate({ caller: ann, sessionId: session.id, message: "list" });
+  const filename = "source with spaces.ts";
+  const path = join(base, session.id, filename);
+  writeFileSync(path, "export {};");
+  expect(turn.snapshot["workspace_cwd"]).toBe(join(base, session.id));
+  expect(await host.filesView({ caller: ann, sessionId: session.id, turnId: turn.id, path: filename })).toMatchObject({
+    path, content: "export {};",
+  });
+});
+
+test("a transcript file still requires access to the named turn and its file roots", async () => {
+  const { host, base } = await open();
+  const { session } = await host.createSession({ caller: ann });
+  const { turn } = await host.generate({ caller: ann, sessionId: session.id, message: "list" });
+  const other = (await host.createSession({ caller: ann })).session;
+  const path = join(base, session.id, "source.ts");
+  writeFileSync(path, "export {};");
+  writeFileSync(join(base, "outside.txt"), "outside");
+  const input = { caller: ann, sessionId: session.id, turnId: turn.id, path };
+  const denied = [
+    [{ ...input, caller: bob }, "session_not_found"],
+    [{ ...input, sessionId: other.id }, "turn_not_found"],
+    [{ ...input, path: "../outside.txt" }, "path_not_granted"],
+  ] as const;
+  for (const [request, code] of denied) {
+    await expect(host.filesView(request)).rejects.toMatchObject({ code });
+  }
 });
 
 test("the model is told the absolute folder as its own named part, `workspace`, which the context meter lists", async () => {

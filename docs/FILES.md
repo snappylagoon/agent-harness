@@ -230,7 +230,7 @@ The read-only file viewer reads one file of a folder the explorer lists (`files.
 
 | | |
 |---|---|
-| Input | `session_id` and/or `project_id` (at least one; both: the session's workspace decides the roots), an absolute `path`, optional `max_bytes` |
+| Input | `session_id` and/or `project_id` (at least one; both: the session's workspace decides the roots), an absolute `path`, optional `max_bytes`. With `session_id` and `turn_id`, `path` may be relative to the turn's workspace |
 | Result | `{ path, content, size, mtime_ms, truncated, encoding, bom, line_ending }` |
 | Cap | `max_bytes` defaults to 1 MiB (`FILE_VIEW_DEFAULT_BYTES`); a larger value is clamped to 2 MiB (`FILE_VIEW_MAX_BYTES`); both live in `packages/protocol/src/FileView.ts` (re-exported by core) |
 | Over the cap | `file_too_large` (413) with `size` and `maxBytes`, never content, so `truncated` is always false |
@@ -242,6 +242,20 @@ The read-only file viewer reads one file of a folder the explorer lists (`files.
 The app caches an answer under `keys.files.view(projectId, path)`; the explorer's refresh invalidates every one of the project (`keys.files.viewOf`).
 
 **In the app.** In the right sidebar Files tab, Enter or a double click on a file opens it in a file tab of the main-area dock, a read-only CodeMirror 6 viewer (a single click only selects; opening the same file again focuses its tab; the tree stays in the sidebar). The viewer is lazily loaded, so it is not in the entry bundle. Highlighted languages: JavaScript, TypeScript, JSX, TSX, JSON, CSS, HTML, Markdown, Python, Rust and YAML; any other file is plain text. A document with a line over 100 000 characters is shown unwrapped and with no language. Limits: the read is capped at 1 MiB by default (2 MiB at most); a larger file shows a "too large" message with the size and the limit, a binary file a "binary" message, a path outside the granted folders a "not granted" message, each with a Retry button. See [APP.md](APP.md) for the viewer's states and files.
+
+Assistant transcript links open in the same viewer. Use Markdown destinations such as
+`src/main.ts:12:3`, `</C:/My Repo/src/main.ts#L12>`, or
+`file:///C:/My%20Repo/src/main.ts#L12C3`. Line and column numbers are one-based.
+Spaces can be enclosed in angle brackets or written as `%20`. A range opens its
+first position, and positions past the end clamp to the file. The tab remembers
+the turn, path and most recent position for that link when reopened.
+
+The host checks that the caller can view the originating session and that the
+turn belongs to it. Relative paths resolve against the saved turn workspace, or
+the session's current workspace for older turns without a saved workspace. File
+reads still require the real path to be inside a currently granted root. A chat
+bound to a task folder reads from its granted worktrees. A local `file:` URL is
+handled inside the app.
 
 # Finding files by name (`files.find`)
 

@@ -282,7 +282,13 @@ function Pane({ paneId, scope, titleOf }: { paneId: PaneId; scope: LayoutScope; 
     const target = ref.sessionId !== undefined ? { sessionId: ref.sessionId } : { projectId: ref.projectId!, ...(ref.workspace === undefined ? {} : { workspace: ref.workspace }) };
     body = <GitDiffPane key={paneId} target={target} repo={ref.gitRepo} scope={ref.gitDiffScope} path={ref.path ?? null} />;
   } else if (ref?.kind === PaneKind.File) {
-    body = ref.turnId !== undefined && ref.sessionId !== undefined && ref.path !== undefined ? <TurnDiffPane key={`${ref.sessionId}:${ref.turnId}:${ref.path}`} sessionId={ref.sessionId} turnId={ref.turnId} path={ref.path} /> : ref.projectId === undefined || ref.path === undefined ? null : <FilePane projectId={ref.projectId} path={ref.path} {...(ref.sessionId === undefined ? {} : { sessionId: ref.sessionId })} />;
+    if (ref.path !== undefined && ref.turnId !== undefined && ref.sessionId !== undefined) {
+      body = <TurnDiffPane key={`${ref.sessionId}:${ref.turnId}:${ref.path}`} sessionId={ref.sessionId} turnId={ref.turnId} path={ref.path} />;
+    } else if (ref.path !== undefined && ref.fileTurnId !== undefined && ref.sessionId !== undefined) {
+      body = <FilePane key={paneId} path={ref.path} sessionId={ref.sessionId} turnId={ref.fileTurnId} position={ref.filePosition} />;
+    } else if (ref.path !== undefined && ref.projectId !== undefined) {
+      body = <FilePane projectId={ref.projectId} path={ref.path} {...(ref.sessionId === undefined ? {} : { sessionId: ref.sessionId })} />;
+    }
   } else if (ref?.kind === PaneKind.Terminal) {
     body = terminals ? <TerminalPane paneId={paneId} scope={scope} terminal={ref} /> : <p className="p-4 text-sm text-muted-foreground">This host does not run terminals.</p>;
   }

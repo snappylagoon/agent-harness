@@ -6,6 +6,7 @@ import type { Extension } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 
 import { colorTheme, highlight } from "../editor/EditorTheme";
+import type { FilePosition } from "../files/FilePosition";
 import type { LanguageId } from "./Registry";
 import { hasLongLine, languageLoader } from "./ViewerLanguages";
 
@@ -31,6 +32,7 @@ const editing = (editable: boolean): Extension => (editable ? [] : [EditorState.
 export type ViewerEditor = {
   readonly view: EditorView;
   setContent(content: string, language: LanguageId): void;
+  jumpTo(position: FilePosition): void;
   /** Switches between read-only and editable on the same view, so the text, caret and scroll stay. */
   setEditable(editable: boolean): void;
   destroy(): void;
@@ -93,6 +95,11 @@ export function createViewerEditor(parent: HTMLElement, content: string, languag
   return {
     view,
     setContent,
+    jumpTo: ({ line, column = 1 }) => {
+      const row = view.state.doc.line(Math.min(line, view.state.doc.lines));
+      const anchor = row.from + Math.min(column - 1, row.length);
+      view.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: "center" }) });
+    },
     setEditable: (editable) => view.dispatch({ effects: editSlot.reconfigure(editing(editable)) }),
     destroy: () => {
       destroyed = true;

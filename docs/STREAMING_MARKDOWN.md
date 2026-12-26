@@ -30,7 +30,11 @@ tables. Tables use the app's shared Table components: headers, aligned cells,
 row borders and horizontal overflow follow the existing styling and tokens.
 Raw-HTML rehype plugins, library controls and the library's link confirmation
 remain disabled. Raw HTML stays escaped text, images stay alt-text buttons until explicitly opened,
-and links retain `safeLinkUrl`, the app's confirmation and the native opener.
+and web and mail links retain `safeLinkUrl`, the app's confirmation and the native opener.
+
+Assistant transcript text also recognizes Markdown file destinations, including in
+streamed and restored messages. Activating one opens the [workspace file viewer](FILES.md#viewing-a-granted-file-filesview)
+with the turn and location carried by that link. File destinations never become browser `href` attributes.
 
 Fenced code uses a lazy, read-only CodeMirror 6 editor with line numbers,
 centered Lucide folding chevrons. Its header contains only Options and Copy icons;

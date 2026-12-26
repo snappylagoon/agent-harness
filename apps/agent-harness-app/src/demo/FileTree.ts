@@ -1,6 +1,7 @@
 import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
+import { demoWorkspacePath } from "./Admin";
 
 
 type Root = { name: string; path: string; kind: string; branch?: string | null };
@@ -98,7 +99,11 @@ export type DemoTaskFolder = { readonly name: string; readonly repos: readonly {
 
 type Scope = { roots: Root[]; taskFolder?: { name: string; missing: boolean } };
 
-export function createFileTree(foldersOf: (projectId: string) => DemoFolders, taskFolderOf: (sessionId: string) => DemoTaskFolder | undefined = () => undefined): Script {
+export function createFileTree(
+  foldersOf: (projectId: string) => DemoFolders,
+  taskFolderOf: (sessionId: string) => DemoTaskFolder | undefined,
+  transcriptProjectOf: (sessionId: string, turnId: string) => string | undefined,
+): Script {
   const scopeOf = (params: Record<string, unknown>): Scope => {
     const projectId = params.projectId as string | undefined;
     const sessionId = params.sessionId as string | undefined;
@@ -141,7 +146,20 @@ export function createFileTree(foldersOf: (projectId: string) => DemoFolders, ta
       return { items: ranked.slice(0, limit).map((one) => one.item), truncated: ranked.length > limit };
     },
     "files.view": (params) => {
-      const { node } = locate(scopeOf(params).roots, params.path as string);
+      const sessionId = params.sessionId as string | undefined;
+      const turnId = params.turnId as string | undefined;
+      let path = params.path as string;
+      let { roots } = scopeOf(params);
+      if (turnId !== undefined && sessionId !== undefined) {
+        const projectId = transcriptProjectOf(sessionId, turnId);
+        const workspace = demoWorkspacePath(sessionId);
+        roots = projectId === undefined
+          ? [{ name: "workspace", path: workspace, kind: "granted" }]
+          : scopeOf({ sessionId, projectId }).roots;
+        const cwd = roots[0]?.path;
+        if (cwd !== undefined && !/^(?:[a-z]:)?[\\/]/i.test(path)) path = cwd + "/" + path;
+      }
+      const { node } = locate(roots, path);
       if (node === undefined || node.children !== undefined) {
         throw refused(params.path as string);
       }
@@ -152,7 +170,7 @@ export function createFileTree(foldersOf: (projectId: string) => DemoFolders, ta
         throw fail(AiErrorCode.FileTooLarge, `'${params.path as string}' is too large`, { size: LARGE_SIZE, maxBytes: LARGE_LIMIT });
       }
       const content = `// ${node.name}\n`;
-      return { path: params.path, content, size: content.length, mtimeMs: 0, truncated: false, encoding: "utf8", bom: false, lineEnding: "lf" };
+      return { path, content, size: content.length, mtimeMs: 0, truncated: false, encoding: "utf8", bom: false, lineEnding: "lf" };
     },
   };
 }

@@ -60278,13 +60278,23 @@
             }
           },
           {
+            "name": "turn_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "An assistant transcript turn in session_id. Its recorded workspace resolves relative paths.",
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
             "name": "path",
             "in": "query",
             "required": true,
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "An absolute path of a file under a root (a path of a `files.tree` answer)"
+              "description": "An absolute path under a granted root, or a workspace-relative path when turn_id is given"
             }
           },
           {
@@ -60415,7 +60425,7 @@
             ]
           },
           "404": {
-            "description": "Error: project_not_found, session_not_found",
+            "description": "Error: project_not_found, session_not_found, turn_not_found",
             "content": {
               "application/json": {
                 "schema": {
@@ -60425,7 +60435,8 @@
             },
             "x-error-codes": [
               "project_not_found",
-              "session_not_found"
+              "session_not_found",
+              "turn_not_found"
             ]
           },
           "413": {

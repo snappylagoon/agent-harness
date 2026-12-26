@@ -327,8 +327,11 @@ export async function* executeClaimed(
           clockTimeZone(env.clock),
         );
     const skillLoaded = turn.snapshot["skill_loaded"] as SkillLoad | undefined;
+    const storedCwd = turn.snapshot["workspace_cwd"];
+    const workspaceCwd = typeof storedCwd === "string" || storedCwd === null ? storedCwd : builtAgentValue?.workspaceCwd;
     turn.snapshot = {
       separators,
+      ...(workspaceCwd === undefined ? {} : { workspace_cwd: workspaceCwd }),
       ...(folders === null ? {} : { workspace: folders.map((folder) => ({ path: folder.path, branch: folder.branch })) }),
       ...(skillLoaded !== undefined ? { skill_loaded: skillLoaded } : {}),
       session_type: session.sessionType,

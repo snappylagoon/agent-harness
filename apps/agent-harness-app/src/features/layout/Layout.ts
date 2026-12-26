@@ -1,5 +1,6 @@
 import { Axis, Direction, LAYOUT_VERSION, LayoutScopeKind, MAX_CHAT_PANES, MAX_CLOSED_TABS, PaneKind, isPaneKind } from "./Constants";
 import { isProjectTasksPane } from "./ProjectTasksIdentity";
+import { isFilePosition, type FilePosition } from "../files/FilePosition";
 
 
 export type PaneId = string;
@@ -18,6 +19,8 @@ export type PaneRef = {
   readonly cwd?: string;
   readonly projectId?: string;
   readonly path?: string;
+  readonly fileTurnId?: string;
+  readonly filePosition?: FilePosition | undefined;
   readonly url?: string;
   readonly profile?: string;
   readonly pluginEntry?: string;
@@ -144,9 +147,9 @@ function validTree(tree: unknown, depth = 0): boolean {
   );
 }
 
-const textFields = ["title", "sessionId", "draftSessionType", "turnId", "terminalId", "cwd", "projectId", "path", "url", "profile", "pluginEntry", "gitRepo", "workspace"] as const;
+const textFields = ["title", "sessionId", "draftSessionType", "turnId", "terminalId", "cwd", "projectId", "path", "url", "profile", "pluginEntry", "gitRepo", "workspace", "fileTurnId"] as const;
 function validPane(pane: unknown): pane is PaneRef {
-  return isRecord(pane) && isPaneKind(pane.kind) && textFields.every((field) => pane[field] === undefined || typeof pane[field] === "string") && (pane.color === undefined || typeof pane.color === "string") && (pane.pinned === undefined || typeof pane.pinned === "boolean") && (pane.gitDiffScope === undefined || isGitDiffScope(pane.gitDiffScope));
+  return isRecord(pane) && isPaneKind(pane.kind) && textFields.every((field) => pane[field] === undefined || typeof pane[field] === "string") && (pane.color === undefined || typeof pane.color === "string") && (pane.pinned === undefined || typeof pane.pinned === "boolean") && (pane.filePosition === undefined || isFilePosition(pane.filePosition)) && (pane.gitDiffScope === undefined || isGitDiffScope(pane.gitDiffScope));
 }
 
 function validClosedTab(value: unknown): value is ClosedTab {
@@ -448,6 +451,12 @@ export const fileTabTitle = (path: string): string => path.split(/[\\/]/).filter
 
 export function openFilePane(doc: LayoutDoc, projectId: string, path: string, sessionId?: string): LayoutDoc {
   return openPane(doc, filePaneId(projectId, path), { kind: PaneKind.File, projectId, path, ...(sessionId === undefined ? {} : { sessionId }), title: fileTabTitle(path) });
+}
+
+export function openTranscriptFilePane(doc: LayoutDoc, sessionId: string, turnId: string, path: string, position?: FilePosition): LayoutDoc {
+  const id = `transcript-file:${JSON.stringify([sessionId, turnId, path])}`;
+  const ref = { kind: PaneKind.File, sessionId, fileTurnId: turnId, path, title: fileTabTitle(path), filePosition: position === undefined ? undefined : { ...position } };
+  return doc.panes[id] === undefined ? openPane(doc, id, ref) : focusPane(updatePaneRef(doc, id, ref), id);
 }
 
 export function openTurnDiffPane(doc: LayoutDoc, sessionId: string, turnId: string, path: string): LayoutDoc {

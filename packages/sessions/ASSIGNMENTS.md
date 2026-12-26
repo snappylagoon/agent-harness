@@ -29,7 +29,9 @@ The existing execution transitions are unchanged:
 
 The session runner uses the shared assignment runner contract, subagent slots, state and error codes. It accepts the legacy runner input as well. Catalog launches write the subagent role and active binding lookups check primary, subagent and legacy delegate roles in order. The self-edit adapter still accepts the legacy outer `delegate` field.
 
-`assignment_result` formatting belongs to the agent formatter/protocol parser slice. The `delegate_question` block, fixed notices, tool descriptions and diagnostic `delegate_talk` unit label are preserved here. Renaming model-facing fixed text requires a benchmark report under `docs/specs/reports/` first; this package-only slice does not edit that directory or the evidence manifest. The integration lead must coordinate `assignment_question` emission with parser support and evidence. Bus `assignment.started/finished` and the `sessions.subagents` wire method also belong to sibling packages.
+Runtime writes both `assignment` / `assigned_by_call` and `delegate` / `delegated_by_call` for one execution. `assignmentCallOf` selects one call ID so a reply is delivered once.
+
+The shared `jobResultText` formatter still emits `<delegate_result>` for results and follow-up replies. The protocol reads both result tags. Changing the result and question writers requires compatible readers and benchmark evidence in `docs/specs/reports/`.
 
 ## Focused checks
 

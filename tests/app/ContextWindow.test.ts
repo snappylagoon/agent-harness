@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { contextWindowOfSession, HARNESS_CONTEXT_MIN_TOKENS, harnessContextWindowOf, harnessModelFor, runtimeContextWindowOf, shownContextWindow } from "@agent-harness/app/features/chat/ContextWindow";
+import { contextWindowOfSession, harnessContextWindowOf, harnessModelFor, runtimeContextWindowOf, shownContextWindow } from "@agent-harness/app/features/chat/ContextWindow";
 import type { HarnessWindowList, HarnessWindowModel } from "@agent-harness/app/features/chat/ContextWindow";
 import type { HarnessLimitMetadata } from "@agent-harness/app/features/models/Limits";
 
@@ -20,12 +20,11 @@ function limitsFor(id: string, values: { readonly context?: number; readonly pro
 
 describe("harnessContextWindowOf", () => {
   test.each([
-    ["half the prompt ceiling", { prompt: 1_000_000 }, 500_000],
-    ["rounds down", { prompt: 922_001 }, 461_000],
-    ["minimum 4k tokens", { prompt: 8_000 }, HARNESS_CONTEXT_MIN_TOKENS],
-    ["minimum above half", { prompt: 2_000 }, HARNESS_CONTEXT_MIN_TOKENS],
-    ["falls back to the context window", { context: 200_000 }, 100_000],
-    ["prompt wins over the context window", { context: 1_048_576, prompt: 922_000 }, 461_000],
+    ["uses the full prompt ceiling", { prompt: 1_000_000 }, 1_000_000],
+    ["preserves the published count", { prompt: 922_001 }, 922_001],
+    ["small published limits stay exact", { prompt: 2_000 }, 2_000],
+    ["falls back to the context window", { context: 200_000 }, 200_000],
+    ["prompt wins over the context window", { context: 1_048_576, prompt: 922_000 }, 922_000],
   ] as const)("%s", (_name, values, expected) => {
     expect(harnessContextWindowOf(model("exact", true, values))).toBe(expected);
   });
@@ -61,6 +60,7 @@ describe("the runtime context window", () => {
   test.each([
     ["the last request of the selected model route", measured("last_request", 200_000, "codex:gpt-5"), "codex:gpt-5", 200_000],
     ["another route does not match", measured("last_request", 200_000, "codex:gpt-5"), "codex:gpt-4", null],
+    ["native harness windows use their session identity when no provider route is reported", { ...measured("last_request", 1_000_000, null), harnessSessionId: "codex-thread-1" }, "codex:gpt-5.6", 1_000_000],
     ["a transcript estimate carries no window", measured("transcript", 200_000, "codex:gpt-5"), "codex:gpt-5", null],
     ["no window was reported", measured("last_request", null, "codex:gpt-5"), "codex:gpt-5", null],
     ["the session selects no model", measured("last_request", 200_000, "codex:gpt-5"), "", null],
@@ -69,7 +69,7 @@ describe("the runtime context window", () => {
     expect(runtimeContextWindowOf(measure, route)).toBe(expected);
   });
 
-  test("a matching runtime window wins over the halved catalogue budget, and a mismatched route keeps the fallback", () => {
+  test("a matching runtime window wins over the published model limit, and a mismatched route keeps the fallback", () => {
     const measure = measured("last_request", 200_000, "codex:gpt-5");
     expect(shownContextWindow(measure, 461_000, "codex:gpt-5")).toBe(200_000);
     expect(shownContextWindow(measure, 461_000, "codex:gpt-4")).toBe(461_000);
@@ -84,9 +84,9 @@ describe("contextWindowOfSession", () => {
     expect(contextWindowOfSession({ model: "demo:fast", harness: "", offering: { capabilities: { input: { maxTokens: 200_000 } } }, harnessModels: lists })).toBe(200_000);
   });
 
-  test("a harness session uses half the harness model's input ceiling", () => {
-    expect(contextWindowOfSession({ model: "sonnet", harness: "claude_code", offering: undefined, harnessModels: lists })).toBe(500_000);
-    expect(contextWindowOfSession({ model: "", harness: "claude_code", offering: undefined, harnessModels: lists })).toBe(500_000);
+  test("a harness session uses the model's full advertised input ceiling", () => {
+    expect(contextWindowOfSession({ model: "sonnet", harness: "claude_code", offering: undefined, harnessModels: lists })).toBe(1_000_000);
+    expect(contextWindowOfSession({ model: "", harness: "claude_code", offering: undefined, harnessModels: lists })).toBe(1_000_000);
   });
 
   test("a harness model without published limits stays unknown", () => {

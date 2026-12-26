@@ -105,6 +105,8 @@ describe("sessions.context.measure with a runtime measurement", () => {
     });
     await w.uow.commit();
     expect(await measured(w)).toMatchObject({ source: "last_request", totalTokens, reported, windowTokens: null, route: null, harnessSessionId: null });
+    const calls = await w.uow.usage.callsOfTurns([turn.id]);
+    expect(calls[0]).toMatchObject({ inputTokens: 240_000, outputTokens: 3_000 });
   });
 });
 

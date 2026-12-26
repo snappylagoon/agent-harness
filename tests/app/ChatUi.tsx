@@ -408,6 +408,20 @@ export function chatTests(): void {
       await waitFor(() => other.getByRole("button", { name: "Context window: 17% used, 80k of 461k tokens" }));
     });
 
+    test("a harness model limit is shown in full, without reducing current occupancy", async () => {
+      const demo = createDemoBackend({ validate: true });
+      const measure = { source: "last_request", totalTokens: 900_000, reported: true, estimatedTokens: 900_000, outputTokens: null, inputCostUsd: null, outputCostUsd: null, components: [], notRecorded: [] };
+      (demo.client.sessions.context as { measure: unknown }).measure = async () => measure;
+      const view = render(
+        <ClientProvider value={{ client: demo.client, mode: "demo", label: "t" }}>
+          <QueryClientProvider client={createQueryClient()}>
+            <ContextMeter sessionId="s1" timelineId={null} window={1_000_000} route="claude_code:sonnet" />
+          </QueryClientProvider>
+        </ClientProvider>,
+      );
+      await waitFor(() => view.getByRole("button", { name: "Context window: 90% used, 900k of 1M tokens" }));
+    });
+
     test.each([
       ["under 80 percent", 62_000, "Context window: 62% used, 62k of 100k tokens", false],
       ["over 80 percent", 95_000, "Context window: 95% used, 95k of 100k tokens", true],

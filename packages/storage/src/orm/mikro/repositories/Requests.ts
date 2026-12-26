@@ -1,5 +1,6 @@
 
 import {
+  REQUEST_ATTEMPT,
   RequestEventKind,
   type SessionRequest,
   SessionRequestKind,
@@ -7,7 +8,7 @@ import {
   requestSources,
   requestTarget,
 } from "@agent-harness/sessions";
-import type { ISessionRequestRepository } from "@agent-harness/sessions/repositories/Requests";
+import type { ISessionRequestRepository, QueuedAttemptQuery } from "@agent-harness/sessions/repositories/Requests";
 import { EventType } from "@agent-harness/event-bus";
 import { SessionRequestEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
@@ -108,6 +109,26 @@ export class MikroSessionRequestRepository implements ISessionRequestRepository 
       { sessionId, state: SessionRequestState.Queued, kind: { $ne: SessionRequestKind.Answer } },
       { orderBy: { seq: "asc" } },
     );
+  }
+
+  async queuedAttempts(query: QueuedAttemptQuery): Promise<readonly SessionRequest[]> {
+    if (query.states.length === 0 || query.limit <= 0) {
+      return [];
+    }
+    const state =
+      this.unit.dialect === "postgres"
+        ? `((session_requests.options::json -> '${REQUEST_ATTEMPT}') ->> 'state')`
+        : `json_extract(session_requests.options, '$."${REQUEST_ATTEMPT}"."state"')`;
+    const after = query.afterId ?? null;
+    const cursor = after === null ? "" : " and session_requests.id > ?";
+    const sql = `select session_requests.* from session_requests where session_requests.state = ? and ${state} in (${query.states.map(() => "?").join(", ")})${cursor} order by session_requests.id asc limit ?`;
+    const params = [
+      SessionRequestState.Queued,
+      ...query.states,
+      ...(after === null ? [] : [after]),
+      Math.max(1, Math.trunc(query.limit)),
+    ];
+    return await this.unit.selectRows<SessionRequest>(SessionRequestEntity, sql, params);
   }
 
   async steers(sessionId: string): Promise<readonly SessionRequest[]> {

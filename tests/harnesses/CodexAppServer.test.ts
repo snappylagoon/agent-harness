@@ -5,7 +5,8 @@ import { join } from "node:path";
 
 import { AiAgent } from "@agent-harness/agent/Agent";
 import { aiAgentResponseOutputText } from "@agent-harness/agent/Response";
-import { AiPermissionMode } from "@agent-harness/agent";
+import { AiAgentEventKind, AiPermissionMode, AiSteerDeliveryUncertainty } from "@agent-harness/agent";
+import type { AiSteer, IAiSteerDelivery, IAiSteerDeliveryAttempt } from "@agent-harness/agent";
 import { CodexAppServerHarness, CodexApprovalPolicy, CodexBinding, CodexSandbox } from "@agent-harness/harnesses";
 import { USER } from "../agent/harnessSupport";
 import { GatewayModel } from "../bdd/plugins/ModelGateway/GatewaySteps";
@@ -31,6 +32,27 @@ async function turn(mode: string, approver: boolean): Promise<{ answer: string; 
 }
 
 describe("codex over a scripted app-server", () => {
+  test.each(["steer", "stale"])("applies only the matching turn/steer acknowledgment (%s)", async mode => {
+    const recorded = join(dir, mode + ".json");
+    const harness = new CodexAppServerHarness({ cwd: dir, command: [process.execPath, stub, mode, recorded] });
+    const agent = new AiAgent("worker", { model: "x:y", client: new GatewayModel([]), harness, approver: async () => false } as never);
+    try {
+      const run = agent.request("begin", { caller: USER });
+      const applied: string[] = [];
+      for await (const event of run) {
+        if (!("kind" in event)) continue;
+        if (event.kind === AiAgentEventKind.ModelRequested) run.inject("focus here", { by: USER, ref: "correction" });
+        if (event.kind === AiAgentEventKind.ControlApplied && event.ref) applied.push(event.ref);
+      }
+      expect(applied).toEqual(mode === "steer" ? ["correction"] : []);
+      const response = await run;
+      expect(JSON.parse(readFileSync(recorded, "utf8"))).toEqual({
+        threadId: "thr_1", expectedTurnId: "turn_1", input: [{ type: "text", text: "focus here" }],
+      });
+      expect(response.context?.turn.messages.filter(m => JSON.stringify(m.content).includes("focus here"))).toHaveLength(mode === "steer" ? 1 : 0);
+    } finally { harness.stop(); }
+  }, 10000);
+
   test.each([CodexModelRouteKind.Account, CodexModelRouteKind.Gateway])("reports quota only on the account route: %s", async kind => {
     const codexRoute = kind === CodexModelRouteKind.Account ? { kind, modelId: "native-one" } : { kind, address: "x:y" };
     const harness = new CodexAppServerHarness({ cwd: dir, command: [process.execPath, stub, "quota"], options: { codexRoute } });
@@ -188,4 +210,454 @@ describe("codex over a scripted app-server", () => {
   test("the binding starts the app-server", () => {
     expect(new CodexBinding().argv({} as never, {} as never, {})[0]).toBe("app-server");
   });
+});
+
+const FakeDeliveryState = {
+  Reserved: "reserved",
+  Awaiting: "awaiting",
+  Accepted: "accepted",
+  Released: "released",
+  Uncertain: "uncertain",
+} as const;
+type FakeDeliveryState = (typeof FakeDeliveryState)[keyof typeof FakeDeliveryState];
+
+type FakeAttemptRecord = {
+  readonly steer: AiSteer;
+  readonly requestId: string;
+  readonly attemptId: string;
+  readonly turnId: string;
+  readonly owner: string;
+  state: FakeDeliveryState;
+  uncertainty: AiSteerDeliveryUncertainty | null;
+  receipt: string | null;
+  readonly calls: string[];
+};
+
+type FakeDeliveryOptions = {
+  reserve?: (steer: AiSteer, index: number) => boolean | void | Promise<boolean | void>;
+  beginWrite?: (record: FakeAttemptRecord, receipt?: string | null) => boolean | void | Promise<boolean | void>;
+  accept?: (record: FakeAttemptRecord, receipt?: string | null) => boolean | void | Promise<boolean | void>;
+  release?: (record: FakeAttemptRecord) => boolean | void | Promise<boolean | void>;
+  uncertain?: (record: FakeAttemptRecord, cause: AiSteerDeliveryUncertainty) => boolean | void | Promise<boolean | void>;
+};
+
+class FakeSteerDelivery implements IAiSteerDelivery {
+  readonly calls: string[] = [];
+
+  readonly attempts: FakeAttemptRecord[] = [];
+
+  private sequence = 0;
+
+  constructor(private readonly options: FakeDeliveryOptions = {}) {}
+
+  async reserve(steer: AiSteer): Promise<IAiSteerDeliveryAttempt | null> {
+    const index = this.sequence++;
+    const ref = steer.ref ?? "";
+    this.calls.push(`reserve:${ref}`);
+    const answer = await this.options.reserve?.(steer, index);
+    if (answer === false) return null;
+    const record: FakeAttemptRecord = {
+      steer,
+      requestId: ref,
+      attemptId: `attempt-${index + 1}`,
+      turnId: "turn_1",
+      owner: "tester",
+      state: FakeDeliveryState.Reserved,
+      uncertainty: null,
+      receipt: null,
+      calls: [],
+    };
+    this.attempts.push(record);
+    return {
+      requestId: record.requestId,
+      attemptId: record.attemptId,
+      turnId: record.turnId,
+      owner: record.owner,
+      beginWrite: async (receipt) => {
+        record.calls.push("beginWrite");
+        this.calls.push(`beginWrite:${ref}`);
+        const allowed = await this.options.beginWrite?.(record, receipt);
+        if (record.state !== FakeDeliveryState.Reserved || allowed === false) return false;
+        record.state = FakeDeliveryState.Awaiting;
+        record.receipt = receipt ?? null;
+        return true;
+      },
+      receipt: async (receipt) => {
+        record.calls.push("receipt");
+        this.calls.push(`receipt:${ref}:${receipt}`);
+        if (record.state !== FakeDeliveryState.Awaiting || record.receipt !== null || receipt === "") return false;
+        record.receipt = receipt;
+        return true;
+      },
+      accept: async (receipt) => {
+        record.calls.push("accept");
+        this.calls.push(`accept:${ref}`);
+        const allowed = await this.options.accept?.(record, receipt);
+        if (record.state !== FakeDeliveryState.Awaiting || allowed === false) return false;
+        record.state = FakeDeliveryState.Accepted;
+        if (receipt !== undefined) record.receipt = receipt;
+        return true;
+      },
+      release: async () => {
+        record.calls.push("release");
+        this.calls.push(`release:${ref}`);
+        const allowed = await this.options.release?.(record);
+        if ((record.state !== FakeDeliveryState.Reserved && record.state !== FakeDeliveryState.Awaiting) || allowed === false) {
+          return false;
+        }
+        record.state = FakeDeliveryState.Released;
+        return true;
+      },
+      uncertain: async (cause) => {
+        record.calls.push("uncertain");
+        this.calls.push(`uncertain:${ref}:${cause}`);
+        const allowed = await this.options.uncertain?.(record, cause);
+        if ((record.state !== FakeDeliveryState.Reserved && record.state !== FakeDeliveryState.Awaiting) || allowed === false) {
+          return false;
+        }
+        record.state = FakeDeliveryState.Uncertain;
+        record.uncertainty = cause;
+        return true;
+      },
+    };
+  }
+}
+
+type SteerCorrection = { readonly text: string; readonly ref: string; readonly interrupt?: boolean };
+
+type SteerRun = {
+  readonly response: Awaited<ReturnType<AiAgent["request"]>>;
+  readonly applied: readonly string[];
+  readonly requests: readonly { readonly text: string; readonly afterFirstReply: boolean }[];
+  readonly recorded: string;
+};
+
+type SteerRunOptions = {
+  readonly deadline?: number;
+  readonly delivery?: IAiSteerDelivery;
+  readonly started?: (run: ReturnType<AiAgent["request"]>, recorded: string) => void;
+};
+
+async function steerRun(
+  mode: string,
+  corrections: readonly SteerCorrection[],
+  options: SteerRunOptions = {},
+): Promise<SteerRun> {
+  const recorded = join(dir, `${mode}-${corrections.map((one) => one.ref).join("-")}.jsonl`);
+  rmSync(recorded, { force: true });
+  const harness = new CodexAppServerHarness({
+    cwd: dir,
+    command: [process.execPath, stub, mode, recorded],
+    ...(options.deadline === undefined ? {} : { deadline: options.deadline }),
+  });
+  const agent = new AiAgent("worker", {
+    model: "x:y",
+    client: new GatewayModel([]),
+    harness,
+    approver: async () => false,
+  } as never);
+  try {
+    const run = agent.request("begin", {
+      caller: USER,
+      ...(options.delivery === undefined ? {} : { steerDelivery: options.delivery }),
+    });
+    options.started?.(run, recorded);
+    const applied: string[] = [];
+    let injected = false;
+    for await (const event of run) {
+      if (!("kind" in event)) continue;
+      if (event.kind === AiAgentEventKind.ModelRequested && !injected) {
+        injected = true;
+        for (const correction of corrections) {
+          run.inject(correction.text, {
+            by: USER,
+            ref: correction.ref,
+            ...(correction.interrupt === undefined ? {} : { interrupt: correction.interrupt }),
+          });
+        }
+      }
+      if (event.kind === AiAgentEventKind.ControlApplied && event.ref) applied.push(event.ref);
+    }
+    const response = await run;
+    const requests = existsSync(recorded)
+      ? readFileSync(recorded, "utf-8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as { text: string; afterFirstReply: boolean })
+      : [];
+    return { response, applied, requests, recorded };
+  } finally {
+    harness.stop();
+  }
+}
+
+const mentions = (result: SteerRun, text: string): number =>
+  (result.response.context?.turn.messages ?? []).filter((message) => JSON.stringify(message.content).includes(text)).length;
+
+describe("codex steering protocol evidence (R9)", () => {
+  test("delayed matching turn/steer success after turn/completed is acknowledged and applied once", async () => {
+    const result = await steerRun("late-success", [{ text: "focus here", ref: "correction" }]);
+    expect(result.requests.map((one) => one.text)).toEqual(["focus here"]);
+    expect(result.applied).toEqual(["correction"]);
+    expect(mentions(result, "focus here")).toBe(1);
+  }, 30_000);
+
+  test("a rejected turn/steer is not applied and its follower is not sent", async () => {
+    const result = await steerRun("rejected", [
+      { text: "first correction", ref: "r1" },
+      { text: "second correction", ref: "r2" },
+    ]);
+    expect(result.requests.map((one) => one.text)).toEqual(["first correction"]);
+    expect(result.applied).toEqual([]);
+    expect(mentions(result, "first correction")).toBe(0);
+    expect(result.response.status).toBe("completed");
+  }, 30_000);
+
+  test("a lost turn/steer reply leaves the correction unapplied and the turn settles", async () => {
+    const result = await steerRun("lost", [{ text: "focus here", ref: "correction" }]);
+    expect(result.requests.map((one) => one.text)).toEqual(["focus here"]);
+    expect(result.applied).toEqual([]);
+    expect(mentions(result, "focus here")).toBe(0);
+    expect(result.response.status).toBe("completed");
+  }, 30_000);
+
+  test("a stale turn/steer success after turn/completed is not applied", async () => {
+    const result = await steerRun("late-stale", [{ text: "focus here", ref: "correction" }]);
+    expect(result.requests.map((one) => one.text)).toEqual(["focus here"]);
+    expect(result.applied).toEqual([]);
+    expect(mentions(result, "focus here")).toBe(0);
+  }, 30_000);
+
+  test("a queued follower is not sent after turn/completed while the in-flight steer is acknowledged once", async () => {
+    const result = await steerRun("late-follower", [
+      { text: "first correction", ref: "r1" },
+      { text: "second correction", ref: "r2" },
+    ]);
+    expect(result.requests.map((one) => one.text)).toEqual(["first correction"]);
+    expect(result.applied).toEqual(["r1"]);
+    expect(mentions(result, "first correction")).toBe(1);
+    expect(mentions(result, "second correction")).toBe(0);
+  }, 30_000);
+
+  test("a matching reply after the protocol cutoff is ignored and the turn stays completed", async () => {
+    const result = await steerRun("late-after-cutoff", [{ text: "focus here", ref: "correction" }]);
+    expect(result.requests.map((one) => one.text)).toEqual(["focus here"]);
+    expect(result.applied).toEqual([]);
+    expect(mentions(result, "focus here")).toBe(0);
+    expect(result.response.status).toBe("completed");
+  }, 30_000);
+
+  test("an app-server exit during a steer ends failed without waiting for steer settlement", async () => {
+    const result = await steerRun("steer-exit", [{ text: "focus here", ref: "correction" }]);
+    expect(result.requests.map((one) => one.text)).toEqual(["focus here"]);
+    expect(result.applied).toEqual([]);
+    expect(result.response.status).toBe("failed");
+  }, 30_000);
+
+  test("two quick corrections are sent one at a time and applied in order", async () => {
+    const result = await steerRun("ordered", [
+      { text: "first correction", ref: "r1" },
+      { text: "second correction", ref: "r2" },
+    ]);
+    expect(result.requests).toEqual([
+      { text: "first correction", afterFirstReply: false },
+      { text: "second correction", afterFirstReply: true },
+    ]);
+    expect(result.applied).toEqual(["r1", "r2"]);
+    expect(mentions(result, "first correction")).toBe(1);
+    expect(mentions(result, "second correction")).toBe(1);
+  }, 30_000);
+});
+
+describe("codex steering delivery journal (R9)", () => {
+  test("FIFO corrections reserve, begin write and accept in order", async () => {
+    const delivery = new FakeSteerDelivery();
+    const result = await steerRun("ordered", [
+      { text: "first correction", ref: "r1" },
+      { text: "second correction", ref: "r2" },
+    ], { delivery });
+    expect(delivery.calls).toEqual([
+      "reserve:r1",
+      "beginWrite:r1",
+      "accept:r1",
+      "reserve:r2",
+      "beginWrite:r2",
+      "accept:r2",
+    ]);
+    expect(delivery.attempts.map((attempt) => [attempt.requestId, attempt.state])).toEqual([
+      ["r1", FakeDeliveryState.Accepted],
+      ["r2", FakeDeliveryState.Accepted],
+    ]);
+    expect(result.applied).toEqual(["r1", "r2"]);
+  }, 30_000);
+
+  test("delayed success after completion accepts before acknowledging and does not reserve a follower", async () => {
+    const delivery = new FakeSteerDelivery();
+    const result = await steerRun("late-follower", [
+      { text: "first correction", ref: "r1" },
+      { text: "second correction", ref: "r2" },
+    ], { delivery });
+    expect(delivery.calls).toEqual(["reserve:r1", "beginWrite:r1", "accept:r1"]);
+    expect(delivery.attempts[0]).toMatchObject({ requestId: "r1", state: FakeDeliveryState.Accepted });
+    expect(result.applied).toEqual(["r1"]);
+  }, 30_000);
+
+  test("a journal accept started before cutoff is joined before closing", async () => {
+    const delivery = new FakeSteerDelivery({
+      accept: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 2_200));
+      },
+    });
+    const result = await steerRun("late-success", [{ text: "focus here", ref: "r1" }], { delivery });
+    expect(delivery.calls).toEqual(["reserve:r1", "beginWrite:r1", "accept:r1"]);
+    expect(delivery.attempts[0]).toMatchObject({ requestId: "r1", state: FakeDeliveryState.Accepted });
+    expect(result.applied).toEqual(["r1"]);
+  }, 30_000);
+
+  test("a late reply after cutoff persists deadline uncertainty without accepting", async () => {
+    const delivery = new FakeSteerDelivery();
+    const result = await steerRun("late-after-cutoff", [{ text: "focus here", ref: "r1" }], { delivery });
+    expect(delivery.calls).toEqual(["reserve:r1", "beginWrite:r1", "uncertain:r1:deadline"]);
+    expect(delivery.attempts[0]).toMatchObject({
+      requestId: "r1",
+      state: FakeDeliveryState.Uncertain,
+      uncertainty: AiSteerDeliveryUncertainty.Deadline,
+    });
+    expect(result.applied).toEqual([]);
+  }, 30_000);
+
+  const denied: readonly (readonly [string, FakeDeliveryOptions, readonly string[], FakeDeliveryState | null])[] = [
+    ["a refused reservation", { reserve: () => false }, ["reserve:r1"], null],
+    ["a refused write", { beginWrite: () => false }, ["reserve:r1", "beginWrite:r1", "release:r1"], FakeDeliveryState.Released],
+  ];
+  test.each(denied)("%s blocks FIFO and releases proven-unused input without sending", async (_name, options, calls, state) => {
+    const delivery = new FakeSteerDelivery(options);
+    const result = await steerRun("steer-none", [
+      { text: "first correction", ref: "r1" },
+      { text: "second correction", ref: "r2" },
+    ], { delivery });
+    expect(delivery.calls).toEqual([...calls]);
+    expect(delivery.attempts.map((attempt) => attempt.state)).toEqual(state === null ? [] : [state]);
+    expect(result.requests).toEqual([]);
+    expect(result.applied).toEqual([]);
+    expect(result.response.status).toBe("completed");
+  }, 30_000);
+
+  test("an explicit invalid-params turn/steer rejection releases the attempt and never reserves its follower", async () => {
+    const delivery = new FakeSteerDelivery();
+    const result = await steerRun("rejected", [
+      { text: "first correction", ref: "r1" },
+      { text: "second correction", ref: "r2" },
+    ], { delivery });
+    expect(delivery.calls).toEqual(["reserve:r1", "beginWrite:r1", "release:r1"]);
+    expect(delivery.attempts[0]).toMatchObject({ requestId: "r1", state: FakeDeliveryState.Released });
+    expect(result.applied).toEqual([]);
+  }, 30_000);
+
+  const ambiguousRejections: readonly (readonly [string, string, AiSteerDeliveryUncertainty])[] = [
+    ["a generic internal server error", "rejected-internal", AiSteerDeliveryUncertainty.AmbiguousWrite],
+    ["an unknown server error code", "rejected-unknown", AiSteerDeliveryUncertainty.AmbiguousWrite],
+  ];
+  test.each(ambiguousRejections)("%s holds delivery uncertain without retry or follower bypass", async (_name, mode, cause) => {
+    const delivery = new FakeSteerDelivery();
+    const result = await steerRun(mode, [
+      { text: "first correction", ref: "r1" },
+      { text: "second correction", ref: "r2" },
+    ], { delivery });
+    expect(delivery.calls).toEqual(["reserve:r1", "beginWrite:r1", `uncertain:r1:${cause}`]);
+    expect(delivery.attempts[0]).toMatchObject({
+      requestId: "r1",
+      state: FakeDeliveryState.Uncertain,
+      uncertainty: cause,
+    });
+    expect(result.requests.map((one) => one.text)).toEqual(["first correction"]);
+    expect(result.applied).toEqual([]);
+    expect(result.response.status).toBe("completed");
+  }, 30_000);
+
+  const stops: readonly (readonly [string, FakeDeliveryOptions, readonly string[]])[] = [
+    [
+      "Stop during reserve",
+      { reserve: () => { stopRequested?.(); } },
+      ["reserve:r1", "release:r1"],
+    ],
+    [
+      "Stop during beginWrite",
+      { beginWrite: () => { stopRequested?.(); return true; } },
+      ["reserve:r1", "beginWrite:r1", "release:r1"],
+    ],
+  ];
+  let stopRequested: (() => void) | null = null;
+  test.each(stops)("%s releases the unused reservation without sending", async (_name, options, calls) => {
+    const delivery = new FakeSteerDelivery(options);
+    try {
+      const result = await steerRun("steer-none", [{ text: "focus here", ref: "r1" }], {
+        delivery,
+        started: (run) => { stopRequested = () => { run.cancel("stop now"); }; },
+      });
+      expect(result.response.status).toBe("canceled");
+      expect(delivery.calls).toEqual([...calls]);
+      expect(delivery.attempts[0]).toMatchObject({ requestId: "r1", state: FakeDeliveryState.Released });
+      expect(result.requests).toEqual([]);
+      expect(result.applied).toEqual([]);
+    } finally {
+      stopRequested = null;
+    }
+  }, 30_000);
+
+  test("Stop after dispatch persists ambiguous write without acknowledging or sending a follower", async () => {
+    const delivery = new FakeSteerDelivery();
+    const result = await steerRun("steer-wait", [
+      { text: "first correction", ref: "r1" },
+      { text: "second correction", ref: "r2" },
+    ], {
+      delivery,
+      started: (run, recorded) => {
+        void (async () => {
+          const deadline = Date.now() + 5_000;
+          while (!existsSync(recorded) && Date.now() < deadline) {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+          }
+          run.cancel("stop now");
+        })();
+      },
+    });
+    expect(delivery.calls).toEqual(["reserve:r1", "beginWrite:r1", "uncertain:r1:ambiguous_write"]);
+    expect(delivery.attempts[0]).toMatchObject({
+      requestId: "r1",
+      state: FakeDeliveryState.Uncertain,
+      uncertainty: AiSteerDeliveryUncertainty.AmbiguousWrite,
+    });
+    expect(result.requests.map((one) => one.text)).toEqual(["first correction"]);
+    expect(result.applied).toEqual([]);
+    expect(result.response.status).toBe("canceled");
+  }, 30_000);
+
+  test("dispatched stale success and app-server exit persist uncertainty without acknowledging", async () => {
+    const cases: readonly (readonly [string, AiSteerDeliveryUncertainty, string])[] = [
+      ["late-stale", AiSteerDeliveryUncertainty.AmbiguousWrite, "completed"],
+      ["steer-exit", AiSteerDeliveryUncertainty.TerminalExit, "failed"],
+    ];
+    for (const [mode, cause, status] of cases) {
+      const delivery = new FakeSteerDelivery();
+      const result = await steerRun(mode, [{ text: "focus here", ref: "r1" }], { delivery });
+      expect(delivery.calls).toEqual(["reserve:r1", "beginWrite:r1", `uncertain:r1:${cause}`]);
+      expect(delivery.attempts[0]).toMatchObject({
+        requestId: "r1",
+        state: FakeDeliveryState.Uncertain,
+        uncertainty: cause,
+      });
+      expect(result.applied).toEqual([]);
+      expect(result.response.status).toBe(status);
+    }
+  }, 30_000);
+
+  test("a noninterrupting background correction is deferred without reserve or send and blocks its follower", async () => {
+    const delivery = new FakeSteerDelivery();
+    const result = await steerRun("steer-none", [
+      { text: "background note", ref: "bg", interrupt: false },
+      { text: "human correction", ref: "r2" },
+    ], { delivery });
+    expect(delivery.calls).toEqual([]);
+    expect(result.requests).toEqual([]);
+    expect(result.applied).toEqual([]);
+    expect(result.response.status).toBe("completed");
+  }, 30_000);
 });

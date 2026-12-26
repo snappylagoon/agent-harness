@@ -55,7 +55,7 @@ const CONFLICT = [
   "session_state", "session_being_made", "session_type_exists", "session_type_in_use", "session_graph_fixed", "settings_version_conflict",
   "turn_in_flight", "timeline_exists", "turn_running", "turn_not_terminal", "turn_not_pending", "turn_not_waiting", "turn_closed", "turn_abandoned",
   "not_awaiting", "not_pending", "approval_claimed", "already_resolved", "ambiguous_ask", "external_ref_taken", "history_ambiguous", "history_incomplete",
-  "queue_locked", "queue_lease_lost", "queue_lease_expired", "request_not_queued", "memory_busy", "tool_group_name_taken", "browser_profile_name_taken", "computer_profile_name_taken", "memory_label_exists", "memory_label_system", "memory_label_in_use", "idempotency_key_taken", "session_busy", "marketplace_already", "marketplace_in_use", "mcp_server_exists", "agent_exists", "user_prompt_exists", "version_conflict", "project_conflict", "project_repo_duplicate", "project_slug_taken", "project_repo_dirty", "worktree_dirty", "worktree_in_use", "worktree_unmerged", "worktree_at_risk", "task_folder_missing", "task_folder_required", "branch_checked_out_elsewhere", "working_tree_dirty", "switch_busy",
+  "queue_locked", "queue_lease_lost", "queue_lease_expired", "delivery_pending", "request_not_queued", "request_not_a_steer", "invalid_request_attempt", "request_not_uncertain", "attempt_mismatch", "attempt_already_resolved", "replacement_missing", "memory_busy", "tool_group_name_taken", "browser_profile_name_taken", "computer_profile_name_taken", "memory_label_exists", "memory_label_system", "memory_label_in_use", "idempotency_key_taken", "session_busy", "marketplace_already", "marketplace_in_use", "mcp_server_exists", "agent_exists", "user_prompt_exists", "version_conflict", "project_conflict", "project_repo_duplicate", "project_slug_taken", "project_repo_dirty", "worktree_dirty", "worktree_in_use", "worktree_unmerged", "worktree_at_risk", "task_folder_missing", "task_folder_required", "branch_checked_out_elsewhere", "working_tree_dirty", "switch_busy",
   "label_conflict", "checksum_mismatch", "issue_conflict", "issue_transition_invalid", "inbound_hook_exists", "turn_changes_conflict", "speech_session_busy", "harness_not_signed_out", "harness_not_installable",
 ] as const;
 
@@ -63,7 +63,7 @@ const REFUSED = [
   "no_model_configured",
   "self_edit_invalid", "system_prompt_too_large", "system_prompt_invalid",
   "invalid_input", "invalid_cursor", "bad_cursor", "invalid_limit", "approval_needs_answer", "invalid_answer", "cancel_is_not_a_resolution",
-  "conflicting_resolutions", "redirect_is_a_steer", "resolution_not_outstanding", "not_due", "not_a_steer", "not_a_user_message",
+  "conflicting_resolutions", "redirect_is_a_steer", "resolution_not_outstanding", "not_due", "not_a_steer", "not_a_user_message", "duplicate_risk_unacknowledged",
   "binary_file", "not_running", "not_steerable", "nothing_to_steer", "not_editable", "empty_user_message", "escalation_unbound", "feedback_not_collected", "message_not_rateable",
   "graph_setting_not_allowed", "session_graph_required", "unknown_session_graph", "unknown_harness", "unknown_session_type",
   "unknown_timeline", "state_not_settable", "turn_not_on_timeline", "not_a_final_answer", "not_an_assistant_message", "history_unusable",

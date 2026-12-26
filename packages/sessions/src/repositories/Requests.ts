@@ -1,4 +1,12 @@
-import type { RequestEventKind, SessionRequest } from "../records";
+import type { RequestAttemptState, RequestEventKind, SessionRequest } from "../records";
+
+export type QueuedAttemptQuery = {
+  /** The attempt states this page should include; settled attempts and invalid metadata stay out of the scan. */
+  readonly states: readonly RequestAttemptState[];
+  /** Return requests whose id sorts after this cursor, for stable paging over request ids. */
+  readonly afterId?: string | null;
+  readonly limit: number;
+};
 
 export interface ISessionRequestRepository {
   add(request: SessionRequest): Promise<void>;
@@ -20,6 +28,9 @@ export interface ISessionRequestRepository {
   byKey(sessionId: string, key: string): Promise<SessionRequest | null>;
 
   queued(sessionId: string): Promise<readonly SessionRequest[]>;
+
+  /** Targeted recovery scan: queued requests whose delivery attempt is in one of `states`, paged by request id. */
+  queuedAttempts(query: QueuedAttemptQuery): Promise<readonly SessionRequest[]>;
 
   answers(sessionId: string): Promise<readonly SessionRequest[]>;
 

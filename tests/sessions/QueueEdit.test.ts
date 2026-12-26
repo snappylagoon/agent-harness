@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
+import { HarnessId } from "@agent-harness/core";
+import { OWN_LOOP, PI_HARNESS, SteerDeferral, SteerDelivery, steerCapability } from "@agent-harness/sessions/Coding";
+import type { SteerCapability } from "@agent-harness/sessions/Coding";
 import { OwnerOnly } from "@agent-harness/sessions/Access";
 import type { Session } from "@agent-harness/sessions/records/index";
 import { requestEditedAt, requestPromotedAt, SessionRequestDisposition, SessionRequestKind, SessionRequestState } from "@agent-harness/sessions/records/index";
 import type { QueueEvent } from "@agent-harness/sessions/Events";
 import { generate } from "@agent-harness/sessions/services/SessionGeneration";
-import { listQueue, sendMessage, withdrawRequest } from "@agent-harness/sessions/services/SessionQueue";
+import { listQueue, sendMessage, steerMessage, withdrawRequest } from "@agent-harness/sessions/services/SessionQueue";
 import {
   beginQueueEdit,
   cancelQueueEdit,
@@ -37,8 +40,154 @@ async function busy() {
 }
 type World = Awaited<ReturnType<typeof busy>>;
 
+test.each([OWN_LOOP, HarnessId.Codex, HarnessId.Antigravity, HarnessId.Grok])("promotes a queued message for %s", async harness => {
+  const w = await busy();
+  const turn = (await w.uow.turns.get(w.turnId))!;
+  turn.harness = harness;
+  await w.uow.turns.save(turn);
+  const { request } = await promoteRequest(w.env, { ...w.of, requestId: w.ids[0]! });
+  expect(request.kind).toBe(SessionRequestKind.Steer);
+});
+
 const text = (request: { content: { content: readonly { kind: string; text?: string }[] } }): string =>
   request.content.content.map((block) => block.text ?? "").join("");
+
+const coding = (harness?: string): Record<string, unknown> => ({
+  agent: { codeSandbox: {}, ...(harness === undefined ? {} : { harness }) },
+});
+
+describe("steering capability: one decision across every harness", () => {
+  const live: readonly (readonly [string, string])[] = [
+    ["the built-in loop", OWN_LOOP],
+    [HarnessId.Codex, HarnessId.Codex],
+    [HarnessId.Antigravity, HarnessId.Antigravity],
+    [HarnessId.Grok, HarnessId.Grok],
+  ];
+  const deferred: readonly (readonly [string, string, SteerDeferral])[] = [
+    ["Claude Code", HarnessId.ClaudeCode, SteerDeferral.Unverified],
+    ["Pi", PI_HARNESS, SteerDeferral.Unverified],
+    ["an unknown harness", "mystery", SteerDeferral.Unknown],
+  ];
+  test.each(live)("%s takes a live steer", (_name, harness) => {
+    expect(steerCapability(coding(harness))).toEqual({ kind: SteerDelivery.Live, harness });
+  });
+  test.each(deferred)("%s defers to the next turn: %s", (_name, harness, reason) => {
+    expect(steerCapability(coding(harness))).toEqual({ kind: SteerDelivery.NextTurn, harness, reason });
+  });
+  test("a request without a coding agent defaults to the built-in loop", () => {
+    expect(steerCapability(null)).toEqual({ kind: SteerDelivery.Live, harness: OWN_LOOP });
+    expect(steerCapability({ agent: { harness: HarnessId.ClaudeCode } })).toEqual({ kind: SteerDelivery.Live, harness: OWN_LOOP });
+    expect(steerCapability(coding())).toEqual({ kind: SteerDelivery.Live, harness: OWN_LOOP });
+  });
+  const resolved: readonly (readonly [string, string, string, SteerCapability])[] = [
+    [
+      "resolved live over requested Claude Code",
+      HarnessId.ClaudeCode,
+      HarnessId.Codex,
+      { kind: SteerDelivery.Live, harness: HarnessId.Codex },
+    ],
+    [
+      "resolved Claude Code over requested live",
+      HarnessId.Codex,
+      HarnessId.ClaudeCode,
+      { kind: SteerDelivery.NextTurn, harness: HarnessId.ClaudeCode, reason: SteerDeferral.Unverified },
+    ],
+    [
+      "resolved Pi over requested Grok",
+      HarnessId.Grok,
+      PI_HARNESS,
+      { kind: SteerDelivery.NextTurn, harness: PI_HARNESS, reason: SteerDeferral.Unverified },
+    ],
+    [
+      "resolved unknown over requested Codex",
+      HarnessId.Codex,
+      "mystery",
+      { kind: SteerDelivery.NextTurn, harness: "mystery", reason: SteerDeferral.Unknown },
+    ],
+  ];
+  test.each(resolved)("%s follows the resolved harness", (_name, requested, resolvedHarness, expected) => {
+    expect(steerCapability(coding(requested), resolvedHarness)).toEqual(expected);
+  });
+});
+
+describe("direct steer and promotion share the capability decision", () => {
+  const live = [OWN_LOOP, HarnessId.Codex, HarnessId.Antigravity, HarnessId.Grok];
+  const deferred: readonly (readonly [string, string])[] = [
+    ["Claude Code", HarnessId.ClaudeCode],
+    ["Pi", PI_HARNESS],
+    ["an unknown harness", "mystery"],
+  ];
+  const resolvedTurn = async (w: World, harness: string, requested?: string) => {
+    const turn = (await w.uow.turns.get(w.turnId))!;
+    turn.harness = harness;
+    if (requested !== undefined) {
+      turn.request = coding(requested);
+    }
+    await w.uow.turns.save(turn);
+  };
+
+  test.each(live)("a direct steer reaches a running %s turn", async harness => {
+    const w = await busy();
+    await resolvedTurn(w, harness);
+    const out = await steerMessage(w.env, { ...w.of, message: "now" });
+    expect(out.request).toMatchObject({ kind: SessionRequestKind.Steer, state: SessionRequestState.Queued });
+  });
+
+  test.each(deferred)("a direct steer to %s falls back to the next turn", async (_name, harness) => {
+    const w = await busy();
+    await resolvedTurn(w, harness);
+    const out = await steerMessage(w.env, { ...w.of, message: "now" });
+    expect(out.request).toMatchObject({
+      kind: SessionRequestKind.Message,
+      disposition: SessionRequestDisposition.NextTurn,
+      state: SessionRequestState.Queued,
+    });
+    expect(await w.uow.requests.depth(w.session.id)).toBe(4);
+  });
+
+  test.each(deferred)("a direct steer with whenIdle=refuse to %s is refused: not_steerable", async (_name, harness) => {
+    const w = await busy();
+    await resolvedTurn(w, harness);
+    await expect(steerMessage(w.env, { ...w.of, message: "now", whenIdle: "refuse" })).rejects.toMatchObject({ code: "not_steerable" });
+    expect(await w.uow.requests.depth(w.session.id)).toBe(3);
+  });
+
+  test.each(deferred)("promoting for %s is refused and leaves the queued message as it was", async (_name, harness) => {
+    const w = await busy();
+    await resolvedTurn(w, harness);
+    await expect(promoteRequest(w.env, { ...w.of, requestId: w.ids[0]! })).rejects.toMatchObject({ code: "not_steerable" });
+    const after = (await w.uow.requests.get(w.ids[0]!))!;
+    expect(after).toMatchObject({
+      kind: SessionRequestKind.Message,
+      disposition: SessionRequestDisposition.NextTurn,
+      state: SessionRequestState.Queued,
+    });
+    expect(requestPromotedAt(after)).toBeNull();
+    expect(text(after)).toBe("one");
+    expect(await w.uow.turnActions.latest(w.turnId, "steer")).toBeNull();
+  });
+
+  const mismatched: readonly (readonly [string, string, string, boolean])[] = [
+    ["resolved Codex over requested Claude Code", HarnessId.ClaudeCode, HarnessId.Codex, true],
+    ["resolved Claude Code over requested Codex", HarnessId.Codex, HarnessId.ClaudeCode, false],
+  ];
+  test.each(mismatched)("promotion with %s follows the resolved harness", async (_name, requested, resolved, accepted) => {
+    const w = await busy();
+    await resolvedTurn(w, resolved, requested);
+    const run = promoteRequest(w.env, { ...w.of, requestId: w.ids[0]! });
+    if (accepted) {
+      await expect(run).resolves.toMatchObject({ request: { kind: SessionRequestKind.Steer } });
+    } else {
+      await expect(run).rejects.toMatchObject({ code: "not_steerable" });
+    }
+  });
+  test.each(mismatched)("a direct steer with %s follows the resolved harness", async (_name, requested, resolved, accepted) => {
+    const w = await busy();
+    await resolvedTurn(w, resolved, requested);
+    const out = await steerMessage(w.env, { ...w.of, message: "now" });
+    expect(out.request.kind).toBe(accepted ? SessionRequestKind.Steer : SessionRequestKind.Message);
+  });
+});
 
 describe("promote: a queued message becomes a steer in one step", () => {
   const refused: readonly (readonly [string, string, (w: World) => Promise<unknown>])[] = [
@@ -68,16 +217,6 @@ describe("promote: a queued message becomes a steer in one step", () => {
         await w.endTurn();
         expect(lease.leaseId).toBeTruthy();
         return await promoteRequest(w.env, { ...w.of, requestId: w.ids[1]! });
-      },
-    ],
-    [
-      "a turn whose harness takes no steer",
-      "not_steerable",
-      async (w) => {
-        const turn = (await w.uow.turns.get(w.turnId))!;
-        turn.harness = "claude_code";
-        await w.uow.turns.save(turn);
-        return await promoteRequest(w.env, { ...w.of, requestId: w.ids[0]! });
       },
     ],
   ];

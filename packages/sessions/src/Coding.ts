@@ -1,6 +1,7 @@
 
 import Ajv2020 from "ajv/dist/2020";
 import { z } from "zod";
+import { HarnessId } from "@agent-harness/core";
 import { normalTags, repoTag } from "@agent-harness/core/MemoryTags";
 import { INTERNAL_HARNESS_NAME } from "@agent-harness/agent/harness/Internal";
 
@@ -187,14 +188,66 @@ export function isCodingRequest(request: Readonly<Record<string, unknown>> | nul
 }
 
 export const OWN_LOOP = INTERNAL_HARNESS_NAME;
-export const STEERED_MID_TURN: ReadonlySet<string> = new Set([OWN_LOOP]);
+/** The Pi adapter's registered harness name (packages/harnesses/src/index.ts). */
+export const PI_HARNESS = "pi";
 
-export function takesSteers(request: Readonly<Record<string, unknown>> | null | undefined, resolvedHarness?: string | null): boolean {
-  if (resolvedHarness) return STEERED_MID_TURN.has(resolvedHarness);
+/**
+ * How a running turn takes input that arrives before it ends (R1, R8-R12).
+ * `live`: the turn takes the input now as an inject or redirect.
+ * `next_turn`: the turn takes no mid-turn input; a direct steer falls back to the next
+ * turn (or is refused when asked), and promoting a queued message is refused with `not_steerable`.
+ */
+export const SteerDelivery = {
+  Live: "live",
+  NextTurn: "next_turn",
+} as const;
+export type SteerDelivery = (typeof SteerDelivery)[keyof typeof SteerDelivery];
+
+/** Why a known or unknown harness has no live steering. */
+export const SteerDeferral = {
+  /** A registered adapter whose live mode has not been verified yet (Claude Code, Pi). */
+  Unverified: "unverified",
+  /** A harness ID this build does not know. */
+  Unknown: "unknown",
+} as const;
+export type SteerDeferral = (typeof SteerDeferral)[keyof typeof SteerDeferral];
+
+/** One decision shared by direct steering, promotion and availability checks. */
+export type SteerCapability =
+  | { readonly kind: typeof SteerDelivery.Live; readonly harness: string }
+  | { readonly kind: typeof SteerDelivery.NextTurn; readonly harness: string; readonly reason: SteerDeferral };
+
+/** Every harness this build ships: the built-in loop and the five registered adapters. */
+const STEER_DELIVERY: ReadonlyMap<string, SteerDelivery> = new Map<string, SteerDelivery>([
+  [OWN_LOOP, SteerDelivery.Live],
+  [HarnessId.Codex, SteerDelivery.Live],
+  [HarnessId.Antigravity, SteerDelivery.Live],
+  [HarnessId.Grok, SteerDelivery.Live],
+  [HarnessId.ClaudeCode, SteerDelivery.NextTurn],
+  [PI_HARNESS, SteerDelivery.NextTurn],
+]);
+
+function requestedHarness(request: Readonly<Record<string, unknown>> | null | undefined): string {
   if (!isCodingRequest(request)) {
-    return true;
+    return OWN_LOOP;
   }
   const agent = (request?.["agent"] ?? {}) as Record<string, unknown>;
   const harness = agent["harness"];
-  return STEERED_MID_TURN.has(typeof harness === "string" && harness !== "" ? harness : OWN_LOOP);
+  return typeof harness === "string" && harness !== "" ? harness : OWN_LOOP;
+}
+
+export function steerCapability(
+  request: Readonly<Record<string, unknown>> | null | undefined,
+  resolvedHarness?: string | null,
+): SteerCapability {
+  const harness = resolvedHarness ? resolvedHarness : requestedHarness(request);
+  const delivery = STEER_DELIVERY.get(harness);
+  if (delivery === SteerDelivery.Live) {
+    return { kind: SteerDelivery.Live, harness };
+  }
+  return {
+    kind: SteerDelivery.NextTurn,
+    harness,
+    reason: delivery === undefined ? SteerDeferral.Unknown : SteerDeferral.Unverified,
+  };
 }

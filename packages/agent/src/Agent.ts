@@ -56,6 +56,7 @@ import type { AiAgentEvent } from "./events/Kinds";
 import { AiSubscriptions } from "./events/Subscriptions";
 import { InternalHarness } from "./harness/Internal";
 import type { IAiHarness, IAiSuspendingHarness } from "./harness/Port";
+import type { IAiSteerDelivery } from "./harness/Services";
 import { recalled, remember, textOf } from "./Memory";
 import type { AiAgentMemory } from "./Memory";
 import type { IAiPricer } from "./Pricer";
@@ -169,6 +170,7 @@ export type AiRequestOptions = {
   readonly delegateRunner?: LegacyAssignmentRunner | null;
   readonly recall?: AiRecall | null;
   readonly hooks?: HookRunScope | null;
+  readonly steerDelivery?: IAiSteerDelivery | null;
   readonly knobs?: Readonly<Record<string, unknown>>;
 };
 
@@ -183,6 +185,7 @@ export type AiResumeOptions = {
   readonly traceparent?: string | null;
   readonly knobs?: Readonly<Record<string, unknown>>;
   readonly hooks?: HookRunScope | null;
+  readonly steerDelivery?: IAiSteerDelivery | null;
 };
 
 function isIdentity(value: string | AiAgentIdentity): value is AiAgentIdentity {
@@ -617,6 +620,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
       assignmentRunner: options.assignmentRunner ?? null,
       delegateRunner: options.assignmentRunner ? null : options.delegateRunner ?? null,
       hooks: options.hooks ?? null,
+      steerDelivery: options.steerDelivery ?? null,
     });
   }
 
@@ -662,6 +666,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
       seq: suspension.seq,
       traceparent: options.traceparent ?? null,
       hooks: options.hooks ?? null,
+      steerDelivery: options.steerDelivery ?? null,
     });
   }
 
@@ -745,6 +750,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
       assignmentRunner?: IAgentAssignmentRunner | null;
       delegateRunner?: LegacyAssignmentRunner | null;
       hooks?: HookRunScope | null;
+      steerDelivery?: IAiSteerDelivery | null;
     },
   ): AiAgentRun {
     const { turnId, createdAt, configured, stream } = options;
@@ -776,6 +782,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
         stream,
         cancellation,
         steering,
+        steerDelivery: options.steerDelivery ?? null,
         tools: this.tools,
         catalog: this.catalog,
         progressive: this.progressive,

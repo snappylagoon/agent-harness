@@ -7,7 +7,7 @@ import { hiddenMessageIds, isShownMessage, shownParts } from "@agent-harness/ses
 
 import { ApiError } from "./Errors";
 import type { AiMessage } from "@agent-harness/core";
-import { type QueueLeaseView, type SessionRequest, requestEditedAt, requestPromotedAt } from "@agent-harness/sessions";
+import { REQUEST_ATTEMPT, RequestAttemptState, requestAttempt, type QueueLeaseView, type SessionRequest, requestEditedAt, requestPromotedAt } from "@agent-harness/sessions";
 import type { DomainChange, GetTurnTraceOutput, IHost, IHostDescription, IHostReport, ImportSessionMemoriesOutput, McpServerListed, MemorySearched, ReadSessionMemoryOutput } from "@agent-harness/host";
 
 type ReadSessionHistoryResult = Awaited<ReturnType<IHost["readHistory"]>>;
@@ -262,14 +262,44 @@ export function commandRunView(out: Awaited<ReturnType<IHost["runCommand"]>>): R
   }
 }
 
+function queueDeliveryView(request: SessionRequest): Record<string, unknown> | null {
+  let attempt;
+  try {
+    attempt = requestAttempt(request);
+  } catch {
+    return { state: "invalid", attemptId: null, cause: null };
+  }
+  switch (attempt.state) {
+    case RequestAttemptState.None:
+    case RequestAttemptState.Applied:
+    case RequestAttemptState.Resolved:
+      return null;
+    case RequestAttemptState.Reserved:
+    case RequestAttemptState.Awaiting:
+    case RequestAttemptState.Accepted:
+      return { state: attempt.state, attemptId: attempt.attemptId, cause: null };
+    case RequestAttemptState.Uncertain:
+      return { state: attempt.state, attemptId: attempt.attemptId, cause: attempt.cause };
+    default:
+      return assertNever(attempt, "request attempt");
+  }
+}
+
+function queueOptionsView(options: Record<string, unknown>): Record<string, unknown> {
+  const { [REQUEST_ATTEMPT]: _attempt, delivery_resolution: _resolution, ...rest } = options;
+  return rest;
+}
+
 export function queueItemView(request: SessionRequest, lease: QueueLeaseView | null, callerId: string): Record<string, unknown> {
   const mine = lease !== null && lease.requestId === request.id ? lease : null;
   return {
     ...request,
+    options: queueOptionsView(request.options),
     position: request.seq,
     editedAt: requestEditedAt(request),
     promotedAt: requestPromotedAt(request),
     lease: mine === null ? null : { holder: mine.holder, holderIsMe: mine.holder === callerId, expiresAt: mine.expiresAt },
+    delivery: queueDeliveryView(request),
   };
 }
 

@@ -11,6 +11,7 @@ import { writeTurnEdges } from "../TurnEdges";
 import { offeringPricesOf, settleTurn } from "../Usage";
 import type { SessionJournal } from "../Journal";
 import { afterTurnEnded } from "./QueueDrain";
+import { reconcileTerminalRequestAttempts } from "./RequestAttemptRecovery";
 import { cancelCheckpoint } from "./SessionCheckpoints";
 import { resolveMemoriesByStatement } from "./SessionMemoryResolution";
 import { type SessionEnv, sessionEmbeddingOf } from "./Support";
@@ -120,6 +121,7 @@ async function abandon(
         await env.uow.rollback();
         return;
       }
+      await reconcileTerminalRequestAttempts(env, turn.sessionId);
       await afterTurnEnded(env, turn.sessionId);
       await events.persisted(turn);
       await events.flush();

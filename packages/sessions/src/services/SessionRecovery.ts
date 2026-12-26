@@ -5,6 +5,13 @@ import { AiRole, aiMessageFromText, newId } from "@agent-harness/core";
 import { isCodingRequest } from "../Coding";
 import { emitTurnNotification } from "../Hooks";
 import { type SessionTurn, SessionTurnState, sessionMessageOf, sessionTurnStateHeld, TurnEventKind } from "../records";
+import {
+  reconcileQueuedRequestAttempts,
+  recoverRequestAttempts,
+  type RecoverRequestAttemptsOutput,
+} from "./RequestAttemptRecovery";
+export type { RecoverRequestAttemptsInput, RecoverRequestAttemptsOutput } from "./RequestAttemptRecovery";
+export { recoverRequestAttempts } from "./RequestAttemptRecovery";
 import { logTurnEnd, writeCause } from "../TurnCause";
 import { sweepPersisted } from "../TurnEvents";
 import { afterTurnEnded } from "./QueueDrain";
@@ -35,6 +42,7 @@ export type RecoverStaleTurnsOutput = {
   readonly closedCalls: number;
   readonly lostJobs: readonly string[];
   readonly approvals: { readonly expired: readonly string[]; readonly canceled: readonly string[] };
+  readonly requestAttempts: RecoverRequestAttemptsOutput;
 };
 
 export async function sayCanceled(env: SessionEnv, turn: SessionTurn): Promise<void> {
@@ -52,6 +60,7 @@ export async function recoverStaleTurns(
   const recovered: string[] = [];
   let closedCalls = 0;
   const gone = new Set<string>();
+  const requestAttempts: { readonly recovered: string[]; readonly invalid: string[] } = { recovered: [], invalid: [] };
   const quietBefore = new Date(now.getTime() - idleForSeconds * 1000);
   const workerGone = input.workerGone ?? null;
   // A turn is abandoned when it has been quiet for `idleForSeconds`, or at once when the worker that holds it is known to be gone: a stop
@@ -102,6 +111,23 @@ export async function recoverStaleTurns(
     if (turn.claimedBy !== null && turn.claimedBy !== INLINE) {
       gone.add(turn.claimedBy);
     }
+    const deadOwner = async (owner: string): Promise<boolean> =>
+      owner === turn.claimedBy || gone.has(owner) || (input.workerGone ? await input.workerGone(owner) : false);
+    const attempts = await recoverRequestAttempts(env, { sessionId: turn.sessionId, ownerGone: deadOwner });
+    requestAttempts.recovered.push(...attempts.recovered);
+    requestAttempts.invalid.push(...attempts.invalid);
+  }
+  try {
+    const attempts = await reconcileQueuedRequestAttempts(env, {
+      ownerGone: input.workerGone ?? null,
+      limit: input.limit ?? 100,
+    });
+    requestAttempts.recovered.push(...attempts.recovered);
+    requestAttempts.invalid.push(...attempts.invalid);
+    await env.uow.commit();
+  } catch (error) {
+    console.warn("the sweep of queued request attempts failed", error);
+    await env.uow.rollback();
   }
   let lostJobs: readonly string[] = [];
   try {
@@ -120,7 +146,7 @@ export async function recoverStaleTurns(
     console.warn("the sweep of stored approvals failed", error);
     await env.uow.rollback();
   }
-  return { recovered, closedCalls, lostJobs, approvals };
+  return { recovered, closedCalls, lostJobs, approvals, requestAttempts };
 }
 
 async function closed(
@@ -182,6 +208,7 @@ export async function timeOutTurn(env: SessionEnv, input: TimeOutTurnInput): Pro
   if (!(await closed(env, turn, SessionTurnState.TimedOut, env.clock.now()))) {
     return false;
   }
+  await recoverRequestAttempts(env, { sessionId: turn.sessionId });
   console.warn(`turn ${turn.id} was ended as timed out by its host`);
   logTurnEnd(turn);
   return true;

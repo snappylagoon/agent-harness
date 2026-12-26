@@ -59,6 +59,8 @@ export type UseQueue = {
   readonly renew: (requestId: string, leaseId: string) => Promise<void>;
   readonly commit: (requestId: string, leaseId: string, text: string, options?: { readonly steer?: boolean }) => Promise<void>;
   readonly cancel: (requestId: string, leaseId: string) => Promise<void>;
+  readonly dismiss: (requestId: string, attemptId: string) => Promise<void>;
+  readonly resend: (requestId: string, attemptId: string) => Promise<void>;
 };
 
 export function useQueue(sessionId: string | null, options: { readonly editing: { readonly requestId: string; readonly leaseId: string } | null }): UseQueue {
@@ -133,6 +135,29 @@ export function useQueue(sessionId: string | null, options: { readonly editing: 
     }
     await refresh();
   };
+
+  const resolveDelivery = async (requestId: string, attemptId: string, resolution: "dismissed" | "resent"): Promise<void> => {
+    if (sessionId === null) {
+      return;
+    }
+    apply({ id: requestId, event: { type: ItemEventType.Delete } });
+    try {
+      await client.turns.queue.resolve({
+        sessionId,
+        requestId,
+        attemptId,
+        resolution,
+        acknowledgeDuplicateRisk: resolution === "resent",
+      });
+      apply({ id: requestId, event: { type: ItemEventType.Deleted } });
+    } catch (error) {
+      refused(requestId, error);
+    }
+    await refresh();
+  };
+
+  const dismiss = (requestId: string, attemptId: string): Promise<void> => resolveDelivery(requestId, attemptId, "dismissed");
+  const resend = (requestId: string, attemptId: string): Promise<void> => resolveDelivery(requestId, attemptId, "resent");
 
   const beginEdit = async (requestId: string): Promise<EditStarted | null> => {
     if (sessionId === null) {
@@ -237,7 +262,7 @@ export function useQueue(sessionId: string | null, options: { readonly editing: 
     await place(requestId, before);
   };
 
-  return { steering, queued, depth: waiting.length, mode, sort, sortable, dragStart, dragOver, dragEnd, drop, move, steer, remove, beginEdit, renew, commit, cancel };
+  return { steering, queued, depth: waiting.length, mode, sort, sortable, dragStart, dragOver, dragEnd, drop, move, steer, remove, beginEdit, renew, commit, cancel, dismiss, resend };
 }
 
 const rank = (order: readonly string[], id: string): number => {

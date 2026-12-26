@@ -10,6 +10,8 @@ import {
 import { adaptReasoningEffort } from "@agent-harness/core/ModelSelection";
 import {
   AiCliHost,
+  AiTurnOutcome,
+  steerPrompt,
   AiPermissionMode,
   AiShellProfile,
   AiToolAccess,
@@ -18,9 +20,13 @@ import {
   commandLinesOf,
   failedEnd,
   aiHarnessCapabilities,
+  aiHarnessEnd,
+  AiSteerDeliveryUncertainty,
   AiSignalHarness,
   type IAiCliNaming,
   type IAiHarnessServices,
+  type IAiSteerDeliveryAttempt,
+  type AiSteer,
   type AiHarnessEnd,
   type AiHarnessSignal,
   type AiAgentContext,
@@ -29,6 +35,7 @@ import {
 } from "@agent-harness/agent";
 import {
   AcpSessionUpdateKind,
+  AcpStopReason,
   AcpToolKind,
   type AcpMcpServer,
   type AcpRequestPermissionParams,
@@ -81,6 +88,11 @@ const ACP_NAMING: IAiCliNaming = {
 
 function isItem(value: unknown): value is Item {
   return typeof value === "object" && value !== null && "type" in value;
+}
+
+function updateMessageId(update: AcpSessionUpdate): string | null {
+  const found = (update as { messageId?: unknown }).messageId;
+  return typeof found === "string" && found !== "" ? found : null;
 }
 
 export interface AntigravityPermissions {
@@ -175,7 +187,7 @@ export class AcpHarness extends AiSignalHarness {
     this.turnId = turnId;
     const isAntigravity = dialect.harness === HarnessId.Antigravity;
     const hostedCall: AcpHostedCall = (kind, input) => readAcpHostedCall(kind, input, (name) => host.offers(name));
-    const mapper = new AcpTurnSignals({ turnId, address: context.settings.modelId, hostedCall });
+    let mapper = new AcpTurnSignals({ turnId, address: context.settings.modelId, hostedCall });
     const seen = new Set<string>();
     const permissionMode = step.permissions ? aiPermissionSettingsEffectiveMode(step.permissions) : AiPermissionMode.Manual;
     const readOnly = step.toolAccess === AiToolAccess.Read || step.permissions?.shellProfile === AiShellProfile.ReadOnly;
@@ -251,8 +263,139 @@ export class AcpHarness extends AiSignalHarness {
       const text = opened.resumed
         ? await continuedConversationPromptResolved(context, step)
         : await conversationPromptResolved(context, step, limits);
-      void client.prompt(turnId, text).then((outcome) => host.inbox.put({ type: "outcome", outcome } satisfies Item));
-      yield* this.read(host, mapper);
+      const pending: AiSteer[] = [];
+      const active = client;
+      let next = text;
+      const staleMessageIds = new Set<string>();
+      let attemptMessageIds = new Set<string>();
+      let cancelledTurn: string | null = null;
+      let activeSteer: AiSteer | null = null;
+      let activeAttempt: IAiSteerDeliveryAttempt | null = null;
+      let acknowledgedSteer: AiSteer | null = null;
+      const requestCancel = (): void => {
+        if (!canCancel(active.state)) return;
+        cancelledTurn = this.turnId;
+        active.cancel(this.turnId);
+      };
+      const holdActive = async (cause: AiSteerDeliveryUncertainty): Promise<void> => {
+        if (activeAttempt !== null) await activeAttempt.uncertain(cause);
+      };
+      const settleOutcome = async (outcome: AcpPromptOutcome): Promise<void> => {
+        if (activeSteer === null) return;
+        if (outcome.kind === "lost") {
+          await holdActive(AiSteerDeliveryUncertainty.TerminalExit);
+          return;
+        }
+        if (outcome.kind === "failed") {
+          await holdActive(AiSteerDeliveryUncertainty.AmbiguousWrite);
+          return;
+        }
+        if (outcome.stopReason === AcpStopReason.Refusal || outcome.stopReason === AcpStopReason.Cancelled) {
+          await holdActive(AiSteerDeliveryUncertainty.AmbiguousWrite);
+          return;
+        }
+        if (activeAttempt !== null) {
+          const accepted = await activeAttempt.accept();
+          if (!accepted) {
+            await activeAttempt.uncertain(AiSteerDeliveryUncertainty.TerminalExit);
+            return;
+          }
+        }
+        step.steering?.acknowledge(activeSteer);
+        acknowledgedSteer = activeSteer;
+      };
+      const settleTurnLost = async (): Promise<void> => {
+        if (activeSteer !== null) await holdActive(AiSteerDeliveryUncertainty.TerminalExit);
+      };
+      // ACP allows only one prompt at a time. Wait for the actual stop before continuing.
+      const unsubscribe = step.steering?.observe((steer) => {
+        pending.push(steer);
+        if (steer.interrupt) requestCancel();
+      });
+      let firstPrompt = true;
+      try {
+        while (true) {
+          if (step.cancellation.requested !== null) {
+            if (activeAttempt !== null) {
+              await activeAttempt.release();
+              activeAttempt = null;
+              activeSteer = null;
+            }
+            yield aiHarnessEnd(AiTurnOutcome.Canceled, { reason: step.cancellation.requested });
+            return;
+          }
+          cancelledTurn = null;
+          attemptMessageIds = new Set<string>();
+          void active.prompt(this.turnId, next).then((outcome) => host.inbox.put({ type: "outcome", outcome } satisfies Item));
+          if (firstPrompt && pending.some((steer) => steer.interrupt)) requestCancel();
+          firstPrompt = false;
+          let end: AiHarnessEnd | undefined;
+          for await (const signal of this.read(host, mapper, settleOutcome, settleTurnLost, staleMessageIds, attemptMessageIds)) {
+            if (signal.signal === "harness_end") end = signal;
+            else yield signal;
+          }
+          if (!end) return;
+          for (const id of attemptMessageIds) staleMessageIds.add(id);
+          const currentSteer = activeSteer;
+          const held = currentSteer !== null && acknowledgedSteer !== currentSteer;
+          activeSteer = null;
+          activeAttempt = null;
+          acknowledgedSteer = null;
+          if (step.cancellation.requested !== null) {
+            yield aiHarnessEnd(AiTurnOutcome.Canceled, { reason: step.cancellation.requested });
+            return;
+          }
+          const interrupted = end.status === AiTurnOutcome.Canceled && cancelledTurn === this.turnId;
+          if (!pending.length || held || (end.status !== AiTurnOutcome.Completed && !interrupted)) {
+            yield end;
+            return;
+          }
+          const head = pending[0];
+          if (head === undefined) {
+            yield end;
+            return;
+          }
+          const converted = await steerPrompt(context, head.message, step);
+          if (step.cancellation.requested !== null) {
+            yield aiHarnessEnd(AiTurnOutcome.Canceled, { reason: step.cancellation.requested });
+            return;
+          }
+          let attempt: IAiSteerDeliveryAttempt | null = null;
+          if (step.steerDelivery !== undefined && step.steerDelivery !== null) {
+            attempt = await step.steerDelivery.reserve(head);
+            if (step.cancellation.requested !== null) {
+              if (attempt !== null) await attempt.release();
+              yield aiHarnessEnd(AiTurnOutcome.Canceled, { reason: step.cancellation.requested });
+              return;
+            }
+            if (attempt === null) {
+              yield end;
+              return;
+            }
+            const written = await attempt.beginWrite();
+            if (step.cancellation.requested !== null) {
+              await attempt.release();
+              yield aiHarnessEnd(AiTurnOutcome.Canceled, { reason: step.cancellation.requested });
+              return;
+            }
+            if (!written) {
+              await attempt.release();
+              yield end;
+              return;
+            }
+          }
+          pending.shift();
+          activeSteer = head;
+          activeAttempt = attempt;
+          next = converted;
+          this.turnId = step.ids();
+          mapper = new AcpTurnSignals({ turnId: this.turnId, address: context.settings.modelId, hostedCall });
+          mapper.harnessSessionId = opened.sessionId;
+          seen.clear();
+        }
+      } finally {
+        unsubscribe?.();
+      }
     } finally {
       this.client = null;
       if (client !== null) {
@@ -262,7 +405,14 @@ export class AcpHarness extends AiSignalHarness {
     }
   }
 
-  private async *read(host: AiCliHost, mapper: AcpTurnSignals): AsyncGenerator<AiHarnessSignal, void, undefined> {
+  private async *read(
+    host: AiCliHost,
+    mapper: AcpTurnSignals,
+    settleOutcome: (outcome: AcpPromptOutcome) => Promise<void>,
+    settleTurnLost: () => Promise<void>,
+    staleMessageIds: ReadonlySet<string>,
+    attemptMessageIds: Set<string>,
+  ): AsyncGenerator<AiHarnessSignal, void, undefined> {
     while (true) {
       const item = await host.inbox.get();
       let end: AiHarnessEnd | null = null;
@@ -270,15 +420,23 @@ export class AcpHarness extends AiSignalHarness {
       const out: AiHarnessSignal[] = [];
       if (isItem(item)) {
         if (item.type === "update") {
-          out.push(...this.tracked(mapper, mapper.update(item.update)));
+          const messageId = updateMessageId(item.update);
+          if (messageId === null || !staleMessageIds.has(messageId)) {
+            if (messageId !== null) attemptMessageIds.add(messageId);
+            out.push(...this.tracked(mapper, mapper.update(item.update)));
+          }
         } else if (item.type === "lost") {
+          await settleTurnLost();
           end = failedAcpEnd(AiErrorCode.CliNoResult, item.reason);
         } else if (item.outcome.kind === "stopped") {
+          await settleOutcome(item.outcome);
           end = endOfStopReason(item.outcome.stopReason);
           usage = item.outcome.usage ?? null;
         } else if (item.outcome.kind === "lost") {
+          await settleOutcome(item.outcome);
           end = failedAcpEnd(AiErrorCode.CliNoResult, item.outcome.reason);
         } else {
+          await settleOutcome(item.outcome);
           end = failedAcpEnd(AiErrorCode.CliApiError, item.outcome.message);
         }
       } else {

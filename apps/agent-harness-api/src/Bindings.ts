@@ -373,6 +373,23 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
     return { request: queueItemView(out.request, null, who(c).id), turn: out.turn };
   },
   "turns.queue.edit.cancel": (c, p) => c.host.cancelQueueEdit({ caller: who(c), sessionId: p.sessionId, requestId: p.requestId, leaseId: p.leaseId }),
+  "turns.queue.resolve": async (c, p) => {
+    const out = await c.host.resolveSteerDelivery({
+      caller: who(c),
+      sessionId: p.sessionId,
+      requestId: p.requestId,
+      attemptId: p.attemptId,
+      resolution: p.resolution,
+      acknowledgeDuplicateRisk: p.acknowledgeDuplicateRisk,
+    });
+    return {
+      request: queueItemView(out.request, null, who(c).id),
+      replacement: out.replacement === null ? null : queueItemView(out.replacement, null, who(c).id),
+      resolution: out.resolution,
+      created: out.created,
+      turn: out.turn,
+    };
+  },
   "commands.list": async (c, p) => pageOf((await c.host.listCommands({ caller: who(c), sessionId: p.sessionId, holds: tokenHolds(c) })).items),
   "commands.run": async (c, p) => commandRunView(await c.host.runCommand({ caller: who(c), sessionId: p.sessionId, command: p.command, arguments: p.arguments, confirmed: p.confirmed, holds: tokenHolds(c) })),
   "user_prompts.list": async (c, p) => pageOf((await c.host.listUserPrompts({ caller: who(c), sessionId: p.sessionId })).items),

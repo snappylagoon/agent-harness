@@ -5,7 +5,8 @@ export { AiSignalHarness, aiHarnessCapabilities } from "./Port";
 export type { AiHarnessCapabilities, IAiHarness, IAiSuspendingHarness } from "./Port";
 export { AiHarnessRegistry, AiNamedHarness, namedEntry } from "./Registry";
 export type { AiHarnessEntry, AiHarnessFactory } from "./Registry";
-export type { IAiCancelView, IAiHarnessServices } from "./Services";
+export { AiSteerDeliveryUncertainty } from "./Services";
+export type { IAiCancelView, IAiHarnessServices, IAiSteerDelivery, IAiSteerDeliveryAttempt } from "./Services";
 export {
   AiApprovalAskedSchema,
   AiApprovalDecidedSchema,

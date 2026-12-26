@@ -6,11 +6,8 @@ import { aiCallError, aiMessagesOpenToolUseIds } from "@agent-harness/core/gener
 import { log } from "@agent-harness/core/generation/index";
 import {
   AiAgentCommandName,
-  AiBoundary,
   AiBudgetCheckedEvent,
-  AiControlAppliedEvent,
   AiGraphRoutedEvent,
-  AiMessageSource,
   AiTurnSuspendedEvent,
 } from "../events/Kinds";
 import { AiCommitError } from "../events/Emitter";
@@ -36,7 +33,7 @@ import type { AiRoute } from "./Route";
 import type { AiTarget } from "./Route";
 import { aiEnding, aiEndingKindOf, aiGraphStepNow, emitEvent } from "./Step";
 import type { AiGraphStep } from "./Step";
-import { announceCancel, announceSteers, appendMessages, settleCancel, settleSteers } from "./Transcript";
+import { announceCancel, announceSteers, appendMessages, appendSteer, settleCancel, settleSteers } from "./Transcript";
 import { aiTransitionNamed, to } from "./Transition";
 import type { AiNodeTransitions, AiTransition } from "./Transition";
 
@@ -652,15 +649,7 @@ export class AiGraph {
     }
     let current = context;
     for (const steer of step.steering.take(AiAgentCommandName.Inject)) {
-      current = await appendMessages(current, [steer.message], step, { source: AiMessageSource.Steer });
-      await emitEvent(step, AiControlAppliedEvent, {
-        commandId: steer.commandId ?? step.ids(),
-        command: steer.command,
-        atBoundary: AiBoundary.BeforeModel,
-        by: steer.by,
-        ref: steer.ref,
-        messageId: current.messages[current.messages.length - 1]?.id ?? null,
-      });
+      current = await appendSteer(current, step, steer);
     }
     return current;
   }
@@ -672,15 +661,7 @@ export class AiGraph {
     const closed = await this.closer.invoke(this.closer.inputFor(context), closing);
     let current = await appendMessages(context, closed.messages, step, { closing: true });
     for (const steer of steers) {
-      current = await appendMessages(current, [steer.message], step, { source: AiMessageSource.Steer });
-      await emitEvent(step, AiControlAppliedEvent, {
-        commandId: steer.commandId ?? step.ids(),
-        command: steer.command,
-        atBoundary: AiBoundary.AfterNode,
-        by: steer.by,
-        ref: steer.ref,
-        messageId: current.messages[current.messages.length - 1]?.id ?? null,
-      });
+      current = await appendSteer(current, step, steer);
     }
     return current;
   }

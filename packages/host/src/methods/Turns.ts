@@ -1,5 +1,6 @@
 
 import type { SessionEnv } from "@agent-harness/sessions/services";
+import { RequestAttemptResolution, type SessionTurn } from "@agent-harness/sessions";
 import {
   TRUSTED_WAKE_METADATA,
   SessionRefused,
@@ -7,6 +8,7 @@ import {
   beginQueueEdit,
   cancelQueueEdit,
   commitQueueEdit,
+  drainQueue,
   moveQueued,
   promoteRequest,
   editMessageFeedback,
@@ -24,6 +26,7 @@ import {
   removeMessageFeedback,
   removeTurnFeedback,
   requestCancel,
+  resolveSteerDelivery,
   sendMessage,
   steerMessage,
   withdrawRequest,
@@ -63,6 +66,8 @@ import type {
   RemoveTurnFeedbackOutput,
   RequestCancelInput,
   RequestCancelOutput,
+  ResolveSteerDeliveryInput,
+  ResolveSteerDeliveryOutput,
   SendMessageInput,
   SendMessageOutput,
   SteerInput,
@@ -171,6 +176,32 @@ export async function commitEdit(host: TurnMethodsHost, input: CommitQueueEditIn
 
 export async function cancelEdit(host: TurnMethodsHost, input: CancelQueueEditInput): Promise<CancelQueueEditOutput> {
   const out = await guarded(() => host.withEnv((env) => cancelQueueEdit(env, input)));
+  if (out.turn?.state === "pending") {
+    host.runDetached(out.turn.id);
+  }
+  return out;
+}
+
+export type HostResolveSteerDeliveryInput = ResolveSteerDeliveryInput;
+
+export type HostResolveSteerDeliveryOutput = ResolveSteerDeliveryOutput & {
+  readonly turn: SessionTurn | null;
+};
+
+export async function resolveDelivery(host: TurnMethodsHost, input: HostResolveSteerDeliveryInput): Promise<HostResolveSteerDeliveryOutput> {
+  const out = await guarded(() =>
+    host.withEnv(async (env) => {
+      const resolved = await resolveSteerDelivery(env, input);
+      let turn: SessionTurn | null = null;
+      if (resolved.resolution === RequestAttemptResolution.Resent && resolved.replacement !== null) {
+        const session = await env.uow.sessions.get(input.sessionId);
+        if (session !== null) {
+          turn = await drainQueue(env, session);
+        }
+      }
+      return { ...resolved, turn };
+    }),
+  );
   if (out.turn?.state === "pending") {
     host.runDetached(out.turn.id);
   }

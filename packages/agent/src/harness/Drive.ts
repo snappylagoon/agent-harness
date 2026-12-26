@@ -32,7 +32,7 @@ import type { AiNode } from "../engine/Node";
 import { AiEndingKind, aiEnding, aiEndingKindOf, aiGraphStepNow, aiGraphStepPrice, emitEvent } from "../engine/Step";
 import type { AiGraphStep } from "../engine/Step";
 import { announce } from "../engine/ToolNotes";
-import { announceCancel, appendMessages, settleCancel, settleSteers } from "../engine/Transcript";
+import { announceCancel, announceSteers, appendMessages, appendSteer, settleCancel, settleSteers } from "../engine/Transcript";
 import {
   AiAskAnsweredEvent,
   AiAskDeclinedEvent,
@@ -581,6 +581,20 @@ async function consume(
   stop: (() => void) | null,
 ): Promise<AiHarnessEnd> {
   const step = turn.step;
+  // Only the driver writes the transcript, in order with the adapter's signals.
+  const recordSteers = async (boundary: boolean): Promise<void> => {
+    if (!step.steering.hasDelivered) return;
+    if (aiMessagesOpenToolUseIds(turn.context.messages).length > 0) {
+      if (!boundary) return;
+      await turn.flush();
+      await turn.closeOpenCalls("the harness continued after steering", AiEndingKind.Closed);
+    }
+    const delivered = step.steering.takeDelivered();
+    await announceSteers(step, delivered);
+    for (const steer of delivered) {
+      turn.context = await appendSteer(turn.context, step, steer);
+    }
+  };
   let cancelAsked = false;
   void step.cancellation.wait().then(() => {
     cancelAsked = true;
@@ -649,6 +663,7 @@ async function consume(
         });
       }
       const signal = got.result.value;
+      if (step.steering.hasDelivered) await recordSteers(signal.signal === "model_started");
       switch (signal.signal) {
         case "model_started": {
           const endedBy = await turn.modelStarted(signal);
@@ -711,6 +726,7 @@ async function consume(
     } else {
       void closing.catch(() => undefined);
     }
+    await recordSteers(true);
   }
 }
 

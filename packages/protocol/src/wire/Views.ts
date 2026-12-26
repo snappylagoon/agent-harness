@@ -312,11 +312,20 @@ export const Request = z.object({
 
 export const QueueLease = z.object({ holder: str, holder_is_me: z.boolean(), expires_at: ts });
 
+export const QueueDeliveryState = z.enum(["reserved", "awaiting", "accepted", "uncertain", "invalid"]);
+export const QueueDeliveryCause = z.enum(["crash", "ambiguous_write", "deadline", "terminal_exit"]);
+export const QueueDelivery = z.object({
+  state: QueueDeliveryState,
+  attempt_id: Id.nullable(),
+  cause: QueueDeliveryCause.nullable(),
+});
+
 export const QueueItem = Request.extend({
   position: int,
   edited_at: nts,
   promoted_at: nts,
   lease: QueueLease.nullable(),
+  delivery: QueueDelivery.nullable().default(null),
 });
 
 export const WaitingOn = z.object({ turn_id: Id.nullable(), state: TurnState.nullable(), since: nts, queue_depth: Count });

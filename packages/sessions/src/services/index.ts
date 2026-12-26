@@ -59,6 +59,7 @@ export * from "./SessionMemoryTags";
 export * from "./SessionQueue";
 export * from "./SessionQueueEdit";
 export * from "./SessionRecovery";
+export * from "./ResolveSteerDelivery";
 export * from "./SessionRegeneration";
 export * from "./AttentionReads";
 export * from "./SessionSubAgents";

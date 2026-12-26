@@ -60,6 +60,7 @@ export {
   aiQuestionExpired,
   aiToolEnded,
   aiToolStarted,
+  AiSteerDeliveryUncertainty,
   drive,
   namedEntry,
 } from "./harness";
@@ -85,12 +86,15 @@ export type {
   IAiCancelView,
   IAiHarness,
   IAiHarnessServices,
+  IAiSteerDelivery,
+  IAiSteerDeliveryAttempt,
   IAiSuspendingHarness,
 } from "./harness";
 export type { IAiPricer } from "./Pricer";
 export { AiHost, failedEnd } from "./harness/Host";
 export type { IAiCallsKnown } from "./harness/Host";
-export { continuedConversationPrompt, continuedConversationPromptResolved, conversationPrompt, conversationPromptResolved } from "./harness/cli/Prompt";
+export type { AiSteer } from "./engine/Steering";
+export { steerPrompt, continuedConversationPrompt, continuedConversationPromptResolved, conversationPrompt, conversationPromptResolved } from "./harness/cli/Prompt";
 export type { CliReplayLimits } from "./harness/cli/Prompt";
 export { launchable } from "./harness/cli/WindowsShim";
 export { stopProcess } from "./harness/cli/Process";

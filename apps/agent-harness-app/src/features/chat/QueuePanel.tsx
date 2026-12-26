@@ -1,4 +1,5 @@
 import { ArrowUpRightIcon, GripVerticalIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import { useState } from "react";
 import type { DragEvent, KeyboardEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -27,7 +28,12 @@ function Row({ item, steerable, queue, onEdit, place }: { item: QueueItem; steer
   const content = item.entry.content as unknown as Dict;
   const attachments = attachmentsOf(content);
   const off = actionsOf(item.ui) === "disabled";
-  const sortable = steerable && place.items.length >= 2;
+  const delivery = item.entry.delivery ?? null;
+  const held = delivery !== null;
+  const attemptId = delivery?.attemptId ?? null;
+  const resolvable = delivery !== null && delivery.state === "uncertain" && attemptId !== null;
+  const [confirming, setConfirming] = useState(false);
+  const sortable = steerable && !held && place.items.length >= 2;
   const dragging = queue.sort.kind === SortKind.Dragging;
   const next = place.items[place.index + 1]?.entry.id ?? null;
   const over = queue.sort.kind === SortKind.Dragging ? queue.sort.over : null;
@@ -110,27 +116,65 @@ function Row({ item, steerable, queue, onEdit, place }: { item: QueueItem; steer
           )}
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
-          {steerable ? (
-            <Tip label="Edit">
-              <Button type="button" variant="ghost" size="icon-xs" aria-label="Edit message" disabled={off} onClick={() => onEdit(id)}>
-                <PencilIcon />
-              </Button>
-            </Tip>
-          ) : null}
-          <Tip label="Delete">
-            <Button type="button" variant="ghost" size="icon-xs" aria-label="Delete message" disabled={off} onClick={() => void queue.remove(id)}>
-              <Trash2Icon />
-            </Button>
-          </Tip>
-          {steerable ? (
-            <Tip label="Steer: stop the running command and answer now">
-              <Button type="button" variant="ghost" size="icon-xs" aria-label="Steer message" disabled={off} onClick={() => void queue.steer(id)}>
-                <ArrowUpRightIcon />
-              </Button>
-            </Tip>
-          ) : null}
+          {held ? (
+            resolvable ? (
+              <>
+                <Button type="button" variant="ghost" size="sm" aria-label="Dismiss uncertain message" disabled={off} onClick={() => void queue.dismiss(id, attemptId!)}>
+                  Dismiss
+                </Button>
+                <Button type="button" variant="ghost" size="sm" aria-label="Resend message" disabled={off} onClick={() => setConfirming(true)}>
+                  Resend
+                </Button>
+              </>
+            ) : null
+          ) : (
+            <>
+              {steerable ? (
+                <Tip label="Edit">
+                  <Button type="button" variant="ghost" size="icon-xs" aria-label="Edit message" disabled={off} onClick={() => onEdit(id)}>
+                    <PencilIcon />
+                  </Button>
+                </Tip>
+              ) : null}
+              <Tip label="Delete">
+                <Button type="button" variant="ghost" size="icon-xs" aria-label="Delete message" disabled={off} onClick={() => void queue.remove(id)}>
+                  <Trash2Icon />
+                </Button>
+              </Tip>
+              {steerable ? (
+                <Tip label="Steer: stop the running command and answer now">
+                  <Button type="button" variant="ghost" size="icon-xs" aria-label="Steer message" disabled={off} onClick={() => void queue.steer(id)}>
+                    <ArrowUpRightIcon />
+                  </Button>
+                </Tip>
+              ) : null}
+            </>
+          )}
         </div>
       </div>
+      {held ? (
+        <p role="status" className="text-xs text-muted-foreground">
+          {resolvable ? "Delivery is uncertain: dismiss it or confirm a resend." : "Delivery is held while its outcome is confirmed."}
+        </p>
+      ) : null}
+      {confirming && resolvable ? (
+        <div role="alertdialog" aria-label="Confirm resend" className="flex flex-wrap items-center gap-2">
+          <p className="min-w-0 flex-1 text-xs text-muted-foreground">This message may already have been delivered. Resend it anyway?</p>
+          <Button type="button" variant="ghost" size="sm" onClick={() => setConfirming(false)}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              setConfirming(false);
+              void queue.resend(id, attemptId!);
+            }}
+          >
+            Resend anyway
+          </Button>
+        </div>
+      ) : null}
       {item.failure === null ? null : (
         <p role="status" className="text-xs text-muted-foreground">
           {item.failure}

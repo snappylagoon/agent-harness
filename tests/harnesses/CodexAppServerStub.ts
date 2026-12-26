@@ -1,4 +1,5 @@
-import { writeFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
+import { AcpErrorCode, JsonRpcErrorCode } from "@agent-harness/acp";
 
 const argv = process.argv.slice(2);
 if (argv.includes("--version")) {
@@ -13,6 +14,25 @@ const send = (message: Record<string, unknown>): void => {
 };
 const notify = (method: string, params: Record<string, unknown>): void => send({ method, params });
 const turn = (status: string): Record<string, unknown> => ({ id: "turn_1", status });
+const WAITING_MODES: ReadonlySet<string> = new Set([
+  "steer",
+  "stale",
+  "late-success",
+  "late-stale",
+  "late-follower",
+  "late-after-cutoff",
+  "steer-exit",
+  "steer-none",
+  "steer-wait",
+  "rejected",
+  "rejected-internal",
+  "rejected-unknown",
+  "lost",
+  "ordered",
+]);
+let steerCount = 0;
+let firstReplied = false;
+const complete = (): void => notify("turn/completed", { threadId: "thr_1", turn: turn("completed") });
 
 let buffer = "";
 const answers = new Map<number, (message: Record<string, unknown>) => void>();
@@ -48,9 +68,78 @@ async function handle(message: Record<string, unknown>): Promise<void> {
     case "thread/start":
       if (mode === "account" || mode === "thread") writeFileSync(decisionFile, JSON.stringify(message.params));
       return send({ id, result: { thread: { id: "thr_1" } } });
+    case "turn/steer": {
+      if (mode === "steer" || mode === "stale") {
+        writeFileSync(decisionFile, JSON.stringify(message.params));
+        send({ id, result: { turnId: mode === "stale" ? "other" : "turn_1" } });
+        return await run();
+      }
+      const input = (message.params as { input?: { text?: string }[] } | undefined)?.input ?? [];
+      const text = input[0]?.text ?? "";
+      steerCount += 1;
+      appendFileSync(decisionFile, `${JSON.stringify({ text, afterFirstReply: firstReplied })}\n`);
+      switch (mode) {
+        case "late-success":
+          complete();
+          setTimeout(() => send({ id, result: { turnId: "turn_1" } }), 150);
+          return;
+        case "late-stale":
+          complete();
+          setTimeout(() => send({ id, result: { turnId: "other" } }), 150);
+          return;
+        case "late-follower":
+          if (steerCount === 1) {
+            complete();
+            setTimeout(() => {
+              firstReplied = true;
+              send({ id, result: { turnId: "turn_1" } });
+            }, 150);
+          } else {
+            send({ id, result: { turnId: "turn_1" } });
+          }
+          return;
+        case "late-after-cutoff":
+          complete();
+          setTimeout(() => send({ id, result: { turnId: "turn_1" } }), 2_400);
+          return;
+        case "steer-exit":
+          process.stderr.write("stub: exit during steer\n");
+          process.exit(3);
+          return;
+        case "rejected":
+          setTimeout(() => send({ id, error: { code: JsonRpcErrorCode.InvalidParams, message: "turn not active" } }), 20);
+          setTimeout(complete, 180);
+          return;
+        case "rejected-internal":
+          setTimeout(() => send({ id, error: { code: JsonRpcErrorCode.InternalError, message: "internal server failure" } }), 20);
+          setTimeout(complete, 180);
+          return;
+        case "rejected-unknown":
+          setTimeout(() => send({ id, error: { code: AcpErrorCode.RequestCancelled, message: "ambiguous server failure" } }), 20);
+          setTimeout(complete, 180);
+          return;
+        case "lost":
+          setTimeout(complete, 80);
+          return;
+        case "ordered":
+          setTimeout(() => {
+            if (steerCount === 1) firstReplied = true;
+            send({ id, result: { turnId: "turn_1" } });
+            if (steerCount === 2) setTimeout(complete, 30);
+          }, steerCount === 1 ? 80 : 20);
+          return;
+        default:
+          return;
+      }
+    }
     case "turn/start":
       if (mode === "account") writeFileSync(`${decisionFile}.turn.json`, JSON.stringify(message.params));
       send({ id, result: { turn: turn("inProgress") } });
+      if (WAITING_MODES.has(mode)) {
+        notify("item/agentMessage/delta", { threadId: "thr_1", turnId: "turn_1", itemId: "msg_1", delta: "starting " });
+        if (mode === "steer-none") setTimeout(complete, 200);
+        return;
+      }
       return await run();
     default:
       return;

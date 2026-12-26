@@ -23,6 +23,7 @@ import type { AiToolInvocation } from "@agent-harness/agent/tools/Contract";
 import { FakeRuntime, runDefault } from "./DefaultSupport";
 import { ScriptedGenerator, agentContext, answer, chatTexts, eventsOf, recordingStep, toolCall } from "./EngineSupport";
 import type { Scripted } from "./EngineSupport";
+import { AiCancellation } from "@agent-harness/agent/engine/Step";
 import type { AiGraphStep } from "@agent-harness/agent/engine/Step";
 
 function loop(): AiGraph {
@@ -33,7 +34,11 @@ function loop(): AiGraph {
   });
 }
 
-function steer(command: AiAgentCommandName, text: string, options: { reason?: string; by?: string; ref?: string } = {}) {
+function steer(
+  command: AiAgentCommandName,
+  text: string,
+  options: { reason?: string; by?: string; ref?: string; interrupt?: boolean } = {},
+) {
   return aiSteer(command, aiMessageFromText(AiRole.USER, text), options);
 }
 
@@ -65,6 +70,23 @@ describe("the thinking tags", () => {
 });
 
 describe("the steering inbox", () => {
+  test("a harness acknowledges each pending correction in order only once", () => {
+    const inbox = new AiSteering();
+    const first = steer(AiAgentCommandName.Inject, "one");
+    const second = steer(AiAgentCommandName.Redirect, "two");
+    inbox.submit(first);
+    const received: string[] = [];
+    const stop = inbox.observe(item => received.push(aiMessageText(item.message)));
+    inbox.submit(second);
+    stop();
+    inbox.acknowledge(second);
+    inbox.acknowledge(first);
+    inbox.acknowledge(first);
+    expect(received).toEqual(["one", "two"]);
+    expect(inbox.takeDelivered()).toEqual([first]);
+    expect(inbox.close()).toEqual([second]);
+  });
+
   test("takes what comes in order, hands over a command at a time, and refuses once closed", () => {
     const inbox = new AiSteering();
     const first = steer(AiAgentCommandName.Inject, "one");
@@ -334,5 +356,267 @@ describe("a redirect", () => {
     expect(applied?.atBoundary).toBe("after_node");
     const entered = eventsOf(events, "graph.entered").map((event) => `${event.node} via ${event.enteredBy}`);
     expect(entered).toContain("custom.once via redirect");
+  });
+
+  test("during a model call closes the open call unheard and restarts without running the tool", async () => {
+    const steering = new AiSteering();
+    class Redirecting extends ScriptedGenerator {
+      override generate(request: ChatRequest): Promise<Scripted> {
+        if (this.calls === 0) {
+          steering.submit(steer(AiAgentCommandName.Redirect, "do this instead", { reason: "changed my mind" }));
+        }
+        return super.generate(request);
+      }
+    }
+    const runtime = new FakeRuntime(() => aiToolCompleted("unused"));
+    const generator = new Redirecting(toolCall("lookup"), answer("Fresh start."));
+
+    const { result, events } = await runDefault(runtime, generator, { steering, stream: false });
+
+    expect(runtime.invoked).toEqual([]);
+    expect(generator.calls).toBe(2);
+    expect(result.status).toBe(AiTurnOutcome.Completed);
+    const tool = result.context.turn.messages.find((m) => m.role === AiRole.TOOL);
+    expect(tool?.content[0]).toMatchObject({ output: "redirected: changed my mind", isError: true });
+    expect(JSON.stringify(generator.requests[1]?.messages)).toContain("do this instead");
+    expect(eventsOf(events, "control.applied")[0]?.atBoundary).toBe("after_node");
+    const entered = eventsOf(events, "graph.entered").map((event) => `${event.node} via ${event.enteredBy}`);
+    expect(entered).toContain("generate via redirect");
+  });
+
+  test("during a running tool keeps the dispatched result, says the new message and enters the entry again", async () => {
+    const steering = new AiSteering();
+    class Redirected extends FakeRuntime {
+      constructor() {
+        super(() => aiToolCompleted("unused"));
+      }
+      override async invoke(call: AiToolInvocation) {
+        this.invoked.push(call.tool);
+        steering.submit(steer(AiAgentCommandName.Redirect, "do this instead", { reason: "changed my mind" }));
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return aiToolCompleted("lookup result");
+      }
+    }
+    const runtime = new Redirected();
+    const generator = new ScriptedGenerator(toolCall("lookup"), answer("Fresh start."));
+
+    const { result, events } = await runDefault(runtime, generator, { steering });
+
+    expect(runtime.invoked).toEqual(["lookup"]);
+    expect(generator.calls).toBe(2);
+    expect(result.status).toBe(AiTurnOutcome.Completed);
+    const second = generator.requests[1]?.messages ?? [];
+    expect(second.map((m) => m.role)).toEqual(["user", "assistant", "tool", "user"]);
+    expect(JSON.stringify(second[2])).toContain("lookup result");
+    expect(JSON.stringify(second[2])).not.toContain("redirected");
+    expect(generator.requests[1] && chatTexts(generator.requests[1]).at(-1)).toBe("do this instead");
+    expect(eventsOf(events, "control.applied")[0]?.atBoundary).toBe("after_node");
+    const entered = eventsOf(events, "graph.entered").map((event) => `${event.node} via ${event.enteredBy}`);
+    expect(entered).toContain("generate via redirect");
+  });
+
+  test("with an inject also waiting closes the open call, redirects, then says the inject before the restarted model call", async () => {
+    const steering = new AiSteering();
+    class Both extends ScriptedGenerator {
+      override generate(request: ChatRequest): Promise<Scripted> {
+        if (this.calls === 0) {
+          steering.submit(steer(AiAgentCommandName.Inject, "also this", { interrupt: false, ref: "r-inject" }));
+          steering.submit(steer(AiAgentCommandName.Redirect, "do this instead", { reason: "changed my mind", ref: "r-redirect" }));
+        }
+        return super.generate(request);
+      }
+    }
+    const runtime = new FakeRuntime(() => aiToolCompleted("unused"));
+    const generator = new Both(toolCall("lookup"), answer("Fresh start."));
+
+    const { result, events } = await runDefault(runtime, generator, { steering, stream: false });
+
+    expect(runtime.invoked).toEqual([]);
+    expect(generator.calls).toBe(2);
+    expect(result.status).toBe(AiTurnOutcome.Completed);
+    expect(chatTexts(generator.requests[1]!).slice(-2)).toEqual(["do this instead", "also this"]);
+    const applied = eventsOf(events, "control.applied").map((event) => `${event.command}:${event.atBoundary}:${event.ref}`);
+    expect(applied).toEqual(["redirect:after_node:r-redirect", "inject:before_model:r-inject"]);
+  });
+});
+
+describe("steering with open tools", () => {
+  test("a non-interrupting inject pending while the model asks for a tool waits for its result", async () => {
+    const steering = new AiSteering();
+    let aborted = false;
+    class Update extends ScriptedGenerator {
+      override generate(request: ChatRequest): Promise<Scripted> {
+        if (this.calls === 0) {
+          steering.submit(steer(AiAgentCommandName.Inject, "one more thing", { interrupt: false, ref: "r-update" }));
+        }
+        return super.generate(request);
+      }
+    }
+    class Steady extends FakeRuntime {
+      constructor() {
+        super(() => aiToolCompleted("unused"));
+      }
+      override async invoke(call: AiToolInvocation) {
+        this.invoked.push(call.tool);
+        call.signal?.addEventListener("abort", () => {
+          aborted = true;
+        });
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return aiToolCompleted("lookup result");
+      }
+    }
+    const runtime = new Steady();
+    const generator = new Update(toolCall("lookup"), answer("Both done."));
+
+    const { result, events } = await runDefault(runtime, generator, { steering, stream: false });
+
+    expect(result.status).toBe(AiTurnOutcome.Completed);
+    expect(aborted).toBe(false);
+    expect(runtime.invoked).toEqual(["lookup"]);
+    const second = generator.requests[1]?.messages ?? [];
+    expect(second.map((m) => m.role)).toEqual(["user", "assistant", "tool", "user"]);
+    expect(JSON.stringify(second[2])).toContain("lookup result");
+    expect(generator.requests[1] && chatTexts(generator.requests[1]).at(-1)).toBe("one more thing");
+    const applied = eventsOf(events, "control.applied")[0];
+    expect(applied).toMatchObject({ command: "inject", atBoundary: "before_model", ref: "r-update" });
+    const kinds = events.map((event) => event.kind);
+    expect(kinds.lastIndexOf("tool.result")).toBeLessThan(kinds.lastIndexOf("control.applied"));
+  });
+});
+
+describe("a stop", () => {
+  test("during a running tool cancels the turn, closes the open call with the reason and rejects a waiting steer", async () => {
+    const cancellation = new AiCancellation();
+    const steering = new AiSteering();
+    let aborted = false;
+    class Stopping extends FakeRuntime {
+      constructor() {
+        super(() => aiToolCompleted("unused"));
+      }
+      override async invoke(call: AiToolInvocation) {
+        this.invoked.push(call.tool);
+        steering.submit(steer(AiAgentCommandName.Inject, "wait for me", { ref: "r-late" }));
+        cancellation.cancel("stop now");
+        return await new Promise<ReturnType<typeof aiToolCompleted>>((resolve) => {
+          call.signal?.addEventListener("abort", () => {
+            aborted = true;
+            resolve(aiToolCompleted("stopped"));
+          });
+        });
+      }
+    }
+    const runtime = new Stopping();
+    const generator = new ScriptedGenerator(toolCall("lookup"), answer("never"));
+
+    const { result, events } = await runDefault(runtime, generator, { steering, cancellation });
+
+    expect(result.status).toBe(AiTurnOutcome.Canceled);
+    expect(result.reason).toBe("stop now");
+    expect(aborted).toBe(true);
+    expect(generator.calls).toBe(1);
+    const tool = result.context.turn.messages.find((m) => m.role === AiRole.TOOL);
+    expect(tool?.content[0]).toMatchObject({ output: "stop now", isError: true });
+    expect(
+      result.context.turn.messages.some((m) => m.role === AiRole.ASSISTANT && aiMessageText(m) === "Request canceled"),
+    ).toBe(true);
+    const control = events.filter((event) => event.kind.startsWith("control."));
+    expect(control.map((event) => `${event.kind}:${"command" in event ? event.command : ""}`)).toEqual([
+      "control.accepted:cancel",
+      "control.applied:cancel",
+      "control.rejected:inject",
+    ]);
+    expect(eventsOf(events, "control.rejected")[0]).toMatchObject({
+      command: "inject",
+      reason: "the turn ended canceled before the steer could be applied",
+      ref: "r-late",
+    });
+  });
+
+  test("after a tool result keeps that result, closes the open call, ends canceled and makes no further model call", async () => {
+    const cancellation = new AiCancellation();
+    class Finishing extends FakeRuntime {
+      constructor() {
+        super(() => aiToolCompleted("unused"));
+      }
+      override async invoke(call: AiToolInvocation) {
+        this.invoked.push(call.tool);
+        if (this.invoked.length === 1) {
+          return aiToolCompleted("first result");
+        }
+        cancellation.cancel("stop after the result");
+        return await new Promise<ReturnType<typeof aiToolCompleted>>((resolve) => {
+          call.signal?.addEventListener("abort", () => resolve(aiToolCompleted("stopped")));
+        });
+      }
+    }
+    const runtime = new Finishing();
+    const twoCalls = AiTurnSchema.parse({
+      message: {
+        id: null,
+        role: AiRole.ASSISTANT,
+        content: [
+          { kind: "tool_use", toolUseId: "tu-1", name: "lookup", input: {} },
+          { kind: "tool_use", toolUseId: "tu-2", name: "lookup", input: {} },
+        ],
+      },
+      stopReason: AiStopReason.ToolUse,
+      usage: { inputTokens: 1, outputTokens: 1 },
+    });
+    const generator = new ScriptedGenerator(twoCalls, answer("never"));
+
+    const { result, events } = await runDefault(runtime, generator, { cancellation, maxConcurrentTools: 1 });
+
+    expect(result.status).toBe(AiTurnOutcome.Canceled);
+    expect(result.reason).toBe("stop after the result");
+    expect(generator.calls).toBe(1);
+    expect(runtime.invoked).toEqual(["lookup", "lookup"]);
+    const toolMessages = result.context.turn.messages.filter((m) => m.role === AiRole.TOOL);
+    expect(toolMessages).toHaveLength(2);
+    expect(JSON.stringify(toolMessages[0])).toContain("first result");
+    expect(JSON.stringify(toolMessages[0])).not.toContain("stop after the result");
+    expect(JSON.stringify(toolMessages[1])).toContain("stop after the result");
+    expect(
+      result.context.turn.messages.some((m) => m.role === AiRole.ASSISTANT && aiMessageText(m) === "Request canceled"),
+    ).toBe(true);
+    const control = events.filter((event) => event.kind.startsWith("control."));
+    expect(control.map((event) => `${event.kind}:${"command" in event ? event.command : ""}`)).toEqual([
+      "control.accepted:cancel",
+      "control.applied:cancel",
+    ]);
+    expect(eventsOf(events, "control.applied")[0]?.atBoundary).toBe("gate");
+  });
+});
+
+describe("a suspension", () => {
+  test("rejects a steer still waiting when the turn parks on an approval", async () => {
+    const steering = new AiSteering();
+    class Waiting extends ScriptedGenerator {
+      override generate(request: ChatRequest): Promise<Scripted> {
+        if (this.calls === 0) {
+          steering.submit(steer(AiAgentCommandName.Inject, "while you wait", { ref: "r-suspend" }));
+        }
+        return super.generate(request);
+      }
+    }
+    const runtime = new FakeRuntime(() => aiToolCompleted("unused"));
+    const generator = new Waiting(toolCall("save"), answer("never"));
+
+    const { result, events } = await runDefault(runtime, generator, { steering, stream: false, suspend: true }, true);
+
+    expect(result.status).toBe(AiTurnOutcome.Suspended);
+    expect(generator.calls).toBe(1);
+    expect(runtime.invoked).toEqual([]);
+    const control = events.filter((event) => event.kind.startsWith("control."));
+    expect(control.map((event) => `${event.kind}:${"command" in event ? event.command : ""}`)).toEqual([
+      "control.accepted:inject",
+      "control.rejected:inject",
+    ]);
+    expect(eventsOf(events, "control.rejected")[0]).toMatchObject({
+      command: "inject",
+      reason: "the turn suspended before the steer could be applied",
+      ref: "r-suspend",
+    });
+    expect(eventsOf(events, "control.applied")).toHaveLength(0);
+    expect(JSON.stringify(result.context.turn.messages)).not.toContain("while you wait");
   });
 });

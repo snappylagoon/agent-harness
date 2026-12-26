@@ -11,6 +11,8 @@ import type { DemoSession, DemoTurn } from "./Backend";
 const QUEUE_MAX_DEPTH = 20;
 const LEASE_SECONDS = 120;
 
+type DeliveryHold = { readonly state: "uncertain"; readonly attemptId: string; readonly cause: string };
+
 type Request = {
   id: string;
   sessionId: string;
@@ -30,6 +32,7 @@ type Request = {
   expiresAt: string | null;
   createdAt: string;
   appliedAt: string | null;
+  delivery: DeliveryHold | null;
 };
 
 type Waiting = { readonly request: Request; text: string; command?: DemoCommandLine; readonly timelineId: string; readonly settings: unknown; editedAt: string | null; promotedAt: string | null };
@@ -42,6 +45,7 @@ export type QueueHooks = {
 
 export type DemoQueue = {
   add(session: DemoSession, text: string, timelineId: string, settings: unknown, command?: DemoCommandLine, files?: readonly unknown[]): { readonly request: Request; readonly depth: number };
+  hold(sessionId: string, text: string): { readonly request: Record<string, unknown> };
   drain(sessionId: string, endedTurn?: DemoTurn): void;
   readonly script: Script;
 };
@@ -49,6 +53,7 @@ export type DemoQueue = {
 export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue {
   const queues = new Map<string, Waiting[]>();
   const leases = new Map<string, Lease>();
+  const resolutions = new Map<string, { readonly resolution: string; readonly replacementId: string | null }>();
   let seq = 0;
   const changed = (sessionId: string): void => context.publish?.(EventType.TurnQueueChanged, sessionId, { session_id: sessionId });
 
@@ -243,9 +248,99 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
       drain(params.sessionId);
       return { released: true, turn: null };
     },
+    "turns.queue.resolve": (params) => {
+      const waiting = find(params.sessionId, params.requestId);
+      const resolution = String(params.resolution);
+      if (resolution !== "dismissed" && resolution !== "resent") {
+        throw fail("invalid_input", `resolution must be 'dismissed' or 'resent'`);
+      }
+      if (resolution === "resent" && params.acknowledgeDuplicateRisk !== true) {
+        throw fail("duplicate_risk_unacknowledged", "resending an uncertain steer may deliver the message twice: acknowledge the duplicate risk explicitly");
+      }
+      const seen = resolutions.get(waiting.request.id);
+      if (seen !== undefined) {
+        if (seen.resolution !== resolution) {
+          throw fail("attempt_already_resolved", `request ${waiting.request.id} was already resolved as ${seen.resolution}`);
+        }
+        const replacement = seen.replacementId === null ? null : (queues.get(params.sessionId) ?? []).find((one) => one.request.id === seen.replacementId);
+        return { request: view(waiting), replacement: replacement === undefined || replacement === null ? null : view(replacement), resolution, created: false, turn: null };
+      }
+      const hold = waiting.request.delivery;
+      if (waiting.request.state !== "queued" || hold === null || hold.state !== "uncertain" || hold.attemptId !== params.attemptId) {
+        throw fail("request_not_uncertain", `request ${params.requestId} has no uncertain delivery attempt ${params.attemptId}`);
+      }
+      if (resolution === "resent" && waiting.request.kind !== "steer") {
+        throw fail("request_not_a_steer", `request ${waiting.request.id} is not a steer`);
+      }
+      const replacement = resolution === "resent" ? (() => {
+        seq += 1;
+        const text = waiting.text;
+        const request: Request = {
+          id: context.nextId("req"),
+          sessionId: params.sessionId,
+          seq,
+          content: { role: "user", content: userContent(text, waiting.command) },
+          authorId: waiting.request.authorId,
+          authorKind: waiting.request.authorKind,
+          kind: "message",
+          disposition: "next_turn",
+          state: "queued",
+          options: {},
+          reason: null,
+          idempotencyKey: null,
+          timelineId: waiting.timelineId,
+          appliedToTurnId: null,
+          coalescedIntoId: null,
+          expiresAt: null,
+          createdAt: context.now(),
+          appliedAt: null,
+          delivery: null,
+        };
+        const next: Waiting = { request, text, ...(waiting.command === undefined ? {} : { command: waiting.command }), timelineId: waiting.timelineId, settings: waiting.settings, editedAt: null, promotedAt: null };
+        queues.set(params.sessionId, [...(queues.get(params.sessionId) ?? []), next].sort((a, b) => a.request.seq - b.request.seq));
+        return next;
+      })() : null;
+      waiting.request.state = "withdrawn";
+      waiting.request.delivery = null;
+      resolutions.set(waiting.request.id, { resolution, replacementId: replacement?.request.id ?? null });
+      changed(params.sessionId);
+      if (replacement !== null) {
+        drain(params.sessionId);
+      }
+      return { request: view(waiting), replacement: replacement === null ? null : view(replacement!), resolution, created: replacement !== null, turn: null };
+    },
   };
 
   return {
+    hold(sessionId, text) {
+      const session = context.sessionOf(sessionId);
+      seq += 1;
+      const request: Request = {
+        id: context.nextId("req"),
+        sessionId,
+        seq,
+        content: { role: "user", content: userContent(text) },
+        authorId: "demo-user",
+        authorKind: "user",
+        kind: "steer",
+        disposition: "inject",
+        state: "queued",
+        options: { taken_by_turn: "turn-demo" },
+        reason: null,
+        idempotencyKey: null,
+        timelineId: session.activeTimelineId,
+        appliedToTurnId: null,
+        coalescedIntoId: null,
+        expiresAt: null,
+        createdAt: context.now(),
+        appliedAt: null,
+        delivery: { state: "uncertain", attemptId: context.nextId("attempt"), cause: "ambiguous_write" },
+      };
+      const waiting: Waiting = { request, text, timelineId: session.activeTimelineId, settings: null, editedAt: null, promotedAt: null };
+      queues.set(sessionId, [...(queues.get(sessionId) ?? []), waiting]);
+      changed(sessionId);
+      return { request: view(waiting) };
+    },
     add(session, text, timelineId, settings, command, files = []) {
       const waiting = queues.get(session.id) ?? [];
       if (listOf(session.id).length >= QUEUE_MAX_DEPTH) {
@@ -271,6 +366,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
         expiresAt: null,
         createdAt: context.now(),
         appliedAt: null,
+        delivery: null,
       };
       waiting.push({ request, text, ...(command === undefined ? {} : { command }), timelineId, settings, editedAt: null, promotedAt: null });
       queues.set(session.id, waiting);

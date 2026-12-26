@@ -7,6 +7,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 | Spec | Status |
 |---|---|
 | [Assignment terminology: config, scripts and current docs](reports/2026-12-26-assignment-config-rename.md) | Partial implementation, 2026-12-26: focused checks and integration mappings; live wording benchmark unavailable, guarded texts and hashes unchanged. |
+| [Steering across all harnesses](2026-12-26-harness-steering.md) | Implemented with live steering checks for Codex and Antigravity. Claude Code and Pi retain next-turn delivery. |
 | [Per-child harness selection](reports/2026-12-26-child-harness.md) | Scripted launch validation baseline. |
 | [Agent session reads and background delivery](reports/2026-12-26-agent-session-snapshot.md) | Measured on a running child. Removes timed reads and uses the existing result delivery to resume the lead. |
 | [agent_stop: stop a delegate session](reports/2026-12-26-agent-stop.md) | Built, not benchmarked: a fourth delegate talk tool (`agent_stop`) cancels a delegate's turn and job as the lead; `agent_message` refuses only a person's stop. |

@@ -376,7 +376,7 @@ export async function* executeClaimed(
     const hookScope = hookEvents !== null ? hookEvents.scope(session) : null;
     let agentRun: AiAgentRun;
     if (resumed) {
-      agentRun = (await resumption(env, made, turn, history, request, effective, events.seq, hookScope)).run;
+      agentRun = (await resumption(env, made, turn, history, request, effective, events.seq, hookScope, sourceJournal.steerDelivery)).run;
     } else {
       let context: AiAgentContext | null = null;
       if (history.length > 0) {
@@ -439,6 +439,7 @@ export async function* executeClaimed(
         traceparent: request.traceparent,
         recall,
         hooks: hookScope,
+        steerDelivery: sourceJournal.steerDelivery,
       });
     }
     agentRun.onEvent(events.saw);

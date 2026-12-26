@@ -15,6 +15,7 @@ import {
   type Session,
   type SessionTurn,
   SessionState,
+  requestHasUnresolvedAttempt,
 } from "../records";
 import { AgentSpecSchema } from "../Spec";
 import { LeaseKind, leaseState, releaseLease } from "./QueueLeases";
@@ -60,6 +61,9 @@ export async function drainQueue(
   const now = env.clock.now();
   const live: SessionRequest[] = [];
   for (const request of await uow.requests.queued(session.id)) {
+    if (requestHasUnresolvedAttempt(request)) {
+      continue;
+    }
     if (request.expiresAt !== null && request.expiresAt.getTime() <= now.getTime()) {
       if (!(await uow.requests.move(request, RequestEventKind.Expire))) {
         continue;
@@ -171,6 +175,9 @@ function skillLoadOf(group: readonly SessionRequest[]): SkillLoad {
 export async function dropQueue(env: SessionEnv, sessionId: string, reason: string): Promise<number> {
   let dropped = 0;
   for (const request of await env.uow.requests.queued(sessionId)) {
+    if (requestHasUnresolvedAttempt(request)) {
+      continue;
+    }
     request.reason = reason;
     if (await env.uow.requests.move(request, RequestEventKind.Drop)) {
       dropped += 1;

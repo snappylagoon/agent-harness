@@ -8,6 +8,7 @@ import {
   AiSuspensionSchema,
   type AiAgentResponse,
   type AiAgentRun,
+  type IAiSteerDelivery,
 } from "@agent-harness/agent";
 import type { AiMessage } from "@agent-harness/core";
 import { type BuiltAgent, isBuiltAgent } from "../Agents";
@@ -37,6 +38,7 @@ export async function resumption(
   settings: AiAgentConfig,
   seq: number,
   hooks: HookRunScope | null = null,
+  steerDelivery: IAiSteerDelivery | null = null,
 ): Promise<{ readonly run: AiAgentRun }> {
   const stored = [...(await env.uow.messages.ofTurns([turn.id]))].sort((a, b) => a.sequence - b.sequence);
   const messages = [...history, ...stored.map((each) => each.message)];
@@ -50,6 +52,7 @@ export async function resumption(
     settings,
     traceparent: request.traceparent,
     hooks,
+    steerDelivery,
   });
   return { run: resumedRun };
 }

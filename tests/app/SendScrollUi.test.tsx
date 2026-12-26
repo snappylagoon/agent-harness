@@ -60,6 +60,7 @@ test.each([
     viewport.scrollTo = (options?: ScrollToOptions | number) => {
       if (typeof options !== "object") return;
       calls.push(options);
+      if (options.behavior === "smooth") return;
       top = options.top ?? top;
       queueMicrotask(() => {
         fireEvent.scroll(viewport);
@@ -71,7 +72,7 @@ test.each([
       fireEvent.wheel(viewport, { deltaY: -120 });
       top = 400;
       fireEvent.scroll(viewport);
-    } else top = 800;
+    } else { top = 800; fireEvent.scroll(viewport); }
     calls.length = 0;
     sending = true;
     const input = ui.getByRole("textbox", { name: "Message" });
@@ -79,7 +80,8 @@ test.each([
     fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
     await ui.findByText("Newest message");
     await waitFor(() => expect(calls.length).toBeGreaterThan(0));
-    expect(calls.some((call) => call.behavior === "smooth")).toBe(behavior === "smooth");
+    if (reduced) expect(calls[0]?.behavior).toBe(behavior);
+    else expect(calls.map(call => call.behavior)).toEqual([behavior]);
   } finally {
     release();
     window.matchMedia = media;

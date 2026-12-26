@@ -76,6 +76,10 @@ describe("sidebar pinned session drag", () => {
     const handle = rows[0]!.querySelector<HTMLElement>("[data-slot=session-pin-handle]")!;
     expect(handle).not.toBeNull();
     expect(handle.getAttribute("draggable")).toBe("false");
+    expect(handle.className).toContain("[@media(hover:hover)]:opacity-0");
+    expect(handle.className).toContain("[@media(hover:hover)]:group-hover/session-row:opacity-100");
+    expect(handle.className).toContain("[@media(hover:hover)]:group-focus-within/session-row:opacity-100");
+    expect(handle.className).toContain("opacity-100");
     expect(rows[0]!.querySelector("a")!.getAttribute("draggable")).toBe("true");
     expect(within(view.getByText("Delta").closest("li")!).queryByText("Delta")?.closest("[data-slot=session-pin-handle]")).toBeNull();
     stubBoxes(rows);

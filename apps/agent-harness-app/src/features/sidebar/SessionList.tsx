@@ -76,7 +76,7 @@ function SessionItem({ row, pinned, current, to, activity, tier, approval = fals
   return (
     <div className="group/session-row relative min-w-0 pb-1 text-muted-foreground">
       {pinDrag === undefined ? null : (
-        <span data-slot="session-pin-handle" aria-hidden="true" title="Drag to reorder" {...pinDrag} className="absolute left-0 top-1 z-10 flex size-5 cursor-grab touch-none items-center justify-center rounded text-muted-foreground hover:text-foreground active:cursor-grabbing">
+        <span data-slot="session-pin-handle" aria-hidden="true" title="Drag to reorder" {...pinDrag} className="absolute left-0 top-1 z-10 flex size-5 cursor-grab touch-none items-center justify-center rounded text-muted-foreground opacity-100 hover:text-foreground active:cursor-grabbing [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/session-row:opacity-100 [@media(hover:hover)]:group-focus-within/session-row:opacity-100">
           <GripVerticalIcon className="size-3.5" aria-hidden="true" />
         </span>
       )}

@@ -15,6 +15,30 @@ function setup(standalone = false) {
   const view = render(<QueryClientProvider client={createQueryClient()}><ClientProvider value={{ client: demo.client, mode: "demo", label: "Demo" }}><AccountUsageButton />{standalone ? <AccountUsagePanel /> : null}</ClientProvider></QueryClientProvider>);
   return { demo, view };
 }
+test.each([
+  [UsageAccountId.Codex, "7d · 3% used"],
+  [UsageAccountId.DeepSeek, "$76.44"],
+  [UsageAccountId.OpenRouter, "Key spend: $5.50"],
+])("hover previews only %s and click opens all accounts", async (id, detail) => {
+  const { view } = setup();
+  const item = await waitFor(() => {
+    const element = view.container.querySelector<HTMLElement>(`[data-provider="${id}"]`);
+    expect(element).toBeTruthy();
+    return element!;
+  });
+  fireEvent.mouseEnter(item);
+  fireEvent.mouseMove(item);
+  const card = await waitFor(() => {
+    const element = document.querySelector('[data-slot="hover-card-content"]');
+    expect(element?.textContent).toContain(detail);
+    return element!;
+  });
+  expect(card.textContent?.match(/Checked /g)).toHaveLength(1);
+  fireEvent.click(item);
+  await waitFor(() => view.getByRole("list", { name: "Account usage" }));
+  await waitFor(() => expect(card.isConnected).toBe(false));
+});
+
 test("the account footer opens separate Codex windows and provider balances", async () => {
   const { view } = setup();
   const trigger = await waitFor(() => view.getByRole("button", { name: "Account usage and balances" }));
@@ -142,4 +166,8 @@ test.each([
   }] });
   fireEvent.click(view.getByRole("button", { name: "Refresh account usage" }));
   await waitFor(() => expect(trigger.textContent).toBe(expected));
+  const item = trigger.querySelector(`[data-provider="${UsageAccountId.Antigravity}"]`)!;
+  fireEvent.mouseEnter(item);
+  fireEvent.mouseMove(item);
+  await waitFor(() => expect(document.querySelector('[data-slot="hover-card-content"]')?.textContent).toContain(labels[0]!));
 });

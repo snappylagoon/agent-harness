@@ -262,7 +262,10 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
         if (result.value === null) throw new Error("This session already has a send in flight.");
         return { started: result.value, scope, nonce, showOptimistic };
       } catch (error) {
-        if (showOptimistic) dispatchOptimisticSend({ type: OptimisticSendEventKind.Failed, nonce });
+        if (showOptimistic) {
+          dispatchOptimisticSend({ type: OptimisticSendEventKind.Failed, nonce });
+          setPendingScrolls(current => current.filter(entry => entry.target.id !== optimisticTurnId(nonce)));
+        }
         throw error;
       }
     },
@@ -275,8 +278,14 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
         } else {
           dispatchOptimisticSend({ type: OptimisticSendEventKind.Settled, nonce });
         }
+        // Confirmation replaces the temporary row. A consumed scroll must not restart.
+        const target = sentTargetOf(started.turn?.id ?? null, started.request.content.id);
+        setPendingScrolls(current => current.flatMap(entry =>
+          entry.target.id !== optimisticTurnId(nonce) ? [entry] : target === null ? [] : [{ scope, target }],
+        ));
+      } else {
+        scrollAfterSend(scope, started.turn?.id ?? null, started.request.content.id);
       }
-      scrollAfterSend(scope, started.turn?.id ?? null, started.request.content.id);
       settle(started, text);
     },
     onError: notifyError,
@@ -458,18 +467,20 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const windowSize = widened.sessionId === sessionId ? widened.size : TRANSCRIPT_WINDOW;
   const hidden = hiddenTurns(views.length, windowSize);
   const older = useOlderTurns(client, sessionId, timelineId, threadKey, transcript.data, hidden);
-  useLayoutEffect(() => {
-    if (pendingScrolls.length === 0) return;
+  const readyScrolls = useMemo(() => {
+    if (pendingScrolls.length === 0) return [];
     const rendered = views.slice(hidden).map((view) => liveView?.turnId === view.turnId ? liveView : view);
     const liveWithUser = liveId ?? (activeOptimistic === null ? null : optimisticTurnId(activeOptimistic.nonce));
-    const ready = pendingScrolls.filter(({ scope, target }) =>
+    return pendingScrolls.filter(({ scope, target }) =>
       scope === sendScope && visible && hasSentMessage(target, rendered, stored, liveWithUser),
     );
-    if (ready.length > 0) scroller.current?.scrollToSent();
-    if (ready.length > 0 || pendingScrolls.some(({ scope }) => scope !== sendScope)) {
-      setPendingScrolls((current) => current.filter((entry) => entry.scope === sendScope && !ready.includes(entry)));
-    }
   }, [pendingScrolls, sendScope, visible, views, hidden, stored, liveView, liveId, activeOptimistic]);
+  useLayoutEffect(() => {
+    if (readyScrolls.length > 0) scroller.current?.scrollToSent();
+    if (readyScrolls.length > 0 || pendingScrolls.some(({ scope }) => scope !== sendScope)) {
+      setPendingScrolls((current) => current.filter((entry) => entry.scope === sendScope && !readyScrolls.includes(entry)));
+    }
+  }, [pendingScrolls, sendScope, readyScrolls]);
   const railSubagents = useSubagentsOfRoot(sessionId).query.data;
   const railAgentRefs = useMemo(() => new Map(railSubagents?.map(item => [item.id, item.agentRef]) ?? []), [railSubagents]);
   const railMarks = useMemo(() => { probeRender("transcript-rail"); return railMarksOf(views, railAgentRefs); }, [views, railAgentRefs]);
@@ -582,7 +593,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
       <div className="flex min-h-0 flex-1">
         { }
         <div className="chat-transcript-column relative flex min-w-0 flex-1 flex-col">
-        <TranscriptScroller handle={scroller} ready={isLoaded(transcriptState) && editorReady} arrived={isLoaded(transcriptState)} className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} liveMark={liveView === null ? null : railMarkOf(presented(liveView), railAgentRefs)} inset={dock.height} messageIdOf={slotKey} onReveal={revealTurn} />}>
+        <TranscriptScroller sending={readyScrolls.length > 0} handle={scroller} ready={isLoaded(transcriptState) && editorReady} arrived={isLoaded(transcriptState)} className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} liveMark={liveView === null ? null : railMarkOf(presented(liveView), railAgentRefs)} inset={dock.height} messageIdOf={slotKey} onReveal={revealTurn} />}>
               <MessageScrollerContent>
                 <ThreadNotice mode={mode} message={transcript.error === null ? "" : messageOf(transcript.error)} onRetry={() => void transcript.refetch()} />
                 <Slot slot={UiSlot.ChatThreadBefore} ctx={slotContext} />

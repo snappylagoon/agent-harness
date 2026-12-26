@@ -222,6 +222,7 @@ export function workspacesTabTests(): void {
         const mark = details.querySelector('[data-ai-mark]')!;
         const checkout = details.querySelector('[data-slot="project-checkout"]')!;
         expect(checkout.getAttribute("title")).toMatch(/Workspace: repair-box\nBranch: fix\/account\nWorktree:/);
+        expect(checkout.className).toContain("group-hover/session-row:text-primary");
         expect(mark.parentElement?.parentElement?.contains(checkout)).toBe(true);
         expect(details.lastElementChild).toBe(time);
       }, WAIT);

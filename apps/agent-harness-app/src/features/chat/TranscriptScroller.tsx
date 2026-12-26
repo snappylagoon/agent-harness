@@ -18,6 +18,8 @@ type Props = {
   readonly buttonStyle?: CSSProperties;
   readonly children: ReactNode;
   readonly overlay?: ReactNode;
+  /** Suspend automatic pinning in the render that inserts the sent row. */
+  readonly sending?: boolean;
   readonly handle?: Ref<TranscriptScrollerHandle>;
   /** Opt in to the open gate: false while the transcript loads, true once its turns are in. The chat is hidden until its end holds still. */
   readonly ready?: boolean;
@@ -91,7 +93,7 @@ function ours(viewport: HTMLElement, top: number, pending: Pending): boolean {
   return top <= pending.settledTop + 1 || Math.abs(top - edge) <= 1;
 }
 
-export function TranscriptScroller({ className, viewportClassName, viewportStyle, buttonStyle, children, overlay, handle, ready, arrived }: Props) {
+export function TranscriptScroller({ className, viewportClassName, viewportStyle, buttonStyle, children, overlay, handle, sending, ready, arrived }: Props) {
   const [state, dispatch] = useReducer(reduceFollow, FOLLOWING);
   const [jump, setJump] = useState<ScrollJump | null>(null);
   const previousTop = useRef(0);
@@ -246,9 +248,13 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
 
   useImperativeHandle(handle, () => ({
     scrollToEnd: () => onPress(JumpDirection.End),
-    scrollToSent: () => (reducedMotion() ? scrollToEndNow() : onPress(JumpDirection.End)),
+    scrollToSent: () => {
+      settle.input();
+      if (reducedMotion()) scrollToEndNow();
+      else onPress(JumpDirection.End);
+    },
     cancel: cancelByInput,
-  }), [cancelByInput, onPress, scrollToEndNow]);
+  }), [cancelByInput, onPress, scrollToEndNow, settle.input]);
 
   const revealMessage = useCallback((messageId: string): void => {
     const node = viewport.current;
@@ -263,7 +269,7 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
 
   return (
     <TranscriptRevealContext.Provider value={revealMessage}>
-      <MessageScrollerProvider autoScroll={followingOf(state) && reveal.current === null} defaultScrollPosition="end">
+      <MessageScrollerProvider autoScroll={!sending && followingOf(state) && reveal.current === null} defaultScrollPosition="end">
         <TranscriptJumpProvider viewport={viewport} dispatch={dispatch}>
           <MessageScroller className={className}>
             <MessageScrollerViewport ref={viewport} data-settling={settle.hidden ? "true" : undefined} aria-live="polite" className={viewportClassName} style={viewportStyle} onWheel={onWheel} onKeyDown={onKeyDown} onScroll={onScroll} onClickCapture={onClickCapture}

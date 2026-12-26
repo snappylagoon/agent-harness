@@ -137,7 +137,7 @@ function useCheckoutDisplay(key: string, measureOverride?: CheckoutMeasure): {
   return { probeRef, measureRef, display };
 }
 
-export function CheckoutSummary({ checkout, onHistory, branchLast = false, branchTone = "text-primary", measure }: {
+export function CheckoutSummary({ checkout, onHistory, branchLast = false, branchTone, measure }: {
   readonly checkout: Checkout;
   readonly onHistory?: (() => void) | undefined;
   readonly branchLast?: boolean;
@@ -156,11 +156,11 @@ export function CheckoutSummary({ checkout, onHistory, branchLast = false, branc
   if (workspace === null && branches.length === 0 && worktrees.length === 0) return null;
   const compact = display === CheckoutDisplay.IconsOnly;
   const branch = branches.length === 0 ? null : onHistory === undefined
-    ? <span className={`flex min-w-0 items-center gap-1 ${compact ? "shrink-0" : "flex-1"} ${branchTone}`}><GitBranchIcon aria-hidden className="size-3 shrink-0" /><span className={compact ? "sr-only" : "truncate"}><span className="sr-only">Branch </span>{branchText}</span></span>
+    ? <span className={`flex min-w-0 items-center gap-1 ${compact ? "shrink-0" : "flex-1"} ${branchTone ?? "text-primary"}`}><GitBranchIcon aria-hidden className="size-3 shrink-0" /><span className={compact ? "sr-only" : "truncate"}><span className="sr-only">Branch </span>{branchText}</span></span>
     : (() => {
         const button = (
           <button type="button" title="" aria-label={`Open Git history: ${branchText}`} onClick={onHistory}
-            className={`flex min-h-6 min-w-0 items-center gap-1 rounded-sm text-left ${compact ? "shrink-0" : "flex-1"} ${branchTone} hover:underline focus-visible:outline focus-visible:outline-offset-[-1px]`}>
+            className={`flex min-h-6 min-w-0 items-center gap-1 rounded-sm text-left ${compact ? "shrink-0" : "flex-1"} ${branchTone ?? "text-primary"} hover:underline focus-visible:outline focus-visible:outline-offset-[-1px]`}>
             <GitBranchIcon aria-hidden className="size-3 shrink-0" />
             {compact ? null : <FadeText className="min-w-0">{branchText}</FadeText>}
           </button>
@@ -171,7 +171,7 @@ export function CheckoutSummary({ checkout, onHistory, branchLast = false, branc
     <span
       data-slot="project-checkout"
       data-display={display}
-      className="flex min-w-0 items-center gap-1.5 overflow-hidden text-xs text-muted-foreground"
+      className={`flex min-w-0 items-center gap-1.5 overflow-hidden text-xs ${branchTone ?? "text-muted-foreground"}`}
       title={compact ? undefined : heading}
     >
       {workspace === null ? null : <span className={`flex min-w-0 items-center gap-1 ${compact ? "shrink-0" : "flex-1"}`}><MonitorIcon aria-hidden className="size-3 shrink-0" /><span className={compact ? "sr-only" : "truncate"}><span className="sr-only">Workspace </span>{workspace}</span></span>}

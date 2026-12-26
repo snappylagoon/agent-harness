@@ -8,10 +8,13 @@ A harness is whatever runs the loop of one turn. This page covers the six we hav
 
 The context meter and session usage prefer the context window the running harness reports with its latest request:
 Codex's `modelContextWindow` in `thread/tokenUsage/updated`, and the `size` sent with `used` in ACP `usage_update` (Grok,
-Antigravity). That runtime window is used only while the measurement is the latest request of the turn's session, the
-session's selected model route is the one it ran on, and no compaction, settings change, model change, resume or new turn
-has made it stale; otherwise the catalogue budget below applies. The measurement carries the latest request's full prompt
+Antigravity). That runtime window is used only while the measurement is the latest request of the turn's session and no compaction,
+settings change, model change, resume or new turn has made it stale. Provider measurements must match the session's
+selected model route; when a native harness measurement has no provider route, its harness session id identifies the
+measurement. Otherwise the published model limit below applies. The measurement carries the latest request's full prompt
 (`inputTokens`, cached input counted once) apart from the billed usage, which keeps the cumulative turn totals.
+When Codex, Grok or Antigravity supplies only aggregate billing, the meter marks the prompt size as an estimate
+based on the recorded components. The billing totals remain unchanged.
 
 The optional `harnesses.models` limit metadata carries context, maximum prompt and maximum output independently.
 Each value names the installed model, source field, discovery source, retrieval time and installed-model scope
@@ -20,10 +23,10 @@ rows and discovery adapters supply documented limits for their known exact ident
 aliases, Codex account GPT models, Antigravity Gemini/Claude families, Grok models); an identity with no documented
 figures stays unknown, and names never supply a limit.
 Settings > Harnesses shows these quantities on expandable model cards, and the model picker preserves them. As the
-fallback when no current runtime window applies, the context meter and session usage use half of a harness model's input
-ceiling (its prompt limit, else its context window), with a minimum of 4,096 tokens, as the session's context budget
-(`contextWindowOfSession`). Claude Code and Pi report no window (their protocol has none), and the native `agent-harness`
-loop uses the model's catalogue window.
+fallback when no current runtime window applies, the context meter and session usage use a harness model's advertised
+prompt limit, else its context window, as the model-limit denominator (`contextWindowOfSession`). Claude Code and Pi
+report no runtime window (their protocol has none); they use published model limits when available. The native
+`agent-harness` loop uses the model's catalogue window. Compaction thresholds remain independent of this display limit.
 
 The existing availability event invalidates both status and models after probing or sign-in. Model discovery is
 single-flight per probe. Older probes cannot replace newer pending probes, stale discovery returns the latest

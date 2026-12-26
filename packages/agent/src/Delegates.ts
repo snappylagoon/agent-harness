@@ -2,8 +2,8 @@
 import { softTimeLimitReached } from "./engine/Budget";
 import type { AiAgent } from "./Agent";
 import type { AiAgentEvent } from "./events/Kinds";
-import { AGENT_LIST, AGENT_START, AGENT_START_MAX, AiErrorCode, assertNever, isAiCallError, type AiReasoningEffort } from "@agent-harness/core";
-import { adaptReasoningEffort, LOCAL_REASONING_CHOICES } from "@agent-harness/core/ModelSelection";
+import { AGENT_LIST, AGENT_START, AGENT_START_MAX, HARNESS_IDS, HARNESS_NAME, AiErrorCode, assertNever, isAiCallError, type AiReasoningEffort } from "@agent-harness/core";
+import { adaptReasoningEffort, AI_REASONING_EFFORTS, aiReasoningEffortOf, LOCAL_REASONING_CHOICES } from "@agent-harness/core/ModelSelection";
 import { AiTurnOutcome } from "./records/Outcome";
 import type { AiAgentResponse } from "./Response";
 import { aiAgentResponseOutputText } from "./Response";
@@ -53,6 +53,10 @@ export type AiDelegate = {
   readonly maxRunning?: number;
   readonly issue?: "required" | "optional";
   readonly taskFolder?: "optional";
+  readonly selection?: {
+    readonly harness: string;
+    readonly validateNative: (harness: string, model: string, reasoning?: string) => Promise<string | null>;
+  };
   readonly validateModel?: (address: string) => Promise<string | null>;
   readonly onEvent?: (event: AiAgentEvent, call: { readonly delegate: string; readonly callId: string }) => void;
   readonly onFinish?: (finish: AiDelegateFinish) => void;
@@ -84,6 +88,7 @@ export interface IAiDelegateRunner {
     readonly instructions: string | undefined;
     readonly issue?: number;
     readonly taskFolder?: string;
+    readonly harness?: string;
     readonly model?: string;
     readonly reasoning?: AiReasoningEffort;
     readonly budget: { readonly maxSteps?: number; readonly maxSeconds?: number; readonly wrapUpSeconds?: number; readonly softSeconds?: boolean };
@@ -109,13 +114,17 @@ const TASK_FOLDER_PROPERTY = {
   description: "Optional: the name of a new task folder for this sub-agent to work in. Leave it out and the sub-agent works in your folder.",
 } as const;
 
-const MODEL_PROPERTY = {
-  type: "string",
-  description:
-    "Optional: the model this sub-agent runs on, as <provider>:<offering> of the model catalogue. Leave it out and the sub-agent runs on the model you run on; give it only to pick another model for this one sub-agent.",
+const HARNESS_PROPERTY = {
+  type: "string", enum: [HARNESS_NAME, ...HARNESS_IDS],
+  description: "Defaults to the lead's harness. When switching, also supply a model from the selected harness.",
 } as const;
 
-const REASONING_PROPERTY = { type: "string", enum: LOCAL_REASONING_CHOICES } as const;
+const MODEL_PROPERTY = {
+  type: "string",
+  description: `Model listed by the selected harness. For ${HARNESS_NAME} use <provider>:<offering>. Omit to keep the lead's model on the same harness.`,
+} as const;
+
+const reasoningProperty = (native: boolean) => ({ type: "string", enum: native ? AI_REASONING_EFFORTS : LOCAL_REASONING_CHOICES } as const);
 
 const TIMEOUT_SECONDS_PROPERTY = {
   type: "number",
@@ -124,7 +133,7 @@ const TIMEOUT_SECONDS_PROPERTY = {
     "Optional: time limit in seconds for this sub-agent. Leave it out for no time limit. When reached, the sub-agent is steered to summarize and finish its work with tool calls disabled.",
 } as const;
 
-export function delegateSchemaOf(delegate: Pick<AiDelegate, "issue" | "validateModel" | "taskFolder">): {
+export function delegateSchemaOf(delegate: Pick<AiDelegate, "issue" | "validateModel" | "taskFolder" | "selection">): {
   readonly type: "object";
   readonly properties: Record<string, unknown>;
   readonly required: readonly string[];
@@ -137,8 +146,9 @@ export function delegateSchemaOf(delegate: Pick<AiDelegate, "issue" | "validateM
       task: TASK_PROPERTY,
       ...(issue ? { issue: ISSUE_PROPERTY } : {}),
       ...(delegate.taskFolder === undefined ? {} : { task_folder: TASK_FOLDER_PROPERTY }),
+      ...(delegate.selection === undefined ? {} : { harness: HARNESS_PROPERTY }),
       ...(delegate.validateModel === undefined ? {} : { model: MODEL_PROPERTY }),
-      reasoning: REASONING_PROPERTY,
+      reasoning: reasoningProperty(delegate.selection !== undefined),
       timeout_seconds: TIMEOUT_SECONDS_PROPERTY,
     },
     required: delegate.issue === "required" ? ["task", "issue"] : ["task"],
@@ -147,7 +157,7 @@ export function delegateSchemaOf(delegate: Pick<AiDelegate, "issue" | "validateM
 }
 
 function startSchemaOf(delegates: readonly AiDelegate[]) {
-  const has = (key: "issue" | "taskFolder" | "validateModel"): boolean => delegates.some((delegate) => delegate[key] !== undefined);
+  const has = (key: "issue" | "taskFolder" | "validateModel" | "selection"): boolean => delegates.some((delegate) => delegate[key] !== undefined);
   return {
     type: "object",
     properties: {
@@ -163,8 +173,9 @@ function startSchemaOf(delegates: readonly AiDelegate[]) {
             task: TASK_PROPERTY,
             ...(has("issue") ? { issue: ISSUE_PROPERTY } : {}),
             ...(has("taskFolder") ? { task_folder: TASK_FOLDER_PROPERTY } : {}),
+            ...(has("selection") ? { harness: HARNESS_PROPERTY } : {}),
             ...(has("validateModel") ? { model: MODEL_PROPERTY } : {}),
-            reasoning: REASONING_PROPERTY,
+            reasoning: reasoningProperty(has("selection")),
             timeout_seconds: TIMEOUT_SECONDS_PROPERTY,
           },
           required: ["agent", "task"],
@@ -295,19 +306,31 @@ export class AiDelegateRuntime implements IAiToolRuntime {
     if (folder !== undefined && (typeof folder !== "string" || folder.trim() === "" || delegate.taskFolder === undefined)) {
       return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", "task_folder: give the name of a new task folder, or leave it out");
     }
-    const model = call.input["model"];
-    if (model !== undefined && (typeof model !== "string" || model.trim() === "" || delegate.validateModel === undefined)) {
-      return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", "model: give a <provider>:<offering> address of the model catalogue, or leave it out");
+    const requested = call.input["harness"];
+    const selection = delegate.selection;
+    if (requested !== undefined && (!selection || !call.delegates || !HARNESS_PROPERTY.enum.some(id => id === requested))) {
+      return aiToolFailedWith(AiToolErrorKind.Input, AiErrorCode.InvalidInput, "harness: choose an available harness for this delegate");
     }
-    if (typeof model === "string" && delegate.validateModel !== undefined) {
-      const refused = await delegate.validateModel(model);
-      if (refused !== null) {
-        return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", `model: ${refused}. Pick another model of the catalogue, or leave model out to use your own.`);
-      }
+    const harness = typeof requested === "string" ? requested : selection?.harness;
+    const model = call.input["model"];
+    if (harness !== selection?.harness && model === undefined) {
+      return aiToolFailedWith(AiToolErrorKind.Input, AiErrorCode.InvalidInput, "model: choose a model when changing harness");
+    }
+    if (model !== undefined && (typeof model !== "string" || model.trim() === "" || delegate.validateModel === undefined)) {
+      return aiToolFailedWith(AiToolErrorKind.Input, AiErrorCode.InvalidInput, "model: give a model listed by the selected harness");
     }
     const reasoning = call.input["reasoning"];
-    if (reasoning !== undefined && !LOCAL_REASONING_CHOICES.some((choice) => choice === reasoning)) {
-      return aiToolFailedWith(AiToolErrorKind.Input, AiErrorCode.InvalidInput, `reasoning: give one of ${LOCAL_REASONING_CHOICES.join(", ")}, or leave it out`);
+    const choices = harness && harness !== HARNESS_NAME ? AI_REASONING_EFFORTS : LOCAL_REASONING_CHOICES;
+    if (reasoning !== undefined && !choices.some((choice) => choice === reasoning)) {
+      return aiToolFailedWith(AiToolErrorKind.Input, AiErrorCode.InvalidInput, `reasoning: give one of ${choices.join(", ")}, or leave it out`);
+    }
+    if (typeof model === "string" && delegate.validateModel !== undefined) {
+      const refused = selection && harness && harness !== HARNESS_NAME
+        ? await selection.validateNative(harness, model, typeof reasoning === "string" ? reasoning : undefined)
+        : await delegate.validateModel(model);
+      if (refused !== null) {
+        return aiToolFailedWith(AiToolErrorKind.Input, AiErrorCode.InvalidInput, refused);
+      }
     }
     const givenTimeout = call.input["timeout_seconds"];
     if (givenTimeout !== undefined && givenTimeout !== null && timeoutSecondsOf(givenTimeout) === null) {
@@ -417,7 +440,7 @@ export class AiDelegateRuntime implements IAiToolRuntime {
     const issue = delegate.issue !== undefined ? issueNumberOf(call.input["issue"]) : null;
     const folder = typeof call.input["task_folder"] === "string" ? call.input["task_folder"].trim() : null;
     const chosen = typeof call.input["model"] === "string" ? call.input["model"] : null;
-    const reasoning = LOCAL_REASONING_CHOICES.find((choice) => choice === call.input["reasoning"]);
+    const reasoning = aiReasoningEffortOf(call.input["reasoning"]);
     if (call.delegates !== undefined) {
       const controller = new AbortController();
       const stop = (): void => controller.abort();
@@ -436,6 +459,7 @@ export class AiDelegateRuntime implements IAiToolRuntime {
           instructions: delegate.instructions,
           ...(issue === null ? {} : { issue }),
           ...(folder === null ? {} : { taskFolder: folder }),
+          ...(typeof call.input["harness"] === "string" ? { harness: call.input["harness"] } : {}),
           ...(chosen === null ? {} : { model: chosen }),
           ...(reasoning === undefined ? {} : { reasoning }),
           budget,

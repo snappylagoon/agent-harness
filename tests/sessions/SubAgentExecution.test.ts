@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { HARNESS_NAME, HarnessId } from "@agent-harness/core";
 import { AiClient } from "@agent-harness/core/Client";
 import { defaultClient } from "@agent-harness/core/bindings/Defaults";
 import { BINDING_SHAPE_CHAT } from "@agent-harness/core/Execution";
@@ -41,11 +42,11 @@ test.each([undefined, "not json", "{}"])("legacy or invalid metadata %s does not
 
 test("result context survives string-metadata serialization and stays separate from the request", () => {
   const child = turn();
-  child.metadata = { delegate: "child", ...subAgentRequestMetadata({ reasoning: "high", inheritedModel: null, inheritedReasoning: null }) };
+  child.metadata = { delegate: "child", ...subAgentRequestMetadata({ harness: "codex", reasoning: "high", inheritedModel: null, inheritedReasoning: null }) };
   recordSubAgentResult(child, { context: { settings: { modelId: "test:default", reasoning: "low" } } } as AiAgentResponse);
   child.metadata = JSON.parse(JSON.stringify(child.metadata));
   const details = subAgentExecutionOf(child);
-  expect(details).toMatchObject({ requested: { reasoning: "high" }, effective: { model: "test:default", reasoning: "low", source: SubAgentExecutionSource.ResultContext } });
+  expect(details).toMatchObject({ harness: "codex", requested: { reasoning: "high" }, effective: { model: "test:default", reasoning: "low", source: SubAgentExecutionSource.ResultContext } });
   expect(child.metadata.delegate).toBe("child");
   const wire = SubAgentExecution.parse(toWire(SubAgentExecution, details));
   expect(wire.reasoning_source).toBe(SubAgentSelectionSource.Override);
@@ -86,15 +87,21 @@ test("Flash child persists requested medium and dispatched high through the real
   const world = await subAgentWorld([], () => []);
   const runner = new SessionDelegateRunner(world.env, { startTurn, executeTurn }, world.session.id, null);
   const result = await runner.run({
-    delegate: { name: "researcher", description: "Finds", agent: delegateAgent("researcher", new ScriptedGenerator(), { client }) },
+    delegate: {
+      name: "researcher", description: "Finds", agent: delegateAgent("researcher", new ScriptedGenerator(), { client }),
+      selection: { harness: HarnessId.Codex, validateNative: async () => "not a Codex model" },
+    },
+    harness: HARNESS_NAME,
     task: "find", callId: "call", caller: ann, approver: null, signal: undefined, instructions: undefined, budget: {},
     model: "deepseek:deepseek-flash", reasoning: "medium",
   });
   await world.uow.commit();
+  expect((await world.uow.sessionSettings.latest(result.childSessionId!))?.config.harness).toBe(HARNESS_NAME);
   expect(requests[0]?.reasoning?.effort).toBe("high");
   const children = await listSubAgents(world.env, { caller: ann, sessionId: world.session.id });
   const details = children.find((child) => child.id === result.childSessionId)?.execution;
   expect(details).toMatchObject({
+    harness: HARNESS_NAME,
     requested: { model: "deepseek:deepseek-flash", reasoning: "medium" },
     reasoningSource: SubAgentSelectionSource.Override,
     effective: { model: "deepseek:deepseek-flash", reasoning: "high", source: SubAgentExecutionSource.DispatchedRequest },

@@ -12,6 +12,7 @@ export async function childReasoningSelection(input: {
   readonly parentReasoning: string | null;
   readonly inherit: boolean;
   readonly defaultModel: string;
+  readonly validateNative?: (model: string, effort?: string) => Promise<string | null>;
 }, client: Pick<AiClient, "resolve">) {
   const inheritedModel = input.model ?? (input.inherit ? input.parentModel : null);
   const model = input.reasoning !== undefined ? inheritedModel ?? input.defaultModel : inheritedModel;
@@ -19,10 +20,14 @@ export async function childReasoningSelection(input: {
   const reasoning = input.reasoning !== undefined
     ? aiReasoningEffortOf(input.reasoning)
     : input.inherit && !switchingModel ? input.parentReasoning : null;
-  if (input.reasoning !== undefined) {
-    if (reasoning == null) {
-      throw new AiDelegateRefused(AiErrorCode.InvalidInput, "reasoning: give a recognized reasoning effort, or leave it out");
-    }
+  if (input.reasoning !== undefined && reasoning == null) {
+    throw new AiDelegateRefused(AiErrorCode.InvalidInput, "reasoning: give a recognized reasoning effort, or leave it out");
+  }
+  if (input.validateNative) {
+    if (!model) throw new AiDelegateRefused(AiErrorCode.InvalidInput, "model: select a harness model");
+    const refused = await input.validateNative(model, reasoning ?? undefined);
+    if (refused !== null) throw new AiDelegateRefused(AiErrorCode.InvalidInput, refused);
+  } else if (input.reasoning !== undefined && reasoning != null) {
     const target = model ?? input.defaultModel;
     const resolved = await client.resolve(target);
     if (!isResolvedModel(resolved)) {

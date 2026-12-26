@@ -20950,6 +20950,9 @@
                               "execution": {
                                 "type": "object",
                                 "properties": {
+                                  "harness": {
+                                    "type": "string"
+                                  },
                                   "requested": {
                                     "type": "object",
                                     "properties": {
@@ -21509,6 +21512,9 @@
                               "execution": {
                                 "type": "object",
                                 "properties": {
+                                  "harness": {
+                                    "type": "string"
+                                  },
                                   "requested": {
                                     "type": "object",
                                     "properties": {
@@ -47164,6 +47170,9 @@
                                       "string",
                                       "null"
                                     ]
+                                  },
+                                  "stale": {
+                                    "type": "boolean"
                                   },
                                   "windows": {
                                     "type": "array",

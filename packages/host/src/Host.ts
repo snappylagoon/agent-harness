@@ -158,7 +158,7 @@ import type { SelfEditCallerInput } from "./methods/SelfEdit";
 import type { FolderScope } from "@agent-harness/core";
 import { WorkspaceAccess, sessionReach, workspaceFolderStore } from "@agent-harness/agent";
 import type { WorkspaceFolder } from "@agent-harness/agent";
-import { HarnessId } from "@agent-harness/core";
+import { HARNESS_NAME, HarnessId } from "@agent-harness/core";
 import type { CreateSelfEditInput } from "@agent-harness/core";
 import type { SelfEditJob } from "@agent-harness/core";
 import type { SelfEditCommandInput } from "@agent-harness/sessions/services";
@@ -238,7 +238,7 @@ import {
   referencePathsOf,
   setHostEnv,
 } from "@agent-harness/sessions";
-import { DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT, boundAgentOverlay, catalogDelegates, catalogLeadOf, leadDelegateIds, missingOf, toolsOfOverlay } from "./BoundAgent";
+import { DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT, boundAgentOverlay, catalogDelegates, delegateSelection, type DelegateModels, catalogLeadOf, leadDelegateIds, missingOf, toolsOfOverlay } from "./BoundAgent";
 import { canonicalAgentId } from "@agent-harness/core";
 import type { AgentOverlayFor } from "./BoundAgent";
 import { MemoryTurnFeed, type ITurnFeed, type MemoryTurnFeedOptions } from "@agent-harness/sessions/Feed";
@@ -1166,6 +1166,7 @@ export function registryAgentSource(
   onToolOwners?: (session: Session, owners: ReadonlyMap<string, string>) => void,
   delegateOptions?: (scope: { readonly sessionId: string; readonly projectId: string | null; readonly leadId: string | null }, delegateIds: readonly string[]) => Promise<(agentId: string) => IDelegateOptions>,
   delegateToolPerAgent = false,
+  delegateModels: DelegateModels = async () => undefined,
 ): IAgentSource {
   return {
     agentFor: async (session, config, options) => {
@@ -1226,7 +1227,7 @@ export function registryAgentSource(
         const lead = catalogLeadOf(bound);
         const delegateScope = { sessionId: session.id, projectId: project === null ? null : project.projectId, leadId: lead.id };
         const optionsOf = delegateOptions === undefined ? (): IDelegateOptions => ({}) : await delegateOptions(delegateScope, leadDelegateIds(root, lead));
-        delegates = [...(agent.delegates ?? []), ...catalogDelegates(root, placeholder, new Set((agent.delegates ?? []).map((delegate) => delegate.name)), lead, config.limits?.maxRunningDelegates ?? defaultRunningDelegates(), optionsOf, !delegateToolPerAgent)];
+        delegates = [...(agent.delegates ?? []), ...catalogDelegates(root, placeholder, new Set((agent.delegates ?? []).map((delegate) => delegate.name)), lead, config.limits?.maxRunningDelegates ?? defaultRunningDelegates(), optionsOf, !delegateToolPerAgent, delegateSelection(harness ?? HARNESS_NAME, delegateModels))];
       }
       const readChildren = reading !== undefined && (options.binding?.agentId === DEFAULT_PROJECT_AGENT || canonicalAgentId(session.agentRef) === DEFAULT_PROJECT_AGENT || (delegates?.length ?? 0) > 0)
         ? async () => await reading((uow) => runningChildren(uow, session.id)) as Awaited<ReturnType<typeof runningChildren>>
@@ -1299,8 +1300,8 @@ function withOperationModels(agent: HostAgent, models: HostOptions["operationMod
   return { ...agent, settings: { ...agent.settings, operations } as AiAgentConfigInput };
 }
 
-export function boundAgentSource(root: IKernel["root"], agent: HostAgent, systemPrompt?: SystemPromptSource, offerCatalog = false, bindings?: ProjectBindings, onNoteSkipped?: (name: string, error: unknown) => void, meterOf?: (session: Session) => () => Promise<MeterReading | null>, pluginTools?: Parameters<typeof registryAgentSource>[8], onToolOwners?: Parameters<typeof registryAgentSource>[9], delegateOptions?: Parameters<typeof registryAgentSource>[10], delegateToolPerAgent = false): IAgentSource {
-  return registryAgentSource(root, agent, systemPrompt, boundAgentOverlay(root), offerCatalog, bindings, onNoteSkipped, meterOf, pluginTools, onToolOwners, delegateOptions, delegateToolPerAgent);
+export function boundAgentSource(root: IKernel["root"], agent: HostAgent, systemPrompt?: SystemPromptSource, offerCatalog = false, bindings?: ProjectBindings, onNoteSkipped?: (name: string, error: unknown) => void, meterOf?: (session: Session) => () => Promise<MeterReading | null>, pluginTools?: Parameters<typeof registryAgentSource>[8], onToolOwners?: Parameters<typeof registryAgentSource>[9], delegateOptions?: Parameters<typeof registryAgentSource>[10], delegateToolPerAgent = false, delegateModels?: DelegateModels): IAgentSource {
+  return registryAgentSource(root, agent, systemPrompt, boundAgentOverlay(root), offerCatalog, bindings, onNoteSkipped, meterOf, pluginTools, onToolOwners, delegateOptions, delegateToolPerAgent, delegateModels);
 }
 
 function dispatcherOf(hooks: HostOptions["hooks"], hostHooks: readonly HookInput[] = []): HookDispatcher {
@@ -1804,7 +1805,10 @@ class Host implements IHost {
       codexQuotaObserver: this.accountUsageState.codex.observe,
       projectTitleForSession: isCouncilConversation,
       turnWorkflow: councilTurnWorkflow(this),
-      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, withOperationModels(options.agent, options.operationModels), options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf({ withEnv: (work) => this.withCurrentEnv(work, "host.meter") }, session), (session, turnId, reserved, toolsEnabled) => pluginTurnTools(this.kernel, session, { ...(turnId === undefined ? {} : { turnId }), reserved, toolsEnabled, enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (session, owners) => this.toolOwners.set(session.id, owners), (scope, delegateIds) => pluginDelegateOptions(this.kernel, delegateIds, scope, { enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), options.delegateToolPerAgent === true)),
+      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, withOperationModels(options.agent, options.operationModels), options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf({ withEnv: (work) => this.withCurrentEnv(work, "host.meter") }, session), (session, turnId, reserved, toolsEnabled) => pluginTurnTools(this.kernel, session, { ...(turnId === undefined ? {} : { turnId }), reserved, toolsEnabled, enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (session, owners) => this.toolOwners.set(session.id, owners), (scope, delegateIds) => pluginDelegateOptions(this.kernel, delegateIds, scope, { enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), options.delegateToolPerAgent === true, async (id) => {
+        if (!this.kernel.root.harnessRouter.ids().some(name => name.replaceAll("-", "_") === id)) return undefined;
+        return (await this.harnesses().modelLists([id], false))[0];
+      })),
       cancelPollSeconds: options.polling?.cancelSeconds ?? 2,
       heartbeatSeconds: options.polling?.heartbeatSeconds ?? 15,
       feed: this.feed,

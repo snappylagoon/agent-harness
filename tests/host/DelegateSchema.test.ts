@@ -4,10 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { parseAgentYaml } from "@agent-harness/core";
-import { delegateSchemaOf } from "@agent-harness/agent/Delegates";
+import { AGENT_START, HARNESS_NAME, HarnessAvailability, HarnessId, parseAgentYaml } from "@agent-harness/core";
+import { AiAgent } from "@agent-harness/agent/Agent";
+import { AiToolInvocationSchema, aiToolListOf } from "@agent-harness/agent/tools/Contract";
+import { harnessModels } from "@agent-harness/harnesses";
+import { ScriptedGenerator, answer } from "../agent/EngineSupport";
+import { AiDelegateRuntime, delegateSchemaOf } from "@agent-harness/agent/Delegates";
 import { catalogDelegates, createHost } from "@agent-harness/host";
-import { catalogDelegateName } from "@agent-harness/host/BoundAgent";
+import { catalogDelegateName, delegateSelection } from "@agent-harness/host/BoundAgent";
 import { PluginCapability, bootHarness } from "@agent-harness/kernel";
 
 import { pluginDelegateOptions } from "../../packages/host/src/PluginDelegates";
@@ -25,7 +29,7 @@ const BOTH = [PluginCapability.HooksGate, PluginCapability.DelegateOptions];
 async function argumentsOf(scope: typeof IN_PROJECT | typeof NO_PROJECT, grant: string[]): Promise<string[]> {
   const host = await createHost({
     plugins: [
-      { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: `libsql:${dir.replaceAll("\\", "/")}/host.db` } },
+      { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: "libsql::memory:" } },
       { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: ["ok"] } },
       { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
       { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
@@ -55,6 +59,37 @@ async function argumentsOf(scope: typeof IN_PROJECT | typeof NO_PROJECT, grant: 
 }
 
 describe("the delegate tool schema", () => {
+  test.each([
+    [undefined, "deepseek:deepseek-flash", "high", false],
+    [HarnessId.Codex, "deepseek:deepseek-flash", "high", false],
+    [HarnessId.Codex, "native", "low", false],
+    [HarnessId.Codex, "native", "high", true],
+    [HarnessId.ClaudeCode, "native", "high", false],
+    [HARNESS_NAME, undefined, "high", false],
+    [HARNESS_NAME, "deepseek:deepseek-flash", "high", true],
+  ] as const)("Codex lead selects %s / %s / %s", async (harness, model, reasoning, accepted) => {
+    const selection = delegateSelection(HarnessId.Codex, async id => id !== HarnessId.Codex ? undefined :
+      harnessModels(id, { kind: HarnessAvailability.Ready, probeId: 1, version: "1" }, [
+        { id: "native", name: "Native", reasoning: { supportedEfforts: ["high"] } },
+      ]));
+    const agent = new AiAgent("worker", { model: "test:m", client: new ScriptedGenerator(answer("ok")) });
+    const runtime = new AiDelegateRuntime({ approver: () => null }, [{
+      name: "worker", description: "Works.", grouped: true, agent, selection,
+      validateModel: async address => address === "deepseek:deepseek-flash" ? null : "unknown model",
+    }]);
+    const entry = { agent: "worker", task: "work", reasoning, ...(harness && { harness }), ...(model && { model }) };
+    const seen: unknown[] = [];
+    const result = await runtime.invoke({
+      ...AiToolInvocationSchema.parse({ callId: "call", tool: AGENT_START, enabled: aiToolListOf([AGENT_START]), input: { agents: [entry] } }),
+      delegates: { run: async input => {
+        seen.push([input.harness, input.model, input.reasoning]);
+        return { response: await agent.request(input.task), childSessionId: "child" };
+      } },
+    });
+    expect(result.kind).toBe(accepted ? "completed" : "failed");
+    expect(seen).toEqual(accepted ? [[harness, model, reasoning]] : []);
+  });
+
   test.each([
     ["a project chat", IN_PROJECT, true],
     ["a chat with no project", NO_PROJECT, false],

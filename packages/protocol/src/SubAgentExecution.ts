@@ -15,6 +15,7 @@ export const SubAgentEffectiveExecution = z.discriminatedUnion("source", [
 ]);
 
 export const SubAgentExecution = z.object({
+  harness: z.string().optional(),
   requested: selection,
   model_source: z.enum(SubAgentSelectionSource),
   reasoning_source: z.enum(SubAgentSelectionSource),
@@ -23,6 +24,7 @@ export const SubAgentExecution = z.object({
 
 /** Sources identify settings or the canonical dispatched request, never provider-observed execution. */
 export type SubAgentExecutionDetails = {
+  readonly harness?: string;
   readonly requested: { readonly model: string | null; readonly reasoning: string | null };
   readonly modelSource: SubAgentSelectionSource;
   readonly reasoningSource: SubAgentSelectionSource;

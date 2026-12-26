@@ -65,6 +65,12 @@ describe("delegate reasoning overrides", () => {
     expect(generator.requests).toHaveLength(0);
   });
 
+  test("an unknown harness cannot silently run on the lead's harness", async () => {
+    const { invoke } = fixture(true);
+    const result = await invoke({ agents: [{ agent: "worker", task: "work", harness: "unknown" }] });
+    expect(result).toMatchObject({ kind: "failed", error: { code: AiErrorCode.InvalidInput } });
+  });
+
   test("batch entries keep independent overrides and a bad entry does not block the rest", async () => {
     const { invoke, child } = fixture(true);
     const seen: Parameters<IAiDelegateRunner["run"]>[0][] = [];

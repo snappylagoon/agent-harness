@@ -8,7 +8,7 @@ import type { AiApprover } from "@agent-harness/agent/tools/Approval";
 import { aiPermissionSettingsInherited, type AiPermissionSettings } from "@agent-harness/agent";
 import { type AiCaller, AiCallerSchema } from "@agent-harness/core/Caller";
 import { SessionAction, visibilityNothing } from "../Access";
-import { AgentRole, AiRole, HARNESS_NAME, aiMessageText, delegateState } from "@agent-harness/core";
+import { AgentRole, AiErrorCode, AiRole, HARNESS_NAME, aiMessageText, delegateState } from "@agent-harness/core";
 import type { DelegateState, DelegateStateCause } from "@agent-harness/core";
 import { type AgentForOptions, type BuiltAgent, type IAgentSource, StaticAgentSource, isBuiltAgent } from "../Agents";
 import { SessionNotFound } from "../Errors";
@@ -212,6 +212,17 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
     }
     const caller: AiCaller = input.caller ?? AiCallerSchema.parse({ id: parent.ownerId });
     const parentTurn = this.parentTurnId === null ? null : await this.env.uow.turns.get(this.parentTurnId);
+    const parentConfig = await sessionConfigOf(this.env, parent);
+    const selection = input.delegate.selection;
+    const parentHarness = selection?.harness ?? parentConfig.harness ?? parentTurn?.harness ?? HARNESS_NAME;
+    if (input.harness !== undefined && (!selection || boundary || this.harnessOverride !== undefined)) {
+      throw new AiDelegateRefused(AiErrorCode.InvalidInput, "harness: this delegate has a fixed harness");
+    }
+    const harness = boundary ? HARNESS_NAME : this.harnessOverride ?? input.harness ?? parentHarness;
+    const inherit = this.harnessOverride === undefined && harness === parentHarness;
+    if (input.harness !== undefined && !inherit && input.model === undefined) {
+      throw new AiDelegateRefused(AiErrorCode.InvalidInput, "model: choose a model when changing harness");
+    }
     const parentModel =
       (typeof parent.labels.model === "string" && parent.labels.model.trim() !== "" ? parent.labels.model.trim() : null) ?? parentTurn?.model ?? null;
     const parentReasoning =
@@ -224,7 +235,10 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       reasoning: input.reasoning,
       parentModel,
       parentReasoning,
-      inherit: this.harnessOverride === undefined,
+      inherit,
+      ...(selection && harness !== HARNESS_NAME ? {
+        validateNative: (model: string, effort?: string) => selection.validateNative(harness, model, effort),
+      } : {}),
       defaultModel: catalogEntry?.definition.model ?? input.delegate.agent.defaults.model,
     }, this.env.client ?? defaultClient());
     if (input.taskFolder !== undefined) {
@@ -291,10 +305,10 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       const childLabels: Record<string, string> = { ...baseLabels };
       delete childLabels[SUBAGENT_TIME_LIMIT_REACHED_LABEL];
       delete childLabels[CHILD_REASONING_OVERRIDE_LABEL];
-      if (input.model !== undefined || input.reasoning !== undefined) {
+      if (input.harness !== undefined || input.model !== undefined || input.reasoning !== undefined) {
         childLabels[CHILD_REASONING_OVERRIDE_LABEL] = "true";
       }
-      if (this.harnessOverride !== undefined) {
+      if (!inherit) {
         delete childLabels.model;
         delete childLabels.reasoning;
       }
@@ -329,17 +343,13 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       if (inherited !== null) {
         await unit.sessionProjects.bind(newSessionProject({ sessionId: child.id, projectId: inherited.projectId, workspace: input.taskFolder ?? this.binding?.workspaceId ?? inherited.workspace }));
       }
-      const parentConfig = await sessionConfigOf(this.env, parent);
       const references = referencePathsOf(parentConfig);
-      const inheritedHarness = boundary
-        ? undefined
-        : this.harnessOverride ?? parentConfig.harness ?? (parentTurn?.harness && parentTurn.harness !== HARNESS_NAME ? parentTurn.harness : undefined);
       await unit.sessionSettings.add(
         newSessionSettings({
           sessionId: child.id,
           version: 1,
           config: {
-            ...(boundary ? { harness: HARNESS_NAME } : inheritedHarness === undefined ? {} : { harness: inheritedHarness }),
+            harness,
             agent: { permissions: aiPermissionSettingsInherited(aiPermissionSettingsInherited(this.permissions, boundary?.permissions), catalogId === null ? input.delegate.agent.settings.permissions : undefined), ...(boundary ? { approvals: { autoApprove: boundary.autoApprove === AiToolAccess.Unknown ? null : boundary.autoApprove ?? null } } : {}), ...(boundary?.tools === undefined ? {} : { tools: { enabled: boundary.tools } }) },
             references: { paths: boundary ? [] : references },
           },
@@ -359,9 +369,10 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
         metadata: {
           delegate: input.delegate.name, [DELEGATED_BY_CALL]: input.callId, origin_session_id: this.parentSessionId,
           ...subAgentRequestMetadata({
+            harness,
             ...(input.model === undefined ? {} : { model: input.model }),
             ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
-            inheritedModel: input.model === undefined && this.harnessOverride === undefined ? parentModel : null,
+            inheritedModel: input.model === undefined && inherit ? parentModel : null,
             inheritedReasoning: input.reasoning === undefined ? leadReasoning : null,
           }),
         },

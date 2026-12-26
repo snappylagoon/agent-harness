@@ -40,6 +40,7 @@ function resultOf(value: string | undefined): SubAgentExecutionDetails["effectiv
 
 /** Capture explicit arguments separately from the launcher's inherited/default selections. */
 export function subAgentRequestMetadata(input: {
+  readonly harness?: string;
   readonly model?: string;
   readonly reasoning?: string;
   readonly inheritedModel: string | null;
@@ -47,6 +48,7 @@ export function subAgentRequestMetadata(input: {
 }): Record<string, string> {
   const details: SubAgentExecutionDetails = {
     ...unknown(),
+    ...(input.harness === undefined ? {} : { harness: input.harness }),
     requested: { model: input.model ?? null, reasoning: input.reasoning ?? null },
     modelSource: input.model !== undefined ? SubAgentSelectionSource.Override : input.inheritedModel !== null ? SubAgentSelectionSource.Inherited : SubAgentSelectionSource.Default,
     reasoningSource: input.reasoning !== undefined ? SubAgentSelectionSource.Override : input.inheritedReasoning !== null ? SubAgentSelectionSource.Inherited : SubAgentSelectionSource.Default,
@@ -57,7 +59,8 @@ export function subAgentRequestMetadata(input: {
 /** Read one turn atomically: never combine an old result with a newer pending turn. */
 export function subAgentExecutionOf(turn: SessionTurn | null, launch: SessionTurn | null = turn): SubAgentExecutionDetails {
   if (turn === null) return unknown();
-  const request = decode(launch?.metadata[SubAgentExecutionMetadata.Request]) ?? unknown();
+  const recorded = decode(launch?.metadata[SubAgentExecutionMetadata.Request]) ?? unknown();
+  const request = turn.harness ? { ...recorded, harness: turn.harness } : recorded;
   const result = resultOf(turn.metadata[SubAgentExecutionMetadata.Result]);
   if (result !== null) return { ...request, effective: result };
   const settings = turn.snapshot["settings"];

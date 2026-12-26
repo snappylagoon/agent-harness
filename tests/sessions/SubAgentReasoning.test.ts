@@ -49,6 +49,14 @@ test("a harness override clears inherited model and reasoning", async () => {
   expect(selected).toEqual({ model: null, reasoning: null, generation: undefined });
 });
 
+test("native reasoning is validated against the inherited harness model without a catalogue lookup", async () => {
+  const selected = await childReasoningSelection({
+    ...base, parentModel: "native", reasoning: "high",
+    validateNative: async (model, effort) => model === "native" && effort === "high" ? null : "invalid selection",
+  }, { resolve: async () => { throw new Error("unexpected catalogue lookup"); } });
+  expect(selected.generation?.text).toMatchObject({ model: "native", reasoning: "high" });
+});
+
 test("Flash keeps the local medium selection and adapts it to native high", async () => {
   const selected = await childReasoningSelection({ ...base, reasoning: "medium" }, client);
   const resolved = await client.resolve(flash);

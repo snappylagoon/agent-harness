@@ -14,7 +14,7 @@ afterEach(cleanup);
 const cases: { name: string; execution: SubAgentExecution; values: string[] }[] = [
   {
     name: "requested medium differs from canonical dispatched high without provider confirmation",
-    execution: { model: "deepseek:deepseek-flash", execution: { requested: { model: "deepseek:deepseek-flash", reasoning: "medium" }, modelSource: "override", reasoningSource: "override", effective: { model: "deepseek:deepseek-flash", reasoning: "high", source: "dispatched_request" } } },
+    execution: { model: "deepseek:deepseek-flash", execution: { harness: "agent-harness", requested: { model: "deepseek:deepseek-flash", reasoning: "medium" }, modelSource: "override", reasoningSource: "override", effective: { model: "deepseek:deepseek-flash", reasoning: "high", source: "dispatched_request" } } },
     values: ["deepseek:deepseek-flash", "deepseek:deepseek-flash", "deepseek:deepseek-flash", "medium", "high", "override", "dispatched_request"],
   },
   {
@@ -63,9 +63,14 @@ describe("sub-agent execution disclosure", () => {
       expect(ui.queryByRole("definition")).toBeNull();
       const trigger = ui.container.querySelector<HTMLButtonElement>("[data-slot=subagent-trigger]")!;
       fireEvent.click(trigger);
+      const drawer = ui.getByRole("button", { name: "Execution details" });
+      expect(drawer.getAttribute("aria-expanded")).toBe("false");
+      fireEvent.click(drawer);
       const details = within(ui.getByLabelText("Sub-agent execution details"));
-      expect(details.getAllByRole("term").map((term) => term.textContent)).toEqual(["Model", "Requested model", "Effective model", "Requested reasoning", "Effective reasoning", "Reasoning source", "Effective evidence source"]);
-      expect(details.getAllByRole("definition").map((value) => value.textContent)).toEqual(values);
+      expect(details.getAllByRole("term").map((term) => term.textContent)).toEqual(["Harness", "Model", "Requested model", "Effective model", "Requested reasoning", "Effective reasoning", "Reasoning source", "Effective evidence source"]);
+      expect(details.getAllByRole("definition").map((value) => value.textContent)).toEqual([execution.execution?.harness ?? "Not recorded", ...values]);
+      fireEvent.click(drawer);
+      expect(drawer.getAttribute("aria-expanded")).toBe("false");
       query.clear();
     });
   }

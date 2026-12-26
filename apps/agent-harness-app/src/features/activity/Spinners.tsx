@@ -45,7 +45,12 @@ const SINGLE_DOT_ORBIT: ScenePattern = {
 function ActivityDots({ size, className }: { readonly size: number; readonly className?: string }) {
   return (
     <span aria-hidden="true" data-slot="activity-dots" className={cn("inline-flex shrink-0 items-center justify-center", className)}>
-      <DotMatrix pattern={SINGLE_DOT_ORBIT} lattice="square" look={{ grid: ACTIVITY_GRID }} size={size} />
+      <DotMatrix className="motion-reduce:hidden" pattern={SINGLE_DOT_ORBIT} lattice="square" look={{ grid: ACTIVITY_GRID }} size={size} />
+      <span className="hidden items-center gap-px motion-reduce:inline-flex" aria-hidden="true">
+        <span className="size-1 rounded-full bg-current" />
+        <span className="size-1 rounded-full bg-current" />
+        <span className="size-1 rounded-full bg-current" />
+      </span>
     </span>
   );
 }

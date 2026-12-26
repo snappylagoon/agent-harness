@@ -77,7 +77,9 @@ test("an idle chat with working sub-agents shows gray activity on chat and sessi
   const row = (await waitFor(() => view.getByRole("link", { name: "Lead" }))).closest("[role=listitem]") as HTMLElement;
   expect(header.getByRole("img", { name: "Background work" })).toBeTruthy();
   expect(within(row).getByRole("img", { name: "Background work" })).toBeTruthy();
-  expect(chip.querySelector("[data-slot=session-working]")?.getAttribute("data-activity")).toBe(SessionActivity.Background);
+  const working = chip.querySelector("[data-slot=session-working]")!;
+  expect(working.getAttribute("data-activity")).toBe(SessionActivity.Background);
+  expect(working.querySelector("[data-slot=activity-dots]")).not.toBeNull();
 });
 
 test("a project with a busy session has a named gray spinner in the projects list", async () => {

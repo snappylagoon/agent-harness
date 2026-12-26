@@ -354,6 +354,9 @@ describe("a turn that ended", () => {
     const { container, getByRole, queryByText } = draw(turn);
     expect(drawer(container)!.getAttribute("aria-expanded")).toBe("false");
     expect(getByRole("button", { name: "Starting Builder" }).getAttribute("title")).toBe("Hide prompt command expansion");
+    const working = container.querySelector('[data-slot="session-working"]')!;
+    expect(working.querySelector('[data-slot="activity-dots"]')).not.toBeNull();
+    expect(working.className).toContain(WORKING_TONE);
     expect(getByRole("button", { name: "Open subagent chat" })).toBeDefined();
     expect(queryByText(/Ran lookup/)).toBeNull();
   });
@@ -378,6 +381,7 @@ describe("a turn that ended", () => {
 
     shown.rerender(page({ ...secondLinked, tools: { ...secondLinked.tools, c2: { ...builder, status: "succeeded", output: handle } } }));
     const group = shown.getByRole("button", { name: /^Started 2 subagents/, expanded: true });
+    expect(group.querySelector('[data-slot="session-working"] [data-slot="activity-dots"]')).not.toBeNull();
     const rows = [...shown.container.querySelectorAll<HTMLElement>("[data-slot=subagent-row]")];
     expect(rows.map((row) => row.dataset.session)).toEqual(["s2", "s3"]);
     expect(within(rows[0]!).getByRole("button", { name: "Starting Builder", expanded: false })).toBeDefined();

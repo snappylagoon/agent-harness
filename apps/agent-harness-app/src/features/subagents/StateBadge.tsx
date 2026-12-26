@@ -55,7 +55,7 @@ export function StateBadge({ view, activity }: { view: AgentView; activity: Sess
   return (
     <>
       <Badge variant="outline" data-slot="subagent-state" data-state={view.state} className={toneOf(view, activity)}>
-        {inside ? <ActivitySpinner activity={activity} /> : <MarkIcon mark={shown.mark} />}
+        {inside ? <ActivitySpinner activity={activity} size={14} /> : <MarkIcon mark={shown.mark} />}
         {shown.label}
       </Badge>
       {!inside ? <SessionActivityStatus activity={activity} /> : null}

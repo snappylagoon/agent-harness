@@ -6,6 +6,7 @@ import { cn } from "cn";
 
 import { Trace, TraceChevron, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import type { AssignmentResult } from "../../feed/Reducer";
+import { SessionActivity } from "@agent-harness/protocol";
 import { taskLine } from "../sidebar/Agents";
 import type { SubagentItem } from "../sidebar/Agents";
 import { OpenSessionsBesideButton } from "../layout/OpenSessionsBesideButton";
@@ -14,12 +15,14 @@ import { useFlag } from "../settings/Flags";
 import { TOOL_ICONS } from "../kinds/KindIcons";
 import { ToolIconKind, toolKindOf } from "./ToolIcons";
 import { AgentAvatar } from "./AgentAvatar";
+import { ActivitySpinner } from "../activity/Spinners";
 import { BlockBubble } from "./MessageBubble";
 import { Mark, markOf, taskOf } from "../subagents/States";
 import { GroupKind, GroupLayout, RowState, SubAgentRowPrefix, agentLabel, agentRowLabel, backgroundJobGroupText, backgroundJobLabel, summaryDetails, headerText, layoutOf, reportLabel, rowStateOf, summarise, timeOfDay } from "../subagents/Rows";
 import type { AgentAssignment, Member } from "../subagents/Rows";
 import { useReportTurn } from "../subagents/useChildTurns";
 import { useSubagentsOfRoot } from "../subagents/useSubagents";
+import { useSessionActivity } from "../activity/useActivity";
 import { ExecutionDetails } from "../subagents/ExecutionDetails";
 import { ReplyMetadata } from "./ReplyMetadata";
 
@@ -109,7 +112,7 @@ function OpenChat({ sessionId }: { readonly sessionId: string }): ReactNode {
 const isToolJobResult = (result: AssignmentResult | null): result is AssignmentResult & { readonly tool: string } =>
   result !== null && result.session_id === null && typeof result.tool === "string" && result.tool.trim() !== "";
 
-function RowTrigger({ agentRef, toolName, mark, title, label, phase, working, open, onToggle }: { readonly agentRef: string; readonly toolName: string | null; readonly mark: Mark; readonly title: string; readonly label: string; readonly phase: Phase; readonly working: boolean; readonly open: boolean; readonly onToggle: () => void }): ReactNode {
+function RowTrigger({ agentRef, toolName, mark, title, label, phase, working, activity, open, onToggle }: { readonly agentRef: string; readonly toolName: string | null; readonly mark: Mark; readonly title: string; readonly label: string; readonly phase: Phase; readonly working: boolean; readonly activity?: SessionActivity; readonly open: boolean; readonly onToggle: () => void }): ReactNode {
   const iconKind = toolName === null ? null : (mark === Mark.Cross ? ToolIconKind.Alert : toolKindOf(toolName));
   const Icon = iconKind === null ? null : TOOL_ICONS[iconKind];
   return (
@@ -117,7 +120,7 @@ function RowTrigger({ agentRef, toolName, mark, title, label, phase, working, op
       <TraceLine data-phase={phase} status={working ? "running" : (toolName !== null && mark === Mark.Cross ? "error" : undefined)}>
         {Icon !== null && iconKind !== null
           ? <TraceIcon data-tool-icon={iconKind}><Icon /></TraceIcon>
-          : <AgentAvatar agentRef={agentRef} mark={mark} />}
+          : <AgentAvatar agentRef={agentRef} mark={mark} activity={activity} />}
         <TraceTitle>{label}</TraceTitle>
         <TraceChevron />
       </TraceLine>
@@ -125,7 +128,7 @@ function RowTrigger({ agentRef, toolName, mark, title, label, phase, working, op
   );
 }
 
-function ChildRow({ entry, item, open, setOpen, merged, details }: { readonly entry: Entry; readonly item: SubagentItem | undefined; readonly open: boolean; readonly setOpen: (open: boolean) => void;  readonly merged: boolean; readonly details?: ReactNode }): ReactNode {
+function ChildRow({ entry, item, open, setOpen, merged, details, activity }: { readonly entry: Entry; readonly item: SubagentItem | undefined; readonly open: boolean; readonly setOpen: (open: boolean) => void; readonly merged: boolean; readonly details?: ReactNode; readonly activity?: SessionActivity }): ReactNode {
   const dock = useFlag("dockEnabled");
   const { state, mark } = stateOf(entry, item);
   const title = titleOf(entry, item);
@@ -146,7 +149,7 @@ function ChildRow({ entry, item, open, setOpen, merged, details }: { readonly en
     <Trace data-slot="subagent-row" data-state={state} data-merged={merged ? "true" : undefined} data-session={entry.sessionId ?? undefined} data-kind={phase}>
       <TraceCollapsible open={open} onOpenChange={setOpen}>
         <div className="flex w-full min-w-0 items-center gap-1 text-sm text-muted-foreground">
-          <RowTrigger agentRef={agentRef} toolName={toolName} mark={mark} title={title} label={label} phase={phase} working={working} open={open} onToggle={toggle} />
+          <RowTrigger agentRef={agentRef} toolName={toolName} mark={mark} title={title} label={label} phase={phase} working={working} activity={activity} open={open} onToggle={toggle} />
           {entry.sessionId === null ? null : <OpenChat sessionId={entry.sessionId} />}
           {dock && entry.sessionId !== null ? <OpenSessionsBesideButton name={title === "" ? "subagent" : title} sessionIds={[entry.sessionId]} /> : null}
           {result !== null ? null : <span data-slot="subagent-time" className="w-16 shrink-0 text-right text-xs tabular-nums">{timeOfDay(item?.startedAt ?? null)}</span>}
@@ -181,6 +184,7 @@ export function SubAgentGroup({ kind, entries, sessionId, launch, grouped = fals
   | { readonly kind: typeof GroupKind.Reported; readonly launch?: undefined }
 )): ReactNode {
   const subagents = useSubagentsOfRoot(sessionId === "" ? null : sessionId).query.data ?? [];
+  const activity = useSessionActivity();
   const items = new Map<string, SubagentItem>(subagents.map((one) => [one.id, one]));
   const states = entries.map((entry) => ({ entry, item: entry.sessionId === null ? undefined : items.get(entry.sessionId) }));
   const members: Member[] = states.map(({ entry, item }) => ({
@@ -206,6 +210,7 @@ export function SubAgentGroup({ kind, entries, sessionId, launch, grouped = fals
       }}
       merged={merged}
       details={launch?.details(entry.key)}
+      activity={entry.sessionId === null ? undefined : activity.get(entry.sessionId)}
     />
   );
   const ids = entries.flatMap((entry) => (entry.sessionId === null ? [] : [entry.sessionId]));
@@ -223,7 +228,7 @@ export function SubAgentGroup({ kind, entries, sessionId, launch, grouped = fals
   const header = (
     <TraceCollapsibleTrigger title={summaryDetails(summary)} chevron="after-title">
       <TraceLine status={running ? "running" : undefined}>
-        <GroupIcon aria-hidden className="size-4 shrink-0" />
+        {running ? <ActivitySpinner activity={SessionActivity.Background} /> : <GroupIcon aria-hidden className="size-4 shrink-0" />}
         <TraceTitle>{allToolJobs ? backgroundJobGroupText(summary) : headerText(kind, summary)}</TraceTitle>
         <TraceChevron />
       </TraceLine>

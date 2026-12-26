@@ -3,13 +3,20 @@ import { BuiltinTool } from "@agent-harness/agent/tools/BuiltinNames";
 import { ISSUE_READ } from "@agent-harness/core/Issues";
 import { DEFAULT_PROJECT_AGENT } from "@agent-harness/protocol/wire";
 import { MemberKind, builtInPreset, councilMemberTools, memberReadOnly, presetSchema, readOnlyUnenforced, rosterSchema, sessionRosterSchema } from "../../packages/plugin-council/src/Config";
+import type { Member } from "../../packages/plugin-council/src/Config";
 
-const readTools = [BuiltinTool.FileRead, BuiltinTool.Glob, BuiltinTool.Grep, "skills", ISSUE_READ];
+const readTools: NonNullable<ReturnType<typeof councilMemberTools>> = [BuiltinTool.FileRead, BuiltinTool.Glob, BuiltinTool.Grep, "skills", ISSUE_READ];
 const model = { kind: MemberKind.Model, model: "m" } as const;
 const agent = { kind: MemberKind.Agent, agentId: DEFAULT_PROJECT_AGENT } as const;
 
 describe("council readOnly", () => {
-  test.each([
+  type Case = {
+    readonly name: string;
+    readonly member: Member;
+    readonly roster: boolean | undefined;
+    readonly tools: ReturnType<typeof councilMemberTools>;
+  };
+  test.each<Case>([
     { name: "model, default", member: model, roster: undefined, tools: null },
     { name: "agent, default", member: agent, roster: undefined, tools: null },
     { name: "model, roster read only", member: model, roster: true, tools: readTools },
@@ -21,7 +28,7 @@ describe("council readOnly", () => {
   });
 
   test("a native harness member cannot be restricted", () => {
-    expect(readOnlyUnenforced({ ...agent, harness: "claude" })).toBe(true);
+    expect(readOnlyUnenforced({ ...agent, harness: "claude_code" })).toBe(true);
     expect(readOnlyUnenforced(agent)).toBe(false);
   });
 

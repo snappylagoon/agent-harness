@@ -42,7 +42,7 @@ const session = { id: "00000000-1111" };
 describe("the script turn tools factory", () => {
   test("serves the same tools as buildScriptTurnTools (user, project, access)", async () => {
     const direct = await specs(buildScriptTurnTools(listTools(roots), deps, { projectRoot: roots.projectRoot, cwd: null }));
-    const served = await specs((await factory(() => true)(session, undefined as never, undefined as never))?.tools);
+    const served = await specs((await factory(() => true)(session))?.tools);
     expect(served).toEqual(direct);
     expect(direct.length).toBe(3);
   });
@@ -53,14 +53,14 @@ describe("the script turn tools factory", () => {
     ["a disabled tool", "off", false],
     ["a name over 55 characters", long, false],
   ] as const)("%s: offered is %p", async (_label, name, offered) => {
-    const served = (await specs((await factory(() => true)(session, undefined as never, undefined as never))?.tools)) as { tool: { name: string } }[];
+    const served = (await specs((await factory(() => true)(session))?.tools)) as { tool: { name: string } }[];
     expect(served.some((spec) => spec.tool.name === `${SCRIPT_TOOL_PREFIX}${name}`)).toBe(offered);
   });
 
   test("no gate registered: no tools; a throwing read: no tools", () => {
-    expect(factory(() => false)(session, undefined as never, undefined as never)).toBeUndefined();
+    expect(factory(() => false)(session)).toBeUndefined();
     const broken = scriptTurnToolsFactory({ deps, rootsOf: () => { throw new Error("boom"); }, sessionFolder: () => null, gateRegistered: () => true });
-    expect(broken(session, undefined as never, undefined as never)).toBeUndefined();
+    expect(broken(session)).toBeUndefined();
   });
 });
 
@@ -110,7 +110,7 @@ describe("the script turn tools list", () => {
     ["no project roots: the user scope", { projectRoots: [] }, [[`${SCRIPT_TOOL_PREFIX}a-user`, "user", "user a"]]],
     ["a session: the user scope and its project", { sessionId: "s-1" }, [[`${SCRIPT_TOOL_PREFIX}a-user`, "user", "user a"], [`${SCRIPT_TOOL_PREFIX}only-b`, "project", "project b only"], [`${SCRIPT_TOOL_PREFIX}shared`, "project", "project b"]]],
   ] as const)("%s", (_label, query, expected) => {
-    expect(shown(list(query as never))).toEqual(expected);
+    expect(shown(list(query as never))).toEqual(expected.map((row) => [...row]));
   });
 
   test("a disabled tool is listed with its state; a failing read lists nothing", () => {

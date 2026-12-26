@@ -20,7 +20,7 @@ const OWNERS: ReadonlyArray<readonly [string, readonly string[]]> = [
 
 test.each(OWNERS)("%s opens its units with a label", (file, labels) => {
   const source = readFileSync(join(root, file), "utf8");
-  const calls = [...source.matchAll(/\.unitOfWork\(([^)]*)\)/g)].map((m) => m[1]);
+  const calls = [...source.matchAll(/\.unitOfWork\(([^)]*)\)/g)].map((m) => m[1] ?? "");
   expect(calls.map((c) => c.replace(/"/g, ""))).toEqual([...labels]);
   for (const label of labels) {
     expect(label).not.toBe("");

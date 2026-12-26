@@ -46,7 +46,7 @@ describe("the effect of each change on the chat's own rows", () => {
       await u.sessionFolders.add(row(w.other, "/untouched"));
     });
     const mine = await inUnit(async (u) => await u.sessionFolders.list(w.id));
-    expect(mine.map((r) => r.path)).toEqual(paths);
+    expect(mine.map((r) => r.path)).toEqual([...paths]);
     expect(mine[0]?.access).toBe(access);
     expect((await inUnit(async (u) => await u.sessionFolders.list(w.other))).map((r) => r.path)).toEqual(["/untouched"]);
   });

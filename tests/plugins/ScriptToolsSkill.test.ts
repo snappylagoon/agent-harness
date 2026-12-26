@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { aiToolListEverything } from "@agent-harness/agent";
+import { aiToolListEverything, type IAiToolRuntime } from "@agent-harness/agent";
 import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 import { skillToolsOf } from "@agent-harness/plugin-skills";
@@ -46,9 +46,10 @@ const pair = (scope = "user", skill: Record<string, unknown> = SKILL, name = "sa
 const toolDir = (scope: string, name = "say-hi"): string => (scope === "user" ? join(work, "tools", name) : join(project, STATE_FOLDER, "tools", name));
 const skillDir = (scope: string): string => (scope === "user" ? join(work, "skills", "greeter") : join(project, STATE_FOLDER, "skills", "greeter"));
 const toolJson = (scope: string, name = "say-hi"): { skill?: string; version: number } => JSON.parse(readFileSync(join(toolDir(scope, name), "tool.json"), "utf8"));
+const asRuntime = (tools: unknown): IAiToolRuntime | undefined => tools as IAiToolRuntime | undefined;
 const turnTools = async (sessionId = "00000000-0000-0000-0000-000000000001") => {
   const row = kernel.root.turnTools.list().find((one) => one.id.endsWith("script_tools"))!;
-  return (await row.entry.factory({ id: sessionId }, undefined as never, new AbortController().signal))?.tools;
+  return asRuntime((await row.entry.factory({ id: sessionId }, undefined as never, new AbortController().signal))?.tools);
 };
 const userRoots = (): { userDir: string; projectRoot: string | null } => ({ userDir: join(work, "tools"), projectRoot: null });
 const userVerdict = (): string | null => {

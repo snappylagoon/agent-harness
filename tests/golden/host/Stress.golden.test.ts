@@ -26,7 +26,7 @@ const CASES: readonly Case[] = [
 
 async function smoke({ sessions, personas }: Case): Promise<void> {
   const lines: string[] = [];
-  const result = await runStress({ sessions, personas, durationS: RUN_SECONDS, seed: "g68", profile: "stress-mock-wide", transcriptMessages: 400, transcriptSessions: 1, repoFiles: 100, ui: 0, think: { minMs: 50, maxMs: 200 }, lockTimeoutMs: 60_000, log: (line) => lines.push(line) });
+  const result = await runStress({ sessions, personas, durationS: RUN_SECONDS, seed: "g68", profile: "stress-mock-wide", transcriptMessages: 400, transcriptSessions: 1, repoFiles: 100, ui: 0, children: 0, think: { minMs: 50, maxMs: 200 }, lockTimeoutMs: 60_000, log: (line) => lines.push(line) });
   try {
     expect(result.stale).toBeNull();
     expect(result.totals.turnsCompleted).toBeGreaterThan(0);

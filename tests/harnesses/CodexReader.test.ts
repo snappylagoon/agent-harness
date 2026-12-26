@@ -230,13 +230,18 @@ describe("codex reader: one notification, its events", () => {
 });
 
 describe("codex reader: text delta phase", () => {
+  const readKnown = (reader: CodexReader, method: string, params: Record<string, unknown>) => {
+    const events = reader.read(method, params);
+    if (events === null) throw new Error(`unexpected unknown notification ${method}`);
+    return events;
+  };
   const deltaOf = (reader: CodexReader, text: string, itemId = "m1", phase?: string) =>
-    reader.read("item/agentMessage/delta", { itemId, delta: text, ...(phase === undefined ? {} : { phase }) });
+    readKnown(reader, "item/agentMessage/delta", { itemId, delta: text, ...(phase === undefined ? {} : { phase }) });
   const startedOf = (reader: CodexReader, itemId: string, phase?: string) =>
-    reader.read("item/started", { item: { id: itemId, type: "agentMessage", text: "", status: "inProgress", ...(phase === undefined ? {} : { phase }) } });
+    readKnown(reader, "item/started", { item: { id: itemId, type: "agentMessage", text: "", status: "inProgress", ...(phase === undefined ? {} : { phase }) } });
   const completedOf = (reader: CodexReader, itemId: string, text: string, phase?: string) =>
-    reader.read("item/completed", { item: { id: itemId, type: "agentMessage", text, ...(phase === undefined ? {} : { phase }) } });
-  const textOf = (events: readonly { type: string }[]) => events.filter((event) => event.type === "text_delta");
+    readKnown(reader, "item/completed", { item: { id: itemId, type: "agentMessage", text, ...(phase === undefined ? {} : { phase }) } });
+  const textOf = (events: readonly { type: string; text?: string; index?: number; phase?: string }[]) => events.filter((event) => event.type === "text_delta");
 
   test.each([
     ["commentary on the delta is kept", "commentary", "commentary"],
@@ -323,13 +328,13 @@ describe("codex reader: text delta phase", () => {
     const reader = new CodexReader();
     const signals = [
       // commentary fixed at item/started; the untagged delta inherits it
-      ...normaliser.feed(reader.read("item/started", { item: { id: "m1", type: "agentMessage", text: "", phase: "commentary" } })),
-      ...normaliser.feed(reader.read("item/agentMessage/delta", { itemId: "m1", delta: "check" })),
-      ...normaliser.feed(reader.read("item/agentMessage/delta", { itemId: "m1", delta: " again" })),
+      ...normaliser.feed(readKnown(reader, "item/started", { item: { id: "m1", type: "agentMessage", text: "", phase: "commentary" } })),
+      ...normaliser.feed(readKnown(reader, "item/agentMessage/delta", { itemId: "m1", delta: "check" })),
+      ...normaliser.feed(readKnown(reader, "item/agentMessage/delta", { itemId: "m1", delta: " again" })),
       // final_answer on the delta itself
-      ...normaliser.feed(reader.read("item/agentMessage/delta", { itemId: "m2", delta: "done", phase: "final_answer" })),
+      ...normaliser.feed(readKnown(reader, "item/agentMessage/delta", { itemId: "m2", delta: "done", phase: "final_answer" })),
       // legacy: no phase anywhere
-      ...normaliser.feed(reader.read("item/agentMessage/delta", { itemId: "m3", delta: "legacy" })),
+      ...normaliser.feed(readKnown(reader, "item/agentMessage/delta", { itemId: "m3", delta: "legacy" })),
     ];
     const deltas = signals.filter((signal) => signal.signal === "model_delta").map((signal) => signal.delta);
     expect(deltas).toEqual([

@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 
 import { AiCallerSchema } from "@agent-harness/core/Caller";
-import { AiMessageSchema, aiMessageFromText, aiMessageWithCaller, aiMessageWithId } from "@agent-harness/core/Messages";
+import { AiMessageSchema, AiRole, aiMessageFromText, aiMessageWithCaller, aiMessageWithId } from "@agent-harness/core/Messages";
 
 // The id and the caller of a message are fields of their own: a change of one of them parses that field only. The
 // message was parsed already, and the model step of an agent changes these two fields of every message it makes.
@@ -15,7 +15,7 @@ function fullParses<T>(work: () => T): { readonly result: T; readonly parses: nu
   }
 }
 
-const message = aiMessageFromText("assistant", "hello");
+const message = aiMessageFromText(AiRole.ASSISTANT, "hello");
 const caller = { id: "u1", name: null, kind: "service" } as const;
 
 describe("a change of the id or of the caller of a message", () => {

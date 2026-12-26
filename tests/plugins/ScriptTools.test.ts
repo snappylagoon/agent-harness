@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { aiToolListEverything } from "@agent-harness/agent";
+import { aiToolListEverything, type IAiToolRuntime } from "@agent-harness/agent";
 import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 import { RegistryToolRuntime } from "@agent-harness/plugin-agent";
@@ -48,9 +48,10 @@ const call = async (name: string, input: Record<string, unknown>): Promise<strin
 const schema = { type: "object", properties: { who: { type: "string" } }, required: ["who"], additionalProperties: false };
 const create = (name = "say-hi", patch: Record<string, unknown> = {}, scope = "user") =>
   call("tool_write", { op: "create", name, scope, manifest: { description: "Says hi", interpreter: "bash", args_schema: schema, permissions: { access: "read", network: false }, ...patch }, source: "echo hi\n" });
+const asRuntime = (tools: unknown): IAiToolRuntime | undefined => tools as IAiToolRuntime | undefined;
 const turnTools = async (sessionId = "00000000-0000-0000-0000-000000000001") => {
   const row = kernel!.root.turnTools.list().find((one) => one.id.endsWith("script_tools"))!;
-  return (await row.entry.factory({ id: sessionId }, undefined as never, new AbortController().signal))?.tools;
+  return asRuntime((await row.entry.factory({ id: sessionId }, undefined as never, new AbortController().signal))?.tools);
 };
 const offered = async (): Promise<string[]> => {
   const runtime = await turnTools();

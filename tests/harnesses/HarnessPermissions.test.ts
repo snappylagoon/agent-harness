@@ -43,7 +43,7 @@ describe("claudePermissionMode", () => {
 });
 
 describe("antigravityPermissionsFor", () => {
-  test.each([
+  test.each<[string, AiPermissionMode, boolean, ReturnType<typeof antigravityPermissionsFor>]>([
     ["manual", AiPermissionMode.Manual, false, { modeId: "default", skipPermissions: false }],
     ["auto decide", AiPermissionMode.Auto, false, { modeId: "auto", skipPermissions: false }],
     ["full access", AiPermissionMode.Bypass, false, { modeId: "auto", skipPermissions: true }],

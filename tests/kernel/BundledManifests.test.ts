@@ -8,7 +8,11 @@ import { DESCRIPTION_MAX, idFromPackageName, loadPluginManifest, parsePluginMani
 const PACKAGES = join(import.meta.dir, "..", "..", "packages");
 const folders = readdirSync(PACKAGES).filter((name) => name.startsWith("plugin-"));
 const packageJson = (folder: string): { name: string; version: string } => JSON.parse(readFileSync(join(PACKAGES, folder, "package.json"), "utf8"));
-const manifestOf = (folder: string) => loadPluginManifest(join(PACKAGES, folder));
+const manifestOf = (folder: string) => {
+  const loaded = loadPluginManifest(join(PACKAGES, folder));
+  if (!loaded.ok) throw new Error(`plugin ${folder} manifest did not load: ${loaded.errors.map((error) => error.message).join("; ")}`);
+  return loaded;
+};
 
 const SINGLE_PLUGIN_IDS: ReadonlyArray<readonly [string, string]> = [
   ["plugin-auth", "auth"],

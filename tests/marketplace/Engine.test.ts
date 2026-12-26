@@ -205,7 +205,7 @@ describe("engine installer: refusals", () => {
 });
 
 describe("community catalogue", () => {
-  const entry = { id: "clock", title: "Clock", author: "Ada", description: "Shows the time", repo: "acme/clock", category: "other" };
+  const entry = { id: "clock", title: "Clock", author: "Ada", description: "Shows the time", repo: "acme/clock", category: "other" as const };
 
   test("parses a list or a plugins object and normalises the repo", () => {
     const expected = [{ ...entry, repo: "github:acme/clock" }];

@@ -8,7 +8,7 @@ import { SessionNotFound, SessionRefused } from "./Errors";
 import type { SessionJob, SessionTurn } from "./records";
 import { SessionAction } from "./Access";
 import { sessionTurnStateTerminal } from "./records";
-import { NO_DELEGATE_NOTES } from "./services/DelegateLifecycle";
+import { assignmentLifecycleOf, NO_ASSIGNMENT_NOTES } from "./services/AssignmentLifecycle";
 import { jobRecordOf } from "./services/SessionJobs";
 import { loadSession } from "./services/Support";
 import type { SessionEnv } from "./services/Support";
@@ -56,7 +56,8 @@ async function resultOf(env: SessionEnv, job: SessionJob | null, last: SessionTu
   }
   const resumed = job === null || (last !== null && last.endedAt !== null && job.finishedAt !== null && last.endedAt > job.finishedAt);
   if (!resumed && job !== null) {
-    const notes = env.delegateLifecycle ? await env.delegateLifecycle.resultNotes(env.uow, job) : NO_DELEGATE_NOTES;
+    const lifecycle = assignmentLifecycleOf(env);
+    const notes = lifecycle ? await lifecycle.resultNotes(env.uow, job) : NO_ASSIGNMENT_NOTES;
     return jobResultText({ ...jobRecordOf(job), ...notes });
   }
   if (last === null) {

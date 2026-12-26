@@ -7,9 +7,10 @@ import { SelfEditChildState, SelfEditEventKind, SelfEditExecutionMode, SelfEditP
 import type { AiCaller, SelfEditChildBinding, SelfEditEvent, SelfEditJob, SelfEditWorkspace, SelfEditTrialWorkspace } from "@agent-harness/core";
 import { normalizePath, trustedWorktreeGit } from "@agent-harness/plugin-projects";
 import { SelfEditJobsService } from "../services/SelfEditJobs";
-import { IssueService, childLabels, delegateBrief, delegateResultNotes, settleIssueFor, settleOf, startIssueFor } from "../services";
-import type { IDelegateLifecycle } from "../services/DelegateLifecycle";
-import { SessionDelegateRunner } from "../services/SessionSubAgents";
+import { IssueService, childLabels, assignmentBrief, assignmentResultNotes, settleIssueFor, settleOf, startIssueFor } from "../services";
+import { assignmentLifecycleOf } from "../services/AssignmentLifecycle";
+import type { AssignmentLifecycle } from "../services/AssignmentLifecycle";
+import { SessionAssignmentRunner } from "../services/SessionSubAgents";
 import type { SubAgentTurns } from "../services/SessionSubAgents";
 import type { SessionEnv } from "../services/Support";
 import type { CapturedPreparation, SelfEditPreparationAdapter, SelfEditPreparationReceipt } from "./Prepare";
@@ -34,7 +35,7 @@ export interface SelfEditRunPorts {
   readonly watch: (jobId: string, changed: () => void) => () => void;
   readonly confirmConsumersStopped: (binding: SelfEditChildBinding, operations: SelfEditOperationOwner) => Promise<boolean>;
 }
-type DelegateInput = Parameters<SessionDelegateRunner["run"]>[0];
+type DelegateInput = Extract<Parameters<SessionAssignmentRunner["run"]>[0], { readonly delegate: unknown }>;
 interface SelfEditChildRunCommon {
   readonly fence: SelfEditRunFence;
   readonly capture: CapturedPreparation;
@@ -151,29 +152,29 @@ export class SelfEditRuns {
       if (!credentials.safe(JSON.stringify(job.authorization.commands))) throw new Error("Command argv contains sensitive material");
       execution = new SelfEditExecution({ owner: this.ports.processIdentity, jobId: job.jobId, attempt: job.attempt, receipt: executionReceipt, role: input.role, commands: job.authorization.commands, credentials, credentialNames: input.role === SelfEditRunRole.Builder ? input.credentialNames : {}, signal: controller.signal, validate, quarantine: abort });
       const runtime = execution;
-      const scopedLifecycle: IDelegateLifecycle | null | undefined = this.env.delegateLifecycle ?? {
+      const scopedLifecycle: AssignmentLifecycle | null | undefined = assignmentLifecycleOf(this.env) ?? {
         async prepare(prep) {
           if (prep.issueNumber !== issue.number || prep.scopedIssueId !== issue.id) {
             throw new Error("Scoped child requires its job-owned issue");
           }
           return {
             labels: childLabels(prep.parentLabels, issue.number),
-            message: delegateBrief(issue, prep.task, prep.scrub),
+            message: assignmentBrief(issue, prep.task, prep.scrub),
             async onStart(start) {
               const svc = new IssueService({ uow: start.unit, access: prep.access, tenant: prep.parentTenant, clock: prep.clock });
-              await startIssueFor(svc, prep.caller, { issue, delegate: prep.delegate, childSessionId: start.childSessionId, childTurnId: start.childTurnId, jobId: start.jobId, agentRef: start.agentRef });
+              await startIssueFor(svc, prep.caller, { issue, delegate: prep.agentName, childSessionId: start.childSessionId, childTurnId: start.childTurnId, jobId: start.jobId, agentRef: start.agentRef });
             },
             async onSettle(settle) {
               const svc = new IssueService({ uow: settle.unit, access: prep.access, tenant: prep.parentTenant, clock: prep.clock });
-              await settleIssueFor(svc, prep.caller, issue.id, prep.delegate, settleOf(prep.delegate, settle.status, settle.said, prep.scrub, false));
+              await settleIssueFor(svc, prep.caller, issue.id, prep.agentName, settleOf(prep.agentName, settle.status, settle.said, prep.scrub, false));
               await settle.unit.commit();
             },
           };
         },
-        resultNotes: (uow, j) => delegateResultNotes(uow, j),
+        resultNotes: (uow, j) => assignmentResultNotes(uow, j),
       };
-      const env: SessionEnv = { ...this.env, delegateLifecycle: scopedLifecycle, scrubText: text => this.env.redactor!.scrub(this.env.scrubText?.(text) ?? text) };
-      const runner = new SessionDelegateRunner(env, this.ports.turns, parent.id, input.parentTurnId, input.delegate.approver, input.parentPermissions, {
+      const env: SessionEnv = { ...this.env, assignmentLifecycle: scopedLifecycle, scrubText: text => this.env.redactor!.scrub(this.env.scrubText?.(text) ?? text) };
+      const runner = new SessionAssignmentRunner(env, this.ports.turns, parent.id, input.parentTurnId, input.delegate.approver, input.parentPermissions, {
         projectId: parentBinding.projectId, workspaceId: workspace.workspaceId, issueId: issue.id, jobId: job.jobId,
         runtime, permissions: builder ? {} : { deny: [BuiltinTool.FileWrite, BuiltinTool.Bash] }, autoApprove: input.parentAutoApprove ?? null, validate, validateInUnit,
         afterCommit: releaseSlot,

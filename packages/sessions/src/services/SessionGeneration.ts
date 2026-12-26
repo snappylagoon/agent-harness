@@ -6,7 +6,7 @@ import { SessionAction } from "../Access";
 import type { Session, SessionTimeline, SessionTurn } from "../records";
 import { SessionRun } from "./Run";
 import { type SessionEnv, loadSession, timelineOf } from "./Support";
-import { delegatesOf } from "./SessionTurns";
+import { assignmentsOf } from "./SessionTurns";
 import { type TurnResult, isTurnResult, runTurn } from "./TurnRunner";
 
 export type GenerateInput = {
@@ -36,7 +36,7 @@ export function generate(env: SessionEnv, input: GenerateInput): SessionRun<Gene
     for await (const item of runTurn(env, session, timeline, input.message, {
       caller: input.caller,
       run,
-      delegates: delegatesOf,
+      delegates: assignmentsOf,
       settings: input.settings ?? null,
       instructions: input.instructions ?? null,
       stream: input.stream ?? true,

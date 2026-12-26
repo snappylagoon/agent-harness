@@ -11,7 +11,7 @@ import { SessionRun } from "./Run";
 import { turnRequestOf } from "./TurnRequest";
 import { branchIn } from "./SessionBranching";
 import { type SessionEnv, loadSession, timelineOf } from "./Support";
-import { delegatesOf } from "./SessionTurns";
+import { assignmentsOf } from "./SessionTurns";
 import { type TurnResult, createTurn, ensureCanRun, isTurnResult, newTurnRequest, runTurn } from "./TurnRunner";
 
 export type AnswerAgainInput = {
@@ -154,7 +154,7 @@ export function answerAgain(env: SessionEnv, input: AnswerAgainInput): SessionRu
     for await (const item of runTurn(env, session, branched.timeline, again, {
       caller: input.caller,
       run,
-      delegates: delegatesOf,
+      delegates: assignmentsOf,
       settings: input.settings ?? null,
       instructions: input.instructions ?? null,
       stream: input.stream ?? true,

@@ -110,7 +110,12 @@ export class Normaliser {
         return [...out, aiModelStarted(this.id ?? event.messageId, event.model || this.address)];
       }
       case "text_delta":
-        return this.delta({ kind: "text", index: event.index ?? 0, text: event.text });
+        return this.delta({
+          kind: "text",
+          index: event.index ?? 0,
+          text: event.text,
+          ...(event.phase === undefined ? {} : { phase: event.phase }),
+        });
       case "reasoning_delta":
         return this.delta({ kind: "reasoning", index: 0, text: event.text, signature: null, redactedData: null });
       case "tool_use_start": {

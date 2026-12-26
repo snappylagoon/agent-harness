@@ -16,12 +16,15 @@ import type { AiContent, AiMessage } from "../Messages";
 import { AiTurnSchema, AiStopReason, AiStopReasonSchema, AiUsageSchema, aiCallError } from "./Result";
 import type { AiTurn, AiUsage } from "./Result";
 import { AiErrorCode } from "../ErrorCodes";
+import { TEXT_DELTA_PHASES } from "../TextDeltaPhase";
 
 export const AiTextDeltaSchema = z
   .strictObject({
     kind: z.literal("text").default("text"),
     index: z.number().int().min(0),
     text: z.string(),
+    /** Commentary or the final answer; absent (legacy) reads as the final answer. */
+    phase: z.enum(TEXT_DELTA_PHASES).optional(),
   })
   .readonly();
 export type AiTextDelta = z.infer<typeof AiTextDeltaSchema>;

@@ -240,7 +240,7 @@ Codex subscription quotas come from `account/rateLimits/read` and live `account/
 | notification | `turn/started`, `turn/completed` | the turn's status: `completed`, `interrupted`, `failed` |
 | notification | `item/started`, `item/completed` | `agentMessage`, `reasoning`, `commandExecution` (tool `shell`), `fileChange` (`apply_patch`), `mcpToolCall`; a finished `fileChange` result keeps its native `output`, `error.message`, a failure `status` marker and a bounded `diff` |
 | notification | `item/fileChange/outputDelta` | text of a running `apply_patch`, appended to its result when the item completes |
-| notification | `item/agentMessage/delta`, `item/reasoning/*Delta` | text and reasoning deltas |
+| notification | `item/agentMessage/delta`, `item/reasoning/*Delta` | text and reasoning deltas; a text delta carries the item's optional `phase` (`commentary` or `final_answer`) as the shared `TextDeltaPhase` on `model.delta` when the server reports it on the delta or the item opened with it, and no phase (legacy, read as the final answer) when the server reports none |
 | notification | `thread/tokenUsage/updated`, `error` | usage and context; `error` with `willRetry: true` keeps the turn active |
 
 `thread/tokenUsage/updated` carries `tokenUsage.last` (this request's counts), `tokenUsage.total` (the thread's running sum) and `modelContextWindow`. Turn billing adds the growth of `total`, so a repeated notification with the same counts bills nothing twice and three 80k requests bill 240k input; the latest request's `last.inputTokens` (cached included once) and `modelContextWindow` are kept as the context measurement on the turn's `message_end` and stored on the context row apart from the billing header.

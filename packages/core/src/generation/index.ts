@@ -90,6 +90,7 @@ export type {
   AiToolChoice,
   AiVideoGenerationSettings,
 } from "./Settings";
+export { TextDeltaPhase, TEXT_DELTA_PHASES, textDeltaPhaseOf } from "../TextDeltaPhase";
 export {
   AiContentStopSchema,
   AiDeltaSchema,

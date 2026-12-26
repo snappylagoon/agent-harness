@@ -209,6 +209,45 @@ describe("LiveTurnPhase transition table (§2.2)", () => {
   });
 });
 
+describe("text delta phase: commentary, final_answer and legacy", () => {
+  const text = (phase?: unknown) => ({ kind: "text", index: 0, text: "Hello", ...(phase === undefined ? {} : { phase }) });
+  const rows: readonly (readonly [string, LiveTurnPhase, unknown, LiveTurnPhase])[] = [
+    ["Working + commentary -> Working", LiveTurnPhase.Working, "commentary", LiveTurnPhase.Working],
+    ["FinalAnswer + commentary -> Working", LiveTurnPhase.FinalAnswer, "commentary", LiveTurnPhase.Working],
+    ["StartingAgent + commentary -> Working", LiveTurnPhase.StartingAgent, "commentary", LiveTurnPhase.Working],
+    ["Finishing + commentary stays Finishing", LiveTurnPhase.Finishing, "commentary", LiveTurnPhase.Finishing],
+    ["Working + final_answer -> FinalAnswer", LiveTurnPhase.Working, "final_answer", LiveTurnPhase.FinalAnswer],
+    ["FinalAnswer + final_answer stays FinalAnswer", LiveTurnPhase.FinalAnswer, "final_answer", LiveTurnPhase.FinalAnswer],
+    ["Finishing + final_answer -> FinalAnswer", LiveTurnPhase.Finishing, "final_answer", LiveTurnPhase.FinalAnswer],
+    ["Working + missing phase -> FinalAnswer (legacy)", LiveTurnPhase.Working, undefined, LiveTurnPhase.FinalAnswer],
+    ["Finishing + missing phase -> FinalAnswer (legacy)", LiveTurnPhase.Finishing, undefined, LiveTurnPhase.FinalAnswer],
+    ["Working + unknown phase -> FinalAnswer (legacy)", LiveTurnPhase.Working, "other", LiveTurnPhase.FinalAnswer],
+  ];
+
+  test.each(rows)("%s", (_name, initialPhase, phase, expectedPhase) => {
+    const start = { ...emptyLiveTurn("hi", "t1", initialPhase), state: TurnStage.Running };
+    const next = reduceFeed(start, line(1, FeedKind.modelDelta, { delta: text(phase) }));
+    expect(next.phase).toBe(expectedPhase);
+    expect(next.textBlocks[0]).toBe("Hello");
+  });
+
+  test("commentary keeps Working across a tool call, then the lifecycle settles on feed.end", () => {
+    let s: LiveTurn = { ...emptyLiveTurn("hi", "t1"), state: TurnStage.Running };
+    s = reduceFeed(s, line(1, FeedKind.modelDelta, { delta: { kind: "text", index: 0, text: "Let me check.", phase: "commentary" } }));
+    s = reduceFeed(s, line(2, FeedKind.toolCallsRequested, { calls: [call("pending")] }));
+    s = reduceFeed(s, line(3, FeedKind.toolStarted, { call: call("running") }));
+    s = reduceFeed(s, line(4, FeedKind.toolResult, { call: call("succeeded") }));
+    expect(s.phase).toBe(LiveTurnPhase.Working);
+    s = reduceFeed(s, line(5, FeedKind.modelDelta, { delta: { kind: "text", index: 0, text: "Done.", phase: "final_answer" } }));
+    expect(s.phase).toBe(LiveTurnPhase.FinalAnswer);
+    s = reduceFeed(s, line(6, FeedKind.turnEnded, { state: "completed" }));
+    expect(s.phase).toBe(LiveTurnPhase.Finishing);
+    s = reduceFeed(s, line(7, FeedKind.feedEnd, { state: "final_answer" }));
+    expect(viewOfLive(s, "t1").live).toBe(false);
+    expect(viewOfLive(s, "t1").state).toBe(TurnStage.FinalAnswer);
+  });
+});
+
 describe("pre-model loopActivity lifecycle", () => {
   test.each([
     [OPERATIONS["catalogue.select"].id, TURN_STATUS_COPY.selectingTools],

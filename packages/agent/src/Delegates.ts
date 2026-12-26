@@ -3,6 +3,7 @@ import { softTimeLimitReached } from "./engine/Budget";
 import type { AiAgent } from "./Agent";
 import type { AiAgentEvent } from "./events/Kinds";
 import { AGENT_LIST, AGENT_START, AGENT_START_MAX, assertNever, type AiReasoningEffort } from "@agent-harness/core";
+import { LOCAL_REASONING_CHOICES } from "@agent-harness/core/ModelSelection";
 import { AiTurnOutcome } from "./records/Outcome";
 import type { AiAgentResponse } from "./Response";
 import { aiAgentResponseOutputText } from "./Response";
@@ -114,6 +115,8 @@ const MODEL_PROPERTY = {
     "Optional: the model this sub-agent runs on, as <provider>:<offering> of the model catalogue. Leave it out and the sub-agent runs on the model you run on; give it only to pick another model for this one sub-agent.",
 } as const;
 
+const REASONING_PROPERTY = { type: "string", enum: LOCAL_REASONING_CHOICES } as const;
+
 const TIMEOUT_SECONDS_PROPERTY = {
   type: "number",
   exclusiveMinimum: 0,
@@ -135,6 +138,7 @@ export function delegateSchemaOf(delegate: Pick<AiDelegate, "issue" | "validateM
       ...(issue ? { issue: ISSUE_PROPERTY } : {}),
       ...(delegate.taskFolder === undefined ? {} : { task_folder: TASK_FOLDER_PROPERTY }),
       ...(delegate.validateModel === undefined ? {} : { model: MODEL_PROPERTY }),
+      reasoning: REASONING_PROPERTY,
       timeout_seconds: TIMEOUT_SECONDS_PROPERTY,
     },
     required: delegate.issue === "required" ? ["task", "issue"] : ["task"],
@@ -160,6 +164,7 @@ function startSchemaOf(delegates: readonly AiDelegate[]) {
             ...(has("issue") ? { issue: ISSUE_PROPERTY } : {}),
             ...(has("taskFolder") ? { task_folder: TASK_FOLDER_PROPERTY } : {}),
             ...(has("validateModel") ? { model: MODEL_PROPERTY } : {}),
+            reasoning: REASONING_PROPERTY,
             timeout_seconds: TIMEOUT_SECONDS_PROPERTY,
           },
           required: ["agent", "task"],
@@ -300,6 +305,10 @@ export class AiDelegateRuntime implements IAiToolRuntime {
         return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", `model: ${refused}. Pick another model of the catalogue, or leave model out to use your own.`);
       }
     }
+    const reasoning = call.input["reasoning"];
+    if (reasoning !== undefined && !LOCAL_REASONING_CHOICES.some((choice) => choice === reasoning)) {
+      return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", `reasoning: give one of ${LOCAL_REASONING_CHOICES.join(", ")}, or leave it out`);
+    }
     const givenTimeout = call.input["timeout_seconds"];
     if (givenTimeout !== undefined && givenTimeout !== null && timeoutSecondsOf(givenTimeout) === null) {
       return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", "timeout_seconds: give a positive number of seconds, or leave it out");
@@ -408,6 +417,7 @@ export class AiDelegateRuntime implements IAiToolRuntime {
     const issue = delegate.issue !== undefined ? issueNumberOf(call.input["issue"]) : null;
     const folder = typeof call.input["task_folder"] === "string" ? call.input["task_folder"].trim() : null;
     const chosen = typeof call.input["model"] === "string" ? call.input["model"] : null;
+    const reasoning = LOCAL_REASONING_CHOICES.find((choice) => choice === call.input["reasoning"]);
     if (call.delegates !== undefined) {
       const controller = new AbortController();
       const stop = (): void => controller.abort();
@@ -427,6 +437,7 @@ export class AiDelegateRuntime implements IAiToolRuntime {
           ...(issue === null ? {} : { issue }),
           ...(folder === null ? {} : { taskFolder: folder }),
           ...(chosen === null ? {} : { model: chosen }),
+          ...(reasoning === undefined ? {} : { reasoning }),
           budget,
           ...(onSession !== undefined ? { onSession } : {}),
         });
@@ -442,7 +453,7 @@ export class AiDelegateRuntime implements IAiToolRuntime {
       approver: this.host.approver(),
       ...(delegate.instructions !== undefined ? { instructions: delegate.instructions } : {}),
       metadata: { delegate: delegate.name, delegated_by_call: call.callId },
-      settings: { budget },
+      settings: { budget, ...(reasoning === undefined ? {} : { generation: { text: { reasoning } } }) },
     });
     if (delegate.onEvent !== undefined) {
       const forward = delegate.onEvent;

@@ -1,12 +1,15 @@
 import { expect, test } from "bun:test";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
-import { createVisibility } from "@agent-harness/sessions/Access";
+import { createVisibility, OwnerOnly } from "@agent-harness/sessions/Access";
 import type { SessionEnv } from "@agent-harness/sessions/services";
 import { listDelegateSessionsOf, listSubagentSessionsOf } from "../../packages/host/src/methods/Sessions";
 import type { MethodsContext } from "../../packages/host/src/methods/Context";
 
 const caller = AiCallerSchema.parse({ id: "reader" });
-const env = { access: { visibility: () => createVisibility() } } as SessionEnv;
+class NoVisibility extends OwnerOnly {
+  override visibility() { return createVisibility(); }
+}
+const env = { access: new NoVisibility() } as SessionEnv;
 const ctx = { withReadEnv: async (work) => work(env) } as MethodsContext;
 
 for (const [name, list] of [["subagents", listSubagentSessionsOf], ["legacy delegates", listDelegateSessionsOf]] as const) {

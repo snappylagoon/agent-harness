@@ -8,7 +8,7 @@ import type { IHost } from "@agent-harness/host";
 
 import { sample } from "../protocol/Sample";
 
-const caller = { caller: { id: "ann", kind: "user" }, tenant: "default", scopes: [Scope.SessionsRead] } as ApiCaller;
+const caller: ApiCaller = { caller: { id: "ann", name: null, kind: "user" }, tenant: "default", scopes: [Scope.SessionsRead] };
 const row = SubagentSession.parse(sample(SubagentSession));
 
 for (const method of ["sessions.subagents", "sessions.delegates"] as const) {

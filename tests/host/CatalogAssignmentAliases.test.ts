@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { AgentRole, DEFAULT_ASSIGNMENT_REVIEW } from "@agent-harness/core";
 import { boundAgentOverlay, catalogLeadOf, leadAssignableAgentIds, catalogAssignmentName, catalogDelegateName } from "@agent-harness/host/BoundAgent";
-import type { AgentOverlay } from "@agent-harness/host/BoundAgent";
 import { codeDefaults } from "@agent-harness/host";
 
 test.each([
@@ -9,7 +8,10 @@ test.each([
   [{ assignableAgents: ["reviewer"] }, ["reviewer"]],
   [{ assignableAgents: [], delegates: ["builder"] }, []],
 ] as const)("catalog snapshot %j keeps the configured allow list", (definition, expected) => {
-  const lead = catalogLeadOf({ definition: { agent: "lead", definition } } as AgentOverlay);
+  const lead = catalogLeadOf({
+    definition: { agent: "lead", definition }, revision: "1", instructions: "",
+    skillNames: null, inlineSkills: [], mcp: null, extraTools: [],
+  });
   expect(lead.assignableAgents).toEqual(expected);
   expect(lead.delegates).toBe(lead.assignableAgents);
 });

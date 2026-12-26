@@ -12,8 +12,8 @@ import { ClaudeCodeBinding, PiBinding } from "./bindings";
 import { CODEX_CAPABILITIES, CodexAppServerHarness } from "./codex/AppServerHarness";
 import { CodexBinding } from "./codex/Binding";
 
-export { discoverCodexModels, readCodexAccountUsage, parseCodexAccountUsage } from "./codex/Account";
-export { codexRuntime } from "./codex/Runtime";
+export { discoverCodexModels, readCodexAccountUsage, parseCodexAccountUsage, probeCodexQuota, type CodexAccountUsage, type CodexQuotaObserver } from "./codex/Account";
+export { codexRuntime, type CodexRuntime } from "./codex/Runtime";
 export { readClaudeAccountUsage, parseClaudeAccountUsage, type ClaudeAccountUsage } from "./claude/Account";
 export { codexPermissionsFor } from "./codex/Binding";
 export { claudePermissionMode } from "./bindings/ClaudeCode";

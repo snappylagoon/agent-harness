@@ -37,7 +37,7 @@ async function handle(message: Record<string, unknown>): Promise<void> {
     case "initialize":
       return send({ id, result: { userAgent: "stub" } });
     case "account/read":
-      return send({ id, result: { account: mode === "signed-out" ? null : { type: mode === "api-key" ? "apiKey" : "chatgpt" } } });
+      return send({ id, result: { account: mode === "signed-out" ? null : { type: mode === "api-key" ? "apiKey" : "chatgpt", email: "fixture@example.test" } } });
     case "account/rateLimits/read":
       return send({ id, result: { rateLimits: { planType: "pro", primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: null }, secondary: { usedPercent: 3, windowDurationMins: 10080, resetsAt: null } } } });
     case "model/list":
@@ -59,6 +59,11 @@ async function handle(message: Record<string, unknown>): Promise<void> {
 
 async function run(): Promise<void> {
   notify("turn/started", { threadId: "thr_1", turn: turn("inProgress") });
+  if (mode === "quota") {
+    const { CodexQuietNotification } = await import("@agent-harness/harnesses/codex/Protocol");
+    notify(CodexQuietNotification.RateLimitsUpdated, { rateLimits: { limitId: "unrelated", primary: { usedPercent: 99 } } });
+    notify(CodexQuietNotification.RateLimitsUpdated, { rateLimits: { limitId: "codex", primary: { usedPercent: 42, windowDurationMins: 300 } } });
+  }
   if (mode === "die") {
     process.stderr.write("stub: fatal\n");
     process.exit(3);

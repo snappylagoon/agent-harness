@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { resolve } from "node:path";
 
 import { AcpConnection, AcpDiagnosticKind, acpDuplexFromNodeStreams } from "@agent-harness/acp";
 import { CliHarness } from "@agent-harness/agent/harness/cli/Harness";
@@ -9,7 +10,7 @@ import type { AsyncQueue } from "@agent-harness/agent/harness/Queue";
 
 import { approvalReplyOf, approvalRequestOf } from "./Approvals";
 import { CodexBinding, codexPermissionsFor } from "./Binding";
-import { discoverCodexModels, hasChatGptAccount } from "./Account";
+import { codexQuotaIdentity, discoverCodexModels, hasChatGptAccount, parseCodexAccountUsage, type CodexAccountUsage, type CodexQuotaObserver } from "./Account";
 import { CodexModelRouteKind, nativeCodexModelId, type CodexModelRoute } from "./Protocol";
 import { AiResolvedTextSettingsSchema, aiCallError, AiCallErrorKind, AiErrorCode, aiReasoningEffortToStandard } from "@agent-harness/core";
 import { adaptReasoningEffort } from "@agent-harness/core/ModelSelection";
@@ -54,12 +55,17 @@ export class CodexAppServerHarness extends CliHarness {
   private accountEffort: string | null = null;
   private permissionMode: AiPermissionMode = AiPermissionMode.Manual;
   private readOnly = false;
+  private quotaObserver: CodexQuotaObserver | undefined;
 
   constructor(config: CliHarnessOptions, binding: CodexBinding = new CodexBinding()) {
     super(binding, config);
     this.codex = binding;
     const route = this.options.codexRoute as CodexModelRoute | undefined;
     if (route?.kind === CodexModelRouteKind.Account) this.accountModel = route.modelId;
+  }
+
+  observeAccountUsage(observer: CodexQuotaObserver): void {
+    this.quotaObserver = observer;
   }
 
   async textSettings(model: string, values: Readonly<Record<string, unknown>>) {
@@ -214,8 +220,17 @@ export class CodexAppServerHarness extends CliHarness {
         }
       });
     }
+    const route = this.options.codexRoute as CodexModelRoute | undefined;
+    let reportQuota: ((usage: CodexAccountUsage) => void) | undefined;
+    let earlyQuota: CodexAccountUsage | undefined;
     for (const method of Object.values(CodexQuietNotification)) {
-      connection.onNotification(method, () => undefined);
+      connection.onNotification(method, (params) => {
+        if (method !== CodexQuietNotification.RateLimitsUpdated || route?.kind !== CodexModelRouteKind.Account || this.quotaObserver === undefined || signal.aborted) return;
+        const usage = parseCodexAccountUsage(params);
+        if (usage.windows.length === 0) return;
+        if (reportQuota === undefined) earlyQuota = usage;
+        else reportQuota(usage);
+      });
     }
     for (const method of Object.values(CodexApprovalRequest)) {
       connection.onRequest(method, async (params, ctx) => {
@@ -237,14 +252,24 @@ export class CodexAppServerHarness extends CliHarness {
     let failure: string | null = null;
     move({ kind: CodexEventKind.Spawned });
     try {
-      const route = this.options.codexRoute as CodexModelRoute | undefined;
       const { approvalPolicy, sandbox } = codexPermissionsFor(this.permissionMode, this.options, this.codex.codingTools, this.readOnly);
       const options = { cwd: this.cwd, approvalPolicy, sandbox, ...(route?.kind === CodexModelRouteKind.Account ? { modelProvider: "openai", ...(this.accountModel === null ? {} : { model: this.accountModel }) } : {}) };
       await until(connection.request(CodexMethod.Initialize, { clientInfo: CODEX_CLIENT, capabilities: { experimentalApi: false } }));
       connection.notify(CodexMethod.Initialized, {});
       move({ kind: CodexEventKind.Initialized });
-      if (route?.kind === CodexModelRouteKind.Account && !hasChatGptAccount(await until(connection.request(CodexMethod.AccountRead, { refreshToken: false })))) {
-        throw new Error("Codex needs a ChatGPT account login. Sign in with codex login in the selected Codex home, then refresh Settings > Harnesses.");
+      if (route?.kind === CodexModelRouteKind.Account) {
+        const response = await until(connection.request(CodexMethod.AccountRead, { refreshToken: false }));
+        const runtime = { command: this.command, env: { ...env, ...(env.CODEX_HOME === undefined ? {} : { CODEX_HOME: resolve(this.cwd, env.CODEX_HOME) }) } };
+        if (!hasChatGptAccount(response)) {
+          this.quotaObserver?.(runtime, null);
+          throw new Error("Codex needs a ChatGPT account login. Sign in with codex login in the selected Codex home, then refresh Settings > Harnesses.");
+        }
+        const identity = codexQuotaIdentity(rowOf(response).account);
+        if (identity !== null && !signal.aborted) {
+          reportQuota = this.quotaObserver?.(runtime, identity);
+          if (earlyQuota !== undefined) reportQuota?.(earlyQuota);
+        }
+        earlyQuota = undefined;
       }
       const resume = typeof this.options.resume === "string" && this.options.resume !== "" ? this.options.resume : null;
       const started = rowOf(

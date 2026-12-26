@@ -158,7 +158,7 @@ import type { SelfEditCallerInput } from "./methods/SelfEdit";
 import type { FolderScope } from "@agent-harness/core";
 import { WorkspaceAccess, sessionReach, workspaceFolderStore } from "@agent-harness/agent";
 import type { WorkspaceFolder } from "@agent-harness/agent";
-import type { HarnessId } from "@agent-harness/core";
+import { HarnessId } from "@agent-harness/core";
 import type { CreateSelfEditInput } from "@agent-harness/core";
 import type { SelfEditJob } from "@agent-harness/core";
 import type { SelfEditCommandInput } from "@agent-harness/sessions/services";
@@ -1798,6 +1798,7 @@ class Host implements IHost {
     const storage = (): StorageService => this.storage;
     return {
       worker: this.worker,
+      codexQuotaObserver: this.accountUsageState.codex.observe,
       projectTitleForSession: isCouncilConversation,
       turnWorkflow: councilTurnWorkflow(this),
       agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, withOperationModels(options.agent, options.operationModels), options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf({ withEnv: (work) => this.withCurrentEnv(work, "host.meter") }, session), (session, turnId, reserved, toolsEnabled) => pluginTurnTools(this.kernel, session, { ...(turnId === undefined ? {} : { turnId }), reserved, toolsEnabled, enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (session, owners) => this.toolOwners.set(session.id, owners), (scope, delegateIds) => pluginDelegateOptions(this.kernel, delegateIds, scope, { enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), options.delegateToolPerAgent === true)),
@@ -2607,7 +2608,9 @@ class Host implements IHost {
   models = (input?: { readonly providerId?: string }) => listModels(this, input);
   model = (input: { readonly address: string }) => getModel(this, input);
   usageReport = (input: UsageReportInput) => getUsageReport(this, input);
-  private readonly accountUsageState = new AccountUsageState();
+  private readonly accountUsageState = new AccountUsageState({
+    codexChanged: () => { void publishHostEvent(this, EventType.HarnessAccountUsageChanged, HarnessId.Codex, {}); },
+  });
   accountUsage = (input: { readonly refresh?: boolean | undefined } = {}) => this.accountUsageState.read(input.refresh);
   countActiveTurns = (input: CountActiveTurnsInput) => getActiveTurns(this, input);
   sessionUsage = (input: GetSessionUsageInput) => getUsageOfSession(this, input);

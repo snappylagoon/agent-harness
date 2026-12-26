@@ -15,7 +15,7 @@ export function hasChatGptAccount(value: unknown): boolean {
   return row(row(value).account).type === "chatgpt";
 }
 
-async function withCodexAccount<T>(read: (connection: AcpConnection) => Promise<T>, runtime: CodexRuntime): Promise<T | null> {
+async function withCodexAccount<T>(read: (connection: AcpConnection, account: Row) => Promise<T>, runtime: CodexRuntime): Promise<T | null> {
   if (runtime.command === null || runtime.command[0] === undefined) return null;
   const child = spawn(runtime.command[0], [...runtime.command.slice(1), "app-server", "-c", "model_provider=openai"], { env: { ...runtime.env }, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
   child.stderr.resume();
@@ -26,8 +26,9 @@ async function withCodexAccount<T>(read: (connection: AcpConnection) => Promise<
   try {
     await connection.request(CodexMethod.Initialize, { clientInfo: CODEX_CLIENT, capabilities: { experimentalApi: false } });
     connection.notify(CodexMethod.Initialized, {});
-    if (!hasChatGptAccount(await connection.request(CodexMethod.AccountRead, { refreshToken: false }))) return null;
-    return await read(connection);
+    const result = await connection.request(CodexMethod.AccountRead, { refreshToken: false });
+    if (!hasChatGptAccount(result)) return null;
+    return await read(connection, row(row(result).account));
   } finally {
     clearTimeout(timeout);
     connection.close();
@@ -68,11 +69,18 @@ export async function discoverCodexModels(runtime: CodexRuntime = codexRuntime()
 
 export type CodexAccountUsage = { readonly plan: string | null; readonly windows: readonly { readonly label: string; readonly usedPercent: number; readonly resetsAt: string | null }[] };
 
-export function parseCodexAccountUsage(value: unknown): CodexAccountUsage {
-  const response = row(value);
-  const snapshots = row(response.rateLimitsByLimitId);
-  const snapshot = row(snapshots.codex ?? response.rateLimits);
+export type CodexQuotaProbe = { readonly account: string | null; readonly usage: CodexAccountUsage | null };
+export type CodexQuotaObserver = (runtime: CodexRuntime, account: string | null) => ((usage: CodexAccountUsage) => void) | undefined;
+
+export function codexQuotaIdentity(value: unknown): string | null {
+  const account = row(value);
+  if (typeof account.email === "string" && account.email.trim() !== "") return account.email.trim().toLowerCase();
+  return null;
+}
+
+function parseCodexQuotaSnapshot(snapshot: Row): CodexAccountUsage {
   const windows: CodexAccountUsage["windows"][number][] = [];
+  if (typeof snapshot.limitId === "string" && snapshot.limitId !== "codex") return { plan: null, windows };
   for (const [key, fallback] of [["primary", "Primary"], ["secondary", "Secondary"]] as const) {
     const window = row(snapshot[key]);
     if (typeof window.usedPercent !== "number" || !Number.isFinite(window.usedPercent) || window.usedPercent < 0 || window.usedPercent > 100) continue;
@@ -84,6 +92,23 @@ export function parseCodexAccountUsage(value: unknown): CodexAccountUsage {
   return { plan: typeof snapshot.planType === "string" ? snapshot.planType : null, windows };
 }
 
+export function parseCodexAccountUsage(value: unknown): CodexAccountUsage {
+  const response = row(value);
+  const preferred = parseCodexQuotaSnapshot(row(row(response.rateLimitsByLimitId).codex));
+  return preferred.windows.length > 0 ? preferred : parseCodexQuotaSnapshot(row(response.rateLimits));
+}
+
 export async function readCodexAccountUsage(runtime: CodexRuntime = codexRuntime()): Promise<CodexAccountUsage | null> {
   return withCodexAccount(async connection => parseCodexAccountUsage(await connection.request(CodexMethod.AccountRateLimitsRead, {})), runtime);
+}
+
+export async function probeCodexQuota(runtime: CodexRuntime): Promise<CodexQuotaProbe | null> {
+  return withCodexAccount(async (connection, account) => {
+    const identity = codexQuotaIdentity(account);
+    try {
+      return { account: identity, usage: parseCodexAccountUsage(await connection.request(CodexMethod.AccountRateLimitsRead, {})) };
+    } catch {
+      return { account: identity, usage: null };
+    }
+  }, runtime);
 }

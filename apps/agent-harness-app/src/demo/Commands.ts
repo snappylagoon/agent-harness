@@ -381,19 +381,19 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
   };
   type UserSkillRecord = { name: string; description: string; body: string; skillMd: string; files: Record<string, string> };
   const userSkills = new Map<string, UserSkillRecord>();
-  const parseDemoSkillMd = (skillMd: string): { description: string; body: string } => {
+  const parseDemoSkillMd = (skillMd: string): { declaredName: string | null; description: string; body: string } => {
     const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(skillMd);
     if (match === null) {
-      return { description: "", body: skillMd.trim() };
+      return { declaredName: null, description: "", body: skillMd.trim() };
     }
     try {
       const front = parseYaml(match[1] ?? "");
-      const description = typeof front === "object" && front !== null && typeof (front as Record<string, unknown>).description === "string"
-        ? ((front as Record<string, unknown>).description as string)
-        : "";
-      return { description, body: (match[2] ?? "").trim() };
+      const map = typeof front === "object" && front !== null ? (front as Record<string, unknown>) : {};
+      const declaredName = typeof map.name === "string" ? map.name : null;
+      const description = typeof map.description === "string" ? map.description : "";
+      return { declaredName, description, body: (match[2] ?? "").trim() };
     } catch {
-      return { description: "", body: (match[2] ?? "").trim() };
+      return { declaredName: null, description: "", body: (match[2] ?? "").trim() };
     }
   };
   const userSkillSummary = (record: UserSkillRecord) => ({
@@ -564,14 +564,32 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
       if (!context.operator) {
         throw fail(WireErrorCode.ForbiddenScope, "This needs the config:admin scope");
       }
-      const { name, skillMd, files, note } = params as { name: string; skillMd: string; files: Record<string, string>; note?: string };
+      const { name, skillMd, files, note, previousName } = params as { name: string; skillMd: string; files: Record<string, string>; note?: string; previousName?: string };
       if (!SKILL_NAME_RULE.test(name)) {
         throw fail("invalid_input", `"${name}" is not a skill name: lowercase words joined by single hyphens`);
       }
       if (SKILLS.some((one) => one.name === name)) {
         throw fail("invalid_input", `'${name}' is not a skill of the user's: copy it to edit`);
       }
-      const { description, body } = parseDemoSkillMd(skillMd);
+      const previous = previousName !== undefined && previousName !== name ? previousName : null;
+      if (previous !== null) {
+        if (!userSkills.has(previous)) {
+          if (SKILLS.some((one) => one.name === previous)) {
+            throw fail("invalid_input", `'${previous}' is not a skill of the user's: copy it to edit`);
+          }
+          throw fail("skill_not_found", `no skill named '${previous}' is mounted`);
+        }
+        if (userSkills.has(name)) {
+          throw fail("invalid_input", `a skill named '${name}' exists; choose another name, nothing is replaced`);
+        }
+      }
+      const { declaredName, description, body } = parseDemoSkillMd(skillMd);
+      if (declaredName !== null && declaredName !== name) {
+        throw fail("invalid_input", `the front matter names the skill "${declaredName}", not "${name}"`);
+      }
+      if (previous !== null) {
+        userSkills.delete(previous);
+      }
       const record: UserSkillRecord = { name, description, body, skillMd, files };
       userSkills.set(name, record);
       const content = { name, skillMd, files };

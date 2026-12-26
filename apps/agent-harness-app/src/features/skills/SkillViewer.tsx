@@ -9,7 +9,9 @@ import type { SkillReferenceStatus } from "../../../../../packages/core/src/Skil
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DocumentView, YamlPreview } from "@/components/ui/document-view";
+import { DocumentView, DocumentViewSwitch, YamlPreview } from "@/components/ui/document-view";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
 import { useClient } from "../../client/ClientProvider";
@@ -22,6 +24,8 @@ import { Loading, Muted, Section } from "../inspect/Parts";
 import { Markdown } from "../markdown/Markdown";
 import { chipView, mcpLink, toolLink } from "../settings/SkillReferences";
 import { SkillEditEventKind, SkillEditState, canSaveSkill, reduceSkillEdit } from "./SkillEdit";
+import { checkSkillDocument, parseSkillDocument, skillDocumentName, updateSkillDocument } from "./SkillDocument";
+import type { SkillForm } from "./SkillDocument";
 
 /** `modal`: stacked, for a dialog. `page`: instructions beside the tools, for a full screen. */
 export const SkillViewerLayout = { Modal: "modal", Page: "page" } as const;
@@ -64,30 +68,111 @@ function ReferencesSection({ references, onNavigate }: { references: References;
   );
 }
 
-function SkillEditor({ name, source, files, onDone }: { name: string; source: string; files: Readonly<Record<string, string>>; onDone: () => void }) {
+function SkillEditor({ name, source, files, onDone, onRenamed }: { name: string; source: string; files: Readonly<Record<string, string>>; onDone: () => void; onRenamed?: (name: string) => void }) {
   const client = useClient();
   const queries = useQueryClient();
+  const initial = parseSkillDocument(source);
+  const initialProblems = checkSkillDocument(source);
+  const [mode, setMode] = useState<DocumentView>(() => (initial.form === null || initial.errors.length > 0 ? DocumentView.Yaml : DocumentView.Form));
+  const [touched, setTouched] = useState(initialProblems.length > 0);
   const [edit, send] = useReducer(reduceSkillEdit, { state: SkillEditState.Editing, draft: source });
+  const listed = useQuery({ queryKey: keys.commands.skills, queryFn: async () => (await client.skills.list({})).items, retry: false });
+  const taken = (listed.data ?? []).map((skill) => skill.name);
   const save = useMutation({
-    mutationFn: (skillMd: string) => client.skills.put({ name, skillMd, files: { ...files } }),
-    onSuccess: async () => {
+    mutationFn: async (input: { readonly newName: string; readonly skillMd: string; readonly previousName?: string }) =>
+      await client.skills.put({
+        name: input.newName,
+        skillMd: input.skillMd,
+        files: { ...files },
+        ...(input.previousName === undefined ? {} : { previousName: input.previousName }),
+      }),
+    onSuccess: async (out, input) => {
       send({ kind: SkillEditEventKind.Saved });
-      notifySuccess(`Saved ${name}.`);
+      notifySuccess(`Saved ${out.skill.name}.`);
+      if (input.previousName !== undefined) {
+        void queries.removeQueries({ queryKey: keys.commands.skill(input.previousName) });
+      }
       await queries.invalidateQueries({ queryKey: ["commands"] });
       onDone();
+      if (input.previousName !== undefined) {
+        onRenamed?.(out.skill.name);
+      }
     },
     onError: (error) => send({ kind: SkillEditEventKind.Rejected, message: messageOf(error) }),
   });
   if (edit.state === SkillEditState.Viewing) {
     return null;
   }
+  const parsed = parseSkillDocument(edit.draft);
+  const errors = checkSkillDocument(edit.draft, taken, name);
   const saving = edit.state === SkillEditState.Saving;
+  const editForm = (patch: Partial<SkillForm>): void => {
+    setTouched(true);
+    send({ kind: SkillEditEventKind.Change, draft: updateSkillDocument(edit.draft, patch) });
+  };
+  const show = (to: DocumentView): void => {
+    setTouched(true);
+    if (to === DocumentView.Form) {
+      const check = parseSkillDocument(edit.draft);
+      if (check.form === null || check.errors.length > 0) {
+        return;
+      }
+    }
+    setMode(to);
+  };
+  const submit = (): void => {
+    setTouched(true);
+    if (errors.length > 0 || saving) {
+      return;
+    }
+    const newName = skillDocumentName(edit.draft);
+    send({ kind: SkillEditEventKind.Save });
+    save.mutate({ newName, skillMd: edit.draft, ...(newName === name ? {} : { previousName: name }) });
+  };
   return (
-    <div className="flex flex-col gap-2" data-slot="skill-editor">
-      <Textarea aria-label="SKILL.md" spellCheck={false} disabled={saving} value={edit.draft} className="min-h-80 font-mono text-xs" onChange={(event) => send({ kind: SkillEditEventKind.Change, draft: event.target.value })} />
+    <div className="flex flex-col gap-3" data-slot="skill-editor">
+      <DocumentViewSwitch value={mode} disabled={saving} onChange={show} />
+      {mode === DocumentView.Form ? (
+        parsed.form === null ? null : (
+          <form
+            aria-label="Skill form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submit();
+            }}
+          >
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="skill-edit-name">Name</FieldLabel>
+                <Input id="skill-edit-name" value={parsed.form.name} disabled={saving} placeholder="code-review" onChange={(event) => editForm({ name: event.target.value })} />
+                <FieldDescription>Lowercase words joined by single hyphens. Renaming moves the skill; its SKILL.md front matter follows.</FieldDescription>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="skill-edit-description">Description</FieldLabel>
+                <Input id="skill-edit-description" value={parsed.form.description} disabled={saving} placeholder="When and how to use this skill" onChange={(event) => editForm({ description: event.target.value })} />
+                <FieldDescription>One line. Shown in the composer and in the model's skills listing.</FieldDescription>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="skill-edit-instructions">Instructions</FieldLabel>
+                <Textarea id="skill-edit-instructions" rows={10} value={parsed.form.body} disabled={saving} onChange={(event) => editForm({ body: event.target.value })} />
+                <FieldDescription>The Markdown instructions loaded when the skill is used.</FieldDescription>
+              </Field>
+            </FieldGroup>
+          </form>
+        )
+      ) : (
+        <Textarea aria-label="SKILL.md" spellCheck={false} disabled={saving} value={edit.draft} className="min-h-80 font-mono text-xs" onChange={(event) => { setTouched(true); send({ kind: SkillEditEventKind.Change, draft: event.target.value }); }} />
+      )}
+      {touched && errors.length > 0 ? (
+        <ul className="text-sm text-destructive" role="alert" aria-label="Problems in the skill">
+          {errors.map((one) => (
+            <li key={one}>{one}</li>
+          ))}
+        </ul>
+      ) : null}
       {edit.state === SkillEditState.Failed ? <ProblemAlert message={edit.message} /> : null}
       <div className="flex items-center gap-2">
-        <Button type="button" size="sm" disabled={!canSaveSkill(edit, source)} onClick={() => { send({ kind: SkillEditEventKind.Save }); save.mutate(edit.draft); }}>
+        <Button type="button" size="sm" disabled={!canSaveSkill(edit, source, errors.length)} onClick={submit}>
           {saving ? "Saving…" : "Save"}
         </Button>
         <Button type="button" size="sm" variant="outline" disabled={saving} onClick={onDone}>Cancel</Button>
@@ -104,10 +189,12 @@ export type SkillViewerProps = {
   readonly canEdit?: boolean;
   /** A tool or server link was followed (a dialog closes itself here). */
   readonly onNavigate?: () => void;
+  /** The skill was renamed to this name (the page moves to it). */
+  readonly onRenamed?: (name: string) => void;
 };
 
 /** One skill: its instructions as Markdown, the tools it names and, for a skill of the person's own, an editor. Shared by the inspect dialog and the skill page. */
-export function SkillViewer({ name, layout, view = DocumentView.Form, canEdit = false, onNavigate }: SkillViewerProps) {
+export function SkillViewer({ name, layout, view = DocumentView.Form, canEdit = false, onNavigate, onRenamed }: SkillViewerProps) {
   const client = useClient();
   const skill = useQuery({ queryKey: keys.commands.skill(name), queryFn: async () => (await client.skills.get({ name })).skill, retry: false });
   const [editing, setEditing] = useState(false);
@@ -135,7 +222,7 @@ export function SkillViewer({ name, layout, view = DocumentView.Form, canEdit = 
   const instructions = (
     <Section title="Instructions">
       {editing && source !== null ? (
-        <SkillEditor name={name} source={source} files={one.files} onDone={() => setEditing(false)} />
+        <SkillEditor name={name} source={source} files={one.files} onDone={() => setEditing(false)} onRenamed={onRenamed} />
       ) : (
         <div aria-label="The instructions" role="document" className="max-h-[60vh] overflow-auto rounded-md border bg-muted/30 p-3 text-sm">
           <Markdown>{one.body}</Markdown>

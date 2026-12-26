@@ -49,6 +49,8 @@ export function isInside(path: string, folder: string): boolean {
 export const PathPhase = {
   Detected: "detected",
   Checking: "checking",
+  Suggested: "suggested",
+  Adding: "adding",
   Added: "added",
   Refused: "refused",
   AlreadyLinked: "already_linked",
@@ -61,22 +63,29 @@ export const LinkScopeKind = { Workspace: "workspace", Project: "project" } as c
 export type LinkScope = { readonly kind: typeof LinkScopeKind.Workspace } | { readonly kind: typeof LinkScopeKind.Project; readonly projectId: string };
 
 export type UndoRef = { readonly scope: LinkScope; readonly path: string; readonly repoId?: string };
+export type Inspection = { readonly path: string; readonly kind: "git" | "folder"; readonly name: string; readonly gitRoot: string | null; readonly branch: string | null; readonly alreadyLinked: boolean };
 
 type Common = { readonly path: string;  readonly dismissed: boolean };
 export type PathNotice =
   | (Common & { readonly phase: typeof PathPhase.Detected | typeof PathPhase.Checking | typeof PathPhase.AlreadyLinked | typeof PathPhase.NotAFolder | typeof PathPhase.Undone })
+  | (Common & { readonly phase: typeof PathPhase.Suggested; readonly inspection: Inspection })
+  | (Common & { readonly phase: typeof PathPhase.Adding; readonly inspection?: Inspection })
   | (Common & { readonly phase: typeof PathPhase.Added; readonly undo: UndoRef;  readonly problem: string | null })
-  | (Common & { readonly phase: typeof PathPhase.Refused; readonly message: string });
+  | (Common & { readonly phase: typeof PathPhase.Refused; readonly message: string; readonly inspection?: Inspection });
 
 export type Outcome =
   | { readonly phase: typeof PathPhase.Added; readonly undo: UndoRef }
   | { readonly phase: typeof PathPhase.Refused; readonly message: string }
   | { readonly phase: typeof PathPhase.AlreadyLinked | typeof PathPhase.NotAFolder };
 
-export const PathEventType = { Detected: "detected", Started: "started", Settled: "settled", Dismissed: "dismissed", Undone: "undone", UndoFailed: "undo_failed", Reset: "reset" } as const;
+export const PathEventType = { Detected: "detected", Started: "started", AddStarted: "add_started", Inspected: "inspected", InspectionFailed: "inspection_failed", Settled: "settled", Dismissed: "dismissed", Undone: "undone", UndoFailed: "undo_failed", Pruned: "pruned", Reset: "reset" } as const;
 export type PathEvent =
   | { readonly type: typeof PathEventType.Detected; readonly path: string }
+  | { readonly type: typeof PathEventType.Pruned; readonly path: string }
   | { readonly type: typeof PathEventType.Started; readonly path: string }
+  | { readonly type: typeof PathEventType.AddStarted; readonly path: string }
+  | { readonly type: typeof PathEventType.InspectionFailed; readonly path: string }
+  | { readonly type: typeof PathEventType.Inspected; readonly path: string; readonly inspection: Inspection | null }
   | { readonly type: typeof PathEventType.Settled; readonly path: string; readonly outcome: Outcome }
   | { readonly type: typeof PathEventType.Dismissed; readonly path: string }
   | { readonly type: typeof PathEventType.Undone; readonly path: string }
@@ -89,12 +98,20 @@ const fresh = (path: string): PathNotice => ({ phase: PathPhase.Detected, path, 
 
 function step(notice: PathNotice, event: PathEvent): PathNotice {
   switch (event.type) {
+    case PathEventType.Pruned:
+      return notice;
     case PathEventType.Detected:
-      return notice.phase === PathPhase.Undone ? fresh(notice.path) : notice;
+      return notice.phase === PathPhase.Undone || notice.phase === PathPhase.Refused ? fresh(notice.path) : notice;
     case PathEventType.Started:
-      return notice.phase === PathPhase.Detected ? { ...notice, phase: PathPhase.Checking } : notice;
+      return notice.phase === PathPhase.Detected || notice.phase === PathPhase.Refused ? { ...notice, phase: PathPhase.Checking } : notice;
+    case PathEventType.AddStarted:
+      return notice.phase === PathPhase.Suggested || notice.phase === PathPhase.Detected || (notice.phase === PathPhase.Refused && notice.inspection !== undefined) ? { ...notice, phase: PathPhase.Adding } : notice;
+    case PathEventType.InspectionFailed:
+      return notice.phase === PathPhase.Checking ? { phase: PathPhase.Refused, path: notice.path, dismissed: false, message: "Could not inspect this path. Try again." } : notice;
+    case PathEventType.Inspected:
+      return notice.phase === PathPhase.Checking ? (event.inspection === null ? { phase: PathPhase.Detected, path: notice.path, dismissed: false } : event.inspection.alreadyLinked ? { phase: PathPhase.AlreadyLinked, path: notice.path, dismissed: true } : { phase: PathPhase.Suggested, path: notice.path, dismissed: false, inspection: event.inspection }) : notice;
     case PathEventType.Settled: {
-      if (notice.phase !== PathPhase.Checking) {
+      if (notice.phase !== PathPhase.Adding && notice.phase !== PathPhase.Checking) {
         return notice;
       }
       const outcome = event.outcome;
@@ -102,7 +119,7 @@ function step(notice: PathNotice, event: PathEvent): PathNotice {
         case PathPhase.Added:
           return { phase: PathPhase.Added, path: notice.path, dismissed: false, undo: outcome.undo, problem: null };
         case PathPhase.Refused:
-          return { phase: PathPhase.Refused, path: notice.path, dismissed: false, message: outcome.message };
+          return { phase: PathPhase.Refused, path: notice.path, dismissed: false, message: outcome.message, ...(notice.phase === PathPhase.Adding && notice.inspection !== undefined ? { inspection: notice.inspection } : {}) };
         case PathPhase.AlreadyLinked:
         case PathPhase.NotAFolder:
           return { phase: outcome.phase, path: notice.path, dismissed: true };
@@ -127,6 +144,7 @@ export function reduceNotices(notices: PathNotices, event: PathEvent): PathNotic
   if (event.type === PathEventType.Reset) {
     return [];
   }
+  if (event.type === PathEventType.Pruned) return notices.filter((notice) => keyOf(notice.path) !== keyOf(event.path));
   const key = keyOf(event.path);
   const known = notices.some((notice) => keyOf(notice.path) === key);
   if (!known) {
@@ -135,17 +153,18 @@ export function reduceNotices(notices: PathNotices, event: PathEvent): PathNotic
   return notices.map((notice) => (keyOf(notice.path) === key ? step(notice, event) : notice));
 }
 
-export const visibleNotices = (notices: PathNotices): PathNotices => notices.filter((notice) => !notice.dismissed && (notice.phase === PathPhase.Added || notice.phase === PathPhase.Refused));
+export const visibleNotices = (notices: PathNotices): PathNotices => notices.filter((notice) => !notice.dismissed && (notice.phase === PathPhase.Suggested || notice.phase === PathPhase.Added || notice.phase === PathPhase.Refused));
 
 export const pathsToCheck = (notices: PathNotices, text: string, pasted: boolean): readonly string[] =>
-  pathsIn(text).filter((path) => {
+  pathsIn(text).filter((path) => !notices.some((notice) => keyOf(notice.path) !== keyOf(path) && isInside(path, notice.path) && (notice.phase === PathPhase.Checking || notice.phase === PathPhase.Suggested || notice.phase === PathPhase.Adding || notice.phase === PathPhase.Added))).filter((path, index, paths) => !paths.some((parent, parentIndex) => parentIndex !== index && isInside(path, parent))).filter((path) => {
     const known = notices.find((notice) => keyOf(notice.path) === keyOf(path));
-    return known === undefined || (pasted && known.phase === PathPhase.Undone);
+    return known === undefined || known.phase === PathPhase.Detected || known.phase === PathPhase.Refused || (pasted && known.phase === PathPhase.Undone);
   });
 
 
 export type FolderLinker = {
   linked(scope: LinkScope): Promise<readonly string[]>;
+  inspect(scope: LinkScope, path: string): Promise<Inspection>;
   add(scope: LinkScope, path: string): Promise<UndoRef>;
   remove(undo: UndoRef): Promise<void>;
 };
@@ -171,7 +190,7 @@ export function outcomeOfError(error: unknown): Outcome {
 }
 
 export async function linkPath(linker: FolderLinker, scope: LinkScope, path: string, emit: (event: PathEvent) => void): Promise<Outcome> {
-  emit({ type: PathEventType.Started, path });
+  emit({ type: PathEventType.AddStarted, path });
   let outcome: Outcome;
   try {
     const reached = await linker.linked(scope);

@@ -91,11 +91,38 @@ describe("the machine of a path", () => {
   });
 });
 
+describe("inspecting before asking to add", () => {
+  const inspection = { path: DOWNLOADS, kind: "git" as const, name: "Downloads", gitRoot: DOWNLOADS, branch: "main", alreadyLinked: false };
+  test("inspection only produces a suggestion; explicit Add starts the write", () => {
+    const noticed = run([{ type: PathEventType.Detected, path: DOWNLOADS }, { type: PathEventType.Started, path: DOWNLOADS }, { type: PathEventType.Inspected, path: DOWNLOADS, inspection }]);
+    expect(noticed[0]).toMatchObject({ phase: PathPhase.Suggested, inspection });
+    expect(visibleNotices(noticed)).toHaveLength(1);
+    expect(run([{ type: PathEventType.AddStarted, path: DOWNLOADS }], noticed)[0]?.phase).toBe(PathPhase.Adding);
+  });
+  test("covered paths are hidden and declined paths stay suppressed", () => {
+    const covered = run([{ type: PathEventType.Detected, path: DOWNLOADS }, { type: PathEventType.Started, path: DOWNLOADS }, { type: PathEventType.Inspected, path: DOWNLOADS, inspection: { ...inspection, alreadyLinked: true } }]);
+    expect(visibleNotices(covered)).toHaveLength(0);
+    const declined = run([{ type: PathEventType.Detected, path: DOWNLOADS }, { type: PathEventType.Started, path: DOWNLOADS }, { type: PathEventType.Inspected, path: DOWNLOADS, inspection }, { type: PathEventType.Dismissed, path: DOWNLOADS }]);
+    expect(pathsToCheck(declined, DOWNLOADS, true)).toEqual([]);
+  });
+  test("a child of a suggested project folder stays silent", () => {
+    const suggested = run([{ type: PathEventType.Detected, path: DOWNLOADS }, { type: PathEventType.Started, path: DOWNLOADS }, { type: PathEventType.Inspected, path: DOWNLOADS, inspection }]);
+    expect(pathsToCheck(suggested, String.raw`"${DOWNLOADS}\child"`, true)).toEqual([]);
+    expect(pathsToCheck([], String.raw`"${DOWNLOADS}" and "${DOWNLOADS}\child"`, true)).toEqual([DOWNLOADS]);
+  });
+  test("an add refusal retains its inspected path for a direct retry", () => {
+    const failed = run([{ type: PathEventType.Detected, path: DOWNLOADS }, { type: PathEventType.Started, path: DOWNLOADS }, { type: PathEventType.Inspected, path: DOWNLOADS, inspection }, { type: PathEventType.AddStarted, path: DOWNLOADS }, { type: PathEventType.Settled, path: DOWNLOADS, outcome: { phase: PathPhase.Refused, message: "busy" } }]);
+    expect(failed[0]).toMatchObject({ phase: PathPhase.Refused, inspection, message: "busy" });
+    expect(run([{ type: PathEventType.AddStarted, path: DOWNLOADS }], failed)[0]?.phase).toBe(PathPhase.Adding);
+  });
+});
+
 function fakeLinker(reachable: string[], refuse: Record<string, { code: string; message: string }> = {}): FolderLinker & { readonly calls: string[] } {
   const calls: string[] = [];
   return {
     calls,
     linked: async () => reachable,
+    inspect: async (_scope, path) => ({ path, kind: "folder", name: path, gitRoot: null, branch: null, alreadyLinked: reachable.some((folder) => isInside(path, folder)) }),
     async add(scope, path): Promise<UndoRef> {
       calls.push(`add ${path}`);
       const refused = refuse[path];

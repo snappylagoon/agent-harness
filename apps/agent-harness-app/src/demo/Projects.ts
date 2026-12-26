@@ -374,6 +374,13 @@ export function createProjects(context: DemoContext): DemoProjects {
       return { items, nextCursor: null };
     },
     "projects.repos.list": (params) => ({ items: find((params as { projectId: string }).projectId).repos.map((repo) => ({ ...repo })), nextCursor: null }),
+    "projects.repos.inspect": (params) => {
+      const { projectId, path } = params as { projectId: string; path: string };
+      const project = find(projectId);
+      const probe = probeDemoPath(path);
+      const gitRoot = probe.detected?.gitRoot ?? null;
+      return { path, kind: probe.kind, name: lastPart(path), gitRoot, branch: probe.detected?.branch ?? null, alreadyLinked: project.repos.some((repo) => keyOf(repo.path) === keyOf(path) || (gitRoot !== null && keyOf(repo.path) === keyOf(gitRoot))) };
+    },
     "projects.repos.add": (params) => {
       const { projectId, path, url, name } = params as { projectId: string; path?: string; url?: string; name?: string };
       const project = find(projectId);

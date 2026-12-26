@@ -481,6 +481,15 @@ export const ProjectRepoDetected = z.object({
   warning: str.optional().meta({ description: "Why git could not answer, when `probe` is `marker`; redetect upgrades the record once git answers" }),
 });
 
+export const ProjectRepoInspection = z.strictObject({
+  path: str.meta({ description: "The canonical requested folder path; git_root does not widen access" }),
+  kind: ProjectRepoKind,
+  name: str,
+  git_root: str.nullable(),
+  branch: str.nullable(),
+  already_linked: z.boolean(),
+});
+
 export const ProjectRepo = z.object({
   project_id: Id,
   id: Id,

@@ -274,6 +274,7 @@ All are REST methods under `/api/v1/harness` (not the model-call kinds), generat
 | `projects.remove` | `DELETE /projects/{project_id}` | write | |
 | `projects.repos.list` | `GET /projects/{project_id}/repos` | read | |
 | `projects.repos.add` | `POST /projects/{project_id}/repos` | write | `project_path_invalid`, `project_url_invalid`, `project_clone_failed`, `project_repo_duplicate` |
+| `projects.repos.inspect` | `POST /projects/{project_id}/repos/inspect` | write | `project_path_invalid` |
 | `projects.repos.remove` | `DELETE /projects/{project_id}/repos/{repo_id}` | write | `project_repo_not_found`, `project_repo_dirty` |
 | `projects.repos.redetect` | `POST /projects/{project_id}/repos/{repo_id}/redetect` | write | `project_repo_not_found`, `project_path_invalid` |
 | `projects.people.list` | `GET /projects/{project_id}/people` | read | |
@@ -288,7 +289,7 @@ All are REST methods under `/api/v1/harness` (not the model-call kinds), generat
 | `projects.workspaces.status` | `GET /projects/{project_id}/workspaces/status` | read | `project_not_found`, `workspace_name_invalid`, `worktree_not_found` |
 | `projects.workspaces.remove` | `DELETE /projects/{project_id}/workspaces/{name}` | write (answers the branch outcome per repo) | `workspace_name_invalid`, `worktree_not_found`, `worktree_dirty`, `worktree_unmerged`, `worktree_at_risk`, `protected_path`, `worktree_in_use` |
 
-`projects.update` takes `expected_updated_at` (another write since then is `project_conflict`) and `kind` (null removes a pin). `projects.repos.add` takes exactly one of `path` and `url`, and an optional `name`. The app's project Add folder form offers the folders other projects share (`projects.folders.shared`) as a picker that fills the path. `projects.people.add` takes `person` and an optional `role`. The error `project_slug_taken` and the hook refusal `worktree_hook_refused` are also in the wire error list. A host with no project store answers 501. `sessions.create` (`project`, `workspace`) and `sessions.project.get` belong to the sessions methods (see "Binding to sessions").
+`projects.update` takes `expected_updated_at` (another write since then is `project_conflict`) and `kind` (null removes a pin). `projects.repos.add` takes exactly one of `path` and `url`, and an optional `name`. `projects.repos.inspect` takes a `path` and returns its canonical requested folder, kind, name, Git root and branch, plus `already_linked`; it is read-only and requires the same project admin access as Add. A subfolder keeps its own canonical path even when Git reports a higher root. The result contains no remote details. The app's project Add folder form offers the folders other projects share (`projects.folders.shared`) as a picker that fills the path. `projects.people.add` takes `person` and an optional `role`. The error `project_slug_taken` and the hook refusal `worktree_hook_refused` are also in the wire error list. A host with no project store answers 501. `sessions.create` (`project`, `workspace`) and `sessions.project.get` belong to the sessions methods (see "Binding to sessions").
 
 ### Shared folders
 

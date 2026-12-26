@@ -148,6 +148,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
   const imageUrls = useAttachmentUrls(chips);
   const [pasteNotice, setPasteNotice] = useState<string | null>(null);
   const folderPaths = useFolderPaths(sessionId);
+  useEffect(() => { const timer = setTimeout(() => folderPaths.suggest(draft), 250); return () => clearTimeout(timer); }, [draft, folderPaths.suggest]);
   const forgetFolderNotices = folderPaths.reset;
   const [previewState, setPreview] = useState<Preview>({ kind: PreviewKind.Closed });
   const preview = previewState.kind === PreviewKind.Text ? previewState.file : null;
@@ -512,7 +513,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
     }
     dispatch({ type: PendingEventType.Begin, running });
     try {
-      if (folderPaths.waits(text)) await folderPaths.link(text, false);
+      folderPaths.suggest(text);
       const references = messageReferences(text);
       await sendBox(boxId, text, chips.map((chip) => chip.file), onSend, references.length === 0 ? undefined : references, running && delivery === SendDelivery.Steer ? SendDelivery.Steer : undefined);
       if (activeBox.current === boxId) dispatch({ type: PendingEventType.Answered });
@@ -650,7 +651,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
         return;
       }
       replaceEditorRange(selection.from, selection.to, pasted);
-      void folderPaths.link(pasted, true);
+      void folderPaths.suggest(pasted);
     }, () => {
       box.current?.focus();
     });
@@ -729,7 +730,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
     }
     if (decision.files.length > 0) add(decision.files);
     if (decision.notice !== null) setPasteNotice(decision.notice);
-    void folderPaths.link(event.clipboardData.getData("text/plain"), true);
+    void folderPaths.suggest(event.clipboardData.getData("text/plain"));
   };
 
   const [menu, sendMenu] = useReducer(reduceMenu, MENU_IDLE);
@@ -780,7 +781,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
         void submit();
       }}
     >
-      <ComposerContextMenu key={sessionId ?? `draft:${projectId ?? ""}`} menu={menu} ask={ask} {...(onAnswer === undefined ? {} : { onAnswer })} onFolderChosen={folderPaths.linkOne} picker={picker.popover}
+      <ComposerContextMenu key={sessionId ?? `draft:${projectId ?? ""}`} menu={menu} ask={ask} {...(onAnswer === undefined ? {} : { onAnswer })} onFolderChosen={async (path) => folderPaths.suggest(`"${path}"`)} picker={picker.popover}
         anchor={anchor} readOnly={readOnly} {...(panel === undefined ? {} : { panel })}
         queue={queue.total === 0 ? null : <QueueMenu queue={queue} running={running} open={queueExpanded} onOpenChange={setQueueExpanded} onEdit={(requestId) => void startEdit(requestId)} />}
         ctx={{ ...(sessionId === null ? {} : { sessionId }), sessionType, route: "chat" }} />

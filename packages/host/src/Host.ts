@@ -164,7 +164,7 @@ import type { CreateSelfEditInput } from "@agent-harness/core";
 import type { SelfEditJob } from "@agent-harness/core";
 import type { SelfEditCommandInput } from "@agent-harness/sessions/services";
 import type { CallerInput as IssueCaller } from "./methods/Issues";
-import type { CreateIssueInput, CreateMilestoneInput, IssueView, ListIssuesInput, MilestoneView, UpdateIssueInput, UpdateMilestoneInput } from "@agent-harness/sessions/services";
+import type { CreateIssueInput, CreateMilestoneInput, IssueView, ListIssuesInput, MilestoneView, UpdateIssueInput, UpdateMilestoneInput, RepoInspection } from "@agent-harness/sessions/services";
 import { removeSessionToolOutput, sweepToolOutput } from "./ToolOutput";
 import { rowsWithFolders, rowsWithProcessListener, rowsWithPrompts, rowsWithSessionHooks, rowsWithToolOutput, rowsWithUserPrompts, rowsWithWorkspaces, sessionShell, sessionWorkspace, workspaceSkill } from "./Workspace";
 import {
@@ -181,6 +181,7 @@ import {
   hostUnbindSessionProject,
   hostListProjectPeople,
   hostListProjectRepos,
+  hostInspectProjectRepo,
   hostListProjectExternalWorktrees,
   hostListProjectWorkspaces,
   hostListWorkspaceLineage,
@@ -881,6 +882,7 @@ export interface IHost {
   pluginDataVectorSearch(input: Parameters<typeof pluginData.hostPluginDataVectorSearch>[1]): ReturnType<typeof pluginData.hostPluginDataVectorSearch>;
   removeProject(input: ProjectCaller & { readonly projectId: string }): Promise<Record<string, never>>;
   listProjectRepos(input: ProjectCaller & { readonly projectId: string }): Promise<ProjectRepo[]>;
+  inspectProjectRepo(input: ProjectCaller & { readonly projectId: string; readonly path: string }): Promise<RepoInspection>;
   addProjectRepo(input: ProjectCaller & { readonly projectId: string; readonly path?: string; readonly url?: string; readonly name?: string }): Promise<ProjectRepo>;
   removeProjectRepo(input: ProjectCaller & { readonly projectId: string; readonly repoId: string; readonly force?: boolean }): Promise<Record<string, never>>;
   redetectProjectRepo(input: ProjectCaller & { readonly projectId: string; readonly repoId: string }): Promise<ProjectRepo>;
@@ -2976,6 +2978,10 @@ class Host implements IHost {
 
   listProjectRepos(input: ProjectCaller & { readonly projectId: string }): Promise<ProjectRepo[]> {
     return hostListProjectRepos(this, input);
+  }
+
+  inspectProjectRepo(input: ProjectCaller & { readonly projectId: string; readonly path: string }): Promise<RepoInspection> {
+    return hostInspectProjectRepo(this, input);
   }
 
   addProjectRepo(input: ProjectCaller & { readonly projectId: string; readonly path?: string; readonly url?: string; readonly name?: string }): Promise<ProjectRepo> {

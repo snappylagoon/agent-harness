@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { HARNESS_PREFIX } from "@agent-harness/protocol";
 import { DEFAULT_PROJECT_AGENT, parseAgentYaml } from "@agent-harness/core";
 import { runGit } from "@agent-harness/plugin-projects";
+import { createClient } from "@agent-harness/client-sdk";
 
 import { call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
@@ -71,6 +72,21 @@ describe("a project over REST", () => {
     expect((await call(running, "DELETE", `${P}/${project.id}`)).json).toEqual({ ok: true, data: {} });
     expect(existsSync(project.root_path)).toBe(false);
     expect((await call(running, "GET", P)).json.data.items).toEqual([]);
+  });
+
+  test("repo inspection maps the SDK result and does not add a repo", async () => {
+    const path = gitRepo("inspect-sdk");
+    const { json } = await call(running, "POST", P, { body: { name: "Inspect SDK" } });
+    const client = createClient({ baseUrl: running.url, token: "agha_ann_secret" });
+    const inspection = await client.projects.repos.inspect({ projectId: json.data.id, path });
+    const denied = await call(running, "POST", `${P}/${json.data.id}/repos/inspect`, { token: "agha_reader_secret", body: { path } });
+    expect({ status: denied.status, code: denied.json.error.code }).toEqual({ status: 403, code: "forbidden_scope" });
+    expect(inspection).toEqual({ path, kind: "git", name: "inspect-sdk", gitRoot: path, branch: "main", alreadyLinked: false });
+    expect((await client.projects.repos.list({ projectId: json.data.id })).items).toEqual([]);
+    await client.projects.repos.add({ projectId: json.data.id, path });
+    expect(await client.projects.repos.inspect({ projectId: json.data.id, path })).toMatchObject({ alreadyLinked: true, path });
+    await call(running, "DELETE", `${P}/${json.data.id}`);
+    await client.close();
   });
 
   test("an update over a stale expected_updated_at is 409 project_conflict", async () => {

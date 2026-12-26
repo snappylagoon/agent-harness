@@ -10,7 +10,7 @@ import { EventType } from "@agent-harness/event-bus";
 import type { Project, ProjectPerson, ProjectRepo } from "@agent-harness/sessions";
 import { SessionNotFound, MemorySetupApprovalStore, ProjectService, ProjectWorkspaceService, setupApprovalStore, TaskFolderPublishKind, getSessionProject, unbindSessionWorkspace } from "@agent-harness/sessions/services";
 import type { ISessionUnitOfWork, LineageRecord } from "@agent-harness/sessions";
-import type { ProjectWorkspaceServiceOptions, ISetupApprovalStore, CreateWorkspaceInput, TaskFolderPublish, ExternalWorktree, WorkspaceCreated, WorkspaceRemoved, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectSummary, SharedFolder, ProjectView, UpdateProjectInput } from "@agent-harness/sessions/services";
+import type { ProjectWorkspaceServiceOptions, ISetupApprovalStore, CreateWorkspaceInput, TaskFolderPublish, ExternalWorktree, WorkspaceCreated, WorkspaceRemoved, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectSummary, SharedFolder, ProjectView, UpdateProjectInput, RepoInspection } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
 import { writerOf } from "../ProjectBinding";
@@ -130,6 +130,10 @@ export async function hostRemoveProject(host: ProjectsHost, input: CallerInput &
 
 export async function hostListProjectRepos(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<ProjectRepo[]> {
   return [...(await run(host, (service) => service.listRepos(input.caller, input.projectId)))];
+}
+
+export async function hostInspectProjectRepo(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly path: string }): Promise<RepoInspection> {
+  return await run(host, (service) => service.inspectRepo(input.caller, input.projectId, input.path));
 }
 
 export async function hostAddProjectRepo(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly path?: string; readonly url?: string; readonly name?: string }): Promise<ProjectRepo> {

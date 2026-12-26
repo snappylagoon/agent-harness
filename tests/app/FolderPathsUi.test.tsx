@@ -20,9 +20,12 @@ afterEach(() => cleanup());
 
 const DOWNLOADS = String.raw`C:\Users\U005345\Downloads`;
 const PICTURES = String.raw`C:\Users\U005345\Pictures`;
+const REPO = String.raw`C:\Work\agent-harness`;
 const SENTENCE = `please identify all of the pictures in this folder "${DOWNLOADS}" and move them into the images folder "${PICTURES}"`;
 const listed = async (ui: Awaited<ReturnType<typeof chat>>): Promise<string[]> => (await ui.client.session.folders.list({ sessionId: ui.sessionId })).items.map((folder) => folder.path);
 const library = async (ui: Awaited<ReturnType<typeof chat>>): Promise<string[]> => (await ui.client.workspace.folders.list({})).items.map((folder) => folder.path);
+
+const suggestionNotice = (container: HTMLElement): Promise<HTMLElement> => waitFor(() => { const found = container.querySelector<HTMLElement>("[data-slot=folder-suggestion]"); if (found === null) throw new Error("no folder suggestion yet"); return found; });
 
 const addedNotice = (container: HTMLElement): Promise<HTMLElement> =>
   waitFor(() => {
@@ -35,6 +38,10 @@ describe("a folder path pasted into the composer", () => {
   test("a chat: both folders of the sentence are given, each named with an Undo", async () => {
     const ui = await chat(false);
     paste(ui.box, SENTENCE);
+    const suggestions = await waitFor(() => { const found = ui.view.container.querySelectorAll("[data-slot=folder-suggestion]"); expect(found.length).toBe(2); return found; });
+    expect(await listed(ui)).not.toContain(DOWNLOADS);
+    expect(await library(ui)).not.toContain(DOWNLOADS);
+    for (const suggestion of suggestions) fireEvent.click(within(suggestion as HTMLElement).getByRole("button", { name: "Add folder" }));
     const notices = await waitFor(() => {
       const found = ui.view.container.querySelectorAll("[data-slot=folder-added]");
       expect(found.length).toBe(2);
@@ -49,6 +56,8 @@ describe("a folder path pasted into the composer", () => {
   test("Undo takes the folder back out and the notice goes", async () => {
     const ui = await chat(false);
     paste(ui.box, `in "${DOWNLOADS}"`);
+    const suggestion = await suggestionNotice(ui.view.container);
+    fireEvent.click(within(suggestion as HTMLElement).getByRole("button", { name: "Add folder" }));
     const notice = await addedNotice(ui.view.container);
     fireEvent.click(within(notice).getByRole("button", { name: "Undo" }));
     await waitUntilGone(() => ui.view.container.querySelector("[data-slot=folder-added]"));
@@ -58,10 +67,23 @@ describe("a folder path pasted into the composer", () => {
   test("the close button hides the notice and keeps the folder", async () => {
     const ui = await chat(false);
     paste(ui.box, `in "${DOWNLOADS}"`);
+    const suggestion = await suggestionNotice(ui.view.container);
+    fireEvent.click(within(suggestion as HTMLElement).getByRole("button", { name: "Add folder" }));
     const notice = await addedNotice(ui.view.container);
     fireEvent.click(within(notice).getByRole("button", { name: /^Dismiss/ }));
     await waitUntilGone(() => ui.view.container.querySelector("[data-slot=folder-added]"));
     expect(await listed(ui)).toContain(DOWNLOADS);
+  });
+
+  test("typed and sent paths stay suggestions until consent", async () => {
+    const ui = await chat(false);
+    type(ui.box, `Please inspect "${DOWNLOADS}"`);
+    const suggestion = await suggestionNotice(ui.view.container);
+    expect(suggestion.textContent).toContain(DOWNLOADS);
+    expect(await listed(ui)).not.toContain(DOWNLOADS);
+    fireEvent.click(ui.form.getByRole("button", { name: "Send" }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(await listed(ui)).not.toContain(DOWNLOADS);
   });
 
   test("text with no folder path gives nothing", async () => {
@@ -80,9 +102,20 @@ describe("a folder path pasted into the composer", () => {
     window.location.hash = `#/projects/${project.id}/new`;
     const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() }} />);
     const box = await waitFor(() => view.getByLabelText("Message") as HTMLTextAreaElement, { timeout: 5000 });
-    paste(box, `in "${DOWNLOADS}"`);
-    await waitFor(() => expect(view.container.querySelector("[data-slot=folder-added]")?.textContent).toContain("project"));
-    expect((await demo.client.projects.repos.list({ projectId: project.id })).items.map((repo) => repo.path)).toContain(DOWNLOADS);
+    const repos = demo.client.projects.repos;
+    const inspect = repos.inspect.bind(repos);
+    Object.assign(repos, { inspect: (input: Parameters<typeof inspect>[0]) => inspect({ ...input, path: REPO }) });
+    paste(box, String.raw`in "C:/Work/old folder/../agent-harness"`);
+    const suggestion = await suggestionNotice(view.container);
+    expect(suggestion.textContent).toContain("agent-harness");
+    expect(suggestion.textContent).toContain(REPO);
+    expect((await demo.client.projects.repos.list({ projectId: project.id })).items).toHaveLength(0);
+    fireEvent.click(within(suggestion as HTMLElement).getByRole("button", { name: "Add repository" }));
+    await waitFor(() => expect(view.container.querySelector("[data-slot=folder-added]" )?.textContent).toContain("project"));
+    expect((await demo.client.projects.repos.list({ projectId: project.id })).items.map((repo) => repo.path)).toContain(REPO);
+    fireEvent.click(within(await addedNotice(view.container)).getByRole("button", { name: "Undo" }));
+    await waitUntilGone(() => view.container.querySelector("[data-slot=folder-added]"));
+    expect((await repos.list({ projectId: project.id })).items).toHaveLength(0);
     expect(await demo.client.workspace.folders.list({}).then((list) => list.items.map((folder) => folder.path))).not.toContain(DOWNLOADS);
   });
 });

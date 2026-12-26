@@ -21,6 +21,7 @@ test.each([
   ["projects.summaries", "GET", "/api/v1/harness/project-summaries", Scope.ProjectsRead],
   ["projects.folders.shared", "GET", "/api/v1/harness/projects/folders/shared", Scope.ProjectsRead],
   ["projects.people.list", "GET", "/api/v1/harness/projects/{project_id}/people", Scope.ProjectsRead],
+  ["projects.repos.inspect", "POST", "/api/v1/harness/projects/{project_id}/repos/inspect", Scope.ProjectsWrite],
   ["projects.people.add", "POST", "/api/v1/harness/projects/{project_id}/people", Scope.ProjectsWrite],
   ["projects.people.remove", "DELETE", "/api/v1/harness/projects/{project_id}/people/{person}", Scope.ProjectsWrite],
   ["projects.workspaces.create", "POST", "/api/v1/harness/projects/{project_id}/workspaces", Scope.ProjectsWrite],

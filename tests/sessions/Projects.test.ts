@@ -121,6 +121,34 @@ describe("a repo is in a project once", () => {
     expect(await service.listRepos(ann, project.id)).toHaveLength(1);
   });
 
+  test("inspection reports git and folder paths without changing project membership", async () => {
+    const { service } = world();
+    const repo = gitRepo("inspect-repo");
+    mkdirSync(join(repo, "src"));
+    const folder = plainFolder("inspect-folder");
+    const { project } = await service.create(ann, { name: "Inspect" });
+
+    const git = await service.inspectRepo(ann, project.id, join(repo, "src"));
+    const plain = await service.inspectRepo(ann, project.id, folder);
+    expect(git).toEqual({ path: join(repo, "src"), kind: "git", name: "src", gitRoot: repo, branch: "main", alreadyLinked: false });
+    expect(plain).toEqual({ path: folder, kind: "folder", name: "inspect-folder", gitRoot: null, branch: null, alreadyLinked: false });
+    expect(await service.listRepos(ann, project.id)).toEqual([]);
+
+    await service.addRepo(ann, project.id, { path: repo });
+    expect(await service.inspectRepo(ann, project.id, join(repo, "src"))).toMatchObject({ path: join(repo, "src"), gitRoot: repo, alreadyLinked: true });
+    expect(await service.listRepos(ann, project.id)).toHaveLength(1);
+  });
+
+  test("inspection refuses invalid paths and requires project admin access", async () => {
+    const { service } = world();
+    const { project } = await service.create(ann, { name: "Inspect" });
+    const file = join(scratch(), "inspect-file.txt");
+    writeFileSync(file, "x");
+    expect(await code(service.inspectRepo(ann, project.id, file))).toBe(AiErrorCode.ProjectPathInvalid);
+    expect(await code(service.inspectRepo(bob, project.id, plainFolder("not-owner")))).toBe(AiErrorCode.ProjectNotFound);
+    expect(await service.listRepos(ann, project.id)).toEqual([]);
+  });
+
   test("a default name that is taken is numbered, a given one is refused", async () => {
     const { service } = world();
     const { project } = await service.create(ann, { name: "Names", repos: [plainFolder("same")] });

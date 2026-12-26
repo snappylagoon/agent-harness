@@ -8,7 +8,7 @@ import { LINEAGE_ORIGINS } from "../Lineage";
 import { ProjectContextKind } from "../ProjectContextKind";
 import { TASK_FOLDER_ERROR_REASONS } from "../TaskFolderErrorReason";
 import { Id, Timestamp } from "../wire/Primitives";
-import { Project, ProjectDetail, ProjectKind, ProjectPerson, ProjectRepo, ProjectRole, ProjectSummary, Session, TrackerPin, LineageRef, SharedFolder, Workspace, WorkspaceCreated, WorkspaceLineage, WorkspaceStatus } from "../wire/Views";
+import { Project, ProjectDetail, ProjectKind, ProjectPerson, ProjectRepo, ProjectRepoInspection, ProjectRole, ProjectSummary, Session, TrackerPin, LineageRef, SharedFolder, Workspace, WorkspaceCreated, WorkspaceLineage, WorkspaceStatus } from "../wire/Views";
 
 const str = z.string();
 const projectId = Id.meta({ description: "The project's id or its slug" });
@@ -173,6 +173,19 @@ export const projects = methodsOf([
     result: page(ProjectRepo),
     errors: ["project_not_found"],
     scope: Scope.ProjectsRead,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "projects.repos.inspect",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/projects/{project_id}/repos/inspect`, status: 200 },
+    summary: "Inspect a folder before linking it to a project, including whether the same repo is already linked",
+    params: z.strictObject({ project_id: projectId, path: str.meta({ description: "An absolute path to a folder that exists on the machine the engine runs on" }) }),
+    result: ProjectRepoInspection,
+    errors: ["project_not_found", "project_forbidden", "project_path_invalid"],
+    scope: Scope.ProjectsWrite,
     host: "NEW",
     hostStatus: "NEW",
     idempotent: true,

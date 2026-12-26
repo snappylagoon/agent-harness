@@ -689,6 +689,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
     projectView(await c.host.updateProject({ caller: who(c), projectId: p.projectId, name: p.name, kind: p.kind, tracker: p.tracker, expectedUpdatedAt: dateOf(p.expectedUpdatedAt) })),
   "projects.remove": (c, p) => c.host.removeProject({ caller: who(c), projectId: p.projectId }),
   "projects.repos.list": async (c, p) => pageOf(await c.host.listProjectRepos({ caller: who(c), projectId: p.projectId })),
+  "projects.repos.inspect": (c, p) => c.host.inspectProjectRepo({ caller: who(c), projectId: p.projectId, path: p.path }),
   "projects.repos.add": (c, p) => c.host.addProjectRepo({ caller: who(c), projectId: p.projectId, path: p.path, url: p.url, name: p.name }),
   "projects.repos.remove": (c, p) => c.host.removeProjectRepo({ caller: who(c), projectId: p.projectId, repoId: p.repoId, force: p.force }),
   "projects.repos.redetect": (c, p) => c.host.redetectProjectRepo({ caller: who(c), projectId: p.projectId, repoId: p.repoId }),

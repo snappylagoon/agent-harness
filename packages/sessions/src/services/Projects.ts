@@ -37,6 +37,14 @@ export type UpdateProjectInput = {
   readonly expectedUpdatedAt?: Date;
 };
 export type AddRepoInput = { readonly path?: string; readonly url?: string; readonly name?: string };
+export type RepoInspection = {
+  readonly path: string;
+  readonly kind: "git" | "folder";
+  readonly name: string;
+  readonly gitRoot: string | null;
+  readonly branch: string | null;
+  readonly alreadyLinked: boolean;
+};
 export type AddPersonInput = { readonly person: string; readonly role?: ProjectRole };
 export const CLONE_TIMEOUT_MS = 300_000;
 /** The issue tracker pinned for a project: kept in the pin file beside the pinned kind. */
@@ -235,6 +243,21 @@ export class ProjectService {
     return await this.reposOf(project);
   }
 
+  async inspectRepo(caller: AiCaller, projectId: string, path: string): Promise<RepoInspection> {
+    const project = await this.load(caller, projectId, ProjectAction.Admin);
+    const one = await this.inspect(path);
+    const repos = await this.projects.listRepos(project.id);
+    const alreadyLinked = (await this.duplicateOf(one, repos)) !== undefined;
+    return {
+      path: one.path,
+      kind: one.kind,
+      name: basename(one.path) || "repo",
+      gitRoot: one.detected === null ? null : resolve(one.detected.gitRoot),
+      branch: one.detected?.branch ?? null,
+      alreadyLinked,
+    };
+  }
+
   async addRepo(caller: AiCaller, projectId: string, input: AddRepoInput): Promise<ProjectRepo> {
     const project = await this.load(caller, projectId, ProjectAction.Admin);
     if ((input.path === undefined) === (input.url === undefined)) {
@@ -341,11 +364,19 @@ export class ProjectService {
     }
   }
 
-  private async refuseDuplicate(one: Awaited<ReturnType<ProjectService["inspect"]>>, repos: readonly ProjectRepo[]): Promise<void> {
+  private async duplicateOf(one: Awaited<ReturnType<ProjectService["inspect"]>>, repos: readonly ProjectRepo[]): Promise<ProjectRepo | undefined> {
     for (const existing of repos) {
       if (sameRepo(one.keys, dedupeKeys(existing.path, (await probeOrMarkerAsync(existing.path, { runGit: this.git })).probe))) {
-        throw new SessionConflict(AiErrorCode.ProjectRepoDuplicate, `'${one.path}' is already in the project as '${existing.name}'`);
+        return existing;
       }
+    }
+    return undefined;
+  }
+
+  private async refuseDuplicate(one: Awaited<ReturnType<ProjectService["inspect"]>>, repos: readonly ProjectRepo[]): Promise<void> {
+    const existing = await this.duplicateOf(one, repos);
+    if (existing !== undefined) {
+      throw new SessionConflict(AiErrorCode.ProjectRepoDuplicate, `'${one.path}' is already in the project as '${existing.name}'`);
     }
   }
 

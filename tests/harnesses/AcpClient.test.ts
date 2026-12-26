@@ -272,7 +272,8 @@ test.each([true, false])("Antigravity uses the native replay window when model s
     dialect: ANTIGRAVITY_DIALECT, cwd: "/work", model,
     clientFactory: (options) => AcpClient.over(duplex, options),
   });
-  const previous = userMessage("old", "Earlier detail. " + "word ".repeat(52_000));
+  // About 150k tokens, above the default replay budget (~140k) and below the accepted model's.
+  const previous = userMessage("old", "Earlier detail. " + "word ".repeat(120_000));
   const replay = agentContext([previous, userMessage("now", "Current request.")], { turnLength: 1 });
   const signals: AiHarnessSignal[] = [];
   for await (const signal of harness.signals(replay, stepOf(async () => false))) signals.push(signal);

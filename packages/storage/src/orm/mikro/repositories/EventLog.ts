@@ -1,37 +1,24 @@
 
-import { assignmentEventTypeOf, EventType, type BusEvent } from "@agent-harness/event-bus";
+import { assignmentEventNames, assignmentEventTypeOf, type BusEvent } from "@agent-harness/event-bus";
 import type { EventAppend, EventConsumerRecord, EventDeadLetterRecord, IEventLog } from "../../../EventLog";
 import { eventChannel } from "../../../EventWake";
 import { EventConsumerEntity, EventDeadLetterEntity, EventLogEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 
-// Stored history is untouched: replay retains the original event id, sequence and payload.
-const ASSIGNMENT_EVENT_ALIASES = [
-  [EventType.DelegateStarted, EventType.AssignmentStarted],
-  [EventType.DelegateFinished, EventType.AssignmentFinished],
-] as const;
-
-function eventOf<T extends { readonly type: string }>(event: T): T {
-  const type = assignmentEventTypeOf(event.type);
-  return type === null || type === event.type ? event : { ...event, type };
-}
-
+// Include historical names in queries while preserving the original replay envelope.
 function replayTypes(types: readonly string[]): string[] {
-  return [...new Set(types.flatMap((type) => {
-    const alias = ASSIGNMENT_EVENT_ALIASES.find(([legacy, current]) => type === legacy || type === current);
-    return alias === undefined ? [type] : [...alias];
-  }))];
+  return [...new Set(types.flatMap((type) => assignmentEventNames(type) ?? [type]))];
 }
 
 export class MikroEventLog implements IEventLog {
   constructor(private readonly unit: MikroUnit) {}
   async get(id: string): Promise<BusEvent | null> {
     const found = await this.unit.one<BusEvent>(EventLogEntity, { id });
-    return found === null ? null : eventOf(found);
+    return found;
   }
 
   async append(input: EventAppend): Promise<BusEvent> {
-    const event = eventOf(input);
+    const event = { ...input, type: assignmentEventTypeOf(input.type) ?? input.type };
     const seq = await this.unit.use(async (em) => {
       const inserted = await em.insert(EventLogEntity, { ...event } as never);
       if (this.unit.dialect === "postgres") {
@@ -45,7 +32,7 @@ export class MikroEventLog implements IEventLog {
   async read(after: number, limit: number, types?: readonly string[]): Promise<BusEvent[]> {
     const where = types === undefined ? { seq: { $gt: after } } : { seq: { $gt: after }, type: { $in: replayTypes(types) } };
     const rows = await this.unit.rows<BusEvent>(EventLogEntity, where, { orderBy: { seq: "asc" }, limit });
-    return rows.map(eventOf);
+    return rows;
   }
 
   async head(): Promise<number> {

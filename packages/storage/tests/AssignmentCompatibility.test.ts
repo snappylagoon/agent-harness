@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { AgentRole } from "@agent-harness/core";
 import { AiJobState } from "@agent-harness/agent";
-import { EventType, type BusEvent } from "@agent-harness/event-bus";
+import { EventType, assignmentEventTypeOf, type BusEvent } from "@agent-harness/event-bus";
 import { newSessionAgent, newSessionJob, newSessionTurn, SessionTurnState } from "@agent-harness/sessions";
 import type { MikroUnit } from "../src/orm/mikro/Unit";
 import { MikroSessionAgentRepository } from "../src/orm/mikro/repositories/SessionAgents";
@@ -60,11 +60,12 @@ describe("assignment event replay", () => {
   test.each([
     ["delegate.started", "assignment.started"],
     ["delegate.finished", "assignment.finished"],
-  ])("%s is replayed as %s with its original identity", async (legacy, current) => {
+  ])("%s retains its historical envelope when interpreted as %s", async (legacy, current) => {
     const stored = event(legacy);
     const repo = new MikroEventLog(unitOf({ one: async () => stored, rows: async () => [stored] }));
-    expect(await repo.get("event")).toEqual({ ...stored, type: current });
-    expect(await repo.read(16, 1)).toEqual([{ ...stored, type: current }]);
+    expect(await repo.get("event")).toEqual(stored);
+    expect(await repo.read(16, 1)).toEqual([stored]);
+    expect(assignmentEventTypeOf(stored.type)).toBe(current);
     expect(stored.type).toBe(legacy);
   });
 

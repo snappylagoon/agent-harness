@@ -26,6 +26,13 @@ export function assignmentEventTypeOf(type: string): AssignmentEventType | null 
   }
 }
 
+/** Both spellings refer to one event, including when a filter contains both. */
+export function assignmentEventNames(type: string): readonly [string, AssignmentEventType] | null {
+  const current = assignmentEventTypeOf(type);
+  if (current === null) return null;
+  return [current === EventType.AssignmentStarted ? EventType.DelegateStarted : EventType.DelegateFinished, current];
+}
+
 const id = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
 
 /** Accept current and historical events; transport and replay keep their original names and ids. */

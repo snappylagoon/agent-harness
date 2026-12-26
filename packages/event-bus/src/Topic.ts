@@ -1,6 +1,14 @@
+import { assignmentEventNames } from "./AssignmentFacts";
+
 export type TopicFilter = string[];
 
 export function matchTopic(pattern: string, type: string): boolean {
+  if (matchesName(pattern, type)) return true;
+  const names = assignmentEventNames(type);
+  return names !== null && matchesName(pattern, names[0] === type ? names[1] : names[0]);
+}
+
+function matchesName(pattern: string, type: string): boolean {
   const patternParts = pattern.split(".");
   const typeParts = type.split(".");
   for (let i = 0; i < patternParts.length; i += 1) {

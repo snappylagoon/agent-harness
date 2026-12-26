@@ -86,7 +86,7 @@ const hostDrain: Command = {
         ["turns ended", r.turnsEnded],
         ["turns waiting", r.turnsWaiting],
         ["turns cancelled", r.turnsCancelled],
-        ["delegates cancelled", r.delegatesCancelled],
+        ["subagents cancelled", r.subagentsCancelled ?? r.delegatesCancelled],
         ["jobs cancelled", r.jobsCancelled],
         ["errors", r.errors.length],
       ]),

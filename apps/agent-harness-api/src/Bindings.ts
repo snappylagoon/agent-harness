@@ -305,6 +305,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "sessions.branch_from_message": (c, p) => c.host.branchFromMessage({ ...p, caller: who(c) } as never),
   "sessions.regenerate": (c, p) => c.host.startRegenerate({ ...p, caller: who(c) } as never),
   "sessions.edit_and_regenerate": (c, p) => c.host.startEdit({ ...p, caller: who(c), message: messageOf(p.message) } as never),
+  "sessions.subagents": async (c, p) => pageOf(await c.host.listDelegateSessions({ caller: who(c), sessionId: p.sessionId, projectId: p.projectId })),
   "sessions.delegates": async (c, p) => pageOf(await c.host.listDelegateSessions({ caller: who(c), sessionId: p.sessionId, projectId: p.projectId })),
   "sessions.activity": async (c) => ({ items: await c.host.listSessionActivity({ caller: who(c) }) }),
   "sessions.attention": async (c, p) => ({
@@ -785,7 +786,10 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "speech.audio": (c, p) => c.host.speechAudio({ caller: who(c), sessionId: p.sessionId, run: p.run, seq: p.seq, pcmB64: p.pcmB64 }),
   "speech.stop": (c, p) => c.host.speechStop({ caller: who(c), sessionId: p.sessionId, run: p.run, cancel: p.cancel }),
   "speech.consent": (c, p) => c.host.speechConsent({ caller: who(c), model: p.model, granted: p.granted }),
-  "host.drain": (c, p) => c.host.hostDrain({ caller: who(c), timeoutSeconds: p.timeoutSeconds, cancelAfterTimeout: p.cancelAfterTimeout, restart: p.restart, pendingSwap: p.pendingSwap }),
+  "host.drain": async (c, p) => {
+    const result = await c.host.hostDrain({ caller: who(c), timeoutSeconds: p.timeoutSeconds, cancelAfterTimeout: p.cancelAfterTimeout, restart: p.restart, pendingSwap: p.pendingSwap });
+    return { ...result, subagentsCancelled: result.delegatesCancelled };
+  },
 };
 
 export const HOST_STREAMS: Readonly<Record<string, StreamBinding>> = {

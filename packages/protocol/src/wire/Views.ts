@@ -5,7 +5,7 @@ import { CALL_ERROR_KINDS, CAUSE_CATEGORIES, CAUSE_CODES } from "./Errors";
 import { Count, DateOnly, Id, IsoInstant, Money, OpenMap, StringMap, Timestamp } from "./Primitives";
 import { AttentionTier } from "../AttentionTier";
 import { SessionActivity } from "../SessionActivity";
-import { DelegateState, DelegateStateCause } from "../DelegateState";
+import { AssignmentState, AssignmentStateCause } from "../AssignmentState";
 import { LINEAGE_KINDS, LINEAGE_ORIGINS } from "../Lineage";
 import { STATUS_FRESHNESSES } from "../StatusFreshness";
 import { TASK_FOLDER_PHASES } from "../TaskFolderPhase";
@@ -125,13 +125,17 @@ export const SubAgentSession = Session.extend({
   pending_approvals: Count.meta({ description: "How many approvals it holds that wait for a person" }),
 });
 
-export const DelegateSession = SubAgentSession.extend({
-  task: z.string().meta({ description: "The first non-empty line of the delegated task, cut to a few hundred characters" }),
+export const SubagentSession = SubAgentSession.extend({
+  task: z.string().meta({ description: "The first non-empty line of the assignment, cut to a few hundred characters" }),
   parent_title: nstr.meta({ description: "The title of the chat that started it; null when that chat has none" }),
-  agent_state: z.enum(Object.values(DelegateState) as [DelegateState, ...DelegateState[]]).meta({ description: "How its work stands for the caller (docs/AGENT_SESSIONS.md, \"Agent states\"): working, blocked, done, idle or unknown" }),
-  agent_state_cause: z.enum(Object.values(DelegateStateCause) as [DelegateStateCause, ...DelegateStateCause[]]).nullable().meta({ description: "Why `agent_state` is unknown; null for every other state" }),
+  agent_state: z.enum(Object.values(AssignmentState) as [AssignmentState, ...AssignmentState[]]).meta({ description: "How its work stands for the caller (docs/AGENT_SESSIONS.md, \"Agent states\"): working, blocked, done, idle or unknown" }),
+  agent_state_cause: z.enum(Object.values(AssignmentStateCause) as [AssignmentStateCause, ...AssignmentStateCause[]]).nullable().meta({ description: "Why `agent_state` is unknown; null for every other state" }),
   viewed_at: nts.meta({ description: "When the caller last opened it (`sessions.mark_seen`); null when never" }),
 });
+
+/** Legacy list-result schema alias; SubAgentSession keeps the children endpoint shape. */
+export const DelegateSession = SubagentSession;
+export type SubagentSession = z.infer<typeof SubagentSession>;
 
 export const SessionAttention = z.object({
   session_id: Id,
@@ -165,7 +169,7 @@ export const Turn = z.object({
   parent_turn_id: Id.nullable(),
   origin_turn_id: Id.nullable(),
   continues_turn_id: Id.nullable(),
-  trigger: z.enum(TURN_TRIGGERS).nullable().meta({ description: "What started the turn when it was not a person's message: `job_result` (a delegate's end delivered into the conversation); null for a person's" }),
+  trigger: z.enum(TURN_TRIGGERS).nullable().meta({ description: "What started the turn when it was not a person's message: `job_result` (an assignment result delivered into the conversation); null for a person's" }),
   job_id: nstr.meta({ description: "The job whose result started the turn (the first one when several results were batched into it); null unless `trigger` is set" }),
   agent_revision: nstr,
   external_ref: nstr,
@@ -1040,7 +1044,7 @@ export const SessionAgentBinding = z.object({
   session_id: Id,
   agent_id: str.meta({ description: "The catalogue id the binding names: the slug, or `<bundle>:<slug>`" }),
   agent_revision: str.meta({ description: "The content hash of the definition that was bound" }),
-  role: z.enum(["primary", "delegate"]),
+  role: z.enum(["primary", "subagent", "delegate"]),
   definition_snapshot: verbatim(OpenMap, "E4: what was bound, keys as the definition file spells them (camelCase), nothing renamed"),
   bound_at: nts,
   bound_by: nstr,
@@ -1361,17 +1365,25 @@ for (const [id, schema] of Object.entries(NAMED)) {
 }
 
 
-export const DELEGATE_RESULT_STATUSES = ["done", "failed", "stopped", "budget", "lost"] as const;
-export const DelegateResultStatus = z.enum(DELEGATE_RESULT_STATUSES);
+export const ASSIGNMENT_RESULT_STATUSES = ["done", "failed", "stopped", "budget", "lost"] as const;
+export const AssignmentResultStatus = z.enum(ASSIGNMENT_RESULT_STATUSES);
+export type AssignmentResultStatus = z.infer<typeof AssignmentResultStatus>;
 
-export const DelegateResult = z.object({
+export const AssignmentResult = z.object({
   job_id: Id,
   call_id: nstr,
   tool: nstr.optional(),
-  status: DelegateResultStatus,
+  status: AssignmentResultStatus,
   session_id: nstr,
   issue: int.nullable(),
   summary: z.string().meta({ description: "The first non-empty line of the text, cut to 200 characters" }),
-  text: z.string().meta({ description: "The delegate's own output or error, as sent to the agent (capped there), unescaped" }),
+  text: z.string().meta({ description: "The subagent's own output or error, as sent to the agent (capped there), unescaped" }),
 });
-export type DelegateResult = z.infer<typeof DelegateResult>;
+export type AssignmentResult = z.infer<typeof AssignmentResult>;
+
+/** Legacy public aliases share the canonical schemas and values. */
+export const DELEGATE_RESULT_STATUSES = ASSIGNMENT_RESULT_STATUSES;
+export const DelegateResultStatus = AssignmentResultStatus;
+export type DelegateResultStatus = AssignmentResultStatus;
+export const DelegateResult = AssignmentResult;
+export type DelegateResult = AssignmentResult;

@@ -1,0 +1,105 @@
+import { expect, test } from "bun:test";
+import { AiDelegateRefused } from "@agent-harness/agent";
+import type { IAiDelegateRunner } from "@agent-harness/agent/Delegates";
+import { AiErrorCode, type AiReasoningEffort } from "@agent-harness/core";
+import { defaultClient } from "@agent-harness/core/bindings/Defaults";
+import { isAiCallError } from "@agent-harness/core/generation/Result";
+import { checkChat } from "@agent-harness/core/Execution";
+import { childReasoningSelection } from "@agent-harness/sessions/services/ChildReasoning";
+import { SessionDelegateRunner } from "@agent-harness/sessions/services/SessionSubAgents";
+import { executeTurn, startTurn } from "@agent-harness/sessions/services/SessionTurns";
+import { generate } from "@agent-harness/sessions/services/SessionGeneration";
+import { ann, answer, delegateAgent, ScriptedGenerator, subAgentWorld } from "./SubAgentSupport";
+
+const flash = "deepseek:deepseek-flash";
+const client = defaultClient();
+const validationClient = new Proxy(client, {
+  get(target, property, receiver) {
+    if (property !== "resolve") return Reflect.get(target, property, receiver);
+    return async (address: string) => {
+      if (address !== "test:non-reasoning" && address !== "test:mandatory") return target.resolve(address);
+      const resolved = await target.resolve(flash);
+      if (isAiCallError(resolved)) return resolved;
+      return { ...resolved, capabilities: { ...resolved.capabilities, input: { ...resolved.capabilities.input,
+        reasoning: { ...resolved.capabilities.input.reasoning,
+          mandatory: address === "test:mandatory",
+          supportedEfforts: new Set<AiReasoningEffort>(address === "test:mandatory" ? ["off", "high"] : []),
+        },
+      } } };
+    };
+  },
+});
+const base = { parentModel: flash, parentReasoning: "low", inherit: true, defaultModel: flash };
+
+test.each([
+  ["explicit on inherited model", undefined, "high", "high"],
+  ["explicit on switched model", "deepseek:deepseek-v4-pro", "medium", "medium"],
+  ["omitted on inherited model", undefined, undefined, "low"],
+  ["omitted on explicitly same model", flash, undefined, "low"],
+  ["omitted on switched model", "deepseek:deepseek-v4-pro", undefined, null],
+] as const)("child reasoning: %s", async (_name, model, reasoning, expected) => {
+  const selected = await childReasoningSelection({ ...base, model, reasoning }, client);
+  expect(selected.reasoning).toBe(expected);
+  expect(selected.generation?.text?.reasoning).toBe(expected ?? undefined);
+});
+
+test("a harness override clears inherited model and reasoning", async () => {
+  const selected = await childReasoningSelection({ ...base, inherit: false }, client);
+  expect(selected).toEqual({ model: null, reasoning: null, generation: undefined });
+});
+
+test("Flash keeps the local medium selection and adapts it to native high", async () => {
+  const selected = await childReasoningSelection({ ...base, reasoning: "medium" }, client);
+  const resolved = await client.resolve(flash);
+  if (isAiCallError(resolved)) throw new Error(resolved.message);
+  const checked = checkChat(resolved.capabilities, { messages: [], reasoning: { effort: selected.reasoning! } });
+  if (isAiCallError(checked)) throw new Error(checked.message);
+  expect(checked.request.reasoning?.effort).toBe("high");
+});
+
+test.each([
+  ["unknown effort", flash, "warp", AiErrorCode.InvalidInput],
+  ["empty effort", flash, "", AiErrorCode.InvalidInput],
+  ["null effort", flash, null, AiErrorCode.InvalidInput],
+  ["non-reasoning model", "test:non-reasoning", "high", AiErrorCode.UnsupportedSetting],
+  ["mandatory reasoning cannot be disabled", "test:mandatory", "off", AiErrorCode.UnsupportedSetting],
+  ["unresolved model", "missing:no-model", "medium", null],
+] as const)("%s is refused before a child or task folder is created", async (_name, model, reasoning, code) => {
+  const world = await subAgentWorld([], () => []);
+  let opened = 0;
+  const runner = new SessionDelegateRunner({ ...world.env, client: validationClient, openUnit: () => { opened++; return world.uow; } }, { startTurn, executeTurn }, world.session.id, null);
+  const input = {
+    delegate: { name: "researcher", description: "Finds.", agent: delegateAgent("researcher", new ScriptedGenerator(answer("done"))) },
+    task: "find", callId: "call", caller: ann, approver: null, signal: undefined, instructions: undefined,
+    taskFolder: "must-not-be-created", model, reasoning, budget: {},
+  } as Parameters<IAiDelegateRunner["run"]>[0];
+  const error = await runner.run(input).then(() => null, (error: unknown) => error);
+  expect(error).toBeInstanceOf(AiDelegateRefused);
+  if (code !== null) expect((error as AiDelegateRefused).code).toBe(code);
+  expect(opened).toBe(0);
+  expect(await world.uow.sessions.childrenOf(world.session.id)).toHaveLength(0);
+  await world.uow.commit();
+});
+
+test.each([
+  ["explicit override", undefined, "medium", flash, "medium"],
+  ["omitted reasoning after a model switch", "deepseek:deepseek-v4-pro", undefined, "deepseek:deepseek-v4-pro", undefined],
+] as const)("%s survives a later child turn through persisted labels", async (_name, model, reasoning, expectedModel, expectedReasoning) => {
+  const world = await subAgentWorld([answer("continued")], () => []);
+  await world.uow.sessions.save({ ...world.session, labels: { model: flash, reasoning: "low" } });
+  await world.uow.commit();
+  const runner = new SessionDelegateRunner(world.env, { startTurn, executeTurn }, world.session.id, null);
+  const ran = await runner.run({
+    delegate: { name: "researcher", description: "Finds.", agent: delegateAgent("researcher", new ScriptedGenerator(answer("done"))) },
+    task: "find", callId: "call", caller: ann, approver: null, signal: undefined, instructions: undefined,
+    model, reasoning, budget: {},
+  });
+  const child = (await world.uow.sessions.get(ran.childSessionId!))!;
+  expect(child.labels.model).toBe(expectedModel);
+  expect(child.labels.reasoning).toBe(expectedReasoning);
+  const later = await generate(world.env, { caller: ann, sessionId: child.id, message: "continue" });
+  const text = (later.turn.snapshot["settings"] as { generation: { text: { model: string; reasoning?: string } } }).generation.text;
+  expect(text.model).toBe(expectedModel);
+  expect(text.reasoning).toBe(expectedReasoning);
+  await world.uow.commit();
+});

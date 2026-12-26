@@ -14,6 +14,8 @@ import { type AgentForOptions, type BuiltAgent, type IAgentSource, StaticAgentSo
 import { SessionNotFound } from "../Errors";
 import { emitDelegateDelivery, emitSubagentStart } from "../Hooks";
 import { reasoningOf } from "../Separators";
+import { defaultClient } from "@agent-harness/core/bindings/Defaults";
+import { childReasoningSelection } from "./ChildReasoning";
 import { AiTurnOutcome, HookEvent } from "@agent-harness/agent";
 import { DELEGATED_BY_CALL, type Session, type SessionConfig, type SessionTurnState, newSessionProject, newSessionSettings, newSessionType, referencePathsOf } from "../records";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
@@ -207,6 +209,22 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       throw new SessionNotFound("session_not_found", `no session ${this.parentSessionId}`);
     }
     const caller: AiCaller = input.caller ?? AiCallerSchema.parse({ id: parent.ownerId });
+    const parentTurn = this.parentTurnId === null ? null : await this.env.uow.turns.get(this.parentTurnId);
+    const parentModel =
+      (typeof parent.labels.model === "string" && parent.labels.model.trim() !== "" ? parent.labels.model.trim() : null) ?? parentTurn?.model ?? null;
+    const parentReasoning =
+      (typeof parent.labels.reasoning === "string" && parent.labels.reasoning.trim() !== "" ? parent.labels.reasoning.trim() : null) ??
+      (parentTurn !== null ? reasoningOf(parentTurn.snapshot["settings"]) : null);
+    const catalogId = input.delegate.agentId ?? null;
+    const catalogEntry = catalogId === null ? null : await catalogEntryOf(this.env, catalogId);
+    const { model: leadModel, reasoning: leadReasoning, generation: generationOverride } = await childReasoningSelection({
+      model: input.model,
+      reasoning: input.reasoning,
+      parentModel,
+      parentReasoning,
+      inherit: this.harnessOverride === undefined,
+      defaultModel: catalogEntry?.definition.model ?? input.delegate.agent.defaults.model,
+    }, this.env.client ?? defaultClient());
     if (input.taskFolder !== undefined) {
       const bound = await this.env.uow.sessionProjects.get(this.parentSessionId);
       await this.env.uow.commit();
@@ -225,10 +243,6 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
     const approver = lent ?? (escalating !== null ? escalating.approver : null);
     const unit = this.env.openUnit !== null ? this.env.openUnit() : this.env.uow;
     const own = unit !== this.env.uow;
-    const catalogId = input.delegate.agentId ?? null;
-    if (catalogId !== null) {
-      await catalogEntryOf(this.env, catalogId);
-    }
     const useHostAgent = catalogId !== null || (this.harnessOverride !== undefined && boundary === undefined);
     let childEnv: SessionEnv = {
       ...this.env,
@@ -271,17 +285,6 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
     let slot: AiSlot | null = null;
     try {
       await ensureSubAgentSessionType(unit);
-      const parentTurn = this.parentTurnId === null ? null : await unit.turns.get(this.parentTurnId);
-      const parentModel =
-        (typeof parent.labels.model === "string" && parent.labels.model.trim() !== "" ? parent.labels.model.trim() : null) ??
-        parentTurn?.model ??
-        null;
-      const parentReasoning =
-        (typeof parent.labels.reasoning === "string" && parent.labels.reasoning.trim() !== "" ? parent.labels.reasoning.trim() : null) ??
-        (parentTurn !== null ? reasoningOf(parentTurn.snapshot["settings"]) : null);
-      const leadModel = input.model ?? (this.harnessOverride === undefined ? parentModel : null);
-      const switchingModel = input.model !== undefined && input.model !== parentModel;
-      const leadReasoning = input.reasoning ?? (switchingModel || this.harnessOverride !== undefined ? null : parentReasoning);
       const baseLabels = prepared?.labels ?? parent.labels;
       const childLabels: Record<string, string> = { ...baseLabels };
       delete childLabels[SUBAGENT_TIME_LIMIT_REACHED_LABEL];
@@ -294,7 +297,7 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       }
       if (leadReasoning !== null) {
         childLabels.reasoning = leadReasoning;
-      } else if (switchingModel) {
+      } else {
         delete childLabels.reasoning;
       }
       const made = await createSession(childEnv, {
@@ -338,18 +341,6 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
           createdBy: caller.id,
         }),
       );
-      const leadText = {
-        ...(leadModel === null ? {} : { model: leadModel }),
-        ...(leadReasoning === null ? {} : { reasoning: leadReasoning }),
-      };
-      const generationOverride =
-        Object.keys(leadText).length === 0
-          ? undefined
-          : (() => {
-              const full = AiAgentConfigSchema.safeParse({ generation: { text: leadText } });
-              if (full.success) return full.data.generation;
-              return leadModel === null ? undefined : AiAgentConfigSchema.parse({ generation: { text: { model: leadModel } } }).generation;
-            })();
       const started = await this.turns.startTurn(childEnv, {
         caller,
         sessionId: child.id,

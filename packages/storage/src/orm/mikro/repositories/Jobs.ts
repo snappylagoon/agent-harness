@@ -15,7 +15,7 @@ async function emitJob(unit: MikroUnit, job: SessionJob, started: boolean): Prom
   const jobType = started ? EventType.JobStarted : job.state === AiJobState.Succeeded || job.state === AiJobState.Canceled ? EventType.JobFinished : EventType.JobFailed;
   await emitEvent(unit, jobType, job.id, { job_id: job.id, session_id: job.sessionId, status: job.state });
   if (job.childSessionId !== null) {
-    await emitEvent(unit, done ? EventType.DelegateFinished : EventType.DelegateStarted, job.childSessionId, {
+    await emitEvent(unit, done ? EventType.AssignmentFinished : EventType.AssignmentStarted, job.childSessionId, {
       session_id: job.childSessionId,
       parent_session_id: job.sessionId,
       job_id: job.id,

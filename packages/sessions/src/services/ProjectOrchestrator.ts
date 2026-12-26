@@ -25,7 +25,7 @@ export async function ensureProjectOrchestrator(env: SessionEnv, input: EnsurePr
     if (session === null || session.tenant !== input.tenant || session.sessionType !== "chat" || session.parentSessionId !== null || session.state !== SessionState.Active || !(await sessionAccess(env, input.caller, session, SessionAction.View)) || !(await sessionAccess(env, input.caller, session, SessionAction.Run))) continue;
     const currentProject = await env.uow.sessionProjects.get(session.id);
     if (currentProject?.projectId !== project.id || currentProject.workspace !== null) continue;
-    const binding = await env.uow.sessionAgents.active(session.id, AgentRole.Primary);
+    const binding = await env.uow.sessionAgents.active(session.id, AgentRole.Lead);
     if (binding !== null && [DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT].includes(canonicalAgentId(binding.agentId))) return { session, created: false };
   }
   if (!projectAllowed(env.access, input.caller, project, ProjectAction.Admin)) {
@@ -40,7 +40,7 @@ export async function ensureProjectOrchestrator(env: SessionEnv, input: EnsurePr
     idempotencyKey: JSON.stringify(["project_orchestrator", project.id, input.caller.id]),
   });
   const membership = await env.uow.sessionProjects.get(made.session.id);
-  const binding = await env.uow.sessionAgents.active(made.session.id, AgentRole.Primary);
+  const binding = await env.uow.sessionAgents.active(made.session.id, AgentRole.Lead);
   if (membership?.projectId !== project.id || membership.workspace !== null || binding?.agentId !== agentId || made.session.state !== SessionState.Active) {
     throw new SessionConflict(AiErrorCode.ProjectConflict, "The previous project Orchestrator changed; open or restore it before retrying setup.");
   }

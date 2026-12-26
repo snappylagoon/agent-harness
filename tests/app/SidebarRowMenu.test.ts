@@ -30,7 +30,7 @@ describe("rowActions", () => {
     expect(rowActions(kind, facts)).toEqual([...expected]);
   });
 
-  test("orchestrator-only and sub-agent-only actions are offered to no other kind", () => {
+  test("orchestrator-only and subagent-only actions are offered to no other kind", () => {
     const all = { dock: true, running: true, unseen: true };
     const kinds = Object.values(RowKind);
     for (const [action, only] of [[RowAction.OpenTasks, RowKind.Orchestrator], [RowAction.OpenParent, RowKind.SubAgent], [RowAction.Stop, RowKind.SubAgent], [RowAction.MarkSeen, RowKind.SubAgent]] as const) {

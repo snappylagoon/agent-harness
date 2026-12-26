@@ -141,10 +141,19 @@ export const AiErrorCode = {
   InboundHookExists: "inbound_hook_exists",
   InboundHookInvalid: "inbound_hook_invalid",
   WebhookUrlInvalid: "webhook_url_invalid",
+  SubagentNotYours: "subagent_not_yours",
+  SubagentNotFound: "subagent_not_found",
+  SubagentStoppedByPerson: "subagent_stopped_by_person",
+  NotASubagent: "not_a_subagent",
+  SubagentCapReached: "subagent_cap_reached",
+  SubagentTreeFull: "subagent_tree_full",
+  /** Legacy wire codes remain accepted by existing public clients. */
   DelegateNotYours: "delegate_not_yours",
   DelegateNotFound: "delegate_not_found",
   DelegateStoppedByPerson: "delegate_stopped_by_person",
   NotADelegate: "not_a_delegate",
+  DelegateCapReached: "delegate_cap_reached",
+  DelegateTreeFull: "delegate_tree_full",
   WorkspaceNameInvalid: "workspace_name_invalid",
   PathTooLong: "path_too_long",
   BaseMissing: "base_missing",
@@ -202,3 +211,16 @@ export const AiErrorCode = {
   VersionsNotConfigured: "versions_not_configured",
 } as const;
 export type AiErrorCode = (typeof AiErrorCode)[keyof typeof AiErrorCode];
+
+/** Normalize legacy public error codes at readers; leave other errors untouched. */
+export function subagentErrorCodeOf(code: string): string {
+  switch (code) {
+    case AiErrorCode.DelegateNotYours: return AiErrorCode.SubagentNotYours;
+    case AiErrorCode.DelegateNotFound: return AiErrorCode.SubagentNotFound;
+    case AiErrorCode.DelegateStoppedByPerson: return AiErrorCode.SubagentStoppedByPerson;
+    case AiErrorCode.NotADelegate: return AiErrorCode.NotASubagent;
+    case AiErrorCode.DelegateCapReached: return AiErrorCode.SubagentCapReached;
+    case AiErrorCode.DelegateTreeFull: return AiErrorCode.SubagentTreeFull;
+    default: return code;
+  }
+}

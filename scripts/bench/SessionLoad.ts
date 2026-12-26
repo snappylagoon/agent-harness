@@ -41,5 +41,5 @@ await measure("transcript tail (afterDepth)", () => getTranscript(world.env, { c
 await measure("transcript newest 30 (opening)", () => getTranscript(world.env, { caller: ann, sessionId: world.session.id, newestFirst: true, limit: 30 }));
 await measure("transcript all (was: opening)", async () => [await getTranscript(world.env, { caller: ann, sessionId: world.session.id, limit: 200 }), await getTranscript(world.env, { caller: ann, sessionId: world.session.id, afterDepth: 200, limit: 200 })]);
 await measure("context.measure", () => measureSessionContext(world.env, { caller: ann, sessionId: world.session.id }));
-await measure("delegates", () => listDelegates(world.env, { caller: ann, sessionId: world.session.id }));
+await measure("subagents", () => listDelegates(world.env, { caller: ann, sessionId: world.session.id }));
 process.exit(0);

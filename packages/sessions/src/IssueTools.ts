@@ -30,7 +30,7 @@ import type { IAccessPolicy } from "./Access";
 import { SessionRefused } from "./Errors";
 import type { LookupUnit } from "./MemoryLookup";
 import type { Issue } from "./records";
-import { ISSUE_LABEL_KEY } from "./services/DelegateIssues";
+import { ISSUE_LABEL_KEY } from "./services/AssignmentIssues";
 import { IssueService } from "./services/Issues";
 import { ReviewEventKind, ReviewRefusal, ReviewVerdict, reviewStep } from "./services/ReviewRun";
 import type { IssueActor, IssueView } from "./services/Issues";

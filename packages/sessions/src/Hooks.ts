@@ -208,7 +208,7 @@ export function emitSubagentStart(
   });
 }
 
-export function emitDelegateDelivery(
+export function emitAssignmentDelivery(
   env: SessionEnv,
   parent: Session,
   event: typeof HookEvent.SubagentQuestion | typeof HookEvent.SubagentEnd,
@@ -332,3 +332,5 @@ export function emitConfigChange(
     restored_from: change.restoredFrom ?? null,
   });
 }
+
+export { emitAssignmentDelivery as emitDelegateDelivery };

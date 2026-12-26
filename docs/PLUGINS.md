@@ -11,6 +11,28 @@ adds `definePlugin`, the `Registry` base, the service keys, `bootHarness` and th
 from `src/`: the entry interfaces are small structural shapes (`packages/kernel/src/Entries.ts`) that the plugins fill from
 the existing code.
 
+## Assignment and subagent compatibility
+
+Plugin APIs call work an **assignment** and a child actor/session a **subagent**. Existing integrations can keep their old names.
+
+| Preferred name | Compatibility name | Behavior |
+|---|---|---|
+| `ctx.assignableAgents`, `registerAssignmentOptions` | `ctx.delegates`, `registerDelegateOptions` | One registry and owner; entries, disposal, snapshots and grants are shared. Registry change notifications retain the `delegates` identifier. Inject the service name used by the registration helper. |
+| `assignment_options` | `delegate_options` | Same capability; existing persisted grant keys remain `delegate_options`. |
+| `spawn_subagents` | `spawn_delegates` | Same bundled-only capability; persisted keys remain `spawn_delegates`. |
+| `@agent-harness/plugin-tools/AgentTalk`, name `agent-talk` | `@agent-harness/plugin-tools/DelegateTalk`, name `delegate-talk` | Same `agent_*` tools and options. Mount one spelling. |
+| `@agent-harness/plugin-tools/Assignments`, name `tools-assignments`, option `assignments` | `@agent-harness/plugin-tools/Delegates`, name `tools-delegates`, option `delegates` | Same runtime; either module accepts either option spelling. |
+| `taskBoard.assignment`, `createTaskBoardAssignment` | `taskBoard.delegation`, `createTaskBoardDelegation` | Same lifecycle, issue ownership and release behavior. Existing hook and option entry ids remain stable. |
+| Host `listSubagentSessions` | `listDelegateSessions` | Same rich session rows and scope checks. `listSubAgentSessions` remains the separate direct-child listing. |
+| Host options `catalogAssignments`, `assignmentToolPerAgent` | `catalogDelegates`, `delegateToolPerAgent` | Preferred option wins when both are supplied. |
+| Host review default `assignment.review` | `delegation.review` | Both default paths are exposed; settings parsing and persisted-setting compatibility belong to the sessions settings layer. |
+| Provider stress option `limits.runningSubagents` | `limits.runningDelegates` | Preferred option wins; both also work in `AGENT_HARNESS_STRESS_LIMITS`. |
+| `/subagents`, `ClientAction.OpenSubagents` | `/delegates`, `ClientAction.OpenDelegates` | Same client action (`open_delegates`), supported by existing clients. |
+
+When updating plugin config, the module paths above can be changed independently of the row `id`. Keep the row id to preserve its grants, preferences and provenance. The API application's bundled module map must include the preferred module paths before using them in bundled config. Legacy paths remain public exports. Bundle hash changes retain the existing reapproval rule.
+
+The agent runtime currently emits `<delegate_result ...>` for background results; emission of `<assignment_result ...>` is still pending benchmark evidence. Transcript readers must accept both result tags and both `assignment_question` and `delegate_question`. Turn metadata may contain both `assignment` / `assigned_by_call` and `delegate` / `delegated_by_call` for the same work; count that work once. Registry tool handlers receive one runner through both `extras.assignments` and `extras.delegates`; the canonical invocation field wins when both are supplied.
+
 ## Plugin manifest (plugin.json)
 
 A plugin folder may hold a `plugin.json`. The kernel reads it with `loadPluginManifest(folder)`. The file is snake_case. An unknown key is an error.
@@ -291,12 +313,12 @@ The model files (`config/model_labs.yaml`, `config/model_providers.yaml`; docs/M
   Their plugin rows are just `module` and `enabled`: there are no region or URL options. They read the files through `modelsFiles` when it is there and register again on each refresh. A deployment with no providers file has the
   built-in `ollama`, `bedrock-eu` and `bedrock-us`. `plugin-providers/Fake` is a test double with options of its own; it registers its
   provider and models through the same entries.
-- `plugin-providers/Stress` (`provider-stress`) is the mock provider of the stress test (docs/specs/investigations/2026-12-23-stress-test-design.md, section 2): no network, no paid call. Provider `stress` (option `id`), protocol `stress`, models `stress:scripted` (option `model`), `stress:mock`, `stress:mock-fast` (no waits) and `stress:mock-slow` (waits times 5); context 200000. Options (strict): `id`, `model`, `seed`, `defaultScript` (a built-in or custom script name), `scripts` (named custom scripts), `statsFile`, `limits` (`{modelStreams, runningDelegates}`), `contextTokens`, `outputTokens`.
+- `plugin-providers/Stress` (`provider-stress`) is the mock provider of the stress test (docs/specs/investigations/2026-12-23-stress-test-design.md, section 2): no network, no paid call. Provider `stress` (option `id`), protocol `stress`, models `stress:scripted` (option `model`), `stress:mock`, `stress:mock-fast` (no waits) and `stress:mock-slow` (waits times 5); context 200000. Options (strict): `id`, `model`, `seed`, `defaultScript` (a built-in or custom script name), `scripts` (named custom scripts), `statsFile`, `limits` (`{modelStreams, runningSubagents}`), `contextTokens`, `outputTokens`.
   A script is `{seed?, steps[], then?: cycle|repeat_last|stop, finalText?}`; a step has `latency` (`fixed`, `uniform`, `lognormal`, `firstTokenMs`), `stream` (`deltaChars`, `deltaMs`, `jitter`), `thinking` (`chars`, `signature`), `text` (a string or `{gen: "lorem", chars}`), `tools`, `usage` and `fault` (`http_429`, `http_500`, `validation`, `stream_cut`, `truncated_args`, `hang`, `slow_drip`, at `before_first_chunk`, `mid_text` or `mid_tool_args`, with a probability `p`). The grammar and the seeded planner are `plugin-providers/src/StressScript.ts`.
 - `plugin-providers/StressDoor` (`stress-door`) lets a stress driver call a managed engine. The engine env is scrubbed and the engine has no pepper, so the driver has no token. At start the plugin mints a fresh token (`agha_StressDoor01_<secret>`), adds the authenticator `stress-door` to the auth chain (`AuthService.addAuthenticator`; see [AUTH.md](AUTH.md)) and writes `<dataDir>/stress/driver.json`: `{token, pid, startedAt, port?}`. The file is written to a temp file and renamed, with mode 0600 (chmod does nothing on Windows). `port` is there only when option `port` or the environment variable `AGENT_HARNESS_PORT` gives it. The engine runs with `--port 0`, so the driver reads the port from the startup line of the instance. Every start overwrites the file with a new token. On dispose the file and the authenticator are removed. The token is never logged. Options (strict): `dataDir` (required; the profile row sets `${data}`), `tenant` (default `default`), `port`. Only `config/profiles/stress-mock` and `config/profiles/stress-mock-wide` mount it, never another profile.
   Selection order per call: a first line `@stress {json}` in a user message (also in a sub-agent task text), then the session metadata `stress_script`, then the `defaultScript` option, then a default script chosen by a hash of the session id. A session is told apart by `session_id`, `user` or `metadata.session_id` of the request, else by a hash of its first user message; each session has its own counters. A call that follows tool results serves the next step; any other call starts again at step 0.
   Faults: `http_429`, `http_500` and `validation` yield a call error (rate_limited, retryable; http_error, retryable; invalid_request with `ValidationException`, not retryable); `stream_cut` ends the stream with no finish chunk; `truncated_args` ends a tool call with cut arguments and finish reason `length`; `hang` waits for the abort signal only. The waits honour the signal and leave no timer behind.
-  `statsFile` is a JSON object rewritten atomically (temp file, then rename, at most every 250 ms): calls, per model, per script, faults fired, aborted, bytes streamed and the most streams seen at once. The `limits` option (or, when it is absent, the environment variable `AGENT_HARNESS_STRESS_LIMITS` as JSON, read only by this plugin) calls `setMaxModelStreams` and `setDefaultRunningDelegates` once at mount so the host, not the 4-stream and 3-delegate caps, is the bottleneck; with neither, the limits are untouched. The kernel has no unmount hook for them, so a process that mounts the plugin keeps the raised limits until it exits.
+  `statsFile` is a JSON object rewritten atomically (temp file, then rename, at most every 250 ms): calls, per model, per script, faults fired, aborted, bytes streamed and the most streams seen at once. The `limits` option (or, when it is absent, the environment variable `AGENT_HARNESS_STRESS_LIMITS` as JSON, read only by this plugin) calls `setMaxModelStreams` and `setDefaultRunningSubagents` once at mount so the host, not the 4-stream and 3-delegate caps, is the bottleneck; with neither, the limits are untouched. The kernel has no unmount hook for them, so a process that mounts the plugin keeps the raised limits until it exits.
 - `registryClient` / `registryCatalogue` (`plugin-providers/Resolve`) rebuild the layers (labs, cards, providers, offerings) from the
   registries, so a card's settings and a provider's defaults reach every call, and an unmounted plugin changes what resolves.
 
@@ -306,7 +328,7 @@ The model files (`config/model_labs.yaml`, `config/model_providers.yaml`; docs/M
 `models` and `providers` registries), its tools through `RegistryToolRuntime` (the `tools` registry, read at each listing and each
 call, so an unmounted tool is a tool error `unavailable` on the next call and an edited one runs its new code), its skills from
 `skills`, its loop from `harnesses` through the router. Build one agent per turn (a session's agent source does) to reach what is
-mounted at that moment. A tool handler gets the loop's own call id and live objects (job host, delegate runner, caller) as
+mounted at that moment. A tool handler gets the loop's own call id and live objects (job host, assignment runner, caller) as
 `call.extras`; `registerRuntime` hands them on, so a background tool or a sub-agent served from a plugin still starts a job or a child
 session. The fake provider can script real tool calls in its options (`replies: [{ tools: [{ name, input }] }, "text"]`; `cycle: false`
 keeps the last reply once the script is spent).
@@ -411,7 +433,7 @@ The `issues` plugin (`packages/plugin-tools/src/Issues.ts`, off by default) regi
 
 ### The bundled plugin `issue-gate`
 
-`issue-gate` (`packages/plugin-issue-gate`, module `@agent-harness/plugin-issue-gate/IssueGate`) is the proof of `hooks_gate` with read-only host lookups (docs/PLUGIN_CAPABILITIES.md, "Proof: issue-gate"): a `pre_tool_use` gate on the catalog delegates that blocks a delegation whose `issue` is unknown or closed. It was a built-in hook of the host and is now an ordinary plugin hook; a host built without this row has no issue-first guard. The plugin also declares `delegate_options` and supplies the `issue` and `task_folder` arguments of the catalog delegates of a project chat (docs/PLUGIN_CAPABILITIES.md, "Delegate options (r1)"). With no `issue-gate` row the host has no such argument.
+`issue-gate` (`packages/plugin-issue-gate`, module `@agent-harness/plugin-issue-gate/IssueGate`) is the proof of `hooks_gate` with read-only host lookups (docs/PLUGIN_CAPABILITIES.md, "Proof: issue-gate"): a `pre_tool_use` gate on the catalog assignments that blocks an assignment whose `issue` is unknown or closed. It was a built-in hook of the host and is now an ordinary plugin hook; a host built without this row has no issue-first guard. The plugin also declares `delegate_options` and supplies the `issue` and `task_folder` arguments of the catalog assignments of a project chat (docs/PLUGIN_CAPABILITIES.md, "Delegate options (r1)"). With no `issue-gate` row the host has no such argument.
 
 ```yaml
   - id: issue-gate

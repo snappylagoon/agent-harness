@@ -5,9 +5,9 @@ import type { ReactNode } from "react";
 import { cn } from "cn";
 
 import { Trace, TraceChevron, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
-import type { DelegateResult } from "../../feed/Reducer";
+import type { AssignmentResult } from "../../feed/Reducer";
 import { taskLine } from "../sidebar/Agents";
-import type { DelegateItem } from "../sidebar/Agents";
+import type { SubagentItem } from "../sidebar/Agents";
 import { OpenSessionsBesideButton } from "../layout/OpenSessionsBesideButton";
 import { openSubAgentOnDock } from "../layout/useDockKeys";
 import { useFlag } from "../settings/Flags";
@@ -17,9 +17,9 @@ import { AgentAvatar } from "./AgentAvatar";
 import { BlockBubble } from "./MessageBubble";
 import { Mark, markOf, taskOf } from "../subagents/States";
 import { GroupKind, GroupLayout, RowState, SubAgentRowPrefix, agentLabel, agentRowLabel, backgroundJobGroupText, backgroundJobLabel, summaryDetails, headerText, layoutOf, reportLabel, rowStateOf, summarise, timeOfDay } from "../subagents/Rows";
-import type { Delegation, Member } from "../subagents/Rows";
+import type { AgentAssignment, Member } from "../subagents/Rows";
 import { useReportTurn } from "../subagents/useChildTurns";
-import { useDelegatesOfRoot } from "../subagents/useDelegates";
+import { useSubagentsOfRoot } from "../subagents/useSubagents";
 import { ExecutionDetails } from "../subagents/ExecutionDetails";
 import { ReplyMetadata } from "./ReplyMetadata";
 
@@ -30,20 +30,20 @@ export type Entry = {
   readonly agentRef: string;
   readonly name?: string;
   readonly task: string;
-  readonly result: DelegateResult | null;
+  readonly result: AssignmentResult | null;
   /** The row state to show when no child session state is known yet (a join member that already settled). */
   readonly settled?: RowState;
 };
 
-export const entriesOfDelegations = (delegations: readonly Delegation[]): Entry[] =>
-  delegations.map((one) => ({ key: one.key, sessionId: one.sessionId, agentRef: one.agentRef, name: one.name, task: one.task, result: null }));
+export const entriesOfAssignments = (assignments: readonly AgentAssignment[]): Entry[] =>
+  assignments.map((one) => ({ key: one.key, sessionId: one.sessionId, agentRef: one.agentRef, name: one.name, task: one.task, result: null }));
 
-export const entriesOfResults = (results: readonly DelegateResult[]): Entry[] =>
+export const entriesOfResults = (results: readonly AssignmentResult[]): Entry[] =>
   results.map((one) => ({ key: one.job_id, sessionId: one.session_id, agentRef: "", task: "", result: one }));
 
-const REPORT_STATES: Readonly<Record<DelegateResult["status"], RowState>> = { done: RowState.Done, failed: RowState.Failed, stopped: RowState.Failed, budget: RowState.Failed, lost: RowState.Failed };
+const REPORT_STATES: Readonly<Record<AssignmentResult["status"], RowState>> = { done: RowState.Done, failed: RowState.Failed, stopped: RowState.Failed, budget: RowState.Failed, lost: RowState.Failed };
 
-function stateOf(entry: Entry, item: DelegateItem | undefined): { readonly state: RowState; readonly mark: Mark } {
+function stateOf(entry: Entry, item: SubagentItem | undefined): { readonly state: RowState; readonly mark: Mark } {
   if (entry.result !== null) {
     const state = REPORT_STATES[entry.result.status];
     return { state, mark: state === RowState.Done ? Mark.Check : Mark.Cross };
@@ -71,11 +71,11 @@ function useNow(active: boolean): Date {
   return now;
 }
 
-function titleOf(entry: Entry, item: DelegateItem | undefined): string {
+function titleOf(entry: Entry, item: SubagentItem | undefined): string {
   return item === undefined ? taskLine(entry.task) : item.title !== null && item.title !== "" ? taskOf(item) : taskLine(item.task);
 }
 
-function ReportBody({ report, agentRef, name, open }: { readonly name?: string; readonly report: DelegateResult; readonly agentRef: string; readonly open: boolean }): ReactNode {
+function ReportBody({ report, agentRef, name, open }: { readonly name?: string; readonly report: AssignmentResult; readonly agentRef: string; readonly open: boolean }): ReactNode {
   const turn = useReportTurn(report, open);
   return (
     <>
@@ -97,13 +97,13 @@ export type Phase = (typeof Phases)[keyof typeof Phases];
 
 function OpenChat({ sessionId }: { readonly sessionId: string }): ReactNode {
   return (
-    <button type="button" data-slot="subagent-open-chat" aria-label="Open sub-agent chat" title="Open sub-agent chat" onClick={() => openSubAgentOnDock(sessionId)} className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+    <button type="button" data-slot="subagent-open-chat" aria-label="Open subagent chat" title="Open subagent chat" onClick={() => openSubAgentOnDock(sessionId)} className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
       <ArrowUpRightIcon aria-hidden className="size-3.5" />
     </button>
   );
 }
 
-const isToolJobResult = (result: DelegateResult | null): result is DelegateResult & { readonly tool: string } =>
+const isToolJobResult = (result: AssignmentResult | null): result is AssignmentResult & { readonly tool: string } =>
   result !== null && result.session_id === null && typeof result.tool === "string" && result.tool.trim() !== "";
 
 function RowTrigger({ agentRef, toolName, mark, title, label, phase, working, open, onToggle }: { readonly agentRef: string; readonly toolName: string | null; readonly mark: Mark; readonly title: string; readonly label: string; readonly phase: Phase; readonly working: boolean; readonly open: boolean; readonly onToggle: () => void }): ReactNode {
@@ -122,7 +122,7 @@ function RowTrigger({ agentRef, toolName, mark, title, label, phase, working, op
   );
 }
 
-function ChildRow({ entry, item, open, setOpen, merged, details }: { readonly entry: Entry; readonly item: DelegateItem | undefined; readonly open: boolean; readonly setOpen: (open: boolean) => void;  readonly merged: boolean; readonly details?: ReactNode }): ReactNode {
+function ChildRow({ entry, item, open, setOpen, merged, details }: { readonly entry: Entry; readonly item: SubagentItem | undefined; readonly open: boolean; readonly setOpen: (open: boolean) => void;  readonly merged: boolean; readonly details?: ReactNode }): ReactNode {
   const dock = useFlag("dockEnabled");
   const { state, mark } = stateOf(entry, item);
   const title = titleOf(entry, item);
@@ -145,7 +145,7 @@ function ChildRow({ entry, item, open, setOpen, merged, details }: { readonly en
         <div className="flex w-full min-w-0 items-center gap-1 text-sm text-muted-foreground">
           <RowTrigger agentRef={agentRef} toolName={toolName} mark={mark} title={title} label={label} phase={phase} working={working} open={open} onToggle={toggle} />
           {entry.sessionId === null ? null : <OpenChat sessionId={entry.sessionId} />}
-          {dock && entry.sessionId !== null ? <OpenSessionsBesideButton name={title === "" ? "sub-agent" : title} sessionIds={[entry.sessionId]} /> : null}
+          {dock && entry.sessionId !== null ? <OpenSessionsBesideButton name={title === "" ? "subagent" : title} sessionIds={[entry.sessionId]} /> : null}
           {result !== null ? null : <span data-slot="subagent-time" className="w-16 shrink-0 text-right text-xs tabular-nums">{timeOfDay(item?.startedAt ?? null)}</span>}
         </div>
         <TraceCollapsibleContent className="flex flex-col gap-2">
@@ -177,8 +177,8 @@ export function SubAgentGroup({ kind, entries, sessionId, launch, grouped = fals
   | { readonly kind: typeof GroupKind.KickedOff; readonly launch?: LaunchDisclosure }
   | { readonly kind: typeof GroupKind.Reported; readonly launch?: undefined }
 )): ReactNode {
-  const delegates = useDelegatesOfRoot(sessionId === "" ? null : sessionId).query.data ?? [];
-  const items = new Map<string, DelegateItem>(delegates.map((one) => [one.id, one]));
+  const subagents = useSubagentsOfRoot(sessionId === "" ? null : sessionId).query.data ?? [];
+  const items = new Map<string, SubagentItem>(subagents.map((one) => [one.id, one]));
   const states = entries.map((entry) => ({ entry, item: entry.sessionId === null ? undefined : items.get(entry.sessionId) }));
   const members: Member[] = states.map(({ entry, item }) => ({
     state: stateOf(entry, item).state,

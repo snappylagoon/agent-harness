@@ -57,7 +57,7 @@ export async function snapshotSessionAgent(
   session: Session,
   agentId: string,
   by: AiCaller,
-  role: AgentRole = AgentRole.Primary,
+  role: AgentRole = AgentRole.Lead,
 ): Promise<SessionAgent> {
   const entry = await catalogEntryOf(env, agentId);
   const profileName = entry.definition.browser_profile;
@@ -100,7 +100,7 @@ export async function bindAgentToSession(
   session: Session,
   agentId: string,
   by: AiCaller,
-  role: AgentRole = AgentRole.Primary,
+  role: AgentRole = AgentRole.Lead,
 ): Promise<{ readonly binding: SessionAgent; readonly previous: SessionAgent | null }> {
   const binding = await snapshotSessionAgent(env, session, agentId, by, role);
   const previous = await env.uow.sessionAgents.active(session.id, role);
@@ -126,7 +126,7 @@ export type UnbindSessionAgentOutput = { readonly unbound: boolean; readonly pre
 export async function unbindSessionAgent(env: SessionEnv, input: GetSessionAgentInput): Promise<UnbindSessionAgentOutput> {
   const session = await loadSession(env, input.sessionId, input.caller, { lock: true, action: SessionAction.Admin });
   await requireNoTurnInFlight(env, session);
-  const previous = await env.uow.sessionAgents.active(session.id, AgentRole.Primary);
+  const previous = await env.uow.sessionAgents.active(session.id, AgentRole.Lead);
   if (previous === null) {
     return { unbound: false, previous: null };
   }

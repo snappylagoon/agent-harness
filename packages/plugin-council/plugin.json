@@ -6,5 +6,5 @@
   "author": "Agent Harness",
   "category": "review",
   "experimental": false,
-  "capabilities": ["contribute_commands", "invoke_models", "spawn_delegates"]
+  "capabilities": ["contribute_commands", "invoke_models", "spawn_subagents"]
 }

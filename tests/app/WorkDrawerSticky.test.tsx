@@ -49,7 +49,7 @@ const turn = (change: Partial<TurnView> = {}): TurnView => ({
   attachments: [],
   trigger: null,
   jobId: null,
-  delegateResults: [],
+  assignmentResults: [],
   parts: [
     { kind: "reasoning", text: "step 1" },
     { kind: "tool", callId: "c1" },

@@ -84,6 +84,7 @@ export const CASES: readonly Case[] = [
     },
   },
   { method: "sessions.children", params: sid },
+  { method: "sessions.subagents", params: sid },
   { method: "sessions.delegates", params: sid },
   { method: "sessions.activity", params: () => ({}) },
   { method: "sessions.attention", params: () => ({}) },

@@ -1,11 +1,12 @@
 import { HookDecisionKind } from "@agent-harness/agent";
 import { ISSUE_WRITE, IssueState } from "@agent-harness/core";
-import { PluginCapability, definePlugin, registerDelegateOptions, registerHook } from "@agent-harness/kernel";
+import { PluginCapability, definePlugin, registerAssignmentOptions, registerHook } from "@agent-harness/kernel";
 import type { IHookLookups } from "@agent-harness/kernel";
 
 
 export const ISSUE_GATE_HOOK_ID = "issue_before_delegation";
-export const ISSUE_GATE_DELEGATE_OPTIONS_ID = "issue_delegate_options";
+export const ISSUE_GATE_ASSIGNMENT_OPTIONS_ID = "issue_delegate_options";
+export const ISSUE_GATE_DELEGATE_OPTIONS_ID = ISSUE_GATE_ASSIGNMENT_OPTIONS_ID;
 export const ISSUE_GATE_MATCHER = "agent_*";
 
 const ISSUE_FIRST = `create the issue with ${ISSUE_WRITE} (op create), then delegate with its number as \`issue\``;
@@ -56,8 +57,8 @@ async function entryDecision(input: GateRequest): Promise<Block | null> {
 
 export default definePlugin({
   name: "issue-gate",
-  inject: ["hooks", "delegates"],
-  capabilities: [PluginCapability.HooksGate, PluginCapability.DelegateOptions],
+  inject: ["hooks", "assignableAgents"],
+  capabilities: [PluginCapability.HooksGate, PluginCapability.AssignmentOptions],
   apply(ctx) {
     registerHook(ctx, {
       id: ISSUE_GATE_HOOK_ID,
@@ -69,7 +70,7 @@ export default definePlugin({
         return (await issueGateDecision({ toolInput: p.tool_input, sessionId: p.session_id ?? null, lookups: call.lookups })) ?? undefined;
       },
     });
-    registerDelegateOptions(ctx, {
+    registerAssignmentOptions(ctx, {
       id: ISSUE_GATE_DELEGATE_OPTIONS_ID,
       options: (scope) => (scope.projectId === null ? {} : { issue: "optional", taskFolder: "optional" }),
     });

@@ -28,7 +28,7 @@ const { Working, Blocked, Done, Idle, Unknown } = DelegateState;
 const view = (state: DelegateState, cause: DelegateStateCause | null = null): AgentView => ({ state, cause });
 const { Failed, Exhausted, TimedOut, Canceled, NoTurn, Stale } = DelegateStateCause;
 
-describe("the state of a sub-agent", () => {
+describe("the state of a subagent", () => {
   const TABLE: Readonly<Record<(typeof TURN_STATES)[number], AgentView>> = {
     pending: view(Working),
     running: view(Working),
@@ -95,9 +95,9 @@ describe("the state of a group", () => {
   });
 
   test.each([
-    [1, "1 sub-agent"],
-    [2, "2 sub-agents"],
-    [0, "0 sub-agents"],
+    [1, "1 subagent"],
+    [2, "2 subagents"],
+    [0, "0 subagents"],
   ])("%d is written %s", (count, words) => {
     expect(countLabel(count)).toBe(words);
   });
@@ -108,7 +108,7 @@ describe("the state of a group", () => {
   });
 });
 
-describe("the order of sub-agents", () => {
+describe("the order of subagents", () => {
   const at = (id: string, createdAt: string) => ({ id, createdAt });
 
   test("oldest first, ties by id, and the input is left as it was", () => {
@@ -118,7 +118,7 @@ describe("the order of sub-agents", () => {
   });
 });
 
-describe("archived sub-agents", () => {
+describe("archived subagents", () => {
   const child = (id: string, createdAt: string, state: string) => ({ id, createdAt, state }) as Parameters<typeof partitionArchived>[0][number];
   test("a closed one leaves the live list and is listed newest first in the archive", () => {
     const { live, archived } = partitionArchived([child("a", "2026-01-01T00:00:00Z", "active"), child("b", "2026-01-02T00:00:00Z", "closed"), child("c", "2026-01-03T00:00:00Z", "closed"), child("d", "2026-01-04T00:00:00Z", "active")]);
@@ -150,7 +150,7 @@ describe("a node of the tree", () => {
 describe("what a row says", () => {
   test.each([
     [{ title: "researcher: Survey the sources", agentRef: "researcher" }, "Survey the sources"],
-    [{ title: "Sub-agent: delegate it", agentRef: "researcher" }, "Sub-agent: delegate it"],
+    [{ title: "Subagent: delegate it", agentRef: "researcher" }, "Subagent: delegate it"],
     [{ title: null, agentRef: "researcher" }, "Untitled task"],
   ])("the task of %j is %s", (child, task) => {
     expect(taskOf(child)).toBe(task);

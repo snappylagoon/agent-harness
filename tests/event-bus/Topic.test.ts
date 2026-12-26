@@ -3,6 +3,12 @@ import { EventType, externalEventType, matchesAny, matchTopic } from "../../pack
 
 describe("matchTopic", () => {
   const cases: [string, string, boolean][] = [
+    [EventType.AssignmentStarted, EventType.DelegateStarted, true],
+    [EventType.DelegateFinished, EventType.AssignmentFinished, true],
+    ["assignment.*", EventType.DelegateFinished, true],
+    ["delegate.**", EventType.AssignmentStarted, true],
+    [EventType.AssignmentFinished, EventType.DelegateStarted, false],
+    ["assignment.*", "delegate.unknown", false],
     ["session.created", "session.created", true],
     ["session.created", "session.updated", false],
     ["session.*", "session.created", true],

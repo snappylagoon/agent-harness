@@ -8,7 +8,7 @@ import { QueryClientProvider, createQueryClient } from "@agent-harness/app/clien
 import { TurnCard } from "@agent-harness/app/features/chat/TurnCard";
 import { resetDrawers } from "@agent-harness/app/features/chat/WorkDrawerState";
 import { PartStatus } from "@agent-harness/app/feed/Reducer";
-import type { DelegateResult, Part } from "@agent-harness/app/feed/Reducer";
+import type { AssignmentResult, Part } from "@agent-harness/app/feed/Reducer";
 import { viewOfTranscript } from "@agent-harness/app/feed/TurnView";
 import type { TranscriptTurn } from "@agent-harness/app/feed/TurnView";
 
@@ -25,7 +25,7 @@ const base = viewOfTranscript({
   separators: [],
 } as unknown as TranscriptTurn);
 
-const lost = { jobId: "j1", callId: null, status: "lost", sessionId: null, issue: null, summary: "lost", text: "lost" } as unknown as DelegateResult;
+const lost = { jobId: "j1", callId: null, status: "lost", sessionId: null, issue: null, summary: "lost", text: "lost" } as unknown as AssignmentResult;
 const parts: Part[] = [
   { kind: "text", text: "first" },
   { kind: "user", status: PartStatus.Done, message: { messageId: "s1", text: "also this", attachments: [] } },

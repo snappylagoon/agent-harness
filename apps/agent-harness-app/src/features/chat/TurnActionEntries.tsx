@@ -10,7 +10,7 @@ import type { Cycles } from "./Versions";
 import { useRowBusy } from "./TurnBusy";
 
 
-const fromPerson = (row: TurnRow): boolean => row.view.trigger === null && row.view.delegateResults.length === 0 && row.view.userText !== "";
+const fromPerson = (row: TurnRow): boolean => row.view.trigger === null && row.view.assignmentResults.length === 0 && row.view.userText !== "";
 
 export type TurnRow = {
   readonly view: TurnView;

@@ -9,7 +9,7 @@ import { FadeText } from "@/components/ui/fade-text";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { formatShort } from "../../lib/Format";
 import { messageOf } from "../../lib/Errors";
-import { DelegateState, assertNever } from "@agent-harness/client-sdk";
+import { DelegateState as SubagentState, assertNever } from "@agent-harness/client-sdk";
 import { Link, navigate } from "../../router/Router";
 import { workspaceLayoutScope } from "../navigation/Routes";
 import { useResolvedWorkspace } from "../navigation/WorkspaceNavigation";
@@ -24,7 +24,7 @@ import type { SessionActivity } from "@agent-harness/protocol";
 import { MarkIcon, StateBadge } from "./StateBadge";
 import { Expand, Load, bodyOf, markOf, stateOf, taskOf, toggled, usageLine } from "./States";
 import type { SubAgent } from "./States";
-import { useSubAgents } from "./useSubAgents";
+import { useChildSubagents } from "./useChildSubagents";
 import { subAgentActivity } from "./Rows";
 import { useChildTurns } from "./useChildTurns";
 
@@ -39,7 +39,7 @@ type Props = {
 };
 
 function Rows({ sessionId, depth, onNavigate, showDetails = false }: Required<Pick<Props, "depth">> & Props) {
-  const found = useSubAgents(sessionId);
+  const found = useChildSubagents(sessionId);
   const client = useClient();
   const activity = useSessionActivity();
   const parent = useQuery({
@@ -69,9 +69,9 @@ function Row({ child, activity, depth, parentTitle, onNavigate }: { child: SubAg
   const scope = workspace === null ? undefined : workspaceLayoutScope(workspace);
   const [expand, setExpand] = useState<Expand>(Expand.Collapsed);
   const view = stateOf(child);
-  const blocked = view.state === DelegateState.Blocked;
+  const blocked = view.state === SubagentState.Blocked;
   const reads = expand === Expand.Expanded && child.childCount > 0;
-  const below = useSubAgents(reads ? child.id : null);
+  const below = useChildSubagents(reads ? child.id : null);
   const load = !reads ? Load.Idle : below.error !== null && below.error !== undefined ? Load.Failed : below.loaded ? Load.Loaded : Load.Loading;
   const body = bodyOf(child.childCount, expand, load);
   const task = taskOf(child);
@@ -79,7 +79,7 @@ function Row({ child, activity, depth, parentTitle, onNavigate }: { child: SubAg
   const name = child.labels.subagent_name ?? child.agentRef;
   const Icon = agentIconOf(child.agentRef);
   return (
-    <li data-slot="sub-agent" data-session={child.id} data-state={view.state} className="py-0.5">
+    <li data-slot="subagent" data-session={child.id} data-state={view.state} className="py-0.5">
       <div className="group/row flex items-start gap-1">
         <Link
           to={subAgentOpenPath(child.id, DEFAULT_SUB_AGENT_OPEN, scope)}
@@ -92,7 +92,7 @@ function Row({ child, activity, depth, parentTitle, onNavigate }: { child: SubAg
             <FadeText title={task} className="min-w-0 flex-1 text-xs text-muted-foreground">{task}</FadeText>
             <span className="ml-auto shrink-0 text-xs text-muted-foreground">{formatShort(since)}</span>
           </span>
-          {parentTitle === undefined ? null : <RowDetails childId={child.id} parentTitle={parentTitle} working={view.state === DelegateState.Working} />}
+          {parentTitle === undefined ? null : <RowDetails childId={child.id} parentTitle={parentTitle} working={view.state === SubagentState.Working} />}
           <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground">
             <span>{usageLine(child)}</span>
             {blocked ? (
@@ -122,7 +122,7 @@ function Row({ child, activity, depth, parentTitle, onNavigate }: { child: SubAg
             size="icon-xs"
             className="mt-1 shrink-0"
             aria-expanded={expand === Expand.Expanded}
-            aria-label={`${expand === Expand.Expanded ? "Collapse" : "Expand"} the sub-agents of ${task}`}
+            aria-label={`${expand === Expand.Expanded ? "Collapse" : "Expand"} the subagents of ${task}`}
             onClick={() => setExpand(toggled(expand))}
           >
             <ChevronRightIcon className={expand === Expand.Expanded ? "rotate-90 transition-transform" : "transition-transform"} />
@@ -188,7 +188,7 @@ function SubTree({ body, childId, depth, showDetails, onNavigate }: { body: Retu
     case "loading":
       return <p className="pl-8 text-xs text-muted-foreground">Loading...</p>;
     case "failed":
-      return <ProblemAlert message="The sub-agents of this one could not be read." />;
+      return <ProblemAlert message="The subagents of this one could not be read." />;
     case "open":
       return depth + 1 < MAX_DEPTH ? (
         <div className="pl-1">

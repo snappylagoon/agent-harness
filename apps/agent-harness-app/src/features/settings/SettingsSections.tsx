@@ -1,3 +1,4 @@
+import { AssignmentReviewMode } from "@agent-harness/core/AssignmentReview";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -37,14 +38,13 @@ import {
   DEFAULT_COMPACTION_KEEP_TURNS,
   DEFAULT_COMPACTION_APPLY_CHECKPOINTS,
   DEFAULT_COMPACTION_OVER_RATIO,
-  DELEGATION_REVIEW,
-  DELEGATION_REVIEW_PATH,
+  ASSIGNMENT_REVIEW_PATH,
   MEMORY_ENABLED_PATH,
   MEMORY_LABELS_PATH,
   MEMORY_LABEL_MODES,
   compactionEnabledOf,
   compactionOptionOf,
-  delegationReviewOn,
+  assignmentReviewOn,
   memoryLabelsModeOf,
   parseSettings,
 } from "./Settings";
@@ -344,7 +344,7 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
   const defaultAddress = typeof defaultModel === "string" && defaultModel !== "" ? defaultModel : resolvedModel("", null, offerings.data ?? []);
   const reasoningChoices = reasoningChoicesOf(reasoning, levels, chosen?.defaultEffort ?? null);
   const autoRename = getIn(view, AUTO_RENAME_PATH) === true;
-  const reviewOn = delegationReviewOn(view);
+  const reviewOn = assignmentReviewOn(view);
   const labelsMode = memoryLabelsModeOf(view);
   const memoryOn = getIn(view, MEMORY_ENABLED_PATH) === true;
   const compactionOn = compactionEnabledOf(view);
@@ -400,10 +400,10 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
       ) : null}
 
       {shown("tasks") && tasksAvailable ? (
-        <Section title="Tasks" help={`How the tasks that sub-agents of ${subject} finish are checked.`}>
+        <Section title="Tasks" help={`How the tasks that subagents of ${subject} finish are checked.`}>
           <>
-            <SettingsRow label="Review finished tasks with a reviewer" description="When a sub-agent finishes a task, a reviewer agent checks it before the task closes. Off: the task waits for you." source={source(DELEGATION_REVIEW_PATH)}>
-              <Switch aria-label="Review finished tasks with a reviewer" checked={reviewOn} onCheckedChange={(checked) => edit(setIn(draft, DELEGATION_REVIEW_PATH, checked ? DELEGATION_REVIEW.reviewer : DELEGATION_REVIEW.off))} />
+            <SettingsRow label="Review finished tasks with a reviewer" description="When a subagent finishes a task, a reviewer agent checks it before the task closes. Off: the task waits for you." source={source(ASSIGNMENT_REVIEW_PATH)}>
+              <Switch aria-label="Review finished tasks with a reviewer" checked={reviewOn} onCheckedChange={(checked) => edit(setIn(draft, ASSIGNMENT_REVIEW_PATH, checked ? AssignmentReviewMode.Reviewer : AssignmentReviewMode.Off))} />
             </SettingsRow>
           </>
         </Section>

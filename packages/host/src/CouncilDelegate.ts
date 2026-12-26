@@ -1,16 +1,16 @@
-import { ASK_USER_QUESTION, AiAgent, AiAskInputInvalid, AiToolAccess, AiToolUnion, AiTurnOutcome, BuiltinTool, HostedTool, INHERIT_MODEL, aiAgentResponseOutputText, askUserQuestion, askUserQuestionSpec, builtinTools, defaultRunningDelegates } from "@agent-harness/agent";
+import { ASK_USER_QUESTION, AiAgent, AiAskInputInvalid, AiToolAccess, AiToolUnion, AiTurnOutcome, BuiltinTool, HostedTool, INHERIT_MODEL, aiAgentResponseOutputText, askUserQuestion, askUserQuestionSpec, builtinTools, defaultRunningSubagents } from "@agent-harness/agent";
 import { usageTotal } from "@agent-harness/agent";
 import { DEFAULT_PROJECT_AGENT, HARNESS_IDS, HARNESS_NAME, ISSUE_READ, canonicalAgentId, sessionIdOfConversation } from "@agent-harness/core";
 import { RegistryToolRuntime } from "@agent-harness/plugin-agent";
 import { isCouncilConversation, MemberKind, councilMemberTools, type CouncilInvocation, type Reply } from "@agent-harness/plugin-council";
 import { scrubPatterns } from "@agent-harness/plugin-secrets";
-import { SessionAction, SessionDelegateRunner, executeTurn, loadSession, sessionConfigOf, startTurn, type SessionEnv } from "@agent-harness/sessions/services";
+import { SessionAction, SessionAssignmentRunner, executeTurn, loadSession, sessionConfigOf, startTurn, type SessionEnv } from "@agent-harness/sessions/services";
 
 import type { IHost } from "./Host";
 import { changedFilesOf, memberWorktreePlan, recordCouncilWorktree } from "./CouncilWorktrees";
 import { loadBinding } from "./ProjectBinding";
 
-export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocation): Promise<Reply> {
+export async function invokeCouncilAssignment(host: IHost, input: CouncilInvocation): Promise<Reply> {
   input.signal.throwIfAborted();
   const member = input.member;
   const { origin } = input;
@@ -92,10 +92,10 @@ export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocatio
         ? new RegistryToolRuntime(host.kernel.root, [ISSUE_READ], AiToolAccess.Read)
         : null;
       const callId = input.callId ?? input.runId;
-      const delegateEnv: SessionEnv = {
+      const assignmentEnv: SessionEnv = {
         ...env,
         agents: env.agents === null ? null : { agentFor: (session, config, options) => env.agents!.agentFor(session, config, { ...options, personalityResolved: true }) },
-        delegateLifecycle: null,
+        assignmentLifecycle: null,
         turnWorkflow: async ({ session }) => {
           if (session.parentSessionId !== parent.id || session.parentCallId !== callId) return null;
           return {
@@ -104,7 +104,7 @@ export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocatio
           };
         },
       };
-      const runner = new SessionDelegateRunner(delegateEnv, { startTurn, executeTurn }, parent.id, origin.turnId, null, config.agent?.permissions ?? {}, undefined, !confined ? undefined : {
+      const runner = new SessionAssignmentRunner(assignmentEnv, { startTurn, executeTurn }, parent.id, origin.turnId, null, config.agent?.permissions ?? {}, undefined, !confined ? undefined : {
         runtime: board === null ? runtime : new AiToolUnion([runtime, board]),
         tools: [...tools, ...(board === null ? [] : [ISSUE_READ]), ...(ask === undefined ? [] : [ASK_USER_QUESTION])],
         skills: catalogId !== null,
@@ -116,13 +116,14 @@ export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocatio
       const modelOverride = member.model || undefined;
       const plan = confined ? { kind: "shared" as const } : await memberWorktreePlan(host, input, env);
       if (plan.kind === "worktree") recordCouncilWorktree(input.runId, origin.caller, plan.projectId, plan.folder);
+      const limits: { readonly maxRunningSubagents?: number; readonly maxRunningDelegates?: number } | undefined = config.limits;
       const result = await runner.run({
-        delegate: {
+        assignment: {
           name,
           description: "",
           ...(catalogId === null ? {} : { agentId: catalogId }),
           agent: new AiAgent(name, { model: modelOverride ?? parent.labels.model ?? INHERIT_MODEL, client: host.client, tools: [] }),
-          maxRunning: config.limits?.maxRunningDelegates ?? defaultRunningDelegates(),
+          maxRunning: limits?.maxRunningSubagents ?? limits?.maxRunningDelegates ?? defaultRunningSubagents(),
         },
         task: input.prompt,
         callId,
@@ -159,3 +160,5 @@ export async function invokeCouncilDelegate(host: IHost, input: CouncilInvocatio
     await runtime.aclose();
   }
 }
+
+export const invokeCouncilDelegate = invokeCouncilAssignment;

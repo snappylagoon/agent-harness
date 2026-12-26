@@ -113,11 +113,11 @@ describe("SessionList row indicators", () => {
     expect(view.getByText("Alpha")).toBeTruthy();
   });
 
-  test("shows the background indicator for a parent while one of its sub-agents is working", async () => {
+  test("shows the background indicator for a parent while one of its subagents is working", async () => {
     const demo = createDemoBackend({ validate: true });
     const connection: Connection = { mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() };
     const lead = (await demo.client.sessions.create({ title: "Lead" })).session.id;
-    const baseDelegates = demo.client.sessions.delegates.bind(demo.client.sessions);
+    const baseDelegates = demo.client.sessions.subagents.bind(demo.client.sessions);
     await demo.client.turns.start({ sessionId: lead, message: "delegate a crew hold" });
     const agents = await baseDelegates({ sessionId: lead });
     expect(agents.items.some((item) => item.agentState === DelegateState.Working || item.agentState === DelegateState.Unknown)).toBe(true);
@@ -135,7 +135,7 @@ describe("SessionList row indicators", () => {
     expect(status).not.toBeNull();
     expect(status!.getAttribute("aria-label")).toBe("Background work");
     expect(status!.querySelector("[data-slot=session-working]")).not.toBeNull();
-    expect(leadLi.querySelector("[data-slot=sub-agent-strip]")).not.toBeNull();
+    expect(leadLi.querySelector("[data-slot=subagent-strip]")).not.toBeNull();
   });
 
   test("finishing a live turn while the session is open leaves no status indicator after switching away", async () => {
@@ -158,13 +158,13 @@ describe("SessionList row indicators", () => {
     expect(rowOf("Alpha").querySelectorAll('[data-slot="session-status"]')).toHaveLength(0);
   });
 
-  test("keeps the sub-agent toggle visible for any session with sub-agents and wraps the whole section in one hover/active container", async () => {
+  test("keeps the subagent toggle visible for any session with subagents and wraps the whole section in one hover/active container", async () => {
     const demo = createDemoBackend({ validate: true });
     const connection: Connection = { mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() };
     const lead = (await demo.client.sessions.create({ title: "Lead" })).session.id;
     const other = (await demo.client.sessions.create({ title: "Other" })).session.id;
     await demo.client.turns.start({ sessionId: lead, message: "delegate it" });
-    await waitFor(async () => expect((await demo.client.sessions.delegates({ sessionId: lead })).items.length).toBe(1));
+    await waitFor(async () => expect((await demo.client.sessions.subagents({ sessionId: lead })).items.length).toBe(1));
 
     const queries = createQueryClient();
     const view = render(<HarnessWithQueries connection={connection} queries={queries} currentId={other} />);
@@ -172,13 +172,13 @@ describe("SessionList row indicators", () => {
     const leadLi = within(list).getByText("Lead").closest("li")!;
     const otherLi = within(list).getByText("Other").closest("li")!;
 
-    const toggle = await waitFor(() => within(leadLi).getByRole("button", { name: "Expand 1 sub-agent of Lead" }));
-    expect(toggle.getAttribute("data-slot")).toBe("sub-agent-toggle");
+    const toggle = await waitFor(() => within(leadLi).getByRole("button", { name: "Expand 1 subagent of Lead" }));
+    expect(toggle.getAttribute("data-slot")).toBe("subagent-toggle");
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(toggle.closest("[data-slot=sub-agent-strip]")).not.toBeNull();
+    expect(toggle.closest("[data-slot=subagent-strip]")).not.toBeNull();
 
     const section = leadLi.querySelector<HTMLElement>("[data-slot=session-section]")!;
-    const strip = leadLi.querySelector<HTMLElement>("[data-slot=sub-agent-strip]")!;
+    const strip = leadLi.querySelector<HTMLElement>("[data-slot=subagent-strip]")!;
     expect(section).not.toBeNull();
     expect(strip).not.toBeNull();
     expect(strip.contains(toggle)).toBe(true);
@@ -188,11 +188,11 @@ describe("SessionList row indicators", () => {
 
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    const subList = within(leadLi).getByRole("list", { name: "Sub-agents" });
+    const subList = within(leadLi).getByRole("list", { name: "Subagents" });
     expect(section.contains(subList)).toBe(true);
 
-    expect(otherLi.querySelector("[data-slot=sub-agent-toggle]")).toBeNull();
-    expect(otherLi.querySelector("[data-slot=sub-agent-strip]")).toBeNull();
+    expect(otherLi.querySelector("[data-slot=subagent-toggle]")).toBeNull();
+    expect(otherLi.querySelector("[data-slot=subagent-strip]")).toBeNull();
   });
 
   test("returns to the working spinner as soon as a held approval is answered and the turn resumes", async () => {

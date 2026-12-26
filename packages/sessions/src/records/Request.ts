@@ -71,6 +71,8 @@ export const TAKEN_BY = "taken_by_turn";
 export const EDITED_AT = "edited_at";
 export const EDIT_LEASE = "edit_lease";
 export const PROMOTED_AT = "promoted_at";
+export const ASSIGNMENT_FOLLOW_UP = "assignment_follow_up";
+/** Legacy persisted marker. */
 export const DELEGATE_FOLLOW_UP = "delegate_follow_up";
 export const STEER_NO_INTERRUPT = "no_interrupt";
 

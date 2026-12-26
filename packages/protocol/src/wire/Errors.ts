@@ -131,16 +131,17 @@ const LOOKUP: readonly (readonly [number, string])[] = [
 ];
 
 export const AI_ERROR_CODES = [
+  "delegate_cap_reached", "delegate_tree_full", "subagent_cap_reached", "subagent_tree_full",
   "self_edit_invalid", "self_edit_not_found", "self_edit_conflict",
   "turn_in_progress", "nothing_to_commit", "git_failed", "no_model_configured",
   "automation_script_not_found", "automation_resource_not_found", "browser_resource_not_found", "automation_authorization_required", "invalid_input",
   "agent_unresolved", "approval_denied", "approval_timeout", "approver_failed", "ask_failed", "auth_invalid", "auth_not_configured", "auth_required", "bad_secret_reference", "binary_file", "budget_spent", "canceled",
   "catalogue_unavailable", "cli_api_error", "cli_approval_unavailable", "cli_exit_code", "cli_no_result", "cli_not_found", "cli_route_unresolvable", "cli_route_unsupported", "cli_signed_out", "closed",
-  "content_filter", "context_overflow", "context_window_exceeded", "deferral_unavailable", "delegate_not_found", "delegate_not_yours", "delegate_stopped_by_person", "denied_by_rule", "embedding_count",
+  "content_filter", "context_overflow", "context_window_exceeded", "deferral_unavailable", "delegate_not_found", "delegate_not_yours", "delegate_stopped_by_person", "subagent_not_found", "subagent_not_yours", "subagent_stopped_by_person", "denied_by_rule", "embedding_count",
   "executor_lost", "failed", "fake_down", "file_limit_reached", "file_not_found", "files_not_configured", "file_too_large",
   "file_unsupported", "forbidden_scope", "gateway_sign_in_required", "harness_cannot_suspend", "harness_ended_silently", "hook_blocked", "host_disposed", "http_error",
   "incomplete_block", "incomplete_stream", "incomplete_tool_use", "inconsistent_response", "inconsistent_stream", "invalid_context", "invalid_output", "invalid_request", "malformed_frame",
-  "malformed_response", "malformed_tool_input", "missing_usage", "model_not_pulled", "no_route", "no_session","not_a_delegate", "not_answerable", "not_approved", "not_asked",
+  "malformed_response", "malformed_tool_input", "missing_usage", "model_not_pulled", "no_route", "no_session","not_a_delegate", "not_a_subagent", "not_answerable", "not_approved", "not_asked",
   "not_granted", "nothing_to_read", "nothing_to_summarize", "output_truncated", "path_not_granted", "plaintext_secret_refused", "question_expired",
   "routing_failed", "secret_not_found", "secret_store_unavailable", "shutting_down", "stream_error", "stream_incomplete", "stream_out_of_order", "timed_out", "timeout",
   "token_admin_required", "token_expired", "token_not_found", "token_revoked", "tool_call_as_text", "tools_unavailable", "unknown_tool", "unreachable",

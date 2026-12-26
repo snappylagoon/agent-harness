@@ -145,7 +145,7 @@ export async function sessionComputerRestriction(
   session: { readonly id: string },
   onError?: (name: string, error: unknown) => void,
 ): Promise<{ readonly restriction: ComputerProfileRestriction | undefined; readonly statuses: readonly ComputerProfileStatus[] }> {
-  const binding = await env.uow.sessionAgents.active(session.id, AgentRole.Primary);
+  const binding = await env.uow.sessionAgents.active(session.id, AgentRole.Lead);
   const names = computerProfileName(agentLayerOf(binding));
   const found = new Map<string, ComputerProfileRecord | null>();
   for (const { name } of names) {

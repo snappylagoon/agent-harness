@@ -36,7 +36,7 @@ const base = (turnId: string, change: Partial<TurnView>): TurnView => ({
   attachments: [],
   trigger: null,
   jobId: null,
-  delegateResults: [],
+  assignmentResults: [],
   parts: [],
   tools: {},
   streaming: "",
@@ -126,7 +126,7 @@ const SCENARIOS: Readonly<Record<string, () => TurnView>> = {
         { kind: "reasoning", text: "I will delegate the change." },
         { kind: "tool", callId: "a" },
         { kind: "tool", callId: "d" },
-        { kind: "text", text: "The sub-agent is on it." },
+        { kind: "text", text: "The subagent is on it." },
       ],
       tools: { a: command("a", "git status"), d: tool("d", { name: "agent_builder", input: { task: "Hide prompt command expansion like skills" }, output: HANDLE }) },
     }),
@@ -139,7 +139,7 @@ const SCENARIOS: Readonly<Record<string, () => TurnView>> = {
       tool("reviewer", { name: "agent_reviewer", input: { task: "Review the transcript change" }, status: live ? "pending" : "failed", isError: !live, output: live ? null : "The reviewer was unavailable." }),
       tool("message", { name: "agent_message", input: { to: "s2", text: "Please check the error row." }, output: "Sent to s2." }),
       tool("session", { name: "agent_session", input: { target: "s2", detail: "status" }, output: "Session state: done." }),
-      tool("parent", { name: "agent_ask_parent", input: { text: "Is there another case to check?" }, output: "Sent. The answer arrives as a message from your parent." }),
+      tool("parent", { name: "agent_ask_parent", input: { text: "Is there another case to check?" }, output: "Sent. The answer arrives as a message from your lead agent." }),
       command("after", "git diff --stat"),
     ];
     return base("agentTools", {
@@ -152,7 +152,7 @@ const SCENARIOS: Readonly<Record<string, () => TurnView>> = {
     });
   },
   agentQuestion: () => {
-    const text = '<delegate_question session="s2" job="j1">\nWhich transcript should I review?\n</delegate_question>';
+    const text = '<assignment_question session="s2" job="j1">\nWhich transcript should I review?\n</assignment_question>';
     return base("agentQuestion", {
       userText: text,
       userMessages: [{ messageId: null, text, attachments: [] }],
@@ -164,7 +164,7 @@ const SCENARIOS: Readonly<Record<string, () => TurnView>> = {
       userText: "",
       userMessages: [],
       trigger: "job_result",
-      delegateResults: [{ job_id: "j1", call_id: "builder", status: "done", session_id: "s2", issue: null, summary: "Review finished.", text: "Review finished. The session link opens the child chat." }],
+      assignmentResults: [{ job_id: "j1", call_id: "builder", status: "done", session_id: "s2", issue: null, summary: "Review finished.", text: "Review finished. The session link opens the child chat." }],
     }),
   icons: () => {
     const named = (callId: string, name: string, change: Partial<ToolView> = {}): ToolView => tool(callId, { name, input: {}, output: "ok", ...change });

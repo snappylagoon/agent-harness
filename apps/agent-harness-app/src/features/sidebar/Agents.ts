@@ -1,5 +1,5 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
-import { DelegateState, agentDisplayName, assertNever } from "@agent-harness/client-sdk";
+import { DelegateState as SubagentState, agentDisplayName, assertNever } from "@agent-harness/client-sdk";
 import type { SessionActivity } from "@agent-harness/protocol";
 
 import { AttentionState } from "../attention/Attention";
@@ -9,7 +9,7 @@ import type { AgentView, Mark } from "../subagents/States";
 import { modelOf } from "./Grouping";
 
 
-export type DelegateItem = MethodResult<"sessions.delegates">["items"][number] & { readonly issue?: number | null };
+export type SubagentItem = MethodResult<"sessions.subagents">["items"][number] & { readonly issue?: number | null };
 
 export type AgentRowView = {
   readonly id: string;
@@ -32,7 +32,7 @@ export function taskLine(task: string): string {
   return first.length > TASK_CHARS ? `${first.slice(0, TASK_CHARS - 1)}…` : first;
 }
 
-export function rowView(item: DelegateItem): AgentRowView {
+export function rowView(item: SubagentItem): AgentRowView {
   const view: AgentView = { state: item.agentState, cause: item.agentStateCause };
   return {
     id: item.id,
@@ -49,9 +49,9 @@ export function rowView(item: DelegateItem): AgentRowView {
   };
 }
 
-const ORDER: readonly DelegateState[] = [DelegateState.Blocked, DelegateState.Working, DelegateState.Done, DelegateState.Idle, DelegateState.Unknown];
+const ORDER: readonly SubagentState[] = [SubagentState.Blocked, SubagentState.Working, SubagentState.Done, SubagentState.Idle, SubagentState.Unknown];
 
-export function sortAgents<T extends Pick<DelegateItem, "id" | "agentState" | "updatedAt">>(items: readonly T[]): T[] {
+export function sortAgents<T extends Pick<SubagentItem, "id" | "agentState" | "updatedAt">>(items: readonly T[]): T[] {
   return [...items].sort(
     (a, b) =>
       ORDER.indexOf(a.agentState) - ORDER.indexOf(b.agentState) ||
@@ -65,13 +65,13 @@ export const STRIP_CAP = 6;
 /** The dot of a strip agent. Amber stays whatever runs; activity shows as a spinner, which hides the done-unseen dot. */
 export function stripDot(view: AgentView, activity: SessionActivity | undefined): AttentionState | null {
   switch (view.state) {
-    case DelegateState.Blocked:
+    case SubagentState.Blocked:
       return AttentionState.NeedsYou;
-    case DelegateState.Done:
+    case SubagentState.Done:
       return activity === undefined ? AttentionState.DoneUnseen : null;
-    case DelegateState.Working:
-    case DelegateState.Idle:
-    case DelegateState.Unknown:
+    case SubagentState.Working:
+    case SubagentState.Idle:
+    case SubagentState.Unknown:
       return null;
     default:
       return assertNever(view.state, "agent state");

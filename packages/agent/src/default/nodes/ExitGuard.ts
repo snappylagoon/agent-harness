@@ -49,18 +49,18 @@ export class ExitGuard extends AiNode {
       continues,
       answer_text: text === null || step.redact === null ? text : step.redact(text),
     };
-    const delegate = step.hooks.delegate;
-    const event = delegate === null ? HookEvent.Stop : HookEvent.SubagentStop;
+    const subagent = step.hooks.subagent;
+    const event = subagent === null ? HookEvent.Stop : HookEvent.SubagentStop;
     const verdict = await step.hooks.gate(
       event,
-      delegate === null
+      subagent === null
         ? own
         : {
             ...own,
-            agent_name: delegate.name,
+            agent_name: subagent.name,
             child_session_id: step.hooks.sessionId,
-            parent_session_id: delegate.parentSessionId,
-            parent_turn_id: delegate.parentTurnId,
+            parent_session_id: subagent.parentSessionId,
+            parent_turn_id: subagent.parentTurnId,
           },
     );
     const keepGoing = verdict.continue || verdict.decision === HookDecisionKind.Block;

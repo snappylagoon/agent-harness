@@ -11,7 +11,7 @@ import { notifyError } from "../../lib/Toast";
 import { Link, pathFor } from "../../router/Router";
 import { SESSION_ROUTE } from "../../screens/sessions/paths";
 import { Markdown } from "../markdown/Markdown";
-import { SubAgentTree as SharedTree, useSubAgents } from "../subagents";
+import { SubAgentTree as SharedTree, useChildSubagents } from "../subagents";
 
 
 type SessionRow = { readonly id: string; readonly title: string | null; readonly agentRef: string; readonly state: string };
@@ -26,10 +26,10 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function SubAgentTree({ session }: { session: SessionRow }) {
-  const found = useSubAgents(session.id);
+  const found = useChildSubagents(session.id);
   return (
-    <Section label="Sub-agents">
-      {found.loaded && found.children.length === 0 ? <p className="text-sm text-muted-foreground">This session started no sub-agents.</p> : null}
+    <Section label="Subagents">
+      {found.loaded && found.children.length === 0 ? <p className="text-sm text-muted-foreground">This session started no subagents.</p> : null}
       <ul className="list-none">
         <li data-session={session.id} className="flex flex-col gap-1">
           <div className="flex items-center gap-2">

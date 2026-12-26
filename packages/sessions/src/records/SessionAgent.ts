@@ -25,5 +25,5 @@ export type SessionAgent = {
 };
 
 export function newSessionAgent(init: Init<SessionAgent, "tenant" | "sessionId" | "agentId" | "agentRevision" | "definitionSnapshot">): SessionAgent {
-  return { id: newId(), role: AgentRole.Primary, boundAt: null, boundBy: null, endedAt: null, ...init };
+  return { id: newId(), role: AgentRole.Lead, boundAt: null, boundBy: null, endedAt: null, ...init };
 }

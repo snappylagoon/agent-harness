@@ -1,3 +1,5 @@
+export { assignmentEventNames, assignmentEventTypeOf, parseAssignmentFact } from "./AssignmentFacts";
+export type { AssignmentEventData, AssignmentEventType, AssignmentFact } from "./AssignmentFacts";
 export { afterCommitOf } from "./Bus";
 export type {
   AfterCommitHook,

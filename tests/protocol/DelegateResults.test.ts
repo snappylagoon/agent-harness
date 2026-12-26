@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test";
 
 import { DelegateResultStatus, jobHandleText, jobMovedToBackgroundText, jobResultText } from "@agent-harness/agent/tools/Jobs";
 import { TurnTrigger } from "@agent-harness/core/TurnTrigger";
-import { DELEGATE_RESULT_STATUSES, DelegateResult, TURN_TRIGGERS, isBackgroundJobHandle, parseDelegateResults, parseJobHandle } from "@agent-harness/protocol";
+import { DELEGATE_RESULT_STATUSES, DelegateResult, TURN_TRIGGERS, isBackgroundJobHandle, parseAssignmentResults, parseJobHandle } from "@agent-harness/protocol";
 
 const job = (state: string, over: Record<string, unknown> = {}) =>
   ({ id: "job-1", tool: "delegate", state, output: "all green\nsecond line", error: null, childSessionId: null, ...over }) as never;
 
-describe("parseDelegateResults reads what jobResultText writes", () => {
+describe("parseAssignmentResults reads what jobResultText writes", () => {
   const cases: { name: string; job: never; status: DelegateResultStatus; summary: string }[] = [
     { name: "done", job: job("succeeded"), status: "done", summary: "all green" },
     { name: "failed", job: job("failed", { error: "it broke" }), status: "failed", summary: "it broke" },
@@ -16,7 +16,7 @@ describe("parseDelegateResults reads what jobResultText writes", () => {
     { name: "stopped", job: job("canceled", { error: "stopped by the person" }), status: "stopped", summary: "stopped by the person" },
   ];
   test.each(cases)("$name", ({ job: one, status, summary }) => {
-    const { results, rest } = parseDelegateResults(jobResultText(one));
+    const { results, rest } = parseAssignmentResults(jobResultText(one));
     expect(results).toEqual([{ job_id: "job-1", call_id: null, tool: "delegate", status, session_id: null, issue: null, summary, text: expect.any(String) }]);
     expect(DelegateResult.safeParse(results[0]).success).toBe(true);
     expect(rest).toBe("");
@@ -24,29 +24,29 @@ describe("parseDelegateResults reads what jobResultText writes", () => {
 
   test("the optional attributes: call, session and issue", () => {
     const text = jobResultText(job("succeeded", { callId: "call-9", childSessionId: "ses-2", issue: 14 }));
-    expect(parseDelegateResults(text).results[0]).toMatchObject({ call_id: "call-9", session_id: "ses-2", issue: 14 });
+    expect(parseAssignmentResults(text).results[0]).toMatchObject({ call_id: "call-9", session_id: "ses-2", issue: 14 });
   });
 
   test("two blocks in one message, and the words around them are kept", () => {
     const text = `hello\n\n${jobResultText(job("succeeded", { id: "a" }))}\n\n${jobResultText(job("failed", { id: "b", error: "no" }))}\n\nbye`;
-    const { results, rest } = parseDelegateResults(text);
+    const { results, rest } = parseAssignmentResults(text);
     expect(results.map((one) => [one.job_id, one.status])).toEqual([["a", "done"], ["b", "failed"]]);
     expect(rest).toBe("hello\n\nbye");
   });
 
   test("a closing tag in the delegate's text is escaped by the builder and comes back unescaped", () => {
-    const { results } = parseDelegateResults(jobResultText(job("succeeded", { output: "see </delegate_result> and <b>x</b>" })));
+    const { results } = parseAssignmentResults(jobResultText(job("succeeded", { output: "see </delegate_result> and <b>x</b>" })));
     expect(results).toHaveLength(1);
     expect(results[0]?.text).toBe("see </delegate_result> and <b>x</b>");
   });
 
   test("the summary is the first non-empty line, cut to 200 characters", () => {
-    const { results } = parseDelegateResults(jobResultText(job("succeeded", { output: `\n\n${"x".repeat(300)}` })));
+    const { results } = parseAssignmentResults(jobResultText(job("succeeded", { output: `\n\n${"x".repeat(300)}` })));
     expect(results[0]?.summary).toHaveLength(200);
   });
 
   test("a text without a block gives no results and is returned whole", () => {
-    expect(parseDelegateResults("just a question")).toEqual({ results: [], rest: "just a question" });
+    expect(parseAssignmentResults("just a question")).toEqual({ results: [], rest: "just a question" });
   });
 });
 

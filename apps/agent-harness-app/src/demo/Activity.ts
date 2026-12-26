@@ -1,5 +1,5 @@
 import { SessionActivity } from "@agent-harness/protocol";
-import { WireTurnState } from "@agent-harness/protocol/DelegateState";
+import { WireTurnState } from "@agent-harness/client-sdk";
 
 import type { DemoContext } from "./Context";
 

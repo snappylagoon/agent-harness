@@ -73,7 +73,7 @@
     "plugin-skills->agent": 2,
     "plugin-storage->sessions": 1,
     "plugin-storage->storage": 2,
-    "plugin-tools->agent": 7,
+    "plugin-tools->agent": 5,
     "plugin-tools->plugin-providers": 1,
     "plugin-tools->sessions": 4,
     "sessions->agent": 86,
@@ -160,7 +160,7 @@
     "plugin-skills->agent": 2,
     "plugin-storage->sessions": 1,
     "plugin-storage->storage": 2,
-    "plugin-tools->agent": 7,
+    "plugin-tools->agent": 5,
     "plugin-tools->plugin-providers": 1,
     "plugin-tools->sessions": 4
   },

@@ -3,14 +3,14 @@ import type { QueryKey } from "@tanstack/react-query";
 import { EventType } from "@agent-harness/event-bus";
 
 import { keys } from "../../../client/Query";
-import { BOUNDARY, CHANGES_RECORDED, QUEUE_CHANGED, DELEGATE, SESSION_COUNTED, SESSION_UPDATED, TURN_ENDED } from "./Keys";
+import { BOUNDARY, CHANGES_RECORDED, QUEUE_CHANGED, ASSIGNMENT, SESSION_COUNTED, SESSION_UPDATED, TURN_ENDED } from "./Keys";
 
 export const SESSION_INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
   [EventType.SessionCreated]: SESSION_COUNTED,
-  [EventType.SessionUpdated]: [...SESSION_UPDATED, keys.agents.all],
-  [EventType.SessionDeleted]: [...SESSION_COUNTED, keys.agents.all, keys.automation.all, keys.browser.all],
+  [EventType.SessionUpdated]: [...SESSION_UPDATED, keys.subagents.all],
+  [EventType.SessionDeleted]: [...SESSION_COUNTED, keys.subagents.all, keys.automation.all, keys.browser.all],
   [EventType.SessionSummaryStored]: [keys.tree.all],
-  [EventType.TurnStarted]: [...DELEGATE, keys.approvals.all, keys.sessions.attentionAll],
+  [EventType.TurnStarted]: [...ASSIGNMENT, keys.approvals.all, keys.sessions.attentionAll],
   [EventType.TurnEnded]: [...TURN_ENDED, keys.sessions.attentionAll],
   [EventType.TurnFailed]: [...TURN_ENDED, keys.sessions.attentionAll],
   [EventType.TurnCancelled]: [...TURN_ENDED, keys.sessions.attentionAll],
@@ -19,11 +19,13 @@ export const SESSION_INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> 
   [EventType.TurnSteered]: BOUNDARY,
   [EventType.TurnQueueChanged]: QUEUE_CHANGED,
   [EventType.TurnChangesRecorded]: CHANGES_RECORDED,
-  [EventType.JobStarted]: DELEGATE,
-  [EventType.JobFinished]: DELEGATE,
-  [EventType.JobFailed]: DELEGATE,
-  [EventType.DelegateStarted]: DELEGATE,
-  [EventType.DelegateFinished]: DELEGATE,
+  [EventType.JobStarted]: ASSIGNMENT,
+  [EventType.JobFinished]: ASSIGNMENT,
+  [EventType.JobFailed]: ASSIGNMENT,
+  // Retained wire events can still arrive during replay from older hosts.
+  ...{ [EventType.DelegateStarted]: ASSIGNMENT, [EventType.DelegateFinished]: ASSIGNMENT },
+  [EventType.AssignmentStarted]: ASSIGNMENT,
+  [EventType.AssignmentFinished]: ASSIGNMENT,
   [EventType.ProcessStarted]: [keys.sessions.activity],
   [EventType.ProcessExited]: [keys.sessions.activity],
   [EventType.MemoryChanged]: [keys.memory.all],

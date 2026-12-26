@@ -337,7 +337,7 @@ describe("a busy host", () => {
 });
 
 describe("scope-resolved activation", () => {
-  test("the sub-agents button lays them out as one grid beside the lead, once", async () => {
+  test("the subagents button lays them out as one grid beside the lead, once", async () => {
     const demo = createDemoBackend({ validate: true });
     const p = await demo.client.projects.create({ name: "Project" });
     const lead = (await demo.client.sessions.create({ title: "Lead", project: p.id, agent: "orchestrator" })).session;

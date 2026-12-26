@@ -59,7 +59,7 @@ test.each([
   expect(invalidatesOf(type)).toEqual(expected);
   expect(TYPES).toContain("plugin.**");
 });
-const EVERYTHING = ids([keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all, keys.automation.all, keys.browser.all, keys.notifications.hookScripts, labelKeys.all]);
+const EVERYTHING = ids([keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.subagents.all, keys.memory.all, keys.projects.all, keys.issues.all, keys.automation.all, keys.browser.all, keys.notifications.hookScripts, labelKeys.all]);
 
 test.each([
   [EventType.TurnStarted, true], [EventType.TurnEnded, true], [EventType.TurnFailed, true], [EventType.TurnCancelled, true],
@@ -115,7 +115,7 @@ describe("what an event invalidates", () => {
     expect(calls).toEqual([EVERYTHING]);
   });
 
-  const cases = Object.entries(INVALIDATES).filter(([type]) => [EventType.SessionUpdated, EventType.TurnEnded, EventType.ApprovalAsked, EventType.ApprovalClaimed, EventType.ApprovalReleased, EventType.DelegateStarted, EventType.MemoryChanged].includes(type as never));
+  const cases = Object.entries(INVALIDATES).filter(([type]) => [EventType.SessionUpdated, EventType.TurnEnded, EventType.ApprovalAsked, EventType.ApprovalClaimed, EventType.ApprovalReleased, EventType.AssignmentStarted, EventType.MemoryChanged].includes(type as never));
   test.each(cases)("%s invalidates its keys once", async (type, wanted) => {
     const { calls, put, start } = await world();
     await start();
@@ -379,7 +379,7 @@ test.each([
   EventType.TurnWaiting,
   EventType.TurnQueueChanged,
   EventType.JobFinished,
-  EventType.DelegateFinished,
+  EventType.AssignmentFinished,
 ] as const)("%s never invalidates every sessions query, only the chat's own", (type) => {
   const mapped = ids(INVALIDATES[type]!);
   expect(mapped).not.toContain(JSON.stringify(keys.sessions.all));
@@ -466,4 +466,13 @@ test.each([EventType.TurnStarted, EventType.TurnWaiting, EventType.TurnEnded] as
   const scoped = invalidatesOf(type, { session_id: "s1" });
   expect(scoped).toContainEqual(keys.approvals.all);
   expect(scoped).toContainEqual(keys.sessions.attentionAll);
+});
+
+test.each([
+  EventType.AssignmentStarted,
+  EventType.AssignmentFinished,
+  EventType.DelegateStarted,
+  EventType.DelegateFinished,
+])("assignment and legacy lifecycle fact %s refreshes subagents through the shared map", type => {
+  expect(INVALIDATES[type]).toContainEqual(keys.subagents.all);
 });

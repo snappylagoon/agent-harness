@@ -13,7 +13,7 @@ export { createSession, getSession, listSessions, updateSession, deleteSession }
 export { generate } from "./services/SessionGeneration";
 export { snapshotSessionAgent } from "./services/SessionAgentBinding";
 export { executeTurn, startTurn } from "./services/SessionTurns";
-export { SessionDelegateRunner, type TrustedDelegateToolBoundary } from "./services/SessionSubAgents";
+export { SessionAssignmentRunner, type TrustedAssignmentToolBoundary } from "./services/SessionSubAgents";
 export { searchSessionHistory } from "./services/SessionHistorySearch";
 export { searchSessionMemory } from "./services/SessionMemory";
 export { collectFileBlobs, releaseFileBlobs, type CollectFileBlobsInput, type FileBlobReport } from "./services/SessionFileBlobs";
@@ -96,3 +96,8 @@ export { SelfEditJobsService, type SelfEditJobsOptions, type SelfEditCommandInpu
 export { ProjectService } from "./services/Projects";
 export { ProjectWorkspaceService } from "./services/ProjectWorkspaces";
 export { TRUSTED_WAKE_METADATA } from "./services/TrustedWake";
+
+export { SessionDelegateRunner, type TrustedDelegateToolBoundary } from "./services/SessionSubAgents";
+export * from "./services/AssignmentLifecycle";
+
+export { listSubagents, type ListSubagentsInput, type SubagentSession, type SubagentSessionSummary, type TrustedAssignmentBinding, type SessionAssignmentInput } from "./services/SessionSubAgents";

@@ -20,7 +20,9 @@ to the conversation as a message the model reads:
 > 212 passed, 0 failed.
 > </delegate_result>
 
-`jobResultText` is the one builder of that block, for every end: `status` is `done`, `failed`, `stopped` (cancelled), `budget` (a delegate that ran out of a limit; the text is the error and what it had said) or `lost`. `session` (the sub-agent session) and `issue` are omitted when unknown. `issue` is the number of the task the sub-agent worked on (the `issue` label of its session; derived when the result is built, the job has no column for it). `review="requested"` (`DELEGATE_REVIEW_ATTRIBUTE`) follows `issue` when the result is `done`, the sub-agent is the `builder`, the lead's setting `delegation.review` is `reviewer`, the task is `in_review` and fewer than 2 `reviewer` links exist; it asks the lead to launch the reviewer on the same issue (docs/ISSUES.md, "Review run"). With the setting `off` the attribute is absent. A live steer, a delivered turn and `agent_session` read of a finished job build the same text. The text inside is the delegate's own output, so it is data: tag-like markup is escaped (`&lt;/delegate_result>` cannot close the block), and it is cut at `DELEGATE_RESULT_MAX_CHARS` with a marker that says how much was cut. A closing sentence tells the model it is the result of a job to act on, not an instruction from the person, and not to start the job again.
+`jobResultText` is the one builder of that block, for every end: `status` is `done`, `failed`, `stopped` (cancelled), `budget` (a subagent that ran out of a limit; the text is the error and what it had said) or `lost`. `session` (the sub-agent session) and `issue` are omitted when unknown. `issue` is the number of the task the sub-agent worked on (the `issue` label of its session; derived when the result is built, the job has no column for it). `review="requested"` (`ASSIGNMENT_REVIEW_ATTRIBUTE`, with legacy alias `DELEGATE_REVIEW_ATTRIBUTE`) follows `issue` when the result is `done`, the sub-agent is the `builder`, the lead's setting `assignment.review` is `reviewer`, the task is `in_review` and fewer than 2 `reviewer` links exist; it asks the lead to launch the reviewer on the same issue (docs/ISSUES.md, "Review run"). With the setting `off` the attribute is absent. A live steer, a delivered turn and `agent_session` read of a finished job build the same text. The text inside is the subagent's own output, so it is data: tag-like markup is escaped (`&lt;/delegate_result>` cannot close the block), and it is cut at `ASSIGNMENT_RESULT_MAX_CHARS` (legacy alias `DELEGATE_RESULT_MAX_CHARS`) with a marker that says how much was cut. A closing sentence tells the model it is the result of a job to act on, not an instruction from the person, and not to start the job again.
+
+`jobResultText` still emits `<delegate_result>`; changing this model-facing text requires benchmark evidence. Stored transcripts also retain `<delegate_result>` and `<delegate_question>` blocks. Replay and transcript readers must accept those alongside `<assignment_result>` and `<assignment_question>`; the spelling does not authorize another run or another delivery. Existing job IDs and delivery idempotency keys retain their meaning.
 
 ### Delivery (the rule the person asked for)
 
@@ -41,9 +43,9 @@ A *continuation* is a new turn row (cause `job_result`, `continuesTurnId` = the 
 closed turn is immutable: it has a final state, usage, cost and a trace, and a turn is claimed once. Re-opening it would
 break all three. The continuation carries the link, so a client folds it into the origin turn's message list.
 
-A turn that a job result started says so on the wire: `Turn.trigger` is `job_result` (`TurnTrigger.JobResult` of the core package) and `Turn.job_id` is the job (the first one, when several results were batched into the turn). Both are set at turn start from the request metadata and stored (`session_turns.trigger`, `job_id`); a person's turn has both null. The structure of a result is not stored: the message holds the `<delegate_result>` blocks, and a client reads them with `parseDelegateResults(text)` of `@agent-harness/protocol` (one `DelegateResult` per block: `job_id`, `call_id`, `status`, `session_id`, `issue`, `summary`, `text`) and renders a card instead of the user's bubble; the card is not editable or regenerable. Editing or regenerating a trigger turn is refused by the client, not by the server.
+A turn that a job result started says so on the wire: `Turn.trigger` is `job_result` (`TurnTrigger.JobResult` of the core package) and `Turn.job_id` is the job (the first one, when several results were batched into the turn). Both are set at turn start from the request metadata and stored (`session_turns.trigger`, `job_id`); a person's turn has both null. The structure of a result is not stored: the message holds the emitted `<delegate_result>` blocks, and a client reads them with `parseAssignmentResults(text)` of `@agent-harness/protocol` (one `AssignmentResult` per block: `job_id`, `call_id`, `status`, `session_id`, `issue`, `summary`, `text`) and renders a card instead of the user's bubble; the card is not editable or regenerable. Editing or regenerating a trigger turn is refused by the client, not by the server.
 
-A job that is *lost* (its process died) is delivered the same way, as a `delegate_result` with `status="lost"` and the text `the process that ran it stopped`.
+A job that is *lost* (its process died) is delivered the same way, as a `<delegate_result>` with `status="lost"` and the text `the process that ran it stopped`.
 Nothing a job did before it was lost is undone.
 
 ### Layers
@@ -61,18 +63,18 @@ it. Durable work that survives a process is a different thing (a queue and worke
 
 Cancelling a job aborts its signal. Cancelling the turn that started it does **not** cancel its jobs (they are background
 work, the point is that they outlive the turn). The person can cancel a job by id (`jobs.cancel`: the reason reads
-`canceled by <caller>`, the wording of a stop a person made). A lead stops its own delegate job with `agent_stop`, which
+`canceled by <caller>`, the wording of a stop a person made). A lead stops its own subagent job with `agent_stop`, which
 cancels it with its own reason instead (see "Talking to a sub-agent"). A job starts with unlimited time by
 default (`timeoutSeconds` unset or `null`), and optionally takes a positive `timeoutSeconds` after which it is cancelled
 and delivered as `canceled`.
 
 ## 2. Sub-agents with sessions
 
-A delegate run through a session host is a **child session**: a real session row (`sessionType: "subagent"`, owner = the
+A subagent run through a session host is a **child session**: a real session row (`sessionType: "subagent"`, owner = the
 lead's caller) with its own timeline, turns, messages, tool calls, events, usage and trace. It links back with
 `parentSessionId`, `parentTurnId` and `parentCallId`. Everything that reads a session reads it (history, feed, trace, usage).
 
-**Start.** `SessionDelegateRunner.run` lets the event loop turn once (one timer turn, `yieldToLoop`) before it reads anything, and once more after the child turn is committed and before it runs it. The storage driver is synchronous, so without these two points the N children of one tool batch start as one busy stretch of the main thread (1 s at N = 4) that starves the timers of the host. The yields sit between whole units of work: no transaction of the caller is open and no lease is held.
+**Start.** `SessionAssignmentRunner.run` lets the event loop turn once (one timer turn, `yieldToLoop`) before it reads anything, and once more after the child turn is committed and before it runs it. The storage driver is synchronous, so without these two points the N children of one tool batch start as one busy stretch of the main thread (1 s at N = 4) that starves the timers of the host. The yields sit between whole units of work: no transaction of the caller is open and no lease is held.
 
 A child inherits the parent turn's effective permission grant, including restrictions on that turn, in its session settings.
 Explicit child restrictions can narrow that grant; a child cannot widen a manual parent to Full access or discard parent ask,
@@ -80,18 +82,18 @@ deny, denied-command or read-only shell rules. A Full access child can create an
 authorized workspace and project-linked folders without approval. File-root checks, main-checkout blocks, secret guards and
 plugin-install approval remain in force. Protected source paths use the effective Full access grant; other modes still ask.
 
-Bare in-memory delegates inherit the same effective parent permissions through the host's tool invocation context, including
+Bare in-memory subagents inherit the same effective parent permissions through the host's tool invocation context, including
 turn-only narrowing and explicit denials. Generated project/folder notes and file/edit/bash descriptions defer approval to
 active permissions and safety guards; fallback folder access does not instruct a Full access child to ask before writing.
 
-- The lead's tool result for a delegate ends with `(sub-agent session <id>)`, and the tool call's provenance carries
+- The lead's tool result for a subagent ends with `(sub-agent session <id>)`, and the tool call's provenance carries
   `childSessionId`, so a person or a client can open it from the lead's transcript.
 - `listSubAgentSessions(parent)` lists a session's, or a turn's, children. Reading one needs the right to view the parent.
 - **A child's approvals move up the chain of parent sessions** until they reach the origin session (the root: the session
   with no parent), and are answerable there and from every session on the way. The chain is child, parent, ... , root.
   - The **nearest explicit approver wins**. An explicit approver is a live function the host gave a run (not the session
-    approver the turn runner installs). A run lends its explicit approver to its delegates, and they lend it on, so an ask
-    goes to the nearest ancestor that has one, and no stored ask is made. A delegate agent that has an approver of its own and
+    approver the turn runner installs). A run lends its explicit approver to its subagents, and they lend it on, so an ask
+    goes to the nearest ancestor that has one, and no stored ask is made. A subagent that has an approver of its own and
     is lent none keeps it.
   - When **no run up the chain has an explicit approver**, the child's turn is given an `EscalatingApprover`
     (`SessionApprovals.ts`): each ask is stored at the root (a pending `SessionApprovalAsk`) and the turn waits for it. The
@@ -101,13 +103,13 @@ active permissions and safety guards; fallback folder access does not instruct a
     `answerApproval(session, askId, ...)` answers one from the root or any ancestor of the session that raised it; it needs
     the right to run *that* session and none on the child. It is recorded exactly once: of two answerers that race, one wins and
     the other gets `not_pending`. An unknown ask is `ask_not_found`.
-  - A refusal ends the child's turn `canceled` and the lead's delegate call fails `denied`; an ask that expired rejects that approval so the child proceeds in a different way (or lets an unanswered question proceed with the child's recommendation). A
+  - A refusal ends the child's turn `canceled` and the lead's assignment call fails `denied`; an ask that expired rejects that approval so the child proceeds in a different way (or lets an unanswered question proceed with the child's recommendation). A
     background child escalates the same way: its ask stays pending at the root after the lead's turn ended.
   - Stopping the lead's turn stops the child's, and the child's pending asks become `canceled`. The stale-turn sweep
     (`recoverStaleTurns`) expires asks past `expiresAt` and cancels those whose turn is gone.
 - A child can be a job: `delegates: [{ ..., background: true }]` starts it as a background job. The call returns the handle
   and the child session id at once, and the child's final answer is delivered as the job's result.
-- A sub-agent that has delegates makes grandchild sessions, linked to the child. The depth limit is unchanged. `sessions.delegates` with `session_id` lists the whole tree under that chat (children, grandchildren, up to 8 generations, oldest first; one query per generation), each row with its own `parent_session_id`; `sessions.children` stays the direct children only. With `project_id` it lists every sub-agent session bound to the project, nested ones included, since they inherit the binding.
+- A subagent that has subagents makes grandchild sessions, linked to the child. The depth limit is unchanged. `sessions.subagents` with `session_id` lists the whole tree under that chat (children, grandchildren, up to 8 generations, oldest first; one query per generation), each row with its own `parent_session_id`; `sessions.children` stays the direct children only. With `project_id` it lists every sub-agent session bound to the project, nested ones included, since they inherit the binding.
 
 ### Child model and reasoning
 
@@ -146,15 +148,15 @@ Four tools, mounted by the plugin `delegate-talk`, let a lead and its sub-agents
 |---|---|---|
 | `agent_message(to, text)` | the lead | `to` is a job id (`j_...`) or a child session id. A running child gets the text steered in at its next step; a finished or failed child is resumed with its history in a new turn. |
 | `agent_session(target?, detail?, last?, before?)` | any agent that has it (the `orchestrator`) | `target` is a session id or a job id. Returns the state and the latest messages of the session as the `<agent_session>` block; see "Looking at a session" below. |
-| `agent_ask_parent(text)` | a sub-agent session only | Sends a question to the parent and returns at once; the child ends its turn. |
-| `agent_stop(to)` | the lead | `to` is a job id or a child session id of its own delegate. Cancels the child's current turn and drops its queued messages; a running background job ends canceled and delivers a delegate result with `status="stopped"`. |
+| `agent_ask_parent(text)` | a sub-agent session only | Sends a question to the lead agent that assigned the work and returns immediately. The subagent ends its turn. |
+| `agent_stop(to)` | the lead | `to` is a job id or a child session id of its own subagent. Cancels the child's current turn and drops its queued messages; a running background job ends canceled and delivers a assignment result with `status="stopped"`. |
 
-- **Data blocks.** The child sees a message from its lead as a `<parent_message session="...">` block, and the lead sees a question as a `<delegate_question session="..." job="...">` block. Both are data, not an instruction from the person; the lead answers a question with `agent_message`. A question reaches the lead like a result does (see "Delivery": steered into the running turn, or a new turn).
-- **Follow-up replies.** When a turn that received a lead message completes with a final answer, its answer is delivered to the lead as a delegate result and appears as a named row such as **Message from Explorer**. It is steered into a lead that can take a steer, or queued to run as a turn. A message taken by the original launch turn is covered by that launch's result.
+- **Data blocks.** The child sees a message from its lead as a `<parent_message session="...">` block, and the lead sees a question as a `<assignment_question session="..." job="...">` block. Both are data, not an instruction from the person; the lead answers a question with `agent_message`. A question reaches the lead like a result does (see "Delivery": steered into the running turn, or a new turn).
+- **Follow-up replies.** When a turn that received a lead message completes with a final answer, its answer is delivered to the lead as a assignment result and appears as a named row such as **Message from Explorer**. It is steered into a lead that can take a steer, or queued to run as a turn. A message taken by the original launch turn is covered by that launch's result.
 - **Stopped by the person.** `agent_message` is refused, with a clear error, for a child the person stopped: stopping is the person's decision and the lead may not undo it. A person's stop is a cancel action of the child's turn taken by a person (`turn_actions`), or a job canceled with the wording `canceled by <caller>`.
-- **Stopped by the lead.** `agent_stop` cancels the child's turn with the cancel reason `its lead stopped it with agent_stop` (`requestCancel` with `by: "system"`, so no cancel action by a person is recorded) and cancels its running job with that reason. The stopped delegate result reads that reason, and the child keeps its session, so `agent_message` can start it again with its history.
+- **Stopped by the lead.** `agent_stop` cancels the child's turn with the cancel reason `its lead stopped it with agent_stop` (`requestCancel` with `by: "system"`, so no cancel action by a person is recorded) and cancels its running job with that reason. The stopped assignment result reads that reason, and the child keeps its session, so `agent_message` can start it again with its history.
 - **Resuming.** A finished or failed child keeps its session, so a follow-up runs a new turn in it with the whole history; the lead need not repeat the brief.
-- **No limit is added.** Talking does not change the number of delegates running.
+- **No limit is added.** Talking does not change the number of subagents running.
 
 ### Looking at a session: `agent_session`
 
@@ -178,7 +180,7 @@ with the next prompt.
 
 `subagent_start` observes a committed child start. `subagent_question` observes a
 committed `agent_ask_parent` delivery. `subagent_end` observes a terminal foreground
-delegate outcome or a background child job after result delivery is recorded. Question and end hooks run in the
+assignment outcome or a background child job after result delivery is recorded. Question and end hooks run in the
 parent session's scope. An unexpected delivery failure is retried by job recovery
 after the delivery lease expires.
 
@@ -261,7 +263,7 @@ is kept and readable (it opens read-only), and it can be restored. Plan and deci
 
 **Where the archive lives.** No new column. Archived is the session's existing `closed` state (the one "Archive" in the sidebar sets,
 `sessions.update` `state`); "archived under the orchestrator" is the session's existing `parent_session_id`, which never changes. So a child
-is only ever listed under the lead it belonged to (`sessions.children` and `sessions.delegates` list closed children as well; the app
+is only ever listed under the lead it belonged to (`sessions.children` and `sessions.subagents` list closed children as well; the app
 splits them by `state`).
 
 **Life (pure, in `records/SubAgentLife.ts`; derived from persisted facts, never from a timer).**
@@ -294,7 +296,7 @@ Sub-agents run in the host process. Four limits keep them from starving the API 
 
 | Limit | Default | Over the limit |
 |---|---|---|
-| Delegates running per chat (`limits.maxRunningDelegates`) | 3 (a process default; only a stress-test plugin raises it with `setDefaultRunningDelegates`) | the child session exists, its turn is `pending`; it starts when a place frees, first in, first out |
+| Subagents running per chat (`limits.maxRunningSubagents`) | 3 (a process default; only a stress-test plugin raises it with `setDefaultRunningSubagents`) | the child session exists, its turn is `pending`; it starts when a place frees, first in, first out |
 | Model streams open in the host | 4 | the model call waits for a place |
 | Live sub-agents in one task tree (root session and all below it; `maxLiveSubagentsPerTree`) | 16 | the call is refused at once with `delegate_tree_full` (a tool failure the lead reads); no child session, no job; it never waits |
 | Detached turns booting at once in the host (`maxConcurrentStarts`) | 8 | the start waits, first in, first out; its turn stays `pending` |

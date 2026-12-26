@@ -25,7 +25,7 @@ describe("subAgentOpenPath", () => {
   });
 });
 
-describe("opening a sub-agent in the dock", () => {
+describe("opening a subagent in the dock", () => {
   test.each([
     [SessionPlacement.Right, { row: [["chat:lead"], ["chat:kid"]] }],
     [SessionPlacement.Below, { column: [["chat:lead"], ["chat:kid"]] }],

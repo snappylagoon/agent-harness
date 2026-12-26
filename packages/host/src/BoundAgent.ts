@@ -1,9 +1,9 @@
 
-import { AgentRole, AiErrorCode, CATALOG_DELEGATE_PREFIX, ISSUE_TOOL_NAMES, agentRevision, canonicalAgentId } from "@agent-harness/core";
+import { AiErrorCode, CATALOG_AGENT_PREFIX, ISSUE_TOOL_NAMES, agentRevision, agentRoleOf, assignableAgentsOf, canonicalAgentId } from "@agent-harness/core";
 import type { AgentDefinition } from "@agent-harness/core";
-import { ASK_USER_QUESTION, type AiAgent, type AiDelegate, AiSkillSchema, type AiSkill } from "@agent-harness/agent";
+import { ASK_USER_QUESTION, type AiAgent, type AgentAssignment, AiSkillSchema, type AiSkill } from "@agent-harness/agent";
 import { HARNESS_IDS, HARNESS_NAME, isResolvedModel, resolveAddress, type HarnessId } from "@agent-harness/core";
-import type { IDelegateOptions, IKernel } from "@agent-harness/kernel";
+import type { IAssignmentOptions, IKernel } from "@agent-harness/kernel";
 import type { HarnessModelList } from "@agent-harness/harnesses";
 import { registryCatalogue } from "@agent-harness/plugin-providers";
 import type { AgentForOptions, AgentMissing, IAgentCatalog, Session, SessionAgent } from "@agent-harness/sessions";
@@ -81,7 +81,7 @@ export function overlayOf(root: Root, binding: SessionAgent): AgentOverlay {
 export function boundAgentOverlay(root: Root): AgentOverlayFor {
   return async (session, options) => {
     const binding = options.binding;
-    if (binding == null || (binding.role !== AgentRole.Primary && binding.role !== AgentRole.Delegate)) return null;
+    if (binding == null || agentRoleOf(binding.role) === null) return null;
     const overlay = overlayOf(root, binding);
     // isCouncilConversation is false for children (parentSessionId check): only the council parent skips personality.
     const personality = options.personalityResolved || isCouncilConversation(session) ? null
@@ -121,16 +121,21 @@ export { DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT } from "@agent-harness/core
 
 export type CatalogLead = { readonly id: string | null; readonly delegates: readonly string[] };
 
-/** The catalog ids a lead may start: its `delegates` list, or every agent when it names none. */
-export const leadDelegateIds = (root: Root, lead: CatalogLead): readonly string[] =>
-  lead.delegates.length > 0 ? lead.delegates : root.agents.list().map(({ id }) => id);
+export type AssignableCatalogLead = { readonly id: string | null; readonly assignableAgents: readonly string[] };
 
-export function catalogLeadOf(bound: AgentOverlay | null): CatalogLead {
+/** The configured catalog ids a lead may start, or every agent when it names none. */
+export const leadAssignableAgentIds = (root: Root, lead: CatalogLead | AssignableCatalogLead): readonly string[] => {
+  const ids = "assignableAgents" in lead ? lead.assignableAgents : lead.delegates;
+  return ids.length > 0 ? ids : root.agents.list().map(({ id }) => id);
+};
+
+export function catalogLeadOf(bound: AgentOverlay | null): CatalogLead & AssignableCatalogLead {
   if (bound === null) {
-    return { id: null, delegates: [] };
+    return { id: null, assignableAgents: [], delegates: [] };
   }
-  const snapshot = bound.definition as { readonly agent?: unknown; readonly definition?: { readonly delegates?: readonly string[] } };
-  return { id: typeof snapshot.agent === "string" ? snapshot.agent : null, delegates: snapshot.definition?.delegates ?? [] };
+  const snapshot = bound.definition as { readonly agent?: unknown; readonly definition?: Pick<AgentDefinition, "assignableAgents" | "delegates"> };
+  const assignableAgents = assignableAgentsOf(snapshot.definition ?? {});
+  return { id: typeof snapshot.agent === "string" ? snapshot.agent : null, assignableAgents, delegates: assignableAgents };
 }
 
 const modelRefusal = (root: Root) => async (address: string): Promise<string | null> => {
@@ -138,13 +143,13 @@ const modelRefusal = (root: Root) => async (address: string): Promise<string | n
   return isResolvedModel(resolved) ? null : `model: ${resolved.message}`;
 };
 
-export { CATALOG_DELEGATE_PREFIX } from "@agent-harness/core";
+export { CATALOG_AGENT_PREFIX, CATALOG_DELEGATE_PREFIX } from "@agent-harness/core";
 
-export const catalogDelegateName = (id: string): string => `${CATALOG_DELEGATE_PREFIX}${id.replaceAll(/[^A-Za-z0-9_-]/g, "_")}`;
+export const catalogAssignmentName = (id: string): string => `${CATALOG_AGENT_PREFIX}${id.replaceAll(/[^A-Za-z0-9_-]/g, "_")}`;
 
 export type DelegateModels = (id: HarnessId) => Promise<HarnessModelList | undefined>;
 
-export function delegateSelection(harness: string, models: DelegateModels): NonNullable<AiDelegate["selection"]> {
+export function delegateSelection(harness: string, models: DelegateModels): NonNullable<AgentAssignment["selection"]> {
   return {
     harness,
     async validateNative(name, model, reasoning) {
@@ -161,16 +166,16 @@ export function delegateSelection(harness: string, models: DelegateModels): NonN
   };
 }
 
-export function catalogDelegates(root: Root, placeholder: AiAgent, taken: ReadonlySet<string>, lead: CatalogLead, maxRunning: number | undefined = undefined, optionsOf: (agentId: string) => IDelegateOptions, grouped = true, selection = delegateSelection(HARNESS_NAME, async () => undefined)): AiDelegate[] {
+export function catalogAssignments(root: Root, placeholder: AiAgent, taken: ReadonlySet<string>, lead: CatalogLead | AssignableCatalogLead, maxRunning: number | undefined = undefined, optionsOf: (agentId: string) => IAssignmentOptions, grouped = true, selection = delegateSelection(HARNESS_NAME, async () => undefined)): AgentAssignment[] {
   const catalog = hostAgentCatalog(root);
-  const out: AiDelegate[] = [];
-  const allowed = new Set(lead.delegates.map(canonicalAgentId));
+  const out: AgentAssignment[] = [];
+  const allowed = new Set(("assignableAgents" in lead ? lead.assignableAgents : lead.delegates).map(canonicalAgentId));
   if (lead.id === null && allowed.size === 0) return out;
   for (const { id, entry } of root.agents.list()) {
     if (allowed.size > 0 && !allowed.has(id)) {
       continue;
     }
-    const name = catalogDelegateName(id);
+    const name = catalogAssignmentName(id);
     const found = catalog.get(id) as { missing(): AgentMissing } | null;
     const missing = found === null ? null : found.missing();
     if (taken.has(name) || missing === null || missing.skills.length + missing.mcp.length + missing.tools.length > 0) {
@@ -181,3 +186,7 @@ export function catalogDelegates(root: Root, placeholder: AiAgent, taken: Readon
   }
   return out;
 }
+
+export const leadDelegateIds = leadAssignableAgentIds;
+export const catalogDelegateName = catalogAssignmentName;
+export const catalogDelegates = catalogAssignments;

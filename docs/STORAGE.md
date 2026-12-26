@@ -113,7 +113,7 @@ A canceled or closed generation rejects later callbacks; a failed callback may b
 Service input authorization remains the feature service's responsibility. Do not call `Host.withEnv` from this callback or
 wait for a model, native operation or approval inside it. Generation preparation reads its project binding through the existing
 journal reading guard, avoiding a nested request waiting on its own connection lease. `SessionEnv.openUnit` remains null for
-single-connection storage; separate concurrent delegate units are not enabled by this change.
+single-connection storage; separate concurrent subagent units are not enabled by this change.
 
 ## How MikroORM is used (`packages/storage/src/orm/mikro/`)
 
@@ -323,7 +323,7 @@ The issues base is described in `docs/ISSUES.md`. `MikroIssueRepository` (`repos
 
 ## Agent bindings: `session_agents`
 
-`MikroSessionAgentRepository` (`repositories/SessionAgents.ts`; port `ISessionAgentRepository`, `sessionAgents` on the unit of work; docs/AGENTS.md): one row per binding of a session to an agent, in `packages/storage/src/orm/mikro/EntitiesAgents.ts`. Columns `id`, `tenant`, `session_id`, `agent_id`, `agent_revision`, `role`, `definition_snapshot` (JSON in a text column), `bound_at`, `bound_by`, `ended_at`. A new table, so `createSchema` adds it to an existing store. No foreign key (the catalog is files); `SessionRepository.delete` removes a session's rows. Indexes: `ix_session_agents_session (tenant, session_id)` and the partial unique `ux_session_agents_active_primary` on `session_id` where `role = 'primary' and ended_at is null` (`partialUnique`, the one form the three databases read), so a session has at most one active primary row. The methods are `active(sessionId, role)`, `history(sessionId)` (newest first), `add` and `end(id, at)`. Conformance: `storage_session_agents.feature` on libSQL, SQLite and PostgreSQL (a second active primary is refused, a delegate row and another session's primary are accepted; the list filter by agent and the usage group by agent read the active primary row, else `sessions.agent_ref`). `sessions.agent_ref` and its index `ix_sessions_tenant_agent` stay but `agent_ref` is a legacy label: the readers use a correlated sub-select over this table (`effectiveAgent()` in `repositories/Support.ts`), and `agent_ref` is the fallback of a session with no active primary row.
+`MikroSessionAgentRepository` (`repositories/SessionAgents.ts`; port `ISessionAgentRepository`, `sessionAgents` on the unit of work; docs/AGENTS.md): one row per binding of a session to an agent, in `packages/storage/src/orm/mikro/EntitiesAgents.ts`. Columns `id`, `tenant`, `session_id`, `agent_id`, `agent_revision`, `role`, `definition_snapshot` (JSON in a text column), `bound_at`, `bound_by`, `ended_at`. A new table, so `createSchema` adds it to an existing store. No foreign key (the catalog is files); `SessionRepository.delete` removes a session's rows. Indexes: `ix_session_agents_session (tenant, session_id)` and the partial unique `ux_session_agents_active_primary` on `session_id` where `role = 'primary' and ended_at is null` (`partialUnique`, the one form the three databases read), so a session has at most one active primary row. The methods are `active(sessionId, role)`, `history(sessionId)` (newest first), `add` and `end(id, at)`. Conformance: `storage_session_agents.feature` on libSQL, SQLite and PostgreSQL (a second active primary is refused, a subagent row and another session's primary are accepted; the list filter by agent and the usage group by agent read the active primary row, else `sessions.agent_ref`). `sessions.agent_ref` and its index `ix_sessions_tenant_agent` stay but `agent_ref` is a legacy label: the readers use a correlated sub-select over this table (`effectiveAgent()` in `repositories/Support.ts`), and `agent_ref` is the fallback of a session with no active primary row.
 
 ## Opening a session: what the reads cost
 
@@ -437,7 +437,7 @@ schema creation as one locked transaction; a unit per connection instead of one 
 (the entity manager keeps its dead transaction, so the unit continues on a new one); and `lostConnection` (false for a `LeaseTimeoutError` or a `NestedLeaseError`, even when its text looks like a lost connection) recognising `pg`'s "Client has
 encountered a connection error and is not queryable" and "terminating connection".
 
-**Shared units.** A `SessionEnv` with `openUnit: null` shares one unit between concurrent flows (a heartbeat beside a turn, a delegate
+**Shared units.** A `SessionEnv` with `openUnit: null` shares one unit between concurrent flows (a heartbeat beside a turn, a subagent
 in its lead's unit); a unit runs its statements, commits and rollbacks one after another (`MikroUnit.exclusive`) and remembers the
 records it handed out to refresh them after an atomic statement (`remember` / `refresh`). A host that wants real concurrency passes
 `openUnit: () => storage.unitOfWork()`.

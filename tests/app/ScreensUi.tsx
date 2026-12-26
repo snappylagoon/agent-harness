@@ -268,8 +268,8 @@ export function screenTests(): void {
       });
     });
 
-    describe("branches, sub-agents and summaries (screen 6)", () => {
-      test("the session settings dialog shows the sub-agent tree, the branches, the summary and the usage; the header holds none of them", async () => {
+    describe("branches, subagents and summaries (screen 6)", () => {
+      test("the session settings dialog shows the subagent tree, the branches, the summary and the usage; the header holds none of them", async () => {
         const connection = demoConnection();
         const { session } = await connection.client.sessions.create({ title: "Lead" });
         const first = await say(connection.client, session.id, "please delegate the research");
@@ -289,8 +289,8 @@ export function screenTests(): void {
         fireEvent.click(await waitFor(() => ui.view.getByRole("button", { name: "Session settings" })));
         const dialog = within(await waitFor(() => within(document.body).getByRole("dialog", { name: "Session settings" })));
 
-        const tree = await waitFor(() => dialog.getByRole("region", { name: "Sub-agents" }));
-        await waitFor(() => within(tree).getByText(/Sub-agent: please delegate/));
+        const tree = await waitFor(() => dialog.getByRole("region", { name: "Subagents" }));
+        await waitFor(() => within(tree).getByText(/Subagent: please delegate/));
         expect(within(tree).getByText("Lead").getAttribute("href")).toBe(`#/sessions/${session.id}`);
 
         const branches = dialog.getByRole("region", { name: "Branches" });
@@ -306,13 +306,13 @@ export function screenTests(): void {
         expect(within(usage).getByText("Turns")).toBeTruthy();
       });
 
-      test("the sub-agent link opens the child session", async () => {
+      test("the subagent link opens the child session", async () => {
         const connection = demoConnection();
         const { session } = await connection.client.sessions.create({ title: "Lead" });
         await say(connection.client, session.id, "delegate it");
         const ui = open(`#/sessions/${session.id}`, connection);
         fireEvent.click(await waitFor(() => ui.view.getByRole("button", { name: "Session settings" })));
-        const child = await waitFor(() => within(within(document.body).getByRole("dialog")).getByText(/Sub-agent: delegate it/));
+        const child = await waitFor(() => within(within(document.body).getByRole("dialog")).getByText(/Subagent: delegate it/));
         const childId = (await connection.client.sessions.children({ sessionId: session.id })).items[0]!.id;
         expect(child.closest("a")?.getAttribute("href")).toBe(`#/sessions/${childId}?placement=right`);
       });

@@ -223,6 +223,18 @@ export { AiAgentResponseSchema, aiAgentResponseOutputText } from "./Response";
 export type { AiAgentResponse } from "./Response";
 export { AiAgentRun } from "./Run";
 export {
+  AgentAssignmentRuntime,
+  AssignmentRefused,
+  MAX_SUBAGENT_DEPTH,
+  SUBAGENT_CAP_REACHED_CODE,
+  SUBAGENT_TREE_FULL_CODE,
+  assignmentSchemaOf,
+  assignmentOutcomeOf,
+  checkAssignments,
+  subagentDepthOf,
+} from "./AgentAssignments";
+export type { AgentAssignment, AssignmentFinish, AgentAssignmentHost, AgentRun, IAgentAssignmentRunner, LegacyAssignmentRunner } from "./AgentAssignments";
+export {
   AiDelegateRefused,
   AiDelegateRuntime,
   DELEGATE_CAP_REACHED_CODE,
@@ -235,7 +247,7 @@ export type { AiDelegate, AiDelegateFinish, AiDelegateHost } from "./Delegates";
 export { AiTurnJobs } from "./Jobs";
 export { TIME_LIMIT_TEXT, TIME_UP_TOOL_REFUSAL, softTimeLimitReached, timeLimitAsked, wrapUpReached } from "./engine/Budget";
 export { AiCauseCode } from "./records/Cause";
-export { AiJobState, DELEGATE_RESULT_MAX_CHARS, DELEGATE_REVIEW_ATTRIBUTE, aiJobStateTerminal, jobResultText } from "./tools/Jobs";
+export { AssignmentResultStatus, ASSIGNMENT_RESULT_MAX_CHARS, ASSIGNMENT_BUDGET_MARK, ASSIGNMENT_REVIEW_ATTRIBUTE, AiJobState, DELEGATE_RESULT_MAX_CHARS, DELEGATE_REVIEW_ATTRIBUTE, aiJobStateTerminal, jobResultText } from "./tools/Jobs";
 export { AiJobSettledEvent, AiJobStartedEvent } from "./events/Kinds";
 export { AiHookCompletedEvent, AiHookFailedEvent, AiHookStartedEvent } from "./events/Kinds";
 export {
@@ -276,6 +288,7 @@ export type {
   HookOptions,
   HookPayload,
   HookRecord,
+  HookSubagent,
   HookDelegate,
   HookRunScope,
   HookSpec,
@@ -372,10 +385,18 @@ export {
   AiSlotState,
   AiSlots,
   DEFAULT_MAX_MODEL_STREAMS,
+  DEFAULT_MAX_RUNNING_SUBAGENTS,
   DEFAULT_MAX_RUNNING_DELEGATES,
   acquireStart,
   logStartWait,
   startSlots,
+  MAX_PENDING_SUBAGENTS,
+  defaultRunningSubagents,
+  maxRunningSubagents,
+  subagentSlotsOf,
+  logSubagentDone,
+  logSubagentWait,
+  setDefaultRunningSubagents,
   MAX_PENDING_DELEGATES,
   defaultRunningDelegates,
   delegateSlotsOf,

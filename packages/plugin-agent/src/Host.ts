@@ -6,7 +6,7 @@ import type { Context } from "@agent-harness/kernel";
 import {
   AiAgent,
   type AiGraph,
-  type AiDelegate,
+  type AgentAssignment,
   type AiAgentEvent,
   AiSkillSchema,
   type AiSkill,
@@ -166,7 +166,9 @@ export interface IRegistryAgentSpec {
   readonly workspace?: string | null;
   readonly harnessCwd?: string | null;
   readonly approver?: AiApprover | null;
-  readonly delegates?: readonly AiDelegate[];
+  readonly assignments?: readonly AgentAssignment[];
+  /** @deprecated Use assignments. */
+  readonly delegates?: readonly AgentAssignment[];
   readonly settings?: AiAgentConfigInput;
   readonly commit?: AiEventSink | null;
   readonly compaction?: IRegistryCompaction | boolean;
@@ -179,7 +181,7 @@ export async function registryAgent(ctx: Context, spec: IRegistryAgentSpec): Pro
   const harnessId = spec.harness ?? INTERNAL_HARNESS_NAME;
   const cwd = spec.harnessCwd ?? spec.workspace ?? process.cwd();
   const harness = await ctx.harnessRouter.harnessFor(harnessId, { cwd, model: spec.model });
-  const delegates = spec.delegates ?? [];
+  const assignments = spec.assignments ?? spec.delegates ?? [];
   const graph = harness === null && spec.compaction !== false ? compactedLoop(spec.compaction === true ? {} : spec.compaction) : null;
   const registered = new RegistryToolRuntime(ctx, spec.tools ?? null);
   const tools = spec.turnTools === undefined ? registered : new AiToolUnion([registered, spec.turnTools]);
@@ -209,10 +211,10 @@ export async function registryAgent(ctx: Context, spec: IRegistryAgentSpec): Pro
     ...(spec.settings === undefined ? {} : { settings: spec.settings }),
     ...(spec.commit === undefined ? {} : { commit: spec.commit }),
     ...(spec.graph === undefined || spec.graph === null ? {} : { graph: spec.graph }),
-    delegates,
+    assignments,
   });
   if (spec.provenance !== false) {
-    agent.onEvent(provenanceSink(ctx, ctx.harnessRouter.route(harnessId).id, delegates.flatMap((delegate) => (delegate.grouped === true ? [delegate.name, AGENT_LIST, AGENT_START] : [delegate.name]))));
+    agent.onEvent(provenanceSink(ctx, ctx.harnessRouter.route(harnessId).id, assignments.flatMap((assignment) => (assignment.grouped === true ? [assignment.name, AGENT_LIST, AGENT_START] : [assignment.name]))));
   }
   return agent;
 }

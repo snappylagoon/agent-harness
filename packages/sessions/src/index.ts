@@ -8,8 +8,8 @@ export { StaticAgentSource, builtAgent, isBuiltAgent } from "./Agents";
 export type { AgentForOptions, IAgentSource } from "./Agents";
 export type { TurnServices } from "./TurnServices";
 export type { ReadingSink } from "./Spec";
-export { reviewRequiredFor } from "./services/DelegateIssues";
-export { agentLayerOf, delegationReviewOf, effectiveConfig, narrowedAgentLayer } from "./SettingsLadder";
+export { reviewRequiredFor } from "./services/AssignmentIssues";
+export { agentLayerOf, assignmentReviewOf, effectiveConfig, narrowedAgentLayer } from "./SettingsLadder";
 export { BrowserProfileLayer, browserProfileNames, resolveBrowserRestriction } from "./BrowserProfileResolution";
 export type { BrowserProfileName, BrowserProfileStatus } from "./BrowserProfileResolution";
 export { computerProfileName, computerRecordRevision, resolveComputerRestriction } from "./ComputerProfileResolution";
@@ -46,7 +46,7 @@ export {
   type WorktreePruneSkipped,
   type WorktreeSessionLog,
 } from "./WorktreeLog";
-export { type DelegateTalkToolsInit, delegateTalkToolSpecs, delegateTalkTools, setHostEnv } from "./DelegateTalkTools";
+export { type AssignmentTalkToolsInit, assignmentTalkToolSpecs, assignmentTalkTools, setHostEnv } from "./AssignmentTalkTools";
 export { runningChildren, listRunningChildren, childListText } from "./RunningChildren";
 export { AgentSessionState, agentSessionStateOf } from "./AgentSessionState";
 export type { AgentSessionStateInput } from "./AgentSessionState";
@@ -103,3 +103,6 @@ export { holdTurnUnit, turnUnitOf } from "./TurnUnits";
 
 export type { ILabelRepository } from "./repositories/Labels";
 export { hiddenMessageIds, isShownMessage, shownParts } from "./TranscriptVisibility";
+
+export { delegationReviewOf } from "./SettingsLadder";
+export { type DelegateTalkToolsInit, delegateTalkToolSpecs, delegateTalkTools } from "./AssignmentTalkTools";

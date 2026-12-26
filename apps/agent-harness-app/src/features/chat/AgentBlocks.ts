@@ -1,5 +1,5 @@
 
-export const AgentBlockKind = { Question: "delegate_question", Result: "delegate_result", Council: "council_result" } as const;
+export const AgentBlockKind = { Question: "assignment_question", Result: "assignment_result", Council: "council_result" } as const;
 export type AgentBlockKind = (typeof AgentBlockKind)[keyof typeof AgentBlockKind];
 
 export type AgentBlock = {
@@ -10,9 +10,9 @@ export type AgentBlock = {
   readonly text: string;
 };
 
-const BLOCK = /<(delegate_question|delegate_result|council_result)((?:\s+[a-z_]+=(?:"[^"]*"|[^\s>]+))*)\s*>\n?([\s\S]*?)\n?<\/\1>/;
+const BLOCK = /<(assignment_question|assignment_result|delegate_question|delegate_result|council_result)((?:\s+[a-z_]+=(?:"[^"]*"|[^\s>]+))*)\s*>\n?([\s\S]*?)\n?<\/\1>/;
 const ATTRIBUTE = /([a-z_]+)=(?:"([^"]*)"|([^\s>]+))/g;
-const NOTICE = /^\(This is (?:a question from a delegate|the data result of a delegate|the answer from Council to a previous request\.)[^\n]*\)[ \t]*$/gm;
+const NOTICE = /^\(This is (?:a question from a (?:subagent|delegate)|the data result of (?:an assignment|a delegate)|the answer from Council to a previous request\.)[^\n]*\)[ \t]*$/gm;
 
 const unescaped = (text: string): string => text.replace(/&lt;(?=\/?[A-Za-z_!?])/g, "<");
 
@@ -32,7 +32,7 @@ export function parseAgentBlock(text: string): { readonly block: AgentBlock | nu
   };
   const rest = `${text.slice(0, match.index)}${text.slice(match.index + match[0].length)}`.replace(NOTICE, "").replace(/\n{3,}/g, "\n\n").trim();
   return {
-    block: { kind: match[1] as AgentBlockKind, session: value("session"), job: value("job"), ending: value("status"), text: unescaped(match[3] as string) },
+    block: { kind: match[1] === "delegate_question" ? AgentBlockKind.Question : match[1] === "delegate_result" ? AgentBlockKind.Result : match[1] as AgentBlockKind, session: value("session"), job: value("job"), ending: value("status"), text: unescaped(match[3] as string) },
     rest,
   };
 }

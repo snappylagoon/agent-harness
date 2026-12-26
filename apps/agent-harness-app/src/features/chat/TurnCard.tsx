@@ -72,7 +72,7 @@ function TurnCardBody({ view, sessionId, cycles, isLast, busy, actions, traceTo 
   const [editing, setEditing] = useState<string | null>(null);
   const { ref: articleRef, near } = useNearViewport<HTMLElement>();
   const terminal = isTerminal(view.state);
-  const fromPerson = view.trigger === null && view.delegateResults.length === 0 && view.userText !== "";
+  const fromPerson = view.trigger === null && view.assignmentResults.length === 0 && view.userText !== "";
   useEffect(() => {
     if (editAsked > 0 && terminal && fromPerson && !busy) {
       setEditing(view.userText);
@@ -132,7 +132,7 @@ function TurnCardBody({ view, sessionId, cycles, isLast, busy, actions, traceTo 
   );
 
   const userFooter =
-    editing !== null || view.userText === "" || view.trigger !== null || view.delegateResults.length > 0 ? undefined : (
+    editing !== null || view.userText === "" || view.trigger !== null || view.assignmentResults.length > 0 ? undefined : (
       <TooltipGroup>
         <RevealActions>
           <Slot slot={UiSlot.TurnUserActions} ctx={slotContext} />

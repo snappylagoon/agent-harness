@@ -25,7 +25,7 @@ export function useRowActionRunner(): (action: RowAction, target: RowTarget) => 
   const domain = useResolvedWorkspace()?.scope ?? GLOBAL_WORKSPACE;
   const refresh = (): Promise<void> =>
     Promise.all([
-      queries.invalidateQueries({ queryKey: keys.agents.all }),
+      queries.invalidateQueries({ queryKey: keys.subagents.all }),
       queries.invalidateQueries({ queryKey: keys.sessions.attentionAll }),
     ]).then(() => undefined);
   return (action, { id, rootId, dialogs }) => {

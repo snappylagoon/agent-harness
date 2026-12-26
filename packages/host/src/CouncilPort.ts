@@ -5,7 +5,7 @@ import type { CouncilPort } from "@agent-harness/plugin-council";
 import { scrubPatterns } from "@agent-harness/plugin-secrets";
 import { loadSession, SessionAction } from "@agent-harness/sessions/services";
 
-import { invokeCouncilDelegate } from "./CouncilDelegate";
+import { invokeCouncilAssignment } from "./CouncilDelegate";
 import { releaseCouncilWorktrees } from "./CouncilWorktrees";
 import { councilFiles, councilSkills } from "./CouncilReferences";
 import type { IHost } from "./Host";
@@ -53,8 +53,8 @@ export function councilPort(host: IHost, defaultModel?: string): CouncilPort {
       }, "council.invoke.authorize");
       const prompt = scrubPatterns(input.prompt).text;
       const instructions = scrubPatterns([member.personalitySnapshot?.text, member.systemPrompt, input.instructions, skills].filter(Boolean).join("\n\n")).text;
-      requireCapability(guard(), PluginCapability.SpawnDelegates);
-      const reply = await invokeCouncilDelegate(host, { ...input, prompt, instructions });
+      requireCapability(guard(), PluginCapability.SpawnSubagents);
+      const reply = await invokeCouncilAssignment(host, { ...input, prompt, instructions });
       return { ...reply, text: scrubPatterns(reply.text).text };
     },
     release: ({ runId }) => releaseCouncilWorktrees(host, runId),

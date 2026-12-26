@@ -101,7 +101,7 @@ export type DemoTurn = {
   answerText: string;
   answerMessageId: string | null;
   tool: DemoTool | null;
-  delegations: DemoTool[];
+  assignments: DemoTool[];
   scripted?: DemoScript;
   assistantPreamble: string;
   askId: string | null;
@@ -222,8 +222,8 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     inputTokens: turn.ended ? 120 : 0,
     outputTokens: turn.ended ? 40 : 0,
     ...(turn.ended ? demoCache(turn.depth) : { cacheReadTokens: 0, cacheWriteTokens: 0 }),
-    stepsCount: turn.tool === null && turn.delegations.length === 0 ? 1 : 2,
-    toolCallsCount: (turn.tool === null ? 0 : 1) + turn.delegations.length,
+    stepsCount: turn.tool === null && turn.assignments.length === 0 ? 1 : 2,
+    toolCallsCount: (turn.tool === null ? 0 : 1) + turn.assignments.length,
     durationMs: 0,
     waitedMs: 0,
     costUsd: turn.ended ? "0.0004" : null,
@@ -245,7 +245,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     harness: null,
   });
 
-  const toolCallView = (turn: DemoTurn) => [...(turn.tool === null ? [] : [turn.tool]), ...turn.delegations].map((tool) => toolCallEntry(turn, tool));
+  const toolCallView = (turn: DemoTurn) => [...(turn.tool === null ? [] : [turn.tool]), ...turn.assignments].map((tool) => toolCallEntry(turn, tool));
 
   const toolCallEntry = (turn: DemoTurn, tool: DemoTool) => {
     const result = tool.output === null ? null : { kind: "tool_result", toolUseId: tool.toolUseId, output: tool.output, isError: false };
@@ -291,12 +291,12 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
         createdAt: turn.createdAt,
       },
     ];
-    if (turn.delegations.length > 0) {
+    if (turn.assignments.length > 0) {
       messages.push({
         id: `${turn.id}-m2d`,
         turnId: turn.id,
         sequence: 2,
-        message: { role: "assistant", content: [{ kind: "text", text: DELEGATING }, ...turn.delegations.map((one) => ({ kind: "tool_use", toolUseId: one.toolUseId, name: one.name, input: one.input }))] },
+        message: { role: "assistant", content: [{ kind: "text", text: ASSIGNING }, ...turn.assignments.map((one) => ({ kind: "tool_use", toolUseId: one.toolUseId, name: one.name, input: one.input }))] },
         createdAt: turn.createdAt,
       });
     }
@@ -338,7 +338,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     return { ...whole, messages: page.messages.includes(opening) ? page.messages : [opening, ...page.messages], toolCalls: page.toolCalls, olderBeforeSequence: page.olderBeforeSequence };
   };
 
-  const DELEGATING = "I will hand this out to sub-agents.";
+  const ASSIGNING = "I will hand this out to subagents.";
 
   const sessionData = (session: DemoSession): Record<string, unknown> => ({ session_id: session.id, title: session.title });
 
@@ -358,7 +358,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     sessionId: job.sessionId,
     turnId: job.turnId,
     callId: job.callId,
-    tool: "run_delegate",
+    tool: "run_assignment",
     state: job.state,
     callerId: "demo-user",
     output: null,
@@ -371,7 +371,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     deliveredTurnId: null,
   });
   const jobData = (job: DemoJob): Record<string, unknown> => ({ job_id: job.id, session_id: job.sessionId, status: job.state });
-  const delegateData = (job: DemoJob): Record<string, unknown> => ({ session_id: job.childSessionId, parent_session_id: job.sessionId, job_id: job.id, status: job.state });
+  const assignmentData = (job: DemoJob): Record<string, unknown> => ({ session_id: job.childSessionId, parent_session_id: job.sessionId, job_id: job.id, status: job.state });
 
   const settleJob = (turn: DemoTurn, state: string): void => {
     const job = jobOfChild(turn.sessionId);
@@ -381,7 +381,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     job.state = state === "final_answer" ? "succeeded" : state === "canceled" ? "canceled" : "failed";
     job.finishedAt = now();
     publish(job.state === "succeeded" ? EventType.JobFinished : EventType.JobFailed, job.sessionId, jobData(job));
-    publish(EventType.DelegateFinished, job.sessionId, delegateData(job));
+    publish(EventType.AssignmentFinished, job.sessionId, assignmentData(job));
   };
 
 
@@ -418,8 +418,8 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     }
     const jobId = nextId("job");
     const status = turn.state === "final_answer" ? "done" : "failed";
-    const text = status === "done" ? turn.answerText : "The sub-agent failed.";
-    const block = `<delegate_result job="${jobId}" call="${nextId("call")}" status="${status}" session="${turn.sessionId}">\nrun_delegate ${status}\n${text}\n</delegate_result>`;
+    const text = status === "done" ? turn.answerText : "The subagent failed.";
+    const block = `<assignment_result job="${jobId}" call="${nextId("call")}" status="${status}" session="${turn.sessionId}">\nrun_assignment ${status}\n${text}\n</assignment_result>`;
     pendingResults.set(parentId, [...(pendingResults.get(parentId) ?? []), { jobId, block }]);
   };
 
@@ -449,15 +449,15 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
 
   const isChild = (turn: DemoTurn): boolean => (sessions.get(turn.sessionId)?.parentSessionId ?? null) !== null;
 
-  const announceDelegations = async (turn: DemoTurn): Promise<void> => {
-    if (turn.delegations.length === 0) {
+  const announceAssignments = async (turn: DemoTurn): Promise<void> => {
+    if (turn.assignments.length === 0) {
       return;
     }
-    const calls = turn.delegations.map((one) => ({ callId: one.callId, toolUseId: one.toolUseId, step: 1, name: one.name, input: one.input, state: "pending", attempt: 1 }));
-    const uses = turn.delegations.map((one) => ({ kind: "tool_use", toolUseId: one.toolUseId, name: one.name, input: one.input }));
-    emit(turn, "commit", FeedKind.messageAppended, { message: { role: "assistant", content: [{ kind: "text", text: DELEGATING }, ...uses] }, index: 1 });
+    const calls = turn.assignments.map((one) => ({ callId: one.callId, toolUseId: one.toolUseId, step: 1, name: one.name, input: one.input, state: "pending", attempt: 1 }));
+    const uses = turn.assignments.map((one) => ({ kind: "tool_use", toolUseId: one.toolUseId, name: one.name, input: one.input }));
+    emit(turn, "commit", FeedKind.messageAppended, { message: { role: "assistant", content: [{ kind: "text", text: ASSIGNING }, ...uses] }, index: 1 });
     emit(turn, "commit", FeedKind.toolCallsRequested, { step: 1, calls });
-    for (const [at, one] of turn.delegations.entries()) {
+    for (const [at, one] of turn.assignments.entries()) {
       const call = calls[at]!;
       emit(turn, "commit", FeedKind.toolStarted, { call: { ...call, state: "running" } });
       emit(turn, "commit", FeedKind.toolResult, { call: { ...call, state: "succeeded", result: { kind: "tool_result", toolUseId: one.toolUseId, output: one.output, isError: false } }, why: "completed" });
@@ -527,7 +527,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     emit(turn, "commit", FeedKind.contextBuilt, { step: 1, messages: 1, tools: [], unavailable: [] });
     emit(turn, "commit", FeedKind.modelRequested, { step: 1, purpose: "turn", node: "generate", address: turn.model, messageId: `${turn.id}-live` });
     await sleep();
-    await announceDelegations(turn);
+    await announceAssignments(turn);
     if (turn.scripted !== undefined) {
       await runScripted(turn, turn.scripted);
       return;
@@ -543,10 +543,10 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       finish(turn, "failed", { inputTokens: 120, outputTokens: 0, costUsd: "0.0002" });
       return;
     }
-    const isResult = turn.trigger !== undefined || /<delegate_result /.test(turn.userText);
+    const isResult = turn.trigger !== undefined || /<(?:assignment_result|delegate_result) /.test(turn.userText);
     const wantsApproval = !isResult && /approve/i.test(turn.userText);
     const wantsTool = wantsApproval || (!isResult && /tool/i.test(turn.userText));
-    let answer = isResult ? "Noted the sub-agent's result." : `You said: ${turn.userText}`;
+    let answer = isResult ? "Noted the subagent's result." : `You said: ${turn.userText}`;
     if (wantsTool) {
       const name = wantsApproval ? "write_note" : "lookup";
       const callId = nextId("call");
@@ -645,7 +645,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       answerText: "",
       answerMessageId: null,
       tool: null,
-      delegations: [],
+      assignments: [],
       assistantPreamble: "",
       askId: null,
       feed: [],
@@ -871,8 +871,8 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     running: (sessionId) => [...turns.values()].find((candidate) => candidate.sessionId === sessionId && !candidate.ended),
     begin: (session, timelineId, text, settings, command) => {
       const turn = newTurn(session, timelineId, text, settings, command);
-      if (/delegate/i.test(text)) {
-        delegate(session, turn, text);
+      if (/assign|delegate|subagent/i.test(text)) {
+        assign(session, turn, text);
       }
       return turn;
     },
@@ -881,10 +881,10 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
   const CREW = [
     { task: "Remove the 38 older orphan folders", command: "rm -rf ./work/orphans-*", agoMs: 555_000, tokens: 47_100, answer: "Removed 38 orphan folders under work/ (the 3 newest were kept).\n\nNothing else changed." },
     { task: "Merge feature/golden-subagents by hand", command: "git merge --no-ff feature/golden-subagents", agoMs: 372_000, tokens: 82_800, answer: "Merged feature/golden-subagents into main with one conflict in docs/APP.md, resolved by keeping both sections." },
-    { task: "Check the release notes for the sub-agent rows", command: "grep -n \"sub-agent\" CHANGELOG.md", agoMs: 120_000, tokens: 53_000, answer: "The release notes name the sub-agent rows once, under Unreleased." },
+    { task: "Check the release notes for the subagent rows", command: "grep -n \"subagent\" CHANGELOG.md", agoMs: 120_000, tokens: 53_000, answer: "The release notes name the subagent rows once, under Unreleased." },
   ];
 
-  const delegate = (lead: DemoSession, leadTurn: DemoTurn, text: string): void => {
+  const assign = (lead: DemoSession, leadTurn: DemoTurn, text: string): void => {
     const start = (parent: DemoSession, agentRef: string, title: string, task: string, script?: { script: DemoScript; agoMs: number }): DemoSession => {
       const id = nextId("session");
       const timelineId = nextId("timeline");
@@ -896,7 +896,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       const job: DemoJob = { id: nextId("job"), sessionId: parent.id, turnId: leadTurn.id, callId: nextId("call"), childSessionId: id, state: "running", startedAt: stamp, finishedAt: null };
       jobs.set(job.id, job);
       publish(EventType.JobStarted, parent.id, jobData(job));
-      publish(EventType.DelegateStarted, parent.id, delegateData(job));
+      publish(EventType.AssignmentStarted, parent.id, assignmentData(job));
       const childTurn = newTurn(child, timelineId, task);
       if (script !== undefined) {
         childTurn.scripted = script.script;
@@ -905,7 +905,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       }
       if (parent.id === lead.id) {
         const handle = `Started job ${job.id} for ${agentRef}. Its session is ${id}. It runs in the background and its result will arrive later in this conversation. Carry on with other work, or tell the person it is running.`;
-        leadTurn.delegations.push({ callId: job.callId, toolUseId: nextId("toolu"), name: agentRef, input: { task }, state: "succeeded", output: handle, deniedBy: null });
+        leadTurn.assignments.push({ callId: job.callId, toolUseId: nextId("toolu"), name: agentRef, input: { task }, state: "succeeded", output: handle, deniedBy: null });
       }
       return child;
     };
@@ -916,7 +916,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       return;
     }
     if (!/swarm/i.test(text)) {
-      start(lead, "researcher", `Sub-agent: ${text.slice(0, 30)}`, `Research for turn ${leadTurn.depth}: ${text}`);
+      start(lead, "researcher", `Subagent: ${text.slice(0, 30)}`, `Research for turn ${leadTurn.depth}: ${text}`);
       return;
     }
     start(lead, "researcher", "researcher: Survey the sources", "Survey the sources");
@@ -1212,8 +1212,8 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       if (validRefs.length > 0) turn.references = validRefs;
       if (params.externalRef !== undefined) turn.externalRef = params.externalRef;
       memory.extract(session, turn);
-      if (/delegate/i.test(text)) {
-        delegate(session, turn, text);
+      if (/assign|delegate|subagent/i.test(text)) {
+        assign(session, turn, text);
       }
       return { ...startResult(turn, text, commandOf(params)), ignoredReferences };
     },

@@ -26,6 +26,8 @@ export type HostDrainOutput = {
   readonly turnsEnded: number;
   readonly turnsWaiting: number;
   readonly turnsCancelled: number;
+  readonly subagentsCancelled: number;
+  /** @deprecated Use subagentsCancelled. */
   readonly delegatesCancelled: number;
   readonly jobsCancelled: number;
   readonly turnsRunning: number;
@@ -83,7 +85,7 @@ async function drainRun(host: DrainHost, timing: DrainTiming, input: HostDrainIn
   }
   const timedOut = left.length > 0;
   let turnsCancelled = 0;
-  let delegatesCancelled = 0;
+  let subagentsCancelled = 0;
   let jobsCancelled = 0;
   const cancel = input.cancelAfterTimeout !== false;
   if (timedOut && cancel) {
@@ -93,7 +95,7 @@ async function drainRun(host: DrainHost, timing: DrainTiming, input: HostDrainIn
         if (turn.parentTurnId === null) {
           turnsCancelled += 1;
         } else {
-          delegatesCancelled += 1;
+          subagentsCancelled += 1;
         }
       } catch (error) {
         errors.push(`turn ${turn.id}: ${error instanceof Error ? error.message : String(error)}`);
@@ -129,7 +131,8 @@ async function drainRun(host: DrainHost, timing: DrainTiming, input: HostDrainIn
     turnsEnded: Math.max(0, started.length - left.length),
     turnsWaiting: waiting,
     turnsCancelled,
-    delegatesCancelled,
+    subagentsCancelled,
+    delegatesCancelled: subagentsCancelled,
     jobsCancelled,
     turnsRunning: stillRunning,
     timedOut,

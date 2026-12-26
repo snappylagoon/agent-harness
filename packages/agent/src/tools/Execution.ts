@@ -1,7 +1,7 @@
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { AiToolResultSchema } from "@agent-harness/core/Messages";
 import { span } from "@agent-harness/core/Tracing";
-import type { IAiDelegateRunner } from "../Delegates";
+import type { IAgentAssignmentRunner, LegacyAssignmentRunner } from "../AgentAssignments";
 import { AiToolCallState, aiToolCallErrorResult, aiToolCallMoved, type AiToolCall } from "./Call";
 import {
   AiToolErrorKind,
@@ -141,7 +141,8 @@ export class AiToolBatch {
       limit: number;
       onStart: (call: AiToolCall) => Promise<void>;
       jobs?: IAiJobHost | null;
-      delegates?: IAiDelegateRunner | null;
+      assignments?: IAgentAssignmentRunner | null;
+      delegates?: LegacyAssignmentRunner | null;
       conversationId?: string | null;
       permissions?: AiPermissionSettings | null;
     },
@@ -257,6 +258,7 @@ export class AiToolBatch {
         caller: call.caller,
         signal: controller.signal,
         ...(this.options.jobs ? { jobs: this.options.jobs } : {}),
+        ...(this.options.assignments ? { assignments: this.options.assignments } : {}),
         ...(this.options.delegates ? { delegates: this.options.delegates } : {}),
         ...(this.options.conversationId ? { conversationId: this.options.conversationId } : {}),
         ...(this.options.permissions ? { permissions: this.options.permissions } : {}),

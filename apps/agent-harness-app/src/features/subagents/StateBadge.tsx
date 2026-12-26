@@ -2,7 +2,7 @@ import { BanIcon, CheckIcon, CircleIcon, ClockIcon, ShieldAlertIcon, XIcon } fro
 import { Spinner } from "@/components/ui/spinner";
 
 import { Badge } from "@/components/ui/badge";
-import { DelegateState, assertNever } from "@agent-harness/client-sdk";
+import { DelegateState as SubagentState, assertNever } from "@agent-harness/client-sdk";
 import { SessionActivity } from "@agent-harness/protocol";
 import { ActivitySpinner, SessionActivityStatus } from "../activity/Spinners";
 import { WORKING_TONE } from "../activity/Tone";
@@ -10,12 +10,12 @@ import { Mark, markOf, shownState } from "./States";
 import type { AgentView } from "./States";
 
 
-const TONE: Readonly<Record<DelegateState, string>> = {
-  [DelegateState.Working]: "text-muted-foreground",
-  [DelegateState.Blocked]: "border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-300",
-  [DelegateState.Done]: "text-emerald-700 dark:text-emerald-400",
-  [DelegateState.Idle]: "text-muted-foreground",
-  [DelegateState.Unknown]: "text-muted-foreground",
+const TONE: Readonly<Record<SubagentState, string>> = {
+  [SubagentState.Working]: "text-muted-foreground",
+  [SubagentState.Blocked]: "border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-300",
+  [SubagentState.Done]: "text-emerald-700 dark:text-emerald-400",
+  [SubagentState.Idle]: "text-muted-foreground",
+  [SubagentState.Unknown]: "text-muted-foreground",
 };
 
 const FAILED = "border-destructive/40 bg-destructive/10 text-destructive";
@@ -43,7 +43,7 @@ export function MarkIcon({ mark, className }: { mark: Mark; className?: string }
 }
 
 function toneOf(view: AgentView, activity: SessionActivity | undefined): string {
-  if (view.state === DelegateState.Blocked) return TONE[view.state];
+  if (view.state === SubagentState.Blocked) return TONE[view.state];
   if (activity === SessionActivity.Turn) return WORKING_TONE;
   if (markOf(view) === Mark.Cross) return FAILED;
   return activity === undefined ? TONE[view.state] : "text-muted-foreground";
@@ -54,7 +54,7 @@ export function StateBadge({ view, activity }: { view: AgentView; activity: Sess
   const inside = activity !== undefined && shown.mark === Mark.Spinner;
   return (
     <>
-      <Badge variant="outline" data-slot="sub-agent-state" data-state={view.state} className={toneOf(view, activity)}>
+      <Badge variant="outline" data-slot="subagent-state" data-state={view.state} className={toneOf(view, activity)}>
         {inside ? <ActivitySpinner activity={activity} /> : <MarkIcon mark={shown.mark} />}
         {shown.label}
       </Badge>

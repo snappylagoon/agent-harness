@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { DELEGATE_TREE_FULL_CODE, maxLiveSubagentsPerTree, setMaxLiveSubagentsPerTree, treeFullMessage, treeSlots } from "@agent-harness/agent";
+import { SUBAGENT_TREE_FULL_CODE, maxLiveSubagentsPerTree, setMaxLiveSubagentsPerTree, treeFullMessage, treeSlots } from "@agent-harness/agent";
 import { generate } from "@agent-harness/sessions/services/SessionGeneration";
 import { ScriptedGenerator, ann, answer, callThenAnswer, childrenOfLead, delegateAgent, subAgentWorld } from "./SubAgentSupport";
 
@@ -42,7 +42,7 @@ describe("the live sub-agent cap of one task tree", () => {
     const held = [treeSlots.reserve(rootId, 2), treeSlots.reserve(rootId, 2)];
     try {
       const text = await run();
-      expect(text).toContain(DELEGATE_TREE_FULL_CODE);
+      expect(text).toContain(SUBAGENT_TREE_FULL_CODE);
       expect(text).toContain(treeFullMessage({ running: 2, limit: 2 }));
       expect(await childrenOfLead(world)).toHaveLength(0);
     } finally {
@@ -52,7 +52,7 @@ describe("the live sub-agent cap of one task tree", () => {
 
   test("a finished delegate frees its place, so the next call starts", async () => {
     const { world, rootId, run } = await lead(1);
-    expect(await run()).not.toContain(DELEGATE_TREE_FULL_CODE);
+    expect(await run()).not.toContain(SUBAGENT_TREE_FULL_CODE);
     expect(treeSlots.running(rootId)).toBe(0);
     expect(await childrenOfLead(world)).toHaveLength(1);
   });
@@ -69,7 +69,7 @@ describe("the live sub-agent cap of one task tree", () => {
     const held = treeSlots.reserve(rootId, 3);
     setMaxLiveSubagentsPerTree(1);
     try {
-      expect(await run()).toContain(DELEGATE_TREE_FULL_CODE);
+      expect(await run()).toContain(SUBAGENT_TREE_FULL_CODE);
     } finally {
       if ("release" in held) held.release();
     }

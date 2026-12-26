@@ -12,6 +12,10 @@ type Row = { readonly id: string; readonly module: string };
 const yamlRows = (Bun.YAML.parse(readFileSync(join(import.meta.dir, "../../config/plugins.consumer.yaml"), "utf8")) as { plugins: Row[] }).plugins;
 
 describe("the module map of a compiled program", () => {
+  test.each([["AgentTalk", "agent-talk"], ["Assignments", "tools-assignments"]])("bundles %s under its preferred name", (path, name) => {
+    expect(BUNDLED_MODULES[`@agent-harness/plugin-tools/${path}`]).toMatchObject({ default: { name } });
+  });
+
   test("holds no local module in a clean checkout (the bundler hook fills them from local/)", () => {
     expect(Object.keys(LOCAL_MODULES)).toEqual([]);
   });

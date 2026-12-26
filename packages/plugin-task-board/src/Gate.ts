@@ -4,7 +4,8 @@ import type { IHookLookups } from "@agent-harness/kernel";
 
 
 export const ISSUE_GATE_HOOK_ID = "issue_before_delegation";
-export const ISSUE_GATE_DELEGATE_OPTIONS_ID = "issue_delegate_options";
+export const ISSUE_GATE_ASSIGNMENT_OPTIONS_ID = "issue_delegate_options";
+export const ISSUE_GATE_DELEGATE_OPTIONS_ID = ISSUE_GATE_ASSIGNMENT_OPTIONS_ID;
 export const ISSUE_GATE_MATCHER = "agent_*";
 
 const ISSUE_FIRST = `create the issue with ${ISSUE_WRITE} (op create), then delegate with its number as \`issue\``;

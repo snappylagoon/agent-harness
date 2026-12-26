@@ -27,7 +27,7 @@ const view = (change: Partial<TurnView>): TurnView => ({
   attachments: [],
   trigger: null,
   jobId: null,
-  delegateResults: [],
+  assignmentResults: [],
   parts: [],
   tools: {},
   streaming: "",

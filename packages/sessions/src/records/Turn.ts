@@ -54,7 +54,17 @@ const CLASS_OF: Readonly<Record<SessionTurnState, TurnStateClass>> = {
 };
 
 /** The metadata key of a delegate launch turn: the launcher (the sub-agent runner) runs that turn itself, so no worker loop claims it. */
+export const ASSIGNED_BY_CALL = "assigned_by_call";
+/** Legacy persisted key, retained for replay and old worker loops. */
 export const DELEGATED_BY_CALL = "delegated_by_call";
+
+export function assignmentCallOf(metadata: Readonly<Record<string, string>>): string | undefined {
+  return metadata[ASSIGNED_BY_CALL] ?? metadata[DELEGATED_BY_CALL];
+}
+
+export function subagentNameOf(metadata: Readonly<Record<string, string>>): string | undefined {
+  return metadata["subagent"] ?? metadata["delegate"];
+}
 
 export const SESSION_TURN_STATES: readonly SessionTurnState[] = Object.values(SessionTurnState);
 

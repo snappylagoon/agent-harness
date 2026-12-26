@@ -541,6 +541,8 @@ class Kernel implements IKernel {
 
   async mountRegistries(): Promise<void> {
     for (const key of REGISTRY_KEYS) {
+      // The assignable-agents registry provides both names from one owner.
+      if (key === "delegates") continue;
       const fiber = this.root.plugin(REGISTRY_SERVICES[key]);
       await fiber;
       this.kernelFibers.push(fiber);

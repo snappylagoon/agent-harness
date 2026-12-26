@@ -42,12 +42,12 @@ export type ActionEnv = {
   readonly copy: (text: string) => void;
 };
 
-let delegatesMenu: (() => void) | null = null;
-export function registerDelegatesMenu(open: () => void): () => void {
-  delegatesMenu = open;
+let subagentsMenu: (() => void) | null = null;
+export function registerSubagentsMenu(open: () => void): () => void {
+  subagentsMenu = open;
   return () => {
-    if (delegatesMenu === open) {
-      delegatesMenu = null;
+    if (subagentsMenu === open) {
+      subagentsMenu = null;
     }
   };
 }
@@ -81,6 +81,11 @@ const need = (env: ActionEnv): string | null => env.sessionId;
 
 const sessionPath = (id: string): string => pathFor(SESSION_ROUTE, { id });
 
+const openSubagents = (): void => {
+  if (subagentsMenu === null) notifyInfo("Subagents menu not available yet");
+  else subagentsMenu();
+};
+
 export const HANDLERS: Readonly<Record<ClientActionId, Handler>> = {
   new_session: (env) => {
     env.go(NEW_SESSION_PATH);
@@ -106,7 +111,8 @@ export const HANDLERS: Readonly<Record<ClientActionId, Handler>> = {
       notifyInfo("Working folder copied", path);
     }
   },
-  open_delegates: () => (delegatesMenu === null ? notifyInfo("Sub-agents menu not available yet") : delegatesMenu()),
+  open_subagents: openSubagents,
+  open_delegates: openSubagents,
   open_skills: (env) => env.openPlus("skills"),
   open_tools: (env) => env.openModal("tools"),
   open_plugins: (env) => env.openModal("plugins"),

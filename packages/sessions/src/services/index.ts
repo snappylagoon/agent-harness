@@ -2,7 +2,7 @@
 export * from "./Support";
 export { outsideOf } from "./OutsideUnit";
 export { TurnWakeups, WakeupEvent } from "../Wakeups";
-export * from "./DelegateLifecycle";
+export * from "./AssignmentLifecycle";
 export * from "./BrowserCaptures";
 export { browserCaptureId } from "../browser/State";
 export * from "./Sessions";
@@ -39,7 +39,7 @@ export * from "./SessionApprovals";
 export * from "./SessionApprovalClaims";
 export * from "./SessionJobs";
 export * from "./Issues";
-export * from "./DelegateIssues";
+export * from "./AssignmentIssues";
 export * from "./ReviewRun";
 export * from "./Projects";
 export * from "./ProjectWorkspaces";

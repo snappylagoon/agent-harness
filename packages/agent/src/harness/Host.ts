@@ -620,6 +620,7 @@ async function invoke(
     signal: abort.signal,
     ...(conversationId ? { conversationId } : {}),
     ...(step.jobs ? { jobs: step.jobs } : {}),
+    ...(step.assignments ? { assignments: step.assignments } : {}),
     ...(step.delegates ? { delegates: step.delegates } : {}),
     ...(step.permissions ? { permissions: step.permissions } : {}),
   });

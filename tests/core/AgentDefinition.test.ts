@@ -220,3 +220,30 @@ describe("narrowing", () => {
     expect(agentRevision(asking({ limits: { maxSteps: 1 } }))).not.toBe(agentRevision(base));
   });
 });
+
+describe("assignable agents", () => {
+  const base = "version: 1\nagent: lead\ndescription: d\ninstructions: i\n";
+
+  test.each(["delegates", "assignableAgents"])("%s preserves the legacy revision pin and public YAML", (key) => {
+    const first = parsed(`${base}${key}: [reviewer, builder]\n`);
+    expect(first.definition.assignableAgents).toEqual(["builder", "reviewer"]);
+    expect(first.definition.delegates).toEqual(first.definition.assignableAgents);
+    expect(first.revision).toBe("239b6f6031cb");
+    const yaml = agentToYaml(first.definition);
+    expect(yaml).not.toContain("assignableAgents:");
+    expect(parsed(yaml)).toEqual(first);
+  });
+
+  test("equivalent old and new lists may coexist", () => {
+    expect(parsed(`${base}assignableAgents: [builder, reviewer]\ndelegates: [reviewer, builder]\n`).revision).toBe("239b6f6031cb");
+  });
+
+  test.each([
+    ["assignableAgents: [Builder]", "assignableAgents[0]"],
+    ["assignableAgents: [builder, builder]", "assignableAgents"],
+    ["assignableAgents: [builder]\ndelegates: [reviewer]", "assignableAgents"],
+    ["assignableAgents: []\ndelegates: [reviewer]", "assignableAgents"],
+  ])("rejects %s", (extra, path) => {
+    expect(errorsOf(`${base}${extra}\n`).map((error) => error.path)).toContain(path);
+  });
+});

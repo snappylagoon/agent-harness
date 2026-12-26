@@ -6,23 +6,25 @@ import { liveTenant } from "@agent-harness/plugin-seams/Tenant";
 import { reviewRequiredFor } from "@agent-harness/sessions";
 import type { ISessionUnitOfWork, IssueEvent, IssueLink, Milestone } from "@agent-harness/sessions";
 import { IssueService } from "@agent-harness/sessions/services";
-import type { IDelegateLifecycle, IssueServiceOptions, CreateIssueInput, CreateMilestoneInput, IssueView, ListIssuesInput, MilestoneView, UpdateIssueInput, UpdateMilestoneInput } from "@agent-harness/sessions/services";
-import { createTaskBoardDelegation } from "./Delegation";
-import type { ITaskBoardDelegationTracker } from "./Delegation";
+import type { AssignmentLifecycle, IDelegateLifecycle, IssueServiceOptions, CreateIssueInput, CreateMilestoneInput, IssueView, ListIssuesInput, MilestoneView, UpdateIssueInput, UpdateMilestoneInput } from "@agent-harness/sessions/services";
+import { createTaskBoardAssignment } from "./Assignment";
+import type { ITaskBoardAssignmentTracker } from "./Assignment";
 
 export interface ITaskBoardServiceConfig {
   readonly tenant?: string;
-  readonly tracker?: ITaskBoardDelegationTracker;
+  readonly tracker?: ITaskBoardAssignmentTracker;
 }
 
 export class TaskBoardService extends Service implements ITaskBoardService {
   private readonly tenantOverride: string | undefined;
-  readonly delegation: IDelegateLifecycle;
+  readonly assignment: AssignmentLifecycle;
+
+  get delegation(): IDelegateLifecycle { return this.assignment; }
 
   constructor(ctx: Context, config: ITaskBoardServiceConfig = {}) {
     super(ctx, "taskBoard");
     this.tenantOverride = config.tenant;
-    this.delegation = createTaskBoardDelegation(config.tracker);
+    this.assignment = createTaskBoardAssignment(config.tracker);
   }
 
   private tenant(): string {

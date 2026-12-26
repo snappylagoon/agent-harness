@@ -3,7 +3,7 @@ import { AiAgentEventKind, AiMessageSource, type AiAgent, type AiAgentConfig, ai
 import type { AiAgentContext } from "@agent-harness/agent/records/Context";
 import { availableCheckpoints } from "../CheckpointHydrate";
 import { AiMessageAppendedEventSchema, type AiAgentEvent } from "@agent-harness/agent/events/Kinds";
-import type { IAiDelegateRunner } from "@agent-harness/agent/Delegates";
+import type { IAgentAssignmentRunner } from "@agent-harness/agent";
 import type { AiRecall } from "@agent-harness/agent/records/Recall";
 import { budgeted } from "@agent-harness/agent/records/Recall";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";
@@ -70,13 +70,13 @@ function wakeOption(metadata: Readonly<Record<string, string>>): { readonly wake
   return wake === null ? {} : { wake };
 }
 
-export type DelegateRunnerFactory = (
+export type AssignmentRunnerFactory = (
   env: SessionEnv,
   sessionId: string,
   turnId: string,
   explicit: AiApprover | null,
   permissions: AiPermissionSettings,
-) => IAiDelegateRunner;
+) => IAgentAssignmentRunner;
 
 export async function* runTurn(
   env: SessionEnv,
@@ -86,7 +86,7 @@ export async function* runTurn(
   options: {
     readonly caller: AiCaller;
     readonly run: ISessionRun;
-    readonly delegates: DelegateRunnerFactory;
+    readonly delegates: AssignmentRunnerFactory;
     readonly settings?: AiAgentConfig | null;
     readonly instructions?: string | null;
     readonly stream?: boolean;
@@ -117,7 +117,7 @@ export async function* executeClaimed(
   session: Session,
   timeline: SessionTimeline,
   turn: SessionTurn,
-  options: { readonly run: ISessionRun; readonly delegates: DelegateRunnerFactory },
+  options: { readonly run: ISessionRun; readonly delegates: AssignmentRunnerFactory },
 ): AsyncGenerator<unknown, void, undefined> {
   const run = options.run;
   const uow = env.uow;
@@ -433,7 +433,7 @@ export async function* executeClaimed(
         metadata: request.metadata,
         settings: effective,
         jobs: new SessionJobHost(env, sessionId, turnId, env.worker),
-        ...(typeof permissions === "string" ? {} : { delegateRunner: options.delegates(env, sessionId, turnId, explicitApprover, permissions) }),
+        ...(typeof permissions === "string" ? {} : { assignmentRunner: options.delegates(env, sessionId, turnId, explicitApprover, permissions) }),
         turnId,
         seq: events.seq,
         traceparent: request.traceparent,
@@ -518,3 +518,5 @@ export async function* executeClaimed(
   await endEdges(env, turnId);
   yield { kind: "turn_result", turn: closed, response: done, nextTurn } satisfies TurnResult;
 }
+
+export type DelegateRunnerFactory = AssignmentRunnerFactory;

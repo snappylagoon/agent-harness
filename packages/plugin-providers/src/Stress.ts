@@ -6,7 +6,7 @@ import { dirname } from "node:path";
 import { z } from "zod";
 
 import { definePlugin } from "@agent-harness/kernel";
-import { setDefaultRunningDelegates, setMaxModelStreams } from "@agent-harness/agent";
+import { setDefaultRunningDelegates as setDefaultRunningSubagents, setMaxModelStreams } from "@agent-harness/agent";
 import {
   AiCallErrorKind,
   AiProviderModelSchema,
@@ -350,7 +350,7 @@ function faultError(fault: StressFaultKind): AiCallError | undefined {
   }
 }
 
-function limitsFromEnv(): { modelStreams?: number; runningDelegates?: number } | undefined {
+function limitsFromEnv(): z.output<typeof LimitsSchema> | undefined {
   const raw = process.env[STRESS_ENV_LIMITS];
   if (raw === undefined || raw.trim() === "") return undefined;
   const parsed = LimitsSchema.safeParse(JSON.parse(raw));
@@ -359,6 +359,7 @@ function limitsFromEnv(): { modelStreams?: number; runningDelegates?: number } |
 
 const LimitsSchema = z.strictObject({
   modelStreams: z.number().int().min(1).optional(),
+  runningSubagents: z.number().int().min(1).optional(),
   runningDelegates: z.number().int().min(1).optional(),
 });
 
@@ -384,7 +385,8 @@ export default definePlugin<StressOptions>({
     const limits = options.limits ?? limitsFromEnv();
     if (limits !== undefined) {
       if (limits.modelStreams !== undefined) setMaxModelStreams(limits.modelStreams);
-      if (limits.runningDelegates !== undefined) setDefaultRunningDelegates(limits.runningDelegates);
+      const runningSubagents = limits.runningSubagents ?? limits.runningDelegates;
+      if (runningSubagents !== undefined) setDefaultRunningSubagents(runningSubagents);
     }
     const provider = AiProviderSchema.parse({ id: options.id, protocol: STRESS_PROTOCOL });
     const binding = new StressBinding({

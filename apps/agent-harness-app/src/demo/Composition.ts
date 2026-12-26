@@ -44,7 +44,7 @@ export function demoComposition(turns: readonly DemoTurn[]): { components: DemoC
     ["skill", "house-style", 30],
     ["tool_definition", "bash", 45],
     ["tool_definition", "write_note", 38],
-    ["tool_definition", "delegate", 33],
+    ["tool_definition", "agent_start", 33],
     ["tool_definition", "docs___search", 36],
     ["tool_definition", "docs___fetch", 22],
     ["user", null, sum((turn) => tokens(turn.userText) + 4)],

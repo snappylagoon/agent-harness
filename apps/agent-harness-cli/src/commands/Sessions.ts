@@ -540,22 +540,22 @@ const children: Command = {
   },
 };
 
-const delegates: Command = {
-  path: ["sessions", "delegates"],
-  summary: "The delegates of a chat or of a whole project, oldest first, with the state of their work and their task",
+const subagentsCommand = (name: "subagents" | "delegates"): Command => ({
+  path: ["sessions", name],
+  summary: "The subagents of a chat or of a whole project, oldest first, with the state of their work and their assignment",
   usage: "[<session-id>]",
   min: 0,
   max: 1,
   client: true,
   flags: [flag("project", "string", "Every chat of this project (id) instead of one chat", { value: "<project-id>" })],
-  examples: ["agha sessions delegates ses_1", "agha sessions delegates --project prj_1 --json"],
+  examples: [`agha sessions ${name} ses_1`, `agha sessions ${name} --project prj_1 --json`],
   async run(ctx) {
     const project = ctx.flags.string("project");
     const chat = ctx.args[0];
     if ((chat === undefined) === (project === undefined)) {
       throw new UsageError("give a session id or --project, not both and not neither");
     }
-    const got = await ctx.client.sessions.delegates({ ...(chat === undefined ? {} : { sessionId: chat }), ...(project === undefined ? {} : { projectId: project }) });
+    const got = await ctx.client.sessions[name]({ ...(chat === undefined ? {} : { sessionId: chat }), ...(project === undefined ? {} : { projectId: project }) });
     ctx.print(got, () =>
       orNone(
         renderTable(
@@ -563,11 +563,11 @@ const delegates: Command = {
           got.items.map((d) => [d.id, d.parentSessionId, d.agentStateCause === null ? d.agentState : `${d.agentState} (${d.agentStateCause})`, d.turnState, d.pendingApprovals, shorten(d.task, 50)]),
         ),
         got.items.length,
-        "delegates",
+        name,
       ),
     );
   },
-};
+});
 
 const attention: Command = {
   path: ["sessions", "attention"],
@@ -596,7 +596,7 @@ const attention: Command = {
 
 const seen: Command = {
   path: ["sessions", "seen"],
-  summary: "Mark a session as seen by you now (a delegate that is done becomes idle for you)",
+  summary: "Mark a session as seen by you now (a subagent that is done becomes idle for you)",
   usage: "<session-id>",
   min: 1,
   max: 1,
@@ -1104,7 +1104,8 @@ export const SESSION_COMMANDS: readonly Command[] = [
   projectUnbind,
   agentHistory,
   children,
-  delegates,
+  subagentsCommand("subagents"),
+  subagentsCommand("delegates"),
   attention,
   seen,
   summaries,

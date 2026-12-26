@@ -5,7 +5,7 @@ import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { AiFileSchema } from "@agent-harness/core";
 import type { AiFile } from "@agent-harness/core";
 import { AiToolSchema } from "@agent-harness/core/ToolDefinition";
-import type { IAiDelegateRunner } from "../Delegates";
+import type { IAgentAssignmentRunner, LegacyAssignmentRunner } from "../AgentAssignments";
 import type { IAiJobHost } from "./Jobs";
 import { AiPermissionSettingsSchema } from "./Permissions";
 
@@ -207,7 +207,8 @@ export const AiToolInvocationSchema = z
     signal: z.custom<AbortSignal>((value) => value instanceof AbortSignal).optional(),
     jobs: z.custom<IAiJobHost>((value) => typeof value === "object" && value !== null).optional(),
     conversationId: z.string().min(1).nullable().optional(),
-    delegates: z.custom<IAiDelegateRunner>((value) => typeof value === "object" && value !== null).optional(),
+    assignments: z.custom<IAgentAssignmentRunner>((value) => typeof value === "object" && value !== null).optional(),
+    delegates: z.custom<LegacyAssignmentRunner>((value) => typeof value === "object" && value !== null).optional(),
     permissions: z.lazy(() => AiPermissionSettingsSchema).optional(),
   })
   .readonly();

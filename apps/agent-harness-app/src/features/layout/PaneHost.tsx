@@ -28,7 +28,7 @@ import { AttentionState } from "../attention/Attention";
 import { StateDot } from "../attention/StateDot";
 import { setJumpScope } from "../attention/useAttention";
 import { ISSUE_STATE } from "../board/Board";
-import { TasksForChat } from "../board/DelegateTasksView";
+import { TasksForChat } from "../board/AssignmentTasksView";
 import { useIssues } from "../board/useBoard";
 import { normalizeAddress, reasonText } from "../browser/Address";
 import { BrowserSurface } from "../browser/BrowserSurface";

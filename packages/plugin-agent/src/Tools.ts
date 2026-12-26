@@ -138,7 +138,12 @@ export class RegistryToolRuntime implements IAiToolRuntime {
       return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", wrong);
     }
     const extras: Record<string, unknown> = { callId: call.callId };
-    for (const key of ["jobs", "delegates", "caller", "conversationId"] as const) {
+    const assignments = ("assignments" in call ? call.assignments : undefined) ?? call.delegates;
+    if (assignments !== undefined && assignments !== null) {
+      extras.assignments = assignments;
+      extras.delegates = assignments;
+    }
+    for (const key of ["jobs", "caller", "conversationId"] as const) {
       if (call[key] !== undefined && call[key] !== null) {
         extras[key] = call[key];
       }

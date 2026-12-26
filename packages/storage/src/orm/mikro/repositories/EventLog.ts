@@ -1,15 +1,24 @@
 
-import type { BusEvent } from "@agent-harness/event-bus";
+import { assignmentEventNames, assignmentEventTypeOf, type BusEvent } from "@agent-harness/event-bus";
 import type { EventAppend, EventConsumerRecord, EventDeadLetterRecord, IEventLog } from "../../../EventLog";
 import { eventChannel } from "../../../EventWake";
 import { EventConsumerEntity, EventDeadLetterEntity, EventLogEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 
+// Include historical names in queries while preserving the original replay envelope.
+function replayTypes(types: readonly string[]): string[] {
+  return [...new Set(types.flatMap((type) => assignmentEventNames(type) ?? [type]))];
+}
+
 export class MikroEventLog implements IEventLog {
   constructor(private readonly unit: MikroUnit) {}
-  async get(id: string): Promise<BusEvent | null> { return this.unit.one<BusEvent>(EventLogEntity, { id }); }
+  async get(id: string): Promise<BusEvent | null> {
+    const found = await this.unit.one<BusEvent>(EventLogEntity, { id });
+    return found;
+  }
 
-  async append(event: EventAppend): Promise<BusEvent> {
+  async append(input: EventAppend): Promise<BusEvent> {
+    const event = { ...input, type: assignmentEventTypeOf(input.type) ?? input.type };
     const seq = await this.unit.use(async (em) => {
       const inserted = await em.insert(EventLogEntity, { ...event } as never);
       if (this.unit.dialect === "postgres") {
@@ -21,8 +30,9 @@ export class MikroEventLog implements IEventLog {
   }
 
   async read(after: number, limit: number, types?: readonly string[]): Promise<BusEvent[]> {
-    const where = types === undefined ? { seq: { $gt: after } } : { seq: { $gt: after }, type: { $in: [...types] } };
-    return await this.unit.rows<BusEvent>(EventLogEntity, where, { orderBy: { seq: "asc" }, limit });
+    const where = types === undefined ? { seq: { $gt: after } } : { seq: { $gt: after }, type: { $in: replayTypes(types) } };
+    const rows = await this.unit.rows<BusEvent>(EventLogEntity, where, { orderBy: { seq: "asc" }, limit });
+    return rows;
   }
 
   async head(): Promise<number> {

@@ -19,6 +19,8 @@ export const RunKind = { Review: "review", Work: "work" } as const;
 export type RunKind = (typeof RunKind)[keyof typeof RunKind];
 
 export const ReviewEventKind = {
+  AssignmentStart: "assignment_start",
+  /** @deprecated Legacy event input. */
   DelegateStart: "delegate_start",
   ReviewStart: "review_start",
   TurnEnd: "turn_end",
@@ -35,7 +37,7 @@ export const ReviewVerdict = { Complete: "complete", Incomplete: "incomplete" } 
 export type ReviewVerdict = (typeof ReviewVerdict)[keyof typeof ReviewVerdict];
 
 export type ReviewEvent =
-  | { readonly kind: typeof ReviewEventKind.DelegateStart; readonly scoped: boolean; readonly agent: string }
+  | { readonly kind: typeof ReviewEventKind.AssignmentStart | typeof ReviewEventKind.DelegateStart; readonly scoped: boolean; readonly agent: string }
   | { readonly kind: typeof ReviewEventKind.ReviewStart }
   | { readonly kind: typeof ReviewEventKind.TurnEnd; readonly run: RunKind; readonly outcome: AiTurnOutcome }
   | { readonly kind: typeof ReviewEventKind.ResultRequest; readonly jobState: AiJobState; readonly agent: string; readonly settingReviewer: boolean }
@@ -43,7 +45,7 @@ export type ReviewEvent =
   | { readonly kind: typeof ReviewEventKind.ReviewTool; readonly ownIssue: number | null; readonly number: number; readonly verdict: ReviewVerdict };
 
 export type ReviewDecision =
-  | { readonly kind: typeof ReviewEventKind.DelegateStart; readonly run: RunKind }
+  | { readonly kind: typeof ReviewEventKind.AssignmentStart | typeof ReviewEventKind.DelegateStart; readonly run: RunKind }
   | { readonly kind: typeof ReviewEventKind.ReviewStart; readonly link: true; readonly comment: true; readonly state: null }
   | { readonly kind: typeof ReviewEventKind.TurnEnd; readonly state: typeof IssueState.InReview | null }
   | { readonly kind: typeof ReviewEventKind.ResultRequest; readonly review: boolean }
@@ -68,6 +70,7 @@ function stateAfter(state: ReviewState, issueState: IssueState): ReviewPhase {
 export function reviewStep(state: ReviewState, event: ReviewEvent): ReviewTransition {
   const phase = phaseOf(state);
   switch (event.kind) {
+    case ReviewEventKind.AssignmentStart:
     case ReviewEventKind.DelegateStart: {
       const run = !event.scoped && isReviewRun({ state: state.issueState }) ? RunKind.Review : RunKind.Work;
       return { phase: run === RunKind.Review ? phase : stateAfter(state, IssueState.InProgress), decision: { kind: event.kind, run } };
@@ -96,6 +99,6 @@ export function reviewStep(state: ReviewState, event: ReviewEvent): ReviewTransi
 }
 
 export function runKindOf(issueState: IssueState, scoped: boolean, agent: string): RunKind {
-  const { decision } = reviewStep({ issueState, rounds: 0 }, { kind: ReviewEventKind.DelegateStart, scoped, agent });
-  return decision.kind === ReviewEventKind.DelegateStart ? decision.run : RunKind.Work;
+  const { decision } = reviewStep({ issueState, rounds: 0 }, { kind: ReviewEventKind.AssignmentStart, scoped, agent });
+  return decision.kind === ReviewEventKind.AssignmentStart ? decision.run : RunKind.Work;
 }

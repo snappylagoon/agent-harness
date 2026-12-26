@@ -428,6 +428,13 @@ describe("card and offering attributes", () => {
     expect(() => AiLabModelSchema.parse({ id: "m", labId: "lab", name: "M", settings, expiresOn: "soon" })).toThrow();
   });
 
+  test("resolution keeps the prompt ceiling separate from the window and reply ceiling", () => {
+    const provider = AiProviderSchema.parse({ id: "p", protocol: "x" });
+    const offering = AiProviderModelSchema.parse({ providerId: "p", id: "m", settings, maxPromptTokens: 60 });
+    const { input, output } = resolve(provider, offering).capabilities;
+    expect([input.maxTokens, input.maxPromptTokens, output.maxTokens]).toEqual([100, 60, 10]);
+  });
+
   test("a model past its expiresOn resolves, flagged deprecated, with the date", () => {
     const lab = AiLabModelSchema.parse({ id: "m", labId: "lab", name: "M", settings, expiresOn: "2026-06-30" });
     const provider = AiProviderSchema.parse({ id: "p", protocol: "x" });

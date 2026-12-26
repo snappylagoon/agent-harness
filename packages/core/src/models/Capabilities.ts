@@ -230,6 +230,7 @@ export const AiInputCapabilitiesSchema = AiPartialInputCapabilitiesObject.extend
   modalities: AiFileMediumSetSchema.min(1),
   limits: AiModalityLimitsSchema.default(() => AiModalityLimitsSchema.parse({})),
   maxTokens: z.number().int().gt(0),
+  maxPromptTokens: z.number().int().gt(0).optional(),
   inputsPerCall: z.number().int().gt(0).default(1),
   mixedInputs: z.boolean().default(false),
   parameters: AiParameterSetSchema.default(() => new Set<AiParameter>()),

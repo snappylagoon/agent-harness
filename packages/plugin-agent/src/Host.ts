@@ -5,6 +5,8 @@ import type { Context } from "@agent-harness/kernel";
 
 import {
   AiAgent,
+  AiAgentConfigSchema,
+  operationSettings,
   type AiGraph,
   type AgentAssignment,
   type AiAgentEvent,
@@ -182,7 +184,16 @@ export async function registryAgent(ctx: Context, spec: IRegistryAgentSpec): Pro
   const cwd = spec.harnessCwd ?? spec.workspace ?? process.cwd();
   const harness = await ctx.harnessRouter.harnessFor(harnessId, { cwd, model: spec.model });
   const assignments = spec.assignments ?? spec.delegates ?? [];
-  const graph = harness === null && spec.compaction !== false ? compactedLoop(spec.compaction === true ? {} : spec.compaction) : null;
+  let graph: AiGraph | null = null;
+  if (harness === null && spec.compaction !== false) {
+    const settings = AiAgentConfigSchema.parse(spec.settings ?? {});
+    const { options } = operationSettings(settings.operations, OPERATIONS["compaction.context"].id);
+    graph = compactedLoop({
+      over: options.summarize_over_tokens,
+      overRatio: options.over_ratio,
+      ...(spec.compaction === true ? {} : spec.compaction),
+    });
+  }
   const registered = new RegistryToolRuntime(ctx, spec.tools ?? null);
   const tools = spec.turnTools === undefined ? registered : new AiToolUnion([registered, spec.turnTools]);
   const extraSkills = spec.skills ?? [];

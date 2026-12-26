@@ -58,6 +58,7 @@ export const TokenLimitKind = { Known: "known", Unknown: "unknown", NotApplicabl
 export type TokenLimitView = {
   readonly label: string;
   readonly shortLabel: string;
+  readonly explanation: string;
   readonly kind: (typeof TokenLimitKind)[keyof typeof TokenLimitKind];
   readonly text: string;
   readonly source?: string;
@@ -67,17 +68,17 @@ export type TokenLimitView = {
 export const tokenCount = (value: unknown): number | undefined => typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
 
 const QUANTITIES = [
-  ["contextTokens", "Context", "Context"],
-  ["maxPromptTokens", "Max prompt", "Prompt"],
-  ["maxOutputTokens", "Max output", "Output"],
+  ["contextTokens", "Context", "Context", "Total tokens shared by the input and the generated reply."],
+  ["maxPromptTokens", "Max prompt", "Prompt", "Maximum input tokens, including instructions, history, tools and the current request."],
+  ["maxOutputTokens", "Max output", "Output", "Maximum tokens the model can generate in one reply."],
 ] as const;
 
 export function tokenLimitViews(limits: ModelLimits = {}): TokenLimitView[] {
-  return QUANTITIES.map(([key, label, shortLabel]) => {
+  return QUANTITIES.map(([key, label, shortLabel, explanation]) => {
     const value = tokenCount(limits[key]);
     const notApplicable = key === "maxOutputTokens" && value === undefined && limits.outputModalities !== undefined && limits.outputModalities.length > 0 && !limits.outputModalities.includes("text");
     return {
-      label, shortLabel,
+      label, shortLabel, explanation,
       kind: value !== undefined ? TokenLimitKind.Known : notApplicable ? TokenLimitKind.NotApplicable : TokenLimitKind.Unknown,
       text: value !== undefined ? value.toLocaleString("en-US") : notApplicable ? "N/A" : "Unknown",
       source: limits.sources?.[key],

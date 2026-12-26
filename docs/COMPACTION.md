@@ -20,10 +20,11 @@ stored records and old summary runs stay readable) and `AiContextCompacted` (wri
 
 ## The rules
 
-1. **The threshold comes from the model.** `overRatio` (default 0.7) of the called model's context window (its card in the
-   catalogue; 200,000 when the card cannot be read), less the call's own `maxOutputTokens`, which the reply needs. A fixed `over`
-   can be given as well: the lower of the two applies. By default, the conversation graph and the registry agent use the
-   ratio alone. On startup, the built-in Chat settings upgrade from the previous 120,000-token cap if the settings still
+1. **The threshold follows Settings.** Apply `over_ratio` (default 70%) to each known limit. Reserve the requested reply
+   from the context share, up to half that share. The prompt share already covers input alone. Use the lowest available
+   threshold, including any fixed `summarize_over_tokens` cap. If neither limit is available, use the fixed cap directly.
+   With no cap or known limit, apply the percentage and reply reserve to a fallback window of 200,000 tokens.
+   This estimate does not change the model catalogue. On startup, the built-in Chat settings upgrade from the previous 120,000-token cap if the settings still
    match that built-in version. Customized settings keep their chosen cap.
 2. **The size is the provider's count, then a rough one.** The input plus output tokens of the last model call are the base (a
    summary makes that count stale). What was appended since, or all of it for a new conversation or a history loaded from
@@ -111,9 +112,9 @@ packages the instructions, eligible prior messages, recalled memory, and the cur
 - Only what was **said** is replayed (user and assistant text), not tool traffic. Stored text attachments in those messages are
   inlined as labelled text (and their attachment link becomes the label); a file that cannot be read keeps its link with a
   short note instead of failing the turn.
-- The replay fits the newest messages, including any previous summary that fits, in 70% of the selected model's input allowance.
-  The allowance reserves reply space from the total window, or from the prompt limit when only that limit is known. Instructions, skills, recalled
-  memory, notes, and the current request take precedence. Models with unknown limits use a 60,000-token replay budget.
+- Replay fits the newest messages and any previous summary within the compaction budget above. For a known window,
+  replay also limits history to the configured share of the space left after reserving the full reply.
+  Instructions, skills, recalled memory, notes and the current request take precedence.
 - Codex and ACP sessions that resume a native conversation use the history already held by the harness. The host replays earlier chat
   when it starts a new native conversation.
 - A session that switches harness between turns is therefore consistent: the transcript is ours and whole; each harness is shown

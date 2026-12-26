@@ -12,10 +12,31 @@ releaseDom();
 afterEach(cleanup);
 
 const cases: { name: string; execution: SubAgentExecution; values: string[] }[] = [
-  { name: "an override differs from the effective level", execution: { model: "lab/child-model", requestedReasoning: "high", effectiveReasoning: "medium", reasoningSource: "delegate_override" }, values: ["lab/child-model", "high", "medium", "delegate_override"] },
-  { name: "off is a recorded value", execution: { model: "lab/child-model", requestedReasoning: "off", effectiveReasoning: "off", reasoningSource: "session" }, values: ["lab/child-model", "off", "off", "session"] },
-  { name: "an older child has only its model", execution: { model: "lab/old-model" }, values: ["lab/old-model", "Not recorded", "Not recorded", "Not recorded"] },
-  { name: "partial records do not infer missing values", execution: { model: null, requestedReasoning: "high", effectiveReasoning: null, reasoningSource: null }, values: ["Not recorded", "high", "Not recorded", "Not recorded"] },
+  {
+    name: "an override differs from result context settings",
+    execution: { model: "lab/latest-model", execution: { requested: { model: "lab/requested-model", reasoning: "high" }, modelSource: "override", reasoningSource: "override", effective: { model: "lab/effective-model", reasoning: "medium", source: "result_context" } } },
+    values: ["lab/latest-model", "lab/requested-model", "lab/effective-model", "high", "medium", "override", "result_context"],
+  },
+  {
+    name: "off is recorded with resolved settings evidence",
+    execution: { model: "lab/child-model", execution: { requested: { model: "lab/child-model", reasoning: "off" }, modelSource: "inherited", reasoningSource: "inherited", effective: { model: "lab/child-model", reasoning: "off", source: "resolved_settings" } } },
+    values: ["lab/child-model", "lab/child-model", "lab/child-model", "off", "off", "inherited", "resolved_settings"],
+  },
+  {
+    name: "an older child has only its model",
+    execution: { model: "lab/old-model" },
+    values: ["lab/old-model", "Not recorded", "Not recorded", "Not recorded", "Not recorded", "Not recorded", "Not recorded"],
+  },
+  {
+    name: "unknown effective settings do not inherit requested values",
+    execution: { model: null, execution: { requested: { model: "lab/requested-model", reasoning: "high" }, modelSource: "default", reasoningSource: "default", effective: { model: null, reasoning: null, source: "unknown" } } },
+    values: ["Not recorded", "lab/requested-model", "Not recorded", "high", "Not recorded", "default", "unknown"],
+  },
+  {
+    name: "nullable recorded selections remain missing",
+    execution: { model: null, execution: { requested: { model: null, reasoning: null }, modelSource: "unknown", reasoningSource: "unknown", effective: { model: null, reasoning: null, source: "resolved_settings" } } },
+    values: ["Not recorded", "Not recorded", "Not recorded", "Not recorded", "Not recorded", "unknown", "resolved_settings"],
+  },
 ];
 
 describe("sub-agent execution disclosure", () => {
@@ -24,7 +45,7 @@ describe("sub-agent execution disclosure", () => {
       const query = createQueryClient();
       query.setQueryData(keys.sessions.root("lead"), { rootId: "lead", projectId: null });
       query.setQueryData(keys.agents.of({ sessionId: "lead" }), [
-        { id: "other", agentRef: "other", model: "lab/other-model", requestedReasoning: "low" },
+        { id: "other", agentRef: "other", model: "lab/other-model", execution: { requested: { model: "lab/other-model", reasoning: "low" }, reasoningSource: "override", effective: { model: "lab/other-model", reasoning: "low", source: "result_context" } } },
         { id: "child", agentRef: "researcher", title: "Child task", task: "Child task", agentState: "done", agentStateCause: null, startedAt: null, endedAt: null, totalTokens: 0, ...execution },
       ]);
       const ui = render(
@@ -38,7 +59,7 @@ describe("sub-agent execution disclosure", () => {
       const trigger = ui.container.querySelector<HTMLButtonElement>("[data-slot=subagent-trigger]")!;
       fireEvent.click(trigger);
       const details = within(ui.getByLabelText("Sub-agent execution details"));
-      expect(details.getAllByRole("term").map((term) => term.textContent)).toEqual(["Model", "Requested reasoning", "Effective reasoning", "Reasoning source"]);
+      expect(details.getAllByRole("term").map((term) => term.textContent)).toEqual(["Model", "Requested model", "Effective model", "Requested reasoning", "Effective reasoning", "Reasoning source", "Effective evidence source"]);
       expect(details.getAllByRole("definition").map((value) => value.textContent)).toEqual(values);
       query.clear();
     });

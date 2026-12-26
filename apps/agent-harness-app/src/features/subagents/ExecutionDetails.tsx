@@ -1,9 +1,9 @@
 import { ChevronRight } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import type { DelegateItem } from "../sidebar/Agents";
+import type { SubagentItem } from "../sidebar/Agents";
 
-/** Nested sessions.delegates contract; optional for older hosts. */
-export type SubAgentExecution = Pick<DelegateItem, "model" | "execution">;
+/** Nested sessions.subagents contract; optional for older hosts. */
+export type SubAgentExecution = Pick<SubagentItem, "model" | "execution">;
 
 const recorded = (value: string | null | undefined): string => value?.trim() ? value : "Not recorded";
 

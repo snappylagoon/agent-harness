@@ -31,6 +31,21 @@ async function turn(mode: string, approver: boolean): Promise<{ answer: string; 
 }
 
 describe("codex over a scripted app-server", () => {
+  test.each([CodexModelRouteKind.Account, CodexModelRouteKind.Gateway])("reports quota only on the account route: %s", async kind => {
+    const codexRoute = kind === CodexModelRouteKind.Account ? { kind, modelId: "native-one" } : { kind, address: "x:y" };
+    const harness = new CodexAppServerHarness({ cwd: dir, command: [process.execPath, stub, "quota"], options: { codexRoute } });
+    const readings: number[] = [];
+    harness.observeAccountUsage((_runtime, account) => {
+      expect(account).toBe("fixture@example.test");
+      return usage => readings.push(...usage.windows.map(window => window.usedPercent));
+    });
+    try {
+      const agent = new AiAgent("worker", { model: "native-one", client: new GatewayModel([]), harness, approver: async () => false } as never);
+      expect((await agent.request("answer", { caller: USER })).status).toBe("completed");
+      expect(readings).toEqual(kind === CodexModelRouteKind.Account ? [42] : []);
+    } finally { harness.stop(); }
+  }, 20_000);
+
   test("an unadvertised reasoning choice is refused before a turn starts", async () => {
     const harness = new CodexAppServerHarness({ cwd: dir, command: [process.execPath, stub, "account"], options: { codexRoute: { kind: CodexModelRouteKind.Account, modelId: "native-two" } } });
     expect(await harness.textSettings("native-two", { reasoning: "high" })).toMatchObject({ code: AiErrorCode.InvalidRequest });

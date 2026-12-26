@@ -168,6 +168,7 @@ describe("what an event invalidates", () => {
     [EventType.ToolGroupsChanged, [keys.commands.toolsAll, keys.commands.toolGroups]],
     [EventType.ScriptToolsChanged, [keys.commands.toolsAll, keys.commands.toolGroups, keys.commands.skills]],
     [EventType.BrowserProfilesChanged, [keys.commands.browserProfiles]],
+    [EventType.HarnessAccountUsageChanged, [keys.usage.accounts]],
     [EventType.HarnessAvailabilityChanged, [keys.harnesses.status, keys.harnesses.models]],
     [EventType.EmbeddingChanged, [keys.config.embedding, keys.config.doctor]],
     [EventType.SystemPromptChanged, [keys.systemPrompt]],

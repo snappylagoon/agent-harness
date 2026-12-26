@@ -1,5 +1,7 @@
-import { readAntigravityAccountUsage, readClaudeAccountUsage, readCodexAccountUsage } from "@agent-harness/harnesses";
+import { readAntigravityAccountUsage, readClaudeAccountUsage, probeCodexQuota, type CodexRuntime } from "@agent-harness/harnesses";
 import { AccountUsageKind, UsageAccountId, type AccountUsageRow } from "@agent-harness/protocol";
+
+import { CodexQuotaState } from "./CodexQuota";
 
 type Row = Record<string, unknown>;
 const object = (value: unknown): Row => typeof value === "object" && value !== null ? value as Row : {};
@@ -26,16 +28,26 @@ export function openRouterBalance(credits: unknown, key: unknown): Pick<Extract<
   return { balances, spent, note: total === null || used === null ? "Account balance unavailable with this key; showing key usage." : null };
 }
 
-export type AccountUsageDependencies = { readonly env?: Readonly<Record<string, string | undefined>>; readonly fetch?: typeof globalThis.fetch; readonly codex?: typeof readCodexAccountUsage; readonly antigravity?: typeof readAntigravityAccountUsage; readonly claude?: typeof readClaudeAccountUsage; readonly now?: () => number };
+export type AccountUsageDependencies = { readonly env?: Readonly<Record<string, string | undefined>>; readonly fetch?: (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => ReturnType<typeof fetch>; readonly codex?: typeof probeCodexQuota; readonly codexRuntime?: CodexRuntime; readonly codexChanged?: () => void; readonly antigravity?: typeof readAntigravityAccountUsage; readonly claude?: typeof readClaudeAccountUsage; readonly now?: () => number };
 const CachePhase = { Empty: "empty", Loading: "loading", Ready: "ready" } as const;
 type Snapshot = { readonly accounts: readonly AccountUsageRow[] };
 type Cache = { readonly phase: typeof CachePhase.Empty } | { readonly phase: typeof CachePhase.Loading; readonly request: Promise<Snapshot> } | { readonly phase: typeof CachePhase.Ready; readonly expiresAt: number; readonly value: Snapshot };
 
 export class AccountUsageState {
   #cache: Cache = { phase: CachePhase.Empty };
-  constructor(private readonly dependencies: AccountUsageDependencies = {}) {}
+  readonly codex: CodexQuotaState;
 
-  read(refresh = false): Promise<Snapshot> {
+  constructor(private readonly dependencies: AccountUsageDependencies = {}) {
+    const runtime = dependencies.codexRuntime;
+    this.codex = new CodexQuotaState(runtime === undefined ? undefined : () => runtime, dependencies.codex, dependencies.now, dependencies.codexChanged);
+  }
+
+  async read(refresh = false): Promise<Snapshot> {
+    const [other] = await Promise.all([this.#readOtherAccounts(refresh), this.codex.read(refresh)]);
+    return { accounts: [this.codex.current(), ...other.accounts] };
+  }
+
+  #readOtherAccounts(refresh: boolean): Promise<Snapshot> {
     if (this.#cache.phase === CachePhase.Loading) return this.#cache.request;
     const now = this.dependencies.now ?? Date.now;
     if (!refresh && this.#cache.phase === CachePhase.Ready && this.#cache.expiresAt > now()) return Promise.resolve(this.#cache.value);
@@ -55,14 +67,6 @@ export class AccountUsageState {
       const response = await (this.dependencies.fetch ?? fetch)(url, { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10_000), redirect: "error" });
       if (!response.ok) throw new Error(`Account request failed (HTTP ${response.status})`);
       return response.json();
-    };
-    const codex = async (): Promise<AccountUsageRow> => {
-      try {
-        const usage = await (this.dependencies.codex ?? readCodexAccountUsage)();
-        if (usage === null) return unavailable(UsageAccountId.Codex, "Codex", "Sign in to a ChatGPT account under Settings > Harnesses.");
-        if (usage.windows.length === 0) return unavailable(UsageAccountId.Codex, "Codex", "This account did not report subscription windows.");
-        return { id: UsageAccountId.Codex, name: "Codex", checkedAt, state: AccountUsageKind.Limits, ...usage };
-      } catch { return unavailable(UsageAccountId.Codex, "Codex", "Could not read Codex limits. Check the CLI login and try Refresh."); }
     };
     const provider = async (id: typeof UsageAccountId.DeepSeek | typeof UsageAccountId.OpenRouter, name: string, variable: string): Promise<AccountUsageRow> => {
       const key = env[variable]?.trim();
@@ -89,7 +93,7 @@ export class AccountUsageState {
         return { id: UsageAccountId.ClaudeCode, name: "Claude Code", checkedAt, state: AccountUsageKind.Limits, ...usage };
       } catch { return unavailable(UsageAccountId.ClaudeCode, "Claude Code", "Could not read Claude Code limits. Run `claude login` if the session expired, then try Refresh."); }
     };
-    const accounts = await Promise.all([codex(), antigravity(), provider(UsageAccountId.DeepSeek, "DeepSeek", "DEEPSEEK_API_KEY"), provider(UsageAccountId.OpenRouter, "OpenRouter", "OPENROUTER_API_KEY"), claude()]);
+    const accounts = await Promise.all([antigravity(), provider(UsageAccountId.DeepSeek, "DeepSeek", "DEEPSEEK_API_KEY"), provider(UsageAccountId.OpenRouter, "OpenRouter", "OPENROUTER_API_KEY"), claude()]);
     accounts.push(...([[UsageAccountId.Grok, "Grok"]] as const).map(([id, name]) => unavailable(id, name, "Account usage is not available through this harness integration.")));
     return { accounts };
   }

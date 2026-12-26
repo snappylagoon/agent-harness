@@ -4,6 +4,7 @@ import type { Context } from "@agent-harness/kernel";
 import { liveClock } from "@agent-harness/kernel";
 import { hostAgentCatalog } from "./BoundAgent";
 import { registryPromptSource } from "@agent-harness/plugin-agent";
+import { CodexAppServerHarness, type CodexQuotaObserver } from "@agent-harness/harnesses";
 import type { HarnessRouter } from "@agent-harness/plugin-harnesses/Router";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { liveEmbedding } from "@agent-harness/plugin-seams/Embedding";
@@ -20,6 +21,7 @@ import type { TurnWakeups } from "@agent-harness/sessions/Wakeups";
 
 export type EnvFixed = {
   readonly worker: string;
+  readonly codexQuotaObserver?: CodexQuotaObserver;
   readonly agents: IAgentSource | null;
   readonly turnWorkflow?: SessionEnv["turnWorkflow"];
   readonly projectTitleForSession?: SessionEnv["projectTitleForSession"];
@@ -49,7 +51,7 @@ function scrubbed(ctx: Context, text: string): string {
 }
 
 class MountedHarnesses extends AiHarnessRegistry {
-  constructor(private readonly ctx: Context) {
+  constructor(private readonly ctx: Context, private readonly codexQuotaObserver: CodexQuotaObserver | undefined) {
     super();
   }
 
@@ -81,7 +83,9 @@ class MountedHarnesses extends AiHarnessRegistry {
 
   override build(name: string, options: Readonly<Record<string, unknown>> = {}): ReturnType<AiHarnessRegistry["build"]> {
     const router = this.router();
-    return router === undefined ? AiHarnessRegistry.default().build(name, options) : router.legacyRegistry().build(router.route(name).id, options);
+    const harness = router === undefined ? AiHarnessRegistry.default().build(name, options) : router.legacyRegistry().build(router.route(name).id, options);
+    if (harness instanceof CodexAppServerHarness && this.codexQuotaObserver !== undefined) harness.observeAccountUsage(this.codexQuotaObserver);
+    return harness;
   }
 }
 
@@ -93,7 +97,7 @@ export function liveSessionEnv(
 ): SessionEnv {
   const clock = liveClock(ctx);
   const embedding = liveEmbedding(ctx);
-  const harnesses = new MountedHarnesses(ctx);
+  const harnesses = new MountedHarnesses(ctx, fixed.codexQuotaObserver);
   const access = liveAccess(ctx);
   const prompts = registryPromptSource(ctx);
   const env: SessionEnv = {

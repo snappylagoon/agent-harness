@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { AccountUsageState, deepSeekBalances, openRouterBalance } from "@agent-harness/host/methods/AccountUsage";
-import { parseClaudeAccountUsage, parseCodexAccountUsage, readClaudeAccountUsage } from "@agent-harness/harnesses";
+import { deferred } from "@agent-harness/core";
+import { UsageAccountId } from "@agent-harness/protocol";
+import { parseClaudeAccountUsage, parseCodexAccountUsage, readClaudeAccountUsage, probeCodexQuota } from "@agent-harness/harnesses";
 
 describe("account usage snapshots", () => {
   test.each([
@@ -16,21 +18,73 @@ describe("account usage snapshots", () => {
   test("Codex reads both reported windows and excludes identity", () => {
     expect(parseCodexAccountUsage({ rateLimits: { planType: "pro", email: "private", primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: 1_800_000_000 }, secondary: { usedPercent: 3, windowDurationMins: 10080, resetsAt: null } } })).toEqual({ plan: "pro", windows: [{ label: "5h", usedPercent: 12, resetsAt: "2027-01-15T08:00:00.000Z" }, { label: "7d", usedPercent: 3, resetsAt: null }] });
   });
-  test.each([{}, { rateLimits: { primary: { usedPercent: -1 } } }, { rateLimits: { primary: { usedPercent: "0" } } }])("unknown Codex data is not zero usage: %j", value => expect(parseCodexAccountUsage(value).windows).toEqual([]));
+  test.each([
+    { codex: {}, expected: 12 },
+    { codex: { primary: { usedPercent: -1 } }, expected: 12 },
+    { codex: { primary: { usedPercent: 0 } }, expected: 0 },
+  ])("Codex map uses legacy only if its windows are unusable: %j", ({ codex, expected }) => {
+    const usage = parseCodexAccountUsage({ rateLimitsByLimitId: { codex }, rateLimits: { primary: { usedPercent: 12 } } });
+    expect(usage.windows[0]?.usedPercent).toBe(expected);
+  });
+  test.each([{}, { rateLimits: { primary: { usedPercent: -1 } } }, { rateLimits: { primary: { usedPercent: "0" } } }, { rateLimits: { limitId: "another-quota", primary: { usedPercent: 40 } } }])("unknown Codex data is not zero usage: %j", value => expect(parseCodexAccountUsage(value).windows).toEqual([]));
   test("cache joins concurrent reads, expires, and explicit refresh retries failures without exposing keys", async () => {
     let time = 0, calls = 0;
-    const state = new AccountUsageState({ env: { DEEPSEEK_API_KEY: "private-key" }, now: () => time, codex: async () => null, antigravity: async () => null, claude: async () => null, fetch: (async (_url, init) => { calls++; expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer private-key"); throw new Error("private-key"); }) as typeof fetch });
+    const state = new AccountUsageState({ env: { DEEPSEEK_API_KEY: "private-key" }, now: () => time, codex: async () => null, antigravity: async () => null, claude: async () => null, fetch: async (_url, init) => { calls++; expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer private-key"); throw new Error("private-key"); } });
     const first = state.read();
-    expect(state.read()).toBe(first);
-    const snapshot = await first;
+    const [snapshot] = await Promise.all([first, state.read()]);
     expect(JSON.stringify(snapshot)).not.toContain("private-key");
     expect(snapshot.accounts.find(row => row.id === "deepseek")?.state).toBe("unavailable");
     await state.read(); expect(calls).toBe(1);
     await state.read(true); expect(calls).toBe(2);
     time = 60_001; await state.read(); expect(calls).toBe(3);
   });
+  const runtime = { command: ["codex"], env: { CODEX_HOME: "profile" } };
+  const usage = (usedPercent: number) => ({ plan: "pro", windows: [{ label: "7d", usedPercent, resetsAt: null }] });
+  const codexOf = (snapshot: Awaited<ReturnType<AccountUsageState["read"]>>) => snapshot.accounts.find(row => row.id === UsageAccountId.Codex);
+  const codexState = (codex: typeof probeCodexQuota, codexChanged?: () => void) => new AccountUsageState({
+    env: {}, codex, codexRuntime: runtime, antigravity: async () => null, claude: async () => null,
+    ...(codexChanged === undefined ? {} : { codexChanged }),
+  });
+
+  test.each([false, true])("a live Codex reading wins over a delayed probe (fails=%s)", async fails => {
+    const delayed = deferred<Awaited<ReturnType<typeof probeCodexQuota>>>();
+    let reads = 0, changes = 0;
+    const state = codexState(() => ++reads === 1 ? delayed.promise : Promise.resolve({ account: "account-a", usage: usage(45) }), () => { changes++; });
+    const report = state.codex.observe(runtime, "account-a")!;
+    const loading = state.read();
+    report(usage(42));
+    expect(codexOf(await loading)).toMatchObject({ windows: usage(42).windows });
+    if (fails) delayed.reject(new Error("offline"));
+    else delayed.resolve({ account: "account-a", usage: usage(12) });
+    await delayed.promise.catch(() => undefined);
+    expect(codexOf(await state.read())).toMatchObject({ windows: usage(42).windows });
+    expect(changes).toBe(1);
+    expect(reads).toBe(1);
+    expect(codexOf(await state.read(true))).toMatchObject({ windows: usage(45).windows });
+  });
+
+  test("a failed refresh retains the original check time until the account changes", async () => {
+    let identity = "account-a";
+    const state = codexState(async () => ({ account: identity, usage: null }));
+    state.codex.observe(runtime, identity)!(usage(42));
+    const first = codexOf(await state.read());
+    expect(codexOf(await state.read(true))).toMatchObject({ state: "limits", checkedAt: first?.checkedAt, windows: usage(42).windows, stale: true });
+    identity = "account-b";
+    expect(codexOf(await state.read(true))).toMatchObject({ state: "unavailable" });
+  });
+
+  test("other runtimes and superseded account connections cannot supply the visible quota", async () => {
+    const state = codexState(async () => null);
+    const old = state.codex.observe(runtime, "account-a")!;
+    state.codex.observe(runtime, "account-b")!(usage(30));
+    old(usage(42));
+    expect(state.codex.observe({ ...runtime, env: { CODEX_HOME: "other-profile" } }, "account-a")).toBeUndefined();
+    expect(state.codex.observe({ ...runtime, command: ["other-codex"] }, "account-a")).toBeUndefined();
+    expect(codexOf(await state.read())).toMatchObject({ windows: usage(30).windows });
+  });
+
   test("one denied provider does not hide another provider's balance", async () => {
-    const state = new AccountUsageState({ env: { DEEPSEEK_API_KEY: "d", OPENROUTER_API_KEY: "o" }, codex: async () => null, antigravity: async () => null, claude: async () => null, fetch: (async url => new Response(JSON.stringify(String(url).includes("deepseek") ? { balance_infos: [{ currency: "USD", total_balance: "76.44" }] } : {}), { status: String(url).includes("deepseek") ? 200 : 401 })) as typeof fetch });
+    const state = new AccountUsageState({ env: { DEEPSEEK_API_KEY: "d", OPENROUTER_API_KEY: "o" }, codex: async () => null, antigravity: async () => null, claude: async () => null, fetch: async url => new Response(JSON.stringify(String(url).includes("deepseek") ? { balance_infos: [{ currency: "USD", total_balance: "76.44" }] } : {}), { status: String(url).includes("deepseek") ? 200 : 401 }) });
     const result = await state.read();
     expect(result.accounts.find(row => row.id === "deepseek")?.state).toBe("balance");
     expect(result.accounts.find(row => row.id === "openrouter")?.state).toBe("unavailable");

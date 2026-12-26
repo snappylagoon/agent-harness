@@ -225,6 +225,8 @@ Facts behind it:
 
 ## Codex app-server protocol
 
+Codex subscription quotas come from `account/rateLimits/read` and live `account/rateLimits/updated` notifications. The host shares the latest reading for its managed CLI and Codex home. Live updates require a verified ChatGPT account and are ignored for gateway turns and other runtimes. Account changes clear the prior account's reading. A live reading supersedes an already-running probe, and a failed probe keeps the last reading for that account marked stale. Quota readings are separate from thread token usage and the context meter.
+
 `codex app-server` speaks JSON-RPC 2.0 as one JSON object per line on stdin and stdout, **without** the `"jsonrpc":"2.0"` member (the connection of `packages/acp` is opened with `omitJsonRpcHeader`). Method names live in `packages/harnesses/src/codex/Protocol.ts` (`CodexMethod`, `CodexApprovalRequest`, `CodexNotification`); the table below was verified against `codex-cli 0.178.0` (OpenAI's app-server page, the schema `codex app-server generate-json-schema` writes, and a run of the real binary against a scripted model). The recorded version is `codex-cli 0.178.`; another is refused (`cli_version_unsupported`) until recorded. The run with a person's own login is pending.
 
 | Direction | Method | Use |

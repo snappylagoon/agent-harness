@@ -19,11 +19,42 @@ test("the account footer opens separate Codex windows and provider balances", as
   const { view } = setup();
   const trigger = await waitFor(() => view.getByRole("button", { name: "Account usage and balances" }));
   await waitFor(() => expect(trigger.textContent).toContain("$76.44"));
-  expect(trigger.textContent).not.toContain("Used");
+  expect(trigger.textContent).toContain("7d · 3%");
   fireEvent.click(trigger);
   const list = await waitFor(() => view.getByRole("list", { name: "Account usage" }));
   expect(within(list).getByRole("progressbar", { name: "Codex 7d usage" }).getAttribute("aria-valuenow")).toBe("3");
   expect(list.textContent).toContain("Key spend: $5.50");
+});
+
+test("the open Codex countdown ticks and refreshes a due reset once across reopening", async () => {
+  const { demo, view } = setup();
+  const trigger = view.getByRole("button", { name: "Account usage and balances" });
+  await waitFor(() => expect(trigger.textContent).toContain("7d · 3%"));
+  const snapshot = await demo.client.usage.accounts({});
+  const initialTime = Date.now();
+  const reset = new Date(initialTime + 120).toISOString();
+  const usage = { accounts: snapshot.accounts.map(row => row.id === UsageAccountId.Codex && row.state === AccountUsageKind.Limits ? { ...row, windows: [{ label: "7d", usedPercent: 3, resetsAt: reset }] } : row) };
+  const time = spyOn(Date, "now").mockReturnValue(initialTime);
+  const read = spyOn(demo.client.usage, "accounts").mockResolvedValue(usage);
+  try {
+    fireEvent.click(trigger);
+    const refresh = await waitFor(() => view.getByRole("button", { name: "Refresh account usage" }));
+    fireEvent.click(refresh);
+    await waitFor(() => view.getByText("Resets in 1m"));
+    read.mockClear();
+    time.mockReturnValue(initialTime + 120);
+    await waitFor(() => view.getByText("Reset due"));
+    await waitFor(() => expect(read.mock.calls).toEqual([[{ refresh: true }]]));
+    await waitFor(() => expect(refresh.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(trigger);
+    await waitUntilGone(() => view.queryByRole("list", { name: "Account usage" }));
+    fireEvent.click(trigger);
+    await waitFor(() => view.getByText("Reset due"));
+    expect(read).toHaveBeenCalledTimes(1);
+  } finally {
+    time.mockRestore();
+    read.mockRestore();
+  }
 });
 
 test("keyboard reordering survives closing and reopening the popup", async () => {

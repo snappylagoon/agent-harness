@@ -11,6 +11,7 @@ afterEach(cleanup);
 
 test("cards expose all three quantities, including unknown prompt and non-text output", () => {
   const view = render(<LimitsView limits={{ contextTokens: 131072, outputModalities: ["embeddings"] }} />);
+  expect(view.getByText("Max prompt").title).toContain("Maximum input tokens");
   expect(view.getByLabelText("Token limits").textContent).toBe("Context131,072Max promptUnknownMax outputN/A");
 });
 

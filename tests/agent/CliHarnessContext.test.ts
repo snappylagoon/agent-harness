@@ -22,18 +22,14 @@ import {
 } from "@agent-harness/core";
 import { CodexBinding } from "@agent-harness/harnesses";
 import { CodexModelRouteKind } from "@agent-harness/harnesses/codex/Protocol";
+import type { Compact } from "@agent-harness/agent/default/nodes/Operations";
 import { registryAgent } from "@agent-harness/plugin-agent/Host";
 import type { Context } from "@agent-harness/kernel";
 import { agentContext, user } from "./EngineSupport";
 
-describe("registryAgent harness cwd", () => {
-  test.each([
-    ["harnessCwd wins over workspace", { workspace: "/proj/root", harnessCwd: "/code/repo" }, "/code/repo"],
-    ["workspace is used when harnessCwd is absent", { workspace: "/proj/root" }, "/proj/root"],
-    ["falls back to process.cwd() when neither is set", {}, process.cwd()],
-  ])("%s", async (_label, spec, expectedCwd) => {
-    const seen: { id: string; options: Readonly<Record<string, unknown>> }[] = [];
-    const ctx = {
+describe("registryAgent", () => {
+  function registryContext(seen: { id: string; options: Readonly<Record<string, unknown>> }[] = []): Context {
+    return {
       harnessRouter: {
         harnessFor: async (id: string, options: Readonly<Record<string, unknown>>) => {
           seen.push({ id, options });
@@ -49,8 +45,26 @@ describe("registryAgent harness cwd", () => {
       effect: () => undefined,
       get: () => undefined,
     } as unknown as Context;
+  }
 
-    await registryAgent(ctx, {
+  test("a failed model lookup uses the registry agent's fixed compaction setting", async () => {
+    const agent = await registryAgent(registryContext(), {
+      name: "agent",
+      model: "fake:model",
+      provenance: false,
+      settings: { operations: { compaction: { options: { summarize_over_tokens: 180_000 } } } },
+    });
+    const node = agent.graph.nodes.get("compaction") as Compact;
+    expect(await node.summarizer.threshold(agentContext(), agent.generator)).toBe(180_000);
+  });
+
+  test.each([
+    ["harnessCwd wins over workspace", { workspace: "/proj/root", harnessCwd: "/code/repo" }, "/code/repo"],
+    ["workspace is used when harnessCwd is absent", { workspace: "/proj/root" }, "/proj/root"],
+    ["falls back to process.cwd() when neither is set", {}, process.cwd()],
+  ])("%s", async (_label, spec, expectedCwd) => {
+    const seen: { id: string; options: Readonly<Record<string, unknown>> }[] = [];
+    await registryAgent(registryContext(seen), {
       name: "agent",
       model: "fake:model",
       harness: "codex",
@@ -71,7 +85,7 @@ describe("conversationPrompt context forwarding", () => {
     ["large provider prompt limit", { maxPromptTokens: 200_000 }, true],
     ["large window with a smaller prompt limit", { contextTokens: 200_000, maxPromptTokens: 10_000 }, false],
     ["large context with most of it reserved for the reply", { contextTokens: 200_000, maxOutputTokens: 190_000 }, false],
-    ["unknown window", undefined, false],
+    ["unknown window with default settings", undefined, true],
   ] as const)("replays the history that fits the %s", (_name, limits, includesOld) => {
     const old = "Earlier detail. " + "word ".repeat(52_000);
     const context = agentContext([user("old", old), user("recent", "Recent detail."), user("now", "Current request.")], { turnLength: 1 });
@@ -79,6 +93,15 @@ describe("conversationPrompt context forwarding", () => {
     expect(prompt.includes("Earlier detail.")).toBe(includesOld);
     expect(prompt).toContain("Recent detail.");
     expect(prompt.endsWith("Current request.")).toBe(true);
+  });
+
+  test.each([
+    { summarize_over_tokens: 10_000 },
+    { over_ratio: 0.3 },
+  ])("unknown models apply compaction settings to replay %j", (options) => {
+    const context = agentContext([user("old", "word ".repeat(60_000)), user("now", "Current request.")], { turnLength: 1 });
+    const settings = { ...context.settings, operations: { compaction: { options } } };
+    expect(conversationPrompt({ ...context, settings })).toContain("1 earlier messages are left out");
   });
 
   test("the current request takes priority over replay on a small model", () => {

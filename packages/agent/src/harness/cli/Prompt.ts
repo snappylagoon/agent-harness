@@ -1,6 +1,7 @@
 
 import {
   AiMessageSchema,
+  OPERATIONS,
   AiRole,
   aiIsNotePart,
   aiMessageSentText,
@@ -17,15 +18,14 @@ import {
 import type { AiAgentContext } from "../../records/Context";
 import type { IAiHarnessServices } from "../Services";
 import { roughTextTokens } from "@agent-harness/core/Tokens";
-import { OVER_RATIO } from "../../default/Defaults";
+import { operationSettings } from "../../records/Settings";
+import { compactionBudget, OVER_RATIO } from "../../default/Defaults";
 import { aiAgentContextSentMessages } from "../../records/Context";
 import { recalledIn, summariesOf } from "../../records/Messages";
 import { recalledText } from "../../records/Recall";
 import { aiSkillRender, aiSkillRendersWithoutInputs } from "../../skills/Skill";
 
 import { AI_SYSTEM_REMINDER, aiToldSections, aiTurnNotePart } from "../../TurnNote";
-
-const UNKNOWN_MODEL_REPLAY_TOKENS = 60_000;
 
 export type CliReplayLimits = {
   readonly contextTokens?: number | null;
@@ -210,12 +210,13 @@ export function conversationPrompt(
     const output = limits?.maxOutputTokens ?? context.settings.maxOutputTokens;
     const window = limits?.contextTokens;
     const promptLimit = limits?.maxPromptTokens;
-    const inputAllowance = window == null
-      ? (promptLimit == null ? null : promptLimit - output)
-      : Math.min(window - output, promptLimit ?? Infinity);
-    const promptBudget = inputAllowance === null ? null : Math.floor(inputAllowance * OVER_RATIO);
+    const options = operationSettings(context.settings.operations, OPERATIONS["compaction.context"].id).options;
+    const ratio = options.over_ratio ?? OVER_RATIO;
+    const budget = compactionBudget(window, promptLimit, output, ratio, options.summarize_over_tokens);
+    // Replay can omit every old message when the reply needs most of the window.
+    const promptBudget = window == null ? budget : Math.min(budget, Math.floor((window - output) * ratio));
     const framing = roughTextTokens(header + omission(said.length) + "\n\n");
-    let room = promptBudget === null ? UNKNOWN_MODEL_REPLAY_TOKENS : promptBudget - roughTextTokens(prompt) - framing;
+    let room = promptBudget - roughTextTokens(prompt) - framing;
     if (room < 0) return prompt;
     const kept: string[] = [];
     for (let index = said.length - 1; index >= 0; index -= 1) {

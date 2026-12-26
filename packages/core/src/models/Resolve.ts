@@ -99,7 +99,10 @@ export function resolve(
   const { sources, pricing } = metadata;
   let capabilities: AiModelCapabilities;
   try {
-    capabilities = strict(definedEntries(metadata.capabilities.input), definedEntries(metadata.capabilities.output));
+    capabilities = strict(
+      definedEntries({ ...metadata.capabilities.input, maxPromptTokens: metadata.maxPromptTokens }),
+      definedEntries(metadata.capabilities.output),
+    );
   } catch (error) {
     if (error instanceof AiResolutionError) {
       throw new AiResolutionError(`${address} does not resolve to valid settings: ${error.message}`);

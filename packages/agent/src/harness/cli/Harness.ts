@@ -284,8 +284,12 @@ export class CliHarness extends AiSignalHarness {
       return { code: AiErrorCode.CliRouteUnresolvable, message: resolved.message };
     }
     const launch = this.binding.route(resolved, scratch);
-    const maxPromptTokens = resolved.capabilities.input.maxTokens;
-    return isAiCliRefusal(launch) || !maxPromptTokens ? launch : { ...launch, maxPromptTokens };
+    if (isAiCliRefusal(launch)) return launch;
+    return {
+      ...launch,
+      contextTokens: resolved.capabilities.input.maxTokens,
+      maxPromptTokens: resolved.model.maxPromptTokens ?? launch.maxPromptTokens,
+    };
   }
 
   private async *runCli(
@@ -354,7 +358,7 @@ export class CliHarness extends AiSignalHarness {
         route: launch !== null ? launch.description : null,
       });
       this.unrecognised = [];
-      const limits = launch?.maxPromptTokens === undefined ? undefined : { maxPromptTokens: launch.maxPromptTokens };
+      const limits = launch === null ? undefined : { contextTokens: launch.contextTokens, maxPromptTokens: launch.maxPromptTokens };
       const prompt = this.binding.prompt(await promptContextResolved(context, step.files), limits, options);
       const stop = new AbortController();
       const pump = this.pump(argv, env, prompt, host.inbox, deadline, () => host.held(), stop.signal);

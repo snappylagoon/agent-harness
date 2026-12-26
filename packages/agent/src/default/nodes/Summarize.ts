@@ -27,7 +27,7 @@ import { aiAgentContextAppended, aiAgentContextEstimatedTokens, aiAgentContextSu
 import type { AiAgentContext } from "../../records/Context";
 import { AiSummarizedSchema, AiSummaryFailedExtension, AiSummaryFailedSchema, stepMessage } from "../../records/Messages";
 import type { IPromptSource } from "../../prompts/Source";
-import { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS } from "../Defaults";
+import { compactionBudget, KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS } from "../Defaults";
 import { KEPT_LEAD, SUMMARY_LEAD } from "../../records/Checkpoint";
 import { AiRead, messagesRead } from "./Read";
 import type { SessionSummaryInput } from "../../operations/Chat";
@@ -176,18 +176,13 @@ export class Summarize extends AiNode {
     if (this.overRatio === null) {
       return this.over;
     }
-    const sized = await this.windowShare(context, generator, this.overRatio);
-    return this.over === null ? sized : Math.min(this.over, sized);
+    return this.windowShare(context, generator, this.overRatio, this.over);
   }
 
-  async windowShare(context: AiAgentContext, generator: IAiGenerator, ratio: number): Promise<number> {
-    let window = DEFAULT_CONTEXT_TOKENS;
+  async windowShare(context: AiAgentContext, generator: IAiGenerator, ratio: number, fixed?: number | null): Promise<number> {
     const found = await generator.capabilities(context.settings.modelId);
-    if (!isAiCallError(found) && found.input.maxTokens) {
-      window = found.input.maxTokens;
-    }
-    const share = Math.trunc(ratio * window);
-    return Math.max(1, share - Math.min(context.settings.maxOutputTokens, Math.trunc(share * MAX_OUTPUT_DEDUCTION)));
+    const input = isAiCallError(found) ? undefined : found.input;
+    return compactionBudget(input?.maxTokens, input?.maxPromptTokens, context.settings.maxOutputTokens, ratio, fixed);
   }
 
   reason(over: number | null): "over_ratio" | "over_limit" | "always" {
@@ -291,16 +286,13 @@ export class Summarize extends AiNode {
   }
 }
 
-export const DEFAULT_CONTEXT_TOKENS = 200_000;
+export { DEFAULT_CONTEXT_TOKENS, MAX_OUTPUT_DEDUCTION } from "../Defaults";
 
 /** Messages the turn adds after a failed summary before the next try (three tool batches). */
 export const RETRY_AFTER_MESSAGES = 6;
 
 /** Tries again at once when the model answered, but not in the shape asked for. */
 export const INVALID_OUTPUT_RETRIES = 1;
-
-/** The output allowance takes at most this share off the share of the window, so a large allowance cannot make compaction run at every step. */
-export const MAX_OUTPUT_DEDUCTION = 0.5;
 
 function finishedAnswer(message: AiMessage): boolean {
   return message.role === AiRole.ASSISTANT && !message.content.some((part) => part.kind === "tool_use");

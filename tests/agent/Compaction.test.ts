@@ -7,7 +7,7 @@ import type { AiMessage } from "@agent-harness/core/Messages";
 import { Compact, Summarize } from "@agent-harness/agent/default/nodes/Operations";
 import { INVALID_OUTPUT_RETRIES } from "@agent-harness/agent/default/nodes/Summarize";
 import { conversationGraph } from "@agent-harness/agent/default/graphs/index";
-import { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS } from "@agent-harness/agent/default/Defaults";
+import { compactionBudget, KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS } from "@agent-harness/agent/default/Defaults";
 import type { AiGraph } from "@agent-harness/agent/engine/Graph";
 import { compactedLoop } from "@agent-harness/plugin-agent/Host";
 import { compactionNode } from "@agent-harness/sessions/graphs/Compaction";
@@ -47,6 +47,17 @@ describe("the compaction node", () => {
     const made = await big.run({ context: agentContext(conversation(), { turnLength: 1 }) }, recordingStep(loud).step);
     expect(loud.calls).toBe(1);
     expect(made.messages).toHaveLength(2);
+  });
+
+  test.each([
+    [undefined, undefined, 180_000, 180_000],
+    [undefined, undefined, undefined, 99_900],
+    [0, NaN, 15_000, 15_000],
+    [undefined, 20_000, undefined, 10_000],
+    [100_000, 20_000, undefined, 10_000],
+    [20_000, 100_000, undefined, 9_900],
+  ] as const)("budget for window %s, input %s and fixed cap %s", (window, prompt, fixed, expected) => {
+    expect(compactionBudget(window, prompt, 100, 0.5, fixed)).toBe(expected);
   });
 
   test("past a share of the window, less the reply the call needs; given a fixed number as well, the lower of the two", async () => {

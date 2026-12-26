@@ -237,7 +237,7 @@ describe("a bind the host cannot satisfy", () => {
 describe("the MCP servers an agent names", () => {
   const root = (servers: string[], tools: string[]) =>
     ({ get: () => ({ servers: { list: () => servers.map((id) => ({ id })) } }), tools: { ids: () => tools } }) as never;
-  const overlay = (mcp: string[] | null): AgentOverlay => ({ revision: "r", definition: {}, instructions: "", skillNames: null, inlineSkills: [], mcp });
+  const overlay = (mcp: string[] | null): AgentOverlay => ({ revision: "r", definition: {}, instructions: "", skillNames: null, inlineSkills: [], mcp, extraTools: [] });
 
   test.each([
     ["no selection: the host agent's own allowlist, none here", null, undefined, undefined],

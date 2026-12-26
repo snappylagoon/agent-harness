@@ -72,7 +72,7 @@ describe("the settle of a turn end", () => {
 });
 
 describe("the review request on a result", () => {
-  const ok = { jobState: AiJobState.Succeeded, agent: REVIEWED_AGENT, settingReviewer: true };
+  const ok: { jobState: AiJobState; agent: string; settingReviewer: boolean } = { jobState: AiJobState.Succeeded, agent: REVIEWED_AGENT, settingReviewer: true };
   const ask = (patch: Partial<typeof ok>): ReviewEvent => ({ kind: ReviewEventKind.ResultRequest, ...ok, ...patch });
   test.each<[string, ReviewState, ReviewEvent, boolean]>([
     ["round 0", inReview(0), ask({}), true],
@@ -110,7 +110,7 @@ describe("the close guard", () => {
 
 describe("the issue_review guard", () => {
   const tool = (ownIssue: number | null, verdict: ReviewVerdict, number = 4): ReviewEvent => ({ kind: ReviewEventKind.ReviewTool, ownIssue, number, verdict });
-  test.each<[string, ReviewState, ReviewEvent, ReviewRefusal | null, IssueState | null]>([
+  test.each<[string, ReviewState, ReviewEvent, ReviewRefusal | null, typeof IssueState.Closed | typeof IssueState.InProgress | null]>([
     ["no label: refused", inReview(), tool(null, ReviewVerdict.Complete), ReviewRefusal.NoIssue, null],
     ["another number: refused", inReview(), tool(5, ReviewVerdict.Complete), ReviewRefusal.WrongNumber, null],
     ["issue not in review: refused", inProgress, tool(4, ReviewVerdict.Complete), ReviewRefusal.NotInReview, null],

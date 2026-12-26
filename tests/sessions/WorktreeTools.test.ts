@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { AiErrorCode } from "@agent-harness/core";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { AiToolInvocationSchema, aiToolListEverything } from "@agent-harness/agent/tools/Contract";
+import type { AiToolErrorKind } from "@agent-harness/agent/tools/Contract";
 import { GitError, GitErrorCode, runGit } from "@agent-harness/plugin-projects";
 import type { GitRunnerLike } from "@agent-harness/plugin-projects";
 import {
@@ -64,7 +65,7 @@ async function setupWorld() {
   const db = fresh();
   const { session } = await seedSession(db.uow, { ownerId: "ann", tenant: "default" });
   const projects = new ProjectService({ uow: db.uow, access: OWNER_ONLY, tenant: "default", base: projectsBase });
-  const { project } = await projects.create(ann, { name: "Demo", kind: "coding" });
+  const { project } = await projects.create(ann, { name: "Demo" });
   await projects.addRepo(ann, project.id, { path: repoDir, name: "demo-repo" });
   await db.uow.sessionProjects.bind(newSessionProject({ sessionId: session.id, projectId: project.id, workspace: null }));
   await db.uow.commit();
@@ -121,10 +122,10 @@ describe("worktree_read and worktree_write tools", () => {
     const created = await invoke(WORKTREE_WRITE, { op: WorktreeWriteOp.Create, name: "feat-alpha" });
     expect(created.kind).toBe("completed");
     if (created.kind !== "completed") return;
-    const createdJson = toolData(created.output);
+    const createdJson = toolData<{ name: string; repos: readonly { base: string; path: string }[] }>(created.output);
     expect(createdJson.name).toBe("feat-alpha");
-    expect(createdJson.repos[0].base).toBe("dev");
-    const wtPath = createdJson.repos[0].path as string;
+    expect(createdJson.repos[0]!.base).toBe("dev");
+    const wtPath = createdJson.repos[0]!.path;
     expect(runGit(["rev-parse", "HEAD"], wtPath).trim()).toBe(devTip);
 
     const listed = await invoke(WORKTREE_READ, { op: WorktreeReadOp.List });
@@ -145,9 +146,9 @@ describe("worktree_read and worktree_write tools", () => {
     const synced = await invoke(WORKTREE_WRITE, { op: WorktreeWriteOp.Sync, name: "feat-alpha" });
     expect(synced.kind).toBe("completed");
     if (synced.kind === "completed") {
-      const syncJson = toolData(synced.output);
-      expect(syncJson.repos[0].updated).toBe(true);
-      expect(syncJson.repos[0].after).toBe(devTip2);
+      const syncJson = toolData<{ repos: readonly { updated: boolean; after: string }[] }>(synced.output);
+      expect(syncJson.repos[0]!.updated).toBe(true);
+      expect(syncJson.repos[0]!.after).toBe(devTip2);
     }
     expect(runGit(["rev-parse", "HEAD"], wtPath).trim()).toBe(devTip2);
 
@@ -182,7 +183,7 @@ describe("worktree_read and worktree_write tools", () => {
       const w = await setupWorld();
       return { ...w, projectsBase: join(w.project.rootPath, "..") };
     })();
-    const cases: ReadonlyArray<readonly [GitError, string, string, boolean]> = [
+    const cases: ReadonlyArray<readonly [GitError, AiToolErrorKind, string, boolean]> = [
       [new GitError("git worktree failed: error: locked (marker-to-scrub)", ["worktree", "remove"], false, GitErrorCode.Failed), "target", GitErrorCode.Failed, false],
       [new GitError("git ls-files failed: timed out", ["ls-files"], true, GitErrorCode.Failed), "timeout", GitErrorCode.Failed, true],
       [new GitError("git worktree failed: queue is full", ["worktree", "add"], false, GitErrorCode.QueueFull), "target", GitErrorCode.QueueFull, true],
@@ -262,7 +263,7 @@ describe("worktree_write queue", () => {
     const world = await setupWorld();
     const { session: other } = await seedSession(world.db.uow, { ownerId: "ann", tenant: "default" });
     const projects = new ProjectService({ uow: world.db.uow, access: OWNER_ONLY, tenant: "default", base: join(tmpdir(), "agha-wt-other") });
-    const { project } = await projects.create(ann, { name: "Other", kind: "coding" });
+    const { project } = await projects.create(ann, { name: "Other" });
     await projects.addRepo(ann, project.id, { path: world.repoDir, name: "other-repo" });
     await world.db.uow.sessionProjects.bind(newSessionProject({ sessionId: other.id, projectId: project.id, workspace: null }));
     await world.db.uow.commit();

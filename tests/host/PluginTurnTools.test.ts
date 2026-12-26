@@ -9,6 +9,7 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { PluginCapability, bootHarness } from "@agent-harness/kernel";
 
 import { pluginTurnToolRows } from "../../packages/host/src/methods/Commands";
+import type { PluggedToolRow } from "../../packages/host/src/methods/Commands";
 import { pluginTurnTools } from "../../packages/host/src/PluginTurnTools";
 
 
@@ -144,8 +145,8 @@ describe("plugin turn tools in the host", () => {
   }, 60_000);
 
   test("list rows come from live granted entries (a throwing list gives none); toolsEnabled filters the union and the call", async () => {
-    const row = { name: "r1", description: "d", access: "read", scope: "user", skill: "sk" };
-    const listed: [string, Record<string, { names: string[]; rows?: unknown[]; listThrows?: boolean }>, Record<string, string[]> | undefined, unknown[]][] = [
+    const row = { name: "r1", description: "d", access: "read", scope: "user", skill: "sk" } as const;
+    const listed: [string, Record<string, { names: string[]; rows?: unknown[]; listThrows?: boolean }>, Record<string, string[]> | undefined, readonly PluggedToolRow[]][] = [
       ["granted rows, tagged with the plugin", { p: { names: [], rows: [row] } }, { p: GRANT }, [{ plugin: "p", row }]],
       ["a throwing list gives no rows", { p: { names: [], listThrows: true } }, { p: GRANT }, []],
       ["no grant gives no rows", { p: { names: [], rows: [row] } }, undefined, []],

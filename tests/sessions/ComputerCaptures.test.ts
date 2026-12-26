@@ -66,7 +66,7 @@ describe("the capture service refuses bytes that differ from the receipt", () =>
   test.each([
     ["a bad signature", tampered(data => { data[0] = 0; return data; }), /differs/],
     ["a wrong size", tampered(data => Buffer.concat([data, Buffer.from([0])])), /differs/],
-    ["a wrong hash", tampered(data => { data[30] ^= 1; return data; }), /differs/],
+    ["a wrong hash", tampered(data => { data[30] = (data[30] ?? 0) ^ 1; return data; }), /differs/],
     ["wrong dimensions", tampered(data => { data.writeUInt32BE(9, 16); return data; }), /differs/],
     ["an oversize body", () => new Uint8Array(COMPUTER_CONTROLLER_LIMITS.captureBytes + 1), /ceiling/],
   ])("%s", async (_name, change, message) => {

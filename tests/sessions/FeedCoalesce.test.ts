@@ -54,7 +54,7 @@ test("text deltas of one block merge only within the same phase; a phase change 
     e: { kind: AiAgentEventKind.ModelDelta, seq, messageId: "m1", delta: { kind: "text", index: 0, text, ...(phase === undefined ? {} : { phase }) } },
   });
   const out = await collect(of([phased(1, "Let me ", "commentary"), phased(2, "check.", "commentary"), phased(3, "Done.", "final_answer"), phased(4, " Really.")]));
-  expect(out.map((line) => (line.e["delta"] as { text: string; phase?: string }))).toEqual([
+  expect(out.map((line) => (line.e["delta"] as { kind: string; index: number; text: string; phase?: string }))).toEqual([
     { kind: "text", index: 0, text: "Let me check.", phase: "commentary" },
     { kind: "text", index: 0, text: "Done.", phase: "final_answer" },
     { kind: "text", index: 0, text: " Really." },

@@ -115,9 +115,10 @@ describe("a delegate's task_folder", () => {
         },
       },
     };
+    const heldAtCreate = (): boolean | null => heldDuringCreate;
     const out = await generate(env, { caller: ann, sessionId: w.session.id, message: "go" });
     await w.uow.commit();
-    expect(heldDuringCreate).toBe(false);
+    expect(heldAtCreate()).toBe(false);
     const child = (await childrenOfLead(w))[0]!;
     expect(await w.uow.sessionProjects.get(child.id)).toMatchObject({ projectId: PROJECT, workspace: "feat-lease" });
     await until(async () => (await listJobs(env, { caller: ann, sessionId: w.session.id }))[0]?.state === "succeeded", 30_000);

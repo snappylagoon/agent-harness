@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { AiAgentConfigSchema } from "@agent-harness/agent/records/AgentConfig";
 import { AiCauseCode } from "@agent-harness/agent/records/Cause";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
+import type { AiReasoningEffort } from "@agent-harness/core/ModelSelection";
 import { SessionRefused } from "@agent-harness/sessions/Errors";
 import { SessionTurnState, newSessionTurn } from "@agent-harness/sessions/records/index";
 import { generate } from "@agent-harness/sessions/services/SessionGeneration";
@@ -106,7 +107,7 @@ describe("what the session can take, and what a turn runs with", () => {
     expect(Number(own.budget?.maxCostUsd)).toBe(1);
   });
 
-  test.each([
+  test.each<[string, Record<string, string>, ReturnType<typeof AiAgentConfigSchema.parse> | null, { model: string; reasoning: AiReasoningEffort | undefined }]>([
     [
       "applies session model and reasoning labels when request sets none",
       { model: "openrouter:openai/gpt-6-luna", reasoning: "medium" },

@@ -90,7 +90,7 @@ const send = async (host: IHost, message: string, expandMentions: boolean | "uns
   return await sentText(host, sessionId, started.turn!.id);
 };
 
-type Reference = { kind: string; id: string };
+type Reference = { kind: string; id: string; label?: string };
 
 const sendWith = async (host: IHost, message: string, references: Reference[], expandMentions?: boolean) => {
   const sessionId = (await host.createSession({ caller: ann })).session.id;

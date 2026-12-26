@@ -188,10 +188,10 @@ test.each([
   expect(offered.includes(BuiltinTool.FileRead)).toBe(readOnly);
 });
 
-async function approveWhileRunning(world: Awaited<ReturnType<typeof world>>, running: Promise<unknown>): Promise<void> {
+async function approveWhileRunning(made: Awaited<ReturnType<typeof world>>, running: Promise<unknown>): Promise<void> {
   let done = false;
   void running.finally(() => { done = true; }).catch(() => undefined);
-  const { env, input, session } = world;
+  const { env, input, session } = made;
   while (!done) {
     const [ask] = await listPendingApprovals(env, { caller: input.origin.caller, sessionId: session.id });
     if (ask !== undefined) {

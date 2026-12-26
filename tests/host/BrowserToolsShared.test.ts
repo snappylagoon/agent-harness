@@ -2,7 +2,8 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { withTimeout } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
 import { AiToolInvocationSchema, aiToolListEverything } from "@agent-harness/agent/tools";
-import type { AiToolOutcome } from "@agent-harness/agent/tools";
+import type { AiToolOutcome, IAiToolRuntime } from "@agent-harness/agent/tools";
+import type { TurnServices } from "@agent-harness/kernel";
 import { browserActionToolView } from "@agent-harness/plugin-browser-tools/Tools";
 import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
@@ -56,8 +57,11 @@ const builders: Builder[] = [
     (kernel.root as unknown as { provide(key: string, value: unknown): void }).provide("browserAutomation", createBrowserAutomationPort({ relay: f.relay, bus: () => f.host.bus(), restriction: async () => undefined }));
     noteBrowserTurn(f.session, services);
     const entry = kernel.root.turnTools.list().find(row => row.id === PLUGIN_ENTRY)!.entry;
-    const made = (await entry.factory({ id: f.session.id }, services, new AbortController().signal))!;
-    return { view: browserActionToolView as Built["view"], invoke: call => made.tools.invoke(call), tools: async () => (await made.tools.tools(aiToolListEverything())).map(spec => ({ name: spec.tool.name, description: spec.tool.description ?? "", access: spec.access })), aclose: async () => { await made.tools.aclose?.(); await made.cleanup?.(); } };
+    const signal = new AbortController().signal;
+    const pluginServices: TurnServices = { sessionId: services.sessionId, turnId: services.turnId, signal, log: () => undefined };
+    const made = (await entry.factory({ id: f.session.id }, pluginServices, signal))!;
+    const runtime = made.tools as unknown as IAiToolRuntime;
+    return { view: browserActionToolView as Built["view"], invoke: call => runtime.invoke(call), tools: async () => (await runtime.tools(aiToolListEverything())).map(spec => ({ name: spec.tool.name, description: spec.tool.description ?? "", access: spec.access })), aclose: async () => { await runtime.aclose?.(); await made.cleanup?.(); } };
   } },
 ];
 

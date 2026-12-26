@@ -57,7 +57,7 @@ const fake = (): BranchesHost => ({
   listTurns: async (input) => (running ? ({ items: [{ state: "running" }] } as never) : await host.listTurns(input)),
   sessionGitFolders: async () => folders,
 });
-const call = (extra: object = {}) => ({ caller: ann, get sessionId() { return sessionId; }, ...extra });
+const call = <T extends object = {}>(extra: T = {} as T) => ({ caller: ann, get sessionId() { return sessionId; }, ...extra });
 const git = (dir: string, ...args: string[]): string => runGit(args, dir);
 
 function repo(name = "r"): string {

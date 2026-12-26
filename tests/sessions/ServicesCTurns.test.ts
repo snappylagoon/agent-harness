@@ -217,7 +217,7 @@ describe("the queue drains in order, at the boundary", () => {
 });
 
 describe("executeNextTurn leaves a delegate launch turn to its launcher", () => {
-  const cases = [
+  const cases: { name: string; metadata: Record<string, string>; claimed: boolean }[] = [
     { name: "a delegate launch turn stays pending", metadata: { delegate: "researcher", [DELEGATED_BY_CALL]: "call-1" }, claimed: false },
     { name: "an ordinary turn is claimed", metadata: { origin: "api" }, claimed: true },
   ];

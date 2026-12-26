@@ -37,11 +37,11 @@ describe("the computer port", () => {
     expect(Object.keys(generationOf(port)).sort()).toEqual(["await", "cancelAll", "capture", "check", "pixels", "prepare", "restriction"]);
   });
 
-  test.each([
+  test.each<[string, (() => boolean) | undefined, boolean]>([
     ["no screenshots dep", undefined, false],
     ["consent off", () => false, false],
     ["consent on", () => true, true],
-  ] as const)("the implicit grant is minted with the pixel flag: %s", async (_name, screenshots, expected) => {
+  ])("the implicit grant is minted with the pixel flag: %s", async (_name, screenshots, expected) => {
     const { port, seen } = fixture(screenshots === undefined ? {} : { screenshots });
     await generationOf(port).prepare({ callId: "c", caller, action: { kind: "attach", windowId: "w1", mode: "observe" }, screenshots: true } as never);
     expect(seen[0]!["screenshots"]).toBe(expected);
@@ -101,7 +101,7 @@ describe("the computer port", () => {
       if (afterMs !== null) setTimeout(() => { current = controller; for (const wake of waiters) wake(); }, afterMs);
       const session = { id: "s1", tenant: "t", sessionType: "chat" };
       const services = { sessionId: "s1", turnId: "turn1", run: async (_scope: unknown, work: (env: unknown) => unknown) => work({}) };
-      const port = createComputerAutomationPort({ relay, bindWaitMs, log: line => lines.push(line), bus: async () => ({}) as Bus, turn: () => ({ session, services }), os: () => true, restriction: async () => undefined } as unknown as ComputerPortDeps);
+      const port = createComputerAutomationPort({ relay, bindWaitMs, log: (line: string) => lines.push(line), bus: async () => ({}) as Bus, turn: () => ({ session, services }), os: () => true, restriction: async () => undefined } as unknown as ComputerPortDeps);
       return { port, lines };
     };
     test("a controller that binds inside the window gives a generation in the same turn", async () => {

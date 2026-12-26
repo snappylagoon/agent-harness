@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 
-import type { AiMessage } from "@agent-harness/core/Messages";
 import { AiMessageSchema, AiRole, aiMessageFromText, aiMessageToolResults } from "@agent-harness/core/Messages";
 import { WINDOW_STEP_TURNS, estimatedTokens, fitHistory, fittedTurns } from "@agent-harness/sessions/Context";
 import type { HistoryOptions } from "@agent-harness/sessions/Context";

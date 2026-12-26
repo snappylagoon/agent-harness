@@ -99,7 +99,7 @@ describe("the one-time cleanup of the library", () => {
   test("removes a path only when a project repo holds it and its access is ask, and sets the marker", async () => {
     const { host, repo, kept, full } = await second();
     const paths = host.listWorkspaceFolders().items.map((one) => [one.path.toLowerCase(), one.access]);
-    expect(paths).toEqual([[kept.toLowerCase(), "ask"], [full.toLowerCase(), "full"]].map(([path, access]) => [path, access]));
+    expect(paths).toEqual([[kept.toLowerCase(), "ask"], [full.toLowerCase(), "full"]]);
     expect(paths.some(([path]) => path === repo.toLowerCase())).toBe(false);
   }, 30_000);
 

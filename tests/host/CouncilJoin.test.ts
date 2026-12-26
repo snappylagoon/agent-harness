@@ -21,7 +21,7 @@ const observed = (index: number, outcome: MemberOutcome, turnId = TURN): RunEven
 const pending2 = [member(0, MemberStatus.Pending), member(1, MemberStatus.Pending)];
 
 describe("stepJoin transitions", () => {
-  const rows: { name: string; from: CouncilRun; event: RunEvent; phase: string; statuses: string[] }[] = [
+  const rows: { name: string; from: CouncilRun; event: RunEvent; phase: CouncilRun["phase"]; statuses: JoinMember["status"][] }[] = [
     { name: "fanning_out + members created -> waiting", from: join(RunPhase.FanningOut, pending2), event: { kind: RunEventKind.MembersCreated, turnId: TURN, sessionIds: ["s0", "s1"] }, phase: RunPhase.Waiting, statuses: ["pending", "pending"] },
     { name: "fanning_out keeps a member that settled early, then hands over when created", from: join(RunPhase.FanningOut, [member(0, MemberStatus.Completed), member(1, MemberStatus.Completed)]), event: { kind: RunEventKind.MembersCreated, turnId: TURN, sessionIds: ["s0", "s1"] }, phase: RunPhase.HandedOver, statuses: ["completed", "completed"] },
     { name: "fanning_out + observed settled stays fanning_out", from: join(RunPhase.FanningOut, pending2), event: observed(0, settled(done("a"))), phase: RunPhase.FanningOut, statuses: ["completed", "pending"] },
@@ -73,7 +73,7 @@ describe("readJoin of old stored runs", () => {
   const preset = { name: "p", members: [{ kind: "model", model: "m" }, { kind: "model", model: "m" }], count: 2, chair: "c", instructions: "", minimumReplies: 1 };
   const old = (state: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({ id: "old-1", preset, focus: "q", brief: { context: "", origin: { timelineId: "t", turnId: "t-9" } }, memberSessions: { 0: "s0", 1: "s1" }, state, ...extra });
   const a = done("a");
-  const rows: { name: string; stored: unknown; phase: string; statuses: string[] }[] = [
+  const rows: { name: string; stored: unknown; phase: CouncilRun["phase"]; statuses: JoinMember["status"][] }[] = [
     { name: "queued", stored: old({ phase: "queued" }), phase: RunPhase.FanningOut, statuses: ["pending", "pending"] },
     { name: "deliberating", stored: old({ phase: "deliberating", members: [a, { status: "pending" }] }), phase: RunPhase.Waiting, statuses: ["completed", "pending"] },
     { name: "synthesizing", stored: old({ phase: "synthesizing", members: [a, a], attempt: 1 }), phase: RunPhase.HandedOver, statuses: ["completed", "completed"] },

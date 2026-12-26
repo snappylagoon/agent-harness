@@ -123,7 +123,7 @@ export type DemoTurn = {
   jobId?: string;
 };
 
-export type DemoSession = { id: string; title: string | null; agentRef: string; sessionType?: string; labels: Record<string, string>; state: "active" | "closed"; timelines: string[]; activeTimelineId: string; parentSessionId: string | null; forkedFromSessionId: string | null; forkedFromTurnId: string | null; createdAt: string; updatedAt: string; activity: number;  members?: Record<string, string[]>; branches?: Record<string, { parent: string; from: string | null; reason: "regenerate" | "edit" }> };
+export type DemoSession = { id: string; title: string | null; agentRef: string; sessionType?: string; labels: Record<string, string>; state: "active" | "closed"; timelines: string[]; activeTimelineId: string; parentSessionId: string | null; forkedFromSessionId: string | null; forkedFromTurnId: string | null; createdAt: string; updatedAt: string; lastUserRequestAt?: string | null; activity: number; members?: Record<string, string[]>; branches?: Record<string, { parent: string; from: string | null; reason: "regenerate" | "edit" }> };
 
 type DemoReasoning = { readonly efforts: readonly string[]; readonly mandatory: boolean; readonly defaultEffort?: string };
 type DemoModel = { readonly address: string; readonly providerId: string; readonly modelId: string; readonly name: string; readonly enabled: boolean; readonly lab?: { readonly id: string; readonly name: string }; readonly reasoning?: DemoReasoning; readonly outputModalities?: readonly string[] };
@@ -1104,7 +1104,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     },
     "sessions.list": (params) => ({
       items: [...sessions.values()].filter((session) => params.state === undefined || session.state === params.state).filter((session) => params.projectId === undefined || context.sessionsOfProject?.(params.projectId).has(session.id) === true).filter((session) => params.noProject !== true || context.isProjectBound?.(session.id) !== true)
-      .filter((session) => params.topLevel !== true || session.parentSessionId === null || session.parentSessionId === undefined).sort((a, b) => b.activity - a.activity).map(sessionView),
+      .filter((session) => params.topLevel !== true || session.parentSessionId === null || session.parentSessionId === undefined).sort((a, b) => b.activity - a.activity).map((session) => ({ ...sessionView(session), lastUserRequestAt: session.parentSessionId === null ? session.lastUserRequestAt ?? null : null })),
       nextCursor: null,
     }),
     "sessions.get": (params) => {
@@ -1169,7 +1169,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       const id = nextId("session");
       const timelineId = nextId("timeline");
       const stamp = now();
-      const copy: DemoSession = { ...source, id, title: `Branch of ${source.title ?? "a session"}`, timelines: [timelineId], activeTimelineId: timelineId, forkedFromSessionId: source.id, forkedFromTurnId: turn.id, createdAt: stamp, updatedAt: stamp, activity: (counter += 1) };
+      const copy: DemoSession = { ...source, id, lastUserRequestAt: null, title: `Branch of ${source.title ?? "a session"}`, timelines: [timelineId], activeTimelineId: timelineId, forkedFromSessionId: source.id, forkedFromTurnId: turn.id, createdAt: stamp, updatedAt: stamp, activity: (counter += 1) };
       sessions.set(id, copy);
       context.copyBinding?.(source.id, id);
       const earlier = timelineTurns(source.id, turn.timelineId).filter((candidate) => candidate.depth <= turn.depth);
@@ -1204,12 +1204,14 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       const running = [...turns.values()].find((candidate) => candidate.sessionId === session.id && !candidate.ended);
       if (running !== undefined) {
         const added = queue.add(session, text, params.timelineId ?? session.activeTimelineId, params.settings, commandOf(params), fileParts(params.message));
+        session.lastUserRequestAt = added.request.createdAt;
         touch(session);
         return { ...startResult(running, text, commandOf(params)), ignoredReferences, request: added.request, turn: null, queued: true, waitingOn: { turnId: running.id, state: running.state, since: running.createdAt, queueDepth: added.depth } };
       }
       const seen = params.externalRef === undefined ? undefined : [...turns.values()].find((candidate) => candidate.sessionId === session.id && candidate.externalRef === params.externalRef);
       if (seen !== undefined) return { ...startResult(seen, text, commandOf(params)), ignoredReferences, created: false };
       const turn = start(session, params.timelineId ?? session.activeTimelineId, text, params.settings, commandOf(params));
+      session.lastUserRequestAt = turn.createdAt;
       if (validRefs.length > 0) turn.references = validRefs;
       if (params.externalRef !== undefined) turn.externalRef = params.externalRef;
       memory.extract(session, turn);

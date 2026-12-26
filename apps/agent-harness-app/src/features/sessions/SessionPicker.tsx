@@ -17,15 +17,16 @@ import { sessionSearchText } from "../palette/Palette";
 import { useFlag } from "../settings/Flags";
 import { useAttentionTiers } from "../sidebar/AttentionTiers";
 import { useSidebarProject } from "../sidebar/CurrentProject";
-import { RowIndicator, groupSessions, SortMode, rowIndicatorOf, sessionTitle } from "../sidebar/Grouping";
+import { RowIndicator, groupSessions, rowIndicatorOf, sessionTitle } from "../sidebar/Grouping";
 import type { SessionRow } from "../sidebar/Grouping";
 import { useRowActionRunner } from "../sidebar/RowActions";
 import { RowContextMenu } from "../sidebar/RowContextMenu";
 import { rowActions, rowKind } from "../sidebar/RowMenu";
 import { useSessionPins } from "../sidebar/SessionPins";
+import { useSessionPinDrag } from "../sidebar/SessionPinDrag";
 import { useScopedSessions } from "../sidebar/ScopedSessions";
 import { SessionRowDetails, SessionRowTitle } from "../sidebar/SessionRow";
-import { useSortMode } from "../sidebar/SortPref";
+import { useStatusLabels } from "../sidebar/StatusLabels";
 import { StateBadge } from "../subagents/StateBadge";
 import { stateOf } from "../subagents/States";
 import type { AgentView, SubAgent } from "../subagents/States";
@@ -49,19 +50,24 @@ function PickerRows({ currentId, projectId, parent, children, rootId, sessions, 
   const checkoutOf = useSessionCheckouts(projectId);
   const dock = useFlag("dockEnabled");
   const tiers = useAttentionTiers(projectId).data;
-  const sort = useSortMode();
-  const smart = sort === SortMode.Smart;
-  const { pinned, setPinned, isPinned } = useSessionPins(projectId);
+  const showLabels = useStatusLabels();
+  const { pinned, setPinned, movePin, isPinned } = useSessionPins(projectId);
   const waiting = useWaiting().data;
   const needsApproval = useMemo(() => new Set((waiting ?? []).map((item) => item.sessionId)), [waiting]);
-  const groups = useMemo(() => groupSessions(sessions.filter((row) => row.id !== parent?.id), needsApproval, "", { pinned, sort, tiers }), [sessions, parent, needsApproval, pinned, sort, tiers]);
+  const groups = useMemo(() => groupSessions(sessions.filter((row) => row.id !== parent?.id), needsApproval, "", { pinned }), [sessions, parent, needsApproval, pinned]);
+  const pinnedIds = useMemo(() => groups.pinned.map((row) => row.id), [groups.pinned]);
+  const pinDrag = useSessionPinDrag({
+    ids: pinnedIds,
+    titleOf: (id) => { const row = sessions.find((one) => one.id === id); return row === undefined ? "Untitled session" : sessionTitle(row); },
+    onMove: movePin,
+  });
   const activity = useSessionActivity();
   const run = useRowActionRunner();
   const go = (action: () => void) => {
     close();
     action();
   };
-  const item = (row: SessionRow, options: { parent?: true; child?: AgentView } = {}) => {
+  const item = (row: SessionRow, options: { parent?: true; child?: AgentView; dragPin?: true } = {}) => {
     const current = row.id === currentId;
     const title = options.parent ? `Parent: ${sessionTitle(row)}` : sessionTitle(row);
     const tier = tiers?.get(row.id);
@@ -74,27 +80,31 @@ function PickerRows({ currentId, projectId, parent, children, rootId, sessions, 
       unseen: options.child?.state === SubagentState.Done,
     });
     const inRootDock = options.parent === true || options.child !== undefined || row.id === rootId;
+    const dragPin = options.dragPin === true ? pinDrag.rowProps(row.id) : {};
     return (
       <RowContextMenu key={row.id} label={`Actions for ${sessionTitle(row)}`} actions={actions}
         run={(action) => go(() => run(action, { id: row.id, setPinned, rootId: inRootDock ? rootId : null, dialogs: handlers(row) }))}
         render={<CommandItem aria-label={title} value={`${options.parent ? "Parent " : ""}${sessionSearchText(row)}`}
-          data-checked={current} onSelect={() => go(() => (inRootDock ? openSubAgentOnDock(row.id) : openSession(row.id)))} />}>
-        <div className="group/session-row min-w-0 flex-1">
+          className={options.dragPin ? "cursor-grab active:cursor-grabbing" : undefined}
+          data-checked={current} data-session-pin-id={options.dragPin === true ? row.id : undefined} {...dragPin}
+          onSelect={() => go(() => (inRootDock ? openSubAgentOnDock(row.id) : openSession(row.id)))} />}>
+        <div className="group/session-row min-w-0 flex-1 data-dragging:opacity-50" data-dragging={pinDrag.draggingId === row.id || undefined}>
           <SessionRowTitle row={row} pinned={pin} title={title} approval={approval} indicator={indicator}
             badge={options.child === undefined ? undefined : <StateBadge view={options.child} activity={activity.get(row.id)} />} />
-          <SessionRowDetails row={row} approval={approval} indicator={options.child === undefined || indicator === RowIndicator.DoneUnseen ? indicator : RowIndicator.None} tier={smart ? tier : undefined} checkout={checkoutOf(row.id)} />
+          <SessionRowDetails row={row} approval={approval} indicator={options.child === undefined || indicator === RowIndicator.DoneUnseen ? indicator : RowIndicator.None} tier={showLabels ? tier : undefined} checkout={checkoutOf(row.id)} />
         </div>
       </RowContextMenu>
     );
   };
 
   return (
+    <>
     <CommandList>
       <CommandEmpty>No session matches.</CommandEmpty>
       {parent === null ? null : <CommandGroup>{item(parent, { parent: true })}</CommandGroup>}
       {children.length === 0 ? null : <CommandGroup heading="Subagents">{children.map((child) => item(child, { child: stateOf(child) }))}</CommandGroup>}
       {groups.attention.length > 0 && <CommandGroup heading="Needs approval">{groups.attention.map((row) => item(row))}</CommandGroup>}
-      {groups.pinned.length > 0 && <CommandGroup heading="Pinned">{groups.pinned.map((row) => item(row))}</CommandGroup>}
+      {groups.pinned.length > 0 && <CommandGroup heading="Pinned" data-session-pin-list="">{groups.pinned.map((row) => item(row, pinnedIds.length > 1 ? { dragPin: true } : {}))}</CommandGroup>}
       {groups.rest.length > 0 && <CommandGroup heading="Sessions">{groups.rest.map((row) => item(row))}</CommandGroup>}
       <CommandSeparator alwaysRender />
       <CommandGroup forceMount>
@@ -103,6 +113,8 @@ function PickerRows({ currentId, projectId, parent, children, rootId, sessions, 
         </CommandItem>
       </CommandGroup>
     </CommandList>
+    {pinDrag.overlay}
+    </>
   );
 }
 

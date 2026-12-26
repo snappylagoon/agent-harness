@@ -64,6 +64,7 @@ export type AutomationRun = MethodResult<"automation.runs.get">;
 export type AutomationGrant = MethodResult<"automation.grants.get">;
 export type AutomationArtifact = MethodResult<"automation.artifacts.list">["items"][number];
 export type VersionDiff = MethodResult<"versions.diff">;
+export type SessionListItem = MethodResult<"sessions.list">["items"][number];
 export type MethodEvent<M extends MethodName> = MethodOf<M> extends { readonly stream: { readonly event: infer E extends z.ZodType } }
   ? Camelize<z.output<E>>
   : never;

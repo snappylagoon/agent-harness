@@ -183,10 +183,23 @@ export type ListSessionsInput = {
   readonly limit?: number;
 };
 
+export type SessionListEntry = Session & {
+  readonly lastUserRequestAt: Date | null;
+};
+
 export type ListSessionsOutput = {
-  readonly items: readonly Session[];
+  readonly items: readonly SessionListEntry[];
   readonly nextCursor: string | null;
 };
+
+async function listedSessions(env: SessionEnv, page: readonly Session[]): Promise<readonly SessionListEntry[]> {
+  const topLevel = page.filter((session) => session.parentSessionId === null).map((session) => session.id);
+  const latest = topLevel.length === 0 ? new Map<string, Date>() : await env.uow.requests.lastUserRequestAt(topLevel);
+  return page.map((session) => ({
+    ...session,
+    lastUserRequestAt: session.parentSessionId === null ? latest.get(session.id) ?? null : null,
+  }));
+}
 
 function cursorOf(session: Session): string {
   if (session.updatedAt === null) {
@@ -233,7 +246,7 @@ export async function listSessions(env: SessionEnv, input: ListSessionsInput): P
   });
   const page = rows.slice(0, limit);
   const more = rows.length > limit;
-  return { items: page, nextCursor: more ? cursorOf(page[page.length - 1] as Session) : null };
+  return { items: await listedSessions(env, page), nextCursor: more ? cursorOf(page[page.length - 1] as Session) : null };
 }
 
 export type ListAllSessionsInput = ListSessionsInput & {
@@ -270,7 +283,7 @@ export async function listAllSessions(env: SessionEnv, input: ListAllSessionsInp
   });
   const page = rows.slice(0, limit);
   const more = rows.length > limit;
-  return { items: page, nextCursor: more ? cursorOf(page[page.length - 1] as Session) : null };
+  return { items: await listedSessions(env, page), nextCursor: more ? cursorOf(page[page.length - 1] as Session) : null };
 }
 
 

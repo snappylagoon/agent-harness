@@ -1,10 +1,10 @@
-import { AttentionTier, compareAttention } from "@agent-harness/client-sdk";
+import { AttentionTier, type SessionListItem } from "@agent-harness/client-sdk";
 import { SessionActivity } from "@agent-harness/protocol";
 import { MODEL_LABEL } from "../chat/Settings";
 import { isArchived } from "../sessions/Edit";
 
 
-export type SessionRow = { readonly id: string; readonly title: string | null; readonly agentRef: string; readonly state: string; readonly updatedAt: string; readonly labels: Readonly<Record<string, string>>; readonly ownerId?: string; readonly sessionType?: string };
+export type SessionRow = { readonly id: string; readonly title: string | null; readonly agentRef: string; readonly state: string; readonly createdAt: string; readonly lastUserRequestAt?: SessionListItem["lastUserRequestAt"]; readonly updatedAt: string; readonly labels: Readonly<Record<string, string>>; readonly ownerId?: string; readonly sessionType?: string };
 
 export type SessionGroups<T extends SessionRow> = { readonly attention: T[]; readonly pinned: T[]; readonly rest: T[] };
 
@@ -25,12 +25,9 @@ export function matchesQuery(row: SessionRow, query: string): boolean {
   return words.every((word) => haystack.includes(word));
 }
 
-export const SortMode = { Recent: "recent", Smart: "smart" } as const;
-export type SortMode = (typeof SortMode)[keyof typeof SortMode];
-
 export type AttentionItem = { readonly sessionId: string; readonly tier: AttentionTier; readonly stampedAt: string; readonly lastActivityAt: string; readonly restored: boolean };
 
-export type GroupOptions = { readonly sort?: SortMode; readonly tiers?: ReadonlyMap<string, AttentionItem>; readonly pinned?: ReadonlySet<string> };
+export type GroupOptions = { readonly pinned?: ReadonlySet<string> };
 
 const TIER_LABEL: Readonly<Record<AttentionTier, string>> = {
   [AttentionTier.NeedsInput]: "Needs input",
@@ -53,29 +50,26 @@ export function rowIndicatorOf(activity: SessionActivity | undefined, tier: Atte
   return tier === AttentionTier.RecentlyDone && !current ? RowIndicator.DoneUnseen : RowIndicator.None;
 }
 
-const byUpdated = (a: SessionRow, b: SessionRow): number => Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+const requestTime = (row: SessionRow) => Date.parse(row.lastUserRequestAt ?? row.createdAt);
+
+export const byLastUserRequest = (a: SessionRow, b: SessionRow) =>
+  requestTime(b) - requestTime(a) || a.id.localeCompare(b.id);
 
 export function groupSessions<T extends SessionRow>(rows: readonly T[], needsApproval: ReadonlySet<string>, query: string, options: GroupOptions = {}): SessionGroups<T> {
-  const sorted = rows.filter((row) => !isArchived(row) && matchesQuery(row, query)).sort(byUpdated);
-  const attention = sorted.filter((row) => needsApproval.has(row.id));
-  const rest = sorted.filter((row) => !needsApproval.has(row.id));
-  const tiers = options.tiers;
-  if (options.sort === SortMode.Smart && tiers !== undefined) {
-    const key = (row: T) => {
-      const item = tiers.get(row.id);
-      return item === undefined ? null : { id: row.id, tier: item.tier, lastActivityAt: item.lastActivityAt };
-    };
-    rest.sort((a, b) => {
-      const left = key(a);
-      const right = key(b);
-      if (left === null || right === null) {
-        return left === right ? 0 : left === null ? 1 : -1;
-      }
-      return compareAttention(left, right);
-    });
+  const sorted = rows.filter((row) => !isArchived(row) && matchesQuery(row, query))
+    .sort(byLastUserRequest);
+  const attention: T[] = [];
+  const rest: T[] = [];
+  const pins = new Map<string, T>();
+  for (const row of sorted) {
+    if (needsApproval.has(row.id)) attention.push(row);
+    else if (options.pinned?.has(row.id)) pins.set(row.id, row);
+    else rest.push(row);
   }
-  const pinnedIds = options.pinned;
-  const pinned = pinnedIds === undefined ? [] : rest.filter((row) => pinnedIds.has(row.id));
-  const others = pinnedIds === undefined ? rest : rest.filter((row) => !pinnedIds.has(row.id));
-  return { attention, pinned, rest: others };
+  const pinned: T[] = [];
+  for (const id of options.pinned ?? []) {
+    const row = pins.get(id);
+    if (row) pinned.push(row);
+  }
+  return { attention, pinned, rest };
 }

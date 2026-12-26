@@ -5,7 +5,7 @@ import { App } from "@agent-harness/app/App";
 import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { resetFlags, setFlag } from "@agent-harness/app/features/settings/Flags";
-import { resetSortMode } from "@agent-harness/app/features/sidebar/SortPref";
+import { resetStatusLabels } from "@agent-harness/app/features/sidebar/StatusLabels";
 import { ProbeCounter, resizeProbe } from "@agent-harness/app/lib/ResizeProbe";
 import { routes } from "@agent-harness/app/routes";
 
@@ -173,7 +173,17 @@ export function sidebarTests(): void {
       expect(within(sidebar()).queryByText("Settled")).toBeNull();
     });
 
-    test("the sort toggle orders the rows by attention and shows the tier", async () => {
+    test("only a user request promotes a session after a metadata update", async () => {
+      const { connection, ids } = await seed();
+      await connection.client.sessions.update({ sessionId: ids["Alpha"]!, title: "Renamed" });
+      open("#/models", connection);
+      const list = await waitFor(() => within(sidebar()).getByRole("list", { name: "Sessions" }));
+      await waitFor(() => expect(titles(list)).toEqual(["Waiting one", "Beta", "Renamed"]));
+      await connection.client.turns.start({ sessionId: ids["Alpha"]!, message: "hello" });
+      await waitFor(() => expect(titles(list)).toEqual(["Waiting one", "Renamed", "Beta"]));
+    });
+
+    test("showing attention labels preserves user request order", async () => {
       const { connection, ids } = await seed();
       await connection.client.turns.start({ sessionId: ids["Alpha"]!, message: "hello" });
       await waitFor(async () => expect((await connection.client.sessions.attention({})).items.find((item) => item.sessionId === ids["Alpha"])?.tier).toBe("recently_done"));
@@ -183,15 +193,15 @@ export function sidebarTests(): void {
         open("#/models", connection);
         const list = await waitFor(() => within(sidebar()).getByRole("list", { name: "Sessions" }));
         await waitFor(() => expect(titles(list)).toEqual(["Waiting one", "Gamma", "Alpha", "Beta"]));
-        const toggle = within(sidebar()).getByRole("button", { name: "Sort by attention" });
+        const toggle = within(sidebar()).getByRole("button", { name: "Show status labels" });
         expect(toggle.getAttribute("aria-pressed")).toBe("false");
         expect(list.querySelector("[data-attention-tier]")).toBeNull();
         fireEvent.click(toggle);
         expect(toggle.getAttribute("aria-pressed")).toBe("true");
         await waitFor(() => expect(list.querySelectorAll("[data-attention-tier]").length).toBeGreaterThan(0));
-        await waitFor(() => expect(titles(list)).toEqual(["Waiting one", "Alpha", "Gamma", "Beta"]));
+        await waitFor(() => expect(titles(list)).toEqual(["Waiting one", "Gamma", "Alpha", "Beta"]));
       } finally {
-        resetSortMode();
+        resetStatusLabels();
       }
     });
 

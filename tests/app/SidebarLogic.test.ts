@@ -1,14 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
 import { AttentionTier } from "@agent-harness/client-sdk";
-import { SortMode, groupSessions, matchesQuery, ownerLabel, rowTierLabel } from "@agent-harness/app/features/sidebar/Grouping";
+import { groupSessions, matchesQuery, ownerLabel, rowTierLabel } from "@agent-harness/app/features/sidebar/Grouping";
 import type { AttentionItem, SessionRow } from "@agent-harness/app/features/sidebar/Grouping";
+import { movePinnedSession } from "@agent-harness/app/features/sidebar/SessionPins";
 import { formatShort } from "@agent-harness/app/lib/Format";
 
 
 const NOW = Date.parse("2026-05-10T12:00:00Z");
 const ago = (seconds: number): string => new Date(NOW - seconds * 1000).toISOString();
-const row = (id: string, title: string | null, secondsAgo: number, agentRef = "assistant", model?: string, state = "active"): SessionRow => ({ id, title, agentRef, state, updatedAt: ago(secondsAgo), labels: model === undefined ? {} : { model } });
+const row = (id: string, title: string | null, secondsAgo: number, agentRef = "assistant", model?: string, state = "active"): SessionRow => ({ id, title, agentRef, state, createdAt: ago(secondsAgo), updatedAt: ago(secondsAgo), labels: model === undefined ? {} : { model } });
 
 describe("groupSessions", () => {
   const rows = [row("a", "Alpha", 300), row("b", "Beta", 60), row("c", "Gamma", 3600), row("d", "Delta", 10), row("e", "Old", 5, "assistant", undefined, "closed"), row("f", "Older", 50, "assistant", undefined, "closed"), row("g", "Waiting", 20, "assistant", undefined, "suspended")];
@@ -27,7 +28,7 @@ describe("groupSessions", () => {
   });
 
   test.each([
-    ["pinned sessions leave rest in the sorted order", new Set<string>(), "", new Set(["a", "d"]), [], ["d", "a"], ["g", "b", "c"]],
+    ["pinned sessions leave rest in the sorted order", new Set<string>(), "", new Set(["a", "d"]), [], ["a", "d"], ["g", "b", "c"]],
     ["an approval takes priority over a pin and appears once", new Set(["a"]), "", new Set(["a", "c"]), ["a"], ["c"], ["d", "g", "b"]],
     ["the query filters the pinned part too", new Set<string>(), "gamma", new Set(["a", "c"]), [], ["c"], []],
     ["an archived pinned session is never listed, even when it matches", new Set(["e"]), "older", new Set(["e", "f"]), [], [], []],
@@ -39,37 +40,36 @@ describe("groupSessions", () => {
   });
 });
 
-describe("groupSessions with Smart sort", () => {
-  const item = (sessionId: string, tier: AttentionTier, secondsAgo: number, restored = false): AttentionItem => ({ sessionId, tier, stampedAt: ago(0), lastActivityAt: ago(secondsAgo), restored });
-  const rows = [row("a", "Alpha", 10), row("b", "Beta", 20), row("c", "Gamma", 30), row("d", "Delta", 40), row("e", "Epsilon", 50), row("f", "Zeta", 5), row("g", "Eta", 60)];
-  const tiers = new Map([
-    item("a", AttentionTier.Idle, 100),
-    item("b", AttentionTier.NeedsInput, 500),
-    item("c", AttentionTier.Working, 50),
-    item("d", AttentionTier.Working, 20),
-    item("e", AttentionTier.RecentlyDone, 900),
-    item("g", AttentionTier.Stale, 10),
-  ].map((one) => [one.sessionId, one] as const));
-
+describe("manual pin order", () => {
+  const ids = new Set(["a", "hidden", "b", "c"]);
   test.each([
-    ["tier order, the newest activity first inside a tier, a row with no tier last", SortMode.Smart, new Set<string>(), [], ["b", "e", "d", "c", "g", "a", "f"]],
-    ["approvals stay first, then the tier order", SortMode.Smart, new Set(["a"]), ["a"], ["b", "e", "d", "c", "g", "f"]],
-    ["Recent keeps the order of the update time", SortMode.Recent, new Set<string>(), [], ["f", "a", "b", "c", "d", "e", "g"]],
-  ] as [string, SortMode, Set<string>, string[], string[]][])("%s", (_name, sort, waiting, attention, rest) => {
-    const groups = groupSessions(rows, waiting, "", { sort, tiers });
-    expect(groups.attention.map((one) => one.id)).toEqual(attention);
-    expect(groups.rest.map((one) => one.id)).toEqual(rest);
+    ["c", "a", "before", ["c", "a", "hidden", "b"]],
+    ["a", "c", "after", ["hidden", "b", "c", "a"]],
+    ["a", "missing", "before", [...ids]],
+    ["missing", "b", "after", [...ids]],
+    ["a", "a", "after", [...ids]],
+    ["b", "c", "before", [...ids]],
+  ] as const)("move %s relative to %s (%s)", (source, target, edge, expected) => {
+    expect([...movePinnedSession(ids, source, target, edge)]).toEqual(expected);
   });
+});
 
-  test("Smart sort also applies within pinned sessions", () => {
-    const groups = groupSessions(rows, new Set(), "", { sort: SortMode.Smart, tiers, pinned: new Set(["a", "b"]) });
-    expect(groups.pinned.map((one) => one.id)).toEqual(["b", "a"]);
+describe("user request order", () => {
+  const older = { ...row("a", "Alpha", 300), lastUserRequestAt: ago(60) };
+  const newer = { ...row("b", "Beta", 200), lastUserRequestAt: ago(30) };
+  test.each([
+    ["assistant finishes on the older session", { updatedAt: ago(0) }, ["b", "a"]],
+    ["user sends a new request", { lastUserRequestAt: ago(1) }, ["a", "b"]],
+    ["equal request dates use a stable tie break", { lastUserRequestAt: ago(30) }, ["a", "b"]],
+    ["empty session uses its creation time", { lastUserRequestAt: null, updatedAt: ago(0) }, ["b", "a"]],
+  ] as const)("%s", (_, change, expected) => {
+    const groups = groupSessions([newer, { ...older, ...change }], new Set(), "");
+    expect(groups.rest.map((item) => item.id)).toEqual(expected);
   });
+});
 
-  test("Smart without tiers yet keeps the Recent order", () => {
-    expect(groupSessions(rows, new Set(), "", { sort: SortMode.Smart }).rest.map((one) => one.id)).toEqual(["f", "a", "b", "c", "d", "e", "g"]);
-  });
-
+describe("attention labels", () => {
+  const item = (sessionId: string, tier: AttentionTier, secondsAgo: number, restored = false): AttentionItem => ({ sessionId, tier, stampedAt: ago(0), lastActivityAt: ago(secondsAgo), restored });
   test.each([
     [item("a", AttentionTier.Working, 5), "Working"],
     [item("a", AttentionTier.NeedsInput, 5, true), "Needs input · Unconfirmed"],

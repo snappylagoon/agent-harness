@@ -18,7 +18,8 @@ afterEach(() => {
 });
 
 const SESSION = "s1";
-const READ_AT_BOUNDARY = [keys.sessions.transcript(SESSION, null), keys.sessions.thread(SESSION, null), keys.sessions.timelines(SESSION), keys.sessions.queue(SESSION), keys.sessions.get(SESSION), keys.sessions.context(SESSION, null), keys.sessions.turns(SESSION, "t1")];
+const LIST = keys.sessions.list({ project: "p1" });
+const READ_AT_BOUNDARY = [LIST, keys.sessions.transcript(SESSION, null), keys.sessions.thread(SESSION, null), keys.sessions.timelines(SESSION), keys.sessions.queue(SESSION), keys.sessions.get(SESSION), keys.sessions.context(SESSION, null), keys.sessions.turns(SESSION, "t1")];
 const OTHER_SESSION = [keys.sessions.transcript("s2", null), keys.sessions.thread("s2", null), keys.sessions.timelines("s2"), keys.sessions.queue("s2"), keys.sessions.get("s2"), keys.sessions.context("s2", null), keys.sessions.turns("s2", "t2")];
 const ATTENTION = keys.sessions.attention("p1");
 const NOT_READ = [keys.sessions.gitBranches(SESSION), keys.sessions.settings(SESSION), keys.sessions.project(SESSION), keys.sessions.agent(SESSION), keys.sessions.branchChanges(SESSION)];
@@ -86,6 +87,7 @@ test.each([
   const { demo, counts, idOf } = await world();
   await demo.bus.publish({ type, source: "host", subject: SESSION, data: { session_id: SESSION } });
   await sleep(6 * busTiming.debounceMs);
+  if (type === EventType.TurnQueueChanged) expect(counts.get(idOf(LIST))).toBe(1);
   if (ATTENTION_EVENTS.has(type)) expect(counts.get(idOf(keys.sessions.transcript(SESSION, null)))).toBe(1);
   for (const key of NOT_READ) expect({ key: idOf(key), n: counts.get(idOf(key)) ?? 0 }).toEqual({ key: idOf(key), n: 0 });
   expect(counts.get(idOf(ATTENTION)) ?? 0).toBe(ATTENTION_EVENTS.has(type) ? 1 : 0);

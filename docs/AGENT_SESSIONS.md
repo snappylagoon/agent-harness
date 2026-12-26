@@ -179,7 +179,7 @@ A turn that awaits approval or input is not `turn`. `project_id` is the session'
 
 #### Attention tiers
 
-The session list also has a tier per session for Smart sort, from one pure function, `attentionTier` (`packages/protocol/src/AttentionTier.ts`). The host serves it as `sessions.attention`. Smart sort shows the tiers in this order, newest activity first inside a tier.
+The session list can display a status label per session from the pure function `attentionTier` (`packages/protocol/src/AttentionTier.ts`). The host serves it as `sessions.attention`. The sidebar displays these tiers independently of session order.
 
 | `tier` | When |
 |---|---|

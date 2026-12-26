@@ -1,5 +1,8 @@
 
+import { AiCallerKind, TurnTrigger } from "@agent-harness/core";
 import {
+  ASSIGNMENT_FOLLOW_UP,
+  DELEGATE_FOLLOW_UP,
   REQUEST_ATTEMPT,
   RequestEventKind,
   type SessionRequest,
@@ -8,12 +11,13 @@ import {
   requestSources,
   requestTarget,
 } from "@agent-harness/sessions";
+import { TRUSTED_WAKE_METADATA } from "@agent-harness/sessions/services";
 import type { ISessionRequestRepository, QueuedAttemptQuery } from "@agent-harness/sessions/repositories/Requests";
 import { EventType } from "@agent-harness/event-bus";
 import { SessionRequestEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 import { emitEvent } from "./Emit";
-import { without } from "./Support";
+import { inList, select, without } from "./Support";
 
 export const TurnQueueChange = {
   Queued: "queued",
@@ -168,6 +172,39 @@ export class MikroSessionRequestRepository implements ISessionRequestRepository 
       SessionRequestEntity,
       { state: SessionRequestState.Queued, expiresAt: { $ne: null, $lte: now } },
       { orderBy: { expiresAt: "asc" }, limit: options.limit, lock: "skip" },
+    );
+  }
+
+  async lastUserRequestAt(sessionIds: readonly string[]): Promise<ReadonlyMap<string, Date>> {
+    const ids = [...new Set(sessionIds)];
+    if (ids.length === 0) {
+      return new Map();
+    }
+    const postgres = this.unit.dialect === "postgres";
+    const metadata = (key: string): string =>
+      postgres
+        ? `((session_requests.options::json -> 'metadata') ->> '${key}')`
+        : `json_extract(session_requests.options, '$."metadata"."${key}"')`;
+    const notFlag = (key: string): string =>
+      postgres
+        ? `coalesce((session_requests.options::json) ->> '${key}', 'false') <> 'true'`
+        : `coalesce(json_extract(session_requests.options, '$."${key}"'), 0) <> 1`;
+    const inSessions = inList("session_requests.session_id", ids);
+    const sql =
+      `select session_requests.session_id as session_id, max(session_requests.created_at) as last_at ` +
+      `from session_requests where ${inSessions.text} and session_requests.author_kind = ? and session_requests.kind in (?, ?) ` +
+      `and coalesce(${metadata("trigger")}, '') <> ? and ${notFlag(ASSIGNMENT_FOLLOW_UP)} and ${notFlag(DELEGATE_FOLLOW_UP)} ` +
+      `and ${metadata(TRUSTED_WAKE_METADATA)} is null ` +
+      `group by session_requests.session_id`;
+    const rows = await select<{ session_id: string; last_at: number | string | null }>(this.unit, sql, [
+      ...inSessions.params,
+      AiCallerKind.User,
+      SessionRequestKind.Message,
+      SessionRequestKind.Steer,
+      TurnTrigger.JobResult,
+    ]);
+    return new Map(
+      rows.flatMap((row) => (row.last_at === null ? [] : [[row.session_id, new Date(Number(row.last_at))] as const])),
     );
   }
 }

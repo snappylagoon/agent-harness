@@ -11,5 +11,5 @@ export const BOUNDARY: readonly QueryKey[] = keys.sessions.boundary;
 export const TURN_ENDED: readonly QueryKey[] = [...BOUNDARY, keys.projects.summaries, keys.approvals.all, keys.usage.all, keys.tree.all, keys.subagents.all, keys.sessions.activity];
 export const ASSIGNMENT: readonly QueryKey[] = [...BOUNDARY, keys.tree.all, keys.subagents.all, keys.sessions.activity];
 export const SESSION_UPDATED: readonly QueryKey[] = [keys.sessions.lists, ["sessions", "get"], keys.tree.all, keys.projects.summaries];
-export const QUEUE_CHANGED: readonly QueryKey[] = [["sessions", "queue"], ["sessions", "get"]];
+export const QUEUE_CHANGED: readonly QueryKey[] = [keys.sessions.lists, ["sessions", "queue"], ["sessions", "get"]];
 export const CHANGES_RECORDED: readonly QueryKey[] = [...keys.sessions.changesAll, keys.git.status, keys.git.diff];

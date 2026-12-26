@@ -17665,7 +17665,183 @@
                         "items": {
                           "type": "array",
                           "items": {
-                            "$ref": "#/components/schemas/Session"
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "agent_ref": {
+                                "type": "string"
+                              },
+                              "session_type": {
+                                "type": "string"
+                              },
+                              "owner_id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "tenant": {
+                                "type": "string"
+                              },
+                              "active_timeline_id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "title": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "title_run_id": {
+                                "description": "The run (`sessions.operations.get`) that set the title: a model's, or a person's rename recorded as a run; null while untitled",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "active",
+                                  "suspended",
+                                  "closed"
+                                ]
+                              },
+                              "forked_from_session_id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "forked_from_turn_id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "trigger": {
+                                "type": "string"
+                              },
+                              "source": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "parent_session_id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "parent_turn_id": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "parent_call_id": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "idempotency_key": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "labels": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              },
+                              "team_ref": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "created_at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "updated_at": {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              "last_user_request_at": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "When the person last sent a message request to this session: the newest persisted user-only message request, leaving out job results, delegate messages and automated input; null when there is none or the session is not top-level"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "agent_ref",
+                              "session_type",
+                              "owner_id",
+                              "tenant",
+                              "active_timeline_id",
+                              "title",
+                              "title_run_id",
+                              "state",
+                              "forked_from_session_id",
+                              "forked_from_turn_id",
+                              "trigger",
+                              "source",
+                              "parent_session_id",
+                              "parent_turn_id",
+                              "parent_call_id",
+                              "idempotency_key",
+                              "labels",
+                              "team_ref",
+                              "created_at",
+                              "updated_at",
+                              "last_user_request_at"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "next_cursor": {

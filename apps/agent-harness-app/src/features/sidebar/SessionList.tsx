@@ -1,5 +1,5 @@
 import type { SessionActivity } from "@agent-harness/protocol";
-import { ArrowDownWideNarrowIcon } from "lucide-react";
+import { ActivityIcon, GripVerticalIcon } from "lucide-react";
 import type { DragEvent, ReactNode } from "react";
 import { createContext, useContext, useMemo } from "react";
 
@@ -22,9 +22,9 @@ import { useSessionMenu } from "../sessions/SessionMenu";
 import { useFlag } from "../settings/Flags";
 import type { SessionRow } from "./Grouping";
 import type { AttentionItem } from "./Grouping";
-import { SortMode, groupSessions, rowIndicatorOf, sessionTitle } from "./Grouping";
+import { groupSessions, rowIndicatorOf, sessionTitle } from "./Grouping";
 import { useAttentionTiers } from "./AttentionTiers";
-import { setSortMode, toggleSort, useSortMode } from "./SortPref";
+import { setStatusLabels, useStatusLabels } from "./StatusLabels";
 import { NestedChildren, useNestedDisclosure } from "./NestedChildren";
 import { useRowActionRunner } from "./RowActions";
 import { RowContextMenu } from "./RowContextMenu";
@@ -32,6 +32,8 @@ import { REVEAL_CELL, REVEAL_ROW, useRowReveal } from "./RowReveal";
 import type { RowAction } from "./RowMenu";
 import { rowActions, rowKind } from "./RowMenu";
 import { useSessionPins } from "./SessionPins";
+import type { PinDragRowProps } from "./SessionPinDrag";
+import { useSessionPinDrag } from "./SessionPinDrag";
 import { useScopedSessions } from "./ScopedSessions";
 import { Tip, TooltipGroup } from "./Tip";
 import { useSessionCheckouts } from "../workspaces/ProjectCheckouts";
@@ -41,13 +43,12 @@ import { usePrefetchTranscript } from "../chat/usePrefetchTranscript";
 import { showGitHistory } from "../surfaces/RightSidebarState";
 
 
-export function SortButton() {
-  const sort = useSortMode();
-  const smart = sort === SortMode.Smart;
+export function StatusLabelsButton() {
+  const visible = useStatusLabels();
   return (
-    <Tip label="Sort by attention" side="right">
-      <button type="button" aria-label="Sort by attention" aria-pressed={smart} onClick={() => setSortMode(toggleSort(sort))} className="inline-flex size-(--chrome-control-height) shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-pressed:bg-sidebar-accent aria-pressed:text-foreground">
-        <ArrowDownWideNarrowIcon className="size-4" aria-hidden="true" />
+    <Tip label="Show status labels" side="right">
+      <button type="button" aria-label="Show status labels" aria-pressed={visible} onClick={() => setStatusLabels(!visible)} className="inline-flex size-(--chrome-control-height) shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-pressed:bg-sidebar-accent aria-pressed:text-foreground">
+        <ActivityIcon className="size-4" aria-hidden="true" />
       </button>
     </Tip>
   );
@@ -64,8 +65,8 @@ const SESSION_LINK = "block pt-1 outline-none after:absolute after:inset-y-0 aft
 
 const SESSION_ROW = "rounded-lg px-1 hover:bg-sidebar-accent/50 has-[[aria-current=page]]:bg-sidebar-accent has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-accent";
 
-function SessionItem({ row, pinned, current, to, activity, tier, approval = false, showTier = false, checkout, projectId }: {
-  row: SessionRow; pinned?: boolean; current: boolean; to: string; activity: SessionActivity | undefined; tier?: AttentionItem; approval?: boolean; showTier?: boolean; checkout?: Checkout; projectId: string | null;
+function SessionItem({ row, pinned, current, to, activity, tier, approval = false, showTier = false, checkout, projectId, pinDrag }: {
+  row: SessionRow; pinned?: boolean; current: boolean; to: string; activity: SessionActivity | undefined; tier?: AttentionItem; approval?: boolean; showTier?: boolean; checkout?: Checkout; projectId: string | null; pinDrag?: PinDragRowProps;
 }) {
   const drag = useRowDrag(row.id);
   const prefetch = usePrefetchTranscript();
@@ -73,9 +74,14 @@ function SessionItem({ row, pinned, current, to, activity, tier, approval = fals
   const press = useContext(PressRow);
   const indicator = rowIndicatorOf(activity, approval ? undefined : tier?.tier, current);
   return (
-    <div className="group/session-row min-w-0 pb-1 text-muted-foreground">
+    <div className="group/session-row relative min-w-0 pb-1 text-muted-foreground">
+      {pinDrag === undefined ? null : (
+        <span data-slot="session-pin-handle" aria-hidden="true" title="Drag to reorder" {...pinDrag} className="absolute left-0 top-1 z-10 flex size-5 cursor-grab touch-none items-center justify-center rounded text-muted-foreground hover:text-foreground active:cursor-grabbing">
+          <GripVerticalIcon className="size-3.5" aria-hidden="true" />
+        </span>
+      )}
       <Tip label={sessionTitle(row)} side="right">
-        <Link to={to} {...drag} onPointerEnter={warm} onFocus={warm} onClick={press} aria-current={current ? "page" : undefined} className={cn(SESSION_LINK, "aria-[current=page]:text-foreground")}>
+        <Link to={to} {...drag} onPointerEnter={warm} onFocus={warm} onClick={press} aria-current={current ? "page" : undefined} className={cn(SESSION_LINK, pinDrag !== undefined && "pl-5", "aria-[current=page]:text-foreground")}>
           <SessionRowTitle row={row} pinned={pinned} approval={approval} indicator={indicator} />
         </Link>
       </Tip>
@@ -113,12 +119,17 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
   const dock = useFlag("dockEnabled");
   const waiting = useWaiting();
   const needsApproval = useMemo(() => new Set((waiting.data ?? []).map((item) => item.sessionId)), [waiting.data]);
-  const sort = useSortMode();
-  const smart = sort === SortMode.Smart;
+  const showLabels = useStatusLabels();
   const tiers = useAttentionTiers(projectId).data;
   const activity = useSessionActivity();
-  const { pinned, setPinned, isPinned } = useSessionPins(projectId);
-  const groups = useMemo(() => groupSessions(sessions.data ?? [], needsApproval, query, { sort, tiers, pinned }), [sessions.data, needsApproval, query, sort, tiers, pinned]);
+  const { pinned, setPinned, movePin, isPinned } = useSessionPins(projectId);
+  const groups = useMemo(() => groupSessions(sessions.data ?? [], needsApproval, query, { pinned }), [sessions.data, needsApproval, query, pinned]);
+  const pinnedIds = useMemo(() => groups.pinned.map((row) => row.id), [groups.pinned]);
+  const pinDrag = useSessionPinDrag({
+    ids: pinnedIds,
+    titleOf: (id) => { const row = (sessions.data ?? []).find((one) => one.id === id); return row === undefined ? "Untitled session" : sessionTitle(row); },
+    onMove: movePin,
+  });
   const tierOf = (id: string): AttentionItem | undefined => tiers?.get(id);
   const { menu, handlers, dialogs } = useSessionMenu({ onDeleted: (id) => (id === currentId ? navigate(SESSIONS_ROUTE) : undefined) });
   const { rootId } = useRootScope(currentId);
@@ -132,16 +143,17 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
     ? panePath({ ...domain, sessionId: id }, `chat:${id}`)
     : pathFor(SESSION_ROUTE, { id });
   const run = useRowActionRunner();
-  const renderRow = (row: SessionRow & SessionMenuRow) => {
+  const renderRow = (row: SessionRow & SessionMenuRow, canDragPin = false) => {
     const pin = isPinned(row.id);
+    const dragPin = canDragPin && pin === true && pinnedIds.length > 1;
     const rowLabel = `Actions for ${sessionTitle(row)}`;
     const rowActionsList = rowActions(rowKind({ subAgent: false, inProject: projectId !== null }), { dock, running: false, unseen: false, pinned: pin });
     const rowRun = (action: RowAction): void => run(action, { id: row.id, setPinned, rootId: row.id === currentId ? row.id : null, dialogs: handlers(row) });
     const rowMenu = (onOpenChange: (open: boolean) => void): ReactNode => menu(row, { onOpenChange, pin: pin === undefined ? undefined : { pinned: pin, toggle: () => setPinned(row.id, !pin) } });
     return (
-      <li key={row.id}>
+      <li key={row.id} data-session-pin-id={dragPin ? row.id : undefined} className={pinDrag.draggingId === row.id ? "opacity-50" : undefined}>
         <SessionSection row={row} label={rowLabel} actions={rowActionsList} run={rowRun} menu={rowMenu} currentId={currentId} focusedId={focusedId} isRoot={row.id === rootId} checkoutOf={checkoutOf} activity={activity}>
-          <SessionItem pinned={pin} approval={needsApproval.has(row.id)} row={row} to={targetOf(row.id)} projectId={projectId} current={isCurrent(row.id)} activity={activity.get(row.id)} tier={tierOf(row.id)} showTier={smart} checkout={checkoutOf(row.id)} />
+          <SessionItem pinned={pin} approval={needsApproval.has(row.id)} row={row} to={targetOf(row.id)} projectId={projectId} current={isCurrent(row.id)} activity={activity.get(row.id)} tier={tierOf(row.id)} showTier={showLabels} checkout={checkoutOf(row.id)} pinDrag={dragPin ? pinDrag.rowProps(row.id) : undefined} />
         </SessionSection>
       </li>
     );
@@ -181,14 +193,15 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
       {empty ? (
         <p className="px-2 py-2 text-xs text-muted-foreground">{none}</p>
       ) : (
-        <ul aria-label="Sessions" className="flex flex-col gap-1">
-          {groups.attention.map(renderRow)}
+        <ul aria-label="Sessions" data-session-pin-list="" className="flex flex-col gap-1">
+          {groups.attention.map((row) => renderRow(row))}
           {groups.pinned.length > 0 && <li role="presentation" className="px-2 text-xs font-medium text-muted-foreground">Pinned</li>}
-          {groups.pinned.map(renderRow)}
+          {groups.pinned.map((row) => renderRow(row, true))}
           {groups.pinned.length > 0 && groups.rest.length > 0 && <li role="presentation" className="px-2 text-xs font-medium text-muted-foreground">Sessions</li>}
-          {groups.rest.map(renderRow)}
+          {groups.rest.map((row) => renderRow(row))}
         </ul>
       )}
+      {pinDrag.overlay}
       {dialogs}
     </div>
     </TooltipGroup>

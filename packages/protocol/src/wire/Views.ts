@@ -114,6 +114,10 @@ export const Session = z.object({
   updated_at: ts,
 });
 
+export const SessionListItem = Session.extend({
+  last_user_request_at: nts.meta({ description: "When the person last sent a message request to this session: the newest persisted user-only message request, leaving out job results, delegate messages and automated input; null when there is none or the session is not top-level" }),
+});
+
 export const SubAgentSession = Session.extend({
   execution: SubAgentExecution.optional(),
   turn_state: TurnState.nullable().meta({ description: "The state of its latest turn on its active timeline; null before it has one" }),

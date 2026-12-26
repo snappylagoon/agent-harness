@@ -1,3 +1,4 @@
+import { byLastUserRequest } from "../../features/sidebar/Grouping";
 import { useSessionList } from "../../features/pickers/Hooks";
 import { PlusIcon, SearchIcon, Trash2Icon, Undo2Icon } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -51,7 +52,7 @@ export function SessionsScreen() {
   const [deleting, setDeleting] = useState<Row | null>(null);
   const list = useSessionList();
   const activity = useSessionActivity();
-  const rows = useMemo(() => filterSessions((list.data ?? []).filter((row) => showArchived || !isArchived(row)), search), [list.data, search, showArchived]);
+  const rows = useMemo(() => filterSessions((list.data ?? []).filter((row) => showArchived || !isArchived(row)), search).sort(byLastUserRequest), [list.data, search, showArchived]);
   return (
     <div className="flex flex-col gap-4">
       <header className="flex items-center gap-3">

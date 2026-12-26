@@ -34,6 +34,7 @@ export type {
   MethodResult,
   Operations,
   RawNotification,
+  SessionListItem,
   UploadBody,
   UploadOptions,
   VersionDiff,

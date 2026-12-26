@@ -12,7 +12,7 @@ import { useResolvedSession } from "../navigation/WorkspaceNavigation";
 import { useSidebarProject } from "./CurrentProject";
 import { NavBar } from "./NavBar";
 import { ProjectSelector } from "./ProjectSelector";
-import { SessionList, SortButton } from "./SessionList";
+import { SessionList, StatusLabelsButton } from "./SessionList";
 import { AccountUsageButton } from "../cost/AccountUsage";
 
 
@@ -49,7 +49,7 @@ export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
               className="h-(--chrome-control-height) w-full rounded-lg border border-transparent bg-transparent pr-2 pl-8 text-sm outline-none placeholder:text-muted-foreground hover:bg-sidebar-accent focus-visible:border-sidebar-ring focus-visible:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50"
             />
           </label>
-          <SortButton />
+          <StatusLabelsButton />
         </div>
       </SidebarHeader>
       <FadeScroll data-slot="sidebar-chats" gutter="auto" className="min-h-0 flex-1 overflow-y-auto">

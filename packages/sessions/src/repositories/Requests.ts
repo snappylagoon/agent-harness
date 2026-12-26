@@ -43,4 +43,10 @@ export interface ISessionRequestRepository {
   appliedTo(sessionId: string, turnId: string): Promise<readonly SessionRequest[]>;
 
   expired(now: Date, options: { readonly limit: number }): Promise<readonly SessionRequest[]>;
+
+  /**
+   * For each given session, when its newest own user message request was persisted (created_at):
+   * author_kind user, kind message, leaving out job results, delegate messages and automated input.
+   */
+  lastUserRequestAt(sessionIds: readonly string[]): Promise<ReadonlyMap<string, Date>>;
 }

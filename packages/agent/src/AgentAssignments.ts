@@ -14,7 +14,7 @@
 import { softTimeLimitReached } from "./engine/Budget";
 import type { AiAgent } from "./Agent";
 import type { AiAgentEvent } from "./events/Kinds";
-import { AGENT_LIST, AGENT_START, AGENT_START_MAX, assertNever, type AiReasoningEffort } from "@agent-harness/core";
+import { AGENT_LIST, AGENT_START, AGENT_START_MAX, AiErrorCode, subagentErrorCodeOf, assertNever, type AiReasoningEffort } from "@agent-harness/core";
 import { AiTurnOutcome } from "./records/Outcome";
 import type { AiAgentResponse } from "./Response";
 import { aiAgentResponseOutputText } from "./Response";
@@ -39,8 +39,8 @@ import type { IAiJobHost } from "./tools/Jobs";
 
 export const MAX_SUBAGENT_DEPTH = 3;
 
-export const SUBAGENT_CAP_REACHED_CODE = "delegate_cap_reached";
-export const SUBAGENT_TREE_FULL_CODE = "delegate_tree_full";
+export const SUBAGENT_CAP_REACHED_CODE = AiErrorCode.SubagentCapReached;
+export const SUBAGENT_TREE_FULL_CODE = AiErrorCode.SubagentTreeFull;
 
 export type AssignmentFinish = {
   readonly assignment: string;
@@ -336,7 +336,7 @@ export class AgentAssignmentRuntime implements IAiToolRuntime {
       return this.finish(assignment, call, await this.execute(assignment, task, call, call.signal));
     } catch (error) {
       if (error instanceof AssignmentRefused) {
-        return aiToolFailedWith(AiToolErrorKind.Target, error.code, `${assignment.name} was not started: ${error.message}`);
+        return aiToolFailedWith(AiToolErrorKind.Target, subagentErrorCodeOf(error.code), `${assignment.name} was not started: ${error.message}`);
       }
       throw error;
     }
@@ -379,7 +379,7 @@ export class AgentAssignmentRuntime implements IAiToolRuntime {
     const childSessionId = await known;
     const refusal = refused as AssignmentRefused | null;
     if (refusal !== null) {
-      return aiToolFailedWith(AiToolErrorKind.Target, refusal.code, `${assignment.name} was not started: ${refusal.message}`);
+      return aiToolFailedWith(AiToolErrorKind.Target, subagentErrorCodeOf(refusal.code), `${assignment.name} was not started: ${refusal.message}`);
     }
     const record = await jobs.start({
       tool: assignment.name,

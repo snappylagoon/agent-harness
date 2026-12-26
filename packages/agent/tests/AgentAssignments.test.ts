@@ -2,10 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { AiAgent } from "../src/Agent";
 import {
   AgentAssignmentRuntime, AssignmentRefused, MAX_SUBAGENT_DEPTH,
-  SUBAGENT_CAP_REACHED_CODE, checkAssignments, subagentDepthOf,
+  SUBAGENT_CAP_REACHED_CODE, SUBAGENT_TREE_FULL_CODE, checkAssignments, subagentDepthOf,
 } from "../src/AgentAssignments";
 import type { AgentAssignment, IAgentAssignmentRunner } from "../src/AgentAssignments";
-import { AiDelegateRuntime, AiDelegateRefused } from "../src/Delegates";
+import { AiDelegateRuntime, AiDelegateRefused, DELEGATE_CAP_REACHED_CODE, DELEGATE_TREE_FULL_CODE } from "../src/Delegates";
 import type { IAiDelegateRunner } from "../src/Delegates";
 import { AiToolInvocationSchema, aiToolListOf, AiToolAccess } from "../src/tools/Contract";
 import { AiHost } from "../src/harness/Host";
@@ -15,7 +15,7 @@ import { AiToolRouter } from "../src/tools/Router";
 import { AiPermissionMode } from "../src/tools/Permissions";
 import { tool } from "../src/tools/Local";
 import { z } from "zod";
-import { AGENT_START } from "@agent-harness/core";
+import { AGENT_START, AiErrorCode } from "@agent-harness/core";
 import { answer, ScriptedGenerator, toolCall } from "../../../tests/agent/EngineSupport";
 
 const child = () => new AiAgent("child", { model: "test:m", client: new ScriptedGenerator(answer("done")) });
@@ -28,6 +28,23 @@ type RunInput = Parameters<IAgentAssignmentRunner["run"]>[0];
 
 // Admission -> running -> terminal; cancellation and refusal never start a second run.
 describe("assignment runtime compatibility", () => {
+  test("canonical and legacy admission constants use their core contracts", () => {
+    expect([SUBAGENT_CAP_REACHED_CODE, SUBAGENT_TREE_FULL_CODE]).toEqual([AiErrorCode.SubagentCapReached, AiErrorCode.SubagentTreeFull]);
+    expect([DELEGATE_CAP_REACHED_CODE, DELEGATE_TREE_FULL_CODE]).toEqual([AiErrorCode.DelegateCapReached, AiErrorCode.DelegateTreeFull]);
+  });
+
+  test.each([
+    { background: false, code: AiErrorCode.DelegateTreeFull, expected: AiErrorCode.SubagentTreeFull },
+    { background: true, code: AiErrorCode.DelegateTreeFull, expected: AiErrorCode.SubagentTreeFull },
+    { background: false, code: AiErrorCode.SubagentTreeFull, expected: AiErrorCode.SubagentTreeFull },
+    { background: true, code: "fixture_refused", expected: "fixture_refused" },
+  ])("runner refusal normalizes $code with background=$background", async ({ background, code, expected }) => {
+    const jobs = new AiJobs();
+    const runtime = new AgentAssignmentRuntime({ approver: () => null }, [assignment({ background })]);
+    const result = await runtime.invoke(call({ jobs, delegates: { run: async () => { throw new AiDelegateRefused(code, "unavailable"); } } }));
+    expect(result).toMatchObject({ kind: "failed", error: { code: expected } });
+  });
+
   test("legacy constructors retain runtime and refusal identity", () => {
     expect(AiDelegateRuntime).toBe(AgentAssignmentRuntime);
     expect(new AssignmentRefused("fixture", "refused")).toBeInstanceOf(AiDelegateRefused);

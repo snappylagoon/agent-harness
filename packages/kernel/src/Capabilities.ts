@@ -9,6 +9,7 @@ export const PluginCapability = {
   HooksObserve: "hooks_observe",
   HooksGate: "hooks_gate",
   TurnTools: "turn_tools",
+  AssignmentOptions: "assignment_options",
   DelegateOptions: "delegate_options",
   Data: "data",
   Files: "files",
@@ -23,6 +24,7 @@ export const PluginCapability = {
   ComputerAutomation: "computer_automation",
   Dictation: "dictation",
   InvokeModels: "invoke_models",
+  SpawnSubagents: "spawn_subagents",
   SpawnDelegates: "spawn_delegates",
   McpServers: "mcp_servers",
   ReplacePrompt: "replace_prompt",
@@ -46,6 +48,7 @@ export const CAPABILITY_SCOPES: Record<PluginCapabilityName, CapabilityScope> = 
   hooks_observe: CapabilityScope.None,
   hooks_gate: CapabilityScope.None,
   turn_tools: CapabilityScope.None,
+  assignment_options: CapabilityScope.None,
   delegate_options: CapabilityScope.None,
   data: CapabilityScope.One,
   files: CapabilityScope.None,
@@ -60,6 +63,7 @@ export const CAPABILITY_SCOPES: Record<PluginCapabilityName, CapabilityScope> = 
   computer_automation: CapabilityScope.None,
   dictation: CapabilityScope.None,
   invoke_models: CapabilityScope.None,
+  spawn_subagents: CapabilityScope.None,
   spawn_delegates: CapabilityScope.None,
   mcp_servers: CapabilityScope.None,
   replace_prompt: CapabilityScope.None,
@@ -109,4 +113,17 @@ export function parseCapability(wire: string): CapabilityParse {
 
 export function formatCapability(parsed: ParsedCapability): string {
   return [parsed.name, ...(parsed.scope ?? []), ...(parsed.mode === undefined ? [] : [parsed.mode])].join(":");
+}
+
+/** Normalize legacy manifest and grant names at the boundary. */
+export function canonicalCapability(name: PluginCapabilityName): PluginCapabilityName {
+  if (name === PluginCapability.DelegateOptions) return PluginCapability.AssignmentOptions;
+  if (name === PluginCapability.SpawnDelegates) return PluginCapability.SpawnSubagents;
+  return name;
+}
+
+export function legacyCapability(name: PluginCapabilityName): PluginCapabilityName {
+  if (name === PluginCapability.AssignmentOptions) return PluginCapability.DelegateOptions;
+  if (name === PluginCapability.SpawnSubagents) return PluginCapability.SpawnDelegates;
+  return name;
 }

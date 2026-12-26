@@ -12,6 +12,7 @@ export const ClientAction = {
   AttachFiles: "attach_files",
   OpenFiles: "open_files",
   OpenWorkspace: "open_workspace",
+  OpenSubagents: "open_delegates",
   OpenDelegates: "open_delegates",
   OpenSkills: "open_skills",
   OpenTools: "open_tools",

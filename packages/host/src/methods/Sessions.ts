@@ -1,7 +1,7 @@
 
 import { HostLoop } from "@agent-harness/core";
 import type { Session } from "@agent-harness/sessions";
-import type { DelegateSession, SubAgentSession } from "@agent-harness/sessions/services";
+import type { DelegateSession as SubagentSession, SubAgentSession } from "@agent-harness/sessions/services";
 import {
   branchFromMessage,
   executeTurn,
@@ -10,7 +10,7 @@ import {
   listAllSessions,
   listSessionSummaries,
   listSubAgents,
-  listDelegates,
+  listDelegates as listSubagentSessions,
   markSeen,
   listTimelines,
   measureSessionContext,
@@ -32,7 +32,7 @@ import type {
   ListSessionSummariesInput,
   ListSessionSummariesOutput,
   ListSessionsOutput,
-  ListDelegatesInput,
+  ListDelegatesInput as ListSubagentSessionsInput,
   MarkSeenInput,
   MarkSeenOutput,
   ListSubAgentSessionsInput,
@@ -83,9 +83,11 @@ export async function listSubAgentSessionsOf(ctx: MethodsContext, input: ListSub
   return [...(await ctx.withReadEnv((env) => listSubAgents(env, input)))];
 }
 
-export async function listDelegateSessionsOf(ctx: MethodsContext, input: ListDelegatesInput): Promise<DelegateSession[]> {
-  return [...(await ctx.withReadEnv((env) => listDelegates(env, input)))];
+export async function listSubagentSessionsOf(ctx: MethodsContext, input: ListSubagentSessionsInput): Promise<SubagentSession[]> {
+  return [...(await ctx.withReadEnv((env) => listSubagentSessions(env, input)))];
 }
+
+export const listDelegateSessionsOf = listSubagentSessionsOf;
 
 export async function markSessionSeenOf(ctx: MethodsContext, input: MarkSeenInput): Promise<MarkSeenOutput> {
   return await ctx.withEnv((env) => markSeen(env, input));

@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { PluginCapability, bootHarness } from "@agent-harness/kernel";
 import type { IDelegateOptions } from "@agent-harness/kernel";
 
-import { pluginDelegateOptions } from "../../packages/host/src/PluginDelegates";
+import { pluginAssignmentOptions as pluginDelegateOptions } from "../../packages/host/src/PluginAssignments";
 
 
 const project = mkdtempSync(join(tmpdir(), "host-delegate-options-"));
@@ -18,7 +18,7 @@ type Row = { options?: unknown; throws?: boolean; delayMs?: number; agents?: str
 const config = (value: Record<string, Row>): void => void (g["doConfig"] = value);
 beforeEach(() => config({}));
 
-const GRANT = [PluginCapability.DelegateOptions];
+const GRANT = [PluginCapability.AssignmentOptions];
 const IN_PROJECT = { sessionId: "s1", projectId: "p1", leadId: "lead" };
 const NO_PROJECT = { ...IN_PROJECT, projectId: null };
 const DEFAULT = { issue: "optional", taskFolder: "optional" } as const;

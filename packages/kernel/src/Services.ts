@@ -1,7 +1,7 @@
 import type { Context } from "@deepseek-ai/cordis";
 import type { AiCaller } from "@agent-harness/core";
 
-import type { IDelegatesEntry } from "./Delegates";
+import type { IAssignableAgentsEntry } from "./AssignableAgents";
 
 import type {
   IAccessService,
@@ -37,7 +37,7 @@ import type { IHookLookups } from "./HookLookups";
 import { Registry } from "./Registry";
 import type { IRegistryChange } from "./Registry";
 
-export const REGISTRY_KEYS = ["models", "providers", "harnesses", "tools", "skills", "prompts", "userPrompts", "commands", "ui", "agents", "projectTypes", "hooks", "turnTools", "delegates"] as const;
+export const REGISTRY_KEYS = ["models", "providers", "harnesses", "tools", "skills", "prompts", "userPrompts", "commands", "ui", "agents", "projectTypes", "hooks", "turnTools", "assignableAgents", "delegates"] as const;
 export type RegistryKey = (typeof REGISTRY_KEYS)[number];
 
 export interface IBrowserReceipt {
@@ -180,6 +180,8 @@ export interface ITaskBoardService {
   listMilestones(uow: unknown, caller: unknown, projectId: string): Promise<readonly unknown[]>;
   updateMilestone(uow: unknown, caller: unknown, input: unknown): Promise<unknown>;
   reviewRequired(uow: unknown, sessionId: string): Promise<boolean>;
+  readonly assignment?: unknown;
+  /** @deprecated Use assignment. */
   readonly delegation: unknown;
 }
 export interface IPluginLifecycleService {
@@ -262,7 +264,9 @@ declare module "@deepseek-ai/cordis" {
     projectTypes: Registry<IProjectTypeEntry>;
     hooks: Registry<IHookEntry>;
     turnTools: Registry<ITurnToolsEntry>;
-    delegates: Registry<IDelegatesEntry>;
+    assignableAgents: Registry<IAssignableAgentsEntry>;
+    /** @deprecated Use assignableAgents. */
+    delegates: Registry<IAssignableAgentsEntry>;
     prompts: Registry<IPromptEntry>;
     userPrompts: Registry<IUserPromptEntry>;
     commands: Registry<ICommandEntry>;
@@ -326,11 +330,13 @@ export class TurnToolsRegistry extends Registry<ITurnToolsEntry> {
     super(ctx, "turnTools");
   }
 }
-export class DelegatesRegistry extends Registry<IDelegatesEntry> {
+export class AssignableAgentsRegistry extends Registry<IAssignableAgentsEntry> {
   constructor(ctx: Context) {
     super(ctx, "delegates");
+    ctx.provide("assignableAgents", this);
   }
 }
+export { AssignableAgentsRegistry as DelegatesRegistry };
 export class ToolsRegistry extends Registry<IToolEntry> {
   constructor(ctx: Context) {
     super(ctx, "tools");
@@ -461,5 +467,6 @@ export const REGISTRY_SERVICES = {
   projectTypes: ProjectTypesRegistry,
   hooks: HooksRegistry,
   turnTools: TurnToolsRegistry,
-  delegates: DelegatesRegistry,
+  assignableAgents: AssignableAgentsRegistry,
+  delegates: AssignableAgentsRegistry,
 } as const;

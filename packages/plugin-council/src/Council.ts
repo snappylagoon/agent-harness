@@ -19,7 +19,7 @@ const manifest = { tier: "document", schema_version: 1, schema: { type: "object"
 export default definePlugin({
   name: COUNCIL_ID,
   inject: ["commands", "data"],
-  capabilities: [PluginCapability.ContributeCommands, PluginCapability.InvokeModels, PluginCapability.SpawnDelegates],
+  capabilities: [PluginCapability.ContributeCommands, PluginCapability.InvokeModels, PluginCapability.SpawnSubagents],
   data: { collections: Object.values(CouncilCollection) },
   async apply(ctx) {
     const data = dataOf(ctx as Context);

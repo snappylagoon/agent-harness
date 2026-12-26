@@ -15,14 +15,16 @@ const refusals = ((globalThis as Record<string, unknown>)["delegatesRefusals"] ?
 const boot = (row: string, allow?: Record<string, string[]>) =>
   bootHarness({ plugins: [{ id: row, module: "./fixtures/DelegatesPlugin.ts" }], baseUrl, reload: { cacheDir: project }, ...(allow === undefined ? {} : { allow }) });
 
-const DelegateOptions = PluginCapability.DelegateOptions;
+const DelegateOptions = PluginCapability.AssignmentOptions;
 const all = (row: string) => [`plugin:${row}:plain`, `plugin:${row}:other:x`, `plugin:${row}:y`];
 const denied = [AiErrorCode.CapabilityDenied, AiErrorCode.CapabilityDenied, AiErrorCode.CapabilityDenied];
 
 describe("registerDelegateOptions", () => {
   test("with the grant the ids are forced to plugin:<row>:<id> and the owner is the row", async () => {
     const kernel = await boot("p", { p: [DelegateOptions] });
-    const list = kernel.root.delegates.list();
+    const list = kernel.root.assignableAgents.list();
+    expect(kernel.root.delegates.list()).toEqual(list);
+    expect(kernel.snapshot().registries.assignableAgents).toEqual(kernel.snapshot().registries.delegates);
     expect(list.map((row) => row.id)).toEqual(all("p"));
     expect(list.map((row) => row.owner)).toEqual(["p", "p", "p"]);
     await kernel.dispose();
@@ -32,7 +34,8 @@ describe("registerDelegateOptions", () => {
     { name: "no grant", row: "n1", allow: undefined, registered: [], codes: denied },
     { name: "contribute_tools only", row: "n2", allow: { n2: [PluginCapability.ContributeTools] }, registered: [], codes: denied },
     { name: "turn_tools only", row: "n4", allow: { n4: [PluginCapability.TurnTools] }, registered: [], codes: denied },
-    { name: "delegate_options", row: "n3", allow: { n3: [DelegateOptions] }, registered: all("n3"), codes: undefined },
+    { name: "legacy delegate_options", row: "legacy", allow: { legacy: [PluginCapability.DelegateOptions] }, registered: all("legacy"), codes: undefined },
+    { name: "assignment_options", row: "n3", allow: { n3: [DelegateOptions] }, registered: all("n3"), codes: undefined },
   ];
   for (const { name, row, allow, registered, codes } of grants) {
     test(`grant set: ${name}`, async () => {

@@ -252,8 +252,12 @@ describe("the stress plugin", () => {
     }
   });
 
-  test("a limits option raises the stream and delegate caps", async () => {
-    const kernel = await mount({ limits: { modelStreams: 64, runningDelegates: 32 } });
+  test.each([
+    { runningDelegates: 32 },
+    { runningSubagents: 32 },
+    { runningSubagents: 32, runningDelegates: 8 },
+  ])("limits %j raises the stream and subagent caps", async (limits) => {
+    const kernel = await mount({ limits: { modelStreams: 64, ...limits } });
     try {
       expect([maxModelStreams(), defaultRunningDelegates()]).toEqual([64, 32]);
     } finally {

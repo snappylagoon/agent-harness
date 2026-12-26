@@ -8,6 +8,6 @@
   "experimental": false,
   "capabilities": [
     "hooks_gate",
-    "delegate_options"
+    "assignment_options"
   ]
 }

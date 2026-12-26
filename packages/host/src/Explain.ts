@@ -147,6 +147,7 @@ export function codeDefaults(): ReadonlyMap<string, unknown> {
     out.set("userPrompts.disabled", DEFAULT_USER_PROMPTS_DISABLED);
     out.set("userPrompts.workspace", DEFAULT_USER_PROMPTS_WORKSPACE);
     out.set("notes.enabled", DEFAULT_NOTES_ENABLED);
+    out.set("assignment.review", DEFAULT_DELEGATION_REVIEW);
     out.set("delegation.review", DEFAULT_DELEGATION_REVIEW);
     flatten("files", FILES_DEFAULTS, out);
     defaults = out;

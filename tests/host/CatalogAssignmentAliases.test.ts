@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { catalogLeadOf, leadAssignableAgentIds, catalogAssignmentName, catalogDelegateName } from "@agent-harness/host/BoundAgent";
+import { AgentRole, DEFAULT_ASSIGNMENT_REVIEW } from "@agent-harness/core";
+import { boundAgentOverlay, catalogLeadOf, leadAssignableAgentIds, catalogAssignmentName, catalogDelegateName } from "@agent-harness/host/BoundAgent";
 import type { AgentOverlay } from "@agent-harness/host/BoundAgent";
 import { codeDefaults } from "@agent-harness/host";
 
@@ -22,6 +23,29 @@ test("legacy and preferred catalog lead inputs resolve the same ids", () => {
 
 test("review defaults expose both setting paths", () => {
   const defaults = codeDefaults();
-  expect(defaults.has("assignment.review")).toBe(true);
+  expect(defaults.get("assignment.review")).toBe(DEFAULT_ASSIGNMENT_REVIEW);
   expect(defaults.get("assignment.review")).toBe(defaults.get("delegation.review"));
+});
+
+test.each([
+  [AgentRole.Primary, true],
+  [AgentRole.Subagent, true],
+  [AgentRole.Delegate, true],
+  ["unknown", false],
+] as const)("bound overlay reads role %s", async (role, accepted) => {
+  const root = {
+    skills: { get: () => undefined },
+    tools: { ids: () => [] },
+    get: () => undefined,
+  } as unknown as Parameters<typeof boundAgentOverlay>[0];
+  const overlay = boundAgentOverlay(root);
+  const options = {
+    personalityResolved: true,
+    binding: {
+      role, agentId: "builder", agentRevision: "revision",
+      definitionSnapshot: { definition: {}, instructions: "Builder instruction." },
+    },
+  } as unknown as Parameters<typeof overlay>[1];
+  const result = await overlay({} as Parameters<typeof overlay>[0], options);
+  expect(result?.instructions ?? null).toBe(accepted ? "Builder instruction." : null);
 });

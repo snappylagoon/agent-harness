@@ -1,5 +1,5 @@
 
-import { AgentRole, AiErrorCode, CATALOG_DELEGATE_PREFIX, ISSUE_TOOL_NAMES, agentRevision, canonicalAgentId } from "@agent-harness/core";
+import { AiErrorCode, CATALOG_AGENT_PREFIX, ISSUE_TOOL_NAMES, agentRevision, agentRoleOf, assignableAgentsOf, canonicalAgentId } from "@agent-harness/core";
 import type { AgentDefinition } from "@agent-harness/core";
 import { ASK_USER_QUESTION, type AiAgent, type AiDelegate as AgentAssignment, AiSkillSchema, type AiSkill } from "@agent-harness/agent";
 import { isResolvedModel, resolveAddress } from "@agent-harness/core";
@@ -80,7 +80,7 @@ export function overlayOf(root: Root, binding: SessionAgent): AgentOverlay {
 export function boundAgentOverlay(root: Root): AgentOverlayFor {
   return async (session, options) => {
     const binding = options.binding;
-    if (binding == null || (binding.role !== AgentRole.Primary && binding.role !== AgentRole.Delegate)) return null;
+    if (binding == null || agentRoleOf(binding.role) === null) return null;
     const overlay = overlayOf(root, binding);
     // isCouncilConversation is false for children (parentSessionId check): only the council parent skips personality.
     const personality = options.personalityResolved || isCouncilConversation(session) ? null
@@ -132,8 +132,8 @@ export function catalogLeadOf(bound: AgentOverlay | null): CatalogLead & Assigna
   if (bound === null) {
     return { id: null, assignableAgents: [], delegates: [] };
   }
-  const snapshot = bound.definition as { readonly agent?: unknown; readonly definition?: { readonly assignableAgents?: readonly string[]; readonly delegates?: readonly string[] } };
-  const assignableAgents = snapshot.definition?.assignableAgents ?? snapshot.definition?.delegates ?? [];
+  const snapshot = bound.definition as { readonly agent?: unknown; readonly definition?: Pick<AgentDefinition, "assignableAgents" | "delegates"> };
+  const assignableAgents = assignableAgentsOf(snapshot.definition ?? {});
   return { id: typeof snapshot.agent === "string" ? snapshot.agent : null, assignableAgents, delegates: assignableAgents };
 }
 
@@ -142,9 +142,9 @@ const modelRefusal = (root: Root) => async (address: string): Promise<string | n
   return isResolvedModel(resolved) ? null : resolved.message;
 };
 
-export { CATALOG_DELEGATE_PREFIX } from "@agent-harness/core";
+export { CATALOG_AGENT_PREFIX, CATALOG_DELEGATE_PREFIX } from "@agent-harness/core";
 
-export const catalogAssignmentName = (id: string): string => `${CATALOG_DELEGATE_PREFIX}${id.replaceAll(/[^A-Za-z0-9_-]/g, "_")}`;
+export const catalogAssignmentName = (id: string): string => `${CATALOG_AGENT_PREFIX}${id.replaceAll(/[^A-Za-z0-9_-]/g, "_")}`;
 
 export function catalogAssignments(root: Root, placeholder: AiAgent, taken: ReadonlySet<string>, lead: CatalogLead | AssignableCatalogLead, maxRunning: number | undefined = undefined, optionsOf: (agentId: string) => IAssignmentOptions, grouped = true): AgentAssignment[] {
   const catalog = hostAgentCatalog(root);

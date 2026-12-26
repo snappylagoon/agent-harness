@@ -31,15 +31,15 @@ export function isAgentTool(name: string, input?: ToolView["input"]): boolean {
   return isAgentLaunchTool(name, input) || TALK_TOOLS.has(name);
 }
 
-export function agentToolLabel({ name, input }: Pick<ToolView, "name" | "input">, recipientRef = ""): string | null {
+export function agentToolLabel({ name, input }: Pick<ToolView, "name" | "input">, recipientLabel?: string): string | null {
   if (isAgentLaunchTool(name, input)) return startLabel(name, input);
   switch (name) {
     case SEND_MESSAGE:
-      return `Send message to ${agentLabel(recipientRef)}`;
+      return `Send message to ${recipientLabel ?? agentLabel("")}`;
     case ASK_PARENT:
       return "Ask lead agent";
     case AGENT_STOP: {
-      const agent = recipientRef === "" ? null : agentLabel(recipientRef);
+      const agent = recipientLabel ?? null;
       return agent === null ? "Stop agent" : `Stop ${agent}`;
     }
     case AGENT_SESSION: {
@@ -47,7 +47,7 @@ export function agentToolLabel({ name, input }: Pick<ToolView, "name" | "input">
       if (target !== undefined && (typeof target !== "string" || target.trim() === "")) return "Inspect agent session";
       if (detail !== undefined && detail !== AgentSessionDetail.Status && detail !== AgentSessionDetail.Messages && detail !== AgentSessionDetail.Full) return "Inspect agent session";
       if (target === undefined) return "List running agents";
-      const agent = recipientRef === "" ? null : agentLabel(recipientRef);
+      const agent = recipientLabel ?? null;
       if (detail === AgentSessionDetail.Status) return agent === null ? "Check agent status" : `Check status of ${agent}`;
       if (detail === AgentSessionDetail.Full) return agent === null ? "Read agent transcript" : `Read transcript from ${agent}`;
       return agent === null ? "Read agent messages" : `Read messages from ${agent}`;

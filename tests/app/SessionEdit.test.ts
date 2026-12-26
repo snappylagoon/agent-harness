@@ -1,7 +1,17 @@
 import { describe, expect, test } from "bun:test";
 
-import { MAX_TITLE, isArchived, limitText, titleProblem } from "@agent-harness/app/features/sessions/Edit";
+import { MAX_TITLE, isArchived, limitText, sessionTabTitle, titleProblem } from "@agent-harness/app/features/sessions/Edit";
 
+
+describe("sessionTabTitle", () => {
+  test.each([
+    [{ title: "Check API", labels: { subagent_name: "QA-1" } }, "QA-1"],
+    [{ title: "Check API", labels: { subagent_name: " " } }, "Check API"],
+    [{ title: null }, "Untitled session"],
+  ] as const)("shows %j as %s", (session, expected) => {
+    expect(sessionTabTitle(session)).toBe(expected);
+  });
+});
 
 describe("titleProblem", () => {
   test.each([

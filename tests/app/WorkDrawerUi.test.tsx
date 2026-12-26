@@ -121,7 +121,7 @@ describe("a turn that works", () => {
     expect(row?.closest("[data-slot=work-drawer-content] [role=region]")?.lastElementChild).toBe(row);
     expect(spinner(container)?.getAttribute("aria-label")).toBe("Working");
     expect(spinner(container)?.getAttribute("role")).toBe("status");
-    expect(spinner(container)?.querySelector('[data-pattern="rain"][aria-hidden="true"]')).not.toBeNull();
+    expect(spinner(container)?.querySelector('[data-pattern="wave"][aria-hidden="true"]')).not.toBeNull();
     expect(row?.textContent).toBe("Working…");
     fireEvent.click(trigger);
     expect(spinner(container)).toBeNull();
@@ -499,6 +499,17 @@ describe("a turn that ended", () => {
     } finally {
       window.history.replaceState(null, "", location);
     }
+  });
+
+  test.each(["j1", "s2"])("a message to %s uses the assigned name verbatim", (to) => {
+    const turn = view({
+      parts: [{ kind: "tool", callId: "launch" }, { kind: "tool", callId: "send" }],
+      tools: {
+        launch: tool("launch", { name: "agent_start", input: { agents: [{ agent: "builder", name: "iOS-QA", task: "Check" }] }, output: handle }),
+        send: tool("send", { name: "agent_message", input: { to, text: "Please review" } }),
+      },
+    });
+    expect(draw(turn).getByRole("button", { name: "Send message to iOS-QA" })).toBeDefined();
   });
 
   test("an agent utility keeps its disclosure and error outside the closed drawer", () => {

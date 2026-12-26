@@ -13,6 +13,7 @@ import { projectTasksPaneId } from "../layout/ProjectTasksIdentity";
 import type { LayoutDoc, LayoutScope } from "../layout/Layout";
 import { getLayout, observeLayouts, updateLayout } from "../layout/LayoutStore";
 import { isPending } from "../chat/PendingSession";
+import { sessionTabTitle } from "../sessions/Edit";
 import { rootScopeQuery } from "../sessions/RootSession";
 import { NavigationEventKind, NavigationPhase, displayedNavigation, navigationTransition } from "./State";
 import type { NavigationState } from "./State";
@@ -76,14 +77,14 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     const seeded = isPending(sessionId) ? { detail: queries.getQueryData<{ session: { title: string | null } }>(keys.sessions.get(sessionId)), root: queries.getQueryData<{ rootId: string; projectId: string | null }>(keys.sessions.root(sessionId)) } : null;
     if (seeded?.detail !== undefined && seeded.root !== undefined) {
       const scope: WorkspaceScope = seeded.root.projectId === null ? GLOBAL_WORKSPACE : { kind: LayoutScopeKind.Project, id: seeded.root.projectId };
-      return { sessionId, title: seeded.detail.session.title ?? "Untitled session", rootId: seeded.root.rootId, scope };
+      return { sessionId, title: sessionTabTitle(seeded.detail.session), rootId: seeded.root.rootId, scope };
     }
     const detail = await activeResult(queries.fetchQuery({ queryKey: keys.sessions.get(sessionId), queryFn: () => client.sessions.get({ sessionId }), staleTime: refresh ? 0 : 5_000, retry: false }), signal);
     const known = { sessions: { get: (params: { sessionId: string }) => (params.sessionId === sessionId ? Promise.resolve(detail) : client.sessions.get(params)), project: client.sessions.project } };
     const root = await activeResult(queries.fetchQuery({ ...rootScopeQuery(known, sessionId), staleTime: refresh ? 0 : 5_000, retry: false }), signal);
     const scope: WorkspaceScope = root.projectId === null ? GLOBAL_WORKSPACE : { kind: LayoutScopeKind.Project, id: root.projectId };
     if (scope.kind === LayoutScopeKind.Project) await activeResult(queries.fetchQuery({ queryKey: keys.projects.get(scope.id), queryFn: () => client.projects.get({ projectId: scope.id }), staleTime: refresh ? 0 : 5_000, retry: false }), signal);
-    return { sessionId, title: detail.session.title ?? "Untitled session", rootId: root.rootId, scope };
+    return { sessionId, title: sessionTabTitle(detail.session), rootId: root.rootId, scope };
   };
   const accept = (requestId: number, target: string, route: ParsedWorkspaceRoute, rootId: string | null, mode: HistoryMode): void => {
     if (stopped || state.requestId !== requestId) return;

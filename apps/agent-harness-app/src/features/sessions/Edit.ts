@@ -16,6 +16,10 @@ export function titleProblem(text: string): string | null {
 
 export const sessionName = (title: string | null): string => title ?? "Untitled session";
 
+export function sessionTabTitle(session: { readonly title: string | null; readonly labels?: Readonly<Record<string, string>> }): string {
+  return session.labels?.subagent_name?.trim() || sessionName(session.title);
+}
+
 export const LIMIT_KEYS: readonly (readonly [label: string, key: string])[] = [
   ["Max steps", "agent.budget.maxSteps"],
   ["Max seconds", "agent.budget.maxSeconds"],

@@ -39,7 +39,7 @@ import { ChangesPane } from "../changes/ChangesPane";
 import { useSessionWatch } from "../chat/useSessionWatch";
 import { sessionDropPath } from "../navigation/Routes";
 import { useWorkspaceNavigation } from "../navigation/WorkspaceNavigation";
-import { sessionName } from "../sessions/Edit";
+import { sessionTabTitle } from "../sessions/Edit";
 import { useFlag } from "../settings/Flags";
 import { useTerminalsAvailable } from "../terminal/Available";
 import { FilePane } from "../files/FilePane";
@@ -250,7 +250,7 @@ function Pane({ paneId, scope, titleOf }: { paneId: PaneId; scope: LayoutScope; 
   const waitingHere = sessionId !== null && (waiting.data ?? []).some((item) => item.sessionId === sessionId);
   const client = useClient();
   const session = useQuery({ queryKey: keys.sessions.get(sessionId ?? ""), queryFn: () => client.sessions.get({ sessionId: sessionId as string }), enabled: sessionId !== null, retry: false });
-  const title = ref?.kind === PaneKind.Chat && session.data !== undefined ? sessionName(session.data.session.title) : null;
+  const title = ref?.kind === PaneKind.Chat && session.data !== undefined ? sessionTabTitle(session.data.session) : null;
   useEffect(() => {
     if (title !== null && title !== "") {
       titleOf(paneId, title);

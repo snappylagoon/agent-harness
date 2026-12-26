@@ -59,7 +59,7 @@ describe("agent tool action labels", () => {
   });
 
   test("an agent_stop that names its delegate reads Stop <agent>", () => {
-    expect(agentToolLabel({ name: "agent_stop", input: { to: "s1" } }, "builder")).toBe("Stop Builder");
+    expect(agentToolLabel({ name: "agent_stop", input: { to: "s1" } }, agentLabel("builder"))).toBe("Stop Builder");
   });
 });
 

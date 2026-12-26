@@ -155,8 +155,8 @@ function ToolTraceDetails({ tool, sessionId, turnId, shell, failed, agentCall }:
   );
 }
 
-export function ToolTrace({ tool, sessionId = "", turnId = "", disclosure, recipientRef }: {
-  tool: ToolView; sessionId?: string; turnId?: string; disclosure?: { open: boolean; setOpen: (open: boolean) => void }; recipientRef?: string;
+export function ToolTrace({ tool, sessionId = "", turnId = "", disclosure, recipientLabel }: {
+  tool: ToolView; sessionId?: string; turnId?: string; disclosure?: { open: boolean; setOpen: (open: boolean) => void }; recipientLabel?: string;
 }) {
   const shell = bashView(tool);
   const outcome = toolPresentationOutcome(tool, shell);
@@ -169,7 +169,7 @@ export function ToolTrace({ tool, sessionId = "", turnId = "", disclosure, recip
   const input = requestInputOf(tool.name, tool.input);
   const Icon = TOOL_ICONS[iconKind];
   const base = shell === null || shell.command === "" ? line.title : line.title.replace(tool.name, () => `$ ${bashTitle(shell.command)}`);
-  const action = agentToolLabel(tool, recipientRef);
+  const action = agentToolLabel(tool, recipientLabel);
   const starting = action === null && input !== "" && STARTING_TITLE.test(base);
   const title = action ?? (starting ? input : base);
   const agentCall = action !== null;
@@ -293,10 +293,16 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
     if (councilMember !== undefined) {
       const index = councilMember.index;
       const member = councilRun?.preset.members[index];
-      if (member !== undefined) return member.role ?? (member.kind === MemberKind.Agent ? member.agentId : `Member ${index + 1}`);
+      if (member !== undefined) return agentLabel(member.role ?? (member.kind === MemberKind.Agent ? member.agentId : `Member ${index + 1}`));
     }
-    return recipients?.find((one) => one.id === target || one.id === resolvedSession)?.agentRef
-      ?? [...assignmentGroups.values()].flat().find((one) => one.sessionId === target || one.jobId === target || one.sessionId === resolvedSession)?.agentRef;
+    const assignment = [...assignmentGroups.values()].flat().find((one) => one.sessionId === target || one.jobId === target || one.sessionId === resolvedSession);
+    const recipient = recipients?.find((one) => one.id === target || one.id === resolvedSession || one.id === assignment?.sessionId);
+    if (tool.name === SEND_MESSAGE) {
+      const name = recipient?.labels?.subagent_name ?? assignment?.name;
+      if (name) return name;
+    }
+    const ref = recipient?.agentRef ?? assignment?.agentRef;
+    return ref ? agentLabel(ref) : undefined;
   };
   const [openedCalls, setOpenedCalls] = useState<Readonly<Record<string, boolean>>>({});
   const setCallOpen = (callId: string, open: boolean) => setOpenedCalls((current) => ({ ...current, [callId]: open }));
@@ -458,7 +464,7 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
                 const tool = view.tools[part.callId];
                 return tool === undefined ? null : (
                   <Fragment key={part.callId}>
-                    <ToolTrace tool={tool} recipientRef={recipientOf(tool)} sessionId={sessionId ?? ""} turnId={view.turnId} disclosure={
+                    <ToolTrace tool={tool} recipientLabel={recipientOf(tool)} sessionId={sessionId ?? ""} turnId={view.turnId} disclosure={
                       agentToolLabel(tool) === null ? undefined : { open: openedCalls[part.callId] ?? false, setOpen: (open) => setCallOpen(part.callId, open) }
                     } />
                     <ForegroundAgentReply tool={tool} />

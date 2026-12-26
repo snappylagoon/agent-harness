@@ -1,5 +1,5 @@
 import type { SessionActivity } from "@agent-harness/protocol";
-import { ActivityIcon, GripVerticalIcon } from "lucide-react";
+import { ActivityIcon } from "lucide-react";
 import type { DragEvent, ReactNode } from "react";
 import { createContext, useContext, useMemo } from "react";
 
@@ -28,7 +28,7 @@ import { setStatusLabels, useStatusLabels } from "./StatusLabels";
 import { NestedChildren, useNestedDisclosure } from "./NestedChildren";
 import { useRowActionRunner } from "./RowActions";
 import { RowContextMenu } from "./RowContextMenu";
-import { REVEAL_CELL, REVEAL_PINNED_ROW, REVEAL_ROW, useRowReveal } from "./RowReveal";
+import { REVEAL_CELL, REVEAL_ROW, useRowReveal } from "./RowReveal";
 import type { RowAction } from "./RowMenu";
 import { rowActions, rowKind } from "./RowMenu";
 import { useSessionPins } from "./SessionPins";
@@ -59,24 +59,24 @@ function useRowDrag(sessionId: string): { draggable?: true; onDragStart?: (event
   return dock ? { draggable: true, onDragStart: (event) => { event.dataTransfer.setData(SESSION_DRAG_MIME, sessionId); event.dataTransfer.effectAllowed = "copyMove"; } } : {};
 }
 
-const PressRow = createContext<() => void>(() => undefined);
+const PressRow = createContext<{ press: () => void; preferChat: boolean }>({ press: () => undefined, preferChat: false });
 
 const SESSION_LINK = "block pt-1 outline-none after:absolute after:inset-y-0 after:-inset-x-1 after:z-[1] after:rounded-lg focus-visible:after:ring-3 focus-visible:after:ring-sidebar-ring/50";
 
 const SESSION_ROW = "rounded-lg px-1 hover:bg-sidebar-accent/50 has-[[aria-current=page]]:bg-sidebar-accent has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-accent";
 
-function SessionItem({ row, pinned, current, to, activity, tier, approval = false, showTier = false, checkout, projectId }: {
-  row: SessionRow; pinned?: boolean; current: boolean; to: string; activity: SessionActivity | undefined; tier?: AttentionItem; approval?: boolean; showTier?: boolean; checkout?: Checkout; projectId: string | null;
+function SessionItem({ row, pinDrag, pinned, current, to, activity, tier, approval = false, showTier = false, checkout, projectId }: {
+  row: SessionRow; pinDrag?: PinDragRowProps; pinned?: boolean; current: boolean; to: (preferChat: boolean) => string; activity: SessionActivity | undefined; tier?: AttentionItem; approval?: boolean; showTier?: boolean; checkout?: Checkout; projectId: string | null;
 }) {
   const drag = useRowDrag(row.id);
   const prefetch = usePrefetchTranscript();
   const warm = (): void => { if (!current) prefetch(row.id); };
-  const press = useContext(PressRow);
+  const { press, preferChat } = useContext(PressRow);
   const indicator = rowIndicatorOf(activity, approval ? undefined : tier?.tier, current);
   return (
-    <div className="group/session-row relative min-w-0 pb-1 text-muted-foreground">
+    <div className="group/session-row relative min-w-0 pb-1 text-muted-foreground" onPointerDown={pinDrag?.onPointerDown}>
       <Tip label={sessionTitle(row)} side="right">
-        <Link to={to} {...drag} onPointerEnter={warm} onFocus={warm} onClick={press} aria-current={current ? "page" : undefined} className={cn(SESSION_LINK, "aria-[current=page]:text-foreground")}>
+        <Link to={to(preferChat)} draggable={drag.draggable ?? pinDrag?.draggable} onDragStart={drag.onDragStart ?? pinDrag?.onDragStart} onPointerEnter={warm} onFocus={warm} onClick={press} aria-current={current ? "page" : undefined} className={cn(SESSION_LINK, pinDrag && "touch-none select-none active:cursor-grabbing", "aria-[current=page]:text-foreground")}>
           <SessionRowTitle row={row} pinned={pinned} approval={approval} indicator={indicator} />
         </Link>
       </Tip>
@@ -86,7 +86,7 @@ function SessionItem({ row, pinned, current, to, activity, tier, approval = fals
   );
 }
 
-function SessionSection({ pinDrag, row, label, actions, run, menu, currentId, focusedId, isRoot, checkoutOf, activity, children: item }: { pinDrag?: PinDragRowProps; activity: ActivityMap; row: SessionRow; label: string; actions: readonly RowAction[]; run: (action: RowAction) => void; menu: (onOpenChange: (open: boolean) => void) => ReactNode; currentId: string | null; focusedId: string | null; isRoot: boolean; checkoutOf: (id: string) => Checkout | undefined; children: ReactNode }) {
+function SessionSection({ row, label, actions, run, menu, currentId, focusedId, isRoot, checkoutOf, activity, children: item }: { activity: ActivityMap; row: SessionRow; label: string; actions: readonly RowAction[]; run: (action: RowAction) => void; menu: (onOpenChange: (open: boolean) => void) => ReactNode; currentId: string | null; focusedId: string | null; isRoot: boolean; checkoutOf: (id: string) => Checkout | undefined; children: ReactNode }) {
   const reveal = useRowReveal();
   const disclosure = useNestedDisclosure(row.id, isRoot, isRoot ? focusedId ?? undefined : null);
   const title = sessionTitle(row);
@@ -95,16 +95,9 @@ function SessionSection({ pinDrag, row, label, actions, run, menu, currentId, fo
   };
   return (
     <div data-slot="session-section" className={SESSION_ROW}>
-      <RowContextMenu className={cn("relative", pinDrag === undefined ? REVEAL_ROW : REVEAL_PINNED_ROW)} rowProps={reveal.rowProps} label={label} actions={actions} run={run}>
-        {pinDrag === undefined ? null : (
-          <span data-slot="session-pin-handle" aria-hidden="true" title="Drag to reorder" {...pinDrag}
-            data-reveal={reveal.revealed} className={cn("relative z-10 cursor-grab touch-none text-muted-foreground hover:text-foreground active:cursor-grabbing", REVEAL_CELL)}>
-            <span className="flex size-(--chrome-control-height) shrink-0 items-center justify-center">
-              <GripVerticalIcon className="size-3.5" aria-hidden="true" />
-            </span>
-          </span>
-        )}
-        <PressRow.Provider value={disclosure.press}>
+      <RowContextMenu className={cn("relative", REVEAL_ROW)} rowProps={reveal.rowProps} label={label} actions={actions} run={run}>
+        {/* Until the tree loads, avoid restoring a child tab on a parent press. */}
+        <PressRow.Provider value={{ press: disclosure.press, preferChat: disclosure.hasChildren || disclosure.query.data === undefined }}>
           {item}
         </PressRow.Provider>
         <div className={cn("relative z-10", REVEAL_CELL)} data-reveal={reveal.revealed}>
@@ -142,7 +135,7 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
   const focusedChatId = useFocusedChatSession();
   const focusedId = inSession ? focusedChatId ?? null : currentId;
   const isCurrent = (id: string): boolean => id === focusedId;
-  const targetOf = (id: string): string => id === currentId && focusedId !== id
+  const targetOf = (id: string, preferChat: boolean): string => preferChat || (id === currentId && focusedId !== id)
     ? panePath({ ...domain, sessionId: id }, `chat:${id}`)
     : pathFor(SESSION_ROUTE, { id });
   const run = useRowActionRunner();
@@ -155,8 +148,8 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
     const rowMenu = (onOpenChange: (open: boolean) => void): ReactNode => menu(row, { onOpenChange, pin: pin === undefined ? undefined : { pinned: pin, toggle: () => setPinned(row.id, !pin) } });
     return (
       <li key={row.id} data-session-pin-id={dragPin ? row.id : undefined} className={pinDrag.draggingId === row.id ? "opacity-50" : undefined}>
-        <SessionSection pinDrag={dragPin ? pinDrag.rowProps(row.id) : undefined} row={row} label={rowLabel} actions={rowActionsList} run={rowRun} menu={rowMenu} currentId={currentId} focusedId={focusedId} isRoot={row.id === rootId} checkoutOf={checkoutOf} activity={activity}>
-          <SessionItem pinned={pin} approval={needsApproval.has(row.id)} row={row} to={targetOf(row.id)} projectId={projectId} current={isCurrent(row.id)} activity={activity.get(row.id)} tier={tierOf(row.id)} showTier={showLabels} checkout={checkoutOf(row.id)} />
+        <SessionSection row={row} label={rowLabel} actions={rowActionsList} run={rowRun} menu={rowMenu} currentId={currentId} focusedId={focusedId} isRoot={row.id === rootId} checkoutOf={checkoutOf} activity={activity}>
+          <SessionItem pinDrag={dragPin ? pinDrag.rowProps(row.id) : undefined} pinned={pin} approval={needsApproval.has(row.id)} row={row} to={(preferChat) => targetOf(row.id, preferChat)} projectId={projectId} current={isCurrent(row.id)} activity={activity.get(row.id)} tier={tierOf(row.id)} showTier={showLabels} checkout={checkoutOf(row.id)} />
         </SessionSection>
       </li>
     );

@@ -10,6 +10,8 @@ import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { AutomationProvider } from "@agent-harness/app/features/automation/AutomationProvider";
 import { resetFlags } from "@agent-harness/app/features/settings/Flags";
+import { GLOBAL_WORKSPACE, panePath } from "@agent-harness/app/features/navigation/Routes";
+import { SESSION_DRAG_MIME } from "@agent-harness/app/features/layout/Constants";
 import { SessionList } from "@agent-harness/app/features/sidebar/SessionList";
 import { useSessionPinDrag } from "@agent-harness/app/features/sidebar/SessionPinDrag";
 import type { PinEdge } from "@agent-harness/app/features/sidebar/SessionPinDrag";
@@ -66,30 +68,19 @@ describe("sidebar pinned session drag", () => {
   });
   afterEach(() => resetFlags());
 
-  test("dragging by the pin handle shows a preview and insertion line, then moves the pin", async () => {
+  test("dragging the pinned session title shows a preview and insertion line, then moves the pin", async () => {
     const { ids, show } = await world(["Alpha", "Beta", "Gamma", "Delta"]);
     seedPins([ids.Alpha!, ids.Beta!, ids.Gamma!]);
     const view = show(<SessionList query="" currentId={null} projectId={null} />);
     await waitFor(() => expect(marked()).toEqual([ids.Alpha!, ids.Beta!, ids.Gamma!]));
 
     const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-session-pin-id]"));
-    const handle = rows[0]!.querySelector<HTMLElement>("[data-slot=session-pin-handle]")!;
-    expect(handle).not.toBeNull();
-    expect(handle.getAttribute("draggable")).toBe("false");
-    const grid = handle.parentElement!;
-    expect(grid.className).toContain("grid-cols-[0px_minmax(0,1fr)_0px]");
-    expect(grid.className).toContain("[@media(hover:none)]:grid-cols-[var(--chrome-control-height)_minmax(0,1fr)_var(--chrome-control-height)]");
-    expect(handle.dataset.reveal).toBe("false");
-    fireEvent.pointerEnter(grid);
-    expect(handle.dataset.reveal).toBe("true");
-    expect(grid.lastElementChild?.getAttribute("data-reveal")).toBe("true");
-    fireEvent.pointerLeave(grid);
-    expect(handle.dataset.reveal).toBe("false");
-    expect(rows[0]!.querySelector("a")!.getAttribute("draggable")).toBe("true");
-    expect(within(view.getByText("Delta").closest("li")!).queryByText("Delta")?.closest("[data-slot=session-pin-handle]")).toBeNull();
+    const title = view.getByText("Alpha");
+    expect(document.querySelector("[data-slot=session-pin-handle]")).toBeNull();
+    expect(view.getByText("Delta").closest("a")!.getAttribute("draggable")).toBe("true");
     stubBoxes(rows);
 
-    fireEvent.pointerDown(handle, { button: 0, clientX: 100, clientY: 10, pointerId: 1 });
+    fireEvent.pointerDown(title, { button: 0, clientX: 100, clientY: 10, pointerId: 1 });
     expect(preview()).toBeNull();
     fireEvent.pointerMove(window, { clientX: 100, clientY: 120, pointerId: 1 });
     await waitFor(() => expect(preview()).not.toBeNull());
@@ -102,6 +93,8 @@ describe("sidebar pinned session drag", () => {
     expect(line()!.style.width).toBe("200px");
 
     fireEvent.pointerUp(window, { clientX: 100, clientY: 120, pointerId: 1 });
+    fireEvent.click(title);
+    expect(window.location.hash).toBe("");
     await waitUntilGone(() => preview());
     await waitUntilGone(() => line());
     await waitFor(() => expect(marked()).toEqual([ids.Beta!, ids.Gamma!, ids.Alpha!]));
@@ -116,7 +109,11 @@ describe("sidebar pinned session drag", () => {
     const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-session-pin-id]"));
     stubBoxes(rows);
 
-    fireEvent.click(within(rows[0]!).getByText("Alpha").closest("a")!);
+    const alpha = view.getByText("Alpha");
+    fireEvent.pointerDown(alpha, { button: 0, clientX: 100, clientY: 10, pointerId: 1 });
+    fireEvent.pointerMove(window, { clientX: 102, clientY: 11, pointerId: 1 });
+    fireEvent.pointerUp(window, { clientX: 102, clientY: 11, pointerId: 1 });
+    fireEvent.click(alpha);
     await waitFor(() => expect(window.location.hash).toContain(ids.Alpha!));
 
     fireEvent.contextMenu(view.getByText("Beta"));
@@ -126,10 +123,11 @@ describe("sidebar pinned session drag", () => {
     fireEvent.keyDown(menu, { key: "Escape" });
     await waitUntilGone(() => body().queryByRole("menu", { name: "Actions for Beta" }));
 
-    const betaHandle = within(rows[1]!).getByText("Beta").closest("[data-session-pin-id]")!.querySelector<HTMLElement>("[data-slot=session-pin-handle]")!;
-    fireEvent.pointerDown(betaHandle, { button: 2, clientX: 100, clientY: 60, pointerId: 1 });
+    const beta = view.getByText("Beta");
+    fireEvent.pointerDown(beta, { button: 2, clientX: 100, clientY: 60, pointerId: 1 });
     fireEvent.pointerMove(window, { clientX: 100, clientY: 10, pointerId: 1 });
-    fireEvent.pointerDown(betaHandle, { button: 0, clientX: 100, clientY: 60, pointerId: 1 });
+    expect(preview()).toBeNull();
+    fireEvent.pointerDown(beta, { button: 0, clientX: 100, clientY: 60, pointerId: 1 });
     fireEvent.pointerMove(window, { clientX: 100, clientY: 10, pointerId: 1 });
     await waitFor(() => expect(preview()).not.toBeNull());
     fireEvent.keyDown(window, { key: "Escape" });
@@ -138,8 +136,9 @@ describe("sidebar pinned session drag", () => {
     expect(storedPins()).toEqual([ids.Alpha!, ids.Beta!]);
     fireEvent.pointerUp(window, { clientX: 100, clientY: 10, pointerId: 1 });
 
-    const alphaHandle = rows[0]!.querySelector<HTMLElement>("[data-slot=session-pin-handle]")!;
-    fireEvent.pointerDown(alphaHandle, { button: 0, clientX: 100, clientY: 10, pointerId: 1 });
+    fireEvent.click(beta);
+    expect(window.location.hash).toContain(ids.Alpha!);
+    fireEvent.pointerDown(alpha, { button: 0, clientX: 100, clientY: 10, pointerId: 1 });
     fireEvent.pointerMove(window, { clientX: 100, clientY: 80, pointerId: 2 });
     expect(preview()).toBeNull();
     fireEvent.pointerMove(window, { clientX: 100, clientY: 80, pointerId: 1 });
@@ -151,12 +150,45 @@ describe("sidebar pinned session drag", () => {
     await waitFor(() => expect(storedPins()).toEqual([ids.Beta!, ids.Alpha!]));
   });
 
-  test("a single pinned session has no reorder handle", async () => {
+  test("a parent click targets its own tab while the child list is loading", async () => {
+    const { ids, show, demo } = await world(["Lead"]);
+    demo.client.sessions.subagents = () => new Promise(() => {});
+    const view = show(<SessionList query="" currentId={null} projectId={null} />);
+    const link = (await view.findByText("Lead")).closest("a")!;
+    expect(link.getAttribute("href")).toBe(`#${panePath({ ...GLOBAL_WORKSPACE, sessionId: ids.Lead! }, `chat:${ids.Lead}`)}`);
+  });
+
+  test("native dock drag survives pointer cancellation and can drop on another pin", async () => {
+    const { ids, show } = await world(["Alpha", "Beta"]);
+    seedPins([ids.Alpha!, ids.Beta!]);
+    const view = show(<SessionList query="" currentId={null} projectId={null} />);
+    await waitFor(() => expect(marked()).toEqual([ids.Alpha!, ids.Beta!]));
+    const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-session-pin-id]"));
+    stubBoxes(rows);
+    const link = view.getByText("Alpha").closest("a")!;
+    const transfer = new DataTransfer();
+    const drag = (target: HTMLElement, type: string) => fireEvent(target, Object.assign(
+      new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 100, clientY: 80 }),
+      { dataTransfer: transfer },
+    ));
+    fireEvent.pointerDown(link, { button: 0, clientX: 100, clientY: 10, pointerId: 1 });
+    drag(link, "dragstart");
+    expect(transfer.getData(SESSION_DRAG_MIME)).toBe(ids.Alpha!);
+    fireEvent.pointerCancel(link, { pointerId: 1 });
+    drag(rows[1]!, "dragover");
+    expect(line()?.dataset.target).toBe(ids.Beta!);
+    drag(rows[1]!, "drop");
+    drag(link, "dragend");
+    expect(storedPins()).toEqual([ids.Beta!, ids.Alpha!]);
+    expect(window.location.hash).toBe("");
+  });
+
+  test("a single pinned session retains dock dragging only", async () => {
     const { ids, show } = await world(["Alpha", "Beta"]);
     seedPins([ids.Alpha!]);
     const view = show(<SessionList query="" currentId={null} projectId={null} />);
     await waitFor(() => expect(view.getByLabelText("Pinned session")).toBeTruthy());
-    expect(document.querySelector("[data-slot=session-pin-handle]")).toBeNull();
+    expect(view.getByText("Alpha").closest("a")!.getAttribute("draggable")).toBe("true");
     expect(document.querySelector("[data-session-pin-id]")).toBeNull();
   });
 });
@@ -225,9 +257,7 @@ describe("pinned drag stale list", () => {
       return (
         <ul data-session-pin-list="">
           {ids.map((id) => (
-            <li key={id} data-session-pin-id={id}>
-              <span data-slot="session-pin-handle" {...drag.rowProps(id)}>{id}</span>
-            </li>
+            <li key={id} data-session-pin-id={id} {...drag.rowProps(id)}>{id}</li>
           ))}
           {drag.overlay}
         </ul>
@@ -236,9 +266,7 @@ describe("pinned drag stale list", () => {
     const view = render(<Harness ids={["a", "b", "c"]} />);
     const rows = () => Array.from(document.querySelectorAll<HTMLElement>("[data-session-pin-id]"));
     stubBoxes(rows());
-    const handleOf = (id: string) => document.querySelector<HTMLElement>(`[data-session-pin-id="${id}"] [data-slot=session-pin-handle]`)!;
-
-    fireEvent.pointerDown(handleOf("a"), { button: 0, clientX: 100, clientY: 10, pointerId: 1 });
+    fireEvent.pointerDown(rows()[0]!, { button: 0, clientX: 100, clientY: 10, pointerId: 1 });
     fireEvent.pointerMove(window, { clientX: 100, clientY: 120, pointerId: 1 });
     await waitFor(() => expect(line()?.getAttribute("data-target")).toBe("c"));
     expect(preview()!.textContent).toContain("A");
@@ -251,7 +279,7 @@ describe("pinned drag stale list", () => {
     expect(moves).toEqual([]);
 
     stubBoxes(rows());
-    fireEvent.pointerDown(handleOf("a"), { button: 0, clientX: 100, clientY: 10, pointerId: 1 });
+    fireEvent.pointerDown(rows()[0]!, { button: 0, clientX: 100, clientY: 10, pointerId: 1 });
     fireEvent.pointerMove(window, { clientX: 100, clientY: 80, pointerId: 1 });
     await waitFor(() => expect(line()).not.toBeNull());
     view.rerender(<Harness ids={["b"]} />);

@@ -23,14 +23,15 @@ export type PinDragPhase = (typeof PinDragPhase)[keyof typeof PinDragPhase];
 export type PinDragState =
   | { readonly phase: typeof PinDragPhase.Idle }
   | { readonly phase: typeof PinDragPhase.Pressed; readonly sourceId: string; readonly origin: Point }
-  | { readonly phase: typeof PinDragPhase.Dragging; readonly sourceId: string; readonly pointer: Point; readonly drop: PinDrop | null };
+  | { readonly phase: typeof PinDragPhase.Dragging; readonly input: "pointer" | "native"; readonly sourceId: string; readonly pointer: Point; readonly drop: PinDrop | null };
 
 export const PIN_DRAG_IDLE: PinDragState = { phase: PinDragPhase.Idle };
 
-export const PinDragEventKind = { Press: "press", Move: "move", Hover: "hover", Release: "release", Cancel: "cancel", Blur: "blur", Stale: "stale" } as const;
+export const PinDragEventKind = { Press: "press", NativeStart: "native_start", Move: "move", Hover: "hover", Release: "release", Cancel: "cancel", Blur: "blur", Stale: "stale" } as const;
 
 export type PinDragEvent =
   | { readonly kind: typeof PinDragEventKind.Press; readonly sourceId: string; readonly pointer: Point }
+  | { readonly kind: typeof PinDragEventKind.NativeStart }
   | { readonly kind: typeof PinDragEventKind.Move; readonly pointer: Point }
   | { readonly kind: typeof PinDragEventKind.Hover; readonly drop: PinDrop | null }
   | { readonly kind: typeof PinDragEventKind.Release }
@@ -59,11 +60,15 @@ export function pinDragStep(state: PinDragState, event: PinDragEvent): PinDragSt
       return state.phase === PinDragPhase.Idle
         ? stay({ phase: PinDragPhase.Pressed, sourceId: event.sourceId, origin: event.pointer })
         : stay(state);
+    case PinDragEventKind.NativeStart:
+      if (state.phase === PinDragPhase.Idle) return stay(state);
+      return stay({ phase: PinDragPhase.Dragging, input: "native", sourceId: state.sourceId,
+        pointer: state.phase === PinDragPhase.Pressed ? state.origin : state.pointer, drop: null });
     case PinDragEventKind.Move:
       if (state.phase === PinDragPhase.Pressed) {
         return distance(state.origin, event.pointer) < PIN_DRAG_THRESHOLD
           ? stay(state)
-          : stay({ phase: PinDragPhase.Dragging, sourceId: state.sourceId, pointer: event.pointer, drop: null });
+          : stay({ phase: PinDragPhase.Dragging, input: "pointer", sourceId: state.sourceId, pointer: event.pointer, drop: null });
       }
       return state.phase === PinDragPhase.Dragging ? stay({ ...state, pointer: event.pointer }) : stay(state);
     case PinDragEventKind.Hover:
@@ -199,6 +204,8 @@ export function useSessionPinDrag({ ids, titleOf, onMove }: {
     }
     guard.current = null;
     window.removeEventListener("click", held.stop, true);
+    window.removeEventListener("pointerdown", disarmClickGuard, true);
+    window.removeEventListener("keydown", disarmClickGuard, true);
     if (held.timer !== null) {
       window.clearTimeout(held.timer);
     }
@@ -233,13 +240,14 @@ export function useSessionPinDrag({ ids, titleOf, onMove }: {
     if (before.phase !== PinDragPhase.Dragging && step.state.phase === PinDragPhase.Dragging) {
       armClickGuard();
     }
-    if (before.phase === PinDragPhase.Dragging && step.state.phase === PinDragPhase.Idle && event.kind !== PinDragEventKind.Release) {
-      disarmClickGuard();
-    }
-    if (event.kind === PinDragEventKind.Release && before.phase === PinDragPhase.Dragging) {
-      const held = guard.current;
-      if (held !== null) {
-        held.timer = window.setTimeout(disarmClickGuard, 0);
+    if (before.phase === PinDragPhase.Dragging && step.state.phase === PinDragPhase.Idle) {
+      // Escape can precede pointerup by any duration. Suppress only the trailing click,
+      // never a fresh pointer or keyboard gesture.
+      if (event.kind === PinDragEventKind.Cancel && before.input === "pointer") {
+        window.addEventListener("pointerdown", disarmClickGuard, true);
+        window.addEventListener("keydown", disarmClickGuard, true);
+      } else if (guard.current !== null) {
+        guard.current.timer = window.setTimeout(disarmClickGuard, 0);
       }
     }
     if (step.effect.kind === PinDragEffectKind.Move && before.phase === PinDragPhase.Dragging) {
@@ -259,7 +267,31 @@ export function useSessionPinDrag({ ids, titleOf, onMove }: {
     if (!active) {
       return undefined;
     }
-    const mine = (event: PointerEvent): boolean => pointerId.current === null || (event.pointerId ?? 0) === pointerId.current;
+    // A dock-capable link starts native DnD, then the browser sends pointercancel.
+    // Keep the gesture alive until a sidebar drop or the native drag ends elsewhere.
+    const native = () => dragRef.current.phase === PinDragPhase.Dragging && dragRef.current.input === "native";
+    const start = (event: DragEvent) => {
+      if (!event.defaultPrevented && event.target instanceof Element && root.current?.contains(event.target)) {
+        send({ kind: PinDragEventKind.NativeStart });
+      }
+    };
+    const over = (event: DragEvent) => {
+      if (!native()) return;
+      pointer.current = { x: event.clientX, y: event.clientY };
+      send({ kind: PinDragEventKind.Move, pointer: pointer.current });
+      hover(pointer.current);
+      if (event.target instanceof Node && root.current?.contains(event.target)) {
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+      }
+    };
+    const drop = (event: DragEvent) => {
+      if (!native() || !(event.target instanceof Node) || !root.current?.contains(event.target)) return;
+      over(event);
+      send({ kind: PinDragEventKind.Release });
+    };
+    const end = () => { if (native()) send({ kind: PinDragEventKind.Cancel }); };
+    const mine = (event: PointerEvent): boolean => !native() && (event.pointerId ?? 0) === pointerId.current;
     const move = (event: PointerEvent) => {
       if (!mine(event)) {
         return;
@@ -292,6 +324,10 @@ export function useSessionPinDrag({ ids, titleOf, onMove }: {
     };
     const blur = () => send({ kind: PinDragEventKind.Blur });
     const scroll = () => hover(pointer.current);
+    window.addEventListener("dragstart", start);
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
+    window.addEventListener("dragend", end);
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", release);
     window.addEventListener("pointercancel", cancel);
@@ -301,6 +337,10 @@ export function useSessionPinDrag({ ids, titleOf, onMove }: {
     const previous = document.body.style.userSelect;
     document.body.style.userSelect = "none";
     return () => {
+      window.removeEventListener("dragstart", start);
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("drop", drop);
+      window.removeEventListener("dragend", end);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", release);
       window.removeEventListener("pointercancel", cancel);
@@ -372,7 +412,7 @@ export function useSessionPinDrag({ ids, titleOf, onMove }: {
             style={{ left: line.left, top: line.top, width: line.width, height: line.height }}
           />
         )}
-        <div
+        {drag.input === "pointer" && <div
           data-slot="session-pin-drag-preview"
           aria-hidden="true"
           className="pointer-events-none fixed left-0 top-0 z-[61] opacity-90 flex h-(--chrome-control-height) min-w-0 items-center gap-1.5 rounded-md border bg-popover px-2 text-sm text-popover-foreground shadow-md"
@@ -380,7 +420,7 @@ export function useSessionPinDrag({ ids, titleOf, onMove }: {
         >
           <PinIcon aria-hidden="true" className="size-3.5 shrink-0" />
           <span className="min-w-0 truncate">{title}</span>
-        </div>
+        </div>}
       </>,
       document.body,
     );

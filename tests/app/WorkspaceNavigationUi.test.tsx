@@ -104,6 +104,11 @@ describe("real route-owned sidebar activation", () => {
     fireEvent.click(button);
     await waitFor(() => expect(focused(view.container, child.id)).toBe(true));
     expect(window.location.hash).toBe(`#${panePath(sessionScope, `chat:${child.id}`)}`);
+    await clickSession(view, b.id);
+    await waitFor(() => expect(focused(view.container, b.id)).toBe(true));
+    await clickSession(view, a.id);
+    await waitFor(() => expect(focusedChat(view.container, a.id)).toBe(true));
+    expect(getLayout(sessionScope).panes[`chat:${child.id}`]).toBeDefined();
   });
 
   test.each([

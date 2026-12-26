@@ -73,7 +73,7 @@ try {
       const rows = page.locator("[data-tool^=agent_] [data-slot=trace-line], [data-slot=subagent-row] [data-slot=trace-line]");
       await checkNeutral(rows, 6);
       assert.deepEqual(await rows.locator("[data-slot=trace-title]").allTextContents(), [
-        "Starting Builder", "Start Explorer", "Start Reviewer", "Send message to Builder", "Wait for agent session", "Ask parent agent",
+        "Starting Builder", "Start Explorer", "Start Reviewer", "Send message to Builder", "Check agent status", "Ask parent agent",
       ]);
       const drawers = page.locator("[data-slot=work-drawer-trigger]");
       assert.deepEqual(await drawers.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-expanded"))), ["false", "false"]);
@@ -89,7 +89,7 @@ try {
         await page.getByText("The reviewer was unavailable.").waitFor();
         for (const [label, output] of [
           ["Send message to Builder", "Sent to s2."],
-          ["Wait for agent session", "Session state: done."],
+          ["Check agent status", "Session state: done."],
           ["Ask parent agent", "Sent. The answer arrives as a message from your parent."],
         ] as const) {
           await checkHeaderToggle(page.getByRole("button", { name: label }), page.getByText(output, { exact: true }));

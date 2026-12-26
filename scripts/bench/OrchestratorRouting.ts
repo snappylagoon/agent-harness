@@ -51,7 +51,7 @@ const tools = [
   ...[[builder, "Implements changes and tests in repositories or builds and installs UI plugins."], [reviewer, "Reviews work and verifies acceptance evidence."], [explorer, "Investigates repository code without edits."]].map(([name, description]) => tool(name!, description!, { task: string, issue: { type: "integer" } }, ["task"])),
   tool(BuiltinTool.Bash, "Run a shell command.", { command: string }, ["command"]),
   tool(SEND_MESSAGE, "Steer a delegate or answer a question using job or session id.", { to: string, text: string }, ["to", "text"]),
-  tool(AGENT_SESSION, "Look at a session: its state and recent messages; optionally wait in seconds.", { target: string, wait: { type: "number" } }),
+  tool(AGENT_SESSION, "Read a session’s current state and recent messages.", { target: string }),
   tool(UI_PLUGIN_TOOLS.read, "Read UI plugins: docs, list installed, validate a folder.", { op: string }, ["op"]),
 ];
 

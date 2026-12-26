@@ -1,5 +1,5 @@
 import { canonicalAgentId, parseJobHandle } from "@agent-harness/client-sdk";
-import { AGENT_SESSION, AGENT_START, AGENT_SESSION_MAX_WAIT_SECONDS, ASK_PARENT, CATALOG_DELEGATE_PREFIX, AgentSessionDetail, DELEGATE_TALK_TOOL_NAMES, SEND_MESSAGE } from "../../../../../packages/core/src/DelegateTalk";
+import { AGENT_SESSION, AGENT_START, ASK_PARENT, CATALOG_DELEGATE_PREFIX, AgentSessionDetail, DELEGATE_TALK_TOOL_NAMES, SEND_MESSAGE } from "../../../../../packages/core/src/DelegateTalk";
 
 import type { ToolView } from "../../feed/Reducer";
 import type { TurnView } from "../../feed/TurnView";
@@ -37,13 +37,11 @@ export function agentToolLabel({ name, input }: Pick<ToolView, "name" | "input">
     case ASK_PARENT:
       return "Ask parent agent";
     case AGENT_SESSION: {
-      const { target, detail, wait } = input;
+      const { target, detail } = input;
       if (target !== undefined && (typeof target !== "string" || target.trim() === "")) return "Inspect agent session";
       if (detail !== undefined && detail !== AgentSessionDetail.Status && detail !== AgentSessionDetail.Messages && detail !== AgentSessionDetail.Full) return "Inspect agent session";
-      if (wait !== undefined && (typeof wait !== "number" || !Number.isFinite(wait) || wait < 0 || wait > AGENT_SESSION_MAX_WAIT_SECONDS)) return "Inspect agent session";
       if (target === undefined) return "List running agents";
       const agent = recipientRef === "" ? null : agentLabel(recipientRef);
-      if (typeof wait === "number" && wait > 0) return agent === null ? "Wait for agent session" : `Wait for ${agent}`;
       if (detail === AgentSessionDetail.Status) return agent === null ? "Check agent status" : `Check status of ${agent}`;
       if (detail === AgentSessionDetail.Full) return agent === null ? "Read agent transcript" : `Read transcript from ${agent}`;
       return agent === null ? "Read agent messages" : `Read messages from ${agent}`;

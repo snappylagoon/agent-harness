@@ -1,5 +1,5 @@
 import { canonicalAgentId, parseJobHandle } from "@agent-harness/client-sdk";
-import { AGENT_SESSION, AGENT_START, AGENT_STOP, ASK_PARENT, CATALOG_DELEGATE_PREFIX, AgentSessionDetail, DELEGATE_TALK_TOOL_NAMES, SEND_MESSAGE } from "../../../../../packages/core/src/DelegateTalk";
+import { AGENT_SESSION, AGENT_START, AGENT_STOP, ASK_PARENT, CATALOG_DELEGATE_PREFIX as CATALOG_AGENT_PREFIX, AgentSessionDetail, DELEGATE_TALK_TOOL_NAMES as AGENT_TALK_TOOL_NAMES, SEND_MESSAGE } from "../../../../../packages/core/src/DelegateTalk";
 
 import type { ToolView } from "../../feed/Reducer";
 import type { TurnView } from "../../feed/TurnView";
@@ -7,10 +7,10 @@ import { Mark } from "./States";
 
 
 const LAUNCH_TOOLS: ReadonlySet<string> = new Set(["agent_builder", "agent_explorer", "agent_reviewer"]);
-const TALK_TOOLS: ReadonlySet<string> = new Set(DELEGATE_TALK_TOOL_NAMES);
+const TALK_TOOLS: ReadonlySet<string> = new Set(AGENT_TALK_TOOL_NAMES);
 
 export function isAgentLaunchTool(name: string, input?: ToolView["input"]): boolean {
-  return name === AGENT_START || LAUNCH_TOOLS.has(name) || (name.startsWith(CATALOG_DELEGATE_PREFIX) && !TALK_TOOLS.has(name) && typeof input?.task === "string");
+  return name === AGENT_START || LAUNCH_TOOLS.has(name) || (name.startsWith(CATALOG_AGENT_PREFIX) && !TALK_TOOLS.has(name) && typeof input?.task === "string");
 }
 
 /** What one launch call asked for: the entries of agent_start, or the single input of an `agent_<id>` call. */
@@ -55,7 +55,7 @@ export function agentToolLabel({ name, input }: Pick<ToolView, "name" | "input">
   }
 }
 
-export type Delegation = {
+export type AgentAssignment = {
   readonly callId: string;
   /** The row's own key: the call id, with `#<entry>` when one call started several agents. */
   readonly key: string;
@@ -65,8 +65,8 @@ export type Delegation = {
   readonly task: string;
 };
 
-export function delegationsOf(view: Pick<TurnView, "parts" | "tools">): Delegation[] {
-  const found: Delegation[] = [];
+export function assignmentsOf(view: Pick<TurnView, "parts" | "tools">): AgentAssignment[] {
+  const found: AgentAssignment[] = [];
   for (const part of view.parts) {
     const tool: ToolView | undefined = part.kind === "tool" ? view.tools[part.callId] : undefined;
     if (tool === undefined || TALK_TOOLS.has(tool.name) || tool.status === "failed" || tool.status === "denied" || tool.isError) continue;
@@ -83,10 +83,10 @@ export function delegationsOf(view: Pick<TurnView, "parts" | "tools">): Delegati
   return found;
 }
 
-export function delegationGroupsOf(view: Pick<TurnView, "parts" | "tools">): ReadonlyMap<number, readonly Delegation[]> {
-  const links = Map.groupBy(delegationsOf(view), (entry) => entry.callId);
-  const groups = new Map<number, Delegation[]>();
-  let group: Delegation[] | undefined;
+export function assignmentGroupsOf(view: Pick<TurnView, "parts" | "tools">): ReadonlyMap<number, readonly AgentAssignment[]> {
+  const links = Map.groupBy(assignmentsOf(view), (entry) => entry.callId);
+  const groups = new Map<number, AgentAssignment[]>();
+  let group: AgentAssignment[] | undefined;
   view.parts.forEach((part, index) => {
     const link = part.kind === "tool" ? links.get(part.callId) : undefined;
     if (link === undefined) {

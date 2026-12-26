@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import { PartStatus, emptyLiveTurn, inlineParts, partStatus, reduceFeed, reportStatus, skillStatus } from "@agent-harness/app/feed/Reducer";
-import type { DelegateResult, Part, ToolStatus, ToolView } from "@agent-harness/app/feed/Reducer";
+import type { AssignmentResult, Part, ToolStatus, ToolView } from "@agent-harness/app/feed/Reducer";
 import { viewOfTranscript } from "@agent-harness/app/feed/TurnView";
 import type { TranscriptTurn } from "@agent-harness/app/feed/TurnView";
 
 const tool = (status: ToolStatus): ToolView => ({ callId: "c", toolUseId: "u", name: "bash", input: {}, status, output: null, isError: false, askId: null, access: null, decidedBy: null, reason: null });
-const result = (status: DelegateResult["status"]) => ({ jobId: "j", callId: null, status, sessionId: null, issue: null, summary: "", text: "" }) as DelegateResult;
+const result = (status: AssignmentResult["status"]) => ({ jobId: "j", callId: null, status, sessionId: null, issue: null, summary: "", text: "" }) as AssignmentResult;
 const NONE = { skills: [], unresolved: [], tools: [] };
 
 describe("the status of each kind of event part", () => {
@@ -51,7 +51,7 @@ describe("the status of each kind of event part", () => {
 });
 
 describe("a status is on the part wherever the part is made", () => {
-  test("a message of the turn that holds sub-agent results gives a done user part and a report part", () => {
+  test("a message of the turn that holds subagent results gives a done user part and a report part", () => {
     const parts = inlineParts({ messageId: "m", text: "steer", attachments: [] }, [result("done"), result("lost")]);
     expect(parts.map((part) => [part.kind, partStatus(part, {})])).toEqual([["user", PartStatus.Done], ["report", PartStatus.Failed]]);
   });

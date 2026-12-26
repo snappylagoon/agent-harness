@@ -87,7 +87,7 @@ describe("the order of a turn", () => {
 
 const toolJobReport = '<delegate_result job="j2" call="u2" status="done">\nbash succeeded\n[exit 0 in 1.2 s]\ndone\n</delegate_result>';
 
-  test("a background tool job report renders with the tool label instead of a sub-agent label", () => {
+  test("a background tool job report renders with the tool label instead of a subagent label", () => {
     const demo = createDemoBackend({ validate: true });
     const ui = render(
       <ClientProvider value={{ client: demo.client, mode: "demo", label: "demo" }}>

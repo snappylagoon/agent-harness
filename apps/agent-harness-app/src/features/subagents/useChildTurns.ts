@@ -3,7 +3,7 @@ import { useMemo } from "react";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
-import type { DelegateResult } from "../../feed/Reducer";
+import type { AssignmentResult } from "../../feed/Reducer";
 import { readNewestTurns } from "../sessions/TranscriptReads";
 import { viewOfTranscript, type TurnView } from "../../feed/TurnView";
 
@@ -20,7 +20,7 @@ export function useChildTurns(sessionId: string | null, open: boolean, working: 
   return useMemo(() => (query.data?.items ?? []).map(viewOfTranscript), [query.data]);
 }
 
-export function useReportTurn(report: DelegateResult, open: boolean) {
+export function useReportTurn(report: AssignmentResult, open: boolean) {
   const client = useClient();
   const { session_id: sessionId, job_id: reportId, call_id: launchCallId } = report;
   return useQuery({

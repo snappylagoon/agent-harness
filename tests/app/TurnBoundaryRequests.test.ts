@@ -49,18 +49,18 @@ test.each([
   [EventType.TurnWaiting],
   [EventType.TurnQueueChanged],
   [EventType.JobFinished],
-  [EventType.DelegateFinished],
+  [EventType.AssignmentFinished],
 ] as const)("%s reads no query of the chat more than once and none of the git or settings reads", async (type) => {
   const { demo, counts, idOf } = await world();
   await demo.bus.publish({ type, source: "host", subject: SESSION, data: { session_id: SESSION } });
   await sleep(6 * busTiming.debounceMs);
   for (const key of NOT_READ) expect({ key: idOf(key), n: counts.get(idOf(key)) ?? 0 }).toEqual({ key: idOf(key), n: 0 });
   expect(counts.get(idOf(ATTENTION)) ?? 0).toBe(ATTENTION_EVENTS.has(type) ? 1 : 0);
-  if (type !== EventType.JobFinished && type !== EventType.DelegateFinished) {
+  if (type !== EventType.JobFinished && type !== EventType.AssignmentFinished) {
     for (const key of OTHER_SESSION) expect(counts.get(idOf(key)) ?? 0).toBe(0);
   }
   for (const count of counts.values()) expect(count).toBeLessThanOrEqual(1);
-  expect(counts.size).toBeLessThanOrEqual(READ_AT_BOUNDARY.length + (ATTENTION_EVENTS.has(type) ? 1 : 0) + (type === EventType.JobFinished || type === EventType.DelegateFinished ? OTHER_SESSION.length : 0));
+  expect(counts.size).toBeLessThanOrEqual(READ_AT_BOUNDARY.length + (ATTENTION_EVENTS.has(type) ? 1 : 0) + (type === EventType.JobFinished || type === EventType.AssignmentFinished ? OTHER_SESSION.length : 0));
 });
 
 test("a whole boundary (state change, end, queue, snapshot) in one burst reads each query at most once", async () => {

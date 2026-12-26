@@ -24,9 +24,9 @@ const LABEL: Record<SessionHookNotice, string> = {
   [NotificationKind.ApprovalNeeded]: "Session requests approval",
   [NotificationKind.TurnFinished]: "Turn finished",
   [NotificationKind.TurnFailed]: "Turn failed",
-  [NotificationKind.SubagentStarted]: "Sub-agent started",
-  [NotificationKind.SubagentQuestion]: "Sub-agent asks its parent",
-  [NotificationKind.SubagentFinished]: "Sub-agent finished",
+  [NotificationKind.SubagentStarted]: "Subagent started",
+  [NotificationKind.SubagentQuestion]: "Subagent asks its parent",
+  [NotificationKind.SubagentFinished]: "Subagent finished",
 };
 
 const SOUND_LABEL: Record<HookSound, string> = {

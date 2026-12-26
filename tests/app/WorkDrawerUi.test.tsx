@@ -29,7 +29,7 @@ const view = (change: Partial<TurnView> = {}): TurnView => ({
   attachments: [],
   trigger: null,
   jobId: null,
-  delegateResults: [],
+  assignmentResults: [],
   parts: [
     { kind: "reasoning", text: "weighing it" },
     { kind: "text", text: "First I look around." },
@@ -268,7 +268,7 @@ describe("a turn that ended", () => {
       turns: { get: async (params: unknown) => { lookups.push(params); return { turn }; } },
     } as unknown as AgentClient;
     const report = { job_id: reportId, call_id: callId, session_id: "s2", status: "done", issue: null, summary: "Review complete.", text: "Review complete." } as const;
-    const shown = render(page(view({ delegateResults: [report] }), null, agentClient));
+    const shown = render(page(view({ assignmentResults: [report] }), null, agentClient));
     const detail = await waitFor(() => shown.getByText(/review-model · 1\.2k tokens/));
     expect(detail.textContent).toMatch(/· 1m 5s$/);
     expect(lookups).toEqual([callId === null ? { sessionId: "s2", turnId: reportId } : { sessionId: "s2", timelineId: "root", limit: 1 }]);
@@ -339,7 +339,7 @@ describe("a turn that ended", () => {
     expect(spinner(opened.container)).toBeNull();
   });
 
-  test("a sub-agent row stays outside the closed drawer", () => {
+  test("a subagent row stays outside the closed drawer", () => {
     const turn = view({
       parts: [
         { kind: "tool", callId: "c1" },
@@ -351,7 +351,7 @@ describe("a turn that ended", () => {
     const { container, getByRole, queryByText } = draw(turn);
     expect(drawer(container)!.getAttribute("aria-expanded")).toBe("false");
     expect(getByRole("button", { name: "Starting Builder" }).getAttribute("title")).toBe("Hide prompt command expansion");
-    expect(getByRole("button", { name: "Open sub-agent chat" })).toBeDefined();
+    expect(getByRole("button", { name: "Open subagent chat" })).toBeDefined();
     expect(queryByText(/Ran lookup/)).toBeNull();
   });
 
@@ -412,7 +412,7 @@ describe("a turn that ended", () => {
 
     expect(group(3).getAttribute("aria-expanded")).toBe(String(open));
     if (!open) {
-      expect(shown.queryByRole("button", { name: "Open sub-agent chat" })).toBeNull();
+      expect(shown.queryByRole("button", { name: "Open subagent chat" })).toBeNull();
       fireEvent.click(group(3));
     }
     const rows = [...shown.container.querySelectorAll<HTMLElement>("[data-slot=subagent-row]")];
@@ -421,7 +421,7 @@ describe("a turn that ended", () => {
     if (!open) expect(explorer.getByText("Find the fixture")).toBeDefined();
     const location = window.location.href;
     try {
-      fireEvent.click(explorer.getByRole("button", { name: "Open sub-agent chat" }));
+      fireEvent.click(explorer.getByRole("button", { name: "Open subagent chat" }));
       expect(window.location.hash).toBe("#/sessions/s3");
     } finally {
       window.history.replaceState(null, "", location);
@@ -449,7 +449,7 @@ describe("a turn that ended", () => {
   });
 
   test.each([
-    ["a foreground reply", "succeeded", false, "**Review complete.** (sub-agent session s2)"],
+    ["a foreground reply", "succeeded", false, "**Review complete.** (subagent session s2)"],
     ["a background handle without a session", "succeeded", false, "Started job j1 for agent_auditor. It runs in the background."],
     ["a launch error", "succeeded", true, "The auditor was unavailable."],
     ["a denied launch", "denied", false, "Permission denied."],
@@ -474,7 +474,7 @@ describe("a turn that ended", () => {
       expect(reply?.tagName).toBe("STRONG");
       expect(row.compareDocumentPosition(reply!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
       expect(shown.getByText("Message from Auditor")).toBeDefined();
-      expect(shown.queryByText(/sub-agent session s2/)).toBeNull();
+      expect(shown.queryByText(/subagent session s2/)).toBeNull();
     } else {
       expect(reply).toBeNull();
       expect(shown.queryByText("Message from Auditor")).toBeNull();
@@ -491,7 +491,7 @@ describe("a turn that ended", () => {
     fireEvent.click(trigger);
     const location = window.location.href;
     try {
-      fireEvent.click(shown.getByRole("button", { name: "Open sub-agent chat" }));
+      fireEvent.click(shown.getByRole("button", { name: "Open subagent chat" }));
       expect(window.location.hash).toBe("#/sessions/s2");
       expect(trigger.getAttribute("aria-expanded")).toBe("true");
     } finally {

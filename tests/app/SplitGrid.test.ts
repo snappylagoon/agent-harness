@@ -77,7 +77,7 @@ describe("openGrid", () => {
     [5, "row(lead,column(row(s1,s4),row(s2,s5),s3))", 6],
     [6, "row(lead,column(row(s1,s4),row(s2,s5),row(s3,s6)))", 7],
     [8, "row(lead,column(row(s1,s5),row(s2,s6),row(s3,s7),row(s4,s8)))", 9],
-  ])("%d sub-agents beside the lead: %s", (n, expected, groups) => {
+  ])("%d subagents beside the lead: %s", (n, expected, groups) => {
     const { doc } = openGrid(lead(), sessions(n));
     expect(shape(doc)).toBe(expected);
     expect(groupsOf(doc.dock)).toHaveLength(groups);
@@ -107,7 +107,7 @@ describe("openGrid", () => {
     expect(doc.panes[doc.active ?? ""]?.sessionId).toBe("s1");
   });
 
-  test("the cap: 10 sub-agents open 8", () => {
+  test("the cap: 10 subagents open 8", () => {
     const { doc, plan: made } = openGrid(lead(), sessions(10));
     expect(Object.values(doc.panes).filter((ref) => ref.sessionId !== "lead")).toHaveLength(8);
     expect(made.skipped).toBe(2);
@@ -121,7 +121,7 @@ describe("openGrid", () => {
 });
 
 describe("through the dock library JSON", () => {
-  test.each([3, 4, 6, 8])("%d sub-agents: the library shows the same groups and orientations", (n) => {
+  test.each([3, 4, 6, 8])("%d subagents: the library shows the same groups and orientations", (n) => {
     const { doc } = openGrid(lead(), sessions(n));
     const json = toDockview(doc);
     expect(json.grid.orientation).toBe(DockOrientation.Horizontal);

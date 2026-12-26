@@ -63,7 +63,7 @@ export function archivedSessionsTests(): void {
     test("the kind filter keeps the chats", async () => {
       const { connection } = await seed();
       const page = await openArchived(connection);
-      fireEvent.click(within(page.region).getByRole("button", { name: "Sub-agents" }));
+      fireEvent.click(within(page.region).getByRole("button", { name: "Subagents" }));
       await waitFor(() => within(page.region).getByText("No archived session matches."));
       fireEvent.click(within(page.region).getByRole("button", { name: "Chats" }));
       await waitFor(() => expect(page.titles()).toHaveLength(4));

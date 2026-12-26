@@ -141,16 +141,16 @@ describe("demo backend", () => {
 });
 
 describe("the seen marker", () => {
-  test("sessions.delegates carries agentState and mark_seen stamps viewedAt", async () => {
+  test("sessions.subagents carries agentState and mark_seen stamps viewedAt", async () => {
     const { client, newSession, say, follow } = setup();
     const sessionId = await newSession();
     await follow(sessionId, await say(sessionId, "delegate this"));
-    const [child] = (await client.sessions.delegates({ sessionId })).items;
+    const [child] = (await client.sessions.subagents({ sessionId })).items;
     expect(child).toBeDefined();
     expect(child!.viewedAt).toBeNull();
     const seen = await client.sessions.markSeen({ sessionId: child!.id });
     expect(seen.sessionId).toBe(child!.id);
-    const [after] = (await client.sessions.delegates({ sessionId })).items;
+    const [after] = (await client.sessions.subagents({ sessionId })).items;
     expect(after!.viewedAt).toBe(seen.viewedAt);
     expect(after!.agentState).not.toBe("done");
   });

@@ -4,7 +4,7 @@ import type { TurnView } from "../../feed/TurnView";
 import { agentResultLabel, backgroundJobLabel } from "../subagents/Rows";
 
 
-export const RailLabel = { Attachment: "Attachment", SubAgent: "Sub-agent result", Message: "Message", Working: `${TURN_STATUS_COPY.working}\u2026` } as const;
+export const RailLabel = { Attachment: "Attachment", SubAgent: "Assignment result", Message: "Message", Working: `${TURN_STATUS_COPY.working}\u2026` } as const;
 
 export type RailMark = {
   readonly turnId: string;
@@ -35,8 +35,8 @@ const firstLineOf = (text: string): string => text.split("\n").map((line) => lin
 function titleOf(view: TurnView, agentRefs?: ReadonlyMap<string, string>): string {
   const line = firstLineOf(view.userText);
   if (line !== "") return line;
-  if (view.delegateResults.length > 0) {
-    const labels = view.delegateResults.map(result => {
+  if (view.assignmentResults.length > 0) {
+    const labels = view.assignmentResults.map(result => {
       if (result.session_id === null && typeof result.tool === "string" && result.tool.trim() !== "") {
         return backgroundJobLabel(result.tool);
       }
@@ -65,10 +65,10 @@ export function railMarksOf(views: readonly TurnView[], agentRefs?: ReadonlyMap<
 
 export function railMarkOf(view: TurnView, agentRefs?: ReadonlyMap<string, string>): RailMark {
   const known = cache.get(view);
-  if (known !== undefined && (view.delegateResults.length === 0 || known.agentRefs === agentRefs)) return known.mark;
+  if (known !== undefined && (view.assignmentResults.length === 0 || known.agentRefs === agentRefs)) return known.mark;
   const title = titleOf(view, agentRefs);
   const mark = known?.mark.title === title ? known.mark : markOf(view, title);
-  cache.set(view, { mark, agentRefs: view.delegateResults.length === 0 ? undefined : agentRefs });
+  cache.set(view, { mark, agentRefs: view.assignmentResults.length === 0 ? undefined : agentRefs });
   return mark;
 }
 

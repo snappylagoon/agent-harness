@@ -35,12 +35,12 @@ import type { BashView } from "./Adapter";
 import { stepsHint } from "../settings/TypeSettings";
 import { Slot, SlotEntry, useSlot } from "../../slots/Slot";
 import { UiSlot } from "../../slots/Slots";
-import { agentLabel, agentResultLabel, agentToolLabel, delegationGroupsOf, GroupKind, isAgentLaunchTool, launchEntries, reportLabel, requestInputOf } from "../subagents/Rows";
+import { agentLabel, agentResultLabel, agentToolLabel, assignmentGroupsOf, GroupKind, isAgentLaunchTool, launchEntries, reportLabel, requestInputOf } from "../subagents/Rows";
 import { markOf, taskOf } from "../subagents/States";
-import { useDelegatesOfRoot } from "../subagents/useDelegates";
+import { useSubagentsOfRoot } from "../subagents/useSubagents";
 import { taskLine } from "../sidebar/Agents";
 import { AgentAvatar } from "./AgentAvatar";
-import { entriesOfDelegations, entriesOfResults, Phases, SubAgentGroup } from "./SubAgentRows";
+import { entriesOfAssignments, entriesOfResults, Phases, SubAgentGroup } from "./SubAgentRows";
 import { QUESTION_TOOL } from "./ComposerContextMenuAsk";
 import { openedTerminal } from "../terminal/OpenedTerminal";
 import { TerminalCard } from "../terminal/TerminalCard";
@@ -200,7 +200,7 @@ function ForegroundAgentReply({ tool }: { readonly tool: ToolView }): ReactNode 
   if (!isAgentLaunchTool(tool.name, tool.input) || Array.isArray(tool.input.agents) || tool.status !== "succeeded" || tool.isError || !tool.output || isBackgroundJobHandle(tool.output)) {
     return null;
   }
-  const text = tool.output.replace(/ \(sub-agent session [^\s)]+\)$/, "");
+  const text = tool.output.replace(/ \(subagent session [^\s)]+\)$/, "");
   return <BlockBubble label={reportLabel(tool.name)} text={text} meta={[]} />;
 }
 
@@ -210,15 +210,15 @@ function blockMeta(block: AgentBlock): string[] {
 
 const STARTING_TITLE = /^(Queued|Waiting for approval|Running) /;
 
-const PLAIN_LABEL: Readonly<Record<AgentBlockKind, string>> = { [AgentBlockKind.Question]: "Question from a sub-agent", [AgentBlockKind.Result]: "Sub-agent result", [AgentBlockKind.Council]: "Council" };
+const PLAIN_LABEL: Readonly<Record<AgentBlockKind, string>> = { [AgentBlockKind.Question]: "Question from a subagent", [AgentBlockKind.Result]: "Assignment result", [AgentBlockKind.Council]: "Council" };
 
 function PlainBlockBubble({ block, clampKey }: { readonly block: AgentBlock; readonly clampKey: string }): ReactNode {
   return <BlockBubble icon={agentIconOf(null)} label={PLAIN_LABEL[block.kind]} text={block.text} meta={blockMeta(block)} clampKey={clampKey} />;
 }
 
 function NamedBlockBubble({ block, sessionId, session, clampKey }: { readonly block: AgentBlock; readonly sessionId: string; readonly session: string; readonly clampKey: string }): ReactNode {
-  const delegates = useDelegatesOfRoot(sessionId).query.data ?? [];
-  const item = delegates.find((one) => one.id === session);
+  const subagents = useSubagentsOfRoot(sessionId).query.data ?? [];
+  const item = subagents.find((one) => one.id === session);
   if (item === undefined) {
     return <PlainBlockBubble block={block} clampKey={clampKey} />;
   }
@@ -230,8 +230,8 @@ function NamedBlockBubble({ block, sessionId, session, clampKey }: { readonly bl
 
 function QuestionRow({ block, sessionId, clampKey }: { readonly block: AgentBlock; readonly sessionId: string | undefined; readonly clampKey: string }): ReactNode {
   const [open, setOpen] = useState(true);
-  const delegates = useDelegatesOfRoot(sessionId === undefined || sessionId === "" ? null : sessionId).query.data ?? [];
-  const item = block.session === null ? undefined : delegates.find((one) => one.id === block.session);
+  const subagents = useSubagentsOfRoot(sessionId === undefined || sessionId === "" ? null : sessionId).query.data ?? [];
+  const item = block.session === null ? undefined : subagents.find((one) => one.id === block.session);
   const agentRef = item?.agentRef ?? null;
   return (
     <BlockBubble
@@ -276,10 +276,10 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
   // The chair answer is the turn's own final text; an old run may still carry the answer it stored.
   const lastText = chairStarted ? view.parts.findLastIndex((part) => part.kind === "text") : -1;
   const hint = stepsHint(view.state, view.error, sessionType);
-  const delegationGroups = delegationGroupsOf(view);
+  const assignmentGroups = assignmentGroupsOf(view);
   const hasTargetedTool = Object.values(view.tools).some((tool) =>
     tool.name === AGENT_STOP || tool.name === SEND_MESSAGE || (tool.name === AGENT_SESSION && typeof tool.input.target === "string"));
-  const recipients = useDelegatesOfRoot(hasTargetedTool && sessionId ? sessionId : null).query.data;
+  const recipients = useSubagentsOfRoot(hasTargetedTool && sessionId ? sessionId : null).query.data;
   const recipientOf = (tool: ToolView): string | undefined => {
     if (tool.name !== AGENT_STOP && tool.name !== SEND_MESSAGE && tool.name !== AGENT_SESSION) return undefined;
     const target = tool.name === AGENT_SESSION ? tool.input.target : tool.input.to;
@@ -296,7 +296,7 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
       if (member !== undefined) return member.role ?? (member.kind === MemberKind.Agent ? member.agentId : `Member ${index + 1}`);
     }
     return recipients?.find((one) => one.id === target || one.id === resolvedSession)?.agentRef
-      ?? [...delegationGroups.values()].flat().find((one) => one.sessionId === target || one.jobId === target || one.sessionId === resolvedSession)?.agentRef;
+      ?? [...assignmentGroups.values()].flat().find((one) => one.sessionId === target || one.jobId === target || one.sessionId === resolvedSession)?.agentRef;
   };
   const [openedCalls, setOpenedCalls] = useState<Readonly<Record<string, boolean>>>({});
   const setCallOpen = (callId: string, open: boolean) => setOpenedCalls((current) => ({ ...current, [callId]: open }));
@@ -362,8 +362,8 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
     );
   };
   const reported = new Set(view.parts.flatMap((part) => (part.kind === "report" ? part.results.map((one) => one.job_id) : [])));
-  const opening = view.delegateResults.filter((one) => !reported.has(one.job_id));
-  const asked = view.trigger === null && view.delegateResults.length === 0;
+  const opening = view.assignmentResults.filter((one) => !reported.has(one.job_id));
+  const asked = view.trigger === null && view.assignmentResults.length === 0;
   const thought = (text: string, live: boolean, key: string): ReactNode => {
     const line = reasoningLine(live);
     return (
@@ -443,14 +443,14 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
                   </div>
                 );
               case "tool": {
-                const group = delegationGroups.get(index);
+                const group = assignmentGroups.get(index);
                 if (group !== undefined) {
                   if (group.length === 0) return null;
                   const members = new Set(group.map(({ callId }) => callId));
                   const groupOpen = launchGroupChoices.find((choice) => group.some(({ callId }) => choice.members.has(callId)))?.open;
                   return (
                     <SubAgentGroup
-                      key={part.callId} kind={GroupKind.KickedOff} entries={entriesOfDelegations(group)} sessionId={sessionId ?? ""}
+                      key={part.callId} kind={GroupKind.KickedOff} entries={entriesOfAssignments(group)} sessionId={sessionId ?? ""}
                       launch={{ opened: openedCalls, setOpen: setCallOpen, details: launchDetails, groupOpen, setGroupOpen: (open) => setLaunchGroupOpen(members, open) }}
                     />
                   );

@@ -66,7 +66,7 @@ export function useAnswer() {
     onSettled: async () => {
       await queries.invalidateQueries({ queryKey: keys.approvals.all });
       await queries.invalidateQueries({ queryKey: keys.sessions.all });
-      await queries.invalidateQueries({ queryKey: keys.agents.all });
+      await queries.invalidateQueries({ queryKey: keys.subagents.all });
     },
   });
 }

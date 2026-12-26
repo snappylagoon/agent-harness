@@ -1,4 +1,4 @@
-import { TURN_TRIGGERS, parseDelegateResults } from "@agent-harness/client-sdk";
+import { TURN_TRIGGERS, parseAssignmentResults } from "@agent-harness/client-sdk";
 import type { MethodResult } from "@agent-harness/client-sdk";
 
 import { OPERATIONS } from "../../../../packages/core/src/operations/Names";
@@ -39,8 +39,8 @@ export type Part =
   | { readonly kind: "tool"; readonly callId: string }
   /** A message that came in during the turn (a steer): in the turn only once it was applied, so always done. */
   | { readonly kind: "user"; readonly status: typeof PartStatus.Done; readonly message: UserMessageView }
-  /** Sub-agent results: done when every result is, failed when one failed, stopped, ran out of budget or was lost. */
-  | { readonly kind: "report"; readonly status: Settled; readonly results: readonly DelegateResult[] }
+  /** Subagent results: done when every result is, failed when one failed, stopped, ran out of budget or was lost. */
+  | { readonly kind: "report"; readonly status: Settled; readonly results: readonly AssignmentResult[] }
   /** Skills loaded for the turn: failed when none could load and some name did not resolve or some tool was unavailable. */
   | { readonly kind: "skill"; readonly status: Settled; readonly load: SkillLoad | null; readonly checks: readonly SkillToolsCheck[] }
   | CompactionPart;
@@ -58,7 +58,7 @@ type CompactedSeparator = Extract<TurnSeparator, { readonly kind: "compacted" }>
 
 /**
  * Where an event of a turn stands, the same four words for every kind of part that is an event (a tool call, a steer
- * message, a sub-agent report, a skill load, a compaction). `waiting` means it needs a person (an approval or a question).
+ * message, a subagent report, a skill load, a compaction). `waiting` means it needs a person (an approval or a question).
  * Text and reasoning are not events and have none.
  */
 export const PartStatus = { Running: "running", Waiting: "waiting", Done: "done", Failed: "failed" } as const;
@@ -112,14 +112,14 @@ export type WorkspaceSeparator =
 
 export type Usage = { readonly inputTokens: number; readonly outputTokens: number; readonly cacheReadTokens?: number; readonly cacheWriteTokens?: number; readonly costUsd: string | null };
 
-export function inlineParts(message: UserMessageView, results: readonly DelegateResult[]): Part[] {
+export function inlineParts(message: UserMessageView, results: readonly AssignmentResult[]): Part[] {
   return [
     ...(message.text === "" && message.attachments.length === 0 ? [] : [{ kind: "user" as const, status: PartStatus.Done, message }]),
     ...(results.length === 0 ? [] : [{ kind: "report" as const, status: reportStatus(results), results }]),
   ];
 }
 
-export const reportStatus = (results: readonly DelegateResult[]): Settled => (results.every((result) => result.status === "done") ? PartStatus.Done : PartStatus.Failed);
+export const reportStatus = (results: readonly AssignmentResult[]): Settled => (results.every((result) => result.status === "done") ? PartStatus.Done : PartStatus.Failed);
 
 export function skillStatus(load: SkillLoad | null, checks: readonly SkillToolsCheck[]): Settled {
   const loaded = (load?.skills.length ?? 0) + checks.reduce((sum, check) => sum + check.loaded.length, 0);
@@ -152,7 +152,7 @@ export function partStatus(part: Part, tools: Readonly<Record<string, ToolView>>
   }
 }
 
-export type DelegateResult = ReturnType<typeof parseDelegateResults>["results"][number];
+export type AssignmentResult = ReturnType<typeof parseAssignmentResults>["results"][number];
 
 export const JOB_RESULT_TRIGGER = TURN_TRIGGERS[0];
 
@@ -178,7 +178,7 @@ export type LiveTurn = {
   readonly userSeen: boolean;
   readonly trigger: string | null;
   readonly jobId: string | null;
-  readonly delegateResults: readonly DelegateResult[];
+  readonly assignmentResults: readonly AssignmentResult[];
   readonly parts: readonly Part[];
   readonly tools: Readonly<Record<string, ToolView>>;
   readonly textBlocks: Readonly<Record<number, string>>;
@@ -208,7 +208,7 @@ export const emptyLiveTurn = (userText = "", turnId: string | null = null, phase
   userSeen: false,
   trigger: null,
   jobId: null,
-  delegateResults: [],
+  assignmentResults: [],
   parts: [],
   tools: {},
   textBlocks: {},
@@ -414,7 +414,7 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
       if (pick(event, "producedBy", "produced_by") === AiMessageSource.Summary) return state;
       const text = textOf(message);
       if (message["role"] === "user") {
-        const { results, rest } = parseDelegateResults(text);
+        const { results, rest } = parseAssignmentResults(text);
         const first = !state.userSeen;
         const said = {
           messageId: null,
@@ -434,7 +434,7 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
           parts: first ? state.parts : [...state.parts, ...inlineParts(said, results)],
           trigger: started ? JOB_RESULT_TRIGGER : state.trigger,
           jobId: started ? (results[0]?.job_id ?? null) : state.jobId,
-          delegateResults: results.length === 0 ? state.delegateResults : [...state.delegateResults, ...results],
+          assignmentResults: results.length === 0 ? state.assignmentResults : [...state.assignmentResults, ...results],
         };
       }
       if (message["role"] === "assistant") {

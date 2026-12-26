@@ -25,7 +25,7 @@ describe("a session row's indicator", () => {
   });
 });
 
-describe("a sub-agent row", () => {
+describe("a subagent row", () => {
   test.each([
     [DelegateState.Working, null, Turn, "Working", Mark.Spinner],
     [DelegateState.Working, null, Background, "Background work", Mark.Spinner],
@@ -47,7 +47,7 @@ const refreshes = (list: readonly (readonly unknown[])[]): boolean => list.some(
 
 test.each([
   EventType.TurnStarted, EventType.TurnWaiting, EventType.TurnEnded, EventType.TurnFailed, EventType.TurnCancelled,
-  EventType.JobStarted, EventType.JobFinished, EventType.JobFailed, EventType.DelegateStarted, EventType.DelegateFinished,
+  EventType.JobStarted, EventType.JobFinished, EventType.JobFailed, EventType.AssignmentStarted, EventType.AssignmentFinished,
   EventType.ProcessStarted, EventType.ProcessExited, EventType.ApprovalAsked, EventType.ApprovalSettled,
   EventType.SessionQuestionAsked, EventType.SessionApprovalAsked, EventType.SessionDeleted, EventType.SessionProjectChanged, EventType.ProjectDeleted,
 ])("%s refreshes the activity, also when it names a session", (type) => {

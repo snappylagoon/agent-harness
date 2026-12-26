@@ -7,7 +7,7 @@ import { matchesSearch } from "./Collection";
 export const ArchivedKind = { Chat: "chat", ProjectSession: "project_session", SubAgent: "sub_agent" } as const;
 export type ArchivedKind = (typeof ArchivedKind)[keyof typeof ArchivedKind];
 
-export const KIND_LABEL: Readonly<Record<ArchivedKind, string>> = { [ArchivedKind.Chat]: "Chat", [ArchivedKind.ProjectSession]: "Project session", [ArchivedKind.SubAgent]: "Sub-agent" };
+export const KIND_LABEL: Readonly<Record<ArchivedKind, string>> = { [ArchivedKind.Chat]: "Chat", [ArchivedKind.ProjectSession]: "Project session", [ArchivedKind.SubAgent]: "Subagent" };
 
 export type ArchivedSession = {
   readonly id: string;
@@ -211,7 +211,7 @@ export const selectedOf = (flow: Flow): readonly string[] => ticked(flow);
 export const interactive = (flow: Flow): boolean => flow.phase === FlowPhase.Idle || flow.phase === FlowPhase.Selecting || flow.phase === FlowPhase.DoneWithErrors;
 
 export function confirmText(ids: readonly string[], titleOfOne: string | null, all: boolean): { readonly title: string; readonly body: string; readonly confirm: string } {
-  const withSubAgents = "Their sub-agent sessions, turns, facts and files go with them. This cannot be undone.";
+  const withSubAgents = "Their subagent sessions, turns, facts and files go with them. This cannot be undone.";
   if (all) {
     return { title: `Delete all ${ids.length} archived sessions?`, body: `Every archived session is removed for good. ${withSubAgents}`, confirm: `Delete ${ids.length}` };
   }

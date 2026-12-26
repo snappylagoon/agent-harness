@@ -10,7 +10,7 @@ import { filterFacts, orderFacts, parseTags, sortFacts } from "@agent-harness/ap
 import type { Fact } from "@agent-harness/app/features/memory/Memory";
 import { hitTarget, historyParams, memoryParams } from "@agent-harness/app/features/search/Search";
 import type { HistoryHit, SearchForm } from "@agent-harness/app/features/search/Search";
-import { delegationReviewOn, memoryLabelsModeOf, parseSettings, showSetting, splitWarnings } from "@agent-harness/app/features/settings/Settings";
+import { assignmentReviewOn, memoryLabelsModeOf, parseSettings, showSetting, splitWarnings } from "@agent-harness/app/features/settings/Settings";
 import { buildTree, failureOf, flatten, foldDeltas, nodesOfTurn, rowOfLine } from "@agent-harness/app/features/trace/Trace";
 import type { TraceNode } from "@agent-harness/app/features/trace/Trace";
 import { isRefusal } from "@agent-harness/app/lib/Errors";
@@ -164,7 +164,11 @@ describe("settings", () => {
     [undefined, false],
     [{ delegation: { review: "off" } }, false],
     [{ delegation: { review: "reviewer" } }, true],
-  ])("the review setting of %p is on: %p", (config, expected) => expect(delegationReviewOn(config as never)).toBe(expected));
+    [{ assignment: { review: "reviewer" } }, true],
+    [{ assignment: { review: "off" } }, false],
+    [{ assignment: { review: "off" }, delegation: { review: "reviewer" } }, false],
+    [{ assignment: { review: "reviewer" }, delegation: { review: "off" } }, true],
+  ])("the review setting of %p is on: %p", (config, expected) => expect(assignmentReviewOn(config as never)).toBe(expected));
 
   test("a value whose key names a secret is never shown", () => {
     expect(showSetting("provider.apiKey", "sk-1")).toBe("(hidden)");

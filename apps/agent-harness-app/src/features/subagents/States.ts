@@ -3,29 +3,29 @@ import type { MethodResult } from "@agent-harness/client-sdk";
 import { ATTENTION_TEXT } from "../attention/Attention";
 import { isArchived } from "../sessions/Edit";
 import { formatTokens, formatUsd } from "../../lib/Format";
-import { DelegateState, DelegateStateCause, assertNever, delegateState } from "@agent-harness/client-sdk";
+import { DelegateState as SubagentState, DelegateStateCause as SubagentStateCause, assertNever, delegateState as subagentState } from "@agent-harness/client-sdk";
 import { SessionActivity } from "@agent-harness/protocol";
 
 
 export type SubAgent = MethodResult<"sessions.children">["items"][number];
 
 
-export type AgentView = { readonly state: DelegateState; readonly cause: DelegateStateCause | null };
+export type AgentView = { readonly state: SubagentState; readonly cause: SubagentStateCause | null };
 
 export function stateOf(child: Pick<SubAgent, "turnState" | "pendingApprovals" | "endedAt">, now: Date = new Date()): AgentView {
-  return delegateState({ turnState: child.turnState, pendingApprovals: child.pendingApprovals, endedAt: child.endedAt, viewedAt: null, lastEventAt: null, now });
+  return subagentState({ turnState: child.turnState, pendingApprovals: child.pendingApprovals, endedAt: child.endedAt, viewedAt: null, lastEventAt: null, now });
 }
 
 export function isFinished(view: AgentView): boolean {
   switch (view.state) {
-    case DelegateState.Working:
-    case DelegateState.Blocked:
+    case SubagentState.Working:
+    case SubagentState.Blocked:
       return false;
-    case DelegateState.Done:
-    case DelegateState.Idle:
+    case SubagentState.Done:
+    case SubagentState.Idle:
       return true;
-    case DelegateState.Unknown:
-      return view.cause !== DelegateStateCause.NoTurn && view.cause !== DelegateStateCause.Stale;
+    case SubagentState.Unknown:
+      return view.cause !== SubagentStateCause.NoTurn && view.cause !== SubagentStateCause.Stale;
     default:
       return assertNever(view.state, "agent state");
   }
@@ -33,15 +33,15 @@ export function isFinished(view: AgentView): boolean {
 
 export function labelOf(view: AgentView): string {
   switch (view.state) {
-    case DelegateState.Working:
+    case SubagentState.Working:
       return "Working";
-    case DelegateState.Blocked:
+    case SubagentState.Blocked:
       return "Needs you";
-    case DelegateState.Done:
+    case SubagentState.Done:
       return "Done (unseen)";
-    case DelegateState.Idle:
+    case SubagentState.Idle:
       return "Idle";
-    case DelegateState.Unknown:
+    case SubagentState.Unknown:
       return unknownLabel(view.cause);
     default:
       return assertNever(view.state, "agent state");
@@ -51,34 +51,34 @@ export function labelOf(view: AgentView): string {
 export type ShownState = { readonly label: string; readonly mark: Mark };
 
 /**
- * A sub-agent's state as a row shows it. Only activity spins: a working state without any is a clock.
+ * A subagent's state as a row shows it. Only activity spins: a working state without any is a clock.
  * A running turn reads Working; background work replaces Working, Done and Idle, and leaves a failure or an ask as it is.
  */
 export function shownState(view: AgentView, activity: SessionActivity | undefined): ShownState {
   const mark = markOf(view);
   const own = { label: labelOf(view), mark: mark === Mark.Spinner ? Mark.Clock : mark };
-  if (activity === undefined || view.state === DelegateState.Blocked) {
+  if (activity === undefined || view.state === SubagentState.Blocked) {
     return own;
   }
   if (activity === SessionActivity.Turn) {
-    return { label: labelOf({ state: DelegateState.Working, cause: null }), mark: Mark.Spinner };
+    return { label: labelOf({ state: SubagentState.Working, cause: null }), mark: Mark.Spinner };
   }
-  return view.state === DelegateState.Unknown ? own : { label: ATTENTION_TEXT.backgroundWork, mark: Mark.Spinner };
+  return view.state === SubagentState.Unknown ? own : { label: ATTENTION_TEXT.backgroundWork, mark: Mark.Spinner };
 }
 
-function unknownLabel(cause: DelegateStateCause | null): string {
+function unknownLabel(cause: SubagentStateCause | null): string {
   switch (cause) {
-    case DelegateStateCause.Failed:
+    case SubagentStateCause.Failed:
       return "Failed";
-    case DelegateStateCause.Exhausted:
+    case SubagentStateCause.Exhausted:
       return "Out of steps";
-    case DelegateStateCause.TimedOut:
+    case SubagentStateCause.TimedOut:
       return "Timed out";
-    case DelegateStateCause.Canceled:
+    case SubagentStateCause.Canceled:
       return "Canceled";
-    case DelegateStateCause.NoTurn:
+    case SubagentStateCause.NoTurn:
       return "No turn";
-    case DelegateStateCause.Stale:
+    case SubagentStateCause.Stale:
       return "Stale";
     case null:
       return "Unknown";
@@ -92,31 +92,31 @@ export type Mark = (typeof Mark)[keyof typeof Mark];
 
 export function markOf(view: AgentView): Mark {
   switch (view.state) {
-    case DelegateState.Working:
+    case SubagentState.Working:
       return Mark.Spinner;
-    case DelegateState.Blocked:
+    case SubagentState.Blocked:
       return Mark.Shield;
-    case DelegateState.Done:
+    case SubagentState.Done:
       return Mark.Check;
-    case DelegateState.Idle:
+    case SubagentState.Idle:
       return Mark.Dot;
-    case DelegateState.Unknown:
+    case SubagentState.Unknown:
       return unknownMark(view.cause);
     default:
       return assertNever(view.state, "agent state");
   }
 }
 
-function unknownMark(cause: DelegateStateCause | null): Mark {
+function unknownMark(cause: SubagentStateCause | null): Mark {
   switch (cause) {
-    case DelegateStateCause.Failed:
-    case DelegateStateCause.Exhausted:
-    case DelegateStateCause.TimedOut:
+    case SubagentStateCause.Failed:
+    case SubagentStateCause.Exhausted:
+    case SubagentStateCause.TimedOut:
       return Mark.Cross;
-    case DelegateStateCause.Canceled:
+    case SubagentStateCause.Canceled:
       return Mark.Ban;
-    case DelegateStateCause.NoTurn:
-    case DelegateStateCause.Stale:
+    case SubagentStateCause.NoTurn:
+    case SubagentStateCause.Stale:
     case null:
       return Mark.Clock;
     default:
@@ -125,33 +125,33 @@ function unknownMark(cause: DelegateStateCause | null): Mark {
 }
 
 
-const CAUSE_ORDER: readonly DelegateStateCause[] = [
-  DelegateStateCause.Failed,
-  DelegateStateCause.Exhausted,
-  DelegateStateCause.TimedOut,
-  DelegateStateCause.Canceled,
-  DelegateStateCause.Stale,
+const CAUSE_ORDER: readonly SubagentStateCause[] = [
+  SubagentStateCause.Failed,
+  SubagentStateCause.Exhausted,
+  SubagentStateCause.TimedOut,
+  SubagentStateCause.Canceled,
+  SubagentStateCause.Stale,
 ];
 
 export function rollup(views: readonly AgentView[]): AgentView | null {
   if (views.length === 0) {
     return null;
   }
-  const has = (state: DelegateState): boolean => views.some((view) => view.state === state);
-  if (has(DelegateState.Blocked)) {
-    return { state: DelegateState.Blocked, cause: null };
+  const has = (state: SubagentState): boolean => views.some((view) => view.state === state);
+  if (has(SubagentState.Blocked)) {
+    return { state: SubagentState.Blocked, cause: null };
   }
-  if (has(DelegateState.Working) || views.some((view) => view.cause === DelegateStateCause.NoTurn)) {
-    return { state: DelegateState.Working, cause: null };
+  if (has(SubagentState.Working) || views.some((view) => view.cause === SubagentStateCause.NoTurn)) {
+    return { state: SubagentState.Working, cause: null };
   }
   const cause = CAUSE_ORDER.find((one) => views.some((view) => view.cause === one));
   if (cause !== undefined) {
-    return { state: DelegateState.Unknown, cause };
+    return { state: SubagentState.Unknown, cause };
   }
-  return { state: has(DelegateState.Done) ? DelegateState.Done : DelegateState.Idle, cause: null };
+  return { state: has(SubagentState.Done) ? SubagentState.Done : SubagentState.Idle, cause: null };
 }
 
-export const subAgentNoun = (count: number): string => (count === 1 ? "sub-agent" : "sub-agents");
+export const subAgentNoun = (count: number): string => (count === 1 ? "subagent" : "subagents");
 export const countLabel = (count: number): string => `${count} ${subAgentNoun(count)}`;
 
 
@@ -224,16 +224,16 @@ export function usageLine(child: Pick<SubAgent, "turnCount" | "totalTokens" | "c
   return parts.join(", ");
 }
 
-const SUMMARY_WORDS: Readonly<Record<DelegateState, string>> = {
-  [DelegateState.Working]: "working",
-  [DelegateState.Blocked]: "need you",
-  [DelegateState.Done]: "done (unseen)",
-  [DelegateState.Idle]: "idle",
-  [DelegateState.Unknown]: "unknown",
+const SUMMARY_WORDS: Readonly<Record<SubagentState, string>> = {
+  [SubagentState.Working]: "working",
+  [SubagentState.Blocked]: "need you",
+  [SubagentState.Done]: "done (unseen)",
+  [SubagentState.Idle]: "idle",
+  [SubagentState.Unknown]: "unknown",
 };
 
-export function summaryLine(counts: Readonly<Record<DelegateState, number>>): string {
-  return (Object.values(DelegateState) as DelegateState[])
+export function summaryLine(counts: Readonly<Record<SubagentState, number>>): string {
+  return (Object.values(SubagentState) as SubagentState[])
     .filter((state) => counts[state] > 0)
     .map((state) => `${counts[state]} ${SUMMARY_WORDS[state]}`)
     .join(", ");

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { MessageContent } from "@/components/ui/message";
 import { Trace, TraceChevron, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
-import { useDelegatesOfRoot } from "../subagents/useDelegates";
+import { useSubagentsOfRoot } from "../subagents/useSubagents";
 import { useClient } from "../../client/ClientProvider";
 import { messageOf } from "../../lib/Errors";
 import { navigate } from "../../router/Router";
@@ -200,7 +200,7 @@ export function CouncilQuestionRow({ run, question, sessionId }: { readonly run:
   const state = run.members[question.memberIndex];
   const savedModel = question.model || state?.reply?.model || member?.model;
   const childId = state?.sessionId;
-  const { query } = useDelegatesOfRoot(open && !savedModel && childId !== undefined ? sessionId : null);
+  const { query } = useSubagentsOfRoot(open && !savedModel && childId !== undefined ? sessionId : null);
   const model = savedModel || query.data?.find(({ id }) => id === childId)?.model;
   const identity = member?.role ?? (member?.kind === MemberKind.Agent ? member.agentId : "Member");
   const label = `Question from Council${member?.role ? ` · ${member.role}` : ""}`;

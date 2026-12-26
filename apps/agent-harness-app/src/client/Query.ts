@@ -48,9 +48,9 @@ export const keys = {
   modelCatalogue: { all: ["model_catalogue"] as const },
   agentCatalogue: ["agents", "list"] as const,
   agentDetail: (agentId: string | null) => ["agents", "get", agentId] as const,
-  agents: {
-    all: ["delegates"] as const,
-    of: (scope: { readonly sessionId?: string | null; readonly projectId?: string | null }) => ["delegates", scope.sessionId ?? null, scope.projectId ?? null] as const,
+  subagents: {
+    all: ["subagents"] as const,
+    of: (scope: { readonly sessionId?: string | null; readonly projectId?: string | null }) => ["subagents", scope.sessionId ?? null, scope.projectId ?? null] as const,
   },
   sessions: {
     all: ["sessions"] as const,

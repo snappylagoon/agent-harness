@@ -157,7 +157,7 @@ describe("memory", () => {
 });
 
 describe("tree, cost, usage", () => {
-  test("a message that says delegate starts a sub-agent, listed as a child with its summary and cost", async () => {
+  test("a message that says delegate starts a subagent, listed as a child with its summary and cost", async () => {
     const client = world();
     const { session } = await client.sessions.create({ title: "Lead" });
     await say(client, session.id, "please delegate this");
@@ -166,7 +166,7 @@ describe("tree, cost, usage", () => {
     expect((await client.sessions.usage({ sessionId: session.id })).turns).toBe(1);
   });
 
-  test("a swarm fans out to sub-agents in every state, with turns and cost, and a grandchild", async () => {
+  test("a swarm fans out to subagents in every state, with turns and cost, and a grandchild", async () => {
     const client = world();
     const { session } = await client.sessions.create({ title: "Lead" });
     await say(client, session.id, "delegate a swarm");

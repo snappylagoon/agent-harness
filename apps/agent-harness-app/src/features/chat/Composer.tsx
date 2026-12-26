@@ -84,7 +84,7 @@ import { openSubAgentMenu } from "../subagents";
 import { LineKind, decideLine } from "./RunCommand";
 import type { Started } from "./RunCommand";
 import { ConfirmKind, FeedbackKind, RunEnd, useRunCommand } from "./useRunCommand";
-import { registerDelegatesMenu } from "./ClientActions";
+import { registerSubagentsMenu } from "./ClientActions";
 import { ComposerStop } from "./StopButton";
 import { usePicker } from "./usePicker";
 import { CatalogueStatus, PillKind, promptLinkToken, referencesForSend, skillLinkToken } from "../editor/ReferenceTokens";
@@ -267,7 +267,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
   };
 
   const leaseKey = editing === null ? null : `${editing.requestId}/${editing.leaseId}`;
-  useEffect(() => registerDelegatesMenu(openSubAgentMenu), []);
+  useEffect(() => registerSubagentsMenu(openSubAgentMenu), []);
 
   useEffect(() => {
     if (editing === null) {

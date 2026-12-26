@@ -1,5 +1,5 @@
 import { BASH_TOOL, bashTitle } from "../features/chat/Adapter";
-import { agentToolLabel, delegationsOf, isAgentTool } from "../features/subagents/Rows";
+import { agentToolLabel, assignmentsOf, isAgentTool } from "../features/subagents/Rows";
 import { AGENT_SESSION } from "../../../../packages/core/src/DelegateTalk";
 import { BuiltinTool } from "../../../../packages/agent/src/tools/BuiltinNames";
 import type { ToolView } from "./Reducer";
@@ -24,13 +24,13 @@ export type TurnWork = {
 const isWaiting = (view: TurnView, callId: string): boolean => view.tools[callId] === undefined || view.tools[callId]!.status === "awaiting_approval";
 
 export function workOf(view: TurnView): TurnWork {
-  const delegated = new Set(delegationsOf(view).map((one) => one.callId));
+  const assigned = new Set(assignmentsOf(view).map((one) => one.callId));
   const placements: Placement[] = view.parts.map((part) => {
     switch (part.kind) {
       case "tool": {
         const tool = view.tools[part.callId];
         const separate = tool?.name !== AGENT_SESSION && isAgentTool(tool?.name ?? "", tool?.input);
-        return delegated.has(part.callId) || separate || isWaiting(view, part.callId) ? Placement.Outside : Placement.Drawer;
+        return assigned.has(part.callId) || separate || isWaiting(view, part.callId) ? Placement.Outside : Placement.Drawer;
       }
       case "user":
       case "report":

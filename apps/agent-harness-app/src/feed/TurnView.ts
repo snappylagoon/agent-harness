@@ -6,9 +6,9 @@ import { asArray, asDict, asString, pick } from "../lib/Json";
 import type { Dict } from "../lib/Json";
 import { QUESTION_TOOL } from "../features/chat/ComposerContextMenuAsk";
 import { inlineParts, promptsOf, readResult, reasoningOf, skillsOf, streamingTextOf, textOf, toolStatusOf } from "./Reducer";
-import { parseDelegateResults } from "@agent-harness/client-sdk";
+import { parseAssignmentResults } from "@agent-harness/client-sdk";
 import { PartStatus } from "./Reducer";
-import type { CompactionError, DelegateResult, LiveTurn, Part, ToolView, TurnSeparator, Usage } from "./Reducer";
+import type { CompactionError, AssignmentResult, LiveTurn, Part, ToolView, TurnSeparator, Usage } from "./Reducer";
 import { TurnStage, isLive, stageOf } from "./TurnStage";
 import { LiveTurnPhase } from "./TurnStatus";
 import { attachmentsOf, referencesOf } from "../features/attachments/MessageAttachments";
@@ -32,7 +32,7 @@ export type TurnView = {
   readonly attachments: readonly MessageAttachment[];
   readonly trigger: string | null;
   readonly jobId: string | null;
-  readonly delegateResults: readonly DelegateResult[];
+  readonly assignmentResults: readonly AssignmentResult[];
   readonly parts: readonly Part[];
   readonly tools: Readonly<Record<string, ToolView>>;
   readonly streaming: string;
@@ -68,7 +68,7 @@ export function viewOfLive(live: LiveTurn, turnId: string): TurnView {
     attachments: live.attachments,
     trigger: live.trigger,
     jobId: live.jobId,
-    delegateResults: live.delegateResults,
+    assignmentResults: live.assignmentResults,
     parts: live.parts,
     tools: live.tools,
     streaming: streamingTextOf(live),
@@ -146,7 +146,7 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
   const userMessages: UserMessageView[] = [];
   const attachments: MessageAttachment[] = [];
   let userSeen = false;
-  const delegateResults: DelegateResult[] = [];
+  const assignmentResults: AssignmentResult[] = [];
   let userMessageId: string | null = null;
   let answerMessageId: string | null = null;
   const messages = [...item.messages].sort((a, b) => a.sequence - b.sequence);
@@ -227,8 +227,8 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
     }
     if (role === "user") {
       if (hidden.has(stored.id)) continue;
-      const { results, rest } = parseDelegateResults(textOf(message));
-      delegateResults.push(...results);
+      const { results, rest } = parseAssignmentResults(textOf(message));
+      assignmentResults.push(...results);
       const said = {
         messageId: stored.id,
         text: rest,
@@ -322,7 +322,7 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
     attachments,
     trigger: item.turn.trigger ?? null,
     jobId: item.turn.jobId ?? null,
-    delegateResults,
+    assignmentResults,
     parts,
     partTimes,
     tools,

@@ -58,19 +58,19 @@ export function subtreeOf(issues: readonly BoardIssue[], ownNumber: number): Boa
   return issues.filter((issue) => ids.has(issue.id));
 }
 
-export const DELEGATE_TASKS = { Own: "own", Whole: "whole" } as const;
-export type DelegateTasksChoice = (typeof DELEGATE_TASKS)[keyof typeof DELEGATE_TASKS];
+export const ASSIGNMENT_TASKS = { Own: "own", Whole: "whole" } as const;
+export type AssignmentTasksChoice = (typeof ASSIGNMENT_TASKS)[keyof typeof ASSIGNMENT_TASKS];
 
 export type TasksScope =
   | { readonly kind: "all" }
-  | { readonly kind: typeof DELEGATE_TASKS.Own; readonly ownNumber: number }
-  | { readonly kind: typeof DELEGATE_TASKS.Whole; readonly switchable: boolean };
+  | { readonly kind: typeof ASSIGNMENT_TASKS.Own; readonly ownNumber: number }
+  | { readonly kind: typeof ASSIGNMENT_TASKS.Whole; readonly switchable: boolean };
 
-export function tasksScopeOf(isDelegate: boolean, ownNumber: number | null, choice: DelegateTasksChoice): TasksScope {
-  if (!isDelegate) {
+export function tasksScopeOf(isSubagent: boolean, ownNumber: number | null, choice: AssignmentTasksChoice): TasksScope {
+  if (!isSubagent) {
     return { kind: "all" };
   }
-  return ownNumber !== null && choice === DELEGATE_TASKS.Own ? { kind: DELEGATE_TASKS.Own, ownNumber } : { kind: DELEGATE_TASKS.Whole, switchable: ownNumber !== null };
+  return ownNumber !== null && choice === ASSIGNMENT_TASKS.Own ? { kind: ASSIGNMENT_TASKS.Own, ownNumber } : { kind: ASSIGNMENT_TASKS.Whole, switchable: ownNumber !== null };
 }
 
 export const columnOf = (issue: Pick<BoardIssue, "state">): BoardColumn => issue.state;

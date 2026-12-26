@@ -7,6 +7,9 @@ import { REST, RowEventKind, reduceRow, rowRevealed } from "./ProjectRowState";
 export const REVEAL_ROW =
   "grid grid-cols-[minmax(0,1fr)_0px] items-center transition-[grid-template-columns] duration-150 ease-out data-[reveal=true]:grid-cols-[minmax(0,1fr)_var(--chrome-control-height)] motion-reduce:transition-none [@media(hover:none)]:grid-cols-[minmax(0,1fr)_var(--chrome-control-height)]";
 
+export const REVEAL_PINNED_ROW =
+  "grid grid-cols-[0px_minmax(0,1fr)_0px] items-center transition-[grid-template-columns] duration-150 ease-out data-[reveal=true]:grid-cols-[var(--chrome-control-height)_minmax(0,1fr)_var(--chrome-control-height)] motion-reduce:transition-none [@media(hover:none)]:grid-cols-[var(--chrome-control-height)_minmax(0,1fr)_var(--chrome-control-height)]";
+
 export const REVEAL_ROW_WIDE =
   "grid grid-cols-[minmax(0,1fr)_var(--chrome-control-height)_0px] items-center transition-[grid-template-columns] duration-150 ease-out data-[reveal=true]:grid-cols-[minmax(0,1fr)_var(--chrome-control-height)_var(--chrome-control-height)] motion-reduce:transition-none [@media(hover:none)]:grid-cols-[minmax(0,1fr)_var(--chrome-control-height)_var(--chrome-control-height)]";
 

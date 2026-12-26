@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { AiAgent } from "@agent-harness/agent/Agent";
 import { aiAgentResponseOutputText } from "@agent-harness/agent/Response";
-import { AiPermissionMode } from "@agent-harness/agent";
+import { AiAgentEventKind, AiPermissionMode } from "@agent-harness/agent";
 import { CodexAppServerHarness, CodexApprovalPolicy, CodexBinding, CodexSandbox } from "@agent-harness/harnesses";
 import { USER } from "../agent/harnessSupport";
 import { GatewayModel } from "../bdd/plugins/ModelGateway/GatewaySteps";
@@ -31,6 +31,27 @@ async function turn(mode: string, approver: boolean): Promise<{ answer: string; 
 }
 
 describe("codex over a scripted app-server", () => {
+  test.each(["steer", "stale"])("applies only the matching turn/steer acknowledgment (%s)", async mode => {
+    const recorded = join(dir, mode + ".json");
+    const harness = new CodexAppServerHarness({ cwd: dir, command: [process.execPath, stub, mode, recorded] });
+    const agent = new AiAgent("worker", { model: "x:y", client: new GatewayModel([]), harness, approver: async () => false } as never);
+    try {
+      const run = agent.request("begin", { caller: USER });
+      const applied: string[] = [];
+      for await (const event of run) {
+        if (!("kind" in event)) continue;
+        if (event.kind === AiAgentEventKind.ModelRequested) run.inject("focus here", { by: USER, ref: "correction" });
+        if (event.kind === AiAgentEventKind.ControlApplied && event.ref) applied.push(event.ref);
+      }
+      expect(applied).toEqual(mode === "steer" ? ["correction"] : []);
+      const response = await run;
+      expect(JSON.parse(readFileSync(recorded, "utf8"))).toEqual({
+        threadId: "thr_1", expectedTurnId: "turn_1", input: [{ type: "text", text: "focus here" }],
+      });
+      expect(response.context?.turn.messages.filter(m => JSON.stringify(m.content).includes("focus here"))).toHaveLength(mode === "steer" ? 1 : 0);
+    } finally { harness.stop(); }
+  }, 10000);
+
   test.each([CodexModelRouteKind.Account, CodexModelRouteKind.Gateway])("reports quota only on the account route: %s", async kind => {
     const codexRoute = kind === CodexModelRouteKind.Account ? { kind, modelId: "native-one" } : { kind, address: "x:y" };
     const harness = new CodexAppServerHarness({ cwd: dir, command: [process.execPath, stub, "quota"], options: { codexRoute } });

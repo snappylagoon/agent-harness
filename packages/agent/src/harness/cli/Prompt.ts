@@ -139,6 +139,11 @@ export async function promptContextResolved(
   } as AiAgentContext;
 }
 
+export async function steerPrompt(context: AiAgentContext, message: AiMessage, step: IAiHarnessServices): Promise<string> {
+  const messages = [message];
+  return continuedConversationPromptResolved({ ...context, messages, turn: { ...context.turn, messages } }, step);
+}
+
 export async function continuedConversationPromptResolved(
   context: AiAgentContext,
   services: Pick<IAiHarnessServices, "files">,

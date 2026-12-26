@@ -6,6 +6,7 @@ export const CodexMethod = {
   ThreadStart: "thread/start",
   ThreadResume: "thread/resume",
   TurnStart: "turn/start",
+  TurnSteer: "turn/steer",
   TurnInterrupt: "turn/interrupt",
   AccountRead: "account/read",
   AccountRateLimitsRead: "account/rateLimits/read",

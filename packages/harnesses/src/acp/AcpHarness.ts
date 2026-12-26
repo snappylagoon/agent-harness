@@ -10,6 +10,8 @@ import {
 import { adaptReasoningEffort } from "@agent-harness/core/ModelSelection";
 import {
   AiCliHost,
+  AiTurnOutcome,
+  steerPrompt,
   AiPermissionMode,
   AiShellProfile,
   AiToolAccess,
@@ -21,6 +23,7 @@ import {
   AiSignalHarness,
   type IAiCliNaming,
   type IAiHarnessServices,
+  type AiSteer,
   type AiHarnessEnd,
   type AiHarnessSignal,
   type AiAgentContext,
@@ -175,7 +178,7 @@ export class AcpHarness extends AiSignalHarness {
     this.turnId = turnId;
     const isAntigravity = dialect.harness === HarnessId.Antigravity;
     const hostedCall: AcpHostedCall = (kind, input) => readAcpHostedCall(kind, input, (name) => host.offers(name));
-    const mapper = new AcpTurnSignals({ turnId, address: context.settings.modelId, hostedCall });
+    let mapper = new AcpTurnSignals({ turnId, address: context.settings.modelId, hostedCall });
     const seen = new Set<string>();
     const permissionMode = step.permissions ? aiPermissionSettingsEffectiveMode(step.permissions) : AiPermissionMode.Manual;
     const readOnly = step.toolAccess === AiToolAccess.Read || step.permissions?.shellProfile === AiShellProfile.ReadOnly;
@@ -251,8 +254,44 @@ export class AcpHarness extends AiSignalHarness {
       const text = opened.resumed
         ? await continuedConversationPromptResolved(context, step)
         : await conversationPromptResolved(context, step, limits);
-      void client.prompt(turnId, text).then((outcome) => host.inbox.put({ type: "outcome", outcome } satisfies Item));
-      yield* this.read(host, mapper);
+      const pending: AiSteer[] = [];
+      const active = client;
+      let next = text;
+      let sent: AiSteer[] = [];
+      const acknowledge = (): void => {
+        for (const steer of sent) step.steering?.acknowledge(steer);
+        sent = [];
+      };
+      // ACP allows only one prompt at a time. Wait for the actual stop before continuing.
+      const unsubscribe = step.steering?.observe((steer) => {
+        pending.push(steer);
+        if (steer.interrupt && canCancel(active.state)) active.cancel(this.turnId);
+      });
+      try {
+        while (step.cancellation.requested === null) {
+          void active.prompt(this.turnId, next).then((outcome) => host.inbox.put({ type: "outcome", outcome } satisfies Item));
+          if (pending.some((steer) => steer.interrupt)) active.cancel(this.turnId);
+          let end: AiHarnessEnd | undefined;
+          for await (const signal of this.read(host, mapper, acknowledge)) {
+            if (signal.signal === "harness_end") end = signal;
+            else yield signal;
+          }
+          if (!end) return;
+          const interrupted = end.status === AiTurnOutcome.Canceled && pending.some((steer) => steer.interrupt);
+          if (!pending.length || step.cancellation.requested !== null || (end.status !== AiTurnOutcome.Completed && !interrupted)) {
+            yield end;
+            return;
+          }
+          sent = pending.splice(0);
+          next = (await Promise.all(sent.map((steer) => steerPrompt(context, steer.message, step)))).join("\n\n");
+          this.turnId = step.ids();
+          mapper = new AcpTurnSignals({ turnId: this.turnId, address: context.settings.modelId, hostedCall });
+          mapper.harnessSessionId = opened.sessionId;
+          seen.clear();
+        }
+      } finally {
+        unsubscribe?.();
+      }
     } finally {
       this.client = null;
       if (client !== null) {
@@ -262,7 +301,7 @@ export class AcpHarness extends AiSignalHarness {
     }
   }
 
-  private async *read(host: AiCliHost, mapper: AcpTurnSignals): AsyncGenerator<AiHarnessSignal, void, undefined> {
+  private async *read(host: AiCliHost, mapper: AcpTurnSignals, acknowledge: () => void): AsyncGenerator<AiHarnessSignal, void, undefined> {
     while (true) {
       const item = await host.inbox.get();
       let end: AiHarnessEnd | null = null;
@@ -270,10 +309,12 @@ export class AcpHarness extends AiSignalHarness {
       const out: AiHarnessSignal[] = [];
       if (isItem(item)) {
         if (item.type === "update") {
+          acknowledge();
           out.push(...this.tracked(mapper, mapper.update(item.update)));
         } else if (item.type === "lost") {
           end = failedAcpEnd(AiErrorCode.CliNoResult, item.reason);
         } else if (item.outcome.kind === "stopped") {
+          acknowledge();
           end = endOfStopReason(item.outcome.stopReason);
           usage = item.outcome.usage ?? null;
         } else if (item.outcome.kind === "lost") {

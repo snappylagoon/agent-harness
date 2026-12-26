@@ -65,6 +65,23 @@ describe("the thinking tags", () => {
 });
 
 describe("the steering inbox", () => {
+  test("a harness acknowledges each pending correction in order only once", () => {
+    const inbox = new AiSteering();
+    const first = steer(AiAgentCommandName.Inject, "one");
+    const second = steer(AiAgentCommandName.Redirect, "two");
+    inbox.submit(first);
+    const received: string[] = [];
+    const stop = inbox.observe(item => received.push(aiMessageText(item.message)));
+    inbox.submit(second);
+    stop();
+    inbox.acknowledge(second);
+    inbox.acknowledge(first);
+    inbox.acknowledge(first);
+    expect(received).toEqual(["one", "two"]);
+    expect(inbox.takeDelivered()).toEqual([first]);
+    expect(inbox.close()).toEqual([second]);
+  });
+
   test("takes what comes in order, hands over a command at a time, and refuses once closed", () => {
     const inbox = new AiSteering();
     const first = steer(AiAgentCommandName.Inject, "one");

@@ -4,6 +4,7 @@ import type { Clock } from "@agent-harness/core/Clock";
 import type { IAiFileResolver } from "@agent-harness/core";
 import type { IAiGenerator } from "@agent-harness/core/Execution";
 import type { IdFactory } from "@agent-harness/core/Ids";
+import type { AiSteering } from "../engine/Steering";
 import type { AiApprover } from "../tools/Approval";
 import type { IAiJobHost } from "../tools/Jobs";
 import type { IAiDelegateRunner } from "../Delegates";
@@ -28,6 +29,7 @@ export interface IAiHarnessServices {
   readonly autoApprove: AiToolAccess | null;
   readonly permissions: AiPermissionSettings | null;
   readonly toolAccess?: AiToolAccess | null;
+  readonly steering?: Pick<AiSteering, "observe" | "acknowledge">;
   readonly cancellation: IAiCancelView;
   readonly clock: Clock;
   readonly jobs?: IAiJobHost | null;

@@ -1,6 +1,7 @@
 
 import Ajv2020 from "ajv/dist/2020";
 import { z } from "zod";
+import { HarnessId } from "@agent-harness/core";
 import { normalTags, repoTag } from "@agent-harness/core/MemoryTags";
 import { INTERNAL_HARNESS_NAME } from "@agent-harness/agent/harness/Internal";
 
@@ -187,7 +188,7 @@ export function isCodingRequest(request: Readonly<Record<string, unknown>> | nul
 }
 
 export const OWN_LOOP = INTERNAL_HARNESS_NAME;
-export const STEERED_MID_TURN: ReadonlySet<string> = new Set([OWN_LOOP]);
+export const STEERED_MID_TURN: ReadonlySet<string> = new Set([OWN_LOOP, HarnessId.Codex, HarnessId.Antigravity, HarnessId.Grok]);
 
 export function takesSteers(request: Readonly<Record<string, unknown>> | null | undefined, resolvedHarness?: string | null): boolean {
   if (resolvedHarness) return STEERED_MID_TURN.has(resolvedHarness);

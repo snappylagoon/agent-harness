@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { HarnessId } from "@agent-harness/core";
 import { OwnerOnly } from "@agent-harness/sessions/Access";
 import type { Session } from "@agent-harness/sessions/records/index";
 import { requestEditedAt, requestPromotedAt, SessionRequestDisposition, SessionRequestKind, SessionRequestState } from "@agent-harness/sessions/records/index";
@@ -36,6 +37,15 @@ async function busy() {
   return { ...world, env, events, ids, of, endTurn, states, turnId: first.turn.id };
 }
 type World = Awaited<ReturnType<typeof busy>>;
+
+test.each([HarnessId.Codex, HarnessId.Antigravity, HarnessId.Grok])("promotes a queued message for %s", async harness => {
+  const w = await busy();
+  const turn = (await w.uow.turns.get(w.turnId))!;
+  turn.harness = harness;
+  await w.uow.turns.save(turn);
+  const { request } = await promoteRequest(w.env, { ...w.of, requestId: w.ids[0]! });
+  expect(request.kind).toBe(SessionRequestKind.Steer);
+});
 
 const text = (request: { content: { content: readonly { kind: string; text?: string }[] } }): string =>
   request.content.content.map((block) => block.text ?? "").join("");

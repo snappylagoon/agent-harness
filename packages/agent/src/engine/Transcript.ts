@@ -30,6 +30,7 @@ import {
 } from "../records/Messages";
 import { AiTurnOutcome } from "../records/Outcome";
 import { emitEvent } from "./Step";
+import type { AiSteer } from "./Steering";
 import type { AiGraphStep } from "./Step";
 
 const SOURCE = new Map<AiRole, AiMessageSource>([
@@ -117,8 +118,21 @@ export async function announceCancel(step: AiGraphStep): Promise<void> {
   }
 }
 
-export async function announceSteers(step: AiGraphStep): Promise<void> {
-  for (const steer of step.steering.unannounced()) {
+export async function appendSteer(current: AiAgentContext, step: AiGraphStep, steer: AiSteer): Promise<AiAgentContext> {
+  current = await appendMessages(current, [steer.message], step, { source: AiMessageSource.Steer });
+  await emitEvent(step, AiControlAppliedEvent, {
+    commandId: steer.commandId ?? step.ids(),
+    command: steer.command,
+    atBoundary: steer.command === AiAgentCommandName.Redirect ? AiBoundary.AfterNode : AiBoundary.BeforeModel,
+    by: steer.by,
+    ref: steer.ref,
+    messageId: current.messages[current.messages.length - 1]?.id ?? null,
+  });
+  return current;
+}
+
+export async function announceSteers(step: AiGraphStep, steers = step.steering.unannounced()): Promise<void> {
+  for (const steer of steers) {
     steer.commandId = step.ids();
     await emitEvent(step, AiControlAcceptedEvent, {
       commandId: steer.commandId,

@@ -5,7 +5,7 @@ import { AcpConnection, AcpDiagnosticKind, acpDuplexFromNodeStreams } from "@age
 import { CliHarness } from "@agent-harness/agent/harness/cli/Harness";
 import type { CliHarnessOptions } from "@agent-harness/agent/harness/cli/Harness";
 import { aiCliExit, stopProcess } from "@agent-harness/agent/harness/cli/Process";
-import { AiPermissionMode, AiShellProfile, AiToolAccess, aiPermissionSettingsEffectiveMode, launchable, aiHarnessCapabilities, type AiHarnessCapabilities, type IAiHarnessServices } from "@agent-harness/agent";
+import { steerPrompt, type AiAgentContext, AiPermissionMode, AiShellProfile, AiToolAccess, aiPermissionSettingsEffectiveMode, launchable, aiHarnessCapabilities, type AiHarnessCapabilities, type IAiHarnessServices } from "@agent-harness/agent";
 import type { AsyncQueue } from "@agent-harness/agent/harness/Queue";
 
 import { approvalReplyOf, approvalRequestOf } from "./Approvals";
@@ -100,9 +100,11 @@ export class CodexAppServerHarness extends CliHarness {
     deadline: number | null,
     held: () => number,
     signal: AbortSignal,
+    context: AiAgentContext,
+    step: IAiHarnessServices,
   ): Promise<void> {
     try {
-      await this.session(argv, env, prompt ?? "", inbox, deadline, held, signal);
+      await this.session(argv, env, prompt ?? "", inbox, deadline, held, signal, context, step);
     } catch (error) {
       const name = error instanceof Error ? error.name : "Error";
       const message = error instanceof Error ? error.message : String(error);
@@ -120,6 +122,8 @@ export class CodexAppServerHarness extends CliHarness {
     deadline: number | null,
     held: () => number,
     signal: AbortSignal,
+    context: AiAgentContext,
+    step: IAiHarnessServices,
   ): Promise<void> {
     const [given, ...rest] = argv;
     if (given === undefined) {
@@ -206,6 +210,7 @@ export class CodexAppServerHarness extends CliHarness {
     const lines = Object.values(CodexNotification) as string[];
     for (const method of lines) {
       connection.onNotification(method, (params) => {
+        if (method === CodexNotification.TurnCompleted && isInFlight(state) && rowOf(rowOf(params).turn).id !== state.turnId) return;
         inbox.put(JSON.stringify({ method, params }));
         if (method === CodexNotification.TurnStarted) {
           move({ kind: CodexEventKind.TurnStarted, turnId: String(rowOf(rowOf(params).turn).id ?? "") });
@@ -287,7 +292,26 @@ export class CodexAppServerHarness extends CliHarness {
       );
       turnId = String(rowOf(turn.turn).id ?? "");
       move({ kind: CodexEventKind.TurnStarted, turnId });
-      await until(Promise.race([turnDonePromise, exitedPromise]));
+      // Serialize corrections. A refused steer and anything behind it stay queued.
+      let delivery = Promise.resolve(true);
+      const unsubscribe = step.steering?.observe((steer) => {
+        delivery = delivery.then(async (ready) => {
+          if (!ready || !threadId || !turnId || !isInFlight(state)) return false;
+          const text = await steerPrompt(context, steer.message, step);
+          if (!text || signal.aborted || step.cancellation.requested !== null || !isInFlight(state)) return false;
+          const reply = await connection.request<{ turnId: string }>(CodexMethod.TurnSteer, {
+            threadId, expectedTurnId: turnId, input: [{ type: "text", text }],
+          });
+          if (reply.turnId !== turnId) return false;
+          step.steering?.acknowledge(steer);
+          return true;
+        }).catch(() => false);
+      });
+      try {
+        await until(Promise.race([turnDonePromise, exitedPromise]));
+      } finally {
+        unsubscribe?.();
+      }
     } catch (error) {
       if (error instanceof Halt) {
         if (error.reason === "deadline") {

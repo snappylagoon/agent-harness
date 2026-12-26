@@ -3,7 +3,8 @@ import { AiMessageSchema } from "@agent-harness/core/Messages";
 import { AiRole, storedFileTextPart, type IAiFileResolver } from "@agent-harness/core";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { AGHA_MCP_SERVER } from "@agent-harness/core/McpNames";
-import { AiPermissionMode, AiToolAccess, BuiltinTool } from "@agent-harness/agent";
+import { AiSteering, aiSteer } from "@agent-harness/agent/engine/Steering";
+import { AiAgentCommandName, AiPermissionMode, AiToolAccess, BuiltinTool } from "@agent-harness/agent";
 import { SKILLS_TOOL } from "@agent-harness/agent/SkillsTool";
 import { AiToolSpecSchema } from "@agent-harness/agent/tools/Contract";
 import { AiPermissionSettingsSchema } from "@agent-harness/agent/tools/Permissions";
@@ -133,6 +134,45 @@ const permission = (expectOption: string) =>
     { result: { outcome: { outcome: "selected", optionId: expectOption } } },
   );
 const toolDone = step.notify("session/update", { sessionId: "sess1", update: { sessionUpdate: "tool_call_update", toolCallId: "c1", status: "completed", content: [{ type: "content", content: { type: "text", text: "written" } }] } });
+
+test.each([true, false])("Antigravity continues the same session with interrupt=%s", async interrupt => {
+  const { peer, duplex } = createScriptedAcpPeer({
+    role: "agent",
+    script: [
+      step.expect("initialize", {}, { reply: { protocolVersion: 1, agentCapabilities: {}, authMethods: [] } }),
+      step.expect("session/new", {}, { reply: { sessionId: "sess1" } }),
+      step.expect("session/set_mode", {}, { reply: {} }),
+      PROMPT,
+      chunk("starting"),
+      ...(interrupt ? [step.expect("session/cancel", { sessionId: "sess1" }), step.reply({ stopReason: "cancelled" }, "p")] : [END]),
+      step.expect("session/prompt", { sessionId: "sess1", prompt: [{ type: "text", text: "correction" }] }, { label: "second" }),
+      chunk("updated"),
+      step.reply({ stopReason: "end_turn" }, "second"),
+    ],
+  });
+  const harness = new AcpHarness({ dialect: ANTIGRAVITY_DIALECT, cwd: "/work", clientFactory: options => AcpClient.over(duplex, options) });
+  const steering = new AiSteering();
+  const steer = aiSteer(AiAgentCommandName.Inject, userMessage("u2", "correction"), { interrupt });
+  const out: AiHarnessSignal[] = [];
+  for await (const signal of harness.signals(context, { ...stepOf(async () => true), steering })) {
+    if (out.length === 0) steering.submit(steer);
+    out.push(signal);
+  }
+  await peer.done();
+  expect(endOf(out).status).toBe("completed");
+  expect(steering.takeDelivered()).toEqual([steer]);
+});
+
+test("a background update cannot reopen a cancelled ACP prompt", async () => {
+  const { peer, harness } = harnessOver([...handshake(), PROMPT, step.reply({ stopReason: "cancelled" }, "p")]);
+  const steering = new AiSteering();
+  const steer = aiSteer(AiAgentCommandName.Inject, userMessage("u2"), { interrupt: false });
+  steering.submit(steer);
+  const out = await collect(harness, { ...stepOf(async () => true), steering });
+  await peer.done();
+  expect(endOf(out).status).toBe("canceled");
+  expect(steering.close()).toEqual([steer]);
+});
 
 describe("AcpHarness over a scripted Grok", () => {
   test.each([

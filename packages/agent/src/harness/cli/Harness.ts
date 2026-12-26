@@ -357,7 +357,7 @@ export class CliHarness extends AiSignalHarness {
       const limits = launch?.maxPromptTokens === undefined ? undefined : { maxPromptTokens: launch.maxPromptTokens };
       const prompt = this.binding.prompt(await promptContextResolved(context, step.files), limits, options);
       const stop = new AbortController();
-      const pump = this.pump(argv, env, prompt, host.inbox, deadline, () => host.held(), stop.signal);
+      const pump = this.pump(argv, env, prompt, host.inbox, deadline, () => host.held(), stop.signal, context, step);
       this.halt = (): void => {
         stop.abort();
         host.inbox.put({ type: "stopped" });
@@ -424,6 +424,8 @@ export class CliHarness extends AiSignalHarness {
     deadline: number | null,
     held: () => number,
     signal: AbortSignal,
+    _context: AiAgentContext,
+    _step: IAiHarnessServices,
   ): Promise<void> {
     try {
       for await (const item of runProcess(argv, { cwd: this.cwd, env, stdin: prompt, deadline, held, signal })) {

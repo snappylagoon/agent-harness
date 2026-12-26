@@ -68,7 +68,7 @@ export function PermissionSelector({ sessionId }: { sessionId: string | null }) 
     },
     onError: (error) => void notifyError(error),
   });
-  const typeDefault: PermissionChoice = typeSettings.data === undefined ? DEFAULT_PERMISSION : choiceOfConfig(typeSettings.data.config);
+  const typeDefault: PermissionChoice = typeSettings.data == null ? DEFAULT_PERMISSION : choiceOfConfig(typeSettings.data.config);
   const stored: PermissionChoice = sessionId !== null ? (settings.data === undefined ? DEFAULT_PERMISSION : choiceOfConfig(settings.data.settings.effective)) : (pending ?? typeDefault);
   const shown = choose.isPending ? choose.variables : stored;
   const current = permissionModeOf(shown);

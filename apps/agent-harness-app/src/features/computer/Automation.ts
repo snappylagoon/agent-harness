@@ -2,7 +2,7 @@ import type { ComputerActionReceipt, ComputerControllerRequest } from "@agent-ha
 import { ComputerActionOutcome, ComputerActionPhase, ComputerReceiptKind, ComputerRefusalCode } from "@agent-harness/protocol/ComputerAutomation";
 import { EventType } from "@agent-harness/event-bus";
 import { newId } from "@agent-harness/core/BrowserInput";
-import type { AgentClient } from "@agent-harness/client-sdk";
+import type { AgentClient, MethodParams } from "@agent-harness/client-sdk";
 import { dockChatSessionIds } from "./Sessions";
 import { createConsentSync } from "./ConsentSync";
 import type { ComputerShellPort } from "./Shell";
@@ -39,6 +39,22 @@ const MAX_CONSUMED = 256;
 export const refusedReceipt = (request: ComputerControllerRequest, code: typeof ComputerRefusalCode[keyof typeof ComputerRefusalCode]): ComputerActionReceipt =>
   ({ kind: ComputerReceiptKind.Refused, identity: request.identity, actionId: request.actionId, code });
 
+type ReceiptParam = MethodParams<"computer.actions.receipt">["receipt"];
+
+/** The API input takes mutable arrays; a receipt from the native shell carries readonly ones. */
+function receiptParam(receipt: ComputerActionReceipt): ReceiptParam {
+  switch (receipt.kind) {
+    case ComputerReceiptKind.Apps: {
+      const { displays, ...rest } = receipt;
+      return { ...rest, apps: [...receipt.apps], ...(displays === undefined ? {} : { displays: [...displays] }) };
+    }
+    case ComputerReceiptKind.Snapshot:
+      return { ...receipt, nodes: [...receipt.nodes] };
+    default:
+      return receipt;
+  }
+}
+
 let currentOwner: string | null = null;
 
 export function createComputerActionConsumer(client: AgentClient, port: ComputerAutomationPort) {
@@ -62,7 +78,7 @@ export function createComputerActionConsumer(client: AgentClient, port: Computer
     bound.catch(() => { bound = null; });
     return bound;
   };
-  const post = async (receipt: ComputerActionReceipt): Promise<boolean> => client.computer.actions.receipt({ actionId: receipt.actionId, receipt }).then(() => true, () => false);
+  const post = async (receipt: ComputerActionReceipt): Promise<boolean> => client.computer.actions.receipt({ actionId: receipt.actionId, receipt: receiptParam(receipt) }).then(() => true, () => false);
   const upload = async (receipt: ComputerActionReceipt, reference: { controllerInstanceId: string; controllerEpoch: number }, abort: AbortController): Promise<void> => {
     if (receipt.kind !== ComputerReceiptKind.Screenshot) return;
     try {

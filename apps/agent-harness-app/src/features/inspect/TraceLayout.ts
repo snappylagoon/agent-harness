@@ -9,7 +9,7 @@ export const TraceMarker = { PromptChange: "prompt_change", Compaction: "compact
 export type TraceMarker = (typeof TraceMarker)[keyof typeof TraceMarker];
 
 /** The operation id of a compaction call: the one operation of the compaction aspect. */
-export const COMPACTION_PURPOSE: string = ASPECTS.compaction.operations[0];
+export const COMPACTION_PURPOSE: string = ASPECTS.compaction.operations[0]!;
 
 /** The narrowest bar that stays visible, in percent of the window. */
 export const MIN_BAR_PERCENT = 0.5;

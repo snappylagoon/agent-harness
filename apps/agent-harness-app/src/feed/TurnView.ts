@@ -152,7 +152,7 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
   const messages = [...item.messages].sort((a, b) => a.sequence - b.sequence);
   const hidden = new Set<string>();
   for (const { message } of messages) {
-    if (message.role !== "step") continue;
+    if ((message.role as string) !== "step") continue;
     for (const raw of asArray(message.content)) {
       const part = asDict(raw);
       if (part["kind"] !== "extension") continue;

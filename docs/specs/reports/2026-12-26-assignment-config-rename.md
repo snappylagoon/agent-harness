@@ -46,3 +46,14 @@ No step went stale and no task-owned server or container was started. Dependency
 | Model files | `config/profiles/stress-mock-wide/model_labs.yaml` and `model_providers.yaml` retain their old comments because model files were explicitly excluded. |
 
 Future integration should run the affected golden tier/step after the owning package changes land. No broad test or shared database run is claimed here.
+
+
+## Runtime contract handoff, 2026-12-26
+
+Inspected `49e9a501d` without merging it. It exports `AgentAssignment`, `AgentRun`, `IAgentAssignmentRunner` and `DEFAULT_MAX_RUNNING_SUBAGENTS`, and adds `assignmentRunner` / `assignments` with legacy aliases. Lead integration needs this commit for the desktop-ramp import; the ramp test remains unrun against the combined tree. Provider acceptance of `limits.runningSubagents` is a separate dependency.
+
+The runtime dual-writes `assignment` / `assigned_by_call` and `delegate` / `delegated_by_call` for one assignment. Current docs now state the single-count invariant and retain legacy reading. `Jobs.ts` still emits `<delegate_result>` pending benchmark evidence. Delivery examples now show that actual emitted spelling while preserving the requirement to read both tag families. Benchmark rows labelled `assignment` are candidate inputs; rows labelled `legacy` also cover the currently emitted result spelling, not just stored replay. No live benchmark, guarded text or evidence hash changed.
+
+The earlier core handoff `db51019b8` remains an integration dependency for canonical core and event-bus exports. It confirms `assignableAgents` as the accepted YAML allow-list with `delegates` compatibility and legacy serialization. Plugin/module mappings remain unconfirmed. No runtime helper was added in this slice.
+
+Follow-up checks: `bun run docs:check` passed (90 files), and `git diff --check` passed. This handoff changes documentation only; no tests were rerun, no command went stale, and no server or container was started.

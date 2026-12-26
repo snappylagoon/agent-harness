@@ -2,8 +2,8 @@
 import { softTimeLimitReached } from "./engine/Budget";
 import type { AiAgent } from "./Agent";
 import type { AiAgentEvent } from "./events/Kinds";
-import { AGENT_LIST, AGENT_START, AGENT_START_MAX, AiErrorCode, assertNever, type AiReasoningEffort } from "@agent-harness/core";
-import { LOCAL_REASONING_CHOICES } from "@agent-harness/core/ModelSelection";
+import { AGENT_LIST, AGENT_START, AGENT_START_MAX, AiErrorCode, assertNever, isAiCallError, type AiReasoningEffort } from "@agent-harness/core";
+import { adaptReasoningEffort, LOCAL_REASONING_CHOICES } from "@agent-harness/core/ModelSelection";
 import { AiTurnOutcome } from "./records/Outcome";
 import type { AiAgentResponse } from "./Response";
 import { aiAgentResponseOutputText } from "./Response";
@@ -448,12 +448,26 @@ export class AiDelegateRuntime implements IAiToolRuntime {
     const child = call.permissions === undefined
       ? delegate.agent
       : delegate.agent.withPermissions(aiPermissionSettingsInherited(call.permissions, delegate.agent.settings.permissions));
+    if (reasoning !== undefined) {
+      const target = chosen ?? child.defaults.model;
+      const capabilities = await child.generator.capabilities(target);
+      if (isAiCallError(capabilities)) {
+        throw new AiDelegateRefused(capabilities.code, `reasoning: could not validate model '${target}': ${capabilities.message}`);
+      }
+      if (adaptReasoningEffort(reasoning, capabilities.input.reasoning) === undefined) {
+        throw new AiDelegateRefused(AiErrorCode.UnsupportedSetting, `reasoning: model '${target}' does not support '${reasoning}'`);
+      }
+    }
+    const text = {
+      ...(chosen === null ? {} : { model: chosen }),
+      ...(reasoning === undefined ? {} : { reasoning }),
+    };
     const run = child.request(task, {
       caller: call.caller,
       approver: this.host.approver(),
       ...(delegate.instructions !== undefined ? { instructions: delegate.instructions } : {}),
       metadata: { delegate: delegate.name, delegated_by_call: call.callId },
-      settings: { budget, ...(reasoning === undefined ? {} : { generation: { text: { reasoning } } }) },
+      settings: { budget, ...(Object.keys(text).length === 0 ? {} : { generation: { text } }) },
     });
     if (delegate.onEvent !== undefined) {
       const forward = delegate.onEvent;

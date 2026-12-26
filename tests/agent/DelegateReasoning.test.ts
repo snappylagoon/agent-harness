@@ -6,12 +6,17 @@ import { AiAgent } from "@agent-harness/agent/Agent";
 import { AGENT_START, AiErrorCode, AiReasoningEffort } from "@agent-harness/core";
 import { LOCAL_REASONING_CHOICES } from "@agent-harness/core/ModelSelection";
 import type { JsonValue } from "@agent-harness/core";
+import { scriptedCapabilities } from "../support/ScriptedModel";
 import { ScriptedGenerator, answer } from "./EngineSupport";
 
 function fixture(grouped = false) {
   const generator = new ScriptedGenerator(answer("done"));
+  generator.capabilities = async () => {
+    const caps = scriptedCapabilities();
+    return { ...caps, input: { ...caps.input, reasoning: { ...caps.input.reasoning, supportedEfforts: new Set(LOCAL_REASONING_CHOICES) } } };
+  };
   const child = new AiAgent("worker", { model: "test:m", client: generator });
-  const delegate = { name: "agent_worker", agentId: "worker", description: "Works.", agent: child, grouped };
+  const delegate = { name: "agent_worker", agentId: "worker", description: "Works.", agent: child, grouped, validateModel: async (_address: string) => null };
   const runtime = new AiDelegateRuntime({ approver: () => null }, [delegate]);
   const enabled = aiToolListOf([delegate.name, AGENT_START]);
   const invoke = (input: Record<string, JsonValue>, delegates?: IAiDelegateRunner) => runtime.invoke(AiToolInvocationSchema.parse({
@@ -80,6 +85,38 @@ describe("delegate reasoning overrides", () => {
       { task: "default", reasoning: undefined, callId: "call#2" },
       { task: "off", reasoning: AiReasoningEffort.Off, callId: "call#3" },
     ]);
+  });
+
+  test.each([undefined, AiReasoningEffort.Off, AiReasoningEffort.Medium])("in-process model switch keeps model and explicit effort %s together", async (reasoning) => {
+    const { invoke, child, generator } = fixture();
+    const targets: (string | undefined)[] = [];
+    generator.capabilities = async (target?: string) => {
+      targets.push(target);
+      const caps = scriptedCapabilities();
+      return { ...caps, input: { ...caps.input, reasoning: { ...caps.input.reasoning, supportedEfforts: new Set([AiReasoningEffort.Off, AiReasoningEffort.High]) } } };
+    };
+    expect((await invoke({ task: "work", model: "test:switched", ...(reasoning === undefined ? {} : { reasoning }) })).kind).toBe("completed");
+    expect(generator.requests[0]!.model).toBe("test:switched");
+    expect(generator.requests[0]!.reasoning).toEqual(reasoning === undefined ? undefined : { effort: reasoning === AiReasoningEffort.Off ? "none" : reasoning });
+    if (reasoning !== undefined) expect(targets[0]).toBe("test:switched");
+    expect(child.defaults.model).toBe("test:m");
+  });
+
+  test.each([undefined, "test:unsupported"])("in-process unsupported effort is refused before child request (model=%s)", async (model) => {
+    const { invoke, child, generator } = fixture();
+    const targets: (string | undefined)[] = [];
+    generator.capabilities = async (target?: string) => {
+      targets.push(target);
+      return scriptedCapabilities();
+    };
+    let starts = 0;
+    const request = child.request.bind(child);
+    child.request = (...args) => { starts++; return request(...args); };
+    const result = await invoke({ task: "work", reasoning: AiReasoningEffort.High, ...(model === undefined ? {} : { model }) });
+    expect(result).toMatchObject({ kind: "failed", error: { code: AiErrorCode.UnsupportedSetting } });
+    expect(targets).toEqual([model ?? "test:m"]);
+    expect(starts).toBe(0);
+    expect(generator.requests).toHaveLength(0);
   });
 
   test.each([undefined, AiReasoningEffort.Off, AiReasoningEffort.High])("in-process children receive %s without changing their defaults", async (reasoning) => {

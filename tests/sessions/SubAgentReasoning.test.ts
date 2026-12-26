@@ -9,6 +9,7 @@ import { childReasoningSelection } from "@agent-harness/sessions/services/ChildR
 import { SessionDelegateRunner } from "@agent-harness/sessions/services/SessionSubAgents";
 import { executeTurn, startTurn } from "@agent-harness/sessions/services/SessionTurns";
 import { generate } from "@agent-harness/sessions/services/SessionGeneration";
+import { updateSession } from "@agent-harness/sessions/services/Sessions";
 import { ann, answer, delegateAgent, ScriptedGenerator, subAgentWorld } from "./SubAgentSupport";
 
 const flash = "deepseek:deepseek-flash";
@@ -101,5 +102,74 @@ test.each([
   const text = (later.turn.snapshot["settings"] as { generation: { text: { model: string; reasoning?: string } } }).generation.text;
   expect(text.model).toBe(expectedModel);
   expect(text.reasoning).toBe(expectedReasoning);
+  await world.uow.commit();
+});
+
+test.each([
+  ["explicit reasoning", undefined, "medium", flash, "medium"],
+  ["explicit off", undefined, "off", flash, "off"],
+  ["explicit model with default reasoning", "deepseek:deepseek-v4-pro", undefined, "deepseek:deepseek-v4-pro", undefined],
+  ["inherited selection", undefined, undefined, "deepseek:deepseek-v4-pro", "high"],
+] as const)("%s survives parent label changes and a later child turn", async (_name, model, reasoning, expectedModel, expectedReasoning) => {
+  const world = await subAgentWorld([answer("continued")], () => []);
+  await world.uow.sessions.save({ ...world.session, labels: { model: flash, reasoning: "low" } });
+  await world.uow.commit();
+  const runner = new SessionDelegateRunner(world.env, { startTurn, executeTurn }, world.session.id, null);
+  const ran = await runner.run({
+    delegate: { name: "researcher", description: "Finds.", agent: delegateAgent("researcher", new ScriptedGenerator(answer("done"))) },
+    task: "find", callId: "call", caller: ann, approver: null, signal: undefined, instructions: undefined,
+    model, reasoning, budget: {},
+  });
+  // Commit and reload through the repository; the override must be durable.
+  await world.uow.commit();
+  for (const labels of [
+    { model: flash, reasoning: "high", team: "first" },
+    { model: "deepseek:deepseek-v4-pro", reasoning: "high", team: "second" },
+  ]) {
+    await updateSession(world.env, { caller: ann, sessionId: world.session.id, labels });
+    await world.uow.commit();
+  }
+  const child = (await world.uow.sessions.get(ran.childSessionId!))!;
+  expect(child.labels.team).toBe("second");
+  const later = await generate(world.env, { caller: ann, sessionId: child.id, message: "continue" });
+  const text = (later.turn.snapshot["settings"] as { generation: { text: { model: string; reasoning?: string } } }).generation.text;
+  expect(text.model).toBe(expectedModel);
+  expect(text.reasoning).toBe(expectedReasoning);
+  await world.uow.commit();
+});
+
+test("explicit reasoning pins the delegate default when the parent has no model", async () => {
+  const selected = await childReasoningSelection({ ...base, parentModel: null, reasoning: "off" }, client);
+  expect(selected.model).toBe(flash);
+  expect(selected.generation?.text?.model).toBe(flash);
+});
+
+test.each([
+  ["inherited grandchild", undefined, "medium"],
+  ["pinned grandchild", "off", "off"],
+] as const)("%s follows its own immediate parent across ancestor updates", async (_name, reasoning, expectedReasoning) => {
+  const world = await subAgentWorld([answer("continued")], () => []);
+  await world.uow.sessions.save({ ...world.session, labels: { model: flash, reasoning: "low" } });
+  await world.uow.commit();
+  const spawn = async (parentSessionId: string, effort: string | undefined) => {
+    const runner = new SessionDelegateRunner(world.env, { startTurn, executeTurn }, parentSessionId, null);
+    return runner.run({
+      delegate: { name: "researcher", description: "Finds.", agent: delegateAgent("researcher", new ScriptedGenerator(answer("done"))) },
+      task: "find", callId: "call", caller: ann, approver: null, signal: undefined, instructions: undefined,
+      reasoning: effort, budget: {},
+    });
+  };
+  const parent = await spawn(world.session.id, "medium");
+  const grandchild = await spawn(parent.childSessionId!, reasoning);
+  await updateSession(world.env, { caller: ann, sessionId: world.session.id, labels: { model: "deepseek:deepseek-v4-pro", reasoning: "high" } });
+  await world.uow.commit();
+  const later = await generate(world.env, { caller: ann, sessionId: grandchild.childSessionId!, message: "continue" });
+  const text = (later.turn.snapshot["settings"] as { generation: { text: { model: string; reasoning?: string } } }).generation.text;
+  expect(text.model).toBe(flash);
+  expect(text.reasoning).toBe(expectedReasoning);
+  // Directly changing the child's parent demonstrates that its marker was not inherited.
+  await updateSession(world.env, { caller: ann, sessionId: parent.childSessionId!, labels: { model: flash, reasoning: "low" } });
+  const stored = (await world.uow.sessions.get(grandchild.childSessionId!))!;
+  expect(stored.labels.reasoning).toBe(reasoning === undefined ? "low" : "off");
   await world.uow.commit();
 });

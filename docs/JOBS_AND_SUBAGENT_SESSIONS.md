@@ -109,6 +109,12 @@ active permissions and safety guards; fallback folder access does not instruct a
   and the child session id at once, and the child's final answer is delivered as the job's result.
 - A sub-agent that has delegates makes grandchild sessions, linked to the child. The depth limit is unchanged. `sessions.delegates` with `session_id` lists the whole tree under that chat (children, grandchildren, up to 8 generations, oldest first; one query per generation), each row with its own `parent_session_id`; `sessions.children` stays the direct children only. With `project_id` it lists every sub-agent session bound to the project, nested ones included, since they inherit the binding.
 
+### Child model and reasoning
+
+An explicit child model or reasoning selection pins the pair in the child's persisted labels, including explicit reasoning `off` and cleared reasoning for target defaults. Later parent label changes preserve that pair, so follow-up turns use the child's selection. With explicit reasoning and no selected parent model, the delegate's default model is pinned with it. Invalid or incompatible explicit reasoning is refused before child creation; supported provider adaptations still apply.
+
+Without an explicit selection, a child follows its immediate parent's model and reasoning when labels change. An unpinned grandchild follows its pinned parent's pair. The override marker belongs only to the session that received explicit arguments and is never inherited.
+
 ### Talking to a sub-agent
 
 Four tools, mounted by the plugin `delegate-talk`, let a lead and its sub-agents talk after the brief. `agent_message` and `agent_stop` are scoped to the caller's own direct children: a session id or job id that is not a direct child of the caller is refused, whoever owns it. `agent_session` is not: it reads any session the person may view (see "Looking at a session: `agent_session`").

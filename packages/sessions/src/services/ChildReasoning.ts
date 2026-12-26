@@ -13,7 +13,8 @@ export async function childReasoningSelection(input: {
   readonly inherit: boolean;
   readonly defaultModel: string;
 }, client: Pick<AiClient, "resolve">) {
-  const model = input.model ?? (input.inherit ? input.parentModel : null);
+  const inheritedModel = input.model ?? (input.inherit ? input.parentModel : null);
+  const model = input.reasoning !== undefined ? inheritedModel ?? input.defaultModel : inheritedModel;
   const switchingModel = input.model !== undefined && input.model !== input.parentModel;
   const reasoning = input.reasoning !== undefined
     ? aiReasoningEffortOf(input.reasoning)
@@ -38,4 +39,20 @@ export async function childReasoningSelection(input: {
   // Parse once before creating anything; never recover by silently dropping reasoning.
   const generation = Object.keys(text).length === 0 ? undefined : AiAgentConfigSchema.parse({ generation: { text } }).generation;
   return { model, reasoning: reasoning ?? null, generation };
+}
+
+/** A launch override pins model and reasoning together; never inherit this marker. */
+export const CHILD_REASONING_OVERRIDE_LABEL = "subagent_reasoning_override";
+
+export function inheritedChildLabels(parent: Readonly<Record<string, string>>, child: Readonly<Record<string, string>>): Record<string, string> {
+  const labels = { ...parent };
+  delete labels[CHILD_REASONING_OVERRIDE_LABEL];
+  if (child[CHILD_REASONING_OVERRIDE_LABEL] === "true") {
+    labels[CHILD_REASONING_OVERRIDE_LABEL] = "true";
+    for (const key of ["model", "reasoning"] as const) {
+      if (child[key] === undefined) delete labels[key];
+      else labels[key] = child[key];
+    }
+  }
+  return labels;
 }

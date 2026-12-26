@@ -15,7 +15,7 @@ import { SessionNotFound } from "../Errors";
 import { emitDelegateDelivery, emitSubagentStart } from "../Hooks";
 import { reasoningOf } from "../Separators";
 import { defaultClient } from "@agent-harness/core/bindings/Defaults";
-import { childReasoningSelection } from "./ChildReasoning";
+import { CHILD_REASONING_OVERRIDE_LABEL, childReasoningSelection } from "./ChildReasoning";
 import { AiTurnOutcome, HookEvent } from "@agent-harness/agent";
 import { DELEGATED_BY_CALL, type Session, type SessionConfig, type SessionTurnState, newSessionProject, newSessionSettings, newSessionType, referencePathsOf } from "../records";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
@@ -288,6 +288,10 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       const baseLabels = prepared?.labels ?? parent.labels;
       const childLabels: Record<string, string> = { ...baseLabels };
       delete childLabels[SUBAGENT_TIME_LIMIT_REACHED_LABEL];
+      delete childLabels[CHILD_REASONING_OVERRIDE_LABEL];
+      if (input.model !== undefined || input.reasoning !== undefined) {
+        childLabels[CHILD_REASONING_OVERRIDE_LABEL] = "true";
+      }
       if (this.harnessOverride !== undefined) {
         delete childLabels.model;
         delete childLabels.reasoning;

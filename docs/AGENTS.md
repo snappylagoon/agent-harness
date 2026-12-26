@@ -225,6 +225,49 @@ Host: `getSessionAgent`, `bindSessionAgent`, `unbindSessionAgent`, `listSessionA
 
 **The model of a delegate.** A catalog delegate takes an optional `model` (snake_case, a `<provider>:<offering>` address of the model catalogue; the tool's schema describes it, so the lead knows it may pick a model per sub-agent). It is checked against the catalogue before anything starts: an unknown, disabled or malformed address fails the call with `invalid_input` and the catalogue's own words, which the lead reads and retries. Precedence: the `model` argument, then the model the lead's own turn runs on (the child never falls back to the host's default model), and only when the lead's turn has none, the usual settings ladder.
 
+### Per-subagent reasoning overrides
+
+The public delegation tools expose optional per-child `model` and `reasoning`, forwarded through `IAiDelegateRunner.run` and validated before child creation.
+
+Each `agent_start` entry accepts its own optional `reasoning`: `{ agents: [{ agent, task, model?, reasoning?, issue?, task_folder? }] }`. Each individual `agent_<id>` tool accepts the same optional field. It belongs to the entry, never to the batch envelope, and affects only that child. For example:
+
+```json
+{
+  "agents": [
+    {
+      "agent": "explorer",
+      "task": "Find the relevant code",
+      "reasoning": "low"
+    },
+    {
+      "agent": "builder",
+      "task": "Implement the agreed change",
+      "model": "deepseek:deepseek-flash",
+      "reasoning": "medium"
+    }
+  ]
+}
+```
+
+**Validation.** An explicit value must be a string from the shared `LOCAL_REASONING_CHOICES`: `off`, `low`, `medium`, `high` or `xhigh`. Omit the field for inheritance/defaults; `null`, an empty string, a number, a boolean and an unknown or differently cased string are invalid. Validate explicit input before starting that child, including when input bypasses JSON-schema validation. Report a field-specific `invalid_input` tool failure; never silently discard the value or retry at another effort. Model-address validation still applies first so capability checks use the selected offering.
+
+A recognised effort is adapted to the selected model by the shared reasoning adapter before unsupported-effort validation. Preserve a natively supported value; otherwise choose the next supported enabled effort at or above its rank, saturating at the highest supported level. Refuse `off` when reasoning is mandatory, and refuse enabled reasoning when the model cannot support it. Unknown capabilities must not be treated as permission to guess. See [composer reasoning adaptation](MODELS.md#composer-reasoning-adaptation).
+
+**Selection.** Resolve the child model first using the existing model precedence. Then select reasoning independently for each child:
+
+| Input and resolved child model | Reasoning selection |
+|---|---|
+| Explicit valid `reasoning`, with or without `model` | Use that choice, adapted and validated for the child model |
+| No `reasoning`; child uses the lead turn's model, including an explicit identical address | Inherit the lead turn's effective reasoning |
+| No `reasoning`; explicit `model` switches to another offering | Use the selected child's normal settings/model defaults; do not copy the lead's effort |
+| No `reasoning`; no lead model or reasoning is available | Use the normal child settings ladder |
+
+For `deepseek:deepseek-flash`, an explicit `medium` resolves to native `high`: its enabled native levels are low/high/max. This is capability adaptation, not a change to the catalogue or a new default. Omitting reasoning on a model switch does not imply Medium or High; the effective child defaults decide (the shipped direct DeepSeek provider currently defaults to Off).
+
+**Durability.** An explicit child model or reasoning pins the pair in persisted child labels, including explicit `off` and cleared reasoning for target defaults. Parent label updates preserve pinned pairs; unpinned descendants follow their immediate parent. Follow-up turns read those labels, while explicit turn settings can override them without changing completed snapshots. The runner reads parent labels before the turn snapshot. A harness override clears inherited model and reasoning.
+
+Each batch entry validates independently, so a failed entry does not block valid siblings. Bare in-memory delegates receive the override in request settings without changing agent defaults. [Execution details](JOBS_AND_SUBAGENT_SESSIONS.md#execution-details) distinguish launch provenance from resolved settings and result context. Provider-adapted request evidence and second-copy candidate verification remain follow-up work; recorded settings do not prove provider-observed execution.
+
 **Background, the optional cap, and the default.** Every catalog delegate call returns at once with the job handle and the child session id; the chat is never blocked. The result arrives by the engine's job delivery (docs/JOBS_AND_SUBAGENT_SESSIONS.md): steered into the running turn, or a continuation or a queued turn. Stopping the lead does not stop the job, and a delegate's ask stays pending at the root session. The number of delegates running for one chat is capped by the session limit `limits.maxRunningDelegates` (unset: the host uses 3, a process default that only a stress-test plugin raises with `setDefaultRunningDelegates`. When a person or a type sets a number, a session cannot raise it above its type's). A call over the cap is not refused: its child session is made at once and its turn waits `pending` until a place frees (first in, first out; stopping the lead ends the wait, `packages/agent/src/Slots.ts`). Only when `MAX_PENDING_DELEGATES` (20) already wait is a call refused as a tool failure with the code `delegate_cap_reached`, and its reason tells the lead to queue the issue instead of starting it. A second cap counts the live sub-agents of the whole task tree (the root session and all below it): at `maxLiveSubagentsPerTree` (16) a call is refused at once with the code `delegate_tree_full`, nothing waits, no child session is made, and the lead reads that no more can start until one finishes (`packages/agent/src/LaunchLimits.ts`). The host log (`job_start` / `job_end`, `what: delegate_slot`) records the wait and the running and waiting counts. `sessions.create` with no `agent` binds the shipped `agha` as primary for ordinary chats through `session_agents`, in a project or not (a catalogue with no available default leaves the session unbound); the chat is offered `agent_list` and `agent_start`. A delegation in a project chat may name an issue (an unknown or closed one is refused; the `issue` and `task_folder` arguments come from the `issue-gate` plugin); a chat with no project delegates freely.
 
 **Queue admission diagnostics.** Every `AiSlots.acquire` settles with one info-level host-log record, `what: ai_slot`: `job_start` with `state: held` for a grant, or `job_end` with `state: canceled` for an abort before grant. `queued` distinguishes actual queue entry from immediate admission or an already-aborted signal. `waitedMs` uses monotonic elapsed time for queued requests, including canceled ones; immediate outcomes use zero. A granted slot returns the same duration in `AiSlot.waitedMs`. The record snapshots `limit`, `limitSource`, `running` and `waiting` after the grant or queue removal and before a cancellation pumps the next waiter. A changed default does not rewrite a pending request's limit. Late aborts after grant and repeated releases produce no extra admission record. FIFO and each waiter's own limit still govern admission.

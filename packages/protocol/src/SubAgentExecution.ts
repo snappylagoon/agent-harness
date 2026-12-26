@@ -1,0 +1,31 @@
+import { z } from "zod";
+
+export const SubAgentSelectionSource = { Override: "override", Inherited: "inherited", Default: "default", Unknown: "unknown" } as const;
+export type SubAgentSelectionSource = (typeof SubAgentSelectionSource)[keyof typeof SubAgentSelectionSource];
+
+export const SubAgentExecutionSource = { Unknown: "unknown", ResolvedSettings: "resolved_settings", ResultContext: "result_context" } as const;
+export type SubAgentExecutionSource = (typeof SubAgentExecutionSource)[keyof typeof SubAgentExecutionSource];
+
+const selection = z.object({ model: z.string().nullable(), reasoning: z.string().nullable() });
+export const SubAgentEffectiveExecution = z.discriminatedUnion("source", [
+  z.object({ source: z.literal(SubAgentExecutionSource.Unknown), model: z.null(), reasoning: z.null() }),
+  selection.extend({ source: z.literal(SubAgentExecutionSource.ResolvedSettings) }),
+  selection.extend({ source: z.literal(SubAgentExecutionSource.ResultContext) }),
+]);
+
+export const SubAgentExecution = z.object({
+  requested: selection,
+  model_source: z.enum(SubAgentSelectionSource),
+  reasoning_source: z.enum(SubAgentSelectionSource),
+  effective: SubAgentEffectiveExecution,
+});
+
+/** Result context reports resolved engine settings, not provider-observed execution. */
+export type SubAgentExecutionDetails = {
+  readonly requested: { readonly model: string | null; readonly reasoning: string | null };
+  readonly modelSource: SubAgentSelectionSource;
+  readonly reasoningSource: SubAgentSelectionSource;
+  readonly effective: z.infer<typeof SubAgentEffectiveExecution>;
+};
+
+export const SubAgentExecutionMetadata = { Request: "subagent_execution_request", Result: "subagent_execution_result" } as const;

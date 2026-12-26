@@ -111,9 +111,29 @@ active permissions and safety guards; fallback folder access does not instruct a
 
 ### Child model and reasoning
 
+Each `agent_start` entry and individual `agent_<id>` call accepts optional `reasoning`; see [per-subagent reasoning overrides](AGENTS.md#per-subagent-reasoning-overrides). Explicit reasoning wins. Omission on the same model inherits; omission after a model switch uses child defaults. Selection is validated before task-folder preparation or child creation, supplied to the initial turn and persisted in labels consumed by later turns. There is no model-only parse fallback. Provider adaptation remains shared: Flash `medium` emits native `high`.
+
 An explicit child model or reasoning selection pins the pair in the child's persisted labels, including explicit reasoning `off` and cleared reasoning for target defaults. Later parent label changes preserve that pair, so follow-up turns use the child's selection. With explicit reasoning and no selected parent model, the delegate's default model is pinned with it. Invalid or incompatible explicit reasoning is refused before child creation; supported provider adaptations still apply.
 
 Without an explicit selection, a child follows its immediate parent's model and reasoning when labels change. An unpinned grandchild follows its pinned parent's pair. The override marker belongs only to the session that received explicit arguments and is never inherited.
+
+### Execution details
+
+`sessions.children` and `sessions.delegates` include `execution` alongside the existing model summary. Its `requested.model` and `requested.reasoning` are the explicit launch arguments (null when omitted). `model_source` and `reasoning_source` describe the launch selection: `override`, `inherited`, `default` (left to the child's settings ladder), or `unknown` for older sessions without provenance. These sources describe the launcher's selection, not a guarantee that a provider honored it.
+
+The first child turn stores the launch detail in string metadata under `SubAgentExecutionMetadata.Request`; the latest active-timeline turn supplies `effective`. Request provenance survives later turns. Result details use `SubAgentExecutionMetadata.Result` and the existing transactional turn save; no storage migration is needed.
+
+| Evidence available on the latest turn | Effective source | Model and reasoning |
+| --- | --- | --- |
+| No settings snapshot or result context | `unknown` | Null; configured labels are not execution evidence |
+| Settings snapshot, including a running or failed turn | `resolved_settings` | Turn model and resolved snapshot reasoning |
+| A returned or suspended engine context | `result_context` | Context model and resolved reasoning, including generator defaults |
+| Retry or resume starts resolving settings again | `resolved_settings` | Prior result evidence is cleared |
+| A later turn is pending | `unknown` | The earlier turn's result is not reused |
+
+Neither snapshot nor result context proves provider-observed execution: a provider can adapt or drop reasoning, and a refused request can return no context. Null reasoning means no value was recorded; explicit `off` remains `off`. Malformed or absent legacy metadata reads as unknown. The protocol field is optional for clients reading older servers.
+
+Both public delegation schemas accept per-child `reasoning` and forward it through `IAiDelegateRunner.run` to `SessionDelegateRunner.run`. Requested values remain separate from engine settings; provider-adapted request evidence is not yet recorded.
 
 ### Talking to a sub-agent
 

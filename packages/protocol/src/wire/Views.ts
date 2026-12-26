@@ -1,3 +1,4 @@
+import { SubAgentExecution } from "../SubAgentExecution";
 import { MilestoneState } from "../MilestoneState";
 import { z } from "zod";
 
@@ -114,6 +115,7 @@ export const Session = z.object({
 });
 
 export const SubAgentSession = Session.extend({
+  execution: SubAgentExecution.optional(),
   turn_state: TurnState.nullable().meta({ description: "The state of its latest turn on its active timeline; null before it has one" }),
   model: nstr.optional().meta({ description: "The latest model used by the child, or its configured model before it runs" }),
   turn_count: Count,

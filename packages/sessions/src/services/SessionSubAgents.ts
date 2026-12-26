@@ -14,6 +14,8 @@ import { type AgentForOptions, type BuiltAgent, type IAgentSource, StaticAgentSo
 import { SessionNotFound } from "../Errors";
 import { emitDelegateDelivery, emitSubagentStart } from "../Hooks";
 import { reasoningOf } from "../Separators";
+import { subAgentExecutionOf, subAgentRequestMetadata } from "../SubAgentExecution";
+import type { SubAgentExecutionDetails } from "@agent-harness/protocol";
 import { defaultClient } from "@agent-harness/core/bindings/Defaults";
 import { CHILD_REASONING_OVERRIDE_LABEL, childReasoningSelection } from "./ChildReasoning";
 import { AiTurnOutcome, HookEvent } from "@agent-harness/agent";
@@ -354,7 +356,15 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
           ...(generationOverride === undefined ? {} : { generation: generationOverride }),
         }),
         instructions: input.instructions ?? null,
-        metadata: { delegate: input.delegate.name, [DELEGATED_BY_CALL]: input.callId, origin_session_id: this.parentSessionId },
+        metadata: {
+          delegate: input.delegate.name, [DELEGATED_BY_CALL]: input.callId, origin_session_id: this.parentSessionId,
+          ...subAgentRequestMetadata({
+            ...(input.model === undefined ? {} : { model: input.model }),
+            ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
+            inheritedModel: input.model === undefined && this.harnessOverride === undefined ? parentModel : null,
+            inheritedReasoning: input.reasoning === undefined ? leadReasoning : null,
+          }),
+        },
       });
       if (prepared !== null) {
         await prepared.onStart({
@@ -487,6 +497,7 @@ export async function listSubAgentSessions(env: SessionEnv, input: ListSubAgentS
 }
 
 export type SubAgentSession = Session & {
+  readonly execution: SubAgentExecutionDetails;
   readonly turnState: SessionTurnState | null;
   readonly model: string | null;
   readonly turnCount: number;
@@ -524,6 +535,7 @@ export async function withState(env: SessionEnv, children: readonly Session[]): 
       lastEventAt: latest === null ? null : (latest.lastEventAt ?? latest.startedAt),
       session: {
         ...child,
+        execution: subAgentExecutionOf(latest, turns[0] ?? null),
         turnState: latest === null ? null : latest.state,
         model: turns.findLast((turn) => turn.model !== null)?.model ?? child.labels.model ?? null,
         turnCount: usage.turns,

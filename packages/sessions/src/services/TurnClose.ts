@@ -1,5 +1,6 @@
 
 import { softTimeLimitReached } from "@agent-harness/agent";
+import { recordSubAgentResult } from "../SubAgentExecution";
 import type { AiAgentResponse } from "@agent-harness/agent/Response";
 import { type AiSuspension } from "@agent-harness/agent/records/Suspension";
 import { AiBudgetDimension } from "@agent-harness/agent/records/Context";
@@ -85,6 +86,7 @@ export async function close(
     await uow.turns.reload(turn);
     return [turn, null];
   }
+  if (turn.metadata["delegate"] !== undefined || turn.snapshot["session_type"] === SUBAGENT_SESSION_TYPE) recordSubAgentResult(turn, response);
   const spend = response.spend;
   const to = response.exhaustedBy === AiBudgetDimension.Seconds ? SessionTurnState.TimedOut : sessionTurnStateOf(response.status);
   if (needsCauseAt(to)) {
@@ -173,6 +175,7 @@ export async function suspend(
   turn.suspendedAt = suspension.since;
   turn.deadlineAt = firstDeadline(suspension);
   turn.suspension = { ...suspension, seq: events.seq };
+  if (turn.metadata["delegate"] !== undefined || turn.snapshot["session_type"] === SUBAGENT_SESSION_TYPE) recordSubAgentResult(turn, response);
   writeSpend(turn, response.spend);
   if (!(await uow.turns.move(turn, { kind: TurnEventKind.Suspend, to: sessionTurnStateOf(response.status) }))) {
     await uow.rollback();

@@ -20,6 +20,7 @@ import { GroupKind, GroupLayout, RowState, SubAgentRowPrefix, agentLabel, agentR
 import type { Delegation, Member } from "../subagents/Rows";
 import { useReportTurn } from "../subagents/useChildTurns";
 import { useDelegatesOfRoot } from "../subagents/useDelegates";
+import { ExecutionDetails } from "../subagents/ExecutionDetails";
 import { ReplyMetadata } from "./ReplyMetadata";
 
 
@@ -146,6 +147,7 @@ function ChildRow({ entry, item, open, setOpen, merged, details }: { readonly en
           {result !== null ? null : <span data-slot="subagent-time" className="w-16 shrink-0 text-right text-xs tabular-nums">{timeOfDay(item?.startedAt ?? null)}</span>}
         </div>
         <TraceCollapsibleContent className="flex flex-col gap-2">
+          {toolJob ? null : <ExecutionDetails execution={item} />}
           {result !== null
             ? <ReportBody report={result} agentRef={agentRef} open={open} />
             : details}

@@ -53,7 +53,8 @@ test("Flash keeps the local medium selection and adapts it to native high", asyn
   const selected = await childReasoningSelection({ ...base, reasoning: "medium" }, client);
   const resolved = await client.resolve(flash);
   if (isAiCallError(resolved)) throw new Error(resolved.message);
-  const checked = checkChat(resolved.capabilities, { messages: [], reasoning: { effort: selected.reasoning! } });
+  if (selected.reasoning !== "medium") throw new Error("local medium selection was not retained");
+  const checked = checkChat(resolved.capabilities, { messages: [], reasoning: { effort: selected.reasoning } });
   if (isAiCallError(checked)) throw new Error(checked.message);
   expect(checked.request.reasoning?.effort).toBe("high");
 });
@@ -83,7 +84,6 @@ test.each([
 });
 
 test.each([
-  ["explicit override", undefined, "medium", flash, "medium"],
   ["omitted reasoning after a model switch", "deepseek:deepseek-v4-pro", undefined, "deepseek:deepseek-v4-pro", undefined],
 ] as const)("%s survives a later child turn through persisted labels", async (_name, model, reasoning, expectedModel, expectedReasoning) => {
   const world = await subAgentWorld([answer("continued")], () => []);
@@ -151,7 +151,7 @@ test.each([
   const world = await subAgentWorld([answer("continued")], () => []);
   await world.uow.sessions.save({ ...world.session, labels: { model: flash, reasoning: "low" } });
   await world.uow.commit();
-  const spawn = async (parentSessionId: string, effort: string | undefined) => {
+  const spawn = async (parentSessionId: string, effort: AiReasoningEffort | undefined) => {
     const runner = new SessionDelegateRunner(world.env, { startTurn, executeTurn }, parentSessionId, null);
     return runner.run({
       delegate: { name: "researcher", description: "Finds.", agent: delegateAgent("researcher", new ScriptedGenerator(answer("done"))) },

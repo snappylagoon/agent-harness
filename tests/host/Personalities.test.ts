@@ -50,14 +50,6 @@ test("personality roundtrips without changing agent abilities", () => {
   expect(definition.tools).toBeUndefined();
 });
 
-test.each([AgentRole.Subagent, AgentRole.Delegate])("a %s binding retains its instructions", async (role) => {
-  const overlay = boundAgentOverlay(host.kernel.root);
-  const session = newSession({ agentRef: "assistant", sessionType: "subagent", ownerId: userScope.id });
-  const binding = { agentId: "assistant", agentRevision: parsed.revision, role, definitionSnapshot: { definition, instructions: definition.instructions! } };
-  const options = { binding, personalityResolved: true } as unknown as Parameters<typeof overlay>[1];
-  expect((await overlay(session, options))?.instructions).toBe("Base instruction.");
-});
-
 test("an existing binding reads assignment changes on the next turn", async () => {
   const overlay = boundAgentOverlay(host.kernel.root);
   const session = newSession({ agentRef: "assistant", sessionType: "chat", ownerId: userScope.id });

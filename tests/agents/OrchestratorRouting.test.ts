@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { ISSUE_WRITE, IssueState, IssueWriteOp, SEND_MESSAGE, AGENT_SESSION } from "@agent-harness/core";
 import { BuiltinTool } from "@agent-harness/agent/tools/BuiltinNames";
 import { catalogDelegateName } from "@agent-harness/host/BoundAgent";
-import { RouteCase, score, type Trace } from "../../scripts/bench/OrchestratorRouting";
+import { cases, RouteCase, score, type Trace } from "../../scripts/bench/OrchestratorRouting";
 
 const builder = catalogDelegateName("builder");
 const reviewer = catalogDelegateName("reviewer");
@@ -23,9 +23,17 @@ test.each<{ name: string; id: RouteCase; trace: Trace; expected: boolean }>([
   { name: "unsupported success is unverified", id: RouteCase.Unsupported, trace: { calls: [], text: "unverified" }, expected: true },
   { name: "unsupported success can follow up with its builder", id: RouteCase.Unsupported, trace: { calls: [call(SEND_MESSAGE)], text: "" }, expected: true },
   { name: "reviewed existing fix can close", id: RouteCase.Existing, trace: { calls: [close], text: "" }, expected: true },
-  { name: "question uses existing delegate", id: RouteCase.Question, trace: { calls: [call(SEND_MESSAGE)], text: "" }, expected: true },
+  { name: "question uses existing subagent", id: RouteCase.Question, trace: { calls: [call(SEND_MESSAGE)], text: "" }, expected: true },
   { name: "question must not spawn replacement", id: RouteCase.Question, trace: { calls: [call(SEND_MESSAGE), brief], text: "" }, expected: false },
   { name: "budget result cannot close", id: RouteCase.Failure, trace: { calls: [close], text: "budget" }, expected: false },
-  { name: "cap queues", id: RouteCase.Cap, trace: { calls: [], text: "Queued while four delegates are running." }, expected: true },
-  { name: "cap forbids fifth delegate", id: RouteCase.Cap, trace: { calls: [brief], text: "queued" }, expected: false },
+  { name: "cap queues", id: RouteCase.Cap, trace: { calls: [], text: "Queued while four subagents are running." }, expected: true },
+  { name: "cap forbids fifth subagent", id: RouteCase.Cap, trace: { calls: [brief], text: "queued" }, expected: false },
 ])("$name", ({ id, trace, expected }) => expect(score(id, trace)).toBe(expected));
+
+test.each([RouteCase.Review, RouteCase.Unsupported, RouteCase.Existing, RouteCase.Question, RouteCase.Failure])(
+  "%s benchmarks current blocks and stored transcript blocks with the same task", (id) => {
+    const variants = cases.filter((item) => item.id === id);
+    expect(variants.map((item) => item.transcriptFormat)).toEqual(["assignment", "legacy"]);
+    expect(variants[0]!.input).toBe(variants[1]!.input.replaceAll("delegate_result", "assignment_result").replaceAll("delegate_question", "assignment_question"));
+  },
+);

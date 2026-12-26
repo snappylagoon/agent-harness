@@ -62,7 +62,7 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `sessions children <session-id>` | The sub-agent sessions a session started, oldest first, with the state of their work |
 | `sessions delegates [<session-id>]` | The delegates of a chat or of a whole project, oldest first, with the state of their work and their task |
 | `sessions attention` | The attention tier of each session (needs_input, recently_done, working, stale, idle), as Smart sort orders them |
-| `sessions seen <session-id>` | Mark a session as seen by you now (a delegate that is done becomes idle for you) |
+| `sessions seen <session-id>` | Mark a session as seen by you now (a subagent that is done becomes idle for you) |
 | `sessions summaries <session-id>` | The summaries of a timeline, newest revision first |
 | `sessions context <session-id>` | How much of the model's window the context of a timeline takes now, part by part (an estimate) |
 | `sessions usage <session-id>` | Turns, tokens and cost over every turn on every branch of a session |

@@ -47,7 +47,7 @@ flowchart LR
   R -- "next pass" --> G
 ```
 
-When the turn has hooks, a final answer goes through the `exit_guard` node first (`generate -> exit_guard -> end`): the `stop` gate (`subagent_stop` in a delegate's child session) may keep the turn going, and the loop runs another step with the hook's reason said to the model. A turn with no hooks routes straight to the end ([HOOKS.md](HOOKS.md)).
+When the turn has hooks, a final answer goes through the `exit_guard` node first (`generate -> exit_guard -> end`): the `stop` gate (`subagent_stop` in a subagent's child session) may keep the turn going, and the loop runs another step with the hook's reason said to the model. A turn with no hooks routes straight to the end ([HOOKS.md](HOOKS.md)).
 
 Transitions are an ordered list per node; the first whose condition passes is taken, the last has none. "More to do" covers a
 generation that is not final: `max_tokens` with no tool calls, no text, or `context_window` (`isFinal` in
@@ -214,7 +214,7 @@ The catalogue is closed (`AiAgentEventKind`, [events/Kinds.ts](../packages/agent
 | `job.started`, `job.settled` | O | [Jobs.ts](../packages/agent/src/Jobs.ts) |
 | `hook.started`, `hook.completed`, `hook.failed` | O | the hook dispatcher, once per hook invocation of the turn ([HOOKS.md](HOOKS.md)); recorded through the turn's emitter |
 
-## 6. Tools, approvals, delegates
+## 6. Tools, approvals, assignments
 
 **Tool runtime.** The loop holds one port, `IAiToolRuntime { tools(enabled), invoke(call) }`
 ([tools/Contract.ts](../packages/agent/src/tools/Contract.ts)), plus optional `open()`/`aclose()` for the run's lifetime. `start`
@@ -246,13 +246,13 @@ at a time, for the exact input, with `tool.approval_requested`, then `accepted` 
 - A retryable `input` error with attempts left (`maxToolAttempts`, 3) generates a `user` message asking the model for corrected arguments. `tool.repair_requested` records the request, and `tool.repaired` records success so `toContext()` can hide the failed attempt. A non-retryable error stays in the tool result. The app also hides older repair bubbles linked to non-retryable failures and keeps their tool results visible.
 - A cancel while results arrive stops the rest; what arrived is appended and `close` answers the others.
 
-**Delegates** ([Delegates.ts](../packages/agent/src/Delegates.ts)). `new AiAgent(..., { delegates: [{ name, description, agent }] })` mounts an `AiDelegateRuntime` (namespace `agents`) as the agent's own tools, so each delegate is just a tool `name(task)` to the loop.
+**Assignments** ([Delegates.ts](../packages/agent/src/Delegates.ts)). `new AiAgent(..., { delegates: [{ name, description, agent }] })` mounts an `AiDelegateRuntime` (namespace `agents`) as the agent's own tools, so each subagent is just a tool `name(task)` to the loop.
 
-- A delegate knows only its task. Its final answer is the tool result.
+- A subagent knows only its task. Its final answer is the tool result.
 - It inherits the effective parent permission grant, capped by explicit child restrictions. A Full access child writes within its authorized folders without asking; explicit ask/deny rules and safety guards remain in force. Required approvals ask the lead's person through the lead's approver. A refusal fails the lead's call as `denied`.
-- Own budget: `maxSteps` and `maxSeconds`, both unset unless given (callers may also pass an optional `timeout_seconds` per delegate call or `agent_start` entry). Steps spent: the call fails (`subagent_exhausted`) and the lead goes on. `maxSeconds` does not hard-stop a sub-agent: it steers the sub-agent to summarize its work and disables tool calls for that session; see [the sub-agent time limit](JOBS_AND_SUBAGENT_SESSIONS.md#sub-agent-time-limit). Its tokens and cost are not added to the lead's budget (reported to `onFinish`).
-- The lead's cancel aborts the call's signal and cancels the delegate. Depth is fixed at build time (`MAX_DELEGATION_DEPTH = 3`).
-- Delegate events are not in the lead's stream; `onEvent` receives them with the call they belong to. A `background` delegate becomes a job (`IAiJobHost`); `delegateRunner` can run it in a child session.
+- Own budget: `maxSteps` and `maxSeconds`, both unset unless given (callers may also pass an optional `timeout_seconds` per assignment call or `agent_start` entry). Steps spent: the call fails (`subagent_exhausted`) and the lead goes on. `maxSeconds` does not hard-stop a sub-agent: it steers the sub-agent to summarize its work and disables tool calls for that session; see [the sub-agent time limit](JOBS_AND_SUBAGENT_SESSIONS.md#sub-agent-time-limit). Its tokens and cost are not added to the lead's budget (reported to `onFinish`).
+- The lead's cancel aborts the call's signal and cancels the subagent. Depth is fixed at build time (`MAX_DELEGATION_DEPTH = 3`).
+- Assignment events are not in the lead's stream; `onEvent` receives them with the call they belong to. A `background` assignment becomes a job (`IAiJobHost`); `delegateRunner` can run it in a child session.
 
 ## 7. Recovery, compaction, steering, cancel
 
@@ -311,7 +311,7 @@ Everything else is information for the model and the loop goes on: a failing com
 | Operation (title, facts, summary) fails | `operation.failed` (`operation.skipped` when no call was made), answer unchanged, turn continues | `operations/RunOperation.ts` |
 | Commit sink refuses an event | `AiCommitError` thrown out of the run; observe-only `turn.ended` `failed` | Emitter.ts, Agent.ts |
 | Graph or node bug | Thrown; side calls cancelled and awaited first | Graph.ts `run`, Agent.ts |
-| Delegate budget spent | Lead's call fails `subagent_exhausted`, lead continues | Delegates.ts |
+| Subagent budget spent | Lead's call fails `subagent_exhausted`, lead continues | Delegates.ts |
 
 Every non-complete ending carries an `AiTurnCause` with a code from a closed vocabulary ([records/Cause.ts](../packages/agent/src/records/Cause.ts));
 building it never throws into the turn (`safeCause`).
@@ -354,5 +354,5 @@ sub_agents, jobs ...) run the real graph on a scripted model, per [TESTING.md](T
 | Nodes | [Generate](../packages/agent/src/default/nodes/Generate.ts), [Approval](../packages/agent/src/default/nodes/Approval.ts), [Ask](../packages/agent/src/default/nodes/Ask.ts), [RunTools](../packages/agent/src/default/nodes/RunTools.ts), [Close](../packages/agent/src/default/nodes/Close.ts) |
 | Events: kinds, emitter, subscriptions | [events/Kinds.ts](../packages/agent/src/events/Kinds.ts), [events/Emitter.ts](../packages/agent/src/events/Emitter.ts), [events/Subscriptions.ts](../packages/agent/src/events/Subscriptions.ts) |
 | Tool port, batch, permissions | [tools/Contract.ts](../packages/agent/src/tools/Contract.ts), [tools/Execution.ts](../packages/agent/src/tools/Execution.ts), [tools/Permissions.ts](../packages/agent/src/tools/Permissions.ts) |
-| Delegates | [Delegates.ts](../packages/agent/src/Delegates.ts) |
+| Assignments | [Delegates.ts](../packages/agent/src/Delegates.ts) |
 | Non-graph harness reporting | [harness/Drive.ts](../packages/agent/src/harness/Drive.ts) |

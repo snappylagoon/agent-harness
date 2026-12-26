@@ -9,12 +9,12 @@ import { tmpdir } from "node:os";
 
 const ROOT = join(import.meta.dir, "..", "..");
 const env = (profile: string): Record<string, string> => ({ AGENT_HARNESS_MODEL_PROFILE: profile });
-type Row = { id: string; module: string; options: { limits?: { modelStreams: number; runningDelegates: number } } };
+type Row = { id: string; module: string; options: { limits?: { modelStreams: number; runningSubagents: number } } };
 const rowsOf = (profile: string): Row[] => (Bun.YAML.parse(readFileSync(join(ROOT, "config", "profiles", profile, "plugins.yaml"), "utf8")) as { plugins: Row[] }).plugins;
 
 const PROFILES = [
   ["stress-mock", undefined],
-  ["stress-mock-wide", { modelStreams: 64, runningDelegates: 64 }],
+  ["stress-mock-wide", { modelStreams: 64, runningSubagents: 64 }],
 ] as const;
 
 test.each(PROFILES)("%s: the default model is an offering", (profile) => {
@@ -29,7 +29,7 @@ test.each(PROFILES)("%s: the rows are the stress provider and the door", (profil
   expect(rowsOf(profile).map((row) => row.id)).toEqual(["stress", "stress-door"]);
 });
 
-test.each(PROFILES)("%s: the stream and delegate limits", (profile, limits) => {
+test.each(PROFILES)("%s: the stream and subagent limits", (profile, limits) => {
   expect(rowsOf(profile)[0]?.options.limits).toEqual(limits);
 });
 

@@ -82,7 +82,7 @@ plugins:
     module: "@agent-harness/plugin-tools/Builtin"
     # `bash`, the file tools (file_read, file_write, move_file) and the search tools (grep, glob); the agents narrow them. A working folder per session under AGENT_HARNESS_WORKSPACES_DIR (the app sets it to Documents/Agent Harness); made when a tool first needs it
     options: { tools: [bash, file_read, file_write, move_file, grep, glob] }
-  # Task Board core plugin (docs/ISSUES.md): issue tools, delegation gate/options, review lifecycle, skills, and board UI
+  # Task Board core plugin (docs/ISSUES.md): issue tools, assignment gate/options, review lifecycle, skills, and board UI
   - id: task-board
     module: "@agent-harness/plugin-task-board/TaskBoard"
   # experimental, proof only, off by default: the capability sample proves what a bundled plugin does with its declared capabilities
@@ -96,7 +96,7 @@ plugins:
     enabled: false
     options: {}
 
-  # the four delegate talk tools (agent_message, agent_session, agent_ask_parent, agent_stop) a lead and its delegates talk with
+  # the four subagent talk tools (agent_message, agent_session, agent_ask_parent, agent_stop) a lead and its subagents talk with
   - id: delegate-talk
     module: "@agent-harness/plugin-tools/DelegateTalk"
   - id: tools-worktrees

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { DEFAULT_MAX_CONCURRENT_STARTS, DEFAULT_MAX_LIVE_SUBAGENTS_PER_TREE, DEFAULT_MAX_MODEL_STREAMS, DEFAULT_MAX_RUNNING_DELEGATES } from "@agent-harness/agent";
+import { DEFAULT_MAX_CONCURRENT_STARTS, DEFAULT_MAX_LIVE_SUBAGENTS_PER_TREE, DEFAULT_MAX_MODEL_STREAMS, DEFAULT_MAX_RUNNING_SUBAGENTS } from "@agent-harness/agent";
 import { STRESS_ENV_LIMITS } from "@agent-harness/plugin-providers/Stress";
 
 import { firstFailure, worstOutcome } from "./Budgets";
@@ -26,7 +26,7 @@ export function desktopRampConfiguration(env: NodeJS.ProcessEnv = process.env) {
     profile,
     profileOptions,
     limitsSource: "agent source defaults; stress profile and environment overrides absent",
-    limits: { modelStreams: DEFAULT_MAX_MODEL_STREAMS, runningDelegates: DEFAULT_MAX_RUNNING_DELEGATES, maxConcurrentStarts: DEFAULT_MAX_CONCURRENT_STARTS, maxLiveSubagentsPerTree: DEFAULT_MAX_LIVE_SUBAGENTS_PER_TREE },
+    limits: { modelStreams: DEFAULT_MAX_MODEL_STREAMS, runningSubagents: DEFAULT_MAX_RUNNING_SUBAGENTS, maxConcurrentStarts: DEFAULT_MAX_CONCURRENT_STARTS, maxLiveSubagentsPerTree: DEFAULT_MAX_LIVE_SUBAGENTS_PER_TREE },
   };
 }
 

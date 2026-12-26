@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
+import { AiReasoningEffort } from "@agent-harness/core/reasoning/Effort";
 import { aiMessageText } from "@agent-harness/core/Messages";
 import { SessionTurnState } from "@agent-harness/sessions/records/index";
 import { generate } from "@agent-harness/sessions/services/SessionGeneration";
 import { listDelegates, listSubAgentSessions, listSubAgents } from "@agent-harness/sessions/services/SessionSubAgents";
 import { cancelJob, listJobs } from "@agent-harness/sessions/services/SessionJobs";
 import { getSession } from "@agent-harness/sessions/services/Sessions";
+import { sourceOf } from "./ServicesCSupport";
 import {
   ScriptedGenerator,
   SlowModel,
@@ -21,6 +23,26 @@ import {
   toolCall,
   until,
 } from "./SubAgentSupport";
+
+class ReasoningGenerator extends ScriptedGenerator {
+  override async capabilities(address?: string) {
+    const caps = await super.capabilities(address);
+    return {
+      ...caps,
+      input: {
+        ...caps.input,
+        reasoning: {
+          ...caps.input.reasoning,
+          supportedEfforts: new Set(address === "test:no-reasoning" ? [] : [AiReasoningEffort.Off, AiReasoningEffort.Medium, AiReasoningEffort.High]),
+        },
+      },
+    };
+  }
+
+  override textSettings(address: string, values: Readonly<Record<string, unknown>> = {}) {
+    return super.textSettings(address, { reasoning: AiReasoningEffort.High, ...values });
+  }
+}
 
 const stateOf = async (world: Awaited<ReturnType<typeof subAgentWorld>>, sessionId: string): Promise<string> => {
   const session = await world.uow.sessions.get(sessionId);
@@ -78,11 +100,16 @@ describe("a delegate run through a session is a child session", () => {
   });
 
   test.each([
-    ["inherits the lead's model and reasoning when none is given", undefined, "test:lead-model", "medium"],
-    ["runs on the model the lead names for it and clears stale reasoning", "test:chosen", "test:chosen", undefined],
-  ])("a delegate %s", async (_name, chosen, expectedModel, expectedReasoning) => {
-    const call = toolCall("researcher", { input: { task: "who owns atlas?", ...(chosen === undefined ? {} : { model: chosen }) } });
-    const world = await subAgentWorld([call, answer("It is platform-team.")], () => [{ ...researcher(), validateModel: async () => null }]);
+    ["inherits the lead's model and reasoning when none is given", undefined, undefined, "test:lead-model", "medium"],
+    ["keeps reasoning when the same model is named explicitly", "test:lead-model", undefined, "test:lead-model", "medium"],
+    ["runs on a switched model without stale reasoning", "test:chosen", undefined, "test:chosen", undefined],
+    ["overrides reasoning on the inherited model", undefined, "high", "test:lead-model", "high"],
+    ["overrides reasoning on a switched model", "test:chosen", "medium", "test:chosen", "medium"],
+    ["preserves explicit off rather than inheriting medium", undefined, "off", "test:lead-model", "off"],
+  ])("a delegate %s", async (_name, chosen, reasoning, expectedModel, expectedReasoning) => {
+    const call = toolCall("researcher", { input: { task: "who owns atlas?", ...(chosen === undefined ? {} : { model: chosen }), ...(reasoning === undefined ? {} : { reasoning }) } });
+    const script = new ReasoningGenerator(answer("platform-team"));
+    const world = await subAgentWorld([], () => [{ ...researcher(script), validateModel: async () => null }], { lead: new ReasoningGenerator(call, answer("It is platform-team.")) });
     const model = "test:lead-model";
     const out = await generate(world.env, { caller: ann, sessionId: world.session.id, message: "Who owns atlas?", settings: { generation: { text: { kind: "text", model, reasoning: "medium" } } } });
     await world.uow.commit();
@@ -93,6 +120,40 @@ describe("a delegate run through a session is a child session", () => {
     expect((turns[0]!.snapshot["settings"] as { generation?: { text?: { reasoning?: string } } } | undefined)?.generation?.text?.reasoning).toBe(expectedReasoning);
     expect(child.labels.model).toBe(expectedModel);
     expect(child.labels.reasoning).toBe(expectedReasoning);
+    expect(script.requests[0]!.reasoning?.effort).toBe(expectedReasoning === "off" ? "none" : expectedReasoning ?? "high");
+  });
+
+  test("explicit child reasoning survives a later turn with a fresh agent source", async () => {
+    const call = toolCall("researcher", { input: { task: "find owner", reasoning: "high" } });
+    const world = await subAgentWorld([], () => [{ ...researcher(new ReasoningGenerator(answer("found"))), validateModel: async () => null }], {
+      lead: new ReasoningGenerator(call, answer("done")),
+    });
+    await generate(world.env, { caller: ann, sessionId: world.session.id, message: "go", settings: { generation: { text: { model: "test:lead-model", reasoning: "medium" } } } });
+    await world.uow.commit();
+    const [child] = await childrenOfLead(world);
+    const continuation = new ReasoningGenerator(answer("continued"));
+    const next = await generate({ ...world.env, agents: sourceOf(continuation) }, { caller: ann, sessionId: child!.id, message: "continue" });
+    await world.uow.commit();
+    expect(next.turn.snapshot["settings"]).toMatchObject({ generation: { text: { model: "test:lead-model", reasoning: "high" } } });
+    expect(continuation.requests[0]!.reasoning?.effort).toBe("high");
+  });
+
+  test.each([
+    ["unknown effort", { reasoning: "warp" }],
+    ["non-string effort", { reasoning: 42 }],
+    ["empty effort", { reasoning: "" }],
+    ["null effort", { reasoning: null }],
+    ["incompatible model", { model: "test:no-reasoning", reasoning: "high" }],
+  ])("rejects %s before creating a child session", async (_name, selection) => {
+    const script = new ReasoningGenerator(answer("must not run"));
+    const call = toolCall("researcher", { input: { task: "find owner", ...selection } });
+    const world = await subAgentWorld([], () => [{ ...researcher(script), validateModel: async () => null }], { lead: new ReasoningGenerator(call, answer("could not delegate")) });
+    const out = await generate(world.env, { caller: ann, sessionId: world.session.id, message: "go", settings: { generation: { text: { model: "test:lead-model", reasoning: "medium" } } } });
+    await world.uow.commit();
+    expect(await childrenOfLead(world)).toHaveLength(0);
+    expect(script.calls).toBe(0);
+    const calls = await world.uow.toolCalls.ofTurn(out.turn.id);
+    expect(calls.find((row) => row.call.name === "researcher")!.call.state).toBe("failed");
   });
 
   test("the lead's transcript has the session marker on the tool result", async () => {

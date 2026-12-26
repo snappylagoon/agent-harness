@@ -75,6 +75,7 @@ export class RunTools extends AiNode {
       limit: step.maxConcurrentTools,
       onStart: started,
       jobs: step.jobs,
+      assignments: step.assignments,
       delegates: step.delegates,
       conversationId: input.context.conversationId,
       permissions: step.permissions,

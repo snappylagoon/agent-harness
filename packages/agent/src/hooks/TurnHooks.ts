@@ -16,11 +16,13 @@ export type TurnHooksOptions = {
   readonly seq?: () => number | null;
   readonly record?: HookRecorder | null;
   readonly settleMs?: number;
-  readonly delegate?: HookDelegate | null;
+  readonly subagent?: HookSubagent | null;
+  /** @deprecated Use subagent. */
+  readonly delegate?: HookSubagent | null;
   readonly deferTurnEndNotification?: boolean;
 };
 
-export type HookDelegate = {
+export type HookSubagent = {
   readonly name: string;
   readonly parentSessionId: string;
   readonly parentTurnId: string | null;
@@ -29,7 +31,9 @@ export type HookDelegate = {
 export type HookRunScope = {
   readonly sessionId: string | null;
   readonly tenant: string;
-  readonly delegate?: HookDelegate | null;
+  readonly subagent?: HookSubagent | null;
+  /** @deprecated Use subagent. */
+  readonly delegate?: HookSubagent | null;
   readonly events?: readonly { readonly event: HookEventName | string; readonly fields: HookFields }[];
   readonly deferTurnEndNotification?: boolean;
 };
@@ -55,7 +59,10 @@ export class TurnHooks {
 
   private readonly settleMs: number;
 
-  readonly delegate: HookDelegate | null;
+  readonly subagent: HookSubagent | null;
+
+  /** @deprecated Use subagent. */
+  get delegate(): HookSubagent | null { return this.subagent; }
 
   readonly deferTurnEndNotification: boolean;
 
@@ -66,7 +73,7 @@ export class TurnHooks {
     this.seq = options.seq ?? (() => null);
     this.record = options.record ?? null;
     this.settleMs = options.settleMs ?? HOOK_SETTLE_MS;
-    this.delegate = options.delegate ?? null;
+    this.subagent = options.subagent ?? options.delegate ?? null;
     this.deferTurnEndNotification = options.deferTurnEndNotification === true;
   }
 
@@ -130,3 +137,6 @@ export class TurnHooks {
     return parsed.data as HookPayload;
   }
 }
+
+/** @deprecated Use HookSubagent. */
+export type HookDelegate = HookSubagent;

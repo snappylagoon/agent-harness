@@ -68,6 +68,13 @@ export function cacheHitRate(usage: Pick<AiUsage, "inputTokens" | "cacheReadToke
   return total === 0 ? 0 : usage.cacheReadTokens / total;
 }
 
+/** Canonical request sent to the selected binding; never provider-observed execution. */
+export const AiDispatchedRequestSchema = z.strictObject({
+  model: z.string().min(1),
+  reasoning: z.string().nullable(),
+}).readonly();
+export type AiDispatchedRequest = z.infer<typeof AiDispatchedRequestSchema>;
+
 export const AiTurnSchema = z
   .strictObject({
     message: AiMessageSchema,
@@ -75,6 +82,7 @@ export const AiTurnSchema = z
     usage: AiUsageSchema,
     caller: AiCallerSchema.nullable().default(null),
     providerStopReason: z.string().min(1).optional(),
+    dispatchedRequest: AiDispatchedRequestSchema.optional(),
     logprobs: z.unknown().optional(),
     dropped: z.array(z.strictObject({ field: z.string().min(1), reason: z.string() })).optional(),
   })

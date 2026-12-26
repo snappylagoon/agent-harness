@@ -10,6 +10,7 @@ import {
   type AiExtension,
   type AiMessage,
 } from "@agent-harness/core";
+import { AiDispatchedRequestSchema } from "@agent-harness/core/generation/Result";
 import { AiStopReasonSchema } from "@agent-harness/core/generation/index";
 import type { AiUsage } from "@agent-harness/core/generation/index";
 import type { AiContent } from "@agent-harness/core/Messages";
@@ -37,6 +38,7 @@ export const AiToolsDeclaredSchema = AiToolsDeclaredExtension.schema;
 export type AiToolsDeclared = z.infer<typeof AiToolsDeclaredSchema>;
 
 export const AiGeneratedExtension = defineExtension("generated", {
+  dispatchedRequest: AiDispatchedRequestSchema.nullable().default(null),
   stopReason: AiStopReasonSchema,
   usage: AiUsageSchema,
   model: z.string().min(1),

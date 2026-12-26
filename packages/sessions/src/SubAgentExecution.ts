@@ -1,3 +1,4 @@
+import { AiGeneratedExtension, latest } from "@agent-harness/agent/records/Messages";
 import type { AiAgentResponse } from "@agent-harness/agent/Response";
 import {
   SubAgentExecution, SubAgentEffectiveExecution, SubAgentExecutionMetadata, SubAgentExecutionSource, SubAgentSelectionSource,
@@ -73,7 +74,10 @@ export function subAgentExecutionOf(turn: SessionTurn | null, launch: SessionTur
 /** Merge into existing string metadata; a refused request has no resolved context to record. */
 export function recordSubAgentResult(turn: SessionTurn, response: AiAgentResponse): void {
   if (response.context === null) return;
-  const effective: SubAgentExecutionDetails["effective"] = {
+  const dispatched = latest(response.context.turn?.messages ?? [], AiGeneratedExtension)?.dispatchedRequest;
+  const effective: SubAgentExecutionDetails["effective"] = dispatched != null ? {
+    ...dispatched, source: SubAgentExecutionSource.DispatchedRequest,
+  } : {
     model: response.context.settings.modelId,
     reasoning: response.context.settings.reasoning ?? null,
     source: SubAgentExecutionSource.ResultContext,

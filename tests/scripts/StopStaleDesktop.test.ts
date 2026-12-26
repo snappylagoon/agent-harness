@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { HARNESS_NAME as NAME } from "@agent-harness/core/Identity";
 
-import { instanceProcessesOf, staleOf, stopInstanceProcesses, stopStaleDesktop } from "../../scripts/StopStaleDesktop";
+import { DesktopCleanupMode, planDesktopCleanup, descendantsOf, instanceProcessesOf, staleOf, stopInstanceProcesses, stopStaleDesktop } from "../../scripts/StopStaleDesktop";
 import type { Running } from "../../scripts/StopStaleDesktop";
 
 
@@ -187,5 +187,75 @@ describe("one parallel instance only", () => {
     expect(stopped.sort((x, y) => x - y)).toEqual([100, 101, 102, 110, 999]);
     expect(ids(result.stopped)).toEqual([100, 101, 102, 110, 999]);
     expect(result.failed).toEqual([]);
+  });
+});
+
+describe("desktop cleanup planning", () => {
+  const appPath = win(TARGET, "debug", APP);
+  const plan = (running: Running[]) => planDesktopCleanup(running, ROOT, DesktopCleanupMode.DesktopOnly, 999);
+
+  test.each<[string, Running, "target" | "ambiguous" | "ignored"]>([
+    ["known executable", one(1, APP, appPath), "target"],
+    ["hidden path with quoted executable", one(1, APP, null, `"${appPath}" --fixture`), "target"],
+    ["hidden path with unquoted executable", one(1, APP, null, `${appPath} --fixture`), "target"],
+    ["case and slash differences", one(1, APP.toUpperCase(), appPath.toUpperCase().replaceAll("\\", "/"), `"${appPath}"`), "target"],
+    ["missing identity", one(1, APP, null), "ambiguous"],
+    ["relative executable", one(1, APP, null, APP), "ambiguous"],
+    ["path and command disagree", one(1, APP, appPath, `"${win("C:", "Other", APP)}"`), "ambiguous"],
+    ["name and path disagree", one(1, API, appPath), "ambiguous"],
+    ["app name with engine executable", one(1, APP, win(TARGET, "debug", API)), "ambiguous"],
+    ["invalid pid", one(0, APP, appPath), "ambiguous"],
+    ["foreign executable mentioning the checkout", one(1, APP, null, `"${win("C:", "Other", APP)}" "${appPath}"`), "ignored"],
+    ["target prefix collision", one(1, APP, win(`${TARGET}-other`, "debug", APP)), "ignored"],
+    ["normalized path outside target", one(1, APP, win(TARGET, "..", APP)), "ignored"],
+    ["caller", one(999, APP, appPath), "ignored"],
+  ])("%s", (_name, process, expected) => {
+    const result = plan([process]);
+    expect(result.targets.map((target) => target.process)).toEqual(expected === "target" ? [process] : []);
+    expect(result.ambiguous).toEqual(expected === "ambiguous" ? [process] : []);
+  });
+
+  test("a quoted executable in a checkout with spaces has a PID-only plan", () => {
+    const root = win("C:", "Work Space", NAME);
+    const path = win(root, "apps", `${NAME}-app`, "src-tauri", "target", "release", APP);
+    const app = one(1, APP, null, `"${path}" --data "C:/App Data"`);
+    expect(planDesktopCleanup([app], root, DesktopCleanupMode.DesktopOnly, 999).targets).toEqual([{ process: app, args: ["/PID", "1", "/F"] }]);
+  });
+
+  test("duplicate pid metadata cannot authorize a desktop command", () => {
+    const app = one(1, APP, appPath);
+    expect(plan([app, one(1, API, win(TARGET, "debug", API))])).toMatchObject({ targets: [], ambiguous: [app] });
+  });
+
+  const fleet = (): Running[] => [
+    { ...one(1, APP, appPath), parentId: 50 },
+    { ...one(2, API, win(TARGET, "debug", API)), parentId: 1 },
+    { ...one(3, "bun.exe", win(TARGET, "debug", "managed", "abc", "runtime", "bun.exe")), parentId: 2 },
+    { ...one(4, "worker.exe", null, "worker --data C:\Data"), parentId: 1 },
+    { ...one(5, "node.exe", null, vite(ROOT)), parentId: 1 },
+    { ...one(50, "owner.exe", win(TARGET, "debug", "managed", "abc", "owner.exe"), "owner.exe --desktop-client 404"), parentId: 90 },
+    one(51, "normal-outer.exe", win(TARGET, "debug", "managed", "abc", "normal-outer.exe")),
+  ];
+
+  test("desktop-only commands preserve engine, owner and workers despite parent links", () => {
+    let alive = fleet();
+    const calls: readonly string[][] = plan(alive).targets.map((target) => [...target.args]);
+    // Mock taskkill, including /T semantics so a tree command would remove protected children.
+    const command = (args: readonly string[]) => {
+      const pid = Number(args[args.indexOf("/PID") + 1]);
+      const victims = args.includes("/T") ? descendantsOf(alive, pid).map((process) => process.id) : [pid];
+      alive = alive.filter((process) => !victims.includes(process.id));
+    };
+    calls.forEach(command);
+    expect(calls).toEqual([["/PID", "1", "/F"]]);
+    expect(alive.map((process) => process.id)).toEqual([2, 3, 4, 5, 50, 51]);
+  });
+
+  test("omitting the mode preserves full cleanup selection and tree commands", () => {
+    const running = fleet();
+    const result = planDesktopCleanup(running, ROOT);
+    expect(result).toEqual(planDesktopCleanup(running, ROOT, DesktopCleanupMode.Full));
+    expect(result.targets.map((target) => target.process)).toEqual(staleOf(running, ROOT));
+    for (const target of result.targets) expect(target.args).toEqual(["/PID", String(target.process.id), "/T", "/F"]);
   });
 });

@@ -1,5 +1,5 @@
-import { AiMessageSchema, assertNever } from "@agent-harness/core";
-import { WireErrorCode } from "@agent-harness/protocol";
+import { AGENT_START, AGENT_START_MAX, AiMessageSchema, assertNever } from "@agent-harness/core";
+import { parseJobHandle, WireErrorCode } from "@agent-harness/protocol";
 import { COMPACTION_FAILED_SEPARATOR, SUMMARY_FAILED_EXTENSION, claimCompactions } from "@agent-harness/protocol/TranscriptMessages";
 import type { CompactionRecord } from "@agent-harness/protocol/TranscriptMessages";
 
@@ -126,11 +126,18 @@ function withoutRepeatedResults(turn: TranscriptTurnOf, messages: readonly { rea
 /** A lean read sends no more than this much of a tool result; the rest comes from `turns.get`. */
 export const LEAN_OUTPUT_CHARS = 1024;
 
-function clipped<T extends { readonly kind: string }>(part: T): T {
-  const result = part as unknown as { readonly kind: string; readonly output?: unknown };
+function clipped<T extends { readonly kind: string }>(part: T, starts: ReadonlySet<string>): T {
+  const result = part as ToolResultPart;
   if (result.kind !== "tool_result" || typeof result.output !== "string" || result.output.length <= LEAN_OUTPUT_CHARS) return part;
   const cut = result.output.charCodeAt(LEAN_OUTPUT_CHARS - 1) >= 0xd800 && result.output.charCodeAt(LEAN_OUTPUT_CHARS - 1) <= 0xdbff ? LEAN_OUTPUT_CHARS - 1 : LEAN_OUTPUT_CHARS;
-  return { ...part, output: result.output.slice(0, cut), outputBytes: Buffer.byteLength(result.output) };
+  // Match before clipping. Failure lines occupy their original slots in a batch.
+  const launches = typeof result.toolUseId === "string" && starts.has(result.toolUseId)
+    ? result.output.split("\n", AGENT_START_MAX).flatMap((line, index) => {
+        const handle = parseJobHandle(line);
+        return handle === null ? [] : [{ index, jobId: handle.job_id, sessionId: handle.session_id, tool: handle.tool }];
+      })
+    : [];
+  return { ...part, output: result.output.slice(0, cut), outputBytes: Buffer.byteLength(result.output), ...(launches.length ? { launches } : {}) };
 }
 
 type SeparatorOf = TranscriptTurnOf["separators"][number];
@@ -187,9 +194,10 @@ export function transcriptTurnView(turn: TranscriptTurnOf, options: { readonly l
   const toolCalls = window === undefined ? turn.toolCalls : turn.toolCalls.filter((stored) => used.has(stored.toolUseId));
   const view = { ...whole, ...(window === undefined ? {} : { olderBeforeSequence: window.olderBeforeSequence }), messages: messages as never, toolCalls, separators };
   if (options.lean !== true) return view;
+  const starts = new Set(toolCalls.filter(stored => stored.call.name === AGENT_START).map(stored => stored.toolUseId));
   return {
     ...view,
-    messages: messages.map((entry) => ({ ...entry, message: { ...entry.message, content: entry.message.content.map(clipped) } })) as never,
+    messages: messages.map((entry) => ({ ...entry, message: { ...entry.message, content: entry.message.content.map(part => clipped(part, starts)) } })) as never,
     // Against every message held: a result on a newer page is not repeated on the page that holds its call.
     toolCalls: withoutRepeatedResults(view, shown as never),
   };

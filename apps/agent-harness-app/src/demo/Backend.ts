@@ -1386,9 +1386,12 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     "events.subscribe": (params, request) => demoBus.watch(params.types as string[], afterOf(params), request.signal, (event) => toWire(event) as unknown as Record<string, unknown>),
     "presence.watch": (params, request) => notifications.watchPresence(String(params.sessionId), request.signal),
     "sessions.watch": (params, request) =>
-      demoBus.watch(["session.*"], afterOf(params), request.signal, (event) => {
+      demoBus.watch(["session.*", EventType.TurnStarted], afterOf(params), request.signal, (event) => {
         if (typeof params.sessionId === "string" && params.sessionId !== event.subject) {
           return null;
+        }
+        if (event.type === EventType.TurnStarted) {
+          return { kind: "turn", change: "started", sessionId: event.subject, turnId: event.data["turn_id"] };
         }
         if (event.type === EventType.SessionDeleted) {
           return { change: "deleted", session: { id: event.subject } };

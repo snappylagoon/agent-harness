@@ -221,7 +221,7 @@ export const AiMessagePart = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("text"), text: str, source: TextSource.optional() }),
   z.object({ kind: z.literal("reasoning"), text: str, signature: nstr.optional(), redacted_data: nstr.optional() }),
   z.object({ kind: z.literal("tool_use"), tool_use_id: str, name: str, input: OpenMap }),
-  z.object({ kind: z.literal("tool_result"), tool_use_id: str, output: str, is_error: z.boolean(), output_bytes: int.min(0).optional().meta({ description: "Set only when `output` was clipped (a lean transcript read): the size of the whole output in bytes. turns.get has it whole." }) }),
+  z.object({ kind: z.literal("tool_result"), tool_use_id: str, output: str, is_error: z.boolean(), launches: z.array(z.object({ index: int.min(0), job_id: str, session_id: str, tool: str })).optional(), output_bytes: int.min(0).optional().meta({ description: "Set only when `output` was clipped (a lean transcript read): the size of the whole output in bytes. turns.get has it whole." }) }),
   z.object({ kind: z.literal("file"), media_type: str, name: nstr.optional(), source: FileSource }),
 ]);
 

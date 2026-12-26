@@ -8,7 +8,7 @@ import { AiTurnOutcome } from "../../packages/agent/src/records/Outcome";
 import { FeedKind } from "@agent-harness/app/feed/Kinds";
 import { emptyLiveTurn, reduceFeed, streamingTextOf } from "@agent-harness/app/feed/Reducer";
 import type { FeedLine, LiveTurn } from "@agent-harness/app/feed/Reducer";
-import { viewOfLive, viewOfTranscript } from "@agent-harness/app/feed/TurnView";
+import { viewOfLive, viewOfTranscript, withStoredContext } from "@agent-harness/app/feed/TurnView";
 import type { TranscriptTurn } from "@agent-harness/app/feed/TurnView";
 import type { TurnStage } from "@agent-harness/app/feed/TurnStage";
 
@@ -281,6 +281,14 @@ describe("assignment results in a turn's user messages", () => {
       expect(view.assignmentResults.map((one) => one.job_id)).toEqual(jobs);
       expect(view.trigger).toBe(trigger);
     }
+  });
+
+  test("a partial replay preserves earlier results and distinct follow-ups from the same session", () => {
+    const saved = viewOfTranscript(stored(null, "start", block("j2"), block("j1")));
+    const replay = viewOfLive(live("start", block("j1"), block("j1"), block("follow-up")), "t1");
+    const merged = withStoredContext(replay, saved);
+    expect(merged.assignmentResults.map(one => one.job_id)).toEqual(["j2", "j1", "follow-up"]);
+    expect(merged.parts.flatMap(part => part.kind === "report" ? part.results.map(one => one.job_id) : [])).toEqual(["j1", "follow-up"]);
   });
 
   test("legacy child-turn metadata leaves transcript rendering unchanged", () => {

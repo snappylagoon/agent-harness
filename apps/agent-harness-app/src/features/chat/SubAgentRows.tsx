@@ -38,8 +38,11 @@ export type Entry = {
 export const entriesOfAssignments = (assignments: readonly AgentAssignment[]): Entry[] =>
   assignments.map((one) => ({ key: one.key, sessionId: one.sessionId, agentRef: one.agentRef, name: one.name, task: one.task, result: null }));
 
-export const entriesOfResults = (results: readonly AssignmentResult[]): Entry[] =>
-  results.map((one) => ({ key: one.job_id, sessionId: one.session_id, agentRef: "", task: "", result: one }));
+export const entriesOfResults = (results: readonly AssignmentResult[], launches: readonly AgentAssignment[] = []): Entry[] =>
+  results.map(one => {
+    const launch = launches.find(child => child.jobId === one.job_id || child.sessionId === one.session_id);
+    return { key: one.job_id, sessionId: one.session_id ?? launch?.sessionId ?? null, agentRef: launch?.agentRef ?? one.tool ?? "", name: launch?.name, task: "", result: one };
+  });
 
 const REPORT_STATES: Readonly<Record<AssignmentResult["status"], RowState>> = { done: RowState.Done, failed: RowState.Failed, stopped: RowState.Failed, budget: RowState.Failed, lost: RowState.Failed };
 

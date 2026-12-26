@@ -76,6 +76,14 @@ describe("cursors and resume", () => {
     expect(rest.map((item) => item.cursor)).toEqual([both[1]!.cursor]);
   });
 
+  test("sessions.watch replays a turn start for an open chat", async () => {
+    const { sessionId } = await finishedTurn(running.host);
+    const head = await (await bus()).head();
+    await (await bus()).publish({ type: EventType.TurnStarted, source: "host", subject: sessionId, data: { session_id: sessionId, tenant: running.host.tenant, turn_id: "t1", state: "running" } });
+    const [first] = await take(watchSessions({ sessionId, after: String(head) }), items => items.length >= 1);
+    expect(event(first!)).toEqual({ kind: "turn", change: "started", session_id: sessionId, turn_id: "t1" });
+  });
+
   test("sessions.watch: the end-of-turn snapshot is a turn_changes change for the session, and only for it", async () => {
     const { sessionId } = await finishedTurn(running.host);
     const head = await (await bus()).head();

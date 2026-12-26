@@ -104,7 +104,7 @@ export function chatTests(): void {
       const stub = { sessions: {
         get: async () => ({ session: { parentSessionId: null } }),
         project: { get: async () => ({ project: null }) },
-        delegates: async () => ({ items: [{ id: "s1", agentRef: "builder", agentState: "working", agentStateCause: null }] }),
+        subagents: async () => ({ items: [{ id: "s1", agentRef: "builder", agentState: "working", agentStateCause: null }] }),
         transcript: async () => { transcriptReads += 1; return { items: [] }; },
       } };
       const entries = entriesOfResults([{ job_id: "j1", call_id: null, status: "done", session_id: "s1", issue: null, summary: "First result", text: "**First result**" }]);
@@ -141,7 +141,7 @@ export function chatTests(): void {
       const reportLine = pill.querySelector("[data-slot=trace-line]")!;
       expect(reportLine.querySelector("[data-slot=trace-title]")?.nextElementSibling?.querySelector("svg")).not.toBeNull();
       expect(pill.lastElementChild).toBe(reportLine);
-      expect(pill.className).toContain("w-fit");
+      expect(pill.getAttribute("data-slot")).toBe("subagent-report-trigger");
       expect(row.textContent).not.toContain("1 subagent reported");
       expect(row.textContent).not.toContain("has reported");
       expect(pill.getAttribute("aria-expanded")).toBe("true");

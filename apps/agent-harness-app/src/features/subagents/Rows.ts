@@ -77,7 +77,9 @@ export function assignmentsOf(view: Pick<TurnView, "parts" | "tools">): AgentAss
     // agent_start writes one line for each entry, in order.
     const lines = entries.length > 1 ? (tool.output ?? "").split("\n") : [tool.output];
     entries.forEach((entry, index) => {
-      const handle = parseJobHandle(lines[index] ?? null);
+      const launch = tool.launches?.find(one => one.index === index);
+      const handle = launch === undefined ? parseJobHandle(lines[index] ?? null)
+        : { session_id: launch.sessionId, job_id: launch.jobId, tool: launch.tool };
       if (handle === null) return;
       const key = entries.length > 1 ? `${tool.callId}#${index}` : tool.callId;
       found.push({ callId: tool.callId, key, sessionId: handle.session_id, jobId: handle.job_id, agentRef: handle.tool, ...(typeof entry.name === "string" && entry.name.trim() ? { name: entry.name.trim() } : {}), task: typeof entry.task === "string" ? entry.task : "" });
@@ -91,6 +93,8 @@ export function assignmentGroupsOf(view: Pick<TurnView, "parts" | "tools">): Rea
   const groups = new Map<number, AgentAssignment[]>();
   let group: AgentAssignment[] | undefined;
   view.parts.forEach((part, index) => {
+    // Reasoning between launches is part of the same delegation flow, not a transcript boundary.
+    if (part.kind === "reasoning") return;
     const link = part.kind === "tool" ? links.get(part.callId) : undefined;
     if (link === undefined) {
       group = undefined;

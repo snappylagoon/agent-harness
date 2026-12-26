@@ -30,7 +30,7 @@ import { useClient } from "../../client/ClientProvider";
 import { isLoaded, loadState } from "../../client/LoadState";
 import { keys } from "../../client/Query";
 import { isTerminal } from "../../feed/TurnStage";
-import { viewOfLive } from "../../feed/TurnView";
+import { viewOfLive, withStoredContext } from "../../feed/TurnView";
 import type { TurnView } from "../../feed/TurnView";
 import { actionsOff, modeOf, mutationOf } from "./ChatMode";
 import { useCodeEditorReady } from "../../features/markdown/CodeFence";
@@ -100,19 +100,6 @@ type PendingScroll = { readonly scope: SendScope; readonly target: SentTarget };
 
 type ChatViewProps = { sessionId: string; visible?: boolean; embedded?: boolean; workspaceId?: string | null; onShowChat?: () => void; shortcut?: boolean };
 type FirstSend = { readonly sessionId: string; readonly text: string; readonly externalRef: string };
-
-function withStoredContext(live: TurnView, stored?: TurnView): TurnView {
-  if (stored === undefined) return live;
-  return {
-    ...live,
-    trigger: live.trigger ?? stored.trigger,
-    jobId: live.jobId ?? stored.jobId,
-    assignmentResults: live.assignmentResults.length > 0 ? live.assignmentResults : stored.assignmentResults,
-    userText: live.userText === "" ? stored.userText : live.userText,
-    separators: live.separators.length > 0 ? live.separators : stored.separators,
-    startedAt: live.startedAt ?? stored.startedAt,
-  };
-}
 
 export function ChatView(props: ChatViewProps) {
   const pending = usePendingSession(props.sessionId);

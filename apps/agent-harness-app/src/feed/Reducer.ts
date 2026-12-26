@@ -32,6 +32,7 @@ export type ToolView = {
   readonly reason?: string;
   /** Set when `output` is only the start of the result (a lean read): the size of the whole output in bytes. */
   readonly outputBytes?: number;
+  readonly launches?: readonly { readonly index: number; readonly jobId: string; readonly sessionId: string; readonly tool: string }[];
 };
 
 export type Part =
@@ -161,6 +162,17 @@ export function partStatus(part: Part, tools: Readonly<Record<string, ToolView>>
 }
 
 export type AssignmentResult = ReturnType<typeof parseAssignmentResults>["results"][number];
+
+/** Follow-ups use their own turn ID, even when they come from the same child. */
+export function newReports(known: readonly AssignmentResult[], incoming: readonly AssignmentResult[]): AssignmentResult[] {
+  if (incoming.length === 0) return [];
+  const seen = new Set(known.map(report => report.job_id));
+  return incoming.filter(report => {
+    if (seen.has(report.job_id)) return false;
+    seen.add(report.job_id);
+    return true;
+  });
+}
 
 export const JOB_RESULT_TRIGGER = TURN_TRIGGERS[0];
 
@@ -422,7 +434,8 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
       if (pick(event, "producedBy", "produced_by") === AiMessageSource.Summary) return state;
       const text = textOf(message);
       if (message["role"] === "user") {
-        const { results, rest } = parseAssignmentResults(text);
+        const { results: incoming, rest } = parseAssignmentResults(text);
+        const results = newReports(state.assignmentResults, incoming);
         const first = !state.userSeen;
         const said = {
           messageId: null,

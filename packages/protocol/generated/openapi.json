@@ -97700,6 +97700,34 @@
               "is_error": {
                 "type": "boolean"
               },
+              "launches": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "index": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "job_id": {
+                      "type": "string"
+                    },
+                    "session_id": {
+                      "type": "string"
+                    },
+                    "tool": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "index",
+                    "job_id",
+                    "session_id",
+                    "tool"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "output_bytes": {
                 "description": "Set only when `output` was clipped (a lean transcript read): the size of the whole output in bytes. turns.get has it whole.",
                 "type": "integer",

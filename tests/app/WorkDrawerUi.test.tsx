@@ -357,12 +357,12 @@ describe("a turn that ended", () => {
     expect(queryByText(/Ran lookup/)).toBeNull();
   });
 
-  test("an open launch keeps its details as adjacent handles arrive out of order", () => {
+  test("an open launch keeps its details across reasoning as handles arrive out of order", () => {
     const builder = tool("c2", { name: "agent_builder", input: { task: "Build the change" }, status: "running", output: null });
     const explorer = tool("c3", { name: "agent_explorer", input: { task: "Find the fixture" }, status: "running", output: null });
     const explorerHandle = "Started job j2 for agent_explorer. Its session is s3. It runs in the background.";
     const turn = working({
-      parts: [{ kind: "tool", callId: "c1" }, { kind: "tool", callId: "c2" }, { kind: "tool", callId: "c3" }],
+      parts: [{ kind: "tool", callId: "c1" }, { kind: "tool", callId: "c2" }, { kind: "reasoning", text: "Check the fixture too." }, { kind: "tool", callId: "c3" }],
       tools: { c1: tool("c1"), c2: builder, c3: explorer },
     });
     const shown = draw(turn);
@@ -428,6 +428,16 @@ describe("a turn that ended", () => {
     } finally {
       window.history.replaceState(null, "", location);
     }
+  });
+
+  test("an inline report uses the launch name before the child list loads", () => {
+    const launch = tool("launch", { name: "agent_builder", input: { name: "API-QA", task: "Check API" }, output: handle });
+    const report = { job_id: "j1", call_id: "launch", session_id: "s2", status: "done", issue: null, summary: "OK", text: "OK" } as const;
+    const shown = draw(view({
+      tools: { launch }, assignmentResults: [report],
+      parts: [{ kind: "tool", callId: "launch" }, { kind: "report", status: PartStatus.Done, results: [report] }],
+    }));
+    expect(shown.getByRole("button", { name: "Message from API-QA" })).toBeDefined();
   });
 
   test("a linked launch keeps the Markdown brief when its agent reports a reply", () => {

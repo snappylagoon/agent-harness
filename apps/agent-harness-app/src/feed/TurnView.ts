@@ -5,7 +5,7 @@ import type { CompactionRecord } from "@agent-harness/protocol/TranscriptMessage
 import { asArray, asDict, asString, pick } from "../lib/Json";
 import type { Dict } from "../lib/Json";
 import { QUESTION_TOOL } from "../features/chat/ComposerContextMenuAsk";
-import { inlineParts, promptsOf, readResult, reasoningOf, skillsOf, streamingTextOf, textOf, toolStatusOf } from "./Reducer";
+import { inlineParts, newReports, promptsOf, readResult, reasoningOf, skillsOf, streamingTextOf, textOf, toolStatusOf } from "./Reducer";
 import { parseAssignmentResults } from "@agent-harness/client-sdk";
 import { PartStatus } from "./Reducer";
 import type { CompactionError, AssignmentResult, LiveTurn, Part, ToolView, TurnSeparator, Usage } from "./Reducer";
@@ -53,6 +53,20 @@ export type TurnView = {
 };
 
 export type TranscriptTurn = MethodResult<"sessions.transcript">["items"][number];
+
+export function withStoredContext(live: TurnView, stored?: TurnView): TurnView {
+  if (stored === undefined || stored.turnId !== live.turnId) return live;
+  const saved = stored.assignmentResults;
+  return {
+    ...live,
+    trigger: live.trigger ?? stored.trigger,
+    jobId: live.jobId ?? stored.jobId,
+    assignmentResults: saved.length === 0 ? live.assignmentResults : [...saved, ...newReports(saved, live.assignmentResults)],
+    userText: live.userText === "" ? stored.userText : live.userText,
+    separators: live.separators.length > 0 ? live.separators : stored.separators,
+    startedAt: live.startedAt ?? stored.startedAt,
+  };
+}
 
 export function viewOfLive(live: LiveTurn, turnId: string): TurnView {
   const stage = live.state ?? TurnStage.Running;
@@ -227,7 +241,8 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
     }
     if (role === "user") {
       if (hidden.has(stored.id)) continue;
-      const { results, rest } = parseAssignmentResults(textOf(message));
+      const { results: incoming, rest } = parseAssignmentResults(textOf(message));
+      const results = newReports(assignmentResults, incoming);
       assignmentResults.push(...results);
       const said = {
         messageId: stored.id,
@@ -288,7 +303,12 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
         if (part["kind"] === "tool_result" && found !== undefined && found.output === null) {
           const bytes = pick(part, "outputBytes", "output_bytes");
           const output = asString(part["output"]);
-          tools[found.callId] = { ...found, output: typeof bytes === "number" ? output + clippedNote(bytes) : output, isError: pick(part, "isError", "is_error") === true, ...(typeof bytes === "number" ? { outputBytes: bytes } : {}) };
+          const launches = asArray(part["launches"]).map(asDict).flatMap(one => {
+            const index = one["index"], jobId = pick(one, "jobId", "job_id"), sessionId = pick(one, "sessionId", "session_id"), tool = one["tool"];
+            return typeof index === "number" && typeof jobId === "string" && typeof sessionId === "string" && typeof tool === "string"
+              ? [{ index, jobId, sessionId, tool }] : [];
+          });
+          tools[found.callId] = { ...found, ...(launches.length ? { launches } : {}), output: typeof bytes === "number" ? output + clippedNote(bytes) : output, isError: pick(part, "isError", "is_error") === true, ...(typeof bytes === "number" ? { outputBytes: bytes } : {}) };
         }
       }
     }

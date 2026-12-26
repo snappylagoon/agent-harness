@@ -20,6 +20,7 @@ const withGap = <T extends z.ZodType>(event: T) => z.union([WatchGap, event]);
 const sessionChange = z.union([
   z.object({ change: z.enum(["created", "updated"]), session: Session }),
   z.object({ change: z.literal("deleted"), session: z.object({ id: Id }) }),
+  z.object({ kind: z.literal("turn"), change: z.literal("started"), session_id: Id, turn_id: Id }),
   z.object({ change: z.literal("turn_changes"), session_id: Id, turn_id: Id, files: int.min(0).meta({ description: "How many files the turn changed" }) }),
 ]);
 

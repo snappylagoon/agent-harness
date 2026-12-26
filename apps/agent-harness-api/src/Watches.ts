@@ -29,6 +29,9 @@ export function watchSessions(c: CallContext, p: Params): AsyncGenerator<StreamI
       return [];
     },
     async (change) => {
+      if (change.kind === "turn" && change.change === "started" && (sessionId === undefined || change.sessionId === sessionId)) {
+        return (await canSee(c.host, caller, change.sessionId)) ? changeItem("sessions.watch", { kind: change.kind, change: change.change, sessionId: change.sessionId, turnId: change.turnId }, change) : null;
+      }
       if (change.kind === "turn_changes" && (sessionId === undefined || change.sessionId === sessionId)) {
         return (await canSee(c.host, caller, change.sessionId)) ? changeItem("sessions.watch", { change: "turn_changes", sessionId: change.sessionId, turnId: change.turnId, files: change.files }, change) : null;
       }

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { PartStatus } from "@agent-harness/app/feed/Reducer";
 import type { Part, ToolView } from "@agent-harness/app/feed/Reducer";
 import { Mark } from "@agent-harness/app/features/subagents/States";
 import { GroupKind, RowState, SubAgentRowPrefix, agentLabel, agentRowLabel, agentToolLabel, currentTool, assignmentGroupsOf, assignmentsOf, detailLine, formatElapsed, GroupLayout, headerText, layoutOf, MIN_GROUP_SIZE, questionLabel, reportLabel, requestInputOf, subAgentActivity, summaryDetails, rowStateOf, summarise, timeOfDay, tokenLabel } from "@agent-harness/app/features/subagents/Rows";
@@ -63,7 +64,7 @@ describe("agent tool action labels", () => {
   });
 });
 
-test("linked launches group only across adjacent calls", () => {
+test("a message between launches ends the group", () => {
   const tools = {
     a: tool("a", "agent_builder", handle("j1", "s1")),
     b: tool("b", "agent_explorer", handle("j2", "s2")),
@@ -72,6 +73,19 @@ test("linked launches group only across adjacent calls", () => {
   };
   const groups = assignmentGroupsOf({ parts: [part("a"), part("b"), part("message"), part("c")], tools });
   expect([...groups].map(([index, group]) => [index, group.map((entry) => entry.callId)])).toEqual([[0, ["a", "b"]], [1, []], [3, ["c"]]]);
+});
+
+test.each([
+  ["reasoning", { kind: "reasoning", text: "weighing it" } as Part, [[0, ["a", "b"]], [2, []]]],
+  ["text", { kind: "text", text: "between" } as Part, [[0, ["a"]], [2, ["b"]]]],
+  ["a steer", { kind: "user", status: PartStatus.Done, message: { messageId: "u2", text: "between", attachments: [] } } as Part, [[0, ["a"]], [2, ["b"]]]],
+  ["a report", { kind: "report", status: PartStatus.Done, results: [] } as Part, [[0, ["a"]], [2, ["b"]]]],
+  ["a compaction", { kind: "compaction", node: null, status: PartStatus.Done } as Part, [[0, ["a"]], [2, ["b"]]]],
+  ["a skill load", { kind: "skill", status: PartStatus.Done, load: null, checks: [] } as Part, [[0, ["a"]], [2, ["b"]]]],
+])("linked launches group across %s only when it is reasoning", (_name, between, expected) => {
+  const tools = { a: tool("a", "agent_builder", handle("j1", "s1")), b: tool("b", "agent_explorer", handle("j2", "s2")) };
+  const groups = assignmentGroupsOf({ parts: [part("a"), between, part("b")], tools });
+  expect([...groups].map(([index, group]) => [index, group.map((entry) => entry.callId)])).toEqual(expected);
 });
 
 describe("rowStateOf", () => {

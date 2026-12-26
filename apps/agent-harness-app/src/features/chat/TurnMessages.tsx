@@ -277,6 +277,7 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
   const lastText = chairStarted ? view.parts.findLastIndex((part) => part.kind === "text") : -1;
   const hint = stepsHint(view.state, view.error, sessionType);
   const assignmentGroups = assignmentGroupsOf(view);
+  const launches = [...assignmentGroups.values()].flat();
   const hasTargetedTool = Object.values(view.tools).some((tool) =>
     tool.name === AGENT_STOP || tool.name === SEND_MESSAGE || (tool.name === AGENT_SESSION && typeof tool.input.target === "string"));
   const recipients = useSubagentsOfRoot(hasTargetedTool && sessionId ? sessionId : null).query.data;
@@ -295,7 +296,7 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
       const member = councilRun?.preset.members[index];
       if (member !== undefined) return agentLabel(member.role ?? (member.kind === MemberKind.Agent ? member.agentId : `Member ${index + 1}`));
     }
-    const assignment = [...assignmentGroups.values()].flat().find((one) => one.sessionId === target || one.jobId === target || one.sessionId === resolvedSession);
+    const assignment = launches.find((one) => one.sessionId === target || one.jobId === target || one.sessionId === resolvedSession);
     const recipient = recipients?.find((one) => one.id === target || one.id === resolvedSession || one.id === assignment?.sessionId);
     if (tool.name === SEND_MESSAGE) {
       const name = recipient?.labels?.subagent_name ?? assignment?.name;
@@ -394,7 +395,7 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
       {opening.length === 0 ? null : (
         <Message>
           <MessageContent className="gap-2">
-            <SubAgentGroup kind={GroupKind.Reported} entries={entriesOfResults(opening)} sessionId={sessionId ?? ""} />
+            <SubAgentGroup kind={GroupKind.Reported} entries={entriesOfResults(opening, launches)} sessionId={sessionId ?? ""} />
           </MessageContent>
         </Message>
       )}
@@ -445,7 +446,7 @@ export function TurnMessages({ view, userContent, children, beforeAnswer, footer
               case "report":
                 return (
                   <div key={`p${row}`} data-event="report" data-status={part.status} className="contents">
-                    <SubAgentGroup kind={GroupKind.Reported} entries={entriesOfResults(part.results)} sessionId={sessionId ?? ""} />
+                    <SubAgentGroup kind={GroupKind.Reported} entries={entriesOfResults(part.results, launches)} sessionId={sessionId ?? ""} />
                   </div>
                 );
               case "tool": {

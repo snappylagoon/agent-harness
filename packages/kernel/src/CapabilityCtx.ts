@@ -2,7 +2,7 @@ import type { Context } from "@deepseek-ai/cordis";
 
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
-import { PluginCapability, parseCapability } from "./Capabilities";
+import { PluginCapability, canonicalCapability, legacyCapability, formatCapability, parseCapability } from "./Capabilities";
 import type { PluginCapabilityName } from "./Capabilities";
 import { effectiveCapabilities, isGranted } from "./Grants";
 import type { GrantState } from "./Grants";
@@ -28,6 +28,7 @@ export const ENFORCED_CAPABILITIES: ReadonlySet<PluginCapabilityName> = new Set(
   PluginCapability.HooksObserve,
   PluginCapability.HooksGate,
   PluginCapability.TurnTools,
+  PluginCapability.AssignmentOptions,
   PluginCapability.DelegateOptions,
   PluginCapability.Data,
   PluginCapability.Files,
@@ -39,6 +40,7 @@ export const ENFORCED_CAPABILITIES: ReadonlySet<PluginCapabilityName> = new Set(
   PluginCapability.ComputerAutomation,
   PluginCapability.Dictation,
   PluginCapability.InvokeModels,
+  PluginCapability.SpawnSubagents,
   PluginCapability.SpawnDelegates,
   PluginCapability.ReplacePrompt,
   PluginCapability.ReplaceSeam,
@@ -47,7 +49,8 @@ export const ENFORCED_CAPABILITIES: ReadonlySet<PluginCapabilityName> = new Set(
 export const REGISTRY_CAPABILITY: Partial<Record<RegistryKey, PluginCapabilityName>> = {
   tools: PluginCapability.ContributeTools,
   turnTools: PluginCapability.TurnTools,
-  delegates: PluginCapability.DelegateOptions,
+  assignableAgents: PluginCapability.AssignmentOptions,
+  delegates: PluginCapability.AssignmentOptions,
   skills: PluginCapability.ContributeSkills,
   agents: PluginCapability.ContributeAgents,
   commands: PluginCapability.ContributeCommands,
@@ -93,7 +96,7 @@ export function declaredCapabilities(plugin: IDeclaring): PluginCapabilityName[]
   for (const wire of declaredWires(plugin)) {
     const parsed = parseCapability(wire);
     if (parsed.ok) {
-      names.add(parsed.name);
+      names.add(canonicalCapability(parsed.name));
     }
   }
   return [...names];
@@ -130,17 +133,20 @@ export function effectiveSetOf(input: IEffectiveInput): PluginCapabilityName[] {
     if (!parsed.ok) {
       continue;
     }
-    const state = grants?.get(pluginId, bundleHash, wire) ?? null;
-    const before = states[parsed.name];
+    const name = canonicalCapability(parsed.name);
+    const currentWire = formatCapability({ ...parsed, name });
+    const oldWire = formatCapability({ ...parsed, name: legacyCapability(parsed.name) });
+    const state = grants?.get(pluginId, bundleHash, currentWire) ?? grants?.get(pluginId, bundleHash, oldWire) ?? null;
+    const before = states[name];
     if (before === undefined || (isGranted(before) && !isGranted(state))) {
-      states[parsed.name] = state;
+      states[name] = state;
     }
   }
   const allowed: PluginCapabilityName[] = [];
   for (const wire of input.operatorAllow ?? []) {
     const parsed = parseCapability(wire);
     if (parsed.ok) {
-      allowed.push(parsed.name);
+      allowed.push(canonicalCapability(parsed.name));
     }
   }
   const effective = effectiveCapabilities(declared, trust, states, allowed);
@@ -172,7 +178,7 @@ export interface IGuardOptions {
 
 export function requireCapability(options: IGuardOptions, capability: PluginCapabilityName): void {
   const set = typeof options.effective === "function" ? options.effective() : options.effective;
-  if (!set.includes(capability)) {
+  if (!set.some((name) => canonicalCapability(name) === canonicalCapability(capability))) {
     options.onDenied?.(options.pluginId, capability);
     throw capabilityDenied(options.pluginId, capability);
   }

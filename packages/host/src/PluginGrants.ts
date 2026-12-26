@@ -11,6 +11,8 @@ import {
   PluginTrust,
   TierRule,
   defaultExpiry,
+  formatCapability,
+  legacyCapability,
   grantStep,
   isRefusedNow,
   parseCapability,
@@ -125,7 +127,12 @@ function stateOf(row: PluginGrantRow): GrantState | null {
   }
 }
 
-const keyOf = (plugin: string, hash: string, wire: string): string => `${plugin}\0${hash}\0${wire}`;
+// Keep persisted grant keys stable across the vocabulary change.
+const grantWireOf = (wire: string): string => {
+  const parsed = parseCapability(wire);
+  return parsed.ok ? formatCapability({ ...parsed, name: legacyCapability(parsed.name) }) : wire;
+};
+const keyOf = (plugin: string, hash: string, wire: string): string => `${plugin}\0${hash}\0${grantWireOf(wire)}`;
 
 export class PluginGrants implements IGrantSource {
   private readonly cache = new Map<string, GrantState>();
@@ -196,7 +203,7 @@ export class PluginGrants implements IGrantSource {
     }
     for (const key of [...this.cache.keys()]) {
       const [id, recordHash, wire] = key.split("\0") as [string, string, string];
-      if (id === pluginId && recordHash === hash && !plugin.capabilities.includes(wire)) {
+      if (id === pluginId && recordHash === hash && !plugin.capabilities.some((declared) => grantWireOf(declared) === grantWireOf(wire))) {
         this.step(pluginId, hash, wire, { kind: GrantEventKind.DeclarationDropped, now: this.deps.now() });
       }
     }
@@ -303,7 +310,7 @@ export class PluginGrants implements IGrantSource {
     if (isRefusedNow(tierRule(name, trust))) {
       return PluginCapabilityState.Refused;
     }
-    if (trust === PluginTrust.Bundled || this.deps.allow?.[pluginId]?.includes(wire) === true) {
+    if (trust === PluginTrust.Bundled || this.deps.allow?.[pluginId]?.some((allowed) => grantWireOf(allowed) === grantWireOf(wire)) === true) {
       return PluginCapabilityState.Granted;
     }
     return record?.status ?? PluginCapabilityState.Requested;
@@ -312,7 +319,7 @@ export class PluginGrants implements IGrantSource {
   private contextOf(pluginId: string, wire: string): { readonly hash: string; readonly trust: PluginTrust; readonly name: PluginCapabilityName } {
     const plugin = this.deps.plugins().find((candidate) => candidate.id === pluginId);
     const parsed = parseCapability(wire);
-    if (plugin === undefined || !plugin.capabilities.includes(wire) || !parsed.ok) {
+    if (plugin === undefined || !plugin.capabilities.some((declared) => grantWireOf(declared) === grantWireOf(wire)) || !parsed.ok) {
       throw new SessionRefused(AiErrorCode.InvalidInput, `plugin "${pluginId}" does not declare "${wire}"`);
     }
     return { hash: plugin.bundle ?? "", trust: plugin.trust, name: parsed.name };
@@ -338,6 +345,7 @@ export class PluginGrants implements IGrantSource {
     if (event === null) {
       return null;
     }
+    wire = grantWireOf(wire);
     const key = keyOf(pluginId, hash, wire);
     const before = from ?? this.cache.get(key) ?? null;
     const after = grantStep(before, event);

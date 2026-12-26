@@ -14,6 +14,8 @@ export const DelegateTalkOptionsSchema = z.strictObject({
   timeoutSeconds: z.number().gt(0).optional(),
   prefix: z.string().optional(),
 });
+export const AgentTalkOptionsSchema = DelegateTalkOptionsSchema;
+export type AgentTalkOptions = z.input<typeof AgentTalkOptionsSchema>;
 export type DelegateTalkOptions = z.input<typeof DelegateTalkOptionsSchema>;
 
 interface IStorageSeam {

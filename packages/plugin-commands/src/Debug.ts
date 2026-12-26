@@ -1,8 +1,11 @@
 import { client, domain, text } from "./Builtin";
 import { ClientAction } from "./ClientActions";
 
+const subagents = client(ClientAction.OpenSubagents, { description: "Show the sub-agents of this conversation" });
+
 export default domain("commands-debug", {
-  delegates: client(ClientAction.OpenDelegates, { description: "Show the sub-agents of this conversation" }),
+  subagents,
+  delegates: subagents,
   skills: client(ClientAction.OpenSkills, { description: "List the skills" }),
   tools: client(ClientAction.OpenTools, { description: "List the tools" }),
   plugins: client(ClientAction.OpenPlugins, { description: "List the mounted plugins" }),

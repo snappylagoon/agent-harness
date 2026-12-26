@@ -1,5 +1,5 @@
 export { Context, Service } from "@deepseek-ai/cordis";
-export { CAPABILITY_SCOPES, PluginCapability, formatCapability, parseCapability } from "./Capabilities";
+export { CAPABILITY_SCOPES, PluginCapability, canonicalCapability, legacyCapability, formatCapability, parseCapability } from "./Capabilities";
 export type { CapabilityParse, ParsedCapability, PluginCapabilityName } from "./Capabilities";
 export { CAPABILITY_POLICY, GrantExpiry, PluginKind, PluginTrust, RowSource, TierRule, defaultExpiry, isRefusedNow, pluginKind, tierRule, trustFromSource } from "./Trust";
 export { DESCRIPTION_MAX, MANIFEST_FILE, ManifestErrorCode, ManifestMismatchCode, ManifestSource, PluginCategory, checkManifestAgainstCode, idFromPackageName, loadPluginManifest, manifestFolderOf, parsePluginManifest } from "./Manifest";
@@ -25,6 +25,7 @@ export {
   HarnessesRegistry,
   HooksRegistry,
   TurnToolsRegistry,
+  AssignableAgentsRegistry,
   DelegatesRegistry,
   ModelsRegistry,
   ProjectTypesRegistry,
@@ -42,8 +43,8 @@ export {
   uiOwnerOf,
 } from "./Services";
 export type { ComputerUnavailableReasonName, IAgentExtension, IAgentExtensionsService, IBrowserActionView, IBrowserAutomationPort, IBrowserCall, IBrowserCaptureView, IBrowserGeneration, IBrowserReceipt, IComputerActionView, IComputerAutomationPort, IComputerCall, IComputerCaptureView, IComputerGeneration, IComputerReceipt, IComputerUseService, IDictationPort, IDictationService, IDictationUtterance, IHookEntry, IPluginLifecycleService, ITaskBoardService, ITurnToolRuntime, ITurnToolsEntry, RegistryKey, SeamKey, TurnServices, TurnToolRow, TurnToolsQuery, TurnToolsResult } from "./Services";
-export { pickDelegateOptions, registerDelegateOptions } from "./Delegates";
-export type { IDelegateOfferScope, IDelegateOptions, IDelegatesEntry, IPluginDelegatesSpec } from "./Delegates";
+export { pickAssignmentOptions, registerAssignmentOptions, pickDelegateOptions, registerDelegateOptions } from "./AssignableAgents";
+export type { IAssignmentOfferScope, IAssignmentOptions, IAssignableAgentsEntry, IPluginAssignableAgentsSpec, IDelegateOfferScope, IDelegateOptions, IDelegatesEntry, IPluginDelegatesSpec } from "./AssignableAgents";
 export { registerTurnTools } from "./TurnTools";
 export type { IPluginTurnToolsSpec } from "./TurnTools";
 export { HostLookup, requireLookupAccess, scopeLookups } from "./HookLookups";

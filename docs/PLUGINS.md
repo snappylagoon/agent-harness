@@ -11,6 +11,26 @@ adds `definePlugin`, the `Registry` base, the service keys, `bootHarness` and th
 from `src/`: the entry interfaces are small structural shapes (`packages/kernel/src/Entries.ts`) that the plugins fill from
 the existing code.
 
+## Assignment and subagent compatibility
+
+Plugin APIs call work an **assignment** and a child actor/session a **subagent**. Existing integrations can keep their old names.
+
+| Preferred name | Compatibility name | Behavior |
+|---|---|---|
+| `ctx.assignableAgents`, `registerAssignmentOptions` | `ctx.delegates`, `registerDelegateOptions` | One registry and owner; entries, disposal, snapshots and grants are shared. Registry change notifications retain the `delegates` identifier. Inject the service name used by the registration helper. |
+| `assignment_options` | `delegate_options` | Same capability; existing persisted grant keys remain `delegate_options`. |
+| `spawn_subagents` | `spawn_delegates` | Same bundled-only capability; persisted keys remain `spawn_delegates`. |
+| `@agent-harness/plugin-tools/AgentTalk`, name `agent-talk` | `@agent-harness/plugin-tools/DelegateTalk`, name `delegate-talk` | Same `agent_*` tools and options. Mount one spelling. |
+| `@agent-harness/plugin-tools/Assignments`, name `tools-assignments`, option `assignments` | `@agent-harness/plugin-tools/Delegates`, name `tools-delegates`, option `delegates` | Same runtime; either module accepts either option spelling. |
+| `taskBoard.assignment`, `createTaskBoardAssignment` | `taskBoard.delegation`, `createTaskBoardDelegation` | Same lifecycle, issue ownership and release behavior. Existing hook and option entry ids remain stable. |
+| Host `listSubagentSessions` | `listDelegateSessions` | Same rich session rows and scope checks. `listSubAgentSessions` remains the separate direct-child listing. |
+| Host options `catalogAssignments`, `assignmentToolPerAgent` | `catalogDelegates`, `delegateToolPerAgent` | Preferred option wins when both are supplied. |
+| Host review default `assignment.review` | `delegation.review` | Both default paths are exposed; settings parsing and persisted-setting compatibility belong to the sessions settings layer. |
+| Provider stress option `limits.runningSubagents` | `limits.runningDelegates` | Preferred option wins; both also work in `AGENT_HARNESS_STRESS_LIMITS`. |
+| `/subagents`, `ClientAction.OpenSubagents` | `/delegates`, `ClientAction.OpenDelegates` | Same client action (`open_delegates`), supported by existing clients. |
+
+When updating plugin config, the module paths above can be changed independently of the row `id`. Keep the row id to preserve its grants, preferences and provenance. The API application's bundled module map must include the preferred module paths before using them in bundled config. Legacy paths remain public exports. Bundle hash changes retain the existing reapproval rule.
+
 ## Plugin manifest (plugin.json)
 
 A plugin folder may hold a `plugin.json`. The kernel reads it with `loadPluginManifest(folder)`. The file is snake_case. An unknown key is an error.

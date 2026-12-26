@@ -7,6 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./Builtin": "./src/Builtin.ts",
+    "./Assignments": "./src/Assignments.ts",
+    "./AgentTalk": "./src/AgentTalk.ts",
     "./Delegates": "./src/Delegates.ts",
     "./Files": "./src/Files.ts",
     "./Issues": "./src/Issues.ts",

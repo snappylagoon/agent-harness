@@ -1,21 +1,23 @@
 import { definePlugin, PluginCapability } from "@agent-harness/kernel";
 
-import { AiDelegateRuntime } from "@agent-harness/agent/Delegates";
-import type { AiDelegate, AiDelegateHost } from "@agent-harness/agent/Delegates";
+import { AiDelegateRuntime as AgentAssignmentRuntime } from "@agent-harness/agent/Delegates";
+import type { AiDelegate as AgentAssignment, AiDelegateHost as AgentAssignmentHost } from "@agent-harness/agent/Delegates";
 import { registerRuntime } from "@agent-harness/plugin-tools/Runtime";
 
-export interface IDelegateToolsOptions {
-  readonly delegates: readonly AiDelegate[];
-  readonly host?: AiDelegateHost;
+export interface IAssignmentToolsOptions {
+  readonly assignments: readonly AgentAssignment[];
+  readonly host?: AgentAssignmentHost;
   readonly prefix?: string;
 }
 
-export default definePlugin<IDelegateToolsOptions>({
+export type IDelegateToolsOptions = Omit<IAssignmentToolsOptions, "assignments"> & { readonly delegates: readonly AgentAssignment[] };
+
+export default definePlugin<IAssignmentToolsOptions | IDelegateToolsOptions>({
   name: "tools-delegates",
   inject: ["tools"],
   capabilities: [PluginCapability.ContributeTools],
   async apply(ctx, options) {
-    const runtime = new AiDelegateRuntime(options.host ?? { approver: () => null }, options.delegates);
+    const runtime = new AgentAssignmentRuntime(options.host ?? { approver: () => null }, "assignments" in options ? options.assignments : options.delegates);
     await registerRuntime(ctx, runtime, options.prefix);
   },
 });

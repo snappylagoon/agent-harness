@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { PluginCapability, definePlugin, registerDelegateOptions, registerHook } from "@agent-harness/kernel";
+import { PluginCapability, definePlugin, registerAssignmentOptions, registerHook } from "@agent-harness/kernel";
 import type { Context } from "@agent-harness/kernel";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { liveTenant } from "@agent-harness/plugin-seams/Tenant";
@@ -10,7 +10,7 @@ import { issueTools, reviewRequiredFor } from "@agent-harness/sessions";
 import type { ISessionUnitOfWork, LookupUnit } from "@agent-harness/sessions";
 
 import { registerTaskBoardAgentExtensions } from "./AgentExtensions";
-import { ISSUE_GATE_DELEGATE_OPTIONS_ID, ISSUE_GATE_HOOK_ID, ISSUE_GATE_MATCHER, issueGateDecision } from "./Gate";
+import { ISSUE_GATE_ASSIGNMENT_OPTIONS_ID, ISSUE_GATE_HOOK_ID, ISSUE_GATE_MATCHER, issueGateDecision } from "./Gate";
 import { TaskBoardService } from "./Service";
 import { registerTaskBoardSkills } from "./Skills";
 import { registerTaskBoardUi } from "./Ui";
@@ -36,13 +36,13 @@ function storageOf(ctx: Context): IStorageSeam {
 
 export default definePlugin<TaskBoardOptions>({
   name: "task-board",
-  inject: ["tools", "skills", "hooks", "delegates", "ui"],
+  inject: ["tools", "skills", "hooks", "assignableAgents", "ui"],
   capabilities: [
     PluginCapability.ContributeTools,
     PluginCapability.ContributeSkills,
     PluginCapability.ContributeUi,
     PluginCapability.HooksGate,
-    PluginCapability.DelegateOptions,
+    PluginCapability.AssignmentOptions,
   ],
   async apply(ctx, options) {
     const given = TaskBoardOptionsSchema.parse(options ?? {});
@@ -87,8 +87,8 @@ export default definePlugin<TaskBoardOptions>({
             return (await issueGateDecision({ toolInput: p.tool_input, sessionId: p.session_id ?? null, lookups: call.lookups })) ?? undefined;
           },
         }),
-        registerDelegateOptions(ctx, {
-          id: ISSUE_GATE_DELEGATE_OPTIONS_ID,
+        registerAssignmentOptions(ctx, {
+          id: ISSUE_GATE_ASSIGNMENT_OPTIONS_ID,
           options: (scope) => (scope.projectId === null ? {} : { issue: "optional", taskFolder: "optional" }),
         }),
         registerTaskBoardSkills(ctx),

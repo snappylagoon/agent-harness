@@ -619,7 +619,7 @@ What folds into the drawer and what stays out, by part of the turn, in order:
 | a reasoning block (also one still open when the turn ended) | drawer |
 | assistant text that is not the last message | drawer |
 | an ordinary tool call | drawer unless it is waiting for approval |
-| `agent_builder`, `agent_explorer`, `agent_reviewer`, `agent_message`, `agent_ask_parent` | outside from the first call event through its result or failure, in transcript order |
+| `agent_builder`, `agent_explorer`, `agent_reviewer`, `agent_message`, `agent_ask_parent`, `agent_stop` | outside from the first call event through its result or failure, in transcript order |
 | `agent_session` | drawer unless it is waiting for approval, with the agent named when the target can be resolved |
 | another delegation that returns a job handle | outside, with its child session controls |
 | a call waiting for an approval or an answer | outside: a person must see it, a closed drawer never hides it |
@@ -649,7 +649,7 @@ Every tool row in the chat (`ToolTrace`) starts with an icon that says what the 
 | edit | square pen | `file_write`, `move_file` |
 | search | search | `grep`, `glob`, `memory`, `session` |
 | web | globe | `http_get`, `browser_*` |
-| agent | bot | `agent_builder`, `agent_explorer`, `agent_reviewer`, `agent_message`, `agent_session`, `agent_ask_parent`. A launch with a child session shows the child avatar. |
+| agent | bot | `agent_builder`, `agent_explorer`, `agent_reviewer`, `agent_message`, `agent_session`, `agent_ask_parent`, `agent_stop`. A launch with a child session shows the child avatar. |
 
 Click anywhere on a tool row’s header to open or close the details. The send-message row shows the recipient’s name when it can be resolved, for example **Send message to Builder**.
 | ask | message circle | `ask_user_question`, any row waiting for an approval |

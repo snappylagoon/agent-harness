@@ -1,15 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
-import { AGENT_SESSION, AGENT_SESSION_MAX_LAST, ASK_PARENT, AgentSessionDetail, AiErrorCode, AiMessageSchema, SEND_MESSAGE } from "@agent-harness/core";
+import { AGENT_SESSION, AGENT_SESSION_MAX_LAST, AGENT_STOP, ASK_PARENT, AgentSessionDetail, AiErrorCode, AiMessageSchema, IssueActorKind, SEND_MESSAGE } from "@agent-harness/core";
 import { AiCauseCode } from "@agent-harness/agent/records/Cause";
-import { HookDispatcher, HookEvent, type HookPayload } from "@agent-harness/agent";
+import { AiJobState, HookDispatcher, HookEvent, type HookPayload } from "@agent-harness/agent";
 import { AiToolInvocationSchema, aiToolListEverything } from "@agent-harness/agent/tools/Contract";
 import type { AiToolOutcome } from "@agent-harness/agent/tools/Contract";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { AiRole, aiMessageText } from "@agent-harness/core/Messages";
 import { parseDelegateResults } from "@agent-harness/protocol";
-import { delegateTalkToolSpecs, delegateTalkTools } from "@agent-harness/sessions/DelegateTalkTools";
-import { type Session, SessionMoveKind, SessionRequestKind, SessionState, type SessionTurn, SessionTurnState, newSessionJob, sessionMessageOf } from "@agent-harness/sessions/records/index";
+import { AGENT_STOP_REASON, delegateTalkToolSpecs, delegateTalkTools } from "@agent-harness/sessions/DelegateTalkTools";
+import { type Session, SessionMoveKind, SessionRequestKind, SessionState, type SessionTurn, SessionTurnState, TurnActionKind, newSessionJob, newSessionTurnAction, sessionMessageOf } from "@agent-harness/sessions/records/index";
 import { newTurnRequest, turnRequestStored } from "@agent-harness/sessions/services/TurnRunner";
 import { executeTurn } from "@agent-harness/sessions/services/SessionTurns";
 import { sendMessage } from "@agent-harness/sessions/services/SessionQueue";
@@ -82,9 +82,14 @@ describe("refusals", () => {
     }, NO_SESSION],
     ["a missing session", async () => [AGENT_SESSION, { target: "nope" }], NO_SESSION],
     ["a child the person stopped", async (w) => {
-      await w.turnOn(w.child, 1, { state: SessionTurnState.Canceled, endedAt: START, causeCode: AiCauseCode.CanceledByUser });
+      const turn = await w.turnOn(w.child, 1, { state: SessionTurnState.Canceled, endedAt: START, causeCode: AiCauseCode.CanceledByUser });
+      await w.made.uow.turnActions.append(newSessionTurnAction({ sessionId: w.child.session.id, turnId: turn.id, kind: TurnActionKind.Cancel, actorId: ann.id, actorKind: IssueActorKind.Person, reason: "canceled", at: START }));
+      await w.made.uow.commit();
       return [SEND_MESSAGE, { to: w.child.session.id, text: "hi" }];
     }, AiErrorCode.DelegateStoppedByPerson],
+    ["agent_stop on a child of another lead", async (w) => [AGENT_STOP, { to: w.foreign.session.id }], AiErrorCode.DelegateNotYours],
+    ["agent_stop on an unknown id", async () => [AGENT_STOP, { to: "nope" }], AiErrorCode.DelegateNotFound],
+    ["an empty agent_stop target", async (w) => [AGENT_STOP, { to: "" }], "invalid_input"],
     ["agent_ask_parent from a root chat", async (w) => [ASK_PARENT, { text: "?" }, w.lead.session], AiErrorCode.NotADelegate],
     ...[{ last: 0 }, { last: AGENT_SESSION_MAX_LAST + 1 }, { last: 1.5 }, { before: "garbage" }, { detail: "everything" }, { wait: 45 }].map(
       (bad): [string, (w: World) => Promise<[string, Record<string, unknown>]>, string] => [`bad agent_session input ${JSON.stringify(bad)}`, async (w) => [AGENT_SESSION, { target: w.child.session.id, ...bad }], "invalid_input"],
@@ -157,6 +162,53 @@ describe("agent_message", () => {
   });
 });
 
+describe("agent_stop", () => {
+  test.each([
+    ["a running turn", SessionTurnState.Running, (turn: SessionTurn | null) => turn?.cancelRequestedAt != null && turn.cancelReason === AGENT_STOP_REASON],
+    ["a pending turn", SessionTurnState.Pending, (turn: SessionTurn | null) => turn?.state === SessionTurnState.Canceled],
+  ] as const)("stops a child with %s and drops its queued messages", async (_name, state, stopped) => {
+    const w = await world();
+    const turn = await w.turnOn(w.child, 1, { state, ...(state === SessionTurnState.Running ? { claimedBy: "w1" } : {}) });
+    await sendMessage(w.makeEnv(), { caller: ann, sessionId: w.child.session.id, message: "one more thing" });
+    await w.made.uow.commit();
+    expect(await w.made.uow.requests.queued(w.child.session.id)).toHaveLength(1);
+    expect(w.text(await w.call(AGENT_STOP, { to: w.child.session.id }))).toBe(`Stopped builder (${w.child.session.id}): its turn was canceled.`);
+    expect(stopped(await w.made.uow.turns.get(turn.id))).toBe(true);
+    expect(await w.made.uow.requests.queued(w.child.session.id)).toEqual([]);
+    // No cancel action by a person: the lead did it, so the child can be messaged again.
+    expect(await w.made.uow.turnActions.latest(turn.id, TurnActionKind.Cancel)).toBeNull();
+  });
+
+  test("a running background job ends canceled with the lead's reason", async () => {
+    const w = await world();
+    const job = await w.jobFor(await w.leadTurn());
+    await w.turnOn(w.child, 1, { state: SessionTurnState.Running, claimedBy: "w1" });
+    const said = w.text(await w.call(AGENT_STOP, { to: job.id }));
+    expect(said).toBe(`Stopped builder (${w.child.session.id}, job ${job.id}): its turn was canceled and its job was canceled; its stopped result will arrive in this conversation.`);
+    const after = await w.made.uow.jobs.get(job.id);
+    expect(after?.state).toBe(AiJobState.Canceled);
+    expect(after?.error).toBe(AGENT_STOP_REASON);
+  });
+
+  test("a delegate that is not running is left alone", async () => {
+    const w = await world();
+    const job = await w.jobFor(await w.leadTurn(), { state: "succeeded", output: "done", finishedAt: START });
+    await w.turnOn(w.child, 1, { state: SessionTurnState.FinalAnswer, endedAt: START });
+    expect(w.text(await w.call(AGENT_STOP, { to: job.id }))).toBe(`Nothing to stop: builder (${w.child.session.id}, job ${job.id}) is done.`);
+  });
+
+  test("a child the lead stopped takes a message; one the person stopped does not", async () => {
+    const lead = await world();
+    await lead.turnOn(lead.child, 1, { state: SessionTurnState.Canceled, endedAt: START, causeCode: AiCauseCode.CanceledByUser });
+    expect(lead.text(await lead.call(SEND_MESSAGE, { to: lead.child.session.id, text: "again" }))).toContain("new turn started");
+    const person = await world();
+    const turn = await person.turnOn(person.child, 1, { state: SessionTurnState.Canceled, endedAt: START, causeCode: AiCauseCode.CanceledByUser });
+    await person.made.uow.turnActions.append(newSessionTurnAction({ sessionId: person.child.session.id, turnId: turn.id, kind: TurnActionKind.Cancel, actorId: ann.id, actorKind: IssueActorKind.Person, reason: "canceled", at: START }));
+    await person.made.uow.commit();
+    expect(await person.call(SEND_MESSAGE, { to: person.child.session.id, text: "again" })).toMatchObject({ kind: "failed", error: { code: AiErrorCode.DelegateStoppedByPerson } });
+  });
+});
+
 describe("agent_message to an archived child", () => {
   test("brings it back to active and starts a turn", async () => {
     const w = await world();
@@ -199,9 +251,9 @@ describe("agent_session", () => {
     expect(w.text(await w.call(AGENT_SESSION, {}))).toBe("Sub-agents (0): none is running.");
   });
 
-  test("delegate talk exposes three tools and session inspection has no wait argument", () => {
+  test("delegate talk exposes four tools and session inspection has no wait argument", () => {
     const specs = delegateTalkToolSpecs();
-    expect(Object.keys(specs)).toEqual([SEND_MESSAGE, AGENT_SESSION, ASK_PARENT]);
+    expect(Object.keys(specs)).toEqual([SEND_MESSAGE, AGENT_SESSION, ASK_PARENT, AGENT_STOP]);
     expect(specs[AGENT_SESSION]!.tool.inputSchema.properties).not.toHaveProperty("wait");
   });
 

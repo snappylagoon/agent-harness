@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added the **`agent_stop`** agent tool (core, sessions, host, app): a lead stops one of its own delegates by job id or session id. Its current turn is canceled, its queued messages are dropped and a running background job ends `canceled` with the reason `its lead stopped it with agent_stop` instead of the person's `canceled by <caller>`; the delegate keeps its session, so `agent_message` can resume it. `agent_message` now refuses only a delegate a person stopped (a cancel action of a person on its last turn, or a job canceled with the person's wording). `cancelJob` takes an optional `reason`; the Agents tool topic and the `agha-orchestrator` skill list `agent_stop`. See docs/JOBS_AND_SUBAGENT_SESSIONS.md.
+
 - Added **shared worktree folders declared by the repository** (projects, sessions, plugin-projects, new config file `.worktreeshare`): a `.worktreeshare` at a repo root lists gitignored folders (one literal repo-relative path per line, same rules, limits and warnings as `.worktreeinclude`) that every new workspace links from the main checkout and never copies; a `.worktreeinclude` entry that is a shared folder or inside one is skipped with a warning. New exports `WORKTREE_SHARE_FILE`, `parseWorktreeShare` and `readWorktreeShare` of `@agent-harness/plugin-projects`; the repository's own `.worktreeshare` holds `references`. See docs/PROJECTS.md.
 
 - Added **activity spinners** (app): blue for a session whose own turn runs, gray for background work, and a gray spinner on projects with any such session. See docs/APP.md.

@@ -60,7 +60,9 @@ it. Durable work that survives a process is a different thing (a queue and worke
 ### Cancelling
 
 Cancelling a job aborts its signal. Cancelling the turn that started it does **not** cancel its jobs (they are background
-work, the point is that they outlive the turn). The person can cancel a job by id. A job starts with unlimited time by
+work, the point is that they outlive the turn). The person can cancel a job by id (`jobs.cancel`: the reason reads
+`canceled by <caller>`, the wording of a stop a person made). A lead stops its own delegate job with `agent_stop`, which
+cancels it with its own reason instead (see "Talking to a sub-agent"). A job starts with unlimited time by
 default (`timeoutSeconds` unset or `null`), and optionally takes a positive `timeoutSeconds` after which it is cancelled
 and delivered as `canceled`.
 
@@ -109,17 +111,19 @@ active permissions and safety guards; fallback folder access does not instruct a
 
 ### Talking to a sub-agent
 
-Three tools, mounted by the plugin `delegate-talk`, let a lead and its sub-agents talk after the brief. `agent_message` is scoped to the caller's own direct children: a session id or job id that is not a direct child of the caller is refused, whoever owns it. `agent_session` is not: it reads any session the person may view (see "Looking at a session: `agent_session`").
+Four tools, mounted by the plugin `delegate-talk`, let a lead and its sub-agents talk after the brief. `agent_message` and `agent_stop` are scoped to the caller's own direct children: a session id or job id that is not a direct child of the caller is refused, whoever owns it. `agent_session` is not: it reads any session the person may view (see "Looking at a session: `agent_session`").
 
 | Tool | Who | What it does |
 |---|---|---|
 | `agent_message(to, text)` | the lead | `to` is a job id (`j_...`) or a child session id. A running child gets the text steered in at its next step; a finished or failed child is resumed with its history in a new turn. |
 | `agent_session(target?, detail?, last?, before?)` | any agent that has it (the `orchestrator`) | `target` is a session id or a job id. Returns the state and the latest messages of the session as the `<agent_session>` block; see "Looking at a session" below. |
 | `agent_ask_parent(text)` | a sub-agent session only | Sends a question to the parent and returns at once; the child ends its turn. |
+| `agent_stop(to)` | the lead | `to` is a job id or a child session id of its own delegate. Cancels the child's current turn and drops its queued messages; a running background job ends canceled and delivers a delegate result with `status="stopped"`. |
 
 - **Data blocks.** The child sees a message from its lead as a `<parent_message session="...">` block, and the lead sees a question as a `<delegate_question session="..." job="...">` block. Both are data, not an instruction from the person; the lead answers a question with `agent_message`. A question reaches the lead like a result does (see "Delivery": steered into the running turn, or a new turn).
 - **Follow-up replies.** When a turn that received a lead message completes with a final answer, its answer is delivered to the lead as a delegate result and appears as a named row such as **Message from Explorer**. It is steered into a lead that can take a steer, or queued to run as a turn. A message taken by the original launch turn is covered by that launch's result.
-- **Stopped by the person.** `agent_message` is refused, with a clear error, for a child the person stopped: stopping is the person's decision and the lead may not undo it.
+- **Stopped by the person.** `agent_message` is refused, with a clear error, for a child the person stopped: stopping is the person's decision and the lead may not undo it. A person's stop is a cancel action of the child's turn taken by a person (`turn_actions`), or a job canceled with the wording `canceled by <caller>`.
+- **Stopped by the lead.** `agent_stop` cancels the child's turn with the cancel reason `its lead stopped it with agent_stop` (`requestCancel` with `by: "system"`, so no cancel action by a person is recorded) and cancels its running job with that reason. The stopped delegate result reads that reason, and the child keeps its session, so `agent_message` can start it again with its history.
 - **Resuming.** A finished or failed child keeps its session, so a follow-up runs a new turn in it with the whole history; the lead need not repeat the brief.
 - **No limit is added.** Talking does not change the number of delegates running.
 

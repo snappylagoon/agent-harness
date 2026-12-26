@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { bundledOptions } from "@agent-harness/api/Modules";
-import { AGENT_LIST, AGENT_START, AiCallerSchema } from "@agent-harness/core";
+import { AGENT_LIST, AGENT_START, AGENT_STOP, AiCallerSchema } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
 import { quietChat } from "./QuietChat";
 
@@ -44,7 +44,7 @@ test.each([
       const calls = await host.withEnv(({ uow }) => uow.toolCalls.ofTurn(turn.id));
       const resultOf = (name: string) => JSON.stringify(calls.find(({ call }) => call.name === name)?.call.result);
       if (agent === undefined) {
-        expect(resultOf("skills")).toContain(`Tools of this skill (available): ${[AGENT_LIST, "agent_message", "agent_session", AGENT_START].join(", ")}`);
+        expect(resultOf("skills")).toContain(`Tools of this skill (available): ${[AGENT_LIST, "agent_message", "agent_session", AGENT_START, AGENT_STOP].join(", ")}`);
       }
       expect(resultOf(AGENT_START)).toContain("Started job");
 

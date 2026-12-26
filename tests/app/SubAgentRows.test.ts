@@ -41,6 +41,7 @@ describe("agent tool action labels", () => {
     ["agent_reviewer", { op: "unknown" }, "Start Reviewer"],
     ["agent_message", { to: "s1", text: "Thanks" }, "Send message to Agent"],
     ["agent_ask_parent", {}, "Ask parent agent"],
+    ["agent_stop", { to: "s1" }, "Stop agent"],
     ["agent_session", {}, "List running agents"],
     ["agent_session", { target: "s1" }, "Read agent messages"],
     ["agent_session", { target: "s1", detail: "status" }, "Check agent status"],
@@ -54,6 +55,10 @@ describe("agent tool action labels", () => {
   ];
   test.each(cases)("%s with %p reads %s", (name, input, label) => {
     expect(agentToolLabel({ name, input })).toBe(label);
+  });
+
+  test("an agent_stop that names its delegate reads Stop <agent>", () => {
+    expect(agentToolLabel({ name: "agent_stop", input: { to: "s1" } }, "builder")).toBe("Stop Builder");
   });
 });
 

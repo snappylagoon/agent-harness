@@ -147,7 +147,7 @@ Four tools, mounted by the plugin `delegate-talk`, let a lead and its sub-agents
 | Tool | Who | What it does |
 |---|---|---|
 | `agent_message(to, text)` | the lead | `to` is a job id (`j_...`) or a child session id. A running child gets the text steered in at its next step; a finished or failed child is resumed with its history in a new turn. |
-| `agent_session(target?, detail?, last?, before?)` | any agent that has it (the `orchestrator`) | `target` is a session id or a job id. Returns the state and the latest messages of the session as the `<agent_session>` block; see "Looking at a session" below. |
+| `agent_session(target?, targets?, detail?, last?, before?)` | any agent that has it (the `orchestrator`) | `target` is a session id or a job id. Returns the state and the latest messages of the session as the `<agent_session>` block; see "Looking at a session" below. |
 | `agent_ask_parent(text)` | a sub-agent session only | Sends a question to the lead agent that assigned the work and returns immediately. The subagent ends its turn. |
 | `agent_stop(to)` | the lead | `to` is a job id or a child session id of its own subagent. Cancels the child's current turn and drops its queued messages; a running background job ends canceled and delivers a assignment result with `status="stopped"`. |
 
@@ -159,6 +159,8 @@ Four tools, mounted by the plugin `delegate-talk`, let a lead and its sub-agents
 - **No limit is added.** Talking does not change the number of subagents running.
 
 ### Looking at a session: `agent_session`
+
+To check several sessions in one call, use `{"targets":["j_example","s_example"],"detail":"status"}`. Supply 1–20 session or job IDs without `target` or `before`. Each distinct ID is checked once in input order. Missing and inaccessible sessions both appear as unavailable. Use a single target for messages or a transcript.
 
 Call `agent_session` without a target to read the current list of direct children with
 outstanding turns, including pending and suspended work. The tool answers with text, one line for each child, under a count header:

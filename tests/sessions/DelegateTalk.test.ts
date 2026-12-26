@@ -91,7 +91,7 @@ describe("refusals", () => {
     ["agent_stop on an unknown id", async () => [AGENT_STOP, { to: "nope" }], AiErrorCode.SubagentNotFound],
     ["an empty agent_stop target", async (w) => [AGENT_STOP, { to: "" }], "invalid_input"],
     ["agent_ask_parent from a root chat", async (w) => [ASK_PARENT, { text: "?" }, w.lead.session], AiErrorCode.NotASubagent],
-    ...[{ last: 0 }, { last: AGENT_SESSION_MAX_LAST + 1 }, { last: 1.5 }, { before: "garbage" }, { detail: "everything" }, { wait: 45 }].map(
+    ...[{ targets: ["other"], detail: AgentSessionDetail.Status }, { last: 0 }, { last: AGENT_SESSION_MAX_LAST + 1 }, { last: 1.5 }, { before: "garbage" }, { detail: "everything" }, { wait: 45 }].map(
       (bad): [string, (w: World) => Promise<[string, Record<string, unknown>]>, string] => [`bad agent_session input ${JSON.stringify(bad)}`, async (w) => [AGENT_SESSION, { target: w.child.session.id, ...bad }], "invalid_input"],
     ),
     ["an empty message", async (w) => [SEND_MESSAGE, { to: w.child.session.id, text: "" }], "invalid_input"],
@@ -287,6 +287,21 @@ describe("agent_session", () => {
     const out = w.text(await w.call(AGENT_SESSION, { target: job.id }));
     expect(out).toContain(`session="${w.child.session.id}" job="${job.id}" state="done"`);
     expect(out).toContain("all green");
+  });
+
+  test("batch status checks job and session access independently in one unit", async () => {
+    const w = await world();
+    const job = await w.jobFor(await w.leadTurn());
+    const secret = await seedSession(w.made.uow, { ownerId: "bob", tenant: "default" });
+    await w.made.uow.commit();
+    const targets = [job.id, secret.session.id, w.other.session.id, job.id];
+    const out = w.text(await w.call(AGENT_SESSION, { targets, detail: AgentSessionDetail.Status }));
+    expect(out.match(/<agent_session /g)).toHaveLength(2);
+    expect(out).toContain(`session="${w.child.session.id}" job="${job.id}" state="working"`);
+    expect(out).toContain("Session unavailable (target 2)");
+    expect(out).not.toContain(secret.session.id);
+    expect(out).toContain(`session="${w.other.session.id}"`);
+    expect([w.opened(), w.released()]).toEqual([1, 1]);
   });
 
   test("a working session returns its snapshot using one storage unit", async () => {

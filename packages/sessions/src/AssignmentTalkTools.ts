@@ -23,7 +23,7 @@ import { agentSessionStateOf } from "./AgentSessionState";
 import { childListText, listRunningChildren } from "./RunningChildren";
 import { renderAgentSession } from "./AgentSessionRender";
 import type { IAccessPolicy } from "./Access";
-import { SessionRefused } from "./Errors";
+import { SessionNotFound, SessionRefused } from "./Errors";
 import { emitAssignmentDelivery } from "./Hooks";
 import type { LookupUnit } from "./MemoryLookup";
 import type { Session, SessionJob, SessionTurn } from "./records";
@@ -59,7 +59,8 @@ const SendSchema = z.strictObject({
   text: z.string().min(1).max(TALK_MAX_CHARS).describe("What to tell it."),
 });
 const SessionSchema = z.strictObject({
-  target: Target.optional().describe("A session id or job id. Omit to list your running child sessions."),
+  target: Target.optional().describe("One session or job id. Omit both target and targets to list running children."),
+  targets: z.array(Target).min(1).max(20).optional().describe("Check several session or job ids together with detail=status. Use instead of target."),
   detail: z.enum([AgentSessionDetail.Status, AgentSessionDetail.Messages, AgentSessionDetail.Full]).default(AgentSessionDetail.Messages).describe("Omit for messages: what it said and the tools it called. full adds tool input and output. status is only the state, no messages."),
   last: z.number().int().min(1).max(AGENT_SESSION_MAX_LAST).default(AGENT_SESSION_DEFAULT_LAST).describe("How many recent messages with a line to show."),
   before: z.string().min(1).max(200).optional().describe("The next_before cursor of an earlier result, to read older messages."),
@@ -234,11 +235,29 @@ export function assignmentTalkTools(init: AssignmentTalkToolsInit): IAiToolRunti
   const look = validated(specs[AGENT_SESSION] as AiToolSpec, SessionSchema, (input, caller, where) =>
     calling(AGENT_SESSION, caller, where.conversationId, async ({ unit, who, session }) => {
       const target = input.target;
+      const env = createSessionEnv({ uow: unit.uow, access: policy });
+      if (input.targets !== undefined) {
+        if (target !== undefined || input.detail !== AgentSessionDetail.Status || input.before !== undefined) {
+          throw new SessionRefused(AiErrorCode.InvalidInput, "Use targets with detail=status and without target or before.");
+        }
+        const tenant = tenantNow();
+        const results: string[] = [];
+        for (const id of new Set(input.targets)) {
+          try {
+            const view = await readAgentSession(env, { target: id, caller: who, tenant, detail: input.detail });
+            results.push(renderAgentSession(view, { detail: input.detail, scrub: clean }).text);
+          } catch (error) {
+            if (!(error instanceof SessionNotFound)) throw error;
+            results.push(`Session unavailable (target ${input.targets.indexOf(id) + 1})`);
+          }
+        }
+        await unit.uow.commit();
+        return results.join("\n");
+      }
       if (target === undefined) {
-        await loadSession(createSessionEnv({ uow: unit.uow, access: policy }), session.id, who, { action: SessionAction.View });
+        await loadSession(env, session.id, who, { action: SessionAction.View });
         return childListText(await listRunningChildren(unit.uow, session.id), new Date());
       }
-      const env = createSessionEnv({ uow: unit.uow, access: policy });
       const view = await readAgentSession(env, { target, caller: who, tenant: tenantNow(), last: input.last, before: input.before ?? null, detail: input.detail });
       await unit.uow.commit();
       return renderAgentSession(view, { detail: input.detail, scrub: clean }).text;

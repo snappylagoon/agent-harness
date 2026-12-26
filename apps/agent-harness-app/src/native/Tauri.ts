@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
+import { onAction, isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/plugin-notification";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openPath, openUrl } from "@tauri-apps/plugin-opener";
 import type { Connection, ConnectProgress } from "../connection/Connect";
@@ -12,6 +12,7 @@ import { nativeBrowser } from "./Browser";
 import { nativeComputer } from "./Computer";
 import { connectWithManagedQuit } from "./ManagedQuit";
 import { pickFilesWithInput, setNative } from "./Native";
+import { NoticeActions } from "./NoticeActions";
 import { NoticeResult, reportNotice } from "./NoticeResult";
 
 const QUIT_EVENT = "quit-requested";
@@ -24,6 +25,11 @@ export async function startSidecarConnection(progress: ConnectProgress): Promise
     listen: request => listen(QUIT_EVENT, () => { void request().catch(() => console.error("managed_desktop_quit_unconfirmed")); }),
     quit: () => invoke<void>(QUIT_COMMAND),
     beforeDispose: flushLayouts,
+  });
+  const actions = new NoticeActions();
+  const listener = onAction(actions.handle).catch((error: unknown) => {
+    console.warn("Desktop notification clicks unavailable", error);
+    return null;
   });
   setNative({
     browser: nativeBrowser(),
@@ -47,15 +53,8 @@ export async function startSidecarConnection(progress: ConnectProgress): Promise
           reportNotice(NoticeResult.PermissionDenied);
           return;
         }
-        sendNotification({ title, body, silent: true } as Parameters<typeof sendNotification>[0]);
-        if (onClick !== undefined) {
-          const once = (): void => {
-            window.removeEventListener("focus", once);
-            onClick();
-          };
-          window.addEventListener("focus", once);
-          setTimeout(() => window.removeEventListener("focus", once), 30_000);
-        }
+        const id = onClick && await listener ? actions.register(onClick) : undefined;
+        sendNotification({ title, body, silent: true, ...(id === undefined ? {} : { id }) });
         reportNotice(NoticeResult.Shown);
       } catch (error) {
         reportNotice(NoticeResult.Failed, error);
@@ -81,6 +80,10 @@ export async function startSidecarConnection(progress: ConnectProgress): Promise
       return typeof chosen === "string" ? chosen : null;
     },
   });
-  window.addEventListener("pagehide", () => void connection.dispose());
-  return connection;
+  const dispose = async (): Promise<void> => {
+    window.removeEventListener("pagehide", dispose);
+    await Promise.all([connection.dispose(), listener.then((handle) => handle?.unregister())]);
+  };
+  window.addEventListener("pagehide", dispose);
+  return { ...connection, dispose };
 }

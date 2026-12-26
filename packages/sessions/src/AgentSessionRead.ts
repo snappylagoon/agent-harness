@@ -135,7 +135,7 @@ export async function readAgentSession(env: SessionEnv, input: ReadAgentSessionI
     messages: window.map(({ position, cursor, role, message }) => ({ position, cursor, role, message })),
     hasOlder: older,
     olderCursor,
-    result: await resultOf(env, job, lastTurn, currentTurn),
+    result: detail === AgentSessionDetail.Status ? null : await resultOf(env, job, lastTurn, currentTurn),
   };
 }
 

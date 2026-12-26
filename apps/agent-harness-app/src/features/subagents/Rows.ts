@@ -43,7 +43,11 @@ export function agentToolLabel({ name, input }: Pick<ToolView, "name" | "input">
       return agent === null ? "Stop agent" : `Stop ${agent}`;
     }
     case AGENT_SESSION: {
-      const { target, detail } = input;
+      const { target, targets, detail } = input;
+      if (Array.isArray(targets) && targets.length > 0 && detail === AgentSessionDetail.Status) {
+        const count = new Set(targets).size;
+        return count === 1 ? "Check agent status" : `Check status of ${count} sessions`;
+      }
       if (target !== undefined && (typeof target !== "string" || target.trim() === "")) return "Inspect agent session";
       if (detail !== undefined && detail !== AgentSessionDetail.Status && detail !== AgentSessionDetail.Messages && detail !== AgentSessionDetail.Full) return "Inspect agent session";
       if (target === undefined) return "List running agents";

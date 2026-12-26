@@ -157,11 +157,14 @@ describe("the notification service", () => {
     expect((await published(bus))[1]?.data).toMatchObject({ os_client_id: null, sound: HookSound.Default, sound_client_id: "w1" });
   });
 
-  test("a sub-agent's finished turn makes no turn-finished sound", async () => {
-    const { bus, service } = setup({ isSubagent: async () => true });
+  test("a child completion neither sends a generic notice nor coalesces the lead's notice", async () => {
+    const { bus, repository, service } = setup({ isSubagent: async (id) => id === "s1" });
     service.presence.set("local", { clientId: "w1", visible: true, focusedSessionId: null });
     await service.handleEvent(ended("final_answer", "s1"));
-    expect((await published(bus))[0]?.data).not.toHaveProperty("sound");
+    expect(await published(bus)).toHaveLength(0);
+    expect(repository.rows.size).toBe(0);
+    await service.handleEvent(ended("final_answer", "lead"));
+    expect(await published(bus)).toHaveLength(1);
   });
 
   test("sound_when_focused plays sound on the focused client while still suppressing inbox, webhook and OS toast", async () => {

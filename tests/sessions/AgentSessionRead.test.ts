@@ -59,7 +59,7 @@ describe("the tail window", () => {
 
   test("status loads no message", async () => {
     const w = await world(2, 2);
-    expect(await w.read({ detail: AgentSessionDetail.Status })).toMatchObject({ messages: [], hasOlder: false, turns: 2 });
+    expect(await w.read({ detail: AgentSessionDetail.Status })).toMatchObject({ messages: [], result: null, hasOlder: false, turns: 2 });
   });
 
   test.each([[0], [AGENT_SESSION_MAX_LAST + 1], [1.5]])("last %p is refused, and the text says 1 to 50", async (last) => {

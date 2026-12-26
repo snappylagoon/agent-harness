@@ -45,6 +45,7 @@ describe("agent tool action labels", () => {
     ["agent_ask_parent", {}, "Ask lead agent"],
     ["agent_stop", { to: "s1" }, "Stop agent"],
     ["agent_session", {}, "List running agents"],
+    ["agent_session", { targets: ["s1", "s2"], detail: "status" }, "Check status of 2 sessions"],
     ["agent_session", { target: "s1" }, "Read agent messages"],
     ["agent_session", { target: "s1", detail: "status" }, "Check agent status"],
     ["agent_session", { target: "s1", detail: "full" }, "Read agent transcript"],

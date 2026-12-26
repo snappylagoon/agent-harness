@@ -36,7 +36,7 @@ export type NotificationServiceOptions = {
   now?: () => number;
   consumer?: ConsumerOptions;
   tenant?: (sessionId: string | null) => Promise<string | null>;
-  /** A sub-agent's finished turn has its own hook (`subagent_finished`), so it makes no `turn_finished` sound. */
+  /** A sub-agent's finished turn has its own hook (`subagent_finished`), so skip the generic `turn_finished` notice. */
   isSubagent?: (sessionId: string) => Promise<boolean>;
   onDecision?: (record: NoticeDecisionRecord) => void;
 };
@@ -173,6 +173,7 @@ export class NotificationService {
     if (this.handled.has(event.id) || (await this.repository.get(id)) !== null) {
       return;
     }
+    if (match.kind === NotificationKind.TurnFinished && match.sessionId !== null && await this.isSubagent?.(match.sessionId)) return;
     const delivered: { personId: string; osOn: boolean; sound: HookSound; decision: NoticeDecision }[] = [];
     const inboxPeople: string[] = [];
     let extra: Channel[] = [];
@@ -182,11 +183,10 @@ export class NotificationService {
       } catch {
       }
     };
-    const silent = match.kind === NotificationKind.TurnFinished && match.sessionId !== null && (await this.isSubagent?.(match.sessionId)) === true;
     for (const personId of await resolveRecipients(match, event, this.recipients)) {
       const focused = this.presence.focusedOn(match.sessionId, personId);
       const preferences = await this.getPreferences(personId);
-      const sound = silent ? HookSound.Off : soundFor(preferences, match.kind);
+      const sound = soundFor(preferences, match.kind);
       const soundWhenFocused = soundWhenFocusedFor(preferences, match.kind);
       if (focused && (sound === HookSound.Off || !soundWhenFocused)) {
         decide(NoticeDecision.SkippedFocused, personId);

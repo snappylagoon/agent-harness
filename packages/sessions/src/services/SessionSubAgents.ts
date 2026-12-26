@@ -303,6 +303,8 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       await ensureSubAgentSessionType(unit);
       const baseLabels = prepared?.labels ?? parent.labels;
       const childLabels: Record<string, string> = { ...baseLabels };
+      if (input.name) childLabels.subagent_name = input.name;
+      else delete childLabels.subagent_name;
       delete childLabels[SUBAGENT_TIME_LIMIT_REACHED_LABEL];
       delete childLabels[CHILD_REASONING_OVERRIDE_LABEL];
       if (input.harness !== undefined || input.model !== undefined || input.reasoning !== undefined) {

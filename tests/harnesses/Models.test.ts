@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { HarnessAvailability, HarnessId } from "@agent-harness/core";
-import { HarnessModelCache, HarnessModelSource, harnessModels, type HarnessAvailabilityState, type HarnessModelRow, type HarnessModelTokenLimit } from "@agent-harness/harnesses";
+import { descriptorOf, parseClaudeModels, HarnessModelCache, HarnessModelSource, harnessModels, type HarnessAvailabilityState, type HarnessModelRow, type HarnessModelTokenLimit } from "@agent-harness/harnesses";
 import { toWire } from "@agent-harness/protocol/case/Case";
 import { HarnessModel } from "@agent-harness/protocol/methods/Harnesses";
 
@@ -26,7 +26,7 @@ describe("harnessModels", () => {
   });
 
   test("descriptor rows carry explicit, sourced limits for their advertised identities", () => {
-    const models = harnessModels(HarnessId.ClaudeCode, ready(1), null).models;
+    const models = descriptorOf(HarnessId.ClaudeCode).models;
     const sonnet = models.find(model => model.id === "sonnet")!;
     expect([sonnet.limits?.contextTokens?.value, sonnet.limits?.maxPromptTokens?.value, sonnet.limits?.maxOutputTokens?.value]).toEqual([1000000, 1000000, 128000]);
     expect(sonnet.limits?.contextTokens?.source).toMatchObject({ kind: HarnessModelSource.Descriptor, field: "max_context_tokens", modelId: "sonnet", scope: "installed_model", harnessVersion: "2.1.263" });
@@ -40,7 +40,7 @@ describe("harnessModels", () => {
     expect(harnessModels(HarnessId.Codex, ready(1), [{ id: "native", name: "Native", reasoning }]).models[0]?.reasoning).toEqual(reasoning);
   });
   test.each([
-    { name: "ready claude_code lists the descriptor rows", id: HarnessId.ClaudeCode, state: ready(1), found: null, source: HarnessModelSource.Descriptor, first: "sonnet", defaults: 1 },
+    { name: "ready claude_code with no discovery offers no aliases", id: HarnessId.ClaudeCode, state: ready(1), found: null, source: HarnessModelSource.ClaudeCli, first: undefined, defaults: 0 },
     { name: "ready grok with discovered rows lists them", id: HarnessId.Grok, state: ready(1), found: acpRows, source: HarnessModelSource.Acp, first: "grok-4", defaults: 1 },
     { name: "ready grok without discovery is empty", id: HarnessId.Grok, state: ready(1), found: null, source: HarnessModelSource.Descriptor, first: undefined, defaults: 0 },
     { name: "ready codex uses account discovery", id: HarnessId.Codex, state: ready(1), found: [{ id: "native", name: "Native", default: true }], source: HarnessModelSource.AppServer, first: "native", defaults: 1 },
@@ -126,10 +126,20 @@ describe("HarnessModelCache", () => {
     expect(list).toMatchObject({ source: HarnessModelSource.Descriptor, models: [] });
   });
 
-  test("a descriptor harness never calls discovery", async () => {
-    const d = counting(async () => acpRows);
-    const list = await new HarnessModelCache(d.discover).list(HarnessId.ClaudeCode, ready(1));
-    expect(d.calls).toHaveLength(0);
-    expect(list.models.length).toBeGreaterThan(0);
+  test.each([HarnessId.ClaudeCode, HarnessId.Codex, HarnessId.Antigravity])("%s replaces profile models on refresh", async id => {
+    let model = "first";
+    const cache = new HarnessModelCache(async () => [{ id: model, name: model }]);
+    await cache.list(id, ready(1));
+    model = "second";
+    expect((await cache.list(id, ready(2))).models.map(row => row.id)).toEqual(["second"]);
+  });
+
+  test("Claude initialization only lists advertised choices", () => {
+    const response = { subtype: "success", request_id: "models", response: { models: [
+      { value: "private", displayName: "Private", supportedEffortLevels: ["high"] }, { value: "" }, null,
+    ] } };
+    expect(parseClaudeModels(JSON.stringify({ type: "control_response", response }))).toEqual([
+      { id: "private", name: "Private", reasoning: { supportedEfforts: ["high"] } },
+    ]);
   });
 });

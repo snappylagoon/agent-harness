@@ -221,21 +221,24 @@ Host: `getSessionAgent`, `bindSessionAgent`, `unbindSessionAgent`, `listSessionA
 
 **A catalog delegate.** An `AiDelegate` (`@agent-harness/agent/Delegates`) may name a catalog agent: `agentId`. When a session host runs it, the child session is made with a `delegate`-role row of `session_agents` (revision and snapshot as for a primary binding, `bound_by` the caller) and runs as that agent: `SessionDelegateRunner` hands the child the host's own agent source, so the same overlay applies (the agent's instructions, skills, servers, and the agent layer of the settings ladder, which reads the active primary row, else the delegate row). The child's `agentRef` is the catalog id. A delegate with no `agentId` is as before: its own agent, no row, `agentRef` its name. An agent that is not in the catalog (`agent_not_found`) or that names what this host lacks (`agent_unresolved`) makes the delegate call fail before any child session is made; the lead's model reads the refusal as a tool error and goes on.
 
-**Offering the catalog.** A chat with a bound agent is offered `agent_list` (the agents it can start, each with its `description`) and `agent_start` (`{ agents: [{ agent, task, harness?, model?, reasoning?, issue?, task_folder? }] }`, 1 to 10 entries, started together). A project chat is offered them too, and the host option `catalogDelegates: true` turns the offer on for a chat that is not bound. The agents are every agent in the catalog that this host can run, the lead itself included; a `delegates` list on the lead narrows them to those named. A session that is itself a delegate is offered neither tool, so sub-agents never start sub-agents. When one call starts several agents, each child's `parentCallId` is the call id with `#<entry>`. The host option `delegateToolPerAgent: true` offers one `agent_<id>` tool for each agent in place of the two (the self-edit source worker uses it).
+**Offering the catalog.** A chat with a bound agent is offered `agent_list` (the agents it can start, each with its `description`) and `agent_start` (`{ agents: [{ agent, task, name?, harness?, model?, reasoning?, issue?, task_folder? }] }`, 1 to 10 entries, started together). A project chat is offered them too, and the host option `catalogDelegates: true` turns the offer on for a chat that is not bound. The agents are every agent in the catalog that this host can run, the lead itself included; a `delegates` list on the lead narrows them to those named. A session that is itself a delegate is offered neither tool, so sub-agents never start sub-agents. When one call starts several agents, each child's `parentCallId` is the call id with `#<entry>`. The host option `delegateToolPerAgent: true` offers one `agent_<id>` tool for each agent in place of the two (the self-edit source worker uses it).
 
 **Harness and model.** A catalog delegate inherits the lead’s harness unless the entry specifies `harness`. To switch harnesses, supply a model from the target harness. Use `agent-harness` for catalogue addresses such as `deepseek:deepseek-flash`. Native harnesses (`codex`, `claude_code`, `grok`, `antigravity`) accept the model ids listed by `harnesses.models` for that harness. A Codex lead that supplies a DeepSeek catalogue address without switching harnesses receives an input error. Changing harnesses clears inherited reasoning.
 
 ### Per-subagent reasoning overrides
 
+An optional `name` sets the child’s display label. Use a single nonblank line of up to 80 characters. The agent ID still determines permissions and routing. A child keeps its name when parent labels change, and its own children do not inherit that name.
+
 The public delegation tools expose optional per-child `harness`, `model` and `reasoning`, forwarded through `IAiDelegateRunner.run` and validated before child creation.
 
-Each `agent_start` entry accepts its own optional `reasoning`: `{ agents: [{ agent, task, harness?, model?, reasoning?, issue?, task_folder? }] }`. Each individual `agent_<id>` tool accepts the same optional field. It belongs to the entry, never to the batch envelope, and affects only that child. For example:
+Each `agent_start` entry accepts its own optional `reasoning`: `{ agents: [{ agent, task, name?, harness?, model?, reasoning?, issue?, task_folder? }] }`. Each individual `agent_<id>` tool accepts the same optional field. It belongs to the entry, never to the batch envelope, and affects only that child. For example:
 
 ```json
 {
   "agents": [
     {
       "agent": "explorer",
+      "name": "API explorer",
       "task": "Find the relevant code",
       "reasoning": "low"
     },

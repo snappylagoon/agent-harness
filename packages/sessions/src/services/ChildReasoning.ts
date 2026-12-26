@@ -51,6 +51,8 @@ export const CHILD_REASONING_OVERRIDE_LABEL = "subagent_reasoning_override";
 
 export function inheritedChildLabels(parent: Readonly<Record<string, string>>, child: Readonly<Record<string, string>>): Record<string, string> {
   const labels = { ...parent };
+  if (child.subagent_name) labels.subagent_name = child.subagent_name;
+  else delete labels.subagent_name;
   delete labels[CHILD_REASONING_OVERRIDE_LABEL];
   if (child[CHILD_REASONING_OVERRIDE_LABEL] === "true") {
     labels[CHILD_REASONING_OVERRIDE_LABEL] = "true";

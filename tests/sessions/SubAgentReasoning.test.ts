@@ -126,7 +126,7 @@ test.each([
   const ran = await runner.run({
     delegate: { name: "researcher", description: "Finds.", agent: delegateAgent("researcher", new ScriptedGenerator(answer("done"))) },
     task: "find", callId: "call", caller: ann, approver: null, signal: undefined, instructions: undefined,
-    model, reasoning, budget: {},
+    name: "QA-1", model, reasoning, budget: {},
   });
   // Commit and reload through the repository; the override must be durable.
   await world.uow.commit();
@@ -138,6 +138,7 @@ test.each([
     await world.uow.commit();
   }
   const child = (await world.uow.sessions.get(ran.childSessionId!))!;
+  expect(child.labels.subagent_name).toBe("QA-1");
   expect(child.labels.team).toBe("second");
   const later = await generate(world.env, { caller: ann, sessionId: child.id, message: "continue" });
   const text = (later.turn.snapshot["settings"] as { generation: { text: { model: string; reasoning?: string } } }).generation.text;

@@ -20,6 +20,7 @@ export interface SpawnResult {
 export interface SpawnOptions {
   readonly env: Record<string, string>;
   readonly timeoutMs: number;
+  readonly stdin?: string;
 }
 
 export type ProbeSpawn = (argv: readonly string[], options: SpawnOptions) => Promise<SpawnResult>;
@@ -62,7 +63,7 @@ function killTree(proc: { readonly pid: number; kill(): void }): void {
 export const bunSpawn: ProbeSpawn = async (argv, options) => {
   let proc: ReturnType<typeof Bun.spawn>;
   try {
-    proc = Bun.spawn([...argv], { env: options.env, stdin: "ignore", stdout: "pipe", stderr: "pipe", windowsHide: true });
+    proc = Bun.spawn([...argv], { env: options.env, stdin: options.stdin === undefined ? "ignore" : new Blob([options.stdin]), stdout: "pipe", stderr: "pipe", windowsHide: true });
   } catch {
     return { exitCode: null, stdout: "", stderr: "", timedOut: false };
   }
@@ -139,6 +140,9 @@ export class HarnessProbe {
     }
     const spawn = options.spawn ?? bunSpawn;
     const spawnOptions: SpawnOptions = { env: runtime === null ? minimalEnv(process.env, pathEnv) : { ...runtime.env }, timeoutMs: options.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS };
+    if (descriptor.id === HarnessId.ClaudeCode && process.env.CLAUDE_CONFIG_DIR) {
+      spawnOptions.env.CLAUDE_CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR;
+    }
     const versionRun = await spawn([...command, ...descriptor.versionArgv], spawnOptions);
     if (versionRun.timedOut || versionRun.exitCode !== 0) {
       return missing;

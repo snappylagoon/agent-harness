@@ -19,9 +19,11 @@ export function launchEntries(input: ToolView["input"]): readonly ToolView["inpu
 }
 
 function startLabel(name: string, input: ToolView["input"]): string {
+  const single = launchEntries(input);
+  const label = single.length === 1 ? single[0]?.name : undefined;
+  if (typeof label === "string" && label.trim()) return `Start ${label.trim()}`;
   if (name !== AGENT_START) return `Start ${agentLabel(name)}`;
-  const entries = launchEntries(input);
-  const only = entries.length === 1 ? entries[0]?.agent : undefined;
+  const only = single.length === 1 ? single[0]?.agent : undefined;
   return typeof only === "string" ? `Start ${agentLabel(only)}` : "Start agents";
 }
 
@@ -62,6 +64,7 @@ export type Delegation = {
   readonly sessionId: string;
   readonly jobId: string;
   readonly agentRef: string;
+  readonly name?: string;
   readonly task: string;
 };
 
@@ -77,7 +80,7 @@ export function delegationsOf(view: Pick<TurnView, "parts" | "tools">): Delegati
       const handle = parseJobHandle(lines[index] ?? null);
       if (handle === null) return;
       const key = entries.length > 1 ? `${tool.callId}#${index}` : tool.callId;
-      found.push({ callId: tool.callId, key, sessionId: handle.session_id, jobId: handle.job_id, agentRef: handle.tool, task: typeof entry.task === "string" ? entry.task : "" });
+      found.push({ callId: tool.callId, key, sessionId: handle.session_id, jobId: handle.job_id, agentRef: handle.tool, ...(typeof entry.name === "string" && entry.name.trim() ? { name: entry.name.trim() } : {}), task: typeof entry.task === "string" ? entry.task : "" });
     });
   }
   return found;
@@ -209,8 +212,8 @@ export function summaryDetails(summary: Summary): string {
   return [summary.elapsedMs === null ? null : formatElapsed(summary.elapsedMs), summary.tokens > 0 ? `${tokenLabel(summary.tokens)} tokens` : null].filter(part => part !== null).join(" · ");
 }
 
-export function reportLabel(agentRef: string): string {
-  return `Message from ${agentLabel(agentRef)}`;
+export function reportLabel(agentRef: string, name?: string): string {
+  return `Message from ${name ?? agentLabel(agentRef)}`;
 }
 
 export function backgroundJobLabel(toolName: string): string {
@@ -235,8 +238,8 @@ export function questionLabel(agentRef: string): string {
 export const SubAgentRowPrefix = { Starting: "Starting", Started: "Started" } as const;
 export type SubAgentRowPrefix = (typeof SubAgentRowPrefix)[keyof typeof SubAgentRowPrefix];
 
-export function agentRowLabel(prefix: SubAgentRowPrefix, agentRef: string): string {
-  return `${prefix} ${agentLabel(agentRef)}`;
+export function agentRowLabel(prefix: SubAgentRowPrefix, agentRef: string, name?: string): string {
+  return `${prefix} ${name ?? agentLabel(agentRef)}`;
 }
 
 export function subAgentActivity(turns: readonly Pick<TurnView, "parts" | "tools" | "live">[]): string {

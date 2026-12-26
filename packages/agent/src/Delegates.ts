@@ -81,6 +81,7 @@ export interface IAiDelegateRunner {
   run(input: {
     readonly delegate: AiDelegate;
     readonly task: string;
+    readonly name?: string;
     readonly callId: string;
     readonly caller: AiCaller | null;
     readonly approver: AiApprover | null;
@@ -97,6 +98,8 @@ export interface IAiDelegateRunner {
 }
 
 export type AiDelegateHost = { approver(): AiApprover | null };
+
+const NAME_PROPERTY = { type: "string", minLength: 1, maxLength: 80, description: "Optional display name for this child." } as const;
 
 const TASK_PROPERTY = {
   type: "string",
@@ -143,6 +146,7 @@ export function delegateSchemaOf(delegate: Pick<AiDelegate, "issue" | "validateM
   return {
     type: "object",
     properties: {
+      name: NAME_PROPERTY,
       task: TASK_PROPERTY,
       ...(issue ? { issue: ISSUE_PROPERTY } : {}),
       ...(delegate.taskFolder === undefined ? {} : { task_folder: TASK_FOLDER_PROPERTY }),
@@ -170,6 +174,7 @@ function startSchemaOf(delegates: readonly AiDelegate[]) {
           type: "object",
           properties: {
             agent: { type: "string", enum: delegates.map((delegate) => delegate.agentId ?? delegate.name), description: `An agent id, as ${AGENT_LIST} gives it.` },
+            name: NAME_PROPERTY,
             task: TASK_PROPERTY,
             ...(has("issue") ? { issue: ISSUE_PROPERTY } : {}),
             ...(has("taskFolder") ? { task_folder: TASK_FOLDER_PROPERTY } : {}),
@@ -294,6 +299,10 @@ export class AiDelegateRuntime implements IAiToolRuntime {
   }
 
   private async startOne(delegate: AiDelegate, call: AiToolInvocation): Promise<AiToolOutcome> {
+    const name = call.input["name"];
+    if (name !== undefined && (typeof name !== "string" || !name.trim() || name.length > NAME_PROPERTY.maxLength || /[\r\n]/.test(name))) {
+      return aiToolFailedWith(AiToolErrorKind.Input, AiErrorCode.InvalidInput, "name: give a single line of up to 80 characters");
+    }
     const task = call.input["task"];
     if (typeof task !== "string" || task.trim() === "") {
       return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", "task: give the sub-agent a task, as text");
@@ -452,6 +461,7 @@ export class AiDelegateRuntime implements IAiToolRuntime {
         return await call.delegates.run({
           delegate,
           task,
+          ...(typeof call.input["name"] === "string" ? { name: call.input["name"].trim() } : {}),
           callId: call.callId,
           caller: call.caller,
           approver: this.host.approver(),

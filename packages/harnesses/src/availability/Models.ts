@@ -1,4 +1,4 @@
-import { HarnessAvailability, type HarnessId } from "@agent-harness/core";
+import { HarnessAvailability, HarnessId } from "@agent-harness/core";
 
 import { UNPROBED, type HarnessAvailabilityState } from "./Availability";
 import { HarnessModelSource, descriptorOf, type HarnessModelLimits, type HarnessModelRow, type HarnessModelTokenLimit } from "./Descriptors";
@@ -60,8 +60,9 @@ export function harnessModels(id: HarnessId, state: HarnessAvailabilityState, di
     return { ...base, source: descriptorOf(id).modelDiscovery.source, models: [] };
   }
   if (discovered !== null && discovered.length > 0) {
-    return { ...base, source: descriptorOf(id).modelDiscovery.source === HarnessModelSource.AppServer ? HarnessModelSource.AppServer : HarnessModelSource.Acp, models: discovered.map(viewOf) };
+    return { ...base, source: descriptorOf(id).modelDiscovery.source, models: discovered.map(viewOf) };
   }
+  if (id === HarnessId.ClaudeCode) return { ...base, source: HarnessModelSource.ClaudeCli, models: [] };
   return { ...base, source: HarnessModelSource.Descriptor, models: descriptorOf(id).models.map(viewOf) };
 }
 

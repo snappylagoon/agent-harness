@@ -1,5 +1,5 @@
 import { AiErrorCode, HarnessAvailability, HarnessId, TerminalShellKind, TerminalStatus, TerminalWaitReason, TerminalWaitUntil, type AiCaller } from "@agent-harness/core";
-import { antigravityRuntime, codexRuntime, discoverAntigravityModels, discoverCodexModels } from "@agent-harness/harnesses";
+import { antigravityRuntime, codexRuntime, discoverAntigravityModels, discoverClaudeModels, discoverCodexModels } from "@agent-harness/harnesses";
 import { AvailabilityEventKind, HARNESS_DESCRIPTORS, HarnessModelCache, HarnessProbe, UNPROBED, availabilityFlags, descriptorOf, type HarnessAvailabilityState, type HarnessModelDiscover, type HarnessModelList } from "@agent-harness/harnesses";
 
 import { TerminalError } from "../terminals/Errors";
@@ -165,7 +165,7 @@ export class HarnessesState {
                 ? discoverCodexModels()
                 : id === HarnessId.Antigravity
                   ? discoverAntigravityModels()
-                  : Promise.resolve(null)
+                  : id === HarnessId.ClaudeCode ? discoverClaudeModels() : Promise.resolve(null)
           : undefined),
     );
     return this.#models;

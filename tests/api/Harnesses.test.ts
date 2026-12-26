@@ -21,7 +21,7 @@ const resolve = (descriptor: { readonly id: string; readonly executable: string 
 let server: Running;
 
 beforeAll(async () => {
-  server = await startServer({ harnesses: { probe: new HarnessProbe({ resolve: resolve as never, spawn }) } });
+  server = await startServer({ harnesses: { probe: new HarnessProbe({ resolve: resolve as never, spawn }), discover: async () => [{ id: "sonnet", name: "Sonnet" }] } });
 }, 60_000);
 afterAll(cleanup);
 
@@ -73,7 +73,7 @@ describe("harnesses.models over REST", () => {
     expect(METHODS["harnesses.models"].result.safeParse(ran.json.data).success).toBe(true);
     const by = (id: string) => ran.json.data.harnesses.find((row: { harness_id: string }) => row.harness_id === id);
     expect(by(HarnessId.ClaudeCode).models.map((m: { id: string }) => m.id)).toContain("sonnet");
-    expect(by(HarnessId.ClaudeCode)).toMatchObject({ state: "ready", source: "descriptor" });
+    expect(by(HarnessId.ClaudeCode)).toMatchObject({ state: "ready", source: "claude_cli" });
     expect(by(HarnessId.Codex)).toMatchObject({ state: "signed_out", models: [] });
   });
 

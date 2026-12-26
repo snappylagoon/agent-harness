@@ -51,7 +51,7 @@ describe("sub-agent execution disclosure", () => {
       query.setQueryData(keys.sessions.root("lead"), { rootId: "lead", projectId: null });
       query.setQueryData(keys.agents.of({ sessionId: "lead" }), [
         { id: "other", agentRef: "other", model: "lab/other-model", execution: { requested: { model: "lab/other-model", reasoning: "low" }, reasoningSource: "override", effective: { model: "lab/other-model", reasoning: "low", source: "result_context" } } },
-        { id: "child", agentRef: "researcher", title: "Child task", task: "Child task", agentState: "done", agentStateCause: null, startedAt: null, endedAt: null, totalTokens: 0, ...execution },
+        { id: "child", labels: { subagent_name: "QA-1" }, agentRef: "researcher", title: "Child task", task: "Child task", agentState: "done", agentStateCause: null, startedAt: null, endedAt: null, totalTokens: 0, ...execution },
       ]);
       const ui = render(
         <ClientProvider value={{ mode: "demo", client: {} as AgentClient, label: "Fake" }}>
@@ -62,6 +62,7 @@ describe("sub-agent execution disclosure", () => {
       );
       expect(ui.queryByRole("definition")).toBeNull();
       const trigger = ui.container.querySelector<HTMLButtonElement>("[data-slot=subagent-trigger]")!;
+      expect(trigger.getAttribute("aria-label")).toBe("Started QA-1");
       fireEvent.click(trigger);
       const drawer = ui.getByRole("button", { name: "Execution details" });
       expect(drawer.getAttribute("aria-expanded")).toBe("false");

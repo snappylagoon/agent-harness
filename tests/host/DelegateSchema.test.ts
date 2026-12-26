@@ -77,17 +77,17 @@ describe("the delegate tool schema", () => {
       name: "worker", description: "Works.", grouped: true, agent, selection,
       validateModel: async address => address === "deepseek:deepseek-flash" ? null : "unknown model",
     }]);
-    const entry = { agent: "worker", task: "work", reasoning, ...(harness && { harness }), ...(model && { model }) };
+    const entry = { agent: "worker", name: "  QA-1  ", task: "work", reasoning, ...(harness && { harness }), ...(model && { model }) };
     const seen: unknown[] = [];
     const result = await runtime.invoke({
       ...AiToolInvocationSchema.parse({ callId: "call", tool: AGENT_START, enabled: aiToolListOf([AGENT_START]), input: { agents: [entry] } }),
       delegates: { run: async input => {
-        seen.push([input.harness, input.model, input.reasoning]);
+        seen.push([input.name, input.harness, input.model, input.reasoning]);
         return { response: await agent.request(input.task), childSessionId: "child" };
       } },
     });
     expect(result.kind).toBe(accepted ? "completed" : "failed");
-    expect(seen).toEqual(accepted ? [[harness, model, reasoning]] : []);
+    expect(seen).toEqual(accepted ? [["QA-1", harness, model, reasoning]] : []);
   });
 
   test.each([

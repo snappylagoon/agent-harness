@@ -263,7 +263,7 @@ Then build and run the managed desktop as before. The Bedrock models stay unreac
 `stress-mock` and `stress-mock-wide` (`config/profiles/`) are for the stress test only. They use no network and cost nothing. The one provider `stress` has no credential. The plugin `provider-stress` answers every call from a script (see [PLUGINS.md](PLUGINS.md) for its options). The models are `stress:mock` (the default), `stress:mock-fast`, `stress:mock-slow` and `stress:scripted`.
 
 - Select one with `AGENT_HARNESS_MODEL_PROFILE=stress-mock` or `stress-mock-wide` when you build the managed desktop. For the breadth mode, run from source with the same variable.
-- `stress-mock-wide` is the same profile with the caps raised to 64: the 4 model streams and the 3 running delegates (the `limits` option of the `stress` row).
+- `stress-mock-wide` is the same profile with the caps raised to 64: the 4 model streams and the 3 running subagents (the `limits` option of the `stress` row).
 - Each profile also mounts the stress door (`stress-door`, `@agent-harness/plugin-providers/StressDoor`). The door writes `<data>/stress/driver.json` for the stress driver.
 - Only a `stress-*` profile may mount the door. `tests/guards/StressDoorOnlyInStressProfiles.test.ts` checks this: every `stress-*` profile mounts it once, no other plugin list mounts it, and no stress profile has a `credential_ref`.
 

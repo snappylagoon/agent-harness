@@ -257,19 +257,21 @@ Safe mode means only bundled plugins mount. A plugin of any other tier is refuse
 
 `KILL_ORDER` lists the stages. Until w2 and w4 land, the `hooks` and `turn_tools` stages have no handler and are skipped. The global kill flag, `plugins.kill_all.set { enabled }`, makes the kernel refuse a plugin that is not bundled at register and mount, and stops the hooks of the running ones once. Bundled plugins are not affected. Each kill is recorded as a `kill` audit fact.
 
-## Delegate options (r1)
+## Assignment options (r1)
 
-`delegate_options` lets a plugin say what the tool of a catalog delegate takes: the `issue` argument (`optional` or `required`) and the `task_folder` argument (`optional`). A plugin registers an entry with `registerDelegateOptions` into the `delegates` registry (`packages/kernel/src/Delegates.ts`). The capability has no scope (unscoped). The registry gate throws `capability_denied` when the plugin has no grant (default closed), so with no grant no entry exists.
+Assignable agent offers are exposed through `ctx.assignableAgents`. The legacy capability and registration spellings below are compatibility identifiers.
+
+`delegate_options` lets a plugin say what the tool of a catalog assignment takes: the `issue` argument (`optional` or `required`) and the `task_folder` argument (`optional`). A plugin registers an entry with `registerDelegateOptions` into the `delegates` registry (`packages/kernel/src/Delegates.ts`). The capability has no scope (unscoped). The registry gate throws `capability_denied` when the plugin has no grant (default closed), so with no grant no entry exists.
 
 - The registry id gets exactly one `plugin:<row>:` prefix. The host forces it: a given `plugin:` or `builtin:` prefix is stripped.
-- The host asks each entry once per delegate at each turn start, not at each call (`packages/host/src/PluginDelegates.ts`). It folds the answers field by field in install order. No plugin can lower what another plugin set. A delegate that no plugin spoke for takes neither argument.
+- The host asks each entry once per assignable agent at each turn start, not at each call (`packages/host/src/PluginDelegates.ts`). It folds the answers field by field in install order. No plugin can lower what another plugin set. A subagent that no plugin spoke for takes neither argument.
 - An entry that throws, is too slow or returns junk adds nothing and never fails the turn. Unknown keys are dropped.
 - The entries of a plugin leave when the plugin unmounts, is disabled or reloads.
 - Under the global kill (`pluginHooks: false`) only bundled plugins contribute.
 
 ## Proof: issue-gate (w7)
 
-The issue-first guard moved from the host core into the bundled plugin `issue-gate` (`packages/plugin-issue-gate`). It declares `inject: ["hooks", "delegates"]` and two capabilities, `hooks_gate` and `delegate_options`. It registers one gate hook (``plugin:issue-gate:issue_before_delegation``, matcher `agent_*`) and decides from `call.lookups` (`getSession().projectId`, `getIssue(number)`), with the same rules and block texts as the former core guard. Its delegate options entry (``plugin:issue-gate:issue_delegate_options``) supplies the `issue` and `task_folder` arguments (both `optional`) to every catalog delegate of a chat that has a project; a chat with no project gets neither. The host core no longer adds them (`hostDefaultOptions` was deleted), so a host with no `issue-gate` row has no such argument. Bundled plugins get their grants automatically, so no approval is needed; with no grant nothing is registered (default closed). The table of cases is in `tests/host/IssueGatePlugin.test.ts`; the core entry (`issueBeforeDelegationHook`) and its test were deleted, and `builtin:secret_scrub` stays in core. Golden G62 runs the plugin in the live host.
+The issue-first guard moved from the host core into the bundled plugin `issue-gate` (`packages/plugin-issue-gate`). It declares `inject: ["hooks", "delegates"]` and two capabilities, `hooks_gate` and `delegate_options`. It registers one gate hook (``plugin:issue-gate:issue_before_delegation``, matcher `agent_*`) and decides from `call.lookups` (`getSession().projectId`, `getIssue(number)`), with the same rules and block texts as the former core guard. Its assignment options entry (``plugin:issue-gate:issue_delegate_options``) supplies the `issue` and `task_folder` arguments (both `optional`) to every catalog assignment of a chat that has a project; a chat with no project gets neither. The host core no longer adds them (`hostDefaultOptions` was deleted), so a host with no `issue-gate` row has no such argument. Bundled plugins get their grants automatically, so no approval is needed; with no grant nothing is registered (default closed). The table of cases is in `tests/host/IssueGatePlugin.test.ts`; the core entry (`issueBeforeDelegationHook`) and its test were deleted, and `builtin:secret_scrub` stays in core. Golden G62 runs the plugin in the live host.
 
 ## Proof: script-tools
 

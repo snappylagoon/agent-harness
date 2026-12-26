@@ -69,7 +69,7 @@ The on-demand listing in the system message is capped: a description (with its `
 
 A skill's entry has a `version`: a short hash of its text, files and fields. The trace records it with each call of the skill (a `$name` mention, the `skills` tool), so it names the exact text that was used.
 
-`context: fork` makes the skill a task for the `delegate` tool (the model hands it to a sub-agent, `agent` names which; `/delegate` is the same instruction). `paths` (globs, a comma separated string or a list) offers the skill only in a session whose working folder holds a matching file.
+`context: fork` asks the model to hand the skill's task to a subagent (`agent` names which). The assignment uses the available `agent_*` tools; `!delegate` is the shipped user-prompt example for asking for an assignment. `paths` (globs, a comma separated string or a list) offers the skill only in a session whose working folder holds a matching file.
 
 ## Dynamic context
 

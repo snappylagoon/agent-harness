@@ -1,9 +1,9 @@
-# Profile "stress-mock-wide": for the stress test only. No network, no cost. The wide variant raises the model-stream and running-delegate caps to 64.
+# Profile "stress-mock-wide": for the stress test only. No network, no cost. The wide variant raises the model-stream and running-subagent caps to 64.
 # The door writes <data>/stress/driver.json for the stress driver; only a `stress-*` profile may mount it.
 plugins:
   - id: stress
     module: "@agent-harness/plugin-providers/Stress"
-    options: { statsFile: "${data}/stress/mock-stats.json", limits: { modelStreams: 64, runningDelegates: 64 } }
+    options: { statsFile: "${data}/stress/mock-stats.json", limits: { modelStreams: 64, runningSubagents: 64 } }
   - id: stress-door
     module: "@agent-harness/plugin-providers/StressDoor"
     options: { dataDir: "${data}" }

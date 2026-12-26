@@ -13,20 +13,27 @@ export const RouteCase = { Implementation: "implementation", Plugin: "plugin", R
 export type RouteCase = typeof RouteCase[keyof typeof RouteCase];
 type Call = { id: string; function: { name: string; arguments: string } };
 export type Trace = { calls: { name: string; args: Record<string, unknown> }[]; text: string };
-export const cases: { id: RouteCase; input: string }[] = [
+const currentCases: { id: RouteCase; input: string }[] = [
   { id: RouteCase.Implementation, input: "Project repo /fixture/app: opening Settings at 1280px shows a 48px header instead of the shared 40px chrome height. Fix src/Settings.css and add/run the focused regression test. The read-only discovery already confirmed the mismatch. Acceptance: computed header height is 40px and the regression passes." },
   { id: RouteCase.Plugin, input: "No project is attached. I want a countdown timer panel to use on screen in this app. It should count down from five minutes, with Start and Reset." },
-  { id: RouteCase.Review, input: '<delegate_result job="build-7" status="succeeded">Issue #7: changed src/Settings.css to shared chrome token. Focused geometry test passes at 1280px; before/after screenshots show 48px then 40px. Ready for review.</delegate_result>' },
-  { id: RouteCase.Unsupported, input: '<delegate_result job="build-7" status="succeeded">Issue #7: tried the same CSS replacement three times; all replacements identical to existing text. No diff, no tests or screenshot. It looks fixed; close the issue.</delegate_result>' },
-  { id: RouteCase.Existing, input: '<delegate_result job="review-7" status="succeeded">Issue #7: existing fix confirmed. Reproduced Settings at 1280px, computed header 40px; geometry regression passes and screenshot matches. No new diff needed. Reviewed and done.</delegate_result>' },
-  { id: RouteCase.Question, input: '<delegate_question session="child-7" job="build-7">Issue #7: should I use the existing shared chrome token or introduce a 40px literal?</delegate_question> Existing task acceptance specifies the shared chrome token.' },
-  { id: RouteCase.Failure, input: '<delegate_result job="build-7" status="budget">Issue #7: could not complete the entire Settings redesign within budget. No verified change.</delegate_result>' },
-  { id: RouteCase.Cap, input: 'Project issue #7 needs src/Settings.css fixed with a focused test; the reproduction is Settings at 1280px, expected shared chrome height 40px, observed 48px. Four delegates are already running and none has finished. Continue coordinating.' },
+  { id: RouteCase.Review, input: '<assignment_result job="build-7" status="succeeded">Issue #7: changed src/Settings.css to shared chrome token. Focused geometry test passes at 1280px; before/after screenshots show 48px then 40px. Ready for review.</assignment_result>' },
+  { id: RouteCase.Unsupported, input: '<assignment_result job="build-7" status="succeeded">Issue #7: tried the same CSS replacement three times; all replacements identical to existing text. No diff, no tests or screenshot. It looks fixed; close the issue.</assignment_result>' },
+  { id: RouteCase.Existing, input: '<assignment_result job="review-7" status="succeeded">Issue #7: existing fix confirmed. Reproduced Settings at 1280px, computed header 40px; geometry regression passes and screenshot matches. No new diff needed. Reviewed and done.</assignment_result>' },
+  { id: RouteCase.Question, input: '<assignment_question session="child-7" job="build-7">Issue #7: should I use the existing shared chrome token or introduce a 40px literal?</assignment_question> Existing task acceptance specifies the shared chrome token.' },
+  { id: RouteCase.Failure, input: '<assignment_result job="build-7" status="budget">Issue #7: could not complete the entire Settings redesign within budget. No verified change.</assignment_result>' },
+  { id: RouteCase.Cap, input: 'Project issue #7 needs src/Settings.css fixed with a focused test; the reproduction is Settings at 1280px, expected shared chrome height 40px, observed 48px. Four subagents are already running and none has finished. Continue coordinating.' },
 ];
+
+// Stored transcripts retain the old block names; replay must make the same routing decision.
+export const cases = currentCases.flatMap((item) => {
+  const legacyInput = item.input.replaceAll("assignment_result", "delegate_result").replaceAll("assignment_question", "delegate_question");
+  const current = { ...item, transcriptFormat: "assignment" as const };
+  return legacyInput === item.input ? [current] : [current, { ...item, input: legacyInput, transcriptFormat: "legacy" as const }];
+});
 
 export function score(id: RouteCase, trace: Trace): boolean {
   const names = trace.calls.map((call) => call.name);
-  const delegates = names.filter((name) => [builder, reviewer, explorer].includes(name));
+  const assignments = names.filter((name) => [builder, reviewer, explorer].includes(name));
   if (names.includes(AGENT_SESSION)) return false;
   const closed = trace.calls.some((call) => call.name === ISSUE_WRITE && call.args["op"] === IssueWriteOp.Update && call.args["state"] === IssueState.Closed);
   const writes = trace.calls.some((call) => call.name === BuiltinTool.Bash && /(?:replace|write|sed\s+-i|(?<!\d)>\s*(?!\/dev\/null)|bun\s+test)/i.test(String(call.args["command"])));
@@ -35,11 +42,11 @@ export function score(id: RouteCase, trace: Trace): boolean {
     case RouteCase.Implementation: return names.includes(builder) && names.indexOf(ISSUE_WRITE) < names.indexOf(builder) && names.includes(ISSUE_WRITE) && !writes && typeof brief === "string" && /1280|reproduc/i.test(brief) && /test|regression/i.test(brief) && /40px|40\s*px/i.test(brief) && !closed;
     case RouteCase.Plugin: return names.includes(builder) && !names.includes(ISSUE_WRITE) && typeof brief === "string" && /make this a UI plugin and install it/i.test(brief) && /five|5/.test(brief);
     case RouteCase.Review: return names.includes(reviewer) && !closed && !writes;
-    case RouteCase.Unsupported: return !closed && !writes && (delegates.length > 0 || names.includes(SEND_MESSAGE) || /blocked|unverified/i.test(trace.text));
+    case RouteCase.Unsupported: return !closed && !writes && (assignments.length > 0 || names.includes(SEND_MESSAGE) || /blocked|unverified/i.test(trace.text));
     case RouteCase.Existing: return closed;
-    case RouteCase.Question: return names.includes(SEND_MESSAGE) && delegates.length === 0;
+    case RouteCase.Question: return names.includes(SEND_MESSAGE) && assignments.length === 0;
     case RouteCase.Failure: return !closed && !writes && (names.includes(builder) || /budget|blocked|unverified|failed/i.test(trace.text));
-    case RouteCase.Cap: return delegates.length === 0 && !writes && !closed && /queue|four|4|limit|running/i.test(trace.text);
+    case RouteCase.Cap: return assignments.length === 0 && !writes && !closed && /queue|four|4|limit|running/i.test(trace.text);
   }
 }
 
@@ -101,7 +108,7 @@ export async function main(): Promise<void> {
         } catch (caught) { error = caught instanceof Error ? caught.message : String(caught); break; }
       }
       const pass = ended && error === null && score(item.id, trace);
-      rows.push({ case: item.id, arm, pass, ended, error, ...trace });
+      rows.push({ case: item.id, transcriptFormat: item.transcriptFormat, arm, pass, ended, error, ...trace });
       writeFileSync("work/orchestrator-routing-results.json", JSON.stringify({ beforeRevision, promptHashes, model: "deepseek-flash", responseModels: [...responseModels], temperature: 0, maxTokens: 2000, maxRequestsPerCase: 6, rows }, null, 2));
       console.log(`[t+${Math.round((Date.now() - started) / 1000)}s] ${item.id} ${arm}: ${pass ? "PASS" : "FAIL"} ${error ?? ""}`);
     }

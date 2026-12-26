@@ -30,7 +30,7 @@ test.each(["--soak", "--scenario=R1", "--profile=stress-mock-wide", "--hours=1",
 });
 
 test("configuration captures defaults and refuses an inherited limit override", () => {
-  expect(desktopRampConfiguration({})).toMatchObject({ profile: "stress-mock", limits: { modelStreams: 4, runningDelegates: 3, maxConcurrentStarts: 8, maxLiveSubagentsPerTree: 16 } });
+  expect(desktopRampConfiguration({})).toMatchObject({ profile: "stress-mock", limits: { modelStreams: 4, runningSubagents: 3, maxConcurrentStarts: 8, maxLiveSubagentsPerTree: 16 } });
   expect(() => desktopRampConfiguration({ AGENT_HARNESS_STRESS_LIMITS: "{}" })).toThrow("to be unset");
 });
 

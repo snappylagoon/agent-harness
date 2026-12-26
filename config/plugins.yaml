@@ -152,7 +152,7 @@ plugins:
   # own subagents). The calling session and the caller come
   # from the call; text that crosses passes the secret scrubber. An agent lists the tools in tools.enabled to use them.
   - id: delegate-talk
-    module: ./packages/plugin-tools/src/DelegateTalk.ts
+    module: ./packages/plugin-tools/src/AgentTalk.ts
   - id: tools-worktrees
     module: ./packages/plugin-tools/src/Worktrees.ts
 

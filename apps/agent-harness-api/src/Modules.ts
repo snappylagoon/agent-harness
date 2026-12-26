@@ -59,6 +59,8 @@ import * as capabilitySample from "@agent-harness/plugin-capability-sample/Sampl
 import * as capabilitySampleProbe from "@agent-harness/plugin-capability-sample/Probe";
 import * as toolsBuiltin from "@agent-harness/plugin-tools/Builtin";
 import * as toolsIssues from "@agent-harness/plugin-tools/Issues";
+import * as toolsAgentTalk from "@agent-harness/plugin-tools/AgentTalk";
+import * as toolsAssignments from "@agent-harness/plugin-tools/Assignments";
 import * as toolsDelegateTalk from "@agent-harness/plugin-tools/DelegateTalk";
 import * as toolsWorktrees from "@agent-harness/plugin-tools/Worktrees";
 import * as toolsDelegates from "@agent-harness/plugin-tools/Delegates";
@@ -144,6 +146,8 @@ export const BUNDLED_MODULES: Readonly<Record<string, object>> = {
   "@agent-harness/plugin-capability-sample/Probe": capabilitySampleProbe,
   "@agent-harness/plugin-tools/Builtin": toolsBuiltin,
   "@agent-harness/plugin-tools/Issues": toolsIssues,
+  "@agent-harness/plugin-tools/AgentTalk": toolsAgentTalk,
+  "@agent-harness/plugin-tools/Assignments": toolsAssignments,
   "@agent-harness/plugin-tools/DelegateTalk": toolsDelegateTalk,
   "@agent-harness/plugin-tools/Worktrees": toolsWorktrees,
   "@agent-harness/plugin-tools/Delegates": toolsDelegates,

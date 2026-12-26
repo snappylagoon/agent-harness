@@ -1,7 +1,7 @@
 
 import { HostLoop } from "@agent-harness/core";
 import type { Session } from "@agent-harness/sessions";
-import type { DelegateSession as SubagentSession, SubAgentSession } from "@agent-harness/sessions/services";
+import type { SubagentSession, SubAgentSession } from "@agent-harness/sessions/services";
 import {
   branchFromMessage,
   executeTurn,
@@ -10,7 +10,7 @@ import {
   listAllSessions,
   listSessionSummaries,
   listSubAgents,
-  listDelegates as listSubagentSessions,
+  listSubagents as listSubagentSessions,
   markSeen,
   listTimelines,
   measureSessionContext,
@@ -32,7 +32,7 @@ import type {
   ListSessionSummariesInput,
   ListSessionSummariesOutput,
   ListSessionsOutput,
-  ListDelegatesInput as ListSubagentSessionsInput,
+  ListSubagentsInput as ListSubagentSessionsInput,
   MarkSeenInput,
   MarkSeenOutput,
   ListSubAgentSessionsInput,

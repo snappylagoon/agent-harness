@@ -14,7 +14,7 @@ const row = SubagentSession.parse(sample(SubagentSession));
 for (const method of ["sessions.subagents", "sessions.delegates"] as const) {
   test.each([{ session_id: "ses_1" }, { project_id: "prj_1" }])(`${method} passes scope and caller to the host: %j`, async (params) => {
     const calls: unknown[] = [];
-    const host = { tenant: "default", listDelegateSessions: async (input: unknown) => { calls.push(input); return [fromWire(SubagentSession, row)]; } } as unknown as IHost;
+    const host = { tenant: "default", listSubagentSessions: async (input: unknown) => { calls.push(input); return [fromWire(SubagentSession, row)]; } } as unknown as IHost;
     const output = await createDispatcher(host)({ method, params, caller });
     expect(output).toEqual({ ok: true, status: 200, data: { items: [row], next_cursor: null } });
     expect(calls).toEqual([{ caller: caller.caller, sessionId: "session_id" in params ? params.session_id : undefined, projectId: "project_id" in params ? params.project_id : undefined }]);
@@ -22,7 +22,7 @@ for (const method of ["sessions.subagents", "sessions.delegates"] as const) {
 
   test(`${method} denies a caller without session read access before calling the host`, async () => {
     let called = false;
-    const host = { tenant: "default", listDelegateSessions: async () => { called = true; return []; } } as unknown as IHost;
+    const host = { tenant: "default", listSubagentSessions: async () => { called = true; return []; } } as unknown as IHost;
     const output = await createDispatcher(host)({ method, params: { session_id: "ses_1" }, caller: { ...caller, scopes: [] } });
     expect(output).toMatchObject({ ok: false, status: 403, error: { code: WireErrorCode.ForbiddenScope } });
     expect(called).toBe(false);
@@ -33,7 +33,7 @@ test.each(["subagents", "delegates"])("GET /%s uses the list binding without a d
   const host = {
     tenant: "default",
     authenticate: async () => ({ ok: true, ...caller }),
-    listDelegateSessions: async () => [fromWire(SubagentSession, row)],
+    listSubagentSessions: async () => [fromWire(SubagentSession, row)],
   } as unknown as IHost;
   const response = await handleRest(new Request(`http://host.test${HARNESS_PREFIX}/${name}?session_id=ses_1`, { headers: { authorization: "Bearer tok" } }), {
     host, dispatch: createDispatcher(host), options: { jsonBytes: 1024, uploadBytes: 1024, corsOrigins: [] }, closing: () => false, peer: () => null,

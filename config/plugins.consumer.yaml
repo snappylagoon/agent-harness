@@ -34,7 +34,7 @@ plugins:
 
   # the four subagent talk tools (agent_message, agent_session, agent_ask_parent, agent_stop) a lead and its subagents talk with
   - id: delegate-talk
-    module: "@agent-harness/plugin-tools/DelegateTalk"
+    module: "@agent-harness/plugin-tools/AgentTalk"
   - id: tools-worktrees
     module: "@agent-harness/plugin-tools/Worktrees"
   # the agents catalogue (docs/AGENTS.md): the shipped examples, and the files of AGENT_HARNESS_AGENTS_DIR when it is set

@@ -1,10 +1,10 @@
-import { ASK_USER_QUESTION, AiAgent, AiAskInputInvalid, AiToolAccess, AiToolUnion, AiTurnOutcome, BuiltinTool, HostedTool, INHERIT_MODEL, aiAgentResponseOutputText, askUserQuestion, askUserQuestionSpec, builtinTools, defaultRunningDelegates as defaultRunningSubagents } from "@agent-harness/agent";
+import { ASK_USER_QUESTION, AiAgent, AiAskInputInvalid, AiToolAccess, AiToolUnion, AiTurnOutcome, BuiltinTool, HostedTool, INHERIT_MODEL, aiAgentResponseOutputText, askUserQuestion, askUserQuestionSpec, builtinTools, defaultRunningSubagents } from "@agent-harness/agent";
 import { usageTotal } from "@agent-harness/agent";
 import { DEFAULT_PROJECT_AGENT, HARNESS_IDS, HARNESS_NAME, ISSUE_READ, canonicalAgentId, sessionIdOfConversation } from "@agent-harness/core";
 import { RegistryToolRuntime } from "@agent-harness/plugin-agent";
 import { isCouncilConversation, MemberKind, councilMemberTools, type CouncilInvocation, type Reply } from "@agent-harness/plugin-council";
 import { scrubPatterns } from "@agent-harness/plugin-secrets";
-import { SessionAction, SessionDelegateRunner as SessionAssignmentRunner, executeTurn, loadSession, sessionConfigOf, startTurn, type SessionEnv } from "@agent-harness/sessions/services";
+import { SessionAction, SessionAssignmentRunner, executeTurn, loadSession, sessionConfigOf, startTurn, type SessionEnv } from "@agent-harness/sessions/services";
 
 import type { IHost } from "./Host";
 import { changedFilesOf, memberWorktreePlan, recordCouncilWorktree } from "./CouncilWorktrees";
@@ -95,7 +95,7 @@ export async function invokeCouncilAssignment(host: IHost, input: CouncilInvocat
       const assignmentEnv: SessionEnv = {
         ...env,
         agents: env.agents === null ? null : { agentFor: (session, config, options) => env.agents!.agentFor(session, config, { ...options, personalityResolved: true }) },
-        delegateLifecycle: null,
+        assignmentLifecycle: null,
         turnWorkflow: async ({ session }) => {
           if (session.parentSessionId !== parent.id || session.parentCallId !== callId) return null;
           return {
@@ -118,7 +118,7 @@ export async function invokeCouncilAssignment(host: IHost, input: CouncilInvocat
       if (plan.kind === "worktree") recordCouncilWorktree(input.runId, origin.caller, plan.projectId, plan.folder);
       const limits: { readonly maxRunningSubagents?: number; readonly maxRunningDelegates?: number } | undefined = config.limits;
       const result = await runner.run({
-        delegate: {
+        assignment: {
           name,
           description: "",
           ...(catalogId === null ? {} : { agentId: catalogId }),

@@ -1,7 +1,7 @@
 
-import { AgentRole, AiErrorCode, CATALOG_DELEGATE_PREFIX, ISSUE_TOOL_NAMES, agentRevision, canonicalAgentId } from "@agent-harness/core";
+import { agentRoleOf, AiErrorCode, CATALOG_AGENT_PREFIX, ISSUE_TOOL_NAMES, agentRevision, canonicalAgentId } from "@agent-harness/core";
 import type { AgentDefinition } from "@agent-harness/core";
-import { ASK_USER_QUESTION, type AiAgent, type AiDelegate as AgentAssignment, AiSkillSchema, type AiSkill } from "@agent-harness/agent";
+import { ASK_USER_QUESTION, type AiAgent, type AgentAssignment, AiSkillSchema, type AiSkill } from "@agent-harness/agent";
 import { isResolvedModel, resolveAddress } from "@agent-harness/core";
 import type { IAssignmentOptions, IKernel } from "@agent-harness/kernel";
 import { registryCatalogue } from "@agent-harness/plugin-providers";
@@ -80,7 +80,7 @@ export function overlayOf(root: Root, binding: SessionAgent): AgentOverlay {
 export function boundAgentOverlay(root: Root): AgentOverlayFor {
   return async (session, options) => {
     const binding = options.binding;
-    if (binding == null || (binding.role !== AgentRole.Primary && binding.role !== AgentRole.Delegate)) return null;
+    if (binding == null || agentRoleOf(binding.role) === null) return null;
     const overlay = overlayOf(root, binding);
     // isCouncilConversation is false for children (parentSessionId check): only the council parent skips personality.
     const personality = options.personalityResolved || isCouncilConversation(session) ? null
@@ -144,7 +144,7 @@ const modelRefusal = (root: Root) => async (address: string): Promise<string | n
 
 export { CATALOG_DELEGATE_PREFIX } from "@agent-harness/core";
 
-export const catalogAssignmentName = (id: string): string => `${CATALOG_DELEGATE_PREFIX}${id.replaceAll(/[^A-Za-z0-9_-]/g, "_")}`;
+export const catalogAssignmentName = (id: string): string => `${CATALOG_AGENT_PREFIX}${id.replaceAll(/[^A-Za-z0-9_-]/g, "_")}`;
 
 export function catalogAssignments(root: Root, placeholder: AiAgent, taken: ReadonlySet<string>, lead: CatalogLead | AssignableCatalogLead, maxRunning: number | undefined = undefined, optionsOf: (agentId: string) => IAssignmentOptions, grouped = true): AgentAssignment[] {
   const catalog = hostAgentCatalog(root);

@@ -305,8 +305,8 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "sessions.branch_from_message": (c, p) => c.host.branchFromMessage({ ...p, caller: who(c) } as never),
   "sessions.regenerate": (c, p) => c.host.startRegenerate({ ...p, caller: who(c) } as never),
   "sessions.edit_and_regenerate": (c, p) => c.host.startEdit({ ...p, caller: who(c), message: messageOf(p.message) } as never),
-  "sessions.subagents": async (c, p) => pageOf(await c.host.listDelegateSessions({ caller: who(c), sessionId: p.sessionId, projectId: p.projectId })),
-  "sessions.delegates": async (c, p) => pageOf(await c.host.listDelegateSessions({ caller: who(c), sessionId: p.sessionId, projectId: p.projectId })),
+  "sessions.subagents": async (c, p) => pageOf(await c.host.listSubagentSessions({ caller: who(c), sessionId: p.sessionId, projectId: p.projectId })),
+  "sessions.delegates": async (c, p) => pageOf(await c.host.listSubagentSessions({ caller: who(c), sessionId: p.sessionId, projectId: p.projectId })),
   "sessions.activity": async (c) => ({ items: await c.host.listSessionActivity({ caller: who(c) }) }),
   "sessions.attention": async (c, p) => ({
     items: await c.host.listSessionAttention({ caller: who(c), projectId: p.projectId, noProject: p.noProject, topLevel: p.topLevel }),
@@ -788,7 +788,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "speech.consent": (c, p) => c.host.speechConsent({ caller: who(c), model: p.model, granted: p.granted }),
   "host.drain": async (c, p) => {
     const result = await c.host.hostDrain({ caller: who(c), timeoutSeconds: p.timeoutSeconds, cancelAfterTimeout: p.cancelAfterTimeout, restart: p.restart, pendingSwap: p.pendingSwap });
-    return { ...result, subagentsCancelled: result.delegatesCancelled };
+    return { ...result, subagentsCancelled: result.subagentsCancelled ?? result.delegatesCancelled };
   },
 };
 

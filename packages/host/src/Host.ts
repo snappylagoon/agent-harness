@@ -25,7 +25,7 @@ import type { EnsureProjectOrchestratorOutput } from "@agent-harness/sessions/se
 import { HookDispatcher, operationsWithModelDefaults } from "@agent-harness/agent";
 import type { OperationsSettings } from "@agent-harness/agent";
 import type { AiAgentConfigInput } from "@agent-harness/agent";
-import { acquireStart, defaultRunningDelegates as defaultRunningSubagents, logStartWait, maxConcurrentStarts, maxLiveSubagentsPerTree, setMaxConcurrentStarts, setMaxLiveSubagentsPerTree, startSlots } from "@agent-harness/agent";
+import { acquireStart, defaultRunningSubagents, logStartWait, maxConcurrentStarts, maxLiveSubagentsPerTree, setMaxConcurrentStarts, setMaxLiveSubagentsPerTree, startSlots } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
 import { SessionHookActions } from "./SessionHookActions";
 import { AsyncLock } from "@agent-harness/core/Async";
@@ -281,8 +281,8 @@ import {
   type ListSessionsOutput,
   type ListSubAgentSessionsInput,
   type SubAgentSession,
-  type DelegateSession as SubagentSession,
-  type ListDelegatesInput as ListSubagentSessionsInput,
+  type SubagentSession,
+  type ListSubagentsInput as ListSubagentSessionsInput,
   type MarkSeenInput,
   type MarkSeenOutput,
   type ListTimelinesInput,

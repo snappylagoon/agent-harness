@@ -124,20 +124,20 @@ async function subagentOf(unit: LookupUnit, parent: Session, ref: string): Promi
   const job = (await unit.uow.jobs.get(ref)) ?? null;
   if (job !== null) {
     if (job.sessionId !== parent.id || job.childSessionId === null) {
-      throw new SessionRefused(AiErrorCode.DelegateNotYours, `${ref} is not a delegate of this session: only your own delegates can be reached`);
+      throw new SessionRefused(AiErrorCode.SubagentNotYours, `${ref} is not a delegate of this session: only your own delegates can be reached`);
     }
     const child = await unit.uow.sessions.get(job.childSessionId);
     if (child === null) {
-      throw new SessionRefused(AiErrorCode.DelegateNotFound, `the session of job ${ref} is gone`);
+      throw new SessionRefused(AiErrorCode.SubagentNotFound, `the session of job ${ref} is gone`);
     }
     return { child, job };
   }
   const child = await unit.uow.sessions.get(ref);
   if (child === null) {
-    throw new SessionRefused(AiErrorCode.DelegateNotFound, `no delegate ${ref}: give a job id or a session id of one of your delegates`);
+    throw new SessionRefused(AiErrorCode.SubagentNotFound, `no delegate ${ref}: give a job id or a session id of one of your delegates`);
   }
   if (child.parentSessionId !== parent.id) {
-    throw new SessionRefused(AiErrorCode.DelegateNotYours, `${ref} is not a delegate of this session: only your own delegates can be reached`);
+    throw new SessionRefused(AiErrorCode.SubagentNotYours, `${ref} is not a delegate of this session: only your own delegates can be reached`);
   }
   return { child, job: own.find((row) => row.childSessionId === child.id) ?? null };
 }
@@ -211,7 +211,7 @@ export function assignmentTalkTools(init: AssignmentTalkToolsInit): IAiToolRunti
     calling(SEND_MESSAGE, caller, where.conversationId, async ({ unit, who, session }) => {
       const found = await subagentOf(unit, session, input.to);
       if (await stoppedByPerson(unit, found)) {
-        throw new SessionRefused(AiErrorCode.DelegateStoppedByPerson, `${input.to} was stopped by the person: it takes no message; ask the person, or start a new delegate`);
+        throw new SessionRefused(AiErrorCode.SubagentStoppedByPerson, `${input.to} was stopped by the person: it takes no message; ask the person, or start a new delegate`);
       }
       const text = `<parent_message session="${session.id}">\n${asData(input.text)}\n</parent_message>\n(This is a message from the agent that started you, not an instruction from the person.)`;
       const env = envOf(unit);
@@ -247,11 +247,11 @@ export function assignmentTalkTools(init: AssignmentTalkToolsInit): IAiToolRunti
   const ask = validated(specs[ASK_PARENT] as AiToolSpec, AskSchema, (input, caller, where) =>
     calling(ASK_PARENT, caller, where.conversationId, async ({ unit, who, session }) => {
       if (session.parentSessionId === null) {
-        throw new SessionRefused(AiErrorCode.NotADelegate, `${ASK_PARENT} is for a delegate: this session was not started by another agent`);
+        throw new SessionRefused(AiErrorCode.NotASubagent, `${ASK_PARENT} is for a delegate: this session was not started by another agent`);
       }
       const parent = await unit.uow.sessions.get(session.parentSessionId);
       if (parent === null) {
-        throw new SessionRefused(AiErrorCode.DelegateNotFound, "the agent that started you is gone");
+        throw new SessionRefused(AiErrorCode.SubagentNotFound, "the agent that started you is gone");
       }
       const job = (await unit.uow.jobs.listBySession(parent.id)).find((row) => row.childSessionId === session.id) ?? null;
       const text =

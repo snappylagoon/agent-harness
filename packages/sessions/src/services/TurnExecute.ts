@@ -3,7 +3,7 @@ import { AiAgentEventKind, AiMessageSource, type AiAgent, type AiAgentConfig, ai
 import type { AiAgentContext } from "@agent-harness/agent/records/Context";
 import { availableCheckpoints } from "../CheckpointHydrate";
 import { AiMessageAppendedEventSchema, type AiAgentEvent } from "@agent-harness/agent/events/Kinds";
-import type { IAiDelegateRunner } from "@agent-harness/agent/Delegates";
+import type { IAgentAssignmentRunner } from "@agent-harness/agent/AgentAssignments";
 import type { AiRecall } from "@agent-harness/agent/records/Recall";
 import { budgeted } from "@agent-harness/agent/records/Recall";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";
@@ -75,7 +75,7 @@ export type AssignmentRunnerFactory = (
   turnId: string,
   explicit: AiApprover | null,
   permissions: AiPermissionSettings,
-) => IAiDelegateRunner;
+) => IAgentAssignmentRunner;
 
 export async function* runTurn(
   env: SessionEnv,
@@ -431,7 +431,7 @@ export async function* executeClaimed(
         metadata: request.metadata,
         settings: effective,
         jobs: new SessionJobHost(env, sessionId, turnId, env.worker),
-        ...(typeof permissions === "string" ? {} : { delegateRunner: options.delegates(env, sessionId, turnId, explicitApprover, permissions) }),
+        ...(typeof permissions === "string" ? {} : { assignmentRunner: options.delegates(env, sessionId, turnId, explicitApprover, permissions) }),
         turnId,
         seq: events.seq,
         traceparent: request.traceparent,

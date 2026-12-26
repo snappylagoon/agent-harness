@@ -78,7 +78,7 @@ describe("a delegate and the catalog", () => {
     const out = await w.run("reviewer");
     const rows = await w.uow.sessionAgents.history(out.childSessionId!);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ agentId: "reviewer", role: AgentRole.Delegate, endedAt: null, boundBy: "ann" });
+    expect(rows[0]).toMatchObject({ agentId: "reviewer", role: AgentRole.Subagent, endedAt: null, boundBy: "ann" });
     expect(rows[0]!.agentRevision).toHaveLength(12);
     expect(rows[0]!.definitionSnapshot.instructions).toBe("Review.");
     expect((await w.uow.sessions.get(out.childSessionId!))!.agentRef).toBe("reviewer");
@@ -124,7 +124,8 @@ describe("effectiveAgentRef", () => {
 describe("getSessionAgent", () => {
   test.each([
     ["a primary binding", AgentRole.Primary, "reviewer"],
-    ["a sub-agent's delegate binding", AgentRole.Delegate, "reviewer"],
+    ["a legacy delegate binding", AgentRole.Delegate, "reviewer"],
+    ["a subagent binding", AgentRole.Subagent, "reviewer"],
     ["no binding", null, null],
   ] as const)("with %s it names %s", async (_name, role, expected) => {
     const { uow, clock } = fresh();

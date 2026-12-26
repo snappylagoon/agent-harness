@@ -3,7 +3,7 @@ import type { SessionAgent } from "./records";
 import type { ISessionUnitOfWork } from "./repositories";
 
 export async function activeBindingOf(uow: ISessionUnitOfWork, sessionId: string): Promise<SessionAgent | null> {
-  const binding = (await uow.sessionAgents.active(sessionId, AgentRole.Primary)) ?? (await uow.sessionAgents.active(sessionId, AgentRole.Delegate));
+  const binding = (await uow.sessionAgents.active(sessionId, AgentRole.Primary)) ?? (await uow.sessionAgents.active(sessionId, AgentRole.Subagent));
   if (binding === null) return null;
   const agentId = canonicalAgentId(binding.agentId);
   return agentId === binding.agentId ? binding : { ...binding, agentId };

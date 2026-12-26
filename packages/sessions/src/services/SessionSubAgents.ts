@@ -1,15 +1,15 @@
 
 import type { AiAgent } from "@agent-harness/agent/Agent";
-import type { AiDelegate as AgentAssignment, AiDelegateRun as AgentRun, IAiDelegateRunner as IAgentAssignmentRunner } from "@agent-harness/agent/Delegates";
-import { type AiSlot, AiDelegateRefused, DELEGATE_TREE_FULL_CODE, delegateSlotsOf, isTreeFull, logDelegateDone, logDelegateWait, maxLiveSubagentsPerTree, treeFullMessage, treeSlots } from "@agent-harness/agent";
+import type { AgentRun, IAgentAssignmentRunner, LegacyAssignmentRunner } from "@agent-harness/agent/AgentAssignments";
+import { type AiSlot, AssignmentRefused, SUBAGENT_TREE_FULL_CODE, subagentSlotsOf, isTreeFull, logSubagentDone, logSubagentWait, maxLiveSubagentsPerTree, treeFullMessage, treeSlots } from "@agent-harness/agent";
 import { aiAgentResponseOutputText, type IAiToolRuntime, AiToolAccess } from "@agent-harness/agent";
 import { AiAgentConfigSchema, resolveApprovalSettings } from "@agent-harness/agent/records/AgentConfig";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";
 import { aiPermissionSettingsInherited, type AiPermissionSettings } from "@agent-harness/agent";
 import { type AiCaller, AiCallerSchema } from "@agent-harness/core/Caller";
 import { SessionAction, visibilityNothing } from "../Access";
-import { AgentRole, AiRole, HARNESS_NAME, aiMessageText, delegateState } from "@agent-harness/core";
-import type { DelegateState, DelegateStateCause } from "@agent-harness/core";
+import { AgentRole, AiRole, HARNESS_NAME, aiMessageText, subagentState } from "@agent-harness/core";
+import type { SubagentState, SubagentStateCause } from "@agent-harness/core";
 import { type AgentForOptions, type BuiltAgent, type IAgentSource, StaticAgentSource, isBuiltAgent } from "../Agents";
 import { SessionNotFound } from "../Errors";
 import { emitAssignmentDelivery, emitSubagentStart } from "../Hooks";
@@ -143,7 +143,7 @@ const staggerChildStart = (): Promise<void> => {
   return new Promise((done) => setTimeout(done, taken.at - now));
 };
 
-export type SessionAssignmentInput = Omit<Parameters<IAgentAssignmentRunner["run"]>[0], "delegate"> & { readonly assignment: AgentAssignment };
+export type SessionAssignmentInput = Parameters<IAgentAssignmentRunner["run"]>[0];
 
 export class SessionAssignmentRunner implements IAgentAssignmentRunner {
   constructor(
@@ -162,13 +162,13 @@ export class SessionAssignmentRunner implements IAgentAssignmentRunner {
    * The per-tree cap: reserve one place in the task tree of the parent before the child exists.
    * The reserve call is synchronous and follows the root lookup with no await between, so a burst cannot pass the cap.
    */
-  async run(given: SessionAssignmentInput | Parameters<IAgentAssignmentRunner["run"]>[0]): Promise<AgentRun> {
+  async run(given: SessionAssignmentInput | Parameters<LegacyAssignmentRunner["run"]>[0]): Promise<AgentRun> {
     const input = "assignment" in given ? given : { ...given, assignment: given.delegate };
     await yieldToLoop();
     const rootId = treeRootOf.get(this.parentSessionId) ?? (await this.resolveRoot());
     const taken = treeSlots.reserve(rootId, maxLiveSubagentsPerTree());
     if (isTreeFull(taken)) {
-      throw new AiDelegateRefused(DELEGATE_TREE_FULL_CODE, treeFullMessage(taken));
+      throw new AssignmentRefused(SUBAGENT_TREE_FULL_CODE, treeFullMessage(taken));
     }
     const tree: TreeLink = { childId: null };
     try {
@@ -306,7 +306,7 @@ export class SessionAssignmentRunner implements IAgentAssignmentRunner {
       const made = await createSession(childEnv, {
         caller,
         agentRef: catalogId ?? input.assignment.name,
-        ...(catalogId === null ? {} : { agent: catalogId, agentRole: AgentRole.Delegate }),
+        ...(catalogId === null ? {} : { agent: catalogId, agentRole: AgentRole.Subagent }),
         tenant: parent.tenant,
         sessionType: SUBAGENT_SESSION_TYPE,
         title: `${input.assignment.name}: ${input.task.slice(0, TITLE_TASK_CHARS)}`,
@@ -396,9 +396,9 @@ export class SessionAssignmentRunner implements IAgentAssignmentRunner {
       });
       const limit = input.assignment.maxRunning;
       if (limit !== undefined) {
-        const slots = delegateSlotsOf(this.parentSessionId);
+        const slots = subagentSlotsOf(this.parentSessionId);
         slot = await slots.acquire(limit, input.signal);
-        logDelegateWait({ chat: this.parentSessionId, delegate: input.assignment.name, waitedMs: slot?.waitedMs ?? 0, running: slots.running, waiting: slots.waiting, limit });
+        logSubagentWait({ chat: this.parentSessionId, subagent: input.assignment.name, waitedMs: slot?.waitedMs ?? 0, running: slots.running, waiting: slots.waiting, limit });
       }
       await staggerChildStart();
       const run = this.turns.executeTurn(childEnv, { turnId: started.turn.id, worker: childEnv.worker });
@@ -439,8 +439,8 @@ export class SessionAssignmentRunner implements IAgentAssignmentRunner {
       prepared?.onRelease?.();
       if (slot !== null) {
         slot.release();
-        const slots = delegateSlotsOf(this.parentSessionId);
-        logDelegateDone({ chat: this.parentSessionId, delegate: input.assignment.name, running: slots.running, waiting: slots.waiting });
+        const slots = subagentSlotsOf(this.parentSessionId);
+        logSubagentDone({ chat: this.parentSessionId, subagent: input.assignment.name, running: slots.running, waiting: slots.waiting });
       }
       if (stop !== null) {
         input.signal?.removeEventListener("abort", stop);
@@ -552,8 +552,8 @@ export async function withState(env: SessionEnv, children: readonly Session[]): 
 export type SubagentSession = SubagentSessionSummary & {
   readonly task: string;
   readonly parentTitle: string | null;
-  readonly agentState: DelegateState;
-  readonly agentStateCause: DelegateStateCause | null;
+  readonly agentState: SubagentState;
+  readonly agentStateCause: SubagentStateCause | null;
   readonly viewedAt: Date | null;
 };
 
@@ -625,7 +625,7 @@ export async function listSubagents(env: SessionEnv, input: ListSubagentsInput):
   const now = env.clock.now();
   return stated.map(({ session, firstTurnId, lastEventAt }) => {
     const viewedAt = viewedOf.get(session.id) ?? null;
-    const { state, cause } = delegateState({
+    const { state, cause } = subagentState({
       turnState: session.turnState,
       pendingApprovals: session.pendingApprovals,
       endedAt: session.endedAt,

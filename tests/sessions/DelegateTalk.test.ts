@@ -73,8 +73,8 @@ type World = Awaited<ReturnType<typeof world>>;
 
 describe("refusals", () => {
   const cases: [string, (w: World) => Promise<[string, Record<string, unknown>, { id: string }?]>, string][] = [
-    ["a child of another lead", async (w) => [SEND_MESSAGE, { to: w.foreign.session.id, text: "hi" }], AiErrorCode.DelegateNotYours],
-    ["an unknown id", async () => [SEND_MESSAGE, { to: "nope", text: "hi" }], AiErrorCode.DelegateNotFound],
+    ["a child of another lead", async (w) => [SEND_MESSAGE, { to: w.foreign.session.id, text: "hi" }], AiErrorCode.SubagentNotYours],
+    ["an unknown id", async () => [SEND_MESSAGE, { to: "nope", text: "hi" }], AiErrorCode.SubagentNotFound],
     ["a session of another person, as a missing one", async (w) => {
       const secret = await seedSession(w.made.uow, { ownerId: "bob", tenant: "default" });
       await w.made.uow.commit();
@@ -86,11 +86,11 @@ describe("refusals", () => {
       await w.made.uow.turnActions.append(newSessionTurnAction({ sessionId: w.child.session.id, turnId: turn.id, kind: TurnActionKind.Cancel, actorId: ann.id, actorKind: IssueActorKind.Person, reason: "canceled", at: START }));
       await w.made.uow.commit();
       return [SEND_MESSAGE, { to: w.child.session.id, text: "hi" }];
-    }, AiErrorCode.DelegateStoppedByPerson],
-    ["agent_stop on a child of another lead", async (w) => [AGENT_STOP, { to: w.foreign.session.id }], AiErrorCode.DelegateNotYours],
-    ["agent_stop on an unknown id", async () => [AGENT_STOP, { to: "nope" }], AiErrorCode.DelegateNotFound],
+    }, AiErrorCode.SubagentStoppedByPerson],
+    ["agent_stop on a child of another lead", async (w) => [AGENT_STOP, { to: w.foreign.session.id }], AiErrorCode.SubagentNotYours],
+    ["agent_stop on an unknown id", async () => [AGENT_STOP, { to: "nope" }], AiErrorCode.SubagentNotFound],
     ["an empty agent_stop target", async (w) => [AGENT_STOP, { to: "" }], "invalid_input"],
-    ["agent_ask_parent from a root chat", async (w) => [ASK_PARENT, { text: "?" }, w.lead.session], AiErrorCode.NotADelegate],
+    ["agent_ask_parent from a root chat", async (w) => [ASK_PARENT, { text: "?" }, w.lead.session], AiErrorCode.NotASubagent],
     ...[{ last: 0 }, { last: AGENT_SESSION_MAX_LAST + 1 }, { last: 1.5 }, { before: "garbage" }, { detail: "everything" }, { wait: 45 }].map(
       (bad): [string, (w: World) => Promise<[string, Record<string, unknown>]>, string] => [`bad agent_session input ${JSON.stringify(bad)}`, async (w) => [AGENT_SESSION, { target: w.child.session.id, ...bad }], "invalid_input"],
     ),
@@ -205,7 +205,7 @@ describe("agent_stop", () => {
     const turn = await person.turnOn(person.child, 1, { state: SessionTurnState.Canceled, endedAt: START, causeCode: AiCauseCode.CanceledByUser });
     await person.made.uow.turnActions.append(newSessionTurnAction({ sessionId: person.child.session.id, turnId: turn.id, kind: TurnActionKind.Cancel, actorId: ann.id, actorKind: IssueActorKind.Person, reason: "canceled", at: START }));
     await person.made.uow.commit();
-    expect(await person.call(SEND_MESSAGE, { to: person.child.session.id, text: "again" })).toMatchObject({ kind: "failed", error: { code: AiErrorCode.DelegateStoppedByPerson } });
+    expect(await person.call(SEND_MESSAGE, { to: person.child.session.id, text: "again" })).toMatchObject({ kind: "failed", error: { code: AiErrorCode.SubagentStoppedByPerson } });
   });
 });
 

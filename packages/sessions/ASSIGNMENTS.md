@@ -27,9 +27,7 @@ The existing execution transitions are unchanged:
 
 ## Integration boundaries
 
-This package builds against inventory commit `f8ebbba6d` without changing sibling packages. The agent imports still use compatibility exports from `@agent-harness/agent/Delegates`: `AiDelegate` is locally named `AgentAssignment`, `AiDelegateRun` is locally named `AgentRun`, and `IAiDelegateRunner` is locally named `IAgentAssignmentRunner`. Sibling integration should switch those imported source names/module paths when its canonical exports are available. The runner accepts both input spellings to bridge callers.
-
-Core/storage integration must align `AgentRole.Delegate` in `EffectiveAgent.ts` and `SessionSubAgents.ts` with `AgentRole.Subagent` and the storage dual-read contract. Agent slot/refusal helpers, core state types/functions and error-code members still use sibling compatibility exports. Host/plugin callers can move to `assignmentLifecycle`, the canonical lifecycle types/helpers, `listSubagents`, `assignment.review`, and `maxRunningSubagents` without removing the retained aliases. The existing self-edit request adapter still accepts the legacy outer `delegate` field.
+The session runner uses the shared assignment runner contract, subagent slots, state and error codes. It accepts the legacy runner input as well. Catalog launches write the subagent role and active binding lookups use the storage repository’s dual read for historical roles. The self-edit adapter still accepts the legacy outer `delegate` field.
 
 `assignment_result` formatting belongs to the agent formatter/protocol parser slice. The `delegate_question` block, fixed notices, tool descriptions and diagnostic `delegate_talk` unit label are preserved here. Renaming model-facing fixed text requires a benchmark report under `docs/specs/reports/` first; this package-only slice does not edit that directory or the evidence manifest. The integration lead must coordinate `assignment_question` emission with parser support and evidence. Bus `assignment.started/finished` and the `sessions.subagents` wire method also belong to sibling packages.
 

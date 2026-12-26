@@ -213,7 +213,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
       turnId,
       userText,
       () => {
-        void refreshThread().then(() => follower.clear());
+        void refreshThread().then(() => follower.clear(turnId));
         settleQueue();
       },
       () => void refresh(),
@@ -355,13 +355,18 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
 
   const last = stored[stored.length - 1];
   useEffect(() => {
+    const id = follower.turnId;
+    if (id !== null && stored.some(view => view.turnId === id && isTerminal(view.state))) follower.clear(id);
+  }, [stored, follower.turnId, follower.clear]);
+
+  useEffect(() => {
     if (last !== undefined && !isTerminal(last.state) && follower.turnId === null) {
       const opened = transcript.data?.items[transcript.data.items.length - 1]?.turn;
       follower.follow(
         last.turnId,
         last.userText,
         () => {
-          void refreshThread().then(() => follower.clear());
+          void refreshThread().then(() => follower.clear(last.turnId));
           settleQueue();
         },
         () => void refresh(),

@@ -5,6 +5,7 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { busTiming, startBusInvalidation } from "@agent-harness/app/features/events/useBusInvalidation";
 import { createQueryClient, keys, QueryObserver } from "@agent-harness/app/client/Query";
 
+import { createVisibleInvalidator } from "@agent-harness/app/features/events/VisibleInvalidate";
 import { sleep, until } from "./CountingClient";
 
 
@@ -17,12 +18,43 @@ afterEach(() => {
 });
 
 const SESSION = "s1";
-const READ_AT_BOUNDARY = [keys.sessions.thread(SESSION, null), keys.sessions.timelines(SESSION), keys.sessions.queue(SESSION), keys.sessions.get(SESSION), keys.sessions.context(SESSION, null), keys.sessions.turns(SESSION, "t1")];
-const OTHER_SESSION = [keys.sessions.thread("s2", null), keys.sessions.timelines("s2"), keys.sessions.queue("s2"), keys.sessions.get("s2"), keys.sessions.context("s2", null), keys.sessions.turns("s2", "t2")];
+const READ_AT_BOUNDARY = [keys.sessions.transcript(SESSION, null), keys.sessions.thread(SESSION, null), keys.sessions.timelines(SESSION), keys.sessions.queue(SESSION), keys.sessions.get(SESSION), keys.sessions.context(SESSION, null), keys.sessions.turns(SESSION, "t1")];
+const OTHER_SESSION = [keys.sessions.transcript("s2", null), keys.sessions.thread("s2", null), keys.sessions.timelines("s2"), keys.sessions.queue("s2"), keys.sessions.get("s2"), keys.sessions.context("s2", null), keys.sessions.turns("s2", "t2")];
 const ATTENTION = keys.sessions.attention("p1");
 const NOT_READ = [keys.sessions.gitBranches(SESSION), keys.sessions.settings(SESSION), keys.sessions.project(SESSION), keys.sessions.agent(SESSION), keys.sessions.branchChanges(SESSION)];
 const ATTENTION_EVENTS = new Set<string>([EventType.TurnStarted, EventType.TurnEnded, EventType.TurnFailed, EventType.TurnCancelled, EventType.TurnWaiting]);
 type QueryKey = readonly unknown[];
+
+test("completion during the first activity read gets one fresh snapshot without a click", async () => {
+  const queries = createQueryClient();
+  const visible = createVisibleInvalidator(queries, undefined);
+  stops.push(visible.stop);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let reads = 0;
+  const queryKey = keys.sessions.activity;
+  const observer = new QueryObserver(queries, { queryKey, queryFn: async () => {
+    if (++reads === 1) { await gate; return ["running"]; }
+    return [];
+  } });
+  stops.push(observer.subscribe(() => undefined));
+  visible.invalidate([queryKey]);
+  visible.invalidate([queryKey]);
+  release();
+  await until(() => observer.getCurrentResult().data?.length === 0, "fresh idle snapshot", 500);
+  expect(reads).toBe(2);
+});
+
+test("a child finishing clears both its activity and its idle parent's background work without navigation", async () => {
+  const { demo, queries } = await world();
+  let active = ["parent", SESSION];
+  const observer = new QueryObserver(queries, { queryKey: keys.sessions.activity, queryFn: async () => active });
+  stops.push(observer.subscribe(() => undefined));
+  await until(() => observer.getCurrentResult().data?.length === 2, "initial activity");
+  active = [];
+  await demo.bus.publish({ type: EventType.TurnEnded, source: "host", subject: SESSION, data: { session_id: SESSION } });
+  await until(() => observer.getCurrentResult().data?.length === 0, "activity after completion", 1000);
+});
 
 async function world() {
   const demo = createDemoBackend({ validate: true });
@@ -54,6 +86,7 @@ test.each([
   const { demo, counts, idOf } = await world();
   await demo.bus.publish({ type, source: "host", subject: SESSION, data: { session_id: SESSION } });
   await sleep(6 * busTiming.debounceMs);
+  if (ATTENTION_EVENTS.has(type)) expect(counts.get(idOf(keys.sessions.transcript(SESSION, null)))).toBe(1);
   for (const key of NOT_READ) expect({ key: idOf(key), n: counts.get(idOf(key)) ?? 0 }).toEqual({ key: idOf(key), n: 0 });
   expect(counts.get(idOf(ATTENTION)) ?? 0).toBe(ATTENTION_EVENTS.has(type) ? 1 : 0);
   if (type !== EventType.JobFinished && type !== EventType.AssignmentFinished) {

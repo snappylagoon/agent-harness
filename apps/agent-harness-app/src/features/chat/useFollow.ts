@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { assertNever } from "@agent-harness/client-sdk";
 import type { AgentClient } from "@agent-harness/client-sdk";
@@ -54,7 +54,7 @@ export type Follower = {
   readonly holding: boolean;
   readonly error: string | null;
   follow(turnId: string, userText: string, onEnded?: () => void, onFailed?: () => void, onContextChanged?: () => void, timelineId?: string | null, baseline?: StoredBaseline): void;
-  clear(): void;
+  clear(turnId: string): void;
 };
 
 
@@ -63,6 +63,7 @@ function createFollowState() {
   let background = idle;
   const listeners = new Set<() => void>();
   return {
+    stop: { current: null as (() => void) | null },
     getSnapshot: (): State => state,
     getBackgroundSnapshot: (): State => background,
     subscribe: (listener: () => void): (() => void) => {
@@ -93,13 +94,14 @@ export function useFollow(client: AgentClient, sessionId: string, visible = true
   const store = useMemo(createFollowState, [client, sessionId]);
   const state = useSyncExternalStore(store.subscribe, visible ? store.getSnapshot : store.getBackgroundSnapshot);
   const dispatch = store.dispatch;
-  const stop = useRef<(() => void) | null>(null);
+  const stop = store.stop;
 
-  const clear = useCallback(() => {
+  const clear = useCallback((turnId: string) => {
+    if (store.getSnapshot().turnId !== turnId) return;
     stop.current?.();
     stop.current = null;
     dispatch({ type: "clear" });
-  }, [dispatch]);
+  }, [dispatch, store, stop]);
 
   const follow = useCallback(
     (turnId: string, userText: string, onEnded?: () => void, onFailed?: () => void, onContextChanged?: () => void, timelineId: string | null = null, baseline?: StoredBaseline) => {
@@ -167,10 +169,10 @@ export function useFollow(client: AgentClient, sessionId: string, visible = true
         }
       })();
     },
-    [client, sessionId, dispatch],
+    [client, sessionId, dispatch, stop],
   );
 
-  useEffect(() => () => stop.current?.(), [client, sessionId]);
+  useEffect(() => () => stop.current?.(), [stop]);
 
   return { ...state, holding: state.shown.kind === ShownKind.Stored, follow, clear };
 }

@@ -226,6 +226,22 @@ describe("useFollow immediate flush on terminal/persistence/waiting feed events"
     };
   }
 
+  test("a late refresh of a finished turn cannot stop its successor", async () => {
+    const client = { turns: { follow: () => controlledFeed().stream } };
+    let latest!: ReturnType<typeof useFollow>;
+    function Probe() {
+      latest = useFollow(client as never, "s1");
+      return null;
+    }
+    render(createElement(Probe));
+    await act(async () => {
+      latest.follow("t1", "first");
+      latest.follow("t2", "next");
+      latest.clear("t1");
+    });
+    expect(latest.turnId).toBe("t2");
+  });
+
   const line = (seq: number, kind: string, extra: Record<string, unknown> = {}): FeedLine => ({
     e: { seq, kind, turnId: "t1", at: new Date(2026, 11, 24, 10, 0, seq).toISOString(), ...extra },
   });

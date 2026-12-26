@@ -188,6 +188,12 @@ describe("viewOfTranscript", () => {
       toolCalls: [{ callId: "c1", toolUseId: "u1", state: "succeeded", call: { name: "write_note", input: { a: 1 }, state: "succeeded", result: { output: "saved", isError: false } } }],
     }) as unknown as TranscriptTurn;
 
+  test.each(["final_answer", "failed", "canceled", "timed_out", "exhausted"])("a delayed replay cannot reopen a stored %s turn", state => {
+    const saved = viewOfTranscript(stored(state));
+    const replay = viewOfLive(emptyLiveTurn("hi", "t1"), "t1");
+    expect(withStoredContext(replay, saved)).toBe(saved);
+  });
+
   test("messages in order, the call matched to its tool_use, the final answer is what a branch starts from", () => {
     const view = viewOfTranscript(stored("final_answer"));
     expect(view.userText).toBe("save it");
@@ -284,7 +290,7 @@ describe("assignment results in a turn's user messages", () => {
   });
 
   test("a partial replay preserves earlier results and distinct follow-ups from the same session", () => {
-    const saved = viewOfTranscript(stored(null, "start", block("j2"), block("j1")));
+    const saved = { ...viewOfTranscript(stored(null, "start", block("j2"), block("j1"))), state: "running" as const, live: true };
     const replay = viewOfLive(live("start", block("j1"), block("j1"), block("follow-up")), "t1");
     const merged = withStoredContext(replay, saved);
     expect(merged.assignmentResults.map(one => one.job_id)).toEqual(["j2", "j1", "follow-up"]);

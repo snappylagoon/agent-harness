@@ -9,7 +9,7 @@ import { inlineParts, newReports, promptsOf, readResult, reasoningOf, skillsOf, 
 import { parseAssignmentResults } from "@agent-harness/client-sdk";
 import { PartStatus } from "./Reducer";
 import type { CompactionError, AssignmentResult, LiveTurn, Part, ToolView, TurnSeparator, Usage } from "./Reducer";
-import { TurnStage, isLive, stageOf } from "./TurnStage";
+import { TurnStage, isLive, isTerminal, stageOf } from "./TurnStage";
 import { LiveTurnPhase } from "./TurnStatus";
 import { attachmentsOf, referencesOf } from "../features/attachments/MessageAttachments";
 import type { MessageAttachment, UserMessageView } from "../features/attachments/MessageAttachments";
@@ -56,6 +56,7 @@ export type TranscriptTurn = MethodResult<"sessions.transcript">["items"][number
 
 export function withStoredContext(live: TurnView, stored?: TurnView): TurnView {
   if (stored === undefined || stored.turnId !== live.turnId) return live;
+  if (isTerminal(stored.state)) return stored;
   const saved = stored.assignmentResults;
   return {
     ...live,

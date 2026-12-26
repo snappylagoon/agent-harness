@@ -83,7 +83,11 @@ export function invalidatesOf(type: string, data?: unknown): readonly QueryKey[]
   return segments.length === 4 ? PLUGIN_FAMILY_INVALIDATES : [];
 }
 
-export const TYPES = [...new Set([...Object.keys(INVALIDATES), EventType.HostRestarting].map((type) => `${type.split(".")[0]}.**`)), `${PLUGIN_DATA_EVENT_PREFIX}**`, "notification.**", "self_edit.**"];
+// The protocol counts every pattern, including duplicates, against the 32-topic limit.
+export const TYPES = [...new Set([
+  ...[...Object.keys(INVALIDATES), EventType.HostRestarting].map((type) => type.split(".")[0] + ".**"),
+  PLUGIN_DATA_EVENT_PREFIX + "**", "notification.**", "self_edit.**",
+])];
 
 const keyId = (key: QueryKey): string => JSON.stringify(key);
 
@@ -180,7 +184,8 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
           if (WORKTREE_FAMILY.has(type) && projectIdOf(one.data) !== null) markSlow(wanted); else mark(wanted);
         }
       }
-    } catch {
+    } catch (error) {
+      if (!abort.signal.aborted && attempt === 0) console.warn("Event subscription interrupted", error);
     }
     const seen = Number(stream?.cursor ?? 0);
     if(!abort.signal.aborted){browser?.disconnect();computer?.disconnect();halves?.lost();}

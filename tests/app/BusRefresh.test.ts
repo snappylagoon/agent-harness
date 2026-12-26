@@ -366,6 +366,7 @@ describe("stopping", () => {
 
 describe("the topics the app subscribes to", () => {
   test("they stay within the 32 patterns the host takes, and a task folder event is inside one", () => {
+    expect(new Set(TYPES).size).toBe(TYPES.length);
     expect(TYPES.length).toBeLessThanOrEqual(32);
     expect(TYPES).toContain("task_folder.**");
   });

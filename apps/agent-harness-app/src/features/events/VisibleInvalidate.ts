@@ -12,10 +12,27 @@ export type VisibleInvalidator = { readonly invalidate: (list: readonly QueryKey
  * Invalidates the keys of a bus burst. A visible window refetches the active queries now.
  * A hidden window only marks them stale (refetchType none) and refetches the active ones once when it is visible again.
  */
-export function createVisibleInvalidator(queries: Pick<QueryClient, "invalidateQueries">, doc: VisibilityDoc | undefined): VisibleInvalidator {
+export function createVisibleInvalidator(queries: Pick<QueryClient, "invalidateQueries"> & Partial<Pick<QueryClient, "getQueryCache">>, doc: VisibilityDoc | undefined): VisibleInvalidator {
   const held = new Map<string, QueryKey>();
   const hidden = (): boolean => doc?.visibilityState === "hidden";
-  const run = (key: QueryKey, refetchType: "active" | "none"): void => void queries.invalidateQueries({ queryKey: key, refetchType });
+  const pending = new Set<Promise<unknown>>();
+  const run = (key: QueryKey, refetchType: "active" | "none"): void => {
+    // TanStack joins the initial read even when the event happened after it started.
+    // Recheck each affected session query once after that read settles.
+    if (key[0] === "sessions") {
+      const initial = queries.getQueryCache?.().findAll({ queryKey: key, fetchStatus: "fetching" }) ?? [];
+      for (const query of initial) {
+        const read = query.promise;
+        if (query.state.data !== undefined || !read || pending.has(read)) continue;
+        pending.add(read);
+        const refresh = () => {
+          if (pending.delete(read)) invalidate([query.queryKey]);
+        };
+        void read.then(refresh, refresh);
+      }
+    }
+    void queries.invalidateQueries({ queryKey: key, refetchType });
+  };
   const invalidate = (list: readonly QueryKey[]): void => {
     for (const key of list) {
       if (hidden()) {
@@ -31,5 +48,5 @@ export function createVisibleInvalidator(queries: Pick<QueryClient, "invalidateQ
     for (const key of list) run(key, "active");
   };
   doc?.addEventListener("visibilitychange", onChange);
-  return { invalidate, stop: () => { doc?.removeEventListener("visibilitychange", onChange); held.clear(); } };
+  return { invalidate, stop: () => { doc?.removeEventListener("visibilitychange", onChange); held.clear(); pending.clear(); } };
 }

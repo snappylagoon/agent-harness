@@ -1,26 +1,20 @@
 
-import { AgentRole } from "@agent-harness/core";
+import { AgentRole, agentRoleOf } from "@agent-harness/core";
 import type { ISessionAgentRepository, SessionAgent } from "@agent-harness/sessions";
 import { SessionAgentEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 
 // Old rows are kept intact; all repository results and new bindings use the current role.
-const LEGACY_SUBAGENT_ROLE = "delegate";
-
-function roleOf(role: string): AgentRole {
-  return (role === LEGACY_SUBAGENT_ROLE ? AgentRole.Subagent : role) as AgentRole;
-}
-
 function bindingOf(binding: SessionAgent): SessionAgent {
-  return { ...binding, role: roleOf(binding.role) };
+  return { ...binding, role: agentRoleOf(binding.role) ?? binding.role };
 }
 
 export class MikroSessionAgentRepository implements ISessionAgentRepository {
   constructor(private readonly unit: MikroUnit) {}
 
   async active(sessionId: string, role: AgentRole): Promise<SessionAgent | null> {
-    const currentRole = roleOf(role);
-    const storedRole = currentRole === AgentRole.Subagent ? { $in: [AgentRole.Subagent, LEGACY_SUBAGENT_ROLE] } : currentRole;
+    const currentRole = agentRoleOf(role) ?? role;
+    const storedRole = currentRole === AgentRole.Subagent ? { $in: [AgentRole.Subagent, AgentRole.Delegate] } : currentRole;
     const found = await this.unit.one<SessionAgent>(SessionAgentEntity, { sessionId, role: storedRole, endedAt: null });
     return found === null ? null : bindingOf(found);
   }

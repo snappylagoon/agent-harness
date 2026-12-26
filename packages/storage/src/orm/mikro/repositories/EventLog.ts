@@ -1,5 +1,5 @@
 
-import { EventType, type BusEvent } from "@agent-harness/event-bus";
+import { assignmentEventTypeOf, EventType, type BusEvent } from "@agent-harness/event-bus";
 import type { EventAppend, EventConsumerRecord, EventDeadLetterRecord, IEventLog } from "../../../EventLog";
 import { eventChannel } from "../../../EventWake";
 import { EventConsumerEntity, EventDeadLetterEntity, EventLogEntity } from "../Entities";
@@ -7,13 +7,13 @@ import type { MikroUnit } from "../Unit";
 
 // Stored history is untouched: replay retains the original event id, sequence and payload.
 const ASSIGNMENT_EVENT_ALIASES = [
-  ["delegate.started", EventType.AssignmentStarted],
-  ["delegate.finished", EventType.AssignmentFinished],
+  [EventType.DelegateStarted, EventType.AssignmentStarted],
+  [EventType.DelegateFinished, EventType.AssignmentFinished],
 ] as const;
 
 function eventOf<T extends { readonly type: string }>(event: T): T {
-  const alias = ASSIGNMENT_EVENT_ALIASES.find(([legacy]) => legacy === event.type);
-  return alias === undefined ? event : { ...event, type: alias[1] };
+  const type = assignmentEventTypeOf(event.type);
+  return type === null || type === event.type ? event : { ...event, type };
 }
 
 function replayTypes(types: readonly string[]): string[] {

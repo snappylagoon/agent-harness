@@ -91,6 +91,14 @@ describe("classifyCommand", () => {
     expect(classifyCommand(command).risk).toBe(risk);
   });
 
+  test("grep data that mentions .git is not a credential path, while a .git file operand remains guarded", () => {
+    const command = String.raw`cd "C:/Users/PC/Documents/GitHub/genspire-workspace" && echo "=== grep Batch/independent/extract across workspace (excluding node_modules/.git) ===" && grep -rIn "Batch A\|Batch B\|batch-a\|batch A" --include="*.md" --include="*.json" --include="*.ts" --include="*.yaml" . 2>/dev/null | grep -v node_modules | grep -v "/.git/" | head -50`;
+    expect(classifyCommand(command).risk).toBe("safe");
+    expect(classifyCommand("grep -n needle .git/config").risk).toBe("unsure");
+    expect(classifyCommand("grep -f .git/config README.md").risk).toBe("unsure");
+    expect(classifyCommand("grep -f.git/config README.md").risk).toBe("unsure");
+  });
+
   test("says why, in a few words", () => {
     expect(classifyCommand("rm -rf x").reason).toContain("rm");
     expect(classifyCommand("echo hi > a").reason).toContain("redirection");

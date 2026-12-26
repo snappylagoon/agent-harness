@@ -69,9 +69,73 @@ function program(word: string): string {
   return name.toLowerCase().replace(/\.exe$/, "");
 }
 
-function touchesSecrets(args: readonly string[]): string | null {
+function pathArguments(name: string, args: readonly string[]): readonly string[] {
+  if (name === "echo" || name === "write-output" || name === "printf") {
+    return [];
+  }
+  if (name !== "grep" && name !== "egrep" && name !== "fgrep") {
+    return args;
+  }
+  const paths: string[] = [];
+  let patternSeen = false;
+  let endOptions = false;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i] ?? "";
+    if (!endOptions && arg === "--") {
+      endOptions = true;
+      continue;
+    }
+    if (!endOptions && (arg === "-e" || arg === "--regexp")) {
+      i += 1;
+      patternSeen = true;
+      continue;
+    }
+    if (!endOptions && (arg === "-f" || arg === "--file")) {
+      const file = args[i + 1];
+      if (file !== undefined) paths.push(file);
+      i += 1;
+      patternSeen = true;
+      continue;
+    }
+    if (!endOptions && arg.startsWith("--file=")) {
+      paths.push(arg.slice("--file=".length));
+      patternSeen = true;
+      continue;
+    }
+    if (!endOptions && arg.startsWith("-") && !arg.startsWith("--") && arg.slice(1).includes("f")) {
+      const flags = arg.slice(1);
+      const fileAt = flags.indexOf("f");
+      const file = flags.slice(fileAt + 1) || args[i + 1];
+      if (file !== undefined) paths.push(file);
+      if (flags.slice(fileAt + 1) === "") i += 1;
+      patternSeen = true;
+      continue;
+    }
+    if (!endOptions && (arg.startsWith("--regexp=") || (arg.startsWith("-") && !arg.startsWith("--") && arg.length > 2 && arg.slice(1).includes("e")))) {
+      patternSeen = true;
+      continue;
+    }
+    if (!endOptions && arg.startsWith("--")) {
+      if (["--include", "--exclude", "--exclude-dir", "--label", "--color", "--binary-files", "--directories", "--devices", "--max-count", "--after-context", "--before-context", "--context"].includes(arg)) {
+        i += 1;
+      }
+      continue;
+    }
+    if (!endOptions && arg.startsWith("-") && arg !== "-") {
+      continue;
+    }
+    if (!patternSeen) {
+      patternSeen = true;
+      continue;
+    }
+    paths.push(arg);
+  }
+  return paths;
+}
+
+function touchesSecrets(args: readonly string[], name?: string): string | null {
   const names = (arg: string): boolean => holdsSecrets(posix(arg.replaceAll("\\", "/"))) || (arg.includes(":") && holdsSecrets(posix(arg.slice(arg.lastIndexOf(":") + 1).replaceAll("\\", "/"))));
-  return args.find((arg) => !arg.startsWith("-") && !arg.startsWith("!") && names(arg)) ?? null;
+  return pathArguments(name ?? "", args).find((arg) => !arg.startsWith("-") && !arg.startsWith("!") && names(arg)) ?? null;
 }
 
 const secretVerdict = (what: string, secret: string): ShellVerdict => verdict("unsure", `${what} names ${secret}, a place of keys or credentials`);
@@ -99,7 +163,8 @@ export function namesSecretPath(command: string, shell?: ShellKind): boolean {
   return spellings.some((text) =>
     simpleCommands(text).some((stage) => {
       try {
-        return touchesSecrets(shlexSplit(stage).slice(1)) !== null;
+        const words = shlexSplit(stage);
+        return touchesSecrets(words.slice(1), program(words[0] ?? "")) !== null;
       } catch {
         return false;
       }
@@ -281,7 +346,7 @@ function stageVerdict(stage: string, options: ClassifyOptions): ShellVerdict {
   if ((UNSAFE_ARGS[name] ?? []).some((pattern) => args.some((arg) => pattern.test(arg)))) {
     return verdict("unsure", `${name} with an option that writes or runs code`);
   }
-  const secret = touchesSecrets(args);
+  const secret = touchesSecrets(args, name);
   return secret === null ? verdict("safe", `${name} only reads`) : secretVerdict(name, secret);
 }
 

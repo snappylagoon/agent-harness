@@ -18,6 +18,9 @@ describe("the secret path guard asks about a command that names a place of secre
     ["a pipeline", { command: "ls | xargs cat .env.local" }, true],
     ["the argv form", { argv: ["type", "secrets.json"] }, true],
     ["a plain read", { command: "cat README.md" }, false],
+    ["the exact workspace search keeps quoted grep patterns as data", { command: String.raw`cd "C:/Users/PC/Documents/GitHub/genspire-workspace" && echo "=== grep Batch/independent/extract across workspace (excluding node_modules/.git) ===" && grep -rIn "Batch A\|Batch B\|batch-a\|batch A" --include="*.md" --include="*.json" --include="*.ts" --include="*.yaml" . 2>/dev/null | grep -v node_modules | grep -v "/.git/" | head -50` }, false],
+    ["a grep .git file operand is still a credential path", { command: "grep -n needle .git/config" }, true],
+    ["a grep pattern file under .git is still a credential path", { command: "grep -f .git/config README.md" }, true],
     ["a spill file of bash output", { command: "grep -n error C:\\Users\\me\\AppData\\Roaming\\app\\tool-output\\3333aaaa\\bash-1765540000000-1a2b3c4d.txt" }, false],
     ["no command at all", { path: ".env" }, false],
   ])("%s", (_name, input, asks) => {

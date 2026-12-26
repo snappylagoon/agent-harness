@@ -9,8 +9,8 @@ const caller = AiCallerSchema.parse({ id: "reader" });
 class NoVisibility extends OwnerOnly {
   override visibility() { return createVisibility(); }
 }
-const env = { access: new NoVisibility() } as SessionEnv;
-const ctx = { withReadEnv: async (work) => work(env) } as MethodsContext;
+const env: Pick<SessionEnv, "access"> = { access: new NoVisibility() };
+const ctx = { withReadEnv: async (work) => work(env as SessionEnv) } as MethodsContext;
 
 for (const [name, list] of [["subagents", listSubagentSessionsOf], ["legacy delegates", listDelegateSessionsOf]] as const) {
   test(`${name}: a reader with no visibility receives no project rows`, async () => {

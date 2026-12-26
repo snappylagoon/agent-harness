@@ -229,6 +229,119 @@ describe("codex reader: one notification, its events", () => {
   });
 });
 
+describe("codex reader: text delta phase", () => {
+  const deltaOf = (reader: CodexReader, text: string, itemId = "m1", phase?: string) =>
+    reader.read("item/agentMessage/delta", { itemId, delta: text, ...(phase === undefined ? {} : { phase }) });
+  const startedOf = (reader: CodexReader, itemId: string, phase?: string) =>
+    reader.read("item/started", { item: { id: itemId, type: "agentMessage", text: "", status: "inProgress", ...(phase === undefined ? {} : { phase }) } });
+  const completedOf = (reader: CodexReader, itemId: string, text: string, phase?: string) =>
+    reader.read("item/completed", { item: { id: itemId, type: "agentMessage", text, ...(phase === undefined ? {} : { phase }) } });
+  const textOf = (events: readonly { type: string }[]) => events.filter((event) => event.type === "text_delta");
+
+  test.each([
+    ["commentary on the delta is kept", "commentary", "commentary"],
+    ["final_answer on the delta is kept", "final_answer", "final_answer"],
+    ["missing phase is kept missing", undefined, undefined],
+    ["an unknown phase is dropped (legacy behaviour)", "thinking", undefined],
+  ] as const)("%s", (_name, phase, expected) => {
+    const events = deltaOf(new CodexReader(), "hi", "m1", phase);
+    expect(textOf(events)).toEqual([{ type: "text_delta", text: "hi", index: 0, ...(expected === undefined ? {} : { phase: expected }) }]);
+  });
+
+  test("deltas without a phase on the delta inherit the item's phase, set at item/started", () => {
+    const reader = new CodexReader();
+    expect(startedOf(reader, "m1", "commentary")).toEqual([]);
+    expect(textOf(deltaOf(reader, "a"))).toEqual([{ type: "text_delta", text: "a", index: 0, phase: "commentary" }]);
+    expect(textOf(deltaOf(reader, "b"))).toEqual([{ type: "text_delta", text: "b", index: 0, phase: "commentary" }]);
+  });
+
+  test("the first delta fixes the item's phase when no item/started carried one, and a later delta keeps it", () => {
+    const reader = new CodexReader();
+    expect(textOf(deltaOf(reader, "a", "m1", "commentary"))).toEqual([{ type: "text_delta", text: "a", index: 0, phase: "commentary" }]);
+    expect(textOf(deltaOf(reader, "b", "m1"))).toEqual([{ type: "text_delta", text: "b", index: 0, phase: "commentary" }]);
+  });
+
+  test("a delta carrying its own phase is not overridden by the item's", () => {
+    const reader = new CodexReader();
+    expect(textOf(deltaOf(reader, "a", "m1", "commentary"))).toEqual([{ type: "text_delta", text: "a", index: 0, phase: "commentary" }]);
+    expect(textOf(deltaOf(reader, "b", "m1", "final_answer"))).toEqual([{ type: "text_delta", text: "b", index: 0, phase: "final_answer" }]);
+  });
+
+  test("mixed phases in one message: each item keeps its own phase", () => {
+    const reader = new CodexReader();
+    expect(startedOf(reader, "m1", "commentary")).toEqual([]);
+    expect(startedOf(reader, "m2", "final_answer")).toEqual([]);
+    expect(textOf(deltaOf(reader, "Let me check.", "m1"))).toEqual([{ type: "text_delta", text: "Let me check.", index: 0, phase: "commentary" }]);
+    expect(textOf(deltaOf(reader, "All done.", "m2"))).toEqual([{ type: "text_delta", text: "All done.", index: 1, phase: "final_answer" }]);
+  });
+
+  test("the item's phase is dropped at item/completed and does not leak to another item", () => {
+    const reader = new CodexReader();
+    expect(startedOf(reader, "m1", "commentary")).toEqual([]);
+    expect(textOf(deltaOf(reader, "a"))).toEqual([{ type: "text_delta", text: "a", index: 0, phase: "commentary" }]);
+    expect(completedOf(reader, "m1", "a", "commentary")).toMatchObject([{ type: "block", part: { kind: "text", text: "a" } }]);
+    expect(textOf(deltaOf(reader, "b", "m2"))).toEqual([{ type: "text_delta", text: "b", index: 1 }]);
+  });
+
+  test("the item's phase does not leak across a new message (a tool call flushed the message); m1 is reused with no item/completed", () => {
+    const reader = new CodexReader();
+    expect(startedOf(reader, "m1", "commentary")).toEqual([]);
+    expect(textOf(deltaOf(reader, "checking", "m1"))).toEqual([{ type: "text_delta", text: "checking", index: 0, phase: "commentary" }]);
+    // The tool call closes the message; the phase map must be cleared by that close, not by item/completed.
+    reader.read("item/started", { item: command });
+    reader.read("item/completed", { item: { ...command, status: "completed", aggregatedOutput: "ok", exitCode: 0 } });
+    // Deliberately reuse m1: stale metadata keyed by the old item would leak the commentary phase here.
+    expect(textOf(deltaOf(reader, "done", "m1"))).toEqual([{ type: "text_delta", text: "done", index: 0 }]);
+    expect(textOf(deltaOf(reader, "!", "m1"))).toEqual([{ type: "text_delta", text: "!", index: 0 }]);
+  });
+
+  test("the item's phase does not leak across a turn (m1 started, no delta, no item/completed before turn/completed), and a later m1 delta is legacy", () => {
+    const reader = new CodexReader();
+    // Only item/started: no delta opens a message, so the message is still null at turn/completed.
+    reader.read("item/started", { item: { id: "m1", type: "agentMessage", text: "", phase: "commentary" } });
+    reader.read("turn/completed", { turn: { id: "u", status: "completed" } });
+    // Reuse m1: the phase recorded at item/started must be gone.
+    expect(textOf(deltaOf(reader, "b", "m1"))).toEqual([{ type: "text_delta", text: "b", index: 0 }]);
+  });
+
+  test("an item started without a delta still clears its phase at turn/completed (message is null)", () => {
+    const reader = new CodexReader();
+    reader.read("item/started", { item: { id: "m1", type: "agentMessage", text: "", phase: "final_answer" } });
+    expect(reader.read("turn/completed", { turn: { id: "u", status: "failed", error: { message: "boom" } } })).toMatchObject([{ type: "api_error" }, { type: "result", isError: true }]);
+    expect(textOf(deltaOf(reader, "x", "m1"))).toEqual([{ type: "text_delta", text: "x", index: 0 }]);
+  });
+
+  test("missing metadata everywhere stays legacy: no phase on any delta or text block", () => {
+    const reader = new CodexReader();
+    expect(textOf(deltaOf(reader, "hi"))).toEqual([{ type: "text_delta", text: "hi", index: 0 }]);
+    expect(completedOf(reader, "m1", "hi")).toMatchObject([{ type: "block", part: { kind: "text", text: "hi" } }]);
+    expect(Object.keys(textOf(deltaOf(reader, "hi"))[0] as object)).not.toContain("phase");
+  });
+
+  test("Normaliser carries the phase from the reader to the model_delta signal and omits it when missing", () => {
+    const normaliser = new Normaliser({ address: "fixture:model" });
+    const reader = new CodexReader();
+    const signals = [
+      // commentary fixed at item/started; the untagged delta inherits it
+      ...normaliser.feed(reader.read("item/started", { item: { id: "m1", type: "agentMessage", text: "", phase: "commentary" } })),
+      ...normaliser.feed(reader.read("item/agentMessage/delta", { itemId: "m1", delta: "check" })),
+      ...normaliser.feed(reader.read("item/agentMessage/delta", { itemId: "m1", delta: " again" })),
+      // final_answer on the delta itself
+      ...normaliser.feed(reader.read("item/agentMessage/delta", { itemId: "m2", delta: "done", phase: "final_answer" })),
+      // legacy: no phase anywhere
+      ...normaliser.feed(reader.read("item/agentMessage/delta", { itemId: "m3", delta: "legacy" })),
+    ];
+    const deltas = signals.filter((signal) => signal.signal === "model_delta").map((signal) => signal.delta);
+    expect(deltas).toEqual([
+      { kind: "text", index: 0, text: "check", phase: "commentary" },
+      { kind: "text", index: 0, text: " again", phase: "commentary" },
+      { kind: "text", index: 1, text: "done", phase: "final_answer" },
+      { kind: "text", index: 2, text: "legacy" },
+    ]);
+    expect(Object.keys(deltas[3] as object)).not.toContain("phase");
+  });
+});
+
 describe("codex approvals: request and reply", () => {
   const C = CodexApprovalRequest;
   test("a command is the shell with its command", () => {

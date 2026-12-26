@@ -20952,6 +20952,167 @@
                                 "type": "string",
                                 "format": "date-time"
                               },
+                              "execution": {
+                                "type": "object",
+                                "properties": {
+                                  "harness": {
+                                    "type": "string"
+                                  },
+                                  "requested": {
+                                    "type": "object",
+                                    "properties": {
+                                      "model": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "reasoning": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "model",
+                                      "reasoning"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "model_source": {
+                                    "type": "string",
+                                    "enum": [
+                                      "override",
+                                      "inherited",
+                                      "default",
+                                      "unknown"
+                                    ]
+                                  },
+                                  "reasoning_source": {
+                                    "type": "string",
+                                    "enum": [
+                                      "override",
+                                      "inherited",
+                                      "default",
+                                      "unknown"
+                                    ]
+                                  },
+                                  "effective": {
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "source": {
+                                            "type": "string",
+                                            "const": "unknown"
+                                          },
+                                          "model": {
+                                            "type": "null"
+                                          },
+                                          "reasoning": {
+                                            "type": "null"
+                                          }
+                                        },
+                                        "required": [
+                                          "source",
+                                          "model",
+                                          "reasoning"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "model": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "reasoning": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "source": {
+                                            "type": "string",
+                                            "const": "resolved_settings"
+                                          }
+                                        },
+                                        "required": [
+                                          "model",
+                                          "reasoning",
+                                          "source"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "model": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "reasoning": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "source": {
+                                            "type": "string",
+                                            "const": "result_context"
+                                          }
+                                        },
+                                        "required": [
+                                          "model",
+                                          "reasoning",
+                                          "source"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "model": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "reasoning": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "source": {
+                                            "type": "string",
+                                            "const": "dispatched_request"
+                                          }
+                                        },
+                                        "required": [
+                                          "model",
+                                          "reasoning",
+                                          "source"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "requested",
+                                  "model_source",
+                                  "reasoning_source",
+                                  "effective"
+                                ],
+                                "additionalProperties": false
+                              },
                               "turn_state": {
                                 "anyOf": [
                                   {
@@ -21352,6 +21513,167 @@
                               "updated_at": {
                                 "type": "string",
                                 "format": "date-time"
+                              },
+                              "execution": {
+                                "type": "object",
+                                "properties": {
+                                  "harness": {
+                                    "type": "string"
+                                  },
+                                  "requested": {
+                                    "type": "object",
+                                    "properties": {
+                                      "model": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "reasoning": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "model",
+                                      "reasoning"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "model_source": {
+                                    "type": "string",
+                                    "enum": [
+                                      "override",
+                                      "inherited",
+                                      "default",
+                                      "unknown"
+                                    ]
+                                  },
+                                  "reasoning_source": {
+                                    "type": "string",
+                                    "enum": [
+                                      "override",
+                                      "inherited",
+                                      "default",
+                                      "unknown"
+                                    ]
+                                  },
+                                  "effective": {
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "source": {
+                                            "type": "string",
+                                            "const": "unknown"
+                                          },
+                                          "model": {
+                                            "type": "null"
+                                          },
+                                          "reasoning": {
+                                            "type": "null"
+                                          }
+                                        },
+                                        "required": [
+                                          "source",
+                                          "model",
+                                          "reasoning"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "model": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "reasoning": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "source": {
+                                            "type": "string",
+                                            "const": "resolved_settings"
+                                          }
+                                        },
+                                        "required": [
+                                          "model",
+                                          "reasoning",
+                                          "source"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "model": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "reasoning": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "source": {
+                                            "type": "string",
+                                            "const": "result_context"
+                                          }
+                                        },
+                                        "required": [
+                                          "model",
+                                          "reasoning",
+                                          "source"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "model": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "reasoning": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "source": {
+                                            "type": "string",
+                                            "const": "dispatched_request"
+                                          }
+                                        },
+                                        "required": [
+                                          "model",
+                                          "reasoning",
+                                          "source"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "requested",
+                                  "model_source",
+                                  "reasoning_source",
+                                  "effective"
+                                ],
+                                "additionalProperties": false
                               },
                               "turn_state": {
                                 "anyOf": [
@@ -21824,6 +22146,167 @@
                               "updated_at": {
                                 "type": "string",
                                 "format": "date-time"
+                              },
+                              "execution": {
+                                "type": "object",
+                                "properties": {
+                                  "harness": {
+                                    "type": "string"
+                                  },
+                                  "requested": {
+                                    "type": "object",
+                                    "properties": {
+                                      "model": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "reasoning": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "model",
+                                      "reasoning"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "model_source": {
+                                    "type": "string",
+                                    "enum": [
+                                      "override",
+                                      "inherited",
+                                      "default",
+                                      "unknown"
+                                    ]
+                                  },
+                                  "reasoning_source": {
+                                    "type": "string",
+                                    "enum": [
+                                      "override",
+                                      "inherited",
+                                      "default",
+                                      "unknown"
+                                    ]
+                                  },
+                                  "effective": {
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "source": {
+                                            "type": "string",
+                                            "const": "unknown"
+                                          },
+                                          "model": {
+                                            "type": "null"
+                                          },
+                                          "reasoning": {
+                                            "type": "null"
+                                          }
+                                        },
+                                        "required": [
+                                          "source",
+                                          "model",
+                                          "reasoning"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "model": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "reasoning": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "source": {
+                                            "type": "string",
+                                            "const": "resolved_settings"
+                                          }
+                                        },
+                                        "required": [
+                                          "model",
+                                          "reasoning",
+                                          "source"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "model": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "reasoning": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "source": {
+                                            "type": "string",
+                                            "const": "result_context"
+                                          }
+                                        },
+                                        "required": [
+                                          "model",
+                                          "reasoning",
+                                          "source"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "model": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "reasoning": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "source": {
+                                            "type": "string",
+                                            "const": "dispatched_request"
+                                          }
+                                        },
+                                        "required": [
+                                          "model",
+                                          "reasoning",
+                                          "source"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "requested",
+                                  "model_source",
+                                  "reasoning_source",
+                                  "effective"
+                                ],
+                                "additionalProperties": false
                               },
                               "turn_state": {
                                 "anyOf": [
@@ -84858,9 +85341,10 @@
                                 "enum": [
                                   "descriptor",
                                   "acp",
-                                  "app_server"
+                                  "app_server",
+                                  "claude_cli"
                                 ],
-                                "description": "descriptor (the fixed list), acp (agent discovery) or app_server (Codex account discovery)"
+                                "description": "descriptor (the fixed list), acp (agent discovery) app_server (Codex account discovery) or claude_cli (Claude Code initialization)"
                               },
                               "probe_id": {
                                 "type": "integer",
@@ -84920,7 +85404,8 @@
                                                   "enum": [
                                                     "descriptor",
                                                     "acp",
-                                                    "app_server"
+                                                    "app_server",
+                                                    "claude_cli"
                                                   ]
                                                 },
                                                 "field": {
@@ -84975,7 +85460,8 @@
                                                   "enum": [
                                                     "descriptor",
                                                     "acp",
-                                                    "app_server"
+                                                    "app_server",
+                                                    "claude_cli"
                                                   ]
                                                 },
                                                 "field": {
@@ -85030,7 +85516,8 @@
                                                   "enum": [
                                                     "descriptor",
                                                     "acp",
-                                                    "app_server"
+                                                    "app_server",
+                                                    "claude_cli"
                                                   ]
                                                 },
                                                 "field": {

@@ -14,7 +14,8 @@
 import { softTimeLimitReached } from "./engine/Budget";
 import type { AiAgent } from "./Agent";
 import type { AiAgentEvent } from "./events/Kinds";
-import { AGENT_LIST, AGENT_START, AGENT_START_MAX, AiErrorCode, subagentErrorCodeOf, assertNever, type AiReasoningEffort } from "@agent-harness/core";
+import { AGENT_LIST, AGENT_START, AGENT_START_MAX, HARNESS_IDS, HARNESS_NAME, isAiCallError, AiErrorCode, subagentErrorCodeOf, assertNever, type AiReasoningEffort } from "@agent-harness/core";
+import { adaptReasoningEffort, AI_REASONING_EFFORTS, aiReasoningEffortOf, LOCAL_REASONING_CHOICES } from "@agent-harness/core/ModelSelection";
 import { AiTurnOutcome } from "./records/Outcome";
 import type { AiAgentResponse } from "./Response";
 import { aiAgentResponseOutputText } from "./Response";
@@ -66,6 +67,10 @@ export type AgentAssignment = {
   readonly maxRunning?: number;
   readonly issue?: "required" | "optional";
   readonly taskFolder?: "optional";
+  readonly selection?: {
+    readonly harness: string;
+    readonly validateNative: (harness: string, model: string, reasoning?: string) => Promise<string | null>;
+  };
   readonly validateModel?: (address: string) => Promise<string | null>;
   readonly onEvent?: (event: AiAgentEvent, call: { readonly assignment: string; readonly delegate: string; readonly callId: string }) => void;
   readonly onFinish?: (finish: AssignmentFinish) => void;
@@ -92,6 +97,7 @@ export interface IAgentAssignmentRunner {
     /** @deprecated Use assignment. */
     readonly delegate?: AgentAssignment;
     readonly task: string;
+    readonly name?: string;
     readonly callId: string;
     readonly caller: AiCaller | null;
     readonly approver: AiApprover | null;
@@ -99,6 +105,7 @@ export interface IAgentAssignmentRunner {
     readonly instructions: string | undefined;
     readonly issue?: number;
     readonly taskFolder?: string;
+    readonly harness?: string;
     readonly model?: string;
     readonly reasoning?: AiReasoningEffort;
     readonly budget: { readonly maxSteps?: number; readonly maxSeconds?: number; readonly wrapUpSeconds?: number; readonly softSeconds?: boolean };
@@ -112,6 +119,8 @@ export interface LegacyAssignmentRunner {
 }
 
 export type AgentAssignmentHost = { approver(): AiApprover | null };
+
+const NAME_PROPERTY = { type: "string", minLength: 1, maxLength: 80, description: "Optional display name for this child." } as const;
 
 const TASK_PROPERTY = {
   type: "string",
@@ -129,11 +138,17 @@ const TASK_FOLDER_PROPERTY = {
   description: "Optional: the name of a new task folder for this sub-agent to work in. Leave it out and the sub-agent works in your folder.",
 } as const;
 
+const HARNESS_PROPERTY = {
+  type: "string", enum: [HARNESS_NAME, ...HARNESS_IDS],
+  description: "Defaults to the lead's harness. When switching, also supply a model from the selected harness.",
+} as const;
+
 const MODEL_PROPERTY = {
   type: "string",
-  description:
-    "Optional: the model this sub-agent runs on, as <provider>:<offering> of the model catalogue. Leave it out and the sub-agent runs on the model you run on; give it only to pick another model for this one sub-agent.",
+  description: `Model listed by the selected harness. For ${HARNESS_NAME} use <provider>:<offering>. Omit to keep the lead's model on the same harness.`,
 } as const;
+
+const reasoningProperty = (native: boolean) => ({ type: "string", enum: native ? AI_REASONING_EFFORTS : LOCAL_REASONING_CHOICES } as const);
 
 const TIMEOUT_SECONDS_PROPERTY = {
   type: "number",
@@ -142,7 +157,7 @@ const TIMEOUT_SECONDS_PROPERTY = {
     "Optional: time limit in seconds for this sub-agent. Leave it out for no time limit. When reached, the sub-agent is steered to summarize and finish its work with tool calls disabled.",
 } as const;
 
-export function assignmentSchemaOf(assignment: Pick<AgentAssignment, "issue" | "validateModel" | "taskFolder">): {
+export function assignmentSchemaOf(assignment: Pick<AgentAssignment, "issue" | "validateModel" | "taskFolder" | "selection">): {
   readonly type: "object";
   readonly properties: Record<string, unknown>;
   readonly required: readonly string[];
@@ -152,10 +167,13 @@ export function assignmentSchemaOf(assignment: Pick<AgentAssignment, "issue" | "
   return {
     type: "object",
     properties: {
+      name: NAME_PROPERTY,
       task: TASK_PROPERTY,
       ...(issue ? { issue: ISSUE_PROPERTY } : {}),
       ...(assignment.taskFolder === undefined ? {} : { task_folder: TASK_FOLDER_PROPERTY }),
+      ...(assignment.selection === undefined ? {} : { harness: HARNESS_PROPERTY }),
       ...(assignment.validateModel === undefined ? {} : { model: MODEL_PROPERTY }),
+      reasoning: reasoningProperty(assignment.selection !== undefined),
       timeout_seconds: TIMEOUT_SECONDS_PROPERTY,
     },
     required: assignment.issue === "required" ? ["task", "issue"] : ["task"],
@@ -164,7 +182,7 @@ export function assignmentSchemaOf(assignment: Pick<AgentAssignment, "issue" | "
 }
 
 function startSchemaOf(assignments: readonly AgentAssignment[]) {
-  const has = (key: "issue" | "taskFolder" | "validateModel"): boolean => assignments.some((assignment) => assignment[key] !== undefined);
+  const has = (key: "issue" | "taskFolder" | "validateModel" | "selection"): boolean => assignments.some((assignment) => assignment[key] !== undefined);
   return {
     type: "object",
     properties: {
@@ -177,10 +195,13 @@ function startSchemaOf(assignments: readonly AgentAssignment[]) {
           type: "object",
           properties: {
             agent: { type: "string", enum: assignments.map((assignment) => assignment.agentId ?? assignment.name), description: `An agent id, as ${AGENT_LIST} gives it.` },
+            name: NAME_PROPERTY,
             task: TASK_PROPERTY,
             ...(has("issue") ? { issue: ISSUE_PROPERTY } : {}),
             ...(has("taskFolder") ? { task_folder: TASK_FOLDER_PROPERTY } : {}),
+            ...(has("selection") ? { harness: HARNESS_PROPERTY } : {}),
             ...(has("validateModel") ? { model: MODEL_PROPERTY } : {}),
+            reasoning: reasoningProperty(has("selection")),
             timeout_seconds: TIMEOUT_SECONDS_PROPERTY,
           },
           required: ["agent", "task"],
@@ -299,6 +320,10 @@ export class AgentAssignmentRuntime implements IAiToolRuntime {
   }
 
   private async startOne(assignment: AgentAssignment, call: AiToolInvocation): Promise<AiToolOutcome> {
+    const name = call.input["name"];
+    if (name !== undefined && (typeof name !== "string" || !name.trim() || name.length > NAME_PROPERTY.maxLength || /[\r\n]/.test(name))) {
+      return aiToolFailedWith(AiToolErrorKind.Input, AiErrorCode.InvalidInput, "name: give a single line of up to 80 characters");
+    }
     const task = call.input["task"];
     if (typeof task !== "string" || task.trim() === "") {
       return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", "task: give the sub-agent a task, as text");
@@ -311,14 +336,30 @@ export class AgentAssignmentRuntime implements IAiToolRuntime {
     if (folder !== undefined && (typeof folder !== "string" || folder.trim() === "" || assignment.taskFolder === undefined)) {
       return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", "task_folder: give the name of a new task folder, or leave it out");
     }
+    const requested = call.input["harness"];
+    const selection = assignment.selection;
+    if (requested !== undefined && (!selection || !(call.assignments ?? call.delegates) || !HARNESS_PROPERTY.enum.some(id => id === requested))) {
+      return aiToolFailedWith(AiToolErrorKind.Input, AiErrorCode.InvalidInput, "harness: choose an available harness for this delegate");
+    }
+    const harness = typeof requested === "string" ? requested : selection?.harness;
     const model = call.input["model"];
+    if (harness !== selection?.harness && model === undefined) {
+      return aiToolFailedWith(AiToolErrorKind.Input, AiErrorCode.InvalidInput, "model: choose a model when changing harness");
+    }
     if (model !== undefined && (typeof model !== "string" || model.trim() === "" || assignment.validateModel === undefined)) {
-      return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", "model: give a <provider>:<offering> address of the model catalogue, or leave it out");
+      return aiToolFailedWith(AiToolErrorKind.Input, AiErrorCode.InvalidInput, "model: give a model listed by the selected harness");
+    }
+    const reasoning = call.input["reasoning"];
+    const choices = harness && harness !== HARNESS_NAME ? AI_REASONING_EFFORTS : LOCAL_REASONING_CHOICES;
+    if (reasoning !== undefined && !choices.some((choice) => choice === reasoning)) {
+      return aiToolFailedWith(AiToolErrorKind.Input, AiErrorCode.InvalidInput, `reasoning: give one of ${choices.join(", ")}, or leave it out`);
     }
     if (typeof model === "string" && assignment.validateModel !== undefined) {
-      const refused = await assignment.validateModel(model);
+      const refused = selection && harness && harness !== HARNESS_NAME
+        ? await selection.validateNative(harness, model, typeof reasoning === "string" ? reasoning : undefined)
+        : await assignment.validateModel(model);
       if (refused !== null) {
-        return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", `model: ${refused}. Pick another model of the catalogue, or leave model out to use your own.`);
+        return aiToolFailedWith(AiToolErrorKind.Input, AiErrorCode.InvalidInput, refused);
       }
     }
     const givenTimeout = call.input["timeout_seconds"];
@@ -429,6 +470,7 @@ export class AgentAssignmentRuntime implements IAiToolRuntime {
     const issue = assignment.issue !== undefined ? issueNumberOf(call.input["issue"]) : null;
     const folder = typeof call.input["task_folder"] === "string" ? call.input["task_folder"].trim() : null;
     const chosen = typeof call.input["model"] === "string" ? call.input["model"] : null;
+    const reasoning = aiReasoningEffortOf(call.input["reasoning"]);
     const runner = call.assignments ?? call.delegates;
     if (runner !== undefined) {
       const controller = new AbortController();
@@ -442,6 +484,7 @@ export class AgentAssignmentRuntime implements IAiToolRuntime {
           assignment,
           delegate: assignment,
           task,
+          ...(typeof call.input["name"] === "string" ? { name: call.input["name"].trim() } : {}),
           callId: call.callId,
           caller: call.caller,
           approver: this.host.approver(),
@@ -449,7 +492,9 @@ export class AgentAssignmentRuntime implements IAiToolRuntime {
           instructions: assignment.instructions,
           ...(issue === null ? {} : { issue }),
           ...(folder === null ? {} : { taskFolder: folder }),
+          ...(typeof call.input["harness"] === "string" ? { harness: call.input["harness"] } : {}),
           ...(chosen === null ? {} : { model: chosen }),
+          ...(reasoning === undefined ? {} : { reasoning }),
           budget,
           ...(onSession !== undefined ? { onSession } : {}),
         });
@@ -460,13 +505,27 @@ export class AgentAssignmentRuntime implements IAiToolRuntime {
     const child = call.permissions === undefined
       ? assignment.agent
       : assignment.agent.withPermissions(aiPermissionSettingsInherited(call.permissions, assignment.agent.settings.permissions));
+    if (reasoning !== undefined) {
+      const target = chosen ?? child.defaults.model;
+      const capabilities = await child.generator.capabilities(target);
+      if (isAiCallError(capabilities)) {
+        throw new AssignmentRefused(capabilities.code, `reasoning: could not validate model '${target}': ${capabilities.message}`);
+      }
+      if (adaptReasoningEffort(reasoning, capabilities.input.reasoning) === undefined) {
+        throw new AssignmentRefused(AiErrorCode.UnsupportedSetting, `reasoning: model '${target}' does not support '${reasoning}'`);
+      }
+    }
+    const text = {
+      ...(chosen === null ? {} : { model: chosen }),
+      ...(reasoning === undefined ? {} : { reasoning }),
+    };
     const run = child.request(task, {
       caller: call.caller,
       approver: this.host.approver(),
       ...(assignment.instructions !== undefined ? { instructions: assignment.instructions } : {}),
       // Keep legacy keys for persisted readers and replay during the migration.
       metadata: { assignment: assignment.name, assigned_by_call: call.callId, delegate: assignment.name, delegated_by_call: call.callId },
-      settings: { budget },
+      settings: { budget, ...(Object.keys(text).length === 0 ? {} : { generation: { text } }) },
     });
     if (assignment.onEvent !== undefined) {
       const forward = assignment.onEvent;

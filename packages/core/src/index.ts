@@ -6,6 +6,7 @@ export { chunkText } from "./Chunking";
 export { type Clock, type IClock, SystemClock, clockTimeZone, systemClock } from "./Clock";
 export { embeddingInputsOf } from "./EmbeddingInputs";
 export { AiErrorCode, subagentErrorCodeOf } from "./ErrorCodes";
+export { TextDeltaPhase, TEXT_DELTA_PHASES, textDeltaPhaseOf } from "./TextDeltaPhase";
 export { CONTEXT_REFERENCE_KINDS, ContextReferenceKind } from "./ContextReferenceKind";
 export { BINARY_SNIFF_BYTES, FILE_VIEW_DEFAULT_BYTES, FILE_VIEW_MAX_BYTES, LineEnding } from "./FileView";
 export { BROWSER_SKILL, BROWSER_TOOL_NAMES } from "./BrowserTools";

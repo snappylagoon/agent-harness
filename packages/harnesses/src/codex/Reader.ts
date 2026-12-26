@@ -1,5 +1,6 @@
 import type { AiCliEvent } from "@agent-harness/agent/harness/cli/Events";
-import { AiStopReason, AiUsageSchema, shown } from "@agent-harness/core";
+import { AiStopReason, AiUsageSchema, shown, textDeltaPhaseOf } from "@agent-harness/core";
+import type { TextDeltaPhase } from "@agent-harness/core";
 import type { AiContextMeasurement, AiUsage } from "@agent-harness/core/generation/Result";
 import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness/core/Messages";
 import { AGHA_MCP_SERVER, mcpToolName } from "@agent-harness/core/McpNames";
@@ -113,6 +114,12 @@ export class CodexReader {
   private message: string | null = null;
   private started = false;
   private readonly textItems = new Map<string, number>();
+  /**
+   * The phase an `agentMessage` item was opened with (`item/started` or its first delta), keyed by item id.
+   * Every delta of the item carries it; it is dropped when the item completes and for a new message, so it never
+   * leaks to another item, a later turn or another message.
+   */
+  private readonly textPhases = new Map<string, TextDeltaPhase>();
   private readonly shown = new Set<string>();
   private readonly openCalls = new Set<string>();
   private readonly fileChangeOutput = new Map<string, string>();
@@ -228,7 +235,8 @@ export class CodexReader {
         const itemId = text(params.itemId);
         const index = this.textItems.get(itemId) ?? this.textItems.size;
         this.textItems.set(itemId, index);
-        return [...events, { type: "text_delta", text: delta, index }];
+        const phase = this.phaseOfDelta(itemId, params);
+        return [...events, { type: "text_delta", text: delta, index, ...(phase === null ? {} : { phase }) }];
       }
       case CodexNotification.ReasoningSummaryTextDelta:
       case CodexNotification.ReasoningTextDelta: {
@@ -276,6 +284,22 @@ export class CodexReader {
   }
 
 
+  /** The phase of an `agentMessage` delta: reported on the delta itself, else fixed when the item opened. */
+  private phaseOfDelta(itemId: string, params: Row): TextDeltaPhase | null {
+    if (itemId === "") {
+      return textDeltaPhaseOf(params.phase);
+    }
+    const known = this.textPhases.get(itemId) ?? null;
+    const reported = textDeltaPhaseOf(params.phase);
+    if (reported !== null) {
+      if (known === null) {
+        this.textPhases.set(itemId, reported);
+      }
+      return reported;
+    }
+    return known;
+  }
+
   private current(): string {
     if (this.message === null) {
       this.counter += 1;
@@ -284,6 +308,12 @@ export class CodexReader {
       this.textItems.clear();
     }
     return this.message;
+  }
+
+  /** A message is over: nothing an item of it said about its phase carries into the next message. */
+  private close(): void {
+    this.message = null;
+    this.textPhases.clear();
   }
 
   /**
@@ -330,13 +360,14 @@ export class CodexReader {
     this.fileChangeOutput.clear();
     const events: AiCliEvent[] = [];
     if (status === CodexTurnStatus.Interrupted) {
-      this.message = null;
+      this.close();
       return events;
     }
     if (this.message !== null) {
       events.push({ type: "message_end", stopReason: AiStopReason.EndTurn, usage: this.usage, context: this.context }, { type: "message_stop" });
-      this.message = null;
     }
+    // An item that only started (no delta, so no message opened) still leaves its phase behind: clear it always.
+    this.close();
     if (status === CodexTurnStatus.Failed) {
       const message = text(rowOf(turn.error).message) || "the turn failed";
       events.push(
@@ -362,7 +393,17 @@ export class CodexReader {
     switch (item.type) {
       case CodexItemType.AgentMessage: {
         const said = text(item.text);
-        if (!done) return [];
+        if (!done) {
+          // The item's phase belongs to this item alone and is forgotten when it completes.
+          const phase = textDeltaPhaseOf(item.phase);
+          if (id !== "" && phase !== null && !this.textPhases.has(id)) {
+            this.textPhases.set(id, phase);
+          }
+          return [];
+        }
+        if (id !== "") {
+          this.textPhases.delete(id);
+        }
         this.lastText = said || this.lastText;
         return said ? [{ type: "block", messageId: this.current(), part: AiTextSchema.parse({ text: said }) }] : [];
       }
@@ -413,7 +454,7 @@ export class CodexReader {
       this.turns += 1;
       events.push({ type: "block", messageId: this.current(), part: AiToolUseSchema.parse({ toolUseId: id, name, input }) });
       events.push({ type: "message_stop" });
-      this.message = null;
+      this.close();
       if (!done) {
         this.openCalls.add(id);
       }

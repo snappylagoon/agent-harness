@@ -11,7 +11,7 @@ export type CoalesceOptions = {
   readonly signal?: AbortSignal;
 };
 
-type Piece = { readonly messageId: unknown; readonly kind: string; readonly index: unknown; readonly text: string };
+type Piece = { readonly messageId: unknown; readonly kind: string; readonly index: unknown; readonly phase: unknown; readonly text: string };
 
 /** The plain text piece of a model.delta line, or null for any other line (signature or redacted data stay alone). */
 function pieceOf(line: FeedLine): Piece | null {
@@ -27,14 +27,15 @@ function pieceOf(line: FeedLine): Piece | null {
   if ((kind !== "text" && kind !== "reasoning") || typeof d["text"] !== "string") {
     return null;
   }
-  if (Object.keys(d).some((key) => key !== "kind" && key !== "text" && key !== "index")) {
+  if (Object.keys(d).some((key) => key !== "kind" && key !== "text" && key !== "index" && key !== "phase")) {
     return null;
   }
-  return { messageId: line.e["messageId"], kind, index: d["index"], text: d["text"] };
+  return { messageId: line.e["messageId"], kind, index: d["index"], phase: d["phase"], text: d["text"] };
 }
 
+/** Commentary and final answer are different phases of a block: they stay separate lines so the phase boundary is kept. */
 function sameBlock(a: Piece, b: Piece): boolean {
-  return a.messageId === b.messageId && a.kind === b.kind && a.index === b.index;
+  return a.messageId === b.messageId && a.kind === b.kind && a.index === b.index && a.phase === b.phase;
 }
 
 type Pending = { last: FeedLine; piece: Piece; text: string; since: number };

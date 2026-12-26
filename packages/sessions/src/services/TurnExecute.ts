@@ -31,6 +31,7 @@ import { SkillLoadedEventSchema, TurnSeparatorEventSchema } from "../Events";
 import { recallCandidates, recallPolicy } from "../Recall";
 import type { Session, SessionTimeline, SessionTurn, SessionTurnTrace } from "../records";
 import { SessionTurnState, newSessionTurnTrace, sessionTurnResuming } from "../records";
+import { SubAgentExecutionMetadata } from "@agent-harness/protocol";
 import { type TurnSeparator, type WorkspaceFolderFact, branchedFromOf, factsOfLast, reasoningOf, separatorsFor, workspaceOfTurn } from "../Separators";
 import { withoutMemory } from "../SettingsLadder";
 import { trustedWakeOf, withTrustedWake } from "./TrustedWake";
@@ -315,6 +316,7 @@ export async function* executeClaimed(
       apply();
     }
     turn.harness = made.harness.name;
+    delete turn.metadata[SubAgentExecutionMetadata.Result];
     const decided = turn.snapshot["separators"];
     const keptFolders = workspaceOfTurn(turn);
     const folders = keptFolders ?? (await probeFolders(env, sessionId));

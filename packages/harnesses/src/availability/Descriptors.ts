@@ -14,6 +14,7 @@ export const HarnessModelSource = {
   Descriptor: "descriptor",
   Acp: "acp",
   AppServer: "app_server",
+  ClaudeCli: "claude_cli",
 } as const;
 export type HarnessModelSource = (typeof HarnessModelSource)[keyof typeof HarnessModelSource];
 
@@ -98,7 +99,7 @@ export const HARNESS_DESCRIPTORS: readonly HarnessDescriptor[] = [
     installHint: "npm install -g @anthropic-ai/claude-code",
     authStatusArgv: ["auth", "status"],
     docsUrl: "https://code.claude.com/docs",
-    // The aliases `claude --model` accepts. The two full ids are recorded in this repo; a live check settles any newer one.
+    // Limit metadata only. Discovery decides which identities are selectable.
     models: descriptorModels([
       { id: "sonnet", name: "Sonnet (latest)", default: true },
       { id: "opus", name: "Opus (latest)" },
@@ -106,7 +107,7 @@ export const HARNESS_DESCRIPTORS: readonly HarnessDescriptor[] = [
       { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6" },
       { id: "claude-haiku-4-5", name: "Claude Haiku 4.5" },
     ], "2.1.263"),
-    modelDiscovery: { source: HarnessModelSource.Descriptor },
+    modelDiscovery: { source: HarnessModelSource.ClaudeCli },
   },
   {
     id: HarnessId.Codex,

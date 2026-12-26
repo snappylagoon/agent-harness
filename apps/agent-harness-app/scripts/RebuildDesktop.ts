@@ -18,7 +18,7 @@ import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PROFILE_PATTERN, RebuildEventKind, RebuildPhase, RebuildState, IDLE, parseStatus, slotFor, stepRebuild } from "../src/features/rebuild/State";
 import type { RebuildEvent, RebuildStatus } from "../src/features/rebuild/State";
-import { buildEnv, hookOf, plainWindowsPath, slotsOf } from "../src/features/rebuild/Plan";
+import { buildEnv, hookOf, launchEnv, plainWindowsPath, slotsOf } from "../src/features/rebuild/Plan";
 
 export const GO_FILE = "go";
 export const CANCEL_FILE = "cancel";
@@ -315,7 +315,7 @@ async function main(argv: readonly string[]): Promise<number> {
     log("swap: stopping the running app");
     await run("stop", [bun, join(root, "scripts", "StopStaleDesktop.ts")], root, env, 2 * 60_000);
     log("swap: starting the new build");
-    await run("run", [bun, "run", "app:desktop:local:run"], slot, env, SWAP_MS);
+    await run("run", [bun, "run", "app:desktop:local:run"], slot, launchEnv(env, process.env), SWAP_MS);
     apply({ kind: RebuildEventKind.Finished, now: Date.now() });
     log(`done: ${commit}`);
     return 0;

@@ -4,7 +4,7 @@ import { cn } from "cn";
 import { ShieldQuestionIcon, UsersIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { ACTIVITY_LABEL, ActivitySpinner } from "../activity/Spinners";
+import { SessionActivityStatus } from "../activity/Spinners";
 import { ATTENTION_TEXT, AttentionState } from "../attention/Attention";
 import { StateDot } from "../attention/StateDot";
 import { useRowModel } from "../chat/SessionModel";
@@ -37,14 +37,11 @@ function RowDot({ blocked }: { blocked: boolean }) {
 
 export function RowStatus({ indicator }: { indicator: RowIndicator }) {
   if (indicator === RowIndicator.None) return null;
-  const label = indicator === RowIndicator.DoneUnseen ? ATTENTION_TEXT.doneUnseen : ACTIVITY_LABEL[indicator];
+  if (indicator !== RowIndicator.DoneUnseen) return <SessionActivityStatus activity={indicator} slot="session-status" />;
+  const label = ATTENTION_TEXT.doneUnseen;
   return (
     <span data-slot="session-status" data-status={indicator} role="img" aria-label={label} title={label} className="inline-flex size-4 shrink-0 items-center justify-center">
-      {indicator === RowIndicator.DoneUnseen ? (
-        <StateDot state={AttentionState.DoneUnseen} />
-      ) : (
-        <ActivitySpinner activity={indicator} className="size-3.5" size={14} />
-      )}
+      <StateDot state={AttentionState.DoneUnseen} />
     </span>
   );
 }

@@ -11,6 +11,9 @@ import { LayoutScopeKind, PaneKind } from "@agent-harness/app/features/layout/Co
 import DockviewView from "@agent-harness/app/features/layout/DockviewView";
 import { defaultLayout, openPane, openSessionPane } from "@agent-harness/app/features/layout/Layout";
 import { SessionList } from "@agent-harness/app/features/sidebar/SessionList";
+import { SessionPicker } from "@agent-harness/app/features/sessions/SessionPicker";
+import { SubAgentChip } from "@agent-harness/app/features/subagents/SubAgentChip";
+import { SessionsScreen } from "@agent-harness/app/screens/sessions/SessionsScreen";
 import { ProjectsScreen } from "@agent-harness/app/screens/projects/ProjectsScreen";
 import { AppLocalization } from "@agent-harness/app/features/localization/AppLocalization";
 import { SessionActivity } from "@agent-harness/protocol";
@@ -53,6 +56,28 @@ test("a running turn spins blue and background work spins gray, each with its ow
   expect(within(rowOf("Beta")).getByRole("img", { name: "Background work" })).toBeTruthy();
   expect(toneOf("Beta")).toContain("text-muted-foreground");
   expect(rowOf("Gamma").querySelector("[data-slot=session-working]")).toBeNull();
+});
+
+test("an idle chat with working sub-agents shows gray activity on chat and session management surfaces", async () => {
+  const { demo, show } = world();
+  const lead = (await demo.client.sessions.create({ title: "Lead" })).session.id;
+  await demo.client.turns.start({ sessionId: lead, message: "delegate a crew hold" });
+  await waitFor(async () => {
+    const { items } = await demo.client.sessions.activity({});
+    expect(items.find((item) => item.sessionId === lead)?.activity).toBe(SessionActivity.Background);
+  });
+
+  const view = show(<>
+    <header aria-label="Chat header"><SessionPicker currentId={lead} title="Lead" /></header>
+    <SubAgentChip sessionId={lead} />
+    <SessionsScreen />
+  </>);
+  const header = within(view.getByRole("banner", { name: "Chat header" }));
+  const chip = await waitFor(() => view.getByRole("button", { name: /3 sub-agents, Background work/ }));
+  const row = (await waitFor(() => view.getByRole("link", { name: "Lead" }))).closest("[role=listitem]") as HTMLElement;
+  expect(header.getByRole("img", { name: "Background work" })).toBeTruthy();
+  expect(within(row).getByRole("img", { name: "Background work" })).toBeTruthy();
+  expect(chip.querySelector("[data-slot=session-working]")?.getAttribute("data-activity")).toBe(SessionActivity.Background);
 });
 
 test("a project with a busy session has a named gray spinner in the projects list", async () => {
@@ -115,6 +140,13 @@ test("dock chat tabs show blue turn and gray background spinners, omit them on i
   expect(gammaTab.querySelector("[data-slot=tab-session-status]")).toBeNull();
   expect(tasksTab.querySelector("[data-slot=session-working]")).toBeNull();
   expect(terminalTab.querySelector("[data-slot=session-working]")).toBeNull();
+
+  const blueMatrix = alphaSpinner.querySelector("[data-slot=dot-matrix]");
+  expect(blueMatrix).not.toBeNull();
+  items = [{ sessionId: turn, projectId: null, activity: SessionActivity.Background }];
+  await queries.invalidateQueries({ queryKey: keys.sessions.activity });
+  await waitFor(() => within(alphaTab).getByRole("img", { name: "Background work" }));
+  expect(alphaTab.querySelector("[data-slot=dot-matrix]")).not.toBe(blueMatrix);
 
   items = [];
   await queries.invalidateQueries({ queryKey: keys.sessions.activity });

@@ -37,7 +37,7 @@ export function rowView(item: SubagentItem): AgentRowView {
   return {
     id: item.id,
     parentId: item.parentSessionId ?? null,
-    name: agentDisplayName(item.agentRef),
+    name: item.labels.subagent_name ?? agentDisplayName(item.agentRef),
     model: item.model ?? modelOf(item),
     updatedAt: item.updatedAt,
     task: taskLine(item.task),

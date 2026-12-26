@@ -2,6 +2,7 @@ import { TURN_TRIGGERS, parseAssignmentResults } from "@agent-harness/client-sdk
 import type { MethodResult } from "@agent-harness/client-sdk";
 
 import { OPERATIONS } from "../../../../packages/core/src/operations/Names";
+import { TextDeltaPhase } from "../../../../packages/core/src/TextDeltaPhase";
 import { TextSourceKind, isHiddenTextSource } from "@agent-harness/protocol/TextSourceKind";
 import { AiMessageSource } from "@agent-harness/protocol/TranscriptMessages";
 import { asArray, asDict, asString, pick } from "../lib/Json";
@@ -82,6 +83,13 @@ const isPreWorkingPhase = (phase: LiveTurnPhase): boolean =>
   phase === LiveTurnPhase.CreatingSession || phase === LiveTurnPhase.PreparingRequest || phase === LiveTurnPhase.StartingAgent;
 
 const advanceToWorking = (phase: LiveTurnPhase): LiveTurnPhase => (isPreWorkingPhase(phase) ? LiveTurnPhase.Working : phase);
+
+/** Commentary text reads as Working, except late commentary after Finishing; any other phase reads as FinalAnswer. */
+function phaseAfterTextDelta(current: LiveTurnPhase, wirePhase: unknown): LiveTurnPhase {
+  if (wirePhase !== TextDeltaPhase.Commentary) return LiveTurnPhase.FinalAnswer;
+  const base = advanceToWorking(current);
+  return base === LiveTurnPhase.Finishing ? base : LiveTurnPhase.Working;
+}
 
 const compactionAt = (parts: readonly Part[], wanted: (part: CompactionPart) => boolean): number =>
   parts.findLastIndex((part) => part.kind === "compaction" && wanted(part));
@@ -457,7 +465,7 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
         if (text === "") return state;
         return {
           ...state,
-          phase: LiveTurnPhase.FinalAnswer,
+          phase: phaseAfterTextDelta(state.phase, delta["phase"]),
           loopActivity: null,
           textBlocks: { ...state.textBlocks, [index]: (state.textBlocks[index] ?? "") + text },
           retrying: null,

@@ -1,5 +1,6 @@
 
 import type { AiContextMeasurement, AiStopReason, AiUsage } from "@agent-harness/core/generation/index";
+import type { TextDeltaPhase } from "@agent-harness/core/TextDeltaPhase";
 import type { AiContent } from "@agent-harness/core/Messages";
 
 export type AiCliInit = {
@@ -16,7 +17,13 @@ export type AiCliMessageStart = {
   readonly model?: string | null;
 };
 
-export type AiCliTextDelta = { readonly type: "text_delta"; readonly text: string; readonly index?: number };
+export type AiCliTextDelta = {
+  readonly type: "text_delta";
+  readonly text: string;
+  readonly index?: number;
+  /** The shared wire phase the harness reported for this text; absent keeps the legacy reading (final answer). */
+  readonly phase?: TextDeltaPhase;
+};
 
 export type AiCliReasoningDelta = { readonly type: "reasoning_delta"; readonly text: string };
 

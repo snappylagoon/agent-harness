@@ -8248,9 +8248,10 @@
                 "enum": [
                   "descriptor",
                   "acp",
-                  "app_server"
+                  "app_server",
+                  "claude_cli"
                 ],
-                "description": "descriptor (the fixed list), acp (agent discovery) or app_server (Codex account discovery)"
+                "description": "descriptor (the fixed list), acp (agent discovery) app_server (Codex account discovery) or claude_cli (Claude Code initialization)"
               },
               "probe_id": {
                 "type": "integer",
@@ -8310,7 +8311,8 @@
                                   "enum": [
                                     "descriptor",
                                     "acp",
-                                    "app_server"
+                                    "app_server",
+                                    "claude_cli"
                                   ]
                                 },
                                 "field": {
@@ -8365,7 +8367,8 @@
                                   "enum": [
                                     "descriptor",
                                     "acp",
-                                    "app_server"
+                                    "app_server",
+                                    "claude_cli"
                                   ]
                                 },
                                 "field": {
@@ -8420,7 +8423,8 @@
                                   "enum": [
                                     "descriptor",
                                     "acp",
-                                    "app_server"
+                                    "app_server",
+                                    "claude_cli"
                                   ]
                                 },
                                 "field": {

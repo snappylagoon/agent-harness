@@ -8,12 +8,16 @@ import type { AiApprover } from "@agent-harness/agent/tools/Approval";
 import { aiPermissionSettingsInherited, type AiPermissionSettings } from "@agent-harness/agent";
 import { type AiCaller, AiCallerSchema } from "@agent-harness/core/Caller";
 import { SessionAction, visibilityNothing } from "../Access";
-import { AgentRole, AiRole, HARNESS_NAME, aiMessageText, subagentState } from "@agent-harness/core";
+import { AgentRole, AiErrorCode, AiRole, HARNESS_NAME, aiMessageText, subagentState } from "@agent-harness/core";
 import type { SubagentState, SubagentStateCause } from "@agent-harness/core";
 import { type AgentForOptions, type BuiltAgent, type IAgentSource, StaticAgentSource, isBuiltAgent } from "../Agents";
 import { SessionNotFound } from "../Errors";
 import { emitAssignmentDelivery, emitSubagentStart } from "../Hooks";
 import { reasoningOf } from "../Separators";
+import { subAgentExecutionOf, subAgentRequestMetadata } from "../SubAgentExecution";
+import type { SubAgentExecutionDetails } from "@agent-harness/protocol";
+import { defaultClient } from "@agent-harness/core/bindings/Defaults";
+import { CHILD_REASONING_OVERRIDE_LABEL, childReasoningSelection } from "./ChildReasoning";
 import { AiTurnOutcome, HookEvent } from "@agent-harness/agent";
 import { ASSIGNED_BY_CALL, DELEGATED_BY_CALL, type Session, type SessionConfig, type SessionTurnState, newSessionProject, newSessionSettings, newSessionType, referencePathsOf } from "../records";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
@@ -211,6 +215,36 @@ export class SessionAssignmentRunner implements IAgentAssignmentRunner {
       throw new SessionNotFound("session_not_found", `no session ${this.parentSessionId}`);
     }
     const caller: AiCaller = input.caller ?? AiCallerSchema.parse({ id: parent.ownerId });
+    const parentTurn = this.parentTurnId === null ? null : await this.env.uow.turns.get(this.parentTurnId);
+    const parentConfig = await sessionConfigOf(this.env, parent);
+    const selection = input.assignment.selection;
+    const parentHarness = selection?.harness ?? parentConfig.harness ?? parentTurn?.harness ?? HARNESS_NAME;
+    if (input.harness !== undefined && (!selection || boundary || this.harnessOverride !== undefined)) {
+      throw new AssignmentRefused(AiErrorCode.InvalidInput, "harness: this delegate has a fixed harness");
+    }
+    const harness = boundary ? HARNESS_NAME : this.harnessOverride ?? input.harness ?? parentHarness;
+    const inherit = this.harnessOverride === undefined && harness === parentHarness;
+    if (input.harness !== undefined && !inherit && input.model === undefined) {
+      throw new AssignmentRefused(AiErrorCode.InvalidInput, "model: choose a model when changing harness");
+    }
+    const parentModel =
+      (typeof parent.labels.model === "string" && parent.labels.model.trim() !== "" ? parent.labels.model.trim() : null) ?? parentTurn?.model ?? null;
+    const parentReasoning =
+      (typeof parent.labels.reasoning === "string" && parent.labels.reasoning.trim() !== "" ? parent.labels.reasoning.trim() : null) ??
+      (parentTurn !== null ? reasoningOf(parentTurn.snapshot["settings"]) : null);
+    const catalogId = input.assignment.agentId ?? null;
+    const catalogEntry = catalogId === null ? null : await catalogEntryOf(this.env, catalogId);
+    const { model: leadModel, reasoning: leadReasoning, generation: generationOverride } = await childReasoningSelection({
+      model: input.model,
+      reasoning: input.reasoning,
+      parentModel,
+      parentReasoning,
+      inherit,
+      ...(selection && harness !== HARNESS_NAME ? {
+        validateNative: (model: string, effort?: string) => selection.validateNative(harness, model, effort),
+      } : {}),
+      defaultModel: catalogEntry?.definition.model ?? input.assignment.agent.defaults.model,
+    }, this.env.client ?? defaultClient());
     if (input.taskFolder !== undefined) {
       const bound = await this.env.uow.sessionProjects.get(this.parentSessionId);
       await this.env.uow.commit();
@@ -229,10 +263,6 @@ export class SessionAssignmentRunner implements IAgentAssignmentRunner {
     const approver = lent ?? (escalating !== null ? escalating.approver : null);
     const unit = this.env.openUnit !== null ? this.env.openUnit() : this.env.uow;
     const own = unit !== this.env.uow;
-    const catalogId = input.assignment.agentId ?? null;
-    if (catalogId !== null) {
-      await catalogEntryOf(this.env, catalogId);
-    }
     const useHostAgent = catalogId !== null || (this.harnessOverride !== undefined && boundary === undefined);
     let childEnv: SessionEnv = {
       ...this.env,
@@ -277,21 +307,16 @@ export class SessionAssignmentRunner implements IAgentAssignmentRunner {
     let slot: AiSlot | null = null;
     try {
       await ensureSubAgentSessionType(unit);
-      const parentTurn = this.parentTurnId === null ? null : await unit.turns.get(this.parentTurnId);
-      const parentModel =
-        (typeof parent.labels.model === "string" && parent.labels.model.trim() !== "" ? parent.labels.model.trim() : null) ??
-        parentTurn?.model ??
-        null;
-      const parentReasoning =
-        (typeof parent.labels.reasoning === "string" && parent.labels.reasoning.trim() !== "" ? parent.labels.reasoning.trim() : null) ??
-        (parentTurn !== null ? reasoningOf(parentTurn.snapshot["settings"]) : null);
-      const leadModel = input.model ?? (this.harnessOverride === undefined ? parentModel : null);
-      const switchingModel = input.model !== undefined && input.model !== parentModel;
-      const leadReasoning = input.reasoning ?? (switchingModel || this.harnessOverride !== undefined ? null : parentReasoning);
       const baseLabels = prepared?.labels ?? parent.labels;
       const childLabels: Record<string, string> = { ...baseLabels };
+      if (input.name) childLabels.subagent_name = input.name;
+      else delete childLabels.subagent_name;
       delete childLabels[SUBAGENT_TIME_LIMIT_REACHED_LABEL];
-      if (this.harnessOverride !== undefined) {
+      delete childLabels[CHILD_REASONING_OVERRIDE_LABEL];
+      if (input.harness !== undefined || input.model !== undefined || input.reasoning !== undefined) {
+        childLabels[CHILD_REASONING_OVERRIDE_LABEL] = "true";
+      }
+      if (!inherit) {
         delete childLabels.model;
         delete childLabels.reasoning;
       }
@@ -300,7 +325,7 @@ export class SessionAssignmentRunner implements IAgentAssignmentRunner {
       }
       if (leadReasoning !== null) {
         childLabels.reasoning = leadReasoning;
-      } else if (switchingModel) {
+      } else {
         delete childLabels.reasoning;
       }
       const made = await createSession(childEnv, {
@@ -326,17 +351,13 @@ export class SessionAssignmentRunner implements IAgentAssignmentRunner {
       if (inherited !== null) {
         await unit.sessionProjects.bind(newSessionProject({ sessionId: child.id, projectId: inherited.projectId, workspace: input.taskFolder ?? this.binding?.workspaceId ?? inherited.workspace }));
       }
-      const parentConfig = await sessionConfigOf(this.env, parent);
       const references = referencePathsOf(parentConfig);
-      const inheritedHarness = boundary
-        ? undefined
-        : this.harnessOverride ?? parentConfig.harness ?? (parentTurn?.harness && parentTurn.harness !== HARNESS_NAME ? parentTurn.harness : undefined);
       await unit.sessionSettings.add(
         newSessionSettings({
           sessionId: child.id,
           version: 1,
           config: {
-            ...(boundary ? { harness: HARNESS_NAME } : inheritedHarness === undefined ? {} : { harness: inheritedHarness }),
+            harness,
             agent: { permissions: aiPermissionSettingsInherited(aiPermissionSettingsInherited(this.permissions, boundary?.permissions), catalogId === null ? input.assignment.agent.settings.permissions : undefined), ...(boundary ? { approvals: { autoApprove: boundary.autoApprove === AiToolAccess.Unknown ? null : boundary.autoApprove ?? null } } : {}), ...(boundary?.tools === undefined ? {} : { tools: { enabled: boundary.tools } }) },
             references: { paths: boundary ? [] : references },
           },
@@ -344,18 +365,6 @@ export class SessionAssignmentRunner implements IAgentAssignmentRunner {
           createdBy: caller.id,
         }),
       );
-      const leadText = {
-        ...(leadModel === null ? {} : { model: leadModel }),
-        ...(leadReasoning === null ? {} : { reasoning: leadReasoning }),
-      };
-      const generationOverride =
-        Object.keys(leadText).length === 0
-          ? undefined
-          : (() => {
-              const full = AiAgentConfigSchema.safeParse({ generation: { text: leadText } });
-              if (full.success) return full.data.generation;
-              return leadModel === null ? undefined : AiAgentConfigSchema.parse({ generation: { text: { model: leadModel } } }).generation;
-            })();
       const started = await this.turns.startTurn(childEnv, {
         caller,
         sessionId: child.id,
@@ -365,7 +374,16 @@ export class SessionAssignmentRunner implements IAgentAssignmentRunner {
           ...(generationOverride === undefined ? {} : { generation: generationOverride }),
         }),
         instructions: input.instructions ?? null,
-        metadata: { subagent: input.assignment.name, delegate: input.assignment.name, [ASSIGNED_BY_CALL]: input.callId, [DELEGATED_BY_CALL]: input.callId, origin_session_id: this.parentSessionId },
+        metadata: {
+          subagent: input.assignment.name, delegate: input.assignment.name, [ASSIGNED_BY_CALL]: input.callId, [DELEGATED_BY_CALL]: input.callId, origin_session_id: this.parentSessionId,
+          ...subAgentRequestMetadata({
+            harness,
+            ...(input.model === undefined ? {} : { model: input.model }),
+            ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
+            inheritedModel: input.model === undefined && inherit ? parentModel : null,
+            inheritedReasoning: input.reasoning === undefined ? leadReasoning : null,
+          }),
+        },
       });
       if (prepared !== null) {
         await prepared.onStart({
@@ -498,6 +516,7 @@ export async function listSubAgentSessions(env: SessionEnv, input: ListSubAgentS
 }
 
 export type SubagentSessionSummary = Session & {
+  readonly execution: SubAgentExecutionDetails;
   readonly turnState: SessionTurnState | null;
   readonly model: string | null;
   readonly turnCount: number;
@@ -535,6 +554,7 @@ export async function withState(env: SessionEnv, children: readonly Session[]): 
       lastEventAt: latest === null ? null : (latest.lastEventAt ?? latest.startedAt),
       session: {
         ...child,
+        execution: subAgentExecutionOf(latest, turns[0] ?? null),
         turnState: latest === null ? null : latest.state,
         model: turns.findLast((turn) => turn.model !== null)?.model ?? child.labels.model ?? null,
         turnCount: usage.turns,

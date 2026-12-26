@@ -21,6 +21,7 @@ export * from "./AssignmentState";
 export * from "./DelegateState";
 export * from "./AssignmentResults";
 export { DELEGATE_SUMMARY_CHARS, parseDelegateResults } from "./DelegateResults";
+export * from "./SubAgentExecution";
 export * from "./Versions";
 export { DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT } from "./wire/Projects";
 export * from "./Lineage";

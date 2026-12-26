@@ -12,9 +12,10 @@ const part = (callId: string): Part => ({ kind: "tool", callId });
 describe("an agent_start call", () => {
   test("gives one row for each agent it started, with that agent's task", () => {
     const output = ["one", "two"].map((id) => `Started job j_${id} for agent_${id}. Its session is s_${id}. It runs in the background and its result will arrive later.`).join("\n");
-    const call = { callId: "c", name: "agent_start", status: "succeeded", isError: false, output, input: { agents: [{ agent: "one", task: "a" }, { agent: "two", task: "b" }] } };
+    const call = { callId: "c", name: "agent_start", status: "succeeded", isError: false, output, input: { agents: [{ agent: "one", name: "QA-1", task: "a" }, { agent: "two", task: "b" }] } };
     const view = { parts: [{ kind: "tool", callId: "c" }], tools: { c: call } } as unknown as Parameters<typeof assignmentsOf>[0];
     expect(assignmentsOf(view).map((one) => [one.key, one.sessionId, one.task])).toEqual([["c#0", "s_one", "a"], ["c#1", "s_two", "b"]]);
+    expect(assignmentsOf(view).map(one => agentRowLabel(SubAgentRowPrefix.Started, one.agentRef, one.name))).toEqual(["Started QA-1", "Started Two"]);
     expect(assignmentGroupsOf(view).get(0)).toHaveLength(2);
   });
 });

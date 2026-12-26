@@ -20,6 +20,7 @@ import { GroupKind, GroupLayout, RowState, SubAgentRowPrefix, agentLabel, agentR
 import type { AgentAssignment, Member } from "../subagents/Rows";
 import { useReportTurn } from "../subagents/useChildTurns";
 import { useSubagentsOfRoot } from "../subagents/useSubagents";
+import { ExecutionDetails } from "../subagents/ExecutionDetails";
 import { ReplyMetadata } from "./ReplyMetadata";
 
 
@@ -27,6 +28,7 @@ export type Entry = {
   readonly key: string;
   readonly sessionId: string | null;
   readonly agentRef: string;
+  readonly name?: string;
   readonly task: string;
   readonly result: AssignmentResult | null;
   /** The row state to show when no child session state is known yet (a join member that already settled). */
@@ -34,7 +36,7 @@ export type Entry = {
 };
 
 export const entriesOfAssignments = (assignments: readonly AgentAssignment[]): Entry[] =>
-  assignments.map((one) => ({ key: one.key, sessionId: one.sessionId, agentRef: one.agentRef, task: one.task, result: null }));
+  assignments.map((one) => ({ key: one.key, sessionId: one.sessionId, agentRef: one.agentRef, name: one.name, task: one.task, result: null }));
 
 export const entriesOfResults = (results: readonly AssignmentResult[]): Entry[] =>
   results.map((one) => ({ key: one.job_id, sessionId: one.session_id, agentRef: "", task: "", result: one }));
@@ -73,14 +75,14 @@ function titleOf(entry: Entry, item: SubagentItem | undefined): string {
   return item === undefined ? taskLine(entry.task) : item.title !== null && item.title !== "" ? taskOf(item) : taskLine(item.task);
 }
 
-function ReportBody({ report, agentRef, open }: { readonly report: AssignmentResult; readonly agentRef: string; readonly open: boolean }): ReactNode {
+function ReportBody({ report, agentRef, name, open }: { readonly name?: string; readonly report: AssignmentResult; readonly agentRef: string; readonly open: boolean }): ReactNode {
   const turn = useReportTurn(report, open);
   return (
     <>
       <BlockBubble text={report.text || "No output"} meta={[]} clampKey={`${report.job_id}:output`} />
       {turn?.endedAt == null ? null : <ReplyMetadata
         slot="subagent-detail"
-        label={agentLabel(agentRef)}
+        label={name ?? agentLabel(agentRef)}
         address={turn.model}
         totalTokens={turn.inputTokens + turn.outputTokens}
         endedAt={turn.endedAt}
@@ -131,11 +133,12 @@ function ChildRow({ entry, item, open, setOpen, merged, details }: { readonly en
   const working = state === RowState.Working;
   const toggle = (): void => setOpen(!open);
   const phase = result !== null ? Phases.Message : working ? Phases.Starting : Phases.Started;
+  const name = item?.labels?.subagent_name ?? entry.name;
   const label = toolName !== null
     ? backgroundJobLabel(toolName)
     : result !== null
-      ? reportLabel(agentRef)
-      : agentRowLabel(working ? SubAgentRowPrefix.Starting : SubAgentRowPrefix.Started, agentRef);
+      ? reportLabel(agentRef, name)
+      : agentRowLabel(working ? SubAgentRowPrefix.Starting : SubAgentRowPrefix.Started, agentRef, name);
   return (
     <Trace data-slot="subagent-row" data-state={state} data-merged={merged ? "true" : undefined} data-session={entry.sessionId ?? undefined} data-kind={phase}>
       <TraceCollapsible open={open} onOpenChange={setOpen}>
@@ -146,8 +149,9 @@ function ChildRow({ entry, item, open, setOpen, merged, details }: { readonly en
           {result !== null ? null : <span data-slot="subagent-time" className="w-16 shrink-0 text-right text-xs tabular-nums">{timeOfDay(item?.startedAt ?? null)}</span>}
         </div>
         <TraceCollapsibleContent className="flex flex-col gap-2">
+          {toolJob ? null : <ExecutionDetails execution={item} />}
           {result !== null
-            ? <ReportBody report={result} agentRef={agentRef} open={open} />
+            ? <ReportBody name={name} report={result} agentRef={agentRef} open={open} />
             : details}
         </TraceCollapsibleContent>
       </TraceCollapsible>

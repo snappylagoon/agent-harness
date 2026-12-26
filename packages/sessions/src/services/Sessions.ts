@@ -15,6 +15,7 @@ import {
 } from "../records";
 import type { Session, SessionFileBlob, SessionTimeline, SessionTurn } from "../records";
 import { sessionPrefix } from "../Trace";
+import { inheritedChildLabels } from "./ChildReasoning";
 import { bindAgentToSession } from "./SessionAgentBinding";
 import { bindProjectToSession, resolveSessionProject } from "./SessionProjectBinding";
 import { cancelSessionCheckpoint } from "./SessionCheckpoints";
@@ -360,9 +361,13 @@ export async function updateSession(env: SessionEnv, input: UpdateSessionInput):
 }
 
 async function passLabelsDown(env: SessionEnv, lead: Session): Promise<void> {
+  const parents = new Map([[lead.id, lead]]);
+  // startedBy returns breadth first, so each immediate parent's labels are ready.
   for (const child of await startedBy(env, lead)) {
-    child.labels = { ...lead.labels };
+    const parent = parents.get(child.parentSessionId!)!;
+    child.labels = inheritedChildLabels(parent.labels, child.labels);
     await env.uow.sessions.save(child);
+    parents.set(child.id, child);
   }
 }
 

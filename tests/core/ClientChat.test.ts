@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { defaultClient } from "@agent-harness/core/bindings/Defaults";
 import { AiClient } from "@agent-harness/core/Client";
 import { ManualClock } from "@agent-harness/core/Clock";
 import { BINDING_SHAPE_CHAT } from "@agent-harness/core/Execution";
@@ -57,6 +58,17 @@ const fail = (retryable: boolean) => aiCallError({ kind: retryable ? AiCallError
 const clientOf = (binding: Chat) => new AiClient(catalogue(), () => binding, { clock: new ManualClock() });
 
 describe("the client calls a chat binding through the chat shape", () => {
+  test.each([false, true])("Flash dispatch evidence records adapted effort (stream=%s)", async (stream) => {
+    const binding = new Chat(() => stream ? [
+      { chunk: chunk({ content: "hi" }) },
+      { chunk: chunk({}, ChatFinishReason.Stop, { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 }) },
+    ] : answer("hi"));
+    const client = new AiClient(defaultClient().catalogue, () => binding);
+    const result = await client.text("deepseek:deepseek-flash", "hello", { ...ASK, reasoning: "medium", stream });
+    expect(binding.requests[0]?.reasoning?.effort).toBe("high");
+    expect(result).toMatchObject({ dispatchedRequest: { model: "deepseek:deepseek-flash", reasoning: "high" } });
+  });
+
   test("the binding is sent a ChatRequest for the wire model and a route naming it, and the answer is mapped back", async () => {
     const binding = new Chat(() => answer("hi"));
     const result = await clientOf(binding).text(A, "hello", { maxOutputTokens: 50 });
@@ -88,6 +100,8 @@ describe("the client calls a chat binding through the chat shape", () => {
     const result = await clientOf(binding).text("sonnet", "hi", ASK);
     expect(binding.requests.map((request) => request.model)).toEqual(tried);
     expect(isAiCallError(result)).toBe(!retryable);
+    if (!retryable) expect(result).not.toHaveProperty("dispatchedRequest");
+    else expect(result).toMatchObject({ dispatchedRequest: { model: "cloud-b:sonnet" } });
   });
 
   test("provider.only narrows the offerings", async () => {

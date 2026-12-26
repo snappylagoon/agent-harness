@@ -13,6 +13,7 @@ import { DelegateState as SubagentState, assertNever } from "@agent-harness/clie
 import { Link, navigate } from "../../router/Router";
 import { workspaceLayoutScope } from "../navigation/Routes";
 import { useResolvedWorkspace } from "../navigation/WorkspaceNavigation";
+import { SessionActivityStatus } from "../activity/Spinners";
 import { useSessionActivity } from "../activity/useActivity";
 import { useClient } from "../../client/ClientProvider";
 import { gitBranchesApi } from "../../client/GitBranches";
@@ -20,7 +21,7 @@ import { keys } from "../../client/Query";
 import { agentIconOf } from "../layout/TabIcons";
 import { DEFAULT_SUB_AGENT_OPEN, SubAgentOpen, subAgentOpenPath } from "./OpenPlacement";
 import type { SessionActivity } from "@agent-harness/protocol";
-import { ActivityMark, MarkIcon, StateBadge } from "./StateBadge";
+import { MarkIcon, StateBadge } from "./StateBadge";
 import { Expand, Load, bodyOf, markOf, stateOf, taskOf, toggled, usageLine } from "./States";
 import type { SubAgent } from "./States";
 import { useChildSubagents } from "./useChildSubagents";
@@ -75,6 +76,7 @@ function Row({ child, activity, depth, parentTitle, onNavigate }: { child: SubAg
   const body = bodyOf(child.childCount, expand, load);
   const task = taskOf(child);
   const since = child.startedAt ?? child.createdAt;
+  const name = child.labels.subagent_name ?? child.agentRef;
   const Icon = agentIconOf(child.agentRef);
   return (
     <li data-slot="subagent" data-session={child.id} data-state={view.state} className="py-0.5">
@@ -86,7 +88,7 @@ function Row({ child, activity, depth, parentTitle, onNavigate }: { child: SubAg
         >
           <span className="flex min-w-0 items-center gap-2">
             <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            <span className="truncate text-sm font-medium">{child.agentRef}</span>
+            <span className="truncate text-sm font-medium">{name}</span>
             <FadeText title={task} className="min-w-0 flex-1 text-xs text-muted-foreground">{task}</FadeText>
             <span className="ml-auto shrink-0 text-xs text-muted-foreground">{formatShort(since)}</span>
           </span>
@@ -96,7 +98,7 @@ function Row({ child, activity, depth, parentTitle, onNavigate }: { child: SubAg
             {blocked ? (
               <span className="flex items-center gap-1">
                 <MarkIcon mark={markOf(view)} className="size-3.5 text-amber-700 dark:text-amber-300" />
-                {activity === undefined ? null : <ActivityMark activity={activity} />}
+                <SessionActivityStatus activity={activity} />
               </span>
             ) : <StateBadge view={view} activity={activity} />}
           </span>
@@ -104,7 +106,7 @@ function Row({ child, activity, depth, parentTitle, onNavigate }: { child: SubAg
         {blocked ? (
           <Link
             to={subAgentOpenPath(child.id, SubAgentOpen.Here, scope)}
-            aria-label={`Approval needed: open the chat of ${child.agentRef}`}
+            aria-label={`Approval needed: open the chat of ${name}`}
             className="mt-1 shrink-0 rounded-4xl focus-visible:ring-[3px] focus-visible:ring-ring/50"
             onClick={onNavigate}
           >
@@ -126,7 +128,7 @@ function Row({ child, activity, depth, parentTitle, onNavigate }: { child: SubAg
             <ChevronRightIcon className={expand === Expand.Expanded ? "rotate-90 transition-transform" : "transition-transform"} />
           </Button>
         )}
-        <RowMenu sessionId={child.id} name={child.agentRef} {...(onNavigate === undefined ? {} : { onNavigate })} />
+        <RowMenu sessionId={child.id} name={name} {...(onNavigate === undefined ? {} : { onNavigate })} />
       </div>
       <SubTree body={body} childId={child.id} depth={depth} showDetails={parentTitle !== undefined} onNavigate={onNavigate} />
     </li>

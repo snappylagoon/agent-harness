@@ -3,11 +3,13 @@ import { Suspense, lazy, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DelegateState as SubagentState, assertNever } from "@agent-harness/client-sdk";
-import { WORKING_TONE } from "../activity/Tone";
+import { SessionActivity } from "@agent-harness/protocol";
+import { ACTIVITY_LABEL, ActivitySpinner } from "../activity/Spinners";
+import { useSessionActivity } from "../activity/useActivity";
 import { Tip } from "../sidebar/Tip";
 import { closeSubAgentMenu, openSubAgentMenu, useSubAgentMenuOpen } from "./OpenStore";
 import { MarkIcon } from "./StateBadge";
-import { Mark, countLabel, labelOf, markOf, subAgentNoun } from "./States";
+import { Mark, countLabel, markOf, shownState, subAgentNoun } from "./States";
 import type { AgentView } from "./States";
 import { useChildSubagents } from "./useChildSubagents";
 
@@ -17,7 +19,7 @@ const SubAgentMenu = lazy(() => import("./SubAgentMenu"));
 function toneOf(view: AgentView): string {
   switch (view.state) {
     case SubagentState.Working:
-      return WORKING_TONE;
+      return "text-muted-foreground";
     case SubagentState.Blocked:
       return "text-amber-900 dark:text-amber-300";
     case SubagentState.Done:
@@ -32,6 +34,7 @@ function toneOf(view: AgentView): string {
 
 export function SubAgentChip({ sessionId }: { sessionId: string }) {
   const found = useChildSubagents(sessionId);
+  const activity = useSessionActivity();
   const open = useSubAgentMenuOpen();
   const count = found.children.length;
   const navigated = useRef(false);
@@ -43,16 +46,19 @@ export function SubAgentChip({ sessionId }: { sessionId: string }) {
   if (found.state === null) {
     return null;
   }
-  const name = `${countLabel(count)}, ${labelOf(found.state)}`;
+  const groupActivity = found.children.some((child) => activity.has(child.id)) ? SessionActivity.Background : undefined;
+  const shown = shownState(found.state, groupActivity);
+  const status = groupActivity !== undefined && shown.mark !== Mark.Spinner ? `${shown.label}, ${ACTIVITY_LABEL[groupActivity]}` : shown.label;
+  const name = `${countLabel(count)}, ${status}`;
   return (
     <Popover open={open} onOpenChange={(next) => { navigated.current = false; if (next) openSubAgentMenu(); else closeSubAgentMenu(); }}>
       <Tip label={name}>
         <PopoverTrigger
-          render={<Button type="button" variant="ghost" size="xs" data-slot="subagent-chip" data-state={found.state.state} className={`h-(--chrome-control-height) shrink-0 ${toneOf(found.state)}`} />}>
-          <MarkIcon mark={markOf(found.state)} />
+          render={<Button type="button" variant="ghost" size="xs" data-slot="subagent-chip" aria-label={name} data-state={found.state.state} className={`h-(--chrome-control-height) shrink-0 ${toneOf(found.state)}`} />}>
+          {shown.mark === Mark.Spinner ? null : <MarkIcon mark={shown.mark} />}
+          {groupActivity === undefined ? null : <ActivitySpinner activity={groupActivity} className="size-3.5" size={14} />}
           <span>{count}</span>
           <span>{` ${subAgentNoun(count)}`}</span>
-          <span className="sr-only">{`, ${labelOf(found.state)}`}</span>
         </PopoverTrigger>
       </Tip>
       <PopoverContent align="end" side="top" className="w-[28rem] max-w-[calc(100vw-2rem)]" aria-label="Subagents" finalFocus={() => !navigated.current}>

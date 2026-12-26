@@ -240,7 +240,7 @@ Codex subscription quotas come from `account/rateLimits/read` and live `account/
 | notification | `turn/started`, `turn/completed` | the turn's status: `completed`, `interrupted`, `failed` |
 | notification | `item/started`, `item/completed` | `agentMessage`, `reasoning`, `commandExecution` (tool `shell`), `fileChange` (`apply_patch`), `mcpToolCall`; a finished `fileChange` result keeps its native `output`, `error.message`, a failure `status` marker and a bounded `diff` |
 | notification | `item/fileChange/outputDelta` | text of a running `apply_patch`, appended to its result when the item completes |
-| notification | `item/agentMessage/delta`, `item/reasoning/*Delta` | text and reasoning deltas |
+| notification | `item/agentMessage/delta`, `item/reasoning/*Delta` | text and reasoning deltas; a text delta carries the item's optional `phase` (`commentary` or `final_answer`) as the shared `TextDeltaPhase` on `model.delta` when the server reports it on the delta or the item opened with it, and no phase (legacy, read as the final answer) when the server reports none |
 | notification | `thread/tokenUsage/updated`, `error` | usage and context; `error` with `willRetry: true` keeps the turn active |
 
 `thread/tokenUsage/updated` carries `tokenUsage.last` (this request's counts), `tokenUsage.total` (the thread's running sum) and `modelContextWindow`. Turn billing adds the growth of `total`, so a repeated notification with the same counts bills nothing twice and three 80k requests bill 240k input; the latest request's `last.inputTokens` (cached included once) and `modelContextWindow` are kept as the context measurement on the turn's `message_end` and stored on the context row apart from the billing header.
@@ -372,10 +372,10 @@ the person's own `grok` install. Turn it on there, or add the row of `config/plu
 
 `harnesses.models` answers, per harness, the models its CLI takes by name (`--model`): `{ id, name, is_default }`. This is not `models.list` (gateway rows keyed `provider:model`). Code: `availability/Models.ts`.
 
-- The descriptor row has `models` (a fixed list) and `modelDiscovery` (`HarnessModelSource`: `descriptor` or `acp`). `claude_code` lists the `sonnet`, `opus` and `haiku` aliases and two full ids recorded in this repo; `codex` lists `gpt-5` (a placeholder: a live check settles the real list). `grok` and `antigravity` have an empty list: their models come from ACP discovery.
+- Native choices come from the active profile. Codex uses app-server model/list, Claude Code uses the models in the stream-json initialize response, and Antigravity uses ACP session/new. Claude descriptor rows supply token limits only for matching listed IDs. An unavailable or empty list offers no native models.
 - `harnessModels(id, state, discovered)` is pure. Only a `ready` harness lists models; any other state answers `[]` with its state.
-- `HarnessModelCache` keeps one answer per harness for one probe id. A new probe id drops the entry; a result for an older probe id than the newest seen is returned but not stored.
-- The `discover` seam (`HarnessModelDiscover`, host option `harnesses.discover`) is where steps h4 and h5 plug ACP discovery (`session/new` models) for the ACP harnesses. Default: it returns `null`. `null` or a throw falls back to the descriptor list; `source` says which one answered.
+- `HarnessModelCache` shares one discovery per harness and probe ID. A stale completion reads the newer entry. Native delegate validation refreshes the probe so a profile switch replaces the previous choices.
+- The host option `harnesses.discover` can supply a model list for a custom probe. Discovery errors leave native choices empty.
 - The composer lists these models under the harness in the Model Selector: see [APP.md](APP.md#the-composers-harness-selector-and-models-per-harness).
 
 ## The antigravity harness

@@ -2,8 +2,9 @@
 import { AiErrorCode, CATALOG_AGENT_PREFIX, ISSUE_TOOL_NAMES, agentRevision, agentRoleOf, assignableAgentsOf, canonicalAgentId } from "@agent-harness/core";
 import type { AgentDefinition } from "@agent-harness/core";
 import { ASK_USER_QUESTION, type AiAgent, type AgentAssignment, AiSkillSchema, type AiSkill } from "@agent-harness/agent";
-import { isResolvedModel, resolveAddress } from "@agent-harness/core";
+import { HARNESS_IDS, HARNESS_NAME, isResolvedModel, resolveAddress, type HarnessId } from "@agent-harness/core";
 import type { IAssignmentOptions, IKernel } from "@agent-harness/kernel";
+import type { HarnessModelList } from "@agent-harness/harnesses";
 import { registryCatalogue } from "@agent-harness/plugin-providers";
 import type { AgentForOptions, AgentMissing, IAgentCatalog, Session, SessionAgent } from "@agent-harness/sessions";
 import { SessionRefused } from "@agent-harness/sessions/services";
@@ -139,14 +140,33 @@ export function catalogLeadOf(bound: AgentOverlay | null): CatalogLead & Assigna
 
 const modelRefusal = (root: Root) => async (address: string): Promise<string | null> => {
   const resolved = await resolveAddress(registryCatalogue(root), address);
-  return isResolvedModel(resolved) ? null : resolved.message;
+  return isResolvedModel(resolved) ? null : `model: ${resolved.message}`;
 };
 
 export { CATALOG_AGENT_PREFIX, CATALOG_DELEGATE_PREFIX } from "@agent-harness/core";
 
 export const catalogAssignmentName = (id: string): string => `${CATALOG_AGENT_PREFIX}${id.replaceAll(/[^A-Za-z0-9_-]/g, "_")}`;
 
-export function catalogAssignments(root: Root, placeholder: AiAgent, taken: ReadonlySet<string>, lead: CatalogLead | AssignableCatalogLead, maxRunning: number | undefined = undefined, optionsOf: (agentId: string) => IAssignmentOptions, grouped = true): AgentAssignment[] {
+export type DelegateModels = (id: HarnessId) => Promise<HarnessModelList | undefined>;
+
+export function delegateSelection(harness: string, models: DelegateModels): NonNullable<AgentAssignment["selection"]> {
+  return {
+    harness,
+    async validateNative(name, model, reasoning) {
+      const id = HARNESS_IDS.find(candidate => candidate === name);
+      const list = id === undefined ? undefined : await models(id);
+      if (!list?.models.length) return `harness: no models available for '${name}'`;
+      const row = list.models.find(item => item.id === model);
+      if (!row) return `model: '${model}' is not listed by '${name}'. Choose one of ${list.models.map(item => item.id).join(", ")}`;
+      if (reasoning !== undefined && !row.reasoning?.supportedEfforts.includes(reasoning)) {
+        return `reasoning: '${name}' model '${model}' does not advertise '${reasoning}'`;
+      }
+      return null;
+    },
+  };
+}
+
+export function catalogAssignments(root: Root, placeholder: AiAgent, taken: ReadonlySet<string>, lead: CatalogLead | AssignableCatalogLead, maxRunning: number | undefined = undefined, optionsOf: (agentId: string) => IAssignmentOptions, grouped = true, selection = delegateSelection(HARNESS_NAME, async () => undefined)): AgentAssignment[] {
   const catalog = hostAgentCatalog(root);
   const out: AgentAssignment[] = [];
   const allowed = new Set(("assignableAgents" in lead ? lead.assignableAgents : lead.delegates).map(canonicalAgentId));
@@ -162,7 +182,7 @@ export function catalogAssignments(root: Root, placeholder: AiAgent, taken: Read
       continue;
     }
     const definition = entry.definition as AgentDefinition;
-    out.push({ name, description: definition.description, agent: placeholder, agentId: id, grouped, background: true, ...(maxRunning === undefined ? {} : { maxRunning }), validateModel: modelRefusal(root), ...optionsOf(id), ...(definition.instructions === undefined ? {} : { instructions: definition.instructions }) });
+    out.push({ name, description: definition.description, agent: placeholder, agentId: id, grouped, background: true, ...(maxRunning === undefined ? {} : { maxRunning }), selection, validateModel: modelRefusal(root), ...optionsOf(id), ...(definition.instructions === undefined ? {} : { instructions: definition.instructions }) });
   }
   return out;
 }

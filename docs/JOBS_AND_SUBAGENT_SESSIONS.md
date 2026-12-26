@@ -111,6 +111,35 @@ active permissions and safety guards; fallback folder access does not instruct a
   and the child session id at once, and the child's final answer is delivered as the job's result.
 - A subagent that has subagents makes grandchild sessions, linked to the child. The depth limit is unchanged. `sessions.subagents` with `session_id` lists the whole tree under that chat (children, grandchildren, up to 8 generations, oldest first; one query per generation), each row with its own `parent_session_id`; `sessions.children` stays the direct children only. With `project_id` it lists every sub-agent session bound to the project, nested ones included, since they inherit the binding.
 
+### Child model and reasoning
+
+Each `agent_start` entry and individual `agent_<id>` call accepts optional `harness`, `model` and `reasoning`; see [per-subagent reasoning overrides](AGENTS.md#per-subagent-reasoning-overrides). Explicit reasoning wins. Omission on the same model inherits; omission after a model switch uses child defaults. Selection is validated before task-folder preparation or child creation, supplied to the initial turn and persisted in labels consumed by later turns. There is no model-only parse fallback. Provider adaptation remains shared: Flash `medium` emits native `high`. The in-process delegate fallback also passes the selected model with reasoning and validates explicit efforts against that target before requesting a child turn; omission leaves reasoning defaults unchanged.
+
+An explicit child harness, model or reasoning selection pins the pair in the child's persisted labels, including explicit reasoning `off` and cleared reasoning for target defaults. Later parent label changes preserve that pair, so follow-up turns use the child's selection. With explicit reasoning and no selected parent model, the delegate's default model is pinned with it. Invalid or incompatible explicit reasoning is refused before child creation; supported provider adaptations still apply.
+
+Without an explicit selection, a child follows its immediate parent's model and reasoning when labels change. An unpinned grandchild follows its pinned parent's pair. The override marker belongs only to the session that received explicit arguments and is never inherited.
+
+### Execution details
+
+`sessions.children` and `sessions.delegates` include `execution` alongside the existing model summary. The optional `execution.harness` comes from the current turn or the saved launch selection. Its `requested.model` and `requested.reasoning` are the explicit launch arguments (null when omitted). `model_source` and `reasoning_source` describe the launch selection: `override`, `inherited`, `default` (left to the child's settings ladder), or `unknown` for older sessions without provenance. These sources describe the launcher's selection, not a guarantee that a provider honored it.
+
+The first child turn stores the launch detail in string metadata under `SubAgentExecutionMetadata.Request`; the latest active-timeline turn supplies `effective`. Request provenance survives later turns. Result details use `SubAgentExecutionMetadata.Result` and the existing transactional turn save; no storage migration is needed.
+
+| Evidence available on the latest turn | Effective source | Model and reasoning |
+| --- | --- | --- |
+| No settings snapshot or result context | `unknown` | Null; configured labels are not execution evidence |
+| Settings snapshot, including a running or failed turn | `resolved_settings` | Turn model and resolved snapshot reasoning |
+| A returned or suspended engine context | `result_context` | Context model and resolved reasoning, including generator defaults |
+| Latest generation carries a dispatched request | `dispatched_request` | Selected binding route and adapted canonical request effort, after `checkChat` |
+| Retry or resume starts resolving settings again | `resolved_settings` | Prior result evidence is cleared |
+| A later turn is pending | `unknown` | The earlier turn's result is not reused |
+
+The latest generation's dispatched request takes precedence over result context; older generators and external harnesses retain the context fallback. Both streaming and non-streaming client results carry this optional record through the generated transcript extension. It describes the canonical request actually sent to the selected binding, before provider conversion. For example, requested Flash `medium` is recorded separately from dispatched `high`. This is not provider confirmation and does not assert native provider wire parameters or provider-observed execution.
+
+Neither snapshot nor result context proves provider-observed execution: a provider can adapt or drop reasoning, and a refused request can return no context. Null reasoning means no value was recorded; explicit `off` remains `off`. Malformed or absent legacy metadata reads as unknown. The protocol field is optional for clients reading older servers.
+
+Both public delegation schemas accept per-child `reasoning` and forward it through `IAiDelegateRunner.run` to `SessionDelegateRunner.run`. Requested values remain separate from engine settings and the adapted canonical dispatched request.
+
 ### Talking to a sub-agent
 
 Four tools, mounted by the plugin `delegate-talk`, let a lead and its sub-agents talk after the brief. `agent_message` and `agent_stop` are scoped to the caller's own direct children: a session id or job id that is not a direct child of the caller is refused, whoever owns it. `agent_session` is not: it reads any session the person may view (see "Looking at a session: `agent_session`").

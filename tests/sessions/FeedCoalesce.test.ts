@@ -47,6 +47,20 @@ describe("coalesceDeltas keeps order and text", () => {
   });
 });
 
+test("text deltas of one block merge only within the same phase; a phase change flushes", async () => {
+  const phased = (seq: number, text: string, phase?: string): FeedLine => ({
+    v: 1,
+    c: "observe",
+    e: { kind: AiAgentEventKind.ModelDelta, seq, messageId: "m1", delta: { kind: "text", index: 0, text, ...(phase === undefined ? {} : { phase }) } },
+  });
+  const out = await collect(of([phased(1, "Let me ", "commentary"), phased(2, "check.", "commentary"), phased(3, "Done.", "final_answer"), phased(4, " Really.")]));
+  expect(out.map((line) => (line.e["delta"] as { text: string; phase?: string }))).toEqual([
+    { kind: "text", index: 0, text: "Let me check.", phase: "commentary" },
+    { kind: "text", index: 0, text: "Done.", phase: "final_answer" },
+    { kind: "text", index: 0, text: " Really." },
+  ]);
+});
+
 test("a merged line carries the last seq", async () => {
   const out = await collect(of([delta(4, "a"), delta(5, "b"), delta(6, "c")]));
   expect(out).toHaveLength(1);

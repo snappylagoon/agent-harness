@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
-import { buildEnv, hookOf, plainWindowsPath, slotsOf } from "@agent-harness/app/features/rebuild/Plan";
+import { buildEnv, hookOf, launchEnv, plainWindowsPath, slotsOf } from "@agent-harness/app/features/rebuild/Plan";
 import { expandWindowsVars, windowsRunnerEnv } from "@agent-harness/app-scripts/RebuildDesktop";
 
 describe("plainWindowsPath", () => {
@@ -23,9 +23,14 @@ describe("the slots", () => {
 });
 
 describe("the environment of the build", () => {
-  const base = { PATH: "p", HOME: "h", AGENT_HARNESS_DATA_DIR: "x", AGENT_HARNESS_MODEL_PROFILE: "old", TAURI_DEV: "1", tauri_x: "1" };
+  const base = { DEEPSEEK_API_KEY: "fixture", openrouter_api_key: "fixture", PATH: "p", HOME: "h", AGENT_HARNESS_DATA_DIR: "x", AGENT_HARNESS_MODEL_PROFILE: "old", TAURI_DEV: "1", tauri_x: "1" };
   test("drops the settings of the running app and the old profile", () => {
     expect(buildEnv(base, "")).toEqual({ PATH: "p", HOME: "h" });
+  });
+  test("restores only provider variables at launch without changing the build", () => {
+    const build = buildEnv(base, "");
+    expect(launchEnv(build, { ...base, OPENROUTER_API_KEY: "second" })).toEqual({ PATH: "p", HOME: "h", DEEPSEEK_API_KEY: "fixture", OPENROUTER_API_KEY: "second" });
+    expect(build).not.toHaveProperty("DEEPSEEK_API_KEY");
   });
   test("sets the chosen profile", () => {
     expect(buildEnv(base, "gw")).toEqual({ PATH: "p", HOME: "h", AGENT_HARNESS_MODEL_PROFILE: "gw" });

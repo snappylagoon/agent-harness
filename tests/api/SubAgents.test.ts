@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { HARNESS_PREFIX } from "@agent-harness/protocol";
+import { SubAgentExecutionSource, SubAgentSelectionSource, HARNESS_PREFIX } from "@agent-harness/protocol";
 
 import { AiAgent } from "@agent-harness/agent/Agent";
 import { StaticAgentSource } from "@agent-harness/sessions/Agents";
@@ -39,6 +39,11 @@ describe("sessions.children with a real sub-agent", () => {
       turn_count: 1,
       child_count: 0,
       pending_approvals: 0,
+      execution: {
+        requested: { model: null, reasoning: null },
+        model_source: SubAgentSelectionSource.Inherited, reasoning_source: SubAgentSelectionSource.Default,
+        effective: { model: "test:m", reasoning: null, source: SubAgentExecutionSource.ResultContext },
+      },
     });
     expect(typeof child.started_at).toBe("string");
     expect(typeof child.ended_at).toBe("string");

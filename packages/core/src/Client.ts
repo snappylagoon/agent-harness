@@ -355,7 +355,7 @@ export class AiClient implements IAiGenerator, IAiDecider, IAiMedia {
           if (more && isAiCallError(answer) && answer.retryable) {
             continue;
           }
-          yield named(answer, messageId, caller, family);
+          yield named(answer, messageId, caller, family, { request: work.request, model: resolvedAddress(resolved) });
           return;
         }
         let delivered = false;
@@ -366,7 +366,7 @@ export class AiClient implements IAiGenerator, IAiDecider, IAiMedia {
             break;
           }
           delivered = true;
-          yield named(event, messageId, caller, family);
+          yield named(event, messageId, caller, family, { request: work.request, model: resolvedAddress(resolved) });
         }
         if (failure === null) {
           return;
@@ -660,12 +660,15 @@ function routing(provider: NonNullable<ChatRequest["provider"]>): NonNullable<Ai
   };
 }
 
-function named(event: AiStreamEvent, messageId: string, caller: AiCaller | null, family: string): AiStreamEvent {
+function named(event: AiStreamEvent, messageId: string, caller: AiCaller | null, family: string, dispatch?: { readonly request: ChatRequest; readonly model: string }): AiStreamEvent {
   if (!isAiTurn(event)) {
     return event;
   }
   const message = aiMessageWithOrigin(aiMessageWithCaller(aiMessageWithId(event.message, messageId), caller), family);
-  return AiTurnSchema.parse({ ...event, message, caller });
+  return AiTurnSchema.parse({
+    ...event, message, caller,
+    ...(dispatch === undefined ? {} : { dispatchedRequest: { model: dispatch.model, reasoning: chatReasoningEffort(dispatch.request) ?? null } }),
+  });
 }
 
 function adapterOf(resolved: AiResolvedModel): AiReasoningAdapter {

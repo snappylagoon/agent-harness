@@ -45,6 +45,10 @@ function world(options: { fail?: boolean } = {}) {
 const rowsOf = () => [...document.querySelectorAll("[data-harness]")].map((el) => [el.getAttribute("data-harness"), el.getAttribute("data-state")]);
 
 describe("HarnessesTab", () => {
+  test("provider accounts link directly to the provider editor", () => {
+    world();
+    expect(document.querySelector('[aria-label="Provider accounts"] a')?.getAttribute("href")).toBe("#/settings?tab=models&view=providers");
+  });
   test("advertised harness model cards show their sourced token limits", async () => {
     world();
     await waitFor(() => expect(document.querySelector("[data-harness-models=claude_code] button")).not.toBeNull());

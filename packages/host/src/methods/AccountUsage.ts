@@ -1,3 +1,4 @@
+import type { AiProvider } from "@agent-harness/core";
 import { readAntigravityAccountUsage, readClaudeAccountUsage, probeCodexQuota, type CodexRuntime } from "@agent-harness/harnesses";
 import { AccountUsageKind, UsageAccountId, type AccountUsageRow } from "@agent-harness/protocol";
 
@@ -28,7 +29,10 @@ export function openRouterBalance(credits: unknown, key: unknown): Pick<Extract<
   return { balances, spent, note: total === null || used === null ? "Account balance unavailable with this key; showing key usage." : null };
 }
 
-export type AccountUsageDependencies = { readonly env?: Readonly<Record<string, string | undefined>>; readonly fetch?: (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => ReturnType<typeof fetch>; readonly codex?: typeof probeCodexQuota; readonly codexRuntime?: CodexRuntime; readonly codexChanged?: () => void; readonly antigravity?: typeof readAntigravityAccountUsage; readonly claude?: typeof readClaudeAccountUsage; readonly now?: () => number };
+export type AccountUsageDependencies = {
+  readonly providers?: () => readonly Pick<AiProvider, "id" | "enabled" | "connection" | "credentialRef">[] | undefined;
+  readonly resolveSecret?: (reference: string) => Promise<string>;
+  readonly env?: Readonly<Record<string, string | undefined>>; readonly fetch?: (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => ReturnType<typeof fetch>; readonly codex?: typeof probeCodexQuota; readonly codexRuntime?: CodexRuntime; readonly codexChanged?: () => void; readonly antigravity?: typeof readAntigravityAccountUsage; readonly claude?: typeof readClaudeAccountUsage; readonly now?: () => number };
 const CachePhase = { Empty: "empty", Loading: "loading", Ready: "ready" } as const;
 type Snapshot = { readonly accounts: readonly AccountUsageRow[] };
 type Cache = { readonly phase: typeof CachePhase.Empty } | { readonly phase: typeof CachePhase.Loading; readonly request: Promise<Snapshot> } | { readonly phase: typeof CachePhase.Ready; readonly expiresAt: number; readonly value: Snapshot };
@@ -60,7 +64,7 @@ export class AccountUsageState {
   }
 
   async #read(): Promise<Snapshot> {
-    const env = this.dependencies.env ?? process.env;
+    const providers = this.dependencies.providers?.();
     const checkedAt = new Date((this.dependencies.now ?? Date.now)()).toISOString();
     const unavailable = (id: UsageAccountId, name: string, reason: string): AccountUsageRow => ({ id, name, checkedAt, state: AccountUsageKind.Unavailable, reason });
     const get = async (url: string, key: string): Promise<unknown> => {
@@ -69,8 +73,24 @@ export class AccountUsageState {
       return response.json();
     };
     const provider = async (id: typeof UsageAccountId.DeepSeek | typeof UsageAccountId.OpenRouter, name: string, variable: string): Promise<AccountUsageRow> => {
-      const key = env[variable]?.trim();
-      if (!key) return unavailable(id, name, `Set ${variable} in the host environment, then restart the app.`);
+      const row = providers?.find(item => item.id === id);
+      const origin = id === UsageAccountId.DeepSeek ? "https://api.deepseek.com" : "https://openrouter.ai";
+      if (providers !== undefined) {
+        if (!row?.enabled) return unavailable(id, name, "Provider is absent or disabled in Settings > Models > Providers.");
+        const base = row.connection["base_url"];
+        if (typeof base !== "string" || !(base === origin || base.startsWith(origin + "/"))) {
+          return unavailable(id, name, "Balance checks require the official provider endpoint.");
+        }
+      }
+      const reference = row === undefined ? `secret:env:${variable}` : row.credentialRef;
+      if (!reference) return unavailable(id, name, "Assign a credential in Settings > Models > Providers.");
+      let key: string | undefined;
+      try {
+        key = this.dependencies.resolveSecret
+          ? (await this.dependencies.resolveSecret(reference)).trim()
+          : (this.dependencies.env ?? process.env)[variable]?.trim();
+      } catch { key = undefined; }
+      if (!key) return unavailable(id, name, "The configured credential is unavailable. Check the secret store or host environment, then refresh.");
       try {
         if (id === UsageAccountId.DeepSeek) return { id, name, checkedAt, state: AccountUsageKind.Balance, balances: deepSeekBalances(await get("https://api.deepseek.com/user/balance", key)), spent: null, note: null };
         const [credits, details] = await Promise.allSettled([get("https://openrouter.ai/api/v1/credits", key), get("https://openrouter.ai/api/v1/key", key)]);

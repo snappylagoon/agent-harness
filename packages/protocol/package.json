@@ -11,6 +11,8 @@
     "./methods": "./src/methods/index.ts",
     "./wire": "./src/wire/index.ts",
     "./Never": "./src/Never.ts",
+    "./AssignmentState": "./src/AssignmentState.ts",
+    "./AssignmentResults": "./src/AssignmentResults.ts",
     "./DelegateState": "./src/DelegateState.ts",
     "./DelegateResults": "./src/DelegateResults.ts",
     "./LocalUrl": "./src/LocalUrl.ts",

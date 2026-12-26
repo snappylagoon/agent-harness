@@ -60,7 +60,7 @@ export const admin = methodsOf([
     transport: "rest",
     rest: { verb: "POST", route: `${HARNESS_PREFIX}/host/drain`, status: 200 },
     summary:
-      "Get the host ready to stop: new turns are refused (shutting_down), running turns end or wait, the rest are cancelled after the timeout, with delegates and jobs (idempotent; not admin.drain, which is the embedder's)",
+      "Get the host ready to stop: new turns are refused (shutting_down), running turns end or wait, the rest are cancelled after the timeout, with subagents and jobs (idempotent; not admin.drain, which is the embedder's)",
     params: z.strictObject({
       timeout_seconds: z.number().int().min(0).default(30).meta({ description: "How long running turns may take to end or wait" }),
       cancel_after_timeout: z.boolean().default(true).meta({ description: "Cancel what still runs when the time is up" }),
@@ -72,7 +72,8 @@ export const admin = methodsOf([
       turns_ended: Count,
       turns_waiting: Count,
       turns_cancelled: Count,
-      delegates_cancelled: Count,
+      subagents_cancelled: Count,
+      delegates_cancelled: Count.meta({ description: "Legacy alias of subagents_cancelled" }),
       jobs_cancelled: Count,
       turns_running: Count,
       timed_out: z.boolean(),

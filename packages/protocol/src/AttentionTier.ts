@@ -1,5 +1,5 @@
 import { assertNever } from "./Never";
-import { STALE_LIMIT_SECONDS, WireTurnState, type DelegateMoment } from "./DelegateState";
+import { STALE_LIMIT_SECONDS, WireTurnState, type AssignmentMoment } from "./AssignmentState";
 
 export const AttentionTier = {
   NeedsInput: "needs_input",
@@ -25,14 +25,14 @@ export const ATTENTION_STAMP_MIN_SECONDS = 10;
 export type AttentionTierInput = {
   readonly turnState: WireTurnState | null;
   readonly pendingApprovals: number;
-  readonly endedAt: DelegateMoment | null;
-  readonly viewedAt: DelegateMoment | null;
-  readonly lastActivityAt: DelegateMoment;
+  readonly endedAt: AssignmentMoment | null;
+  readonly viewedAt: AssignmentMoment | null;
+  readonly lastActivityAt: AssignmentMoment;
   readonly restored: boolean;
-  readonly now: DelegateMoment;
+  readonly now: AssignmentMoment;
 };
 
-function ms(moment: DelegateMoment): number {
+function ms(moment: AssignmentMoment): number {
   return typeof moment === "string" ? Date.parse(moment) : moment.getTime();
 }
 
@@ -76,16 +76,16 @@ export function attentionTier(input: AttentionTierInput): AttentionTier {
   }
 }
 
-export type AttentionStamp = { readonly tier: AttentionTier; readonly stampedAt: DelegateMoment };
+export type AttentionStamp = { readonly tier: AttentionTier; readonly stampedAt: AssignmentMoment };
 
-export function stampNext(prev: AttentionStamp | null, tier: AttentionTier, now: DelegateMoment): AttentionStamp {
+export function stampNext(prev: AttentionStamp | null, tier: AttentionTier, now: AssignmentMoment): AttentionStamp {
   if (prev !== null && prev.tier === tier && ms(now) - ms(prev.stampedAt) < ATTENTION_STAMP_MIN_SECONDS * 1000) {
     return prev;
   }
   return { tier, stampedAt: now };
 }
 
-export type AttentionSortKey = { readonly id: string; readonly tier: AttentionTier; readonly lastActivityAt: DelegateMoment };
+export type AttentionSortKey = { readonly id: string; readonly tier: AttentionTier; readonly lastActivityAt: AssignmentMoment };
 
 export function compareAttention(a: AttentionSortKey, b: AttentionSortKey): number {
   const byTier = ATTENTION_TIER_ORDER.indexOf(a.tier) - ATTENTION_TIER_ORDER.indexOf(b.tier);

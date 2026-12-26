@@ -4,7 +4,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Badge } from "@/components/ui/badge";
 import { DelegateState, assertNever } from "@agent-harness/client-sdk";
 import { SessionActivity } from "@agent-harness/protocol";
-import { ACTIVITY_LABEL, ActivitySpinner } from "../activity/Spinners";
+import { ActivitySpinner, SessionActivityStatus } from "../activity/Spinners";
 import { WORKING_TONE } from "../activity/Tone";
 import { Mark, markOf, shownState } from "./States";
 import type { AgentView } from "./States";
@@ -20,14 +20,6 @@ const TONE: Readonly<Record<DelegateState, string>> = {
 
 const FAILED = "border-destructive/40 bg-destructive/10 text-destructive";
 
-/** A named spinner, for a row whose own words say something else (an ask, a failure). */
-export function ActivityMark({ activity }: { activity: SessionActivity }) {
-  return (
-    <span role="img" aria-label={ACTIVITY_LABEL[activity]} title={ACTIVITY_LABEL[activity]} className="inline-flex shrink-0">
-      <ActivitySpinner activity={activity} className="size-3.5" size={14} />
-    </span>
-  );
-}
 
 export function MarkIcon({ mark, className }: { mark: Mark; className?: string }) {
   switch (mark) {
@@ -66,7 +58,7 @@ export function StateBadge({ view, activity }: { view: AgentView; activity: Sess
         {inside ? <ActivitySpinner activity={activity} /> : <MarkIcon mark={shown.mark} />}
         {shown.label}
       </Badge>
-      {activity !== undefined && !inside ? <ActivityMark activity={activity} /> : null}
+      {!inside ? <SessionActivityStatus activity={activity} /> : null}
     </>
   );
 }

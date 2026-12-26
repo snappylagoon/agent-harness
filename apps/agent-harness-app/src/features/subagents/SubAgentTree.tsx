@@ -13,6 +13,7 @@ import { DelegateState, assertNever } from "@agent-harness/client-sdk";
 import { Link, navigate } from "../../router/Router";
 import { workspaceLayoutScope } from "../navigation/Routes";
 import { useResolvedWorkspace } from "../navigation/WorkspaceNavigation";
+import { SessionActivityStatus } from "../activity/Spinners";
 import { useSessionActivity } from "../activity/useActivity";
 import { useClient } from "../../client/ClientProvider";
 import { gitBranchesApi } from "../../client/GitBranches";
@@ -20,7 +21,7 @@ import { keys } from "../../client/Query";
 import { agentIconOf } from "../layout/TabIcons";
 import { DEFAULT_SUB_AGENT_OPEN, SubAgentOpen, subAgentOpenPath } from "./OpenPlacement";
 import type { SessionActivity } from "@agent-harness/protocol";
-import { ActivityMark, MarkIcon, StateBadge } from "./StateBadge";
+import { MarkIcon, StateBadge } from "./StateBadge";
 import { Expand, Load, bodyOf, markOf, stateOf, taskOf, toggled, usageLine } from "./States";
 import type { SubAgent } from "./States";
 import { useSubAgents } from "./useSubAgents";
@@ -96,7 +97,7 @@ function Row({ child, activity, depth, parentTitle, onNavigate }: { child: SubAg
             {blocked ? (
               <span className="flex items-center gap-1">
                 <MarkIcon mark={markOf(view)} className="size-3.5 text-amber-700 dark:text-amber-300" />
-                {activity === undefined ? null : <ActivityMark activity={activity} />}
+                <SessionActivityStatus activity={activity} />
               </span>
             ) : <StateBadge view={view} activity={activity} />}
           </span>

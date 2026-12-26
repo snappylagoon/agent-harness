@@ -13,6 +13,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useClient } from "../../client/ClientProvider";
 import { loadState } from "../../client/LoadState";
+import { SessionActivityStatus } from "../../features/activity/Spinners";
+import { useSessionActivity } from "../../features/activity/useActivity";
 import { ModelText } from "../../features/models/AiIcon";
 import { MODEL_LABEL } from "../../features/chat/Settings";
 import { useSessionActions } from "../../features/sessions/Actions";
@@ -48,6 +50,7 @@ export function SessionsScreen() {
   const [showArchived, setShowArchived] = useState(false);
   const [deleting, setDeleting] = useState<Row | null>(null);
   const list = useSessionList();
+  const activity = useSessionActivity();
   const rows = useMemo(() => filterSessions((list.data ?? []).filter((row) => showArchived || !isArchived(row)), search), [list.data, search, showArchived]);
   return (
     <div className="flex flex-col gap-4">
@@ -98,6 +101,7 @@ export function SessionsScreen() {
                 <Link to={pathFor(SESSION_ROUTE, { id: row.id })} className="hover:underline">
                   {titleOf(row)}
                 </Link>
+                <SessionActivityStatus activity={activity.get(row.id)} />
                 <Badge variant="secondary">{isArchived(row) ? "archived" : row.state}</Badge>
               </ItemTitle>
               <ItemDescription>

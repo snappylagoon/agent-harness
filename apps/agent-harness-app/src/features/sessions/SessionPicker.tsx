@@ -6,7 +6,8 @@ import { useMemo, useState } from "react";
 import { DelegateState } from "@agent-harness/client-sdk";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { useSessionActivity } from "../activity/useActivity";
+import { SessionActivityStatus } from "../activity/Spinners";
+import { useSessionActivity, useSessionActivityOf } from "../activity/useActivity";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { navigate } from "../../router/Router";
@@ -100,6 +101,7 @@ function PickerRows({ currentId, projectId, parent, children, rootId, sessions, 
 
 export function SessionPicker({ currentId, title }: { currentId: string; title: string }) {
   const [open, setOpen] = useState(false);
+  const activity = useSessionActivityOf(currentId);
   const projectId = useSidebarProject();
   const sessions = useScopedSessions(projectId);
   const client = useClient();
@@ -121,6 +123,7 @@ export function SessionPicker({ currentId, title }: { currentId: string; title: 
           <FadeText className="min-w-0">{title}</FadeText>
           <ChevronsUpDownIcon className="size-4 shrink-0 text-muted-foreground" />
         </PopoverTrigger>
+        <SessionActivityStatus activity={activity} />
         <PopoverContent align="start" className="w-80 max-w-[calc(100vw-2rem)] p-0">
           <Command>
             <CommandInput placeholder="Search sessions" aria-label="Search sessions" />

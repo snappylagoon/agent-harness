@@ -1,6 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { configureHostLog, flushHostLog, resetHostLogForTests } from "@agent-harness/core/HostLog";
 
-import { AiSlots, delegateSlotsOf, setMaxModelStreams, maxModelStreams, DEFAULT_MAX_MODEL_STREAMS, DEFAULT_MAX_RUNNING_DELEGATES, setDefaultRunningDelegates, defaultRunningDelegates, raiseHostLimits } from "@agent-harness/agent/Slots";
+import { AiSlots, modelStreamSlots, delegateSlotsOf, setMaxModelStreams, maxModelStreams, DEFAULT_MAX_MODEL_STREAMS, DEFAULT_MAX_RUNNING_DELEGATES, setDefaultRunningDelegates, defaultRunningDelegates, raiseHostLimits } from "@agent-harness/agent/Slots";
 
 const tick = async (): Promise<void> => await new Promise((resolve) => setTimeout(resolve, 5));
 
@@ -86,5 +90,80 @@ describe("AiSlots transitions", () => {
     expect([maxModelStreams(), defaultRunningDelegates()]).toEqual([64, 32]);
     raiseHostLimits();
     expect([maxModelStreams(), defaultRunningDelegates()]).toEqual([DEFAULT_MAX_MODEL_STREAMS, DEFAULT_MAX_RUNNING_DELEGATES]);
+  });
+});
+
+describe("slot admission diagnostics", () => {
+  let dir: string | undefined;
+  afterEach(() => {
+    resetHostLogForTests();
+    if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
+    dir = undefined;
+    setMaxModelStreams(undefined);
+  });
+
+  function records() {
+    flushHostLog();
+    return readFileSync(join(dir!, "host.log"), "utf8").trim().split("\n")
+      .map((line) => JSON.parse(line)).filter((row) => row.what === "ai_slot");
+  }
+
+  function startLog(): void {
+    resetHostLogForTests();
+    dir = mkdtempSync(join(tmpdir(), "ah-slot-"));
+    configureHostLog({ dir });
+  }
+
+  test.each(["grant", "cancel", "pre_abort"])("%s records one admission outcome with its actual wait", async (outcome) => {
+    startLog();
+    const slots = new AiSlots("delegates:diagnostics");
+    const first = (await slots.acquire(1))!;
+    const stop = new AbortController();
+    if (outcome === "pre_abort") stop.abort();
+    const pending = slots.acquire(1, stop.signal);
+    await tick();
+    if (outcome === "grant") first.release();
+    else stop.abort();
+    const slot = await pending;
+    stop.abort(); // A stale abort after grant must not produce a cancellation.
+    slot?.release();
+    first.release();
+    const rows = records();
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ state: "held", queued: false, waitedMs: 0 });
+    expect(rows[1]).toMatchObject({
+      pool: "delegates:diagnostics", state: outcome === "grant" ? "held" : "canceled",
+      kind: outcome === "grant" ? "job_start" : "job_end", queued: outcome !== "pre_abort",
+      limit: 1, limitSource: "acquire_argument", running: 1, waiting: 0,
+    });
+    if (outcome === "pre_abort") expect(rows[1].waitedMs).toBe(0);
+    else expect(rows[1].waitedMs).toBeGreaterThan(0);
+    if (slot !== null) expect(rows[1].waitedMs).toBe(slot.waitedMs);
+  });
+
+  test("stream diagnostics retain the admission limit when the process default changes", async () => {
+    startLog();
+    setMaxModelStreams(1);
+    const first = (await modelStreamSlots.acquire(maxModelStreams()))!;
+    const pending = modelStreamSlots.acquire(maxModelStreams());
+    setMaxModelStreams(2);
+    first.release();
+    (await pending)!.release();
+    expect(records()[1]).toMatchObject({ pool: "model_streams", limit: 1, limitSource: "max_model_streams", queued: true });
+  });
+
+  test("a higher-limit arrival cannot bypass the head; canceling the head pumps capacity", async () => {
+    const slots = new AiSlots("mixed");
+    const held = (await slots.acquire(1))!;
+    const stop = new AbortController();
+    const head = slots.acquire(1, stop.signal);
+    const next = slots.acquire(3);
+    expect([slots.running, slots.waiting]).toEqual([1, 2]);
+    stop.abort();
+    expect(await head).toBeNull();
+    const granted = (await next)!;
+    expect([slots.running, slots.waiting]).toEqual([2, 0]);
+    granted.release();
+    held.release();
   });
 });

@@ -12,6 +12,7 @@
     "./Skills": "./src/Skills.ts",
     "./Ui": "./src/Ui.ts",
     "./ui": "./src/ui/TaskBoardPane.tsx",
+    "./Pane": "./src/Pane.tsx",
     "./*": {
       "repo": "./src/*.ts"
     }

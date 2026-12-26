@@ -25,11 +25,9 @@ import uiRefSettingsTab from "./agha-ui-plugin/references/settings-tab.md" with 
 import uiRefVerification from "./agha-ui-plugin/references/verification.md" with { type: "text" };
 import uiTplManifest from "./agha-ui-plugin/templates/ui.plugin.json" with { type: "text" };
 import uiTplComposerPackage from "./agha-ui-plugin/templates/composer/package.json" with { type: "text" };
-// @ts-expect-error a TSX file imported as text: tsc wants --jsx, Bun embeds the text
 import uiTplComposerIndex from "./agha-ui-plugin/templates/composer/src/index.tsx" with { type: "text" };
 import uiTplComposerManifest from "./agha-ui-plugin/templates/composer/ui.plugin.json" with { type: "text" };
 import uiTplModulePackage from "./agha-ui-plugin/templates/module/package.json" with { type: "text" };
-// @ts-expect-error a TSX file imported as text: tsc wants --jsx, Bun embeds the text
 import uiTplModuleIndex from "./agha-ui-plugin/templates/module/src/index.tsx" with { type: "text" };
 import uiTplModuleManifest from "./agha-ui-plugin/templates/module/ui.plugin.json" with { type: "text" };
 import shellRefLinux from "./agha-shell-files/references/linux.md" with { type: "text" };

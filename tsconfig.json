@@ -1,5 +1,8 @@
 {
   "extends": "./tsconfig.base.json",
-  "include": ["tests", "examples", "scripts"],
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"]
+  },
+  "include": ["tests", "examples", "scripts", "apps/agent-harness-app/src/env.d.ts"],
   "exclude": ["tests/app", "tests/ui-sdk/fixtures"]
 }

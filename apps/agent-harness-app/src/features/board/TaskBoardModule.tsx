@@ -1,6 +1,6 @@
 import { useEffect } from "react";
-import createTaskBoardPane from "@agent-harness/plugin-task-board/ui";
-import type { TaskBoardProps } from "@agent-harness/plugin-task-board/ui";
+import createTaskBoardPane from "@agent-harness/plugin-task-board/Pane";
+import type { TaskBoardProps } from "@agent-harness/plugin-task-board/Pane";
 
 import { ISSUE_STATE } from "./Board";
 import { BoardView } from "./BoardView";

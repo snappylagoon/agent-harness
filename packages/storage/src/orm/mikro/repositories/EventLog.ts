@@ -1,15 +1,37 @@
 
-import type { BusEvent } from "@agent-harness/event-bus";
+import { EventType, type BusEvent } from "@agent-harness/event-bus";
 import type { EventAppend, EventConsumerRecord, EventDeadLetterRecord, IEventLog } from "../../../EventLog";
 import { eventChannel } from "../../../EventWake";
 import { EventConsumerEntity, EventDeadLetterEntity, EventLogEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 
+// Stored history is untouched: replay retains the original event id, sequence and payload.
+const ASSIGNMENT_EVENT_ALIASES = [
+  ["delegate.started", EventType.AssignmentStarted],
+  ["delegate.finished", EventType.AssignmentFinished],
+] as const;
+
+function eventOf<T extends { readonly type: string }>(event: T): T {
+  const alias = ASSIGNMENT_EVENT_ALIASES.find(([legacy]) => legacy === event.type);
+  return alias === undefined ? event : { ...event, type: alias[1] };
+}
+
+function replayTypes(types: readonly string[]): string[] {
+  return [...new Set(types.flatMap((type) => {
+    const alias = ASSIGNMENT_EVENT_ALIASES.find(([legacy, current]) => type === legacy || type === current);
+    return alias === undefined ? [type] : [...alias];
+  }))];
+}
+
 export class MikroEventLog implements IEventLog {
   constructor(private readonly unit: MikroUnit) {}
-  async get(id: string): Promise<BusEvent | null> { return this.unit.one<BusEvent>(EventLogEntity, { id }); }
+  async get(id: string): Promise<BusEvent | null> {
+    const found = await this.unit.one<BusEvent>(EventLogEntity, { id });
+    return found === null ? null : eventOf(found);
+  }
 
-  async append(event: EventAppend): Promise<BusEvent> {
+  async append(input: EventAppend): Promise<BusEvent> {
+    const event = eventOf(input);
     const seq = await this.unit.use(async (em) => {
       const inserted = await em.insert(EventLogEntity, { ...event } as never);
       if (this.unit.dialect === "postgres") {
@@ -21,8 +43,9 @@ export class MikroEventLog implements IEventLog {
   }
 
   async read(after: number, limit: number, types?: readonly string[]): Promise<BusEvent[]> {
-    const where = types === undefined ? { seq: { $gt: after } } : { seq: { $gt: after }, type: { $in: [...types] } };
-    return await this.unit.rows<BusEvent>(EventLogEntity, where, { orderBy: { seq: "asc" }, limit });
+    const where = types === undefined ? { seq: { $gt: after } } : { seq: { $gt: after }, type: { $in: replayTypes(types) } };
+    const rows = await this.unit.rows<BusEvent>(EventLogEntity, where, { orderBy: { seq: "asc" }, limit });
+    return rows.map(eventOf);
   }
 
   async head(): Promise<number> {

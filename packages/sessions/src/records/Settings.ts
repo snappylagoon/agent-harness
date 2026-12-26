@@ -42,6 +42,8 @@ export const SessionLimitsSettingsSchema = sparseObject({
   maxTotalTokens: z.number().int().min(1).optional(),
   maxCostUsd: z.number().gt(0).optional(),
   maxOutputTokens: z.number().int().min(1).max(128_000).optional(),
+  maxRunningSubagents: z.number().int().min(1).optional(),
+  /** @deprecated Read compatibility for stored settings. */
   maxRunningDelegates: z.number().int().min(1).optional(),
 }).readonly();
 
@@ -118,7 +120,7 @@ export function referencePathsOf(config: SessionConfig): readonly string[] {
   return [...seen];
 }
 
-export const SessionDelegationSettingsSchema = sparseObject({
+export const SessionAssignmentSettingsSchema = sparseObject({
   review: z.enum(DelegationReviewMode).optional(),
 }).readonly();
 
@@ -136,7 +138,9 @@ export const SessionConfigSchema = sparseObject({
   notes: SessionNotesSettingsSchema.optional(),
   files: SessionFilesSettingsSchema.optional(),
   references: SessionReferencesSettingsSchema.optional(),
-  delegation: SessionDelegationSettingsSchema.optional(),
+  assignment: SessionAssignmentSettingsSchema.optional(),
+  /** @deprecated Read compatibility for stored settings. */
+  delegation: SessionAssignmentSettingsSchema.optional(),
 }).readonly();
 export type SessionConfig = z.infer<typeof SessionConfigSchema>;
 
@@ -154,12 +158,14 @@ export const SESSION_CONFIG_MERGE_RULES: MergeRules = {
     notes: {},
     files: {},
     references: {},
+    assignment: {},
     delegation: {},
   },
 };
 
 export function sessionConfigOverriddenBy(base: SessionConfig, over: SessionConfig | null | undefined): SessionConfig {
-  return over === null || over === undefined ? base : merged(base, over, SESSION_CONFIG_MERGE_RULES);
+  const normalized = assignmentSettingsOf(base);
+  return over === null || over === undefined ? normalized : merged(normalized, assignmentSettingsOf(over), SESSION_CONFIG_MERGE_RULES);
 }
 
 export function sessionConfigCollectsFeedback(config: SessionConfig): boolean {
@@ -197,4 +203,17 @@ export function newSessionTypeSettings(
 
 export function memoryLabelsMode(config: SessionConfig): MemoryLabelsMode {
   return operationSettings(config.operations, OPERATIONS["memory.extract"].id).options.labels?.mode ?? DEFAULT_MEMORY_LABELS;
+}
+
+export { SessionAssignmentSettingsSchema as SessionDelegationSettingsSchema };
+
+/** Normalize each layer before merging so a legacy override still wins over a canonical base. */
+export function assignmentSettingsOf(config: SessionConfig): SessionConfig {
+  const review = config.assignment?.review ?? config.delegation?.review;
+  const maxRunningSubagents = config.limits?.maxRunningSubagents ?? config.limits?.maxRunningDelegates;
+  return {
+    ...config,
+    ...(review === undefined ? {} : { assignment: { ...config.assignment, review }, delegation: { ...config.delegation, review } }),
+    ...(maxRunningSubagents === undefined ? {} : { limits: { ...config.limits, maxRunningSubagents, maxRunningDelegates: maxRunningSubagents } }),
+  };
 }

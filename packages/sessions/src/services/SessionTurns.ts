@@ -5,14 +5,14 @@ import type { AiCaller } from "@agent-harness/core/Caller";
 import type { AiMessage } from "@agent-harness/core/Messages";
 import { SessionAction } from "../Access";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
-import { DELEGATED_BY_CALL, type Session, SessionState, type SessionTimeline, type SessionTurn } from "../records";
+import { ASSIGNED_BY_CALL, DELEGATED_BY_CALL, type Session, SessionState, type SessionTimeline, type SessionTurn } from "../records";
 import type { AgentSpec } from "../Spec";
 import { type ISessionRun, SessionRun } from "./Run";
 import { type SessionEnv, loadSession, requireState, timelineOf } from "./Support";
-import { SessionDelegateRunner } from "./SessionSubAgents";
+import { SessionAssignmentRunner } from "./SessionSubAgents";
 import { actorOfCaller } from "./TurnStart";
 import { createTurn, executeClaimed, isTurnResult, newTurnRequest } from "./TurnRunner";
-import type { DelegateRunnerFactory } from "./TurnRunner";
+import type { AssignmentRunnerFactory } from "./TurnRunner";
 import type { TurnResult } from "./TurnRunner";
 
 export type StartTurnInput = {
@@ -116,7 +116,7 @@ export function executeNextTurn(env: SessionEnv, input: ExecuteNextTurnInput = {
     }
     const turn = await env.uow.turns.claimNext(input.worker ?? "worker", env.clock.now(), {
       metadata: input.metadata ?? {},
-      skipMetadataKeys: [DELEGATED_BY_CALL],
+      skipMetadataKeys: [ASSIGNED_BY_CALL, DELEGATED_BY_CALL],
     });
     if (turn === null) {
       yield null;
@@ -154,7 +154,7 @@ export async function* runClaimed(
   run: ISessionRun,
 ): AsyncGenerator<unknown, void, undefined> {
   let result: TurnResult | null = null;
-  for await (const item of executeClaimed(env, session, timeline, turn, { run, delegates: delegatesOf })) {
+  for await (const item of executeClaimed(env, session, timeline, turn, { run, delegates: assignmentsOf })) {
     if (isTurnResult(item)) {
       result = item;
     } else {
@@ -173,5 +173,7 @@ export async function* runClaimed(
   } satisfies ExecuteTurnOutput;
 }
 
-export const delegatesOf: DelegateRunnerFactory = (env, sessionId, turnId, explicit, permissions) =>
-  new SessionDelegateRunner(env, { startTurn, executeTurn }, sessionId, turnId, explicit, permissions);
+export const assignmentsOf: AssignmentRunnerFactory = (env, sessionId, turnId, explicit, permissions) =>
+  new SessionAssignmentRunner(env, { startTurn, executeTurn }, sessionId, turnId, explicit, permissions);
+
+export { assignmentsOf as delegatesOf };

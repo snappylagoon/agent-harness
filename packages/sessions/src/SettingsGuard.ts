@@ -2,16 +2,18 @@ import { commandNameMatchesAny } from "@agent-harness/core";
 import { AI_ROUTING_DEFAULTS, aiGraphRoutingLevel, aiPermissionSettingsNarrowed, aiToolAccessRank } from "@agent-harness/agent";
 import type { AspectId } from "@agent-harness/core";
 import { ASPECT_IDS, OPERATIONS, operationsOfAspect } from "@agent-harness/core";
-import { memoryLabelsMode } from "./records/Settings";
+import { assignmentSettingsOf, memoryLabelsMode } from "./records/Settings";
 import type { MemoryLabelsMode, MemoryVisibility, RecallSources, SessionConfig } from "./records/Settings";
 
 
 const VISIBILITY_WIDTH: Readonly<Record<MemoryVisibility, number>> = { session: 0, owner: 1, tenant: 2 };
 const SOURCES_WIDTH: Readonly<Record<RecallSources, number>> = { session: 0, tenant: 1 };
 const LABELS_WIDTH: Readonly<Record<MemoryLabelsMode, number>> = { off: 0, existing: 1, create: 2 };
-const LIMITS = ["maxTurns", "maxTotalTokens", "maxCostUsd", "maxOutputTokens", "maxRunningDelegates"] as const;
+const LIMITS = ["maxTurns", "maxTotalTokens", "maxCostUsd", "maxOutputTokens", "maxRunningSubagents"] as const;
 
 export function widenings(type: SessionConfig, over: SessionConfig): readonly string[] {
+  type = assignmentSettingsOf(type);
+  over = assignmentSettingsOf(over);
   const keys: string[] = [];
   const typeAgent = type.agent ?? {};
   const overAgent = over.agent ?? {};

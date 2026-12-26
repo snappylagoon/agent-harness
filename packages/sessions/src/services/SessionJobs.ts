@@ -14,7 +14,7 @@ import {
 } from "@agent-harness/agent/tools/Jobs";
 import { SessionAction } from "../Access";
 import { SessionNotFound, SessionRefused } from "../Errors";
-import { emitDelegateDelivery } from "../Hooks";
+import { emitAssignmentDelivery } from "../Hooks";
 import { reasoningOf } from "../Separators";
 import {
   JOB_BATCH_WINDOW_SECONDS,
@@ -28,7 +28,7 @@ import {
   newSessionJob,
   sessionTurnStateTerminal,
 } from "../records";
-import { NO_DELEGATE_NOTES } from "./DelegateLifecycle";
+import { assignmentLifecycleOf, NO_ASSIGNMENT_NOTES } from "./AssignmentLifecycle";
 import { sendMessage, steerMessage } from "./SessionQueue";
 import { type SessionEnv, loadSession } from "./Support";
 
@@ -132,7 +132,8 @@ async function deliverInto(env: SessionEnv, job: SessionJob): Promise<Delivered>
   if (caller === null) {
     return NOT_DELIVERED;
   }
-  const notes = env.delegateLifecycle ? await env.delegateLifecycle.resultNotes(uow, job) : NO_DELEGATE_NOTES;
+  const lifecycle = assignmentLifecycleOf(env);
+  const notes = lifecycle ? await lifecycle.resultNotes(uow, job) : NO_ASSIGNMENT_NOTES;
   const text = jobResultText({ ...jobRecordOf(job), ...notes });
   const key = `job:${job.id}`;
   const current = await uow.turns.current(session.id);
@@ -231,7 +232,7 @@ export async function deliverJob(env: SessionEnv, given: SessionJob): Promise<bo
     await uow.jobs.recordDelivery(job.id, done.delivery, done.turnId);
     await uow.commit();
     if (parent !== null && job.childSessionId !== null) {
-      emitDelegateDelivery(env, parent, HookEvent.SubagentEnd, {
+      emitAssignmentDelivery(env, parent, HookEvent.SubagentEnd, {
         agent_name: job.tool,
         child_session_id: job.childSessionId,
         job_id: job.id,
@@ -384,7 +385,8 @@ export class SessionJobHost implements IAiJobHost {
       await deliverJob(env, ended);
     });
     const notes = await withUnit(this.env, async (env) => {
-      const found = env.delegateLifecycle ? await env.delegateLifecycle.resultNotes(env.uow, ended) : NO_DELEGATE_NOTES;
+      const lifecycle = assignmentLifecycleOf(env);
+      const found = lifecycle ? await lifecycle.resultNotes(env.uow, ended) : NO_ASSIGNMENT_NOTES;
       await env.uow.commit();
       return found;
     });

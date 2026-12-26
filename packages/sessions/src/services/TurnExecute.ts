@@ -69,7 +69,7 @@ function wakeOption(metadata: Readonly<Record<string, string>>): { readonly wake
   return wake === null ? {} : { wake };
 }
 
-export type DelegateRunnerFactory = (
+export type AssignmentRunnerFactory = (
   env: SessionEnv,
   sessionId: string,
   turnId: string,
@@ -85,7 +85,7 @@ export async function* runTurn(
   options: {
     readonly caller: AiCaller;
     readonly run: ISessionRun;
-    readonly delegates: DelegateRunnerFactory;
+    readonly delegates: AssignmentRunnerFactory;
     readonly settings?: AiAgentConfig | null;
     readonly instructions?: string | null;
     readonly stream?: boolean;
@@ -116,7 +116,7 @@ export async function* executeClaimed(
   session: Session,
   timeline: SessionTimeline,
   turn: SessionTurn,
-  options: { readonly run: ISessionRun; readonly delegates: DelegateRunnerFactory },
+  options: { readonly run: ISessionRun; readonly delegates: AssignmentRunnerFactory },
 ): AsyncGenerator<unknown, void, undefined> {
   const run = options.run;
   const uow = env.uow;
@@ -516,3 +516,5 @@ export async function* executeClaimed(
   await endEdges(env, turnId);
   yield { kind: "turn_result", turn: closed, response: done, nextTurn } satisfies TurnResult;
 }
+
+export type DelegateRunnerFactory = AssignmentRunnerFactory;

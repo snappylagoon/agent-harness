@@ -7,7 +7,7 @@ export interface ITaskFolderMaker {
   create(caller: AiCaller, projectId: string, name: string, parentSessionId: string): Promise<unknown>;
 }
 
-export async function makeDelegateTaskFolder(
+export async function makeAssignmentTaskFolder(
   maker: ITaskFolderMaker | null | undefined,
   caller: AiCaller,
   bound: { readonly projectId: string } | null,
@@ -29,3 +29,5 @@ export async function makeDelegateTaskFolder(
     throw new AiDelegateRefused(AiErrorCode.Failed, error instanceof Error ? error.message : String(error));
   }
 }
+
+export { makeAssignmentTaskFolder as makeDelegateTaskFolder };

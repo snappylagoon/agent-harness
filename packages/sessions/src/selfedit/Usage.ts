@@ -1,3 +1,4 @@
+import { assignmentCallOf, subagentNameOf } from "../records/Turn";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { SelfEditParentMetadata as M, SelfEditParentPolicyState, selfEditCallerOf, selfEditParentRef, sumUsd, SelfEditRunRole, SelfEditUsageRole, selfEditUsageProvenanceSchema, SELF_EDIT_USAGE_MAX_PARENTS, SELF_EDIT_USAGE_MAX_CHILDREN } from "@agent-harness/core";
@@ -147,7 +148,7 @@ async function readUsage(unit: ISessionUnitOfWork, expectedJob: SelfEditJob, mod
         const turns = await turnsOf(child);
         requireProof(turns.length > 0, SelfEditUsageUnavailable.History);
         for (const childTurn of turns) {
-          requireProof(childTurn.metadata["origin_session_id"] === session.id && childTurn.metadata["delegated_by_call"] === call.callId && childTurn.metadata["delegate"] === call.call.name, SelfEditUsageUnavailable.Descendant);
+          requireProof(childTurn.metadata["origin_session_id"] === session.id && assignmentCallOf(childTurn.metadata) === call.callId && subagentNameOf(childTurn.metadata) === call.call.name, SelfEditUsageUnavailable.Descendant);
           await inspect(childTurn, child, false, depth + 1);
         }
       }

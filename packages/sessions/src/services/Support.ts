@@ -32,7 +32,7 @@ import type { TurnWakeups } from "../Wakeups";
 import type { FactsJobInput } from "./SessionFactsJob";
 import type { TitleJobInput } from "./SessionTitleJob";
 import type { ITaskFolderMaker } from "./TaskFolderMaker";
-import type { IDelegateLifecycle } from "./DelegateLifecycle";
+import type { AssignmentLifecycle, IDelegateLifecycle } from "./AssignmentLifecycle";
 import type { TurnWorkflowFor } from "./TurnWorkflow";
 
 export type SessionEnv = {
@@ -58,6 +58,8 @@ export type SessionEnv = {
   readonly scrubText?: ((text: string) => string) | null;
   readonly hooks: HookDispatcher | null;
   readonly taskFolders?: ITaskFolderMaker | null;
+  readonly assignmentLifecycle?: AssignmentLifecycle | null;
+  /** @deprecated Use assignmentLifecycle. */
   readonly delegateLifecycle?: IDelegateLifecycle | null;
   readonly workspaceProbe?: IWorkspaceProbe | null;
   readonly client: AiClient | null;

@@ -15,6 +15,7 @@ import { gateUserPrompt } from "../Hooks";
 import {
   DEFAULT_QUEUE_DEPTH,
   DEFAULT_QUEUE_TTL_SECONDS,
+  ASSIGNMENT_FOLLOW_UP,
   DELEGATE_FOLLOW_UP,
   STEER_NO_INTERRUPT,
   type QueueLeaseView,
@@ -65,6 +66,8 @@ export type SendMessageInput = {
   readonly agent?: AgentSpec | null;
   readonly clientData?: Readonly<Record<string, unknown>>;
   readonly externalRef?: string | null;
+  readonly assignmentFollowUp?: true;
+  /** @deprecated Use assignmentFollowUp. */
   readonly delegateFollowUp?: true;
   readonly noInterrupt?: true;
   readonly traceparent?: string | null;
@@ -196,7 +199,8 @@ async function requestFor(
     ["agent", input.agent !== undefined && input.agent !== null ? agentSpecDump(input.agent) : null],
     ["client_data", Object.keys(input.clientData ?? {}).length > 0 ? { ...input.clientData } : null],
     ["external_ref", input.externalRef ?? null],
-    [DELEGATE_FOLLOW_UP, input.delegateFollowUp ?? null],
+    [ASSIGNMENT_FOLLOW_UP, input.assignmentFollowUp ?? input.delegateFollowUp ?? null],
+    [DELEGATE_FOLLOW_UP, input.assignmentFollowUp ?? input.delegateFollowUp ?? null],
     [STEER_NO_INTERRUPT, input.noInterrupt ?? null],
     ["traceparent", input.traceparent ?? null],
     ["references", canonicalRefs.length > 0 ? canonicalRefs.map((one) => ({ ...one })) : null],

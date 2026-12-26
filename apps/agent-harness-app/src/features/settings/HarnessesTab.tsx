@@ -22,7 +22,8 @@ import { harnessLimits } from "../models/Limits";
 import { useHarnessModels } from "../models/UseHarnessModels";
 import { newestHarnessResponse } from "../models/HarnessResponses";
 import { CollectionCard, CollectionGrid } from "./CollectionGrid";
-import { SettingsCategory, SettingsGroup } from "./Group";
+import { ModelsView, withModelsView } from "../models/View";
+import { SettingsCategory, SettingsGroup, SettingsRow } from "./Group";
 import { HarnessActionKind, HarnessTone, SIGN_IN_IDLE, SignInEventKind, SignInPhase, actionText, harnessRows, installButton, signInButton, signInReducer, versionText } from "./HarnessesModel";
 import type { HarnessRow } from "./HarnessesModel";
 import { useHarnessStatus } from "./UseHarnessStatus";
@@ -169,6 +170,11 @@ export function HarnessesTab() {
   const state = loadState(list);
   return (
     <section aria-label="Harnesses">
+      <SettingsCategory title="Provider accounts">
+        <SettingsRow label="DeepSeek and OpenRouter" description="Assign the credential reference used for model requests and account balances.">
+          <a className={buttonVariants({ variant: "outline" })} href={`#${withModelsView("/settings?tab=models", ModelsView.Providers)}`}>Manage providers</a>
+        </SettingsRow>
+      </SettingsCategory>
       <SettingsCategory
         title="Harnesses"
         description="The coding CLIs agha can run, each with its state."

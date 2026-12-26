@@ -14,6 +14,41 @@ fn run()->std::io::Result<()> {
     fn refused()->io::Error{io::Error::other("normal_desktop_outer_refused")}
     fn positive(value:&str)->io::Result<u64>{let number=value.parse::<u64>().map_err(|_|refused())?;if number==0||number.to_string()!=value{return Err(refused())}Ok(number)}
     struct Secret(Vec<u8>);impl Drop for Secret{fn drop(&mut self){for byte in &mut self.0{unsafe{std::ptr::write_volatile(byte,0)}}std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);}}
+    // A rebuild starts under the scrubbed desktop. Consult only the two manifest-approved
+    // user variables here, after resource verification, never from the build or renderer.
+    fn provider_key(name: &str) -> io::Result<Secret> {
+        match std::env::var(name) {
+            Ok(value) => return Ok(Secret(value.into_bytes())),
+            Err(std::env::VarError::NotPresent) => {}
+            Err(_) => return Err(refused()),
+        }
+        #[link(name = "advapi32")]
+        unsafe extern "system" {
+            fn RegGetValueW(key: isize, subkey: *const u16, name: *const u16, flags: u32,
+                kind: *mut u32, data: *mut c_void, size: *mut u32) -> i32;
+        }
+        const CURRENT_USER: isize = 0x80000001u32 as i32 as isize;
+        const REG_SZ_ONLY: u32 = 2;
+        let wide = |text: &str| text.encode_utf16().chain(Some(0)).collect::<Vec<_>>();
+        let mut buffer = [0u16; 4097];
+        let mut size = std::mem::size_of_val(&buffer) as u32;
+        let status = unsafe {
+            RegGetValueW(CURRENT_USER, wide("Environment").as_ptr(), wide(name).as_ptr(),
+                REG_SZ_ONLY, std::ptr::null_mut(), buffer.as_mut_ptr().cast(), &mut size)
+        };
+        let result = match status {
+            2 => Ok(Secret(Vec::new())), // ERROR_FILE_NOT_FOUND
+            0 if size >= 2 && size % 2 == 0 => {
+                let text = &buffer[..size as usize / 2 - 1];
+                if text.iter().all(|c| (33..=126).contains(c)) {
+                    Ok(Secret(text.iter().map(|c| *c as u8).collect()))
+                } else { Err(refused()) }
+            }
+            _ => Err(refused()),
+        };
+        for unit in &mut buffer { unsafe { std::ptr::write_volatile(unit, 0) } }
+        result
+    }
     struct Publisher(Child);impl Drop for Publisher{fn drop(&mut self){let _=self.0.kill();let _=self.0.wait();}}
     struct PendingApp(Option<Child>);impl Drop for PendingApp{fn drop(&mut self){if let Some(child)=&mut self.0{let _=child.kill();let _=child.wait();}}}
     fn input_pair()->io::Result<(File,File)>{
@@ -64,8 +99,8 @@ fn run()->std::io::Result<()> {
     }
     let nonce=random_reference()?;let publisher_name=format!("normal-provider-{nonce}");
     stage(StartupStage::Publisher);
-    let deepseek=Secret(if matches!(references,FixedReferences::Deepseek|FixedReferences::Both){match std::env::var("DEEPSEEK_API_KEY"){Ok(value)=>value.into_bytes(),Err(std::env::VarError::NotPresent)=>vec![],Err(_)=>return Err(refused())}}else{vec![]});
-    let openrouter=Secret(if matches!(references,FixedReferences::Openrouter|FixedReferences::Both){match std::env::var("OPENROUTER_API_KEY"){Ok(value)=>value.into_bytes(),Err(std::env::VarError::NotPresent)=>vec![],Err(_)=>return Err(refused())}}else{vec![]});
+    let deepseek=if matches!(references,FixedReferences::Deepseek|FixedReferences::Both){provider_key("DEEPSEEK_API_KEY")?}else{Secret(Vec::new())};
+    let openrouter=if matches!(references,FixedReferences::Openrouter|FixedReferences::Both){provider_key("OPENROUTER_API_KEY")?}else{Secret(Vec::new())};
     unsafe{std::env::remove_var("DEEPSEEK_API_KEY");std::env::remove_var("OPENROUTER_API_KEY");}
     if [&deepseek.0,&openrouter.0].iter().any(|value|value.len()>4096||!value.iter().all(|byte|(33..=126).contains(byte))){return Err(refused())}
     let (read,mut input)=input_pair()?;

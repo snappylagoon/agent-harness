@@ -38,6 +38,31 @@ describe("account usage snapshots", () => {
     await state.read(true); expect(calls).toBe(2);
     time = 60_001; await state.read(); expect(calls).toBe(3);
   });
+  test.each([
+    ["deepseek", "https://api.deepseek.com", "secret:env:ALTERNATE", "balance"],
+    ["openrouter", "https://openrouter.ai/api/v1", "secret:db:router", "balance"],
+    ["deepseek", "https://api.deepseek.com", "secret:env:MISSING", "unavailable"],
+    ["deepseek", "https://api.deepseek.com", "", "unavailable"],
+    ["deepseek", "https://api.deepseek.com.example.org", "secret:env:OTHER", "unavailable"],
+  ] as const)("catalogue account %s at %s with %s", async (id, base, credentialRef, expected) => {
+    const calls: string[] = [];
+    const state = new AccountUsageState({
+      providers: () => [{ id, enabled: true, connection: { base_url: base }, credentialRef }],
+      resolveSecret: async ref => {
+        if (ref !== credentialRef || ref.endsWith("MISSING")) throw new Error("private diagnostic");
+        return "fixture";
+      },
+      codex: async () => null, antigravity: async () => null, claude: async () => null,
+      fetch: async (_url, init) => {
+        calls.push(new Headers(init?.headers).get("Authorization") ?? "");
+        return Response.json({ balance_infos: [{ currency: "USD", total_balance: 1 }], data: { usage: 1 } });
+      },
+    });
+    const snapshot = await state.read();
+    expect(snapshot.accounts.find(row => row.id === id)?.state).toBe(expected);
+    expect(calls).toEqual(expected === "unavailable" ? [] : Array(id === "deepseek" ? 1 : 2).fill("Bearer fixture"));
+    expect(JSON.stringify(snapshot)).not.toMatch(/fixture|private diagnostic/);
+  });
   const runtime = { command: ["codex"], env: { CODEX_HOME: "profile" } };
   const usage = (usedPercent: number) => ({ plan: "pro", windows: [{ label: "7d", usedPercent, resetsAt: null }] });
   const codexOf = (snapshot: Awaited<ReturnType<AccountUsageState["read"]>>) => snapshot.accounts.find(row => row.id === UsageAccountId.Codex);

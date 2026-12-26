@@ -38,7 +38,8 @@ import type { Context, IDelegateOptions, IDictationPort, IDictationUtterance, IK
 import { registryAgent, registryPromptSource, type IRegistryAgentSpec } from "@agent-harness/plugin-agent";
 import { AuthError } from "@agent-harness/plugin-auth";
 import type { AuthAuditEvent, AuthPluginOptions, AuthService } from "@agent-harness/plugin-auth";
-import { registryClient } from "@agent-harness/plugin-providers";
+import type { ModelsFiles } from "@agent-harness/plugin-models/ModelsFiles";
+import { registryClient, secretResolverOf } from "@agent-harness/plugin-providers";
 import type { CouncilPort } from "@agent-harness/plugin-council";
 import { COUNCIL_SESSION_TYPE, isCouncilConversation } from "@agent-harness/plugin-council";
 import { councilPort } from "./CouncilPort";
@@ -2616,6 +2617,8 @@ class Host implements IHost {
   model = (input: { readonly address: string }) => getModel(this, input);
   usageReport = (input: UsageReportInput) => getUsageReport(this, input);
   private readonly accountUsageState = new AccountUsageState({
+    providers: () => (this.kernel.root.get("modelsFiles" as never) as ModelsFiles | undefined)?.current().providers,
+    resolveSecret: reference => secretResolverOf(this.kernel.root)(reference),
     codexChanged: () => { void publishHostEvent(this, EventType.HarnessAccountUsageChanged, HarnessId.Codex, {}); },
   });
   accountUsage = (input: { readonly refresh?: boolean | undefined } = {}) => this.accountUsageState.read(input.refresh);

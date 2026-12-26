@@ -4,8 +4,8 @@ import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
 import type { RefObject } from "react";
 import type { ReactNode } from "react";
 
-import { Spinner } from "@/components/ui/spinner";
 import { CollapsibleContent } from "@/components/ui/collapsible";
+import { DotMatrix } from "@/components/ui/dot-matrix/dot-matrix";
 import { TraceCollapsible, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import { TurnStage } from "../../feed/TurnStage";
 import type { ToolView } from "../../feed/Reducer";
@@ -234,7 +234,9 @@ function WorkingSpinner({ view, harnessName }: { readonly view: TurnView; readon
   const status = turnSpinnerStatus(view, harnessName);
   return (
     <div data-slot="turn-spinner-row" className="flex items-center gap-2 text-sm text-muted-foreground">
-      <Spinner aria-label={status.aria} data-slot="turn-spinner" />
+      <span role="status" aria-label={status.aria} data-slot="turn-spinner" className="inline-flex">
+        <DotMatrix aria-hidden="true" className="motion-reduce:invisible" pattern="rain" lattice="square" look={{ grid: 7 }} size={16} />
+      </span>
       <span aria-hidden="true">{status.label}</span>
     </div>
   );

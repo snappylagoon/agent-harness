@@ -16,6 +16,7 @@ import {
   type SessionTurn,
   SessionState,
   requestHasUnresolvedAttempt,
+  requestOriginOf,
 } from "../records";
 import { AgentSpecSchema } from "../Spec";
 import { LeaseKind, leaseState, releaseLease } from "./QueueLeases";
@@ -86,9 +87,9 @@ export async function drainQueue(
   }
   const settings = await loadRunSettings(env, session);
   const group: SessionRequest[] = [first];
-  if ((settings.config.queue?.coalesce ?? DEFAULT_QUEUE_COALESCE) && !first.options["external_ref"]) {
+  if ((settings.config.queue?.coalesce ?? DEFAULT_QUEUE_COALESCE) && !first.options["external_ref"] && requestOriginOf(first.options) === null) {
     for (const request of live.slice(1)) {
-      if (request.authorId !== first.authorId || request.authorKind !== first.authorKind) {
+      if (requestOriginOf(request.options) !== null || request.authorId !== first.authorId || request.authorKind !== first.authorKind) {
         break;
       }
       if (request.timelineId !== first.timelineId || request.options["external_ref"]) {

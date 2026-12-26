@@ -2,6 +2,7 @@
 import type { SessionEnv } from "@agent-harness/sessions/services";
 import { RequestAttemptResolution, type SessionTurn } from "@agent-harness/sessions";
 import {
+  RESERVED_CLIENT_METADATA,
   TRUSTED_WAKE_METADATA,
   SessionRefused,
   answerTurn,
@@ -103,12 +104,21 @@ export async function guarded<T>(work: () => Promise<T>): Promise<T> {
 }
 
 
-export type HostStartTurnInput = Omit<SendMessageInput, "agent">;
+export type HostStartTurnInput = Omit<SendMessageInput, "agent" | "origin">;
+
+function rejectClientTrust(input: { readonly metadata?: Readonly<Record<string, string>>; readonly origin?: unknown }): void {
+  for (const key of [TRUSTED_WAKE_METADATA, ...RESERVED_CLIENT_METADATA]) {
+    if (input.metadata !== undefined && key in input.metadata) {
+      throw new SessionRefused("invalid_input", `the metadata key '${key}' is the host's own`);
+    }
+  }
+  if (input.origin !== undefined && input.origin !== null) {
+    throw new SessionRefused("invalid_input", "the request origin is the host's own");
+  }
+}
 
 export async function startTurn(host: TurnMethodsHost, input: HostStartTurnInput): Promise<SendMessageOutput> {
-  if (input.metadata !== undefined && TRUSTED_WAKE_METADATA in input.metadata) {
-    throw new SessionRefused("invalid_input", `the metadata key '${TRUSTED_WAKE_METADATA}' is the host's own`);
-  }
+  rejectClientTrust(input);
   return await startTurnTrusted(host, input);
 }
 
@@ -118,12 +128,10 @@ export async function startTurnTrusted(host: TurnMethodsHost, input: HostStartTu
   return out;
 }
 
-export type HostSteerInput = Omit<SteerInput, "agent">;
+export type HostSteerInput = Omit<SteerInput, "agent" | "origin">;
 
 export async function steer(host: TurnMethodsHost, input: HostSteerInput): Promise<SendMessageOutput> {
-  if (input.metadata !== undefined && TRUSTED_WAKE_METADATA in input.metadata) {
-    throw new SessionRefused("invalid_input", `the metadata key '${TRUSTED_WAKE_METADATA}' is the host's own`);
-  }
+  rejectClientTrust(input);
   const out = await guarded(() => host.withEnv((env) => steerMessage(env, input)));
   runIfPending(host, out);
   return out;

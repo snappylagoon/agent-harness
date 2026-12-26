@@ -188,8 +188,8 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const queue = useQueue(sessionId, { editing: edit.kind === EditKind.Editing ? { requestId: edit.requestId, leaseId: edit.leaseId } : null });
   useEffect(() => {
-    if (queue.depth === 0) setQueueExpanded(true);
-  }, [queue.depth]);
+    if (queue.total === 0) setQueueExpanded(true);
+  }, [queue.total]);
   const phase = phaseOf(running, (edit.kind === EditKind.Editing || blocked === undefined) && draft.trim() !== "", pending, edit, blocked === undefined && chips.length > 0);
   const controls = controlsOf(phase, running);
   const editing = edit.kind === EditKind.Editing ? edit : null;
@@ -303,7 +303,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
     go: navigate,
     focusComposer: () => box.current?.focus(),
     ...(sessionId === null ? {} : { openQueue: () => {
-      if (queue.depth === 0) {
+      if (queue.total === 0) {
         notifyInfo("Nothing is waiting in the queue.");
         return;
       }
@@ -782,7 +782,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
     >
       <ComposerContextMenu key={sessionId ?? `draft:${projectId ?? ""}`} menu={menu} ask={ask} {...(onAnswer === undefined ? {} : { onAnswer })} onFolderChosen={folderPaths.linkOne} picker={picker.popover}
         anchor={anchor} readOnly={readOnly} {...(panel === undefined ? {} : { panel })}
-        queue={queue.depth === 0 ? null : <QueueMenu queue={queue} running={running} open={queueExpanded} onOpenChange={setQueueExpanded} onEdit={(requestId) => void startEdit(requestId)} />}
+        queue={queue.total === 0 ? null : <QueueMenu queue={queue} running={running} open={queueExpanded} onOpenChange={setQueueExpanded} onEdit={(requestId) => void startEdit(requestId)} />}
         ctx={{ ...(sessionId === null ? {} : { sessionId }), sessionType, route: "chat" }} />
       {readOnly ? (
         <p role="note" data-slot="composer-read-only" className="mb-2 text-xs text-muted-foreground">

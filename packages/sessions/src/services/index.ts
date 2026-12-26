@@ -97,6 +97,7 @@ export * from "./BrowserAutomation";
 export * from "./ComputerAutomation";
 export * from "./ComputerCaptures";
 export { TRUSTED_WAKE_METADATA } from "./TrustedWake";
+export { RESERVED_CLIENT_METADATA, TRUSTED_ORIGIN } from "../records";
 
 export * from "./Labels";
 export * from "./SessionActivity";

@@ -26341,6 +26341,70 @@
                                   }
                                 ]
                               },
+                              "origin": {
+                                "default": null,
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "kind": {
+                                        "type": "string",
+                                        "enum": [
+                                          "assignment_result",
+                                          "assignment_question",
+                                          "background_result"
+                                        ]
+                                      },
+                                      "outcome": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "done",
+                                              "failed",
+                                              "stopped",
+                                              "budget",
+                                              "lost"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "job_id": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "session_id": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "tool": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "kind",
+                                      "outcome",
+                                      "job_id",
+                                      "session_id",
+                                      "tool"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "position": {
                                 "type": "integer"
                               },
@@ -26470,6 +26534,7 @@
                               "expires_at",
                               "created_at",
                               "applied_at",
+                              "origin",
                               "position",
                               "edited_at",
                               "promoted_at",
@@ -26757,6 +26822,70 @@
                                 }
                               ]
                             },
+                            "origin": {
+                              "default": null,
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "assignment_result",
+                                        "assignment_question",
+                                        "background_result"
+                                      ]
+                                    },
+                                    "outcome": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "done",
+                                            "failed",
+                                            "stopped",
+                                            "budget",
+                                            "lost"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "job_id": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "session_id": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "tool": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "outcome",
+                                    "job_id",
+                                    "session_id",
+                                    "tool"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "position": {
                               "type": "integer"
                             },
@@ -26886,6 +27015,7 @@
                             "expires_at",
                             "created_at",
                             "applied_at",
+                            "origin",
                             "position",
                             "edited_at",
                             "promoted_at",
@@ -26976,6 +27106,19 @@
             },
             "x-error-codes": [
               "queue_locked"
+            ]
+          },
+          "422": {
+            "description": "Error: not_user_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "not_user_request"
             ]
           },
           "500": {
@@ -27190,6 +27333,70 @@
                                 }
                               ]
                             },
+                            "origin": {
+                              "default": null,
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "assignment_result",
+                                        "assignment_question",
+                                        "background_result"
+                                      ]
+                                    },
+                                    "outcome": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "done",
+                                            "failed",
+                                            "stopped",
+                                            "budget",
+                                            "lost"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "job_id": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "session_id": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "tool": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "outcome",
+                                    "job_id",
+                                    "session_id",
+                                    "tool"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "position": {
                               "type": "integer"
                             },
@@ -27319,6 +27526,7 @@
                             "expires_at",
                             "created_at",
                             "applied_at",
+                            "origin",
                             "position",
                             "edited_at",
                             "promoted_at",
@@ -27411,7 +27619,7 @@
             ]
           },
           "422": {
-            "description": "Error: not_steerable, nothing_to_steer",
+            "description": "Error: not_steerable, not_user_request, nothing_to_steer",
             "content": {
               "application/json": {
                 "schema": {
@@ -27421,6 +27629,7 @@
             },
             "x-error-codes": [
               "not_steerable",
+              "not_user_request",
               "nothing_to_steer"
             ]
           },
@@ -27601,6 +27810,19 @@
               "delivery_pending",
               "queue_locked",
               "request_not_queued"
+            ]
+          },
+          "422": {
+            "description": "Error: not_user_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "not_user_request"
             ]
           },
           "500": {
@@ -27829,6 +28051,70 @@
                                 }
                               ]
                             },
+                            "origin": {
+                              "default": null,
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "assignment_result",
+                                        "assignment_question",
+                                        "background_result"
+                                      ]
+                                    },
+                                    "outcome": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "done",
+                                            "failed",
+                                            "stopped",
+                                            "budget",
+                                            "lost"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "job_id": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "session_id": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "tool": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "outcome",
+                                    "job_id",
+                                    "session_id",
+                                    "tool"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "position": {
                               "type": "integer"
                             },
@@ -27958,6 +28244,7 @@
                             "expires_at",
                             "created_at",
                             "applied_at",
+                            "origin",
                             "position",
                             "edited_at",
                             "promoted_at",
@@ -28053,7 +28340,7 @@
             ]
           },
           "422": {
-            "description": "Error: not_editable",
+            "description": "Error: not_editable, not_user_request",
             "content": {
               "application/json": {
                 "schema": {
@@ -28062,7 +28349,8 @@
               }
             },
             "x-error-codes": [
-              "not_editable"
+              "not_editable",
+              "not_user_request"
             ]
           },
           "500": {
@@ -28287,6 +28575,70 @@
                                 }
                               ]
                             },
+                            "origin": {
+                              "default": null,
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "assignment_result",
+                                        "assignment_question",
+                                        "background_result"
+                                      ]
+                                    },
+                                    "outcome": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "done",
+                                            "failed",
+                                            "stopped",
+                                            "budget",
+                                            "lost"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "job_id": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "session_id": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "tool": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "outcome",
+                                    "job_id",
+                                    "session_id",
+                                    "tool"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "position": {
                               "type": "integer"
                             },
@@ -28416,6 +28768,7 @@
                             "expires_at",
                             "created_at",
                             "applied_at",
+                            "origin",
                             "position",
                             "edited_at",
                             "promoted_at",
@@ -28519,7 +28872,7 @@
             ]
           },
           "422": {
-            "description": "Error: empty_user_message",
+            "description": "Error: empty_user_message, not_user_request",
             "content": {
               "application/json": {
                 "schema": {
@@ -28528,7 +28881,8 @@
               }
             },
             "x-error-codes": [
-              "empty_user_message"
+              "empty_user_message",
+              "not_user_request"
             ]
           },
           "500": {
@@ -28683,6 +29037,19 @@
             },
             "x-error-codes": [
               "request_not_found"
+            ]
+          },
+          "422": {
+            "description": "Error: not_user_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "not_user_request"
             ]
           },
           "500": {
@@ -28918,6 +29285,70 @@
                                 }
                               ]
                             },
+                            "origin": {
+                              "default": null,
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "assignment_result",
+                                        "assignment_question",
+                                        "background_result"
+                                      ]
+                                    },
+                                    "outcome": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "done",
+                                            "failed",
+                                            "stopped",
+                                            "budget",
+                                            "lost"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "job_id": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "session_id": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "tool": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "outcome",
+                                    "job_id",
+                                    "session_id",
+                                    "tool"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "position": {
                               "type": "integer"
                             },
@@ -29047,6 +29478,7 @@
                             "expires_at",
                             "created_at",
                             "applied_at",
+                            "origin",
                             "position",
                             "edited_at",
                             "promoted_at",
@@ -29190,6 +29622,70 @@
                                     }
                                   ]
                                 },
+                                "origin": {
+                                  "default": null,
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "assignment_result",
+                                            "assignment_question",
+                                            "background_result"
+                                          ]
+                                        },
+                                        "outcome": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "done",
+                                                "failed",
+                                                "stopped",
+                                                "budget",
+                                                "lost"
+                                              ]
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "job_id": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "session_id": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "tool": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "outcome",
+                                        "job_id",
+                                        "session_id",
+                                        "tool"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "position": {
                                   "type": "integer"
                                 },
@@ -29319,6 +29815,7 @@
                                 "expires_at",
                                 "created_at",
                                 "applied_at",
+                                "origin",
                                 "position",
                                 "edited_at",
                                 "promoted_at",
@@ -29444,7 +29941,7 @@
             ]
           },
           "422": {
-            "description": "Error: duplicate_risk_unacknowledged, invalid_input",
+            "description": "Error: duplicate_risk_unacknowledged, invalid_input, not_user_request",
             "content": {
               "application/json": {
                 "schema": {
@@ -29454,7 +29951,8 @@
             },
             "x-error-codes": [
               "duplicate_risk_unacknowledged",
-              "invalid_input"
+              "invalid_input",
+              "not_user_request"
             ]
           },
           "500": {
@@ -96421,6 +96919,7 @@
           "not_resolved",
           "not_running",
           "not_steerable",
+          "not_user_request",
           "nothing_to_commit",
           "nothing_to_edit",
           "nothing_to_remember_from",
@@ -100544,6 +101043,70 @@
                 "type": "null"
               }
             ]
+          },
+          "origin": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "assignment_result",
+                      "assignment_question",
+                      "background_result"
+                    ]
+                  },
+                  "outcome": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "done",
+                          "failed",
+                          "stopped",
+                          "budget",
+                          "lost"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "job_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "session_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "tool": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "outcome",
+                  "job_id",
+                  "session_id",
+                  "tool"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -100564,7 +101127,8 @@
           "coalesced_into_id",
           "expires_at",
           "created_at",
-          "applied_at"
+          "applied_at",
+          "origin"
         ],
         "additionalProperties": false
       },

@@ -18,6 +18,8 @@ import { emitAssignmentDelivery } from "../Hooks";
 import { reasoningOf } from "../Separators";
 import {
   JOB_BATCH_WINDOW_SECONDS,
+  TRUSTED_METADATA,
+  jobRequestOrigin,
   type SessionJob,
   SessionJobDelivery,
   SessionRequestDisposition,
@@ -69,13 +71,13 @@ export function jobRecordOf(job: SessionJob, caller: AiCaller | null = null): Ai
 
 export function jobTriggerMetadata(job: SessionJob, continuesTurnId: string | null): Record<string, string> {
   const metadata: Record<string, string> = {
-    trigger: TurnTrigger.JobResult,
-    job_id: job.id,
-    origin_turn_id: job.turnId,
-    origin_call_id: job.callId,
+    [TRUSTED_METADATA.Trigger]: TurnTrigger.JobResult,
+    [TRUSTED_METADATA.JobId]: job.id,
+    [TRUSTED_METADATA.OriginTurnId]: job.turnId,
+    [TRUSTED_METADATA.OriginCallId]: job.callId,
   };
   if (continuesTurnId !== null) {
-    metadata["continues_turn_id"] = continuesTurnId;
+    metadata[TRUSTED_METADATA.ContinuesTurnId] = continuesTurnId;
   }
   return metadata;
 }
@@ -135,6 +137,7 @@ async function deliverInto(env: SessionEnv, job: SessionJob): Promise<Delivered>
   const lifecycle = assignmentLifecycleOf(env);
   const notes = lifecycle ? await lifecycle.resultNotes(uow, job) : NO_ASSIGNMENT_NOTES;
   const text = jobResultText({ ...jobRecordOf(job), ...notes });
+  const requestOrigin = jobRequestOrigin(job);
   const key = `job:${job.id}`;
   const current = await uow.turns.current(session.id);
   if (current !== null && current.state === SessionTurnState.Pending && (await joinPendingTurn(env, current, text))) {
@@ -168,6 +171,7 @@ async function deliverInto(env: SessionEnv, job: SessionJob): Promise<Delivered>
       idempotencyKey: key,
       externalRef: key,
       metadata: jobTriggerMetadata(job, null),
+      origin: requestOrigin,
       ...(fallbackSettings === undefined ? {} : { settings: fallbackSettings }),
     });
     if (steered.request.kind === SessionRequestKind.Steer) {
@@ -185,6 +189,7 @@ async function deliverInto(env: SessionEnv, job: SessionJob): Promise<Delivered>
     idempotencyKey: key,
     externalRef: key,
     metadata: jobTriggerMetadata(job, continues),
+    origin: requestOrigin,
     timelineId: origin !== null ? origin.originTimelineId : null,
     ...(fallbackSettings === undefined ? {} : { settings: fallbackSettings }),
   });

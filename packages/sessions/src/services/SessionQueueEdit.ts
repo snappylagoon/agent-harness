@@ -25,6 +25,7 @@ import {
   newSessionQueueLease,
   newSessionTurnAction,
   requestHasUnresolvedAttempt,
+  requestOriginOf,
   requestPromotedAt,
 } from "../records";
 import { drainQueue } from "./QueueDrain";
@@ -74,6 +75,9 @@ export type PromoteRequestOutput = {
 export async function promoteRequest(env: SessionEnv, input: PromoteRequestInput): Promise<PromoteRequestOutput> {
   const { session, request } = await loadOwned(env, input.caller, input.sessionId, input.requestId);
   requireState(session, [SessionState.Active, SessionState.Suspended], "take a steer");
+  if (requestOriginOf(request.options) !== null) {
+    throw new SessionRefused("not_user_request", `request ${request.id} is an automatic update and cannot be steered by hand`);
+  }
   if (request.state === SessionRequestState.Queued && request.kind === SessionRequestKind.Steer && requestPromotedAt(request) !== null) {
     return { request };
   }
@@ -121,6 +125,9 @@ export type MoveQueuedOutput = {
 
 export async function moveQueued(env: SessionEnv, input: MoveQueuedInput): Promise<MoveQueuedOutput> {
   const { session, request } = await loadOwned(env, input.caller, input.sessionId, input.requestId);
+  if (requestOriginOf(request.options) !== null) {
+    throw new SessionRefused("not_user_request", `request ${request.id} is an automatic update and cannot be moved`);
+  }
   if (request.state !== SessionRequestState.Queued || request.kind !== SessionRequestKind.Message) {
     throw new SessionConflict("request_not_queued", `request ${request.id} is not a queued message`);
   }
@@ -133,7 +140,12 @@ export async function moveQueued(env: SessionEnv, input: MoveQueuedInput): Promi
   if (input.beforeRequestId === request.id) {
     return { moved: false };
   }
-  const messages = (await env.uow.requests.queued(session.id)).filter((one) => one.kind === SessionRequestKind.Message);
+  const queued = await env.uow.requests.queued(session.id);
+  const before = input.beforeRequestId === null ? null : queued.find((one) => one.id === input.beforeRequestId);
+  if (before !== undefined && before !== null && requestOriginOf(before.options) !== null) {
+    throw new SessionRefused("not_user_request", `request ${input.beforeRequestId} is an automatic update and cannot be moved`);
+  }
+  const messages = queued.filter((one) => one.kind === SessionRequestKind.Message && requestOriginOf(one.options) === null);
   const rest = messages.filter((one) => one.id !== request.id);
   const at = input.beforeRequestId === null ? rest.length : rest.findIndex((one) => one.id === input.beforeRequestId);
   if (at < 0) {
@@ -169,6 +181,9 @@ async function leaseSeconds(env: SessionEnv, session: Session): Promise<number> 
 
 export async function beginQueueEdit(env: SessionEnv, input: BeginQueueEditInput): Promise<BeginQueueEditOutput> {
   const { session, request } = await loadOwned(env, input.caller, input.sessionId, input.requestId);
+  if (requestOriginOf(request.options) !== null) {
+    throw new SessionRefused("not_user_request", `request ${request.id} is an automatic update and cannot be edited`);
+  }
   if (request.state !== SessionRequestState.Queued) {
     throw new SessionConflict("request_not_queued", `request ${request.id} is not waiting any more`);
   }
@@ -229,6 +244,9 @@ export type CommitQueueEditOutput = {
 
 export async function commitQueueEdit(env: SessionEnv, input: CommitQueueEditInput): Promise<CommitQueueEditOutput> {
   const { session, request } = await loadOwned(env, input.caller, input.sessionId, input.requestId);
+  if (requestOriginOf(request.options) !== null) {
+    throw new SessionRefused("not_user_request", `request ${request.id} is an automatic update and cannot be edited`);
+  }
   const state = await leaseState(env, session.id);
   switch (state.kind) {
     case LeaseKind.None: {
@@ -295,6 +313,9 @@ export type CancelQueueEditOutput = {
 
 export async function cancelQueueEdit(env: SessionEnv, input: CancelQueueEditInput): Promise<CancelQueueEditOutput> {
   const { session, request } = await loadOwned(env, input.caller, input.sessionId, input.requestId);
+  if (requestOriginOf(request.options) !== null) {
+    throw new SessionRefused("not_user_request", `request ${request.id} is an automatic update and cannot be edited`);
+  }
   const state = await leaseState(env, session.id);
   if (state.kind === LeaseKind.None || state.lease.id !== input.leaseId || state.lease.requestId !== request.id) {
     return { released: false, turn: null };

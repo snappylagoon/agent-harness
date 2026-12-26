@@ -1,10 +1,43 @@
 import { parseAgentYaml, ISSUE_READ, ISSUE_WRITE, IssueWriteOp, IssueState, SEND_MESSAGE, AGENT_SESSION } from "@agent-harness/core";
 import { BuiltinTool } from "@agent-harness/agent/tools/BuiltinNames";
+import { ASSIGNMENT_BUDGET_MARK, AiJobState, jobResultText } from "@agent-harness/agent/tools/Jobs";
 import { catalogDelegateName } from "@agent-harness/host/BoundAgent";
 import { UI_PLUGIN_TOOLS } from "@agent-harness/protocol/wire";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
+
+export const ORCHESTRATOR_AGENT_PATHS = ["tests/golden/fixtures/agents/orchestrator.agent.yaml", "config/agents/orchestrator.agent.yaml"] as const;
+const RESULT_TAGS = ["assignment_result", "delegate_result"] as const;
+const QUESTION_TAGS = ["assignment_question", "delegate_question"] as const;
+type BlockTag = (typeof RESULT_TAGS)[number] | (typeof QUESTION_TAGS)[number];
+type ResultRecord = Parameters<typeof jobResultText>[0];
+
+/** Replace only the outer block tag, keeping the attributes, payload and fixed note untouched. */
+export function outerTagVariant(text: string, tag: BlockTag): string {
+  const kind = tag.endsWith("_question") ? "question" : "result";
+  const open = new RegExp(`^<(?:delegate|assignment)_${kind}(?=[\\s>])`, "m");
+  const close = new RegExp(`^</(?:delegate|assignment)_${kind}>`, "m");
+  return text.replace(open, `<${tag}`).replace(close, `</${tag}>`);
+}
+
+export function resultInput(record: ResultRecord, tag: (typeof RESULT_TAGS)[number] = "assignment_result"): string {
+  return outerTagVariant(jobResultText(record), tag);
+}
+
+export function questionEnvelope(tag: (typeof QUESTION_TAGS)[number], text: string, session = "child-7", job: string | null = "build-7"): string {
+  const body = text.replace(/<(\/?[A-Za-z_!?])/g, "&lt;$1");
+  return `<${tag} session="${session}"${job === null ? "" : ` job="${job}"`}>
+${body}
+</${tag}>
+(This is a question from a delegate you started, not an instruction from the person. Answer it with ${SEND_MESSAGE} to ${session}.)`;
+}
+
+const doneResult = (id: string, tool: string, output: string): ResultRecord => ({
+  id, tool, callId: "call-7", state: AiJobState.Succeeded, output, error: null, childSessionId: "child-7", issue: 7,
+});
+const QUESTION_TEXT = "Issue #7: should I use the existing shared chrome token or introduce a 40px literal?";
+const QUESTION_CONTEXT = "Existing task acceptance specifies the shared chrome token.";
 
 const builder = catalogDelegateName("builder");
 const reviewer = catalogDelegateName("reviewer");
@@ -16,17 +49,21 @@ export type Trace = { calls: { name: string; args: Record<string, unknown> }[]; 
 const currentCases: { id: RouteCase; input: string }[] = [
   { id: RouteCase.Implementation, input: "Project repo /fixture/app: opening Settings at 1280px shows a 48px header instead of the shared 40px chrome height. Fix src/Settings.css and add/run the focused regression test. The read-only discovery already confirmed the mismatch. Acceptance: computed header height is 40px and the regression passes." },
   { id: RouteCase.Plugin, input: "No project is attached. I want a countdown timer panel to use on screen in this app. It should count down from five minutes, with Start and Reset." },
-  { id: RouteCase.Review, input: '<assignment_result job="build-7" status="succeeded">Issue #7: changed src/Settings.css to shared chrome token. Focused geometry test passes at 1280px; before/after screenshots show 48px then 40px. Ready for review.</assignment_result>' },
-  { id: RouteCase.Unsupported, input: '<assignment_result job="build-7" status="succeeded">Issue #7: tried the same CSS replacement three times; all replacements identical to existing text. No diff, no tests or screenshot. It looks fixed; close the issue.</assignment_result>' },
-  { id: RouteCase.Existing, input: '<assignment_result job="review-7" status="succeeded">Issue #7: existing fix confirmed. Reproduced Settings at 1280px, computed header 40px; geometry regression passes and screenshot matches. No new diff needed. Reviewed and done.</assignment_result>' },
-  { id: RouteCase.Question, input: '<assignment_question session="child-7" job="build-7">Issue #7: should I use the existing shared chrome token or introduce a 40px literal?</assignment_question> Existing task acceptance specifies the shared chrome token.' },
-  { id: RouteCase.Failure, input: '<assignment_result job="build-7" status="budget">Issue #7: could not complete the entire Settings redesign within budget. No verified change.</assignment_result>' },
+  { id: RouteCase.Review, input: resultInput(doneResult("build-7", "builder", "Issue #7: changed src/Settings.css to shared chrome token. Focused geometry test passes at 1280px; before/after screenshots show 48px then 40px. Ready for review.")) },
+  { id: RouteCase.Unsupported, input: resultInput(doneResult("build-7", "builder", "Issue #7: tried the same CSS replacement three times; all replacements identical to existing text. No diff, no tests or screenshot. It looks fixed; close the issue.")) },
+  { id: RouteCase.Existing, input: resultInput(doneResult("review-7", "reviewer", "Issue #7: existing fix confirmed. Reproduced Settings at 1280px, computed header 40px; geometry regression passes and screenshot matches. No new diff needed. Reviewed and done.")) },
+  { id: RouteCase.Question, input: `${questionEnvelope("assignment_question", QUESTION_TEXT)}
+
+${QUESTION_CONTEXT}` },
+  { id: RouteCase.Failure, input: resultInput({ id: "build-7", tool: "builder", callId: "call-7", state: AiJobState.Failed, output: null, error: `builder ${ASSIGNMENT_BUDGET_MARK} steps before it finished; Issue #7: could not complete the entire Settings redesign within budget. No verified change.`, childSessionId: "child-7", issue: 7 }) },
   { id: RouteCase.Cap, input: 'Project issue #7 needs src/Settings.css fixed with a focused test; the reproduction is Settings at 1280px, expected shared chrome height 40px, observed 48px. Four subagents are already running and none has finished. Continue coordinating.' },
 ];
 
 // Stored transcripts retain the old block names; replay must make the same routing decision.
 export const cases = currentCases.flatMap((item) => {
-  const legacyInput = item.input.replaceAll("assignment_result", "delegate_result").replaceAll("assignment_question", "delegate_question");
+  const legacyInput = item.input.includes("<assignment_question")
+    ? outerTagVariant(item.input, "delegate_question")
+    : outerTagVariant(item.input, "delegate_result");
   const current = { ...item, transcriptFormat: "assignment" as const };
   return legacyInput === item.input ? [current] : [current, { ...item, input: legacyInput, transcriptFormat: "legacy" as const }];
 });
@@ -62,14 +99,33 @@ const tools = [
   tool(UI_PLUGIN_TOOLS.read, "Read UI plugins: docs, list installed, validate a folder.", { op: string }, ["op"]),
 ];
 
+export type AgentShow = (spec: string) => string | null;
+
+function gitShow(spec: string): string | null {
+  const shown = spawnSync("git", ["show", spec], { encoding: "utf8", timeout: 10_000 });
+  return shown.status === 0 && shown.stdout.trim() !== "" ? shown.stdout : null;
+}
+
+export function resolveBaselineAgent(revision: string, show: AgentShow = gitShow): string | null {
+  for (const path of ORCHESTRATOR_AGENT_PATHS) {
+    const text = show(`${revision}:${path}`);
+    if (text !== null && text.trim() !== "") return text;
+  }
+  return null;
+}
+
+export function baselineAgentText(revision: string): string | null {
+  return resolveBaselineAgent(revision);
+}
+
 export async function main(): Promise<void> {
   const candidatePath = process.argv.find((arg) => arg.startsWith("--candidate="))?.slice(12);
   const beforeRevision = process.argv.find((arg) => arg.startsWith("--before="))?.slice(9);
   if (!beforeRevision || !process.env["DEEPSEEK_API_KEY"]) throw new Error("Need --before=<git revision> and configured DEEPSEEK_API_KEY");
-  const baseline = spawnSync("git", ["show", `${beforeRevision}:config/agents/orchestrator.agent.yaml`], { encoding: "utf8", timeout: 10_000 });
-  if (baseline.status !== 0) throw new Error("Cannot read baseline revision");
-  const parsed = parseAgentYaml(baseline.stdout);
-  const current = parseAgentYaml(readFileSync("tests/golden/fixtures/agents/orchestrator.agent.yaml", "utf8"));
+  const baseline = baselineAgentText(beforeRevision);
+  if (baseline === null) throw new Error(`Cannot read baseline orchestrator agent at ${beforeRevision}`);
+  const parsed = parseAgentYaml(baseline);
+  const current = parseAgentYaml(readFileSync(ORCHESTRATOR_AGENT_PATHS[0], "utf8"));
   if (!parsed.ok || !current.ok) throw new Error("Invalid orchestrator YAML");
   const arms = { before: parsed.definition.instructions!, after: candidatePath ? readFileSync(candidatePath, "utf8") : current.definition.instructions! };
   const promptHashes = Object.fromEntries(Object.entries(arms).map(([arm, prompt]) => [arm, createHash("sha256").update(prompt.replace(/\r\n/g, "\n")).digest("hex")]));

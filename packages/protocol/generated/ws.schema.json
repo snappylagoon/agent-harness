@@ -997,6 +997,70 @@
               "type": "null"
             }
           ]
+        },
+        "origin": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "assignment_result",
+                    "assignment_question",
+                    "background_result"
+                  ]
+                },
+                "outcome": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "done",
+                        "failed",
+                        "stopped",
+                        "budget",
+                        "lost"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "job_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "session_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "tool": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "outcome",
+                "job_id",
+                "session_id",
+                "tool"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1017,7 +1081,8 @@
         "coalesced_into_id",
         "expires_at",
         "created_at",
-        "applied_at"
+        "applied_at",
+        "origin"
       ],
       "additionalProperties": false
     },

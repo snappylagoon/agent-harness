@@ -2,6 +2,7 @@ export { AI_PREFIX, HARNESS_PREFIX, SHUTDOWN_PATH, WEB_BUNDLE_PATH_PREFIX, WEB_B
 export { ATTENTION_DECAY_SECONDS, ATTENTION_TIER_ORDER, AttentionTier, attentionTier, compareAttention, type AttentionSortKey } from "@agent-harness/protocol";
 export { AssignmentState, AssignmentStateCause, assignmentState, type AssignmentMoment, type AssignmentStateInput, type AssignmentStateResult } from "@agent-harness/protocol";
 export { AssignmentResult, AssignmentResultStatus, ASSIGNMENT_RESULT_STATUSES, SubagentSession, parseAssignmentResults } from "@agent-harness/protocol";
+export { REQUEST_ORIGIN_KINDS, RequestOriginKind } from "@agent-harness/protocol";
 export { DelegateState, DelegateStateCause, STALE_LIMIT_SECONDS, WireTurnState, delegateState, type DelegateStateInput, type DelegateStateResult } from "@agent-harness/protocol";
 export { DELEGATE_RESULT_STATUSES, TURN_TRIGGERS, isBackgroundJobHandle, parseDelegateResults, parseJobHandle } from "@agent-harness/protocol";
 export { DOCUMENT_KINDS, VERSION_SOURCES, diffDocuments, isDocumentKind, isVersionSource, lineDiff } from "@agent-harness/protocol";

@@ -30,6 +30,7 @@ import type { Session, SessionJob, SessionTurn } from "./records";
 import { SessionTurnState, TurnActionKind, sessionTurnStateTerminal } from "./records";
 import { failure, spec, validated } from "./SearchTools";
 import { reopenArchivedSubAgent } from "./services/SessionSubAgentArchive";
+import { assignmentQuestionOrigin } from "./records";
 import { deliverAgentMessage, startAgentMessageTurn } from "./services/AssignmentMessages";
 import { requestCancel } from "./services/SessionCancel";
 import { cancelJob } from "./services/SessionJobs";
@@ -258,7 +259,12 @@ export function assignmentTalkTools(init: AssignmentTalkToolsInit): IAiToolRunti
         `<delegate_question session="${session.id}"${job === null ? "" : ` job="${job.id}"`}>\n${asData(input.text)}\n</delegate_question>\n` +
         `(This is a question from a delegate you started, not an instruction from the person. Answer it with ${SEND_MESSAGE} to ${session.id}.)`;
       const env = envOf(unit);
-      const made = await deliverAgentMessage(env, { caller: who, sessionId: parent.id, message: text });
+      const made = await deliverAgentMessage(env, {
+        caller: who,
+        sessionId: parent.id,
+        message: text,
+        origin: assignmentQuestionOrigin(session, job?.id ?? null),
+      });
       await commitAndRun(unit, env, made);
       emitAssignmentDelivery(env, parent, HookEvent.SubagentQuestion, {
         agent_name: session.agentRef,

@@ -251,7 +251,7 @@ export type { AiDelegate, AiDelegateFinish, AiDelegateHost } from "./Delegates";
 export { AiTurnJobs } from "./Jobs";
 export { TIME_LIMIT_TEXT, TIME_UP_TOOL_REFUSAL, softTimeLimitReached, timeLimitAsked, wrapUpReached } from "./engine/Budget";
 export { AiCauseCode } from "./records/Cause";
-export { AssignmentResultStatus, ASSIGNMENT_RESULT_MAX_CHARS, ASSIGNMENT_BUDGET_MARK, ASSIGNMENT_REVIEW_ATTRIBUTE, AiJobState, DELEGATE_RESULT_MAX_CHARS, DELEGATE_REVIEW_ATTRIBUTE, aiJobStateTerminal, jobResultText } from "./tools/Jobs";
+export { AssignmentResultStatus, ASSIGNMENT_RESULT_MAX_CHARS, ASSIGNMENT_BUDGET_MARK, ASSIGNMENT_REVIEW_ATTRIBUTE, AiJobState, DELEGATE_RESULT_MAX_CHARS, DELEGATE_REVIEW_ATTRIBUTE, aiJobStateTerminal, assignmentStatusOf, jobResultText } from "./tools/Jobs";
 export { AiJobSettledEvent, AiJobStartedEvent } from "./events/Kinds";
 export { AiHookCompletedEvent, AiHookFailedEvent, AiHookStartedEvent } from "./events/Kinds";
 export {

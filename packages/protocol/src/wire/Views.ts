@@ -16,6 +16,7 @@ import { FORGE_IDS, PROJECT_KINDS, PROVIDER_IDS, PROJECT_REPO_KINDS, PROJECT_REP
 import { verbatim } from "./Verbatim";
 import { TEXT_SOURCE_KINDS } from "../TextSourceKind";
 import { TERMINAL_CWD_SOURCES, TERMINAL_OPENERS, TERMINAL_SHELL_KINDS, TERMINAL_STATUSES } from "./Terminals";
+import { REQUEST_ORIGIN_KINDS } from "../RequestOrigin";
 
 
 const str = z.string();
@@ -53,6 +54,9 @@ export const ProjectRepoProbe = z.enum(PROJECT_REPO_PROBES);
 export const ProjectRole = z.enum(PROJECT_ROLES);
 export const ForgeId = z.enum(FORGE_IDS);
 export const ProviderId = z.enum(PROVIDER_IDS);
+export const ASSIGNMENT_RESULT_STATUSES = ["done", "failed", "stopped", "budget", "lost"] as const;
+export const AssignmentResultStatus = z.enum(ASSIGNMENT_RESULT_STATUSES);
+export type AssignmentResultStatus = z.infer<typeof AssignmentResultStatus>;
 
 /** The tracker a project reads issues from (`projects.update` `tracker`). */
 export const TrackerPin = z.object({
@@ -293,6 +297,15 @@ export const TurnSeparator = z.discriminatedUnion("kind", [
 
 export const TranscriptTurn = z.object({ turn: Turn, messages: z.array(Message), tool_calls: z.array(ToolCall), separators: z.array(TurnSeparator), older_before_sequence: Count.nullable().optional().meta({ description: "With sessions.transcript `tail`: read older messages with turns.messages.list before this sequence; null when none is left" }) });
 
+/** Host-authored queue updates; null for anything a person or client wrote. */
+export const RequestOrigin = z.object({
+  kind: z.enum(REQUEST_ORIGIN_KINDS),
+  outcome: AssignmentResultStatus.nullable(),
+  job_id: nstr,
+  session_id: nstr,
+  tool: nstr,
+});
+
 export const Request = z.object({
   id: Id,
   session_id: Id,
@@ -312,6 +325,7 @@ export const Request = z.object({
   expires_at: nts,
   created_at: ts,
   applied_at: nts,
+  origin: RequestOrigin.nullable().default(null),
 });
 
 export const QueueLease = z.object({ holder: str, holder_is_me: z.boolean(), expires_at: ts });
@@ -1379,10 +1393,6 @@ for (const [id, schema] of Object.entries(NAMED)) {
   z.globalRegistry.add(schema, { id });
 }
 
-
-export const ASSIGNMENT_RESULT_STATUSES = ["done", "failed", "stopped", "budget", "lost"] as const;
-export const AssignmentResultStatus = z.enum(ASSIGNMENT_RESULT_STATUSES);
-export type AssignmentResultStatus = z.infer<typeof AssignmentResultStatus>;
 
 export const AssignmentResult = z.object({
   job_id: Id,

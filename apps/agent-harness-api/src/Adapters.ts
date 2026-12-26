@@ -7,7 +7,7 @@ import { hiddenMessageIds, isShownMessage, shownParts } from "@agent-harness/ses
 
 import { ApiError } from "./Errors";
 import type { AiMessage } from "@agent-harness/core";
-import { REQUEST_ATTEMPT, RequestAttemptState, requestAttempt, type QueueLeaseView, type SessionRequest, requestEditedAt, requestPromotedAt } from "@agent-harness/sessions";
+import { REQUEST_ATTEMPT, RequestAttemptState, requestAttempt, type QueueLeaseView, type SessionRequest, requestEditedAt, requestOriginOf, requestPromotedAt, TRUSTED_ORIGIN } from "@agent-harness/sessions";
 import type { DomainChange, GetTurnTraceOutput, IHost, IHostDescription, IHostReport, ImportSessionMemoriesOutput, McpServerListed, MemorySearched, ReadSessionMemoryOutput } from "@agent-harness/host";
 
 type ReadSessionHistoryResult = Awaited<ReturnType<IHost["readHistory"]>>;
@@ -294,8 +294,16 @@ function queueDeliveryView(request: SessionRequest): Record<string, unknown> | n
 }
 
 function queueOptionsView(options: Record<string, unknown>): Record<string, unknown> {
-  const { [REQUEST_ATTEMPT]: _attempt, delivery_resolution: _resolution, ...rest } = options;
+  const { [REQUEST_ATTEMPT]: _attempt, delivery_resolution: _resolution, [TRUSTED_ORIGIN]: _origin, ...rest } = options;
   return rest;
+}
+
+function queueOriginView(request: SessionRequest): Record<string, unknown> | null {
+  const origin = requestOriginOf(request.options);
+  if (origin === null) {
+    return null;
+  }
+  return { kind: origin.kind, outcome: origin.outcome, jobId: origin.jobId ?? null, sessionId: origin.sessionId ?? null, tool: origin.tool ?? null };
 }
 
 export function queueItemView(request: SessionRequest, lease: QueueLeaseView | null, callerId: string): Record<string, unknown> {
@@ -308,6 +316,7 @@ export function queueItemView(request: SessionRequest, lease: QueueLeaseView | n
     promotedAt: requestPromotedAt(request),
     lease: mine === null ? null : { holder: mine.holder, holderIsMe: mine.holder === callerId, expiresAt: mine.expiresAt },
     delivery: queueDeliveryView(request),
+    origin: queueOriginView(request),
   };
 }
 

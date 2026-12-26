@@ -17,6 +17,9 @@ import {
   DEFAULT_QUEUE_TTL_SECONDS,
   ASSIGNMENT_FOLLOW_UP,
   DELEGATE_FOLLOW_UP,
+  TRUSTED_ORIGIN,
+  originOption,
+  type RequestOrigin,
   STEER_NO_INTERRUPT,
   type QueueLeaseView,
   type Session,
@@ -27,6 +30,7 @@ import {
   SessionRequestState,
   type SessionRequest,
   SessionState,
+  requestOriginOf,
   type SessionTurn,
   SessionTurnState,
   TurnActionKind,
@@ -74,6 +78,8 @@ export type SendMessageInput = {
   readonly traceparent?: string | null;
   readonly expandMentions?: boolean;
   readonly references?: readonly { readonly kind: string; readonly id: string; readonly label?: string }[];
+  /** Host-authored queue update. Internal callers only; the client host methods never forward it. */
+  readonly origin?: RequestOrigin | null;
 };
 
 export type IgnoredReference = { readonly kind: string; readonly id: string };
@@ -127,7 +133,8 @@ async function requestFor(
   const queue = (await loadRunSettings(env, session)).config.queue ?? {};
   const depth = await uow.requests.depth(session.id);
   const limit = queue.maxDepth || DEFAULT_QUEUE_DEPTH;
-  if (options.busy && depth >= limit) {
+  const person = input.origin === undefined || input.origin === null;
+  if (person && options.busy && depth >= limit) {
     throw new SessionRefused("queue_full", `${depth} messages are already waiting on this session (the limit is ${limit})`);
   }
   const now = env.clock.now();
@@ -211,6 +218,7 @@ async function requestFor(
     ["skills_loaded", mentioned.length > 0 ? mentioned.map((one) => ({ ...one })) : null],
     ["unresolved", unresolved.length > 0 ? [...unresolved] : null],
     ["when_idle", whenIdle !== "next_turn" ? whenIdle : null],
+    [TRUSTED_ORIGIN, input.origin === undefined || input.origin === null ? null : originOption(input.origin)],
   ];
   for (const [key, value] of extras) {
     if (value !== null) {
@@ -400,6 +408,9 @@ export async function withdrawRequest(env: SessionEnv, input: WithdrawRequestInp
     if (turn !== null && !sessionTurnStateTerminal(turn.state)) {
       return { request, withdrawn: false };
     }
+  }
+  if (requestOriginOf(request.options) !== null) {
+    throw new SessionRefused("not_user_request", `request ${request.id} is an automatic update and cannot be taken back`);
   }
   if (!(await env.uow.requests.move(request, RequestEventKind.Withdraw))) {
     return { request: (await env.uow.requests.get(request.id)) ?? request, withdrawn: false };

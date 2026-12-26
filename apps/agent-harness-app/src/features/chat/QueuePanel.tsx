@@ -9,6 +9,7 @@ import type { Dict } from "../../lib/Json";
 import { Tip } from "../sidebar/Tip";
 import { UserText } from "./UserMessageBubble";
 import { SortKind, actionsOf } from "./QueueMachines";
+import { updateOf } from "./QueueUpdates";
 import { textOfEntry } from "./useQueue";
 import type { QueueItem, UseQueue } from "./useQueue";
 
@@ -27,13 +28,14 @@ function Row({ item, steerable, queue, onEdit, place }: { item: QueueItem; steer
   const id = item.entry.id;
   const content = item.entry.content as unknown as Dict;
   const attachments = attachmentsOf(content);
+  const update = updateOf(item.entry);
   const off = actionsOf(item.ui) === "disabled";
   const delivery = item.entry.delivery ?? null;
   const held = delivery !== null;
   const attemptId = delivery?.attemptId ?? null;
-  const resolvable = delivery !== null && delivery.state === "uncertain" && attemptId !== null;
+  const resolvable = update === null && delivery !== null && delivery.state === "uncertain" && attemptId !== null;
   const [confirming, setConfirming] = useState(false);
-  const sortable = steerable && !held && place.items.length >= 2;
+  const sortable = update === null && steerable && !held && place.items.length >= 2;
   const dragging = queue.sort.kind === SortKind.Dragging;
   const next = place.items[place.index + 1]?.entry.id ?? null;
   const over = queue.sort.kind === SortKind.Dragging ? queue.sort.over : null;
@@ -60,6 +62,8 @@ function Row({ item, steerable, queue, onEdit, place }: { item: QueueItem; steer
       data-slot="queue-item"
       data-request={id}
       data-state={item.ui.kind}
+      data-origin={update?.origin.kind}
+      data-outcome={update?.outcome ?? undefined}
       data-dragging={dragging && queue.sort.requestId === id ? "" : undefined}
       data-drop={drop}
       aria-busy={item.ui.kind === "promoting" || item.ui.kind === "deleting" ? true : undefined}
@@ -106,17 +110,27 @@ function Row({ item, steerable, queue, onEdit, place }: { item: QueueItem; steer
           </Tip>
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <p className="line-clamp-2 whitespace-pre-wrap break-words text-sm">
-            <UserText text={textOfEntry(item.entry)} references={referencesOf(content)} attachments={attachments} />
-          </p>
-          {attachments.length === 0 ? null : (
+          {update === null ? (
+            <p className="line-clamp-2 whitespace-pre-wrap break-words text-sm">
+              <UserText text={textOfEntry(item.entry)} references={referencesOf(content)} attachments={attachments} />
+            </p>
+          ) : (
+            <>
+              <p className="line-clamp-2 whitespace-pre-wrap break-words text-sm" data-slot="queue-update">
+                <span className="font-medium">{update.label}{update.outcomeLabel === null ? "" : ` · ${update.outcomeLabel}`}</span>
+                {update.summary === "" ? null : <span> — {update.summary}</span>}
+              </p>
+              <p className="text-xs text-muted-foreground" data-slot="queue-update-timing">{update.timing}</p>
+            </>
+          )}
+          {update !== null || attachments.length === 0 ? null : (
             <div role="group" aria-label="Attachments" className="flex flex-wrap items-end gap-2">
               {attachments.map((attachment, at) => <MessageAttachmentCard key={`${attachment.fileId}:${at}`} attachment={attachment} presentation="row" />)}
             </div>
           )}
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
-          {held ? (
+          {update !== null ? null : held ? (
             resolvable ? (
               <>
                 <Button type="button" variant="ghost" size="sm" aria-label="Dismiss uncertain message" disabled={off} onClick={() => void queue.dismiss(id, attemptId!)}>
@@ -152,7 +166,7 @@ function Row({ item, steerable, queue, onEdit, place }: { item: QueueItem; steer
           )}
         </div>
       </div>
-      {held ? (
+      {update === null && held ? (
         <p role="status" className="text-xs text-muted-foreground">
           {resolvable ? "Delivery is uncertain: dismiss it or confirm a resend." : "Delivery is held while its outcome is confirmed."}
         </p>
@@ -184,13 +198,13 @@ function Row({ item, steerable, queue, onEdit, place }: { item: QueueItem; steer
   );
 }
 
-function Group({ title, items, steerable, queue, onEdit }: { title: string; items: readonly QueueItem[]; steerable: boolean; queue: UseQueue; onEdit: (requestId: string) => void }) {
+function Group({ title, items, steerable, queue, onEdit, hideHeading = false }: { title: string; items: readonly QueueItem[]; steerable: boolean; queue: UseQueue; onEdit: (requestId: string) => void; hideHeading?: boolean }) {
   if (items.length === 0) {
     return null;
   }
   return (
     <section aria-label={title} className="flex flex-col">
-      <h3 className={steerable && queue.steering.length === 0 ? "sr-only" : "text-xs font-medium text-muted-foreground"}>{title}</h3>
+      {hideHeading ? null : <h3 className={steerable && queue.steering.length === 0 ? "sr-only" : "text-xs font-medium text-muted-foreground"}>{title}</h3>}
       <ul className="divide-y">
         {items.map((item, index) => (
           <Row key={item.entry.id} item={item} steerable={steerable} queue={queue} onEdit={onEdit} place={{ index, items }} />
@@ -205,6 +219,7 @@ export default function QueuePanel({ queue, onEdit }: QueuePanelProps) {
     <div className="flex max-h-80 flex-col gap-2 overflow-y-auto">
       <Group title="Steering (said right away)" items={queue.steering} steerable={false} queue={queue} onEdit={onEdit} />
       <Group title="Queued (next turns)" items={queue.queued} steerable queue={queue} onEdit={onEdit} />
+      <Group title="Internal updates" items={queue.updates ?? []} steerable={false} queue={queue} onEdit={onEdit} hideHeading={queue.depth === 0 && (queue.updates ?? []).length > 0} />
     </div>
   );
 }

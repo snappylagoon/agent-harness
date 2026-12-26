@@ -10,6 +10,7 @@ import {
   SessionRequestState,
   requestSources,
   requestTarget,
+  TRUSTED_ORIGIN,
 } from "@agent-harness/sessions";
 import { TRUSTED_WAKE_METADATA } from "@agent-harness/sessions/services";
 import type { ISessionRequestRepository, QueuedAttemptQuery } from "@agent-harness/sessions/repositories/Requests";
@@ -152,11 +153,15 @@ export class MikroSessionRequestRepository implements ISessionRequestRepository 
   }
 
   async depth(sessionId: string): Promise<number> {
-    return await this.unit.count(SessionRequestEntity, {
-      sessionId,
-      state: SessionRequestState.Queued,
-      kind: { $ne: SessionRequestKind.Answer },
-    });
+    const withoutOrigin = this.unit.dialect === "postgres"
+      ? `((session_requests.options::json -> '${TRUSTED_ORIGIN}') is null)`
+      : `(json_extract(session_requests.options, '$."${TRUSTED_ORIGIN}"') is null)`;
+    const rows = await select<{ count: number | string }>(
+      this.unit,
+      `select count(*) as count from session_requests where session_requests.session_id = ? and session_requests.state = ? and session_requests.kind <> ? and ${withoutOrigin}`,
+      [sessionId, SessionRequestState.Queued, SessionRequestKind.Answer],
+    );
+    return Number(rows[0]?.count ?? 0);
   }
 
   async ofSession(sessionId: string, options: { readonly limit?: number } = {}): Promise<readonly SessionRequest[]> {
@@ -189,12 +194,15 @@ export class MikroSessionRequestRepository implements ISessionRequestRepository 
       postgres
         ? `coalesce((session_requests.options::json) ->> '${key}', 'false') <> 'true'`
         : `coalesce(json_extract(session_requests.options, '$."${key}"'), 0) <> 1`;
+    const withoutOrigin = postgres
+      ? `((session_requests.options::json -> '${TRUSTED_ORIGIN}') is null)`
+      : `(json_extract(session_requests.options, '$."${TRUSTED_ORIGIN}"') is null)`;
     const inSessions = inList("session_requests.session_id", ids);
     const sql =
       `select session_requests.session_id as session_id, max(session_requests.created_at) as last_at ` +
       `from session_requests where ${inSessions.text} and session_requests.author_kind = ? and session_requests.kind in (?, ?) ` +
       `and coalesce(${metadata("trigger")}, '') <> ? and ${notFlag(ASSIGNMENT_FOLLOW_UP)} and ${notFlag(DELEGATE_FOLLOW_UP)} ` +
-      `and ${metadata(TRUSTED_WAKE_METADATA)} is null ` +
+      `and ${metadata(TRUSTED_WAKE_METADATA)} is null and ${withoutOrigin} ` +
       `group by session_requests.session_id`;
     const rows = await select<{ session_id: string; last_at: number | string | null }>(this.unit, sql, [
       ...inSessions.params,

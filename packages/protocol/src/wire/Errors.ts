@@ -64,7 +64,7 @@ const REFUSED = [
   "self_edit_invalid", "system_prompt_too_large", "system_prompt_invalid",
   "invalid_input", "invalid_cursor", "bad_cursor", "invalid_limit", "approval_needs_answer", "invalid_answer", "cancel_is_not_a_resolution",
   "conflicting_resolutions", "redirect_is_a_steer", "resolution_not_outstanding", "not_due", "not_a_steer", "not_a_user_message", "duplicate_risk_unacknowledged",
-  "binary_file", "not_running", "not_steerable", "nothing_to_steer", "not_editable", "empty_user_message", "escalation_unbound", "feedback_not_collected", "message_not_rateable",
+  "binary_file", "not_running", "not_steerable", "nothing_to_steer", "not_editable", "not_user_request", "empty_user_message", "escalation_unbound", "feedback_not_collected", "message_not_rateable",
   "graph_setting_not_allowed", "session_graph_required", "unknown_session_graph", "unknown_harness", "unknown_session_type",
   "unknown_timeline", "state_not_settable", "turn_not_on_timeline", "not_a_final_answer", "not_an_assistant_message", "history_unusable",
   "memory_kind_not_allowed", "memory_label_invalid", "memory_not_shared", "not_resolved", "memory_superseded", "nothing_to_edit", "nothing_to_remember_from",

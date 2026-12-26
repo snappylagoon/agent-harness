@@ -9,7 +9,7 @@ import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { AiRole, aiMessageText } from "@agent-harness/core/Messages";
 import { parseDelegateResults } from "@agent-harness/protocol";
 import { AGENT_STOP_REASON, delegateTalkToolSpecs, delegateTalkTools } from "@agent-harness/sessions/DelegateTalkTools";
-import { type Session, SessionMoveKind, SessionRequestKind, SessionState, type SessionTurn, SessionTurnState, TurnActionKind, newSessionJob, newSessionTurnAction, sessionMessageOf } from "@agent-harness/sessions/records/index";
+import { type Session, SessionMoveKind, SessionRequestKind, SessionState, type SessionTurn, SessionTurnState, TurnActionKind, assignmentQuestionOrigin, assignmentResultOrigin, newSessionJob, newSessionTurnAction, requestOriginOf, sessionMessageOf } from "@agent-harness/sessions/records/index";
 import { newTurnRequest, turnRequestStored } from "@agent-harness/sessions/services/TurnRunner";
 import { executeTurn } from "@agent-harness/sessions/services/SessionTurns";
 import { sendMessage } from "@agent-harness/sessions/services/SessionQueue";
@@ -145,6 +145,7 @@ describe("agent_message", () => {
     expect(parseDelegateResults(aiMessageText(report!.content)).results).toEqual([
       { job_id: childTurn.id, call_id: null, tool: w.child.session.agentRef, status: "done", session_id: w.child.session.id, issue: null, summary: "ok", text: "ok" },
     ]);
+    expect(requestOriginOf(report!.options)).toEqual(assignmentResultOrigin(w.child.session, childTurn.id));
     expect(w.started).toEqual(leadState === "idle" ? [childTurn.id, report!.appliedToTurnId!] : [childTurn.id]);
   });
 
@@ -310,6 +311,8 @@ describe("agent_ask_parent", () => {
     expect(w.started).toEqual([current!.id]);
     const sent = aiMessageText(current!.request["message"] as never);
     expect(sent).toContain(`<delegate_question session="${w.child.session.id}" job="${job.id}">`);
+    const [question] = await w.made.uow.requests.ofSession(w.lead.session.id);
+    expect(requestOriginOf(question!.options)).toEqual(assignmentQuestionOrigin(w.child.session, job.id));
     await hooks.idle(null, 2000);
     expect(seen).toMatchObject([{ session_id: w.lead.session.id, child_session_id: w.child.session.id, job_id: job.id, question_chars: 9 }]);
   });
@@ -319,6 +322,8 @@ describe("agent_ask_parent", () => {
     await w.turnOn(w.lead, 1, { state: SessionTurnState.Running, claimedBy: "w1" });
     expect(w.text(await w.call(ASK_PARENT, { text: "which db?" }, w.child.session))).toContain("sent");
     expect(w.started).toEqual([]);
-    expect((await w.made.uow.requests.ofSession(w.lead.session.id)).length).toBe(1);
+    const [question] = await w.made.uow.requests.ofSession(w.lead.session.id);
+    expect(question?.kind).toBe(SessionRequestKind.Steer);
+    expect(requestOriginOf(question!.options)).toEqual(assignmentQuestionOrigin(w.child.session, null));
   });
 });

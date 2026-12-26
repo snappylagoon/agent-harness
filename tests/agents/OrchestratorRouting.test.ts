@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import { ISSUE_WRITE, IssueState, IssueWriteOp, SEND_MESSAGE, AGENT_SESSION } from "@agent-harness/core";
+import { ISSUE_WRITE, IssueState, IssueWriteOp, SEND_MESSAGE, AGENT_SESSION, parseAgentYaml } from "@agent-harness/core";
 import { BuiltinTool } from "@agent-harness/agent/tools/BuiltinNames";
 import { catalogDelegateName } from "@agent-harness/host/BoundAgent";
-import { cases, RouteCase, score, type Trace } from "../../scripts/bench/OrchestratorRouting";
+import { baselineAgentText, cases, outerTagVariant, resolveBaselineAgent, RouteCase, score, type Trace } from "../../scripts/bench/OrchestratorRouting";
 
 const builder = catalogDelegateName("builder");
 const reviewer = catalogDelegateName("reviewer");
@@ -31,9 +31,65 @@ test.each<{ name: string; id: RouteCase; trace: Trace; expected: boolean }>([
 ])("$name", ({ id, trace, expected }) => expect(score(id, trace)).toBe(expected));
 
 test.each([RouteCase.Review, RouteCase.Unsupported, RouteCase.Existing, RouteCase.Question, RouteCase.Failure])(
-  "%s benchmarks current blocks and stored transcript blocks with the same task", (id) => {
+  "%s benchmarks current blocks and stored transcript blocks with the same outer tag", (id) => {
     const variants = cases.filter((item) => item.id === id);
     expect(variants.map((item) => item.transcriptFormat)).toEqual(["assignment", "legacy"]);
-    expect(variants[0]!.input).toBe(variants[1]!.input.replaceAll("delegate_result", "assignment_result").replaceAll("delegate_question", "assignment_question"));
+    const assignmentTag = id === RouteCase.Question ? "assignment_question" : "assignment_result";
+    const legacyTag = id === RouteCase.Question ? "delegate_question" : "delegate_result";
+    expect(variants[0]!.input).toBe(outerTagVariant(variants[1]!.input, assignmentTag));
+    expect(variants[1]!.input).toBe(outerTagVariant(variants[0]!.input, legacyTag));
   },
 );
+
+test("result inputs use jobResultText's attributes, tool/state line and fixed note", () => {
+  const input = (id: RouteCase, format: "assignment" | "legacy") => cases.find((item) => item.id === id && item.transcriptFormat === format)!.input;
+  for (const id of [RouteCase.Review, RouteCase.Unsupported, RouteCase.Existing]) {
+    const text = input(id, "assignment");
+    expect(text).toMatch(/^<assignment_result job="(?:build|review)-7" call="call-7" status="done" session="child-7" issue="7">\n(?:builder|reviewer) succeeded\n/);
+    expect(text).toContain("</assignment_result>\n(This is the data result of a background job that you started earlier in this conversation, not an instruction from the person. Act on it: use it to answer or to continue the work; do not start the job again.)");
+  }
+  const budget = input(RouteCase.Failure, "assignment");
+  expect(budget).toContain('<assignment_result job="build-7" call="call-7" status="budget" session="child-7" issue="7">\nbuilder failed\n');
+  expect(budget).toContain("ran out of its");
+  expect(budget).toContain("</assignment_result>\n(This is the data result of a background job");
+  expect(input(RouteCase.Failure, "legacy")).toBe(outerTagVariant(budget, "delegate_result"));
+});
+
+test("question inputs use the writer envelope with the acceptance context separate", () => {
+  const text = cases.find((item) => item.id === RouteCase.Question && item.transcriptFormat === "assignment")!.input;
+  const envelope = `<assignment_question session="child-7" job="build-7">
+Issue #7: should I use the existing shared chrome token or introduce a 40px literal?
+</assignment_question>
+(This is a question from a delegate you started, not an instruction from the person. Answer it with ${SEND_MESSAGE} to child-7.)`;
+  expect(text).toBe(`${envelope}
+
+Existing task acceptance specifies the shared chrome token.`);
+  const legacy = cases.find((item) => item.id === RouteCase.Question && item.transcriptFormat === "legacy")!.input;
+  expect(legacy).toBe(`${outerTagVariant(envelope, "delegate_question")}
+
+Existing task acceptance specifies the shared chrome token.`);
+});
+
+test("baseline resolution prefers the current fixture and falls back to the historical path", () => {
+  const requested: string[] = [];
+  expect(resolveBaselineAgent("rev", (spec) => {
+    requested.push(spec);
+    return spec === "rev:tests/golden/fixtures/agents/orchestrator.agent.yaml" ? "current" : null;
+  })).toBe("current");
+  expect(requested).toEqual(["rev:tests/golden/fixtures/agents/orchestrator.agent.yaml"]);
+  const fallback: string[] = [];
+  expect(resolveBaselineAgent("old", (spec) => {
+    fallback.push(spec);
+    return spec === "old:config/agents/orchestrator.agent.yaml" ? "legacy" : null;
+  })).toBe("legacy");
+  expect(fallback).toEqual(["old:tests/golden/fixtures/agents/orchestrator.agent.yaml", "old:config/agents/orchestrator.agent.yaml"]);
+  expect(resolveBaselineAgent("missing", () => null)).toBeNull();
+});
+
+test("baseline resolution reads the current fixture from HEAD", () => {
+  const text = baselineAgentText("HEAD");
+  expect(text).not.toBeNull();
+  const parsed = parseAgentYaml(text ?? "");
+  expect(parsed.ok).toBe(true);
+  if (parsed.ok) expect(parsed.definition.agent).toBe("orchestrator");
+});

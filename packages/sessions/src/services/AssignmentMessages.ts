@@ -1,7 +1,7 @@
 import { AiJobState, aiAgentResponseOutputText, jobResultText, type AiAgentResponse } from "@agent-harness/agent";
 import { newId, TurnTrigger, type AiCaller } from "@agent-harness/core";
 import { SessionError } from "../Errors";
-import { ASSIGNMENT_FOLLOW_UP, assignmentCallOf, DELEGATE_FOLLOW_UP, SessionRequestDisposition, SessionRequestKind, SessionState, SessionTurnState, sessionTurnStateTerminal, type Session, type SessionTurn } from "../records";
+import { ASSIGNMENT_FOLLOW_UP, assignmentCallOf, assignmentResultOrigin, DELEGATE_FOLLOW_UP, SessionRequestDisposition, SessionRequestKind, SessionState, SessionTurnState, TRUSTED_METADATA, sessionTurnStateTerminal, type Session, type SessionTurn } from "../records";
 import { sendMessage, steerMessage, type SendMessageInput } from "./SessionQueue";
 import type { SessionEnv } from "./Support";
 import { turnRequestOf } from "./TurnRequest";
@@ -58,7 +58,8 @@ export async function reportAssignmentFollowUp(env: SessionEnv, child: Session, 
       message: text,
       idempotencyKey: key,
       externalRef: key,
-      metadata: { trigger: TurnTrigger.JobResult, job_id: turn.id },
+      metadata: { [TRUSTED_METADATA.Trigger]: TurnTrigger.JobResult, [TRUSTED_METADATA.JobId]: turn.id },
+      origin: assignmentResultOrigin(child, turn.id),
     });
     return delivery.turnId;
   } catch (error) {

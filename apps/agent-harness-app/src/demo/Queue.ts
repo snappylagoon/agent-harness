@@ -13,6 +13,18 @@ const LEASE_SECONDS = 120;
 
 type DeliveryHold = { readonly state: "uncertain"; readonly attemptId: string; readonly cause: string };
 
+type RequestOriginView = Record<string, unknown>;
+
+export type DemoQueueInternalInput = {
+  readonly kind: "assignment_result" | "assignment_question" | "background_result";
+  readonly text: string;
+  readonly outcome?: "done" | "failed" | "stopped" | "budget" | "lost";
+  readonly jobId?: string;
+  readonly sessionId?: string;
+  readonly tool?: string;
+  readonly steer?: boolean;
+};
+
 type Request = {
   id: string;
   sessionId: string;
@@ -33,6 +45,7 @@ type Request = {
   createdAt: string;
   appliedAt: string | null;
   delivery: DeliveryHold | null;
+  origin?: RequestOriginView | null;
 };
 
 type Waiting = { readonly request: Request; text: string; command?: DemoCommandLine; readonly timelineId: string; readonly settings: unknown; editedAt: string | null; promotedAt: string | null };
@@ -45,6 +58,7 @@ export type QueueHooks = {
 
 export type DemoQueue = {
   add(session: DemoSession, text: string, timelineId: string, settings: unknown, command?: DemoCommandLine, files?: readonly unknown[]): { readonly request: Request; readonly depth: number };
+  addInternal(sessionId: string, input: DemoQueueInternalInput): { readonly request: Record<string, unknown> };
   hold(sessionId: string, text: string): { readonly request: Record<string, unknown> };
   drain(sessionId: string, endedTurn?: DemoTurn): void;
   readonly script: Script;
@@ -67,6 +81,13 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
     return lease ?? null;
   };
   const listOf = (sessionId: string): Waiting[] => (queues.get(sessionId) ?? []).filter((waiting) => waiting.request.state === "queued");
+  const isInternal = (request: Request): boolean => request.origin !== undefined && request.origin !== null;
+  const userDepth = (sessionId: string): number => listOf(sessionId).filter((waiting) => !isInternal(waiting.request)).length;
+  const refuseInternal = (request: Request): void => {
+    if (isInternal(request)) {
+      throw fail("not_user_request", `request ${request.id} is an automatic update and cannot be changed by hand`);
+    }
+  };
 
   const view = (waiting: Waiting): Record<string, unknown> => {
     const lease = leaseOf(waiting.request.sessionId);
@@ -76,6 +97,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
       editedAt: waiting.editedAt,
       promotedAt: waiting.promotedAt,
       lease: lease !== null && lease.requestId === waiting.request.id ? { holder: "demo-user", holderIsMe: true, expiresAt: new Date(lease.expiresAt).toISOString() } : null,
+      origin: waiting.request.origin ?? null,
     };
   };
 
@@ -127,10 +149,11 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
   const script: Script = {
     "turns.queue.list": (params) => {
       const items = listOf(params.sessionId).map(view);
-      return { items, nextCursor: null, depth: items.length };
+      return { items, nextCursor: null, depth: userDepth(params.sessionId) };
     },
     "turns.queue.withdraw": (params) => {
       const waiting = find(params.sessionId, params.requestId);
+      refuseInternal(waiting.request);
       if (waiting.request.state !== "queued") {
         return { request: view(waiting), withdrawn: false };
       }
@@ -144,6 +167,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
     },
     "turns.queue.promote": (params) => {
       const waiting = find(params.sessionId, params.requestId);
+      refuseInternal(waiting.request);
       if (waiting.request.state === "queued" && waiting.request.kind === "steer" && waiting.promotedAt !== null) {
         return { request: view(waiting) };
       }
@@ -169,6 +193,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
     },
     "turns.queue.move": (params) => {
       const waiting = queuedOf(params.sessionId, params.requestId);
+      refuseInternal(waiting.request);
       if (waiting.request.kind !== "message") {
         throw fail("request_not_queued", `request ${waiting.request.id} is not a queued message`);
       }
@@ -176,8 +201,11 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
         throw fail("queue_locked", "a message is being edited: save or cancel the edit first");
       }
       const all = queues.get(params.sessionId) ?? [];
-      const slots = listOf(params.sessionId).filter((one) => one.request.kind === "message");
+      const slots = listOf(params.sessionId).filter((one) => one.request.kind === "message" && !isInternal(one.request));
       const rest = slots.filter((one) => one !== waiting);
+      if (params.beforeRequestId !== null) {
+        refuseInternal(find(params.sessionId, params.beforeRequestId).request);
+      }
       const at = params.beforeRequestId === null ? rest.length : rest.findIndex((one) => one.request.id === params.beforeRequestId);
       if (at < 0) {
         throw fail("request_not_queued", `request ${params.beforeRequestId} is not a queued message`);
@@ -196,6 +224,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
     },
     "turns.queue.edit.begin": (params) => {
       const waiting = queuedOf(params.sessionId, params.requestId);
+      refuseInternal(waiting.request);
       if (waiting.request.kind !== "message") {
         throw fail("not_editable", "only a queued message can be edited; a steer is taken back and said again");
       }
@@ -218,6 +247,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
     },
     "turns.queue.edit.commit": (params) => {
       const waiting = find(params.sessionId, params.requestId);
+      refuseInternal(waiting.request);
       const held = leaseOf(params.sessionId);
       if (held === null || held.id !== params.leaseId || held.requestId !== waiting.request.id) {
         throw fail(leases.has(params.sessionId) ? "queue_lease_expired" : "queue_lease_lost", "that edit lease is gone");
@@ -238,7 +268,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
       return { request: view(waiting), turn: null };
     },
     "turns.queue.edit.cancel": (params) => {
-      find(params.sessionId, params.requestId);
+      refuseInternal(find(params.sessionId, params.requestId).request);
       const held = leaseOf(params.sessionId);
       if (held === null || held.id !== params.leaseId) {
         return { released: false, turn: null };
@@ -250,6 +280,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
     },
     "turns.queue.resolve": (params) => {
       const waiting = find(params.sessionId, params.requestId);
+      refuseInternal(waiting.request);
       const resolution = String(params.resolution);
       if (resolution !== "dismissed" && resolution !== "resent") {
         throw fail("invalid_input", `resolution must be 'dismissed' or 'resent'`);
@@ -343,7 +374,7 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
     },
     add(session, text, timelineId, settings, command, files = []) {
       const waiting = queues.get(session.id) ?? [];
-      if (listOf(session.id).length >= QUEUE_MAX_DEPTH) {
+      if (userDepth(session.id) >= QUEUE_MAX_DEPTH) {
         throw fail("queue_full", `the queue holds ${QUEUE_MAX_DEPTH} messages`);
       }
       seq += 1;
@@ -371,7 +402,46 @@ export function createQueue(context: DemoContext, hooks: QueueHooks): DemoQueue 
       waiting.push({ request, text, ...(command === undefined ? {} : { command }), timelineId, settings, editedAt: null, promotedAt: null });
       queues.set(session.id, waiting);
       changed(session.id);
-      return { request, depth: listOf(session.id).length };
+      return { request, depth: userDepth(session.id) };
+    },
+    addInternal(sessionId, input) {
+      const session = context.sessionOf(sessionId);
+      seq += 1;
+      const result = input.kind !== "assignment_question";
+      const origin: RequestOriginView = {
+        kind: input.kind,
+        outcome: result ? (input.outcome ?? "done") : null,
+        jobId: input.jobId ?? (result ? context.nextId("job") : null),
+        sessionId: input.sessionId ?? (input.kind === "background_result" ? null : context.nextId("ses")),
+        tool: input.tool ?? "builder",
+      };
+      const steer = input.steer === true;
+      const request: Request = {
+        id: context.nextId("req"),
+        sessionId,
+        seq,
+        content: { role: "user", content: userContent(input.text) },
+        authorId: "agent-host",
+        authorKind: "service",
+        kind: steer ? "steer" : "message",
+        disposition: steer ? "inject" : "next_turn",
+        state: "queued",
+        options: {},
+        reason: null,
+        idempotencyKey: null,
+        timelineId: session.activeTimelineId,
+        appliedToTurnId: null,
+        coalescedIntoId: null,
+        expiresAt: null,
+        createdAt: context.now(),
+        appliedAt: null,
+        delivery: null,
+        origin,
+      };
+      const waiting: Waiting = { request, text: input.text, timelineId: session.activeTimelineId, settings: null, editedAt: null, promotedAt: null };
+      queues.set(sessionId, [...(queues.get(sessionId) ?? []), waiting].sort((a, b) => a.request.seq - b.request.seq));
+      changed(sessionId);
+      return { request: view(waiting) };
     },
     drain,
     script,

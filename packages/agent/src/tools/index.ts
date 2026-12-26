@@ -122,6 +122,6 @@ export type { AiRedaction, IAiRedactor } from "./Screen";
 export { aiToolSetTools, emptyToolSet, resolveTools } from "./Toolset";
 export type { AiToolSet } from "./Toolset";
 export { AiGrantedTools, AiToolUnion, union } from "./Union";
-export { AssignmentResultStatus, ASSIGNMENT_BUDGET_MARK, ASSIGNMENT_RESULT_MAX_CHARS, ASSIGNMENT_REVIEW_ATTRIBUTE, AiJobState, DEFAULT_JOB_SECONDS, DELEGATE_BUDGET_MARK, DELEGATE_RESULT_MAX_CHARS, DELEGATE_REVIEW_ATTRIBUTE, DelegateResultStatus, aiJobStateTerminal, jobHandleText, jobMovedToBackgroundText, jobResultText } from "./Jobs";
+export { AssignmentResultStatus, ASSIGNMENT_BUDGET_MARK, ASSIGNMENT_RESULT_MAX_CHARS, ASSIGNMENT_REVIEW_ATTRIBUTE, AiJobState, DEFAULT_JOB_SECONDS, DELEGATE_BUDGET_MARK, DELEGATE_RESULT_MAX_CHARS, DELEGATE_REVIEW_ATTRIBUTE, DelegateResultStatus, aiJobStateTerminal, assignmentStatusOf, jobHandleText, jobMovedToBackgroundText, jobResultText } from "./Jobs";
 export type { AiJobRecord, AiJobStart, IAiJobHost } from "./Jobs";
 export { AiJobs, JOB_OUTPUT_LIMIT, jobTextCapped } from "./JobsMemory";

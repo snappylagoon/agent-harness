@@ -96,6 +96,7 @@ export { SelfEditJobsService, type SelfEditJobsOptions, type SelfEditCommandInpu
 export { ProjectService } from "./services/Projects";
 export { ProjectWorkspaceService } from "./services/ProjectWorkspaces";
 export { TRUSTED_WAKE_METADATA } from "./services/TrustedWake";
+export { RESERVED_CLIENT_METADATA, TRUSTED_ORIGIN } from "./records";
 
 export { SessionDelegateRunner, type TrustedDelegateToolBoundary } from "./services/SessionSubAgents";
 export * from "./services/AssignmentLifecycle";

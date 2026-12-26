@@ -6,6 +6,7 @@ import {
   ASSIGNMENT_FOLLOW_UP,
   DELEGATE_FOLLOW_UP,
   SessionRequestKind,
+  TRUSTED_ORIGIN,
   newSessionRequest,
   type Session,
   type SessionRequest,
@@ -81,6 +82,7 @@ describe("the session list's lastUserRequestAt", () => {
     const w = await world();
     const excluded: readonly { readonly name: string; readonly change: Partial<SessionRequest> }[] = [
       { name: "a job result with a user caller", change: { options: { metadata: { trigger: TurnTrigger.JobResult } } } },
+      { name: "a host-authored queue update", change: { options: { [TRUSTED_ORIGIN]: { kind: "background_result", outcome: "done", job_id: "j_1", session_id: null, tool: "bash" } } } },
       { name: "an assignment follow-up", change: { options: { [ASSIGNMENT_FOLLOW_UP]: true } } },
       { name: "a legacy delegate follow-up", change: { options: { [DELEGATE_FOLLOW_UP]: true } } },
       { name: "an automated wake metadata", change: { options: { metadata: { [TRUSTED_WAKE_METADATA]: "{}" } } } },

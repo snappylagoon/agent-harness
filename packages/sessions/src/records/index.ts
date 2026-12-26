@@ -20,6 +20,7 @@ export * from "./QueueLease";
 export * from "./TurnAction";
 export * from "./PromptSnapshot";
 export * from "./Request";
+export * from "./TrustedOrigin";
 export * from "./Secret";
 export * from "./Session";
 export * from "./LegacyConfig";

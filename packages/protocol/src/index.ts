@@ -20,6 +20,7 @@ export * from "./SessionActivity";
 export * from "./AssignmentState";
 export * from "./DelegateState";
 export * from "./AssignmentResults";
+export * from "./RequestOrigin";
 export { DELEGATE_SUMMARY_CHARS, parseDelegateResults } from "./DelegateResults";
 export * from "./SubAgentExecution";
 export * from "./Versions";

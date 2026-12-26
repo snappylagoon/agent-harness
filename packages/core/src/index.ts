@@ -102,6 +102,7 @@ export { assertNever, ignoreUnknown } from "@agent-harness/protocol/Never";
 export { ATTENTION_DECAY_SECONDS, ATTENTION_STAMP_MIN_SECONDS, ATTENTION_TIER_ORDER, AttentionTier, attentionTier, compareAttention, stampNext } from "@agent-harness/protocol";
 export type { AttentionSortKey, AttentionStamp, AttentionTierInput } from "@agent-harness/protocol";
 export { SessionActivity } from "@agent-harness/protocol";
+export { RequestOriginKind, REQUEST_ORIGIN_KINDS } from "@agent-harness/protocol";
 export { DelegateState as SubagentState, DelegateStateCause as SubagentStateCause, delegateState as subagentState } from "@agent-harness/protocol";
 export { DelegateState, DelegateStateCause, STALE_LIMIT_SECONDS, WireTurnState, delegateState } from "@agent-harness/protocol";
 export { TaskFolderPhase, TASK_FOLDER_PHASES, TaskFolderErrorReason, TASK_FOLDER_ERROR_REASONS } from "@agent-harness/protocol";

@@ -19,7 +19,9 @@ import {
   SessionRequestState,
   SessionState,
   TAKEN_BY,
+  TRUSTED_ORIGIN,
   newSessionRequest,
+  requestOriginOf,
   requestAttempt,
   requestAttemptStep,
   type RequestAttempt,
@@ -39,6 +41,7 @@ const DELIVERY_OPTION_KEYS: ReadonlySet<string> = new Set([
   STEER_NO_INTERRUPT,
   EDITED_AT,
   DELIVERY_RESOLUTION,
+  TRUSTED_ORIGIN,
   "when_idle",
 ]);
 
@@ -204,6 +207,9 @@ export async function resolveSteerDelivery(
     (request.authorId !== input.caller.id && !(await sessionAccess(env, input.caller, session, SessionAction.Admin)))
   ) {
     throw new SessionNotFound("request_not_found", `no request ${input.requestId} in this session`);
+  }
+  if (requestOriginOf(request.options) !== null) {
+    throw new SessionRefused("not_user_request", `request ${request.id} is an automatic update and cannot be resolved by hand`);
   }
   if (request.kind !== SessionRequestKind.Steer) {
     throw new SessionConflict("request_not_a_steer", `request ${request.id} is a ${request.kind}, not a steer`);

@@ -3,8 +3,7 @@ import { useCallback, useEffect, useReducer, useState } from "react";
 
 import type { AgentClient } from "@agent-harness/client-sdk";
 
-import { textOf } from "../../feed/Reducer";
-import type { Dict } from "../../lib/Json";
+import { textOfEntry } from "./QueueUpdates";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { notifyError, notifyInfo } from "../../lib/Toast";
@@ -17,9 +16,7 @@ export type QueueEntry = Awaited<ReturnType<AgentClient["turns"]["queue"]["list"
 
 export const queueTiming = { renewMs: 30_000 };
 
-export function textOfEntry(entry: QueueEntry): string {
-  return textOf(entry.content as unknown as Dict);
-}
+export { textOfEntry };
 
 type Local = { readonly ui: QueueItemUi; readonly detail: string };
 type LocalAction = { readonly id: string; readonly event: QueueItemEvent; readonly detail?: string };
@@ -44,7 +41,11 @@ export type EditStarted = { readonly requestId: string; readonly leaseId: string
 export type UseQueue = {
   readonly steering: readonly QueueItem[];
   readonly queued: readonly QueueItem[];
+  readonly updates: readonly QueueItem[];
+  /** Messages written by the person: steering and next-turn messages. */
   readonly depth: number;
+  /** Every waiting item, including host-authored updates. */
+  readonly total: number;
   readonly mode: PanelMode;
   readonly sort: SortState;
   readonly sortable: boolean;
@@ -93,8 +94,10 @@ export function useQueue(sessionId: string | null, options: { readonly editing: 
     return { entry, ui, failure: ui.kind === ItemKind.Failed ? failureText(ui.reason, own.detail) : null };
   };
   const waiting = items.filter((item) => item.state === "queued");
-  const steering = waiting.filter((item) => item.kind === "steer").map(itemOf);
-  const serverQueued = waiting.filter((item) => item.kind === "message").map(itemOf);
+  const updates = waiting.filter((item) => item.origin !== null && item.origin !== undefined).map(itemOf);
+  const person = waiting.filter((item) => item.origin === null || item.origin === undefined);
+  const steering = person.filter((item) => item.kind === "steer").map(itemOf);
+  const serverQueued = person.filter((item) => item.kind === "message").map(itemOf);
   const ids = serverQueued.map((item) => item.entry.id);
   const queued = sort.kind === SortKind.Saving ? [...serverQueued].sort((a, b) => rank(sort.order, a.entry.id) - rank(sort.order, b.entry.id)) : serverQueued;
   const editing = mode.kind !== PanelKind.Idle;
@@ -262,7 +265,7 @@ export function useQueue(sessionId: string | null, options: { readonly editing: 
     await place(requestId, before);
   };
 
-  return { steering, queued, depth: waiting.length, mode, sort, sortable, dragStart, dragOver, dragEnd, drop, move, steer, remove, beginEdit, renew, commit, cancel, dismiss, resend };
+  return { steering, queued, updates, depth: person.length, total: waiting.length, mode, sort, sortable, dragStart, dragOver, dragEnd, drop, move, steer, remove, beginEdit, renew, commit, cancel, dismiss, resend };
 }
 
 const rank = (order: readonly string[], id: string): number => {

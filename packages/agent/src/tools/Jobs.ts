@@ -102,7 +102,7 @@ function cappedText(text: string): string {
   return `${text.slice(0, ASSIGNMENT_RESULT_MAX_CHARS)}\n[cut: ${text.length - ASSIGNMENT_RESULT_MAX_CHARS} more characters]`;
 }
 
-function assignmentStatusOf(job: Pick<AiJobRecord, "state" | "error">): AssignmentResultStatus {
+export function assignmentStatusOf(job: Pick<AiJobRecord, "state" | "error">): AssignmentResultStatus {
   switch (job.state) {
     case AiJobState.Succeeded:
       return AssignmentResultStatus.Done;

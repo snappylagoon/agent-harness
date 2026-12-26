@@ -500,7 +500,7 @@ export function sidebarTests(): void {
       open("#/models", connection);
       await waitFor(() => rowOf("Alpha"));
       expect(fireEvent.contextMenu(within(rowOf("Alpha")).getByRole("link"), { clientX: 40, clientY: 60 })).toBe(false);
-      expect(await menuItems()).toEqual(["Open", "Open in split", "Rename", "Settings", "Automation scripts", "Copy session id", "Archive"]);
+      expect(await menuItems()).toEqual(["Open", "Open in split", "Pin session", "Rename", "Settings", "Automation scripts", "Copy session id", "Archive"]);
       expect(within(document.body).getByRole("menu", { name: "Actions for Alpha" })).toBeTruthy();
       fireEvent.click(within(document.body).getByRole("menuitem", { name: "Open" }));
       await waitFor(() => expect(window.location.hash).toContain(ids["Alpha"]!));

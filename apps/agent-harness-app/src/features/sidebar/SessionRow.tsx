@@ -1,7 +1,7 @@
 import { FadeText } from "@/components/ui/fade-text";
 import { isCouncilConversation } from "@agent-harness/plugin-council/Ui";
 import { cn } from "cn";
-import { ShieldQuestionIcon, UsersIcon } from "lucide-react";
+import { PinIcon, ShieldQuestionIcon, UsersIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { SessionActivityStatus } from "../activity/Spinners";
@@ -74,12 +74,13 @@ export function SessionRowDetails({ row, approval = false, indicator = RowIndica
   );
 }
 
-export function SessionRowTitle({ row, title = sessionTitle(row), approval = false, indicator = RowIndicator.None, badge }: {
-  row: SessionRow; title?: string; approval?: boolean; indicator?: RowIndicator; badge?: ReactNode;
+export function SessionRowTitle({ row, pinned, title = sessionTitle(row), approval = false, indicator = RowIndicator.None, badge }: {
+  row: SessionRow; pinned?: boolean; title?: string; approval?: boolean; indicator?: RowIndicator; badge?: ReactNode;
 }) {
   const council = isCouncilConversation({ sessionType: row.sessionType ?? "", labels: row.labels });
   return (
     <span className="flex min-w-0 items-center gap-1.5">
+      {pinned && <PinIcon role="img" aria-label="Pinned session" aria-hidden={false} className="size-3.5 shrink-0" />}
       {council ? (
         <span className="shrink-0" role="img" aria-label="Council session" title="Council session">
           <UsersIcon aria-hidden className="size-3.5" />

@@ -36,7 +36,7 @@ const sidebar = (): HTMLElement => document.querySelector<HTMLElement>("[data-sl
 const main = (): HTMLElement => document.querySelector<HTMLElement>("main")!;
 const body = () => within(document.body);
 const moreOptions = (title: string) => within(sidebar()).findByLabelText(`More options for ${title}`);
-const listed = (): string[] => [...sidebar().querySelectorAll("li a .truncate.text-sm")].map((node) => node.textContent ?? "");
+const listed = (): string[] => [...sidebar().querySelectorAll("li a [data-slot=fade-text]")].map((node) => node.textContent ?? "");
 
 async function choose(title: string, item: string): Promise<void> {
   fireEvent.click(await moreOptions(title));
@@ -52,16 +52,29 @@ export function sessionMenuTests(): void {
   afterEach(() => cleanup());
 
   describe("session menu", () => {
-    test("a row's More options button opens Rename, Settings and Archive, each with an icon, and does not navigate", async () => {
+    test("a row's More options button opens session actions with icons, and does not navigate", async () => {
       const { connection } = await seed();
       open("#/models", connection);
       const button = await moreOptions("Alpha");
       expect(button.closest("a")).toBeNull();
       fireEvent.click(button);
       const items = await waitFor(() => body().getAllByRole("menuitem"));
-      expect(items.map((item) => item.textContent)).toEqual(["Automation scripts", "Rename", "Settings", "Archive"]);
+      expect(items.map((item) => item.textContent)).toEqual(["Pin session", "Automation scripts", "Rename", "Settings", "Archive"]);
       expect(items.every((item) => item.querySelector("svg") !== null)).toBe(true);
       expect(window.location.hash).toBe("#/models");
+    });
+
+    test("a sidebar pin survives remount and can be removed", async () => {
+      const { connection } = await seed();
+      const view = open("#/models", connection);
+      await choose("Alpha", "Pin session");
+      await waitFor(() => expect(listed()).toEqual(["Alpha", "Beta"]));
+      view.unmount();
+      open("#/models", connection);
+      await within(sidebar()).findByLabelText("Pinned session");
+      await choose("Alpha", "Unpin session");
+      await waitFor(() => expect(listed()).toEqual(["Beta", "Alpha"]));
+      expect(within(sidebar()).queryByText("Pinned")).toBeNull();
     });
 
     test("a row reveals its More options button on pointer or keyboard focus; the button stays in the DOM and keeps its name", async () => {

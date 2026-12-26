@@ -6,7 +6,7 @@ import { isArchived } from "../sessions/Edit";
 
 export type SessionRow = { readonly id: string; readonly title: string | null; readonly agentRef: string; readonly state: string; readonly updatedAt: string; readonly labels: Readonly<Record<string, string>>; readonly ownerId?: string; readonly sessionType?: string };
 
-export type SessionGroups<T extends SessionRow> = { readonly attention: T[]; readonly rest: T[] };
+export type SessionGroups<T extends SessionRow> = { readonly attention: T[]; readonly pinned: T[]; readonly rest: T[] };
 
 export const sessionTitle = (row: SessionRow): string => row.title ?? "Untitled session";
 
@@ -30,7 +30,7 @@ export type SortMode = (typeof SortMode)[keyof typeof SortMode];
 
 export type AttentionItem = { readonly sessionId: string; readonly tier: AttentionTier; readonly stampedAt: string; readonly lastActivityAt: string; readonly restored: boolean };
 
-export type GroupOptions = { readonly sort?: SortMode; readonly tiers?: ReadonlyMap<string, AttentionItem> };
+export type GroupOptions = { readonly sort?: SortMode; readonly tiers?: ReadonlyMap<string, AttentionItem>; readonly pinned?: ReadonlySet<string> };
 
 const TIER_LABEL: Readonly<Record<AttentionTier, string>> = {
   [AttentionTier.NeedsInput]: "Needs input",
@@ -74,5 +74,8 @@ export function groupSessions<T extends SessionRow>(rows: readonly T[], needsApp
       return compareAttention(left, right);
     });
   }
-  return { attention, rest };
+  const pinnedIds = options.pinned;
+  const pinned = pinnedIds === undefined ? [] : rest.filter((row) => pinnedIds.has(row.id));
+  const others = pinnedIds === undefined ? rest : rest.filter((row) => !pinnedIds.has(row.id));
+  return { attention, pinned, rest: others };
 }

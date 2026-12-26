@@ -9,6 +9,8 @@ export const RowAction = {
   OpenSplit: "open_split",
   OpenParent: "open_parent",
   OpenTasks: "open_tasks",
+  Pin: "pin",
+  Unpin: "unpin",
   Rename: "rename",
   Settings: "settings",
   Automation: "automation",
@@ -26,6 +28,7 @@ export type RowFacts = {
   readonly running: boolean;
   readonly unseen: boolean;
   readonly tasks?: boolean;
+  readonly pinned?: boolean;
 };
 
 export const NO_FACTS: RowFacts = { dock: false, running: false, unseen: false };
@@ -40,9 +43,9 @@ const OWN: readonly RowAction[] = [RowAction.Rename, RowAction.Settings, RowActi
 function offered(kind: RowKind): readonly RowAction[] {
   switch (kind) {
     case RowKind.Chat:
-      return [RowAction.Open, RowAction.OpenSplit, ...OWN];
+      return [RowAction.Open, RowAction.OpenSplit, RowAction.Pin, RowAction.Unpin, ...OWN];
     case RowKind.Orchestrator:
-      return [RowAction.Open, RowAction.OpenSplit, RowAction.OpenTasks, ...OWN];
+      return [RowAction.Open, RowAction.OpenSplit, RowAction.OpenTasks, RowAction.Pin, RowAction.Unpin, ...OWN];
     case RowKind.SubAgent:
       return [RowAction.Open, RowAction.OpenSplit, RowAction.OpenParent, RowAction.MarkSeen, RowAction.Stop, RowAction.CopyId];
     default:
@@ -59,6 +62,10 @@ export function rowActions(kind: RowKind, facts: RowFacts = NO_FACTS): RowAction
         return facts.unseen;
       case RowAction.OpenTasks:
         return facts.tasks !== false;
+      case RowAction.Pin:
+        return facts.pinned === false;
+      case RowAction.Unpin:
+        return facts.pinned === true;
       case RowAction.Stop:
         return facts.running;
       default:

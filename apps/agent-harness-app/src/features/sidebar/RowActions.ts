@@ -17,6 +17,7 @@ export type RowTarget = {
   readonly id: string;
   readonly rootId: string | null;
   readonly dialogs?: SessionMenuHandlers;
+  readonly setPinned?: (id: string, pinned: boolean) => void;
 };
 
 export function useRowActionRunner(): (action: RowAction, target: RowTarget) => void {
@@ -28,7 +29,7 @@ export function useRowActionRunner(): (action: RowAction, target: RowTarget) => 
       queries.invalidateQueries({ queryKey: keys.subagents.all }),
       queries.invalidateQueries({ queryKey: keys.sessions.attentionAll }),
     ]).then(() => undefined);
-  return (action, { id, rootId, dialogs }) => {
+  return (action, { id, rootId, dialogs, setPinned }) => {
     const scope = rootId === null ? null : { ...domain, sessionId: rootId };
     switch (action) {
       case RowAction.Open:
@@ -41,6 +42,10 @@ export function useRowActionRunner(): (action: RowAction, target: RowTarget) => 
         return scope === null ? undefined : navigate(panePath(scope, `chat:${scope.sessionId}`));
       case RowAction.OpenTasks:
         return navigate(BOARD_ROUTE);
+      case RowAction.Pin:
+        return setPinned?.(id, true);
+      case RowAction.Unpin:
+        return setPinned?.(id, false);
       case RowAction.CopyId:
         return void navigator.clipboard?.writeText(id).then(() => notifySuccess("Session id copied"), notifyError);
       case RowAction.MarkSeen:

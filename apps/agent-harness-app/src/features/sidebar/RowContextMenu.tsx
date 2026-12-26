@@ -1,5 +1,5 @@
 import { useRender } from "@base-ui/react/use-render";
-import { ArchiveIcon, CheckCheckIcon, CodeIcon, CopyIcon, ExternalLinkIcon, KanbanIcon, PencilIcon, SettingsIcon, SquareIcon, SquareSplitHorizontalIcon, Trash2Icon, RobotArmIcon, Undo2Icon } from "lucide-react";
+import { ArchiveIcon, CheckCheckIcon, CodeIcon, CopyIcon, ExternalLinkIcon, KanbanIcon, PencilIcon, PinIcon, PinOffIcon, SettingsIcon, SquareIcon, SquareSplitHorizontalIcon, Trash2Icon, RobotArmIcon, Undo2Icon } from "lucide-react";
 import type { HTMLAttributes, MouseEvent, ReactElement, ReactNode } from "react";
 import { Fragment, useState } from "react";
 
@@ -14,6 +14,8 @@ export const ROW_ACTION_VIEW: Record<RowAction, View> = {
   [RowAction.OpenSplit]: { label: "Open in split", Icon: SquareSplitHorizontalIcon },
   [RowAction.OpenParent]: { label: "Open orchestrator", Icon: RobotArmIcon },
   [RowAction.OpenTasks]: { label: "Open tasks", Icon: KanbanIcon },
+  [RowAction.Pin]: { label: "Pin session", Icon: PinIcon },
+  [RowAction.Unpin]: { label: "Unpin session", Icon: PinOffIcon },
   [RowAction.Rename]: { label: "Rename", Icon: PencilIcon },
   [RowAction.Settings]: { label: "Settings", Icon: SettingsIcon },
   [RowAction.Automation]: { label: "Automation scripts", Icon: CodeIcon },

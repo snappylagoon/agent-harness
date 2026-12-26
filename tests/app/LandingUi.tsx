@@ -139,6 +139,19 @@ export function landingTests(): void {
       await waitFor(() => expect(window.location.hash).toBe(`#/chats/sessions/${first}`));
     });
 
+    test("pinning from the picker updates the sidebar", async () => {
+      const connection = demoConnection();
+      const [, second] = await seed(connection, 2);
+      const ui = open(`#/sessions/${second}`, connection);
+      fireEvent.click(await ui.view.findByRole("button", { name: "Choose a session" }));
+      const list = await within(document.body).findByRole("listbox");
+      fireEvent.contextMenu(await within(list).findByRole("option", { name: "s1" }));
+      fireEvent.click(await within(document.body).findByRole("menuitem", { name: "Pin session" }));
+      const sidebar = document.querySelector<HTMLElement>("[data-slot=sidebar]")!;
+      const pin = await within(sidebar).findByLabelText("Pinned session");
+      expect(pin.closest("a")?.textContent).toContain("s1");
+    });
+
     test("right-clicking a session option opens its actions and renames the clicked session", async () => {
       const connection = demoConnection();
       const [first, second] = await seed(connection, 2);

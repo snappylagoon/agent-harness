@@ -25,6 +25,18 @@ describe("groupSessions", () => {
     expect(groups.attention.map((item) => item.id)).toEqual(attention);
     expect(groups.rest.map((item) => item.id)).toEqual(rest);
   });
+
+  test.each([
+    ["pinned sessions leave rest in the sorted order", new Set<string>(), "", new Set(["a", "d"]), [], ["d", "a"], ["g", "b", "c"]],
+    ["an approval takes priority over a pin and appears once", new Set(["a"]), "", new Set(["a", "c"]), ["a"], ["c"], ["d", "g", "b"]],
+    ["the query filters the pinned part too", new Set<string>(), "gamma", new Set(["a", "c"]), [], ["c"], []],
+    ["an archived pinned session is never listed, even when it matches", new Set(["e"]), "older", new Set(["e", "f"]), [], [], []],
+  ] as [string, Set<string>, string, Set<string>, string[], string[], string[]][])("%s", (_name, waiting, query, pinned, attention, pinnedIds, rest) => {
+    const groups = groupSessions(rows, waiting, query, { pinned });
+    expect(groups.attention.map((item) => item.id)).toEqual(attention);
+    expect(groups.pinned.map((item) => item.id)).toEqual(pinnedIds);
+    expect(groups.rest.map((item) => item.id)).toEqual(rest);
+  });
 });
 
 describe("groupSessions with Smart sort", () => {
@@ -47,6 +59,11 @@ describe("groupSessions with Smart sort", () => {
     const groups = groupSessions(rows, waiting, "", { sort, tiers });
     expect(groups.attention.map((one) => one.id)).toEqual(attention);
     expect(groups.rest.map((one) => one.id)).toEqual(rest);
+  });
+
+  test("Smart sort also applies within pinned sessions", () => {
+    const groups = groupSessions(rows, new Set(), "", { sort: SortMode.Smart, tiers, pinned: new Set(["a", "b"]) });
+    expect(groups.pinned.map((one) => one.id)).toEqual(["b", "a"]);
   });
 
   test("Smart without tiers yet keeps the Recent order", () => {

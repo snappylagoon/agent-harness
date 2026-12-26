@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "cn";
+import { ROW_ACTION_VIEW } from "../sidebar/RowContextMenu";
+import { RowAction } from "../sidebar/RowMenu";
 import { Tip } from "../sidebar/Tip";
 import { useSessionActions } from "./Actions";
 import { isArchived, sessionName } from "./Edit";
@@ -17,7 +19,9 @@ import { useOpenAutomation } from "../automation/AutomationProvider";
 
 export type SessionMenuRow = SessionRef & { readonly state: string };
 
-export function useSessionMenu({ onDeleted }: { onDeleted?: (sessionId: string) => void } = {}): { menu: (row: SessionMenuRow, options?: { className?: string; onOpenChange?: (open: boolean) => void }) => ReactNode;  handlers: (row: SessionMenuRow) => SessionMenuHandlers; dialogs: ReactNode } {
+type MenuOptions = { className?: string; onOpenChange?: (open: boolean) => void; pin?: { pinned: boolean; toggle: () => void } };
+
+export function useSessionMenu({ onDeleted }: { onDeleted?: (sessionId: string) => void } = {}): { menu: (row: SessionMenuRow, options?: MenuOptions) => ReactNode;  handlers: (row: SessionMenuRow) => SessionMenuHandlers; dialogs: ReactNode } {
   const actions = useSessionActions();
   const openAutomation = useOpenAutomation();
   const [dialog, send] = useReducer(reduceSessionDialog, CLOSED_SESSION_DIALOG);
@@ -33,7 +37,7 @@ export function useSessionMenu({ onDeleted }: { onDeleted?: (sessionId: string) 
   });
   return {
     handlers,
-    menu: (row, options = {}) => <SessionMenu row={row} {...(options.className === undefined ? {} : { className: options.className })} {...(options.onOpenChange === undefined ? {} : { onOpenChange: options.onOpenChange })} {...handlers(row)} />,
+    menu: (row, options = {}) => <SessionMenu row={row} {...options} {...handlers(row)} />,
     dialogs: (
       <>
         <RenameSessionDialog session={sessionOfDialog(dialog, SessionDialogKind.Rename)} onClose={close(SessionDialogKind.Rename)} />
@@ -51,8 +55,9 @@ export function useSessionMenu({ onDeleted }: { onDeleted?: (sessionId: string) 
 
 export type SessionMenuHandlers = { onRename: () => void; onSettings: () => void; onAutomation: () => void; onArchive: () => void; onRestore: () => void; onDelete: () => void };
 
-function SessionMenu({ row, className, onOpenChange, onRename, onSettings, onAutomation, onArchive, onRestore, onDelete }: { row: SessionMenuRow; className?: string; onOpenChange?: (open: boolean) => void } & SessionMenuHandlers) {
+function SessionMenu({ row, pin, className, onOpenChange, onRename, onSettings, onAutomation, onArchive, onRestore, onDelete }: { row: SessionMenuRow } & MenuOptions & SessionMenuHandlers) {
   const archived = isArchived(row);
+  const pinAction = ROW_ACTION_VIEW[pin?.pinned ? RowAction.Unpin : RowAction.Pin];
   const name = sessionName(row.title);
   return (
     <DropdownMenu {...(onOpenChange === undefined ? {} : { onOpenChange })}>
@@ -68,6 +73,7 @@ function SessionMenu({ row, className, onOpenChange, onRename, onSettings, onAut
         </DropdownMenuTrigger>
       </Tip>
       <DropdownMenuContent side="right" align="start" className="w-44">
+        {pin && !archived && <DropdownMenuItem onClick={pin.toggle}><pinAction.Icon />{pinAction.label}</DropdownMenuItem>}
         <DropdownMenuItem onClick={onAutomation}><CodeIcon />Automation scripts</DropdownMenuItem>
         {archived ? (
           <>

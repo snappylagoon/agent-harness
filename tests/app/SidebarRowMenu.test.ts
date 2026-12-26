@@ -22,8 +22,14 @@ describe("rowActions", () => {
   test.each([
     [RowKind.Chat, FACTS, ["open", "open_split", "rename", "settings", "automation", "copy_id", "archive"]],
     [RowKind.Chat, { ...FACTS, dock: false }, ["open", "rename", "settings", "automation", "copy_id", "archive"]],
+    [RowKind.Chat, { ...FACTS, pinned: false }, ["open", "open_split", "pin", "rename", "settings", "automation", "copy_id", "archive"]],
+    [RowKind.Chat, { ...FACTS, pinned: true }, ["open", "open_split", "unpin", "rename", "settings", "automation", "copy_id", "archive"]],
     [RowKind.Orchestrator, FACTS, ["open", "open_split", "open_tasks", "rename", "settings", "automation", "copy_id", "archive"]],
+    [RowKind.Orchestrator, { ...FACTS, pinned: false }, ["open", "open_split", "open_tasks", "pin", "rename", "settings", "automation", "copy_id", "archive"]],
+    [RowKind.Orchestrator, { ...FACTS, pinned: true }, ["open", "open_split", "open_tasks", "unpin", "rename", "settings", "automation", "copy_id", "archive"]],
     [RowKind.SubAgent, FACTS, ["open", "open_split", "open_parent", "copy_id"]],
+    [RowKind.SubAgent, { ...FACTS, pinned: false }, ["open", "open_split", "open_parent", "copy_id"]],
+    [RowKind.SubAgent, { ...FACTS, pinned: true }, ["open", "open_split", "open_parent", "copy_id"]],
     [RowKind.SubAgent, { ...FACTS, running: true }, ["open", "open_split", "open_parent", "stop", "copy_id"]],
     [RowKind.SubAgent, { ...FACTS, unseen: true }, ["open", "open_split", "open_parent", "mark_seen", "copy_id"]],
   ] as const)("%s with %j offers %j", (kind, facts, expected) => {

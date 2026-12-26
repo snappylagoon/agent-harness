@@ -31,6 +31,7 @@ import { RowContextMenu } from "./RowContextMenu";
 import { REVEAL_CELL, REVEAL_ROW, useRowReveal } from "./RowReveal";
 import type { RowAction } from "./RowMenu";
 import { rowActions, rowKind } from "./RowMenu";
+import { useSessionPins } from "./SessionPins";
 import { useScopedSessions } from "./ScopedSessions";
 import { Tip, TooltipGroup } from "./Tip";
 import { useSessionCheckouts } from "../workspaces/ProjectCheckouts";
@@ -63,8 +64,8 @@ const SESSION_LINK = "block pt-1 outline-none after:absolute after:inset-y-0 aft
 
 const SESSION_ROW = "rounded-lg px-1 hover:bg-sidebar-accent/50 has-[[aria-current=page]]:bg-sidebar-accent has-[[aria-haspopup=menu][aria-expanded=true]]:bg-sidebar-accent";
 
-function SessionItem({ row, current, to, activity, tier, approval = false, showTier = false, checkout, projectId }: {
-  row: SessionRow; current: boolean; to: string; activity: SessionActivity | undefined; tier?: AttentionItem; approval?: boolean; showTier?: boolean; checkout?: Checkout; projectId: string | null;
+function SessionItem({ row, pinned, current, to, activity, tier, approval = false, showTier = false, checkout, projectId }: {
+  row: SessionRow; pinned?: boolean; current: boolean; to: string; activity: SessionActivity | undefined; tier?: AttentionItem; approval?: boolean; showTier?: boolean; checkout?: Checkout; projectId: string | null;
 }) {
   const drag = useRowDrag(row.id);
   const prefetch = usePrefetchTranscript();
@@ -75,7 +76,7 @@ function SessionItem({ row, current, to, activity, tier, approval = false, showT
     <div className="group/session-row min-w-0 pb-1 text-muted-foreground">
       <Tip label={sessionTitle(row)} side="right">
         <Link to={to} {...drag} onPointerEnter={warm} onFocus={warm} onClick={press} aria-current={current ? "page" : undefined} className={cn(SESSION_LINK, "aria-[current=page]:text-foreground")}>
-          <SessionRowTitle row={row} approval={approval} indicator={indicator} />
+          <SessionRowTitle row={row} pinned={pinned} approval={approval} indicator={indicator} />
         </Link>
       </Tip>
       <SessionRowDetails row={row} approval={approval} indicator={indicator} tier={showTier ? tier : undefined} checkout={checkout}
@@ -116,7 +117,8 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
   const smart = sort === SortMode.Smart;
   const tiers = useAttentionTiers(projectId).data;
   const activity = useSessionActivity();
-  const groups = useMemo(() => groupSessions(sessions.data ?? [], needsApproval, query, { sort, tiers }), [sessions.data, needsApproval, query, sort, tiers]);
+  const { pinned, setPinned, isPinned } = useSessionPins(projectId);
+  const groups = useMemo(() => groupSessions(sessions.data ?? [], needsApproval, query, { sort, tiers, pinned }), [sessions.data, needsApproval, query, sort, tiers, pinned]);
   const tierOf = (id: string): AttentionItem | undefined => tiers?.get(id);
   const { menu, handlers, dialogs } = useSessionMenu({ onDeleted: (id) => (id === currentId ? navigate(SESSIONS_ROUTE) : undefined) });
   const { rootId } = useRootScope(currentId);
@@ -130,15 +132,16 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
     ? panePath({ ...domain, sessionId: id }, `chat:${id}`)
     : pathFor(SESSION_ROUTE, { id });
   const run = useRowActionRunner();
-  const withMenu = (row: SessionRow & SessionMenuRow, item: ReactNode) => {
+  const renderRow = (row: SessionRow & SessionMenuRow) => {
+    const pin = isPinned(row.id);
     const rowLabel = `Actions for ${sessionTitle(row)}`;
-    const rowActionsList = rowActions(rowKind({ subAgent: false, inProject: projectId !== null }), { dock, running: false, unseen: false });
-    const rowRun = (action: RowAction): void => run(action, { id: row.id, rootId: row.id === currentId ? row.id : null, dialogs: handlers(row) });
-    const rowMenu = (onOpenChange: (open: boolean) => void): ReactNode => menu(row, { onOpenChange });
+    const rowActionsList = rowActions(rowKind({ subAgent: false, inProject: projectId !== null }), { dock, running: false, unseen: false, pinned: pin });
+    const rowRun = (action: RowAction): void => run(action, { id: row.id, setPinned, rootId: row.id === currentId ? row.id : null, dialogs: handlers(row) });
+    const rowMenu = (onOpenChange: (open: boolean) => void): ReactNode => menu(row, { onOpenChange, pin: pin === undefined ? undefined : { pinned: pin, toggle: () => setPinned(row.id, !pin) } });
     return (
       <li key={row.id}>
         <SessionSection row={row} label={rowLabel} actions={rowActionsList} run={rowRun} menu={rowMenu} currentId={currentId} focusedId={focusedId} isRoot={row.id === rootId} checkoutOf={checkoutOf} activity={activity}>
-          {item}
+          <SessionItem pinned={pin} approval={needsApproval.has(row.id)} row={row} to={targetOf(row.id)} projectId={projectId} current={isCurrent(row.id)} activity={activity.get(row.id)} tier={tierOf(row.id)} showTier={smart} checkout={checkoutOf(row.id)} />
         </SessionSection>
       </li>
     );
@@ -163,7 +166,7 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
     default:
       return assertNever(state, "load state");
   }
-  const empty = groups.attention.length === 0 && groups.rest.length === 0;
+  const empty = groups.attention.length === 0 && groups.pinned.length === 0 && groups.rest.length === 0;
   const none = query.trim() === "" ? "No sessions yet." : "No session matches.";
   return (
     <TooltipGroup>
@@ -179,8 +182,11 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
         <p className="px-2 py-2 text-xs text-muted-foreground">{none}</p>
       ) : (
         <ul aria-label="Sessions" className="flex flex-col gap-1">
-          {groups.attention.map((row) => withMenu(row, <SessionItem approval row={row} to={targetOf(row.id)} projectId={projectId} current={isCurrent(row.id)} activity={activity.get(row.id)} tier={tierOf(row.id)} showTier={smart} checkout={checkoutOf(row.id)} />))}
-          {groups.rest.map((row) => withMenu(row, <SessionItem row={row} to={targetOf(row.id)} projectId={projectId} current={isCurrent(row.id)} activity={activity.get(row.id)} tier={tierOf(row.id)} showTier={smart} checkout={checkoutOf(row.id)} />))}
+          {groups.attention.map(renderRow)}
+          {groups.pinned.length > 0 && <li role="presentation" className="px-2 text-xs font-medium text-muted-foreground">Pinned</li>}
+          {groups.pinned.map(renderRow)}
+          {groups.pinned.length > 0 && groups.rest.length > 0 && <li role="presentation" className="px-2 text-xs font-medium text-muted-foreground">Sessions</li>}
+          {groups.rest.map(renderRow)}
         </ul>
       )}
       {dialogs}

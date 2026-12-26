@@ -74,6 +74,28 @@ lead's caller) with its own timeline, turns, messages, tool calls, events, usage
 
 **Start.** `SessionDelegateRunner.run` lets the event loop turn once (one timer turn, `yieldToLoop`) before it reads anything, and once more after the child turn is committed and before it runs it. The storage driver is synchronous, so without these two points the N children of one tool batch start as one busy stretch of the main thread (1 s at N = 4) that starves the timers of the host. The yields sit between whole units of work: no transaction of the caller is open and no lease is held.
 
+### Delegated model and reasoning execution (integration pending)
+
+The intended public input and precedence are in [per-subagent reasoning overrides](AGENTS.md#per-subagent-reasoning-overrides-intended-contract-integration-pending). On this base, `packages/agent/src/Delegates.ts` offers and forwards `model`, while only the internal runner input accepts `reasoning`; the public reasoning path still needs implementation.
+
+`SessionDelegateRunner` in `packages/sessions/src/services/SessionSubAgents.ts` already selects an explicit internal reasoning value before inherited reasoning. It inherits for the same model and clears inherited reasoning on an explicit model switch. It writes the selection to child labels and supplies `generation.text.model` / `generation.text.reasoning` in the initial `startTurn` settings. Later turns consume stored child labels through `withSessionLabels` in `packages/sessions/src/services/TurnStart.ts`; an explicit request reasoning takes precedence, and switching the request model suppresses inherited label reasoning. The initial child session-settings row stores permissions, harness and references, without those generation choices. Integration should reuse the existing durable label/turn-start path rather than add a competing source of generation state. The generation override also has a parse fallback that can drop reasoning and keep only the model; explicit public input must be rejected rather than relying on that fallback.
+
+The integration must preserve these invariants across execution:
+
+| Boundary or event | Required outcome |
+|---|---|
+| Each grouped entry or individual tool call | Validate explicit reasoning against the resolved model before that child/job starts; forward it to the runner |
+| Child creation and first-turn commit | Persist the child's generation selection in the existing child configuration consumed at turn start and apply it to the first turn |
+| Waiting for a delegate slot | Keep the accepted selection; later lead changes must not rewrite a queued child's choice |
+| Child execution and subsequent model calls | Use the shared capability adapter and provider converter; Flash Medium emits native High |
+| Follow-up, retry or host reload | Read the durable child selection without relying on the original tool invocation or an in-memory closure |
+| Explicit later child setting change | Use the new selection on subsequent turns; leave completed turn snapshots unchanged |
+| Validation failure, cancellation or late job result | Do not silently substitute reasoning or mutate another child's settings; keep existing cancellation and job-delivery ownership |
+
+Assumptions to verify during integration: durable labels, effective settings and turn snapshots agree; follow-ups read the saved child choice; both tool forms and queued/background execution behave alike. The existing label reader is a durability mechanism; follow-up and reload tests still need to prove the public override reaches it and that later setting changes take precedence. Existing job delivery continues to report completion independently of the chosen model or effort. No runtime, catalogue, Settings or guarded tool-description change is included in this documentation slice.
+
+### Inherited permissions
+
 A child inherits the parent turn's effective permission grant, including restrictions on that turn, in its session settings.
 Explicit child restrictions can narrow that grant; a child cannot widen a manual parent to Full access or discard parent ask,
 deny, denied-command or read-only shell rules. A Full access child can create and edit files and run shell writes in its

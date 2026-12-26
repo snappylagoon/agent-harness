@@ -89,6 +89,7 @@ export function codexPermissionsFor(
 }
 
 export class CodexBinding implements IAiCliBinding {
+  readonly imageInput = "native" as const;
   readonly name = NAME;
   readonly executable = "codex";
   readonly recordedAgainst = RECORDED_AGAINST;

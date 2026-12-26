@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import type { IAiCliBinding } from "@agent-harness/agent/harness/cli/Harness";
 import type { AiCliEvent } from "@agent-harness/agent/harness/cli/Events";
 import type { AiHostPlan } from "@agent-harness/agent/harness/cli/Host";
-import { AiPermissionMode, AiShellProfile, AiToolAccess, aiPermissionSettingsEffectiveMode, conversationPrompt, type IAiHarnessServices, type AiAgentContext, type CliReplayLimits } from "@agent-harness/agent";
+import { AiPermissionMode, AiShellProfile, AiToolAccess, aiPermissionSettingsEffectiveMode, conversationPrompt, promptImages, type IAiHarnessServices, type AiAgentContext, type CliReplayLimits } from "@agent-harness/agent";
 import type { AiCliLaunch, AiCliRefusal, IAiCliModelEndpoint } from "@agent-harness/agent/harness/cli/Route";
 import { BEDROCK_CONVERSE, OLLAMA, newId, type IAiGenerator, AiStopReason, AiUsageSchema } from "@agent-harness/core";
 import type { AiUsage } from "@agent-harness/core/generation/Result";
@@ -153,7 +153,10 @@ export type ClaudeStreamUserFrame = {
   readonly uuid: string;
   readonly message: {
     readonly role: "user";
-    readonly content: readonly { readonly type: "text"; readonly text: string }[];
+    readonly content: readonly (
+      | { readonly type: "text"; readonly text: string }
+      | { readonly type: "image"; readonly source: { type: "base64"; media_type: string; data: string } }
+    )[];
   };
   readonly parent_tool_use_id: null;
   readonly session_id?: string;
@@ -169,11 +172,14 @@ export function claudeUserMessageFrame(
   prompt: string,
   identity: ClaudeSessionIdentity,
   uuid: string = newId(),
+  images: ReturnType<typeof promptImages> = [],
 ): ClaudeStreamUserFrame {
   const frame = {
     type: "user" as const,
     uuid,
-    message: { role: "user" as const, content: [{ type: "text" as const, text: prompt }] },
+    message: { role: "user" as const, content: [{ type: "text" as const, text: prompt }, ...images.map(({ mimeType, data }) => ({
+      type: "image" as const, source: { type: "base64" as const, media_type: mimeType, data },
+    }))] },
     parent_tool_use_id: null,
   };
   return identity.mode === ClaudeSessionMode.Ephemeral ? frame : { ...frame, session_id: identity.sessionId };
@@ -235,6 +241,7 @@ export function claudePermissionMode(mode: AiPermissionMode, readOnly = false): 
 }
 
 export class ClaudeCodeBinding implements IAiCliBinding {
+  readonly imageInput = "native" as const;
   readonly name = NAME;
   readonly executable = "claude";
   readonly recordedAgainst = RECORDED_AGAINST;
@@ -283,9 +290,9 @@ export class ClaudeCodeBinding implements IAiCliBinding {
     const streaming = this.streamInput(options);
     const argv = [
       "-p",
-      ...(streaming === null
+      ...(streaming === null && !context.turn.messages?.[0]?.content.some(part => part.kind === "file" && part.source.kind === "bytes" && part.mediaType.startsWith("image/"))
         ? []
-        : ["--input-format", "stream-json", ...(streaming.replay ? ["--replay-user-messages"] : [])]),
+        : ["--input-format", "stream-json", ...(streaming?.replay ? ["--replay-user-messages"] : [])]),
       "--output-format",
       "stream-json",
       "--verbose",
@@ -392,17 +399,22 @@ export class ClaudeCodeBinding implements IAiCliBinding {
 
   prompt(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): string {
     const model = typeof options?.model === "string" ? options.model : null;
-    return conversationPrompt(context, limits ?? (model === null ? undefined : documentedHarnessModelLimits(model)));
+    const text = conversationPrompt(context, limits ?? (model === null ? undefined : documentedHarnessModelLimits(model)));
+    const images = promptImages(context);
+    if (!images.length || this.streamInput(options ?? {}) !== null) return text;
+    // One user frame followed by EOF. This does not enable live steering.
+    const identity = claudeSessionIdentity(options ?? {}) ?? { mode: ClaudeSessionMode.Ephemeral };
+    return JSON.stringify(claudeUserMessageFrame(text, identity, undefined, images)) + "\n";
   }
 
   inputFrames(
-    _context: AiAgentContext,
+    context: AiAgentContext,
     _step: IAiHarnessServices,
     prompt: string,
     options: Readonly<Record<string, unknown>>,
   ): readonly string[] | null {
     const streaming = this.streamInput(options);
-    return streaming === null ? null : [JSON.stringify(claudeUserMessageFrame(prompt, streaming.identity))];
+    return streaming === null ? null : [JSON.stringify(claudeUserMessageFrame(prompt, streaming.identity, undefined, promptImages(context)))];
   }
 
   hostEnv(_plan: AiHostPlan): Record<string, string> {

@@ -15,6 +15,8 @@ import {
   type AiText,
   type IAiFileResolver,
 } from "@agent-harness/core";
+import { multimodalInTextOut } from "@agent-harness/core/models/Capabilities";
+import { AiFileMedium } from "@agent-harness/core/Media";
 import type { AiAgentContext } from "../../records/Context";
 import type { IAiHarnessServices } from "../Services";
 import { roughTextTokens } from "@agent-harness/core/Tokens";
@@ -70,7 +72,7 @@ export function continuedConversationPrompt(context: AiAgentContext): string {
   return [...latestTurnNotes([first]), aiMessageSentText(first)].join("\n\n");
 }
 
-const ATTACHMENT_LINK = /\[((?:[^\[\]\\\r\n])+(?:\\(?:[[\]\\])\r?\n?)*)\]\((?:attachment|agh-attachment|agh-file):([A-Za-z0-9._:-]{1,200})\)/g;
+const ATTACHMENT_LINK = /\[((?:[^\[\]\\\r\n])+(?:\\(?:[[\]\\])\r?\n?)*)\]\((?:image|attachment|agh-attachment|agh-file):([A-Za-z0-9._:-]{1,200})\)/g;
 
 function attachmentNotInlined(ref: AiStoredFileRef, reason: string): AiText {
   return { kind: "text", text: `[attachment ${JSON.stringify(ref.name ?? "file")} was not inlined: ${reason}]` };
@@ -95,22 +97,45 @@ function withInlinedTokens(content: readonly ContentPart[], inlined: ReadonlySet
   return changedAny ? out : content;
 }
 
+const imageCapabilities = multimodalInTextOut({
+  contextTokens: STORED_FILE_TEXT_CAPABILITIES.input.maxTokens,
+  outputTokens: 1,
+  modalities: [AiFileMedium.Image],
+  limits: { image: { formats: ["image/png", "image/jpeg", "image/webp", "image/gif"] } },
+});
+
+export function promptImages(context: AiAgentContext) {
+  return (context.turn.messages?.[0]?.content ?? []).flatMap(part =>
+    part.kind === "file" && part.source.kind === "bytes" && part.mediaType.startsWith("image/")
+      ? [{ mimeType: part.mediaType, data: Buffer.from(part.source.data).toString("base64") }]
+      : []);
+}
+
+export async function nativeSteer(context: AiAgentContext, message: AiMessage, step: IAiHarnessServices, images: boolean) {
+  const messages = [message];
+  const resolved = await promptContextResolved({ ...context, messages, turn: { ...context.turn, messages } }, step.files, images);
+  return { text: continuedConversationPrompt(resolved), images: images ? promptImages(resolved) : [] };
+}
+
 /** The context a prompt renders: stored text files are inlined, a copy is built, and the stored messages keep their references. */
 export async function promptContextResolved(
   context: AiAgentContext,
   files: IAiFileResolver | null | undefined,
+  images = false,
 ): Promise<AiAgentContext> {
   if (files === null || files === undefined || !carriesStoredFile(context.messages)) {
     return context;
   }
+  const start = context.messages.length - context.turn.messages.length;
+  const current = images ? context.messages[start]?.content : undefined;
   const inlined = new Set<string>();
   const safe: IAiFileResolver = {
     async resolve(ref, capabilities) {
       let reason: string;
       try {
-        const given = await files.resolve(ref, capabilities);
+        const given = await files.resolve(ref, current?.includes(ref) ? imageCapabilities : capabilities);
         if (!isAiCallError(given)) {
-          if (given.kind === "text") {
+          if (given.kind === "text" || (given.kind === "file" && given.source.kind === "bytes")) {
             inlined.add(ref.source.fileId);
           }
           return given;
@@ -131,7 +156,6 @@ export async function promptContextResolved(
     const content = withInlinedTokens(message.content, inlined);
     return content === message.content ? message : AiMessageSchema.parse({ ...message, content });
   });
-  const start = context.messages.length - context.turn.messages.length;
   return {
     ...context,
     messages,

@@ -64,6 +64,7 @@ function text(value: unknown): string {
 }
 
 export class PiBinding implements IAiCliBinding {
+  readonly imageInput = "file" as const;
   readonly name = NAME;
   readonly executable = "pi";
   readonly recordedAgainst = RECORDED_AGAINST;

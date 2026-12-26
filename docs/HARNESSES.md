@@ -209,6 +209,7 @@ Facts behind it:
   rendered, stored text attachments in those messages are resolved into their labelled text part (same 100,000-character cap
   and escaping as the model path) and their `[name](attachment:<id>)` link becomes the label; a file that cannot be read
   keeps its link and gets a short note instead of failing the turn. The recorded messages keep the `stored_file` reference.
+  Current-message PNG, JPEG, GIF and WebP images use Codex data URLs, Claude Code image blocks in a single JSON frame followed by EOF, Pi temporary `@file` arguments, or ACP image blocks when the peer advertises image support. Codex and ACP also resolve images on steering messages. History replay stays text-only. Pi temporary images are removed when the invocation ends.
   The replayed
   conversation is capped at `REPLAY_TOKENS = 60_000` rough tokens: newest messages are kept, a summary is always kept, and
   the loop stops at the first non-summary message that does not fit, with a note `(N earlier messages are left out: too long to

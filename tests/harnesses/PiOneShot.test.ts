@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
+import { AiMessageSchema, AiRole } from "@agent-harness/core";
 import { CliHarness } from "@agent-harness/agent/harness/cli/index";
 import type { AiHarnessSignal } from "@agent-harness/agent/harness/Signals";
 import { PiBinding } from "@agent-harness/harnesses";
@@ -25,7 +26,7 @@ if (argv.includes("--version")) {
   process.exit(0);
 }
 const stdin = await Bun.stdin.text();
-appendFileSync(process.env.PI_RECORD!, JSON.stringify({ argv, stdin }) + "\\n");
+appendFileSync(process.env.PI_RECORD!, JSON.stringify({ argv, stdin, image: argv.some(arg => arg.startsWith("@")) ? await Bun.file(argv.at(-1).slice(1)).size : null }) + "\\n");
 const USAGE = { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, cost: { total: 0 } };
 const call = { type: "toolCall", id: "tc-1", name: "read", arguments: { path: "notes.txt" } };
 const first = { role: "assistant", content: [call], model: "stub-model", usage: USAGE, stopReason: "toolUse", timestamp: 1 };
@@ -137,6 +138,23 @@ describe("Pi JSON mode stays one-shot", () => {
       harness.stop();
     }
   }, 30_000);
+
+  test("Pi can read an image during the turn and the temporary file is removed afterwards", async () => {
+    const path = join(dir, "image.json");
+    const harness = new CliHarness(new PiBinding(), { cwd: dir, command: [process.execPath, stub], env: { PI_RECORD: path } });
+    const ctx = agentContext([AiMessageSchema.parse({ role: AiRole.USER, id: "u1", content: [
+      { kind: "text", text: "describe" },
+      { kind: "file", mediaType: "image/png", source: { kind: "bytes", data: new Uint8Array([1, 2, 3]) } },
+    ] })], { turnLength: 1 });
+    try {
+      for await (const _ of harness.signals(ctx, await servicesOf())) {}
+      const call = JSON.parse(readFileSync(path, "utf8"));
+      expect(call.image).toBe(3);
+      expect(existsSync(call.argv.at(-1).slice(1))).toBe(false);
+    } finally {
+      harness.stop();
+    }
+  });
 
   test("two turns are two one-shot children with the same persisted session id", async () => {
     const sessionId = "33333333-3333-4333-8333-333333333333";

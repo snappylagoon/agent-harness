@@ -16,8 +16,8 @@ import type { AiSkill } from "@agent-harness/agent";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { countBroken, resolveSkillReferences } from "@agent-harness/plugin-skills";
 import type { IReferenceServer, IRegistryTool, ISkillReferenceScope, ISkillReferences } from "@agent-harness/plugin-skills";
-import { SKILL_NAME_RULE, writeSkillFolder } from "@agent-harness/plugin-skills/Authored";
-import { readSkillFiles, skillFolderSnapshot } from "@agent-harness/plugin-skills/Directory";
+import { SKILL_NAME_RULE, renameSkillFolder, writeSkillFolder } from "@agent-harness/plugin-skills/Authored";
+import { readSkillFiles, readSkillFolder, skillFolderSnapshot } from "@agent-harness/plugin-skills/Directory";
 import type { ISkillFolderEntry, SkillsFiles } from "@agent-harness/plugin-skills/Directory";
 import type { PluginOrigin } from "@agent-harness/protocol/wire";
 import type { ICommandGate, Session } from "@agent-harness/sessions";
@@ -547,10 +547,24 @@ const reasonOf = (error: unknown): string => (error instanceof Error ? error.mes
 
 export async function putSkill(
   host: IHost,
-  input: { readonly name: string; readonly skillMd: string; readonly files?: Readonly<Record<string, string>>; readonly expectedRevision?: string; readonly note?: string; readonly caller?: SkillCaller },
+  input: {
+    readonly name: string;
+    readonly skillMd: string;
+    readonly files?: Readonly<Record<string, string>>;
+    readonly expectedRevision?: string;
+    readonly note?: string;
+    readonly previousName?: string;
+    readonly caller?: SkillCaller;
+  },
 ): Promise<{ readonly skill: SkillDetailed; readonly contentHash: string; readonly version: number | null; readonly history?: "skipped_too_large" }> {
   if (!SKILL_NAME_RULE.test(input.name)) {
     throw new SessionRefused("invalid_input", `"${input.name}" is not a skill name: lowercase words joined by single hyphens`);
+  }
+  if (input.previousName !== undefined && !SKILL_NAME_RULE.test(input.previousName)) {
+    throw new SessionRefused("invalid_input", `"${input.previousName}" is not a skill name: lowercase words joined by single hyphens`);
+  }
+  if (input.previousName !== undefined && input.previousName !== input.name) {
+    return await renameSkill(host, input, input.previousName);
   }
   const target = writeTargetOf(host, input.name);
   if (input.expectedRevision !== undefined && liveHashOf(target.folder) !== input.expectedRevision) {
@@ -574,6 +588,76 @@ export async function putSkill(
         source: "api",
         ...(input.note === undefined ? {} : { note: input.note }),
         parentVersion: recorder.latestOf("skill", input.name),
+      });
+      version = recorded.version;
+      history = recorded.history;
+    } catch (error) {
+      console.warn(`skill history could not record '${input.name}': ${reasonOf(error)}`);
+    }
+  }
+  return {
+    skill: skillDetailed(host, input.name, { scope: {}, fingerprint: "" }),
+    contentHash: skillContentHash(String(snapshot["skillMd"]), snapshot["files"] as Record<string, string>),
+    version,
+    ...(history === undefined ? {} : { history }),
+  };
+}
+
+async function renameSkill(
+  host: IHost,
+  input: {
+    readonly name: string;
+    readonly skillMd: string;
+    readonly files?: Readonly<Record<string, string>>;
+    readonly expectedRevision?: string;
+    readonly note?: string;
+    readonly caller?: SkillCaller;
+  },
+  previousName: string,
+): Promise<{ readonly skill: SkillDetailed; readonly contentHash: string; readonly version: number | null; readonly history?: "skipped_too_large" }> {
+  const source = writeTargetOf(host, previousName);
+  if (!existsSync(join(source.folder, "SKILL.md"))) {
+    throw new SessionNotFound(InspectErrorCode.SkillNotFound, `no skill named '${previousName}' is mounted`);
+  }
+  if (host.kernel.root.skills.list().some((one) => one.id === input.name) || existsSync(join(source.root, input.name))) {
+    throw new SessionRefused("invalid_input", `a skill named '${input.name}' already exists: choose another name`);
+  }
+  if (input.expectedRevision !== undefined && liveHashOf(source.folder) !== input.expectedRevision) {
+    throw new SessionConflict(AiErrorCode.VersionConflict, `'${previousName}' changed since it was read (revision ${input.expectedRevision}): read it again`);
+  }
+  let oldSnapshot: Record<string, unknown>;
+  try {
+    oldSnapshot = skillFolderSnapshot(source.folder, readSkillFolder(source.folder).skill);
+  } catch (error) {
+    throw new SessionRefused("invalid_input", `'${previousName}' cannot be read: ${reasonOf(error)}`);
+  }
+  let written: ReturnType<typeof renameSkillFolder>;
+  try {
+    written = renameSkillFolder(source.root, previousName, input.name, input.skillMd, input.files ?? {});
+  } catch (error) {
+    throw new SessionRefused("invalid_input", reasonOf(error));
+  }
+  skillFilesOf(host)?.refresh();
+  const targetFolder = join(source.root, input.name);
+  const snapshot = skillFolderSnapshot(targetFolder, written.skill);
+  const recorder = versionsOf(host);
+  const author = input.caller?.id ?? null;
+  let version: number | null = null;
+  let history: "skipped_too_large" | undefined;
+  if (recorder?.enabled === true) {
+    try {
+      await recorder.recordFull("skill", previousName, oldSnapshot, { author: null, source: "system" });
+      await recorder.recordFull("skill", previousName, null, { author, source: "api" });
+    } catch (error) {
+      console.warn(`skill history could not record the rename of '${previousName}': ${reasonOf(error)}`);
+    }
+    try {
+      const recorded = await recorder.recordFull("skill", input.name, snapshot, {
+        author,
+        source: "api",
+        ...(input.note === undefined ? {} : { note: input.note }),
+        parentVersion: null,
+        renamedFrom: previousName,
       });
       version = recorded.version;
       history = recorded.history;

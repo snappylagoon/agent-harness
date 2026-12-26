@@ -136,4 +136,15 @@ describe("the fake dispatch", () => {
     expect(file).toMatchObject({ status: 200, contentType: "text/plain", contentLength: 2 });
     expect(await file.text()).toBe("hi");
   });
+
+  test("skills.put sends previousName as previous_name", async () => {
+    const seen: Record<string, unknown>[] = [];
+    const client = createLocalClient(async ({ params }) => {
+      seen.push(params);
+      throw new Error("stop after the params");
+    });
+    await expect(client.skills.put({ name: "new-name", previousName: "old-name", skillMd: "---\nname: new-name\n---\nbody\n", files: {} })).rejects.toThrow("stop after the params");
+    expect(seen[0]).toMatchObject({ name: "new-name", previous_name: "old-name", skill_md: "---\nname: new-name\n---\nbody\n", files: {} });
+    expect(seen[0]).not.toHaveProperty("previousName");
+  });
 });

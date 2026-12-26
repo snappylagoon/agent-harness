@@ -57079,7 +57079,7 @@
       },
       "put": {
         "operationId": "skills_put",
-        "summary": "Write a user-owned skill: its SKILL.md and the text files beside it, gated as `skill_write` is. A skill of another origin is refused",
+        "summary": "Write a user-owned skill: its SKILL.md and the text files beside it, gated as `skill_write` is. With `previous_name`, rename that user-owned skill to `name`. A skill of another origin is refused",
         "tags": [
           "skills"
         ],
@@ -57097,7 +57097,7 @@
             "schema": {
               "type": "string",
               "minLength": 1,
-              "description": "The skill's name (its folder)"
+              "description": "The skill's name (its folder); with `previous_name`, the new name, which must match the name in the `skill_md` front matter"
             }
           },
           {
@@ -57117,7 +57117,7 @@
                   },
                   "files": {
                     "default": {},
-                    "description": "The other text files of the skill, by path inside its folder; the files not named are removed",
+                    "description": "The other text files of the skill, by path inside its folder; the files not named are removed (with `previous_name`, the skill's existing files are kept and those named here are added or replaced)",
                     "type": "object",
                     "propertyNames": {
                       "type": "string"
@@ -57127,13 +57127,17 @@
                     }
                   },
                   "expected_revision": {
-                    "description": "The `content_hash` of the version the caller read: when the skill now hashes differently, the write is `version_conflict`. Left out, the last write wins",
+                    "description": "The `content_hash` of the version the caller read (with `previous_name`, of the skill being renamed): when the skill now hashes differently, the write is `version_conflict`. Left out, the last write wins",
                     "type": "string"
                   },
                   "note": {
                     "description": "Free text kept with the new version of the history",
                     "type": "string",
                     "maxLength": 500
+                  },
+                  "previous_name": {
+                    "description": "The old name of a user-owned skill to rename to `name`; omitted, `name` is written as before. A taken name, a skill of another origin or a missing old name is refused, and a failed rename leaves the old skill as it was",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -57503,6 +57507,19 @@
             },
             "x-error-codes": [
               "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: skill_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "skill_not_found"
             ]
           },
           "409": {

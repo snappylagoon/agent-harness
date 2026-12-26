@@ -19,7 +19,7 @@ export function subAgentOpenPath(sessionId: string, open: SubAgentOpen, scope?: 
       return (scope && sessionPaneRequestPath(scope, [sessionId], SessionPlacement.Below)) ?? sessionDropPath(sessionId, SessionPlacement.Below);
     default: {
       const never: never = open;
-      throw new Error(`unknown sub-agent placement ${String(never)}`);
+      throw new Error(`unknown subagent placement ${String(never)}`);
     }
   }
 }

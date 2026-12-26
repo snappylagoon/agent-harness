@@ -33,7 +33,7 @@ const turn = (index: number): TurnView => ({
   attachments: [],
   trigger: null,
   jobId: null,
-  delegateResults: [],
+  assignmentResults: [],
   parts: [],
   tools: {},
   streaming: "",

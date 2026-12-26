@@ -10,7 +10,7 @@ import { counting, sleep } from "./CountingClient";
 import { cleanup, render, waitFor, waitUntilGone } from "./Dom";
 
 
-const POLLED = ["sessions.children", "sessions.delegates", "approvals.waiting", "turns.queue.list"];
+const POLLED = ["sessions.children", "sessions.subagents", "approvals.waiting", "turns.queue.list"];
 
 export function busRestTests(): void {
   const saved = { ...busTiming };
@@ -24,7 +24,7 @@ export function busRestTests(): void {
   });
 
   describe("the bus instead of the polls", () => {
-    test("a chat with sub-agents, at rest for many debounce periods, repeats no read the polls used to make", async () => {
+    test("a chat with subagents, at rest for many debounce periods, repeats no read the polls used to make", async () => {
       const demo = createDemoBackend({ validate: true });
       const { session } = await demo.client.sessions.create({ title: "Lead" });
       await demo.client.turns.start({ sessionId: session.id, message: "delegate a swarm" });
@@ -33,7 +33,7 @@ export function busRestTests(): void {
       const connection: Connection = { mode: "demo", client: counting(demo.client, counts), label: "Demo data (in memory)", dispose: () => demo.client.close() };
       window.location.hash = `#/sessions/${session.id}`;
       const view = render(<App connection={connection} />);
-      await waitFor(() => view.getByRole("button", { name: /4 sub-agents/ }));
+      await waitFor(() => view.getByRole("button", { name: /4 subagents/ }));
       await sleep(10 * busTiming.debounceMs);
       const before = POLLED.map((name) => counts.get(name) ?? 0);
       expect(before.every((count) => count > 0)).toBe(true);

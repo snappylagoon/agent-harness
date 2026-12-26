@@ -34,7 +34,7 @@ describe("filterArchived", () => {
     ["a search word in the model", { ...NO_FILTERS, search: "fast" }, ["c1"]],
     ["a search word in the project name", { ...NO_FILTERS, search: "borealis" }, ["p2"]],
     ["the chat kind", { ...NO_FILTERS, kind: ArchivedKind.Chat }, ["c1"]],
-    ["the sub-agent kind", { ...NO_FILTERS, kind: ArchivedKind.SubAgent }, ["s1"]],
+    ["the subagent kind", { ...NO_FILTERS, kind: ArchivedKind.SubAgent }, ["s1"]],
     ["one project", { ...NO_FILTERS, project: "pr2" }, ["p2"]],
     ["no project", { ...NO_FILTERS, project: NO_PROJECT }, ["s1", "c1"]],
     ["kind and project together", { ...NO_FILTERS, kind: ArchivedKind.Chat, project: "pr1" }, []],
@@ -49,7 +49,7 @@ describe("filterArchived", () => {
 });
 
 describe("deleteOrder", () => {
-  test("a sub-agent goes before its lead; the rest keep their order", () => {
+  test("a subagent goes before its lead; the rest keep their order", () => {
     expect(deleteOrder(rows, ["p1", "c1", "s1"])).toEqual(["s1", "p1", "c1"]);
   });
 });

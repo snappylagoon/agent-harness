@@ -524,15 +524,15 @@ export function sidebarTests(): void {
       expect(await waitFor(() => within(document.body).getByRole("dialog"))).toBeTruthy();
     });
 
-    test("a project row offers Open tasks (orchestrator), a sub-agent row the parent and no chat edits", async () => {
+    test("a project row offers Open tasks (orchestrator), a subagent row the parent and no chat edits", async () => {
       const { connection } = await seed();
       const { client } = connection;
       const project = await client.projects.create({ name: "Menus" });
       const lead = (await client.sessions.create({ title: "Lead", project: project.id })).session.id;
       await client.turns.start({ sessionId: lead, message: "delegate it" });
-      await waitFor(async () => expect((await client.sessions.delegates({ sessionId: lead })).items.length).toBe(1), { timeout: 3000 });
+      await waitFor(async () => expect((await client.sessions.subagents({ sessionId: lead })).items.length).toBe(1), { timeout: 3000 });
       open(`#/projects/${project.id}/sessions/${lead}`, connection);
-      const nested = await waitFor(() => within(sidebar()).getByRole("list", { name: "Sub-agents" }), { timeout: 5000 });
+      const nested = await waitFor(() => within(sidebar()).getByRole("list", { name: "Subagents" }), { timeout: 5000 });
       fireEvent.contextMenu(within(nested.closest("li")!).getAllByRole("link")[0]!);
       expect(await menuItems()).toContain("Open tasks");
       fireEvent.keyDown(within(document.body).getByRole("menu"), { key: "Escape" });
@@ -563,24 +563,24 @@ export function sidebarTests(): void {
     });
   });
 
-  describe("nested sub-agents", () => {
+  describe("nested subagents", () => {
     test.each(["Chats", "Projects"])("in %s the disclosure leaves parent navigation intact and the expanded child opens its chat", async (segment) => {
       const { connection } = await seed();
       const { client } = connection;
       const project = segment === "Projects" ? await client.projects.create({ name: "Hierarchy" }) : null;
       const lead = (await client.sessions.create({ title: "Lead", ...(project === null ? {} : { project: project.id }) })).session.id;
       await client.turns.start({ sessionId: lead, message: "delegate it" });
-      const child = await waitFor(async () => (await client.sessions.delegates({ sessionId: lead })).items[0]!.id, { timeout: 3000 });
+      const child = await waitFor(async () => (await client.sessions.subagents({ sessionId: lead })).items[0]!.id, { timeout: 3000 });
       const base = project === null ? "/chats" : `/projects/${project.id}`;
       open(`#/sessions/${lead}`, connection);
-      const nested = await waitFor(() => within(sidebar()).getByRole("list", { name: "Sub-agents" }), { timeout: 5000 });
-      expect(within(sidebar()).getAllByRole("list", { name: "Sub-agents" })).toHaveLength(1);
+      const nested = await waitFor(() => within(sidebar()).getByRole("list", { name: "Subagents" }), { timeout: 5000 });
+      expect(within(sidebar()).getAllByRole("list", { name: "Subagents" })).toHaveLength(1);
       expect(nested.closest("li")!.textContent).toContain("Lead");
       const parent = nested.closest("li")!.querySelector("a")!;
-      const disclosure = within(nested.closest("li")!).getByRole("button", { name: "Collapse 1 sub-agent of Lead" });
-      expect(disclosure.getAttribute("data-slot")).toBe("sub-agent-toggle");
+      const disclosure = within(nested.closest("li")!).getByRole("button", { name: "Collapse 1 subagent of Lead" });
+      expect(disclosure.getAttribute("data-slot")).toBe("subagent-toggle");
       expect(disclosure.closest("li") === nested.closest("li")).toBe(true);
-      const strip = nested.parentElement!.querySelector<HTMLElement>("[data-slot=sub-agent-strip]")!;
+      const strip = nested.parentElement!.querySelector<HTMLElement>("[data-slot=subagent-strip]")!;
       expect(strip.contains(disclosure)).toBe(true);
       expect(within(strip).getByRole("button", { name: /researcher:/ })).toBeTruthy();
       const revealRow = parent.closest("[data-reveal]")!.parentElement!;
@@ -596,21 +596,21 @@ export function sidebarTests(): void {
       const more = within(revealRow).getByRole("button", { name: "More options for Lead" });
       expect(more.parentElement!.className.split(" ")).toContain("data-[reveal=true]:opacity-100");
       expect(parent.closest("[data-reveal]") !== null).toBe(true);
-      expect(disclosure.closest("[data-slot=sub-agent-strip]") === null).toBe(false);
+      expect(disclosure.closest("[data-slot=subagent-strip]") === null).toBe(false);
       fireEvent.click(disclosure);
       expect(disclosure.getAttribute("aria-expanded")).toBe("false");
-      expect(within(sidebar()).queryByRole("list", { name: "Sub-agents" })).toBeNull();
+      expect(within(sidebar()).queryByRole("list", { name: "Subagents" })).toBeNull();
       expect(window.location.hash).toBe(`#${base}/sessions/${lead}`);
       expect(parent.getAttribute("aria-current")).toBe("page");
       expect(within(strip).getByRole("button", { name: /researcher:/ })).toBeTruthy();
-      expect(within(strip).queryByRole("button", { name: /sub-agent of/ })).toBeNull();
+      expect(within(strip).queryByRole("button", { name: /subagent of/ })).toBeNull();
       fireEvent.click(disclosure);
       const row = nested.querySelector<HTMLElement>("[data-slot=nested-agent]")!;
       expect(row.getAttribute("data-session")).toBe(child);
       expect(within(row).getByText("researcher")).toBeTruthy();
-      expect(row.querySelector("[data-slot=sub-agent-state]")).not.toBeNull();
+      expect(row.querySelector("[data-slot=subagent-state]")).not.toBeNull();
       fireEvent.click(within(row).getByRole("button"));
-      await waitFor(() => expect(within(sidebar()).getByRole("list", { name: "Sub-agents" }).querySelector("[aria-current=page]")).not.toBeNull());
+      await waitFor(() => expect(within(sidebar()).getByRole("list", { name: "Subagents" }).querySelector("[aria-current=page]")).not.toBeNull());
       expect(window.location.hash).toBe(`#${base}/sessions/${child}`);
     });
 
@@ -621,17 +621,17 @@ export function sidebarTests(): void {
         await waitFor(() => expect(row.hasAttribute("aria-current")).toBe(false));
         window.location.hash = `#/sessions/${lead}`;
       }],
-      ["a press on its sub-agent's strip icon", async (_lead: string, _child: string, row: HTMLElement) => { fireEvent.click(within(row.closest("li")!).getByRole("button", { name: /^researcher:/ })); }],
-      ["navigation to its sub-agent", async (_lead: string, child: string) => { window.location.hash = `#/sessions/${child}`; }],
+      ["a press on its subagent's strip icon", async (_lead: string, _child: string, row: HTMLElement) => { fireEvent.click(within(row.closest("li")!).getByRole("button", { name: /^researcher:/ })); }],
+      ["navigation to its subagent", async (_lead: string, child: string) => { window.location.hash = `#/sessions/${child}`; }],
     ] as const)("%s expands a collapsed tree, which can be collapsed again", async (_how, select) => {
       const connection = demoConnection();
       const { client } = connection;
       const other = (await client.sessions.create({ title: "Other" })).session.id;
       const lead = (await client.sessions.create({ title: "Lead" })).session.id;
       await client.turns.start({ sessionId: lead, message: "delegate it" });
-      const child = await waitFor(async () => (await client.sessions.delegates({ sessionId: lead })).items[0]!.id, { timeout: 3000 });
+      const child = await waitFor(async () => (await client.sessions.subagents({ sessionId: lead })).items[0]!.id, { timeout: 3000 });
       open(`#/sessions/${lead}`, connection);
-      const toggle = await waitFor(() => within(sidebar()).getByRole("button", { name: "Collapse 1 sub-agent of Lead" }), { timeout: 5000 });
+      const toggle = await waitFor(() => within(sidebar()).getByRole("button", { name: "Collapse 1 subagent of Lead" }), { timeout: 5000 });
       const row = toggle.closest("li")!.querySelector("a")!;
       fireEvent.click(toggle);
       expect(toggle.getAttribute("aria-expanded")).toBe("false");
@@ -641,14 +641,14 @@ export function sidebarTests(): void {
       expect(toggle.getAttribute("aria-expanded")).toBe("false");
     });
 
-    test("with the sub-agent's tab shown, the chat's own row is selectable again: a click shows its Chat tab and marks it, not the sub-agent", async () => {
+    test("with the subagent's tab shown, the chat's own row is selectable again: a click shows its Chat tab and marks it, not the subagent", async () => {
       const { connection } = await seed();
       const { client } = connection;
       const lead = (await client.sessions.create({ title: "Lead" })).session.id;
       await client.turns.start({ sessionId: lead, message: "delegate it" });
-      await waitFor(async () => expect((await client.sessions.delegates({ sessionId: lead })).items.length).toBe(1), { timeout: 3000 });
+      await waitFor(async () => expect((await client.sessions.subagents({ sessionId: lead })).items.length).toBe(1), { timeout: 3000 });
       open(`#/sessions/${lead}`, connection);
-      const nested = await waitFor(() => within(sidebar()).getByRole("list", { name: "Sub-agents" }), { timeout: 5000 });
+      const nested = await waitFor(() => within(sidebar()).getByRole("list", { name: "Subagents" }), { timeout: 5000 });
       const rootRow = nested.closest("li")!.querySelector("a")!;
       expect(rootRow.getAttribute("aria-current")).toBe("page");
       fireEvent.click(within(nested).getByRole("button"));

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { RailLabel, activeIndexOf, activeIndexesOf, plainOf, railMarksOf, sampleOf, tickCapacityOf } from "@agent-harness/app/features/chat/MessageRail";
 import type { RailMark } from "@agent-harness/app/features/chat/MessageRail";
-import type { DelegateResult, ToolView } from "@agent-harness/app/feed/Reducer";
+import type { AssignmentResult, ToolView } from "@agent-harness/app/feed/Reducer";
 import { TurnStage } from "@agent-harness/app/feed/TurnStage";
 import type { TurnView } from "@agent-harness/app/feed/TurnView";
 
@@ -17,7 +17,7 @@ const view = (change: Partial<TurnView> = {}): TurnView => ({
   attachments: [],
   trigger: null,
   jobId: null,
-  delegateResults: [],
+  assignmentResults: [],
   parts: [{ kind: "text", text: "It works." }],
   tools: {},
   streaming: "",
@@ -32,7 +32,7 @@ const view = (change: Partial<TurnView> = {}): TurnView => ({
   ...change,
 });
 const markOf = (change: Partial<TurnView>): RailMark => railMarksOf([view(change)])[0]!;
-const resultOf = (session: string): DelegateResult => ({ session_id: session, job_id: `job-${session}`, call_id: null, status: "done", issue: null, summary: "Done", text: "Done" });
+const resultOf = (session: string): AssignmentResult => ({ session_id: session, job_id: `job-${session}`, call_id: null, status: "done", issue: null, summary: "Done", text: "Done" });
 
 describe("the mark of a turn", () => {
   test.each([
@@ -45,11 +45,11 @@ describe("the mark of a turn", () => {
   ])("delegate refs $refs produce $expected", ({ refs, expected }) => {
     const results = refs.map((_, at) => resultOf(`child-${at}`));
     const agents = new Map(refs.map((ref, at) => [`child-${at}`, ref]));
-    expect(railMarksOf([view({ userText: "", userMessages: [], trigger: "job_result", delegateResults: results })], agents)[0]?.title).toBe(expected);
+    expect(railMarksOf([view({ userText: "", userMessages: [], trigger: "job_result", assignmentResults: results })], agents)[0]?.title).toBe(expected);
   });
 
   test("late agent metadata refreshes the cached title and stable roles reuse the mark", () => {
-    const one = view({ userText: "", userMessages: [], trigger: "job_result", delegateResults: [resultOf("child")] });
+    const one = view({ userText: "", userMessages: [], trigger: "job_result", assignmentResults: [resultOf("child")] });
     expect(railMarksOf([one])[0]?.title).toBe(RailLabel.SubAgent);
     const builder = railMarksOf([one], new Map([["child", "builder"]]))[0];
     expect(builder?.title).toBe("Builder result");
@@ -58,14 +58,14 @@ describe("the mark of a turn", () => {
   });
 
   test("a turn started by a background tool job result names the tool", () => {
-    const toolJob: DelegateResult = { session_id: null, tool: "bash", job_id: "j1", call_id: "c1", status: "done", issue: null, summary: "ok", text: "ok" };
-    expect(railMarksOf([view({ userText: "", userMessages: [], trigger: "job_result", delegateResults: [toolJob] })])[0]?.title).toBe("Background bash finished");
+    const toolJob: AssignmentResult = { session_id: null, tool: "bash", job_id: "j1", call_id: "c1", status: "done", issue: null, summary: "ok", text: "ok" };
+    expect(railMarksOf([view({ userText: "", userMessages: [], trigger: "job_result", assignmentResults: [toolJob] })])[0]?.title).toBe("Background bash finished");
   });
 
   const rows: readonly (readonly [string, Partial<TurnView>, Partial<RailMark>])[] = [
     ["title is the first non-empty line of what the person said", { userText: "\n\n  First line \nsecond" }, { title: "First line" }],
     ["a turn with only attachments is Attachment", { userText: "", userMessages: [{ messageId: null, text: "", attachments: [{ fileId: "f", name: "a.png", mediaType: "image/png" }] }] }, { title: RailLabel.Attachment }],
-    ["a turn a sub-agent's result started has its own label", { userText: "", userMessages: [], trigger: "job_result" }, { title: RailLabel.SubAgent }],
+    ["a turn a subagent's result started has its own label", { userText: "", userMessages: [], trigger: "job_result" }, { title: RailLabel.SubAgent }],
     ["nothing typed and nothing attached is Message", { userText: "", userMessages: [] }, { title: RailLabel.Message }],
     ["the preview is the final message as plain text", { parts: [{ kind: "text", text: "## Done\n\nSee [the doc](http://x) and **bold** `code`." }] }, { preview: "Done See the doc and bold code.", hasFinal: true }],
     ["the preview is the last text, not a step's text", { parts: [{ kind: "text", text: "Looking." }, { kind: "tool", callId: "c" }, { kind: "text", text: "All done." }], tools: { c: tool("c") } }, { preview: "All done.", hasFinal: true }],

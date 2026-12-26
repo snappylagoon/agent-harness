@@ -37,7 +37,7 @@ const KIND_FILTERS: readonly { readonly value: ArchivedKind | typeof ALL; readon
   { value: ALL, label: "All" },
   { value: ArchivedKind.Chat, label: "Chats" },
   { value: ArchivedKind.ProjectSession, label: "Project sessions" },
-  { value: ArchivedKind.SubAgent, label: "Sub-agents" },
+  { value: ArchivedKind.SubAgent, label: "Subagents" },
 ];
 
 type ArchivedList = { readonly sessions: readonly ArchivedSession[]; readonly projectOf: readonly (readonly [string, { readonly id: string; readonly name: string }])[] };
@@ -207,7 +207,7 @@ export function ArchivedSessionsTab() {
             </Button>
           </div>
           {rows.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No archived sessions. A session you archive from the sidebar, and a sub-agent the host archives after it finishes, is listed here.</p>
+            <p className="text-sm text-muted-foreground">No archived sessions. A session you archive from the sidebar, and a subagent the host archives after it finishes, is listed here.</p>
           ) : shown.length === 0 ? (
             <p className="text-sm text-muted-foreground">No archived session matches.</p>
           ) : (

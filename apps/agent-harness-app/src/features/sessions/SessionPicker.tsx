@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronsUpDownIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { DelegateState } from "@agent-harness/client-sdk";
+import { DelegateState as SubagentState } from "@agent-harness/client-sdk";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useSessionActivity } from "../activity/useActivity";
@@ -27,7 +27,7 @@ import { useSortMode } from "../sidebar/SortPref";
 import { StateBadge } from "../subagents/StateBadge";
 import { stateOf } from "../subagents/States";
 import type { AgentView, SubAgent } from "../subagents/States";
-import { useSubAgents } from "../subagents/useSubAgents";
+import { useChildSubagents } from "../subagents/useChildSubagents";
 import { useSessionCheckouts } from "../workspaces/ProjectCheckouts";
 import { openSubAgentOnDock } from "../layout/useDockKeys";
 import { openSession } from "./BackButton";
@@ -64,8 +64,8 @@ function PickerRows({ currentId, projectId, parent, children, rootId, sessions, 
     const indicator = rowIndicatorOf(activity.get(row.id), approval ? undefined : tier?.tier, current);
     const actions = rowActions(rowKind({ subAgent: options.child !== undefined, inProject: projectId !== null }), {
       dock,
-      running: options.child?.state === DelegateState.Working || options.child?.state === DelegateState.Blocked,
-      unseen: options.child?.state === DelegateState.Done,
+      running: options.child?.state === SubagentState.Working || options.child?.state === SubagentState.Blocked,
+      unseen: options.child?.state === SubagentState.Done,
     });
     const inRootDock = options.parent === true || options.child !== undefined || row.id === rootId;
     return (
@@ -86,7 +86,7 @@ function PickerRows({ currentId, projectId, parent, children, rootId, sessions, 
     <CommandList>
       <CommandEmpty>No session matches.</CommandEmpty>
       {parent === null ? null : <CommandGroup>{item(parent, { parent: true })}</CommandGroup>}
-      {children.length === 0 ? null : <CommandGroup heading="Sub-agents">{children.map((child) => item(child, { child: stateOf(child) }))}</CommandGroup>}
+      {children.length === 0 ? null : <CommandGroup heading="Subagents">{children.map((child) => item(child, { child: stateOf(child) }))}</CommandGroup>}
       <CommandGroup heading="Sessions">{sessions.map((session) => item(session))}</CommandGroup>
       <CommandSeparator alwaysRender />
       <CommandGroup forceMount>
@@ -107,7 +107,7 @@ export function SessionPicker({ currentId, title }: { currentId: string; title: 
   const parentId = own.data?.session.parentSessionId ?? null;
   const parentSession = useQuery({ queryKey: keys.sessions.get(parentId ?? ""), queryFn: () => client.sessions.get({ sessionId: parentId as string }), enabled: parentId !== null, retry: false });
   const rootId = parentId ?? currentId;
-  const subAgents = useSubAgents(rootId);
+  const subAgents = useChildSubagents(rootId);
   const { parent, subAgents: children } = pickerGroups({
     currentId,
     parent: parentId !== null ? parentSession.data?.session ?? null : null,

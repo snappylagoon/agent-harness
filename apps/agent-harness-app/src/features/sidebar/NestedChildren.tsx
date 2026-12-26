@@ -2,7 +2,7 @@ import { cn } from "cn";
 import { ChevronDownIcon } from "lucide-react";
 import { useCallback, useId, useState } from "react";
 
-import { DelegateState } from "@agent-harness/client-sdk";
+import { DelegateState as SubagentState } from "@agent-harness/client-sdk";
 import type { SessionActivity } from "@agent-harness/protocol";
 import { ACTIVITY_LABEL, ActivitySpinner } from "../activity/Spinners";
 import type { ActivityMap } from "../activity/useActivity";
@@ -12,7 +12,7 @@ import { StateDot } from "../attention/StateDot";
 import { agentIconOf } from "../layout/TabIcons";
 import { MarkIcon } from "../subagents/StateBadge";
 import { Mark, countLabel, shownState } from "../subagents/States";
-import { useDelegates } from "../subagents/useDelegates";
+import { useSubagents } from "../subagents/useSubagents";
 import { isArchived } from "../sessions/Edit";
 import { useFlag } from "../settings/Flags";
 import { rowView, stripDot, stripOf } from "./Agents";
@@ -30,7 +30,7 @@ import type { Checkout } from "../workspaces/ProjectCheckouts";
 
 
 export type NestedDisclosure = {
-  readonly query: ReturnType<typeof useDelegates>;
+  readonly query: ReturnType<typeof useSubagents>;
   readonly children: readonly AgentRowView[];
   readonly expanded: boolean;
   readonly toggle: () => void;
@@ -40,7 +40,7 @@ export type NestedDisclosure = {
 };
 
 export function useNestedDisclosure(rootId: string, defaultExpanded = true, selected?: string | null): NestedDisclosure {
-  const query = useDelegates({ sessionId: rootId });
+  const query = useSubagents({ sessionId: rootId });
   const children = (query.data ?? []).filter((item) => !isArchived(item)).map(rowView);
   const [stored, setStored] = useState<Disclosure>({ choice: DisclosureChoice.Default, selected: selected ?? null });
   const state = disclosureTransition(stored, { kind: DisclosureEventKind.SelectionChanged, selected });
@@ -61,10 +61,10 @@ export function SubAgentToggle({ disclosure, title }: { disclosure: NestedDisclo
   const { expanded, toggle, listId, children } = disclosure;
   const name = `${expanded ? "Collapse" : "Expand"} ${countLabel(children.length)} of ${title}`;
   return (
-    <Tip label={expanded ? "Hide sub-agents" : "Show sub-agents"} side="top">
+    <Tip label={expanded ? "Hide subagents" : "Show subagents"} side="top">
       <button
         type="button"
-        data-slot="sub-agent-toggle"
+        data-slot="subagent-toggle"
         aria-label={name}
         aria-expanded={expanded}
         aria-controls={listId}
@@ -77,13 +77,13 @@ export function SubAgentToggle({ disclosure, title }: { disclosure: NestedDisclo
   );
 }
 
-/** A sub-agent row's state, drawn as a session row draws it: a spinner or a dot, never a pill. An ask or a failed end keeps its own icon. */
+/** A subagent row's state, drawn as a session row draws it: a spinner or a dot, never a pill. An ask or a failed end keeps its own icon. */
 function SubAgentStatus({ view, activity }: { view: AgentRowView["view"]; activity: SessionActivity | undefined }) {
   const shown = shownState(view, activity);
   const marked = shown.mark === Mark.Shield || shown.mark === Mark.Cross || shown.mark === Mark.Ban;
-  const indicator = activity ?? (view.state === DelegateState.Done ? RowIndicator.DoneUnseen : RowIndicator.None);
+  const indicator = activity ?? (view.state === SubagentState.Done ? RowIndicator.DoneUnseen : RowIndicator.None);
   return (
-    <span data-slot="sub-agent-state" data-state={view.state} className="flex shrink-0 items-center gap-1">
+    <span data-slot="subagent-state" data-state={view.state} className="flex shrink-0 items-center gap-1">
       {marked ? (
         <span role="img" aria-label={shown.label} title={shown.label} className="inline-flex size-4 items-center justify-center">
           <MarkIcon mark={shown.mark} className={shown.mark === Mark.Shield ? "size-3.5 text-amber-700 dark:text-amber-400" : shown.mark === Mark.Cross ? "size-3.5 text-destructive" : "size-3.5"} />
@@ -103,13 +103,13 @@ export function NestedChildren({ rootId, currentId, title, disclosure, showStatu
   const focusedChatId = useFocusedChatSession();
   const focusedId = workspace?.selection.kind === "session" ? focusedChatId ?? null : currentId;
   if (query.isPending) {
-    return showStatus ? <p role="status" className="px-4 py-1 text-xs text-muted-foreground">Loading sub-agents...</p> : null;
+    return showStatus ? <p role="status" className="px-4 py-1 text-xs text-muted-foreground">Loading subagents...</p> : null;
   }
   if (query.isError && query.data === undefined) {
-    return showStatus ? <p role="alert" className="px-4 py-1 text-xs text-destructive">Sub-agents could not be loaded.</p> : null;
+    return showStatus ? <p role="alert" className="px-4 py-1 text-xs text-destructive">Subagents could not be loaded.</p> : null;
   }
   if (children.length === 0) {
-    return showStatus && query.isError ? <p role="alert" className="px-4 py-1 text-xs text-destructive">Sub-agents could not be refreshed.</p> : null;
+    return showStatus && query.isError ? <p role="alert" className="px-4 py-1 text-xs text-destructive">Subagents could not be refreshed.</p> : null;
   }
   const open = (id: string): void => {
     // Opening another session changes the selection; pressing the open one only shows here.
@@ -121,12 +121,12 @@ export function NestedChildren({ rootId, currentId, title, disclosure, showStatu
     <div className="pb-1">
       { }
       <div
-        data-slot="sub-agent-strip"
+        data-slot="subagent-strip"
         data-expanded={expanded}
         onClick={toggle}
         className="flex h-(--chrome-control-height) cursor-pointer items-center gap-0.5 overflow-hidden rounded-md hover:bg-sidebar-accent/50"
       >
-        <ul aria-label="Sub-agent states" className="flex min-w-0 items-center gap-0.5 overflow-hidden">
+        <ul aria-label="Subagent states" className="flex min-w-0 items-center gap-0.5 overflow-hidden">
           {strip.shown.map((child) => {
             const Icon = agentIconOf(child.name);
             const work = activity.get(child.id);
@@ -154,19 +154,19 @@ export function NestedChildren({ rootId, currentId, title, disclosure, showStatu
               </li>
             );
           })}
-          {strip.more > 0 ? <Tip label={`${strip.more} more sub-agents`}><li className="shrink-0 px-0.5 text-xs text-muted-foreground tabular-nums">+{strip.more}</li></Tip> : null}
+          {strip.more > 0 ? <Tip label={`${strip.more} more subagents`}><li className="shrink-0 px-0.5 text-xs text-muted-foreground tabular-nums">+{strip.more}</li></Tip> : null}
         </ul>
         <div className="ml-auto shrink-0" onClick={(event) => event.stopPropagation()}>
           <SubAgentToggle disclosure={disclosure} title={title} />
         </div>
       </div>
-      {query.isError ? <p role="alert" className="px-4 py-1 text-xs text-destructive">Sub-agents could not be refreshed.</p> : null}
-      <ul id={listId} aria-label="Sub-agents" hidden={!expanded} className={expanded ? "ml-3 flex flex-col pt-1" : "hidden"}>
+      {query.isError ? <p role="alert" className="px-4 py-1 text-xs text-destructive">Subagents could not be refreshed.</p> : null}
+      <ul id={listId} aria-label="Subagents" hidden={!expanded} className={expanded ? "ml-3 flex flex-col pt-1" : "hidden"}>
         {expanded ? children.map((child) => (
           <li key={child.id} data-slot="nested-agent" data-session={child.id} data-state={child.view.state} className="relative pl-4 before:absolute before:top-0 before:bottom-0 before:left-0 before:border-l before:border-sidebar-border last:before:hidden after:absolute after:top-0 after:left-0 after:h-4 after:w-3 after:rounded-bl-lg after:border-b after:border-l after:border-sidebar-border">
             <RowContextMenu
               label={`Actions for ${child.name}`}
-              actions={rowActions(RowKind.SubAgent, { dock, running: child.view.state === DelegateState.Working || child.view.state === DelegateState.Blocked, unseen: child.view.state === DelegateState.Done })}
+              actions={rowActions(RowKind.SubAgent, { dock, running: child.view.state === SubagentState.Working || child.view.state === SubagentState.Blocked, unseen: child.view.state === SubagentState.Done })}
               run={(action) => run(action, { id: child.id, rootId })}
             >
             <button

@@ -24,7 +24,7 @@ import { TranscriptScroller } from "../../features/chat/TranscriptScroller";
 import type { TranscriptScrollerHandle } from "../../features/chat/TranscriptScroller";
 import { MessageRail } from "../../features/chat/MessageRailView";
 import { railMarkOf, railMarksOf } from "../../features/chat/MessageRail";
-import { useDelegatesOfRoot } from "../../features/subagents/useDelegates";
+import { useSubagentsOfRoot } from "../../features/subagents/useSubagents";
 import { emptyLiveTurn } from "../../feed/Reducer";
 import { useClient } from "../../client/ClientProvider";
 import { isLoaded, loadState } from "../../client/LoadState";
@@ -107,7 +107,7 @@ function withStoredContext(live: TurnView, stored?: TurnView): TurnView {
     ...live,
     trigger: live.trigger ?? stored.trigger,
     jobId: live.jobId ?? stored.jobId,
-    delegateResults: live.delegateResults.length > 0 ? live.delegateResults : stored.delegateResults,
+    assignmentResults: live.assignmentResults.length > 0 ? live.assignmentResults : stored.assignmentResults,
     userText: live.userText === "" ? stored.userText : live.userText,
     separators: live.separators.length > 0 ? live.separators : stored.separators,
     startedAt: live.startedAt ?? stored.startedAt,
@@ -478,8 +478,8 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
       setPendingScrolls((current) => current.filter((entry) => entry.scope === sendScope && !ready.includes(entry)));
     }
   }, [pendingScrolls, sendScope, visible, views, hidden, stored, liveView, liveId, activeOptimistic]);
-  const railDelegates = useDelegatesOfRoot(sessionId).query.data;
-  const railAgentRefs = useMemo(() => new Map(railDelegates?.map(item => [item.id, item.agentRef]) ?? []), [railDelegates]);
+  const railSubagents = useSubagentsOfRoot(sessionId).query.data;
+  const railAgentRefs = useMemo(() => new Map(railSubagents?.map(item => [item.id, item.agentRef]) ?? []), [railSubagents]);
   const railMarks = useMemo(() => { probeRender("transcript-rail"); return railMarksOf(views, railAgentRefs); }, [views, railAgentRefs]);
   const revealTurn = (turnId: string): void => {
     const at = views.findIndex((view) => view.turnId === turnId);

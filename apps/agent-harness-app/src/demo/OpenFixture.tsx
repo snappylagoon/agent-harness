@@ -43,7 +43,7 @@ const turn = (at: number): TurnView => ({
   attachments: [],
   trigger: null,
   jobId: null,
-  delegateResults: [],
+  assignmentResults: [],
   parts: [{ kind: "text", text: `Here is how part ${at} works.\n\n${"It reads the value, checks it and writes the result. ".repeat(1 + (at % 4))}\n\n${code(3 + (at % 9), at)}\n\n- first point\n- second point\n\n${at % 3 === 0 ? code(6, at + 100) : "That is all."}` }],
   tools: {},
   streaming: "",

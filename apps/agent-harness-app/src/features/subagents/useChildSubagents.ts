@@ -3,22 +3,22 @@ import { useMemo } from "react";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
-import { DelegateState } from "@agent-harness/client-sdk";
+import { DelegateState as SubagentState } from "@agent-harness/client-sdk";
 import { isFinished, partitionArchived, rollup, stateOf } from "./States";
 import type { AgentView, SubAgent } from "./States";
 
 
-export type SubAgentsOf = {
+export type ChildSubagentsOf = {
   readonly children: readonly SubAgent[];
-  readonly counts: Readonly<Record<DelegateState, number>>;
+  readonly counts: Readonly<Record<SubagentState, number>>;
   readonly state: AgentView | null;
   readonly loaded: boolean;
   readonly error: unknown;
 };
 
-export const ALL_STATES: readonly DelegateState[] = Object.values(DelegateState);
+export const ALL_STATES: readonly SubagentState[] = Object.values(SubagentState);
 
-export function useSubAgents(sessionId: string | null): SubAgentsOf {
+export function useChildSubagents(sessionId: string | null): ChildSubagentsOf {
   const client = useClient();
   const query = useQuery({
     queryKey: keys.tree.children(sessionId ?? ""),
@@ -27,6 +27,6 @@ export function useSubAgents(sessionId: string | null): SubAgentsOf {
   });
   const { live: children } = useMemo(() => partitionArchived(query.data ?? []), [query.data]);
   const states = children.map((child) => stateOf(child));
-  const counts = Object.fromEntries(ALL_STATES.map((state) => [state, states.filter((one) => one.state === state).length])) as Record<DelegateState, number>;
+  const counts = Object.fromEntries(ALL_STATES.map((state) => [state, states.filter((one) => one.state === state).length])) as Record<SubagentState, number>;
   return { children, counts, state: rollup(states), loaded: query.isSuccess, error: query.error };
 }

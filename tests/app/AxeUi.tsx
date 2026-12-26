@@ -143,7 +143,7 @@ export function axeTests(): void {
       const world = await seeded();
       const { session } = await world.connection.client.sessions.create({ title: "Lead chat" });
       await world.connection.client.turns.start({ sessionId: session.id, message: "delegate it" });
-      const child = await waitFor(async () => (await world.connection.client.sessions.delegates({ sessionId: session.id })).items[0]!, { timeout: 3000 });
+      const child = await waitFor(async () => (await world.connection.client.sessions.subagents({ sessionId: session.id })).items[0]!, { timeout: 3000 });
       window.location.hash = `#/sessions/${child.id}`;
       const view = render(<App connection={world.connection} />);
       await view.findByRole("button", { name: "Back to Lead chat" });

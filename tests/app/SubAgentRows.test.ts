@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { Part, ToolView } from "@agent-harness/app/feed/Reducer";
 import { Mark } from "@agent-harness/app/features/subagents/States";
-import { GroupKind, RowState, SubAgentRowPrefix, agentLabel, agentRowLabel, agentToolLabel, currentTool, delegationGroupsOf, delegationsOf, detailLine, formatElapsed, GroupLayout, headerText, layoutOf, MIN_GROUP_SIZE, questionLabel, reportLabel, requestInputOf, subAgentActivity, summaryDetails, rowStateOf, summarise, timeOfDay, tokenLabel } from "@agent-harness/app/features/subagents/Rows";
+import { GroupKind, RowState, SubAgentRowPrefix, agentLabel, agentRowLabel, agentToolLabel, currentTool, assignmentGroupsOf, assignmentsOf, detailLine, formatElapsed, GroupLayout, headerText, layoutOf, MIN_GROUP_SIZE, questionLabel, reportLabel, requestInputOf, subAgentActivity, summaryDetails, rowStateOf, summarise, timeOfDay, tokenLabel } from "@agent-harness/app/features/subagents/Rows";
 import type { Member } from "@agent-harness/app/features/subagents/Rows";
 
 const handle = (job: string, session: string, agent = "general-purpose") => `Started job ${job} for ${agent}. Its session is ${session}. It runs in the background and its result will arrive later in this conversation.`;
@@ -13,24 +13,24 @@ describe("an agent_start call", () => {
   test("gives one row for each agent it started, with that agent's task", () => {
     const output = ["one", "two"].map((id) => `Started job j_${id} for agent_${id}. Its session is s_${id}. It runs in the background and its result will arrive later.`).join("\n");
     const call = { callId: "c", name: "agent_start", status: "succeeded", isError: false, output, input: { agents: [{ agent: "one", task: "a" }, { agent: "two", task: "b" }] } };
-    const view = { parts: [{ kind: "tool", callId: "c" }], tools: { c: call } } as unknown as Parameters<typeof delegationsOf>[0];
-    expect(delegationsOf(view).map((one) => [one.key, one.sessionId, one.task])).toEqual([["c#0", "s_one", "a"], ["c#1", "s_two", "b"]]);
-    expect(delegationGroupsOf(view).get(0)).toHaveLength(2);
+    const view = { parts: [{ kind: "tool", callId: "c" }], tools: { c: call } } as unknown as Parameters<typeof assignmentsOf>[0];
+    expect(assignmentsOf(view).map((one) => [one.key, one.sessionId, one.task])).toEqual([["c#0", "s_one", "a"], ["c#1", "s_two", "b"]]);
+    expect(assignmentGroupsOf(view).get(0)).toHaveLength(2);
   });
 });
 
-describe("delegationsOf", () => {
+describe("assignmentsOf", () => {
   test("the delegating calls of a turn, in order, and no other tool", () => {
     const tools = { a: tool("a", "general-purpose", handle("j1", "s1"), { task: "Do A" }), b: tool("b", "lookup", "found 2"), c: tool("c", "researcher", handle("j2", "s2", "researcher")) };
     const parts: Part[] = [part("a"), part("b"), { kind: "text", text: "hi" }, part("c")];
-    expect(delegationsOf({ parts, tools })).toEqual([
+    expect(assignmentsOf({ parts, tools })).toEqual([
       { callId: "a", key: "a", sessionId: "s1", jobId: "j1", agentRef: "general-purpose", task: "Do A" },
       { callId: "c", key: "c", sessionId: "s2", jobId: "j2", agentRef: "researcher", task: "" },
     ]);
   });
 
   test("a call still waiting for its output is not one yet", () => {
-    expect(delegationsOf({ parts: [part("a")], tools: { a: tool("a", "general-purpose", null) } })).toEqual([]);
+    expect(assignmentsOf({ parts: [part("a")], tools: { a: tool("a", "general-purpose", null) } })).toEqual([]);
   });
 });
 
@@ -69,7 +69,7 @@ test("linked launches group only across adjacent calls", () => {
     message: tool("message", "agent_message", handle("j3", "s3")),
     c: tool("c", "agent_reviewer", handle("j4", "s4")),
   };
-  const groups = delegationGroupsOf({ parts: [part("a"), part("b"), part("message"), part("c")], tools });
+  const groups = assignmentGroupsOf({ parts: [part("a"), part("b"), part("message"), part("c")], tools });
   expect([...groups].map(([index, group]) => [index, group.map((entry) => entry.callId)])).toEqual([[0, ["a", "b"]], [1, []], [3, ["c"]]]);
 });
 
@@ -148,7 +148,7 @@ describe("the words", () => {
   ])("headerText %s", (kind, value, text) => expect(headerText(kind, value)).toBe(text));
 });
 
-describe("layoutOf: one sub-agent or many", () => {
+describe("layoutOf: one subagent or many", () => {
   test("the drawer starts at MIN_GROUP_SIZE", () => expect(MIN_GROUP_SIZE).toBe(2));
 
   test.each([
@@ -159,7 +159,7 @@ describe("layoutOf: one sub-agent or many", () => {
     [GroupKind.Reported, 0, GroupLayout.None],
     [GroupKind.Reported, 1, GroupLayout.Single],
     [GroupKind.Reported, 2, GroupLayout.Drawer],
-  ])("%s with %i sub-agents: %s", (kind, count, layout) => expect(layoutOf(kind, count)).toBe(layout));
+  ])("%s with %i subagents: %s", (kind, count, layout) => expect(layoutOf(kind, count)).toBe(layout));
 
   test.each([
     ["agent_reviewer", "Message from Reviewer"],
@@ -170,7 +170,7 @@ describe("layoutOf: one sub-agent or many", () => {
   ])("the pill of a report, %p: %p", (agentRef, text) => expect(reportLabel(agentRef)).toBe(text));
 });
 
-describe("the labels of a sub-agent's rows", () => {
+describe("the labels of a subagent's rows", () => {
   test.each([
     ["explorer", "Question from Explorer"],
     ["agent_reviewer", "Question from Reviewer"],
@@ -185,7 +185,7 @@ describe("the labels of a sub-agent's rows", () => {
   ])("%s %p: %p", (prefix, agentRef, text) => expect(agentRowLabel(prefix, agentRef)).toBe(text));
 });
 
-describe("what a sub-agent shows", () => {
+describe("what a subagent shows", () => {
   const turn = (live: boolean, ...parts: Part[]) => ({ live, parts, tools: { x: tool("x", "Bash", null), y: tool("y", "Read", null) } });
 
   test.each([
@@ -198,8 +198,8 @@ describe("what a sub-agent shows", () => {
   test.each([
     { name: "no turn yet: Starting", turns: [], expected: "Starting" },
     { name: "a turn that is not live yet: Starting", turns: [turn(false, part("x"))], expected: "Starting" },
-    { name: "a running sub-agent shows its current tool", turns: [turn(true, part("x"), part("y"))], expected: "Read" },
-    { name: "a running sub-agent with no call yet is thinking", turns: [turn(true)], expected: "Thinking" },
+    { name: "a running subagent shows its current tool", turns: [turn(true, part("x"), part("y"))], expected: "Read" },
+    { name: "a running subagent with no call yet is thinking", turns: [turn(true)], expected: "Thinking" },
   ])("subAgentActivity: $name", ({ turns, expected }) => expect(subAgentActivity(turns)).toBe(expected));
 });
 

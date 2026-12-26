@@ -41,7 +41,7 @@ describe("the compact composer footer", () => {
     expect(STATUS_ROW).toContain("has-[button]:flex");
   });
 
-  test("the status row: the left group shrinks, the right group (sub-agents) never does", () => {
+  test("the status row: the left group shrinks, the right group (subagents) never does", () => {
     expect(STATUS_START).toContain("min-w-0");
     expect(STATUS_START).toContain("flex-1");
     expect(STATUS_END).toContain("shrink-0");

@@ -47,7 +47,7 @@ const SEED: Stored[] = [
       version: 1,
       agent: "orchestrator",
       description: "Plans the work and delegates exploration, building and review to other agents",
-      instructions: "You plan, split the work into tasks and hand each to a sub-agent with a full brief.",
+      instructions: "You plan, split the work into tasks and hand each to a subagent with a full brief.",
       tools: { enabled: ["bash"], access: "read" },
     },
   },

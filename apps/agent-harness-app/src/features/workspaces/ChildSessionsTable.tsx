@@ -7,11 +7,11 @@ import { useSessionActivity } from "../activity/useActivity";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { openSubAgentOnDock } from "../layout/useDockKeys";
-import { type DelegateItem } from "../sidebar/Agents";
+import { type SubagentItem } from "../sidebar/Agents";
 import { isArchived } from "../sessions/Edit";
 import { agentLabel } from "../subagents/Rows";
 import { StateBadge } from "../subagents/StateBadge";
-import { useDelegates } from "../subagents/useDelegates";
+import { useSubagents } from "../subagents/useSubagents";
 import { CheckoutSummary, projectRootCheckout, useProjectBranchList, useProjectWorkspaceList, workspaceCheckout, workspacesBySession, type Checkout, type ProjectWorkspaceList } from "./ProjectCheckouts";
 
 type Workspace = ProjectWorkspaceList["items"][number];
@@ -34,7 +34,7 @@ function ChildCheckout({ childId, projectId, workspace, items, root }: { readonl
   return <CheckoutSummary checkout={{ ...root, workspace: "Project root" }} />;
 }
 
-function ChildSessionLabel({ item }: { readonly item: DelegateItem }) {
+function ChildSessionLabel({ item }: { readonly item: SubagentItem }) {
   const name = item.title || agentLabel(item.agentRef);
   return (
     <>
@@ -46,7 +46,7 @@ function ChildSessionLabel({ item }: { readonly item: DelegateItem }) {
 
 export function ChildSessionsTable({ projectId, sessionId }: { readonly projectId: string; readonly sessionId: string }) {
   const [limit, setLimit] = useState(PAGE_SIZE);
-  const children = useDelegates({ sessionId });
+  const children = useSubagents({ sessionId });
   const activity = useSessionActivity();
   const inventory = useProjectWorkspaceList(projectId);
   const branches = useProjectBranchList(projectId).data;

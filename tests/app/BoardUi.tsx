@@ -5,7 +5,7 @@ import type { Connection } from "@agent-harness/app/connection/Connect";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { QueryClientProvider, createQueryClient } from "@agent-harness/app/client/Query";
 import { BoardView } from "@agent-harness/app/features/board/BoardView";
-import { DelegateTasksView } from "@agent-harness/app/features/board/DelegateTasksView";
+import { AssignmentTasksView } from "@agent-harness/app/features/board/AssignmentTasksView";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { DEMO_UI } from "@agent-harness/app/demo/Ui";
 import { registerBundledUiModules } from "@agent-harness/app/modules/BundledModules";
@@ -119,7 +119,7 @@ export function boardTests(): void {
         expect(within(links).getByRole("button", { name: "Worked by builder" })).not.toBeNull();
       });
 
-      test("a click on the worker row opens the sub-agent session", async () => {
+      test("a click on the worker row opens the subagent session", async () => {
         const { connection, worker } = await linked();
         openBoard(connection);
         const dialog = await openTask("Linked task");
@@ -276,7 +276,7 @@ export function boardTests(): void {
       await client.issues.create({ title: "Unrelated task", sessionId: session.id });
       render(
         <ClientProvider value={{ client: connection.client, mode: "demo", label: "Delegate fixture" }}>
-          <QueryClientProvider client={createQueryClient()}><DelegateTasksView rootId={session.id} ownNumber={own.number} /></QueryClientProvider>
+          <QueryClientProvider client={createQueryClient()}><AssignmentTasksView rootId={session.id} ownNumber={own.number} /></QueryClientProvider>
         </ClientProvider>,
       );
       await waitFor(() => within(column("Open")).getByText("Delegate sub-task"));

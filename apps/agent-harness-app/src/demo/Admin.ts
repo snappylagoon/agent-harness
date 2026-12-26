@@ -1,4 +1,4 @@
-import { WireErrorCode, attentionTier, delegateState, diffDocuments } from "@agent-harness/client-sdk";
+import { WireErrorCode, attentionTier, delegateState as subagentState, diffDocuments } from "@agent-harness/client-sdk";
 import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 import type { WireTurnState } from "@agent-harness/client-sdk";
@@ -102,7 +102,7 @@ const CODE_DEFAULTS: Readonly<Dict> = {
   "files.maxPerSession": 20,
   "memory.autoRecord": true,
   "operations.memory.options.labels.mode": "create",
-  "delegation.review": "off",
+  "assignment.review": "off",
 };
 const FILE_VALUES: Readonly<Dict> = { "agent.budget.maxSteps": 20 };
 const HOST_KEYS: Readonly<Record<string, unknown>> = { embedding: "none", tenant: "demo", storage: "memory", worker: "in-process" };
@@ -246,7 +246,7 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
       const items = [...context.sessions.values()].filter((session) => session.parentSessionId === params.sessionId).map(statedChild);
       return { items, nextCursor: null };
     },
-    "sessions.delegates": (params) => {
+    "sessions.subagents": (params) => {
       const withDescendants = (rootId: string): Set<string> => {
         const ids = new Set([rootId]);
         for (let grew = true; grew; ) {
@@ -273,7 +273,7 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
           const viewedAt = seenAt.get(session.id) ?? null;
           const own = context.timelineTurns(session.id, session.activeTimelineId);
           const now = context.now();
-          const { state, cause } = delegateState({
+          const { state, cause } = subagentState({
             turnState: stated.turnState as WireTurnState | null,
             pendingApprovals: stated.pendingApprovals,
             endedAt: stated.endedAt ?? null,

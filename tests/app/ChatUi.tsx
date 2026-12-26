@@ -42,7 +42,7 @@ export function chatTests(): void {
     });
   });
 
-  describe("a sub-agent's question", () => {
+  describe("a subagent's question", () => {
     test("is a left agent bubble with the question and muted ids, never the person's bubble", () => {
       const text = '<delegate_question session="s1" job="j1">\nWhich file?\n</delegate_question>';
       const unknown = { sessions: { get: async () => ({ session: { parentSessionId: null } }), project: { get: async () => ({ project: null }) }, delegates: async () => ({ items: [] }) } };
@@ -66,7 +66,7 @@ export function chatTests(): void {
     });
   });
 
-  describe("a sub-agent's block names its sender", () => {
+  describe("a subagent's block names its sender", () => {
     const delegate = { id: "s1", agentRef: "explorer", agentState: "working", agentStateCause: null, title: "Find the file", task: "Find the file", parentSessionId: "root" };
     const stub = {
       sessions: {
@@ -122,7 +122,7 @@ export function chatTests(): void {
       expect(transcriptReads).toBe(0);
     });
 
-    test("is a sub-agent row with its tool-style trigger (Message from ...) and Open sub-agent chat, its output alone in a left agent bubble (never the person's), and has no Edit nor Regenerate", async () => {
+    test("is a subagent row with its tool-style trigger (Message from ...) and Open subagent chat, its output alone in a left agent bubble (never the person's), and has no Edit nor Regenerate", async () => {
       const connection = demoConnection();
       const { session } = await connection.client.sessions.create({ title: "Lead" });
       await connection.client.turns.start({ sessionId: session.id, message: "delegate and report" });
@@ -131,7 +131,7 @@ export function chatTests(): void {
       await waitFor(() => expect(reported(ui.view.container)).not.toBeNull(), { timeout: 8000 });
       const row = reported(ui.view.container)!;
       await waitFor(() => expect(row.getAttribute("data-state")).toBe("done"), { timeout: 8000 });
-      expect(within(row).getByRole("button", { name: "Open sub-agent chat" })).toBeTruthy();
+      expect(within(row).getByRole("button", { name: "Open subagent chat" })).toBeTruthy();
       expect(row.closest("[data-slot=subagent-group]")).toBeNull();
       const pill = within(row).getByRole("button", { name: /^Message from / });
       expect(pill.textContent).toContain("Message from ");
@@ -172,8 +172,8 @@ export function chatTests(): void {
     }, 20000);
   });
 
-  describe("a sub-agent row's header", () => {
-    test("a working sub-agent reads Starting <Agent>: the chevron right after the label, then the edge icon on the same line", async () => {
+  describe("a subagent row's header", () => {
+    test("a working subagent reads Starting <Agent>: the chevron right after the label, then the edge icon on the same line", async () => {
       const connection = demoConnection();
       const { session } = await connection.client.sessions.create({ title: "Lead" });
       await connection.client.turns.start({ sessionId: session.id, message: "delegate a crew and hold" });
@@ -202,9 +202,9 @@ export function chatTests(): void {
       expect(line.getAttribute("data-phase")).toBe("starting");
       expect(line.getAttribute("data-status")).toBe("running");
       expect(line.lastElementChild?.getAttribute("data-slot")).toBe("trace-icon");
-      expect(within(row).queryByRole("button", { name: "Expand sub-agent" })).toBeNull();
+      expect(within(row).queryByRole("button", { name: "Expand subagent" })).toBeNull();
       expect(within(row).getAllByRole("button").filter((button) => button.getAttribute("aria-expanded") !== null)).toHaveLength(1);
-      const openChat = within(row).getByRole("button", { name: "Open sub-agent chat" });
+      const openChat = within(row).getByRole("button", { name: "Open subagent chat" });
       expect(openChat.tagName).toBe("BUTTON");
       expect(openChat.getAttribute("data-slot")).toBe("subagent-open-chat");
       expect(trigger.contains(openChat)).toBe(false);
@@ -217,18 +217,18 @@ export function chatTests(): void {
       expect(trigger.getAttribute("aria-expanded")).toBe("false");
     }, 30000);
 
-    test("a finished sub-agent reads Started <Agent>", async () => {
+    test("a finished subagent reads Started <Agent>", async () => {
       const connection = demoConnection();
       const { session } = await connection.client.sessions.create({ title: "Lead" });
       await connection.client.turns.start({ sessionId: session.id, message: "delegate it" });
       const ui = open(`#/sessions/${session.id}`, connection);
       const row = await waitFor(() => { const found = ui.view.container.querySelector("[data-slot=subagent-row][data-state=done]") as HTMLElement | null; expect(found).not.toBeNull(); return found!; }, { timeout: 8000 });
       expect(row.querySelector("[data-slot=trace-title]")!.textContent).toBe("Started Researcher");
-      expect(within(row).queryByRole("button", { name: "Expand sub-agent" })).toBeNull();
+      expect(within(row).queryByRole("button", { name: "Expand subagent" })).toBeNull();
       expect(within(row).getByRole("button", { name: /Started Researcher/ })).toBeTruthy();
       const startedLine = row.querySelector("[data-slot=trace-line]")!;
       expect(startedLine.getAttribute("data-phase")).toBe("started");
-      expect(within(row).getByRole("button", { name: "Open sub-agent chat" })).toBeTruthy();
+      expect(within(row).getByRole("button", { name: "Open subagent chat" })).toBeTruthy();
     }, 30000);
   });
 
@@ -281,7 +281,7 @@ export function chatTests(): void {
     });
   });
   describe("a lead that delegates", () => {
-    test("one sub-agent is its own row, with no Started 1 subagent folder", async () => {
+    test("one subagent is its own row, with no Started 1 subagent folder", async () => {
       const connection = demoConnection();
       const { session } = await connection.client.sessions.create({ title: "Lead" });
       await connection.client.turns.start({ sessionId: session.id, message: "delegate" });

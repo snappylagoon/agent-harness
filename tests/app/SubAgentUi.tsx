@@ -33,10 +33,10 @@ async function swarm(message = "delegate a swarm") {
 
 const chipOf = (ui: { form: ReturnType<typeof within> }, name: RegExp) => ui.form.getByRole("button", { name });
 const openTree = async (ui: Awaited<ReturnType<typeof swarm>>) => {
-  fireEvent.click(await waitFor(() => chipOf(ui, /sub-agents/)));
-  return await waitFor(() => body().getByRole("dialog", { name: "Sub-agents" }));
+  fireEvent.click(await waitFor(() => chipOf(ui, /subagents/)));
+  return await waitFor(() => body().getByRole("dialog", { name: "Subagents" }));
 };
-const rows = (tree: HTMLElement): HTMLElement[] => [...tree.querySelectorAll<HTMLElement>("[data-slot=sub-agent]")];
+const rows = (tree: HTMLElement): HTMLElement[] => [...tree.querySelectorAll<HTMLElement>("[data-slot=subagent]")];
 const states = (tree: HTMLElement): (string | null)[] => rows(tree).map((row) => row.getAttribute("data-state"));
 
 export function subAgentTests(): void {
@@ -51,29 +51,29 @@ export function subAgentTests(): void {
     cleanup();
   });
 
-  describe("the sub-agent chip", () => {
-    test("there is none while the session has no sub-agents", async () => {
+  describe("the subagent chip", () => {
+    test("there is none while the session has no subagents", async () => {
       const ui = await swarm("hello");
       await waitFor(() => ui.form.getByRole("button", { name: "Send" }));
-      expect(ui.form.queryByRole("button", { name: /sub-agent/ })).toBeNull();
+      expect(ui.form.queryByRole("button", { name: /subagent/ })).toBeNull();
     });
 
-    test("it counts the sub-agents and says how the group stands: one waits for approval", async () => {
+    test("it counts the subagents and says how the group stands: one waits for approval", async () => {
       const ui = await swarm();
-      const chip = await waitFor(() => chipOf(ui, /4 sub-agents/));
+      const chip = await waitFor(() => chipOf(ui, /4 subagents/));
       expect(chip.getAttribute("data-state")).toBe("blocked");
       expect(chip.textContent).toContain("Needs you");
     });
 
-    test("one sub-agent that is done reads singular and done", async () => {
+    test("one subagent that is done reads singular and done", async () => {
       const ui = await swarm("delegate it");
-      const chip = await waitFor(() => chipOf(ui, /^1 sub-agent/));
+      const chip = await waitFor(() => chipOf(ui, /^1 subagent/));
       expect(chip.getAttribute("data-state")).toBe("done");
     });
   });
 
   describe("the tree", () => {
-    test("it lists the sub-agents oldest first, each with its state", async () => {
+    test("it lists the subagents oldest first, each with its state", async () => {
       const ui = await swarm();
       const tree = await openTree(ui);
       expect(states(tree)).toEqual(["done", "blocked", "working", "unknown"]);
@@ -97,12 +97,12 @@ export function subAgentTests(): void {
       expect(within(rows(tree)[3]!).getByText("Failed")).toBeTruthy();
     });
 
-    test("a sub-agent that started others has a chevron: it reads them when opened and hides them when closed", async () => {
+    test("a subagent that started others has a chevron: it reads them when opened and hides them when closed", async () => {
       const ui = await swarm();
       const tree = await openTree(ui);
       expect(within(rows(tree)[0]!).queryByRole("button", { name: /Expand/ })).toBeNull();
       expect(rows(tree)).toHaveLength(4);
-      const toggle = within(rows(tree)[2]!).getByRole("button", { name: /Expand the sub-agents of Check the figures/ });
+      const toggle = within(rows(tree)[2]!).getByRole("button", { name: /Expand the subagents of Check the figures/ });
       expect(toggle.getAttribute("aria-expanded")).toBe("false");
       fireEvent.click(toggle);
       await waitFor(() => expect(rows(tree)).toHaveLength(5));
@@ -118,7 +118,7 @@ export function subAgentTests(): void {
       const link = within(rows(tree)[0]!).getByText("Survey the sources").closest("a")!;
       expect(link.getAttribute("href")).toBe(`#/sessions/${ui.children[0]!.id}?placement=right`);
       fireEvent.click(link);
-      await waitUntilGone(() => body().queryByRole("dialog", { name: "Sub-agents" }));
+      await waitUntilGone(() => body().queryByRole("dialog", { name: "Subagents" }));
     });
 
     test("a row's More options menu offers Open here, Split right and Split down", async () => {
@@ -132,7 +132,7 @@ export function subAgentTests(): void {
   });
 
   describe("the session picker", () => {
-    test("with a sub-agent open it lists the Parent item and the sibling sub-agents, not 'No session matches'", async () => {
+    test("with a subagent open it lists the Parent item and the sibling subagents, not 'No session matches'", async () => {
       const ui = await swarm();
       ui.view.unmount();
       const connection: Connection = { mode: "demo", client: ui.client, label: "Demo data (in memory)", dispose: async () => {} };
@@ -146,14 +146,14 @@ export function subAgentTests(): void {
       fireEvent.click(picker);
       const list = await waitFor(() => body().getByRole("listbox"));
       await waitFor(() => within(list).getByText("Parent: Lead"));
-      await waitFor(() => within(list).getByText("Sub-agents"));
+      await waitFor(() => within(list).getByText("Subagents"));
       expect(within(list).getAllByText(ui.children[1]!.title ?? "Untitled session").length).toBeGreaterThan(0);
       expect(body().queryByText("No session matches.")).toBeNull();
     });
   });
 
   describe("approval", () => {
-    test("a sub-agent that waits says so, and its badge opens that sub-agent's chat, which shows the ask", async () => {
+    test("a subagent that waits says so, and its badge opens that subagent's chat, which shows the ask", async () => {
       const ui = await swarm();
       const tree = await openTree(ui);
       const waiting = ui.children[1]!;
@@ -165,7 +165,7 @@ export function subAgentTests(): void {
       expect(body().getAllByRole("region", { name: /Approval for/ })).toHaveLength(1);
     });
 
-    test("only the sub-agents that wait carry the badge", async () => {
+    test("only the subagents that wait carry the badge", async () => {
       const ui = await swarm();
       const tree = await openTree(ui);
       expect(within(tree).getAllByRole("link", { name: /Approval needed/ })).toHaveLength(1);
@@ -173,18 +173,18 @@ export function subAgentTests(): void {
   });
 
   describe("live updates", () => {
-    test("the chip and the rows follow a sub-agent that ends: answered, then canceled", async () => {
+    test("the chip and the rows follow a subagent that ends: answered, then canceled", async () => {
       const ui = await swarm();
       const tree = await openTree(ui);
-      expect(chipOf(ui, /4 sub-agents/).getAttribute("data-state")).toBe("blocked");
+      expect(chipOf(ui, /4 subagents/).getAttribute("data-state")).toBe("blocked");
       const [, writer, analyst] = ui.children;
       const ask = (await ui.client.approvals.list({ sessionId: writer!.id })).items[0]!;
       await ui.client.approvals.answer({ sessionId: writer!.id, askId: ask.askId, approved: true });
       await waitFor(() => expect(states(tree)).toEqual(["done", "done", "working", "unknown"]));
-      expect(chipOf(ui, /4 sub-agents/).getAttribute("data-state")).toBe("working");
+      expect(chipOf(ui, /4 subagents/).getAttribute("data-state")).toBe("working");
       await ui.client.turns.cancel({ sessionId: analyst!.id });
       await waitFor(() => expect(states(tree)).toEqual(["done", "done", "unknown", "unknown"]));
-      expect(chipOf(ui, /4 sub-agents/).getAttribute("data-state")).toBe("unknown");
+      expect(chipOf(ui, /4 subagents/).getAttribute("data-state")).toBe("unknown");
     });
   });
 
@@ -208,32 +208,32 @@ export function subAgentTests(): void {
   describe("the control the /delegates command uses", () => {
     test("openSubAgentMenu opens the menu of the session on screen", async () => {
       const ui = await swarm();
-      await waitFor(() => chipOf(ui, /4 sub-agents/));
+      await waitFor(() => chipOf(ui, /4 subagents/));
       openSubAgentMenu();
-      await waitFor(() => body().getByRole("dialog", { name: "Sub-agents" }));
+      await waitFor(() => body().getByRole("dialog", { name: "Subagents" }));
     });
 
     test("the open_delegates client action of the /delegates command is wired to the menu", async () => {
       const ui = await swarm();
-      await waitFor(() => chipOf(ui, /4 sub-agents/));
+      await waitFor(() => chipOf(ui, /4 subagents/));
       await HANDLERS[ClientActionId.OpenDelegates]({} as ActionEnv, {});
-      await waitFor(() => body().getByRole("dialog", { name: "Sub-agents" }));
+      await waitFor(() => body().getByRole("dialog", { name: "Subagents" }));
     });
 
-    test("it does not leave the menu waiting to open when there are no sub-agents", async () => {
+    test("it does not leave the menu waiting to open when there are no subagents", async () => {
       const ui = await swarm("hello");
       openSubAgentMenu();
       await waitFor(() => ui.form.getByRole("button", { name: "Send" }));
-      expect(body().queryByRole("dialog", { name: "Sub-agents" })).toBeNull();
+      expect(body().queryByRole("dialog", { name: "Subagents" })).toBeNull();
     });
   });
 
   describe("the session settings", () => {
-    test("the Details section lists the same sub-agents, with their states", async () => {
+    test("the Details section lists the same subagents, with their states", async () => {
       const ui = await swarm();
       fireEvent.click(await waitFor(() => ui.view.getByRole("button", { name: "Session settings" })));
       const dialog = await waitFor(() => body().getByRole("dialog", { name: "Session settings" }));
-      const region = await waitFor(() => within(dialog).getByRole("region", { name: "Sub-agents" }));
+      const region = await waitFor(() => within(dialog).getByRole("region", { name: "Subagents" }));
       await waitFor(() => expect(states(region)).toEqual(["done", "blocked", "working", "unknown"]));
     });
   });

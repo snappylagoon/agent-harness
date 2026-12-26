@@ -168,7 +168,7 @@ describe("the chip on a TurnCard", () => {
     attachments: [],
     trigger: null,
     jobId: null,
-    delegateResults: [],
+    assignmentResults: [],
     parts: [{ kind: "text", text: "done" }],
     tools: {},
     streaming: "",

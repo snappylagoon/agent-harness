@@ -92,7 +92,7 @@ describe("real route-owned sidebar activation", () => {
     await waitFor(() => expect(focused(view.container, b.id)).toBe(true));
     await demo.client.turns.start({ sessionId: a.id, message: "delegate it" });
     const child = await waitFor(async () => {
-      const delegate = (await demo.client.sessions.delegates({ sessionId: a.id })).items[0];
+      const delegate = (await demo.client.sessions.subagents({ sessionId: a.id })).items[0];
       expect(delegate?.agentState).toBe(DelegateState.Done);
       return delegate!;
     });
@@ -119,7 +119,7 @@ describe("real route-owned sidebar activation", () => {
     const { demo, view, sessionScope, a } = await world(dock);
     if (activeTab === "subagent") {
       await demo.client.turns.start({ sessionId: a.id, message: "delegate it" });
-      const child = await waitFor(async () => (await demo.client.sessions.delegates({ sessionId: a.id })).items[0]!);
+      const child = await waitFor(async () => (await demo.client.sessions.subagents({ sessionId: a.id })).items[0]!);
       const button = await waitFor(() => {
         const row = view.container.querySelector(`[data-slot=strip-agent][data-session="${child.id}"]`);
         if (row === null) throw new Error("Waiting for the subagent in the sidebar");

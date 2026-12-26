@@ -13,6 +13,8 @@ export const ClientActionId = {
   AttachFiles: "attach_files",
   OpenFiles: "open_files",
   OpenWorkspace: "open_workspace",
+  OpenSubagents: "open_subagents",
+  /** Compatibility for existing commands and plugin actions. */
   OpenDelegates: "open_delegates",
   OpenSkills: "open_skills",
   OpenTools: "open_tools",

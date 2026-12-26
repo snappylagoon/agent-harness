@@ -66,7 +66,7 @@ const COMMANDS: readonly Command[] = [
   { name: "memory", description: "Open the Memory screen", kind: "client", plugin: "commands-memory", origin: "builtin", access: "read", clientAction: "open_memory" },
   { name: "pwd", description: "Show the working folder of this conversation", kind: "action", plugin: "commands-files", origin: "builtin", requires: "view", access: "read" },
   { name: "attach", description: "Attach files to the next message", kind: "client", plugin: "commands-files", origin: "builtin", access: "read", clientAction: "attach_files" },
-  { name: "delegates", description: "Show the sub-agents of this conversation", kind: "client", plugin: "commands-debug", origin: "builtin", access: "read", clientAction: "open_delegates" },
+  { name: "subagents", description: "Show the subagents of this conversation", kind: "client", plugin: "commands-debug", origin: "builtin", access: "read", clientAction: "open_subagents" },
   { name: "tools", description: "List the tools", kind: "client", plugin: "commands-debug", origin: "builtin", access: "read", clientAction: "open_tools" },
   { name: "plugins", description: "List the mounted plugins", kind: "client", plugin: "commands-debug", origin: "builtin", access: "read", clientAction: "open_plugins" },
   { name: "help", description: "List the commands", kind: "client", arguments: [text("name", "A command to explain")], plugin: "commands-client", origin: "builtin", access: "read", clientAction: "show_help" },

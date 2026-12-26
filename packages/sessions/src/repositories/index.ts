@@ -19,7 +19,7 @@ export type { ISessionOperationRunRepository, OperationRunQuery } from "./Operat
 export type { ISessionQueueLeaseRepository } from "./QueueLeases";
 export type { ITurnActionRepository } from "./TurnActions";
 export type { ApprovalClaimOutcome, IApprovalClaimRepository } from "./ApprovalClaims";
-export type { ISessionRequestRepository } from "./Requests";
+export type { ISessionRequestRepository, QueuedAttemptQuery } from "./Requests";
 export type { ISecretKeys, ISecrets, SecretKey, SecretValuePatch } from "./Secrets";
 export type { HistoryEdgeRow, HistoryScan, HistorySummaryRow, ISessionSearchRepository } from "./Search";
 export type { ISessionMemoryLabelRepository } from "./MemoryLabels";

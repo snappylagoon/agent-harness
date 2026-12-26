@@ -4,7 +4,8 @@ import { AiRole, storedFileTextPart, type IAiFileResolver } from "@agent-harness
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { AGHA_MCP_SERVER } from "@agent-harness/core/McpNames";
 import { AiSteering, aiSteer } from "@agent-harness/agent/engine/Steering";
-import { AiAgentCommandName, AiPermissionMode, AiToolAccess, BuiltinTool } from "@agent-harness/agent";
+import { AiAgentCommandName, AiPermissionMode, AiSteerDeliveryUncertainty, AiToolAccess, BuiltinTool } from "@agent-harness/agent";
+import type { AiSteer, IAiCancelView, IAiSteerDelivery, IAiSteerDeliveryAttempt } from "@agent-harness/agent";
 import { SKILLS_TOOL } from "@agent-harness/agent/SkillsTool";
 import { AiToolSpecSchema } from "@agent-harness/agent/tools/Contract";
 import { AiPermissionSettingsSchema } from "@agent-harness/agent/tools/Permissions";
@@ -12,7 +13,7 @@ import type { AiAgentContext } from "@agent-harness/agent/records/Context";
 import type { IAiHarnessServices } from "@agent-harness/agent/harness/Services";
 import type { AiHarnessSignal } from "@agent-harness/agent/harness/Signals";
 import { createScriptedAcpPeer, step, type PeerStep } from "../../packages/acp/src/testing";
-import { ANTIGRAVITY_DIALECT, AcpClient, AcpHarness, AcpSessionPhase, GROK_DIALECT, type AcpClientOptions } from "@agent-harness/harnesses";
+import { ANTIGRAVITY_DIALECT, AcpClient, AcpHarness, AcpSessionPhase, GROK_DIALECT, type AcpClientOptions, type AcpDialect } from "@agent-harness/harnesses";
 import { agentContext, user as userMessage } from "../agent/EngineSupport";
 
 const INIT = { protocolVersion: 1, agentCapabilities: { loadSession: false }, authMethods: [{ id: "cached_token", name: "Cached token" }] };
@@ -21,7 +22,15 @@ const handshake = (init: unknown = INIT): PeerStep[] => [
   step.expect("authenticate", { methodId: "cached_token" }, { reply: {} }),
   step.expect("session/new", { cwd: "/work", mcpServers: [] }, { reply: { sessionId: "sess1" } }),
 ];
-const chunk = (text: string) => step.notify("session/update", { sessionId: "sess1", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text } } });
+const chunk = (text: string, messageId?: string) =>
+  step.notify("session/update", {
+    sessionId: "sess1",
+    update: {
+      sessionUpdate: "agent_message_chunk",
+      ...(messageId === undefined ? {} : { messageId }),
+      content: { type: "text", text },
+    },
+  });
 const END = step.reply({ stopReason: "end_turn" }, "p");
 const PROMPT = step.expect("session/prompt", { sessionId: "sess1" }, { label: "p" });
 
@@ -34,6 +43,161 @@ function harnessOver(script: PeerStep[], extra: { cancelTimeoutMs?: number } = {
     ...extra,
   });
   return { peer, harness };
+}
+
+const ACP_STEERING_DIALECTS: readonly { readonly name: string; readonly dialect: AcpDialect }[] = [
+  { name: "Antigravity", dialect: ANTIGRAVITY_DIALECT },
+  { name: "Grok", dialect: GROK_DIALECT },
+];
+
+function dialectOpen(dialect: AcpDialect): PeerStep[] {
+  if (dialect === GROK_DIALECT) return handshake();
+  return [
+    step.expect("initialize", { protocolVersion: 1, clientCapabilities: { terminal: false } }, { reply: { protocolVersion: 1, agentCapabilities: {}, authMethods: [] } }),
+    step.expect("session/new", { cwd: "/work", mcpServers: [] }, { reply: { sessionId: "sess1" } }),
+    step.expect("session/set_mode", { sessionId: "sess1", modeId: "default" }, { reply: {} }),
+  ];
+}
+
+function dialectHarness(dialect: AcpDialect, script: PeerStep[]) {
+  const { peer, duplex } = createScriptedAcpPeer({ role: "agent", script });
+  const harness = new AcpHarness({
+    dialect,
+    cwd: "/work",
+    clientFactory: (options) => AcpClient.over(duplex, options),
+  });
+  return { peer, harness };
+}
+
+type SeenRequest = { readonly method: string; readonly params?: unknown };
+
+const seenRequests = (peer: { readonly received: readonly unknown[] }, method: string): SeenRequest[] =>
+  peer.received.filter(
+    (message): message is SeenRequest =>
+      typeof message === "object" && message !== null && "method" in message && (message as SeenRequest).method === method,
+  );
+
+const promptsOf = (peer: { readonly received: readonly unknown[] }) =>
+  seenRequests(peer, "session/prompt").map((request) => {
+    const params = request.params as { sessionId?: string; prompt?: { text?: string }[] } | undefined;
+    return { sessionId: params?.sessionId, text: (params?.prompt ?? []).map((part) => part.text ?? "").join("") };
+  });
+
+const deltaTexts = (signals: readonly AiHarnessSignal[]): string[] =>
+  signals.flatMap((signal) => {
+    if (signal.signal !== "model_delta" || signal.delta.kind !== "text") return [];
+    return [signal.delta.text];
+  });
+
+const FakeDeliveryState = {
+  Reserved: "reserved",
+  Awaiting: "awaiting",
+  Accepted: "accepted",
+  Released: "released",
+  Uncertain: "uncertain",
+} as const;
+type FakeDeliveryState = (typeof FakeDeliveryState)[keyof typeof FakeDeliveryState];
+
+type FakeAttemptRecord = {
+  readonly steer: AiSteer;
+  readonly requestId: string;
+  readonly attemptId: string;
+  readonly turnId: string;
+  readonly owner: string;
+  state: FakeDeliveryState;
+  uncertainty: AiSteerDeliveryUncertainty | null;
+  receipt: string | null;
+  readonly calls: string[];
+};
+
+type FakeDeliveryOptions = {
+  reserve?: (steer: AiSteer, index: number) => boolean | void | Promise<boolean | void>;
+  beginWrite?: (record: FakeAttemptRecord, receipt?: string | null) => boolean | void | Promise<boolean | void>;
+  accept?: (record: FakeAttemptRecord, receipt?: string | null) => boolean | void | Promise<boolean | void>;
+  release?: (record: FakeAttemptRecord) => boolean | void | Promise<boolean | void>;
+  uncertain?: (record: FakeAttemptRecord, cause: AiSteerDeliveryUncertainty) => boolean | void | Promise<boolean | void>;
+};
+
+class FakeSteerDelivery implements IAiSteerDelivery {
+  readonly calls: string[] = [];
+
+  readonly attempts: FakeAttemptRecord[] = [];
+
+  private sequence = 0;
+
+  constructor(private readonly options: FakeDeliveryOptions = {}) {}
+
+  async reserve(steer: AiSteer): Promise<IAiSteerDeliveryAttempt | null> {
+    const index = this.sequence++;
+    const ref = steer.ref ?? "";
+    this.calls.push(`reserve:${ref}`);
+    const answer = await this.options.reserve?.(steer, index);
+    if (answer === false) return null;
+    const record: FakeAttemptRecord = {
+      steer,
+      requestId: ref,
+      attemptId: `attempt-${index + 1}`,
+      turnId: "turn1",
+      owner: "tester",
+      state: FakeDeliveryState.Reserved,
+      uncertainty: null,
+      receipt: null,
+      calls: [],
+    };
+    this.attempts.push(record);
+    return {
+      requestId: record.requestId,
+      attemptId: record.attemptId,
+      turnId: record.turnId,
+      owner: record.owner,
+      beginWrite: async (receipt) => {
+        record.calls.push("beginWrite");
+        this.calls.push(`beginWrite:${ref}`);
+        const allowed = await this.options.beginWrite?.(record, receipt);
+        if (record.state !== FakeDeliveryState.Reserved || allowed === false) return false;
+        record.state = FakeDeliveryState.Awaiting;
+        record.receipt = receipt ?? null;
+        return true;
+      },
+      receipt: async (receipt) => {
+        record.calls.push("receipt");
+        this.calls.push(`receipt:${ref}:${receipt}`);
+        if (record.state !== FakeDeliveryState.Awaiting || record.receipt !== null || receipt === "") return false;
+        record.receipt = receipt;
+        return true;
+      },
+      accept: async (receipt) => {
+        record.calls.push("accept");
+        this.calls.push(`accept:${ref}`);
+        const allowed = await this.options.accept?.(record, receipt);
+        if (record.state !== FakeDeliveryState.Awaiting || allowed === false) return false;
+        record.state = FakeDeliveryState.Accepted;
+        if (receipt !== undefined) record.receipt = receipt;
+        return true;
+      },
+      release: async () => {
+        record.calls.push("release");
+        this.calls.push(`release:${ref}`);
+        const allowed = await this.options.release?.(record);
+        if ((record.state !== FakeDeliveryState.Reserved && record.state !== FakeDeliveryState.Awaiting) || allowed === false) {
+          return false;
+        }
+        record.state = FakeDeliveryState.Released;
+        return true;
+      },
+      uncertain: async (cause) => {
+        record.calls.push("uncertain");
+        this.calls.push(`uncertain:${ref}:${cause}`);
+        const allowed = await this.options.uncertain?.(record, cause);
+        if ((record.state !== FakeDeliveryState.Reserved && record.state !== FakeDeliveryState.Awaiting) || allowed === false) {
+          return false;
+        }
+        record.state = FakeDeliveryState.Uncertain;
+        record.uncertainty = cause;
+        return true;
+      },
+    };
+  }
 }
 
 const user = AiMessageSchema.parse({ id: "u1", role: "user", content: [{ kind: "text", text: "hello" }] });
@@ -59,6 +223,34 @@ async function collect(harness: AcpHarness, services: IAiHarnessServices): Promi
   for await (const signal of harness.signals(context, services)) out.push(signal);
   return out;
 }
+
+function stoppable() {
+  let requested: string | null = null;
+  const waiters: ((reason: string) => void)[] = [];
+  const view: IAiCancelView = {
+    get requested() {
+      return requested;
+    },
+    wait: () =>
+      requested !== null
+        ? Promise.resolve(requested)
+        : new Promise<string>((resolve) => {
+            waiters.push(resolve);
+          }),
+  };
+  return {
+    view,
+    stop(reason: string): boolean {
+      if (requested !== null) return false;
+      requested = reason;
+      for (const wake of waiters.splice(0)) wake(reason);
+      return true;
+    },
+  };
+}
+
+const injectSteer = (text: string, options: { interrupt?: boolean; ref?: string } = {}) =>
+  aiSteer(AiAgentCommandName.Inject, userMessage(`u-${options.ref ?? text}`, text), options);
 const kinds = (signals: readonly AiHarnessSignal[]) => signals.map((s) => s.signal);
 const endOf = (signals: readonly AiHarnessSignal[]) => signals.at(-1) as Extract<AiHarnessSignal, { signal: "harness_end" }>;
 
@@ -163,14 +355,15 @@ test.each([true, false])("Antigravity continues the same session with interrupt=
   expect(steering.takeDelivered()).toEqual([steer]);
 });
 
-test("a background update cannot reopen a cancelled ACP prompt", async () => {
-  const { peer, harness } = harnessOver([...handshake(), PROMPT, step.reply({ stopReason: "cancelled" }, "p")]);
+test.each(ACP_STEERING_DIALECTS)("$name: a background update cannot reopen a cancelled ACP prompt", async ({ dialect }) => {
+  const { peer, harness } = dialectHarness(dialect, [...dialectOpen(dialect), PROMPT, chunk("working"), step.reply({ stopReason: "cancelled" }, "p")]);
   const steering = new AiSteering();
   const steer = aiSteer(AiAgentCommandName.Inject, userMessage("u2"), { interrupt: false });
   steering.submit(steer);
   const out = await collect(harness, { ...stepOf(async () => true), steering });
   await peer.done();
   expect(endOf(out).status).toBe("canceled");
+  expect(seenRequests(peer, "session/cancel")).toEqual([]);
   expect(steering.close()).toEqual([steer]);
 });
 
@@ -478,4 +671,633 @@ test.each(hostPermissionCases)("$dialectLabel applies host permission to $server
   });
   expect(endOf(out).status).toBe("completed");
   await peer.done();
+});
+
+describe("ACP steering protocol evidence (R10/R11)", () => {
+  test.each(ACP_STEERING_DIALECTS)("$name: a delayed update with a known stale message ID is filtered before the continuation mapping", async ({ dialect }) => {
+    const prior = "prior-message";
+    const { peer, harness } = dialectHarness(dialect, [
+      ...dialectOpen(dialect),
+      PROMPT,
+      chunk("first output", prior),
+      step.expect("session/cancel", { sessionId: "sess1" }),
+      step.reply({ stopReason: "cancelled" }, "p"),
+      step.expect("session/prompt", { sessionId: "sess1" }, { label: "second" }),
+      chunk("stale old output", prior),
+      chunk("fresh output"),
+      step.reply({ stopReason: "end_turn" }, "second"),
+    ]);
+    const steering = new AiSteering();
+    const steer = aiSteer(AiAgentCommandName.Inject, userMessage("u2", "correction"), { ref: "r-delayed" });
+    let submitted = false;
+    let deliveredAtFreshOutput: boolean | null = null;
+    const out: AiHarnessSignal[] = [];
+    for await (const signal of harness.signals(context, { ...stepOf(async () => true), steering })) {
+      out.push(signal);
+      if (!submitted && signal.signal === "model_started") {
+        steering.submit(steer);
+        submitted = true;
+      }
+      if (signal.signal === "model_delta" && signal.delta.kind === "text" && signal.delta.text === "fresh output") {
+        deliveredAtFreshOutput = steering.hasDelivered;
+      }
+    }
+    await peer.done();
+    expect(endOf(out).status).toBe("completed");
+    expect({ deltas: deltaTexts(out), deliveredAtFreshOutput }).toEqual({
+      deltas: ["first output", "fresh output"],
+      deliveredAtFreshOutput: false,
+    });
+    expect(steering.takeDelivered()).toEqual([steer]);
+    expect(promptsOf(peer).map((prompt) => prompt.sessionId)).toEqual(["sess1", "sess1"]);
+    expect(seenRequests(peer, "session/new")).toHaveLength(1);
+  });
+
+  const correlationCases = ACP_STEERING_DIALECTS.flatMap(({ name, dialect }) => [
+    { name, dialect, label: "an unseen message ID", messageId: "unseen-message" as string | undefined },
+    { name, dialect, label: "no message ID", messageId: undefined },
+  ]);
+
+  test.each(correlationCases)("$name: continuation output with $label is preserved but not acknowledged on the update", async ({ dialect, messageId }) => {
+    const { peer, harness } = dialectHarness(dialect, [
+      ...dialectOpen(dialect),
+      PROMPT,
+      chunk("working", "prior-message"),
+      step.expect("session/cancel", { sessionId: "sess1" }),
+      step.reply({ stopReason: "cancelled" }, "p"),
+      step.expect("session/prompt", { sessionId: "sess1" }, { label: "second" }),
+      chunk("fresh output", messageId),
+      step.reply({ stopReason: "end_turn" }, "second"),
+    ]);
+    const steering = new AiSteering();
+    const steer = aiSteer(AiAgentCommandName.Inject, userMessage("u2", "correction"), { ref: "r-output" });
+    let submitted = false;
+    let deliveredAtFreshOutput: boolean | null = null;
+    const out: AiHarnessSignal[] = [];
+    for await (const signal of harness.signals(context, { ...stepOf(async () => true), steering })) {
+      out.push(signal);
+      if (!submitted && signal.signal === "model_started") {
+        steering.submit(steer);
+        submitted = true;
+      }
+      if (signal.signal === "model_delta" && signal.delta.kind === "text" && signal.delta.text === "fresh output") {
+        deliveredAtFreshOutput = steering.hasDelivered;
+      }
+    }
+    await peer.done();
+    expect(endOf(out).status).toBe("completed");
+    expect(deltaTexts(out)).toEqual(["working", "fresh output"]);
+    expect(deliveredAtFreshOutput).toBe(false);
+    expect(steering.takeDelivered()).toEqual([steer]);
+    expect(promptsOf(peer).map((prompt) => prompt.sessionId)).toEqual(["sess1", "sess1"]);
+  });
+
+  test.each(ACP_STEERING_DIALECTS)("$name: independent cancellation of the continuation does not acknowledge the steer", async ({ dialect }) => {
+    const { peer, harness } = dialectHarness(dialect, [
+      ...dialectOpen(dialect),
+      PROMPT,
+      chunk("working", "prior-message"),
+      step.expect("session/cancel", { sessionId: "sess1" }),
+      step.reply({ stopReason: "cancelled" }, "p"),
+      step.expect("session/prompt", { sessionId: "sess1" }, { label: "second" }),
+      step.reply({ stopReason: "cancelled" }, "second"),
+    ]);
+    const steering = new AiSteering();
+    const steer = aiSteer(AiAgentCommandName.Inject, userMessage("u2", "correction"), { ref: "r-independent" });
+    let submitted = false;
+    const out: AiHarnessSignal[] = [];
+    for await (const signal of harness.signals(context, { ...stepOf(async () => true), steering })) {
+      out.push(signal);
+      if (!submitted && signal.signal === "model_started") {
+        steering.submit(steer);
+        submitted = true;
+      }
+    }
+    await peer.done();
+    expect(endOf(out).status).toBe("canceled");
+    expect(promptsOf(peer).map((prompt) => prompt.sessionId)).toEqual(["sess1", "sess1"]);
+    expect(seenRequests(peer, "session/cancel")).toHaveLength(1);
+    expect(steering.takeDelivered()).toEqual([]);
+    expect(steering.close()).toEqual([steer]);
+  });
+
+  test.each(ACP_STEERING_DIALECTS)("$name: normal completion racing a cancellation continues in the same session", async ({ dialect }) => {
+    const { peer, harness } = dialectHarness(dialect, [
+      ...dialectOpen(dialect),
+      PROMPT,
+      chunk("working"),
+      step.expect("session/cancel", { sessionId: "sess1" }),
+      step.reply({ stopReason: "end_turn" }, "p"),
+      step.expect("session/prompt", { sessionId: "sess1" }, { label: "second" }),
+      chunk("after change"),
+      step.reply({ stopReason: "end_turn" }, "second"),
+    ]);
+    const steering = new AiSteering();
+    const steer = aiSteer(AiAgentCommandName.Inject, userMessage("u2", "correction"), { ref: "r-race" });
+    let submitted = false;
+    const out: AiHarnessSignal[] = [];
+    for await (const signal of harness.signals(context, { ...stepOf(async () => true), steering })) {
+      out.push(signal);
+      if (!submitted && signal.signal === "model_started") {
+        steering.submit(steer);
+        submitted = true;
+      }
+    }
+    await peer.done();
+    expect(endOf(out).status).toBe("completed");
+    expect(deltaTexts(out)).toEqual(["working", "after change"]);
+    expect(seenRequests(peer, "session/cancel")).toHaveLength(1);
+    const prompts = promptsOf(peer);
+    expect(prompts.map((prompt) => prompt.sessionId)).toEqual(["sess1", "sess1"]);
+    expect(prompts[1]?.text).toBe("correction");
+    expect(seenRequests(peer, "session/new")).toHaveLength(1);
+    expect(steering.takeDelivered()).toEqual([steer]);
+  });
+
+  test.each(ACP_STEERING_DIALECTS)("$name: a background update followed by a correction continues in order on one session", async ({ dialect }) => {
+    const { peer, harness } = dialectHarness(dialect, [
+      ...dialectOpen(dialect),
+      PROMPT,
+      chunk("one"),
+      chunk("two"),
+      step.expect("session/cancel", { sessionId: "sess1" }),
+      step.reply({ stopReason: "cancelled" }, "p"),
+      step.expect("session/prompt", { sessionId: "sess1" }, { label: "bg" }),
+      chunk("background done"),
+      step.reply({ stopReason: "end_turn" }, "bg"),
+      step.expect("session/prompt", { sessionId: "sess1" }, { label: "correction" }),
+      chunk("done"),
+      step.reply({ stopReason: "end_turn" }, "correction"),
+    ]);
+    const steering = new AiSteering();
+    const background = aiSteer(AiAgentCommandName.Inject, userMessage("u2", "background note"), { interrupt: false, ref: "bg" });
+    const correction = aiSteer(AiAgentCommandName.Inject, userMessage("u3", "correction"), { interrupt: true, ref: "correction" });
+    let backgroundSent = false;
+    let correctionSent = false;
+    const out: AiHarnessSignal[] = [];
+    for await (const signal of harness.signals(context, { ...stepOf(async () => true), steering })) {
+      out.push(signal);
+      if (!backgroundSent && signal.signal === "model_started") {
+        steering.submit(background);
+        backgroundSent = true;
+      } else if (!correctionSent && signal.signal === "model_delta") {
+        steering.submit(correction);
+        correctionSent = true;
+      }
+    }
+    await peer.done();
+    expect(endOf(out).status).toBe("completed");
+    const prompts = promptsOf(peer);
+    expect(prompts.map((prompt) => prompt.sessionId)).toEqual(["sess1", "sess1", "sess1"]);
+    expect(prompts.slice(1).map((prompt) => prompt.text)).toEqual(["background note", "correction"]);
+    expect(seenRequests(peer, "session/cancel")).toHaveLength(1);
+    expect(seenRequests(peer, "session/new")).toHaveLength(1);
+    expect(steering.takeDelivered().map((delivered) => delivered.ref)).toEqual(["bg", "correction"]);
+  });
+
+  test.each(ACP_STEERING_DIALECTS)("$name: a failure on the continuation prompt ends failed once without restarting", async ({ dialect }) => {
+    const { peer, harness } = dialectHarness(dialect, [
+      ...dialectOpen(dialect),
+      PROMPT,
+      chunk("working"),
+      step.expect("session/cancel", { sessionId: "sess1" }),
+      step.reply({ stopReason: "cancelled" }, "p"),
+      step.expect("session/prompt", { sessionId: "sess1" }, { label: "second" }),
+      step.replyError({ code: -32603, message: "second prompt failed" }, "second"),
+    ]);
+    const steering = new AiSteering();
+    const steer = aiSteer(AiAgentCommandName.Inject, userMessage("u2", "correction"), { ref: "r-second" });
+    let submitted = false;
+    const out: AiHarnessSignal[] = [];
+    for await (const signal of harness.signals(context, { ...stepOf(async () => true), steering })) {
+      out.push(signal);
+      if (!submitted && signal.signal === "model_started") {
+        steering.submit(steer);
+        submitted = true;
+      }
+    }
+    await peer.done();
+    const ended = endOf(out);
+    expect(ended.status).toBe("failed");
+    expect(ended.error?.code).toBe(AiErrorCode.CliApiError);
+    expect(ended.error?.message).toContain("second prompt failed");
+    expect(promptsOf(peer).map((prompt) => prompt.sessionId)).toEqual(["sess1", "sess1"]);
+    expect(seenRequests(peer, "session/new")).toHaveLength(1);
+    expect(steering.takeDelivered()).toEqual([]);
+    expect(steering.close()).toEqual([steer]);
+  });
+
+  test.each(ACP_STEERING_DIALECTS)("$name: a second correction while cancelling sends one cancel and continues one steer per prompt", async ({ dialect }) => {
+    const { peer, harness } = dialectHarness(dialect, [
+      ...dialectOpen(dialect),
+      PROMPT,
+      chunk("working"),
+      step.expect("session/cancel", { sessionId: "sess1" }),
+      step.reply({ stopReason: "cancelled" }, "p"),
+      step.expect("session/prompt", { sessionId: "sess1" }, { label: "first" }),
+      chunk("first done"),
+      step.reply({ stopReason: "end_turn" }, "first"),
+      step.expect("session/prompt", { sessionId: "sess1" }, { label: "second" }),
+      chunk("second done"),
+      step.reply({ stopReason: "end_turn" }, "second"),
+    ]);
+    const steering = new AiSteering();
+    const first = aiSteer(AiAgentCommandName.Inject, userMessage("u2", "first correction"), { ref: "first" });
+    const second = aiSteer(AiAgentCommandName.Inject, userMessage("u3", "second correction"), { ref: "second" });
+    let firstSent = false;
+    let secondSent = false;
+    const out: AiHarnessSignal[] = [];
+    for await (const signal of harness.signals(context, { ...stepOf(async () => true), steering })) {
+      out.push(signal);
+      if (!firstSent && signal.signal === "model_started") {
+        steering.submit(first);
+        firstSent = true;
+      } else if (!secondSent && signal.signal === "model_delta") {
+        steering.submit(second);
+        secondSent = true;
+      }
+    }
+    await peer.done();
+    expect(endOf(out).status).toBe("completed");
+    expect(seenRequests(peer, "session/cancel")).toHaveLength(1);
+    const prompts = promptsOf(peer);
+    expect(prompts.map((prompt) => prompt.sessionId)).toEqual(["sess1", "sess1", "sess1"]);
+    expect(prompts.slice(1).map((prompt) => prompt.text)).toEqual(["first correction", "second correction"]);
+    expect(steering.takeDelivered().map((delivered) => delivered.ref)).toEqual(["first", "second"]);
+  });
+});
+
+describe("ACP R10/R11 delivery integration", () => {
+  test.each(ACP_STEERING_DIALECTS)("$name: reserved FIFO steers are accepted one continuation prompt at a time after correlated outcomes", async ({ dialect }) => {
+    const { peer, harness } = dialectHarness(dialect, [
+      ...dialectOpen(dialect),
+      PROMPT,
+      chunk("working", "prior-message"),
+      step.expect("session/cancel", { sessionId: "sess1" }),
+      step.reply({ stopReason: "cancelled" }, "p"),
+      step.expect("session/prompt", { sessionId: "sess1" }, { label: "first" }),
+      chunk("first done", "fresh-first"),
+      step.reply({ stopReason: "end_turn" }, "first"),
+      step.expect("session/prompt", { sessionId: "sess1" }, { label: "second" }),
+      chunk("second done", "fresh-second"),
+      step.reply({ stopReason: "end_turn" }, "second"),
+    ]);
+    const delivery = new FakeSteerDelivery();
+    const steering = new AiSteering();
+    const first = injectSteer("first correction", { ref: "r1" });
+    const second = injectSteer("second correction", { ref: "r2" });
+    let firstSent = false;
+    let secondSent = false;
+    let acceptedAtFirstChunk: boolean | null = null;
+    const out: AiHarnessSignal[] = [];
+    for await (const signal of harness.signals(context, { ...stepOf(async () => true), steering, steerDelivery: delivery })) {
+      out.push(signal);
+      if (!firstSent && signal.signal === "model_started") {
+        steering.submit(first);
+        firstSent = true;
+      } else if (!secondSent && signal.signal === "model_delta") {
+        steering.submit(second);
+        secondSent = true;
+      }
+      if (signal.signal === "model_delta" && signal.delta.kind === "text" && signal.delta.text === "first done") {
+        acceptedAtFirstChunk = delivery.calls.includes("accept:r1");
+      }
+    }
+    await peer.done();
+    expect(endOf(out).status).toBe("completed");
+    expect(seenRequests(peer, "session/cancel")).toHaveLength(1);
+    const prompts = promptsOf(peer);
+    expect(prompts.map((prompt) => prompt.sessionId)).toEqual(["sess1", "sess1", "sess1"]);
+    expect(prompts.slice(1).map((prompt) => prompt.text)).toEqual(["first correction", "second correction"]);
+    expect(acceptedAtFirstChunk).toBe(false);
+    expect(delivery.calls).toEqual([
+      "reserve:r1",
+      "beginWrite:r1",
+      "accept:r1",
+      "reserve:r2",
+      "beginWrite:r2",
+      "accept:r2",
+    ]);
+    expect(delivery.attempts.map((attempt) => [attempt.requestId, attempt.state])).toEqual([
+      ["r1", FakeDeliveryState.Accepted],
+      ["r2", FakeDeliveryState.Accepted],
+    ]);
+    expect(steering.takeDelivered().map((steer) => steer.ref)).toEqual(["r1", "r2"]);
+  });
+
+  test.each(ACP_STEERING_DIALECTS)("$name: two distinct continuation prompt outcomes settle their own delivery attempts", async ({ dialect }) => {
+    const { peer, harness } = dialectHarness(dialect, [
+      ...dialectOpen(dialect),
+      PROMPT,
+      chunk("working", "prior-message"),
+      step.expect("session/cancel", { sessionId: "sess1" }),
+      step.reply({ stopReason: "cancelled" }, "p"),
+      step.expect("session/prompt", { sessionId: "sess1" }, { label: "first" }),
+      chunk("first done", "fresh-first"),
+      step.reply({ stopReason: "end_turn" }, "first"),
+      step.expect("session/prompt", { sessionId: "sess1" }, { label: "second" }),
+      step.reply({ stopReason: "cancelled" }, "second"),
+    ]);
+    const delivery = new FakeSteerDelivery();
+    const steering = new AiSteering();
+    const first = injectSteer("first correction", { ref: "r1" });
+    const second = injectSteer("second correction", { ref: "r2" });
+    let firstSent = false;
+    let secondSent = false;
+    const out: AiHarnessSignal[] = [];
+    for await (const signal of harness.signals(context, { ...stepOf(async () => true), steering, steerDelivery: delivery })) {
+      out.push(signal);
+      if (!firstSent && signal.signal === "model_started") {
+        steering.submit(first);
+        firstSent = true;
+      } else if (!secondSent && signal.signal === "model_delta") {
+        steering.submit(second);
+        secondSent = true;
+      }
+    }
+    await peer.done();
+    expect(endOf(out).status).toBe("canceled");
+    expect(promptsOf(peer).map((prompt) => prompt.sessionId)).toEqual(["sess1", "sess1", "sess1"]);
+    expect(promptsOf(peer).slice(1).map((prompt) => prompt.text)).toEqual(["first correction", "second correction"]);
+    expect(delivery.calls).toEqual([
+      "reserve:r1",
+      "beginWrite:r1",
+      "accept:r1",
+      "reserve:r2",
+      "beginWrite:r2",
+      "uncertain:r2:ambiguous_write",
+    ]);
+    expect(delivery.attempts.map((attempt) => [attempt.requestId, attempt.state])).toEqual([
+      ["r1", FakeDeliveryState.Accepted],
+      ["r2", FakeDeliveryState.Uncertain],
+    ]);
+    expect(steering.takeDelivered().map((steer) => steer.ref)).toEqual(["r1"]);
+    expect(steering.close().map((steer) => steer.ref)).toEqual(["r2"]);
+  });
+
+  test.each(ACP_STEERING_DIALECTS)("$name: independent cancellation racing a queued correction holds delivery uncertain and does not send the follower", async ({ dialect }) => {
+    const { peer, harness } = dialectHarness(dialect, [
+      ...dialectOpen(dialect),
+      PROMPT,
+      chunk("working", "prior-message"),
+      step.expect("session/cancel", { sessionId: "sess1" }),
+      step.reply({ stopReason: "cancelled" }, "p"),
+      step.expect("session/prompt", { sessionId: "sess1" }, { label: "first" }),
+      step.reply({ stopReason: "cancelled" }, "first"),
+    ]);
+    const delivery = new FakeSteerDelivery();
+    const steering = new AiSteering();
+    const first = injectSteer("first correction", { ref: "r1" });
+    const second = injectSteer("second correction", { ref: "r2" });
+    let firstSent = false;
+    let secondSent = false;
+    const out: AiHarnessSignal[] = [];
+    for await (const signal of harness.signals(context, { ...stepOf(async () => true), steering, steerDelivery: delivery })) {
+      out.push(signal);
+      if (!firstSent && signal.signal === "model_started") {
+        steering.submit(first);
+        firstSent = true;
+      } else if (!secondSent && signal.signal === "model_delta") {
+        steering.submit(second);
+        secondSent = true;
+      }
+    }
+    await peer.done();
+    expect(endOf(out).status).toBe("canceled");
+    expect(seenRequests(peer, "session/cancel")).toHaveLength(1);
+    const prompts = promptsOf(peer);
+    expect(prompts.map((prompt) => prompt.sessionId)).toEqual(["sess1", "sess1"]);
+    expect(prompts[1]?.text).toBe("first correction");
+    expect(delivery.calls).toEqual(["reserve:r1", "beginWrite:r1", "uncertain:r1:ambiguous_write"]);
+    expect(delivery.attempts[0]).toMatchObject({
+      requestId: "r1",
+      state: FakeDeliveryState.Uncertain,
+      uncertainty: AiSteerDeliveryUncertainty.AmbiguousWrite,
+    });
+    expect(steering.takeDelivered()).toEqual([]);
+    expect(steering.close().map((steer) => steer.ref)).toEqual(["r1", "r2"]);
+  });
+
+  test.each(ACP_STEERING_DIALECTS)("$name: a lost continuation prompt marks its attempt uncertain and does not acknowledge", async ({ dialect }) => {
+    const { peer, harness } = dialectHarness(dialect, [
+      ...dialectOpen(dialect),
+      PROMPT,
+      chunk("working", "prior-message"),
+      step.expect("session/cancel", { sessionId: "sess1" }),
+      step.reply({ stopReason: "cancelled" }, "p"),
+      step.expect("session/prompt", { sessionId: "sess1" }, { label: "first" }),
+      chunk("partial", "fresh-output"),
+      step.close(),
+    ]);
+    const delivery = new FakeSteerDelivery();
+    const steering = new AiSteering();
+    const correction = injectSteer("correction", { ref: "r1" });
+    let submitted = false;
+    const out: AiHarnessSignal[] = [];
+    for await (const signal of harness.signals(context, { ...stepOf(async () => true), steering, steerDelivery: delivery })) {
+      out.push(signal);
+      if (!submitted && signal.signal === "model_started") {
+        steering.submit(correction);
+        submitted = true;
+      }
+    }
+    await peer.done();
+    const ended = endOf(out);
+    expect(ended.status).toBe("failed");
+    expect(ended.error?.code).toBe(AiErrorCode.CliNoResult);
+    expect(promptsOf(peer).map((prompt) => prompt.sessionId)).toEqual(["sess1", "sess1"]);
+    expect(seenRequests(peer, "session/new")).toHaveLength(1);
+    expect(delivery.calls).toEqual(["reserve:r1", "beginWrite:r1", "uncertain:r1:terminal_exit"]);
+    expect(delivery.attempts[0]).toMatchObject({
+      requestId: "r1",
+      state: FakeDeliveryState.Uncertain,
+      uncertainty: AiSteerDeliveryUncertainty.TerminalExit,
+    });
+    expect(steering.takeDelivered()).toEqual([]);
+  });
+
+  test.each(ACP_STEERING_DIALECTS)("$name: a refused write releases the unused reservation without sending the steer", async ({ dialect }) => {
+    const { peer, harness } = dialectHarness(dialect, [
+      ...dialectOpen(dialect),
+      PROMPT,
+      chunk("working", "prior-message"),
+      step.expect("session/cancel", { sessionId: "sess1" }),
+      step.reply({ stopReason: "cancelled" }, "p"),
+    ]);
+    const delivery = new FakeSteerDelivery({ beginWrite: () => false });
+    const steering = new AiSteering();
+    const correction = injectSteer("correction", { ref: "r1" });
+    let submitted = false;
+    const out: AiHarnessSignal[] = [];
+    for await (const signal of harness.signals(context, { ...stepOf(async () => true), steering, steerDelivery: delivery })) {
+      out.push(signal);
+      if (!submitted && signal.signal === "model_started") {
+        steering.submit(correction);
+        submitted = true;
+      }
+    }
+    await peer.done();
+    expect(endOf(out).status).toBe("canceled");
+    expect(promptsOf(peer)).toHaveLength(1);
+    expect(delivery.calls).toEqual(["reserve:r1", "beginWrite:r1", "release:r1"]);
+    expect(delivery.attempts[0]?.state).toBe(FakeDeliveryState.Released);
+    expect(steering.takeDelivered()).toEqual([]);
+    expect(steering.close()).toEqual([correction]);
+  });
+
+  test.each(ACP_STEERING_DIALECTS)("$name: a denied reservation does not bypass the FIFO head", async ({ dialect }) => {
+    const { peer, harness } = dialectHarness(dialect, [
+      ...dialectOpen(dialect),
+      PROMPT,
+      chunk("working", "prior-message"),
+      step.expect("session/cancel", { sessionId: "sess1" }),
+      step.reply({ stopReason: "cancelled" }, "p"),
+    ]);
+    const delivery = new FakeSteerDelivery({ reserve: () => false });
+    const steering = new AiSteering();
+    const first = injectSteer("first correction", { ref: "r1" });
+    const second = injectSteer("second correction", { ref: "r2" });
+    let firstSent = false;
+    let secondSent = false;
+    const out: AiHarnessSignal[] = [];
+    for await (const signal of harness.signals(context, { ...stepOf(async () => true), steering, steerDelivery: delivery })) {
+      out.push(signal);
+      if (!firstSent && signal.signal === "model_started") {
+        steering.submit(first);
+        firstSent = true;
+      } else if (!secondSent && signal.signal === "model_delta") {
+        steering.submit(second);
+        secondSent = true;
+      }
+    }
+    await peer.done();
+    expect(endOf(out).status).toBe("canceled");
+    expect(promptsOf(peer)).toHaveLength(1);
+    expect(delivery.calls).toEqual(["reserve:r1"]);
+    expect(delivery.attempts).toHaveLength(0);
+    expect(steering.takeDelivered()).toEqual([]);
+    expect(steering.close().map((steer) => steer.ref)).toEqual(["r1", "r2"]);
+  });
+
+  const stopStages = ACP_STEERING_DIALECTS.flatMap(({ name, dialect }) => [
+    { name, dialect, stage: "reserve", calls: ["reserve:r1", "release:r1"] },
+    { name, dialect, stage: "beginWrite", calls: ["reserve:r1", "beginWrite:r1", "release:r1"] },
+  ]);
+
+  test.each(stopStages)("$name: Stop during $stage releases the unused reservation before sending", async ({ dialect, stage, calls }) => {
+    const cancellation = stoppable();
+    const stopAfter = (): boolean => {
+      cancellation.stop("stop now");
+      return true;
+    };
+    const delivery = new FakeSteerDelivery({
+      ...(stage === "reserve" ? { reserve: stopAfter } : { beginWrite: stopAfter }),
+    });
+    const { peer, harness } = dialectHarness(dialect, [
+      ...dialectOpen(dialect),
+      PROMPT,
+      chunk("working", "prior-message"),
+      step.expect("session/cancel", { sessionId: "sess1" }),
+      step.reply({ stopReason: "cancelled" }, "p"),
+    ]);
+    const steering = new AiSteering();
+    const correction = injectSteer("correction", { ref: "r1" });
+    let submitted = false;
+    const out: AiHarnessSignal[] = [];
+    for await (const signal of harness.signals(context, {
+      ...stepOf(async () => true),
+      steering,
+      steerDelivery: delivery,
+      cancellation: cancellation.view,
+    })) {
+      out.push(signal);
+      if (!submitted && signal.signal === "model_started") {
+        steering.submit(correction);
+        submitted = true;
+      }
+    }
+    await peer.done();
+    const ended = endOf(out);
+    expect(ended.status).toBe("canceled");
+    expect(ended.reason).toBe("stop now");
+    expect(promptsOf(peer)).toHaveLength(1);
+    expect(delivery.calls).toEqual(calls);
+    expect(delivery.attempts[0]?.state).toBe(FakeDeliveryState.Released);
+    expect(steering.takeDelivered()).toEqual([]);
+    expect(steering.close()).toEqual([correction]);
+  });
+
+  test.each(ACP_STEERING_DIALECTS)("$name: a refused accept holds delivery without acknowledging and stops followers", async ({ dialect }) => {
+    const { peer, harness } = dialectHarness(dialect, [
+      ...dialectOpen(dialect),
+      PROMPT,
+      chunk("working", "prior-message"),
+      step.expect("session/cancel", { sessionId: "sess1" }),
+      step.reply({ stopReason: "cancelled" }, "p"),
+      step.expect("session/prompt", { sessionId: "sess1" }, { label: "first" }),
+      chunk("first done", "fresh-first"),
+      step.reply({ stopReason: "end_turn" }, "first"),
+    ]);
+    const delivery = new FakeSteerDelivery({ accept: () => false });
+    const steering = new AiSteering();
+    const first = injectSteer("first correction", { ref: "r1" });
+    const second = injectSteer("second correction", { ref: "r2" });
+    let firstSent = false;
+    let secondSent = false;
+    const out: AiHarnessSignal[] = [];
+    for await (const signal of harness.signals(context, { ...stepOf(async () => true), steering, steerDelivery: delivery })) {
+      out.push(signal);
+      if (!firstSent && signal.signal === "model_started") {
+        steering.submit(first);
+        firstSent = true;
+      } else if (!secondSent && signal.signal === "model_delta") {
+        steering.submit(second);
+        secondSent = true;
+      }
+    }
+    await peer.done();
+    expect(promptsOf(peer)).toHaveLength(2);
+    expect(delivery.calls).toEqual(["reserve:r1", "beginWrite:r1", "accept:r1", "uncertain:r1:terminal_exit"]);
+    expect(delivery.attempts[0]).toMatchObject({
+      requestId: "r1",
+      state: FakeDeliveryState.Uncertain,
+      uncertainty: AiSteerDeliveryUncertainty.TerminalExit,
+    });
+    expect(steering.takeDelivered()).toEqual([]);
+    expect(steering.close().map((steer) => steer.ref)).toEqual(["r1", "r2"]);
+  });
+
+  test.each(ACP_STEERING_DIALECTS)("$name: a correction while tool permission is pending cancels once and continues in the same session", async ({ dialect }) => {
+    const { peer, harness } = dialectHarness(dialect, [
+      ...dialectOpen(dialect),
+      PROMPT,
+      chunk("working", "prior-message"),
+      toolCall("edit"),
+      permission("ao"),
+      step.expect("session/cancel", { sessionId: "sess1" }),
+      step.reply({ stopReason: "cancelled" }, "p"),
+      step.expect("session/prompt", { sessionId: "sess1" }, { label: "correction" }),
+      chunk("continued", "fresh"),
+      step.reply({ stopReason: "end_turn" }, "correction"),
+    ]);
+    const steering = new AiSteering();
+    const correction = injectSteer("correction", { ref: "perm" });
+    let submitted = false;
+    const approver = async (): Promise<boolean> => {
+      if (!submitted) {
+        submitted = true;
+        steering.submit(correction);
+      }
+      return true;
+    };
+    const out = await collect(harness, { ...stepOf(approver), steering });
+    await peer.done();
+    expect(endOf(out).status).toBe("completed");
+    expect(seenRequests(peer, "session/cancel")).toHaveLength(1);
+    const prompts = promptsOf(peer);
+    expect(prompts.map((prompt) => prompt.sessionId)).toEqual(["sess1", "sess1"]);
+    expect(prompts[1]?.text).toBe("correction");
+    expect(seenRequests(peer, "session/new")).toHaveLength(1);
+    expect(steering.takeDelivered()).toEqual([correction]);
+  });
 });

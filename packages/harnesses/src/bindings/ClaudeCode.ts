@@ -7,7 +7,7 @@ import type { AiCliEvent } from "@agent-harness/agent/harness/cli/Events";
 import type { AiHostPlan } from "@agent-harness/agent/harness/cli/Host";
 import { AiPermissionMode, AiShellProfile, AiToolAccess, aiPermissionSettingsEffectiveMode, conversationPrompt, type IAiHarnessServices, type AiAgentContext, type CliReplayLimits } from "@agent-harness/agent";
 import type { AiCliLaunch, AiCliRefusal, IAiCliModelEndpoint } from "@agent-harness/agent/harness/cli/Route";
-import { BEDROCK_CONVERSE, OLLAMA, type IAiGenerator, AiStopReason, AiUsageSchema } from "@agent-harness/core";
+import { BEDROCK_CONVERSE, OLLAMA, newId, type IAiGenerator, AiStopReason, AiUsageSchema } from "@agent-harness/core";
 import type { AiUsage } from "@agent-harness/core/generation/Result";
 import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness/core/Messages";
 import type { AiContent } from "@agent-harness/core/Messages";
@@ -29,6 +29,155 @@ const RESULT_KINDS: Readonly<Record<string, string>> = {
 const STOP_REASONS: ReadonlySet<string> = new Set(Object.values(AiStopReason));
 
 export const OLLAMA_URL = "http://localhost:11434";
+
+/** Session identity modes for Claude's persisted or ephemeral invocations. */
+export const ClaudeSessionMode = {
+  Fresh: "fresh",
+  Resume: "resume",
+  Ephemeral: "ephemeral",
+} as const;
+export type ClaudeSessionMode = (typeof ClaudeSessionMode)[keyof typeof ClaudeSessionMode];
+
+/** The observed way a CLI echoes a prompt's `uuid`; none is assumed before a recording proves it. */
+export const ClaudePromptUuidEcho = {
+  Result: "user_message_uuid",
+  Results: "user_message_uuids",
+  Replay: "replay_user_messages",
+} as const;
+export type ClaudePromptUuidEcho = (typeof ClaudePromptUuidEcho)[keyof typeof ClaudePromptUuidEcho];
+
+export type ClaudeSessionIdentity =
+  | { readonly mode: typeof ClaudeSessionMode.Fresh; readonly sessionId: string }
+  | { readonly mode: typeof ClaudeSessionMode.Resume; readonly sessionId: string }
+  | { readonly mode: typeof ClaudeSessionMode.Ephemeral };
+
+export type ClaudeStreamInputEvidence = {
+  /** Full CLI versions recorded with fixtures that proved newline-delimited stream-json input. */
+  readonly versions: readonly string[];
+  /** Session modes those recordings cover. Every other mode stays one-shot. */
+  readonly sessions: readonly ClaudeSessionMode[];
+  /** The prompt-UUID echo mechanism the recording proved. */
+  readonly promptUuidEcho: ClaudePromptUuidEcho;
+};
+
+/**
+ * Recorded Claude CLI evidence for stream-json stdin. Empty until real version-specific
+ * fixtures prove prompt framing, session modes and reliable prompt-UUID correlation;
+ * without an entry the binding keeps the one-shot string stdin path.
+ */
+export const CLAUDE_STREAM_INPUT_EVIDENCE: readonly ClaudeStreamInputEvidence[] = [];
+
+/**
+ * A trusted stream-input capability, injected by an owner that has resolved the exact
+ * CLI version from a trusted source. User-facing options are never consulted for this.
+ * Production passes nothing until the production evidence table is populated.
+ */
+export type ClaudeStreamInputTrust = {
+  /** Exact resolved CLI version, matched literally against an evidence row's versions. */
+  readonly version: string;
+  /** Evidence rows to search; defaults to the empty production evidence table. */
+  readonly evidence?: readonly ClaudeStreamInputEvidence[];
+};
+
+const CLAUDE_SESSION_MODES: ReadonlySet<string> = new Set(Object.values(ClaudeSessionMode));
+const CLAUDE_ECHO_MODES: ReadonlySet<string> = new Set(Object.values(ClaudePromptUuidEcho));
+const CLAUDE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isClaudeUuid(value: string): boolean {
+  return CLAUDE_UUID.test(value);
+}
+
+/** The session identity an invocation selects, or null when a persisted identity is missing or invalid. */
+export function claudeSessionIdentity(options: Readonly<Record<string, unknown>>): ClaudeSessionIdentity | null {
+  if (!options.persist) {
+    return { mode: ClaudeSessionMode.Ephemeral };
+  }
+  const resume = options.resume;
+  if (resume !== undefined && resume !== null && resume !== "") {
+    return typeof resume === "string" && isClaudeUuid(resume)
+      ? { mode: ClaudeSessionMode.Resume, sessionId: resume }
+      : null;
+  }
+  const id = options.sessionId ?? options.session_id;
+  return typeof id === "string" && isClaudeUuid(id)
+    ? { mode: ClaudeSessionMode.Fresh, sessionId: id }
+    : null;
+}
+
+function claudeSessionArgs(identity: ClaudeSessionIdentity): string[] {
+  if (identity.mode === ClaudeSessionMode.Fresh) {
+    return ["--session-id", identity.sessionId];
+  }
+  if (identity.mode === ClaudeSessionMode.Resume) {
+    return ["--resume", identity.sessionId];
+  }
+  return ["--no-session-persistence"];
+}
+
+function usableEvidenceRow(row: ClaudeStreamInputEvidence): boolean {
+  if (row.versions.length === 0 || row.sessions.length === 0) {
+    return false;
+  }
+  if (!CLAUDE_ECHO_MODES.has(row.promptUuidEcho)) {
+    return false;
+  }
+  return row.sessions.every((mode) => CLAUDE_SESSION_MODES.has(mode));
+}
+
+/**
+ * The evidence row matching both the trusted exact CLI version and the current session
+ * mode in the same row, or null when either is absent, mismatched or unverified.
+ */
+export function claudeStreamInputEvidence(
+  version: string | null | undefined,
+  mode: ClaudeSessionMode,
+  evidence: readonly ClaudeStreamInputEvidence[] = CLAUDE_STREAM_INPUT_EVIDENCE,
+): ClaudeStreamInputEvidence | null {
+  if (typeof version !== "string" || version === "" || !CLAUDE_SESSION_MODES.has(mode)) {
+    return null;
+  }
+  for (const row of evidence) {
+    if (!usableEvidenceRow(row)) {
+      continue;
+    }
+    if (!row.versions.includes(version) || !row.sessions.includes(mode)) {
+      continue;
+    }
+    return row;
+  }
+  return null;
+}
+
+export type ClaudeStreamUserFrame = {
+  readonly type: "user";
+  readonly uuid: string;
+  readonly message: {
+    readonly role: "user";
+    readonly content: readonly { readonly type: "text"; readonly text: string }[];
+  };
+  readonly parent_tool_use_id: null;
+  readonly session_id?: string;
+};
+
+/**
+ * One newline-delimited Claude stream-json user frame for the initial prompt.
+ * Persisted frames carry the same session id as `--session-id`/`--resume` (as
+ * Orca dispatches); ephemeral frames omit it (as T3's direct CLI input does).
+ * The fresh prompt uuid follows the correlation field both references use.
+ */
+export function claudeUserMessageFrame(
+  prompt: string,
+  identity: ClaudeSessionIdentity,
+  uuid: string = newId(),
+): ClaudeStreamUserFrame {
+  const frame = {
+    type: "user" as const,
+    uuid,
+    message: { role: "user" as const, content: [{ type: "text" as const, text: prompt }] },
+    parent_tool_use_id: null,
+  };
+  return identity.mode === ClaudeSessionMode.Ephemeral ? frame : { ...frame, session_id: identity.sessionId };
+}
 
 const COMMANDS_HOOK = fileURLToPath(new URL("../../tools/CommandsHook.ts", import.meta.url));
 
@@ -96,8 +245,11 @@ export class ClaudeCodeBinding implements IAiCliBinding {
   readonly versionEnv: Readonly<Record<string, string>> = {};
   readonly server: string;
 
-  constructor(server: string = AGHA_MCP_SERVER) {
+  private readonly streamInputTrust: ClaudeStreamInputTrust | null;
+
+  constructor(server: string = AGHA_MCP_SERVER, streamInputTrust: ClaudeStreamInputTrust | null = null) {
     this.server = server;
+    this.streamInputTrust = streamInputTrust;
   }
 
   cliTool(tool: string): string {
@@ -108,17 +260,41 @@ export class ClaudeCodeBinding implements IAiCliBinding {
     return ownMcpTool(this.server, tool) ?? tool;
   }
 
+  private streamInput(options: Readonly<Record<string, unknown>>): { readonly identity: ClaudeSessionIdentity; readonly replay: boolean } | null {
+    const trust = this.streamInputTrust;
+    if (trust === null) {
+      return null;
+    }
+    const identity = claudeSessionIdentity(options);
+    if (identity === null) {
+      return null;
+    }
+    const evidence = claudeStreamInputEvidence(trust.version, identity.mode, trust.evidence ?? CLAUDE_STREAM_INPUT_EVIDENCE);
+    if (evidence === null) {
+      return null;
+    }
+    return { identity, replay: evidence.promptUuidEcho === ClaudePromptUuidEcho.Replay };
+  }
+
   argv(context: AiAgentContext, step: IAiHarnessServices, options: Readonly<Record<string, unknown>>): string[] {
     const tools = Array.isArray(options.tools) ? options.tools.map(String) : [];
     const mode = step.permissions ? aiPermissionSettingsEffectiveMode(step.permissions) : AiPermissionMode.Manual;
     const readOnly = step.toolAccess === AiToolAccess.Read || step.permissions?.shellProfile === AiShellProfile.ReadOnly;
+    const streaming = this.streamInput(options);
     const argv = [
       "-p",
+      ...(streaming === null
+        ? []
+        : ["--input-format", "stream-json", ...(streaming.replay ? ["--replay-user-messages"] : [])]),
       "--output-format",
       "stream-json",
       "--verbose",
       "--include-partial-messages",
-      ...(options.persist ? session(options) : ["--no-session-persistence"]),
+      ...(streaming !== null
+        ? claudeSessionArgs(streaming.identity)
+        : options.persist
+          ? session(options)
+          : ["--no-session-persistence"]),
       "--strict-mcp-config",
       "--permission-mode",
       claudePermissionMode(mode, readOnly),
@@ -217,6 +393,16 @@ export class ClaudeCodeBinding implements IAiCliBinding {
   prompt(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): string {
     const model = typeof options?.model === "string" ? options.model : null;
     return conversationPrompt(context, limits ?? (model === null ? undefined : documentedHarnessModelLimits(model)));
+  }
+
+  inputFrames(
+    _context: AiAgentContext,
+    _step: IAiHarnessServices,
+    prompt: string,
+    options: Readonly<Record<string, unknown>>,
+  ): readonly string[] | null {
+    const streaming = this.streamInput(options);
+    return streaming === null ? null : [JSON.stringify(claudeUserMessageFrame(prompt, streaming.identity))];
   }
 
   hostEnv(_plan: AiHostPlan): Record<string, string> {

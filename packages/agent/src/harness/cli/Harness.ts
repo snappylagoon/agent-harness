@@ -19,8 +19,9 @@ import type { AiCliEvent, AiCliUnrecognised } from "./Events";
 import { AiCliHost } from "./Host";
 import type { AiHostPlan, IAiCliNaming } from "./Host";
 import { Normaliser } from "./Normaliser";
+import type { AiCliInput } from "./Input";
 import { aiCliExit, isAiCliExit, runProcess } from "./Process";
-import type { AiCliExit } from "./Process";
+import type { AiCliExit, RunProcessOptions } from "./Process";
 import { isAiCliModelEndpointBinding, isAiCliRefusal, isAiRouteResolver } from "./Route";
 import type { AiCliLaunch, AiCliRefusal, AiHarnessProfile, IAiCliModelEndpoint } from "./Route";
 import { promptContextResolved } from "./Prompt";
@@ -49,10 +50,29 @@ export interface IAiCliBinding extends IAiCliNaming {
 
   prompt(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): string | null;
 
+  /**
+   * Opt-in writable stdin: encode the resolved initial prompt once as
+   * newline-delimited stdin frames. Every frame must be one line without a
+   * line break. Return null, or omit this method, to keep the existing
+   * one-shot string stdin path.
+   */
+  inputFrames?(
+    context: AiAgentContext,
+    step: IAiHarnessServices,
+    prompt: string,
+    options: Readonly<Record<string, unknown>>,
+  ): readonly string[] | null;
+
   parse(line: string): AiCliEvent[];
 
   environment?(): Record<string, string>;
 }
+
+/** The per-invocation handle shared between the pump and the event loop for opt-in writable stdin. */
+export type AiCliPumpInput = {
+  readonly frames: readonly string[];
+  handle: AiCliInput | null;
+};
 
 export type CliHarnessOptions = {
   readonly cwd: string;
@@ -355,9 +375,15 @@ export class CliHarness extends AiSignalHarness {
       });
       this.unrecognised = [];
       const limits = launch?.maxPromptTokens === undefined ? undefined : { maxPromptTokens: launch.maxPromptTokens };
-      const prompt = this.binding.prompt(await promptContextResolved(context, step.files), limits, options);
+      const resolved = await promptContextResolved(context, step.files);
+      const prompt = this.binding.prompt(resolved, limits, options);
+      const frames =
+        prompt !== null && this.binding.inputFrames !== undefined
+          ? this.binding.inputFrames(resolved, step, prompt, options)
+          : null;
+      const streaming: AiCliPumpInput | null = frames !== null ? { frames, handle: null } : null;
       const stop = new AbortController();
-      const pump = this.pump(argv, env, prompt, host.inbox, deadline, () => host.held(), stop.signal, context, step);
+      const pump = this.pump(argv, env, prompt, host.inbox, deadline, () => host.held(), stop.signal, context, step, streaming ?? undefined);
       this.halt = (): void => {
         stop.abort();
         host.inbox.put({ type: "stopped" });
@@ -400,6 +426,10 @@ export class CliHarness extends AiSignalHarness {
           } else {
             host.stash(item as Parameters<AiCliHost["stash"]>[0]);
           }
+          if (streaming !== null && streaming.handle !== null && normaliser.result !== null) {
+            // Verified terminal output: close stdin before waiting for the process to exit.
+            void streaming.handle.end();
+          }
           const [released, ended] = host.release(normaliser);
           yield* released;
           if (ended) {
@@ -426,9 +456,26 @@ export class CliHarness extends AiSignalHarness {
     signal: AbortSignal,
     _context: AiAgentContext,
     _step: IAiHarnessServices,
+    streaming?: AiCliPumpInput,
   ): Promise<void> {
     try {
-      for await (const item of runProcess(argv, { cwd: this.cwd, env, stdin: prompt, deadline, held, signal })) {
+      const options: RunProcessOptions =
+        streaming === undefined
+          ? { cwd: this.cwd, env, stdin: prompt, deadline, held, signal }
+          : {
+              cwd: this.cwd,
+              env,
+              deadline,
+              held,
+              signal,
+              input: {
+                initial: streaming.frames,
+                open: (input) => {
+                  streaming.handle = input;
+                },
+              },
+            };
+      for await (const item of runProcess(argv, options)) {
         inbox.put(item);
       }
     } catch (error) {

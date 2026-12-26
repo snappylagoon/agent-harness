@@ -60,6 +60,7 @@ export {
   aiQuestionExpired,
   aiToolEnded,
   aiToolStarted,
+  AiSteerDeliveryUncertainty,
   drive,
   namedEntry,
 } from "./harness";
@@ -85,6 +86,8 @@ export type {
   IAiCancelView,
   IAiHarness,
   IAiHarnessServices,
+  IAiSteerDelivery,
+  IAiSteerDeliveryAttempt,
   IAiSuspendingHarness,
 } from "./harness";
 export type { IAiPricer } from "./Pricer";

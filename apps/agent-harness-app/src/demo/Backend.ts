@@ -79,6 +79,7 @@ export type DemoBackend = FakeLocal & {
   readonly faults: DemoBus["faults"];
   readonly linkIssue: DemoIssues["link"];
   readonly notifications: Pick<DemoNotifications, "publish" | "raise">;
+  readonly queue: Pick<DemoQueue, "hold">;
 };
 
 type Line = { readonly v: 1; readonly c: string; readonly e: Record<string, unknown> };
@@ -1440,5 +1441,5 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
   const fake = createFakeLocal(script, streams, { validate: options.validate === true });
   createGitBranches(context).attach(fake.client);
   const ai = createDemoAi([...MODELS.map((model) => ({ id: model.address, name: model.name, outputModalities: ["text"] })), { id: DEMO_EMBEDDING_ADDRESS, name: "Demo Embed", outputModalities: ["embeddings"] }]);
-  return Object.assign(fake, { ai, setUi: ui.setUi, setPlugins: ui.setPlugins, bus: demoBus.bus, faults: demoBus.faults, linkIssue: issuesDemo.link, notifications: { publish: notifications.publish, raise: notifications.raise } });
+  return Object.assign(fake, { ai, setUi: ui.setUi, setPlugins: ui.setPlugins, bus: demoBus.bus, faults: demoBus.faults, linkIssue: issuesDemo.link, notifications: { publish: notifications.publish, raise: notifications.raise }, queue: { hold: queue.hold } });
 }

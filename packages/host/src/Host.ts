@@ -508,7 +508,7 @@ import { hostBuildSessionTrace, hostGetTurnTrace, hostStreamTurnTrace } from "./
 import type { BuildSessionTraceInput } from "./methods/Traces";
 import * as approvals from "./methods/Approvals";
 import * as turns from "./methods/Turns";
-import type { TurnMethodsHost } from "./methods/Turns";
+import type { HostResolveSteerDeliveryInput, HostResolveSteerDeliveryOutput, TurnMethodsHost } from "./methods/Turns";
 import { readSystemInfo } from "./SystemInfo";
 
 const SEAMS = "@agent-harness/plugin-seams";
@@ -983,6 +983,7 @@ export interface IHost {
   beginQueueEdit(input: BeginQueueEditInput): Promise<BeginQueueEditOutput>;
   commitQueueEdit(input: CommitQueueEditInput): Promise<CommitQueueEditOutput>;
   cancelQueueEdit(input: CancelQueueEditInput): Promise<CancelQueueEditOutput>;
+  resolveSteerDelivery(input: HostResolveSteerDeliveryInput): Promise<HostResolveSteerDeliveryOutput>;
   listPendingApprovals(input: ListPendingApprovalsInput): Promise<readonly PendingApproval[]>;
   answerApproval(input: AnswerApprovalInput): Promise<AnswerApprovalOutput>;
   listWaiting(input: ListWaitingInput): Promise<ListWaitingOutput>;
@@ -3690,6 +3691,10 @@ class Host implements IHost {
 
   async cancelQueueEdit(input: CancelQueueEditInput): Promise<CancelQueueEditOutput> {
     return await turns.cancelEdit(this.turnHost, input);
+  }
+
+  async resolveSteerDelivery(input: HostResolveSteerDeliveryInput): Promise<HostResolveSteerDeliveryOutput> {
+    return await turns.resolveDelivery(this.turnHost, input);
   }
 
   async listPendingApprovals(input: ListPendingApprovalsInput): Promise<readonly PendingApproval[]> {

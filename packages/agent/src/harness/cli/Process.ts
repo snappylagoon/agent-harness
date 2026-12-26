@@ -2,8 +2,13 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 
+import { assertCliInputFrame, CliInput } from "./Input";
+import type { AiCliInput } from "./Input";
 import { LineFramer } from "./Lines";
 import { launchable } from "./WindowsShim";
+
+export { AiCliInputError, CliInputFailureKind, CliInputPhase } from "./Input";
+export type { AiCliInput } from "./Input";
 
 const REAP_MS = 10_000;
 const GRACE_MS = 2_000;
@@ -23,10 +28,23 @@ export function aiCliExit(code: number | null, stderr = "", timedOut = false): A
   return { type: "exit", code, stderr, timedOut };
 }
 
+export type RunProcessInput = {
+  /** Frames written, in order, as soon as the child's stdin opens. */
+  readonly initial?: readonly string[];
+  /** Receives the live handle for later frames and for closing stdin. */
+  readonly open?: (input: AiCliInput) => void;
+};
+
 export type RunProcessOptions = {
   readonly cwd: string;
   readonly env: Readonly<Record<string, string>>;
+  /** One-shot prompt: written whole and stdin is closed at once. */
   readonly stdin?: string | null;
+  /**
+   * Opt-in writable stdin. Stdin stays open for newline-delimited frames until
+   * the caller ends it or the process stops. Cannot be combined with `stdin`.
+   */
+  readonly input?: RunProcessInput | null;
   readonly deadline?: number | null;
   readonly held?: (() => number) | null;
   readonly maxLine?: number;
@@ -70,15 +88,26 @@ export async function* runProcess(
   if (given === undefined) {
     throw new Error("runProcess needs a command");
   }
+  const oneShot = options.stdin !== undefined && options.stdin !== null;
+  const streaming = options.input ?? null;
+  if (oneShot && streaming !== null) {
+    throw new Error("runProcess takes stdin or input, not both");
+  }
+  if (streaming !== null) {
+    for (const frame of streaming.initial ?? []) {
+      assertCliInputFrame(frame);
+    }
+  }
   const { command, args } = launchable(given, rest);
   const posix = process.platform !== "win32";
   const child = spawn(command, [...args], {
     cwd: options.cwd,
     env: { ...options.env },
-    stdio: [options.stdin !== undefined && options.stdin !== null ? "pipe" : "ignore", "pipe", "pipe"],
+    stdio: [oneShot || streaming !== null ? "pipe" : "ignore", "pipe", "pipe"],
     detached: posix,
     windowsHide: true,
   });
+  const input = streaming !== null && child.stdin !== null ? new CliInput(child.stdin) : null;
 
   const wake = new Wake();
   const chunks: Uint8Array[] = [];
@@ -133,10 +162,15 @@ export async function* runProcess(
 
   let timedOut = false;
   try {
-    if (options.stdin !== undefined && options.stdin !== null && child.stdin !== null) {
+    if (oneShot && child.stdin !== null && options.stdin !== undefined && options.stdin !== null) {
       child.stdin.on("error", () => {
       });
       child.stdin.end(options.stdin);
+    } else if (input !== null) {
+      for (const frame of streaming?.initial ?? []) {
+        void input.write(frame).catch(() => undefined);
+      }
+      streaming?.open?.(input);
     }
     const frames = new LineFramer({ maxLine: options.maxLine ?? 1_000_000 });
     let graceEnds: number | null = null;
@@ -190,7 +224,15 @@ export async function* runProcess(
       }
     }
   } finally {
+    if (input !== null) {
+      if (aborted) {
+        input.abort("stdin closed because the process was canceled");
+      } else if (timedOut) {
+        input.abort("stdin closed because the process deadline expired");
+      }
+    }
     await stopProcess(child, () => exited);
+    input?.dispose();
   }
   if (spawnError !== null) {
     throw spawnError;

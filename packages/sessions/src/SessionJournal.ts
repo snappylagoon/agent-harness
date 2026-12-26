@@ -8,6 +8,7 @@ import {
   TurnHooks,
   type HookDispatcher,
   type AiOperationCompletedEvent,
+  type IAiSteerDelivery,
 } from "@agent-harness/agent";
 import type { AiEventSink } from "@agent-harness/agent/events/Emitter";
 import {
@@ -33,7 +34,17 @@ import { recordOperationRun } from "./OperationRuns";
 import { type JournalState, isAbort } from "./JournalState";
 import { sessionMessageOf } from "./records/Message";
 import { SummaryTrigger } from "./records/Summary";
-import { RequestEventKind, SessionRequestState } from "./records/Request";
+import {
+  RequestAttemptEventKind,
+  RequestAttemptState,
+  RequestEventKind,
+  SessionRequestState,
+  requestAttempt,
+  requestAttemptStep,
+  withRequestAttempt,
+} from "./records/Request";
+import { INLINE } from "./services/TurnTypes";
+import { JournalSteerDelivery } from "./SteerDelivery";
 import type { Session } from "./records/Session";
 import { sessionToolCallApply, sessionToolCallOf } from "./records/ToolCall";
 import { type SessionTurn, SessionTurnState, type TurnEvent, TurnEventKind } from "./records/Turn";
@@ -61,6 +72,8 @@ export class SessionJournal implements IAiPricer {
   private readonly sessionId: string;
   private readonly requested = new Map<string, { readonly at: Date; readonly composition: readonly AiContextComponent[] | null; readonly prompt: RecordUsageInput["prompt"] }>();
   private readonly turnId: string;
+  private readonly owner: string;
+  readonly steerDelivery: IAiSteerDelivery;
   private readonly state: JournalState;
   private readonly lock = new AsyncLock();
   private readonly beats: JournalHeartbeat;
@@ -119,6 +132,7 @@ export class SessionJournal implements IAiPricer {
     this.sessionId = session.id;
     this.tenant = session.tenant;
     this.turnId = turn.id;
+    this.owner = turn.claimedBy ?? INLINE;
     this.hooks = search.hooks == null ? null : new TurnHooks({
       dispatcher: search.hooks,
       context: { sessionId: session.id, tenant: session.tenant, turnId: turn.id },
@@ -129,6 +143,12 @@ export class SessionJournal implements IAiPricer {
     this.embeddingModel = search.embeddingModel ?? null;
     this.offering = search.offering ?? null;
     this.beats = new JournalHeartbeat(uow, this.lock, this.state, turn, session.id, async () => await this.drain());
+    this.steerDelivery = new JournalSteerDelivery({
+      sessionId: session.id,
+      turnId: turn.id,
+      owner: this.owner,
+      run: async (work) => await this.reading(work),
+    });
     this.scope = {
       uow,
       policy: policy ?? newJournalPolicy(),
@@ -532,11 +552,43 @@ export class SessionJournal implements IAiPricer {
       return;
     }
     const request = await this.uow.requests.get(ref);
-    if (request !== null && request.state === SessionRequestState.Queued) {
-      request.appliedToTurnId = this.turnId;
-      request.appliedAt = event.at;
-      await this.uow.requests.move(request, RequestEventKind.Apply);
+    if (request === null || request.state !== SessionRequestState.Queued) {
+      return;
     }
+    let attempt;
+    try {
+      attempt = requestAttempt(request);
+    } catch {
+      return;
+    }
+    if (attempt.state !== RequestAttemptState.None) {
+      if (attempt.state !== RequestAttemptState.Accepted) {
+        return;
+      }
+      if (
+        attempt.sessionId !== this.sessionId ||
+        attempt.requestId !== request.id ||
+        attempt.turnId !== this.turnId ||
+        attempt.owner !== this.owner
+      ) {
+        return;
+      }
+      const next = requestAttemptStep(attempt, {
+        kind: RequestAttemptEventKind.Apply,
+        sessionId: attempt.sessionId,
+        requestId: attempt.requestId,
+        turnId: attempt.turnId,
+        attemptId: attempt.attemptId,
+        owner: attempt.owner,
+      });
+      if (next === null) {
+        return;
+      }
+      request.options = withRequestAttempt(request.options, next);
+    }
+    request.appliedToTurnId = this.turnId;
+    request.appliedAt = event.at;
+    await this.uow.requests.move(request, RequestEventKind.Apply);
   }
 
   async record(message: AiMessage): Promise<void> {

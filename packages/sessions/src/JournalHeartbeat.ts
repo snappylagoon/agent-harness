@@ -1,6 +1,6 @@
 
 import type { AsyncLock } from "@agent-harness/core/Async";
-import { RequestEventKind, type SessionRequest, requestTakenOptions } from "./records/Request";
+import { RequestEventKind, type SessionRequest, requestHasUnresolvedAttempt, requestTakenOptions } from "./records/Request";
 import { type SessionTurn, sessionTurnStateHeld } from "./records/Turn";
 import type { ISessionUnitOfWork } from "./repositories";
 import { type JournalState, isAbort } from "./JournalState";
@@ -115,6 +115,9 @@ export class JournalHeartbeat {
         }
         if (onSteer !== null) {
           for (const request of await uow.requests.steers(this.sessionId)) {
+            if (requestHasUnresolvedAttempt(request)) {
+              continue;
+            }
             if (!this.steered.has(request.id)) {
               request.options = requestTakenOptions(request, turnId);
               if (await uow.requests.saveWhileQueued(request)) {
@@ -125,6 +128,9 @@ export class JournalHeartbeat {
         }
         if (onAnswer !== null) {
           for (const request of await uow.requests.answers(this.sessionId)) {
+            if (requestHasUnresolvedAttempt(request)) {
+              continue;
+            }
             if (request.options["turn_id"] === turnId && onAnswer(request)) {
               request.appliedToTurnId = turnId;
               request.appliedAt = at;

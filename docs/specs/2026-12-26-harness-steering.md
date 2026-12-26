@@ -1,4 +1,4 @@
-Status: Proposed cross-harness plan. Baseline `harness-steering` at `32de2d4b5` already implements native, Codex and ACP steering.
+Status: Implemented in `harness-steering` with scripted coverage (native, Codex, ACP, durable delivery, explicit duplicate-risk resend/dismiss and gated Claude/Pi one-shot fallback); baseline `32de2d4b5` already implemented native, Codex and ACP steering. How it works is in `docs/HARNESSES.md`; live steering verification for real Codex, Grok and Antigravity and Claude/Pi streaming remains pending.
 
 # Steering across all harnesses
 

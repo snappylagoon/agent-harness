@@ -7,7 +7,7 @@ import { newId } from "@agent-harness/core/Ids";
 import { jsonCopy } from "@agent-harness/core/JsonCopy";
 import { type AiContextReference, type AiMessage, AiRole, aiMessageFromText, aiMessageText, aiMessageWithCaller, aiMessageWithId, aiMessageWithReferences } from "@agent-harness/core/Messages";
 import { SessionAction } from "../Access";
-import { takesSteers } from "../Coding";
+import { SteerDelivery, steerCapability } from "../Coding";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
 import { emitPromptExpansion, emitSkillExpansion, expandPromptMessage, expandSkillMessage } from "../Commands";
 import type { PromptExpansionNote, SkillExpansionNote } from "../Commands";
@@ -29,6 +29,7 @@ import {
   type SessionTurn,
   SessionTurnState,
   TurnActionKind,
+  requestHasUnresolvedAttempt,
   requestTakenBy,
   newSessionTurnAction,
   newSessionRequest,
@@ -280,7 +281,7 @@ export async function steerMessage(env: SessionEnv, input: SteerInput): Promise<
     }
     return await sendMessage(env, input);
   }
-  if (!takesSteers(turn.request, turn.harness)) {
+  if (steerCapability(turn.request, turn.harness).kind !== SteerDelivery.Live) {
     if (refuse) {
       throw new SessionRefused("not_steerable", "the running turn takes no message before it ends");
     }
@@ -382,6 +383,9 @@ export async function withdrawRequest(env: SessionEnv, input: WithdrawRequestInp
   if (request.state !== SessionRequestState.Queued) {
     return { request, withdrawn: false };
   }
+  if (requestHasUnresolvedAttempt(request)) {
+    return { request, withdrawn: false };
+  }
   const lease = await leaseState(env, session.id);
   if (lease.kind === LeaseKind.Held && lease.lease.requestId === request.id) {
     throw new SessionConflict("queue_locked", "this message is being edited: save or cancel the edit first");
@@ -414,6 +418,9 @@ export async function expireQueuedRequests(
   const now = env.clock.now();
   const expired: string[] = [];
   for (const request of await env.uow.requests.expired(now, { limit: input.limit ?? 200 })) {
+    if (requestHasUnresolvedAttempt(request)) {
+      continue;
+    }
     if (await env.uow.requests.move(request, RequestEventKind.Expire)) {
       expired.push(request.id);
     }

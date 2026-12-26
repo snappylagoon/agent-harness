@@ -20,6 +20,7 @@ import type { TurnEvents } from "../TurnEvents";
 import { emitTurnNotification } from "../Hooks";
 import { offeringPricesOf, settleTurn } from "../Usage";
 import { afterTurnEnded } from "./QueueDrain";
+import { reconcileTerminalRequestAttempts } from "./RequestAttemptRecovery";
 import { reportDelegateFollowUp, startAgentMessageTurn } from "./DelegateMessages";
 import { SUBAGENT_SESSION_TYPE, SUBAGENT_TIME_LIMIT_REACHED_LABEL } from "./SessionSubAgents";
 import type { SessionEnv } from "./Support";
@@ -121,6 +122,7 @@ export async function close(
   }
   session.updatedAt = now;
   await uow.sessions.save(session);
+  await reconcileTerminalRequestAttempts(env, sessionId);
   const nextTurn = await afterTurnEnded(env, sessionId);
   const parentTurnId = await reportDelegateFollowUp(env, session, turn, response);
   await events.persisted(turn);

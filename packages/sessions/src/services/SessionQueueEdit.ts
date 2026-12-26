@@ -3,7 +3,7 @@ import type { AiCaller } from "@agent-harness/core";
 import { assertNever } from "@agent-harness/core";
 import { AiMessageSchema, TextSourceKind, aiMessageText } from "@agent-harness/core";
 import { SessionAction } from "../Access";
-import { takesSteers } from "../Coding";
+import { SteerDelivery, steerCapability } from "../Coding";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
 import { SessionEventKind } from "../Events";
 import { gateUserPrompt } from "../Hooks";
@@ -24,6 +24,7 @@ import {
   TurnActionKind,
   newSessionQueueLease,
   newSessionTurnAction,
+  requestHasUnresolvedAttempt,
   requestPromotedAt,
 } from "../records";
 import { drainQueue } from "./QueueDrain";
@@ -34,6 +35,9 @@ import { actorOfCaller } from "./TurnStart";
 
 const requestMissing = (requestId: string): SessionNotFound =>
   new SessionNotFound("request_not_found", `no request ${requestId} in this session`);
+
+const deliveryPending = (request: SessionRequest): SessionConflict =>
+  new SessionConflict("delivery_pending", `request ${request.id} has an unresolved delivery attempt; resolve it before changing it`);
 
 async function loadOwned(
   env: SessionEnv,
@@ -76,6 +80,9 @@ export async function promoteRequest(env: SessionEnv, input: PromoteRequestInput
   if (request.state !== SessionRequestState.Queued || request.kind !== SessionRequestKind.Message) {
     throw new SessionConflict("request_not_queued", `request ${request.id} is not a queued message`);
   }
+  if (requestHasUnresolvedAttempt(request)) {
+    throw deliveryPending(request);
+  }
   const lease = await leaseState(env, session.id);
   if (lease.kind === LeaseKind.Held && lease.lease.requestId === request.id) {
     throw new SessionConflict("queue_locked", "this message is being edited");
@@ -84,7 +91,7 @@ export async function promoteRequest(env: SessionEnv, input: PromoteRequestInput
   if (turn === null || turn.state === SessionTurnState.Pending) {
     throw new SessionRefused("nothing_to_steer", "no turn is running: this message is sent as the next turn");
   }
-  if (!takesSteers(turn.request, turn.harness)) {
+  if (steerCapability(turn.request, turn.harness).kind !== SteerDelivery.Live) {
     throw new SessionRefused("not_steerable", "the running turn takes no message before it ends");
   }
   request.kind = SessionRequestKind.Steer;
@@ -116,6 +123,9 @@ export async function moveQueued(env: SessionEnv, input: MoveQueuedInput): Promi
   const { session, request } = await loadOwned(env, input.caller, input.sessionId, input.requestId);
   if (request.state !== SessionRequestState.Queued || request.kind !== SessionRequestKind.Message) {
     throw new SessionConflict("request_not_queued", `request ${request.id} is not a queued message`);
+  }
+  if (requestHasUnresolvedAttempt(request)) {
+    throw deliveryPending(request);
   }
   if ((await leaseState(env, session.id)).kind === LeaseKind.Held) {
     throw new SessionConflict("queue_locked", "a message is being edited: save or cancel the edit first");
@@ -164,6 +174,9 @@ export async function beginQueueEdit(env: SessionEnv, input: BeginQueueEditInput
   }
   if (request.kind !== SessionRequestKind.Message) {
     throw new SessionRefused("not_editable", "only a queued message can be edited; a steer is taken back and said again");
+  }
+  if (requestHasUnresolvedAttempt(request)) {
+    throw deliveryPending(request);
   }
   const now = env.clock.now();
   const expiresAt = new Date(now.getTime() + (await leaseSeconds(env, session)) * 1000);
@@ -241,6 +254,9 @@ export async function commitQueueEdit(env: SessionEnv, input: CommitQueueEditInp
   }
   if (request.state !== SessionRequestState.Queued || request.kind !== SessionRequestKind.Message) {
     throw new SessionConflict("request_not_queued", `request ${request.id} is not a queued message`);
+  }
+  if (requestHasUnresolvedAttempt(request)) {
+    throw deliveryPending(request);
   }
   if (input.message.trim() === "") {
     throw new SessionRefused("empty_user_message", "a message cannot be empty");

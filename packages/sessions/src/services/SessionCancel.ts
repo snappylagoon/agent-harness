@@ -7,6 +7,7 @@ import { emitTurnNotification } from "../Hooks";
 import { type Session, SessionMoveKind, SessionState, type SessionTurn, SessionTurnState, TurnActionKind, newSessionTurnAction, sessionTurnResuming, sessionTurnStateSuspended, sessionTurnStateTerminal } from "../records";
 import { causeColumns } from "../TurnCause";
 import { afterTurnEnded, dropQueue } from "./QueueDrain";
+import { reconcileTerminalRequestAttempts } from "./RequestAttemptRecovery";
 import { sayCanceled } from "./SessionRecovery";
 import { closeOpenCalls } from "./TurnCalls";
 import { type SessionEnv, loadSession, wakeTurnAfterCommit } from "./Support";
@@ -68,6 +69,7 @@ export async function requestCancel(env: SessionEnv, input: RequestCancelInput):
   );
   if (sessionTurnStateSuspended(turn.state) && (await turns.cancelWaiting(turn.id, now, reason, { cause: columns }))) {
     await giveUpWaiting(env, turn, session);
+    await reconcileTerminalRequestAttempts(env, session.id);
     await afterTurnEnded(env, session.id);
     return { turn, changed: true, cancelling: false };
   }
@@ -110,6 +112,7 @@ async function closedPending(env: SessionEnv, turn: SessionTurn, session: Sessio
     }
     notifyCanceledAfterCommit(env, turn);
   }
+  await reconcileTerminalRequestAttempts(env, session.id);
   await afterTurnEnded(env, session.id);
 }
 

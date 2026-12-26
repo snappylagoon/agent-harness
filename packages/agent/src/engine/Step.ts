@@ -35,6 +35,7 @@ import type { AiExpired, AiWaitingOn } from "../records/Suspension";
 import type { IPromptSource } from "../prompts/Source";
 import type { AiNodeOutput } from "./Node";
 import { AiSteering } from "./Steering";
+import type { IAiSteerDelivery } from "../harness/Services";
 
 export class AiCancellation {
   private reason: string | null = null;
@@ -140,6 +141,7 @@ export type AiGraphStep = {
   stream: boolean;
   cancellation: AiCancellation;
   steering: AiSteering;
+  steerDelivery: IAiSteerDelivery | null;
   tools: IAiToolRuntime | null;
   catalog: AiCatalog | null;
   progressive: boolean;
@@ -190,6 +192,7 @@ export function aiGraphStep(init: AiGraphStepInit): AiGraphStep {
     stream: true,
     cancellation: new AiCancellation(),
     steering: new AiSteering(),
+    steerDelivery: null,
     files: null,
     tools: null,
     catalog: null,

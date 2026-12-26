@@ -25579,6 +25579,62 @@
                                     "type": "null"
                                   }
                                 ]
+                              },
+                              "delivery": {
+                                "default": null,
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "state": {
+                                        "type": "string",
+                                        "enum": [
+                                          "reserved",
+                                          "awaiting",
+                                          "accepted",
+                                          "uncertain",
+                                          "invalid"
+                                        ]
+                                      },
+                                      "attempt_id": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "cause": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "crash",
+                                              "ambiguous_write",
+                                              "deadline",
+                                              "terminal_exit"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "state",
+                                      "attempt_id",
+                                      "cause"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               }
                             },
                             "required": [
@@ -25603,7 +25659,8 @@
                               "position",
                               "edited_at",
                               "promoted_at",
-                              "lease"
+                              "lease",
+                              "delivery"
                             ],
                             "additionalProperties": false
                           }
@@ -25938,6 +25995,62 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "delivery": {
+                              "default": null,
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "reserved",
+                                        "awaiting",
+                                        "accepted",
+                                        "uncertain",
+                                        "invalid"
+                                      ]
+                                    },
+                                    "attempt_id": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "cause": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "crash",
+                                            "ambiguous_write",
+                                            "deadline",
+                                            "terminal_exit"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "state",
+                                    "attempt_id",
+                                    "cause"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -25962,7 +26075,8 @@
                             "position",
                             "edited_at",
                             "promoted_at",
-                            "lease"
+                            "lease",
+                            "delivery"
                           ],
                           "additionalProperties": false
                         },
@@ -26314,6 +26428,62 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "delivery": {
+                              "default": null,
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "reserved",
+                                        "awaiting",
+                                        "accepted",
+                                        "uncertain",
+                                        "invalid"
+                                      ]
+                                    },
+                                    "attempt_id": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "cause": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "crash",
+                                            "ambiguous_write",
+                                            "deadline",
+                                            "terminal_exit"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "state",
+                                    "attempt_id",
+                                    "cause"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -26338,7 +26508,8 @@
                             "position",
                             "edited_at",
                             "promoted_at",
-                            "lease"
+                            "lease",
+                            "delivery"
                           ],
                           "additionalProperties": false
                         }
@@ -26410,7 +26581,7 @@
             ]
           },
           "409": {
-            "description": "Error: queue_locked, request_not_queued, session_state",
+            "description": "Error: delivery_pending, queue_locked, request_not_queued, session_state",
             "content": {
               "application/json": {
                 "schema": {
@@ -26419,6 +26590,7 @@
               }
             },
             "x-error-codes": [
+              "delivery_pending",
               "queue_locked",
               "request_not_queued",
               "session_state"
@@ -26603,7 +26775,7 @@
             ]
           },
           "409": {
-            "description": "Error: queue_locked, request_not_queued",
+            "description": "Error: delivery_pending, queue_locked, request_not_queued",
             "content": {
               "application/json": {
                 "schema": {
@@ -26612,6 +26784,7 @@
               }
             },
             "x-error-codes": [
+              "delivery_pending",
               "queue_locked",
               "request_not_queued"
             ]
@@ -26894,6 +27067,62 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "delivery": {
+                              "default": null,
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "reserved",
+                                        "awaiting",
+                                        "accepted",
+                                        "uncertain",
+                                        "invalid"
+                                      ]
+                                    },
+                                    "attempt_id": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "cause": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "crash",
+                                            "ambiguous_write",
+                                            "deadline",
+                                            "terminal_exit"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "state",
+                                    "attempt_id",
+                                    "cause"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -26918,7 +27147,8 @@
                             "position",
                             "edited_at",
                             "promoted_at",
-                            "lease"
+                            "lease",
+                            "delivery"
                           ],
                           "additionalProperties": false
                         }
@@ -26992,7 +27222,7 @@
             ]
           },
           "409": {
-            "description": "Error: queue_lease_expired, queue_lease_lost, queue_locked, request_not_queued",
+            "description": "Error: delivery_pending, queue_lease_expired, queue_lease_lost, queue_locked, request_not_queued",
             "content": {
               "application/json": {
                 "schema": {
@@ -27001,6 +27231,7 @@
               }
             },
             "x-error-codes": [
+              "delivery_pending",
               "queue_lease_expired",
               "queue_lease_lost",
               "queue_locked",
@@ -27294,6 +27525,62 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "delivery": {
+                              "default": null,
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "reserved",
+                                        "awaiting",
+                                        "accepted",
+                                        "uncertain",
+                                        "invalid"
+                                      ]
+                                    },
+                                    "attempt_id": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "cause": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "crash",
+                                            "ambiguous_write",
+                                            "deadline",
+                                            "terminal_exit"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "state",
+                                    "attempt_id",
+                                    "cause"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -27318,7 +27605,8 @@
                             "position",
                             "edited_at",
                             "promoted_at",
-                            "lease"
+                            "lease",
+                            "delivery"
                           ],
                           "additionalProperties": false
                         },
@@ -27401,7 +27689,7 @@
             ]
           },
           "409": {
-            "description": "Error: queue_lease_expired, queue_lease_lost, request_not_queued",
+            "description": "Error: delivery_pending, queue_lease_expired, queue_lease_lost, request_not_queued",
             "content": {
               "application/json": {
                 "schema": {
@@ -27410,6 +27698,7 @@
               }
             },
             "x-error-codes": [
+              "delivery_pending",
               "queue_lease_expired",
               "queue_lease_lost",
               "request_not_queued"
@@ -27580,6 +27869,778 @@
             },
             "x-error-codes": [
               "request_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/sessions/{session_id}/queue/{request_id}/resolve": {
+      "post": {
+        "operationId": "turns_queue_resolve",
+        "summary": "Resolve an uncertain steer delivery: dismiss it, or explicitly acknowledge the duplicate risk and resend it as a queued message",
+        "tags": [
+          "turns"
+        ],
+        "x-method": "turns.queue.resolve",
+        "x-transport": "rest",
+        "x-scope": "turns:run",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "request_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "attempt_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The uncertain delivery attempt the client sees on the queue item"
+                  },
+                  "resolution": {
+                    "type": "string",
+                    "enum": [
+                      "dismissed",
+                      "resent"
+                    ]
+                  },
+                  "acknowledge_duplicate_risk": {
+                    "default": false,
+                    "description": "Must be true to resend; the original may already have reached the model",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "attempt_id",
+                  "resolution"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "request": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "session_id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "seq": {
+                              "type": "integer"
+                            },
+                            "content": {
+                              "$ref": "#/components/schemas/AiMessage"
+                            },
+                            "author_id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "author_kind": {
+                              "type": "string",
+                              "enum": [
+                                "user",
+                                "service"
+                              ]
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "message",
+                                "steer",
+                                "answer"
+                              ]
+                            },
+                            "disposition": {
+                              "type": "string",
+                              "enum": [
+                                "next_turn",
+                                "inject",
+                                "redirect"
+                              ]
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "queued",
+                                "applied",
+                                "coalesced",
+                                "withdrawn",
+                                "expired",
+                                "dropped"
+                              ]
+                            },
+                            "options": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {}
+                            },
+                            "reason": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "idempotency_key": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "timeline_id": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "applied_to_turn_id": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "coalesced_into_id": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "expires_at": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "created_at": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "applied_at": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "position": {
+                              "type": "integer"
+                            },
+                            "edited_at": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "promoted_at": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "lease": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "holder": {
+                                      "type": "string"
+                                    },
+                                    "holder_is_me": {
+                                      "type": "boolean"
+                                    },
+                                    "expires_at": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    }
+                                  },
+                                  "required": [
+                                    "holder",
+                                    "holder_is_me",
+                                    "expires_at"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "delivery": {
+                              "default": null,
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "reserved",
+                                        "awaiting",
+                                        "accepted",
+                                        "uncertain",
+                                        "invalid"
+                                      ]
+                                    },
+                                    "attempt_id": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "cause": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "crash",
+                                            "ambiguous_write",
+                                            "deadline",
+                                            "terminal_exit"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "state",
+                                    "attempt_id",
+                                    "cause"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "session_id",
+                            "seq",
+                            "content",
+                            "author_id",
+                            "author_kind",
+                            "kind",
+                            "disposition",
+                            "state",
+                            "options",
+                            "reason",
+                            "idempotency_key",
+                            "timeline_id",
+                            "applied_to_turn_id",
+                            "coalesced_into_id",
+                            "expires_at",
+                            "created_at",
+                            "applied_at",
+                            "position",
+                            "edited_at",
+                            "promoted_at",
+                            "lease",
+                            "delivery"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "replacement": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "session_id": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "seq": {
+                                  "type": "integer"
+                                },
+                                "content": {
+                                  "$ref": "#/components/schemas/AiMessage"
+                                },
+                                "author_id": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "author_kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "user",
+                                    "service"
+                                  ]
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "message",
+                                    "steer",
+                                    "answer"
+                                  ]
+                                },
+                                "disposition": {
+                                  "type": "string",
+                                  "enum": [
+                                    "next_turn",
+                                    "inject",
+                                    "redirect"
+                                  ]
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "queued",
+                                    "applied",
+                                    "coalesced",
+                                    "withdrawn",
+                                    "expired",
+                                    "dropped"
+                                  ]
+                                },
+                                "options": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "additionalProperties": {}
+                                },
+                                "reason": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "idempotency_key": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "timeline_id": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "applied_to_turn_id": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "coalesced_into_id": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "expires_at": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "created_at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "applied_at": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "position": {
+                                  "type": "integer"
+                                },
+                                "edited_at": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "promoted_at": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "lease": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "holder": {
+                                          "type": "string"
+                                        },
+                                        "holder_is_me": {
+                                          "type": "boolean"
+                                        },
+                                        "expires_at": {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        }
+                                      },
+                                      "required": [
+                                        "holder",
+                                        "holder_is_me",
+                                        "expires_at"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "delivery": {
+                                  "default": null,
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "state": {
+                                          "type": "string",
+                                          "enum": [
+                                            "reserved",
+                                            "awaiting",
+                                            "accepted",
+                                            "uncertain",
+                                            "invalid"
+                                          ]
+                                        },
+                                        "attempt_id": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "minLength": 1
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "cause": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "crash",
+                                                "ambiguous_write",
+                                                "deadline",
+                                                "terminal_exit"
+                                              ]
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "state",
+                                        "attempt_id",
+                                        "cause"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "session_id",
+                                "seq",
+                                "content",
+                                "author_id",
+                                "author_kind",
+                                "kind",
+                                "disposition",
+                                "state",
+                                "options",
+                                "reason",
+                                "idempotency_key",
+                                "timeline_id",
+                                "applied_to_turn_id",
+                                "coalesced_into_id",
+                                "expires_at",
+                                "created_at",
+                                "applied_at",
+                                "position",
+                                "edited_at",
+                                "promoted_at",
+                                "lease",
+                                "delivery"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "resolution": {
+                          "type": "string",
+                          "enum": [
+                            "dismissed",
+                            "resent"
+                          ]
+                        },
+                        "created": {
+                          "type": "boolean"
+                        },
+                        "turn": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/components/schemas/Turn"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "request",
+                        "replacement",
+                        "resolution",
+                        "created",
+                        "turn"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: request_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "request_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: attempt_already_resolved, attempt_mismatch, invalid_request_attempt, replacement_missing, request_not_a_steer, request_not_queued, request_not_uncertain, session_state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "attempt_already_resolved",
+              "attempt_mismatch",
+              "invalid_request_attempt",
+              "replacement_missing",
+              "request_not_a_steer",
+              "request_not_queued",
+              "request_not_uncertain",
+              "session_state"
+            ]
+          },
+          "422": {
+            "description": "Error: duplicate_risk_unacknowledged, invalid_input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "duplicate_risk_unacknowledged",
+              "invalid_input"
             ]
           },
           "500": {
@@ -94375,6 +95436,8 @@
           "approval_claimed",
           "approval_needs_answer",
           "ask_not_found",
+          "attempt_already_resolved",
+          "attempt_mismatch",
           "attribution_rejected",
           "auth_invalid",
           "auth_required",
@@ -94404,6 +95467,8 @@
           "computer_profile_name_taken",
           "computer_profile_not_found",
           "conflicting_resolutions",
+          "delivery_pending",
+          "duplicate_risk_unacknowledged",
           "embedding_dimensions_too_large",
           "embedding_probe_failed",
           "empty_user_message",
@@ -94440,6 +95505,7 @@
           "invalid_input",
           "invalid_limit",
           "invalid_params",
+          "invalid_request_attempt",
           "issue_conflict",
           "issue_invalid",
           "issue_not_found",
@@ -94562,8 +95628,11 @@
           "reaction_not_found",
           "read_full_forbidden",
           "redirect_is_a_steer",
+          "replacement_missing",
+          "request_not_a_steer",
           "request_not_found",
           "request_not_queued",
+          "request_not_uncertain",
           "request_timeout",
           "resolution_not_outstanding",
           "search_timeout",

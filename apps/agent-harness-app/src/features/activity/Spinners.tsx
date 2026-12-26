@@ -3,6 +3,7 @@ import { SessionActivity } from "@agent-harness/protocol";
 import { cn } from "cn";
 
 import { DotMatrix } from "@/components/ui/dot-matrix/dot-matrix";
+import type { ScenePattern } from "@/components/ui/dot-matrix/dot-matrix-scene";
 
 import { ATTENTION_TEXT } from "../attention/Attention";
 import { Tip } from "../sidebar/Tip";
@@ -21,11 +22,30 @@ export const ACTIVITY_LABEL: Readonly<Record<SessionActivity, string>> = {
 /** The dots of an activity spinner: a 3x3 grid that takes the text colour of the element around it. */
 export const ACTIVITY_GRID = 3;
 
+const SINGLE_DOT_ORBIT: ScenePattern = {
+  duration: 1400,
+  light: {
+    op: "trail",
+    length: 0.25,
+    samples: 8,
+    of: {
+      op: "paint",
+      form: {
+        form: "dot",
+        radius: 0.25,
+        along: [[-1, -1], [1, -1], [1, 1], [-1, 1]],
+        at: { fn: "ref", name: "t" },
+        closed: true,
+      },
+    },
+  },
+};
+
 /** The 3x3 dot grid itself, decorative and `size` px square; the tone class of the element around it colours the dots. */
 function ActivityDots({ size, className }: { readonly size: number; readonly className?: string }) {
   return (
     <span aria-hidden="true" data-slot="activity-dots" className={cn("inline-flex shrink-0 items-center justify-center", className)}>
-      <DotMatrix pattern="orbit" lattice="square" look={{ grid: ACTIVITY_GRID }} size={size} />
+      <DotMatrix pattern={SINGLE_DOT_ORBIT} lattice="square" look={{ grid: ACTIVITY_GRID }} size={size} />
     </span>
   );
 }

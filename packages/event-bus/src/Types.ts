@@ -50,6 +50,9 @@ export const EventType = {
   JobFailed: "job.failed",
   TimerCreated: "timer.created",
   TimerUpdated: "timer.updated",
+  AssignmentStarted: "assignment.started",
+  AssignmentFinished: "assignment.finished",
+  /** @deprecated Retained for legacy publishers, subscribers and stored replay. */
   DelegateStarted: "delegate.started",
   DelegateFinished: "delegate.finished",
   ProcessStarted: "process.started",

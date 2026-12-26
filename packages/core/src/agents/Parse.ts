@@ -24,6 +24,11 @@ const byName = (a: { name: string }, b: { name: string }): number => (a.name < b
 const unique = (items: readonly string[]): string[] => [...new Set(items)].sort();
 const text = (value: string): string => value.replaceAll("\r\n", "\n").trim();
 
+/** Also reads historical definition snapshots that have not passed through the current parser. */
+export function assignableAgentsOf(definition: Pick<AgentDefinition, "assignableAgents" | "delegates">): readonly string[] {
+  return definition.assignableAgents ?? definition.delegates ?? [];
+}
+
 export function normaliseAgent(definition: AgentDefinition): AgentDefinition {
   const seen = new Set<string>();
   const skills = (definition.skills ?? [])
@@ -33,6 +38,7 @@ export function normaliseAgent(definition: AgentDefinition): AgentDefinition {
   const enabled = definition.tools?.enabled === undefined ? undefined : unique(definition.tools.enabled);
   const tools = { ...definition.tools, ...(enabled === undefined ? {} : { enabled }) };
   const group = <T extends object>(value: T | undefined): T | undefined => (value === undefined || Object.keys(value).length === 0 ? undefined : value);
+  const assignableAgents = unique(assignableAgentsOf(definition));
   const out: Record<string, unknown> = {
     version: definition.version,
     agent: definition.agent,
@@ -48,7 +54,9 @@ export function normaliseAgent(definition: AgentDefinition): AgentDefinition {
     tools: group(tools),
     limits: group(definition.limits),
     approvals: group(definition.approvals),
-    delegates: definition.delegates === undefined || definition.delegates.length === 0 ? undefined : unique(definition.delegates),
+    assignableAgents: assignableAgents.length === 0 ? undefined : assignableAgents,
+    // Keep the public legacy view available to callers during the cross-package migration.
+    delegates: assignableAgents.length === 0 ? undefined : assignableAgents,
     deny_commands: definition.deny_commands === undefined || definition.deny_commands.length === 0 ? undefined : [...new Set(definition.deny_commands)],
     shell_profile: definition.shell_profile,
     browser_profile: definition.browser_profile,
@@ -71,7 +79,9 @@ function canonical(value: unknown): string {
 }
 
 export function agentRevision(definition: AgentDefinition): string {
-  return createHash("sha256").update(canonical(normaliseAgent(definition))).digest("hex").slice(0, 12);
+  // Hash the established spelling so stored revision pins and idempotent saves remain valid.
+  const { assignableAgents: _assignableAgents, ...legacyShape } = normaliseAgent(definition);
+  return createHash("sha256").update(canonical(legacyShape)).digest("hex").slice(0, 12);
 }
 
 export function agentRequires(definition: AgentDefinition): AgentRequires {

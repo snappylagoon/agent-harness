@@ -1,3 +1,4 @@
+import { AssignmentReviewMode } from "@agent-harness/core/AssignmentReview";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -37,7 +38,6 @@ import {
   DEFAULT_COMPACTION_KEEP_TURNS,
   DEFAULT_COMPACTION_APPLY_CHECKPOINTS,
   DEFAULT_COMPACTION_OVER_RATIO,
-  ASSIGNMENT_REVIEW,
   ASSIGNMENT_REVIEW_PATH,
   MEMORY_ENABLED_PATH,
   MEMORY_LABELS_PATH,
@@ -403,7 +403,7 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
         <Section title="Tasks" help={`How the tasks that subagents of ${subject} finish are checked.`}>
           <>
             <SettingsRow label="Review finished tasks with a reviewer" description="When a subagent finishes a task, a reviewer agent checks it before the task closes. Off: the task waits for you." source={source(ASSIGNMENT_REVIEW_PATH)}>
-              <Switch aria-label="Review finished tasks with a reviewer" checked={reviewOn} onCheckedChange={(checked) => edit(setIn(draft, ASSIGNMENT_REVIEW_PATH, checked ? ASSIGNMENT_REVIEW.reviewer : ASSIGNMENT_REVIEW.off))} />
+              <Switch aria-label="Review finished tasks with a reviewer" checked={reviewOn} onCheckedChange={(checked) => edit(setIn(draft, ASSIGNMENT_REVIEW_PATH, checked ? AssignmentReviewMode.Reviewer : AssignmentReviewMode.Off))} />
             </SettingsRow>
           </>
         </Section>

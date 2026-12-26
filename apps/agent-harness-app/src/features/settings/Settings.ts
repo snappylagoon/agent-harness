@@ -1,5 +1,6 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
 
+import { AssignmentReviewMode } from "@agent-harness/core/AssignmentReview";
 import { APPLY_CHECKPOINTS } from "@agent-harness/core/operations/Options";
 import { show } from "../../lib/Json";
 
@@ -70,7 +71,6 @@ export function compactionEnabledOf(config: Record<string, unknown> | null | und
 }
 
 export const ASSIGNMENT_REVIEW_PATH = "assignment.review";
-export const ASSIGNMENT_REVIEW = { off: "off", reviewer: "reviewer" } as const;
 
 export const MEMORY_LABEL_MODES: readonly { readonly value: MemoryLabelsMode; readonly label: string; readonly help: string }[] = [
   { value: "off", label: "Do not label", help: "The model puts no tags on the facts it keeps. Each fact still gets its kind, chosen from the existing categories." },
@@ -87,7 +87,7 @@ export function memoryLabelsModeOf(config: Record<string, unknown> | null | unde
 export function assignmentReviewOn(config: Record<string, unknown> | null | undefined): boolean {
   const current = record(record(config)["assignment"])["review"];
   const legacy = record(record(config)["delegation"])["review"];
-  return (current ?? legacy) === ASSIGNMENT_REVIEW.reviewer;
+  return (current ?? legacy) === AssignmentReviewMode.Reviewer;
 }
 
 const record = (value: unknown): Record<string, unknown> => (typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {});

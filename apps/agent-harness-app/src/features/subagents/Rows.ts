@@ -1,5 +1,5 @@
 import { canonicalAgentId, parseJobHandle } from "@agent-harness/client-sdk";
-import { AGENT_SESSION, AGENT_START, AGENT_STOP, ASK_PARENT, CATALOG_DELEGATE_PREFIX as CATALOG_AGENT_PREFIX, AgentSessionDetail, DELEGATE_TALK_TOOL_NAMES as AGENT_TALK_TOOL_NAMES, SEND_MESSAGE } from "../../../../../packages/core/src/DelegateTalk";
+import { AGENT_SESSION, AGENT_START, AGENT_STOP, ASK_PARENT, CATALOG_AGENT_PREFIX, AgentSessionDetail, AGENT_TALK_TOOL_NAMES, SEND_MESSAGE } from "../../../../../packages/core/src/AgentTalk";
 
 import type { ToolView } from "../../feed/Reducer";
 import type { TurnView } from "../../feed/TurnView";

@@ -1,6 +1,6 @@
 import { assertNever, isBackgroundJobHandle } from "@agent-harness/client-sdk";
 import { TurnTrigger } from "../../../../../packages/core/src/TurnTrigger";
-import { AGENT_SESSION, AGENT_STOP, SEND_MESSAGE } from "../../../../../packages/core/src/DelegateTalk";
+import { AGENT_SESSION, AGENT_STOP, SEND_MESSAGE } from "../../../../../packages/core/src/AgentTalk";
 import { Fragment, useCallback, useState } from "react";
 import type { ReactNode } from "react";
 

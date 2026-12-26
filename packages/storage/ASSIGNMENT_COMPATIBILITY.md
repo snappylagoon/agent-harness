@@ -9,8 +9,8 @@ metadata, event records, consumer offsets or delivery idempotency keys.
 - Child job writes publish `EventType.AssignmentStarted` and
   `EventType.AssignmentFinished` through the existing transactional event path.
   The guarded running-to-terminal transition still emits only once.
-- Event-log reads expose legacy `delegate.started`/`delegate.finished` records as
-  assignment events. Filters accept both spellings and include both stored forms.
+- Event-log reads preserve legacy `delegate.started`/`delegate.finished` names.
+  Filters accept both spellings and include both stored forms.
   IDs, sequence numbers, ordering, limits, timestamps and payloads are preserved.
   Appending a legacy event name writes its canonical assignment name.
 - Turn metadata is opaque and round trips unchanged, including legacy keys.
@@ -18,9 +18,9 @@ metadata, event records, consumer offsets or delivery idempotency keys.
 
 Integration requirements for the other slices:
 
-- Core must export `AgentRole.Subagent = "subagent"`; the event bus must export
-  `EventType.AssignmentStarted = "assignment.started"` and
-  `EventType.AssignmentFinished = "assignment.finished"`.
+- Depends on core/event-bus commit `db51019b8`: `AgentRole.Subagent`,
+  `agentRoleOf`, `EventType.AssignmentStarted/AssignmentFinished` and
+  `assignmentEventTypeOf`. Storage reuses these shared compatibility helpers.
 - Session/agent consumers must read both legacy `delegate` / `delegated_by_call`
   metadata and their chosen new keys. Worker claim exclusions must include both
   launch-marker keys: storage's `skipMetadataKeys` deliberately stays generic.
@@ -30,8 +30,8 @@ Integration requirements for the other slices:
   alongside `assignment_result` / `assignment_question`. Existing
   `delegate-reply:<turnId>` delivery identities need to remain recognized.
 - Wire/API compatibility owners must translate legacy client subscriptions and
-  responses as required. Storage's event read view uses canonical event names;
-  it does not duplicate events for old consumers.
+  responses as required. Interpret replayed facts with `parseAssignmentFact`;
+  storage preserves their historical names and does not duplicate events.
 
 Focused development check (no shared database):
 

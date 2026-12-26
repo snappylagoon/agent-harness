@@ -1,5 +1,5 @@
 
-import { DelegationReviewMode, ISSUE_LIMITS, IssueActorKind, IssueLinkRole, IssueState } from "@agent-harness/core";
+import { AssignmentReviewMode, ISSUE_LIMITS, IssueActorKind, IssueLinkRole, IssueState } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { AiJobState, AiTurnOutcome } from "@agent-harness/agent";
 
@@ -138,7 +138,7 @@ export async function reviewRequiredFor(uow: ISessionUnitOfWork, sessionId: stri
     await uow.sessionSettings.latest(session.id),
     agentLayerOf(await activeBindingOf(uow, session.id)),
   );
-  return assignmentReviewOf(config) === DelegationReviewMode.Reviewer;
+  return assignmentReviewOf(config) === AssignmentReviewMode.Reviewer;
 }
 
 export type AssignmentResultNotes = { readonly issue: number | null; readonly review: boolean };

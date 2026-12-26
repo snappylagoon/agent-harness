@@ -2,7 +2,7 @@ import { AiAgentConfigSchema, aiAgentConfigOverriddenBy, type AiAgentConfig, ope
 import { DEFAULT_FILE_MAX_BYTES } from "./files/FileStore";
 import type { SessionAgent } from "./records/SessionAgent";
 import { agentLayerWidenings } from "./SettingsGuard";
-import { DEFAULT_DELEGATION_REVIEW, type DelegationReviewMode, OPERATIONS, SKILL_TURN_TOOLS, diffDocuments } from "@agent-harness/core";
+import { DEFAULT_ASSIGNMENT_REVIEW, type AssignmentReviewMode, OPERATIONS, SKILL_TURN_TOOLS, diffDocuments } from "@agent-harness/core";
 import { DEFAULT_MEMORY_KINDS, SessionConfigSchema, assignmentSettingsOf, sessionConfigOverriddenBy } from "./records/Settings";
 import type {
   MemoryVisibility,
@@ -304,8 +304,8 @@ export function diffConfigs(
   return diffDocuments(flat(a, runtimes?.from), flat(b, runtimes?.to));
 }
 
-export function assignmentReviewOf(config: SessionConfig): DelegationReviewMode {
-  return config.assignment?.review ?? config.delegation?.review ?? DEFAULT_DELEGATION_REVIEW;
+export function assignmentReviewOf(config: SessionConfig): AssignmentReviewMode {
+  return config.assignment?.review ?? config.delegation?.review ?? DEFAULT_ASSIGNMENT_REVIEW;
 }
 
 export { assignmentReviewOf as delegationReviewOf };

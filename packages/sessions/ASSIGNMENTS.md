@@ -27,7 +27,7 @@ The existing execution transitions are unchanged:
 
 ## Integration boundaries
 
-The session runner uses the shared assignment runner contract, subagent slots, state and error codes. It accepts the legacy runner input as well. Catalog launches write the subagent role and active binding lookups use the storage repository’s dual read for historical roles. The self-edit adapter still accepts the legacy outer `delegate` field.
+The session runner uses the shared assignment runner contract, subagent slots, state and error codes. It accepts the legacy runner input as well. Catalog launches write the subagent role and active binding lookups check primary, subagent and legacy delegate roles in order. The self-edit adapter still accepts the legacy outer `delegate` field.
 
 `assignment_result` formatting belongs to the agent formatter/protocol parser slice. The `delegate_question` block, fixed notices, tool descriptions and diagnostic `delegate_talk` unit label are preserved here. Renaming model-facing fixed text requires a benchmark report under `docs/specs/reports/` first; this package-only slice does not edit that directory or the evidence manifest. The integration lead must coordinate `assignment_question` emission with parser support and evidence. Bus `assignment.started/finished` and the `sessions.subagents` wire method also belong to sibling packages.
 
@@ -37,7 +37,7 @@ From the repository root:
 
 ```powershell
 bun run --cwd packages/sessions typecheck
-bun test --cwd packages/sessions ./tests/AssignmentSettings.test.ts ./tests/AssignmentMessaging.test.ts ./tests/AssignmentRunner.test.ts ./tests/AssignmentCancellation.test.ts --timeout=10000
+bun test --cwd packages/sessions ./tests/AssignmentSettings.test.ts ./tests/AssignmentMessaging.test.ts ./tests/AssignmentRunner.test.ts ./tests/AssignmentCancellation.test.ts ./tests/AssignmentBinding.test.ts --timeout=10000
 ```
 
 These tests use local stubs and no database or shared BDD fixtures. They cover alias precedence, widening checks, lifecycle selection, legacy reply replay, launch suppression, provenance, tree reservation cleanup, review event compatibility, and cancellation queue dropping with wake-up after commit.

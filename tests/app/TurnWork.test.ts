@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import type { ToolView } from "@agent-harness/app/feed/Reducer";
-import { reduceFeed, emptyLiveTurn } from "@agent-harness/app/feed/Reducer";
+import { PartStatus, reduceFeed, emptyLiveTurn } from "@agent-harness/app/feed/Reducer";
 import { TurnStage } from "@agent-harness/app/feed/TurnStage";
 import type { TurnView } from "@agent-harness/app/feed/TurnView";
 import { viewOfLive } from "@agent-harness/app/feed/TurnView";
 import { ACTIVITY_MAX, ACTIVITY_THINKING, Placement, WorkPhase, activityOf, activityText, elapsedOf, finalTextOf, formatElapsed, sectionSpanOf, workOf } from "@agent-harness/app/feed/TurnWork";
 
 
-const tool = (callId: string, change: Partial<ToolView> = {}): ToolView => ({ callId, toolUseId: callId, name: "bash", input: {}, status: "succeeded", output: "ok", isError: false, askId: null, access: null, decidedBy: null, reason: null, ...change });
+const tool = (callId: string, change: Partial<ToolView> = {}): ToolView => ({ callId, toolUseId: callId, name: "bash", input: {}, status: "succeeded", output: "ok", isError: false, askId: undefined, access: undefined, decidedBy: undefined, reason: undefined, ...change });
 const handle = "Started job j1 for agent_builder. Its session is s2. It runs in the background.";
 
 type Spec = { readonly parts: string; readonly tools?: Record<string, Partial<ToolView>>; readonly change?: Partial<TurnView> };
@@ -18,8 +18,8 @@ function build(spec: Spec): TurnView {
   const parts = spec.parts.split(" ").filter((one) => one !== "").map((code): TurnView["parts"][number] => {
     if (code === "r") return { kind: "reasoning", text: "thinking" };
     if (code === "t") return { kind: "text", text: "said" };
-    if (code === "u") return { kind: "user", message: { messageId: null, text: "steer", attachments: [] } };
-    if (code === "p") return { kind: "report", results: [] };
+    if (code === "u") return { kind: "user", status: PartStatus.Done, message: { messageId: null, text: "steer", attachments: [] } };
+    if (code === "p") return { kind: "report", status: PartStatus.Done, results: [] };
     tools[code] = tool(code, spec.tools?.[code] ?? {});
     return { kind: "tool", callId: code };
   });
@@ -120,8 +120,8 @@ describe("the phase of a live turn", () => {
 });
 
 describe("the activity of a running turn", () => {
-  const a = (change: Partial<TurnView>): TurnView => build({ parts: "c1", tools: { c1: { name: "lookup", input: {}, status: "running" } }, ...change });
-  const rows: readonly (readonly [string, Partial<TurnView>, readonly string[], number])[] = [
+  const a = (change: Partial<Spec>): TurnView => build({ parts: "c1", tools: { c1: { name: "lookup", input: {}, status: "running" } }, ...change });
+  const rows: readonly (readonly [string, Partial<Spec>, readonly string[], number])[] = [
     ["no tool at all: Thinking", { parts: "", tools: {} }, [ACTIVITY_THINKING], 0],
     ["a pending tool is not running", { tools: { c1: { name: "bash", input: { command: "ls" }, status: "pending" } } }, [ACTIVITY_THINKING], 0],
     ["a finished tool is not running", { tools: { c1: { name: "bash", input: { command: "ls" }, status: "succeeded" } } }, [ACTIVITY_THINKING], 0],
@@ -244,7 +244,7 @@ describe("sectionSpanOf, the length of one work section", () => {
 });
 
 test("a live part keeps the time of the event that added it", () => {
-  const line = (e: object) => ({ e });
+  const line = (e: Record<string, unknown>) => ({ e });
   let live = emptyLiveTurn("go", "t1");
   live = reduceFeed(live, line({ seq: 1, at: "2026-01-01T00:00:01.000Z", kind: "operation.started", operation: "summaries.session", node: "n" }));
   expect(live.partTimes).toEqual([Date.parse("2026-01-01T00:00:01.000Z")]);

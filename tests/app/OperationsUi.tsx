@@ -45,7 +45,7 @@ export function operationsTests(): void {
       expect(card.getAttribute("data-aspect")).toBe(aspect);
       expect(card.getAttribute("data-operation")?.split(".")[1] ?? null).toBe(operation);
       const parts = [...view.container.querySelectorAll("[data-slot=settings-part]")].map((part) => part.getAttribute("data-part"));
-      expect(parts.filter((part) => part !== "settings")).toEqual(expectedParts);
+      expect(parts.filter((part) => part !== "settings")).toEqual([...expectedParts]);
     });
 
     test("the toggle changes the view in the address and keeps the other parameters", async () => {
@@ -107,7 +107,7 @@ export function operationsTests(): void {
       const aspect = catalogue.aspects.find((one) => one.id === id)!;
       const allowed = operation === null ? sharedEndpoints(aspect) : aspect.operations.find((one) => one.operation === operation)!.endpoints;
       const word: Record<string, string> = { chat: "Chat", decision: "Quick answer", extraction: "Extract", rerank: "Rerank", embedding: "Embed" };
-      expect(offered).toEqual(allowed.map((kind) => ((IMPLEMENTED_ENDPOINTS as readonly string[]).includes(kind) ? word[kind] : `${word[kind]} (soon)`)));
+      expect(offered).toEqual(allowed.map((kind) => { const label = word[kind] ?? kind; return (IMPLEMENTED_ENDPOINTS as readonly string[]).includes(kind) ? label : `${label} (soon)`; }));
     });
     describe("the decision model picker and preset", () => {
       const presetCard = async (view: ReturnType<typeof open>): Promise<HTMLElement> =>

@@ -26,7 +26,7 @@ describe("fadeMask", () => {
 });
 
 describe("fadeMaskStyle", () => {
-  const fade = fadeMask({ top: false, bottom: true });
+  const fade = fadeMask({ top: false, bottom: true })!;
   test("nothing fades, no style", () => {
     expect(fadeMaskStyle(undefined, 8)).toBeUndefined();
   });

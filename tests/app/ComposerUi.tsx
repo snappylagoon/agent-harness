@@ -248,7 +248,7 @@ export function composerTests(): void {
       ["Enter", {}, "message"],
       ["Ctrl+Enter", { ctrlKey: true }, "steer"],
       ["Cmd+Enter", { metaKey: true }, "steer"],
-    ])("%s while a turn runs is a %s (queue or steer)", async (_name, init, kind) => {
+    ] as const)("%s while a turn runs is a %s (queue or steer)", async (_name, init, kind) => {
       const ui = await chat(true);
       type(ui.box, "now");
       press(ui.box, init);

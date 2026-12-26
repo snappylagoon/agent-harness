@@ -21,12 +21,12 @@ test("Labels settings creates a category and finds its labels by category name",
   clients.push(client);
   await client.labels.create({ name: "standalone" });
   render(<ClientProvider value={{ client, mode: "demo", label: "Fixture" }}><QueryClientProvider client={createQueryClient()}><LabelsTab /></QueryClientProvider></ClientProvider>);
-  fireEvent.click(await body().findByRole("button", { name: "New category", exact: true }));
+  fireEvent.click(await body().findByRole("button", { name: "New category" }));
   fireEvent.change(body().getByRole("textbox", { name: "Category name" }), { target: { value: "Workflow" } });
   fireEvent.click(body().getByRole("button", { name: "Save category" }));
   fireEvent.click(await body().findByRole("button", { name: "New label in workflow" }));
   fireEvent.change(body().getByRole("textbox", { name: "Label name" }), { target: { value: "review" } });
-  fireEvent.click(body().getByRole("button", { name: "Save label", exact: true }));
+  fireEvent.click(body().getByRole("button", { name: "Save label" }));
   await body().findByRole("button", { name: "Edit label review" });
   fireEvent.change(body().getByRole("searchbox", { name: "Search labels and categories" }), { target: { value: "workflow" } });
   expect(body().getByRole("button", { name: "Edit label review" })).toBeTruthy();
@@ -74,7 +74,7 @@ test("cancel discards draft assignments", async () => {
   await waitFor(() => expect(body().getByRole("button", { name: "Labels for Docs" }).hasAttribute("disabled")).toBe(false));
   fireEvent.click(body().getByRole("button", { name: "Labels for Docs" }));
   toggleReview();
-  fireEvent.click(body().getByRole("button", { name: "Cancel", exact: true }));
+  fireEvent.click(body().getByRole("button", { name: "Cancel" }));
   expect(calls.filter((one) => one.method === "labels.assignments.set")).toHaveLength(0);
 });
 
@@ -98,9 +98,9 @@ test("create selects the new label and rename preserves its assignment identity"
   fireEvent.click(body().getByRole("button", { name: "Labels for Docs" }));
   fireEvent.click(body().getByRole("button", { name: "New label" }));
   fireEvent.change(body().getByRole("textbox", { name: "Label name" }), { target: { value: "shipping" } });
-  fireEvent.click(body().getByRole("button", { name: "Save label", exact: true }));
+  fireEvent.click(body().getByRole("button", { name: "Save label" }));
   await body().findByRole("checkbox", { name: "shipping" }); fireEvent.click(body().getByRole("button", { name: "Edit label shipping" })); fireEvent.change(body().getByRole("textbox", { name: "Label name" }), { target: { value: "release" } });
-  fireEvent.click(body().getByRole("button", { name: "Save label", exact: true }));
+  fireEvent.click(body().getByRole("button", { name: "Save label" }));
   await body().findByRole("checkbox", { name: "release" }); await waitFor(() => expect(body().getByRole("button", { name: "Save labels" }).hasAttribute("disabled")).toBe(false)); fireEvent.click(body().getByRole("button", { name: "Save labels" }));
   await waitFor(() => expect(document.querySelector('[role="dialog"]') === null).toBe(true)); expect(calls.find((one) => one.method === "labels.assignments.set")?.params.label_ids).toEqual(["new"]);
   expect(within(await body().findByRole("region", { name: "Assigned labels for Docs" })).getByText("release")).toBeTruthy();
@@ -112,9 +112,9 @@ test("deleting a label removes its pending assignment before saving", async () =
   fireEvent.click(body().getByRole("button", { name: "Labels for Docs" }));
   toggleReview();
   fireEvent.click(body().getByRole("button", { name: "Edit label review" }));
-  fireEvent.click(body().getByRole("button", { name: "Delete label", exact: true }));
+  fireEvent.click(body().getByRole("button", { name: "Delete label" }));
   const confirmation = body().getByRole("alertdialog");
-  fireEvent.click(within(confirmation).getByRole("button", { name: "Delete label", exact: true }));
+  fireEvent.click(within(confirmation).getByRole("button", { name: "Delete label" }));
   await waitFor(() => expect(body().queryByRole("checkbox", { name: "review" }) === null).toBe(true));
   await waitFor(() => expect(body().getByRole("button", { name: "Save labels" }).hasAttribute("disabled")).toBe(false));
   fireEvent.click(body().getByRole("button", { name: "Save labels" }));

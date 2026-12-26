@@ -3,7 +3,6 @@ import { afterEach, expect, test } from "bun:test";
 import { App } from "@agent-harness/app/App";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { resetSessionFeeds } from "@agent-harness/app/features/chat/SessionFeeds";
-import { until } from "./CountingClient";
 import { cleanup, releaseDom, render, waitFor } from "./Dom";
 
 releaseDom();
@@ -16,7 +15,7 @@ test("opening a waiting turn keeps the stored turn on screen while the feed has 
   const { client } = createDemoBackend({ validate: true });
   const { session } = await client.sessions.create({ title: "Waiting chat" });
   const { turn } = await client.turns.start({ sessionId: session.id, message: "please approve this" });
-  await until(async () => (await client.turns.get({ sessionId: session.id, turnId: turn!.id })).turn.state === "awaiting_approval");
+  await waitFor(async () => { expect((await client.turns.get({ sessionId: session.id, turnId: turn!.id })).turn.state).toBe("awaiting_approval"); }, { timeout: 8000 });
 
   let followed = false;
   const follow = client.turns.follow.bind(client.turns);

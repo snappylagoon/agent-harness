@@ -189,7 +189,7 @@ describe("formatCacheHit", () => {
 });
 
 describe("a shell call in the chat", () => {
-  const call = (input: Record<string, unknown>, output: string | null): ToolView => ({ callId: "c", toolUseId: "u", name: "bash", input, status: "succeeded", output, isError: false, askId: null, access: "delete", decidedBy: null, reason: null });
+  const call = (input: Record<string, unknown>, output: string | null): ToolView => ({ callId: "c", toolUseId: "u", name: "bash", input, status: "succeeded", output, isError: false, askId: undefined, access: "delete", decidedBy: undefined, reason: undefined });
   const lines = (n: number): string => Array.from({ length: n }, (_, i) => `line ${i}`).join("\n");
 
   test.each([

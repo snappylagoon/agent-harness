@@ -72,7 +72,7 @@ describe("palette places", () => {
 });
 
 describe("chat adapter", () => {
-  const tool = (status: ToolStatus): ToolView => ({ callId: "c", toolUseId: "u", name: "read_note", input: {}, status, output: null, isError: false, askId: null, access: null, decidedBy: null, reason: null });
+  const tool = (status: ToolStatus): ToolView => ({ callId: "c", toolUseId: "u", name: "read_note", input: {}, status, output: null, isError: false, askId: undefined, access: undefined, decidedBy: undefined, reason: undefined });
 
   test.each([
     ["pending", "pending", "Queued read_note"],

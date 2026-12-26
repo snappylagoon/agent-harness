@@ -117,7 +117,7 @@ export function modelsTests(): void {
       const form = within(await dialogForm(`Edit ${target}`));
       const enabled = form.getByRole("switch", { name: "Enabled" });
       expect(enabled.getAttribute("aria-checked")).toBe("true");
-      await choosePopupOption(form.getByRole("combobox", { name: "Model", exact: true }), "Acme Deep");
+      await choosePopupOption(form.getByRole("combobox", { name: "Model" }), "Acme Deep");
       fireEvent.click(enabled);
       expect(enabled.getAttribute("aria-checked")).toBe("false");
       fireEvent.click(form.getByRole("button", { name: "Reset Enabled to default" }));
@@ -259,7 +259,7 @@ export function modelsTests(): void {
       fireEvent.click(within(await row(view, "acme/deep")).getByRole("button", { name: "Serve Acme Deep from a provider" }));
       await wait(() => expect(window.location.hash).toBe("#/settings?tab=models&view=provider_models"));
       const form = await dialogForm("Add provider model");
-      expect(within(form).getByRole("combobox", { name: "Model", exact: true }).querySelector("[data-slot=select-value]")?.textContent).toBe("Acme Deep");
+      expect(within(form).getByRole("combobox", { name: "Model" }).querySelector("[data-slot=select-value]")?.textContent).toBe("Acme Deep");
       fireEvent.click(within(form).getByRole("button", { name: "Cancel" }));
       await waitUntilGone(() => document.body.querySelector("[data-slot=row-editor-dialog] form"));
     });

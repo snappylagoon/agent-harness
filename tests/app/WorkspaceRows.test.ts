@@ -76,7 +76,7 @@ test.each([
   expect(middleTruncate(path, max)).toBe(expected);
 });
 
-test.each([
+test.each<[string, number, number, "empty" | "rows"]>([
   ["both empty", 0, 0, "empty"],
   ["managed only", 1, 0, "rows"],
   ["external only", 0, 1, "rows"],

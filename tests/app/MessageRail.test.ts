@@ -7,7 +7,7 @@ import { TurnStage } from "@agent-harness/app/feed/TurnStage";
 import type { TurnView } from "@agent-harness/app/feed/TurnView";
 
 
-const tool = (callId: string): ToolView => ({ callId, toolUseId: callId, name: "lookup", input: {}, status: "succeeded", output: "ok", isError: false, askId: null, access: null, decidedBy: null, reason: null });
+const tool = (callId: string): ToolView => ({ callId, toolUseId: callId, name: "lookup", input: {}, status: "succeeded", output: "ok", isError: false, askId: undefined, access: undefined, decidedBy: undefined, reason: undefined });
 const view = (change: Partial<TurnView> = {}): TurnView => ({
   turnId: "t1",
   state: TurnStage.FinalAnswer,

@@ -89,7 +89,7 @@ describe("probe", () => {
 
 describe("budgetVerdict", () => {
   const ok = { durationMs: 1, frames: 100, p50: 16, p95: 18, p99: 19, maxFrameMs: 19, droppedFramesOver20ms: 0, droppedFrameRatio: 0, widthWritesPerFrame: 2, layoutCallsPerFrame: 1, longTasks: 0, counters: {} };
-  test.each([
+  test.each<{ name: string; patch: Partial<typeof ok>; want: (typeof BudgetRule)[keyof typeof BudgetRule][] }>([
     { name: "within budget", patch: {}, want: [] },
     { name: "p95 over", patch: { p95: 21 }, want: [BudgetRule.P95] },
     { name: "dropped ratio over", patch: { droppedFrameRatio: 0.06 }, want: [BudgetRule.Dropped] },

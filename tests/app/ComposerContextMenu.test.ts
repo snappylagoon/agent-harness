@@ -22,7 +22,7 @@ import { FeedKind } from "@agent-harness/app/feed/Kinds";
 import { viewOfLive } from "@agent-harness/app/feed/TurnView";
 
 
-const tool = (over: Partial<ToolView>): ToolView => ({ callId: "c1", toolUseId: "u1", name: "write_note", input: {}, status: "awaiting_approval", output: null, isError: false, askId: null, access: null, decidedBy: null, reason: null, ...over });
+const tool = (over: Partial<ToolView>): ToolView => ({ callId: "c1", toolUseId: "u1", name: "write_note", input: {}, status: "awaiting_approval", output: null, isError: false, askId: undefined, access: undefined, decidedBy: undefined, reason: undefined, ...over });
 const QUESTIONS = {
   title: "Which one?",
   description: "to go on",

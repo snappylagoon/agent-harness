@@ -37,7 +37,7 @@ describe("the Skills tab", () => {
     const view = open("skills");
     fireEvent.click(await waitFor(() => view.getByRole("button", { name: "Inspect pdf-report" })));
     const references = await waitFor(() => body().getByRole("region", { name: "References" }));
-    const tools = body().getByRole("region", { name: "Tools", exact: true });
+    const tools = body().getByRole("region", { name: "Tools" });
     expect(within(tools).getByText("write_note")).toBeTruthy();
     expect(within(tools).queryByText("bash")).toBeNull();
     const chip = (id: string) => references.querySelector<HTMLElement>(`[data-reference="${id}"]`)!;
@@ -55,7 +55,7 @@ describe("the Skills tab", () => {
     fireEvent.click(body().getByRole("button", { name: "YAML" }));
     expect((await waitFor(() => body().getByLabelText("Skill YAML"))).textContent).toContain("write_note");
     fireEvent.click(body().getByRole("button", { name: "Form" }));
-    expect(await waitFor(() => body().getByRole("region", { name: "Tools", exact: true }))).toBeTruthy();
+    expect(await waitFor(() => body().getByRole("region", { name: "Tools" }))).toBeTruthy();
   });
 
   test("a skill that refers to nothing says so", async () => {

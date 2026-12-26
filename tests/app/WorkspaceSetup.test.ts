@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 
 import { SetupOutcome, setupResultLine, setupRuns } from "@agent-harness/app/features/workspaces/WorkspaceSetup";
-import type { CreatedRepoLike } from "@agent-harness/app/features/workspaces/WorkspaceSetup";
+import type { CreatedRepoLike, SetupPlan, SetupState } from "@agent-harness/app/features/workspaces/WorkspaceSetup";
 
-const repo = (state: string, extra: Partial<CreatedRepoLike> = {}): CreatedRepoLike => ({
+const repo = (state: SetupState, extra: Partial<CreatedRepoLike> = {}): CreatedRepoLike => ({
   name: "api",
   path: "/w/t/api",
   mode: "worktree",
@@ -13,7 +13,7 @@ const repo = (state: string, extra: Partial<CreatedRepoLike> = {}): CreatedRepoL
 });
 
 const run = { repo: "api", cwd: "/w/t/api", command: "bun i" };
-const plans: [string, CreatedRepoLike, boolean, { approve: object[]; run: object[] }][] = [
+const plans: [string, CreatedRepoLike, boolean, SetupPlan][] = [
   ["approved runs", repo("approved"), false, { approve: [], run: [{ ...run, hash: "h" }] }],
   ["needs approval, not ticked", repo("needs_approval"), false, { approve: [], run: [] }],
   ["needs approval, ticked", repo("needs_approval"), true, { approve: [{ repo: "api", command: "bun i" }], run: [{ ...run, hash: null }] }],

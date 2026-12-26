@@ -7,6 +7,7 @@ import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { QueryClientProvider, createQueryClient } from "@agent-harness/app/client/Query";
 import { TurnCard } from "@agent-harness/app/features/chat/TurnCard";
 import { resetDrawers } from "@agent-harness/app/features/chat/WorkDrawerState";
+import { PartStatus } from "@agent-harness/app/feed/Reducer";
 import type { ToolView } from "@agent-harness/app/feed/Reducer";
 import { TurnStage } from "@agent-harness/app/feed/TurnStage";
 import { LiveTurnPhase } from "@agent-harness/app/feed/TurnStatus";
@@ -17,7 +18,7 @@ releaseDom();
 beforeEach(resetDrawers);
 afterEach(cleanup);
 
-const tool = (callId: string, change: Partial<ToolView> = {}): ToolView => ({ callId, toolUseId: callId, name: "lookup", input: {}, status: "succeeded", output: "ok", isError: false, askId: null, access: null, decidedBy: null, reason: null, ...change });
+const tool = (callId: string, change: Partial<ToolView> = {}): ToolView => ({ callId, toolUseId: callId, name: "lookup", input: {}, status: "succeeded", output: "ok", isError: false, askId: undefined, access: undefined, decidedBy: undefined, reason: undefined, ...change });
 const handle = "Started job j1 for agent_builder. Its session is s2. It runs in the background.";
 
 const view = (change: Partial<TurnView> = {}): TurnView => ({
@@ -76,7 +77,7 @@ describe("a turn that works", () => {
     const trigger = drawer(container);
     expect(trigger).not.toBeNull();
     expect(trigger!.getAttribute("aria-expanded")).toBe("false");
-    expect(trigger!.textContent).toBe(container.querySelector("[data-slot=work-header]")?.textContent);
+    expect(trigger!.textContent).toBe(container.querySelector("[data-slot=work-header]")!.textContent);
     expect(container.querySelector("[data-slot=work-header]")?.textContent).toMatch(/^Working for \d+s · Thinking$/);
     expect(container.querySelector("[data-slot=work-header]")?.getAttribute("aria-live")).toBe("off");
     expect(container.querySelector("[data-slot=work-header]")?.classList.contains("shimmer")).toBe(true);
@@ -176,7 +177,7 @@ describe("a turn that works", () => {
       parts: [
         { kind: "reasoning", text: "weighing it" },
         { kind: "tool", callId: "c1" },
-        { kind: "user", message: { messageId: "u2", text: "actually try the other one", attachments: [] } },
+        { kind: "user", status: PartStatus.Done, message: { messageId: "u2", text: "actually try the other one", attachments: [] } },
         { kind: "tool", callId: "c2" },
         { kind: "text", text: "Settled." },
       ],
@@ -435,7 +436,7 @@ describe("a turn that ended", () => {
     const shown = draw(turn);
     fireEvent.click(shown.getByRole("button", { name: "Starting Builder" }));
     const report = { job_id: "j1", call_id: "launch", session_id: null, status: "done", issue: 12, summary: "Build complete.", text: "**Build complete.**" } as const;
-    shown.rerender(page({ ...turn, parts: [...turn.parts, { kind: "report", results: [report] }] }));
+    shown.rerender(page({ ...turn, parts: [...turn.parts, { kind: "report", status: PartStatus.Done, results: [report] }] }));
 
     const launchRow = shown.getByRole("button", { name: "Starting Builder" }).closest<HTMLElement>("[data-slot=subagent-row]")!;
     const brief = within(launchRow);

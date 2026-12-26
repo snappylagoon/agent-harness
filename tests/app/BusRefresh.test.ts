@@ -50,10 +50,10 @@ test("plugin.<id>.changed refreshes the tool groups", () => {
 });
 test.each([
   ["plugin.notes.note.create", PLUGIN_FAMILY_INVALIDATES],
-  [EventType.PluginEnabled, INVALIDATES[EventType.PluginEnabled]],
+  [EventType.PluginEnabled, INVALIDATES[EventType.PluginEnabled]!],
   ["plugin.notes.changed", PLUGIN_CHANGED_INVALIDATES],
   ["plugin.notes.ping", []],
-  [EventType.MemoryChanged, INVALIDATES[EventType.MemoryChanged]],
+  [EventType.MemoryChanged, INVALIDATES[EventType.MemoryChanged]!],
   ["plugin.notes.note.delete", PLUGIN_FAMILY_INVALIDATES],
 ] as const)("invalidatesOf %s", (type, expected) => {
   expect(invalidatesOf(type)).toEqual(expected);
@@ -434,7 +434,7 @@ describe("the subscribed types follow the host's event_types", () => {
 test("the bus owner starts the native halves at open with no action pending, and again after the stream is lost (guard of the native half plan)", async () => {
   const demo = createDemoBackend({ validate: true });
   const calls: string[] = [];
-  const halves = { start: () => calls.push("start"), lost: () => calls.push("lost"), stop: async () => { calls.push("stop"); }, state: () => ({ phase: "unbound" as const }) };
+  const halves = { start: () => calls.push("start"), dockChanged: () => undefined, lost: () => calls.push("lost"), stop: async () => { calls.push("stop"); }, state: () => ({ phase: "idle" as const }) };
   const stop = startBusInvalidation(demo.client, () => undefined, { halves });
   try {
     await until(() => calls.includes("start"), "halves started at open");

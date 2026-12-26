@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { CardState, CommunityGate, FlowKind, FlowPhase, IDLE_FLOW, cardActions, flowReducer, isIsolatedCapability, repoLink } from "@agent-harness/app/features/settings/CommunityBrowse";
-import type { Approval, FlowEvent, FlowState, FlowTarget } from "@agent-harness/app/features/settings/CommunityBrowse";
+import type { Approval, CardButton, FlowEvent, FlowState, FlowTarget } from "@agent-harness/app/features/settings/CommunityBrowse";
 
 
 const HOST_ACTIONS: Record<CardState, string[]> = {
@@ -16,7 +16,7 @@ const HOST_ACTIONS: Record<CardState, string[]> = {
 };
 
 describe("cardActions", () => {
-  const cases: [CardState, string[], string[]][] = [
+  const cases: [CardState, CardButton[], CardButton[]][] = [
     [CardState.Available, ["install"], ["install"]],
     [CardState.Downloading, [], []],
     [CardState.AwaitingApproval, ["approve", "decline"], ["approve"]],

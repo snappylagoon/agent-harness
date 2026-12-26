@@ -2,14 +2,14 @@ import { expect, test } from "bun:test";
 
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { RemoveBlockerKind as B, branchOutcomeLines, removeOffer, removeParams } from "@agent-harness/app/features/workspaces/RemovePreflight";
-import type { RemoveItem } from "@agent-harness/app/features/workspaces/RemovePreflight";
+import type { RemoveBlockerKind, RemoveItem } from "@agent-harness/app/features/workspaces/RemovePreflight";
 
 const clean: RemoveItem = { name: "t", sessions: [], repos: [{ name: "api", branch: "t", dirty: false, unmerged: false }] };
 const dirty: RemoveItem = { ...clean, repos: [{ name: "api", branch: "t", dirty: true, unmerged: true }] };
 const used: RemoveItem = { ...clean, sessions: ["s1"] };
 const fail = (code: string, details: Record<string, unknown> | null = null) => ({ code, message: "host", details });
 
-const offers: [string, RemoveItem, ReturnType<typeof fail> | null, boolean, boolean, string[]][] = [
+const offers: [string, RemoveItem, ReturnType<typeof fail> | null, boolean, boolean, RemoveBlockerKind[]][] = [
   ["clean", clean, null, true, false, []],
   ["dirty and unmerged", dirty, null, true, true, [B.Dirty, B.Unmerged]],
   ["in use by a session", used, null, false, false, [B.InUse]],

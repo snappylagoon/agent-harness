@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { NAME_RULE_MESSAGES, createParams, initialCreateForm, validateWorkspaceName } from "@agent-harness/app/features/workspaces/CreateWorkspaceForm";
+import type { CreateWorkspaceParams } from "@agent-harness/app/features/workspaces/CreateWorkspaceForm";
 
 const names: [string, string, string | null][] = [
   ["a plain name", "other", null],
@@ -28,7 +29,7 @@ test("name: the path limit counts the project folder", () => {
 const all = ["api", "web"];
 const base = { ...initialCreateForm(all), name: "t" };
 
-const params: [string, Parameters<typeof createParams>[0], object][] = [
+const params: [string, Parameters<typeof createParams>[0], CreateWorkspaceParams][] = [
   ["defaults send only the name", base, { projectId: "p", name: "t" }],
   ["a subset of repos", { ...base, repos: ["api"] }, { projectId: "p", name: "t", repos: ["api"] }],
   ["base and setup are trimmed", { ...base, base: " main ", setup: " bun i " }, { projectId: "p", name: "t", base: "main", setup: "bun i" }],

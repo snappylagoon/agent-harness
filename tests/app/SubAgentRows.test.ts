@@ -6,7 +6,7 @@ import { GroupKind, RowState, SubAgentRowPrefix, agentLabel, agentRowLabel, agen
 import type { Member } from "@agent-harness/app/features/subagents/Rows";
 
 const handle = (job: string, session: string, agent = "general-purpose") => `Started job ${job} for ${agent}. Its session is ${session}. It runs in the background and its result will arrive later in this conversation.`;
-const tool = (callId: string, name: string, output: string | null, input: Record<string, unknown> = {}): ToolView => ({ callId, toolUseId: callId, name, input, status: "succeeded", output, isError: false, askId: null, access: null, decidedBy: null, reason: null });
+const tool = (callId: string, name: string, output: string | null, input: Record<string, unknown> = {}): ToolView => ({ callId, toolUseId: callId, name, input, status: "succeeded", output, isError: false, askId: undefined, access: undefined, decidedBy: undefined, reason: undefined });
 const part = (callId: string): Part => ({ kind: "tool", callId });
 
 describe("an agent_start call", () => {

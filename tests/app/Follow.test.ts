@@ -27,7 +27,7 @@ describe("followReducer, a failed feed", () => {
 
   test("a new follow starts again with no error", () => {
     const failed = followReducer(running, { type: "failed", turnId: "t1", message: "dropped" });
-    expect(followReducer(failed, { type: "begin", turnId: "t2", userText: "again" })).toMatchObject({ turnId: "t2", error: null });
+    expect(followReducer(failed, { type: "begin", turnId: "t2", timelineId: null, userText: "again" })).toMatchObject({ turnId: "t2", error: null });
   });
 });
 

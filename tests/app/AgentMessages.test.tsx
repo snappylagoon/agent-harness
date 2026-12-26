@@ -8,7 +8,7 @@ releaseDom();
 afterEach(cleanup);
 
 test.each(Object.values(Mark))("agent role replaces the robot with one corner state: %s", async mark => {
-  const { container } = render(<AgentAvatar agentRef="agent_builder" mark={mark} failed={mark === Mark.Cross} />);
+  const { container } = render(<AgentAvatar agentRef="agent_builder" mark={mark} />);
   const avatar = container.querySelector('[data-slot="subagent-avatar"]')!;
   expect(avatar.querySelector('[data-slot="subagent-type"]')?.classList.contains("lucide-hammer")).toBe(true);
   expect(avatar.querySelectorAll("svg")).toHaveLength(2);

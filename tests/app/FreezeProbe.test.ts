@@ -6,7 +6,7 @@ import type { FreezeEnv, FreezeReport } from "@agent-harness/app/lib/FreezeProbe
 const clean: FreezeReport = { durationMs: 1000, longTasks: 0, maxLongTaskMs: 0, inertIntervals: [], inertTotalMs: 0, requests: 0, requestsByMark: {}, marks: {} };
 
 describe("freezeVerdict", () => {
-  test.each([
+  test.each<{ name: string; report: FreezeReport; want: (typeof FreezeRule)[keyof typeof FreezeRule][] }>([
     { name: "clean", report: clean, want: [] },
     { name: "inert after send", report: { ...clean, marks: { send: 100 }, inertIntervals: [{ startMs: 150, endMs: 900 }] }, want: [FreezeRule.InertOn] },
     { name: "inert before send", report: { ...clean, marks: { send: 500 }, inertIntervals: [{ startMs: 10, endMs: 20 }] }, want: [] },

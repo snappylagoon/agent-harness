@@ -5,8 +5,8 @@ import type { AssignmentResult, Part, ToolStatus, ToolView } from "@agent-harnes
 import { viewOfTranscript } from "@agent-harness/app/feed/TurnView";
 import type { TranscriptTurn } from "@agent-harness/app/feed/TurnView";
 
-const tool = (status: ToolStatus): ToolView => ({ callId: "c", toolUseId: "u", name: "bash", input: {}, status, output: null, isError: false, askId: null, access: null, decidedBy: null, reason: null });
-const result = (status: AssignmentResult["status"]) => ({ jobId: "j", callId: null, status, sessionId: null, issue: null, summary: "", text: "" }) as AssignmentResult;
+const tool = (status: ToolStatus): ToolView => ({ callId: "c", toolUseId: "u", name: "bash", input: {}, status, output: null, isError: false, askId: undefined, access: undefined, decidedBy: undefined, reason: undefined });
+const result = (status: AssignmentResult["status"]): AssignmentResult => ({ job_id: "j", call_id: null, status, session_id: null, issue: null, summary: "", text: "" });
 const NONE = { skills: [], unresolved: [], tools: [] };
 
 describe("the status of each kind of event part", () => {

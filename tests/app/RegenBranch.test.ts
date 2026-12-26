@@ -50,14 +50,14 @@ describe("reduceRegen", () => {
 });
 
 describe("the branch drawn at once", () => {
-  const item = (id: string) => ({ turn: { id }, messages: [], toolCalls: [], separators: [] }) as never;
-  const current = { timeline: { id: "tl-base", sessionId: "s" }, items: [item("t1"), item("t2"), item("t3"), item("t4")], nextCursor: null } as never;
+  const item = (id: string) => ({ turn: { id }, messages: [], toolCalls: [], separators: [] });
+  const current = { timeline: { id: "tl-base", sessionId: "s" }, items: [item("t1"), item("t2"), item("t3"), item("t4")], nextCursor: null } as unknown as Parameters<typeof seededThread>[0];
 
   test.each([
     ["t3", ["t1", "t2"]],
     ["t1", []],
   ])("the prefix of %s is the turns before it", (target, expected) => {
-    expect(branchPrefix((current as { items: never[] }).items, target)?.map((one: { turn: { id: string } }) => one.turn.id)).toEqual(expected);
+    expect(branchPrefix(current.items, target)?.map((one) => one.turn.id)).toEqual(expected);
   });
 
   test("a target that is not in the thread seeds nothing", () => {
@@ -66,7 +66,7 @@ describe("the branch drawn at once", () => {
 
   test("the seeded thread keeps the item objects and names the new timeline", () => {
     const seeded = seededThread(current, request(1))!;
-    expect(seeded.items[0]).toBe((current as { items: unknown[] }).items[0]);
+    expect(seeded.items[0]).toBe(current.items[0]);
     expect(seeded.timeline).toMatchObject({ id: "tl-1", parentTimelineId: "tl-base", branchedFromTurnId: "t2", branchReason: "regenerate" });
     expect(seededThread(current, request(2, "new"))!.timeline.branchReason).toBe("edit");
   });

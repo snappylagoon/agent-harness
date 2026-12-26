@@ -10,6 +10,7 @@ import { emptyLiveTurn, reduceFeed, streamingTextOf } from "@agent-harness/app/f
 import type { FeedLine, LiveTurn } from "@agent-harness/app/feed/Reducer";
 import { viewOfLive, viewOfTranscript } from "@agent-harness/app/feed/TurnView";
 import type { TranscriptTurn } from "@agent-harness/app/feed/TurnView";
+import type { TurnStage } from "@agent-harness/app/feed/TurnStage";
 
 const line = (seq: number, kind: string, fields: Record<string, unknown> = {}): FeedLine => ({ v: 1, c: "commit", e: { kind, seq, turnId: "t1", ...fields } });
 const fold = (lines: readonly FeedLine[], from: LiveTurn = emptyLiveTurn("hi", "t1")): LiveTurn => lines.reduce(reduceFeed, from);
@@ -43,7 +44,7 @@ describe("the end of a turn as the host sends it", () => {
     expect(fold([line(1, FeedKind.turnEnded)], { ...emptyLiveTurn("hi", "t1"), state: "failed" }).state).toBe("failed");
   });
 
-  test.each([
+  test.each<[AiTurnOutcome, TurnStage]>([
     [AiTurnOutcome.Completed, "final_answer"],
     [AiTurnOutcome.Exhausted, "exhausted"],
     [AiTurnOutcome.Failed, "failed"],

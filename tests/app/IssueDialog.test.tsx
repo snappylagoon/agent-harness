@@ -208,7 +208,7 @@ test("a project board can create a milestone and assign a task to it", async () 
       </QueryClientProvider>
     </ClientProvider>,
   );
-  fireEvent.click(await board.findByRole("button", { name: "Milestones", exact: true }));
+  fireEvent.click(await board.findByRole("button", { name: "Milestones" }));
   const manage = within(await board.findByRole("dialog"));
   fireEvent.change(manage.getByLabelText("New milestone title"), { target: { value: "Release" } });
   fireEvent.click(manage.getByRole("button", { name: "Create milestone" }));

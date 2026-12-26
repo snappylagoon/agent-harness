@@ -49,7 +49,7 @@ describe("sub-agent execution disclosure", () => {
     test(name, () => {
       const query = createQueryClient();
       query.setQueryData(keys.sessions.root("lead"), { rootId: "lead", projectId: null });
-      query.setQueryData(keys.agents.of({ sessionId: "lead" }), [
+      query.setQueryData(keys.subagents.of({ sessionId: "lead" }), [
         { id: "other", agentRef: "other", model: "lab/other-model", execution: { requested: { model: "lab/other-model", reasoning: "low" }, reasoningSource: "override", effective: { model: "lab/other-model", reasoning: "low", source: "result_context" } } },
         { id: "child", labels: { subagent_name: "QA-1" }, agentRef: "researcher", title: "Child task", task: "Child task", agentState: "done", agentStateCause: null, startedAt: null, endedAt: null, totalTokens: 0, ...execution },
       ]);

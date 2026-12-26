@@ -28,7 +28,7 @@ async function openTypeHistory(connection: Connection) {
   window.location.hash = "#/settings";
   const view = render(<App connection={connection} />);
   fireEvent.click(await waitFor(() => view.getByRole("tab", { name: "Sessions" })));
-  fireEvent.click(await waitFor(() => view.getByRole("button", { name: "History", exact: true })));
+  fireEvent.click(await waitFor(() => view.getByRole("button", { name: "History" })));
   await waitFor(() => within(document.body).getByRole("list", { name: "Versions" }));
   return view;
 }

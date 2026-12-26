@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { ShownKind } from "@agent-harness/app/features/chat/CatchUp";
+import type { StoredBaseline } from "@agent-harness/app/features/chat/CatchUp";
 import { followReducer } from "@agent-harness/app/features/chat/useFollow";
 import { FeedKind } from "@agent-harness/app/feed/Kinds";
 import type { FeedLine, Part, ToolStatus, ToolView } from "@agent-harness/app/feed/Reducer";
@@ -8,7 +9,7 @@ import type { FeedLine, Part, ToolStatus, ToolView } from "@agent-harness/app/fe
 const tool = (status: ToolStatus, callId = "c1"): ToolView => ({ callId, toolUseId: "u1", name: "bash", input: {}, status, output: null, isError: false });
 const text: Part = { kind: "text", text: "first" };
 /** A stored turn with one reply and, with a status, one tool call; its cursor is seq 3. */
-const baseline = (status?: ToolStatus, parts: readonly Part[] = [text]) => ({
+const baseline = (status?: ToolStatus, parts: readonly Part[] = [text]): StoredBaseline => ({
   cursor: 3,
   view: { parts: status === undefined ? parts : [...parts, { kind: "tool" as const, callId: "u1" }], tools: status === undefined ? {} : { u1: tool(status, "u1") } },
 });

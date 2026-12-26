@@ -32,7 +32,7 @@ test.each([
       return area;
     });
     fireEvent.change(box, { target: { value: command } });
-    fireEvent.click(within(ui.container).getByRole("button", { name: "Send", exact: true }));
+    fireEvent.click(within(ui.container).getByRole("button", { name: "Send" }));
     await waitFor(() => {
       expect(run).toHaveBeenCalledTimes(1);
       if (result === "preview") expect(ui.container.querySelector("[data-slot=test-chat-messages]")).not.toBeNull();
@@ -69,7 +69,7 @@ test("a command with staged attachments keeps its text and files without startin
   try {
     paste(ui.box, "", [new File(["sample"], "sample.txt", { type: "text/plain" })]);
     fireEvent.change(ui.box, { target: { value: "/theme dark" } });
-    fireEvent.click(ui.form.getByRole("button", { name: "Send", exact: true }));
+    fireEvent.click(ui.form.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(document.body.textContent).toContain("Remove attachments before running a command."));
     expect([start.mock.calls.length, run.mock.calls.length]).toEqual([0, 0]);
     expect(readBox(boxKey(ui.sessionId)).files).toHaveLength(1);

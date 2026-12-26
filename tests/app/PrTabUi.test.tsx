@@ -97,7 +97,7 @@ describe("the stack bar of the PR header", () => {
   test("shows no stack row for a pull request without a stack", async () => {
     const { PrHeader } = await import("@agent-harness/app/features/git/PrHeader");
     const pr = { number: 1, title: "t", url: "u", state: "OPEN", headRef: "a", baseRef: "main", updatedAt: "2026-12-21T10:00:00Z", linkedIssues: [] } as never;
-    const view = render(<PrHeader pr={pr} stack={null} refreshing={false} onRefresh={() => undefined} />);
+    const view = render(<PrHeader pr={pr} stack={null} refreshing={false} onRefresh={() => undefined} onOpenIssue={() => undefined} />);
     expect(view.container.querySelector("[data-slot=pr-stack]")).toBeNull();
   });
 });

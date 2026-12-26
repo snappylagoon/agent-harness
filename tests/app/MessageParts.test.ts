@@ -53,7 +53,7 @@ describe("a message after the wire schema", () => {
   });
 
   test.each(TEXT_SOURCE_KINDS)("a text part with the source kind %s is accepted and kept", (kind) => {
-    const part = { kind: "text", text: "x", source: { kind, name: "n" } };
+    const part = { kind: "text" as const, text: "x", source: { kind, name: "n" } };
     expect(Message.parse(stored([part])).message.content[0]).toEqual(part);
   });
 

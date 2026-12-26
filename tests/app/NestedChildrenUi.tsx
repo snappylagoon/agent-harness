@@ -181,7 +181,7 @@ export function nestedChildrenTests(): void {
       await demo.client.turns.start({ sessionId: session.id, message: "delegate it" });
       await waitFor(async () => expect((await demo.client.sessions.subagents({ sessionId: session.id })).items[0]?.agentState).toBe(DelegateState.Done));
       let reads = 0;
-      const client = { ...demo.client, sessions: { ...demo.client.sessions, delegates: async (scope: { sessionId: string }) => { reads += 1; return await demo.client.sessions.subagents(scope); } } };
+      const client = { ...demo.client, sessions: { ...demo.client.sessions, delegates: async (scope?: { sessionId?: string; projectId?: string }) => { reads += 1; return await demo.client.sessions.subagents({ ...(scope?.sessionId === undefined ? {} : { sessionId: scope.sessionId }), ...(scope?.projectId === undefined ? {} : { projectId: scope.projectId }) }); } } };
       const queries = createQueryClient();
       window.location.hash = `#/sessions/${session.id}`;
       const view = render(<ClientProvider value={{ client, mode: "demo", label: "Demo" }}>

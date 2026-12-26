@@ -5,7 +5,6 @@ import type { FollowEvent, FollowState } from "@agent-harness/app/features/chat/
 import { hasSentMessage, sentTargetOf } from "@agent-harness/app/features/chat/SendScroll";
 import { emptyLiveTurn } from "@agent-harness/app/feed/Reducer";
 import { viewOfLive } from "@agent-harness/app/feed/TurnView";
-import type { FollowState } from "@agent-harness/app/features/chat/ScrollFollow";
 
 
 const F: FollowState = { kind: FollowKind.Following };

@@ -236,7 +236,7 @@ describe("inline file review", () => {
 });
 
 test("choosing an inline file opens its snapshot tab, while Review focuses the first file", async () => {
-  const scope = { kind: LayoutScopeKind.Session, id: "file-review-test" };
+  const scope = { kind: LayoutScopeKind.Domain, id: "file-review-test" } as const;
   setDockController({ scope, api: () => null });
   const ui = mount(fake(TURNS).client, <TurnChip sessionId="s1" turnId="t2" />);
   fireEvent.click(await found(ui.container, "[aria-expanded]"));

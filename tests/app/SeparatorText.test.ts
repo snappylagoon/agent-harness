@@ -60,7 +60,7 @@ describe("the live feed keeps the separators it knows", () => {
     let state = emptyLiveTurn("hi", "t1");
     state = reduceFeed(state, { e: { seq: 1, kind: "operation.started", operation: "summaries.session", node: "compaction", runId: "run_1", trigger: "turn" } });
     expect(state.parts).toEqual([{ kind: "compaction", node: "compaction", status: "running" }]);
-    const separator = { kind: "compacted", summaryId: "sum_2", revision: 2, turnsCovered: 1, tokensBefore: 120_000, tokensAfter: 18_500, trigger: "tokens", placement: "during" };
+    const separator = { kind: "compacted", summaryId: "sum_2", summaryMessageId: null, revision: 2, turnsCovered: 1, tokensBefore: 120_000, tokensAfter: 18_500, trigger: "tokens", placement: "during" } as const;
     state = reduceFeed(state, { e: { seq: 2, kind: "turn.separator", separator } });
     expect(state.parts).toEqual([{ kind: "compaction", node: "compaction", status: "done", separator }]);
   });

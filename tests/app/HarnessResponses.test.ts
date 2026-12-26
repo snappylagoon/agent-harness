@@ -15,7 +15,7 @@ test.each([
   ]);
 });
 
-test.each([
+test.each<[string, number, string, string[]]>([
   ["newer sign-out", 3, "signed_out", []],
   ["newer ready account awaiting discovery", 3, "ready", []],
   ["same probe", 2, "ready", ["model"]],

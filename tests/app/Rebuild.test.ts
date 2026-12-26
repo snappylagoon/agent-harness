@@ -44,7 +44,7 @@ describe("the rebuild state machine: legal transitions", () => {
     ["ack done", done, { kind: E.Ack }, S.Idle],
     ["ack failed", failed, { kind: E.Ack }, S.Idle],
     ["ack canceled", canceled, { kind: E.Ack }, S.Idle],
-  ] as [string, RebuildStatus, RebuildEvent, string][])("%s", (_name, from, event, to) => {
+  ] as [string, RebuildStatus, RebuildEvent, RebuildStatus["state"]][])("%s", (_name, from, event, to) => {
     expect(stepRebuild(from, event).state).toBe(to);
   });
 
@@ -89,7 +89,7 @@ describe("what the person may do", () => {
     [done, { start: true, cancel: false, swap: false, ack: true }],
     [failed, { start: true, cancel: false, swap: false, ack: true }],
     [canceled, { start: true, cancel: false, swap: false, ack: true }],
-  ] as [RebuildStatus, Record<string, boolean>][])("%p", (status, expected) => {
+  ] as [RebuildStatus, { start: boolean; cancel: boolean; swap: boolean; ack: boolean }][])("%p", (status, expected) => {
     expect({ start: canStart(status), cancel: canCancel(status), swap: canSwap(status), ack: canAck(status) }).toEqual(expected);
   });
 });

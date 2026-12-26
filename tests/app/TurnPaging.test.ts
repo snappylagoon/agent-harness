@@ -32,8 +32,8 @@ describe("parts of one turn", () => {
 describe("a work section is named by what ends it", () => {
   const text = { kind: "text", text: "x" };
   const steer = { kind: "user", message: { messageId: "u1", text: "go" } };
-  const viewOf = (parts: unknown[]) => ({ parts, tools: {}, live: false, reasoning: "" }) as unknown as TurnView;
-  const names = (parts: unknown[], after: number) => sectionEndOf(viewOf(parts), workOf(viewOf(parts)), after);
+  const viewOf = (parts: readonly unknown[]) => ({ parts, tools: {}, live: false, reasoning: "" }) as unknown as TurnView;
+  const names = (parts: readonly unknown[], after: number) => sectionEndOf(viewOf(parts), workOf(viewOf(parts)), after);
 
   test.each([
     { name: "the next steer", before: [text, steer, text], after: 1, prepended: [text, steer, text], at: 1, is: "user:u1" },

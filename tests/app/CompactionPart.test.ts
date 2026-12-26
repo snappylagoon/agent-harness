@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { OPERATIONS } from "@agent-harness/core/operations/Names";
 import { PartStatus, emptyLiveTurn, reduceFeed } from "@agent-harness/app/feed/Reducer";
-import type { LiveTurn } from "@agent-harness/app/feed/Reducer";
+import type { CompactionPart, LiveTurn, Part } from "@agent-harness/app/feed/Reducer";
 import { viewOfTranscript } from "@agent-harness/app/feed/TurnView";
 import type { TranscriptTurn } from "@agent-harness/app/feed/TurnView";
 import { Placement, workOf } from "@agent-harness/app/feed/TurnWork";
@@ -81,7 +81,7 @@ describe("a stored turn puts the compaction where the summary message sits", () 
 });
 
 describe("the words of a compaction row", () => {
-  test.each([
+  test.each<[CompactionPart, string]>([
     [{ kind: "compaction", node: null, status: PartStatus.Running }, "Compacting context"],
     [{ kind: "compaction", node: null, status: PartStatus.Failed }, "Context compaction did not finish"],
     [{ kind: "compaction", node: null, status: PartStatus.Done }, "Context compacted"],
@@ -115,7 +115,7 @@ describe("a stored turn shows each kind of compaction record", () => {
       separators,
     }) as unknown as TranscriptTurn;
 
-  test.each([
+  test.each<[string, Record<string, unknown>, unknown[], Part["kind"][], string]>([
     ["AiSummarized", { type: "summarized", summaryMessageId: "m-sum", covers: [] }, [compacted], ["compaction", "text"], "Context compacted \u00b7 367.1k \u2192 17.9k tokens"],
     ["AiContextCompacted applying a checkpoint", { type: "context_compacted", node: "compaction", activeSummaryId: "c1", covers: ["x"], tokensBefore: 90_000, tokensAfter: 12_000, shrunkToolUseIds: [] }, [checkpoint], ["compaction", "text"], "Context compacted \u00b7 90k \u2192 12k tokens"],
     ["AiContextCompacted with only shrunk tool ids", { type: "context_compacted", node: "compaction", activeSummaryId: null, covers: [], tokensBefore: 50_000, tokensAfter: 40_000, shrunkToolUseIds: ["u1"] }, [shrunk], ["compaction", "text"], "Context compacted \u00b7 50k \u2192 40k tokens"],

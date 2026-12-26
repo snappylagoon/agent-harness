@@ -22,7 +22,7 @@ releaseDom();
 beforeEach(resetDrawers);
 afterEach(cleanup);
 
-const tool = (callId: string): ToolView => ({ callId, toolUseId: callId, name: "lookup", input: {}, status: "succeeded", output: "ok", isError: false, askId: null, access: null, decidedBy: null, reason: null });
+const tool = (callId: string): ToolView => ({ callId, toolUseId: callId, name: "lookup", input: {}, status: "succeeded", output: "ok", isError: false, askId: undefined, access: undefined, decidedBy: undefined, reason: undefined });
 const view = (change: Partial<TurnView> = {}): TurnView => ({
   turnId: "t1",
   state: TurnStage.FinalAnswer,
@@ -180,18 +180,18 @@ describe("the rail", () => {
     const toolbar = getByRole("toolbar");
     ticks()[2]!.focus();
     fireEvent.keyDown(ticks()[2]!, { key: "ArrowUp" });
-    await waitFor(() => expect(document.activeElement).toBe(ticks()[1]));
+    await waitFor(() => expect(document.activeElement).toBe(ticks()[1]!));
     fireEvent.keyDown(document.activeElement!, { key: "Home" });
-    await waitFor(() => expect(document.activeElement).toBe(ticks()[0]));
+    await waitFor(() => expect(document.activeElement).toBe(ticks()[0]!));
     fireEvent.keyDown(document.activeElement!, { key: "End" });
-    await waitFor(() => expect(document.activeElement).toBe(ticks()[2]));
+    await waitFor(() => expect(document.activeElement).toBe(ticks()[2]!));
     expect(toolbar).toBeDefined();
     fireEvent.keyDown(ticks()[2]!, { key: "ArrowDown", altKey: true });
     await waitFor(() => expect(card()).not.toBeNull());
     await waitFor(() => expect((document.activeElement as HTMLElement).getAttribute("data-target")).toBe("user"));
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     await waitUntilGone(card);
-    expect(document.activeElement).toBe(ticks()[2]);
+    expect(document.activeElement).toBe(ticks()[2]!);
   });
 });
 

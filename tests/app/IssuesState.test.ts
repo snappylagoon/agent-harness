@@ -106,7 +106,7 @@ describe("helpers", () => {
   const items = [{ id: "a", isBot: false }, { id: "b", isBot: true }, { id: "c", isBot: false }];
   test.each([
     [PrFilter.All, ["a", "b", "c"]], [PrFilter.Humans, ["a", "c"]], [PrFilter.Bots, ["b"]],
-  ] as const)("comments filter %s", (filter, ids) => expect(filterComments(items, filter).map((one) => one.id)).toEqual(ids));
+  ] as const)("comments filter %s", (filter, ids) => expect(filterComments(items, filter).map((one) => one.id)).toEqual([...ids]));
   test("comment counts", () => {
     expect(commentCounts(items)).toEqual({ all: 3, humans: 2, bots: 1 });
   });

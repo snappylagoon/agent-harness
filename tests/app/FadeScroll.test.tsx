@@ -82,9 +82,10 @@ describe("FadeScroll", () => {
 
   test("the caller's ref, style and scroll handler all work", () => {
     let node: HTMLDivElement | null = null;
+    const nodeOf = (): HTMLDivElement | null => node;
     let scrolled = 0;
     const box = mounted({ scrollTop: 0, clientHeight: 400, scrollHeight: 400 }, { ref: (value: HTMLDivElement | null) => { node = value ?? node; }, style: { color: "red" }, onScroll: () => { scrolled += 1; }, className: "x" });
-    expect(node).toBe(box);
+    expect(nodeOf() === box).toBe(true);
     expect(box.style.color).toBe("red");
     expect(box.className).toBe("x");
     expect(scrolled).toBe(1);

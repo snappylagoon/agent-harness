@@ -111,7 +111,7 @@ test.each(["drag", "keyboard"] as const)("Council settings save member order aft
     const board = within(region);
     const handle = board.getByRole("button", { name: "Reorder Skeptic" });
     if (input === "drag") {
-      const target = board.getByRole("group", { name: "Analyst" });
+      const target = board.getByRole<HTMLFieldSetElement>("group", { name: "Analyst" });
       const hit = spyOn(document, "elementFromPoint").mockReturnValue(target);
       try {
         fireEvent.pointerDown(handle, { button: 0, pointerId: 1 });
@@ -171,7 +171,7 @@ test("the composer sends its question and references with the edited Council boa
     },
     create: save,
   }) as never);
-  const run = spyOn(client.commands, "run").mockResolvedValue({ kind: "action", ok: true, message: "Council running", effects: [] });
+  const run = spyOn(client.commands, "run").mockResolvedValue({ kind: "action", command: "council", ok: true, message: "Council running", effects: [] });
   const create = spyOn(client.sessions, "create");
   const turn = spyOn(client.turns, "start");
   try {
@@ -379,7 +379,7 @@ test("the first Council submission creates its chat and reuses it on retry", asy
   const find = spyOn(client.files, "find").mockResolvedValue({ items: [file], truncated: false });
   const run = spyOn(client.commands, "run")
     .mockRejectedValueOnce(new Error("Council acknowledgement was lost"))
-    .mockResolvedValue({ kind: "action", ok: true, message: "Council running", effects: [] });
+    .mockResolvedValue({ kind: "action", command: "council", ok: true, message: "Council running", effects: [] });
   try {
     window.location.hash = `#/projects/${project.id}/new`;
     const view = render(<App connection={{ mode: "demo", client, label: "Council fixture", dispose: () => client.close() }} />);
@@ -441,7 +441,7 @@ test("the project chat's New session menu starts a Council with the selected age
   }) as never);
   const create = spyOn(client.sessions, "create");
   const turn = spyOn(client.turns, "start");
-  const run = spyOn(client.commands, "run").mockResolvedValue({ kind: "action", ok: true, message: "Council roster saved", effects: [] });
+  const run = spyOn(client.commands, "run").mockResolvedValue({ kind: "action", command: COUNCIL_CONFIGURE_COMMAND, ok: true, message: "Council roster saved", effects: [] });
   try {
     window.location.hash = `#/sessions/${existing.id}`;
     const view = render(<App connection={{ mode: "demo", client, label: "Council fixture", dispose: () => client.close() }} />);
@@ -532,7 +532,7 @@ test("a Council member’s question follows the starting input in the transcript
       yield { data };
     },
   } as never);
-  const run = spyOn(client.commands, "run").mockResolvedValue({ kind: "action", ok: true, message: "Reply sent to Council", effects: [] });
+  const run = spyOn(client.commands, "run").mockResolvedValue({ kind: "action", command: "council:reply", ok: true, message: "Reply sent to Council", effects: [] });
   try {
     const ui = await chat(false, [], { connection: { mode: "demo", client, label: "Council fixture", dispose: () => client.close() } });
     const start = await ui.view.findByText(/Members working/);

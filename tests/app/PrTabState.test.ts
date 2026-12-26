@@ -22,7 +22,7 @@ const thread = (id: string, kind: GitPrThread["kind"], isResolved: boolean, bot 
 const THREADS = [thread("a", "review", false, false, { path: "src/a.ts", line: 3 }), thread("b", "review", true), thread("c", "issue", false, true), thread("d", "issue", false)];
 
 describe("the comment composer", () => {
-  const cases: readonly (readonly [label: string, events: PrTabEvent[], phase: string, draft: string])[] = [
+  const cases: readonly (readonly [label: string, events: PrTabEvent[], phase: (typeof ComposerPhase)[keyof typeof ComposerPhase], draft: string])[] = [
     ["opens empty", [{ kind: E.ComposerOpened }], ComposerPhase.Editing, ""],
     ["keeps the draft while sending", [{ kind: E.ComposerOpened }, { kind: E.ComposerChanged, draft: "hi" }, { kind: E.ComposerSent }], ComposerPhase.Sending, "hi"],
     ["closes when sent", [{ kind: E.ComposerOpened }, { kind: E.ComposerSent }, { kind: E.ComposerDone }], ComposerPhase.Closed, ""],
@@ -50,7 +50,7 @@ describe("a thread reply", () => {
 });
 
 describe("the create form", () => {
-  const edit = (change: Parameters<typeof reducePrTab>[1] & { kind: typeof E.CreateEdited }["change"]): PrTabEvent => ({ kind: E.CreateEdited, change });
+  const edit = (change: Extract<PrTabEvent, { kind: typeof E.CreateEdited }>["change"]): PrTabEvent => ({ kind: E.CreateEdited, change });
   test("a failure keeps the form, an edit clears the failure, success resets it", () => {
     const failed = run(edit({ title: "T", asDraft: true }), { kind: E.CreateSubmitted }, { kind: E.CreateFailed, message: "no" });
     expect([failed.create.phase, failed.createForm.title, failed.createForm.asDraft]).toEqual([CreatePhase.Failed, "T", true]);
@@ -64,7 +64,7 @@ describe("the create form", () => {
 });
 
 describe("the merge dialog and the branch update", () => {
-  const cases: readonly (readonly [label: string, events: PrTabEvent[], phase: string])[] = [
+  const cases: readonly (readonly [label: string, events: PrTabEvent[], phase: (typeof MergePhase)[keyof typeof MergePhase]])[] = [
     ["a request asks for confirmation", [{ kind: E.MergeRequested }], MergePhase.Confirming],
     ["a confirmation merges", [{ kind: E.MergeRequested }, { kind: E.MergeConfirmed }], MergePhase.Merging],
     ["success closes it", [{ kind: E.MergeRequested }, { kind: E.MergeConfirmed }, { kind: E.MergeDone }], MergePhase.Closed],

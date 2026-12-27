@@ -18,6 +18,7 @@ export const GitLane = { Default: "default", Snapshot: "snapshot" } as const;
 export type GitLane = (typeof GitLane)[keyof typeof GitLane];
 
 export interface IGitAsyncOptions extends IGitOptions {
+  readonly stdin?: string;
   readonly lane?: GitLane;
   readonly queueTimeoutMs?: number;
   readonly signal?: AbortSignal;
@@ -113,11 +114,11 @@ function start(args: readonly string[], cwd: string | undefined, options: IGitAs
   if (exe === null) throw notFound("it is not on PATH or in the usual folders");
   if (options?.signal?.aborted === true) throw new GitError(`git ${args[0] ?? ""} failed: aborted`, [...args]);
   assertLeaseFree(`git ${args[0] ?? ""}`);
-  let proc: Bun.Subprocess<"ignore", "pipe", "pipe">;
+  let proc: Pick<Bun.Subprocess<"ignore", "pipe", "pipe">, "stdout" | "stderr" | "exited" | "kill" | "pid">;
   try {
     proc = Bun.spawn([exe, "-c", "core.longpaths=true", ...args], {
       ...(cwd === undefined ? {} : { cwd }),
-      stdin: "ignore",
+      stdin: options?.stdin === undefined ? "ignore" : Buffer.from(options.stdin),
       stdout: "pipe",
       stderr: "pipe",
       env: gitChildEnvironment(options, exe),
@@ -171,7 +172,7 @@ function start(args: readonly string[], cwd: string | undefined, options: IGitAs
 const sharedReads = new Map<string, Promise<string>>();
 
 const readKeyOf = (args: readonly string[], cwd: string | undefined, options: IGitAsyncOptions | undefined): string =>
-  JSON.stringify([args, cwd ?? null, options?.lane ?? GitLane.Default, options?.raw === true, options?.timeoutMs ?? null, options?.environment ?? null, options?.priority ?? GitPriority.Normal]);
+  JSON.stringify([args, options?.stdin ?? null, cwd ?? null, options?.lane ?? GitLane.Default, options?.raw === true, options?.timeoutMs ?? null, options?.environment ?? null, options?.priority ?? GitPriority.Normal]);
 
 export const runGitAsync: AsyncGitRunner = async (args, cwd, options) => {
   const readOnly = options?.readOnly ?? isReadOnlyGit(args);

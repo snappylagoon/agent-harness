@@ -7,6 +7,7 @@ import {
   CHECKPOINT_REF_PREFIX,
   checkpointDiff,
   checkpointStat,
+  checkpointStats,
   encodeRefPart,
   listCheckpoints,
   removeCheckpoints,
@@ -100,6 +101,23 @@ describe("takeCheckpoint", () => {
     expect(runGit(["show", `${cp.ref}:f.txt`], root)).toBe("x");
     expect(existsSync(join(root, ".git", "index"))).toBe(false);
   });
+});
+
+test("batched checkpoint stats preserve each range including clean and reversed trees", async () => {
+  const dir = repo();
+  const take = (turnId: string) => takeCheckpoint({ repo: dir, sessionId: "s", turnId });
+  const a = await take("a");
+  writeFileSync(join(dir, "space name.txt"), "one\ntwo\n");
+  const b = await take("b");
+  const c = await take("c");
+  const stats = await checkpointStats({ repo: dir }, [
+    { from: a.commit, to: b.commit },
+    { from: b.commit, to: c.commit },
+    { from: c.commit, to: a.commit },
+  ]);
+  expect(stats.get(b.commit)).toEqual([{ path: "space name.txt", status: "added", added: 2, removed: 0 }]);
+  expect(stats.get(c.commit) ?? []).toEqual([]);
+  expect(stats.get(a.commit)).toEqual([{ path: "space name.txt", status: "deleted", added: 0, removed: 2 }]);
 });
 
 describe("checkpointStat", () => {

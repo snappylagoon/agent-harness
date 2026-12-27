@@ -10,9 +10,36 @@ import type { IHost } from "@agent-harness/host";
 import { baseSnapshotId, createTurnSnapshots } from "@agent-harness/host/Snapshots";
 import { startTurnSnapshots, turnChangesDiff, turnChangesList, turnChangesUndo } from "@agent-harness/host/methods/TurnChanges";
 import type { TurnChangesHost } from "@agent-harness/host/methods/TurnChanges";
-import { checkpointTurnEnd, RepoMode, checkpointTurnStart, removeTurnCheckpoints, taskFolderRepos, turnChangesFromRefs } from "@agent-harness/host/methods/TurnCheckpoints";
+import { CheckpointStats, checkpointTurnEnd, RepoMode, checkpointTurnStart, removeTurnCheckpoints, taskFolderRepos, turnChangesFromRefs } from "@agent-harness/host/methods/TurnCheckpoints";
 import { listCheckpoints, runGit } from "@agent-harness/plugin-projects";
 
+
+test("six readers share immutable checkpoint ranges and retry failed comparisons", async () => {
+  const cache = new CheckpointStats();
+  let diffs = 0;
+  let revision = "a";
+  const run = (args: readonly string[]) => {
+    if (args[0] === "for-each-ref") return Array.from({ length: 60 }, (_, i) =>
+      args[2]! + (2*i+1) + "\tbase" + i + "\tagha checkpoint s t" + i + "%2Ebase\n" +
+      args[2]! + (2*i+2) + "\t" + (i === 0 ? revision : "end") + i + "\tagha checkpoint s t" + i + "\n").join("");
+    diffs++;
+    if (revision === "failed") throw new Error("temporary");
+    return "";
+  };
+  const read = () => turnChangesFromRefs(["repo"], "s", { cache, run });
+  const results = await Promise.all(Array.from({ length: 6 }, read));
+  expect(results[0]).toHaveLength(60);
+  expect(diffs).toBe(2);
+  await read();
+  expect(diffs).toBe(2);
+  revision = "failed";
+  await read();
+  await read();
+  expect(diffs).toBe(4);
+  revision = "b";
+  await read();
+  expect(diffs).toBe(5);
+});
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 let base: string;
@@ -187,7 +214,7 @@ describe("the methods", () => {
     }
     put(dir, "a.txt", "a1\n");
     await send(EventType.TurnEnded);
-    for (let i = 0; i < 100 && !(await listCheckpoints({ repo: dir, sessionId })).some((one) => one.turnId === id); i += 1) {
+    for (let i = 0; i < 100 && !(await bus.read([EventType.TurnChangesRecorded], 0, 100)).events.some(event => event.data["turn_id"] === id); i += 1) {
       await Bun.sleep(50);
     }
     const list = (await turnChangesList(mine, call)) as unknown as { turns: { turnId: string }[] };
@@ -206,7 +233,7 @@ describe("the methods", () => {
       }
       edit();
       await send(EventType.TurnEnded);
-      for (let i = 0; i < 100 && !(await listCheckpoints({ repo: dir, sessionId })).some((one) => one.turnId === id); i += 1) {
+      for (let i = 0; i < 100 && !(await bus.read([EventType.TurnChangesRecorded], 0, 100)).events.some(event => event.data["turn_id"] === id); i += 1) {
         await Bun.sleep(50);
       }
       void mine;

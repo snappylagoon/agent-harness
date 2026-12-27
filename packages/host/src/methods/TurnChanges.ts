@@ -2,13 +2,14 @@
 import { EventType } from "@agent-harness/event-bus";
 import type { Bus, BusEvent } from "@agent-harness/event-bus";
 import type { AiCaller } from "@agent-harness/core";
+import { GitPriority, runGitAsync, withPriority } from "@agent-harness/plugin-projects";
 import { SessionAction, SessionNotFound, loadSession } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
 import { SnapshotOff, baseSnapshotId } from "../Snapshots";
 import type { SnapshotChange, SnapshotFileDiff, SnapshotFileStat, SnapshotOffResult, SnapshotTurn, TurnSnapshots } from "../Snapshots";
 import { publishHostEvent } from "./Changes";
-import { checkpointTurnEnd, checkpointTurnStart, taskFolderRepos, trackedRepos, turnChangesFromRefs, turnDiffFromRefs } from "./TurnCheckpoints";
+import { CheckpointStats, checkpointTurnEnd, checkpointTurnStart, taskFolderRepos, trackedRepos, turnChangesFromRefs, turnDiffFromRefs } from "./TurnCheckpoints";
 import type { TurnCheckpointHost } from "./TurnCheckpoints";
 import { restoreTurns } from "./TurnRestore";
 
@@ -33,13 +34,46 @@ const str = (value: unknown): string => (typeof value === "string" ? value : "")
 
 const sum = (files: readonly SnapshotFileStat[], key: "added" | "removed"): number => files.reduce((total, file) => total + (file[key] ?? 0), 0);
 
-const refWork = new Set<Promise<void>>();
+class History {
+  readonly writes = new Map<string, Promise<void>>();
+  readonly recording = new Map<string, string>();
+  readonly reads = new Map<string, { key: string; omit: Set<string>; read: Promise<TurnChange[]> }>();
+  readonly stats = new CheckpointStats();
+}
+
+const histories = new WeakMap<TurnChangesHost, History>();
+
+function historyOf(host: TurnChangesHost): History {
+  const existing = histories.get(host);
+  if (existing) return existing;
+  const history = new History();
+  histories.set(host, history);
+  return history;
+}
+
+function readHistory(host: TurnChangesHost, repos: readonly string[], sessionId: string): Promise<TurnChange[]> {
+  const history = historyOf(host);
+  const key = JSON.stringify([host.tenant, sessionId, repos]);
+  const existing = history.reads.get(sessionId);
+  if (existing?.key === key) return existing.read;
+  // A reader may span multiple repo writes. Only publish a turn after its last repo settles.
+  const current = history.recording.get(sessionId);
+  const omit = new Set(current === undefined ? [] : [current]);
+  const read = turnChangesFromRefs(repos, sessionId, {
+    cache: history.stats, run: withPriority(runGitAsync, GitPriority.Interactive),
+  }).then(turns => turns.filter(turn => !omit.has(turn.turnId)));
+  history.reads.set(sessionId, { key, read, omit });
+  const release = () => {
+    if (history.reads.get(sessionId)?.read === read) history.reads.delete(sessionId);
+  };
+  void read.then(release, release);
+  return read;
+}
 
 async function open(host: TurnChangesHost, caller: AiCaller, sessionId: string, action: SessionAction): Promise<{ readonly snapshots: TurnSnapshots; readonly turns: SnapshotTurn[] } | { readonly repos: readonly string[] } | SnapshotOffResult> {
   await host.withEnv(async (env) => await loadSession(env, sessionId, caller, { action }));
   const { repos } = await trackedRepos(host, sessionId);
   if (repos.length > 0) {
-    await Promise.allSettled([...refWork]);
     return { repos };
   }
   if (host.snapshots === null) {
@@ -59,7 +93,7 @@ export async function turnChangesList(host: TurnChangesHost, input: TurnChangesI
     return opened;
   }
   if ("repos" in opened) {
-    return { turns: await turnChangesFromRefs(opened.repos, input.sessionId) };
+    return { turns: await readHistory(host, opened.repos, input.sessionId) };
   }
   const out: TurnChange[] = [];
   for (const turn of opened.turns.filter((one) => one.ended)) {
@@ -86,6 +120,7 @@ export async function turnChangesDiff(host: TurnChangesHost, input: TurnChangesD
     return opened;
   }
   if ("repos" in opened) {
+    await historyOf(host).writes.get(input.sessionId);
     const files = await turnDiffFromRefs(opened.repos, input.sessionId, input.turnId, input.path);
     if (files === null) {
       throw new SessionNotFound("turn_not_found", `no changes recorded for turn ${input.turnId}`);
@@ -99,8 +134,10 @@ export async function turnChangesDiff(host: TurnChangesHost, input: TurnChangesD
 
 export async function turnChangesUndo(host: TurnChangesHost, input: TurnChangesUndoInput): Promise<TurnChangesUndoOutput> {
   await host.withEnv(async (env) => await loadSession(env, input.sessionId, input.caller, { action: SessionAction.Run }));
-  await Promise.allSettled([...refWork]);
+  const history = historyOf(host);
+  await Promise.allSettled([...history.writes.values()]);
   const undone = await restoreTurns(host, { caller: input.caller, sessionId: input.sessionId, turnId: input.turnId, after: input.after === true, repos: await taskFolderRepos(host, input.sessionId) });
+  history.reads.clear();
   await publishHostEvent(host, EventType.TurnChangesUndone, input.sessionId, {
     session_id: input.sessionId,
     turn_id: input.turnId,
@@ -123,7 +160,16 @@ async function onTurnEvent(host: TurnChangesHost, snapshots: TurnSnapshots | nul
       await checkpointTurnStart(repos, sessionId, turnId, {}, mode);
       return;
     }
-    const files = await checkpointTurnEnd(repos, sessionId, turnId);
+    const history = historyOf(host);
+    history.recording.set(sessionId, turnId);
+    history.reads.get(sessionId)?.omit.add(turnId);
+    let files: number | null;
+    try {
+      files = await checkpointTurnEnd(repos, sessionId, turnId, { cache: history.stats });
+    } finally {
+      history.recording.delete(sessionId);
+      history.reads.delete(sessionId);
+    }
     if (files !== null) {
       await publishHostEvent(host, EventType.TurnChangesRecorded, sessionId, { session_id: sessionId, turn_id: turnId, files });
     }
@@ -157,12 +203,18 @@ export function startTurnSnapshots(host: TurnChangesHost, bus: Bus): () => Promi
   void (async () => {
     for await (const item of bus.subscribe(topics, { signal: stop.signal })) {
       if (!("kind" in item && item.kind === "gap")) {
-        const work = onTurnEvent(host, snapshots, item as BusEvent).catch(() => undefined);
+        const event = item as BusEvent;
+        const sessionId = str(event.data["session_id"]);
+        const history = historyOf(host);
+        const previous = history.writes.get(sessionId) ?? Promise.resolve();
+        const work = previous.then(async () => {
+          await onTurnEvent(host, snapshots, event);
+        }).catch(() => undefined);
         running.add(work);
-        refWork.add(work);
+        history.writes.set(sessionId, work);
         void work.finally(() => {
           running.delete(work);
-          refWork.delete(work);
+          if (history.writes.get(sessionId) === work) history.writes.delete(sessionId);
         });
       }
     }

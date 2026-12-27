@@ -118,6 +118,34 @@ const DIFF_BASE = ["-c", "core.quotePath=false", "diff", "--no-renames", "--no-c
 type DiffRange = IBase & { readonly from: string; readonly to: string; readonly path?: string };
 const rangeOf = (options: DiffRange): string[] => [options.from, options.to, "--", ...(options.path === undefined ? [] : [options.path])];
 
+/** diff-tree accepts one explicit commit and parent per line. A clean range emits no records. */
+export async function checkpointStats(options: IBase, ranges: readonly { from: string; to: string }[]): Promise<Map<string, ICheckpointFile[]>> {
+  const result = new Map<string, ICheckpointFile[]>();
+  const run = options.run ?? runGitAsync;
+  const stdin = ranges.map(({ from, to }) => to + " " + from + "\n").join("");
+  const raw = await run(["diff-tree", "--stdin", "-r", "--raw", "--numstat", "-z", "--no-renames", "--no-ext-diff", "--no-color"], options.repo, { stdin, raw: true });
+  const statuses = new Map<string, CheckpointFileStatus>();
+  let files: ICheckpointFile[] | undefined;
+  const parts = raw.split("\0");
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]!;
+    if (part === "") continue;
+    if (part.startsWith(":")) {
+      statuses.set(parts[++i]!, STATUS[part.slice(-1)] ?? "other");
+    } else if (part.includes("\t")) {
+      const [added, removed, ...rest] = part.split("\t");
+      const path = rest.join("\t");
+      if (!files) throw new Error("Missing checkpoint commit");
+      files.push({ path, status: statuses.get(path) ?? "other", added: Number(added) || 0, removed: Number(removed) || 0 });
+    } else {
+      statuses.clear();
+      files = [];
+      result.set(part, files);
+    }
+  }
+  return result;
+}
+
 /** The changed files with their counts, without the patch text: a list of turns needs no more. */
 export async function checkpointStat(options: DiffRange): Promise<readonly ICheckpointFile[]> {
   const run = options.run ?? runGitAsync;

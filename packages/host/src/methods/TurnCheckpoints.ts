@@ -1,7 +1,7 @@
 
 import { basename } from "node:path";
 
-import { checkpointDiff, checkpointStat, listCheckpoints, parsePatch, removeCheckpoints, takeCheckpoint } from "@agent-harness/plugin-projects";
+import { checkpointDiff, checkpointStats, listCheckpoints, parsePatch, removeCheckpoints, takeCheckpoint } from "@agent-harness/plugin-projects";
 import type { GitRunnerLike, ICheckpoint, ICheckpointFile } from "@agent-harness/plugin-projects";
 
 import { baseSnapshotId } from "../Snapshots";
@@ -15,7 +15,34 @@ export type TrackedRepos = { readonly mode: RepoMode; readonly repos: readonly s
 
 export type TurnCheckpointHost = { taskFolderRepos?(sessionId: string): Promise<readonly string[]>; trackedRepos?(sessionId: string): Promise<TrackedRepos> };
 
-export type TurnCheckpointOptions = { readonly run?: GitRunnerLike | undefined };
+export type TurnCheckpointOptions = {
+  readonly run?: GitRunnerLike | undefined;
+  readonly cache?: CheckpointStats;
+  readonly turnId?: string;
+};
+
+// Cache immutable ranges only. Re-listing refs handles undo, deletion and ref replacement.
+export class CheckpointStats {
+  private readonly entries = new Map<string, Promise<readonly ICheckpointFile[]>>();
+
+  async read(repo: string, pairs: readonly { from: ICheckpoint; to: ICheckpoint }[], options: TurnCheckpointOptions) {
+    const ranges = pairs.map(({ from, to }) => ({ from: from.commit, to: to.commit, key: JSON.stringify([repo, from.commit, to.commit]) }));
+    const missing = ranges.filter(({ key }) => !this.entries.has(key));
+    if (missing.length > 0) {
+      const batch = checkpointStats(gitOf(repo, options), missing);
+      for (const { key, to } of missing) {
+        const pending = batch.then((result) => result.get(to) ?? []);
+        this.entries.set(key, pending);
+        void pending.catch(() => {
+          if (this.entries.get(key) === pending) this.entries.delete(key);
+        });
+      }
+    }
+    const result = Promise.all(ranges.map(({ key }) => this.entries.get(key)!));
+    while (this.entries.size > 512) this.entries.delete(this.entries.keys().next().value!);
+    return result;
+  }
+}
 
 const BASE_SUFFIX = ".base";
 const isBase = (turnId: string): boolean => turnId.endsWith(BASE_SUFFIX);
@@ -73,7 +100,7 @@ export async function checkpointTurnEnd(repos: readonly string[], sessionId: str
   if (!taken) {
     return null;
   }
-  return (await turnChangesFromRefs(repos, sessionId, options)).find((turn) => turn.turnId === turnId)?.files.length ?? 0;
+  return (await turnChangesFromRefs(repos, sessionId, { ...options, turnId })).find((turn) => turn.turnId === turnId)?.files.length ?? 0;
 }
 
 const STATUS: Record<string, SnapshotStatus> = { added: "added", modified: "modified", deleted: "deleted" };
@@ -105,9 +132,16 @@ export async function turnChangesFromRefs(repos: readonly string[], sessionId: s
   const byTurn = new Map<string, SnapshotFileStat[]>();
   for (const repo of repos) {
     try {
-      const pairs = await endedPairs(repo, sessionId, options);
-      const stats = await Promise.all(pairs.map(async (pair) => await checkpointStat({ ...gitOf(repo, options), from: pair.from.ref, to: pair.to.ref })));
-      pairs.forEach((pair, i) => byTurn.set(pair.turnId, [...(byTurn.get(pair.turnId) ?? []), ...stats[i]!.map((file) => statOf(repos, repo, file))]));
+      const pairs = (await endedPairs(repo, sessionId, options)).filter(pair => options.turnId === undefined || pair.turnId === options.turnId);
+      const cache = options.cache ?? new CheckpointStats();
+      for (let i = 0; i < pairs.length; i += 32) {
+        const batch = pairs.slice(i, i + 32);
+        const stats = await cache.read(repo, batch, options);
+        batch.forEach(({ turnId }, index) => {
+          const previous = byTurn.get(turnId) ?? [];
+          byTurn.set(turnId, [...previous, ...stats[index]!.map((file) => statOf(repos, repo, file))]);
+        });
+      }
     } catch {
     }
   }

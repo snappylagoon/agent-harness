@@ -166,6 +166,9 @@ export async function* executeClaimed(
   let agent: AiAgent | null = null;
   let workflow: TurnWorkflow | null = null;
   try {
+    // The claim is committed. Let the workspace probe settle its reads before any
+    // preparation writes that must be committed with the turn snapshot.
+    const folders = workspaceOfTurn(turn) ?? (await probeFolders(env, sessionId));
     const requests =
       attempt === 1
         ? await uow.requests.appliedTo(session.id, turnId)
@@ -318,8 +321,6 @@ export async function* executeClaimed(
     turn.harness = made.harness.name;
     delete turn.metadata[SubAgentExecutionMetadata.Result];
     const decided = turn.snapshot["separators"];
-    const keptFolders = workspaceOfTurn(turn);
-    const folders = keptFolders ?? (await probeFolders(env, sessionId));
     const separators: TurnSeparator[] = Array.isArray(decided)
       ? (decided as TurnSeparator[])
       : separatorsFor(

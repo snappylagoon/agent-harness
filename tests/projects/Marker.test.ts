@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { GitError, normalizePath } from "@agent-harness/plugin-projects/Git";
-import { branchOfHead, probeOrMarkerAsync, readMarker, remotesOfConfig } from "@agent-harness/plugin-projects/Marker";
+import { branchOfHead, probeOrMarkerAsync, readMarker, remotesOfConfig, workspaceHead } from "@agent-harness/plugin-projects/Marker";
 
 
 let base = "";
@@ -25,6 +25,7 @@ beforeAll(() => {
   file(at("main/.git/worktrees/side/HEAD"), "ref: refs/heads/side\n");
   file(at("main/.git/worktrees/side/commondir"), "../..\n");
   file(at("side/.git"), `gitdir: ${at("main/.git/worktrees/side").replaceAll("\\", "/")}\n`);
+  mkdirSync(at("side/nested"));
   file(at("corrupt/.git/HEAD"), "ref: refs/heads/main\n");
   file(at("corrupt/.git/config"), '[remote "origin"\n url = \n]]]\x00\x01 not a config');
   file(at("empty/.git/HEAD"), "ref: refs/heads/main\n");
@@ -35,6 +36,16 @@ beforeAll(() => {
 });
 
 afterAll(() => rmSync(base, { recursive: true, force: true }));
+
+test.each([
+  ["repo", { branch: "feat/x" }],
+  ["side/nested", { branch: "side" }],
+  ["detached", { branch: null }],
+  ["repo/missing", null],
+  ["hollow", null],
+] as const)("workspace branch for %s", async (path, expected) => {
+  expect(await workspaceHead(at(path))).toEqual(expected);
+});
 
 describe("readMarker", () => {
   test("a plain repo: branch, default branch and remotes (origin first, forge by host)", async () => {

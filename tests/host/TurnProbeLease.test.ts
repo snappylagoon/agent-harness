@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { AiCallerSchema } from "@agent-harness/core/Caller";
+import { FolderScope } from "@agent-harness/core/SessionFolders";
 import { createHost } from "@agent-harness/host";
+import { workspaceProbe } from "@agent-harness/host/WorkspaceProbe";
 import type { IHost } from "@agent-harness/host";
 import { workspaceOfTurn } from "@agent-harness/sessions/Separators";
 import { NestedLeaseError } from "@agent-harness/storage/orm/mikro/Unit";
@@ -61,6 +63,23 @@ async function snapshotOf(host: IHost, turnId: string): Promise<Record<string, u
 }
 
 describe("a turn start on one connection", () => {
+  test.each(["turn.execute", "turns.claim"])("%s releases the connection before inspecting HEAD", async (label) => {
+    const { host } = await open();
+    const { session } = await host.createSession({ caller: ann });
+    const probe = workspaceProbe(
+      async (id, unit) => {
+        await unit!.sessions.get(id);
+        return ["repo"];
+      },
+      async () => {
+        const current = await host.withEnv((env) => env.uow.sessions.get(session.id), {}, "host.stream");
+        return current ? { branch: "main" } : null;
+      },
+    );
+    const folders = await host.withEnv(async (env) => await probe.folders(session.id, env.uow), {}, label);
+    expect(folders).toEqual([{ path: "repo", branch: "main" }]);
+  }, 30_000);
+
   test("ends well under the lease timeout and writes snapshot.workspace", async () => {
     const { host } = await open();
     const { session } = await host.createSession({ caller: ann });
@@ -80,7 +99,7 @@ describe("a turn start on one connection", () => {
     git(repo, "commit", "-m", "first");
     const { session } = await host.createSession({ caller: ann });
     await host.generate({ caller: ann, sessionId: session.id, message: "one" });
-    await host.addWorkspaceFolder({ caller: ann, path: repo, access: "ask" });
+    await host.addSessionFolder({ caller: ann, sessionId: session.id, scope: FolderScope.Chat, path: repo, access: "ask" });
     const { turn } = await host.generate({ caller: ann, sessionId: session.id, message: "two" });
     const snapshot = await snapshotOf(host, turn.id);
     expect(snapshot["workspace"]).toEqual([{ path: expect.stringContaining("repo"), branch: "main" }]);

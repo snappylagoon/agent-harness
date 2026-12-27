@@ -5,7 +5,7 @@ export { GIT_AGING_MS, GIT_BACKGROUND_QUEUE_CAP, GIT_BUDGETS, GIT_INTERACTIVE_RE
 export type { IGitRequest, IGitSchedulerOptions } from "./GitScheduler";
 export type { AsyncGitRunner, GitRunnerLike, IGitAsyncOptions } from "./GitAsync";
 export { IndeterminateWhy, markerAbove, probeGitAsync } from "./Probe";
-export { GIT_COULD_NOT_RUN, GIT_NOT_FOUND_TEXT, GIT_TIMED_OUT_TEXT, probeOrMarkerAsync, readMarker } from "./Marker";
+export { GIT_COULD_NOT_RUN, GIT_NOT_FOUND_TEXT, GIT_TIMED_OUT_TEXT, probeOrMarkerAsync, readMarker, workspaceHead } from "./Marker";
 export type { IMarkerRepo, MarkerProbe } from "./Marker";
 export type { IProbeAsyncOptions, ProbeResult } from "./Probe";
 export { forgeOf, parseRemoteUrl, readRemotes, remoteOf } from "./Remotes";

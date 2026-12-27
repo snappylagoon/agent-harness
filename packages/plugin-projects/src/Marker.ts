@@ -1,4 +1,5 @@
 import { readFileSync, statSync } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 
 import { IndeterminateWhy, markerAbove, probeGitAsync } from "./Probe";
@@ -59,19 +60,39 @@ export function branchOfHead(head: string): string | null {
   return match?.[1] ?? null;
 }
 
+function linkedDir(dir: string, content: string): string | null {
+  const pointer = /^gitdir:\s*(.+?)\s*$/m.exec(content);
+  return pointer ? inside(dir, pointer[1]!) : null;
+}
+
+/** Read only HEAD without queuing Git or blocking the host on filesystem I/O. */
+export async function workspaceHead(path: string): Promise<{ branch: string | null } | null> {
+  try {
+    if (!(await stat(path)).isDirectory()) return null;
+    for (let dir = resolve(path); ; dir = dirname(dir)) {
+      const dot = resolve(dir, ".git");
+      const marker = await stat(dot).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return null;
+        throw error;
+      });
+      if (marker) {
+        const gitDir = marker.isDirectory() ? dot : marker.isFile() ? linkedDir(dir, await readFile(dot, "utf8")) : null;
+        if (!gitDir) return null;
+        const head = await readFile(resolve(gitDir, "HEAD"), "utf8");
+        return head.trim() ? { branch: branchOfHead(head) } : null;
+      }
+      if (dirname(dir) === dir) return null;
+    }
+  } catch {
+    return null;
+  }
+}
+
 export function readMarker(dir: string): IMarkerRepo | null {
   const dot = resolve(dir, ".git");
   const kind = kindOf(dot);
-  let gitDir: string;
-  if (kind === "folder") {
-    gitDir = dot;
-  } else if (kind === "file") {
-    const pointer = /^gitdir:\s*(.+?)\s*$/m.exec(text(dot) ?? "");
-    if (!pointer) return null;
-    gitDir = inside(dir, pointer[1]!);
-  } else {
-    return null;
-  }
+  const gitDir = kind === "folder" ? dot : kind === "file" ? linkedDir(dir, text(dot) ?? "") : null;
+  if (!gitDir) return null;
   const head = text(resolve(gitDir, "HEAD"));
   if (head === null || head.trim() === "") return null;
   const common = text(resolve(gitDir, "commondir"));

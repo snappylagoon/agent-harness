@@ -80,13 +80,13 @@ The full description of the tab, with its state machine and tests, is in [APP.md
 
 ## Separators
 
-A turn tells that its folders changed since the previous turn, from stored facts. Each turn stores `snapshot.workspace = [{ path, branch }]`, read once at its first start through the session env seam `workspaceProbe` (the sessions package imports nothing of the host; the host answers with `GitReader`). The probe runs inside the turn and reads the session and its project binding through the turn's own unit, so it takes no second lease on a store with one connection (libSQL, SQLite). Before this rule, the probe waited 15 s for the lease the turn held, the error was hidden, and no separator appeared. A probe that fails now writes one `workspace_probe` line in the host log with the session id; the turn goes on without separators.
+Each turn stores `snapshot.workspace = [{ path, branch }]` at its first start. The host's `workspaceProbe` reads the session and project binding through the turn's own unit after the claim commits. It releases the connection before inspecting folders so streams can continue while the filesystem is busy. The probe reads the nearest checkout's `HEAD` asynchronously, following linked worktree pointers. It queues no Git commands. The turn then prepares its snapshot and compares it with the previous turn. A failed probe logs `workspace_probe` with the session id and the turn continues without folder separators.
 
 | Previous record, now | Separator |
 |---|---|
 | folder not in the record | `folder_added { path, branch }` |
 | same folder, another branch (or a detached head: null) | `branch_changed { path, from, to }` |
 | same branch | none |
-| folder gone, folder git cannot read, no record, no probe or a failing probe, first turn | none |
+| folder gone, folder with unreadable HEAD, no record, no probe or a failing probe, first turn | none |
 
 The branch can change by this API, by the person's own git, or by the model's `bash`; it is read from git, and told at the next turn start. A separator is a label: it is never a message and never enters the model's context. Wire kinds: `docs/AGENT_SESSIONS.md`, "Separators".

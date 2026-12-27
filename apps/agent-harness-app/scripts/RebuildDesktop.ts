@@ -10,6 +10,7 @@
 // A failed or canceled build leaves the running app alone. State lives in `<data>/rebuild/status.json` (see State.ts).
 //
 // The per-machine hook is `local/rebuild.json` (git-ignored): { "before": { "<profile>": ["bun", "run", "local", "<script>"] } }.
+import { refreshDesktopShortcut } from "./DesktopShortcut";
 import { spawn } from "node:child_process";
 import { closeSync, copyFileSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -316,6 +317,12 @@ async function main(argv: readonly string[]): Promise<number> {
     await run("stop", [bun, join(root, "scripts", "StopStaleDesktop.ts")], root, env, 2 * 60_000);
     log("swap: starting the new build");
     await run("run", [bun, "run", "app:desktop:local:run"], slot, { ...launchEnv(env, process.env), AGENT_HARNESS_DATA_DIR: data }, SWAP_MS);
+    // A canceled or failed swap must leave the main checkout pointing at the last working build.
+    try {
+      refreshDesktopShortcut(main, slot);
+    } catch (error) {
+      log("The desktop started but the shortcut update failed. " + String(error));
+    }
     apply({ kind: RebuildEventKind.Finished, now: Date.now() });
     log(`done: ${commit}`);
     return 0;

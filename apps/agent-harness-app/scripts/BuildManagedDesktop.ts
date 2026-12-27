@@ -1,3 +1,4 @@
+import { refreshDesktopShortcut } from "./DesktopShortcut";
 import { dirname,join,resolve,delimiter } from "node:path";
 import { homedir } from "node:os";
 import { runManagedBuildStage } from "./BuildStage";
@@ -18,3 +19,4 @@ for(const [step,args] of [
   try{await runManagedBuildStage({exited:child.exited,async stopTree(){child.stdin.write("STOP\n");child.stdin.end();if(await child.exited!==124)throw new Error("build_tree_stop_unconfirmed");}},step,step==="embedded build"?600000:240000);}finally{clearInterval(progress);try{child.stdin.end()}catch{}}
   console.log(`END ${step}`);
 }
+refreshDesktopShortcut(root);

@@ -18,6 +18,7 @@ examples/.live-*
 /*.db-shm
 # the Syncthing patterns of this device (see AGENTS.md, "Syncthing"): per-device sync config, mirrors this file but is not shared
 /.stignore
+/Agent Harness.lnk
 /PROVENANCE.local.md
 /agent-harness-worktrees
 # a model profile for one machine (docs/MODELS.md, "Profiles"): a folder of config/profiles/ named local-<something> stays on that machine

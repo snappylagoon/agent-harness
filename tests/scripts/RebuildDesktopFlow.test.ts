@@ -3,6 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { DESKTOP_SHORTCUT } from "@agent-harness/app-scripts/DesktopShortcut";
+import { slotsOf } from "@agent-harness/app/features/rebuild/Plan";
 import { parseStatus } from "@agent-harness/app/features/rebuild/State";
 
 // The real runner against a throwaway git checkout whose build and run steps are stubs.
@@ -81,18 +83,26 @@ afterAll(() => {
 describe.skipIf(!windows)("the rebuild runner", () => {
   test("builds in a slot, waits for the go, stops the old app, runs the new build and says done", async () => {
     const { main, data, marks } = checkout("{built}");
+    const shortcut = join(main, DESKTOP_SHORTCUT);
+    writeFileSync(shortcut, "previous");
     const proc = run(main, data);
     await until(() => statusOf(data).state === "ready_to_swap", "the build finishes", 90_000, data);
     expect(statusOf(data)).toMatchObject({ state: "ready_to_swap", ref: "dev", profile: "" });
     expect(existsSync(join(marks, "built"))).toBe(true);
     expect(existsSync(join(marks, "stopped"))).toBe(false);
     expect(existsSync(join(marks, "ran"))).toBe(false);
+    expect(readFileSync(shortcut, "utf8")).toBe("previous");
     writeFileSync(join(data, "rebuild", "go"), "");
     await until(() => statusOf(data).state === "done", "the swap ends");
     expect(existsSync(join(marks, "stopped"))).toBe(true);
     expect(readFileSync(join(marks, "ran"), "utf8")).toBe("default");
     expect(readFileSync(join(marks, "data"), "utf8")).toBe(data);
     expect(await proc.exited).toBe(0);
+    const link = Bun.spawnSync(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+      "(New-Object -ComObject WScript.Shell).CreateShortcut($env:LINK_FILE).WorkingDirectory"], {
+      env: { ...process.env, LINK_FILE: shortcut }, windowsHide: true, timeout: 10000,
+    });
+    expect(link.stdout.toString().trim()).toBe(slotsOf(main)[0]);
     expect(existsSync(join(data, "rebuild", "lock"))).toBe(false);
   });
 
@@ -127,6 +137,7 @@ describe.skipIf(!windows)("the rebuild runner", () => {
       writeFileSync(join(bracketData, "rebuild", "go"), "");
       await until(() => statusOf(bracketData).state === "done", `pass ${pass} swap ends`, 30_000, bracketData);
       expect(readFileSync(join(marks, "ran"), "utf8")).toBe("gw");
+      expect(existsSync(join(main, DESKTOP_SHORTCUT))).toBe(true);
     }
     expect(readFileSync(join(bracketData, "rebuild", "rebuild.log"), "utf8")).toContain("done:");
   }, 60_000);

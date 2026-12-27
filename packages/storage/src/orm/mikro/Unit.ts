@@ -97,6 +97,7 @@ export class ConnectionTransactions {
   private readonly lock = new AsyncLock();
   private state: { readonly kind: "ready" } | { readonly kind: "failed"; readonly error: unknown } = { kind: "ready" };
   private holder: LeaseHolder | null = null;
+  private lastYield = performance.now();
   private waiting = 0;
   private granted = 0;
   private readonly grantedByLabel = new Map<string, number>();
@@ -168,6 +169,13 @@ export class ConnectionTransactions {
         }
         void this.lock.run(async () => {
           if (gaveUp) return;
+          // Synchronous drivers can hand off a busy connection indefinitely in
+          // microtasks. Yield between transactions, never inside a lease.
+          if ((blocker !== null || this.waiting > 1) && performance.now() - this.lastYield >= 12) {
+            await new Promise<void>((resume) => setTimeout(resume, 0));
+            this.lastYield = performance.now();
+            if (gaveUp) return;
+          }
           signal?.throwIfAborted();
           if (this.state.kind === "failed") throw this.state.error;
           signal?.removeEventListener("abort", cancel);

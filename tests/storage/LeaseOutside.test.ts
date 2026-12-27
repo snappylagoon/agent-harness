@@ -107,3 +107,16 @@ describe("assertLeaseFree", () => {
     await flow(async () => assertLeaseFree("git status"));
   });
 });
+
+test("a contended connection yields to timers between transactions and skips aborted waiters", async () => {
+  const connection = new ConnectionTransactions();
+  const release = await connection.acquire();
+  const stop = new AbortController();
+  const first = connection.acquire(stop.signal).then(unlock => { unlock(); return "granted"; }, () => "canceled");
+  const second = connection.acquire();
+  await Bun.sleep(20);
+  setTimeout(() => stop.abort(), 0);
+  release();
+  (await second)();
+  expect(await first).toBe("canceled");
+});

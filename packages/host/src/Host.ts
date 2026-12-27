@@ -1179,6 +1179,7 @@ export function registryAgentSource(
   assignmentToolPerAgent = false,
   delegateModels: DelegateModels = async () => undefined,
 ): IAgentSource {
+  const git = createGitReader();
   return {
     agentFor: async (session, config, options) => {
       const reading = (options.commit as Partial<ReadingSink>).reading;
@@ -1246,7 +1247,7 @@ export function registryAgentSource(
         : undefined;
       const notes = await composeNotes(
         NOTE_SOURCES,
-        { session, settings: config, folders: chatFolders, project, shell, now: () => new Date(), git: createGitReader(), workspace: folder, redact, system: systemInfoCached(), ...(meterOf === undefined ? {} : { meter: meterOf(session) }), ...(readChildren === undefined ? {} : { runningChildren: readChildren }) },
+        { session, settings: config, folders: chatFolders, project, shell, now: () => new Date(), git, workspace: folder, redact, system: systemInfoCached(), ...(meterOf === undefined ? {} : { meter: meterOf(session) }), ...(readChildren === undefined ? {} : { runningChildren: readChildren }) },
         { onSkip: onNoteSkipped },
       );
       await yieldBetweenBuildSteps();

@@ -1,7 +1,7 @@
 
 import type { AiAgent } from "@agent-harness/agent/Agent";
 import type { AgentRun, IAgentAssignmentRunner, LegacyAssignmentRunner } from "@agent-harness/agent";
-import { type AiSlot, AssignmentRefused, SUBAGENT_TREE_FULL_CODE, subagentSlotsOf, isTreeFull, logSubagentDone, logSubagentWait, maxLiveSubagentsPerTree, treeFullMessage, treeSlots } from "@agent-harness/agent";
+import { AiSlots, type AiSlot, AssignmentRefused, SUBAGENT_TREE_FULL_CODE, subagentSlotsOf, isTreeFull, logSubagentDone, logSubagentWait, maxLiveSubagentsPerTree, treeFullMessage, treeSlots } from "@agent-harness/agent";
 import { aiAgentResponseOutputText, type IAiToolRuntime, AiToolAccess } from "@agent-harness/agent";
 import { AiAgentConfigSchema, resolveApprovalSettings } from "@agent-harness/agent/records/AgentConfig";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";
@@ -140,12 +140,28 @@ export function takeChildStartSlot(now: number, nextFree: number, gapMs: number 
   return { at, nextFree: at + gapMs };
 }
 
-const staggerChildStart = (): Promise<void> => {
-  const now = Date.now();
-  const taken = takeChildStartSlot(now, nextChildStartAt);
-  nextChildStartAt = taken.nextFree;
-  return new Promise((done) => setTimeout(done, taken.at - now));
-};
+// A single timer spaces actual admissions. After a stall, expired reservations
+// must not all fire in the same event-loop turn.
+const pacing = new AiSlots("child_start_pacing");
+async function staggerChildStart(signal?: AbortSignal): Promise<void> {
+  const turn = await pacing.acquire(1, signal);
+  if (!turn) return;
+  try {
+    const now = performance.now();
+    const { at } = takeChildStartSlot(now, nextChildStartAt);
+    await new Promise<void>((done) => {
+      const wake = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", wake);
+        done();
+      };
+      const timer = setTimeout(wake, at - now);
+      signal?.addEventListener("abort", wake, { once: true });
+      if (signal?.aborted) wake();
+    });
+    if (!signal?.aborted) nextChildStartAt = performance.now() + CHILD_START_GAP_MS;
+  } finally { turn.release(); }
+}
 
 export type SessionAssignmentInput = Parameters<IAgentAssignmentRunner["run"]>[0];
 
@@ -418,7 +434,7 @@ export class SessionAssignmentRunner implements IAgentAssignmentRunner {
         slot = await slots.acquire(limit, input.signal);
         logSubagentWait({ chat: this.parentSessionId, subagent: input.assignment.name, waitedMs: slot?.waitedMs ?? 0, running: slots.running, waiting: slots.waiting, limit });
       }
-      if (!input.signal?.aborted) await staggerChildStart();
+      if (!input.signal?.aborted) await staggerChildStart(input.signal);
       if (input.signal?.aborted || (limit !== undefined && slot === null)) {
         await requestCancel(childEnv, { caller, sessionId: child.id, turnId: started.turn.id, by: "system", reason: "Canceled before admission" });
         await unit.commit();
@@ -463,8 +479,8 @@ export class SessionAssignmentRunner implements IAgentAssignmentRunner {
     } finally {
       prepared?.onRelease?.();
       if (slot !== null) {
-        slot.release();
         const slots = subagentSlotsOf(this.parentSessionId);
+        slot.release();
         logSubagentDone({ chat: this.parentSessionId, subagent: input.assignment.name, running: slots.running, waiting: slots.waiting });
       }
       if (stop !== null) {

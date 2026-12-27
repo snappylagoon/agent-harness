@@ -91,7 +91,7 @@ describe("the cap of background delegates is off until it is set", () => {
     expect(await pending()).toBe(false);
   });
 
-  test("an unset session limit parses to no cap in the settings (the host applies the default of 3)", () => {
+  test("an unset session limit parses to no cap in the settings (the host applies the process default)", () => {
     expect(SessionConfigSchema.parse({ limits: {} }).limits?.maxRunningDelegates).toBeUndefined();
   });
 });

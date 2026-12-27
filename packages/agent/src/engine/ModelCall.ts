@@ -28,6 +28,7 @@ import {
   AiModelRetryingEvent,
 } from "../events/Kinds";
 import type { AiModelPurpose } from "../events/Kinds";
+import { modelAdmission } from "../ModelAdmission";
 import { type AiSlot, logStreamWait, maxModelStreams, modelStreamSlots } from "../Slots";
 import type { ModelInput } from "../records/ModelInput";
 import { emitEvent } from "./Step";
@@ -186,21 +187,30 @@ async function makeCall(
     }
     const waiting = new AbortController();
     void step.cancellation.wait().then(() => waiting.abort());
-    slot = await modelStreamSlots.acquire(maxModelStreams(), waiting.signal);
+    const admission = modelAdmission(input.settings.modelId);
+    slot = await (admission?.acquire(waiting.signal) ?? modelStreamSlots.acquire(maxModelStreams(), waiting.signal));
     if (slot === null) {
       return aiCallError({ kind: AiCallErrorKind.Canceled, code: AiErrorCode.Canceled, message: step.cancellation.requested ?? "canceled", retryable: false });
     }
     announced.slotWaitMs = Math.max(0, Math.round(slot.waitedMs));
     logStreamWait(slot.waitedMs, modelStreamSlots.running, modelStreamSlots.waiting);
     const options = { caller: aiMessagesAnswering(input.messages) };
+    const observe = (pending: unknown) => {
+      if (admission && pending instanceof AiCall) pending.onRetry(notice => admission.throttle(notice.error, notice.delay));
+      return announce(pending);
+    };
+    let result: AiTurn | AiCallError;
     if (step.stream) {
       const streamed = step.generator.stream(request, options);
-      await announce(streamed);
-      return await drain(streamed, step, announced);
+      await observe(streamed);
+      result = await drain(streamed, step, announced);
+    } else {
+      const awaited = step.generator.generate(request, options);
+      await observe(awaited);
+      result = await awaited;
     }
-    const awaited = step.generator.generate(request, options);
-    await announce(awaited);
-    return await awaited;
+    if (isAiCallError(result)) admission?.throttle(result);
+    return result;
   } finally {
     slot?.release();
     step.cancellation.released();

@@ -293,3 +293,11 @@ Pass: loop_lag_max_ms of the N=20 run is not above the `loop_lag_max_ms` row of 
 ## Known limit
 
 A run with `spammer`, `fanout` and `answerer` ran clean (0 unexpected errors), but the `answerer` found no held question: the `ask_user_question` call of its inline script did not hold the turn on the default agent, so its poll loop ended after 40 polls and the wrong-kind and double-answer checks did not run. The answer code path is therefore not yet proven against a live ask, and R6 may report held questions that never held. The scenarios and parts listed as not built above (R9 faults, F children of `fanout` (R13 has a child count), approvals, `deep_nest`, `tools_mix`) need persona options or scripts that do not exist yet. The baseline report is [2026-12-23-host-scale-baseline](specs/reports/2026-12-23-host-scale-baseline.md) (step S10).
+
+## Agent admission probes
+
+Run `bun scripts/stress/AgentAdmission.ts legacy fixed default` for one and two parents with nine child sessions each. The process uses temporary libSQL storage and scripted generators. Set `WAVE_DELAY_MS` to change the simulated model duration from 1200 ms. Each wave reports concurrent calls, completion and timer delay, with a 60-second worker deadline. The three modes share the current start pacing and database handoff code.
+
+Run `bun scripts/stress/AdmissionMatrix.ts` for JSON lines comparing scheduling primitives with simulated model and Git durations and in-memory SQLite writes. Percentile arrays are p50, p95 and p99 in milliseconds. Control probes time a timer wakeup and a database read. Actual approval delivery needs the host and UI.
+
+See the [admission investigation](specs/2026-12-27-adaptive-admission.md) for measurements and coverage limits.

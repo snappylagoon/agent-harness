@@ -241,3 +241,24 @@ describe("the real reader on a temp repo", () => {
     expect(state).toMatchObject({ branch: "main", head: null, changes: [], commits: [], viaMarker: true });
   });
 });
+
+test("a concurrent wave shares the entire repo inspection and a later read refreshes", async () => {
+  let starts = 0;
+  const reader = createGitReader({ run: async (args) => {
+    if (args.includes("--show-toplevel")) starts++;
+    return "repo";
+  } });
+  await Promise.all(Array.from({ length: 9 }, () => reader.read("repo")));
+  expect(starts).toBe(1);
+  await reader.read("repo");
+  expect(starts).toBe(2);
+});
+
+test("the repo inspection deadline aborts queued Git work", async () => {
+  let canceled = false;
+  const reader = createGitReader({ timeoutMs: 20, run: (_, __, options) => new Promise((_, reject) => {
+    options!.signal!.addEventListener("abort", () => { canceled = true; reject(new Error("aborted")); });
+  }) });
+  await reader.read("deadline-fixture");
+  expect(canceled).toBe(true);
+});

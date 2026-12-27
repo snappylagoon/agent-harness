@@ -298,8 +298,8 @@ Sub-agents run in the host process. Four limits keep them from starving the API 
 
 | Limit | Default | Over the limit |
 |---|---|---|
-| Subagents running per chat (`limits.maxRunningSubagents`) | 3 (a process default; only a stress-test plugin raises it with `setDefaultRunningSubagents`) | the child session exists, its turn is `pending`; it starts when a place frees, first in, first out |
-| Model streams open in the host | 4 | the model call waits for a place |
+| Subagents running per chat (`limits.maxRunningSubagents`) | live tree limit (normally 16), unless overridden by `setDefaultRunningSubagents` | the child session exists, its turn is `pending`; it starts when a place frees, first in, first out |
+| Model streams open in the host | 16 total, initially 4 per provider prefix | the model call waits for a place |
 | Live sub-agents in one task tree (root session and all below it; `maxLiveSubagentsPerTree`) | 16 | the call is refused at once with `delegate_tree_full` (a tool failure the lead reads); no child session, no job; it never waits |
 | Detached turns booting at once in the host (`maxConcurrentStarts`) | 8 | the start waits, first in, first out; its turn stays `pending` |
 

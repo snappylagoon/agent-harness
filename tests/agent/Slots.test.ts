@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { configureHostLog, flushHostLog, resetHostLogForTests } from "@agent-harness/core/HostLog";
 
+import { adjustWindow, modelAdmission } from "@agent-harness/agent/ModelAdmission";
+import { AiCallErrorKind } from "@agent-harness/core/Errors";
 import { AiSlots, modelStreamSlots, delegateSlotsOf, setMaxModelStreams, maxModelStreams, DEFAULT_MAX_MODEL_STREAMS, DEFAULT_MAX_RUNNING_DELEGATES, setDefaultRunningDelegates, defaultRunningDelegates, raiseHostLimits } from "@agent-harness/agent/Slots";
 
 const tick = async (): Promise<void> => await new Promise((resolve) => setTimeout(resolve, 5));
@@ -165,5 +167,57 @@ describe("slot admission diagnostics", () => {
     expect([slots.running, slots.waiting]).toEqual([2, 0]);
     granted.release();
     held.release();
+  });
+});
+
+describe("adaptive model admission", () => {
+  const full = { limit: 8, growAt: 0, resumeAt: 0 };
+  test("healthy demand grows by one and sustained timer lag halves admission", () => {
+    const late = { kind: "sample", now: 100, lateMs: 65 } as const;
+    const once = adjustWindow(full, late, 16);
+    expect(once.limit).toBe(8);
+    const reduced = adjustWindow(once, { ...late, now: 200 }, 16);
+    expect(reduced.limit).toBe(4);
+    expect(adjustWindow(reduced, { kind: "sample", now: 201, lateMs: 0 }, 16)).toEqual(reduced);
+    expect(adjustWindow(reduced, { kind: "sample", now: 1300, lateMs: 0 }, 16).limit).toBe(5);
+  });
+
+  test("overlapping retry windows extend the pause without cutting twice", () => {
+    const cut = adjustWindow(full, { kind: "throttle", now: 100, retryMs: 500 }, 16);
+    expect(adjustWindow(cut, { kind: "throttle", now: 200, retryMs: 700 }, 16)).toMatchObject({ limit: 4, resumeAt: 900 });
+  });
+
+  test("a throttled provider blocks its own models while another provider runs", async () => {
+    const a = modelAdmission("slow:a")!;
+    const stop = new AbortController();
+    a.throttle({ kind: AiCallErrorKind.Throttle, status: 429, message: "limited", retryable: true, partial: null, code: "fixture" });
+    const waiting = modelAdmission("slow:b")!.acquire(stop.signal);
+    const free = await modelAdmission("other:a")!.acquire(stop.signal);
+    try {
+      expect(free).not.toBeNull();
+      expect(modelStreamSlots.running).toBe(1);
+      stop.abort();
+      expect(await waiting).toBeNull();
+    } finally { free?.release(); }
+  });
+
+  test("a healthy provider admits nine overlapping calls without a release", async () => {
+    const stop = new AbortController();
+    const provider = modelAdmission("healthy:model")!;
+    const deadline = setTimeout(() => stop.abort(), 3000);
+    const slots = await Promise.all(Array.from({ length: 9 }, () => provider.acquire(stop.signal)));
+    try {
+      expect(slots.filter(Boolean)).toHaveLength(9);
+      expect(modelStreamSlots.running).toBe(9);
+    } finally {
+      clearTimeout(deadline);
+      for (const slot of slots) slot?.release();
+    }
+  });
+
+  test("an explicit stream limit keeps fixed admission", () => {
+    setMaxModelStreams(2);
+    try { expect(modelAdmission("manual:a")).toBeNull(); }
+    finally { setMaxModelStreams(undefined); }
   });
 });

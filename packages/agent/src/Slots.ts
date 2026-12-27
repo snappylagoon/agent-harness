@@ -1,9 +1,9 @@
 
 import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
-import { maxConcurrentStarts, setMaxConcurrentStarts, setMaxLiveSubagentsPerTree } from "./LaunchLimits";
+import { DEFAULT_MAX_LIVE_SUBAGENTS_PER_TREE, maxLiveSubagentsPerTree, maxConcurrentStarts, setMaxConcurrentStarts, setMaxLiveSubagentsPerTree } from "./LaunchLimits";
 
-export const DEFAULT_MAX_RUNNING_SUBAGENTS = 3;
-export const DEFAULT_MAX_MODEL_STREAMS = 4;
+export const DEFAULT_MAX_RUNNING_SUBAGENTS = DEFAULT_MAX_LIVE_SUBAGENTS_PER_TREE;
+export const DEFAULT_MAX_MODEL_STREAMS = 16;
 export const MAX_PENDING_SUBAGENTS = 20;
 
 export const AiSlotState = { Pending: "pending", Held: "held", Released: "released", Canceled: "canceled" } as const;
@@ -28,6 +28,7 @@ export class AiSlots {
     readonly name: string,
     private readonly onIdle: () => void = () => undefined,
     readonly limitSource: "acquire_argument" | "max_model_streams" = "acquire_argument",
+    private readonly capacity?: () => number,
   ) {}
 
   get running(): number {
@@ -44,7 +45,7 @@ export class AiSlots {
       return Promise.resolve(null);
     }
     const since = performance.now();
-    if (this.queue.length === 0 && this.held < limit) {
+    if (this.queue.length === 0 && this.held < (this.capacity?.() ?? limit)) {
       return Promise.resolve(this.take(since, limit, false));
     }
     return new Promise<AiSlot | null>((resolve) => {
@@ -99,14 +100,14 @@ export class AiSlots {
     };
   }
 
-  private pump(): void {
+  pump(): void {
     for (;;) {
       const head = this.queue[0];
-      if (head === undefined || this.held >= head.limit) {
+      if (head === undefined || this.held >= (this.capacity?.() ?? head.limit)) {
         break;
       }
       this.queue.shift();
-      head.grant(this.take(head.since, head.limit, true));
+      head.grant(this.take(head.since, this.capacity?.() ?? head.limit, true));
     }
     if (this.held === 0 && this.queue.length === 0) {
       this.onIdle();
@@ -131,24 +132,27 @@ export function subagentSlotsOf(chatId: string): AiSlots {
 }
 
 let streamLimit = DEFAULT_MAX_MODEL_STREAMS;
+let fixedStreams = false;
+export const hasFixedModelStreams = () => fixedStreams;
 export const modelStreamSlots = new AiSlots("model_streams", undefined, "max_model_streams");
 
 export function setMaxModelStreams(limit: number | undefined): void {
-  streamLimit = limit !== undefined && Number.isInteger(limit) && limit >= 1 ? limit : DEFAULT_MAX_MODEL_STREAMS;
+  fixedStreams = limit !== undefined && Number.isInteger(limit) && limit >= 1;
+  streamLimit = fixedStreams ? limit! : DEFAULT_MAX_MODEL_STREAMS;
 }
 
 export function maxModelStreams(): number {
   return streamLimit;
 }
 
-let subagentLimit = DEFAULT_MAX_RUNNING_SUBAGENTS;
+let subagentLimit: number | undefined;
 
 export function setDefaultRunningSubagents(limit: number | undefined): void {
-  subagentLimit = limit !== undefined && Number.isInteger(limit) && limit >= 1 ? limit : DEFAULT_MAX_RUNNING_SUBAGENTS;
+  subagentLimit = limit !== undefined && Number.isInteger(limit) && limit >= 1 ? limit : undefined;
 }
 
 export function defaultRunningSubagents(): number {
-  return subagentLimit;
+  return subagentLimit ?? maxLiveSubagentsPerTree();
 }
 
 /** One call for a stress-test plugin; pass undefined values (or call with none) to restore the defaults. */

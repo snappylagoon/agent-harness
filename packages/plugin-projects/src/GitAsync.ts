@@ -89,7 +89,7 @@ const CONFIG_READS = new Set(["--get", "--get-all", "--get-regexp", "--list", "-
 /** True when the git command only reads the repository. Unknown commands count as writes. */
 export function isReadOnlyGit(args: readonly string[]): boolean {
   let at = 0;
-  while (args[at] === "-c" || args[at] === "--literal-pathspecs") at += args[at] === "-c" ? 2 : 1;
+  while (args[at] === "-c" || args[at] === "--literal-pathspecs" || args[at] === "--no-optional-locks") at += args[at] === "-c" ? 2 : 1;
   const command = args[at];
   if (command === undefined) return false;
   const rest = args.slice(at + 1);
@@ -172,7 +172,7 @@ function start(args: readonly string[], cwd: string | undefined, options: IGitAs
 const sharedReads = new Map<string, Promise<string>>();
 
 const readKeyOf = (args: readonly string[], cwd: string | undefined, options: IGitAsyncOptions | undefined): string =>
-  JSON.stringify([args, options?.stdin ?? null, cwd ?? null, options?.lane ?? GitLane.Default, options?.raw === true, options?.timeoutMs ?? null, options?.environment ?? null, options?.priority ?? GitPriority.Normal]);
+  JSON.stringify([args, options?.stdin ?? null, cwd ?? null, options?.lane ?? GitLane.Default, options?.raw === true, options?.timeoutMs ?? null, options?.queueTimeoutMs ?? null, options?.environment ?? null, options?.priority ?? GitPriority.Normal]);
 
 export const runGitAsync: AsyncGitRunner = async (args, cwd, options) => {
   const readOnly = options?.readOnly ?? isReadOnlyGit(args);

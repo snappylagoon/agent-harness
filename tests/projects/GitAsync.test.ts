@@ -111,6 +111,8 @@ test("a read-only call runs with optional locks off, a write does not", async ()
 
 test.each([
   [["status", "--porcelain"], true],
+  [["--no-optional-locks", "status"], true],
+  [["--no-optional-locks", "add", "."], false],
   [["-c", "core.quotepath=false", "diff", "--numstat"], true],
   [["config", "--get", "user.name"], true],
   [["worktree", "list", "--porcelain"], true],

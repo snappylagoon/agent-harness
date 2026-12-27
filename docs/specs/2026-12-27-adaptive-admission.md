@@ -1,0 +1,77 @@
+Status: First implementation on dev, measured with mock providers. Desktop acceptance remains open.
+
+# Agent admission, Git and database contention
+
+## Findings on 2026-12-27
+
+Commit `11933d05f` on December 17 deliberately limited parallel work to protect API responsiveness. I found no calibration establishing three as optimal or evidence tying that choice exclusively to Git. Later changes added stress overrides (`28eb00659`), tree and start limits (`6b15bee6d`), child staggering after synchronous initialization stalls (`700deb824`), admission telemetry (`15ee057bc`) and assignment compatibility (`49e9a501d`). [Earlier approval investigation](2026-12-26-nine-subagent-approvals.md).
+
+The local host log sample on December 27 from 15:11 to 15:53 UTC had one subagent grant at limit three and 23 detached start grants at limit eight. It cannot establish nine concurrent agents. Among 552 Git queue records, a config read waited 18,701 ms. A turn.execute lease lasted 5,998 ms with 16 ms recorded SQL time. A competing turns.claim waited 5,867 ms. Loop lag reached 6,808 ms during turn changes. Timer delays inflate queue times. The remaining lease duration needs attribution to work inside the unit and event-loop stalls. These records do not establish that Git held that lease.
+
+## Ownership and transitions
+
+| Resource | Admission and release | Scope and protections |
+|---|---|---|
+| Catalog assignment | Reserve tree before creation, create pending child, wait FIFO for chat slot, pace launch, execute turn, release in finally. Stop while pending cancels the wait. | Chat default follows tree size instead of three. Explicit session settings precede process override. The additional job allowance of 20 applies alongside the earlier tree check. |
+| Tree | Pending and executing children count until release. Full rejects before child creation. | 16 live by default per root. Separate depth protection remains. Nested work can exhaust tree capacity and receive a refusal. |
+| Boot | Detached turns acquire one of eight process starts. Child turns call executeTurn directly. | A separate cancellable process queue spaces actual child starts by 40 ms even after a stalled timer. Releases before running the turn. |
+| Model | Wait for provider then shared slot, recheck cooldown, generate or drain stream, release both in finally. | Process ceiling 16. Prefix window starts at four, grows by one per healthy 100 ms of demand, halves after two consecutive samples over 50 ms late or a throttle. One second recovery. Retry notifications pause new work for the retry delay. |
+| Git | Schedule by class and priority, retain through process drain. | Process budgets general 4, network 3, checkout 2, forge 4, one extra interactive place per class. Background queue cap 32 and 15 s aging. Snapshot lane remains serialized. |
+| Storage | Wait for connection lock, grant lease, commit or roll back, release. | Serialized driver path yields to timers between contended grants after 12 ms and rechecks cancellation. Transaction and event publication ownership unchanged. |
+
+Chat and tree places cover model waits, tools, Git, database, approvals, retries and child waits inside the turn. A detached job that outlives the turn has its own lifecycle. Model places cover internal provider retry sleeps. Multiple parents multiply tree and chat capacity while sharing process resources. Chat slots therefore still count waiting work when manually constrained. No durable overflow queue exists yet.
+
+The host now shares concurrent Git note inspections for the same path within an agent source. The two-second deadline covers queueing and execution of the batch. Expiration aborts work and permits marker fallback. Later reads refresh. Identity uses background config reads with queue timeouts. Read deduplication distinguishes queue deadlines. Existing Git write coordination is unchanged.
+
+## Measurements
+
+Before production edits, real session code with scripted 1,200 ms calls, no repository and isolated libSQL fixtures produced these results. The adaptive rows follow the first implementation. Timing starts after fixture creation. Peak counts entries into the mock child generator overlapping in time. Delay measures excess time on a 10 ms interval, so short runs have sparse samples.
+
+| Mode | Parents x children | Peak | Elapsed ms | Timer p95 ms | Max ms |
+|---|---|---:|---:|---:|---:|
+| Original | 1 x 9 | 3 | 6033 | 123 | 588 |
+| Original | 2 x 9 | 4 | 7780 | 103 | 741 |
+| Fixed 16 | 1 x 9 | 9 | 3455 | 504 | 516 |
+| Fixed 16 | 2 x 9 | 16 | 5582 | 1192 | 1192 |
+| Adaptive | 1 x 9 | 4 | 5232 | 123 | 571 |
+| Adaptive | 2 x 9 | 11 | 7790 | 101 | 1090 |
+
+A matched rerun with 3,500 ms mock calls used the current pacing and database code in all modes. Each parent has its own fixture. All jobs succeeded with one generator entry per expected child in aggregate.
+
+| Mode | Parents x children | Peak | First ms | Elapsed ms | Timer p95 ms | Max ms |
+|---|---|---:|---:|---:|---:|---:|
+| Legacy | 1 x 9 | 3 | 966 | 12630 | 6 | 554 |
+| Legacy | 2 x 9 | 4 | 1577 | 19896 | 8 | 865 |
+| Fixed 16 | 1 x 9 | 9 | 1240 | 6674 | 69 | 667 |
+| Fixed 16 | 2 x 9 | 16 | 1676 | 9508 | 90 | 1023 |
+| Adaptive | 1 x 9 | 9 | 1243 | 8018 | 58 | 714 |
+| Adaptive | 2 x 9 | 16 | 1549 | 9861 | 98 | 883 |
+
+Nine calls overlap with sufficient work. The two-parent adaptive run roughly halved elapsed time relative to legacy and missed the 50 ms target. Its p95 was worse than fixed in this run. Single runs vary with host load and timer sampling. This is insufficient evidence of desktop responsiveness. The repository-free baseline also demonstrates stalls can arise independently of Git.
+
+### Scheduling primitives
+
+[Raw matrix](reports/2026-12-27-admission.jsonl) and [reproduction commands](../STRESS.md). Each cell below shows elapsed ms for multiple parents with up to nine jobs per parent. Tests combine two simulated providers at 15 and 30 ms, 4 ms simulated reads through the Git scheduler, a shared connection lease and in-memory SQLite inserts. Each one-parent run accepted min(requested,16) and refused the remainder. The multi-parent runs accepted all. The benchmark checks unique job IDs, parent ownership, accounting and empty queues after drain.
+
+| Jobs | Parents | Legacy | Fixed 16 | Adaptive |
+|---:|---:|---:|---:|---:|
+| 1 | 2 | 35.5 | 37.7 | 36.8 |
+| 3 | 2 | 37.1 | 37.5 | 35.5 |
+| 9 | 2 | 73.7 | 41.6 | 66.7 |
+| 16 | 2 | 119.2 | 42.7 | 66.8 |
+| 32 | 4 | 198 | 68.6 | 130.7 |
+| 64 | 8 | 399.9 | 115.3 | 232.3 |
+| 100 | 12 | 622 | 166.4 | 323.1 |
+| 256 | 29 | 1523.6 | 399.8 | 627.1 |
+
+At 256 jobs peak Git queue depth was 0, 9 and 5 respectively. Cancellation of 256 jobs across 32 parents drained in 23.9, 23 and 24.7 ms respectively, including completion of already active mock sleeps. The five control reads per row are timer and lease probes only. RSS is a process snapshot. Neither retained memory nor approval latency can be inferred.
+
+## Migration and remaining work
+
+No schema changes. Existing maxRunningSubagents and maxRunningDelegates settings remain effective. An unset cap follows the live tree setting, including higher operator overrides. Use raiseHostLimits({runningSubagents: 3, modelStreams: 4}) at startup to recover prior fixed admission, supplying any custom tree and start limits too. Reset with no arguments. A manual stream override bypasses adaptive windows. Higher concurrency may increase provider spend and pressure on tools. Existing budgets and permission checks still apply.
+
+1. Trace turn.execute by phase and measure host event delivery, commit and SQL separately on shared libSQL and PostgreSQL. Move verified external waits outside leases with state revalidation and rollback tests. Replay the two-parent workload with real approval, stop, navigation and graceful exit. Require approval p95 below 500 ms and loop delay p95 below 50 ms over repeated cold and warm runs.
+2. Exercise real Git reads and writes across one repository, independent repositories and linked worktrees. Key conflicting writes by common Git directory and worktree resource where needed. Compare foreground latency, starvation, cancellation and lock failures before changing budgets.
+3. Resolve provider and account from routing metadata. Today unqualified models share a pool and one prefix can occupy the global ceiling. Add fair scheduling across parents, project and tenant, retry admission per attempt, RPM and token budgets, local model memory limits and provider-specific 429 tests.
+4. Persist overflow before increasing tree capacity. Model queued, claimed, waiting, canceled and completed transitions transactionally with idempotent claims, recovery after crashes and nested dependency tests. Keep recursion and budget controls. Distinguish resource waits from job status in the UI.
+5. Repeat the matrix with nested sessions, mixed workloads, real cancellation storms and shutdown, measuring duplicates, isolation, memory after drain and CPU. Profile startup, diff processing, serialization, indexing and plugins before choosing workers. Include startup cost, transfer bytes and resident memory in worker comparisons.

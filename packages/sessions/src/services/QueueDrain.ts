@@ -1,6 +1,6 @@
 
 import { AiAgentConfigSchema } from "@agent-harness/agent/records/AgentConfig";
-import { assertNever, TurnTrigger } from "@agent-harness/core";
+import { aiMessageSentText, assertNever, TurnTrigger } from "@agent-harness/core";
 import { type AiCaller, AiCallerKind } from "@agent-harness/core/Caller";
 import { newId } from "@agent-harness/core/Ids";
 import { type AiMessage, AiMessageSchema, AiRole } from "@agent-harness/core/Messages";
@@ -21,7 +21,8 @@ import {
   requestOriginOf,
 } from "../records";
 import { AgentSpecSchema } from "../Spec";
-import { queuedResultBudget, resultTokens } from "./ResultBudget";
+import { messageInputTokens } from "@agent-harness/core/PromptTokens";
+import { queuedResultBudget, type ResultBatchBudget } from "./ResultBudget";
 import { LeaseKind, leaseState, releaseLease } from "./QueueLeases";
 import type { SessionEnv } from "./Support";
 import { createTurn, loadRunSettings, newTurnRequest } from "./TurnRunner";
@@ -54,14 +55,16 @@ function resultScope(request: SessionRequest, session: Session): string | null {
   ]);
 }
 
-function resultBatch(live: readonly SessionRequest[], session: Session, scope: string, barrier: number, budget: number): SessionRequest[] {
+function resultBatch(live: readonly SessionRequest[], session: Session, scope: string, barrier: number, budget: ResultBatchBudget): SessionRequest[] {
   const group: SessionRequest[] = [];
-  let size = 0;
+  let tokens = 0;
+  let characters = 0;
   for (const request of live) {
     if (group.length === barrier || resultScope(request, session) !== scope) break;
-    size += resultTokens(request.content);
+    tokens += messageInputTokens(request.content);
+    characters += aiMessageSentText(request.content).length + (group.length > 0 ? 1 : 0);
     // An indivisible oversized report gets ordinary single-request delivery.
-    if (size > budget && group.length > 0) break;
+    if (group.length > 0 && (tokens > budget.tokens || characters > budget.maxInputCharacters)) break;
     group.push(request);
   }
   return group;
@@ -140,11 +143,8 @@ export async function drainQueue(
     clientData: clientData ? { ...clientData } : {},
   });
   const scope = resultScope(first, session);
-  const budget = scope === null || live.length === 1 ? 0 : await queuedResultBudget(
-    env, session, settings.config, first.timelineId ?? session.activeTimelineId,
-    asked,
-  );
-  const group = scope === null ? [first] : resultBatch(live, session, scope, barrier, budget);
+  const group = scope === null || live.length === 1 ? [first] : resultBatch(live, session, scope, barrier,
+    await queuedResultBudget(env, session, settings.config, first.timelineId ?? session.activeTimelineId, asked));
   if ((settings.config.queue?.coalesce ?? DEFAULT_QUEUE_COALESCE) && !first.options["external_ref"] && requestOriginOf(first.options) === null) {
     for (const request of live.slice(1)) {
       if (requestOriginOf(request.options) !== null || request.authorId !== first.authorId || request.authorKind !== first.authorKind) {

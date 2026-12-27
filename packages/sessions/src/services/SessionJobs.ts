@@ -32,7 +32,8 @@ import {
   sessionTurnStateTerminal,
 } from "../records";
 import { assignmentLifecycleOf, NO_ASSIGNMENT_NOTES } from "./AssignmentLifecycle";
-import { queuedResultBudget, resultTokens } from "./ResultBudget";
+import { messageInputTokens } from "@agent-harness/core/PromptTokens";
+import { queuedResultBudget } from "./ResultBudget";
 import { turnRequestOf } from "./TurnRequest";
 import { loadRunSettings } from "./TurnStart";
 import { sendMessage, steerMessage } from "./SessionQueue";
@@ -125,7 +126,8 @@ async function joinPendingTurn(env: SessionEnv, session: Session, turn: SessionT
   const addition = aiMessageFromText(AiRole.USER, "\n" + text);
   const { config } = await loadRunSettings(env, session);
   const budget = await queuedResultBudget(env, session, config, turn.originTimelineId, turnRequestOf(turn.request), turn.parentTurnId);
-  if (resultTokens(message) + resultTokens(addition) > budget) return false;
+  if (said.length + 2 + text.length > budget.maxInputCharacters) return false;
+  if (messageInputTokens(message) + messageInputTokens(addition) > budget.tokens) return false;
   turn.request = { ...turn.request, message: { ...message, content: [...message.content, ...addition.content] } };
   await env.uow.turns.save(turn);
   return true;

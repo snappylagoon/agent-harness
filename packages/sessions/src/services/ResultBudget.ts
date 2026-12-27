@@ -1,4 +1,4 @@
-import { isResolvedModel, roughTokenCounter, type AiMessage } from "@agent-harness/core";
+import { isResolvedModel, HarnessId, CODEX_INPUT_CHARACTERS } from "@agent-harness/core";
 import type { Session, SessionConfig } from "../records";
 import type { SessionEnv } from "./Support";
 import type { TurnRequest } from "./TurnRequest";
@@ -31,19 +31,20 @@ export async function resultBudget(
   return resultAllowance(runtimeWindow, null, output);
 }
 
+export type ResultBatchBudget = { readonly tokens: number; readonly maxInputCharacters: number };
+
 export async function queuedResultBudget(
   env: SessionEnv, session: Session, config: SessionConfig, timelineId: string | null, request: TurnRequest, previousId?: string | null,
-): Promise<number> {
+): Promise<ResultBatchBudget> {
   const settings = await turnSettings(env, session, config, request);
   const tail = previousId ? await env.uow.turns.get(previousId) : timelineId ? (await env.uow.turns.tailOfTimeline(timelineId, 1))[0] : null;
   const model = settings.generation?.text?.model ?? tail?.model ?? null;
   const last = tail && tail.model === model
     ? (await env.uow.usage.contextsOfTurns([tail.id])).findLast(row => row.purpose === "turn")
     : null;
-  return resultBudget(env, model, settings.generation?.text?.maxOutputTokens ?? 0, last?.windowTokens ?? null);
-}
-
-// Count the full envelope with framing, including job ids and delivery instructions.
-export function resultTokens(message: AiMessage): number {
-  return roughTokenCounter([message]);
+  const harness = request.agent?.harness ?? tail?.harness;
+  return {
+    tokens: await resultBudget(env, model, settings.generation?.text?.maxOutputTokens ?? 0, last?.windowTokens ?? null),
+    maxInputCharacters: harness === HarnessId.Codex ? CODEX_INPUT_CHARACTERS : Infinity,
+  };
 }

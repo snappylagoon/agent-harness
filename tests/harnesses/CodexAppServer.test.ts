@@ -149,6 +149,17 @@ describe("codex over a scripted app-server", () => {
     expect(result.outcome).toBe("completed");
   }, 60_000);
 
+  test("an oversized current request is refused before Codex receives a turn", async () => {
+    const recorded = join(dir, "oversized.json");
+    const harness = new CodexAppServerHarness({ cwd: dir, command: [process.execPath, stub, "account", recorded], options: { codexRoute: { kind: CodexModelRouteKind.Account, modelId: "native-one" } } });
+    try {
+      const agent = new AiAgent("worker", { model: "native-one", client: new GatewayModel([]), harness, approver: async () => false } as never);
+      const response = await agent.request("word ".repeat(210_000), { caller: USER });
+      expect(response.error?.message).toContain("even without history");
+      expect(existsSync(recorded + ".turn.json")).toBe(false);
+    } finally { harness.stop(); }
+  }, 20_000);
+
   test("a pasted text attachment is inlined in the turn input", async () => {
     const recorded = join(dir, "attachment-turn.json");
     const harness = new CodexAppServerHarness({ cwd: dir, command: [process.execPath, stub, "account", recorded], options: { codexRoute: { kind: CodexModelRouteKind.Account, modelId: "native-one" } } });
@@ -172,7 +183,7 @@ describe("codex over a scripted app-server", () => {
         { caller: USER },
       );
       expect(response.status).toBe("completed");
-      const started = JSON.parse(readFileSync(`${recorded}.turn.json`, "utf8")) as { input: { type: string; text: string }[] };
+      const started = JSON.parse(readFileSync(`${recorded}.turn.json`, "utf8")) as { input: { type: string; text?: string; url?: string }[] };
       expect(started.input[0]?.text).toContain('read pasted-text.txt\n<file name="pasted-text.txt" media_type="text/plain">\npasted fixture\n</file>');
       expect(started.input[0]?.text).not.toContain("](attachment:");
       expect(started.input[1]).toEqual({ type: "image", url: "data:image/png;base64,AQID" });
@@ -648,7 +659,7 @@ describe("codex steering delivery journal (R9)", () => {
   }, 30_000);
 
   test("dispatched stale success and app-server exit persist uncertainty without acknowledging", async () => {
-    const cases: readonly (readonly [string, AiSteerDeliveryUncertainty, string])[] = [
+    const cases: readonly (readonly [string, AiSteerDeliveryUncertainty, "completed" | "failed"])[] = [
       ["late-stale", AiSteerDeliveryUncertainty.AmbiguousWrite, "completed"],
       ["steer-exit", AiSteerDeliveryUncertainty.TerminalExit, "failed"],
     ];

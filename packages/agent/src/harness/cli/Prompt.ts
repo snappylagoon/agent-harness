@@ -201,7 +201,11 @@ function inlineSkillTexts(context: AiAgentContext): string[] {
 export function conversationPrompt(
   context: AiAgentContext,
   limits?: CliReplayLimits,
-  { replayHistory = true }: { readonly replayHistory?: boolean } = {},
+  { replayHistory = true, maxInputCharacters = Infinity, countTokens = roughTextTokens }: {
+    readonly replayHistory?: boolean;
+    readonly maxInputCharacters?: number;
+    readonly countTokens?: (text: string) => number;
+  } = {},
 ): string {
   const parts: string[] = [];
   const instructions = [
@@ -226,7 +230,7 @@ export function conversationPrompt(
   }
   parts.push(first !== undefined ? aiMessageSentText(first) : "");
   const prompt = parts.join("\n\n");
-  if (!replayHistory) return prompt;
+  if (!replayHistory || prompt.length >= maxInputCharacters) return prompt;
 
   const said = before
     .filter((message) => SPOKEN.has(message.role) && aiMessageSentText(message))
@@ -244,18 +248,26 @@ export function conversationPrompt(
     const budget = compactionBudget(window, promptLimit, output, ratio, options.summarize_over_tokens);
     // Replay can omit every old message when the reply needs most of the window.
     const promptBudget = window == null ? budget : Math.min(budget, Math.floor((window - output) * ratio));
-    const framing = roughTextTokens(header + omission(said.length) + "\n\n");
-    let room = promptBudget - roughTextTokens(prompt) - framing;
+    const framing = countTokens(header + omission(said.length) + "\n\n");
+    let room = promptBudget - countTokens(prompt) - framing;
     if (room < 0) return prompt;
+    // The current input already includes instructions, skills, recall and notes.
+    // Inserting history adds one blank-line separator and possibly an omission notice.
+    const available = maxInputCharacters - prompt.length - header.length - 2;
+    let used = 0;
     const kept: string[] = [];
     for (let index = said.length - 1; index >= 0; index -= 1) {
       const line = said[index]!;
-      const cost = roughTextTokens(line + "\n");
+      const next = used + line.length + (kept.length ? 1 : 0);
+      if (next + (index > 0 ? omission(index).length : 0) > available) break;
+      const cost = countTokens(line + "\n");
       if (cost > room) break;
       room -= cost;
+      used = next;
       kept.push(line);
     }
     const omitted = said.length - kept.length;
+    if (omitted && used + omission(omitted).length > available) return prompt;
     parts.splice(historyAt, 0, `${header}${omitted > 0 ? omission(omitted) : ""}${kept.reverse().join("\n")}`);
   }
   return parts.join("\n\n");

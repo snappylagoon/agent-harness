@@ -1,6 +1,6 @@
 
 import { RequestOriginKind, requestOriginOf } from "./records/TrustedOrigin";
-import { roughTokenCounter } from "@agent-harness/core";
+import { messageInputTokens } from "@agent-harness/core/PromptTokens";
 import type { AsyncLock } from "@agent-harness/core/Async";
 import { RequestEventKind, type SessionRequest, requestHasUnresolvedAttempt, requestTakenOptions } from "./records/Request";
 import { type SessionTurn, sessionTurnStateHeld } from "./records/Turn";
@@ -129,7 +129,7 @@ export class JournalHeartbeat {
               if (options.resultBudget && requestOriginOf(request.options)?.kind === RequestOriginKind.AssignmentResult) {
                 remaining ??= (await options.resultBudget()) - this.deliveredResultTokens;
                 if (remaining <= acceptedTokens) continue;
-                tokens = roughTokenCounter([request.content]);
+                tokens = messageInputTokens(request.content);
                 if (acceptedTokens + tokens > remaining) {
                   remaining = 0;
                   continue;

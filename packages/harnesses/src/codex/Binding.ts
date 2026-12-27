@@ -7,7 +7,8 @@ import type { AiCliEvent } from "@agent-harness/agent/harness/cli/Events";
 import type { IAiCliBinding } from "@agent-harness/agent/harness/cli/Harness";
 import type { AiHostPlan } from "@agent-harness/agent/harness/cli/Host";
 import type { AiCliLaunch, AiCliRefusal, IAiCliModelEndpoint } from "@agent-harness/agent/harness/cli/Route";
-import { type IAiGenerator, resolvedAddress } from "@agent-harness/core";
+import { promptTokens } from "@agent-harness/core/PromptTokens";
+import { CODEX_INPUT_CHARACTERS, type IAiGenerator, resolvedAddress } from "@agent-harness/core";
 import type { AiResolvedModel } from "@agent-harness/core/models/Catalogue";
 import { AGHA_MCP_SERVER, mcpToolName, ownMcpTool } from "@agent-harness/core/McpNames";
 import { documentedHarnessModelLimits } from "../availability/KnownModelLimits";
@@ -91,6 +92,7 @@ export function codexPermissionsFor(
 export class CodexBinding implements IAiCliBinding {
   readonly imageInput = "native" as const;
   readonly name = NAME;
+  readonly maxInputCharacters = CODEX_INPUT_CHARACTERS;
   readonly executable = "codex";
   readonly recordedAgainst = RECORDED_AGAINST;
   readonly versionArgv: readonly string[] = ["--version"];
@@ -192,7 +194,9 @@ export class CodexBinding implements IAiCliBinding {
     const route = options?.codexRoute as CodexModelRoute | undefined;
     const model = route?.kind === CodexModelRouteKind.Account ? nativeCodexModelId(context.settings.modelId) ?? route.modelId : null;
     const resuming = typeof options?.resume === "string" && options.resume !== "";
-    return conversationPrompt(context, limits ?? (model === null ? undefined : documentedHarnessModelLimits(model)), { replayHistory: !resuming });
+    return conversationPrompt(context, limits ?? (model === null ? undefined : documentedHarnessModelLimits(model)), {
+      replayHistory: !resuming, maxInputCharacters: this.maxInputCharacters, countTokens: promptTokens,
+    });
   }
 
   parse(line: string): AiCliEvent[] {

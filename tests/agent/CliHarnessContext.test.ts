@@ -112,6 +112,39 @@ describe("conversationPrompt context forwarding", () => {
     expect(prompt.endsWith(request)).toBe(true);
   });
 
+  test.each(["account", "gateway"])("Codex %s bounds replay independently of a large token window", (route) => {
+    const current = "Continue the implementation.";
+    const context = agentContext([
+      user("old", "oldest " + "word ".repeat(120_000)),
+      user("recent", "recent " + "word ".repeat(100_000)),
+      user("now", current),
+    ], { turnLength: 1 });
+    const limits = { contextTokens: 1_050_000, maxPromptTokens: 922_000 };
+    const prompt = new CodexBinding().prompt(context, route === "account" ? undefined : limits, {
+      codexRoute: { kind: CodexModelRouteKind.Account, modelId: "gpt-6.3-astra" },
+    });
+    expect(prompt.length).toBeLessThanOrEqual(1_048_576);
+    expect(prompt).toContain("1 earlier messages are left out");
+    expect(prompt).toContain("recent ");
+    expect(prompt.endsWith(current)).toBe(true);
+    expect(conversationPrompt(context, limits)).toContain("oldest ");
+  });
+
+  test("Codex tokenizes dense replay and treats special token spellings as literal text", () => {
+    const context = agentContext([user("old", " a".repeat(3000)), user("now", "<|endoftext|>")], { turnLength: 1 });
+    const prompt = new CodexBinding().prompt(context, { maxPromptTokens: 3000 });
+    expect(prompt).toContain("1 earlier messages are left out");
+    expect(prompt.endsWith("<|endoftext|>")).toBe(true);
+  });
+
+  test("Codex drops even the omission notice when the current request fills the character limit", () => {
+    const current = "x".repeat(1_048_576);
+    const context = agentContext([user("old"), user("now", current)], { turnLength: 1 });
+    const prompt = new CodexBinding().prompt(context, { contextTokens: 1_050_000 });
+    expect(prompt.length).toBe(current.length);
+    expect(prompt === current).toBe(true);
+  });
+
   test.each([false, true])("Codex account replay follows the native variant (resuming: %s)", (resuming) => {
     const old = user("old", "Earlier detail. " + "word ".repeat(52_000));
     const context = agentContext([old, user("now", "Current request.")], { turnLength: 1 });

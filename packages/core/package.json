@@ -23,6 +23,7 @@
     "./Issues": "./src/Issues.ts",
     "./ContextReferenceKind": "./src/ContextReferenceKind.ts",
     "./Speech": "./src/Speech.ts",
+    "./PromptTokens": "./src/PromptTokens.ts",
     "./Harnesses": "./src/Harnesses.ts",
     "./Identity": "./src/Identity.ts",
     "./Workers": "./src/Workers.ts",
@@ -44,10 +45,11 @@
   "dependencies": {
     "@agent-harness/openrouter": "workspace:*",
     "@agent-harness/protocol": "workspace:*",
-    "ajv": "^8.20.0",
-    "zod": "^4.6.7",
     "@aws-sdk/client-bedrock-runtime": "^3.1181.0",
-    "@opentelemetry/api": "^1.10.0"
+    "@opentelemetry/api": "^1.10.0",
+    "ajv": "^8.20.0",
+    "gpt-tokenizer": "4.1.2",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

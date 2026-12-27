@@ -258,7 +258,7 @@ export * from "./selfedit/Discovery";
 export { aiMessagesOpenToolUseIds } from "./generation/index";
 export { BrowserHandoffReason } from "@agent-harness/protocol/BrowserHandoff";
 export { LineageKind, LineageOrigin } from "@agent-harness/protocol";
-export { HarnessId, HARNESS_IDS, HarnessAvailability, HARNESS_AVAILABILITIES } from "./Harnesses";
+export { HarnessId, CODEX_INPUT_CHARACTERS, HARNESS_IDS, HarnessAvailability, HARNESS_AVAILABILITIES } from "./Harnesses";
 export { AGHA_MCP_SERVER } from "./McpNames";
 export { MetadataPhase, MetadataEventKind, INITIAL_METADATA, ModelMetadataCache, reduceMetadata } from "./models/Metadata";
 export type { MetadataState, ModelMetadata, ModelMetadataLimit, MetadataRefresh, ModelMetadataDiscovery } from "./models/Metadata";

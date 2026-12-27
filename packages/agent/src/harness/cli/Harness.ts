@@ -33,6 +33,7 @@ export interface IAiCliBinding extends IAiCliNaming {
   readonly name: string;
   readonly executable: string;
   readonly recordedAgainst: readonly string[];
+  readonly maxInputCharacters?: number;
   readonly imageInput?: "native" | "file";
   readonly versionArgv: readonly string[] | null;
   readonly versionEnv: Readonly<Record<string, string>>;
@@ -394,6 +395,12 @@ export class CliHarness extends AiSignalHarness {
         }
       }
       const prompt = this.binding.prompt(resolved, limits, options);
+      const maximum = this.binding.maxInputCharacters;
+      if (maximum !== undefined && prompt !== null && prompt.length > maximum) {
+        yield failedEnd(AiErrorCode.InvalidInput,
+          `${this.name} input exceeds ${maximum} characters even without history. Shorten the current message, inline attachments or instructions.`);
+        return;
+      }
       const frames =
         prompt !== null && this.binding.inputFrames !== undefined
           ? this.binding.inputFrames(resolved, step, prompt, options)

@@ -218,7 +218,7 @@ describe("results that finish together make one turn", () => {
     const world = await jobWorld("noted");
     const origin = await endedTurn(world, "go");
     for (let i = 0; i < 4; i++) {
-      await deliverJob(world.env, await closedJob(world, origin, { childSessionId: "child-" + i, callId: "call-" + i, output: "x".repeat(8000) }));
+      await deliverJob(world.env, await closedJob(world, origin, { childSessionId: "child-" + i, callId: "call-" + i, output: " a".repeat(2000) }));
     }
     const turn = await world.uow.turns.current(world.session.id);
     expect(blocks(textOf(turn!))).toBe(2);

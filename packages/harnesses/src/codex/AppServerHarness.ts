@@ -1,3 +1,4 @@
+import { CODEX_INPUT_CHARACTERS } from "@agent-harness/core";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 
@@ -340,6 +341,7 @@ export class CodexAppServerHarness extends CliHarness {
         delivery = delivery.then(async (ready) => {
           if (!ready || !admissionOpen || !steer.interrupt || !threadId || !turnId || !isInFlight(state)) return false;
           const { text, images } = await nativeSteer(context, steer.message, step, true);
+          if (text.length > CODEX_INPUT_CHARACTERS) return false;
           if ((!text && !images.length) || signal.aborted || step.cancellation.requested !== null || !admissionOpen || !isInFlight(state)) return false;
           let acknowledged = false;
           const work = (async (): Promise<boolean> => {

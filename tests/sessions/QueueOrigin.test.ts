@@ -4,7 +4,8 @@ import { AiAgentConfigSchema } from "@agent-harness/agent";
 import { AiJobState, AssignmentResultStatus } from "@agent-harness/agent/tools/Jobs";
 import { parseAssignmentResults } from "@agent-harness/protocol";
 import { executeTurn } from "@agent-harness/sessions/services/SessionTurns";
-import { HarnessId, TurnTrigger, roughTokenCounter } from "@agent-harness/core";
+import { messageInputTokens } from "@agent-harness/core/PromptTokens";
+import { HarnessId, TurnTrigger } from "@agent-harness/core";
 import { AsyncLock } from "@agent-harness/core/Async";
 import { JournalHeartbeat } from "@agent-harness/sessions/JournalHeartbeat";
 import { aiMessageText } from "@agent-harness/core/Messages";
@@ -195,7 +196,7 @@ test.each(["person", "question", "background", "oversize", "other turn"])("a res
   await steerMessage(w.env, result("A"));
   await sendMessage(w.env, result("B"));
   const middle = result("middle");
-  const barrier = await sendMessage(w.env, boundary === "oversize" ? { ...middle, message: "x".repeat(32_768) }
+  const barrier = await sendMessage(w.env, boundary === "oversize" ? { ...middle, message: " a".repeat(6000) }
     : boundary === "other turn" ? { ...middle, metadata: { ...middle.metadata, origin_turn_id: "other" } }
     : { ...w.of, message: "separate", origin: boundary === "question" ? questionOrigin : boundary === "background" ? backgroundOrigin : null });
   const last = await sendMessage(w.env, result("C"));
@@ -218,7 +219,7 @@ test("live heartbeats share the turn allowance and still take a user steer behin
   });
   const first = await report("one");
   const hooks = {
-    resultBudget: async () => roughTokenCounter([first.request.content]),
+    resultBudget: async () => messageInputTokens(first.request.content),
     onSteer: (row: SessionRequest) => taken.push(row.id),
   };
   await beat.pulse(START, hooks);
@@ -240,9 +241,9 @@ test.each([
     metadata: { trigger: TurnTrigger.JobResult, job_id: id },
     settings: AiAgentConfigSchema.parse({ generation: { text: { model: "mock:small", maxOutputTokens } } }),
   });
-  const a = await send("a", "a".repeat(400));
-  const overhead = roughTokenCounter([a.request.content]) - 100;
-  const b = await send("b", "b".repeat((480 - 100 - 2 * overhead) * 4));
+  // Each " a" is a single o200k token. Character heuristics would admit all three.
+  await send("a", " a".repeat(100));
+  const b = await send("b", " b".repeat(372));
   const c = await send("c", "extra");
   const turn = (await w.uow.turns.get(w.turn.id))!;
   turn.endedAt = START;
@@ -250,6 +251,28 @@ test.each([
   await afterTurnEnded({ ...w.env, client: client as never }, w.session.id);
   expect((await w.uow.requests.queued(w.session.id)).map(row => row.id))
     .toEqual(allowance === 480 ? [c.request.id] : [b.request.id, c.request.id]);
+  await w.uow.commit();
+});
+
+test("Codex splits token-efficient reports that cannot travel together", async () => {
+  const w = await busy();
+  const turn = (await w.uow.turns.get(w.turn.id))!;
+  turn.harness = HarnessId.Codex;
+  turn.model = "mock:large";
+  await w.uow.turns.save(turn);
+  await w.uow.commit();
+  for (const id of ["one", "two"]) {
+    await sendMessage(w.env, {
+      ...w.of, message: "word ".repeat(110_000), origin: assignmentResultOrigin({ id, agentRef: "builder" }, id),
+      metadata: { trigger: TurnTrigger.JobResult, job_id: id },
+    });
+  }
+  turn.endedAt = START;
+  await w.uow.turns.move(turn, { kind: TurnEventKind.End, to: SessionTurnState.FinalAnswer });
+  const client = { resolve: async () => ({ provider: "mock", capabilities: { input: { maxTokens: 1_050_000 } } }) };
+  const next = await afterTurnEnded({ ...w.env, client: client as never }, w.session.id);
+  expect(aiMessageText(next!.request["message"] as never).length).toBe(550_000);
+  expect(await w.uow.requests.queued(w.session.id)).toHaveLength(1);
   await w.uow.commit();
 });
 

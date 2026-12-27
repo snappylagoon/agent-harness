@@ -213,10 +213,11 @@ Facts behind it:
   and escaping as the model path) and their `[name](attachment:<id>)` link becomes the label; a file that cannot be read
   keeps its link and gets a short note instead of failing the turn. The recorded messages keep the `stored_file` reference.
   Current-message PNG, JPEG, GIF and WebP images use Codex data URLs, Claude Code image blocks in a single JSON frame followed by EOF, Pi temporary `@file` arguments, or ACP image blocks when the peer advertises image support. Codex and ACP also resolve images on steering messages. History replay stays text-only. Pi temporary images are removed when the invocation ends.
-  The replayed
-  conversation is capped at `REPLAY_TOKENS = 60_000` rough tokens: newest messages are kept, a summary is always kept, and
-  the loop stops at the first non-summary message that does not fit, with a note `(N earlier messages are left out: too long to
-  repeat)`.
+  Replay keeps the newest complete messages within the model and compaction budgets. Codex uses the local
+  `o200k_base` tokenizer for prompt text. A provider with a different vocabulary may report a different count.
+  Codex also limits the assembled input to 1,048,576 characters. The current request, instructions, skills and notes
+  take precedence over history. The omission notice appears only when it fits. If the current input alone exceeds
+  the transport limit, the harness reports it before sending the turn. Stored messages remain intact.
 - **Running**: `runProcess` yields stdout lines (max 1,000,000 chars per line) and keeps a bounded 16,000-byte stderr tail. Lines
   go to an inbox, are parsed, and normalised. Lines the binding cannot read become `unrecognised`, kept on
   `CliHarness.unrecognised`, not in records or events.

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { HARNESS_NAME as NAME } from "@agent-harness/core/Identity";
 
-import { DesktopCleanupMode, planDesktopCleanup, descendantsOf, instanceProcessesOf, staleOf, stopInstanceProcesses, stopStaleDesktop } from "../../scripts/StopStaleDesktop";
+import { DesktopLaunch, desktopLaunchState, DesktopCleanupMode, planDesktopCleanup, descendantsOf, instanceProcessesOf, staleOf, stopInstanceProcesses, stopStaleDesktop } from "../../scripts/StopStaleDesktop";
 import type { Running } from "../../scripts/StopStaleDesktop";
 
 
@@ -64,6 +64,22 @@ test("shutdown remains bounded and reports the surviving checkout process", () =
 
 import { clearStaleRegistration, staleRegistration } from "../../scripts/StopStaleDesktop";
 import type { RegistrationPorts } from "../../scripts/StopStaleDesktop";
+
+describe("launching a built desktop", () => {
+  const helper = win("C:", "managed", "owner.exe");
+  test.each([
+    ["released lease with lock file left behind", false, null, DesktopLaunch.Start],
+    ["live owner after registration retirement", true, null, DesktopLaunch.Busy],
+    ["live owner in another checkout", true, win("D:", "managed", "owner.exe"), DesktopLaunch.Busy],
+    ["matching native registration", true, "\\\\?\\" + helper, DesktopLaunch.Reconnect],
+  ] as const)("%s", (_, busy, program, expected) => {
+    const read = () => {
+      if (program === null) throw Object.assign(new Error(), { code: "ENOENT" });
+      return JSON.stringify({ helper: { program } });
+    };
+    expect(desktopLaunchState("deployment", helper, () => busy, read)).toBe(expected);
+  });
+});
 
 describe("a desktop registration", () => {
   const generation = "a".repeat(64);

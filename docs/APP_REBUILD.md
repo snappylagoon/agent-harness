@@ -38,6 +38,10 @@ The page sends only a profile name. It never sends a command line. The native co
 
 A failed or canceled build leaves the running app alone. A failure in the swap leaves no app running; the log says why, and `bun run app:desktop:local` starts one by hand.
 
+**Running a completed build on Windows.** The desktop can retire its registration while it still owns the profile. The local launcher checks the exclusive deployment lock and allows three seconds for a previous owner to exit during a swap. A matching registration can reconnect through the native launcher. If the profile remains busy, close the desktop that uses it and run `bun run app:desktop:local:run` to use the existing build.
+
+To keep the other desktop open, run `bun run app:desktop:local:preview` from the checkout you built. It uses a separate persistent profile at `%APPDATA%\com.agentharness.desktop-preview`, including a separate database and WebView folder. Close the preview before rebuilding that checkout.
+
 **One runner at a time.** `<data>/rebuild/lock` names the runner's process; a lock whose status is older than 30 seconds is taken over. A second start answers `rebuild_running`.
 
 ## The per-machine hook

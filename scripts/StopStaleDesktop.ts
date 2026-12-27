@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { closeSync, cpSync, existsSync, openSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve, win32 } from "node:path";
 import { ACTIVE_MANAGED_DIRECTORY } from "../apps/agent-harness-app/scripts/ManagedActiveResources";
 
@@ -180,6 +180,51 @@ export function clearStaleRegistration(root: string, dataDir: string, ports: Reg
   }
   ports.remove(file);
   return { cleared: true, note: `removed the registration of an exited owner (PID ${ownerPid}${why === null ? "" : `, ${why}`}); the deployment folder is saved as ${backup}` };
+}
+
+// Normal startup can retire the registration while the owner still holds its
+// exclusive deployment lease. Probe the handle, never the presence of the file.
+function ownerBusy(lock: string): boolean {
+  try {
+    closeSync(openSync(lock, "r"));
+    return false;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") return false;
+    if (code === "EBUSY") return true;
+    throw error;
+  }
+}
+
+export const DesktopLaunch = { Start: "start", Reconnect: "reconnect", Busy: "busy" } as const;
+type DesktopLaunch = typeof DesktopLaunch[keyof typeof DesktopLaunch];
+
+export function desktopLaunchState(deployment: string, helper: string, busy = ownerBusy, read = (file: string) => readFileSync(file, "utf8")): DesktopLaunch {
+  if (!busy(join(deployment, "owner.lock"))) return DesktopLaunch.Start;
+  try {
+    const record = JSON.parse(read(join(deployment, "native-desktop-registration.json"))) as DesktopRegistration;
+    const program = record?.helper?.program;
+    if (typeof program === "string" && norm(program).replace(/^\\\\\?\\/, "") === norm(helper)) return DesktopLaunch.Reconnect;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  return DesktopLaunch.Busy;
+}
+
+export async function awaitDesktopLaunch(helper: string, preview: boolean): Promise<void> {
+  const data = appData();
+  if (data === null) throw new Error("Missing desktop data folder. Check APPDATA.");
+  const deployment = join(data, "managed-desktop", "deployment");
+  // During a rebuild swap, Windows may still be releasing the previous owner.
+  const deadline = performance.now() + 3000;
+  while (desktopLaunchState(deployment, helper) === DesktopLaunch.Busy) {
+    if (performance.now() >= deadline) {
+      const alternative = preview ? "" : " To keep it open and use separate data, run bun run app:desktop:local:preview.";
+      throw new Error("Desktop profile in use at " + data + ". Close the desktop using this profile and retry the run command. No rebuild needed." + alternative);
+    }
+    await Bun.sleep(150);
+  }
+  checkLocalDesktopRegistration();
 }
 
 export function checkLocalDesktopRegistration(root: string = ROOT): void {

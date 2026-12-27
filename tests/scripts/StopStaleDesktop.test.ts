@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { HARNESS_NAME as NAME } from "@agent-harness/core/Identity";
 
-import { DesktopLaunch, desktopLaunchState, DesktopCleanupMode, planDesktopCleanup, descendantsOf, instanceProcessesOf, staleOf, stopInstanceProcesses, stopStaleDesktop } from "../../scripts/StopStaleDesktop";
+import { DesktopLaunch, desktopLaunchState, otherDesktopOwner, DesktopCleanupMode, planDesktopCleanup, descendantsOf, instanceProcessesOf, staleOf, stopInstanceProcesses, stopStaleDesktop } from "../../scripts/StopStaleDesktop";
 import type { Running } from "../../scripts/StopStaleDesktop";
 
 
@@ -78,6 +78,23 @@ describe("launching a built desktop", () => {
       return JSON.stringify({ helper: { program } });
     };
     expect(desktopLaunchState("deployment", helper, () => busy, read)).toBe(expected);
+  });
+});
+
+describe("automatic preview for another checkout", () => {
+  const deployment = win("C:", "App Data", "managed-desktop", "deployment");
+  const other = win("C:", "other", "debug");
+  const local = win(TARGET, "debug");
+  test.each([
+    ["verified owner", other, deployment, 5, 5],
+    ["same build", local, deployment, 5, null],
+    ["another profile", other, deployment + "-other", 5, null],
+    ["exited parent", other, deployment, 9, null],
+  ] as const)("%s", (_, dir, target, client, expected) => {
+    const app = one(5, APP, win(dir, APP));
+    const owner = one(6, "owner.exe", win(dir, "managed", "gen", "owner.exe"),
+      'owner.exe --desktop-client ' + client + ' 123 source "\\\\?\\' + target + '"');
+    expect(otherDesktopOwner([app, { ...owner, parentId: client }], deployment, local)).toBe(expected);
   });
 });
 

@@ -32,7 +32,10 @@ function checkout(build: string) {
   );
   const marks = join(base, "marks").replaceAll("\\", "/");
   mkdirSync(marks);
-  const stub = (file: string): string => `bun -e "require('fs').writeFileSync('${marks}/${file}', process.env.AGENT_HARNESS_MODEL_PROFILE ?? 'default')"`;
+  const stub = (file: string): string => {
+    const recordData = file === "ran" ? `require('fs').writeFileSync('${marks}/data', process.env.AGENT_HARNESS_DATA_DIR);` : "";
+    return `bun -e "${recordData}require('fs').writeFileSync('${marks}/${file}', process.env.AGENT_HARNESS_MODEL_PROFILE ?? 'default')"`;
+  };
   writeFileSync(
     join(main, "package.json"),
     JSON.stringify({ name: "stub", private: true, dependencies: { left: "file:./left" }, scripts: { "app:desktop:local:build": build.replace("{built}", stub("built")), "app:desktop:local:run": stub("ran") } }),
@@ -88,6 +91,7 @@ describe.skipIf(!windows)("the rebuild runner", () => {
     await until(() => statusOf(data).state === "done", "the swap ends");
     expect(existsSync(join(marks, "stopped"))).toBe(true);
     expect(readFileSync(join(marks, "ran"), "utf8")).toBe("default");
+    expect(readFileSync(join(marks, "data"), "utf8")).toBe(data);
     expect(await proc.exited).toBe(0);
     expect(existsSync(join(data, "rebuild", "lock"))).toBe(false);
   });

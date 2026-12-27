@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { closeSync, cpSync, existsSync, openSync, readFileSync, rmSync } from "node:fs";
+import { closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve, win32 } from "node:path";
 import { ACTIVE_MANAGED_DIRECTORY } from "../apps/agent-harness-app/scripts/ManagedActiveResources";
 
@@ -204,14 +204,40 @@ export function desktopLaunchState(deployment: string, helper: string, busy = ow
   try {
     const record = JSON.parse(read(join(deployment, "native-desktop-registration.json"))) as DesktopRegistration;
     const program = record?.helper?.program;
-    if (typeof program === "string" && norm(program).replace(/^\\\\\?\\/, "") === norm(helper)) return DesktopLaunch.Reconnect;
+    if (typeof program === "string" && normalPath(program) === normalPath(helper)) return DesktopLaunch.Reconnect;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
   return DesktopLaunch.Busy;
 }
 
+const normalPath = (path: string) => norm(path).replace(/^\\\\\?\\/, "");
+
+/** Only a live desktop in another build may redirect an unpinned local launch. */
+export function otherDesktopOwner(running: readonly Running[], deployment: string, debug: string): number | null {
+  for (const owner of running) {
+    if (!owner.path || owner.name.toLowerCase() !== "owner.exe" || !owner.command) continue;
+    const client = /--desktop-client\s+(\d+)\s+\d+\s+/.exec(owner.command);
+    if (!client || owner.parentId !== Number(client[1])) continue;
+    const target = /(?:^|\s)(?:"([^"]+)"|(\S+))\s*$/.exec(owner.command);
+    if (!target || normalPath(target[1] ?? target[2]!) !== normalPath(deployment)) continue;
+    const app = running.find((one) => one.id === owner.parentId);
+    if (!app?.path || win32.basename(app.path).toLowerCase() !== "agent-harness-app.exe") continue;
+    const directory = normalPath(win32.dirname(app.path));
+    if (directory !== normalPath(debug) && normalPath(owner.path).startsWith(directory + "\\managed\\")) return app.id;
+  }
+  return null;
+}
+
 export async function awaitDesktopLaunch(helper: string, preview: boolean): Promise<void> {
+  if (preview) {
+    const roaming = process.env.APPDATA;
+    if (!roaming) throw new Error("Missing APPDATA for desktop preview");
+    const data = join(roaming, "com.agentharness.desktop-preview");
+    mkdirSync(data, { recursive: true });
+    process.env.AGENT_HARNESS_DATA_DIR = data;
+    console.log("Using separate desktop preview data at " + data);
+  }
   const data = appData();
   if (data === null) throw new Error("Missing desktop data folder. Check APPDATA.");
   const deployment = join(data, "managed-desktop", "deployment");
@@ -219,8 +245,15 @@ export async function awaitDesktopLaunch(helper: string, preview: boolean): Prom
   const deadline = performance.now() + 3000;
   while (desktopLaunchState(deployment, helper) === DesktopLaunch.Busy) {
     if (performance.now() >= deadline) {
-      const alternative = preview ? "" : " To keep it open and use separate data, run bun run app:desktop:local:preview.";
-      throw new Error("Desktop profile in use at " + data + ". Close the desktop using this profile and retry the run command. No rebuild needed." + alternative);
+      if (!preview && !process.env.AGENT_HARNESS_DATA_DIR) {
+        const pid = otherDesktopOwner(listRunning(), deployment, resolve(helper, "../../.."));
+        if (desktopLaunchState(deployment, helper) !== DesktopLaunch.Busy) break;
+        if (pid !== null) {
+          console.log("Desktop PID " + pid + " in another checkout owns the default profile. Opening this build with separate preview data.");
+          return awaitDesktopLaunch(helper, true);
+        }
+      }
+      throw new Error("Desktop profile in use at " + data + ". Close the desktop using this profile and retry the run command. No rebuild needed.");
     }
     await Bun.sleep(150);
   }

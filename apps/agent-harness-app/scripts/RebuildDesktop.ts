@@ -315,7 +315,7 @@ async function main(argv: readonly string[]): Promise<number> {
     log("swap: stopping the running app");
     await run("stop", [bun, join(root, "scripts", "StopStaleDesktop.ts")], root, env, 2 * 60_000);
     log("swap: starting the new build");
-    await run("run", [bun, "run", "app:desktop:local:run"], slot, launchEnv(env, process.env), SWAP_MS);
+    await run("run", [bun, "run", "app:desktop:local:run"], slot, { ...launchEnv(env, process.env), AGENT_HARNESS_DATA_DIR: data }, SWAP_MS);
     apply({ kind: RebuildEventKind.Finished, now: Date.now() });
     log(`done: ${commit}`);
     return 0;

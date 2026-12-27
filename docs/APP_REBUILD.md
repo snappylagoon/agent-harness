@@ -38,9 +38,11 @@ The page sends only a profile name. It never sends a command line. The native co
 
 A failed or canceled build leaves the running app alone. A failure in the swap leaves no app running; the log says why, and `bun run app:desktop:local` starts one by hand.
 
-**Running a completed build on Windows.** The desktop can retire its registration while it still owns the profile. The local launcher checks the exclusive deployment lock and allows three seconds for a previous owner to exit during a swap. A matching registration can reconnect through the native launcher. If the profile remains busy, close the desktop that uses it and run `bun run app:desktop:local:run` to use the existing build.
+**Running a completed build on Windows.** `bun run app:desktop:local` builds and launches the desktop. To launch the existing build, use `bun run app:desktop:local:run`. A desktop can retire its registration while it still owns the profile. The launcher checks the exclusive deployment lock and allows three seconds for a previous owner to exit. A matching registration can reconnect through the native launcher.
 
-To keep the other desktop open, run `bun run app:desktop:local:preview` from the checkout you built. It uses a separate persistent profile at `%APPDATA%\com.agentharness.desktop-preview`, including a separate database and WebView folder. Close the preview before rebuilding that checkout.
+If a live desktop in another checkout owns the default profile, the launcher prints its PID and opens the new build with separate persistent data in `%APPDATA%\com.agentharness.desktop-preview`. This profile has its own database and WebView folder. Use `bun run app:desktop:local:preview` to select it directly. To use the original sessions, close the desktop that owns them and run the existing build again.
+
+In-app swaps pass the original data directory explicitly. The launcher never switches an explicit `AGENT_HARNESS_DATA_DIR`, an occupied preview, or an unidentified lock to another profile. Close the preview before rebuilding its checkout.
 
 **One runner at a time.** `<data>/rebuild/lock` names the runner's process; a lock whose status is older than 30 seconds is taken over. A second start answers `rebuild_running`.
 

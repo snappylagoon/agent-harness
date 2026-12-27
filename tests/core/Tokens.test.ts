@@ -3,28 +3,17 @@ import { describe, expect, test } from "bun:test";
 import { AiRole, AiMessageSchema, aiMessageFromText, aiFileFromDataUri } from "@agent-harness/core/Messages";
 import { FILE_TOKENS, MESSAGE_OVERHEAD, roughContextShares, roughMessageTokens, roughTextTokens, roughTokenCounter } from "@agent-harness/core/Tokens";
 
-const flat = (text: string): number => Math.floor(text.length / 4);
-
-describe("the rough token count", () => {
-  test("English prose is about four characters a token, as it always was", () => {
-    const prose = "The quick brown fox jumps over the lazy dog and keeps running through the field. ".repeat(20);
-    expect(roughTextTokens(prose)).toBeGreaterThan(flat(prose) * 0.9);
-    expect(roughTextTokens(prose)).toBeLessThan(flat(prose) * 1.3);
-  });
-
-  test("JSON and code, full of punctuation, count more than a flat four characters a token", () => {
-    const json = JSON.stringify({ items: Array.from({ length: 50 }, (_, i) => ({ id: i, ok: true, tags: ["a", "b"] })) });
-    expect(roughTextTokens(json)).toBeGreaterThan(flat(json) * 1.4);
-  });
-
-  test("Chinese, Japanese and Korean count about a token a character, where a flat count says a quarter", () => {
-    const text = "这是一个很长的句子，用来测试估算。".repeat(10);
-    expect(roughTextTokens(text)).toBeGreaterThanOrEqual([...text].length * 0.9);
-    expect(flat(text)).toBeLessThan([...text].length / 3);
-  });
-
-  test("an emoji is two tokens, not half of one", () => {
-    expect(roughTextTokens("😀😀😀😀")).toBe(8);
+describe("local o200k text counts", () => {
+  test.each([
+    ["", 0],
+    ["hello world", 2],
+    [" a".repeat(100), 100],
+    ["a".repeat(200), 25],
+    ["\u{1F600}".repeat(4), 4],
+    ["\u4f60\u597d\u4e16\u754c", 2],
+    ["<|endoftext|>", 7],
+  ] as const)("counts %s as literal input", (text, tokens) => {
+    expect(roughTextTokens(text)).toBe(tokens);
   });
 });
 

@@ -25630,7 +25630,7 @@
       },
       "get": {
         "operationId": "turns_list",
-        "summary": "The turns of a timeline by depth (not paged: use sessions.transcript for long sessions)",
+        "summary": "Turn metadata by ascending depth. Pass limit or a depth cursor to page, omit both for the complete timeline",
         "tags": [
           "turns"
         ],
@@ -25657,6 +25657,25 @@
             "schema": {
               "type": "string",
               "minLength": 1
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Opaque cursor from a previous page",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
             }
           },
           {
@@ -32909,6 +32928,20 @@
             "schema": {
               "type": "string",
               "minLength": 1
+            }
+          },
+          {
+            "name": "turn_ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "minItems": 1,
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           },
           {
@@ -57215,7 +57248,8 @@
                                 "description": "How `tokens` was counted; once per row",
                                 "type": "string",
                                 "enum": [
-                                  "estimate"
+                                  "estimate",
+                                  "o200k_base"
                                 ]
                               },
                               "scope": {
@@ -57485,7 +57519,8 @@
                               "description": "How `tokens` was counted; once per row",
                               "type": "string",
                               "enum": [
-                                "estimate"
+                                "estimate",
+                                "o200k_base"
                               ]
                             },
                             "scope": {
@@ -57922,7 +57957,8 @@
                               "description": "How `tokens` was counted; once per row",
                               "type": "string",
                               "enum": [
-                                "estimate"
+                                "estimate",
+                                "o200k_base"
                               ]
                             },
                             "scope": {
@@ -58518,7 +58554,8 @@
                               "description": "How `tokens` was counted. The host always sets it",
                               "type": "string",
                               "enum": [
-                                "estimate"
+                                "estimate",
+                                "o200k_base"
                               ]
                             },
                             "groups": {
@@ -58775,7 +58812,8 @@
                                 "description": "How `tokens` was counted. The host always sets it",
                                 "type": "string",
                                 "enum": [
-                                  "estimate"
+                                  "estimate",
+                                  "o200k_base"
                                 ]
                               },
                               "groups": {
@@ -73146,7 +73184,7 @@
     "/api/v1/harness/tokens/count": {
       "post": {
         "operationId": "tokens_count",
-        "summary": "Count the tokens of some texts with the host's one counter: an estimate, never exact. The counts have the order and the length of the texts. No model is called",
+        "summary": "Count text tokens locally in input order. Provider-specific usage may differ. No model is called",
         "tags": [
           "tokens"
         ],
@@ -73204,9 +73242,10 @@
                         "method": {
                           "type": "string",
                           "enum": [
-                            "estimate"
+                            "estimate",
+                            "o200k_base"
                           ],
-                          "description": "How the count was made: `estimate` (a rough count by character class, never exact). A real tokenizer would add a value here"
+                          "description": "Local text encoding used for counting. Older hosts report estimate for character-based counts."
                         },
                         "counts": {
                           "type": "array",

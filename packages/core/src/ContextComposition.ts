@@ -1,7 +1,7 @@
 
 import { aiFileMedium } from "./Messages";
 import type { AiMessage } from "./Messages";
-import { MESSAGE_OVERHEAD, partTokens, roughTextTokens } from "./Tokens";
+import { MESSAGE_OVERHEAD, partTokens, promptTokens } from "./Tokens";
 
 export const ContextKind = {
   System: "system",
@@ -60,7 +60,7 @@ export function roughContextComponents(request: Request, systemParts: readonly A
       if (part.kind === ContextKind.System) {
         continue;
       }
-      const tokens = roughTextTokens(part.text);
+      const tokens = promptTokens(part.text);
       named += tokens;
       add(part.kind, part.name, tokens);
     }
@@ -101,7 +101,7 @@ export function roughContextComponents(request: Request, systemParts: readonly A
     }
   }
   for (const tool of request.tools) {
-    add(ContextKind.ToolDefinition, tool.name, roughTextTokens(JSON.stringify(tool)));
+    add(ContextKind.ToolDefinition, tool.name, promptTokens(JSON.stringify(tool)));
   }
   return [...out.values()];
 }

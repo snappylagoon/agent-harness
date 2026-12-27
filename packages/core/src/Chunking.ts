@@ -1,6 +1,6 @@
 
 import type { AiTokenCounter } from "./Tokens";
-import { denseTokenCounter } from "./ChunkTokens";
+import { promptTokens } from "./TextTokens";
 import { AiRole, aiMessageFromText } from "./Messages";
 
 export const DEFAULT_SAFETY_MARGIN = 0.2;
@@ -85,7 +85,7 @@ const SPLITTERS: readonly ((text: string) => string[])[] = [
 
 export function chunkText(text: string, options: ChunkOptions): Chunked {
   const budget = chunkBudget(options.windowTokens, options.safetyMargin);
-  const counter = options.counter ?? denseTokenCounter;
+  const counter = options.counter;
   const maxChars = options.maxChars ?? Number.POSITIVE_INFINITY;
   if (!(maxChars >= 1)) {
     throw new RangeError(`maxChars must be at least 1, got ${options.maxChars}`);
@@ -95,8 +95,8 @@ export function chunkText(text: string, options: ChunkOptions): Chunked {
     return { chunks: [], budgetTokens: budget, hardSplits: 0 };
   }
 
-  const base = counter([aiMessageFromText(AiRole.USER, "")]);
-  const cost = (value: string): number => counter([aiMessageFromText(AiRole.USER, value)]) - base;
+  const base = counter?.([aiMessageFromText(AiRole.USER, "")]) ?? 0;
+  const cost = counter ? (value: string): number => counter([aiMessageFromText(AiRole.USER, value)]) - base : promptTokens;
 
   let hardSplits = 0;
   const atoms: Atom[] = [];

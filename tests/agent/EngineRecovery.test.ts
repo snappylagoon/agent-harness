@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import type { AiCallError, AiMessage } from "@agent-harness/core";
+import { roughTokenCounter, type AiCallError, type AiMessage } from "@agent-harness/core";
 import type { ChatRequest } from "@agent-harness/core/converters/Converter";
 import { aiCallError } from "@agent-harness/core/generation/index";
 import { AiMessageSchema, AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
@@ -206,11 +206,16 @@ describe("shrink", () => {
   });
 
   test("with the window known, cuts until the request is estimated to fit it", () => {
-    const request = requestOf("a".repeat(60_000), "b".repeat(60_000));
+    const request = requestOf(" a".repeat(6000), " b".repeat(6000));
+    const [smaller] = shrink(request, 10_100)!;
+    expect(roughTokenCounter(smaller.messages)).toBeLessThanOrEqual(8000);
+  });
 
-    const [, by] = shrink(request, 20_000) ?? [];
-
-    expect(Object.values(by ?? {}).reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(120_000 - 63_920);
+  test("the prompt ceiling limits the retry independently of the context window", () => {
+    const request = requestOf(" a".repeat(4000), "word ".repeat(1600));
+    const [smaller, cuts] = shrink(request, 20_000, 5000)!;
+    expect(Object.keys(cuts)).toEqual(["tu-0"]);
+    expect(roughTokenCounter(smaller.messages)).toBeLessThanOrEqual(4000);
   });
 });
 

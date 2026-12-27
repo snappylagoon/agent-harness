@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { TokenCountMethod, countTexts, roughTextTokens } from "@agent-harness/core";
+import { TokenCountMethod, countTexts } from "@agent-harness/core";
 import { countTokens } from "../../packages/host/src/methods/Tokens";
 
 describe("tokens.count", () => {
-  test("counts each text in order with the estimate method", () => {
+  test("counts each text in order with the shared tokenizer", () => {
     const answer = countTokens({ texts: ["", "hello world", "{\"a\":1}"] });
-    expect(answer.method).toBe(TokenCountMethod.Estimate);
-    expect(answer.counts).toEqual(["", "hello world", "{\"a\":1}"].map(roughTextTokens));
+    expect(answer.method).toBe(TokenCountMethod.O200kBase);
+    expect(answer.counts).toEqual([0, 2, 5]);
   });
 
   test("countTexts takes a real counter in place of the estimator", () => {

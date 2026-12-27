@@ -10,7 +10,7 @@ import {
   defineExtension,
 } from "@agent-harness/core/Messages";
 import type { AiMessage } from "@agent-harness/core/Messages";
-import { roughTextTokens } from "@agent-harness/core/Tokens";
+import { promptTokens } from "@agent-harness/core/Tokens";
 import { MEMORY_LEAD, MEMORY_TOOL, MemoryOp, memoryOpOf, statementsIn } from "../tools/Memory";
 import { ZERO_USAGE } from "./Usage";
 
@@ -111,7 +111,7 @@ export function budgeted(chosen: readonly AiRecallCandidate[], maxItems: number,
       break;
     }
     const facts = [...kept, candidate].map((c) => ({ id: c.id, kind: c.kind, statement: c.statement }));
-    if (roughTextTokens(recalledText(facts)) <= maxTokens) {
+    if (promptTokens(recalledText(facts)) <= maxTokens) {
       kept.push(candidate);
     }
   }

@@ -1,7 +1,7 @@
 import { formatTokens } from "../../lib/Format";
 
 
-export const ESTIMATE_NOTE = "An estimate, not an exact count: there is no real tokenizer yet.";
+export const ESTIMATE_NOTE = "Estimated with the local o200k_base tokenizer. Provider counts may differ.";
 
 export const tokensLabel = (tokens: number): string => `~${formatTokens(tokens)} tokens`;
 

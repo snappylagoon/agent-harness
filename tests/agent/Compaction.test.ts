@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { roughContextComponents, isAiCallError } from "@agent-harness/core";
 import { OPERATIONS } from "@agent-harness/core/operations/Names";
 import { textInTextOut } from "@agent-harness/core/models/Capabilities";
 import { AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
@@ -14,7 +15,7 @@ import { compactionNode } from "@agent-harness/sessions/graphs/Compaction";
 import { chatGraph } from "@agent-harness/sessions/graphs/Chat";
 import { CHAT } from "@agent-harness/sessions/Seed";
 import { AiOutcome } from "@agent-harness/agent/engine/Node";
-import { aiAgentContextAppended, aiAgentContextSentMessages } from "@agent-harness/agent/records/Context";
+import { aiAgentContextEstimatedTokens, aiAgentContextToContext, aiAgentContextAppended, aiAgentContextSentMessages } from "@agent-harness/agent/records/Context";
 import { AiSummarizedExtension, AiSummaryFailedExtension } from "@agent-harness/agent/records/Messages";
 import { aiMessageExtensions, aiMessageText } from "@agent-harness/core/Messages";
 import { countingIds } from "@agent-harness/core/Ids";
@@ -35,6 +36,19 @@ function conversation(): AiMessage[] {
 }
 
 describe("the compaction node", () => {
+  test("the first compaction decision includes system instructions and declared tools", () => {
+    const context = {
+      ...agentContext([user("u", " a".repeat(100))]),
+      system: aiMessageFromText(AiRole.SYSTEM, " b".repeat(100)),
+      tools: [{ name: "read", description: "Read a file", inputSchema: { type: "object" } }],
+    };
+    const request = aiAgentContextToContext(context);
+    if (isAiCallError(request)) throw new Error(request.message);
+    const total = roughContextComponents(request).reduce((sum, part) => sum + part.tokens, 0);
+    expect(total).toBeGreaterThan(208);
+    expect(aiAgentContextEstimatedTokens(context)).toBe(total);
+  });
+
   test("a counter of the caller's replaces the rough count: its number decides", async () => {
     const quiet = new ScriptedGenerator(SUMMARY);
     const small = new Summarize({ over: 1_000, keepRecentTurns: 1, counter: () => 10 });

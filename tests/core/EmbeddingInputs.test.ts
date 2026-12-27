@@ -14,7 +14,7 @@ import { AiFileMedium } from "@agent-harness/core/Media";
 import { AiFileSchema, AiMessageSchema, AiRole } from "@agent-harness/core/Messages";
 import { multimodalInEmbeddingOut, textInEmbeddingOut } from "@agent-harness/core/models/Capabilities";
 import { AiProviderModelSchema, AiProviderSchema, InMemoryCatalogue, modelSettingsOf } from "@agent-harness/core/models/Catalogue";
-import { roughTextTokens } from "@agent-harness/core/Tokens";
+import { promptTokens } from "@agent-harness/core/Tokens";
 import { describeModel } from "@agent-harness/core/bindings/bedrock/Describe";
 import * as bedrock from "@agent-harness/core/bindings/bedrock/Embeddings";
 import { embedRequest } from "@agent-harness/core/bindings/ollama/Chat";
@@ -48,7 +48,7 @@ describe("chunkText", () => {
     const covered = new Uint8Array(PROSE.length);
     for (const chunk of chunks) {
       expect(PROSE.slice(chunk.start, chunk.end)).toBe(chunk.text);
-      expect(roughTextTokens(chunk.text)).toBeLessThanOrEqual(budgetTokens);
+      expect(promptTokens(chunk.text)).toBeLessThanOrEqual(budgetTokens);
       covered.fill(1, chunk.start, chunk.end);
     }
     expect(covered.every((c) => c === 1)).toBe(true);
@@ -67,7 +67,7 @@ describe("chunkText", () => {
       const cur = withOverlap[i]!;
       expect(cur.start).toBeLessThanOrEqual(prev.end);
       expect(cur.start).toBeGreaterThan(prev.start);
-      expect(roughTextTokens(prev.text.slice(cur.start - prev.start))).toBeLessThanOrEqual(100);
+      expect(promptTokens(prev.text.slice(cur.start - prev.start))).toBeLessThanOrEqual(100);
     }
     expect(withOverlap.some((c, i) => i > 0 && c.start < withOverlap[i - 1]!.end)).toBe(true);
     const none = chunkText(PROSE, { windowTokens: 200, overlapTokens: 0 }).chunks;
@@ -88,7 +88,7 @@ describe("chunkText", () => {
     expect(hardSplits).toBeGreaterThan(1);
     expect(chunks.some((c) => c.hard)).toBe(true);
     for (const chunk of chunks) {
-      expect(roughTextTokens(chunk.text)).toBeLessThanOrEqual(chunkBudget(50));
+      expect(promptTokens(chunk.text)).toBeLessThanOrEqual(chunkBudget(50));
     }
     expect(chunks.map((c) => c.text).join("")).toBe(text);
   });

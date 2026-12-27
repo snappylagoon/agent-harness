@@ -1,4 +1,4 @@
-import { roughTextTokens } from "../Tokens";
+import { promptTokens } from "../Tokens";
 
 
 export type SummaryBudget = {
@@ -37,7 +37,7 @@ export function targetFor(
   options: BudgetOptions,
   defaults: SummaryBudget,
 ): { readonly target: number; readonly sourceTokens: number } | string {
-  const sourceTokens = roughTextTokens(source);
+  const sourceTokens = promptTokens(source);
   if (options.targetTokens !== undefined) {
     if (!Number.isInteger(options.targetTokens) || options.targetTokens < 1) {
       return "target_tokens is a whole number, one or more";
@@ -52,7 +52,7 @@ export function targetFor(
 }
 
 export function measured(text: string, target: number): { readonly tokens: number; readonly overBudget: boolean } {
-  const tokens = roughTextTokens(text);
+  const tokens = promptTokens(text);
   return { tokens, overBudget: tokens > budgetCeiling(target) };
 }
 

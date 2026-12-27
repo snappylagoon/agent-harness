@@ -9,7 +9,7 @@ import type { AiOperationOptions } from "./Call";
 import { AiOperationInputError, idOf, messagesOf, neutral, transcript } from "./Inputs";
 import { AiRole, aiMessageModelText } from "../Messages";
 import type { AiMessage } from "../Messages";
-import { roughTextTokens } from "../Tokens";
+import { promptTokens } from "../Tokens";
 import type { AiOperationInput } from "./Inputs";
 import { SUMMARIZE_PROMPT, SUMMARIZE_UPDATE_RULE, systemOf } from "./Prompts";
 import { AiSummarySchema } from "./Results";
@@ -73,7 +73,7 @@ export async function summarize(
   const userMessages = [...carried, ...spanUsers];
   const userIds = new Set(userMessages.map((message) => message.id as string));
   const latest = spanUsers.at(-1) ?? null;
-  const latestTokens = latest === null ? 0 : roughTextTokens(aiMessageModelText(latest));
+  const latestTokens = latest === null ? 0 : promptTokens(aiMessageModelText(latest));
   const total = budget.target;
   const target = Math.max(Math.min(total, MIN_TEXT_TARGET), total - latestTokens);
   const system = systemOf(options.prompt, SUMMARIZE_PROMPT, {
@@ -130,7 +130,7 @@ export async function summarize(
     if (message === latest) {
       kept.add(id);
     } else if (named.has(id)) {
-      const tokens = roughTextTokens(aiMessageModelText(message));
+      const tokens = promptTokens(aiMessageModelText(message));
       if (tokens <= room) {
         kept.add(id);
         room -= tokens;

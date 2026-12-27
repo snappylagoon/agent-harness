@@ -1,16 +1,8 @@
-import { AiMessageSchema, AiRole, aiIsDisplayOnlyPart, aiMessageSkills, type AiMessage } from "@agent-harness/core";
+import { AiMessageSchema, AiRole, promptTokens, roughTokenCounter, aiMessageSkills, type AiMessage } from "@agent-harness/core";
 import type { AiToolResult } from "@agent-harness/core/Messages";
 
-export const CHARS_PER_TOKEN = 4;
 export const FILL = 0.8;
 export const KEEP_CHARS = 2_000;
-
-export function messageText(message: AiMessage): string {
-  return message.content
-    .filter((part) => part.kind === "text" && !aiIsDisplayOnlyPart(part))
-    .map((part) => (part.kind === "text" ? part.text : ""))
-    .join("\n");
-}
 
 export function level(sizes: readonly number[], need: number): number {
   for (let k = 1; k <= sizes.length; k += 1) {
@@ -22,27 +14,48 @@ export function level(sizes: readonly number[], need: number): number {
   return 0;
 }
 
-export function cutText(output: string, cap: number): string {
-  const head = output.slice(0, Math.floor(cap / 2));
-  const tail = output.slice(output.length - (cap - Math.floor(cap / 2)));
-  const gone = output.length - cap;
-  return `${head}\n\n[... ${gone} of ${output.length} characters cut here to fit the model's context window ...]\n\n${tail}`;
+function cut(output: string, cap: number): { text: string; removed: number } {
+  let left = Math.floor(cap / 2);
+  let right = output.length - (cap - left);
+  if (left > 0 && /[\uD800-\uDBFF]/.test(output[left - 1]!)) left--;
+  if (right < output.length && /[\uDC00-\uDFFF]/.test(output[right]!)) right++;
+  const removed = right - left;
+  const text = `${output.slice(0, left)}\n\n[... ${removed} of ${output.length} characters cut here to fit the model's context window ...]\n\n${output.slice(right)}`;
+  return { text, removed };
 }
 
-/**
- * The pure tool-result cutter behind the context-window retry. `extraChars` is the text outside the messages
- * (the system message); `room` is the character budget, or null to cut half of the tool output. Returns null when nothing is cut.
- */
+export function cutText(output: string, cap: number): string {
+  return cut(output, cap).text;
+}
+
+// Retain both ends of a result and charge the omission notice to its budget.
+function fitToolOutput(output: string, budget: number): { text: string; removed: number } {
+  let low = 0;
+  let high = output.length;
+  let best = cut(output, 0);
+  while (low + 1 < high) {
+    const mid = Math.floor((low + high) / 2);
+    const option = cut(output, mid);
+    if (promptTokens(option.text) > budget) high = mid;
+    else {
+      best = option;
+      low = mid;
+    }
+  }
+  return best;
+}
+
+/** Target the input token allowance, or halve tool tokens after an unexpected refusal. */
 export function shrinkToolResults(
   messages: readonly AiMessage[],
-  options: { readonly extraChars: number; readonly room: number | null },
+  options: { readonly extraTokens: number; readonly room: number | null },
 ): readonly [readonly AiMessage[], Record<string, number>] | null {
   const sizes = new Map<string, number>();
   for (const message of messages) {
     if (message.role === AiRole.TOOL) {
       for (const part of message.content) {
         if (part.kind === "tool_result") {
-          sizes.set(part.toolUseId, part.output.length);
+          sizes.set(part.toolUseId, promptTokens(part.output));
         }
       }
     }
@@ -51,10 +64,10 @@ export function shrinkToolResults(
     return null;
   }
   const sizeList = [...sizes.values()];
-  const toolChars = sizeList.reduce((a, b) => a + b, 0);
-  const total = toolChars + messages.reduce((sum, message) => sum + messageText(message).length, 0) + options.extraChars;
-  const need = options.room !== null && total > options.room ? total - options.room : Math.floor(toolChars / 2);
-  const cap = Math.max(level([...sizeList].sort((a, b) => b - a), need), KEEP_CHARS);
+  const toolTokens = sizeList.reduce((a, b) => a + b, 0);
+  const total = roughTokenCounter(messages) + options.extraTokens;
+  const need = options.room !== null && total > options.room ? total - options.room : Math.floor(toolTokens / 2);
+  const cap = level([...sizeList].sort((a, b) => b - a), need);
   const cut: Record<string, number> = {};
   const out: AiMessage[] = [];
   for (const message of messages) {
@@ -63,9 +76,11 @@ export function shrinkToolResults(
       continue;
     }
     const content = message.content.map((part) => {
-      if (part.kind === "tool_result" && part.output.length > cap) {
-        cut[part.toolUseId] = part.output.length - cap;
-        const shortened: AiToolResult = { ...part, output: cutText(part.output, cap) };
+      if (part.kind === "tool_result" && (sizes.get(part.toolUseId) ?? 0) > cap) {
+        const fitted = fitToolOutput(part.output, cap);
+        if (fitted.text.length >= part.output.length) return part;
+        cut[part.toolUseId] = fitted.removed;
+        const shortened: AiToolResult = { ...part, output: fitted.text };
         return shortened;
       }
       return part;

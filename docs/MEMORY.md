@@ -96,7 +96,7 @@ The job of one turn is a small state machine (`nextFactsJob`; the registry `Fact
    `recall.options.min_relevance` (unset: the embedding model's floor from `RelevanceFloors.ts`, the words' 0.4 without an embedding) goes; a fact already in the turn's history goes; the rest is cut to `recall.options.candidates` (20). Then the
    `MemoryRecall` node: with `recall.options.judge` (default on) one side call chooses among them, **ids only** (a fact cannot instruct the
    judge); a judge that fails injects nothing (no fallback to the host's order). Then the **budget**: the chosen by relevance until
-   `recall.options.max_items` (8) or about `recall.options.max_tokens` (1500; four characters a token). They become one `user` message, with a lead that
+   `recall.options.max_items` (8) or about `recall.options.max_tokens` (1500 with the shared local tokenizer). They become one `user` message, with a lead that
    says they are data, right before the turn's message. The node leaves its record on the turn like any step (stored, never shown as a
    message of the transcript, copied with the turn by a branch); every later request rebuilds the same message from that record before the same
    turn's first message (`withRecall`, `agent/records/Context.ts`), so the replayed history, recalled facts included, is the same bytes and its

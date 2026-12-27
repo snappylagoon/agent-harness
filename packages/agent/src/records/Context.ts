@@ -24,7 +24,7 @@ import { aiCallError, aiConversationIssue, aiMessagesCloseOpenToolCalls, aiMessa
 import type { AiUsage } from "@agent-harness/core/generation/index";
 import { aiMessageWithId } from "@agent-harness/core/Messages";
 import { AiPromptError } from "@agent-harness/core/Prompt";
-import type { AiTokenCounter } from "@agent-harness/core/Tokens";
+import { type AiTokenCounter, toolDefinitionTokens } from "@agent-harness/core/Tokens";
 import type { AiTool } from "@agent-harness/core/ToolDefinition";
 import { InstructionSourceKind } from "../hooks/events/InstructionsLoaded";
 import { aiSkillRender, aiSkillRendersWithoutInputs, AiSkillSchema } from "../skills/Skill";
@@ -353,12 +353,17 @@ export function aiAgentContextEstimatedTokens(
     }
     for (const generated of aiMessageExtensions(message, AiGeneratedExtension)) {
       const used = generated.usage;
-      base = used.inputTokens + used.cacheReadTokens + used.cacheWriteTokens + used.outputTokens;
+      const input = used.inputTokens + used.cacheReadTokens + used.cacheWriteTokens;
+      base = input > 0 ? input + used.outputTokens : null;
       after = index + 1;
     }
   }
   if (base === null) {
-    return counter(withRecall(context, aiAgentContextSentMessages(context)));
+    const sent = withRecall(context, aiAgentContextSentMessages(context));
+    // Include the same rendered skills, system message and tool definitions
+    // as a cold request. Once the provider reports usage it already includes them.
+    const system = renderedSystem(context, aiAgentContextSystemParts(context));
+    return counter(system === null ? sent : [system, ...sent]) + toolDefinitionTokens(context.tools);
   }
   const hidden = hiddenIds(context.messages);
   return (
@@ -435,17 +440,7 @@ export function aiAgentContextToContext(
     }
     throw error;
   }
-  const rendered = parts.map((part) => part.text);
-  let system = context.system;
-  if (rendered.length > 0) {
-    const parts = system !== null && aiTextOf(system) ? [aiTextOf(system)] : [];
-    const text = [...parts, ...rendered].join("\n\n");
-    system = AiMessageSchema.parse({
-      id: system?.id ?? null,
-      role: AiRole.SYSTEM,
-      content: [{ kind: "text", text }],
-    });
-  }
+  const system = renderedSystem(context, parts);
   const sent = resumed(withRecall(context, aiAgentContextSentMessages(context, hidden)), options.resume ?? null);
   const built = ModelInputSchema.safeParse({
     system,
@@ -457,6 +452,21 @@ export function aiAgentContextToContext(
     return invalidContext(built.error.issues.map((issue) => issue.message).join("; "));
   }
   return built.data;
+}
+
+function renderedSystem(context: AiAgentContext, parts: readonly AiSystemPart[]): AiMessage | null {
+  const rendered = parts.map((part) => part.text);
+  let system = context.system;
+  if (rendered.length > 0) {
+    const parts = system !== null && aiTextOf(system) ? [aiTextOf(system)] : [];
+    const text = [...parts, ...rendered].join("\n\n");
+    system = AiMessageSchema.parse({
+      id: system?.id ?? null,
+      role: AiRole.SYSTEM,
+      content: [{ kind: "text", text }],
+    });
+  }
+  return system;
 }
 
 export function aiAgentContextSystemParts(context: AiAgentContext, options: { readonly instructions?: string | null; readonly loadedTools?: ReadonlySet<string> } = {}): AiSystemPart[] {

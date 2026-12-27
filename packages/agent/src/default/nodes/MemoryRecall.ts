@@ -1,4 +1,4 @@
-import { AiUsageSchema, aiMessageModelText, OPERATIONS, roughTextTokens } from "@agent-harness/core";
+import { AiUsageSchema, aiMessageModelText, OPERATIONS, promptTokens } from "@agent-harness/core";
 import type { AiRecallChoice } from "@agent-harness/core/operations/Results";
 import { OperationRunStatus, OperationSkipReason, OperationTrigger } from "@agent-harness/core/operations/Run";
 import { AiNode, AiNodeOutput } from "../../engine/Node";
@@ -70,7 +70,7 @@ export class MemoryRecall extends AiNode {
     const facts = budgeted(chosen, this.maxItems, this.maxTokens).map((c) =>
       AiRecalledFactSchema.parse({ id: c.id, kind: c.kind, statement: c.statement }),
     );
-    const tokens = facts.length > 0 ? roughTextTokens(recalledText(facts)) : 0;
+    const tokens = facts.length > 0 ? promptTokens(recalledText(facts)) : 0;
     const kept = new Set(facts.map((fact) => fact.id));
     const record = AiMemoryRecalledSchema.parse({
       node: this.name,

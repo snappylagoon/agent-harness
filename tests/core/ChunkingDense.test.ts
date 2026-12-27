@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { chunkText } from "@agent-harness/core/Chunking";
-import { denseTextTokens } from "@agent-harness/core/ChunkTokens";
-import { roughTextTokens } from "@agent-harness/core/Tokens";
+import { promptTokens } from "@agent-harness/core/Tokens";
 
 
 const WINDOW = 2_048;
@@ -26,48 +25,19 @@ const code = (bytes: number): string => {
   return lines.join("\n");
 };
 
-const REAL_PER_CHAR = { json: 0.68, code: 0.34, hex: 0.72, digits: 0.63, prose: 0.34 } as const;
-
-describe("the chunker's default estimate", () => {
-  test("prose without identifiers and with little punctuation costs what the rough count says", () => {
-    const prose = "The customer pays invoices by wire transfer on the first Monday of every month, and the team files them by hand. ".repeat(20);
-    expect(denseTextTokens(prose)).toBe(roughTextTokens(prose));
-  });
-
-  test.each([
-    ["json", json(6_000)],
-    ["hex", hex(4_000)],
-    ["digits", pick("0123456789", 4_000)],
-    ["code", code(6_000)],
-  ])("%s is estimated at no less than 0.9 of its real tokens", (kind, text) => {
-    const real = text.length * REAL_PER_CHAR[kind as keyof typeof REAL_PER_CHAR];
-    expect(denseTextTokens(text) / real).toBeGreaterThanOrEqual(0.9);
-  });
-});
-
 describe("chunks respect the real window", () => {
   test.each([
-    ["json", json(27_000), REAL_PER_CHAR.json],
-    ["code", code(15_000), REAL_PER_CHAR.code],
-    ["hex with no boundary", hex(95_000), REAL_PER_CHAR.hex],
-  ])("every chunk of %s fits a 2,048 token window", (_name, text, rate) => {
-    const { chunks } = chunkText(text, { windowTokens: WINDOW });
+    ["json", json(27_000)],
+    ["code", code(15_000)],
+    ["hex with no boundary", hex(95_000)],
+  ])("every chunk of %s fits a 2,048 token window", (_name, text) => {
+    const { chunks, budgetTokens } = chunkText(text, { windowTokens: WINDOW });
     expect(chunks.length).toBeGreaterThan(1);
     for (const chunk of chunks) {
-      expect(chunk.text.length * rate).toBeLessThanOrEqual(WINDOW);
+      expect(promptTokens(chunk.text)).toBeLessThanOrEqual(budgetTokens);
     }
     expect(chunks[0]?.start).toBe(0);
     expect(chunks.at(-1)?.end).toBe(text.length);
-  });
-
-  test("the chunks of prose are not smaller than before", () => {
-    const prose = "Deploys go through the blue pipeline. ".repeat(2_000);
-    const { chunks } = chunkText(prose, { windowTokens: WINDOW });
-    const rough = chunkText(prose, {
-      windowTokens: WINDOW,
-      counter: (messages) => messages.reduce((sum, message) => sum + 4 + roughTextTokens(message.content.map((part) => (part.kind === "text" ? part.text : "")).join("")), 0),
-    });
-    expect(chunks.length).toBe(rough.chunks.length);
   });
 
   test("a dense text of megabytes is chunked in linear time", () => {

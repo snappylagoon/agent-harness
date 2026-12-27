@@ -39,7 +39,8 @@ import {
 } from "@agent-harness/agent/records/Messages";
 import { decimalAdd } from "@agent-harness/agent/records/Money";
 import { AiTurnOutcome } from "@agent-harness/agent/records/Outcome";
-import { AiMemoryRecalledSchema, budgeted, recallMessage, RECALL_MESSAGE_ID } from "@agent-harness/agent/records/Recall";
+import { promptTokens } from "@agent-harness/core";
+import { AiMemoryRecalledSchema, budgeted, recallMessage, recalledText, RECALL_MESSAGE_ID } from "@agent-harness/agent/records/Recall";
 import { AiSuspensionSchema } from "@agent-harness/agent/records/Suspension";
 import { AiAgentResponseSchema, aiAgentResponseOutputText } from "@agent-harness/agent/Response";
 import { AiAgentRequestSchema } from "@agent-harness/agent/Request";
@@ -310,7 +311,17 @@ describe("the step records", () => {
       { id: "g" },
     );
     const context = contextOf([user("u1"), assistant("a1"), generated, user("u2", "x".repeat(40))], 4);
-    expect(aiAgentContextEstimatedTokens(context)).toBe(120 + 10 + 4);
+    expect(aiAgentContextEstimatedTokens(context)).toBe(120 + 5 + 4);
+  });
+
+  test("output usage without a prompt count leaves the visible history in the estimate", () => {
+    const generated = stepMessage(
+      [AiGeneratedExtension.schema.parse({ stopReason: "end_turn", usage: usage(0, 20), model: "p:m" })],
+      { id: "g" },
+    );
+    const messages = [user("u1", " a".repeat(200)), assistant("a1")];
+    expect(aiAgentContextEstimatedTokens(contextOf([...messages, generated], 3)))
+      .toBe(aiAgentContextEstimatedTokens(contextOf(messages, 2)));
   });
 
   test("usage is summed by whom each step was for", () => {
@@ -391,11 +402,14 @@ describe("recall", () => {
   });
 
   test.each([
-    ["English prose", "uses postgres for the main store ".repeat(2), true],
-    ["CJK, a token a character", "数据库".repeat(27), false],
-    ["emoji, two tokens each", "😀".repeat(40), false],
-  ])("budgeted counts %s as the compaction estimate does", (_name, statement, fits) => {
-    expect(budgeted([candidate("a", statement, 0.5)] as never[], 5, 70)).toHaveLength(fits ? 1 : 0);
+    ["English prose", "uses postgres for the main store ".repeat(2)],
+    ["CJK", "\u6570\u636e\u5e93".repeat(27)],
+    ["emoji", "\u{1F600}".repeat(40)],
+  ])("recall budgets the rendered %s text including the lead", (_name, statement) => {
+    const fact = { id: "a", kind: "fact", statement, relevance: 0.5 };
+    const tokens = promptTokens(recalledText([fact]));
+    expect(budgeted([fact], 5, tokens)).toHaveLength(1);
+    expect(budgeted([fact], 5, tokens - 1)).toHaveLength(0);
   });
 
   test("a record that chose nothing injects nothing", () => {

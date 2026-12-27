@@ -8,7 +8,7 @@ import {
   AiUsageSchema,
   OPERATIONS,
   aiMessageModelText,
-  roughTextTokens,
+  promptTokens,
   assertNever,
   roughContextComponents,
   AiErrorCode,
@@ -503,7 +503,7 @@ export async function recallInto(context: AiAgentContext, step: AiGraphStep, nam
     return context;
   }
   const facts: AiRecalledFact[] = recall.candidates.map((c) => ({ id: c.id, kind: c.kind, statement: c.statement }));
-  const tokens = roughTextTokens(recalledText(facts));
+  const tokens = promptTokens(recalledText(facts));
   const record = AiMemoryRecalledExtension.schema.parse({ node: name, facts, judged: false, tokens });
   return await appendMessages(context, [stepMessage([record])], step);
 }

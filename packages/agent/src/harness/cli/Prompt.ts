@@ -19,7 +19,7 @@ import { multimodalInTextOut } from "@agent-harness/core/models/Capabilities";
 import { AiFileMedium } from "@agent-harness/core/Media";
 import type { AiAgentContext } from "../../records/Context";
 import type { IAiHarnessServices } from "../Services";
-import { roughTextTokens } from "@agent-harness/core/Tokens";
+import { promptTokens } from "@agent-harness/core/Tokens";
 import { operationSettings } from "../../records/Settings";
 import { compactionBudget, OVER_RATIO } from "../../default/Defaults";
 import { aiAgentContextSentMessages } from "../../records/Context";
@@ -201,10 +201,9 @@ function inlineSkillTexts(context: AiAgentContext): string[] {
 export function conversationPrompt(
   context: AiAgentContext,
   limits?: CliReplayLimits,
-  { replayHistory = true, maxInputCharacters = Infinity, countTokens = roughTextTokens }: {
+  { replayHistory = true, maxInputCharacters = Infinity }: {
     readonly replayHistory?: boolean;
     readonly maxInputCharacters?: number;
-    readonly countTokens?: (text: string) => number;
   } = {},
 ): string {
   const parts: string[] = [];
@@ -248,8 +247,8 @@ export function conversationPrompt(
     const budget = compactionBudget(window, promptLimit, output, ratio, options.summarize_over_tokens);
     // Replay can omit every old message when the reply needs most of the window.
     const promptBudget = window == null ? budget : Math.min(budget, Math.floor((window - output) * ratio));
-    const framing = countTokens(header + omission(said.length) + "\n\n");
-    let room = promptBudget - countTokens(prompt) - framing;
+    const framing = promptTokens(header + omission(said.length) + "\n\n");
+    let room = promptBudget - promptTokens(prompt) - framing;
     if (room < 0) return prompt;
     // The current input already includes instructions, skills, recall and notes.
     // Inserting history adds one blank-line separator and possibly an omission notice.
@@ -260,7 +259,7 @@ export function conversationPrompt(
       const line = said[index]!;
       const next = used + line.length + (kept.length ? 1 : 0);
       if (next + (index > 0 ? omission(index).length : 0) > available) break;
-      const cost = countTokens(line + "\n");
+      const cost = promptTokens(line + "\n");
       if (cost > room) break;
       room -= cost;
       used = next;

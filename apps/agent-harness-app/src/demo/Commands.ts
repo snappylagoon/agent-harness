@@ -5,7 +5,7 @@ import type { Script } from "@agent-harness/client-sdk/testing";
 
 import { WireErrorCode, assertNever } from "@agent-harness/client-sdk";
 import { SessionActionErrorCode } from "../../../../packages/core/src/Commands";
-import { TokenCountMethod, countTexts } from "../../../../packages/core/src/TextTokens";
+import { DEFAULT_TOKEN_COUNT_METHOD, type TokenCountMethod, countTexts } from "../../../../packages/core/src/TextTokens";
 import { TextSourceKind } from "../../../../packages/protocol/src/TextSourceKind";
 import { SkillOrigin } from "../../../../packages/core/src/SkillOrigin";
 import { SkillReferenceSource, SkillReferenceStatus } from "../../../../packages/core/src/SkillReferences";
@@ -212,7 +212,7 @@ export const skillBodyOf = (name: string): string =>
 
 export function skillTokensOf(name: string, description: string, body: string = skillBodyOf(name), files = ""): { tokens: { listing: number; body: number; files: number }; tokensMethod: TokenCountMethod } {
   const [listing = 0, bodyTokens = 0, filesTokens = 0] = countTexts([`- ${name}: ${description}`, body, files]);
-  return { tokens: { listing, body: bodyTokens, files: filesTokens }, tokensMethod: TokenCountMethod.Estimate };
+  return { tokens: { listing, body: bodyTokens, files: filesTokens }, tokensMethod: DEFAULT_TOKEN_COUNT_METHOD };
 }
 
 export const toolTokensOf = (name: string, description: string, inputSchema: unknown = { type: "object", properties: {} }): number => countTexts([JSON.stringify({ name, description, inputSchema })])[0] ?? 0;
@@ -344,7 +344,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
     const names = TOOLS.map((tool) => tool.name);
     const view = (id: string, name: string, description: string, kind: ToolGroupKind, members: readonly string[], resolved: readonly string[]) => {
       const mine = TOOLS.filter((tool) => resolved.includes(tool.name));
-      return { id, name, description, kind, members, memberCount: mine.length, enabledCount: mine.length, tokens: mine.reduce((sum, tool) => sum + 20 + tool.description.length, 0), tools: mine.map((tool) => tool.name) };
+      return { id, name, description, kind, members, memberCount: mine.length, enabledCount: mine.length, tokens: mine.reduce((sum, tool) => sum + toolTokensOf(tool.name, tool.description, TOOL_SCHEMAS[tool.name]), 0), tools: mine.map((tool) => tool.name) };
     };
     const derived = TOOL_TOPICS.map((row) => ({ row, members: names.filter((name) => toolTopicOf(name) === row.topic) }))
       .filter(({ members }) => members.length > 0)
@@ -613,13 +613,13 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
       const name = String(params.name);
       const tool = TOOLS.find((one) => one.name === name);
       if (tool !== undefined) {
-        return { tool: { ...tool, enabled: true, workspace: null, plugin: "builtin", groups: groupsOf(name, null), inputSchema: TOOL_SCHEMAS[name] ?? { type: "object", properties: {} }, outputSchema: null, server: null, scope: null, linkedSkill: null, tokens: toolTokensOf(name, tool.description, TOOL_SCHEMAS[name]), tokensMethod: TokenCountMethod.Estimate, usedBySkills: Object.keys(SKILL_TOOL_REFERENCES).filter((skill) => SKILL_TOOL_REFERENCES[skill]?.some((one) => one.name === name)) } };
+        return { tool: { ...tool, enabled: true, workspace: null, plugin: "builtin", groups: groupsOf(name, null), inputSchema: TOOL_SCHEMAS[name] ?? { type: "object", properties: {} }, outputSchema: null, server: null, scope: null, linkedSkill: null, tokens: toolTokensOf(name, tool.description, TOOL_SCHEMAS[name]), tokensMethod: DEFAULT_TOKEN_COUNT_METHOD, usedBySkills: Object.keys(SKILL_TOOL_REFERENCES).filter((skill) => SKILL_TOOL_REFERENCES[skill]?.some((one) => one.name === name)) } };
       }
       const listed = hooks.call("mcp.servers.list", {}) as { items: readonly { id: string; tools: readonly { name: string; description: string; access: string }[] }[] };
       for (const server of listed.items) {
         const found = server.tools.find((one) => one.name === name);
         if (found !== undefined) {
-          return { tool: { ...found, access: found.access === "read" ? "read" : "write", enabled: true, workspace: null, plugin: "mcp", groups: groupsOf(found.name, server.id), inputSchema: { type: "object", properties: { query: { type: "string", description: "What to look for" } }, required: ["query"] }, outputSchema: found.name.endsWith("___search") ? { type: "object", properties: { hits: { type: "array", items: { type: "string" } } } } : null, server: server.id, scope: null, linkedSkill: null, tokens: toolTokensOf(found.name, found.description), tokensMethod: TokenCountMethod.Estimate, usedBySkills: [] } };
+          return { tool: { ...found, access: found.access === "read" ? "read" : "write", enabled: true, workspace: null, plugin: "mcp", groups: groupsOf(found.name, server.id), inputSchema: { type: "object", properties: { query: { type: "string", description: "What to look for" } }, required: ["query"] }, outputSchema: found.name.endsWith("___search") ? { type: "object", properties: { hits: { type: "array", items: { type: "string" } } } } : null, server: server.id, scope: null, linkedSkill: null, tokens: toolTokensOf(found.name, found.description), tokensMethod: DEFAULT_TOKEN_COUNT_METHOD, usedBySkills: [] } };
         }
       }
       throw fail("tool_not_found", `no tool named '${name}' is mounted`);
@@ -629,7 +629,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
         context.sessionOf(params.sessionId);
       }
       return {
-        items: TOOLS.map((tool) => ({ ...tool, enabled: true, workspace: params.sessionId !== undefined && FOLDER_TOOLS.has(tool.name) ? `~/Documents/Agent Harness/${params.sessionId}` : null, plugin: "builtin", groups: [...groupsOf(tool.name, null), ...customIdsOf(tool.name)].sort(), server: null, scope: null, linkedSkill: null, tokens: toolTokensOf(tool.name, tool.description, TOOL_SCHEMAS[tool.name]), tokensMethod: TokenCountMethod.Estimate })),
+        items: TOOLS.map((tool) => ({ ...tool, enabled: true, workspace: params.sessionId !== undefined && FOLDER_TOOLS.has(tool.name) ? `~/Documents/Agent Harness/${params.sessionId}` : null, plugin: "builtin", groups: [...groupsOf(tool.name, null), ...customIdsOf(tool.name)].sort(), server: null, scope: null, linkedSkill: null, tokens: toolTokensOf(tool.name, tool.description, TOOL_SCHEMAS[tool.name]), tokensMethod: DEFAULT_TOKEN_COUNT_METHOD })),
         nextCursor: null,
       };
     },

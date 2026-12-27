@@ -57,7 +57,7 @@ export async function callModel(
   const sent = options.systemParts !== undefined && options.systemParts.length > 0 ? options.systemParts : null;
   const announced: Announced = { messageId: null, requestedAt: null, firstTokenMs: null, slotWaitMs: null };
 
-  const started = async (call: AiCallStarted): Promise<void> => {
+  const started = async (call: AiCallStarted, resolved: ModelInput): Promise<void> => {
     announced.messageId = call.messageId;
     announced.requestedAt = Date.now();
     await emitEvent(step, AiModelRequestedEvent, {
@@ -69,7 +69,7 @@ export async function callModel(
       wireId: call.wireId,
       messageId: call.messageId,
       context: request,
-      composition: compose(request),
+      composition: compose(resolved),
       systemParts: sent,
     });
   };
@@ -85,9 +85,9 @@ export async function callModel(
     });
   };
 
-  const announce = async (pending: unknown): Promise<void> => {
+  const announce = async (pending: unknown, resolved: ModelInput): Promise<void> => {
     if (pending instanceof AiCall) {
-      pending.onStarted(started);
+      pending.onStarted(call => started(call, resolved));
       pending.onRetry(retrying);
     } else {
       announced.requestedAt = Date.now();
@@ -97,7 +97,7 @@ export async function callModel(
         node,
         address: request.settings.modelId,
         context: request,
-        composition: compose(request),
+        composition: compose(resolved),
         systemParts: sent,
       });
     }
@@ -148,7 +148,7 @@ async function delta(step: AiGraphStep, announced: Announced, kind: string, inde
   await step.emit.emit(AiModelDeltaEvent, { messageId: announced.messageId, delta: piece }, { validated: true });
 }
 
-async function chatRequestOf(step: AiGraphStep, input: ModelInput): Promise<ChatRequest | AiCallError> {
+async function chatRequestOf(step: AiGraphStep, input: ModelInput): Promise<{ chat: ChatRequest; resolved: ModelInput } | AiCallError> {
   let messages = input.messages;
   if (step.files !== null && carriesStoredFile(messages)) {
     const capabilities = await step.generator.capabilities(input.settings.modelId);
@@ -161,7 +161,8 @@ async function chatRequestOf(step: AiGraphStep, input: ModelInput): Promise<Chat
     }
     messages = resolved.messages;
   }
-  const built = toChatRequest({ ...input, messages });
+  const resolved = { ...input, messages };
+  const built = toChatRequest(resolved);
   if (!built.ok) {
     return aiCallError({
       kind: AiCallErrorKind.Request,
@@ -170,21 +171,20 @@ async function chatRequestOf(step: AiGraphStep, input: ModelInput): Promise<Chat
       retryable: false,
     });
   }
-  return built.value;
+  return { chat: built.value, resolved };
 }
 
 async function makeCall(
   step: AiGraphStep,
   input: ModelInput,
-  announce: (pending: unknown) => Promise<void>,
+  announce: (pending: unknown, resolved: ModelInput) => Promise<void>,
   announced: Announced,
 ): Promise<AiTurn | AiCallError> {
   let slot: AiSlot | null = null;
   try {
-    const request = await chatRequestOf(step, input);
-    if (isAiCallError(request)) {
-      return request;
-    }
+    const prepared = await chatRequestOf(step, input);
+    if (isAiCallError(prepared)) return prepared;
+    const request = prepared.chat;
     const waiting = new AbortController();
     void step.cancellation.wait().then(() => waiting.abort());
     const admission = modelAdmission(input.settings.modelId);
@@ -197,7 +197,7 @@ async function makeCall(
     const options = { caller: aiMessagesAnswering(input.messages) };
     const observe = (pending: unknown) => {
       if (admission && pending instanceof AiCall) pending.onRetry(notice => admission.throttle(notice.error, notice.delay));
-      return announce(pending);
+      return announce(pending, prepared.resolved);
     };
     let result: AiTurn | AiCallError;
     if (step.stream) {

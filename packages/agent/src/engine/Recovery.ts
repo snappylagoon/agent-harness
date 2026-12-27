@@ -13,7 +13,8 @@ import type { AiResolvedRecoverySettings } from "../records/AgentConfig";
 import { aiAgentContextCalls } from "../records/Context";
 import type { AiAgentContext } from "../records/Context";
 import { AiToolErroredSchema, stepMessage } from "../records/Messages";
-import { CHARS_PER_TOKEN, FILL, KEEP_CHARS, messageText, shrinkToolResults } from "./Shrink";
+import { messageInputTokens, toolDefinitionTokens } from "@agent-harness/core/Tokens";
+import { FILL, KEEP_CHARS, shrinkToolResults } from "./Shrink";
 import { requestShape } from "../records/RequestShape";
 import { callModel } from "./ModelCall";
 import { emitEvent } from "./Step";
@@ -24,7 +25,7 @@ export const CONTEXT_WINDOW = "context_window_exceeded";
 export const OVERFLOW = "context_overflow";
 const E = AiReasoningEffort;
 const EFFORTS: readonly AiReasoningEffort[] = [E.Off, E.Low, E.Medium, E.High, E.XHigh, E.Max];
-export { CHARS_PER_TOKEN, KEEP_CHARS };
+export { KEEP_CHARS };
 
 /** The reason on `model.retrying` when a request was sent again without the reasoning blocks of its history. */
 export const REASONING_REPLAY_REFUSED = "reasoning_replay_refused";
@@ -309,7 +310,7 @@ async function shrunkRetry(
   }
   let shrunken: readonly [ModelInput, Record<string, number>] | null;
   try {
-    shrunken = shrink(request, window);
+    shrunken = shrink(request, window, capabilities?.input.maxPromptTokens);
   } catch (failure) {
     log.exception(`could not shrink the request to ${request.settings.modelId}`, failure);
     shrunken = null;
@@ -326,14 +327,12 @@ async function shrunkRetry(
   return [retried, smaller];
 }
 
-export function shrink(request: ModelInput, window: number | null): readonly [ModelInput, Record<string, number>] | null {
-  let room: number | null = null;
-  if (window !== null) {
-    const reserve = request.settings.kind === "text" ? request.settings.maxOutputTokens : 0;
-    room = Math.trunc(Math.max(window - reserve, 0) * CHARS_PER_TOKEN * FILL);
-  }
-  const extraChars = request.system !== null ? messageText(request.system).length : 0;
-  const shrunk = shrinkToolResults(request.messages, { extraChars, room });
+export function shrink(request: ModelInput, window: number | null, promptLimit?: number | null): readonly [ModelInput, Record<string, number>] | null {
+  const reserve = request.settings.kind === "text" ? request.settings.maxOutputTokens : 0;
+  const limit = Math.min(window === null ? Infinity : Math.max(window - reserve, 0), promptLimit ?? Infinity);
+  const room = Number.isFinite(limit) ? Math.floor(limit * FILL) : null;
+  const extraTokens = (request.system ? messageInputTokens(request.system) : 0) + toolDefinitionTokens(request.tools);
+  const shrunk = shrinkToolResults(request.messages, { extraTokens, room });
   if (shrunk === null) {
     return null;
   }

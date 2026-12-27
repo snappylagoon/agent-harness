@@ -241,7 +241,7 @@ test.each([
     metadata: { trigger: TurnTrigger.JobResult, job_id: id },
     settings: AiAgentConfigSchema.parse({ generation: { text: { model: "mock:small", maxOutputTokens } } }),
   });
-  // Each " a" is a single o200k token. Character heuristics would admit all three.
+  // Each " a" is a single o200k token. Two messages also pay four framing tokens each.
   await send("a", " a".repeat(100));
   const b = await send("b", " b".repeat(372));
   const c = await send("c", "extra");

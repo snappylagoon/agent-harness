@@ -71,11 +71,11 @@ describe("skills.get and skills.list", () => {
   test("a skill and a tool carry an estimated token cost counted by the shared counter", async () => {
     const host = await open();
     const reader = (await host.listSkills({ caller: ann })).items.find((one) => one.name === "reader");
-    expect(reader?.tokensMethod).toBe("estimate");
+    expect(reader?.tokensMethod).toBe("o200k_base");
     expect(reader?.tokens.listing).toBeGreaterThan(0);
     expect(reader?.tokens).toEqual({ listing: reader?.tokens.listing as number, body: roughTextTokens((await host.getSkill("reader", { caller: ann })).body), files: 0 });
     const tool = (await host.listTools({ caller: ann })).items.find((one) => one.name === "file_read");
-    expect(tool?.tokensMethod).toBe("estimate");
+    expect(tool?.tokensMethod).toBe("o200k_base");
     expect(tool?.tokens).toBeGreaterThan(0);
   });
 
@@ -97,7 +97,7 @@ describe("tools.get", () => {
     const host = await open();
     expect((await host.getTool("file_read")).usedBySkills).toEqual(["reader"]);
     expect((await host.getTool("file_write")).usedBySkills).toEqual(["reader"]);
-    expect((await host.getTool("file_read")).usedBySkills).toEqual([]);
+    expect((await host.getTool("http_get")).usedBySkills).toEqual([]);
   });
 });
 

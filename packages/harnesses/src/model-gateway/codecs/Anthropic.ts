@@ -1,7 +1,7 @@
 import {
   repr,
   assertNever,
-  roughTextTokens,
+  promptTokens,
   type AiCallError,
   AiStopReason,
   isAiCallError,
@@ -306,7 +306,7 @@ function knobsOf(body: Block): Record<string, unknown> {
 
 export function estimateTokens(body: Readonly<Record<string, unknown>>): number {
   const sized = { system: body.system, messages: body.messages, tools: body.tools };
-  return Math.max(1, roughTextTokens(JSON.stringify(sized)));
+  return Math.max(1, promptTokens(JSON.stringify(sized)));
 }
 
 

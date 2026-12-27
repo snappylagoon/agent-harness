@@ -120,7 +120,7 @@ export { aiMessageExtensions, aiMessageToolResults, aiMessageToolUses, defineExt
 export { TurnTrigger } from "./TurnTrigger";
 export { AI_CACHE_TTLS, AiCacheTtl } from "./Messages";
 export { roughContextShares, roughTokenCounter } from "./Tokens";
-export { DEFAULT_TOKEN_COUNT_METHOD, TokenCountMethod, countTexts, roughTextTokens } from "./TextTokens";
+export { DEFAULT_TOKEN_COUNT_METHOD, TokenCountMethod, countTexts, promptTokens, roughTextTokens } from "./TextTokens";
 export type { TextTokenCounter } from "./TextTokens";
 export { sumUsd, compareUsd, isDecimalUsd } from "./models/Pricing";
 export type { AiContextShares } from "./Tokens";

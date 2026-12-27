@@ -106,7 +106,7 @@ describe("hydrate closes the open calls of an ended turn", () => {
 });
 
 describe("fit history", () => {
-  const big = "x".repeat(400);
+  const big = " a".repeat(100);
   const turns: [SessionTurn, AiMessage[]][] = [
     [ended("t1", 0), [aiMessageFromText(AiRole.USER, big, { id: "a" })]],
     [ended("t2", 1), [aiMessageFromText(AiRole.USER, big, { id: "b" })]],
@@ -117,6 +117,12 @@ describe("fit history", () => {
     const history: HistoryOptions = { strategy: HistoryStrategy.Summarize };
     expect(fitHistory(turns, history)).toHaveLength(3);
     expect(fitHistory(turns, {})).toHaveLength(3);
+  });
+
+  test("a full history window stops before inspecting older turns", () => {
+    const older = [ended("old", 0), []] as [SessionTurn, AiMessage[]];
+    Object.defineProperty(older, 1, { get: () => { throw new Error("read outside the window"); } });
+    expect(fittedTurns([older, ...turns], { strategy: HistoryStrategy.Window, window_tokens: 104 }).at(-1)?.[0].id).toBe("t3");
   });
 
   test("a window drops the earliest whole turns until what is left fits, in steps", () => {

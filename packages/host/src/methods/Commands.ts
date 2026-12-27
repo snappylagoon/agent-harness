@@ -1,5 +1,5 @@
 
-import { AiErrorCode, CommandErrorCode, InspectErrorCode, SCRIPT_TOOL_PREFIX, SKILL_TURN_TOOLS, SkillReferenceSource, TokenCountMethod, assertNever, countTexts } from "@agent-harness/core";
+import { AiErrorCode, CommandErrorCode, InspectErrorCode, SCRIPT_TOOL_PREFIX, SKILL_TURN_TOOLS, SkillReferenceSource, DEFAULT_TOKEN_COUNT_METHOD, type TokenCountMethod, assertNever, countTexts } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { SkillOrigin } from "@agent-harness/core/SkillOrigin";
 import { CommandKind, CommandRequires, PluginCategory, PluginStatus, loadPluginManifest, manifestFolderOf, pluginKind } from "@agent-harness/kernel";
@@ -305,7 +305,7 @@ function skillTokens(name: string, entry: ISkillEntry): { readonly tokens: Skill
   const listing = `- ${name}: ${skillSummary({ description: entry.description ?? "", whenToUse: skill?.whenToUse ?? null })}`;
   const files = Object.entries(skill?.files ?? {}).map(([path, text]) => `${path}\n${text}`).join("\n");
   const [listingTokens = 0, bodyTokens = 0, filesTokens = 0] = countTexts([listing, entry.render(), files]);
-  return { tokens: { listing: listingTokens, body: bodyTokens, files: filesTokens }, tokensMethod: TokenCountMethod.Estimate };
+  return { tokens: { listing: listingTokens, body: bodyTokens, files: filesTokens }, tokensMethod: DEFAULT_TOKEN_COUNT_METHOD };
 }
 
 const INTERNAL_SKILLS_MODULE = "@agent-harness/plugin-skills/Internal";
@@ -736,7 +736,7 @@ export async function getTool(host: IHost, name: string): Promise<ToolDetailed> 
     outputSchema: entry.outputSchema ?? null,
     server: toolServerOf(name),
     tokens: definitionTokens(name, entry),
-    tokensMethod: TokenCountMethod.Estimate,
+    tokensMethod: DEFAULT_TOKEN_COUNT_METHOD,
     usedBySkills: usedBySkills(host, name),
     groups,
     scope: null,
@@ -792,7 +792,7 @@ export async function listTools(host: IHost, input: { readonly caller: AiCaller;
       taken.add(row.name);
       pluggedTurnTools.push({
         name: row.name, description: row.description, access: row.access, enabled: (row.state === undefined || row.state === "active") && (enabled === null || enabled.includes(row.name)), workspace: null, plugin, server: null,
-        tokens: definitionTokens(row.name, { description: row.description }), tokensMethod: TokenCountMethod.Estimate, groups: groups.get(row.name) ?? [], scope: row.scope ?? null, linkedSkill: row.skill ?? null,
+        tokens: definitionTokens(row.name, { description: row.description }), tokensMethod: DEFAULT_TOKEN_COUNT_METHOD, groups: groups.get(row.name) ?? [], scope: row.scope ?? null, linkedSkill: row.skill ?? null,
       });
     }
     return {
@@ -805,7 +805,7 @@ export async function listTools(host: IHost, input: { readonly caller: AiCaller;
         plugin: plugin ?? null,
         server: toolServerOf(id),
         tokens: definitionTokens(id, entry),
-        tokensMethod: TokenCountMethod.Estimate,
+        tokensMethod: DEFAULT_TOKEN_COUNT_METHOD,
         groups: groups.get(id) ?? [],
         scope: null,
         linkedSkill: null,

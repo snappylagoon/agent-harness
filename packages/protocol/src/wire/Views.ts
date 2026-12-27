@@ -1235,7 +1235,7 @@ export const OperationRun = z.object({
 export const OperationRunDetail = OperationRun.extend({ attempts: z.array(OperationAttempt) });
 
 
-export const TokenCountMethodWire = z.enum(["estimate"]).meta({ description: "How the count was made: `estimate` (a rough count by character class, never exact). A real tokenizer would add a value here" });
+export const TokenCountMethodWire = z.enum(["estimate", "o200k_base"]).meta({ description: "Local text encoding used for counting. Older hosts report estimate for character-based counts." });
 
 export const ModelCatalogueKind = z.enum(["model", "provider", "link", "lab"]);
 export const ModelCatalogueOrigin = z.enum(["shipped", "user", "patched"]);

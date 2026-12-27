@@ -26,13 +26,14 @@ stored records and old summary runs stay readable) and `AiContextCompacted` (wri
    With no cap or known limit, apply the percentage and reply reserve to a fallback window of 200,000 tokens.
    This estimate does not change the model catalogue. On startup, the built-in Chat settings upgrade from the previous 120,000-token cap if the settings still
    match that built-in version. Customized settings keep their chosen cap.
-2. **The size is the provider's count, then a rough one.** The input plus output tokens of the last model call are the base (a
-   summary makes that count stale). What was appended since, or all of it for a new conversation or a history loaded from
-   storage, is counted by `AiTokenCounter` (`packages/core/src/Tokens.ts`). The default, `roughTokenCounter`, counts by character
-   class: prose a quarter token a character, punctuation (JSON, code) half, Chinese/Japanese/Korean one, emoji two, an image or
-   other file a flat 1,600 (its bytes are never counted as text; an inline file (document) or audio file is dearer, one token for every
-   40 bytes), and 4 for each message's framing. A real tokenizer is given as `counter` (to `Summarize`, to `conversationGraph`, or
-   to the registry agent's `compaction`). The session `window` strategy uses the same count.
+2. **Size follows provider usage and local tokenization.** After a model call the last reported input and output
+   form the base. Appended messages are counted locally. A summary invalidates that base. A cold context includes the
+   rendered system message, skills, tool definitions and visible messages. The shared counter in `core/src/TextTokens.ts`
+   uses `o200k_base` for text, including tool arguments, results and recall. Message framing adds four tokens. File
+   estimates start at 1,600 tokens and grow for large inline documents and audio. Session history windows, summary
+   targets and CLI replay use the same text tokenizer. An explicit `counter` still overrides the default.
+   On context overflow the built-in loop budgets tool results against 80% of the smaller available input limit,
+   charging system content, tool definitions, message framing and cut notices. Only the retry copy changes.
 3. **The cut is on a safe boundary.** What is covered ends before a user message that follows a finished answer (or an earlier
    summary), so a tool call is never separated from its result. `keepRecentTurns` (default 2, `KEEP_RECENT_TURNS` in `default/Defaults.ts`) turns stay as they are, the one in
    flight among them. A turn too long on its own has its tool loop cut instead: from just after its question to the end of a
@@ -230,8 +231,8 @@ When a turn closes (`TurnClose.close`), `decideCheckpoint` compares the counters
 
 - **No `PostCompact` hook for `AiContextCompacted`.** The hook fires only from the `summaries.session` `operation.completed` event.
 
-- **A real tokenizer.** The seam exists and the default is better than four characters a token, but it is still an estimate; the
-  provider's count of the last call is the only exact number, and it is one call stale.
+- **Provider differences.** Model vocabularies, framing and media accounting can differ from local counts.
+  Provider usage remains authoritative for the request it describes.
 - **Summary-of-summary drift.** A summary that covers an earlier summary summarises its text; each generation can lose detail.
   Nothing re-reads the covered originals. `keep` is the only control.
 - **Quality checks.** Nothing verifies that a summary kept the facts, decisions and tool results it should; the scripted

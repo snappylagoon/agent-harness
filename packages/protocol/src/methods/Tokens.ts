@@ -14,7 +14,7 @@ export const tokens = methodsOf([
     method: "tokens.count",
     transport: "rest",
     rest: { verb: "POST", route: `${HARNESS_PREFIX}/tokens/count`, status: 200 },
-    summary: "Count the tokens of some texts with the host's one counter: an estimate, never exact. The counts have the order and the length of the texts. No model is called",
+    summary: "Count text tokens locally in input order. Provider-specific usage may differ. No model is called",
     params: z.strictObject({
       texts: z.array(z.string().max(TOKENS_COUNT_MAX_CHARS)).min(1).max(TOKENS_COUNT_MAX_TEXTS).meta({ description: `1 to ${TOKENS_COUNT_MAX_TEXTS} texts, each at most ${TOKENS_COUNT_MAX_CHARS} characters` }),
     }),

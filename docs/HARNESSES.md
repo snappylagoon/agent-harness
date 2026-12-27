@@ -213,7 +213,7 @@ Facts behind it:
   and escaping as the model path) and their `[name](attachment:<id>)` link becomes the label; a file that cannot be read
   keeps its link and gets a short note instead of failing the turn. The recorded messages keep the `stored_file` reference.
   Current-message PNG, JPEG, GIF and WebP images use Codex data URLs, Claude Code image blocks in a single JSON frame followed by EOF, Pi temporary `@file` arguments, or ACP image blocks when the peer advertises image support. Codex and ACP also resolve images on steering messages. History replay stays text-only. Pi temporary images are removed when the invocation ends.
-  Replay keeps the newest complete messages within the model and compaction budgets. Codex uses the local
+  Replay keeps the newest complete messages within the model and compaction budgets. All CLI bindings use the local
   `o200k_base` tokenizer for prompt text. A provider with a different vocabulary may report a different count.
   Codex also limits the assembled input to 1,048,576 characters. The current request, instructions, skills and notes
   take precedence over history. The omission notice appears only when it fits. If the current input alone exceeds

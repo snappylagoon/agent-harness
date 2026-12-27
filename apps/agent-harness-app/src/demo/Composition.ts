@@ -1,3 +1,4 @@
+import { promptTokens as tokens } from "../../../../packages/core/src/TextTokens";
 import type { DemoTurn } from "./Backend";
 import { money } from "./Context";
 
@@ -17,7 +18,6 @@ const DEMO_OUTPUT_COST = 0.00016;
 
 export type DemoComponent = { kind: string; name: string | null; tokens: number; estimatedTokens: number; costUsd: string | null };
 
-const tokens = (text: string): number => Math.ceil(text.length / 4);
 
 function apportion(weights: readonly number[], total: number): number[] {
   const sum = weights.reduce((acc, weight) => acc + weight, 0);

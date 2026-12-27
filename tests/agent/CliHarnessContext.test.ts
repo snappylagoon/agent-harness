@@ -130,9 +130,9 @@ describe("conversationPrompt context forwarding", () => {
     expect(conversationPrompt(context, limits)).toContain("oldest ");
   });
 
-  test("Codex tokenizes dense replay and treats special token spellings as literal text", () => {
+  test("all CLI replay tokenizes dense input and treats special token spellings as literal text", () => {
     const context = agentContext([user("old", " a".repeat(3000)), user("now", "<|endoftext|>")], { turnLength: 1 });
-    const prompt = new CodexBinding().prompt(context, { maxPromptTokens: 3000 });
+    const prompt = conversationPrompt(context, { maxPromptTokens: 3000 });
     expect(prompt).toContain("1 earlier messages are left out");
     expect(prompt.endsWith("<|endoftext|>")).toBe(true);
   });

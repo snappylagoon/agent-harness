@@ -38,7 +38,7 @@ const ADDRESS = "test:m";
 const say = (id: string, text: string): AiMessage => aiMessageFromText(AiRole.USER, text, { id });
 const heard = (id: string, text: string): AiMessage => aiMessageFromText(AiRole.ASSISTANT, text, { id });
 const reply = (summary: string): ReturnType<typeof answer> => answer(JSON.stringify({ summary, left_out: "" }));
-const prose = (tokens: number): string => "word ".repeat(Math.ceil(tokens / 1.25)).trim();
+const prose = (tokens: number): string => "word ".repeat(tokens).trim();
 const lastUser = (generator: ScriptedGenerator, at = -1): string => {
   const request = generator.requests.at(at);
   return request === undefined ? "" : (chatSaid(request)[0]?.text ?? "");

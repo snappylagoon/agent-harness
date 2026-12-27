@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, rmSync } from "node:fs";
+import { closeSync, cpSync, existsSync, openSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve, win32 } from "node:path";
 import { ACTIVE_MANAGED_DIRECTORY } from "../apps/agent-harness-app/scripts/ManagedActiveResources";
 
@@ -171,7 +171,12 @@ export function clearStaleRegistration(root: string, dataDir: string, ports: Reg
     return { cleared: false, note: "the registration has no usable owner identity, left alone" };
   }
   const why = staleRegistration(registration, installed);
-  const inUse = () => ports.running().some((one) => one.id === ownerPid || (one.path !== null && norm(one.path) === norm(helper)));
+  const inUse = () => ports.running().some((one) => {
+    if (one.id === ownerPid) return true;
+    if (!one.path || normalPath(one.path) !== normalPath(helper)) return false;
+    const args = ownerArguments(one);
+    return !args || args[5] === normalPath(deployment);
+  });
   if (inUse()) return { cleared: false, note: why === null ? "the matching registration has a running owner" : "the registration is of another build but its helper is running: quit the app first" };
   const backup = `${deployment}-backup-${stamp}`;
   ports.backup(deployment, backup);
@@ -196,68 +201,112 @@ function ownerBusy(lock: string): boolean {
   }
 }
 
-export const DesktopLaunch = { Start: "start", Reconnect: "reconnect", Busy: "busy" } as const;
-type DesktopLaunch = typeof DesktopLaunch[keyof typeof DesktopLaunch];
-
-export function desktopLaunchState(deployment: string, helper: string, busy = ownerBusy, read = (file: string) => readFileSync(file, "utf8")): DesktopLaunch {
-  if (!busy(join(deployment, "owner.lock"))) return DesktopLaunch.Start;
-  try {
-    const record = JSON.parse(read(join(deployment, "native-desktop-registration.json"))) as DesktopRegistration;
-    const program = record?.helper?.program;
-    if (typeof program === "string" && normalPath(program) === normalPath(helper)) return DesktopLaunch.Reconnect;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-  }
-  return DesktopLaunch.Busy;
-}
-
 const normalPath = (path: string) => norm(path).replace(/^\\\\\?\\/, "");
 
-/** Only a live desktop in another build may redirect an unpinned local launch. */
-export function otherDesktopOwner(running: readonly Running[], deployment: string, debug: string): number | null {
-  for (const owner of running) {
-    if (!owner.path || owner.name.toLowerCase() !== "owner.exe" || !owner.command) continue;
-    const client = /--desktop-client\s+(\d+)\s+\d+\s+/.exec(owner.command);
-    if (!client || owner.parentId !== Number(client[1])) continue;
-    const target = /(?:^|\s)(?:"([^"]+)"|(\S+))\s*$/.exec(owner.command);
-    if (!target || normalPath(target[1] ?? target[2]!) !== normalPath(deployment)) continue;
-    const app = running.find((one) => one.id === owner.parentId);
-    if (!app?.path || win32.basename(app.path).toLowerCase() !== "agent-harness-app.exe") continue;
-    const directory = normalPath(win32.dirname(app.path));
-    if (directory !== normalPath(debug) && normalPath(owner.path).startsWith(directory + "\\managed\\")) return app.id;
-  }
-  return null;
+function ownerArguments(owner: Running): string[] | null {
+  const args = owner.command?.match(/"[^"]*"|\S+/g)?.map((arg) => normalPath(arg.replace(/^"|"$/g, "")));
+  if (!owner.path || !args || args.length !== 6 || args[0] !== normalPath(owner.path) || args[1] !== "--desktop-client"
+      || !win32.isAbsolute(args[5]!) || win32.basename(args[5]!) !== "deployment"
+      || args[4] !== win32.join(win32.dirname(args[5]!), "source")) return null;
+  return args;
 }
 
-export async function awaitDesktopLaunch(helper: string, preview: boolean): Promise<void> {
-  if (preview) {
-    const roaming = process.env.APPDATA;
-    if (!roaming) throw new Error("Missing APPDATA for desktop preview");
-    const data = join(roaming, "com.agentharness.desktop-preview");
-    mkdirSync(data, { recursive: true });
-    process.env.AGENT_HARNESS_DATA_DIR = data;
-    console.log("Using separate desktop preview data at " + data);
+type DesktopOwner = { pid: number; birth: string; path: string; ownerId: number };
+
+/** A checkout path alone cannot identify the app that owns this database. */
+export function desktopOwner(running: readonly Running[], deployment: string): DesktopOwner | null {
+  const matches: DesktopOwner[] = [];
+  for (const owner of running) {
+    if (!owner.path || owner.name.toLowerCase() !== "owner.exe" || !owner.command) continue;
+    const args = ownerArguments(owner);
+    if (!args || args[5] !== normalPath(deployment)) continue;
+    const pid = owner.parentId;
+    if (!pid || args[2] !== String(pid) || !/^[1-9]\d*$/.test(args[3]!)) continue;
+    const app = running.find((one) => one.id === pid);
+    if (!app?.path || app.name.toLowerCase() !== "agent-harness-app.exe" || !win32.isAbsolute(app.path)
+        || win32.basename(app.path).toLowerCase() !== "agent-harness-app.exe") continue;
+    const generation = win32.basename(win32.dirname(owner.path));
+    if (!isGeneration(generation) || normalPath(owner.path) !== normalPath(win32.join(win32.dirname(app.path), "managed", generation, "owner.exe"))) continue;
+    matches.push({ pid, birth: args[3]!, path: app.path, ownerId: owner.id });
   }
+  return matches.length === 1 ? matches[0]! : null;
+}
+
+// Stop the verified desktop first. WebView2 releases its profile when the
+// client exits. Killing the browser tree first can strand the profile lock.
+function stopDesktopOwner(owner: DesktopOwner): void {
+  const script = [
+    "$ErrorActionPreference='Stop'",
+    "$app=Get-Process -Id $env:SWAP_PID",
+    "$owner=Get-Process -Id $env:SWAP_OWNER",
+    "$null=$app.Handle",
+    "$null=$owner.Handle",
+    "if ($app.StartTime.ToFileTimeUtc().ToString() -ne $env:SWAP_BIRTH -or $app.Path -ne $env:SWAP_PATH -or $app.HasExited -or $owner.HasExited) {exit 2}",
+    "$app.Kill()",
+    "if (!$app.WaitForExit(3000)) {exit 3}",
+    "if (!$owner.WaitForExit(4000)) {& $env:SWAP_TASKKILL /PID $owner.Id /T /F}",
+    "if (!$owner.WaitForExit(4000)) {exit 4}",
+    "exit 0",
+  ].join("; ");
+  const result = spawnSync(systemBinary("WindowsPowerShell", "v1.0", "powershell.exe"), ["-NoProfile", "-NonInteractive", "-Command", script], {
+    env: { ...process.env, SWAP_PID: String(owner.pid), SWAP_OWNER: String(owner.ownerId), SWAP_BIRTH: owner.birth, SWAP_PATH: owner.path, SWAP_TASKKILL: systemBinary("taskkill.exe") },
+    encoding: "utf8", windowsHide: true, timeout: 18000,
+  });
+  if (result.status !== 0) throw new Error("Could not confirm desktop shutdown for PID " + owner.pid + " " + (result.stderr?.trim() || result.error?.message || result.status));
+}
+
+// WebView2 opens this file with delete access. Bun's shared open permits
+// deletion, so use a Windows handle without FileShare.Delete to detect it.
+function waitForWebView(data: string): void {
+  const script = [
+    "$ErrorActionPreference='Stop'",
+    "$timer=[Diagnostics.Stopwatch]::StartNew()",
+    "$report=0",
+    "while ($timer.Elapsed.TotalSeconds -lt 90) {",
+    "  try {",
+    "    $handle=[IO.File]::Open($env:SWAP_WEBVIEW_LOCK, 'Open', 'Read', 'ReadWrite')",
+    "    $handle.Dispose()",
+    "    exit 0",
+    "  } catch {",
+    "    $code=$_.Exception.GetBaseException().HResult -band 65535",
+    "    if ($code -in 2,3) {exit 0}",
+    "    if ($code -notin 5,32,33) {throw}",
+    "  }",
+    "  if ($timer.Elapsed.TotalSeconds -ge $report) {Write-Output ('Waiting for WebView2 to release the profile, elapsed ' + [int]$timer.Elapsed.TotalSeconds + 's'); $report+=10}",
+    "  Start-Sleep -Milliseconds 250",
+    "}",
+    "exit 124",
+  ].join("\n");
+  const result = spawnSync(systemBinary("WindowsPowerShell", "v1.0", "powershell.exe"), ["-NoProfile", "-NonInteractive", "-Command", script], {
+    env: { ...process.env, SWAP_WEBVIEW_LOCK: join(data, "webview", "EBWebView", "lockfile") },
+    stdio: "inherit", windowsHide: true, timeout: 95000,
+  });
+  if (result.status !== 0) throw new Error("STALE: WebView2 profile release unconfirmed at " + data);
+}
+
+export async function awaitDesktopLaunch(): Promise<void> {
   const data = appData();
   if (data === null) throw new Error("Missing desktop data folder. Check APPDATA.");
   const deployment = join(data, "managed-desktop", "deployment");
-  // During a rebuild swap, Windows may still be releasing the previous owner.
-  const deadline = performance.now() + 3000;
-  while (desktopLaunchState(deployment, helper) === DesktopLaunch.Busy) {
-    if (performance.now() >= deadline) {
-      if (!preview && !process.env.AGENT_HARNESS_DATA_DIR) {
-        const pid = otherDesktopOwner(listRunning(), deployment, resolve(helper, "../../.."));
-        if (desktopLaunchState(deployment, helper) !== DesktopLaunch.Busy) break;
-        if (pid !== null) {
-          console.log("Desktop PID " + pid + " in another checkout owns the default profile. Opening this build with separate preview data.");
-          return awaitDesktopLaunch(helper, true);
-        }
-      }
-      throw new Error("Desktop profile in use at " + data + ". Close the desktop using this profile and retry the run command. No rebuild needed.");
+  const lock = join(deployment, "owner.lock");
+  if (ownerBusy(lock)) {
+    const owner = desktopOwner(listRunning(), deployment);
+    if (owner && ownerBusy(lock)) {
+      console.log("Swapping desktop PID " + owner.pid + " on the same profile at " + data);
+      stopDesktopOwner(owner);
     }
-    await Bun.sleep(150);
+    const deadline = performance.now() + 15000;
+    while (ownerBusy(lock)) {
+      if (performance.now() >= deadline) throw new Error("STALE: desktop profile still locked at " + data + ". No other profile was opened.");
+      await Bun.sleep(150);
+    }
   }
+  waitForWebView(data);
+  process.env.AGENT_HARNESS_DATA_DIR = data;
   checkLocalDesktopRegistration();
+  if (existsSync(join(deployment, "native-desktop-registration.json")) || ownerBusy(lock)) {
+    throw new Error("Cannot confirm exclusive access to " + data + ". No second desktop was started.");
+  }
 }
 
 export function checkLocalDesktopRegistration(root: string = ROOT): void {

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { HARNESS_NAME as NAME } from "@agent-harness/core/Identity";
 
-import { DesktopLaunch, desktopLaunchState, otherDesktopOwner, DesktopCleanupMode, planDesktopCleanup, descendantsOf, instanceProcessesOf, staleOf, stopInstanceProcesses, stopStaleDesktop } from "../../scripts/StopStaleDesktop";
+import { desktopOwner, DesktopCleanupMode, planDesktopCleanup, descendantsOf, instanceProcessesOf, staleOf, stopInstanceProcesses, stopStaleDesktop } from "../../scripts/StopStaleDesktop";
 import type { Running } from "../../scripts/StopStaleDesktop";
 
 
@@ -65,36 +65,27 @@ test("shutdown remains bounded and reports the surviving checkout process", () =
 import { clearStaleRegistration, staleRegistration } from "../../scripts/StopStaleDesktop";
 import type { RegistrationPorts } from "../../scripts/StopStaleDesktop";
 
-describe("launching a built desktop", () => {
-  const helper = win("C:", "managed", "owner.exe");
-  test.each([
-    ["released lease with lock file left behind", false, null, DesktopLaunch.Start],
-    ["live owner after registration retirement", true, null, DesktopLaunch.Busy],
-    ["live owner in another checkout", true, win("D:", "managed", "owner.exe"), DesktopLaunch.Busy],
-    ["matching native registration", true, "\\\\?\\" + helper, DesktopLaunch.Reconnect],
-  ] as const)("%s", (_, busy, program, expected) => {
-    const read = () => {
-      if (program === null) throw Object.assign(new Error(), { code: "ENOENT" });
-      return JSON.stringify({ helper: { program } });
-    };
-    expect(desktopLaunchState("deployment", helper, () => busy, read)).toBe(expected);
+describe("desktop swap by profile", () => {
+  const data = win("C:", "App Data", "managed-desktop");
+  const deployment = win(data, "deployment");
+  const dir = win("C:", "other checkout", "debug");
+  const app = one(5, APP, win(dir, APP));
+  const path = win(dir, "managed", "a".repeat(64), "owner.exe");
+  const owner = (target: string, parentId = 5) => ({
+    ...one(6, "owner.exe", path, '"' + path + '" --desktop-client 5 134427965125652574 "\\\\?\\' + win(data, "source") + '" "\\\\?\\' + target + '"'),
+    parentId,
   });
-});
-
-describe("automatic preview for another checkout", () => {
-  const deployment = win("C:", "App Data", "managed-desktop", "deployment");
-  const other = win("C:", "other", "debug");
-  const local = win(TARGET, "debug");
+  test("identifies the app and exact birth across checkouts", () => {
+    expect(desktopOwner([app, owner(deployment)], deployment)).toEqual({ pid: 5, birth: "134427965125652574", path: win(dir, APP), ownerId: 6 });
+  });
   test.each([
-    ["verified owner", other, deployment, 5, 5],
-    ["same build", local, deployment, 5, null],
-    ["another profile", other, deployment + "-other", 5, null],
-    ["exited parent", other, deployment, 9, null],
-  ] as const)("%s", (_, dir, target, client, expected) => {
-    const app = one(5, APP, win(dir, APP));
-    const owner = one(6, "owner.exe", win(dir, "managed", "gen", "owner.exe"),
-      'owner.exe --desktop-client ' + client + ' 123 source "\\\\?\\' + target + '"');
-    expect(otherDesktopOwner([app, { ...owner, parentId: client }], deployment, local)).toBe(expected);
+    ["other profile", [app, owner(deployment + "-other")]],
+    ["missing app", [owner(deployment)]],
+    ["wrong parent", [app, owner(deployment, 9)]],
+    ["ambiguous owners", [app, owner(deployment), { ...owner(deployment), id: 8 }]],
+    ["mismatched image", [app, { ...owner(deployment), path: win("C:", "owner.exe") }]],
+  ] as const)("preserves %s", (_, running) => {
+    expect(desktopOwner(running, deployment)).toBeNull();
   });
 });
 
@@ -132,6 +123,12 @@ describe("a desktop registration", () => {
     const result = clearStaleRegistration(ROOT, win("C:", "Data"), ports, "STAMP");
     expect(result.cleared).toBe(true);
     expect(calls).toEqual([`backup ${win("C:", "Data", "managed-desktop", "deployment")}-backup-STAMP`, `remove ${win("C:", "Data", "managed-desktop", "deployment", "native-desktop-registration.json")}`]);
+  });
+
+  test("the same helper serving another database does not keep a dead registration alive", () => {
+    const path = helper("same").helper.program;
+    const { ports } = files(generation, [one(6, "owner.exe", path, path + " --desktop-client 8 123 D:\\Other\\source D:\\Other\\deployment")]);
+    expect(clearStaleRegistration(ROOT, win("C:", "Data"), ports).cleared).toBe(true);
   });
 
   test("a matching registration is retired when its owner has exited", () => {

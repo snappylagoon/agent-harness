@@ -38,11 +38,9 @@ The page sends only a profile name. It never sends a command line. The native co
 
 A failed or canceled build leaves the running app alone. A failure in the swap leaves no app running; the log says why, and `bun run app:desktop:local` starts one by hand.
 
-**Running a completed build on Windows.** `bun run app:desktop:local` builds and launches the desktop. To launch the existing build, use `bun run app:desktop:local:run`. A desktop can retire its registration while it still owns the profile. The launcher checks the exclusive deployment lock and allows three seconds for a previous owner to exit. A matching registration can reconnect through the native launcher.
+**Running a completed build on Windows.** `bun run app:desktop:local` builds and launches the desktop. To launch the existing build, use `bun run app:desktop:local:run`. Both commands use the original session database. In-app swaps pass the running data directory explicitly.
 
-If a live desktop in another checkout owns the default profile, the launcher prints its PID and opens the new build with separate persistent data in `%APPDATA%\com.agentharness.desktop-preview`. This profile has its own database and WebView folder. Use `bun run app:desktop:local:preview` to select it directly. To use the original sessions, close the desktop that owns them and run the existing build again.
-
-In-app swaps pass the original data directory explicitly. The launcher never switches an explicit `AGENT_HARNESS_DATA_DIR`, an occupied preview, or an unidentified lock to another profile. Close the preview before rebuilding its checkout.
+The launcher checks the exclusive deployment lock even if the desktop has retired its registration. For a live owner, it checks the exact deployment and source paths, helper generation, parent process, executable and Windows process creation time. It stops the verified desktop first so WebView2 can release the profile. It gives the managed owner four seconds to exit before stopping its remaining process tree. This interrupts active work in that instance. The launcher waits for both the deployment lock and the WebView2 profile lock to be released. WebView2 can remain busy after the engine exits. The launcher reports progress every ten seconds and stops after 90 seconds if WebView2 still owns its lock. A matching registration alone cannot authorize another window to use the old engine. The launcher backs up the old deployment before clearing an exited owner's registration. If ownership or shutdown cannot be confirmed, the launch stops without opening a different profile.
 
 **One runner at a time.** `<data>/rebuild/lock` names the runner's process; a lock whose status is older than 30 seconds is taken over. A second start answers `rebuild_running`.
 

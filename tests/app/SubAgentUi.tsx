@@ -15,7 +15,7 @@ import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Do
 
 const body = () => within(document.body);
 
-async function swarm(message = "delegate a swarm") {
+async function swarm(message = "delegate a swarm", copies = 1) {
   const demo = createDemoBackend({ validate: true });
   const connection: Connection = { mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() };
   const { client } = connection;
@@ -24,6 +24,10 @@ async function swarm(message = "delegate a swarm") {
   const wanted = message.includes("swarm") ? ["final_answer", "awaiting_approval", "running", "failed"] : message.includes("delegate") ? ["final_answer"] : [];
   await waitFor(async () => expect((await client.sessions.children({ sessionId: session.id })).items.map((child): string | null => child.turnState)).toEqual(wanted));
   const children = (await client.sessions.children({ sessionId: session.id })).items;
+  if (copies > 1) {
+    const items = Array.from({ length: copies }, (_, i) => ({ ...children[0]!, id: "writer-" + String(i).padStart(3, "0") }));
+    spyOn(client.sessions, "children").mockResolvedValue({ items } as Awaited<ReturnType<typeof client.sessions.children>>);
+  }
   window.location.hash = `#/sessions/${session.id}`;
   const view = render(<App connection={connection} />);
   const box = await waitFor(() => view.getByLabelText("Message") as HTMLTextAreaElement);
@@ -78,6 +82,18 @@ export function subAgentTests(): void {
       const tree = await openTree(ui);
       expect(states(tree)).toEqual(["done", "blocked", "working", "unknown"]);
       expect(rows(tree).map((row) => row.getAttribute("data-session"))).toEqual(ui.children.map((child) => child.id));
+    });
+
+    test("a large subagent menu pages summaries before reading individual Git details", async () => {
+      const ui = await swarm("delegate a swarm", 128);
+      const branches = spyOn(gitBranchesApi(ui.client), "list").mockResolvedValue({ repos: [] });
+      const tree = await openTree(ui);
+      await waitFor(() => expect(rows(tree)).toHaveLength(8));
+      fireEvent.click(within(tree).getByRole("button", { name: "Next" }));
+      expect(rows(tree)[0]?.dataset.session).toBe("writer-008");
+      expect(branches.mock.calls.some(([request]) => request.sessionId.startsWith("writer-"))).toBe(false);
+      fireEvent.click(within(rows(tree)[0]!).getByRole("button", { name: "Details" }));
+      await waitFor(() => expect(branches).toHaveBeenCalledWith({ sessionId: "writer-008" }));
     });
 
     test("a row has the agent, the task and what it used", async () => {

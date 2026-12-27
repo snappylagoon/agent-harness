@@ -39,8 +39,16 @@ type Props = {
   readonly showDetails?: boolean;
 };
 
+const MENU_PAGE = 8;
+
 function Rows({ sessionId, depth, onNavigate, showDetails = false }: Required<Pick<Props, "depth">> & Props) {
   const found = useChildSubagents(sessionId);
+  const [page, setPage] = useState(0);
+  const paged = showDetails && found.children.length > MENU_PAGE;
+  const last = Math.max(0, Math.ceil(found.children.length / MENU_PAGE) - 1);
+  const current = Math.min(page, last);
+  const start = current * MENU_PAGE;
+  const visible = paged ? found.children.slice(start, start + MENU_PAGE) : found.children;
   const client = useClient();
   const activity = useSessionActivity();
   const parent = useQuery({
@@ -57,17 +65,27 @@ function Rows({ sessionId, depth, onNavigate, showDetails = false }: Required<Pi
     return found.loaded ? null : <p className="px-2 py-1 text-xs text-muted-foreground">Loading...</p>;
   }
   return (
-    <ul className={depth === 0 ? "flex list-none flex-col" : "ml-3 flex list-none flex-col border-l border-border pl-2"}>
-      {found.children.map((child) => (
-        <Row key={child.id} child={child} activity={activity.get(child.id)} depth={depth} parentTitle={parentTitle} onNavigate={onNavigate} />
-      ))}
-    </ul>
+    <>
+      {paged && (
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <Button type="button" size="sm" variant="ghost" disabled={current === 0} onClick={() => setPage(current - 1)}>Previous</Button>
+          <span aria-live="polite">{start + 1} - {start + visible.length} of {found.children.length}</span>
+          <Button type="button" size="sm" variant="ghost" disabled={current === last} onClick={() => setPage(current + 1)}>Next</Button>
+        </div>
+      )}
+      <ul className={depth === 0 ? "flex list-none flex-col" : "ml-3 flex list-none flex-col border-l border-border pl-2"}>
+        {visible.map((child) => (
+          <Row key={child.id} compact={paged} child={child} activity={activity.get(child.id)} depth={depth} parentTitle={parentTitle} onNavigate={onNavigate} />
+        ))}
+      </ul>
+    </>
   );
 }
 
-function Row({ child, activity, depth, parentTitle, onNavigate }: { child: SubAgent; activity: SessionActivity | undefined; depth: number; parentTitle: string | undefined; onNavigate?: (() => void) | undefined }) {
+function Row({ child, compact, activity, depth, parentTitle, onNavigate }: { compact: boolean; child: SubAgent; activity: SessionActivity | undefined; depth: number; parentTitle: string | undefined; onNavigate?: (() => void) | undefined }) {
   const workspace = useResolvedWorkspace();
   const scope = workspace === null ? undefined : workspaceLayoutScope(workspace);
+  const [details, setDetails] = useState<Expand>(Expand.Collapsed);
   const [expand, setExpand] = useState<Expand>(Expand.Collapsed);
   const view = stateOf(child);
   const blocked = view.state === SubagentState.Blocked;
@@ -93,7 +111,7 @@ function Row({ child, activity, depth, parentTitle, onNavigate }: { child: SubAg
             <FadeText title={task} className="min-w-0 flex-1 text-xs text-muted-foreground">{task}</FadeText>
             <span className="ml-auto shrink-0 text-xs text-muted-foreground">{formatShort(since)}</span>
           </span>
-          {parentTitle === undefined ? null : <RowDetails childId={child.id} parentTitle={parentTitle} working={view.state === SubagentState.Working} />}
+          {parentTitle === undefined || (compact && details === Expand.Collapsed) ? null : <RowDetails childId={child.id} parentTitle={parentTitle} working={view.state === SubagentState.Working} />}
           <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground">
             <span>{usageLine(child)}</span>
             {blocked ? (
@@ -129,6 +147,8 @@ function Row({ child, activity, depth, parentTitle, onNavigate }: { child: SubAg
             <ChevronRightIcon className={expand === Expand.Expanded ? "rotate-90 transition-transform" : "transition-transform"} />
           </Button>
         )}
+        {compact && <Button type="button" size="xs" variant="ghost" aria-expanded={details === Expand.Expanded}
+          onClick={() => setDetails(toggled(details))}>Details</Button>}
         <RowMenu sessionId={child.id} name={name} {...(onNavigate === undefined ? {} : { onNavigate })} />
       </div>
       <SubTree body={body} childId={child.id} depth={depth} showDetails={parentTitle !== undefined} onNavigate={onNavigate} />
@@ -206,5 +226,5 @@ function SubTree({ body, childId, depth, showDetails, onNavigate }: { body: Retu
 }
 
 export function SubAgentTree({ sessionId, onNavigate, depth = 0, showDetails = false }: Props) {
-  return <Rows sessionId={sessionId} depth={depth} showDetails={showDetails} {...(onNavigate === undefined ? {} : { onNavigate })} />;
+  return <Rows key={sessionId} sessionId={sessionId} depth={depth} showDetails={showDetails} {...(onNavigate === undefined ? {} : { onNavigate })} />;
 }

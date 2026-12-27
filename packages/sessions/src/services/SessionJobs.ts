@@ -377,7 +377,12 @@ export class SessionJobHost implements IAiJobHost {
       output = null;
       error = timedOut ? `timed out after ${seconds} seconds` : (controls.reason ?? "canceled");
     }
-    const ended = await withUnit(this.env, async (env) => {
+    // Once job.run settles, the originating turn may be working or closed.
+    // Give each background transaction its own owner even on serialized drivers.
+    const background = this.env.openAssignmentUnit
+      ? { ...this.env, openUnit: this.env.openAssignmentUnit }
+      : this.env;
+    const ended = await withUnit(background, async (env) => {
       const won = await env.uow.jobs.finish(stored.id, { state, output, error, at: env.clock.now() });
       await env.uow.commit();
       return won ? await env.uow.jobs.get(stored.id) : null;
@@ -385,10 +390,10 @@ export class SessionJobHost implements IAiJobHost {
     if (ended === null) {
       return;
     }
-    await withUnit(this.env, async (env) => {
+    await withUnit(background, async (env) => {
       await deliverJob(env, ended);
     });
-    const notes = await withUnit(this.env, async (env) => {
+    const notes = await withUnit(background, async (env) => {
       const lifecycle = assignmentLifecycleOf(env);
       const found = lifecycle ? await lifecycle.resultNotes(env.uow, ended) : NO_ASSIGNMENT_NOTES;
       await env.uow.commit();

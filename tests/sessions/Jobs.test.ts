@@ -29,11 +29,13 @@ import {
 } from "./JobsSupport";
 
 describe("start: a job is stored before the work is heard of", () => {
-  test("a second connection sees it running, then closed and delivered", async () => {
+  test.each(["concurrent", "serialized"])("%s driver delivers after the originating unit closes", async driver => {
     const { env, other, world } = await twoConnections();
     const turn = await runningTurn(world);
-    const host = new SessionJobHost(env, world.session.id, turn.id, "w1");
+    const source = driver === "serialized" ? { ...env, openUnit: null, openAssignmentUnit: env.openUnit! } : env;
+    const host = new SessionJobHost(source, world.session.id, turn.id, "w1");
     const { job, release } = await startGated(host);
+    await env.uow[Symbol.asyncDispose]();
 
     const seen = await other.jobs.get(job.id);
     await other.commit();

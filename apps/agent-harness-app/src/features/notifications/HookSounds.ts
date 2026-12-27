@@ -23,7 +23,32 @@ export async function unlockHookSounds(): Promise<void> {
   if (context.state !== "running") throw playbackError();
 }
 
-export async function playHookSound(kind: SessionHookNotice, sound: HookSound, preview = false): Promise<void> {
+// Coalesce bursts before starting native playback or fetching audio. A request
+// for a decision must still be audible while completion sounds are suppressed.
+export function notificationPlayer(play: (kind: SessionHookNotice, sound: HookSound) => Promise<void>, now = () => performance.now()) {
+  const available = new Map<"request" | "activity", number>();
+  return async (kind: SessionHookNotice, sound: HookSound): Promise<void> => {
+    if (sound === HookSound.Off) return;
+    const lane = kind === NotificationKind.QuestionWaiting || kind === NotificationKind.ApprovalNeeded ||
+      kind === NotificationKind.SubagentQuestion ? "request" : "activity";
+    const start = now();
+    if (start < (available.get(lane) ?? 0)) return;
+    available.set(lane, Infinity);
+    try {
+      await play(kind, sound);
+    } finally {
+      available.set(lane, start + (lane === "request" ? 1000 : 3000));
+    }
+  };
+}
+
+const notify = notificationPlayer((kind, sound) => play(kind, sound, false));
+
+export function playHookSound(kind: SessionHookNotice, sound: HookSound, preview = false): Promise<void> {
+  return preview ? play(kind, sound, true) : notify(kind, sound);
+}
+
+async function play(kind: SessionHookNotice, sound: HookSound, preview = false): Promise<void> {
   if (sound === HookSound.Off) return;
   const desktop = native.hookAudio();
   if (desktop !== undefined) return desktop.play(kind, sound, preview);

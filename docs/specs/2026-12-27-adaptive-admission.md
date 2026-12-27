@@ -107,3 +107,26 @@ The initial passing ramp used temporary tree overrides at each power of two. Thi
 At 1,024 children the retry passed in 245,371 ms with all tools entered by 51,749 ms. It completed 5,120 Git commands from the tools. Timer delay was 26 ms p95, job reads 19 ms p95 and the 284 interactive status calls 191 ms p95. No lease wait reached the 500 ms logging threshold. Git waits reached 61,456 ms. RSS at completion was 475 MiB. This is a stress result under the probe deadlines, with ordinary tool timeouts still a risk. Stop doubling here.
 
 The new default is 128 live children per tree. A second ramp from one to 128 exercised the session approval service before the synchronized writes. At 128 all 128 fixture decisions completed, with decision p95 of 26 ms through commit. The wave took 32,207 ms, with 35 ms timer delay, 5 ms job reads and 389 ms interactive Git p95. The slowest Git queue wait was 7,120 ms. These are service timings under a fixed test clock. The desktop, provider networks, arbitrary shell Git commands, separate host processes, competing edits to identical files and PostgreSQL remain outside this probe. Explicit chat and tree limits still win. The tree limit still refuses overflow.
+
+## Live DeepSeek and WebView2 follow-up
+
+The Windows test used a standalone WebView2 control, a production web build, a loopback Agent Harness API and one local Git repository in an isolated Todo Lab project. The managed Tauri shell and its native audio backend were outside this test. Each wave was sent through the composer. The lead used a deterministic binding to submit groups of eight via `agent_start`. Each child made a paid OpenRouter tool call to `deepseek/deepseek-v4.1-flash-1214` with `reasoning.effort=minimal` and 512 output tokens. The adapter supplied a short synthetic task, validated the assigned path and passed the resulting content to the real file writer. Final acknowledgments were deterministic. This measures bounded single-action jobs. It cannot estimate open-ended coding costs or autonomous delegation quality.
+
+The direct provider route was denied by account policy. Routing the same model through eligible endpoints with data collection denied worked. The pilot wrote 31 files, but seven result deliveries collided on the session request sequence and two completed child turns retained running jobs. On serialized storage the job host fell back to the same parent unit for concurrent completions. The rerun gave background finish, delivery and notes their own units. Each logical job was checked for a distinct child, terminal state and recorded delivery.
+
+| Wave | Jobs succeeded and delivery recorded | First job start to last finish, seconds |
+|---:|---:|---:|
+| 1 | 1 | 2.4 |
+| 2 | 2 | 2.9 |
+| 4 | 4 | 3.2 |
+| 8 | 8 | 4.6 |
+| 16 | 16 | 10.0 |
+| 32 | 32 | 27.8 |
+| 64 | 64 | 50.9 |
+| 128 | 128 | 120.1 |
+
+The first seven waves shared a parent. Its database still contained 45 queued requests on shutdown. A separate parent and fresh libSQL database used the same repository for the 128 wave. Peak overlapping job intervals reached 26 and peak in-flight provider calls reached eight. All 128 files had distinct, nonempty contents. The 16 launch calls and 128 writes succeeded. Both SQLite integrity checks and Git fsck passed. The final wave reported $0.006475 in model charges, and all trials combined reported $0.014848 including one length retry.
+
+The last child finishing did not imply the parent was idle. At one observation 117 requests were queued. All 128 requests eventually applied and all 256 turns reached final answer in 311.7 seconds from first turn start to last turn end. Queued result steers carry origin metadata and are excluded from normal queue coalescing. A further change should test batching adjacent compatible reports while preserving job identity, ordering, permissions, timeline and user-message boundaries.
+
+During the 64 wave a child navigation hit the workspace lookup deadline. The earlier isolated window was closed by the runner. No Windows crash record established an audio crash. Before the UI change the menu mounted the entire group and automatic sounds could initiate overlapping playback. In a separate muted WebView2 attached to the 128 database the paged menu mounted eight rows, took 240 ms to two animation frames during report processing and 50 ms when idle. These are individual samples. Paging reached rows 9 to 16. Opening the idle menu issued zero branch or transcript requests during the measurement. The sound burst guard was verified with simulated playback. Native audio and heavy-load navigation still need separate acceptance.

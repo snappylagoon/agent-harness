@@ -36,3 +36,13 @@ describe("followReducer, the timeline of the followed turn", () => {
     expect(followReducer(running, { type: "begin", turnId: "t2", userText: "again", timelineId: "tl2" })).toMatchObject({ turnId: "t2", timelineId: "tl2" });
   });
 });
+
+test("resuming an exact snapshot ignores a repeated delta and accepts the next one", () => {
+  const snapshot = followReducer(running, { type: "line", turnId: "t1", line: staleLine }).live!;
+  const resumed = followReducer(running, { type: "begin", turnId: "t1", timelineId: null, userText: "hello", resume: snapshot });
+  expect(resumed.live).toBe(snapshot);
+  const next = followReducer(resumed, { type: "lines", turnId: "t1", lines: [staleLine, { e: { ...staleLine.e, seq: 2 } }] });
+  expect(next.live?.lastSeq).toBe(2);
+  const unrelated = followReducer(running, { type: "begin", turnId: "t2", timelineId: null, userText: "other", resume: snapshot });
+  expect(unrelated.live?.lastSeq).toBe(0);
+});

@@ -33,7 +33,6 @@ import { isTerminal } from "../../feed/TurnStage";
 import { viewOfLive, withStoredContext } from "../../feed/TurnView";
 import type { TurnView } from "../../feed/TurnView";
 import { actionsOff, modeOf, mutationOf } from "./ChatMode";
-import { useCodeEditorReady } from "../../features/markdown/CodeFence";
 import { MEASURED_TURNS, TRANSCRIPT_WINDOW, hiddenTurns, keepLoaded, readTranscript, viewOfStored, widenedWindow } from "../../features/chat/Transcript";
 import { useOlderTurns } from "../../features/chat/useOlderTurns";
 import type { Transcript } from "../../features/chat/Transcript";
@@ -55,6 +54,7 @@ import { Suggestions } from "../../features/chat/Suggestions";
 import { useMarkSeen } from "../../features/chat/useMarkSeen";
 import { useManualCompacting } from "../../features/chat/CompactingStore";
 import { CompactingDivider } from "../../features/chat/Separators";
+import { ChangeWindow } from "../../features/changes/useTurnChanges";
 import { TurnCard } from "../../features/chat/TurnCard";
 import { CouncilTranscriptRows, pendingCouncilQuestion, useCouncilTranscript } from "../../features/council/CouncilTranscript";
 import { councilKeys } from "../../features/council/useCouncil";
@@ -90,8 +90,6 @@ import { SESSION_ROUTE } from "../sessions/paths";
 import { TRACE_ROUTE } from "../traces/paths";
 
 const WATCH_BATCH_MS = 250;
-/** The most a chat that is opening waits for the code editor to load (`useCodeEditorReady`). */
-const CODE_EDITOR_WAIT_MS = 400;
 
 
 type Outgoing = { readonly text: string; readonly files: readonly File[]; readonly references?: readonly ContextReference[] | undefined; readonly delivery?: SendDelivery | undefined };
@@ -142,26 +140,41 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const threadKey = keys.sessions.thread(sessionId, timelineId);
   const transcript = useQuery({
     queryKey: threadKey,
-    enabled: !isOptimistic(regen.state),
-    queryFn: async () => keepLoaded(await readTranscript(client, sessionId, timelineId, queries.getQueryData<Transcript>(threadKey)), queries.getQueryData<Transcript>(threadKey)),
+    enabled: visible && !isOptimistic(regen.state),
+    queryFn: async ({ signal }) => keepLoaded(await readTranscript(client, sessionId, timelineId, undefined, signal), queries.getQueryData<Transcript>(threadKey)),
   });
 
   const branches = timelines.data?.items ?? [];
+  // Only siblings need a metadata read. Align each page by depth, including
+  // the predecessor ID for deciding whether the first visible turn is a fork.
+  const loaded = transcript.data?.items ?? [];
+  const firstDepth = loaded[0]?.turn.depth ?? 1;
+  const pages = branches.filter(branch => branch.id !== activeTimeline).flatMap(branch =>
+    Array.from({ length: Math.ceil(loaded.length / TRANSCRIPT_WINDOW) }, (_, index) => {
+      const offset = index * TRANSCRIPT_WINDOW;
+      return { id: branch.id, cursor: String(firstDepth + offset - 1), limit: Math.min(TRANSCRIPT_WINDOW, loaded.length - offset) };
+    }));
   const branchTurns = useQueries({
-    queries: (branches.length > 1 ? branches : []).map((timeline) => ({
-      queryKey: keys.sessions.turns(sessionId, timeline.id),
-      queryFn: () => client.turns.list({ sessionId, timelineId: timeline.id }),
+    queries: pages.map(({ id, cursor, limit }) => ({
+      queryKey: [...keys.sessions.turns(sessionId, id), cursor, limit],
+      enabled: visible && activeTimeline !== null,
+      queryFn: ({ signal }: { signal: AbortSignal }) => client.turns.list({ sessionId, timelineId: id, cursor, limit }, { signal }),
     })),
   });
   const turnsStamp = branchTurns.map((result) => result.dataUpdatedAt).join(",");
   const cycles = useMemo(() => {
+    if (activeTimeline === null || branches.length < 2) return {};
     const byTimeline: Record<string, string[]> = {};
-    (branches.length > 1 ? branches : []).forEach((timeline, index) => {
-      byTimeline[timeline.id] = (branchTurns[index]?.data?.items ?? []).map((turn) => turn.id);
-    });
-    return activeTimeline === null || branches.length < 2 ? {} : cyclesOf(branches, byTimeline, activeTimeline);
+    const add = (id: string, turn: { depth: number; id: string; parentTurnId: string | null }) => {
+      const ids = byTimeline[id] ??= [];
+      if (turn.depth === firstDepth && turn.parentTurnId !== null) ids[0] = turn.parentTurnId;
+      ids[turn.depth - firstDepth + 1] = turn.id;
+    };
+    loaded.forEach(({ turn }) => add(activeTimeline, turn));
+    pages.forEach(({ id }, index) => branchTurns[index]?.data?.items.forEach(turn => add(id, turn)));
+    return cyclesOf(branches, byTimeline, activeTimeline);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timelines.data, activeTimeline, turnsStamp]);
+  }, [timelines.data, transcript.data, activeTimeline, turnsStamp]);
 
   const labels = session.data?.session.labels;
   const settings = turnSettings(labels);
@@ -369,7 +382,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   }, [stored, follower.turnId, follower.clear]);
 
   useEffect(() => {
-    if (last !== undefined && !isTerminal(last.state) && follower.turnId === null) {
+    if (visible && last !== undefined && !isTerminal(last.state) && follower.turnId === null) {
       const opened = transcript.data?.items[transcript.data.items.length - 1]?.turn;
       follower.follow(
         last.turnId,
@@ -385,7 +398,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [last?.turnId, last?.state, follower.turnId]);
+  }, [visible, last?.turnId, last?.state, follower.turnId]);
 
   // A turn streaming into another timeline is not part of the one shown: it appears when that timeline is shown.
   const shownTimeline = transcript.data?.timeline.id ?? activeTimeline;
@@ -466,7 +479,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const [widened, setWidened] = useState<{ readonly sessionId: string; readonly size: number }>({ sessionId, size: TRANSCRIPT_WINDOW });
   const windowSize = widened.sessionId === sessionId ? widened.size : TRANSCRIPT_WINDOW;
   const hidden = hiddenTurns(views.length, windowSize);
-  const older = useOlderTurns(client, sessionId, timelineId, threadKey, transcript.data, hidden);
+  const older = useOlderTurns(client, sessionId, timelineId, threadKey, transcript.data);
   const readyScrolls = useMemo(() => {
     if (pendingScrolls.length === 0) return [];
     const rendered = views.slice(hidden).map((view) => liveView?.turnId === view.turnId ? liveView : view);
@@ -488,6 +501,16 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
     const at = views.findIndex((view) => view.turnId === turnId);
     if (at >= 0 && at < hidden) setWidened({ sessionId, size: views.length - at });
   };
+
+  const changeWindows = useMemo(() => {
+    const groups: string[][] = [];
+    if (visible) {
+      for (let at = hidden; at < views.length; at += TRANSCRIPT_WINDOW) {
+        groups.push(views.slice(at, at + TRANSCRIPT_WINDOW).map(view => view.turnId));
+      }
+    }
+    return groups;
+  }, [visible, hidden, views]);
 
   const turnAsk = useTurnAsk();
   useEffect(() => {
@@ -516,7 +539,6 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   useMarkSeen(sessionId, running);
   const archived = session.data !== undefined && isArchived(session.data.session);
   const transcriptState = loadState(transcript);
-  const editorReady = useCodeEditorReady(CODE_EDITOR_WAIT_MS);
   const mutation = mutationOf({ send: send.isPending, regenerate: false, answer: answer.isPending, cancel: cancel.isPending, branch: branch.isPending });
   const mode = modeOf({ transcript: transcriptState, hasTurns: views.length > 0, archived, running, mutation });
   const busy = actionsOff(mode);
@@ -593,15 +615,15 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
       <div className="flex min-h-0 flex-1">
         { }
         <div className="chat-transcript-column relative flex min-w-0 flex-1 flex-col">
-        <TranscriptScroller sending={readyScrolls.length > 0} handle={scroller} ready={isLoaded(transcriptState) && editorReady} arrived={isLoaded(transcriptState)} className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} liveMark={liveView === null ? null : railMarkOf(presented(liveView), railAgentRefs)} inset={dock.height} messageIdOf={slotKey} onReveal={revealTurn} />}>
+        <TranscriptScroller sending={readyScrolls.length > 0} handle={scroller} ready={isLoaded(transcriptState)} arrived={isLoaded(transcriptState)} className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} liveMark={liveView === null ? null : railMarkOf(presented(liveView), railAgentRefs)} inset={dock.height} messageIdOf={slotKey} onReveal={revealTurn} />}>
               <MessageScrollerContent>
                 <ThreadNotice mode={mode} message={transcript.error === null ? "" : messageOf(transcript.error)} onRetry={() => void transcript.refetch()} />
                 <Slot slot={UiSlot.ChatThreadBefore} ctx={slotContext} />
                 {views.length === 0 && isLoaded(transcriptState) ? <Suggestions disabled={send.isPending} onPick={(text) => send.mutate({ text, files: [] })} /> : null}
                 {views.length === 0 && isLoaded(transcriptState) ? <Slot slot={UiSlot.ChatThreadEmpty} ctx={slotContext} /> : null}
                 {hidden === 0 && !older.more ? null : (
-                  <Button type="button" variant="ghost" size="sm" className="self-center" data-slot="show-earlier-turns" disabled={hidden === 0 && older.loading} onClick={() => setWidened({ sessionId, size: widenedWindow(windowSize) })}>
-                    {hidden === 0 && older.loading ? "Loading earlier turns…" : `Show earlier turns (${hidden}${older.more ? "+" : ""})`}
+                  <Button type="button" variant="ghost" size="sm" className="self-center" data-slot="show-earlier-turns" disabled={hidden === 0 && older.loading} onClick={async () => { if (hidden > 0 || await older.load()) setWidened({ sessionId, size: widenedWindow(windowSize) }); }}>
+                    {hidden === 0 && older.loading ? "Loading earlier turns…" : `Show earlier turns${hidden > 0 ? ` (${hidden}${older.more ? "+" : ""})` : ""}`}
                   </Button>
                 )}
                 {hidden === 0 && !older.more ? <CouncilTranscriptRows rows={councilRows.get(null)} sessionId={sessionId} /> : null}
@@ -613,30 +635,32 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
                   return (
                   <Fragment key={slotKey(view.turnId)}>
                   <MessageScrollerItem messageId={slotKey(view.turnId)} measured={index >= views.length - MEASURED_TURNS}>
-                    <TurnCard
-                      view={view}
-                      sessionId={sessionId}
-                      cycles={cycles[view.turnId]}
-                      isLast={index === views.length - 1}
-                      reserve={index === views.length - 1 && reserved.some((one) => one.sessionId === sendScope.sessionId && one.timelineId === sendScope.timelineId)}
-                      traceTo={traceLinks ? pathFor(TRACE_ROUTE, { sessionId, turnId: view.turnId }) : null}
-                      busy={busy}
-                      editAsked={index === views.length - 1 ? editAsked : 0}
-                      contextWindow={contextWindow}
-                      modelName={modelName}
-                      sessionType={session.data?.session.sessionType ?? null}
-                      harnessName={activeHarnessName}
-                      councilRun={councilRun ?? (view.live && view.parts.length === 0 && session.data !== undefined
-                        && isCouncilConversation(session.data.session) ? null : undefined)}
-                      beforeAnswer={councilActivity?.length ? <CouncilTranscriptRows rows={councilActivity} sessionId={sessionId} inline /> : undefined}
-                      actions={{
-                        onCancel: () => (isOptimistic(regen.state) || isFirstTurnId(view.turnId) || isOptimisticTurnId(view.turnId) ? undefined : cancel.mutate(view.turnId)),
-                        onRegenerate: () => branchAgain(view.turnId, null),
-                        onEdit: (text) => branchAgain(view.turnId, text),
-                        onBranch: (messageId) => branch.mutate(messageId),
-                        onShowTimeline: showTimeline,
-                      }}
-                    />
+                    <ChangeWindow.Provider value={changeWindows[Math.floor(offset / TRANSCRIPT_WINDOW)] ?? []}>
+                      <TurnCard
+                        view={view}
+                        sessionId={sessionId}
+                        cycles={cycles[view.turnId]}
+                        isLast={index === views.length - 1}
+                        reserve={index === views.length - 1 && reserved.some((one) => one.sessionId === sendScope.sessionId && one.timelineId === sendScope.timelineId)}
+                        traceTo={traceLinks ? pathFor(TRACE_ROUTE, { sessionId, turnId: view.turnId }) : null}
+                        busy={busy}
+                        editAsked={index === views.length - 1 ? editAsked : 0}
+                        contextWindow={contextWindow}
+                        modelName={modelName}
+                        sessionType={session.data?.session.sessionType ?? null}
+                        harnessName={activeHarnessName}
+                        councilRun={councilRun ?? (view.live && view.parts.length === 0 && session.data !== undefined
+                          && isCouncilConversation(session.data.session) ? null : undefined)}
+                        beforeAnswer={councilActivity?.length ? <CouncilTranscriptRows rows={councilActivity} sessionId={sessionId} inline /> : undefined}
+                        actions={{
+                          onCancel: () => (isOptimistic(regen.state) || isFirstTurnId(view.turnId) || isOptimisticTurnId(view.turnId) ? undefined : cancel.mutate(view.turnId)),
+                          onRegenerate: () => branchAgain(view.turnId, null),
+                          onEdit: (text) => branchAgain(view.turnId, text),
+                          onBranch: (messageId) => branch.mutate(messageId),
+                          onShowTimeline: showTimeline,
+                        }}
+                      />
+                    </ChangeWindow.Provider>
                   </MessageScrollerItem>
                   </Fragment>
                   );

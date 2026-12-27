@@ -67,12 +67,15 @@ const view = (turn: Parameters<typeof transcriptTurnView>[0], lean = false): Wir
 const idsOf = (wire: Wire) => wire.messages.map((message) => message.id);
 
 describe("part of a turn", () => {
-  test("tail is the request and the newest messages, with only their tool calls", async () => {
+  test.each([
+    { tail: 3, messages: ["use-9", "res-9"], calls: ["t9"] },
+    { tail: 5, messages: ["use-8", "res-8", "use-9", "res-9"], calls: ["t8", "t9"] },
+  ])("tail $tail keeps the trigger and only the newest messages and their calls", async ({ tail, messages, calls }) => {
     const w = await world(10);
-    const page = await getTranscript(w.env, { caller: ann, sessionId: w.session.id, tail: 3 });
+    const page = await getTranscript(w.env, { caller: ann, sessionId: w.session.id, tail });
     const item = view(page.items[0]!);
-    expect(idsOf(item)).toEqual(["ask", "use-9", "res-9", "done"]);
-    expect(item.toolCalls.map((call) => call.toolUseId)).toEqual(["t9"]);
+    expect(idsOf(item)).toEqual(["ask", ...messages, "done"]);
+    expect(item.toolCalls.map((call) => call.toolUseId)).toEqual([...calls]);
     expect(item.olderBeforeSequence).toBe(item.messages[1]!.sequence);
     // The line's place is older than the page and is still named.
     expect(item.separators).toMatchObject([{ kind: "compacted", summaryMessageId: "use-1", beforeSequence: 4 }]);

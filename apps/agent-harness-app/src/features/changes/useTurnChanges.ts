@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { createContext, useCallback, useContext } from "react";
 
 import type { MethodResult } from "@agent-harness/client-sdk";
 
@@ -24,14 +24,17 @@ export type TurnChangesView = {
 
 const NONE: readonly TurnChanges[] = [];
 
+export const ChangeWindow = createContext<string[] | undefined>(undefined);
+
 export function useTurnChanges(sessionId: string | null): TurnChangesView {
+  const turnIds = useContext(ChangeWindow);
   const client = useClient();
   const queries = useQueryClient();
   const id = sessionId ?? "";
   const query = useQuery({
-    queryKey: keys.sessions.turnChanges(id),
-    queryFn: ({ signal }) => client.sessions.turnChanges.list({ sessionId: id }, { signal }),
-    enabled: sessionId !== null && sessionId !== "",
+    queryKey: turnIds ? [...keys.sessions.turnChanges(id), turnIds] : keys.sessions.turnChanges(id),
+    queryFn: ({ signal }) => client.sessions.turnChanges.list({ sessionId: id, ...(turnIds ? { turnIds } : {}) }, { signal }),
+    enabled: sessionId !== null && sessionId !== "" && turnIds?.length !== 0,
     retry: false,
   });
   const refresh = useCallback(async () => {

@@ -26,9 +26,14 @@ export class MikroSessionToolCallRepository implements ISessionToolCallRepositor
     return await this.unit.rows<SessionToolCall>(SessionToolCallEntity, { turnId, toolUseId: { $in: [...toolUseIds] } }, { orderBy: { callId: "asc" } });
   }
 
-  async ofTurns(turnIds: readonly string[]): Promise<readonly SessionToolCall[]> {
+  async ofTurns(turnIds: readonly string[], state?: SessionToolCall["state"]): Promise<readonly SessionToolCall[]> {
     if (turnIds.length === 0) {
       return [];
+    }
+    if (state !== undefined) {
+      return await this.unit.rows<SessionToolCall>(SessionToolCallEntity, {
+        turnId: { $in: [...turnIds] }, state,
+      }, { orderBy: { turnId: "asc", callId: "asc" } });
     }
     const rows = await this.unit.use(async (em) => await rawRowsOfTurns<SessionToolCall>(em, rawRowMapper<SessionToolCall>(em, SessionToolCallEntity), turnIds, '"turn_id", "call_id"'));
     const place = new Map(turnIds.map((turnId, index) => [turnId, index] as const));

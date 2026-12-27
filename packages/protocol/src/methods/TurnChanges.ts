@@ -38,7 +38,7 @@ export const turnChanges = methodsOf([
     transport: "rest",
     rest: { verb: "GET", route: TURN_CHANGES, status: 200 },
     summary: "What each ended turn changed in the working folder: the files and the lines added and removed, oldest turn first; `{ off }` when there are no snapshots",
-    params: z.strictObject({ session_id: sessionId }),
+    params: z.strictObject({ session_id: sessionId, turn_ids: z.array(turnId).min(1).max(200).optional() }),
     result: z.union([
       z.object({ turns: z.array(z.object({ turn_id: turnId, files: z.array(TurnChangeFile), added: Count, removed: Count })) }),
       TurnChangesOff,

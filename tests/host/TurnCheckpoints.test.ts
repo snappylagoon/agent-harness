@@ -26,6 +26,10 @@ test("six readers share immutable checkpoint ranges and retry failed comparisons
     if (revision === "failed") throw new Error("temporary");
     return "";
   };
+  const recent = await turnChangesFromRefs(["repo"], "s", { run, turnIds: new Set(["t58", "t59"]) });
+  expect(recent.map(turn => turn.turnId)).toEqual(["t58", "t59"]);
+  expect(diffs).toBe(1);
+  diffs = 0;
   const read = () => turnChangesFromRefs(["repo"], "s", { cache, run });
   const results = await Promise.all(Array.from({ length: 6 }, read));
   expect(results[0]).toHaveLength(60);
@@ -205,7 +209,7 @@ describe("the methods", () => {
     const dir = repo();
     const mine = hostOf([dir]);
     const bus = await host.bus();
-    stops.push(startTurnSnapshots(mine, bus));
+    stops.push(await startTurnSnapshots(mine, bus));
     const id = next();
     const send = (type: string): Promise<void> => bus.publish({ type, source: "test", subject: sessionId, data: { session_id: sessionId, turn_id: id } });
     await send(EventType.TurnStarted);
@@ -243,7 +247,7 @@ describe("the methods", () => {
       const dir = repo();
       const mine = hostOf([dir], undefined, dir, true);
       const bus = await host.bus();
-      stops.push(startTurnSnapshots(mine, bus));
+      stops.push(await startTurnSnapshots(mine, bus));
       const first = next();
       await events(mine, dir, first, () => put(dir, "agent1.txt", "1\n"));
       put(dir, "mine.txt", "typed by the person\n");

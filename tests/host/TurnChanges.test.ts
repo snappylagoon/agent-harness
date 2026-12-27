@@ -127,7 +127,7 @@ describe("the turn events", () => {
     const w = world();
     w.put("a.txt", "a0");
     const bus = await host.bus();
-    const stop = startTurnSnapshots(w.mine, bus);
+    const stop = await startTurnSnapshots(w.mine, bus);
     const turnId = `ev${(seq += 1)}`;
     const send = (type: string): Promise<void> => bus.publish({ type, source: "test", subject: sessionId, data: { session_id: sessionId, turn_id: turnId } });
     await send(EventType.TurnStarted);

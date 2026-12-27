@@ -54,10 +54,10 @@ export function useAnswer() {
   return useMutation({
     mutationFn: (decision: Decision) => answerApproval(client, decision),
     onMutate: async (decision: Decision) => {
-      if (decision.raisedSessionId !== undefined) return;
+      if (decision.raisedSessionId !== undefined || decision.replies !== undefined) return;
       await queries.cancelQueries({ queryKey: waiting });
       const current = queries.getQueryData<readonly WaitingItem[]>(waiting);
-      const index = current?.findIndex((item) => item.sessionId === decision.sessionId && item.askId === decision.askId) ?? -1;
+      const index = current?.findIndex((item) => item.sessionId === decision.sessionId && item.askId === decision.askId && (decision.turnId === undefined || item.turnId === decision.turnId)) ?? -1;
       const removed = current?.[index];
       if (removed === undefined) return;
       queries.setQueryData<readonly WaitingItem[]>(waiting, (items) => items?.filter((item) => item !== removed));
@@ -75,7 +75,7 @@ export function useAnswer() {
       if (context === undefined) return;
       const { removed, index } = context;
       queries.setQueryData<readonly WaitingItem[]>(waiting, (items) => {
-        if (items === undefined || items.some((item) => item.sessionId === removed.sessionId && item.askId === removed.askId)) return items;
+        if (items === undefined || items.some((item) => item.sessionId === removed.sessionId && item.turnId === removed.turnId && item.askId === removed.askId)) return items;
         return [...items.slice(0, index), removed, ...items.slice(index)];
       });
     },
@@ -91,23 +91,22 @@ export function approvalCards(inbox: readonly InboxItem[], waiting: readonly Wai
   const identity = (session: string, turn: string, ask: string) => JSON.stringify([session, turn, ask]);
   const cards = new Map<string, {
     key: string;
+    kind: WaitingItem["kind"];
     decision: Decision;
-    ask: Pick<WaitingItem, "askId" | "tool" | "input">;
+    ask: Pick<WaitingItem, "askId" | "tool" | "input" | "title" | "description">;
     deadline?: string | null;
     approvalId?: string;
     session: string;
   }>();
   for (const ask of waiting) {
-    if (ask.kind !== "approval") continue;
     const { sessionId, turnId, askId } = ask;
     const key = identity(sessionId, turnId, askId);
-    cards.set(key, { key, session: sessionId, ask, deadline: ask.deadline, decision: { sessionId, turnId, askId } });
+    cards.set(key, { key, kind: ask.kind, session: sessionId, ask, deadline: ask.deadline, decision: { sessionId, turnId, askId } });
   }
   for (const ask of inbox) {
-    if (ask.tool === "question") continue;
     const { raisedSessionId, raisedTurnId, askId } = ask;
     cards.set(identity(raisedSessionId, raisedTurnId, askId), {
-      key: ask.id, approvalId: ask.id, session: raisedSessionId, ask, deadline: ask.expiresAt,
+      key: ask.id, kind: ask.tool === "question" ? "question" : "approval", approvalId: ask.id, session: raisedSessionId, ask, deadline: ask.expiresAt,
       decision: { sessionId: ask.rootSessionId, raisedSessionId, turnId: raisedTurnId, askId },
     });
   }

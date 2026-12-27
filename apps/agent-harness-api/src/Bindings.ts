@@ -457,7 +457,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "files.tree": (c, p) => c.host.filesTree({ caller: who(c), sessionId: p.sessionId, projectId: p.projectId, path: p.path }),
   "files.view": (c, p) => c.host.filesView({ caller: who(c), sessionId: p.sessionId, projectId: p.projectId, turnId: p.turnId, path: p.path, maxBytes: p.maxBytes }),
   "files.find": (c, p) => c.host.filesFind({ caller: who(c), sessionId: p.sessionId, projectId: p.projectId, query: p.query, kind: p.kind, limit: p.limit }),
-  "sessions.turn_changes.list": (c, p) => c.host.turnChangesList({ caller: who(c), sessionId: p.sessionId }),
+  "sessions.turn_changes.list": (c, p) => c.host.turnChangesList({ caller: who(c), sessionId: p.sessionId, turnIds: p.turnIds }),
   "sessions.turn_changes.diff": (c, p) => c.host.turnChangesDiff({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, path: p.path }),
   "sessions.branch_changes.list": (c, p) => c.host.branchChangesList({ caller: who(c), sessionId: p.sessionId }),
   "sessions.branch_changes.diff": (c, p) => c.host.branchChangesDiff({ caller: who(c), sessionId: p.sessionId, path: p.path, repo: p.repo }),
@@ -531,7 +531,10 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "turns.tool_results": async (c, p) => ({ items: await c.host.getToolResults({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, toolUseIds: p.toolUseIds }) }),
   "turns.get": async (c, p) => transcriptTurnView(await c.host.getTurn({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId })),
   "turns.calls": async (c, p) => turnCallsView(await c.host.turnCalls({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId })),
-  "turns.list": async (c, p) => ({ ...(await c.host.listTurns({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId })), nextCursor: null }),
+  "turns.list": async (c, p) => {
+    const { timeline, items, nextAfterDepth } = await c.host.listTurns({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId, afterDepth: afterDepthOf(p.cursor), limit: p.limit });
+    return { timeline, items, nextCursor: nextAfterDepth == null ? null : String(nextAfterDepth) };
+  },
   "turns.cancel": (c, p) => c.host.cancelTurn({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, reason: p.reason, clearQueue: p.clearQueue }),
   "turns.answer": (c, p) => c.host.answerTurn({ ...p, caller: who(c) } as never),
   "turns.feedback.get": (c, p) => c.host.getFeedback({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, messageId: p.messageId }),

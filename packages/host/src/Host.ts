@@ -3160,7 +3160,7 @@ class Host implements IHost {
       this.keptBus.snapshots.catch(() => undefined);
       await this.closeBus(old);
     }
-    await this.keptBus.service;
+    await Promise.all([this.keptBus.service, this.keptBus.snapshots]);
     return await this.keptBus.bus;
   }
 

@@ -24,9 +24,12 @@ export type ListTurnsInput = {
   readonly caller: AiCaller;
   readonly sessionId: string;
   readonly timelineId?: string | null;
+  readonly afterDepth?: number;
+  readonly limit?: number;
 };
 
 export type ListTurnsOutput = {
+  readonly nextAfterDepth?: number | null;
   readonly timeline: SessionTimeline;
   readonly items: readonly SessionTurn[];
 };
@@ -34,7 +37,15 @@ export type ListTurnsOutput = {
 export async function listTurns(env: SessionEnv, input: ListTurnsInput): Promise<ListTurnsOutput> {
   const session = await loadSession(env, input.sessionId, input.caller, { action: SessionAction.View });
   const timeline = await timelineOf(env, session, input.timelineId);
-  return { timeline, items: await env.uow.turns.onTimeline(timeline.id) };
+  if (input.limit === undefined && input.afterDepth === undefined) {
+    return { timeline, items: await env.uow.turns.onTimeline(timeline.id) };
+  }
+  const afterDepth = input.afterDepth ?? 0;
+  const limit = input.limit ?? 20;
+  requireIntRange("afterDepth", afterDepth, 0);
+  requireIntRange("limit", limit, 1, 200);
+  const { turns, more } = await env.uow.turns.onTimelinePage(timeline.id, { afterDepth, limit });
+  return { timeline, items: turns, nextAfterDepth: more ? turns.at(-1)!.depth : null };
 }
 
 export type TranscriptTurn = {

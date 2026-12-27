@@ -7,7 +7,7 @@ import { PagerKind, useOlderMessages } from "./OlderMessages";
 /** How close to the top of the steps the reader is when the next older page is read. */
 const NEAR_TOP = 200;
 
-/** The head of the oldest loaded work section: it reads older steps when its drawer opens and as the reader scrolls up. */
+/** The head of the oldest loaded work section: it reads older steps as the reader scrolls up. */
 export function EarlierSteps({ sessionId, turnId, before, open }: { readonly sessionId: string; readonly turnId: string; readonly before: number; readonly open: boolean }): ReactNode {
   const { state, load } = useOlderMessages(sessionId, turnId, before);
   const row = useRef<HTMLDivElement>(null);
@@ -15,7 +15,6 @@ export function EarlierSteps({ sessionId, turnId, before, open }: { readonly ses
     const box = row.current?.parentElement;
     if (!open || box == null || state !== PagerKind.Idle) return;
     const look = (): void => { if (box.scrollTop <= NEAR_TOP) load(); };
-    look();
     box.addEventListener("scroll", look, { passive: true });
     return () => box.removeEventListener("scroll", look);
   }, [open, load, state]);

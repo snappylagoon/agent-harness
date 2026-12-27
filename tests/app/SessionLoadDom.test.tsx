@@ -61,7 +61,21 @@ test(`opening a session of ${TURNS} turns`, async () => {
   });
   let origin = performance.now();
   const calls: Call[] = [];
+  const changeRequests: unknown[] = [];
   const client = logged(demo.client, calls, () => origin, {
+    "sessions.subagents": () => ({
+      items: Array.from({ length: 9 }, (_, i) => ({
+        id: "child-" + i, parentSessionId: session.id, rootSessionId: session.id,
+        labels: {}, agentRef: "researcher", title: "Child " + i, task: "Research",
+        agentState: "working", agentStateCause: null, startedAt: null, endedAt: null, totalTokens: 0,
+        updatedAt: session.updatedAt,
+      })),
+      nextCursor: null,
+    }),
+    "sessions.turnChanges.list": params => {
+      changeRequests.push(params);
+      return { turns: [] };
+    },
     "sessions.transcript": (params) => {
       const { limit = 20, cursor, order } = params as { limit?: number; cursor?: string; order?: string };
       if (order === "desc") {
@@ -102,5 +116,9 @@ test(`opening a session of ${TURNS} turns`, async () => {
   console.log(`  slowest commits (ms): ${[...durations].sort((a, b) => b - a).slice(0, 4).map((d) => d.toFixed(0)).join(", ")}`);
   console.log(calls.map((call) => `  +${call.at.toFixed(0).padStart(5)}ms ${call.path}`).join("\n"));
   console.log(`  distinct: ${[...byPath].map(([path, count]) => `${path}x${count}`).join(", ")}`);
-  expect(shown()).toBeGreaterThan(0);
+  expect(shown()).toBe(Math.min(5, TURNS));
+  expect(byPath.get("sessions.transcript")).toBe(1);
+  expect(changeRequests).toEqual([{ sessionId: session.id, turnIds: items.slice(-5).map(item => item.turn.id) }]);
+  view.unmount();
+  await demo.client.close();
 }, 60000);

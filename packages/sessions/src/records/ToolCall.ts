@@ -1,4 +1,6 @@
-import type { AiToolCall, AiToolCallState } from "@agent-harness/agent/tools/Call";
+import { type AiToolCall, AiToolCallState } from "@agent-harness/agent/tools/Call";
+
+export { AiToolCallState as SessionToolCallState };
 
 export type SessionToolCall = {
   turnId: string;

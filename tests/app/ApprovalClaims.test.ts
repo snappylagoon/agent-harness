@@ -30,3 +30,13 @@ test("the demo has an empty inbox, and a claim on an unknown ask is refused", as
   expect((await client.approvals.inbox({})).items).toEqual([]);
   await expect(client.approvals.claim({ approvalId: "nope" })).rejects.toThrow();
 });
+
+test("a question routes through its root without opening the child transcript", () => {
+  const question = { askId: "ask", tool: "question", input: { questions: [{ id: "x", title: "Where?" }] },
+    title: "Question", description: "", id: "stored", raisedTurnId: "turn", rootSessionId: "lead", raisedSessionId: "child",
+    path: ["lead", "child"], createdAt: new Date().toISOString(), expiresAt: null, claimedBy: null, claimExpiresAt: null };
+  const waiting = { ...question, kind: "question" as const, turnState: "awaiting_input" as const, sessionId: "child", turnId: "turn" };
+  expect(approvalCards([question], [waiting])).toMatchObject([{
+    kind: "question", decision: { sessionId: "lead", raisedSessionId: "child", turnId: "turn", askId: "ask" },
+  }]);
+});

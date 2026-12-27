@@ -19,6 +19,7 @@ export type TurnCheckpointOptions = {
   readonly run?: GitRunnerLike | undefined;
   readonly cache?: CheckpointStats;
   readonly turnId?: string;
+  readonly turnIds?: ReadonlySet<string> | undefined;
 };
 
 // Cache immutable ranges only. Re-listing refs handles undo, deletion and ref replacement.
@@ -132,7 +133,9 @@ export async function turnChangesFromRefs(repos: readonly string[], sessionId: s
   const byTurn = new Map<string, SnapshotFileStat[]>();
   for (const repo of repos) {
     try {
-      const pairs = (await endedPairs(repo, sessionId, options)).filter(pair => options.turnId === undefined || pair.turnId === options.turnId);
+      const pairs = (await endedPairs(repo, sessionId, options)).filter(pair =>
+        (options.turnId === undefined || pair.turnId === options.turnId) &&
+        (options.turnIds === undefined || options.turnIds.has(pair.turnId)));
       const cache = options.cache ?? new CheckpointStats();
       for (let i = 0; i < pairs.length; i += 32) {
         const batch = pairs.slice(i, i + 32);

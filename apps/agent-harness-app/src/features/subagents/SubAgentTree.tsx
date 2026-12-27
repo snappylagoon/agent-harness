@@ -26,6 +26,7 @@ import { Expand, Load, bodyOf, markOf, stateOf, taskOf, toggled, usageLine } fro
 import type { SubAgent } from "./States";
 import { useChildSubagents } from "./useChildSubagents";
 import { subAgentActivity } from "./Rows";
+import { useNearScroll } from "../markdown/useNearScroll";
 import { useChildTurns } from "./useChildTurns";
 
 
@@ -137,15 +138,17 @@ function Row({ child, activity, depth, parentTitle, onNavigate }: { child: SubAg
 
 function RowDetails({ childId, parentTitle, working }: { childId: string; parentTitle: string; working: boolean }) {
   const client = useClient();
+  const [observe, near] = useNearScroll();
   const { data } = useQuery({
+    enabled: near,
     queryKey: keys.sessions.gitBranches(childId),
     queryFn: () => gitBranchesApi(client).list({ sessionId: childId }),
     retry: false,
   });
   const branches = [...new Set(data?.repos.flatMap((repo) => repo.current === null ? [] : [repo.current]))].join(", ");
-  const turns = useChildTurns(childId, working, working);
+  const turns = useChildTurns(childId, near && working, working);
   return (
-    <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+    <span ref={observe} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
       <FadeText title={parentTitle} className="min-w-0 max-w-full">Parent: {parentTitle}</FadeText>
       {branches === "" ? null : <span className="flex min-w-0 max-w-full items-center gap-1">
         <GitBranchIcon aria-hidden className="size-3 shrink-0" />

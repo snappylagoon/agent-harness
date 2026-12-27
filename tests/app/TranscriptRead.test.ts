@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { REFRESH_PAGE, TRANSCRIPT_STEP, TRANSCRIPT_WINDOW, readOlder, readTranscript, withOlder } from "@agent-harness/app/features/chat/Transcript";
+import { TRANSCRIPT_STEP, TRANSCRIPT_WINDOW, readOlder, readTranscript, withOlder } from "@agent-harness/app/features/chat/Transcript";
 import type { Transcript } from "@agent-harness/app/features/chat/Transcript";
 
 const timeline = { id: "tl" };
 const turn = (depth: number, state = "final_answer") => ({ turn: { id: `t${depth}`, depth, state }, messages: [], toolCalls: [], separators: [] });
 const ALL = Array.from({ length: 120 }, (_, at) => turn(at + 1));
 
-type Ask = { order?: string; cursor?: string; limit?: number };
+type Ask = { tail?: number; lean?: boolean; order?: string; cursor?: string; limit?: number };
 
 /** A host with ALL turns, answering the way sessions.transcript does, and a log of what was asked. */
 function host(turns = ALL) {
@@ -15,7 +15,7 @@ function host(turns = ALL) {
   const client = {
     sessions: {
       transcript: async (ask: Ask & { sessionId: string }) => {
-        asked.push({ order: ask.order, cursor: ask.cursor, limit: ask.limit });
+        asked.push({ tail: ask.tail, lean: ask.lean, order: ask.order, cursor: ask.cursor, limit: ask.limit });
         const limit = ask.limit ?? 20;
         if (ask.order === "desc") {
           const below = turns.filter((one) => ask.cursor === undefined || one.turn.depth < Number(ask.cursor));
@@ -37,7 +37,7 @@ describe("the thread is read newest first", () => {
   test("opening reads one page, the newest turns, and says older ones are left", async () => {
     const { client, asked } = host();
     const read = await readTranscript(client, "s", null, undefined);
-    expect(asked).toEqual([{ order: "desc", cursor: undefined, limit: TRANSCRIPT_WINDOW }]);
+    expect(asked).toEqual([{ order: "desc", cursor: undefined, limit: 5, tail: 5, lean: true }]);
     expect(depths(read)).toEqual(ALL.slice(-TRANSCRIPT_WINDOW).map((one) => one.turn.depth));
     expect(read.nextCursor).toBe(String(120 - TRANSCRIPT_WINDOW + 1));
   });
@@ -67,25 +67,29 @@ describe("the thread is read newest first", () => {
   });
 });
 
-describe("a refresh reads newest first back to the last known ended turn", () => {
-  test.each([
-    { added: 1, pages: 1 },
-    { added: REFRESH_PAGE + 2, pages: 2 },
-  ])("$added new turns take $pages page(s) and keep the older cursor", async ({ added, pages }) => {
+describe("refreshing a cached chat", () => {
+  test.each([1, 7, 100])("%i new turns still need only one bounded request", async added => {
     const first = await readTranscript(host().client, "s", null, undefined);
     const grown = [...ALL, ...Array.from({ length: added }, (_, at) => turn(121 + at))];
     const next = host(grown);
     const read = await readTranscript(next.client, "s", null, first);
-    expect(next.asked).toHaveLength(pages);
-    expect(next.asked.every((ask) => ask.order === "desc" && ask.limit === REFRESH_PAGE)).toBe(true);
-    expect(depths(read)).toEqual(grown.slice(first.items[0]!.turn.depth - 1).map((one) => one.turn.depth));
-    expect(read.nextCursor).toBe(first.nextCursor);
+    expect(next.asked).toHaveLength(1);
+    expect(depths(read)).toEqual(grown.slice(-5).map(one => one.turn.depth));
+    expect(read.nextCursor).toBe(String(116 + added));
   });
 
-  test("a thread with no ended turn is read again from the newest page", async () => {
-    const { client, asked } = host([turn(1, "running")]);
+  test("a large message gap remains pageable without a blocking backfill", async () => {
+    const old = await readTranscript(host().client, "s", null, undefined);
+    const current = { ...ALL.at(-1)!, olderBeforeSequence: 300, messages: [{ id: "opening", sequence: 0 }, { id: "tail", sequence: 300 }] };
+    const next = host([...ALL.slice(0, -1), current as never]);
+    const read = await readTranscript(next.client, "s", null, old);
+    expect(read.items.at(-1)?.olderBeforeSequence).toBe(300);
+  });
+
+  test("a refresh keeps the page explicitly opened on this branch", async () => {
+    const { client } = host();
     const first = await readTranscript(client, "s", null, undefined);
-    await readTranscript(client, "s", null, first);
-    expect(asked.map((ask) => ask.limit)).toEqual([TRANSCRIPT_WINDOW, TRANSCRIPT_WINDOW]);
+    const expanded = await readOlder(client, "s", null, first);
+    expect(await readTranscript(client, "s", null, expanded)).toEqual(expanded);
   });
 });

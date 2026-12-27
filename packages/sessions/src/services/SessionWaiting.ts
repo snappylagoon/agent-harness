@@ -3,8 +3,8 @@ import { ASK_USER_QUESTION, AiSuspensionSchema } from "@agent-harness/agent";
 import type { AiCaller } from "@agent-harness/core";
 import { visibilityNothing } from "../Access";
 import { SessionRefused } from "../Errors";
-import { SessionRequestState, SessionTurnState } from "../records";
-import type { SessionTurn } from "../records";
+import { SessionRequestState, SessionToolCallState, SessionTurnState } from "../records";
+import type { SessionTurn, SessionToolCall } from "../records";
 import { requireIntRange } from "./Support";
 import type { SessionEnv } from "./Support";
 
@@ -32,8 +32,6 @@ export type ListWaitingOutput = {
   readonly nextCursor: string | null;
 };
 
-const AWAITING_REPLY = "awaiting_reply";
-
 /** The id of the ask a turn that holds a call waits on: `ask:<call>` for the question tool, `approve:<call>` for the approval of any other tool. */
 export function heldAskId(toolName: string, toolUseId: string): string {
   return `${toolName === ASK_USER_QUESTION ? "ask" : "approve"}:${toolUseId}`;
@@ -55,13 +53,13 @@ async function answered(env: SessionEnv, turn: SessionTurn, askId: string): Prom
   return seen !== null && (seen.state === SessionRequestState.Queued || seen.state === SessionRequestState.Applied);
 }
 
-async function itemsOf(env: SessionEnv, turn: SessionTurn): Promise<readonly WaitingItem[]> {
+async function itemsOf(env: SessionEnv, turn: SessionTurn, pending: readonly SessionToolCall[]): Promise<readonly WaitingItem[]> {
   const base = { sessionId: turn.sessionId, turnId: turn.id, turnState: turn.state };
   if (turn.state === SessionTurnState.AwaitingApproval) {
-    const calls: Awaited<ReturnType<typeof env.uow.toolCalls.ofTurn>>[number][] = [];
-    for (const row of await env.uow.toolCalls.ofTurn(turn.id)) {
+    const calls: SessionToolCall[] = [];
+    for (const row of pending) {
       // An ask that already has its answer queued (or applied) is no longer waiting on a person, though the turn has not yet taken the answer up. `byKey` is an indexed read with no row lock, safe in a read-only unit.
-      if (row.state === AWAITING_REPLY && !(await answered(env, turn, heldAskId(row.call.name, row.toolUseId)))) {
+      if (!(await answered(env, turn, heldAskId(row.call.name, row.toolUseId)))) {
         calls.push(row);
       }
     }
@@ -114,9 +112,16 @@ export async function listWaiting(env: SessionEnv, input: ListWaitingInput): Pro
   }
   const turns = await env.uow.turns.waiting({ visible }, { limit: limit + 1, offset });
   const page = turns.slice(0, limit);
+  const held = page.filter(turn => turn.state === SessionTurnState.AwaitingApproval);
+  const pending = new Map(held.map(turn => [turn.id, [] as SessionToolCall[]]));
+  if (held.length > 0) {
+    for (const call of await env.uow.toolCalls.ofTurns([...pending.keys()], SessionToolCallState.AwaitingReply)) {
+      pending.get(call.turnId)?.push(call);
+    }
+  }
   const items: WaitingItem[] = [];
   for (const turn of page) {
-    items.push(...(await itemsOf(env, turn)));
+    items.push(...(await itemsOf(env, turn, pending.get(turn.id) ?? [])));
   }
   return { items, nextCursor: turns.length > limit ? String(offset + limit) : null };
 }

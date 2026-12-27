@@ -5,7 +5,7 @@ import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { FeedLine } from "../ws/Feed";
 import { SubscriptionResult } from "../ws/Messages";
-import { limitParam, page } from "../wire/Pagination";
+import { cursorParam, limitParam, page } from "../wire/Pagination";
 import { Count, Id, OpenMap, StringMap, Timestamp } from "../wire/Primitives";
 import {
   AnswerDuration,
@@ -288,8 +288,8 @@ export const turns = methodsOf([
     method: "turns.list",
     transport: "rest",
     rest: { verb: "GET", route: `${HARNESS_PREFIX}/sessions/{session_id}/turns`, status: 200 },
-    summary: "The turns of a timeline by depth (not paged: use sessions.transcript for long sessions)",
-    params: z.strictObject({ session_id: sessionId, timeline_id: Id.optional() }),
+    summary: "Turn metadata by ascending depth. Pass limit or a depth cursor to page, omit both for the complete timeline",
+    params: z.strictObject({ session_id: sessionId, timeline_id: Id.optional(), cursor: cursorParam, limit: limitParam(1, 200) }),
     result: z.object({ timeline: TimelineView, items: z.array(Turn), next_cursor: z.string().nullable() }),
     errors: ["timeline_not_found"],
     scope: Scope.SessionsRead,

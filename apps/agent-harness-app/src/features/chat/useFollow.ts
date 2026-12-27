@@ -15,7 +15,7 @@ import type { FrameHandle } from "./Frame";
 type State = { readonly turnId: string | null; readonly timelineId: string | null; readonly live: LiveTurn | null; readonly shown: Shown; readonly error: string | null };
 
 type Action =
-  | { readonly type: "begin"; readonly turnId: string; readonly timelineId: string | null; readonly userText: string; readonly baseline?: StoredBaseline | undefined }
+  | { readonly type: "begin"; readonly turnId: string; readonly timelineId: string | null; readonly userText: string; readonly baseline?: StoredBaseline | undefined; readonly resume?: LiveTurn | undefined }
   | { readonly type: "line"; readonly turnId: string; readonly line: FeedLine }
   | { readonly type: "lines"; readonly turnId: string; readonly lines: readonly FeedLine[] }
   | { readonly type: "release"; readonly turnId: string }
@@ -28,8 +28,15 @@ const advanced = (state: State, live: LiveTurn): State => ({ ...state, live, sho
 
 export function followReducer(state: State, action: Action): State {
   switch (action.type) {
-    case "begin":
-      return { turnId: action.turnId, timelineId: action.timelineId, live: emptyLiveTurn(action.userText, action.turnId), shown: shownFrom(action.baseline), error: null };
+    case "begin": {
+      const resumed = action.resume?.turnId === action.turnId ? action.resume : undefined;
+      const shown = shownFrom(action.baseline);
+      return {
+        turnId: action.turnId, timelineId: action.timelineId,
+        live: resumed ?? emptyLiveTurn(action.userText, action.turnId),
+        shown: resumed ? shownAfter(shown, resumed) : shown, error: null,
+      };
+    }
     case "line":
       return state.turnId !== action.turnId || state.live === null ? state : advanced(state, reduceFeed(state.live, action.line));
     case "lines":
@@ -90,6 +97,19 @@ const IMMEDIATE_FLUSH_KINDS = new Set<unknown>([
   FeedKind.askRequested,
 ]);
 
+// Only a reduced feed snapshot has an exact cursor. A stored message window
+// may omit deltas. Keep snapshots in memory within the owning connection.
+const snapshots = new WeakMap<AgentClient, Map<string, LiveTurn>>();
+const SNAPSHOT_LIMIT = 5;
+
+function snapshotsOf(client: AgentClient): Map<string, LiveTurn> {
+  const prior = snapshots.get(client);
+  if (prior) return prior;
+  const cache = new Map<string, LiveTurn>();
+  snapshots.set(client, cache);
+  return cache;
+}
+
 export function useFollow(client: AgentClient, sessionId: string, visible = true): Follower {
   const store = useMemo(createFollowState, [client, sessionId]);
   const state = useSyncExternalStore(store.subscribe, visible ? store.getSnapshot : store.getBackgroundSnapshot);
@@ -106,8 +126,13 @@ export function useFollow(client: AgentClient, sessionId: string, visible = true
   const follow = useCallback(
     (turnId: string, userText: string, onEnded?: () => void, onFailed?: () => void, onContextChanged?: () => void, timelineId: string | null = null, baseline?: StoredBaseline) => {
       stop.current?.();
-      dispatch({ type: "begin", turnId, timelineId, userText, baseline });
-      const stream = client.turns.follow({ sessionId, turnId });
+      const cache = snapshotsOf(client);
+      const key = JSON.stringify([sessionId, turnId]);
+      const resume = cache.get(key);
+      cache.delete(key);
+      dispatch({ type: "begin", turnId, timelineId, userText, baseline, resume });
+      const stream = client.turns.follow({ sessionId, turnId, ...(resume ? { after: String(resume.lastSeq) } : {}) });
+      let contextChanged = false;
       let stopped = false;
       let queued: FeedLine[] = [];
       let frame: FrameHandle | undefined;
@@ -118,9 +143,19 @@ export function useFollow(client: AgentClient, sessionId: string, visible = true
         const lines = queued;
         queued = [];
         dispatch({ type: "lines", turnId, lines });
+        if (contextChanged) {
+          contextChanged = false;
+          onContextChanged?.();
+        }
       };
       stop.current = () => {
+        if (stopped) return;
         stopped = true;
+        const live = store.getSnapshot().live;
+        if (live && !live.ended && !live.gap && live.lastSeq > 0 && live.turnId === turnId) {
+          cache.set(key, live);
+          if (cache.size > SNAPSHOT_LIMIT) cache.delete(cache.keys().next().value!);
+        }
         clearTimeout(hold);
         if (frame !== undefined) browserFrames.cancel(frame);
         void stream.close();
@@ -132,6 +167,7 @@ export function useFollow(client: AgentClient, sessionId: string, visible = true
       };
       void (async () => {
         let ended = false;
+        let replayed = 0;
         try {
           for await (const line of stream) {
             if (stopped) {
@@ -140,8 +176,15 @@ export function useFollow(client: AgentClient, sessionId: string, visible = true
             const feed = line as unknown as FeedLine;
             queued.push(feed);
             const kind = feed.e["kind"];
-            if (kind === FeedKind.modelGenerated || kind === FeedKind.turnSeparator) {
-              onContextChanged?.();
+            const seq = feed.e["seq"];
+            const replaying = baseline !== undefined && typeof seq === "number" && seq <= baseline.cursor;
+            if (replaying && ++replayed % 64 === 0) {
+              // Give input and shell requests a turn even with a buffered feed.
+              await new Promise(resolve => setTimeout(resolve, 0));
+              if (stopped) return;
+            }
+            if (!replaying && (kind === FeedKind.modelGenerated || kind === FeedKind.turnSeparator)) {
+              contextChanged = true;
             }
             if (kind === FeedKind.feedEnd && !ended) {
               ended = true;
@@ -169,7 +212,7 @@ export function useFollow(client: AgentClient, sessionId: string, visible = true
         }
       })();
     },
-    [client, sessionId, dispatch, stop],
+    [client, sessionId, dispatch, stop, store],
   );
 
   useEffect(() => () => stop.current?.(), [stop]);

@@ -164,6 +164,11 @@ describe("turns: start, follow, read", () => {
       const items = (await host.listTurns({ caller: ann, sessionId })).items;
       return items.length === 2 && items.every((turn) => turn.state === "final_answer");
     }, "the queued message runs");
+    const first = await host.listTurns({ caller: ann, sessionId, limit: 1 });
+    expect(first.nextAfterDepth).toBe(1);
+    const second = await host.listTurns({ caller: ann, sessionId, limit: 1, afterDepth: first.nextAfterDepth! });
+    expect(second.items.map(turn => turn.depth)).toEqual([2]);
+    expect(second.nextAfterDepth).toBeNull();
   });
 });
 
@@ -311,7 +316,7 @@ describe("turns: asks and answers", () => {
 
     test("it is listed as a question with the ask id of the question, not as an approval of the tool", async () => {
       const { host, turnId } = await holding();
-      expect((await host.listWaiting({ caller: ann })).items).toMatchObject([{ turnId, kind: "question", askId: "ask:tu-1", title: "Pick one" }]);
+      expect((await host.listWaiting({ caller: ann })).items).toMatchObject([{ turnId, kind: "question", askId: "ask:tu-1", title: "Pick one", input: { questions: [{ id: "q1", title: "Which?" }] } }]);
     });
 
     test("an approval sent for it is refused, because it matches no ask, and the turn keeps waiting", async () => {

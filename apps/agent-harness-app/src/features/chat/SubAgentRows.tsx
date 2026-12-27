@@ -6,7 +6,7 @@ import { cn } from "cn";
 
 import { Trace, TraceChevron, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace";
 import type { AssignmentResult } from "../../feed/Reducer";
-import { SessionActivity } from "@agent-harness/protocol";
+import { SessionActivity, WireTurnState } from "@agent-harness/protocol";
 import { taskLine } from "../sidebar/Agents";
 import type { SubagentItem } from "../sidebar/Agents";
 import { OpenSessionsBesideButton } from "../layout/OpenSessionsBesideButton";
@@ -55,6 +55,9 @@ function stateOf(entry: Entry, item: SubagentItem | undefined): { readonly state
     return { state, mark: state === RowState.Done ? Mark.Check : Mark.Cross };
   }
   if (item !== undefined) {
+    if (item.turnState === WireTurnState.Pending && item.startedAt == null && item.pendingApprovals === 0) {
+      return { state: RowState.Queued, mark: Mark.Clock };
+    }
     const mark = markOf({ state: item.agentState, cause: item.agentStateCause });
     return { state: rowStateOf(mark), mark };
   }
@@ -140,16 +143,17 @@ function ChildRow({ entry, item, open, setOpen, merged, details, activity }: { r
   const toggle = (): void => setOpen(!open);
   const phase = result !== null ? Phases.Message : working ? Phases.Starting : Phases.Started;
   const name = item?.labels?.subagent_name ?? entry.name;
+  const prefix = state === RowState.Queued ? SubAgentRowPrefix.Queued : working ? SubAgentRowPrefix.Starting : SubAgentRowPrefix.Started;
   const label = toolName !== null
     ? backgroundJobLabel(toolName)
     : result !== null
       ? reportLabel(agentRef, name)
-      : agentRowLabel(working ? SubAgentRowPrefix.Starting : SubAgentRowPrefix.Started, agentRef, name);
+      : agentRowLabel(prefix, agentRef, name);
   return (
     <Trace data-slot="subagent-row" data-state={state} data-merged={merged ? "true" : undefined} data-session={entry.sessionId ?? undefined} data-kind={phase}>
       <TraceCollapsible open={open} onOpenChange={setOpen}>
         <div className="flex w-full min-w-0 items-center gap-1 text-sm text-muted-foreground">
-          <RowTrigger agentRef={agentRef} toolName={toolName} mark={mark} title={title} label={label} phase={phase} working={working} activity={activity} open={open} onToggle={toggle} />
+          <RowTrigger agentRef={agentRef} toolName={toolName} mark={mark} title={title} label={label} phase={phase} working={working} activity={state === RowState.Queued ? undefined : activity} open={open} onToggle={toggle} />
           {entry.sessionId === null ? null : <OpenChat sessionId={entry.sessionId} />}
           {dock && entry.sessionId !== null ? <OpenSessionsBesideButton name={title === "" ? "subagent" : title} sessionIds={[entry.sessionId]} /> : null}
           {result !== null ? null : <span data-slot="subagent-time" className="w-16 shrink-0 text-right text-xs tabular-nums">{timeOfDay(item?.startedAt ?? null)}</span>}

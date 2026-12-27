@@ -5,11 +5,11 @@ import { ClaimKind, claimState, useApprovalInbox } from "./Approvals";
 
 const NAME_MAX = 12;
 
-export function ClaimLabel({ askId }: { readonly askId: string }) {
+export function ClaimLabel({ askId, approvalId }: { readonly askId: string; readonly approvalId?: string }) {
   const { engine } = useLocalization();
   const me = useWhoami();
   const inbox = useApprovalInbox();
-  const item = inbox.data?.find((one) => one.askId === askId);
+  const item = inbox.data?.find((one) => approvalId === undefined ? one.askId === askId : one.id === approvalId);
   const state = claimState(item?.claimedBy, me);
   switch (state.kind) {
     case ClaimKind.Unclaimed:

@@ -16,6 +16,7 @@ import type { ApprovalAsk } from "./ComposerContextMenuAsk";
 
 export type ComposerContextMenuApprovalProps = {
   readonly ask: Pick<ApprovalAsk, "askId" | "tool" | "input">;
+  readonly approvalId?: string;
   readonly title?: string;
   readonly description?: string;
   readonly onAnswer: (approved: boolean, duration: AnswerDuration) => Promise<void>;
@@ -27,7 +28,7 @@ const DURATIONS: readonly (readonly [AnswerDuration, string])[] = [
   ["session", "this session"],
 ];
 
-export function ComposerContextMenuApproval({ ask, title, description, onAnswer }: ComposerContextMenuApprovalProps) {
+export function ComposerContextMenuApproval({ ask, approvalId, title, description, onAnswer }: ComposerContextMenuApprovalProps) {
   const [state, send] = useReducer(reduceAnswer, START_ANSWER);
   const busy = state.phase === AnswerPhase.Submitting;
 
@@ -51,7 +52,7 @@ export function ComposerContextMenuApproval({ ask, title, description, onAnswer 
           <ItemTitle>{title === undefined || title === "" ? `Allow ${ask.tool}?` : title}</ItemTitle>
           {description === undefined || description === "" ? null : <ItemDescription>{description}</ItemDescription>}
         </ItemContent>
-        <ClaimLabel askId={ask.askId} />
+        <ClaimLabel askId={ask.askId} approvalId={approvalId} />
         <code className="text-xs text-muted-foreground">{ask.tool}</code>
       </ItemHeader>
       <CodeBlock size="sm">

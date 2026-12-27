@@ -30,7 +30,7 @@ export function useTurnChanges(sessionId: string | null): TurnChangesView {
   const id = sessionId ?? "";
   const query = useQuery({
     queryKey: keys.sessions.turnChanges(id),
-    queryFn: () => client.sessions.turnChanges.list({ sessionId: id }),
+    queryFn: ({ signal }) => client.sessions.turnChanges.list({ sessionId: id }, { signal }),
     enabled: sessionId !== null && sessionId !== "",
     retry: false,
   });

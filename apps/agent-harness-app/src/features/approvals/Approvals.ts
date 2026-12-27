@@ -13,6 +13,7 @@ export type AnswerDuration = "once" | "turn" | "session";
 export type Decision = {
   readonly sessionId: string;
   readonly askId: string;
+  readonly raisedSessionId?: string;
   readonly approved?: boolean;
   readonly duration?: AnswerDuration;
   readonly reason?: string;
@@ -23,6 +24,10 @@ export type Decision = {
 export async function answerApproval(client: AgentClient, decision: Decision): Promise<void> {
   const { sessionId, askId, approved, duration, reason, replies, turnId } = decision;
   const body = { ...(approved === undefined ? {} : { approved }), ...(duration === undefined ? {} : { duration }), ...(reason === undefined ? {} : { reason }), ...(replies === undefined ? {} : { replies: replies.map((reply) => ({ questionId: reply.questionId, chosen: [...reply.chosen], ...(reply.custom === undefined ? {} : { custom: reply.custom }) })) }) };
+  if (decision.raisedSessionId !== undefined) {
+    await client.approvals.answer({ sessionId, askId, raisedSessionId: decision.raisedSessionId, ...body });
+    return;
+  }
   try {
     await client.approvals.answer({ sessionId, askId, ...body });
   } catch (error) {
@@ -49,6 +54,7 @@ export function useAnswer() {
   return useMutation({
     mutationFn: (decision: Decision) => answerApproval(client, decision),
     onMutate: async (decision: Decision) => {
+      if (decision.raisedSessionId !== undefined) return;
       await queries.cancelQueries({ queryKey: waiting });
       const current = queries.getQueryData<readonly WaitingItem[]>(waiting);
       const index = current?.findIndex((item) => item.sessionId === decision.sessionId && item.askId === decision.askId) ?? -1;
@@ -56,6 +62,14 @@ export function useAnswer() {
       if (removed === undefined) return;
       queries.setQueryData<readonly WaitingItem[]>(waiting, (items) => items?.filter((item) => item !== removed));
       return { removed, index };
+    },
+    onSuccess: async (_, decision) => {
+      if (decision.raisedSessionId === undefined) return;
+      await queries.cancelQueries({ queryKey: keys.approvals.all });
+      queries.setQueryData<readonly InboxItem[]>(keys.approvals.inbox, (items) =>
+        items?.filter((item) => item.raisedSessionId !== decision.raisedSessionId || item.raisedTurnId !== decision.turnId || item.askId !== decision.askId));
+      queries.setQueryData<readonly WaitingItem[]>(waiting, (items) =>
+        items?.filter((item) => item.sessionId !== decision.raisedSessionId || item.turnId !== decision.turnId || item.askId !== decision.askId));
     },
     onError: (_error, _decision, context) => {
       if (context === undefined) return;
@@ -66,12 +80,39 @@ export function useAnswer() {
       });
     },
     onSettled: () => {
-      void queries.invalidateQueries({ queryKey: waiting });
+      void queries.invalidateQueries({ queryKey: keys.approvals.all });
     },
   });
 }
 
 export type InboxItem = MethodResult<"approvals.inbox">["items"][number];
+
+export function approvalCards(inbox: readonly InboxItem[], waiting: readonly WaitingItem[]) {
+  const identity = (session: string, turn: string, ask: string) => JSON.stringify([session, turn, ask]);
+  const cards = new Map<string, {
+    key: string;
+    decision: Decision;
+    ask: Pick<WaitingItem, "askId" | "tool" | "input">;
+    deadline?: string | null;
+    approvalId?: string;
+    session: string;
+  }>();
+  for (const ask of waiting) {
+    if (ask.kind !== "approval") continue;
+    const { sessionId, turnId, askId } = ask;
+    const key = identity(sessionId, turnId, askId);
+    cards.set(key, { key, session: sessionId, ask, deadline: ask.deadline, decision: { sessionId, turnId, askId } });
+  }
+  for (const ask of inbox) {
+    if (ask.tool === "question") continue;
+    const { raisedSessionId, raisedTurnId, askId } = ask;
+    cards.set(identity(raisedSessionId, raisedTurnId, askId), {
+      key: ask.id, approvalId: ask.id, session: raisedSessionId, ask, deadline: ask.expiresAt,
+      decision: { sessionId: ask.rootSessionId, raisedSessionId, turnId: raisedTurnId, askId },
+    });
+  }
+  return [...cards.values()];
+}
 
 export const ClaimKind = { Unclaimed: "unclaimed", ClaimedByMe: "claimed_by_me", ClaimedByOther: "claimed_by_other" } as const;
 export type ClaimState =

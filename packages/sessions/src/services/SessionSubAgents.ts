@@ -418,7 +418,14 @@ export class SessionAssignmentRunner implements IAgentAssignmentRunner {
         slot = await slots.acquire(limit, input.signal);
         logSubagentWait({ chat: this.parentSessionId, subagent: input.assignment.name, waitedMs: slot?.waitedMs ?? 0, running: slots.running, waiting: slots.waiting, limit });
       }
-      await staggerChildStart();
+      if (!input.signal?.aborted) await staggerChildStart();
+      if (input.signal?.aborted || (limit !== undefined && slot === null)) {
+        await requestCancel(childEnv, { caller, sessionId: child.id, turnId: started.turn.id, by: "system", reason: "Canceled before admission" });
+        await unit.commit();
+        await prepared?.onSettle({ unit, status: AiTurnOutcome.Canceled, said: "Canceled before admission" });
+        await unit.commit();
+        throw new DOMException("Canceled before admission", "AbortError");
+      }
       const run = this.turns.executeTurn(childEnv, { turnId: started.turn.id, worker: childEnv.worker });
       stop = (): void => {
         void this.cancelChild(childEnv, caller, child, started.turn.id, run.cancel("the lead was stopped"));

@@ -1,7 +1,19 @@
 import { expect, test } from "bun:test";
 
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
-import { ClaimKind, claimState } from "@agent-harness/app/features/approvals/Approvals";
+import { ClaimKind, approvalCards, claimState } from "@agent-harness/app/features/approvals/Approvals";
+
+test("the inbox wins over the same waiting turn without hiding a sibling with the same ask ID", () => {
+  const common = { askId: "a", tool: "bash", input: {}, title: "", description: "" };
+  const raised = { ...common, id: "stored", raisedTurnId: "turn", rootSessionId: "lead", raisedSessionId: "first",
+    path: ["lead", "first"], createdAt: new Date().toISOString(), expiresAt: null, claimedBy: null, claimExpiresAt: null };
+  const waiting = ["first", "second"].map(sessionId => ({ ...common, sessionId, turnId: "turn",
+    turnState: "awaiting_approval" as const, kind: "approval" as const }));
+  expect(approvalCards([raised], waiting).map(card => card.decision)).toEqual([
+    { sessionId: "lead", raisedSessionId: "first", turnId: "turn", askId: "a" },
+    { sessionId: "second", turnId: "turn", askId: "a" },
+  ]);
+});
 
 test.each([
   [null, "me", { kind: ClaimKind.Unclaimed }],

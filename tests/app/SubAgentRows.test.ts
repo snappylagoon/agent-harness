@@ -109,6 +109,7 @@ describe("summarise", () => {
   const now = new Date(at(12, 20));
 
   test.each([
+    { name: "pending admission", members: [member("queued", null, null, 0)], expected: { queued: 1, working: 0, done: 0, failed: 0, elapsedMs: null, tokens: 0 } },
     { name: "all working: counts, time to now, summed tokens", members: [member("working", at(0), null, 100_000), member("working", at(1), null, 87_400)], expected: { working: 2, done: 0, failed: 0, elapsedMs: 740_000, tokens: 187_400 } },
     { name: "one done: the clock still runs to now", members: [member("done", at(0), at(3), 10), member("working", at(1), null, 5)], expected: { working: 1, done: 1, failed: 0, elapsedMs: 740_000, tokens: 15 } },
     { name: "all ended: the time stops at the last end", members: [member("done", at(0), at(3), 10), member("failed", at(1), at(5, 30), 5)], expected: { working: 0, done: 1, failed: 1, elapsedMs: 330_000, tokens: 15 } },

@@ -572,6 +572,14 @@ Read-only browsing of the issues of the tracker of a repo (plan: `docs/specs/202
 
 **Pending gate** (needs the running app, a DOM test cannot prove it): the height of the rows and controls against `--chrome-height` and `--chrome-control-height` at the minimum and at the default width of the sidebar; truncation and no wrapping of a long title, many labels and a long assignee name; the scroll of the detail with a long body and many comments; the keyboard focus order (search, filters, rows, Previous and Next, then the detail) and the focus ring of a row.
 
+## Reviewing approvals during parallel work
+
+When tool requests are pending, **Review approvals** opens the shared approval controls from any screen. The cards show the requesting session, tool input and available deadline. You can approve or deny without opening a transcript. The app combines the waiting and inbox lists by requesting session, turn and ask. Stored requests are answered through the root with the requesting session specified. Questions stay in the existing question flow.
+
+Subagent groups count pending children with no start time separately as queued. The host checks cancellation before admitting a child to execution.
+
+History reads share work for each session and current set of repositories. The host lists refs anew, batches up to 32 missing commit comparisons per Git process, and retains up to 512 successful or pending comparisons per host. A list can show completed turns while another checkpoint is being written. The recorded event refreshes the list. Events arriving during a history refresh trigger one follow-up read.
+
 ## Working and Worked for
 
 A turn shows its live lifecycle phases and steps under one row of time, then settles when the turn ends. `feed/TurnWork.ts` derives the drawer layout from `TurnView` (`workOf`, a pure function; table tests in `tests/app/TurnWork.test.ts`, component tests in `tests/app/WorkDrawerUi.test.tsx`); `features/chat/WorkDrawer.tsx` draws it. All wording of the row and the spinner comes from one pure module, `feed/TurnStatus.ts` (`LiveTurnPhase`, `TURN_STATUS_COPY`, `describeLiveTurnHeader`, `describeTurnStatus`, `describeActiveTurnLabel`; table tests in `tests/app/TurnStatus.test.ts`), described under "How the row reads" below.

@@ -17,13 +17,13 @@ export function createVisibleInvalidator(queries: Pick<QueryClient, "invalidateQ
   const hidden = (): boolean => doc?.visibilityState === "hidden";
   const pending = new Set<Promise<unknown>>();
   const run = (key: QueryKey, refetchType: "active" | "none"): void => {
-    // TanStack joins the initial read even when the event happened after it started.
-    // Recheck each affected session query once after that read settles.
-    if (key[0] === "sessions") {
+    // Recheck after the initial fetch or an in-flight refresh that we chose to share.
+    const share = key[0] === "approvals" || (key[0] === "sessions" && (key.length === 1 || key[1] === "turn_changes"));
+    if (key[0] === "sessions" || key[0] === "approvals") {
       const initial = queries.getQueryCache?.().findAll({ queryKey: key, fetchStatus: "fetching" }) ?? [];
       for (const query of initial) {
         const read = query.promise;
-        if (query.state.data !== undefined || !read || pending.has(read)) continue;
+        if ((!share && query.state.data !== undefined) || !read || pending.has(read)) continue;
         pending.add(read);
         const refresh = () => {
           if (pending.delete(read)) invalidate([query.queryKey]);
@@ -31,7 +31,11 @@ export function createVisibleInvalidator(queries: Pick<QueryClient, "invalidateQ
         void read.then(refresh, refresh);
       }
     }
-    void queries.invalidateQueries({ queryKey: key, refetchType });
+    if (share) {
+      void queries.invalidateQueries({ queryKey: key, refetchType }, { cancelRefetch: false });
+    } else {
+      void queries.invalidateQueries({ queryKey: key, refetchType });
+    }
   };
   const invalidate = (list: readonly QueryKey[]): void => {
     for (const key of list) {

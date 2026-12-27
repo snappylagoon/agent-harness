@@ -4,6 +4,7 @@ import { Suspense, lazy, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
 import { useBusInvalidation } from "../features/events/useBusInvalidation";
+import { ApprovalQueue } from "../features/approvals/ApprovalQueue";
 import { InspectHost } from "../features/inspect/InspectHost";
 import { NavigationPhase, displayedNavigation } from "../features/navigation/State";
 import { WorkspaceRouteKind, parseWorkspaceRoute } from "../features/navigation/Routes";
@@ -84,6 +85,7 @@ export function Shell({ routes, home }: { routes: readonly RouteDef[]; home: str
       </Suspense>
       <InspectHost />
       <FloatingLayer />
+      <ApprovalQueue />
       <ComputerStopControl />
       <Toaster />
       <WindowControls />

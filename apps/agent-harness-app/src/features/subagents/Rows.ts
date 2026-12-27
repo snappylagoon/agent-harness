@@ -113,7 +113,7 @@ export function assignmentGroupsOf(view: Pick<TurnView, "parts" | "tools">): Rea
   return groups;
 }
 
-export const RowState = { Working: "working", Done: "done", Failed: "failed" } as const;
+export const RowState = { Queued: "queued", Working: "working", Done: "done", Failed: "failed" } as const;
 export type RowState = (typeof RowState)[keyof typeof RowState];
 
 export function rowStateOf(mark: Mark): RowState {
@@ -135,6 +135,7 @@ export type Member = { readonly state: RowState; readonly span: Span | null; rea
 
 export type Summary = {
   readonly total: number;
+  readonly queued?: number;
   readonly working: number;
   readonly done: number;
   readonly failed: number;
@@ -156,6 +157,7 @@ export function summarise(members: readonly Member[], now: Date): Summary {
   const to = working > 0 || ends.length === 0 ? now.getTime() : Math.max(...ends);
   return {
     total: members.length,
+    ...(count(RowState.Queued) > 0 ? { queued: count(RowState.Queued) } : {}),
     working,
     done: count(RowState.Done),
     failed: count(RowState.Failed),
@@ -208,7 +210,7 @@ const plural = (count: number): string => `${count} ${count === 1 ? "subagent" :
 
 export function headerText(kind: GroupKind, summary: Summary): string {
   const parts = [kind === GroupKind.KickedOff ? `Started ${plural(summary.total)}` : `${plural(summary.total)} reported`];
-  for (const [count, word] of [[summary.working, "working"], [summary.done, "done"], [summary.failed, "failed"]] as const) {
+  for (const [count, word] of [[summary.working, "working"], [summary.queued ?? 0, "queued"], [summary.done, "done"], [summary.failed, "failed"]] as const) {
     if (count > 0) {
       parts.push(`${count} ${word}`);
     }
@@ -243,7 +245,7 @@ export function questionLabel(agentRef: string): string {
   return `Question from ${agentLabel(agentRef)}`;
 }
 
-export const SubAgentRowPrefix = { Starting: "Starting", Started: "Started" } as const;
+export const SubAgentRowPrefix = { Queued: "Queued", Starting: "Starting", Started: "Started" } as const;
 export type SubAgentRowPrefix = (typeof SubAgentRowPrefix)[keyof typeof SubAgentRowPrefix];
 
 export function agentRowLabel(prefix: SubAgentRowPrefix, agentRef: string, name?: string): string {

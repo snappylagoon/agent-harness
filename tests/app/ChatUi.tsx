@@ -423,7 +423,7 @@ export function chatTests(): void {
         </ClientProvider>,
       );
       fireEvent.click(await waitFor(() => view.getByRole("button", { name: "Context window: 25% used, 50k of 200k tokens" })));
-      await waitFor(() => view.getByText("actual ? high"));
+      await waitFor(() => view.getByText("actual \u00b7 high"));
       expect(view.queryByText("Sort by size")).toBeNull();
     });
 

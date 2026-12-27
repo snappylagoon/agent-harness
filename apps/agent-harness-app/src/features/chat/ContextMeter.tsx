@@ -64,7 +64,7 @@ export function ContextBreakdown({ data, window }: { data: ContextMeasure; windo
   if (data.runtime) {
     return (
       <div data-slot="context-breakdown" className="flex flex-col gap-3">
-        <p className="font-medium">{[data.model, data.runtime.reasoning].filter(Boolean).join(" ? ")}</p>
+        <p className="font-medium">{[data.model, data.runtime.reasoning].filter(Boolean).join(" · ")}</p>
         {data.runtime.status === "pending" ? <p>Waiting for the next context reading.</p> :
           meter.percent === null ? <p>{summary} used ? window unknown</p> :
           <Progress value={meter.percent} aria-label="Context window used">

@@ -61,6 +61,20 @@ export function ContextBreakdown({ data, window }: { data: ContextMeasure; windo
   const meter = contextMeter(data, window, { bySize });
   const approx = data.reported ? "" : "~";
   const summary = meter.window === null ? `${approx}${formatTokens(meter.tokens)} tokens` : `${approx}${formatTokens(meter.tokens)} / ${formatTokens(meter.window)} tokens (${meter.percent}%)`;
+  if (data.runtime) {
+    return (
+      <div data-slot="context-breakdown" className="flex flex-col gap-3">
+        <p className="font-medium">{[data.model, data.runtime.reasoning].filter(Boolean).join(" ? ")}</p>
+        {data.runtime.status === "pending" ? <p>Waiting for the next context reading.</p> :
+          meter.percent === null ? <p>{summary} used ? window unknown</p> :
+          <Progress value={meter.percent} aria-label="Context window used">
+            <ProgressLabel>Context window used</ProgressLabel>
+            <ProgressValue>{() => summary}</ProgressValue>
+          </Progress>}
+        <p className="text-xs text-muted-foreground">The harness reports context usage separately from cumulative token usage. It does not report a breakdown by message type.</p>
+      </div>
+    );
+  }
   const recorded = data.source === "last_request";
   return (
     <div data-slot="context-breakdown" className={`flex flex-col gap-3 ${TONE[meter.tone]}`}>
@@ -167,10 +181,11 @@ export function ContextMeter({ sessionId, timelineId, window, route = null, open
   const data = measure.data as ContextMeasure;
   const shown = shownContextWindow(data, window, route ?? "");
   const meter = contextMeter(data, shown);
-  const fraction = ringFraction(meter.tokens, meter.window);
+  const pending = data.runtime?.status === "pending";
+  const fraction = pending ? null : ringFraction(meter.tokens, meter.window);
   const approx = data.reported ? "" : "~";
-  const previewSummary = meter.window === null ? `${approx}${formatTokens(meter.tokens)} tokens · window unknown` : `${approx}${formatTokens(meter.tokens)}/${formatTokens(meter.window)} (${meter.percent}%)`;
-  const label = fraction === null || meter.window === null ? `Context window: ${approx}${formatTokens(meter.tokens)} tokens, window unknown` : `Context window: ${Math.round(fraction * 100)}% used, ${approx}${formatTokens(meter.tokens)} of ${formatTokens(meter.window)} tokens`;
+  const previewSummary = pending ? "Waiting for context usage" : meter.window === null ? `${approx}${formatTokens(meter.tokens)} tokens · window unknown` : `${approx}${formatTokens(meter.tokens)}/${formatTokens(meter.window)} (${meter.percent}%)`;
+  const label = pending ? previewSummary : fraction === null || meter.window === null ? `Context window: ${approx}${formatTokens(meter.tokens)} tokens, window unknown` : `Context window: ${Math.round(fraction * 100)}% used, ${approx}${formatTokens(meter.tokens)} of ${formatTokens(meter.window)} tokens`;
   const center = RING_SIZE / 2;
   return (
     <Popover open={detailsOpen} onOpenChange={(next) => { setLocalOpen(next); onOpenChange?.(next); }}>
@@ -200,7 +215,7 @@ export function ContextMeter({ sessionId, timelineId, window, route = null, open
         </TooltipTrigger>
         <TooltipContent side="top" hideArrow className="w-80 max-w-[calc(100vw-2rem)] rounded-lg bg-popover p-4 text-popover-foreground shadow-md ring-1 ring-foreground/10">
           <div data-slot="context-preview" className="w-full">
-            {meter.percent === null ? (
+            {pending || meter.percent === null ? (
               <div className="flex items-center justify-between gap-4 text-sm">
                 <span className="font-medium">Context</span>
                 <span className="text-muted-foreground">{previewSummary}</span>

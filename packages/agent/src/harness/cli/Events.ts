@@ -1,5 +1,5 @@
 
-import type { AiContextMeasurement, AiStopReason, AiUsage } from "@agent-harness/core/generation/index";
+import type { AiRuntimeUpdate, AiContextMeasurement, AiStopReason, AiUsage } from "@agent-harness/core/generation/index";
 import type { TextDeltaPhase } from "@agent-harness/core/TextDeltaPhase";
 import type { AiContent } from "@agent-harness/core/Messages";
 
@@ -74,6 +74,7 @@ export type AiCliSessionTitle = { readonly type: "session_title"; readonly title
 export type AiCliUnrecognised = { readonly type: "unrecognised"; readonly line: string; readonly why: string };
 
 export type AiCliEvent =
+  | { readonly type: "runtime"; readonly update: AiRuntimeUpdate }
   | AiCliInit
   | AiCliMessageStart
   | AiCliTextDelta

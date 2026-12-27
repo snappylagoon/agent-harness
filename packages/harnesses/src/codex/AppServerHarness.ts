@@ -242,6 +242,10 @@ export class CodexAppServerHarness extends CliHarness {
     const lines = Object.values(CodexNotification) as string[];
     for (const method of lines) {
       connection.onNotification(method, (params) => {
+        const frame = rowOf(params);
+        if (threadId && frame.threadId && frame.threadId !== threadId) return;
+        if (threadId && method === CodexNotification.ThreadStarted && rowOf(frame.thread).id !== threadId) return;
+        if (turnId && frame.turnId && frame.turnId !== turnId) return;
         const completed = method === CodexNotification.TurnCompleted ? rowOf(rowOf(params).turn) : null;
         if (completed !== null && isInFlight(state) && completed.id !== state.turnId) return;
         if (completed !== null) admissionOpen = false;
@@ -319,6 +323,11 @@ export class CodexAppServerHarness extends CliHarness {
       );
       threadId = String(rowOf(started.thread).id ?? resume ?? "");
       inbox.put(JSON.stringify({ method: CodexNotification.ThreadStarted, params: { thread: { id: threadId } } }));
+      if (typeof started.model === "string") {
+        inbox.put(JSON.stringify({ method: CodexNotification.ThreadSettingsUpdated, params: {
+          threadId, threadSettings: { model: started.model, effort: this.accountEffort ?? started.reasoningEffort },
+        } }));
+      }
       move({ kind: CodexEventKind.ThreadStarted, threadId });
       const turn = rowOf(
         await until(connection.request(CodexMethod.TurnStart, { threadId, ...(this.accountEffort === null ? {} : { effort: this.accountEffort }), input: codexInput(prompt, promptImages(context)) })),

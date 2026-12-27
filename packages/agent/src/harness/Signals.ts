@@ -5,7 +5,7 @@ import { AiAnswerSchema, AiApprovalAskSchema, AiApprovalDurationSchema, AiQuesti
 import { type AiAnswer, type AiApprovalDuration, type AiCallError, AiTurnSchema, type AiTurn } from "@agent-harness/core";
 import type { AiApprovalAsk, AiQuestionAsk } from "@agent-harness/core/ask/index";
 import { AiCallErrorSchema } from "@agent-harness/core/Errors";
-import { AiContextMeasurementSchema, AiDeltaSchema } from "@agent-harness/core/generation/index";
+import { AiContextMeasurementSchema, AiRuntimeUpdateSchema, AiDeltaSchema } from "@agent-harness/core/generation/index";
 import type { AiContextMeasurement, AiDelta } from "@agent-harness/core/generation/index";
 import { AiToolCompletedSchema, AiToolFailedSchema } from "../tools/Contract";
 import type { AiToolCompleted, AiToolFailed } from "../tools/Contract";
@@ -28,6 +28,8 @@ export const AiModelStartedSchema = z
   .strictObject({ signal: z.literal("model_started"), messageId: z.string(), address: z.string() })
   .readonly();
 export type AiModelStarted = z.infer<typeof AiModelStartedSchema>;
+
+const runtimeSignal = z.strictObject({ signal: z.literal("runtime"), update: AiRuntimeUpdateSchema, sessionId: z.string().nullable() });
 
 export const AiModelDeltaSchema = z
   .strictObject({ signal: z.literal("model_delta"), messageId: z.string(), delta: AiDeltaSchema })
@@ -165,6 +167,7 @@ export type AiHarnessEnd = z.infer<typeof AiHarnessEndSchema>;
 
 export type AiHarnessSignal =
   | AiModelStarted
+  | z.infer<typeof runtimeSignal>
   | AiModelDelta
   | AiModelFinished
   | AiModelFailure
@@ -181,6 +184,7 @@ export type AiHarnessSignal =
 
 export const AiHarnessSignalSchema = z.discriminatedUnion("signal", [
   AiModelStartedSchema,
+  runtimeSignal,
   AiModelDeltaSchema,
   AiModelFinishedSchema,
   AiModelFailureSchema,

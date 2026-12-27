@@ -10,6 +10,7 @@ export const BATCH_MAX_EVENTS = 256;
  * Their commit() promise resolves only after the batch that holds them is committed.
  */
 const FLUSH_NOW: ReadonlySet<string> = new Set<string>([
+  AiAgentEventKind.RuntimeUpdated,
   AiAgentEventKind.AskRequested,
   AiAgentEventKind.AskAnswered,
   AiAgentEventKind.AskDeclined,

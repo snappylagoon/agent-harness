@@ -54,6 +54,7 @@ export const AcpSessionUpdateKind = {
   CurrentModeUpdate: "current_mode_update",
   ConfigOptionUpdate: "config_option_update",
   SessionInfoUpdate: "session_info_update",
+  CompactionUpdate: "compaction_update",
   UsageUpdate: "usage_update",
 } as const;
 export type AcpSessionUpdateKind = (typeof AcpSessionUpdateKind)[keyof typeof AcpSessionUpdateKind];

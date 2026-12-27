@@ -51,7 +51,8 @@ import { sessionToolCallApply, sessionToolCallOf } from "./records/ToolCall";
 import { type SessionTurn, SessionTurnState, type TurnEvent, TurnEventKind } from "./records/Turn";
 import type { ISessionUnitOfWork } from "./repositories";
 import { type Screen } from "./TurnCause";
-import type { TurnSeparator } from "./Separators";
+import { appendTurnSeparator, type TurnSeparator } from "./Separators";
+import { runtimeTransition } from "./RuntimeContext";
 import { startsTurn, writeFirstEdge } from "./TurnEdges";
 import { priceUsage, recordUsage } from "./Usage";
 import type { OfferingPrices, RecordUsageInput } from "./Usage";
@@ -237,6 +238,8 @@ export class SessionJournal implements IAiPricer {
     let attempt = 0;
     for (;;) {
       written = [];
+      const separators: TurnSeparator[] = [];
+      let snapshot: SessionTurn["snapshot"] | undefined;
       try {
         const seen = new Set<number>();
         for (const event of events) {
@@ -244,13 +247,28 @@ export class SessionJournal implements IAiPricer {
             continue;
           }
           seen.add(event.seq);
-          await this.apply(event);
+          if (event.kind === AiAgentEventKind.RuntimeUpdated) {
+            const target = await this.uow.turns.get(this.turnId);
+            if (target) {
+              const next = runtimeTransition(target, event.update, event.harnessSessionId, event.at.getTime());
+              if (next) {
+                target.snapshot = { ...target.snapshot, runtimeContext: next.state };
+                if (next.separator) {
+                  appendTurnSeparator(target, next.separator);
+                  separators.push(next.separator);
+                }
+                snapshot = target.snapshot;
+                await this.uow.turns.save(target);
+              }
+            }
+          } else {
+            await this.apply(event);
+          }
           await this.pulse(event.at);
           await this.uow.events.mark(this.turnId, event.seq, event.kind);
           written.push(event);
         }
         await this.uow.commit();
-        break;
       } catch (error) {
         const waited = performance.now() - first;
         const delay = this.busy(error) && !this.cancelled() ? nextBusyDelay(this.retry, attempt, waited) : null;
@@ -274,6 +292,9 @@ export class SessionJournal implements IAiPricer {
         await this.uow.rollback();
         throw error;
       }
+      if (snapshot) this.turn.snapshot = snapshot;
+      for (const separator of separators) await this.scope.onSeparator?.(separator);
+      break;
     }
     for (const event of written) {
       this.announce(event);

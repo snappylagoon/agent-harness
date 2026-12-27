@@ -166,6 +166,8 @@ export class Normaliser {
         }
         return this.flush();
       }
+      case "runtime":
+        return [{ signal: "runtime", update: event.update, sessionId: this.sessionId }];
       case "session_title": {
         const title = event.title.trim();
         return title === "" ? [] : [aiSessionTitled(title)];

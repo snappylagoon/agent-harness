@@ -207,6 +207,7 @@ export type AcpSessionUpdate =
   | { sessionUpdate: typeof AcpSessionUpdateKind.Plan; entries: AcpPlanEntry[] }
   | { sessionUpdate: typeof AcpSessionUpdateKind.AvailableCommandsUpdate; availableCommands: AcpAvailableCommand[] }
   | { sessionUpdate: typeof AcpSessionUpdateKind.CurrentModeUpdate; currentModeId: string }
+  | { sessionUpdate: typeof AcpSessionUpdateKind.CompactionUpdate; status: string; compactionId?: string }
   | { sessionUpdate: typeof AcpSessionUpdateKind.ConfigOptionUpdate; configOptions: unknown[] }
   | { sessionUpdate: typeof AcpSessionUpdateKind.SessionInfoUpdate; title?: string | null; updatedAt?: string | null }
   | {

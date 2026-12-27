@@ -183,7 +183,7 @@ export function useFollow(client: AgentClient, sessionId: string, visible = true
               await new Promise(resolve => setTimeout(resolve, 0));
               if (stopped) return;
             }
-            if (!replaying && (kind === FeedKind.modelGenerated || kind === FeedKind.turnSeparator)) {
+            if (!replaying && (kind === FeedKind.runtimeUpdated || kind === FeedKind.modelGenerated || kind === FeedKind.turnSeparator)) {
               contextChanged = true;
             }
             if (kind === FeedKind.feedEnd && !ended) {

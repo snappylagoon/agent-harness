@@ -10,6 +10,7 @@ export const FeedKind = {
   graphEntered: "graph.entered",
   graphRouted: "graph.routed",
   messageAppended: "message.appended",
+  runtimeUpdated: "runtime.updated",
   modelDelta: "model.delta",
   modelRequested: "model.requested",
   modelGenerated: "model.generated",

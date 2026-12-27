@@ -109,6 +109,8 @@ export class AcpTurnSignals implements IAiCallsKnown {
   private pendingThought = "";
   /** The session id the agent opened, once it is known; carried in the context measurement. */
   harnessSessionId: string | null = null;
+  private compactionId: string | null = null;
+  private readonly closedCompactions = new Set<string>();
   private context: AiContextMeasurement | null = null;
 
   constructor(private readonly options: AcpTurnSignalsOptions) {
@@ -165,12 +167,40 @@ export class AcpTurnSignals implements IAiCallsKnown {
         const title = typeof update.title === "string" ? update.title.trim() : "";
         return title === "" ? [] : [aiSessionTitled(title)];
       }
+      case AcpSessionUpdateKind.ConfigOptionUpdate: {
+        const settings: { model?: string; reasoning?: string } = {};
+        if (!Array.isArray(update.configOptions)) return [];
+        for (const raw of update.configOptions) {
+          if (!raw || typeof raw !== "object") continue;
+          const option = raw as Record<string, unknown>;
+          if (typeof option.currentValue !== "string") continue;
+          const key = option.category ?? option.id;
+          if (key === "model") settings.model = option.currentValue;
+          if (key === "thought_level" || key === "reasoning_effort") settings.reasoning = option.currentValue;
+        }
+        return Object.keys(settings).length ? [{ signal: "runtime", sessionId: this.harnessSessionId, update: { kind: "settings", ...settings } }] : [];
+      }
+      case AcpSessionUpdateKind.CompactionUpdate: {
+        const id = update.compactionId ?? "";
+        if (id && this.closedCompactions.has(id)) return [];
+        if (update.status === "in_progress") this.compactionId = id;
+        else if (this.compactionId === null || this.compactionId === id) {
+          if (id) this.closedCompactions.add(id);
+          this.compactionId = null;
+          if (update.status === "completed") {
+            this.context = null;
+            return [{ signal: "runtime", sessionId: this.harnessSessionId, update: { kind: "compacted", before: null } }];
+          }
+        }
+        return [];
+      }
       case AcpSessionUpdateKind.UsageUpdate: {
+        if (this.compactionId !== null) return [];
         const used = typeof update.used === "number" && Number.isSafeInteger(update.used) && update.used >= 0 ? update.used : null;
         if (used === null) return this.ignore(update.sessionUpdate);
         const size = typeof update.size === "number" && Number.isSafeInteger(update.size) && update.size > 0 ? update.size : null;
         this.context = { inputTokens: used, windowTokens: size, route: null, harnessSessionId: this.harnessSessionId };
-        return [];
+        return [{ signal: "runtime", sessionId: this.harnessSessionId, update: { kind: "usage", used, window: size } }];
       }
       default:
         return this.ignore(update.sessionUpdate);

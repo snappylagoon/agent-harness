@@ -93,6 +93,7 @@ export type ContextServer = { readonly server: string | null; readonly tools: nu
 export const serverLabel = (server: string | null): string => server ?? "Built-in tools";
 
 export type ContextMeasure = {
+  readonly runtime?: { status: "reported" | "pending"; reasoning: string | null };
   readonly source: "last_request" | "transcript";
   readonly model?: string | null;
   readonly totalTokens: number;

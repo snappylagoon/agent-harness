@@ -5,6 +5,7 @@ import type { AiContextComponent, AiContextShares, AiCaller, AiMessage } from "@
 import { SessionAction } from "../Access";
 import type { SessionContextComponent, SessionMessageContext, SessionTurn } from "../records";
 import type { Session } from "../records/Session";
+import { runtimeOf } from "../RuntimeContext";
 import { splitAddress } from "../Usage";
 import { loadSession, timelineOf } from "./Support";
 import type { SessionEnv } from "./Support";
@@ -20,6 +21,7 @@ export type SessionContextSource = "last_request" | "transcript";
 export type MeasureSessionContextOutput = {
   readonly timelineId: string;
   readonly source: SessionContextSource;
+  readonly runtime?: { status: "reported" | "pending"; reasoning: string | null };
   readonly turnId: string | null;
   readonly messageId: string | null;
   readonly model: string | null;
@@ -140,7 +142,7 @@ function activeTranscriptMessages(messages: readonly AiMessage[]): AiMessage[] {
 }
 
 function compactedAfterLastCall(
-  last: SessionMessageContext,
+  last: Pick<SessionMessageContext, "turnId">,
   turns: readonly SessionTurn[],
   depth: ReadonlyMap<string, number>,
 ): boolean {
@@ -176,7 +178,7 @@ function selectedModelOf(session: Session): string | null {
 }
 
 /** A turn after the one that owns the last request changed model, reasoning or harness: the old request no longer describes the selection. */
-function settingsChangedAfterLastCall(last: SessionMessageContext, turns: readonly SessionTurn[], depth: ReadonlyMap<string, number>): boolean {
+function settingsChangedAfterLastCall(last: Pick<SessionMessageContext, "turnId">, turns: readonly SessionTurn[], depth: ReadonlyMap<string, number>): boolean {
   const lastDepth = depth.get(last.turnId) ?? -1;
   for (const turn of turns) {
     if (turn.depth <= lastDepth) {
@@ -211,7 +213,7 @@ function startedAfterLastCall(last: SessionMessageContext, turns: readonly Sessi
 }
 
 /** The turn owning the last request was resolved (resumed) after it: resuming starts a new harness session with its own window. */
-function resumedAfterLastCall(last: SessionMessageContext, turn: SessionTurn | undefined): boolean {
+function resumedAfterLastCall(last: Pick<SessionMessageContext, "at">, turn: SessionTurn | undefined): boolean {
   if (turn === undefined || !Array.isArray(turn.resolutions) || turn.resolutions.length === 0) {
     return false;
   }
@@ -238,6 +240,24 @@ export async function measureSessionContext(env: SessionEnv, input: MeasureSessi
     return calls[calls.length - 1];
   };
   const recent = await env.uow.turns.tailOfTimeline(timeline.id, RECENT_TURNS);
+  const active = recent.findLast(turn => turn.startedAt !== null);
+  const native = active && runtimeOf(active);
+  const selected = selectedModelOf(session);
+  const recentDepth = new Map(recent.map(turn => [turn.id, turn.depth]));
+  if (active && native && (!selected || !active.model || selected === splitAddress(active.model)[1]) &&
+      !resumedAfterLastCall({ at: new Date(native.at) }, active) &&
+      !settingsChangedAfterLastCall({ turnId: active.id }, recent, recentDepth) &&
+      !compactedAfterLastCall({ turnId: active.id }, recent, recentDepth)) {
+    // The provider owns the compacted history. The local transcript cannot describe its components.
+    return {
+      timelineId: timeline.id, turnId: active.id, messageId: null, source: "last_request",
+      runtime: { status: native.status, reasoning: native.reasoning }, model: native.model,
+      totalTokens: native.status === "reported" ? native.used : 0, reported: native.status === "reported",
+      windowTokens: native.window, harnessSessionId: native.sessionId, route: null,
+      estimatedTokens: 0, outputTokens: null, inputCostUsd: null, outputCostUsd: null,
+      components: [], notRecorded: Object.values(ContextKind), byKind: sharesOf([]), byServer: [],
+    };
+  }
   let turns = recent;
   let last = await lastCall(recent);
   if (last === undefined && recent.length === RECENT_TURNS) {

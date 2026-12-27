@@ -38,6 +38,7 @@ import {
   AiAskDeclinedEvent,
   AiAskExpiredEvent,
   AiAskRequestedEvent,
+  AiRuntimeUpdatedEvent,
   AiModelDeltaEvent,
   AiModelFailedEvent,
   AiModelGeneratedEvent,
@@ -672,6 +673,9 @@ async function consume(
           }
           break;
         }
+        case "runtime":
+          await emitEvent(step, AiRuntimeUpdatedEvent, { update: signal.update, harnessSessionId: signal.sessionId });
+          break;
         case "model_delta":
           await turn.modelDelta(signal);
           break;

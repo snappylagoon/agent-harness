@@ -11,6 +11,7 @@
       "turn.resumed",
       "context.built",
       "model.requested",
+      "runtime.updated",
       "model.generated",
       "message.appended",
       "tool.calls_requested",

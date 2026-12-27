@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { AiRuntimeUpdatedEvent } from "@agent-harness/agent/events/Kinds";
+import { SessionJournal } from "@agent-harness/sessions/Journal";
 import { ContextKind, HarnessId } from "@agent-harness/core";
 import type { AiContextComponent } from "@agent-harness/core";
 import { SessionTurnState } from "@agent-harness/sessions/records/index";
@@ -60,6 +62,23 @@ const measured = async (w: Awaited<ReturnType<typeof freshEnv>>) =>
   await measureSessionContext(w.env, { caller: ann, sessionId: w.session.id });
 
 describe("sessions.context.measure with a runtime measurement", () => {
+  test("live context survives journal reload and supersedes the last completed request", async () => {
+    const { w, turn } = await world();
+    const journal = new SessionJournal(w.uow, w.session, turn);
+    const send = async (seq: number, update: unknown) => journal.commit(AiRuntimeUpdatedEvent.schema.parse({
+      id: "runtime-" + seq, turnId: turn.id, agentId: "agent", seq, at: AT, harnessSessionId: "thread", update,
+    }));
+    await send(1, { kind: "settings", model: "actual", reasoning: "high" });
+    await send(2, { kind: "usage", used: 123, window: 500 });
+    expect(await measured(w)).toMatchObject({ model: "actual", totalTokens: 123, windowTokens: 500,
+      runtime: { status: "reported", reasoning: "high" }, components: [] });
+    await send(3, { kind: "compacted", before: null });
+    expect((await measured(w)).runtime?.status).toBe("pending");
+    await send(4, { kind: "usage", used: 12, window: null });
+    expect(await measured(w)).toMatchObject({ totalTokens: 12, windowTokens: 500 });
+    expect(turn.snapshot["separators"]).toMatchObject([{ kind: "settings_changed" }, { kind: "compacted", tokensBefore: 123 }]);
+  });
+
   test("the latest request's 80k prompt against the reported 200k window, while the billed input stays 240k", async () => {
     const { w, turn } = await world();
     const context = await measured(w);

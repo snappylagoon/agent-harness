@@ -99521,6 +99521,29 @@
       "SessionContext": {
         "type": "object",
         "properties": {
+          "runtime": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "reported",
+                  "pending"
+                ]
+              },
+              "reasoning": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "reasoning"
+            ],
+            "additionalProperties": false
+          },
           "timeline_id": {
             "type": "string",
             "minLength": 1
@@ -104377,6 +104400,67 @@
                       "providerId": {},
                       "wireId": {},
                       "context": {}
+                    },
+                    "required": [
+                      "kind",
+                      "seq"
+                    ],
+                    "additionalProperties": {}
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "const": "runtime.updated"
+                      },
+                      "id": {
+                        "description": "`<turnId>:<seq>`",
+                        "type": "string"
+                      },
+                      "seq": {
+                        "type": "integer"
+                      },
+                      "at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "agentId": {
+                        "type": "string"
+                      },
+                      "conversationId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "caller": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/components/schemas/Caller"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "turnId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "messageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "update": {},
+                      "harnessSessionId": {}
                     },
                     "required": [
                       "kind",

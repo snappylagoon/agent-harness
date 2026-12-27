@@ -4,7 +4,7 @@ import { z } from "zod";
 import { AiApprovalAskSchema, AiApprovalDurationSchema, AiAnswerSchema, AiQuestionAskSchema } from "@agent-harness/core/ask/index";
 import { AiCallerSchema, AiContextMeasurementSchema, AiTurnSchema, AiUsageSchema, AiMessageSchema } from "@agent-harness/core";
 import { AiCallErrorSchema } from "@agent-harness/core/Errors";
-import { AiDeltaSchema, AiReasoningEffortSchema } from "@agent-harness/core/generation/index";
+import { AiRuntimeUpdateSchema, AiDeltaSchema, AiReasoningEffortSchema } from "@agent-harness/core/generation/index";
 import { OperationAttemptSchema, OperationEventKind, OperationRunSchema } from "@agent-harness/core/operations/Run";
 import { AiMessageSource } from "@agent-harness/protocol/TranscriptMessages";
 import { AiToolCallSchema } from "../tools/Call";
@@ -32,6 +32,7 @@ export const AiAgentEventKind = {
   ContextBuilt: "context.built",
   SkillToolsChecked: "skill.tools_checked",
   ModelRequested: "model.requested",
+  RuntimeUpdated: "runtime.updated",
   ModelDelta: "model.delta",
   ModelGenerated: "model.generated",
   ModelRetrying: "model.retrying",
@@ -95,6 +96,7 @@ export const EVENT_CLASS: Readonly<Record<AiAgentEventKind, AiEventClass>> = {
   [K.ContextBuilt]: COMMIT,
   [K.SkillToolsChecked]: OBSERVE,
   [K.ModelRequested]: COMMIT,
+  [K.RuntimeUpdated]: COMMIT,
   [K.ModelDelta]: OBSERVE,
   [K.ModelGenerated]: COMMIT,
   [K.ModelRetrying]: OBSERVE,
@@ -298,6 +300,11 @@ export const AiModelRequestedEvent = defineEvent(K.ModelRequested, {
     .readonly()
     .nullable()
     .default(null),
+});
+
+export const AiRuntimeUpdatedEvent = defineEvent(K.RuntimeUpdated, {
+  update: AiRuntimeUpdateSchema,
+  harnessSessionId: z.string().nullable(),
 });
 
 export const AiModelDeltaEvent = defineEvent(K.ModelDelta, {
@@ -690,6 +697,7 @@ export const AiAgentEventSchema = z.discriminatedUnion("kind", [
   AiContextBuiltEventSchema,
   AiSkillToolsCheckedEventSchema,
   AiModelRequestedEventSchema,
+  AiRuntimeUpdatedEvent.schema,
   AiModelDeltaEventSchema,
   AiModelGeneratedEventSchema,
   AiModelRetryingEventSchema,

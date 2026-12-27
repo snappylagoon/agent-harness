@@ -33,6 +33,7 @@ export const LOOP_EVENTS: readonly EventSpec[] = [
   { kind: "context.building", cls: "observe", fields: ["step"] },
   { kind: "context.built", cls: "commit", fields: ["step", "messages", "tools", "unavailable"] },
   { kind: "model.requested", cls: "commit", fields: ["step", "purpose", "node", "address", "providerId", "wireId", "messageId", "context"] },
+  { kind: "runtime.updated", cls: "commit", fields: ["update", "harnessSessionId"] },
   { kind: "model.delta", cls: "observe", fields: ["messageId", "delta"] },
   { kind: "model.generated", cls: "commit", fields: ["step", "purpose", "node", "generation", "address"] },
   { kind: "model.retrying", cls: "observe", fields: ["step", "purpose", "node", "attempt", "delayS", "error", "reason", "maxOutputTokens", "reasoning", "shrunk"] },

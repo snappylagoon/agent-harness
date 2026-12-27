@@ -32,6 +32,20 @@ async function turn(mode: string, approver: boolean): Promise<{ answer: string; 
 }
 
 describe("codex over a scripted app-server", () => {
+  test("the app server streams last-request usage through the agent event feed", async () => {
+    const harness = new CodexAppServerHarness({ cwd: dir, command: [process.execPath, stub, "runtime"] });
+    const agent = new AiAgent("worker", { model: "x:y", client: new GatewayModel([]), harness } as never);
+    try {
+      const readings = [];
+      for await (const event of agent.request("answer", { caller: USER })) {
+        if ("kind" in event && event.kind === AiAgentEventKind.RuntimeUpdated) readings.push(event);
+      }
+      expect(readings).toContainEqual(expect.objectContaining({
+        harnessSessionId: "thr_1", update: { kind: "usage", used: 40_500, window: 200_000 },
+      }));
+    } finally { harness.stop(); }
+  }, 10000);
+
   test.each(["steer", "stale"])("applies only the matching turn/steer acknowledgment (%s)", async mode => {
     const recorded = join(dir, mode + ".json");
     const harness = new CodexAppServerHarness({ cwd: dir, command: [process.execPath, stub, mode, recorded] });

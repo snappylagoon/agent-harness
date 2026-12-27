@@ -78,6 +78,49 @@ describe("codex reader: one notification, its events", () => {
     expect(new CodexReader().parse('{"method":"brand/new"}')).toMatchObject([{ type: "unrecognised" }]);
   });
 
+  test("thread usage reaches the session before a message ends and ignores child threads", () => {
+    const reader = new CodexReader();
+    reader.read("thread/started", { thread: { id: "main" } });
+    const tokenUsage = { last: { totalTokens: 51, inputTokens: 50 }, total: { totalTokens: 9999 }, modelContextWindow: 100 };
+    expect(reader.read("thread/tokenUsage/updated", { threadId: "child", tokenUsage })).toEqual([]);
+    expect(reader.read("thread/tokenUsage/updated", { threadId: "main", tokenUsage })).toEqual([
+      { type: "runtime", update: { kind: "usage", used: 51, window: 100 } },
+    ]);
+  });
+
+  test.each([
+    ["thread/settings/updated", { threadSettings: { model: "selected", effort: "medium" } }, { model: "selected", reasoning: "medium" }],
+    ["model/rerouted", { toModel: "fallback" }, { model: "fallback" }],
+  ] as const)("Codex applies %s to session settings", (method, params, settings) => {
+    expect(read(method, params)).toEqual([{ type: "runtime", update: { kind: "settings", ...settings } }]);
+  });
+
+  test("Codex compaction ignores summarizer usage and the legacy duplicate", () => {
+    const reader = new CodexReader();
+    const params = { turnId: "t", item: { type: "contextCompaction", id: "c" } };
+    reader.read("item/started", params);
+    expect(reader.read("thread/tokenUsage/updated", { tokenUsage: { last: { totalTokens: 77 } } })).toEqual([]);
+    expect(reader.read("item/completed", params)).toMatchObject([{ type: "runtime", update: { kind: "compacted" } }]);
+    expect(reader.read("thread/compacted", { turnId: "t" })).toEqual([]);
+  });
+
+  test.each([
+    [{ type: "system", subtype: "compact_boundary", compact_metadata: { pre_tokens: 90, post_tokens: 12 } }, { kind: "compacted", before: 90, after: 12 }],
+    [{ type: "system", subtype: "model_refusal_fallback", fallback_model: "actual" }, { kind: "settings", model: "actual" }],
+    [{ type: "result", modelUsage: { opus: { contextWindow: 200000 } } }, { kind: "window", model: "opus", window: 200000 }],
+  ] as const)("Claude runtime frames %j", (frame, update) => {
+    expect(new ClaudeCodeBinding().parse(JSON.stringify(frame))).toContainEqual({ type: "runtime", update });
+  });
+
+  test("Claude counts cached input once and ignores subagent context", () => {
+    const binding = new ClaudeCodeBinding();
+    const frame = { type: "assistant", message: { model: "opus", content: [], usage: {
+      input_tokens: 10, output_tokens: 2, cache_creation_input_tokens: 5, cache_read_input_tokens: 20,
+    } } };
+    expect(binding.parse(JSON.stringify(frame))).toContainEqual({ type: "runtime", update: { kind: "usage", used: 37, window: null } });
+    expect(binding.parse(JSON.stringify({ ...frame, parent_tool_use_id: "child" })).some(e => e.type === "runtime")).toBe(false);
+  });
+
   test("a turn: usage is summed, with the cached tokens apart, on the message end", () => {
     const reader = new CodexReader();
     reader.read("item/agentMessage/delta", { delta: "x" });

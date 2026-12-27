@@ -27,7 +27,7 @@ export function SessionUsage({ sessionId, timelineId, window, route = null }: { 
       ) : (
         <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
           <dt className="text-muted-foreground">Context now</dt>
-          <dd data-quantity="context-now">{now === undefined ? "..." : `${approx}${formatTokens(now.totalTokens)}${shown === null ? "" : ` of ${formatTokens(shown)}`}`}</dd>
+          <dd data-quantity="context-now">{now === undefined ? "..." : now.runtime?.status === "pending" ? "Waiting for context usage" : `${approx}${formatTokens(now.totalTokens)}${shown === null ? "" : ` of ${formatTokens(shown)}`}`}</dd>
           <dt className="text-muted-foreground">Used in total</dt>
           <dd data-quantity="used-in-total">{formatTokens(usage.data.tokens)} tokens</dd>
           <dt className="text-muted-foreground">Turns</dt>

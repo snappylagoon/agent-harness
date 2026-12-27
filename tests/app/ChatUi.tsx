@@ -408,6 +408,25 @@ export function chatTests(): void {
       await waitFor(() => other.getByRole("button", { name: "Context window: 17% used, 80k of 461k tokens" }));
     });
 
+    test("native context shows the executing model and effort without an estimated transcript split", async () => {
+      const demo = createDemoBackend({ validate: true });
+      (demo.client.sessions.context as { measure: unknown }).measure = async () => ({
+        source: "last_request", runtime: { status: "reported", reasoning: "high" }, model: "actual",
+        totalTokens: 50_000, reported: true, windowTokens: 200_000, harnessSessionId: "thread",
+        components: [], notRecorded: [],
+      });
+      const view = render(
+        <ClientProvider value={{ client: demo.client, mode: "demo", label: "t" }}>
+          <QueryClientProvider client={createQueryClient()}>
+            <ContextMeter sessionId="s1" timelineId={null} window={922_000} />
+          </QueryClientProvider>
+        </ClientProvider>,
+      );
+      fireEvent.click(await waitFor(() => view.getByRole("button", { name: "Context window: 25% used, 50k of 200k tokens" })));
+      await waitFor(() => view.getByText("actual ? high"));
+      expect(view.queryByText("Sort by size")).toBeNull();
+    });
+
     test("a harness model limit is shown in full, without reducing current occupancy", async () => {
       const demo = createDemoBackend({ validate: true });
       const measure = { source: "last_request", totalTokens: 900_000, reported: true, estimatedTokens: 900_000, outputTokens: null, inputCostUsd: null, outputCostUsd: null, components: [], notRecorded: [] };

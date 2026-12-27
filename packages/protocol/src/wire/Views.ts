@@ -789,6 +789,7 @@ export const SessionWorkspace = z.object({
 export const SessionProject = z.object({ project: Project.nullable(), workspace: nstr, writer: nstr });
 
 export const SessionContext = z.object({
+  runtime: z.object({ status: z.enum(["reported", "pending"]), reasoning: nstr }).optional(),
   timeline_id: Id,
   source: z.enum(["last_request", "transcript"]),
   turn_id: Id.nullable(),

@@ -37,6 +37,9 @@ export const CodexNotification = {
   ReasoningSummaryTextDelta: "item/reasoning/summaryTextDelta",
   ReasoningTextDelta: "item/reasoning/textDelta",
   ReasoningSummaryPartAdded: "item/reasoning/summaryPartAdded",
+  ThreadCompacted: "thread/compacted",
+  ThreadSettingsUpdated: "thread/settings/updated",
+  ModelRerouted: "model/rerouted",
   TokenUsageUpdated: "thread/tokenUsage/updated",
   ThreadNameUpdated: "thread/name/updated",
   FileChangeOutputDelta: "item/fileChange/outputDelta",
@@ -54,7 +57,6 @@ export const CodexQuietNotification = {
   ServerRequestResolved: "serverRequest/resolved",
   McpToolCallProgress: "item/mcpToolCall/progress",
   FilePatchUpdated: "item/fileChange/patchUpdated",
-  ThreadSettingsUpdated: "thread/settings/updated",
   HookStarted: "hook/started",
   HookCompleted: "hook/completed",
   Warning: "warning",
@@ -70,6 +72,7 @@ export const CodexDecision = {
 export type CodexDecision = (typeof CodexDecision)[keyof typeof CodexDecision];
 
 export const CodexItemType = {
+  ContextCompaction: "contextCompaction",
   AgentMessage: "agentMessage",
   Reasoning: "reasoning",
   CommandExecution: "commandExecution",

@@ -452,6 +452,18 @@ export class ClaudeCodeBinding implements IAiCliBinding {
 
   private system(row: Row, line: string): AiCliEvent[] {
     const subtype = row.subtype;
+    if (row.parent_tool_use_id) return [];
+    if (subtype === "model_refusal_fallback" && row.scope !== "local" && typeof row.fallback_model === "string") {
+      return [{ type: "runtime", update: { kind: "settings", model: row.fallback_model } }];
+    }
+    if (subtype === "compact_boundary") {
+      const { pre_tokens: before, post_tokens: after } = rowOf(row.compact_metadata);
+      return [{ type: "runtime", update: {
+        kind: "compacted",
+        before: typeof before === "number" && Number.isSafeInteger(before) && before >= 0 ? before : null,
+        ...(typeof after === "number" && Number.isSafeInteger(after) && after >= 0 ? { after } : {}),
+      } }];
+    }
     if (subtype === "init") {
       return [
         {
@@ -461,6 +473,7 @@ export class ClaudeCodeBinding implements IAiCliBinding {
           version: typeof row.claude_code_version === "string" ? row.claude_code_version : null,
           permissionMode: typeof row.permissionMode === "string" ? row.permissionMode : null,
         },
+        ...claudeRuntime(row),
       ];
     }
     if (typeof subtype === "string" && NOISE_SYSTEM.has(subtype)) {
@@ -528,6 +541,7 @@ export class ClaudeCodeBinding implements IAiCliBinding {
       return [{ type: "api_error", message: said || text(row.error) }];
     }
     const events: AiCliEvent[] = [];
+    if (!row.parent_tool_use_id) events.push(...claudeRuntime(message));
     for (const raw of blocks) {
       const block = rowOf(raw);
       let part: AiContent | null;
@@ -596,7 +610,15 @@ export class ClaudeCodeBinding implements IAiCliBinding {
       kind = RESULT_KINDS[subtype] ?? (text(row.terminal_reason) || "completed");
     }
     const denials = Array.isArray(row.permission_denials) ? row.permission_denials : [];
+    const windows: AiCliEvent[] = [];
+    for (const [model, value] of Object.entries(rowOf(row.modelUsage))) {
+      const window = rowOf(value).contextWindow;
+      if (typeof window === "number" && Number.isSafeInteger(window) && window > 0) {
+        windows.push({ type: "runtime", update: { kind: "window", model, window } });
+      }
+    }
     return [
+      ...windows,
       {
         type: "result",
         isError: Boolean(row.is_error) || subtype in RESULT_KINDS,
@@ -622,6 +644,25 @@ function session(options: Readonly<Record<string, unknown>>): string[] {
     return ["--session-id", String(id)];
   }
   return [];
+}
+
+function claudeRuntime(message: Row): AiCliEvent[] {
+  const events: AiCliEvent[] = [];
+  const model = text(message.model);
+  if (model === "<synthetic>") return [];
+  const settings = rowOf(message.settings);
+  const applied = rowOf(settings.applied);
+  const effort = applied.effort === null ? null : text(applied.effort) || text(rowOf(settings.effective).effortLevel) ||
+    text(message.effort) || text(message.reasoning_effort);
+  if (model || effort !== "") events.push({ type: "runtime", update: {
+    kind: "settings", ...(model ? { model } : {}), ...(effort !== "" ? { reasoning: effort } : {}),
+  } });
+  const usage = usageOf(message.usage);
+  if (usage) {
+    const used = usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens + usage.outputTokens;
+    if (used > 0) events.push({ type: "runtime", update: { kind: "usage", used, window: null } });
+  }
+  return events;
 }
 
 function usageOf(raw: unknown): AiUsage | null {

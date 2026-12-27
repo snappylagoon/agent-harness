@@ -20,6 +20,7 @@ import {
   type AcpPromptResult,
   type AcpRequestPermissionParams,
   type AcpRequestPermissionResult,
+  AcpSessionUpdateKind,
   type AcpSessionUpdate,
 } from "@agent-harness/acp";
 import { AiErrorCode, AiUsageSchema, type AiUsage } from "@agent-harness/core";
@@ -222,12 +223,13 @@ export class AcpClient {
 
       const cwd = this.options.cwd;
       let sessionId: string;
+      let configOptions: unknown[] | null | undefined;
       let resumed = false;
       let resumeNote: string | null = null;
       const mcpServers = [...(this.options.mcpServers ?? [])];
       if (resumeId !== null && init.agentCapabilities?.loadSession === true) {
         const load: AcpLoadSessionParams = { sessionId: resumeId, cwd, mcpServers };
-        await this.connection.request(AcpAgentMethod.SessionLoad, load);
+        configOptions = (await this.connection.request<AcpNewSessionResult | null>(AcpAgentMethod.SessionLoad, load))?.configOptions;
         sessionId = resumeId;
         resumed = true;
       } else {
@@ -235,9 +237,12 @@ export class AcpClient {
           resumeNote = `${dialect.displayName} does not advertise session/load: resume is unsupported, a new session was started`;
         }
         const params: AcpNewSessionParams = { cwd, mcpServers };
-        sessionId = (await this.connection.request<AcpNewSessionResult>(AcpAgentMethod.SessionNew, params)).sessionId;
+        const result = await this.connection.request<AcpNewSessionResult>(AcpAgentMethod.SessionNew, params);
+        sessionId = result.sessionId;
+        configOptions = result.configOptions;
       }
       this.dispatch({ kind: AcpSessionEventKind.SessionReady, sessionId });
+      this.reportOptions(configOptions);
       return { sessionId, resumed, resumeNote, agent: init };
     } catch (error) {
       const failure = this.startFailure(error);
@@ -295,15 +300,22 @@ export class AcpClient {
     }
   }
 
+  private reportOptions(configOptions: unknown): void {
+    if (Array.isArray(configOptions) && configOptions.length) {
+      this.options.handlers.onUpdate({ sessionUpdate: AcpSessionUpdateKind.ConfigOptionUpdate, configOptions }, this.turnId);
+    }
+  }
+
   async setConfigOption(configId: string, value: string): Promise<boolean> {
     const current = this.session;
     if (current.phase !== AcpSessionPhase.Idle) return false;
     try {
-      await this.connection.request(AcpAgentMethod.SessionSetConfigOption, {
+      const result = await this.connection.request<{ configOptions?: unknown[] } | null>(AcpAgentMethod.SessionSetConfigOption, {
         sessionId: current.sessionId,
         configId,
         value,
       });
+      this.reportOptions(result?.configOptions);
       return true;
     } catch {
       return false;

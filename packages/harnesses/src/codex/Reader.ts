@@ -110,6 +110,9 @@ function fileChangeResult(item: Row, changes: readonly Row[], streamed: string):
 
 export class CodexReader {
   private thread = "";
+  private readonly compactions = new Set<string>();
+  private compacting: { before: number | null } | null = null;
+  private used: number | null = null;
   private counter = 0;
   private message: string | null = null;
   private started = false;
@@ -149,6 +152,24 @@ export class CodexReader {
   }
 
   read(method: string, params: Row): AiCliEvent[] | null {
+    if (this.thread && params.threadId && params.threadId !== this.thread) return [];
+    // A compaction boundary must stay ordered with usage even when tool output is deferred.
+    const compaction = rowOf(params.item).type === CodexItemType.ContextCompaction;
+    if (method === CodexNotification.ItemStarted && compaction) {
+      this.compacting = { before: this.used };
+      return [];
+    }
+    if (method === CodexNotification.ThreadCompacted || (method === CodexNotification.ItemCompleted && compaction)) {
+      // Older servers also send thread/compacted for the same turn.
+      const id = text(params.turnId) || text(rowOf(params.item).id);
+      const before = this.compacting?.before ?? this.used;
+      this.compacting = null;
+      if (id && this.compactions.has(id)) return [];
+      if (id) this.compactions.add(id);
+      this.context = null;
+      this.used = null;
+      return [{ type: "runtime", update: { kind: "compacted", before } }];
+    }
     if (this.openCalls.size > 0) {
       if (method === CodexNotification.TurnCompleted) {
         const out = this.drainAll();
@@ -243,16 +264,32 @@ export class CodexReader {
         const delta = text(params.delta);
         return delta === "" ? [] : [...this.begin(), { type: "reasoning_delta", text: delta }];
       }
+      case CodexNotification.ModelRerouted:
+      case CodexNotification.ThreadSettingsUpdated: {
+        const settings = rowOf(params.threadSettings);
+        const model = text(params.toModel) || text(settings.model);
+        const reasoning = settings.effort;
+        if (!model && typeof reasoning !== "string" && reasoning !== null) return [];
+        return [{ type: "runtime", update: { kind: "settings", ...(model ? { model } : {}),
+          ...(typeof reasoning === "string" || reasoning === null ? { reasoning } : {}) } }];
+      }
       case CodexNotification.TokenUsageUpdated: {
         const tokenUsage = rowOf(params.tokenUsage);
         const last = rowOf(tokenUsage.last);
         const thread = text(params.threadId);
         this.addBilling(totalsOf(rowOf(tokenUsage.total)), last, thread);
+        if (this.compacting) return [];
         const measured = contextOf(tokenUsage, last, thread === "" ? null : thread, this.thread);
         if (measured !== null) {
           this.context = measured;
         }
-        return [];
+        // last.totalTokens includes output. Keep prompt-only accounting on message_end.
+        const used = typeof last.totalTokens === "number" && Number.isSafeInteger(last.totalTokens) && last.totalTokens > 0
+          ? last.totalTokens : measured?.inputTokens ?? 0;
+        const window = num(tokenUsage.modelContextWindow);
+        if (!Number.isSafeInteger(used) || used <= 0) return [];
+        this.used = used;
+        return [{ type: "runtime", update: { kind: "usage", used, window: Number.isSafeInteger(window) && window > 0 ? window : null } }];
       }
       case CodexNotification.FileChangeOutputDelta: {
         const itemId = text(params.itemId);
@@ -391,6 +428,8 @@ export class CodexReader {
   private item(done: boolean, item: Row, method: string, params: Row): AiCliEvent[] | null {
     const id = text(item.id);
     switch (item.type) {
+      case CodexItemType.ContextCompaction:
+        return [];
       case CodexItemType.AgentMessage: {
         const said = text(item.text);
         if (!done) {

@@ -49,6 +49,21 @@ export function WindowControls({ api: given }: { api?: WindowApi | null }) {
   );
 }
 
+/** Standalone screens have no ShellFrame to own the desktop title bar. */
+export function StartupTitleBar({ api, shellMounted = false }: { api?: WindowApi | null; shellMounted?: boolean }) {
+  const frame = useWindowFrame();
+  return (
+    <>
+      {frame.kind === WindowFrameKind.Custom ? (
+        <header data-startup-title data-tauri-drag-region="" className="fixed top-0 left-0 z-50 flex h-(--chrome-height) items-center border-b bg-background px-3 text-xs text-muted-foreground select-none" style={{ right: WINDOW_CONTROLS_WIDTH }}>
+          <span className="pointer-events-none truncate">Agent Harness</span>
+        </header>
+      ) : null}
+      {shellMounted ? null : <WindowControls api={api} />}
+    </>
+  );
+}
+
 export function WindowControlsSpace({ className }: { className?: string }) {
   const frame = useWindowFrame();
   if (frame.kind !== WindowFrameKind.Custom) return null;

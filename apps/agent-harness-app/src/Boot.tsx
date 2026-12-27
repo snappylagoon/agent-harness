@@ -6,6 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import { Spinner } from "@/components/ui/spinner";
+import { StartupTitleBar } from "./features/shell/WindowControls";
 import { App } from "./App";
 import { BootEventKind, BootPhase, bootStep, initialBoot } from "./BootState";
 import { RESTARTING_TIMEOUT_MS } from "./connection/Swap";
@@ -109,39 +110,48 @@ export function Boot({ plan: given, onConnected, connector = connect }: { plan?:
       <>
         <App connection={boot.connection} />
         {restarting&&(!nativeOverlay.managed||nativeOverlay.open) ? (
-          <div data-native-restart-overlay className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-background/90 text-center" role="status">
-            <Spinner className="size-6" />
-            <h1 className="text-lg font-semibold">Agent Harness</h1>
-            <p className="text-sm text-muted-foreground">{boot.message}...</p>
-          </div>
+          <>
+            <StartupTitleBar shellMounted />
+            <div data-native-restart-overlay className="fixed inset-x-0 bottom-0 top-0 z-50 flex flex-col items-center justify-center gap-3 bg-background/90 text-center" role="status">
+              <Spinner className="size-6" />
+              <h1 className="text-lg font-semibold">Agent Harness</h1>
+              <p className="text-sm text-muted-foreground">{boot.message}...</p>
+            </div>
+          </>
         ) : null}
       </>
     );
   }
   if (boot.phase === BootPhase.Failed) {
     return (
-      <div className="mx-auto flex min-h-screen w-full max-w-xl flex-col justify-center gap-4 p-6">
-        <Alert variant="destructive">
-          <TriangleAlertIcon />
-          <AlertTitle>The engine did not start</AlertTitle>
-          <AlertDescription>{boot.message}</AlertDescription>
-        </Alert>
-        {boot.log.length === 0 ? null : (
-          <CodeBlock size="sm" aria-label="Engine log">
-            <CodeBlockContent wrap>{boot.log.join("\n")}</CodeBlockContent>
-          </CodeBlock>
-        )}
-        <Button type="button" className="self-start" onClick={() => setAttempt((count) => count + 1)}>
-          Try again
-        </Button>
-      </div>
+      <>
+        <StartupTitleBar />
+        <div className="mx-auto flex min-h-screen w-full max-w-xl flex-col justify-center gap-4 p-6">
+          <Alert variant="destructive">
+            <TriangleAlertIcon />
+            <AlertTitle>The engine did not start</AlertTitle>
+            <AlertDescription>{boot.message}</AlertDescription>
+          </Alert>
+          {boot.log.length === 0 ? null : (
+            <CodeBlock size="sm" aria-label="Engine log">
+              <CodeBlockContent wrap>{boot.log.join("\n")}</CodeBlockContent>
+            </CodeBlock>
+          )}
+          <Button type="button" className="self-start" onClick={() => setAttempt((count) => count + 1)}>
+            Try again
+          </Button>
+        </div>
+      </>
     );
   }
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-3 text-center" role="status">
-      <Spinner className="size-6" />
-      <h1 className="text-lg font-semibold">Agent Harness</h1>
-      <p className="text-sm text-muted-foreground">{boot.step}...</p>
-    </div>
+    <>
+      <StartupTitleBar />
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 text-center" role="status">
+        <Spinner className="size-6" />
+        <h1 className="text-lg font-semibold">Agent Harness</h1>
+        <p className="text-sm text-muted-foreground">{boot.step}...</p>
+      </div>
+    </>
   );
 }

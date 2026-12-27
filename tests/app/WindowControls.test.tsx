@@ -3,7 +3,7 @@ import { act } from "react";
 import { cleanup, fireEvent, render, waitFor } from "./Dom";
 
 import { AppMenu } from "@agent-harness/app/features/shell/AppMenu";
-import { WindowControls, WindowControlsSpace } from "@agent-harness/app/features/shell/WindowControls";
+import { StartupTitleBar, WindowControls, WindowControlsSpace } from "@agent-harness/app/features/shell/WindowControls";
 import { resetWindowFrame } from "@agent-harness/app/features/shell/WindowFrameState";
 import type { WindowApi } from "@agent-harness/app/native/WindowApi";
 
@@ -30,6 +30,13 @@ function stub(options: { decorated?: boolean; maximized?: boolean } = {}): Stub 
 
 beforeEach(resetWindowFrame);
 afterEach(cleanup);
+
+test("startup keeps a draggable title and controls outside the drag target", async () => {
+  const view = render(<StartupTitleBar api={stub()} />);
+  const controls = await view.findByRole("group", { name: "Window controls" });
+  expect(view.container.querySelector("[data-startup-title][data-tauri-drag-region]")).not.toBeNull();
+  expect(controls.closest("[data-tauri-drag-region]")).toBeNull();
+});
 
 test("a window with no native frame draws Minimize, Maximize and Close", async () => {
   const view = render(<WindowControls api={stub()} />);

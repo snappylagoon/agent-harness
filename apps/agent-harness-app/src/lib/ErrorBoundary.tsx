@@ -2,6 +2,7 @@ import { TriangleAlertIcon } from "lucide-react";
 import { Component } from "react";
 import type { ErrorInfo, ReactNode } from "react";
 
+import { StartupTitleBar } from "../features/shell/WindowControls";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 
@@ -36,22 +37,25 @@ export class ErrorBoundary extends Component<Props, State> {
       return this.props.fallback(error);
     }
     return (
-      <div className="mx-auto flex min-h-screen w-full max-w-xl flex-col justify-center gap-4 p-6">
-        <Alert variant="destructive">
-          <TriangleAlertIcon />
-          <AlertTitle>The app stopped working</AlertTitle>
-          <AlertDescription>{error.message}</AlertDescription>
-        </Alert>
-        <pre className="max-h-64 overflow-auto rounded-md bg-muted p-3 text-xs whitespace-pre-wrap">{`${error.stack ?? ""}${componentStack}`}</pre>
-        <div className="flex gap-2 self-start">
-          <Button type="button" onClick={() => window.location.reload()}>
-            Reload
-          </Button>
-          <Button type="button" variant="outline" onClick={startWithoutPlugins}>
-            Start without plugins
-          </Button>
+      <>
+        <StartupTitleBar />
+        <div className="mx-auto flex min-h-screen w-full max-w-xl flex-col justify-center gap-4 p-6">
+          <Alert variant="destructive">
+            <TriangleAlertIcon />
+            <AlertTitle>The app stopped working</AlertTitle>
+            <AlertDescription>{error.message}</AlertDescription>
+          </Alert>
+          <pre className="max-h-64 overflow-auto rounded-md bg-muted p-3 text-xs whitespace-pre-wrap">{`${error.stack ?? ""}${componentStack}`}</pre>
+          <div className="flex gap-2 self-start">
+            <Button type="button" onClick={() => window.location.reload()}>
+              Reload
+            </Button>
+            <Button type="button" variant="outline" onClick={startWithoutPlugins}>
+              Start without plugins
+            </Button>
+          </div>
         </div>
-      </div>
+      </>
     );
   }
 }

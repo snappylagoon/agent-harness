@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GIT_BACKGROUND_QUEUE_CAP, GitError, GitErrorCode, GitPriority, isReadOnlyGit, runGit, runGitAsync, setGitConcurrency, setGitResolver } from "@agent-harness/plugin-projects";
+import { GIT_BACKGROUND_QUEUE_CAP, GitError, GitErrorCode, GitPriority, isReadOnlyGit, runGit, runGitAsync, setGitConcurrency, setGitResolver, takeCheckpoint } from "@agent-harness/plugin-projects";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -166,6 +166,26 @@ test("a background read is refused with a GitError when the background queue is 
   stop.abort();
   await Promise.all(queued);
   await holder;
+});
+
+test("a private checkpoint scan admits branch reads and excludes checkout writes", async () => {
+  const dir = repo();
+  const fake = fakeGit(dir, 650);
+  const capture = takeCheckpoint({ repo: dir, sessionId: "s", turnId: "t", run: (args, cwd, options) => {
+    if (args[0] === "add") return runGitAsync(args, cwd, options);
+    if (args[0] === "rev-parse") return ".git";
+    return "";
+  } });
+  try {
+    const until = performance.now() + 3000;
+    while (!fake.spawns().length && performance.now() < until) await Bun.sleep(10);
+    expect(fake.spawns()[0]).toContain("add -A");
+    const branches = runGitAsync(["for-each-ref"], dir, { queueTimeoutMs: 300 });
+    const write = runGitAsync(["add", "file"], dir, { queueTimeoutMs: 300 }).catch(e => e);
+    const [result, error] = await Promise.all([branches, write]);
+    expect(result).toBe("ok");
+    expect(error.timedOut).toBe(true);
+  } finally { await capture; }
 });
 
 test("linked worktree and subfolder writes use the common repository queue", async () => {

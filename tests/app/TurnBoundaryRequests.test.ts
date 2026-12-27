@@ -27,21 +27,27 @@ const NOT_READ = [keys.sessions.gitBranches(SESSION), keys.sessions.settings(SES
 const ATTENTION_EVENTS = new Set<string>([EventType.TurnStarted, EventType.TurnEnded, EventType.TurnFailed, EventType.TurnCancelled, EventType.TurnWaiting]);
 type QueryKey = readonly unknown[];
 
-test("completion during the first activity read gets one fresh snapshot without a click", async () => {
+test.each([
+  { name: "initial activity", queryKey: keys.sessions.activity, cached: false },
+  { name: "project branches", queryKey: keys.projects.gitBranches("p1", null), cached: true },
+  { name: "session branches", queryKey: keys.sessions.gitBranches(SESSION), cached: true },
+  { name: "subagent refresh", queryKey: keys.subagents.of({ sessionId: SESSION }), cached: true },
+])("completion during $name gets one fresh snapshot without a click", async ({ queryKey, cached }) => {
   const queries = createQueryClient();
   const visible = createVisibleInvalidator(queries, undefined);
   stops.push(visible.stop);
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   let reads = 0;
-  const queryKey = keys.sessions.activity;
-  const observer = new QueryObserver(queries, { queryKey, queryFn: async () => {
+  if (cached) queries.setQueryData(queryKey, ["previous"]);
+  const observer = new QueryObserver(queries, { queryKey, staleTime: 0, queryFn: async () => {
     if (++reads === 1) { await gate; return ["running"]; }
     return [];
   } });
   stops.push(observer.subscribe(() => undefined));
   visible.invalidate([queryKey]);
   visible.invalidate([queryKey]);
+  expect(reads).toBe(1);
   release();
   await until(() => observer.getCurrentResult().data?.length === 0, "fresh idle snapshot", 500);
   expect(reads).toBe(2);

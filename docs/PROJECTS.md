@@ -218,6 +218,8 @@ The Files explorer follows the workspace. `files.tree`, `files.view` and `files.
 
 `takeCheckpoint` uses a temporary index file in the git common dir (`GIT_INDEX_FILE`). It reads HEAD into it, runs `git add -A`, writes the tree and commits it with a fixed author. The person's index, HEAD and branch are never touched, and the temporary file is always deleted. The checkpoint holds the working tree at that moment: modified and untracked files, but not ignored files. A branch switch during a run lands in the next checkpoint.
 
+Captures queue per checkout before taking Git slots. The private index scan shares access with branch and history reads while excluding checkout writes. Ref publication stays exclusive. If the scan times out after 60 seconds, pending and new captures for that checkout fail fast for one minute. Those captures leave no ref, so change history and undo can have gaps. Other checkouts can continue.
+
 The turn id is in the commit subject. A second call for the same turn returns the first checkpoint with `created: false` and writes nothing. `n` is the highest `n` of the session plus one.
 
 `listCheckpoints` answers the checkpoints of a session by `n`. `checkpointDiff` answers the changed files (path, status, added and removed lines) and the unified patch between two refs, from plain `git diff` without renames. `removeCheckpoints` deletes the refs of a session.

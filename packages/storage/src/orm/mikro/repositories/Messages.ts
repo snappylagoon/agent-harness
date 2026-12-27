@@ -1,4 +1,6 @@
 
+import { AiRole } from "@agent-harness/core/Messages";
+import { jsonKey } from "./Support";
 import type { SessionMessage } from "@agent-harness/sessions";
 import type { ISessionMessageRepository } from "@agent-harness/sessions/repositories/Messages";
 import { SessionMessageEntity } from "../Entities";
@@ -24,6 +26,14 @@ export class MikroSessionMessageRepository implements ISessionMessageRepository 
     const rows = await this.unit.use(async (em) => await rawRowsOfTurns<SessionMessage>(em, rawRowMapper<SessionMessage>(em, SessionMessageEntity), turnIds, '"turn_id", "sequence"'));
     const place = new Map(turnIds.map((turnId, index) => [turnId, index] as const));
     return rows.sort((a, b) => (place.get(a.turnId) ?? 0) - (place.get(b.turnId) ?? 0) || a.sequence - b.sequence);
+  }
+
+  async firstUserOfTurns(turnIds: readonly string[]): Promise<readonly SessionMessage[]> {
+    const role = jsonKey(this.unit.dialect, "message", "role");
+    return await this.selected(turnIds.map((turnId) => ({
+      where: `"turn_id" = ? and ${role} = ? order by "sequence" asc limit 1`,
+      params: [turnId, AiRole.USER.value],
+    })), 100);
   }
 
   async newestOfTurns(turns: readonly { readonly turnId: string; readonly before: number | null }[], limit: number): Promise<readonly SessionMessage[]> {

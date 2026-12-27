@@ -46,7 +46,7 @@ beforeAll(async () => {
     const turn = await seedTurn(uow, session, timeline, depth, { state: SessionTurnState.FinalAnswer });
     turns.push(turn.id);
     for (let index = 0; index < 4; index += 1) {
-      const record = sessionMessageOf(turn.id, index, message(`m-${depth}-${index}`, roles[index % 2]!, `text "${depth}" \u00e9 ${index}`));
+      const record = sessionMessageOf(turn.id, index, message(`m-${depth}-${index}`, roles[(index + depth - 1) % 2]!, `text "${depth}" \u00e9 ${index}`));
       record.createdAt = index === 3 ? null : new Date(1_700_000_000_000 + depth * 1000 + index);
       await uow.messages.append(record);
     }
@@ -69,6 +69,13 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await storage.close();
+});
+
+test("subagent task lookup returns only the earliest user per turn across batches", async () => {
+  const uow = await storage.unitOfWork();
+  const rows = await uow.messages.firstUserOfTurns([emptyTurn, ...manyTurns]);
+  expect(rows.map((row) => row.message.id).sort()).toEqual(["m-1-0", "m-2-1", "m-3-0", "m-last"]);
+  await uow.commit();
 });
 
 const inputs: readonly [string, () => string[]][] = [

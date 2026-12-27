@@ -18,8 +18,10 @@ export function createVisibleInvalidator(queries: Pick<QueryClient, "invalidateQ
   const pending = new Set<Promise<unknown>>();
   const run = (key: QueryKey, refetchType: "active" | "none"): void => {
     // Recheck after the initial fetch or an in-flight refresh that we chose to share.
-    const share = key[0] === "approvals" || (key[0] === "sessions" && (key.length === 1 || key[1] === "turn_changes"));
-    if (key[0] === "sessions" || key[0] === "approvals") {
+    const branches = (key[0] === "projects" || key[0] === "sessions") && key[1] === "git_branches";
+    const share = branches || key[0] === "subagents" || key[0] === "approvals" ||
+      (key[0] === "sessions" && (key.length === 1 || key[1] === "turn_changes"));
+    if (share || key[0] === "sessions") {
       const initial = queries.getQueryCache?.().findAll({ queryKey: key, fetchStatus: "fetching" }) ?? [];
       for (const query of initial) {
         const read = query.promise;

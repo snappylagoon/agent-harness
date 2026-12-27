@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import {
   CHECKPOINT_REF_PREFIX,
+  GitError,
   checkpointDiff,
   checkpointStat,
   checkpointStats,
@@ -101,6 +102,26 @@ describe("takeCheckpoint", () => {
     expect(runGit(["show", `${cp.ref}:f.txt`], root)).toBe("x");
     expect(existsSync(join(root, ".git", "index"))).toBe(false);
   });
+});
+
+test("a timed-out checkpoint scan suppresses queued and new scans only in this checkout", async () => {
+  const dir = repo();
+  let scans = 0;
+  const run = async (args: readonly string[], cwd?: string, options?: IGitAsyncOptions) => {
+    if (args[0] === "add") {
+      scans++;
+      expect(options?.environment?.GIT_INDEX_FILE).toContain("agha-checkpoint-");
+      expect(options?.readOnly).toBe(true);
+      throw new GitError("scan timeout", [...args], true);
+    }
+    return await runGitAsync(args, cwd, options);
+  };
+  const attempt = (sessionId: string) => takeCheckpoint({ repo: dir, sessionId, turnId: "t", run });
+  const results = await Promise.allSettled(["a", "b", "c"].map(attempt));
+  expect(results.map((result) => result.status)).toEqual(["rejected", "rejected", "rejected"]);
+  await expect(attempt("d")).rejects.toThrow("paused");
+  expect(scans).toBe(1);
+  expect((await takeCheckpoint({ repo: repo(), sessionId: "e", turnId: "t" })).created).toBe(true);
 });
 
 test("batched checkpoint stats preserve each range including clean and reversed trees", async () => {

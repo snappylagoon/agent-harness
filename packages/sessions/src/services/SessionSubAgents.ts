@@ -8,7 +8,7 @@ import type { AiApprover } from "@agent-harness/agent/tools/Approval";
 import { aiPermissionSettingsInherited, type AiPermissionSettings } from "@agent-harness/agent";
 import { type AiCaller, AiCallerSchema } from "@agent-harness/core/Caller";
 import { SessionAction, visibilityNothing } from "../Access";
-import { AgentRole, AiErrorCode, AiRole, HARNESS_NAME, aiMessageText, subagentState } from "@agent-harness/core";
+import { AgentRole, AiErrorCode, HARNESS_NAME, aiMessageText, subagentState } from "@agent-harness/core";
 import type { SubagentState, SubagentStateCause } from "@agent-harness/core";
 import { type AgentForOptions, type BuiltAgent, type IAgentSource, StaticAgentSource, isBuiltAgent } from "../Agents";
 import { SessionNotFound } from "../Errors";
@@ -653,12 +653,10 @@ export async function listSubagents(env: SessionEnv, input: ListSubagentsInput):
   }
   const stated = await withState(env, children);
   const firstTurns = stated.flatMap((row) => (row.firstTurnId === null ? [] : [row.firstTurnId]));
-  const messages = await env.uow.messages.ofTurns(firstTurns);
+  const messages = await env.uow.messages.firstUserOfTurns(firstTurns);
   const taskOf = new Map<string, string>();
   for (const message of messages) {
-    if (!taskOf.has(message.turnId) && message.message.role === AiRole.USER) {
-      taskOf.set(message.turnId, taskLine(aiMessageText(message.message)));
-    }
+    taskOf.set(message.turnId, taskLine(aiMessageText(message.message)));
   }
   const parents = await env.uow.sessions.byIds([...new Set(children.flatMap((child) => (child.parentSessionId === null ? [] : [child.parentSessionId])))]);
   const titleOf = new Map(parents.map((parent) => [parent.id, parent.title ?? null] as const));

@@ -9,6 +9,8 @@ export interface ISessionMessageRepository {
 
   turnsOf(messageIds: readonly string[]): Promise<readonly string[]>;
 
+  firstUserOfTurns(turnIds: readonly string[]): Promise<readonly SessionMessage[]>;
+
   ofTurns(turnIds: readonly string[]): Promise<readonly SessionMessage[]>;
 
   /** For each turn the newest `limit` messages below `before` (all when null); ascending within a turn. */

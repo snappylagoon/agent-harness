@@ -142,6 +142,8 @@ In a project chat the subagent tool takes an optional `task_folder` (a name). Wi
 
 ## 4. Sub-agent sessions and approval escalation
 
+The subagent list reads only the first user message of each launch turn for its task preview. When events arrive during a list refresh, the app shares that request and rechecks once after it completes. Approval decisions use their own requests.
+
 A subagent run through a session host is a real child session (`sessionType: "subagent"`, owner = the lead's caller) linked by
 `parentSessionId / parentTurnId / parentCallId`. `SessionAssignmentRunner`
 ([SessionSubAgents.ts](../packages/sessions/src/services/SessionSubAgents.ts)) creates it, starts and executes its turn, and

@@ -22,6 +22,8 @@ describe("the secret path guard asks about a command that names a place of secre
     ["a grep .git file operand is still a credential path", { command: "grep -n needle .git/config" }, true],
     ["a grep pattern file under .git is still a credential path", { command: "grep -f .git/config README.md" }, true],
     ["the workspace tree search uses .git as a find pattern", { command: `cd "C:/Users/PC/Documents/GitHub/genspire-workspace" && echo "=== ${HARNESS_NAME}-plugins tree ===" && find ${HARNESS_NAME}-plugins -maxdepth 3 -not -path '*/.git/*' | sort | head -80` }, false],
+    ["a filter before a counting action", { command: "find . -not -path './.git/*' -not -path './node_modules/*' -type f -exec wc -c {} +" }, false],
+    ["an action argument resembling a predicate", { command: "find . -exec tool -path .git/config {} +" }, true],
     ["a find start path is guarded", { command: "find .git -name config" }, true],
     ["a find file reference is guarded", { command: "find . -newer .git/config" }, true],
     ["a find output file is guarded", { command: "find . -path '*' -fprint .git/config" }, true],

@@ -78,10 +78,12 @@ function pathArguments(name: string, args: readonly string[]): readonly string[]
   if (name === "echo" || name === "write-output" || name === "printf") {
     return args.filter((arg, index) => /[<>]/.test(arg) || /[<>]$/.test(args[index - 1] ?? ""));
   }
-  if (name === "find" && !args.some((arg) => FIND_RISKY_FLAGS.has(arg))) {
+  if (name === "find") {
     const paths: string[] = [];
     for (let i = 0; i < args.length; i += 1) {
       const arg = args[i]!;
+      // Action arguments belong to the invoked program, even when they resemble predicates.
+      if (FIND_RISKY_FLAGS.has(arg)) return paths.concat(args.slice(i));
       paths.push(arg);
       if (FIND_PATTERN_TESTS.has(arg) && i + 1 < args.length && !/[<>]/.test(args[i + 1]!)) {
         i += 1;

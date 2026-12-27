@@ -330,7 +330,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
     call.then(
       (result) => {
         const next = regen.send({ type: RegenEventKind.Accepted, nonce: request.nonce, turnId: result.turn.id, timelineId: result.timeline.id });
-        if (next.kind !== RegenKind.Confirmed) {
+        if (next.kind !== RegenKind.Confirmed || next.nonce !== request.nonce) {
           void queries.invalidateQueries({ queryKey: keys.sessions.timelines(sessionId) });
           return;
         }
@@ -428,12 +428,11 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
 
   const threadViews: TurnView[] = useMemo(() => {
     const optimistic = requestShown(regen.state);
-    const confirmed = regen.state.kind === RegenKind.Confirmed ? regen.state.turnId : null;
-    if (optimistic === null || (confirmed !== null && merged.some((view) => view.turnId === confirmed)) || transcript.data?.items.some((item) => item.turn.externalRef === optimistic.externalRef)) {
+    if (optimistic === null || transcript.data?.items.some((item) => item.turn.externalRef === optimistic.externalRef)) {
       return merged;
     }
     const base = queries.getQueryData<Transcript>(keys.sessions.thread(sessionId, optimistic.baseTimelineId))?.items.find((item) => item.turn.id === optimistic.targetTurnId);
-    return [...merged.filter((view) => confirmed === null || view.turnId !== confirmed), pendingView(optimistic, base === undefined ? null : viewOfStored(base))];
+    return [...merged, pendingView(optimistic, base === undefined ? null : viewOfStored(base))];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [merged, regen.state, transcript.data]);
 

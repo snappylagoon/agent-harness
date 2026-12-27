@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { App } from "@agent-harness/app/App";
+import { TRANSCRIPT_WINDOW } from "@agent-harness/app/features/chat/Transcript";
 import type { Connection } from "@agent-harness/app/connection/Connect";
 import type { AgentClient } from "@agent-harness/client-sdk";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
@@ -111,6 +112,19 @@ export function messageActionsTests(): void {
       fireEvent.click(good());
       await waitFor(() => expect(good().getAttribute("aria-pressed")).toBe("false"), WAIT);
     });
+
+    test("paging out a regenerated answer leaves the composer idle", async () => {
+      const chat = await openChat();
+      fireEvent.click(chat.assistant().getByRole("button", { name: "Regenerate" }));
+      await waitFor(() => chat.assistant().getByRole("group", { name: "Answer, version 2 of 2" }), WAIT);
+      for (let i = 1; i <= TRANSCRIPT_WINDOW; i++) {
+        fireEvent.change(chat.view.getByLabelText("Message"), { target: { value: `next ${i}` } });
+        fireEvent.click(chat.view.getByLabelText("Send"));
+        await waitFor(() => chat.view.getByText(`You said: next ${i}`), WAIT);
+      }
+      await waitUntilGone(() => chat.view.queryByText("You said: first"));
+      expect(chat.view.container.querySelectorAll('article[data-turn^="pending:"]').length).toBe(0);
+    }, 15000);
 
     test("regenerating makes a version, and its cycle is on the assistant message only", async () => {
       const chat = await openChat();

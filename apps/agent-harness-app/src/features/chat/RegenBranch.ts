@@ -24,7 +24,7 @@ export type RegenRequest = {
 export type RegenState =
   | { readonly kind: typeof RegenKind.Idle }
   | ({ readonly kind: typeof RegenKind.Optimistic } & RegenRequest)
-  | ({ readonly kind: typeof RegenKind.Confirmed; readonly turnId: string } & RegenRequest)
+  | { readonly kind: typeof RegenKind.Confirmed; readonly nonce: number; readonly turnId: string }
   | { readonly kind: typeof RegenKind.Failed; readonly nonce: number; readonly text: string | null; readonly error: unknown }
   | { readonly kind: typeof RegenKind.Abandoned; readonly nonce: number };
 
@@ -43,7 +43,7 @@ export function reduceRegen(state: RegenState, event: RegenEvent): RegenState {
       return state.kind === RegenKind.Optimistic ? state : { kind: RegenKind.Optimistic, ...event.request };
     case RegenEventKind.Accepted:
       return state.kind === RegenKind.Optimistic && state.nonce === event.nonce
-        ? { ...state, kind: RegenKind.Confirmed, timelineId: event.timelineId, turnId: event.turnId }
+        ? { kind: RegenKind.Confirmed, nonce: event.nonce, turnId: event.turnId }
         : state;
     case RegenEventKind.Rejected:
       return state.kind === RegenKind.Optimistic && state.nonce === event.nonce ? { kind: RegenKind.Failed, nonce: state.nonce, text: state.text, error: event.error } : state;
@@ -69,7 +69,9 @@ export function reduceRegen(state: RegenState, event: RegenEvent): RegenState {
 
 export const isOptimistic = (state: RegenState): state is Extract<RegenState, { kind: typeof RegenKind.Optimistic }> => state.kind === RegenKind.Optimistic;
 
-export const requestShown = (state: RegenState): RegenRequest | null => (state.kind === RegenKind.Optimistic || state.kind === RegenKind.Confirmed ? state : null);
+// Acceptance hands the card to the live turn. A later transcript page can omit
+// that turn without making the original request pending again.
+export const requestShown = (state: RegenState): RegenRequest | null => isOptimistic(state) ? state : null;
 
 export const pendingTurnId = (nonce: number): string => `pending:${nonce}`;
 
@@ -77,7 +79,7 @@ export function slotKeyOf(state: RegenState, turnId: string): string {
   if (state.kind === RegenKind.Optimistic) {
     return turnId === pendingTurnId(state.nonce) ? `branch:${state.nonce}` : turnId;
   }
-  return state.kind === RegenKind.Confirmed && (turnId === state.turnId || turnId === pendingTurnId(state.nonce)) ? `branch:${state.nonce}` : turnId;
+  return state.kind === RegenKind.Confirmed && turnId === state.turnId ? `branch:${state.nonce}` : turnId;
 }
 
 type Transcript = MethodResult<"sessions.transcript">;

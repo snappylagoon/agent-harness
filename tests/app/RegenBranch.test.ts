@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { RegenEventKind, RegenKind, branchPrefix, pendingTurnId, reduceRegen, regenIdle, seededThread, slotKeyOf } from "@agent-harness/app/features/chat/RegenBranch";
+import { RegenEventKind, RegenKind, branchPrefix, pendingTurnId, reduceRegen, regenIdle, requestShown, seededThread, slotKeyOf } from "@agent-harness/app/features/chat/RegenBranch";
 import type { RegenEvent, RegenRequest, RegenState } from "@agent-harness/app/features/chat/RegenBranch";
 
 
@@ -50,6 +50,13 @@ describe("reduceRegen", () => {
 });
 
 describe("the branch drawn at once", () => {
+  test.each([null, "edited"])("a confirmed branch cannot recreate a pending card when its turn leaves the page (%s)", text => {
+    const pending = reduceRegen(regenIdle, requested(1, text));
+    expect(requestShown(pending)?.targetTurnId).toBe("t3");
+    const real = reduceRegen(pending, accepted(1));
+    expect(requestShown(real)).toBeNull();
+  });
+
   const item = (id: string) => ({ turn: { id }, messages: [], toolCalls: [], separators: [] });
   const current = { timeline: { id: "tl-base", sessionId: "s" }, items: [item("t1"), item("t2"), item("t3"), item("t4")], nextCursor: null } as unknown as Parameters<typeof seededThread>[0];
 

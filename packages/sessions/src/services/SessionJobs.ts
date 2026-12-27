@@ -20,6 +20,7 @@ import {
   JOB_BATCH_WINDOW_SECONDS,
   TRUSTED_METADATA,
   jobRequestOrigin,
+  type Session,
   type SessionJob,
   SessionJobDelivery,
   SessionRequestDisposition,
@@ -31,6 +32,9 @@ import {
   sessionTurnStateTerminal,
 } from "../records";
 import { assignmentLifecycleOf, NO_ASSIGNMENT_NOTES } from "./AssignmentLifecycle";
+import { queuedResultBudget, resultTokens } from "./ResultBudget";
+import { turnRequestOf } from "./TurnRequest";
+import { loadRunSettings } from "./TurnStart";
 import { sendMessage, steerMessage } from "./SessionQueue";
 import { type SessionEnv, loadSession } from "./Support";
 
@@ -100,7 +104,7 @@ type Delivered = {
 
 const NOT_DELIVERED: Delivered = { delivery: SessionJobDelivery.None, turnId: null };
 
-async function joinPendingTurn(env: SessionEnv, turn: SessionTurn, text: string): Promise<boolean> {
+async function joinPendingTurn(env: SessionEnv, session: Session, turn: SessionTurn, job: SessionJob, text: string): Promise<boolean> {
   const metadata = turn.request["metadata"] as Record<string, string> | undefined;
   if (metadata === undefined || metadata["trigger"] !== TurnTrigger.JobResult || turn.lastEventAt === null) {
     return false;
@@ -108,17 +112,22 @@ async function joinPendingTurn(env: SessionEnv, turn: SessionTurn, text: string)
   if (env.clock.now().getTime() - turn.lastEventAt.getTime() > JOB_BATCH_WINDOW_SECONDS * 1000) {
     return false;
   }
+  // A late completion must not jump past requests already waiting for a turn.
+  if (metadata[TRUSTED_METADATA.OriginTurnId] !== job.turnId) return false;
   const stored = turn.request["message"];
-  const message = typeof stored === "string" ? null : AiMessageSchema.parse(stored);
-  const said = message === null ? String(stored) : aiMessageText(message);
-  if (!said.includes(text)) {
-    const joined = `${said}\n\n${text}`;
-    turn.request = {
-      ...turn.request,
-      message: message === null ? joined : aiMessageFromText(AiRole.USER, joined, { id: message.id, caller: message.caller }),
-    };
-    await env.uow.turns.save(turn);
-  }
+  const message = typeof stored === "string" ? aiMessageFromText(AiRole.USER, stored) : AiMessageSchema.parse(stored);
+  const said = aiMessageText(message);
+  if (said.includes(text)) return true;
+  const firstId = metadata[TRUSTED_METADATA.JobId];
+  const first = firstId ? await env.uow.jobs.get(firstId) : null;
+  if (!first || first.callerId !== job.callerId || (first.childSessionId === null) !== (job.childSessionId === null)) return false;
+  if ((await env.uow.requests.queued(job.sessionId)).length > 0) return false;
+  const addition = aiMessageFromText(AiRole.USER, "\n" + text);
+  const { config } = await loadRunSettings(env, session);
+  const budget = await queuedResultBudget(env, session, config, turn.originTimelineId, turnRequestOf(turn.request), turn.parentTurnId);
+  if (resultTokens(message) + resultTokens(addition) > budget) return false;
+  turn.request = { ...turn.request, message: { ...message, content: [...message.content, ...addition.content] } };
+  await env.uow.turns.save(turn);
   return true;
 }
 
@@ -140,7 +149,7 @@ async function deliverInto(env: SessionEnv, job: SessionJob): Promise<Delivered>
   const requestOrigin = jobRequestOrigin(job);
   const key = `job:${job.id}`;
   const current = await uow.turns.current(session.id);
-  if (current !== null && current.state === SessionTurnState.Pending && (await joinPendingTurn(env, current, text))) {
+  if (current !== null && current.state === SessionTurnState.Pending && (await joinPendingTurn(env, session, current, job, text))) {
     return {
       delivery: current.continuesTurnId !== null ? SessionJobDelivery.Continuation : SessionJobDelivery.NewTurn,
       turnId: current.id,
@@ -179,7 +188,7 @@ async function deliverInto(env: SessionEnv, job: SessionJob): Promise<Delivered>
     }
     return { delivery: SessionJobDelivery.NewTurn, turnId: steered.turn !== null ? steered.turn.id : null };
   }
-  const onTimeline = origin !== null ? await uow.turns.onTimeline(origin.originTimelineId) : [];
+  const onTimeline = origin !== null ? await uow.turns.tailOfTimeline(origin.originTimelineId, 1) : [];
   const last = onTimeline[onTimeline.length - 1];
   const continues = origin !== null && last !== undefined && last.id === origin.id ? origin.id : null;
   const sent = await sendMessage(env, {

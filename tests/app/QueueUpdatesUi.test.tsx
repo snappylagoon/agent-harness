@@ -124,12 +124,12 @@ describe("host-authored updates in the Queued Messages card", () => {
 
     expect(within(ui.menu).queryByRole("region", { name: "Steering (said right away)" })).toBeNull();
     const queued = await waitFor(() => within(ui.menu).getByRole("region", { name: "Queued (next turns)" }));
-    const updates = await waitFor(() => within(ui.menu).getByRole("region", { name: "Internal updates" }));
+    const updates: HTMLElement = await waitFor(() => body().getByRole("region", { name: "Internal updates" }));
     expect(within(queued).getByText("person one")).toBeTruthy();
     expect(queued.textContent).toContain(ui.pasted);
 
+    await waitFor(() => expect(updates.querySelectorAll("[data-slot=queue-item]")).toHaveLength(3));
     const rows = [...updates.querySelectorAll<HTMLElement>("[data-slot=queue-item]")];
-    expect(rows).toHaveLength(3);
     expect(rows.map((row) => [row.getAttribute("data-origin"), row.getAttribute("data-outcome"), buttonNames(row)])).toEqual([
       ["assignment_result", "done", []],
       ["background_result", "failed", []],
@@ -137,7 +137,7 @@ describe("host-authored updates in the Queued Messages card", () => {
     ]);
     expect(rows[0]!.textContent).toContain("Done");
     expect(rows[0]!.textContent).toContain("all green");
-    expect(rows[0]!.textContent).toContain("Before the next model call");
+    expect(rows[0]!.textContent).toContain("Next step or result batch");
     expect(rows[1]!.textContent).toContain("Failed");
     expect(rows[1]!.textContent).toContain("it broke");
     expect(rows[1]!.textContent).toContain("Next turn");
@@ -164,14 +164,14 @@ describe("host-authored updates in the Queued Messages card", () => {
     await expect(ui.client.turns.queue.promote({ sessionId: ui.sessionId, requestId: id })).rejects.toMatchObject({ code: "not_user_request" });
   });
 
-  test("the card timing note names steering first when a steer and next-turn messages both wait", async () => {
+  test("internal steering does not change the timing of queued user messages", async () => {
     const ui = await openMixed();
     const card = ui.button.closest("[data-slot=queue-card]") as HTMLElement;
-    expect(card.querySelector("[data-slot=queue-note]")?.textContent).toBe("Sends right away; the rest after agent finishes working");
+    expect(card.querySelector("[data-slot=queue-note]")?.textContent).toBe("Sends after agent finishes working");
   });
 });
 
-async function openUpdatesOnly() {
+async function openUpdatesOnly(results = 0) {
   const demo = createDemoBackend({ validate: true });
   const queries = createQueryClient();
   disposals.push(() => {
@@ -180,20 +180,22 @@ async function openUpdatesOnly() {
   });
   const { session } = await demo.client.sessions.create({});
   await demo.client.turns.start({ sessionId: session.id, message: "approve it, no steer" });
-  demo.queue.addInternal(session.id, {
-    kind: "assignment_result",
-    outcome: "done",
-    jobId: "j_1",
-    sessionId: "ses_1",
-    tool: "builder",
-    steer: true,
-    text: `<delegate_result job="j_1" status="done" session="ses_1">
+  for (let i = 1; i <= (results || 1); i++) {
+    demo.queue.addInternal(session.id, {
+      kind: "assignment_result",
+      outcome: "done",
+      jobId: "j_" + i,
+      sessionId: "ses_1",
+      tool: "builder",
+      steer: true,
+      text: `<delegate_result job="j_${i}" status="done" session="ses_1">
 agent_start succeeded
 all green
 </delegate_result>
 ${NOTICE}`,
-  });
-  demo.queue.addInternal(session.id, {
+    });
+  }
+  if (!results) demo.queue.addInternal(session.id, {
     kind: "background_result",
     outcome: "failed",
     jobId: "j_2",
@@ -221,12 +223,23 @@ ${NOTICE}`,
     );
   }
   const view = render(<Harness />);
-  const button = await waitFor(() => body().getByRole("button", { name: "Internal updates (2)" }), { timeout: 5000 });
-  const menu = await waitFor(() => body().getByRole("region", { name: "Queued messages" }));
+  const button = await waitFor(() => body().getByRole("button", { name: results ? `Agent results (${results})` : "Internal updates (2)" }), { timeout: 5000 });
+  const menu = await waitFor(() => body().getByRole("region", { name: results ? "Agent results" : "Internal updates" }));
   return { view, button, menu };
 }
 
 describe("the updates-only queue card", () => {
+  test("a large agent backlog opens eight rows at a time", async () => {
+    const { button, menu } = await openUpdatesOnly(12);
+    expect(menu.textContent).toContain("processed in batches");
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(button);
+    const more = await waitFor(() => within(menu).getByRole("button", { name: "Show more updates" }));
+    expect(menu.querySelectorAll("[data-slot=queue-item]")).toHaveLength(8);
+    fireEvent.click(more);
+    await waitFor(() => expect(menu.querySelectorAll("[data-slot=queue-item]")).toHaveLength(12));
+  });
+
   test("shows Internal updates and its count, with an accessible toggle that collapses and expands the rows", async () => {
     const ui = await openUpdatesOnly();
     expect(ui.view.queryByRole("button", { name: "Queued messages (0)" })).toBeNull();
@@ -234,7 +247,7 @@ describe("the updates-only queue card", () => {
     expect(within(card).getByRole("heading", { name: "Internal updates" })).toBeTruthy();
     expect(card.querySelector("[aria-live=polite]")?.textContent).toBe("2");
     expect(ui.button.getAttribute("aria-expanded")).toBe("true");
-    expect(within(ui.menu).getByText(/all green/)).toBeTruthy();
+    await waitFor(() => within(ui.menu).getByText(/all green/));
 
     fireEvent.click(ui.button);
     await waitUntilGone(() => within(card).queryByText(/all green/));

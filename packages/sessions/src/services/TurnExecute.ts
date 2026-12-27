@@ -1,4 +1,5 @@
 
+import { resultBudget, resultTokens } from "./ResultBudget";
 import { AiAgentEventKind, AiMessageSource, type AiAgent, type AiAgentConfig, aiMessageWithTurnNote, operationSettings, type AiAgentResponse, type AiAgentRun } from "@agent-harness/agent";
 import type { AiAgentContext } from "@agent-harness/agent/records/Context";
 import { availableCheckpoints } from "../CheckpointHydrate";
@@ -367,9 +368,13 @@ export async function* executeClaimed(
       settings: turn.snapshot["settings"],
     });
     const answering = approver;
+    let allowance: Promise<number> | undefined;
+    const opening = request.message;
     journal.startHeartbeat(env.heartbeatSeconds, () => env.clock.now(), {
       onCancel: (reason) => run.cancel(reason),
       onSteer: (steer) => run.steer(steer),
+      resultBudget: () => allowance ??= resultBudget(env, model, effective.generation?.text?.maxOutputTokens ?? 0)
+        .then(limit => Math.max(0, limit - resultTokens(typeof opening === "string" ? aiMessageFromText(AiRole.USER, opening) : opening))),
       onAnswer: answering !== null ? (answer) => answering.deliver(answer) : null,
       poll: env.cancelPollSeconds,
       wake: env.wakeups !== null ? env.wakeups.event(turnId) : null,

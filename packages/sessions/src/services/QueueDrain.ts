@@ -1,6 +1,6 @@
 
 import { AiAgentConfigSchema } from "@agent-harness/agent/records/AgentConfig";
-import { assertNever } from "@agent-harness/core";
+import { assertNever, TurnTrigger } from "@agent-harness/core";
 import { type AiCaller, AiCallerKind } from "@agent-harness/core/Caller";
 import { newId } from "@agent-harness/core/Ids";
 import { type AiMessage, AiMessageSchema, AiRole } from "@agent-harness/core/Messages";
@@ -9,6 +9,8 @@ import {
   DEFAULT_QUEUE_COALESCE,
   QueueEditOutcome,
   RequestEventKind,
+  RequestOriginKind,
+  TRUSTED_METADATA,
   type SessionRequest,
   SessionRequestKind,
   SessionRequestState,
@@ -19,6 +21,7 @@ import {
   requestOriginOf,
 } from "../records";
 import { AgentSpecSchema } from "../Spec";
+import { queuedResultBudget, resultTokens } from "./ResultBudget";
 import { LeaseKind, leaseState, releaseLease } from "./QueueLeases";
 import type { SessionEnv } from "./Support";
 import { createTurn, loadRunSettings, newTurnRequest } from "./TurnRunner";
@@ -32,6 +35,36 @@ export function merged(group: readonly SessionRequest[]): AiMessage {
   }
   const blocks = group.flatMap((request) => [...request.content.content]);
   return AiMessageSchema.parse({ id: newId(), role: AiRole.USER, content: blocks, caller: first.caller });
+}
+
+function resultScope(request: SessionRequest, session: Session): string | null {
+  const origin = requestOriginOf(request.options);
+  if (origin?.kind !== RequestOriginKind.AssignmentResult) return null;
+  const options = request.options;
+  const metadata = options["metadata"] as Record<string, unknown> | undefined;
+  if (metadata?.[TRUSTED_METADATA.Trigger] !== TurnTrigger.JobResult ||
+      metadata[TRUSTED_METADATA.JobId] !== origin.jobId) return null;
+  // Job and call IDs belong to individual envelopes. Never reuse another
+  // request's generation settings, caller, branch or continuation target.
+  return JSON.stringify([
+    request.authorKind, request.authorId, request.timelineId ?? session.activeTimelineId,
+    metadata[TRUSTED_METADATA.OriginTurnId], metadata[TRUSTED_METADATA.ContinuesTurnId],
+    options["settings"], options["instructions"], options["agent"], options["stream"],
+    options["client_data"], options["traceparent"],
+  ]);
+}
+
+function resultBatch(live: readonly SessionRequest[], session: Session, scope: string, barrier: number, budget: number): SessionRequest[] {
+  const group: SessionRequest[] = [];
+  let size = 0;
+  for (const request of live) {
+    if (group.length === barrier || resultScope(request, session) !== scope) break;
+    size += resultTokens(request.content);
+    // An indivisible oversized report gets ordinary single-request delivery.
+    if (size > budget && group.length > 0) break;
+    group.push(request);
+  }
+  return group;
 }
 
 export async function drainQueue(
@@ -61,8 +94,10 @@ export async function drainQueue(
   }
   const now = env.clock.now();
   const live: SessionRequest[] = [];
+  let barrier = Infinity;
   for (const request of await uow.requests.queued(session.id)) {
     if (requestHasUnresolvedAttempt(request)) {
+      if (live.length > 0) barrier = Math.min(barrier, live.length);
       continue;
     }
     if (request.expiresAt !== null && request.expiresAt.getTime() <= now.getTime()) {
@@ -86,7 +121,30 @@ export async function drainQueue(
     return null;
   }
   const settings = await loadRunSettings(env, session);
-  const group: SessionRequest[] = [first];
+  const given = first.options;
+  const caller: AiCaller = first.content.caller ?? {
+    id: first.authorId,
+    name: null,
+    kind: first.authorKind === AiCallerKind.Service ? AiCallerKind.Service : AiCallerKind.User,
+  };
+  const clientData = given["client_data"] as Record<string, unknown> | undefined;
+  const asked = newTurnRequest({
+    caller,
+    message: first.content,
+    settings: given["settings"] ? AiAgentConfigSchema.parse(given["settings"]) : null,
+    instructions: (given["instructions"] as string | null | undefined) ?? null,
+    stream: (given["stream"] as boolean | undefined) ?? true,
+    metadata: { ...((given["metadata"] as Record<string, string> | null | undefined) ?? {}) },
+    agent: given["agent"] ? AgentSpecSchema.parse(given["agent"]) : null,
+    traceparent: (given["traceparent"] as string | null | undefined) ?? null,
+    clientData: clientData ? { ...clientData } : {},
+  });
+  const scope = resultScope(first, session);
+  const budget = scope === null || live.length === 1 ? 0 : await queuedResultBudget(
+    env, session, settings.config, first.timelineId ?? session.activeTimelineId,
+    asked,
+  );
+  const group = scope === null ? [first] : resultBatch(live, session, scope, barrier, budget);
   if ((settings.config.queue?.coalesce ?? DEFAULT_QUEUE_COALESCE) && !first.options["external_ref"] && requestOriginOf(first.options) === null) {
     for (const request of live.slice(1)) {
       if (requestOriginOf(request.options) !== null || request.authorId !== first.authorId || request.authorKind !== first.authorKind) {
@@ -99,24 +157,6 @@ export async function drainQueue(
     }
   }
   const survivor = group[group.length - 1] as SessionRequest;
-  const given = first.options;
-  const caller: AiCaller = first.content.caller ?? {
-    id: first.authorId,
-    name: null,
-    kind: first.authorKind === AiCallerKind.Service ? AiCallerKind.Service : AiCallerKind.User,
-  };
-  const clientData = given["client_data"] as Record<string, unknown> | undefined;
-  const asked = newTurnRequest({
-    caller,
-    message: merged(group),
-    settings: given["settings"] ? AiAgentConfigSchema.parse(given["settings"]) : null,
-    instructions: (given["instructions"] as string | null | undefined) ?? null,
-    stream: (given["stream"] as boolean | undefined) ?? true,
-    metadata: { ...((given["metadata"] as Record<string, string> | null | undefined) ?? {}) },
-    agent: given["agent"] ? AgentSpecSchema.parse(given["agent"]) : null,
-    traceparent: (given["traceparent"] as string | null | undefined) ?? null,
-    clientData: clientData ? { ...clientData } : {},
-  });
   const wanted = first.timelineId ?? session.activeTimelineId;
   const timeline = wanted !== null ? await uow.timelines.get(wanted) : null;
   if (timeline === null || timeline.sessionId !== session.id) {
@@ -124,7 +164,7 @@ export async function drainQueue(
   }
   let turn: SessionTurn;
   try {
-    turn = await createTurn(env, session, timeline, asked, {
+    turn = await createTurn(env, session, timeline, { ...asked, message: merged(group) }, {
       externalRef: (given["external_ref"] as string | null | undefined) ?? null,
       skillLoad: skillLoadOf(group),
       starter: actorOfCaller(caller),
@@ -143,15 +183,15 @@ export async function drainQueue(
     // The refused message is gone; the next one in line takes its turn.
     return await drainQueue(env, session);
   }
-  for (const request of group.slice(0, -1)) {
-    request.coalescedIntoId = survivor.id;
+  // Each result was delivered, including on an idempotent retry by job ID.
+  // Only a person's coalesced messages have a single surviving request.
+  for (const request of group) {
+    const coalesced = scope === null && request !== survivor;
+    if (coalesced) request.coalescedIntoId = survivor.id;
     request.appliedToTurnId = turn.id;
     request.appliedAt = now;
-    await uow.requests.move(request, RequestEventKind.Coalesce);
+    await uow.requests.move(request, coalesced ? RequestEventKind.Coalesce : RequestEventKind.Apply);
   }
-  survivor.appliedToTurnId = turn.id;
-  survivor.appliedAt = now;
-  await uow.requests.move(survivor, RequestEventKind.Apply);
   return turn;
 }
 

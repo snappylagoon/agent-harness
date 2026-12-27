@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
+import { AiAgentConfigSchema } from "@agent-harness/agent";
 import { AiJobState, AssignmentResultStatus } from "@agent-harness/agent/tools/Jobs";
-import { HarnessId } from "@agent-harness/core";
+import { parseAssignmentResults } from "@agent-harness/protocol";
+import { executeTurn } from "@agent-harness/sessions/services/SessionTurns";
+import { HarnessId, TurnTrigger, roughTokenCounter } from "@agent-harness/core";
+import { AsyncLock } from "@agent-harness/core/Async";
+import { JournalHeartbeat } from "@agent-harness/sessions/JournalHeartbeat";
 import { aiMessageText } from "@agent-harness/core/Messages";
 import {
   RequestAttemptResolution,
@@ -179,6 +184,103 @@ ok
     expect(said).not.toContain("second");
   });
 });
+
+test.each(["person", "question", "background", "oversize", "other turn"])("a result batch stops before %s", async (boundary) => {
+  const w = await busy();
+  const result = (id: string) => ({
+    ...w.of, message: id, externalRef: "job:" + id,
+    origin: assignmentResultOrigin({ id: "child-" + id, agentRef: "builder" }, id),
+    metadata: { trigger: TurnTrigger.JobResult, job_id: id, origin_turn_id: w.turn.id },
+  });
+  await steerMessage(w.env, result("A"));
+  await sendMessage(w.env, result("B"));
+  const middle = result("middle");
+  const barrier = await sendMessage(w.env, boundary === "oversize" ? { ...middle, message: "x".repeat(32_768) }
+    : boundary === "other turn" ? { ...middle, metadata: { ...middle.metadata, origin_turn_id: "other" } }
+    : { ...w.of, message: "separate", origin: boundary === "question" ? questionOrigin : boundary === "background" ? backgroundOrigin : null });
+  const last = await sendMessage(w.env, result("C"));
+  const turn = (await w.uow.turns.get(w.turn.id))!;
+  turn.endedAt = w.clock.now();
+  await w.uow.turns.move(turn, { kind: TurnEventKind.End, to: SessionTurnState.FinalAnswer });
+  const next = await afterTurnEnded(w.env, w.session.id);
+  expect(aiMessageText(next!.request["message"] as never)).toBe("A\nB");
+  expect((await w.uow.requests.queued(w.session.id)).map(row => row.id)).toEqual([barrier.request.id, last.request.id]);
+  await w.uow.commit();
+});
+
+test("live heartbeats share the turn allowance and still take a user steer behind overflow", async () => {
+  const w = await busy();
+  const state = { failed: null, hasFailed: false, abandoned: false, lastEventAt: START };
+  const beat = new JournalHeartbeat(w.uow, new AsyncLock(), state, w.turn, w.session.id);
+  const taken: string[] = [];
+  const report = (job: string) => steerMessage(w.env, {
+    ...w.of, message: "same size", origin: assignmentResultOrigin({ id: "child", agentRef: "builder" }, job),
+  });
+  const first = await report("one");
+  const hooks = {
+    resultBudget: async () => roughTokenCounter([first.request.content]),
+    onSteer: (row: SessionRequest) => taken.push(row.id),
+  };
+  await beat.pulse(START, hooks);
+  await report("two");
+  const person = await steerMessage(w.env, { ...w.of, message: "stop and check" });
+  await beat.pulse(START, hooks);
+  expect(taken).toEqual([first.request.id, person.request.id]);
+});
+
+test.each([
+  [1000, 1000, 200, 480],
+  [2000, 800, 200, 480],
+  [2000, 799, 200, 479],
+] as const)("context %i, prompt %i and reply %i give a result allowance of %i", async (maxTokens, maxPromptTokens, maxOutputTokens, allowance) => {
+  const w = await busy();
+  const client = { resolve: async () => ({ provider: "mock", capabilities: { input: { maxTokens, maxPromptTokens } } }) };
+  const send = (id: string, message: string) => sendMessage(w.env, {
+    ...w.of, message, origin: assignmentResultOrigin({ id, agentRef: "builder" }, id),
+    metadata: { trigger: TurnTrigger.JobResult, job_id: id },
+    settings: AiAgentConfigSchema.parse({ generation: { text: { model: "mock:small", maxOutputTokens } } }),
+  });
+  const a = await send("a", "a".repeat(400));
+  const overhead = roughTokenCounter([a.request.content]) - 100;
+  const b = await send("b", "b".repeat((480 - 100 - 2 * overhead) * 4));
+  const c = await send("c", "extra");
+  const turn = (await w.uow.turns.get(w.turn.id))!;
+  turn.endedAt = START;
+  await w.uow.turns.move(turn, { kind: TurnEventKind.End, to: SessionTurnState.FinalAnswer });
+  await afterTurnEnded({ ...w.env, client: client as never }, w.session.id);
+  expect((await w.uow.requests.queued(w.session.id)).map(row => row.id))
+    .toEqual(allowance === 480 ? [c.request.id] : [b.request.id, c.request.id]);
+  await w.uow.commit();
+});
+
+test("128 short reports fit one large model prompt with independent receipts", async () => {
+  const w = await jobWorld("noted");
+  const parent = await runningTurn(w);
+  parent.model = "mock:large";
+  await w.uow.turns.save(parent);
+  await w.uow.commit();
+  const ids: string[] = [];
+  for (let i = 0; i < 128; i++) {
+    const job = await closedJob(w, parent, { childSessionId: "child-" + i, tool: "agent_writer", callId: "call-" + i });
+    await deliverJob(w.env, job);
+    ids.push(job.id);
+  }
+  parent.endedAt = w.clock.now();
+  await w.uow.turns.move(parent, { kind: TurnEventKind.End, to: SessionTurnState.FinalAnswer });
+  const client = { resolve: async (model: string) => ({
+    provider: "mock", capabilities: { input: { maxTokens: model === parent.model ? 64_000 : 100 } },
+  }) };
+  const turn = (await afterTurnEnded({ ...w.env, client: client as never }, w.session.id))!;
+  const batch = parseAssignmentResults(aiMessageText(turn.request["message"] as never)).results;
+  expect(batch.map(result => result.job_id)).toEqual(ids);
+  for (const result of batch) {
+    expect(await w.uow.requests.byKey(w.session.id, "job:" + result.job_id)).toMatchObject({
+      state: SessionRequestState.Applied, appliedToTurnId: turn.id,
+    });
+  }
+  await w.uow.commit();
+  expect((await executeTurn(w.env, { turnId: turn.id, worker: "w1" })).nextTurn).toBeNull();
+}, 30_000);
 
 describe("every host delivery carries its typed origin", () => {
   test.each([

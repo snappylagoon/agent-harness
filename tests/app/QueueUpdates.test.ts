@@ -45,7 +45,7 @@ describe("host-authored queue update summaries", () => {
         outcome: status,
         outcomeLabel: label,
         summary: "all green",
-        timing: "Before the next model call",
+        timing: "Next step or result batch",
       });
       expect(update.label).not.toContain("<");
     }
@@ -114,9 +114,9 @@ describe("queue timing note", () => {
     ["steering while running", true, facts(1, 0, []), "Sends right away"],
     ["steering idle", false, facts(1, 0, []), "Waiting to send"],
     ["steering and queued while running", true, facts(1, 1, []), "Sends right away; the rest after agent finishes working"],
-    ["only an internal steer", true, facts(0, 0, ["steer"]), "Arrives before the next step"],
-    ["an internal steer and user queued", true, facts(0, 1, ["steer"]), "Sends right away; the rest after agent finishes working"],
-    ["only an internal next-turn update", true, facts(0, 0, ["message"]), "Sends after agent finishes working"],
+    ["only an internal steer", true, facts(0, 0, ["steer"]), "Waiting to send"],
+    ["an internal steer and user queued", true, facts(0, 1, ["steer"]), "Sends after agent finishes working"],
+    ["only an internal next-turn update", true, facts(0, 0, ["message"]), "Waiting to send"],
   ] as const)("%s", (_name, running, waiting, note) => {
     expect(queueTimingNote(waiting, running)).toBe(note);
   });

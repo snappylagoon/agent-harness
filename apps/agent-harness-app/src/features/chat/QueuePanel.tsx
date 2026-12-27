@@ -15,6 +15,7 @@ import type { QueueItem, UseQueue } from "./useQueue";
 
 
 export type QueuePanelProps = {
+  readonly updates?: readonly QueueItem[] | undefined;
   readonly queue: UseQueue;
   readonly onEdit: (requestId: string) => void;
 };
@@ -203,7 +204,7 @@ function Group({ title, items, steerable, queue, onEdit, hideHeading = false }: 
     return null;
   }
   return (
-    <section aria-label={title} className="flex flex-col">
+    <section aria-label={hideHeading ? undefined : title} className="flex flex-col">
       {hideHeading ? null : <h3 className={steerable && queue.steering.length === 0 ? "sr-only" : "text-xs font-medium text-muted-foreground"}>{title}</h3>}
       <ul className="divide-y">
         {items.map((item, index) => (
@@ -214,12 +215,22 @@ function Group({ title, items, steerable, queue, onEdit, hideHeading = false }: 
   );
 }
 
-export default function QueuePanel({ queue, onEdit }: QueuePanelProps) {
+export default function QueuePanel({ queue, onEdit, updates }: QueuePanelProps) {
+  const [visible, setVisible] = useState(8);
+  if (updates) {
+    return (
+      <div className="flex max-h-80 flex-col gap-2 overflow-y-auto">
+        <Group title="Internal updates" items={updates.slice(0, visible)} steerable={false} queue={queue} onEdit={onEdit} hideHeading />
+        {updates.length > visible && (
+          <Button type="button" variant="ghost" size="sm" onClick={() => setVisible(n => n + 8)}>Show more updates</Button>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="flex max-h-80 flex-col gap-2 overflow-y-auto">
       <Group title="Steering (said right away)" items={queue.steering} steerable={false} queue={queue} onEdit={onEdit} />
       <Group title="Queued (next turns)" items={queue.queued} steerable queue={queue} onEdit={onEdit} />
-      <Group title="Internal updates" items={queue.updates ?? []} steerable={false} queue={queue} onEdit={onEdit} hideHeading={queue.depth === 0 && (queue.updates ?? []).length > 0} />
     </div>
   );
 }

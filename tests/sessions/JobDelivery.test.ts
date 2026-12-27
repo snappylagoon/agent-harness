@@ -99,7 +99,11 @@ describe("a delivery that made a pending turn tells the host to run it", () => {
     await world.uow.commit();
   });
 
-  test.each([HarnessId.Antigravity, HarnessId.Codex])("a busy %s parent receives the result on its next turn", async (harness) => {
+  test.each([
+    [HarnessId.Antigravity, SessionJobDelivery.Steered],
+    [HarnessId.Codex, SessionJobDelivery.Steered],
+    [HarnessId.ClaudeCode, SessionJobDelivery.NewTurn],
+  ] as const)("a busy %s parent drains a result left unread when it finishes", async (harness, delivery) => {
     const world = await jobWorld("noted");
     const origin = await runningTurn(world);
     origin.harness = harness;
@@ -108,8 +112,8 @@ describe("a delivery that made a pending turn tells the host to run it", () => {
     const job = await closedJob(world, origin);
     expect(await deliverJob(world.env, job)).toBe(true);
     const stored = await world.uow.jobs.get(job.id);
-    expect(stored?.delivery).toBe(SessionJobDelivery.NewTurn);
-    expect(stored?.deliveredTurnId).toBeNull();
+    expect(stored?.delivery).toBe(delivery);
+    expect(stored?.deliveredTurnId).toBe(delivery === SessionJobDelivery.Steered ? origin.id : null);
     origin.endedAt = world.clock.now();
     expect(await world.uow.turns.move(origin, { kind: TurnEventKind.End, to: SessionTurnState.FinalAnswer })).toBe(true);
     const next = await afterTurnEnded(world.env, world.session.id);
@@ -208,6 +212,18 @@ describe("results that finish together make one turn", () => {
     for (const job of jobs) {
       expect(textOf(turn)).toContain(`job="${job.id}"`);
     }
+  });
+
+  test("a pending result turn fills once and the overflow stays queued", async () => {
+    const world = await jobWorld("noted");
+    const origin = await endedTurn(world, "go");
+    for (let i = 0; i < 4; i++) {
+      await deliverJob(world.env, await closedJob(world, origin, { childSessionId: "child-" + i, callId: "call-" + i, output: "x".repeat(8000) }));
+    }
+    const turn = await world.uow.turns.current(world.session.id);
+    expect(blocks(textOf(turn!))).toBe(2);
+    expect(await world.uow.requests.queued(world.session.id)).toHaveLength(2);
+    await world.uow.commit();
   });
 
   test("a job that finishes after the window is a separate turn, queued behind the first", async () => {

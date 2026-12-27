@@ -1,4 +1,6 @@
 
+import { RequestOriginKind, requestOriginOf } from "./records/TrustedOrigin";
+import { roughTokenCounter } from "@agent-harness/core";
 import type { AsyncLock } from "@agent-harness/core/Async";
 import { RequestEventKind, type SessionRequest, requestHasUnresolvedAttempt, requestTakenOptions } from "./records/Request";
 import { type SessionTurn, sessionTurnStateHeld } from "./records/Turn";
@@ -20,6 +22,7 @@ async function sleepUntil(seconds: number, signal: AbortSignal): Promise<void> {
 
 export type HeartbeatHooks = {
   readonly onCancel?: ((reason: string) => unknown) | null;
+  readonly resultBudget?: () => Promise<number>;
   readonly onSteer?: ((request: SessionRequest) => unknown) | null;
   readonly onAnswer?: ((request: SessionRequest) => boolean) | null;
 };
@@ -33,6 +36,7 @@ export class JournalHeartbeat {
   private beat: Promise<void> | null = null;
   private beatStop: AbortController | null = null;
   private cancelSent = false;
+  private deliveredResultTokens = 0;
   private readonly steered = new Set<string>();
 
   constructor(
@@ -113,15 +117,28 @@ export class JournalHeartbeat {
           this.cancelSent = true;
           onCancel(live.cancelReason);
         }
+        let acceptedTokens = 0;
         if (onSteer !== null) {
+          let remaining: number | undefined;
           for (const request of await uow.requests.steers(this.sessionId)) {
             if (requestHasUnresolvedAttempt(request)) {
               continue;
             }
             if (!this.steered.has(request.id)) {
+              let tokens = 0;
+              if (options.resultBudget && requestOriginOf(request.options)?.kind === RequestOriginKind.AssignmentResult) {
+                remaining ??= (await options.resultBudget()) - this.deliveredResultTokens;
+                if (remaining <= acceptedTokens) continue;
+                tokens = roughTokenCounter([request.content]);
+                if (acceptedTokens + tokens > remaining) {
+                  remaining = 0;
+                  continue;
+                }
+              }
               request.options = requestTakenOptions(request, turnId);
               if (await uow.requests.saveWhileQueued(request)) {
                 taking.push(request);
+                acceptedTokens += tokens;
               }
             }
           }
@@ -144,11 +161,10 @@ export class JournalHeartbeat {
           await uow.turns.touch(turnId, at);
         }
         await uow.commit();
+        this.deliveredResultTokens += acceptedTokens;
         for (const request of taking) {
           this.steered.add(request.id);
-          if (onSteer !== null) {
-            onSteer(request);
-          }
+          onSteer?.(request);
         }
       } catch (error) {
         if (isAbort(error)) {

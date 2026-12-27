@@ -46,6 +46,9 @@ function timingOf(entry: QueueEntry): string {
   if (entry.delivery !== null && entry.delivery !== undefined) {
     return "Delivery is being confirmed";
   }
+  if (entry.origin?.kind === RequestOriginKind.AssignmentResult) {
+    return entry.kind === "steer" ? "Next step or result batch" : "Queued for a result batch";
+  }
   return entry.kind === "steer" ? "Before the next model call" : "Next turn";
 }
 
@@ -95,24 +98,27 @@ export function updateOf(entry: QueueEntry): QueueUpdate | null {
   };
 }
 
+export function resultsOnly(items: readonly { entry: Pick<QueueEntry, "origin"> }[]): boolean {
+  return items.length > 0 && items.every(item => item.entry.origin?.kind === RequestOriginKind.AssignmentResult);
+}
+
 export function queueTimingNote(
   waiting: {
     readonly steering: readonly unknown[];
     readonly queued: readonly unknown[];
-    readonly updates: readonly { readonly entry: Pick<QueueEntry, "kind"> }[];
   },
   running: boolean,
 ): string {
-  const nextTurn = waiting.queued.length > 0 || waiting.updates.some((one) => one.entry.kind !== "steer");
-  const steering = waiting.steering.length > 0 || waiting.updates.some((one) => one.entry.kind === "steer");
-  if (!running) {
+  const nextTurn = waiting.queued.length > 0;
+  const steering = waiting.steering.length > 0;
+  if (!running || (!steering && !nextTurn)) {
     return "Waiting to send";
   }
   if (steering && nextTurn) {
     return "Sends right away; the rest after agent finishes working";
   }
   if (steering) {
-    return waiting.steering.length > 0 ? "Sends right away" : "Arrives before the next step";
+    return "Sends right away";
   }
   return "Sends after agent finishes working";
 }

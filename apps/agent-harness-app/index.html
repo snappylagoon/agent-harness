@@ -11,13 +11,6 @@
   <body>
     <div id="root"></div>
     <div id="initial-drag-region" data-tauri-drag-region="" aria-hidden="true"></div>
-    <style>
-      #root:empty + #initial-drag-region, #root:has([data-crash-guard]) + #initial-drag-region {
-        position: fixed;
-        inset: 0 0 auto;
-        height: var(--chrome-height, 40px);
-      }
-    </style>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

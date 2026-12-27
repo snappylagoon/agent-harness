@@ -51,7 +51,7 @@ The app imports `@agent-harness/client-sdk` (and its `/testing` entry for demo m
 | Windows local embedded desktop | From the repository root: `bun run app:desktop:local:build`, then `bun run app:desktop:local:run` | fixed measured normal engine and bootstrap-only native owner; no fixture selector |
 | Build check | `bun run build` in the app (or `APP_BUILD=1 bun test tests/app/Build.test.ts`) | none |
 
-On a frameless desktop the startup, retry, engine failure and render error screens keep a draggable title bar and window controls. The normal shell owns these controls once connected and keeps them available during an engine restart.
+On a frameless desktop the startup, retry, engine failure and render error screens keep a draggable title bar and window controls. Keep the initial drag region styles in the app stylesheet. An inline style block in the entry HTML makes Tauri add a style nonce that blocks CodeMirror's runtime theme. The normal shell owns these controls once connected and keeps them available during an engine restart.
 
 `bun run typecheck` checks the app, its scripts and the app's tests.
 

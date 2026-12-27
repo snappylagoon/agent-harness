@@ -33,6 +33,11 @@ describe("the release CSP", () => {
     expect(release.get("script-src")).toBe(`'self' ${ORIGINS}`);
   });
 
+  test("the entry page avoids a Tauri style nonce that blocks CodeMirror's runtime theme", () => {
+    const html = readFileSync(new URL("../../apps/" + HARNESS_NAME + "-app/index.html", import.meta.url), "utf8");
+    expect(html).not.toMatch(/<style\b/i);
+  });
+
   test("style-src is self, inline styles and the two module origins", () => {
     expect(release.get("style-src")).toBe(`'self' 'unsafe-inline' ${ORIGINS}`);
   });

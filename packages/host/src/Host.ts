@@ -541,7 +541,7 @@ export type HostLoops = {
 };
 
 export type HostLaunchLimits = {
-  /** Live sub-agents in one task tree (the root session and all its descendants); 16 when unset. */
+  /** Live sub-agents in one task tree (the root session and all its descendants); 128 when unset. */
   readonly maxLiveSubagentsPerTree?: number;
   /** Detached turns that boot at the same time in this host; 8 when unset. */
   readonly maxConcurrentStarts?: number;
@@ -1841,6 +1841,7 @@ class Host implements IHost {
       },
       searchTimeoutSeconds: options.searchTimeoutSeconds ?? null,
       client: this.client,
+      openAssignmentUnit: () => lazyUnit(storage().unitOfWork("host.assignment")),
       openUnitNow: () => (storage().capabilities.concurrentUnits ? () => lazyUnit(storage().unitOfWork("host.open_unit_now")) : null),
     };
   }

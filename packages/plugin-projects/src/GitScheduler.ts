@@ -7,6 +7,8 @@
  *   reserve slots (`GIT_INTERACTIVE_RESERVE` extra). Waiting work never uses a reserve slot, whatever its age.
  * - A free slot goes to the queued request with the highest rank: `priority + floor(waited / GIT_AGING_MS)`
  *   (not capped, so waiting work cannot starve). Equal rank: first in, first out.
+ * - For a known repository, concurrent reads share access and a write is exclusive across classes.
+ *   A waiting noninteractive writer lets one interactive read through before it takes its turn.
  * - A slot is held until the caller calls `release()` (the git child has exited and is drained).
  * - Queue cap: when `GIT_BACKGROUND_QUEUE_CAP` Background requests already wait, a new Background read is
  *   rejected with `GitQueueFull`. An Interactive or Normal request, or any write, is never rejected.
@@ -45,6 +47,7 @@ export interface IGitRequest {
   readonly priority: GitPriority;
   /** A write call is never dropped by the queue cap. */
   readonly write: boolean;
+  readonly repository?: string;
 }
 
 export interface IGitSchedulerOptions {
@@ -59,6 +62,7 @@ type Entry = {
   readonly request: IGitRequest;
   readonly queuedAt: number;
   readonly seq: number;
+  yieldedToInteractive?: true;
   readonly grant: (release: () => void) => void;
   readonly reject: (error: Error) => void;
   readonly cleanup: () => void;
@@ -87,6 +91,7 @@ export class GitScheduler {
   private readonly reserve: number;
   private readonly agingMs: number;
   private readonly backgroundCap: number;
+  private readonly repositories = new Map<string, "writing" | number>();
   private readonly active = Object.fromEntries(Object.values(GitClass).map((cls) => [cls, 0])) as Record<GitClass, number>;
   private queue: Entry[] = [];
   private seq = 0;
@@ -120,13 +125,15 @@ export class GitScheduler {
   /** Resolves with a `release` function when a slot is granted. Rejects with `GitQueueFull` or `GitScheduleAborted`. */
   schedule(request: IGitRequest, signal?: AbortSignal): Promise<() => void> {
     if (signal?.aborted === true) return Promise.reject(new GitScheduleAborted());
-    if (request.priority === GitPriority.Background && !request.write && this.queuedBackground() >= this.backgroundCap && !this.admissible(request)) {
+    if (request.priority === GitPriority.Background && !request.write && this.queuedBackground() >= this.backgroundCap &&
+        (!this.admissible(request) || (request.repository && this.queue.some(e => e.request.write && e.request.repository === request.repository)))) {
       return Promise.reject(new GitQueueFull(request.cls));
     }
     return new Promise<() => void>((grant, reject) => {
       const onAbort = (): void => {
         this.queue = this.queue.filter((entry) => entry !== queued);
         reject(new GitScheduleAborted());
+        this.pump();
       };
       const queued: Entry = {
         request,
@@ -147,6 +154,8 @@ export class GitScheduler {
   }
 
   private admissible(request: IGitRequest): boolean {
+    const active = request.repository && this.repositories.get(request.repository);
+    if (active && (active === "writing" || request.write)) return false;
     const limit = this.budgets[request.cls] + (request.priority === GitPriority.Interactive ? this.reserve : 0);
     return this.active[request.cls] < limit;
   }
@@ -160,23 +169,48 @@ export class GitScheduler {
       const at = this.now();
       let best: Entry | undefined;
       let bestRank = -1;
+      // Each waiting writer may yield once to a foreground read. Aging a
+      // large batch of writes must not block status for the entire batch.
+      let yielding: Entry | undefined;
+      const waitingWriters = new Map<string, Entry>();
       for (const entry of this.queue) {
+        const key = entry.request.repository;
+        let rank = this.rank(entry, at);
+        const writer = key ? waitingWriters.get(key) : undefined;
+        if (key && entry.request.write) {
+          if (!writer || rank > this.rank(writer, at)) waitingWriters.set(key, entry);
+        } else if (writer) {
+          if (entry.request.priority !== GitPriority.Interactive || writer.yieldedToInteractive ||
+              writer.request.priority === GitPriority.Interactive) continue;
+          rank = Math.max(rank, this.rank(writer, at) + 1);
+        }
         if (!this.admissible(entry.request)) continue;
-        const rank = this.rank(entry, at);
         if (rank > bestRank || (rank === bestRank && best !== undefined && entry.seq < best.seq)) {
+          yielding = entry.request.write ? undefined : writer;
           best = entry;
           bestRank = rank;
         }
       }
       if (best === undefined) return;
       this.queue = this.queue.filter((entry) => entry !== best);
+      if (yielding) yielding.yieldedToInteractive = true;
       best.cleanup();
       const cls = best.request.cls;
+      const key = best.request.repository;
+      if (key) {
+        const active = this.repositories.get(key);
+        this.repositories.set(key, best.request.write ? "writing" : (typeof active === "number" ? active : 0) + 1);
+      }
       this.active[cls] += 1;
       let released = false;
       best.grant(() => {
         if (released) return;
         released = true;
+        if (key) {
+          const active = this.repositories.get(key);
+          if (typeof active === "number" && active > 1) this.repositories.set(key, active - 1);
+          else this.repositories.delete(key);
+        }
         this.active[cls] -= 1;
         this.pump();
       });

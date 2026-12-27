@@ -6,6 +6,7 @@ import { killProcessTree } from "@agent-harness/core/ProcessTree";
 
 import { GIT_OUTPUT_LIMIT_BYTES, GitError, GitErrorCode, gitChildEnvironment, gitResolver, resolveGit } from "./Git";
 import type { IGitOptions } from "./Git";
+import { gitRepositoryKey } from "./GitDirectory";
 import { GIT_BUDGETS, GitClass, GitPriority, GitQueueFull, GitScheduler, classifyGit } from "./GitScheduler";
 
 export const GIT_ASYNC_TIMEOUT_MS = 20_000;
@@ -191,6 +192,7 @@ export const runGitAsync: AsyncGitRunner = async (args, cwd, options) => {
 
 async function runQueued(args: readonly string[], cwd: string | undefined, options: IGitAsyncOptions | undefined): Promise<string> {
   const lane = options?.lane ?? GitLane.Default;
+  const write = !(options?.readOnly ?? isReadOnlyGit(args));
   const queueTimeoutMs = options?.queueTimeoutMs ?? (lane === GitLane.Snapshot ? GIT_SNAPSHOT_QUEUE_TIMEOUT_MS : undefined);
   const queuedAt = performance.now();
   const snapshot = lane === GitLane.Snapshot;
@@ -227,17 +229,21 @@ async function runQueued(args: readonly string[], cwd: string | undefined, optio
       end();
     }
   };
-  const held = snapshot
-    ? snapshotLimiter.run(work)
-    : scheduler
-        .schedule({ cls: classifyGit(args), priority: options?.priority ?? GitPriority.Normal, write: !(options?.readOnly ?? isReadOnlyGit(args)) }, cancel.signal)
-        .then(async (release) => {
-          try {
-            await work();
-          } finally {
-            release();
-          }
-        });
+  if (options?.signal?.aborted) onAbortQueued();
+  const schedule = async () => {
+    const repository = await gitRepositoryKey(cwd ?? process.cwd());
+    const release = await scheduler.schedule({
+      cls: classifyGit(args), priority: options?.priority ?? GitPriority.Normal, write, repository,
+    }, cancel.signal);
+    try {
+      await work();
+    } finally {
+      release();
+    }
+  };
+  // Private snapshot repositories have their own budget. A snapshot read of
+  // the working checkout still needs protection from index replacement.
+  const held = snapshot ? snapshotLimiter.run(args[0] === "ls-files" ? schedule : work) : schedule();
   held.catch((error: unknown) => {
     if (error instanceof GitQueueFull) answer({ ok: false, error: new GitError(`git ${args[0] ?? ""} failed: ${error.message}`, [...args], false, GitErrorCode.QueueFull) });
     else if (!abandoned) answer({ ok: false, error });

@@ -8,6 +8,8 @@ export interface ISessionJobRepository {
 
   save(job: SessionJob): Promise<void>;
 
+  countRunning(sessionId: string, subAgents: boolean): Promise<number>;
+
   listBySession(
     sessionId: string,
     options?: { readonly states?: readonly AiJobState[]; readonly limit?: number },

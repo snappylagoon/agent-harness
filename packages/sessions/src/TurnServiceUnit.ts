@@ -49,7 +49,7 @@ const REPOSITORIES = {
   usage: { record: true, remove: true, totalsOfTurns: true, recordContext: true, contextsOfTurns: true, recordPromptSnapshot: true, promptSnapshot: true, callsOfTurns: true, reportByOperation: true },
   operationRuns: { insertRun: true, get: true, list: true, recent: true, attemptsFor: true, listAttempts: true, purgeOperationFeatures: true, agreement: true, calibration: true, latencyAndCost: true },
   requests: { add: true, get: true, save: true, move: true, saveWhileQueued: true, locked: true, nextSeq: true, byKey: true, queued: true, answers: true, steers: true, depth: true, ofSession: true, appliedTo: true, expired: true, resequence: true, queuedAttempts: true, lastUserRequestAt: true },
-  jobs: { add: true, get: true, save: true, listBySession: true, running: true, runningOf: true, finish: true, markLost: true, claimDelivery: true, recordDelivery: true, undelivered: true },
+  jobs: { add: true, get: true, save: true, countRunning: true, listBySession: true, running: true, runningOf: true, finish: true, markLost: true, claimDelivery: true, recordDelivery: true, undelivered: true },
   timers: { add: true, get: true, list: true, countOpen: true, due: true, move: true },
   approvalAsks: { add: true, get: true, save: true, ofRoot: true, pendingOf: true, pendingCounts: true, pending: true, close: true },
   sessionFiles: { add: true, get: true, listBySession: true, countBySession: true, setMessage: true, markDeleted: true, countRefs: true, deleteForSession: true, unreferenced: true, purgeByBlob: true, claimIngest: true, lockIngest: true, setIngest: true, recordIngestFailure: true, releaseIngest: true, ingestCounts: true },

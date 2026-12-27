@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { SUBAGENT_TREE_FULL_CODE, maxLiveSubagentsPerTree, setMaxLiveSubagentsPerTree, treeFullMessage, treeSlots } from "@agent-harness/agent";
+import { openStorage } from "@agent-harness/storage/Storage";
+import { lazyUnit } from "@agent-harness/storage/LazyUnit";
+import { createSessionEnv } from "@agent-harness/sessions/services/Support";
+import { seedSession, sourceOf } from "./ServicesCSupport";
 import { generate } from "@agent-harness/sessions/services/SessionGeneration";
 import { ScriptedGenerator, ann, answer, callThenAnswer, childrenOfLead, delegateAgent, subAgentWorld } from "./SubAgentSupport";
 
@@ -75,3 +79,20 @@ describe("the live sub-agent cap of one task tree", () => {
     }
   });
 });
+
+test("a child with its own unit can inherit its parent on a serialized connection", async () => {
+  await using storage = await openStorage("libsql::memory:");
+  await storage.createSchema();
+  await using uow = await storage.unitOfWork("lead");
+  const { session } = await seedSession(uow, { ownerId: ann.id });
+  await uow.commit();
+  const env = createSessionEnv({
+    uow, heartbeatSeconds: 0,
+    openAssignmentUnit: () => lazyUnit(storage.unitOfWork("assignment")),
+    agents: sourceOf(new ScriptedGenerator(...callThenAnswer("worker", "inspect")), { delegates: [worker()] }),
+  });
+  await generate(env, { caller: ann, sessionId: session.id, message: "go" });
+  await uow.commit();
+  expect(await uow.sessions.childrenOf(session.id)).toHaveLength(1);
+  expect(treeSlots.running(session.id)).toBe(0);
+}, 10000);

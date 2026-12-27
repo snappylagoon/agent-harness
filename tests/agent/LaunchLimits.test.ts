@@ -105,14 +105,14 @@ describe("launch semaphore", () => {
 
 describe("limits", () => {
   test("defaults", () => {
-    expect([DEFAULT_MAX_LIVE_SUBAGENTS_PER_TREE, DEFAULT_MAX_CONCURRENT_STARTS]).toEqual([16, 8]);
+    expect([DEFAULT_MAX_LIVE_SUBAGENTS_PER_TREE, DEFAULT_MAX_CONCURRENT_STARTS]).toEqual([128, 8]);
   });
 
   test.each([
-    [0, 16],
-    [-1, 16],
-    [2.5, 16],
-    [undefined, 16],
+    [0, 128],
+    [-1, 128],
+    [2.5, 128],
+    [undefined, 128],
     [5, 5],
   ])("a tree limit of %p becomes %p", (given, expected) => {
     setMaxLiveSubagentsPerTree(given);
@@ -124,7 +124,7 @@ describe("limits", () => {
     raiseHostLimits({ maxLiveSubagentsPerTree: 100, maxConcurrentStarts: 50 });
     expect([maxLiveSubagentsPerTree(), maxConcurrentStarts()]).toEqual([100, 50]);
     raiseHostLimits();
-    expect([maxLiveSubagentsPerTree(), maxConcurrentStarts()]).toEqual([16, 8]);
+    expect([maxLiveSubagentsPerTree(), maxConcurrentStarts()]).toEqual([128, 8]);
     setMaxConcurrentStarts(3);
     expect(maxConcurrentStarts()).toBe(3);
     raiseHostLimits();

@@ -271,3 +271,55 @@ test("forge and general do not share slots, and depth counts per class", async (
   expect(w.scheduler.depth(GitClass.Forge)).toBe(2);
   expect(w.scheduler.depth()).toBe(3);
 });
+
+test("readers share a repository until a writer queues, other repositories still advance", async () => {
+  const w = world();
+  const a = { ...read(GitPriority.Normal), repository: "a" };
+  void w.ask("r1", a);
+  void w.ask("r2", a);
+  void w.ask("write", { ...a, write: true, cls: GitClass.Checkout });
+  void w.ask("late", a);
+  void w.ask("other", { ...a, write: true, repository: "b" });
+  await tick();
+  expect(w.started).toEqual(["r1", "r2", "other"]);
+  w.releases.get("r1")!();
+  w.releases.get("r2")!();
+  await tick();
+  expect(w.started.at(-1)).toBe("write");
+  w.releases.get("write")!();
+  await tick();
+  expect(w.started.at(-1)).toBe("late");
+});
+
+test("canceling a queued writer wakes readers while earlier readers still hold places", async () => {
+  const w = world();
+  const stop = new AbortController();
+  const a = { ...read(GitPriority.Normal), repository: "a" };
+  await w.ask("first", a);
+  const writer = w.ask("writer", { ...a, write: true }, stop.signal).catch(error => error);
+  void w.ask("second", a);
+  stop.abort();
+  expect(await writer).toBeInstanceOf(GitScheduleAborted);
+  expect(w.started).toEqual(["first", "second"]);
+});
+
+test("an aged batch yields once to status without starving its next writer", async () => {
+  const w = world();
+  const writer = { ...read(GitPriority.Normal), repository: "repo", write: true };
+  const status = { ...read(GitPriority.Interactive), repository: "repo" };
+  await w.ask("first", writer);
+  void w.ask("next", writer);
+  w.clock.at += 3 * GIT_AGING_MS;
+  void w.ask("status", status);
+  w.releases.get("first")!();
+  await tick();
+  expect(w.started).toEqual(["first", "status"]);
+  w.clock.at += GIT_AGING_MS;
+  void w.ask("later", status);
+  w.releases.get("status")!();
+  await tick();
+  expect(w.started.at(-1)).toBe("next");
+  w.releases.get("next")!();
+  await tick();
+  expect(w.started.at(-1)).toBe("later");
+});

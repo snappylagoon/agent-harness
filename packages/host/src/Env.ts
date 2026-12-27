@@ -41,6 +41,7 @@ export type EnvFixed = {
   readonly taskFolders?: SessionEnv["taskFolders"];
   readonly workspaceProbe?: SessionEnv["workspaceProbe"];
   readonly client: AiClient;
+  readonly openAssignmentUnit: () => ISessionUnitOfWork;
   readonly openUnitNow: () => (() => ISessionUnitOfWork) | null;
 };
 
@@ -129,6 +130,7 @@ export function liveSessionEnv(
     get assignmentLifecycle() {
       return ((ctx.get("taskBoard")?.assignment ?? ctx.get("taskBoard")?.delegation) as SessionEnv["assignmentLifecycle"]) ?? null;
     },
+    openAssignmentUnit: fixed.openAssignmentUnit,
     get openUnit() {
       return fixed.openUnitNow();
     },

@@ -50,6 +50,13 @@ export class MikroSessionJobRepository implements ISessionJobRepository {
     this.unit.remember(KIND, job.id, job);
   }
 
+  async countRunning(sessionId: string, subAgents: boolean): Promise<number> {
+    return await this.unit.count(SessionJobEntity, {
+      sessionId, state: AiJobState.Running,
+      ...(subAgents ? { childSessionId: { $ne: null } } : {}),
+    });
+  }
+
   async listBySession(
     sessionId: string,
     options: { readonly states?: readonly AiJobState[]; readonly limit?: number } = {},

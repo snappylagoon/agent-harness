@@ -1,4 +1,4 @@
-export const DEFAULT_MAX_LIVE_SUBAGENTS_PER_TREE = 16;
+export const DEFAULT_MAX_LIVE_SUBAGENTS_PER_TREE = 128;
 export const DEFAULT_MAX_CONCURRENT_STARTS = 8;
 
 function positiveOr(limit: number | undefined, fallback: number): number {

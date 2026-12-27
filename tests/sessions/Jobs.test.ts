@@ -354,3 +354,14 @@ describe("reads and access", () => {
     expect((await world.uow.jobs.get(running.id))?.state).toBe(AiJobState.Running);
   });
 });
+
+test("running job counts separate children from ordinary jobs and exclude settled jobs", async () => {
+  const world = await jobWorld();
+  const turn = await runningTurn(world);
+  await closedJob(world, turn);
+  await closedJob(world, turn, { callId: "ordinary", state: AiJobState.Running, finishedAt: null });
+  await closedJob(world, turn, { callId: "child", state: AiJobState.Running, finishedAt: null, childSessionId: world.session.id });
+  const host = hostOf(world, turn);
+  expect(await host.running()).toBe(2);
+  expect(await host.running({ subAgents: true })).toBe(1);
+});

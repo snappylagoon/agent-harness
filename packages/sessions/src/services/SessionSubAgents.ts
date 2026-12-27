@@ -250,6 +250,10 @@ export class SessionAssignmentRunner implements IAgentAssignmentRunner {
       (parentTurn !== null ? reasoningOf(parentTurn.snapshot["settings"]) : null);
     const catalogId = input.assignment.agentId ?? null;
     const catalogEntry = catalogId === null ? null : await catalogEntryOf(this.env, catalogId);
+    // Finish parent reads before model resolution or opening a child unit.
+    // On a serialized driver the child would otherwise wait on its own parent.
+    const openChild = this.env.openAssignmentUnit ?? this.env.openUnit;
+    if (openChild) await this.env.uow.commit();
     const { model: leadModel, reasoning: leadReasoning, generation: generationOverride } = await childReasoningSelection({
       model: input.model,
       reasoning: input.reasoning,
@@ -270,14 +274,14 @@ export class SessionAssignmentRunner implements IAgentAssignmentRunner {
     const subagentApprovals = resolveApprovalSettings(input.assignment.agent.settings.approvals);
     const escalating =
       lent === null && input.assignment.agent.approver === null
-        ? new EscalatingApprover(this.env, {
+        ? new EscalatingApprover(openChild ? { ...this.env, openUnit: openChild } : this.env, {
             callerId: caller.id,
             timeoutSeconds: subagentApprovals.approvalTimeout,
             ...(subagentApprovals.askTimeout === null ? {} : { askTimeoutSeconds: subagentApprovals.askTimeout }),
           })
         : null;
     const approver = lent ?? (escalating !== null ? escalating.approver : null);
-    const unit = this.env.openUnit !== null ? this.env.openUnit() : this.env.uow;
+    const unit = openChild?.() ?? this.env.uow;
     const own = unit !== this.env.uow;
     const useHostAgent = catalogId !== null || (this.harnessOverride !== undefined && boundary === undefined);
     let childEnv: SessionEnv = {
@@ -362,7 +366,7 @@ export class SessionAssignmentRunner implements IAgentAssignmentRunner {
       childId = child.id;
       tree.childId = child.id;
       treeRootOf.set(child.id, rootId);
-      const inherited = await this.env.uow.sessionProjects.get(this.parentSessionId);
+      const inherited = await unit.sessionProjects.get(this.parentSessionId);
       if (this.binding && inherited?.projectId !== this.binding.projectId) throw new Error("Scoped child project differs from parent");
       if (inherited !== null) {
         await unit.sessionProjects.bind(newSessionProject({ sessionId: child.id, projectId: inherited.projectId, workspace: input.taskFolder ?? this.binding?.workspaceId ?? inherited.workspace }));

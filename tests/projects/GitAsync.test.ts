@@ -167,3 +167,22 @@ test("a background read is refused with a GitError when the background queue is 
   await Promise.all(queued);
   await holder;
 });
+
+test("linked worktree and subfolder writes use the common repository queue", async () => {
+  const dir = repo();
+  const linked = join(dir, "..", "linked");
+  const sub = join(dir, "sub");
+  mkdirSync(sub);
+  await runGitAsync(["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-m", "seed"], dir);
+  await runGitAsync(["worktree", "add", "--detach", linked], dir);
+  const fake = fakeGit(dir, 400);
+  const first = runGitAsync(["add", "one"], sub);
+  const until = performance.now() + 3000;
+  while (!fake.spawns().length && performance.now() < until) await Bun.sleep(10);
+  try {
+    const error = await runGitAsync(["add", "two"], linked, { queueTimeoutMs: 100 }).catch(e => e);
+    expect(error).toBeInstanceOf(GitError);
+    expect(error.timedOut).toBe(true);
+    expect(fake.spawns()).toHaveLength(1);
+  } finally { await first; }
+});

@@ -1,5 +1,6 @@
 import { readFileSync, statSync } from "node:fs";
-import { readFile, stat } from "node:fs/promises";
+import { linkedDir, workspaceGitDir } from "./GitDirectory";
+import { readFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 
 import { IndeterminateWhy, markerAbove, probeGitAsync } from "./Probe";
@@ -60,32 +61,12 @@ export function branchOfHead(head: string): string | null {
   return match?.[1] ?? null;
 }
 
-function linkedDir(dir: string, content: string): string | null {
-  const pointer = /^gitdir:\s*(.+?)\s*$/m.exec(content);
-  return pointer ? inside(dir, pointer[1]!) : null;
-}
-
 /** Read only HEAD without queuing Git or blocking the host on filesystem I/O. */
 export async function workspaceHead(path: string): Promise<{ branch: string | null } | null> {
-  try {
-    if (!(await stat(path)).isDirectory()) return null;
-    for (let dir = resolve(path); ; dir = dirname(dir)) {
-      const dot = resolve(dir, ".git");
-      const marker = await stat(dot).catch((error: NodeJS.ErrnoException) => {
-        if (error.code === "ENOENT") return null;
-        throw error;
-      });
-      if (marker) {
-        const gitDir = marker.isDirectory() ? dot : marker.isFile() ? linkedDir(dir, await readFile(dot, "utf8")) : null;
-        if (!gitDir) return null;
-        const head = await readFile(resolve(gitDir, "HEAD"), "utf8");
-        return head.trim() ? { branch: branchOfHead(head) } : null;
-      }
-      if (dirname(dir) === dir) return null;
-    }
-  } catch {
-    return null;
-  }
+  const gitDir = await workspaceGitDir(path);
+  if (!gitDir) return null;
+  const head = await readFile(resolve(gitDir, "HEAD"), "utf8").catch(() => "");
+  return head.trim() ? { branch: branchOfHead(head) } : null;
 }
 
 export function readMarker(dir: string): IMarkerRepo | null {

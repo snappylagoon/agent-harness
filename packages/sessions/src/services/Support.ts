@@ -77,6 +77,8 @@ export type SessionEnv = {
   readonly startTitle?: ((input: TitleJobInput) => void) | undefined;
   readonly commands: ICommandGate | null;
   readonly worker: string;
+  /** Dedicated child transaction owner, also on drivers with serialized leases. */
+  readonly openAssignmentUnit?: () => ISessionUnitOfWork;
   readonly openUnit: (() => ISessionUnitOfWork) | null;
 };
 

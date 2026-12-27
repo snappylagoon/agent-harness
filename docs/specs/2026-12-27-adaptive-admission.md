@@ -1,4 +1,4 @@
-Status: First implementation on dev, measured with mock providers. Desktop acceptance remains open.
+Status: First implementation and repository ramp complete. Desktop acceptance remains open. See the follow-up for current limits.
 
 # Agent admission, Git and database contention
 
@@ -8,7 +8,7 @@ Commit `11933d05f` on December 17 deliberately limited parallel work to protect 
 
 The local host log sample on December 27 from 15:11 to 15:53 UTC had one subagent grant at limit three and 23 detached start grants at limit eight. It cannot establish nine concurrent agents. Among 552 Git queue records, a config read waited 18,701 ms. A turn.execute lease lasted 5,998 ms with 16 ms recorded SQL time. A competing turns.claim waited 5,867 ms. Loop lag reached 6,808 ms during turn changes. Timer delays inflate queue times. The remaining lease duration needs attribution to work inside the unit and event-loop stalls. These records do not establish that Git held that lease.
 
-## Ownership and transitions
+## Ownership and transitions at the first checkpoint
 
 | Resource | Admission and release | Scope and protections |
 |---|---|---|
@@ -66,7 +66,7 @@ Nine calls overlap with sufficient work. The two-parent adaptive run roughly hal
 
 At 256 jobs peak Git queue depth was 0, 9 and 5 respectively. Cancellation of 256 jobs across 32 parents drained in 23.9, 23 and 24.7 ms respectively, including completion of already active mock sleeps. The five control reads per row are timer and lease probes only. RSS is a process snapshot. Neither retained memory nor approval latency can be inferred.
 
-## Migration and remaining work
+## Migration and remaining work at the first checkpoint
 
 No schema changes. Existing maxRunningSubagents and maxRunningDelegates settings remain effective. An unset cap follows the live tree setting, including higher operator overrides. Use raiseHostLimits({runningSubagents: 3, modelStreams: 4}) at startup to recover prior fixed admission, supplying any custom tree and start limits too. Reset with no arguments. A manual stream override bypasses adaptive windows. Higher concurrency may increase provider spend and pressure on tools. Existing budgets and permission checks still apply.
 
@@ -75,3 +75,35 @@ No schema changes. Existing maxRunningSubagents and maxRunningDelegates settings
 3. Resolve provider and account from routing metadata. Today unqualified models share a pool and one prefix can occupy the global ceiling. Add fair scheduling across parents, project and tenant, retry admission per attempt, RPM and token budgets, local model memory limits and provider-specific 429 tests.
 4. Persist overflow before increasing tree capacity. Model queued, claimed, waiting, canceled and completed transitions transactionally with idempotent claims, recovery after crashes and nested dependency tests. Keep recursion and budget controls. Distinguish resource waits from job status in the UI.
 5. Repeat the matrix with nested sessions, mixed workloads, real cancellation storms and shutdown, measuring duplicates, isolation, memory after drain and CPU. Profile startup, diff processing, serialization, indexing and plugins before choosing workers. Include startup cost, transfer bytes and resident memory in worker comparisons.
+
+## Follow-up on 2026-12-27. Shared database and Git writes
+
+The [repository ramp](../STRESS.md#repository-and-database-doubling-test) runs one parent and real background child sessions in a worker. It uses a fresh libSQL file and a temporary checkout for each size. The test scripts model responses and calls the assignment tool once per child. The grouped agent_start interface still accepts ten entries per call. The same 16-stream process ceiling applies to all waves. The barrier measures overlapping live tool invocations. File edits use distinct paths in a shared working tree. Git stages and reads the actual index, including staging removals. Each child holds its own transaction context on the shared store.
+
+| Observation | Change |
+|---|---|
+| Two Git adds failed creating index.lock at four children | One writer per canonical common Git directory across command classes. |
+| A Windows index read failed with permission denied during replacement at 64 | Shared reads drain before a write, and no new read overlaps a writer. Concurrent resolution of the same directory shares one lookup. |
+| One child with an independent database unit could time out waiting for the parent's open lease | Finish parent reads before child creation. Use the child unit for the inherited project. Provide a child-specific unit factory even when the general-purpose concurrent unit option is disabled. |
+| Counting running jobs loaded full records with a 200-row limit | Count in SQL by parent session, state and optional child identity. The UI list can keep its own page limit. |
+| At 128, the scripted model could answer after an incomplete tool call | Assert each edit, total tool completions and generator call count. The probe allows 240 seconds including the synchronized wait. Production deadlines are unchanged. |
+| At 1,024, an interactive status hit the five-second queue deadline behind aged writes | Let each waiting noninteractive writer yield once to a foreground read. The writer regains precedence after that pass. |
+
+The initial passing ramp used temporary tree overrides at each power of two. This table combines individual runs, with additional checks added at the larger steps. At 256 and 512 the host warning log showed no lease wait of 500 ms or longer. The maximum logged Git queue waits were 13,940 and 26,082 ms respectively. The 512 run also reopened storage to verify unique child IDs and delivery records. These measurements preceded the final interactive status rule.
+
+| Children | Completed | All reached tool, ms | Total ms | Timer p95 ms | RSS MiB |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 1 | 1650 | 2635 | 177 | 225 |
+| 2 | 2 | 2115 | 3627 | 91 | 230 |
+| 4 | 4 | 2104 | 4374 | 116 | 238 |
+| 8 | 8 | 2975 | 6262 | 82 | 247 |
+| 16 | 16 | 4155 | 10541 | 108 | 268 |
+| 32 | 32 | 6289 | 18028 | 83 | 281 |
+| 64 | 64 | 10613 | 32755 | 81 | 310 |
+| 128 | 128 | 17162 | 53106 | 45 | 316 |
+| 256 | 256 | 17252 | 65897 | 38 | 362 |
+| 512 | 512 | 29430 | 116819 | 30 | 373 |
+
+At 1,024 children the retry passed in 245,371 ms with all tools entered by 51,749 ms. It completed 5,120 Git commands from the tools. Timer delay was 26 ms p95, job reads 19 ms p95 and the 284 interactive status calls 191 ms p95. No lease wait reached the 500 ms logging threshold. Git waits reached 61,456 ms. RSS at completion was 475 MiB. This is a stress result under the probe deadlines, with ordinary tool timeouts still a risk. Stop doubling here.
+
+The new default is 128 live children per tree. A second ramp from one to 128 exercised the session approval service before the synchronized writes. At 128 all 128 fixture decisions completed, with decision p95 of 26 ms through commit. The wave took 32,207 ms, with 35 ms timer delay, 5 ms job reads and 389 ms interactive Git p95. The slowest Git queue wait was 7,120 ms. These are service timings under a fixed test clock. The desktop, provider networks, arbitrary shell Git commands, separate host processes, competing edits to identical files and PostgreSQL remain outside this probe. Explicit chat and tree limits still win. The tree limit still refuses overflow.

@@ -298,10 +298,12 @@ Sub-agents run in the host process. Four limits keep them from starving the API 
 
 | Limit | Default | Over the limit |
 |---|---|---|
-| Subagents running per chat (`limits.maxRunningSubagents`) | live tree limit (normally 16), unless overridden by `setDefaultRunningSubagents` | the child session exists, its turn is `pending`; it starts when a place frees, first in, first out |
+| Subagents running per chat (`limits.maxRunningSubagents`) | live tree limit (normally 128), unless overridden by `setDefaultRunningSubagents` | the child session exists, its turn is `pending`; it starts when a place frees, first in, first out |
 | Model streams open in the host | 16 total, initially 4 per provider prefix | the model call waits for a place |
-| Live sub-agents in one task tree (root session and all below it; `maxLiveSubagentsPerTree`) | 16 | the call is refused at once with `delegate_tree_full` (a tool failure the lead reads); no child session, no job; it never waits |
+| Live sub-agents in one task tree (root session and all below it; `maxLiveSubagentsPerTree`) | 128 | the call is refused at once with `delegate_tree_full` (a tool failure the lead reads); no child session, no job; it never waits |
 | Detached turns booting at once in the host (`maxConcurrentStarts`) | 8 | the start waits, first in, first out; its turn stays `pending` |
+
+The job repository counts running rows directly by session, with an optional child filter. This count has no job-list page limit. The desktop host assigns each child its own unit of work. Parent reads finish before model selection and child creation. Project inheritance uses the child transaction. SQLite and libSQL still serialize writes through the existing connection lease.
 
 A slot is `pending`, then `held`, then `released`. A stop while `pending` ends the wait and holds nothing; a second release does nothing. More than 20 waiting delegates in one chat: the call is refused with `delegate_cap_reached`. The waits and the running counts are lines of the host log (`job_start`, `job_end`).
 

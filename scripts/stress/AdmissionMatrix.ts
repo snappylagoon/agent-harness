@@ -14,7 +14,8 @@ const percentiles = (values: number[]) => {
 };
 
 async function run(mode: string, count: number, parents: number, cancel: boolean) {
-  raiseHostLimits(mode === "legacy" ? {runningSubagents:3, modelStreams:4} : mode === "fixed" ? {runningSubagents:16, modelStreams:16} : {});
+  // Keep the original primitive comparison reproducible after changing tree defaults.
+  raiseHostLimits({ maxLiveSubagentsPerTree: 16, ...(mode === "legacy" ? {runningSubagents:3, modelStreams:4} : mode === "fixed" ? {runningSubagents:16, modelStreams:16} : {}) });
   const db = new Database(":memory:");
   db.run("CREATE TABLE work (job_id INTEGER PRIMARY KEY, parent_id INTEGER)");
   const write = db.prepare("INSERT INTO work VALUES (?,?)");

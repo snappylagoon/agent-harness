@@ -314,12 +314,11 @@ export class SessionJobHost implements IAiJobHost {
   }
 
   async running(options?: { readonly subAgents?: boolean }): Promise<number> {
-    const rows = await withUnit(this.env, async (env) => {
-      const found = await env.uow.jobs.listBySession(this.sessionId, { states: [AiJobState.Running] });
+    return await withUnit(this.env, async (env) => {
+      const count = await env.uow.jobs.countRunning(this.sessionId, options?.subAgents === true);
       await env.uow.commit();
-      return found;
+      return count;
     });
-    return options?.subAgents === true ? rows.filter((row) => row.childSessionId !== null).length : rows.length;
   }
 
   async cancel(id: string, reason?: string): Promise<boolean> {

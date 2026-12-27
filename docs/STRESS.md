@@ -11,6 +11,12 @@
 5. It stops the personas, waits for them to end, prints the metrics and writes the result.
 6. It stops the host by its pid and releases the lock. This also happens after a failure or Ctrl+C.
 
+## Browser approval load
+
+Run `bun scripts/stress/ApprovalLoad.ts` with Edge and Playwright installed. The runner uses a temporary host, three linked repositories and two mock orchestrators with nine children each. It seeds 60 historical turns per parent in two repositories. Six simultaneous history reads per parent start when an approval appears and repeat after all children finish.
+
+The browser clicks Approve for one Bash request under each parent without opening a transcript. The run checks for two successful replies, one execution per command, all 18 final answers and correct file counts in both history batches. Click timing starts at the browser click event and ends at the response headers. The script also reports the HTTP request portion separately.
+
 ## Isolation
 
 - The host has its own folder under the OS temp folder (`agent-harness-stress-run<pid>-*`): data, files, trace, workspaces and projects folders. The folder is removed at the end.

@@ -1,4 +1,4 @@
-Status: Investigated 2026-12-26. Proposed implementation and acceptance targets.
+Status: Implemented 2026-12-27. Functional browser load check passed. Latency and recovery checks remain.
 
 ## 1. Problem summary
 
@@ -67,9 +67,17 @@ R5 pending → queued → slot granted → running → waiting / terminal
 ## 5. Implementation steps
 
 - [ ] R1 — capture before/after runs with the same desktop build configuration, repository history and fixture load. Record browser connection wait separately from server time.
-- [ ] R3 — add the exact compound command regression first. Keep action risk classification independent of secret-path parsing.
-- [ ] R2 — remove repeated historical diffs and broad waits. Retain ordering for checkpoint writes and undo. Evict failed computations and bound cache size.
-- [ ] R4 — render and submit directly from the attention surface using existing APIs and transactional events. Reconcile stale and duplicate responses against the authoritative row.
-- [ ] R5 — expose queue state and handle cancellation at slot admission.
-- [ ] Integration — extend the mock desktop scenario with three linked fixture repos, roughly 60 completed turns, one parent × nine and two parents × seven. Repeat cold and warm runs with a real approval click, a deliberate expiry and reconnect. Verify child counts, card visibility, acknowledgment, execution count and queue metrics.
-- [ ] Limitations — current mock questions and frame probes do not prove approval interaction. Profile remaining long tasks and subagent reads after R2. Run scoped regressions during implementation and the applicable golden steps before merge.
+- [x] R3 — add the exact compound command regression first. Keep action risk classification independent of secret-path parsing.
+- [x] R2 — remove repeated historical diffs and broad waits. Retain ordering for checkpoint writes and undo. Evict failed computations and bound cache size.
+- [x] R4 — render and submit directly from the attention surface using existing APIs and transactional events. Reconcile stale and duplicate responses against the authoritative row.
+- [x] R5 — expose queue state and handle cancellation at slot admission.
+- [x] Integration ? updated to two parents with nine children each. See [the stress runner](../STRESS.md#browser-approval-load).
+- [ ] Follow-up ? deliberate expiry, reconnect, cancellation at admission and native desktop profiling. The test did not establish the proposed latency percentiles.
+
+## 6. Browser verification on Windows, 2026-12-27
+
+Edge ran the app against an isolated mock-provider host with three linked repositories. Each parent had 60 synthetic completed turns in two repos. With one Git diff pair per range, the cold HTTP reads disconnected after about 60 seconds. Batching fixed that timeout. The next run still waited 22.045 seconds for parent writes on refresh. Reading completed history while the host records another turn removed that wait.
+
+In the first run with concurrent publication, six concurrent history reads per parent started when an approval appeared. All 12 completed in 6.019 seconds. The repeat batch took 801 ms. Both groups reached nine final answers. Two Bash requests were approved without opening transcripts and each appended exactly one line. Browser click to response headers took 1,460 and 466 ms respectively, including 527 and 212 ms from HTTP request start to response headers. This small sample missed the 500 ms target once. The browser test used Vite and Edge with a mock model. It does not measure packaged desktop rendering or prove a production p95.
+
+A repeat with the standalone runner also completed both groups, with three simultaneous slots per parent and one execution of each approved command. The 12 cold reads completed in 5.623 seconds and the 12 warm reads in 670 ms. The two clicks took 1,183 and 163 ms, including 584 and 95 ms from request start. The host still logged Git queue depth 40, a 5.193-second wait and 953 ms of loop lag during the run. The guard checks overlapped part of the run. Profile remaining Git metadata calls and browser dispatch delay separately before claiming the latency targets.

@@ -56,19 +56,11 @@
     "\"{string} of tenant {string} calls {string} with\"": 1
   },
   "deepImport": {
-    "agent->core": 195,
-    "harnesses->core": 42,
+    "agent->core": 1,
     "host->agent": 2,
     "host->core": 1,
     "host->sessions": 13,
-    "host->storage": 1,
-    "sessions->agent": 76,
-    "sessions->core": 136,
-    "storage->agent": 2,
-    "storage->sessions": 49,
-    "storage-mikro-libsql->storage": 3,
-    "storage-mikro-postgres->storage": 3,
-    "storage-mikro-sqlite->storage": 2
+    "host->storage": 1
   },
   "sm:lifecycleFlags": {
     "apps/agent-harness-app/src/demo/Backend.ts": 1,

@@ -9,7 +9,9 @@ import {
   OPERATIONS,
   type OperationId,
   catalogSelect,
+  classify,
   commitSummary,
+  decide,
   factExtraction,
   memoryRecall,
   memoryResolve,
@@ -21,7 +23,6 @@ import { AiCallErrorKind } from "@agent-harness/core/Authoring";
 import { aiCallError } from "@agent-harness/core/Authoring";
 import { selectionKnobs } from "@agent-harness/core/Authoring";
 import type { AiTextSelection } from "@agent-harness/core/Authoring";
-import { classify, decide } from "@agent-harness/core/operations/index";
 import type { AiOperationInput } from "@agent-harness/core/Authoring";
 import type { SelectableSkill, SelectableTool } from "@agent-harness/core/Authoring";
 import type { KeptFact } from "@agent-harness/core/Authoring";

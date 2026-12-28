@@ -12,7 +12,7 @@ Status: Approved for build (2026-12-28; nothing built yet). Code read at dev `03
 
 | Term | Meaning | When | Changes the model input |
 |---|---|---|---|
-| Turn summary | The summary of one long turn. The same call extracts its memories | When compaction starts | No |
+| Turn summary | The summary of one long turn. It also extracts the memories that are not yet extracted | When compaction needs it |
 | Compaction | One compact block that replaces old history | Before a model call, when the input is too large | Yes |
 | Long turn | A turn whose messages and steps are over `long_turn_tokens` | | |
 
@@ -48,14 +48,14 @@ catalog check + memory recall
 |        | yes                                   |
 |        v                                       |
 |     GENERATE <---------------------------------+
-|        +- final answer -> exit guard -> memory extraction (short turns only) -> end
+        +- final answer -> exit guard -> memory extraction (every turn) -> end
 |        +- tool calls -> approval -> run tools
 +----------------------------------------+
 ```
 
 The size check runs before **every** model call, also between tool batches.
 
-Compaction is added in **one place that every path uses**: chat, other session types, registry agents, inline and catalog delegates, and `/compact`. External harnesses (Claude Code, Codex, ACP) are out of scope.
+Compaction is added in **one place that every path uses**: chat, other session types, registry agents, inline and catalog delegates, and `/compact`.
 
 ## The `Compact` state machine
 
@@ -109,8 +109,8 @@ One `summaries.turn` call returns `summary` and `memories`.
 
 - The memories are **session memories**: same table, kinds, labels, screen, tombstones, `max_items`, embedding and resolution as today. There is no second fact store.
 - If memory is off for the session, the call writes a summary only.
-- **Only short turns** run `memory.extract` after the answer. A turn that is over `long_turn_tokens` when it ends does not: its memories come from the turn summary, at compaction. So a long turn in a session that never compacts gives no memories. This is accepted.
-- Today's after-turn `summaries.turn` is removed. Turn summaries run only at compaction.
+- **Every turn** runs `memory.extract` after the answer, short or long, on every harness. So a session that never compacts also learns from long turns. Compaction then asks for the summary only.
+- Today's after-turn `summaries.turn` is removed. Turn summaries are made only when history does not fit: at compaction, or before history is sent to an external harness.
 
 ### Never twice
 
@@ -186,6 +186,17 @@ Changes that follow from the removals:
 | Context meter | Show the trigger point | |
 | `/compact`, demo data | Use the compaction operation | `plugins/commands/src/Turns.ts`, `demo/Commands.ts`, `demo/Operations.ts` |
 
+## External harnesses and harness switches
+
+An external harness gets its history from our store on a new session. When that history does not fit:
+
+1. Keep the newest content as it is.
+2. Reuse the stored compact block and turn summaries.
+3. Summarize older long turns that have no summary, oldest first, only as many as needed.
+4. Give older short turns to compaction as their first and last message.
+
+A switch of harness needs no model call when the history fits. No turn is summarized or extracted twice.
+
 ## Build order
 
 Each step is one vertical slice with its tests and docs.
@@ -197,6 +208,8 @@ Each step is one vertical slice with its tests and docs.
 5. Compact block reuse, and `/compact`.
 6. Settings, migration, removals and UI.
 7. Live tests.
+8. Extract memories after every turn: remove the long-turn skip in `unextractedMessages` and in the fact extraction node. Check how one very long turn fits the extraction model.
+9. History sent to an external harness: when it does not fit, compact it with the same `Compact` code instead of dropping the oldest messages.
 
 ## Tests
 
@@ -215,9 +228,9 @@ Update `docs/COMPACTION.md`, `docs/CONFIGURATION.md`, `docs/MEMORY.md`, `docs/AG
 ## Out of scope
 
 - The DeepSeek "too long" error is not classified as a context overflow. So there is no shrink and retry. This stays a separate change.
-- External harness compaction.
+- Compaction inside an external harness (Claude Code, Codex, ACP). The harness compacts its own session. We do not change that.
 
 ## Decisions
 
-1. Short turns keep memory extraction after each answer. Long turns do not.
+1. Every turn extracts memories after the answer, on every harness. Summaries are made only when needed.
 2. A session with memory off (delegates today) gets a summary and no memories.

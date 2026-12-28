@@ -116,6 +116,9 @@
       "@agent-harness/plugin-projects/*": [
         "./packages/plugin-projects/src/*"
       ],
+      "@agent-harness/project-git/*": [
+        "./packages/project-git/src/*"
+      ],
       "@agent-harness/plugin-prompts/*": [
         "./packages/plugin-prompts/src/*"
       ],

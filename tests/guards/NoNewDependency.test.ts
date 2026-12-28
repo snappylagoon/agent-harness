@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 const root = join(import.meta.dir, "..", "..");
 const recorded: Record<string, Record<string, string>> = JSON.parse(readFileSync(join(import.meta.dir, "dependencies-recorded.json"), "utf8"));
-const NEW_PACKAGES = ["packages/event-bus", "packages/notifications", "packages/webhooks", "packages/plugin-lint"];
+const NEW_PACKAGES = ["packages/event-bus", "packages/notifications", "packages/webhooks", "packages/plugin-lint", "packages/project-git"];
 const known = new Set(Object.values(recorded).flatMap((deps) => Object.keys(deps)));
 
 function packageDirs(): string[] {

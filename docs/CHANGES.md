@@ -33,7 +33,7 @@ The watch: `changes()` (`packages/host/src/methods/Changes.ts`) turns the bus ev
 
 ## Branch changes
 
-The branch view is not per turn: it is what the branch of each repo worktree changed since its recorded base (`branch.<name>.base`, then the default branch). `sessions.branch_changes.list` reads the file list and the line counts only. It is capped at 500 files per repo: `truncated` and `omitted` say what is not listed. `sessions.branch_changes.diff` reads the patch of one file when a person opens it, cut at 1 MB (`truncated`). A repo whose base does not resolve shows `base: null` and no files. The git work is in `packages/plugin-projects/src/BranchDiff.ts` and the bodies in `packages/host/src/methods/BranchChanges.ts` ([PROJECTS.md](PROJECTS.md) "Branch diff and restore").
+The branch view is not per turn: it is what the branch of each repo worktree changed since its recorded base (`branch.<name>.base`, then the default branch). `sessions.branch_changes.list` reads the file list and the line counts only. It is capped at 500 files per repo: `truncated` and `omitted` say what is not listed. `sessions.branch_changes.diff` reads the patch of one file when a person opens it, cut at 1 MB (`truncated`). A repo whose base does not resolve shows `base: null` and no files. The git work is in `packages/project-git/src/BranchDiff.ts` and the bodies in `packages/host/src/methods/BranchChanges.ts` ([PROJECTS.md](PROJECTS.md) "Branch diff and restore").
 
 ## Undo
 

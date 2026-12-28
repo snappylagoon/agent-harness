@@ -1,2 +1,2 @@
-export { releaseLayout, runRelease } from "../../../../scripts/PluginRelease";
-export type { ReleaseEntry, ReleasePlan } from "../../../../scripts/PluginRelease";
+export { releaseLayout, runRelease } from "@agent-harness/plugin-lint/PluginRelease";
+export type { ReleaseEntry, ReleasePlan } from "@agent-harness/plugin-lint/PluginRelease";

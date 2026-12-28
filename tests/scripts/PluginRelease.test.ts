@@ -8,6 +8,7 @@ import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { EntrySelectionCode, GrantStatus, PluginTrust, bootHarness, loadPluginManifest, selectPluginEntry } from "@agent-harness/kernel";
 import { councilBindings } from "@agent-harness/host/WaveNineBindings";
 
+import { releaseLayout as toolingReleaseLayout, runRelease as toolingRunRelease } from "@agent-harness/plugin-lint/PluginRelease";
 import { hashBytes, hashFile, parseArgs, releaseAssets, releaseLayout, runRelease } from "../../scripts/PluginRelease";
 
 const REPO = resolve(import.meta.dir, "../..");
@@ -76,6 +77,13 @@ function makeFolder(shape: Shape): string {
   }
   return dir;
 }
+
+describe("tooling ownership", () => {
+  it("the script re-exports the release producer from the plugin-lint public entry", () => {
+    expect(releaseLayout).toBe(toolingReleaseLayout);
+    expect(runRelease).toBe(toolingRunRelease);
+  });
+});
 
 describe("release layout", () => {
   it.each([

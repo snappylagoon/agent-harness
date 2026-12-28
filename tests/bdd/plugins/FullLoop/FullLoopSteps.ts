@@ -32,7 +32,8 @@ import { seedSession } from "../../../db/support";
 import { StepRegistry } from "../../Gherkin";
 import { EndToEndWorld, endToEndSteps } from "../EndToEnd/EndToEndSteps";
 
-const REPO_PLUGINS = resolve(import.meta.dir, "../../../../packages").replaceAll("\\", "/");
+const REPO_ROOT = resolve(import.meta.dir, "../../../..").replaceAll("\\", "/");
+const REPO_PLUGINS = `${REPO_ROOT}/packages`;
 
 function named(text: string): string {
   return text.replaceAll("<own>", INTERNAL_HARNESS_NAME);
@@ -207,7 +208,7 @@ export class FullLoopWorld extends EndToEndWorld {
 
   standardRows(): Record<string, unknown>[] {
     return [
-      { id: "clock", module: `${REPO_PLUGINS}/plugin-clock/src/Manual.ts`, options: { start: "2031-05-06T07:08:09Z" } },
+      { id: "clock", module: `${REPO_ROOT}/plugins/clock/src/Manual.ts`, options: { start: "2031-05-06T07:08:09Z" } },
       { id: "storage", module: `${REPO_PLUGINS}/plugin-storage/src/Storage.ts`, options: { url: `libsql:${this.dir}/data/loop.db` } },
       ...[...this.providers].map(([id, replies]) => ({
         id: `provider-${id}`,

@@ -16,9 +16,9 @@
 # providers register themselves and build nothing (no SDK, no network, no credentials) until a model is actually called.
 
 plugins:
-  # --- seams: exactly one provider each; swap by pointing the row at another module (./packages/plugin-clock/src/Manual.ts for tests) ---
+  # --- seams: exactly one provider each; swap by pointing the row at another module (./plugins/clock/src/Manual.ts for tests) ---
   - id: clock
-    module: ./packages/plugin-clock/src/System.ts
+    module: ./plugins/clock/src/System.ts
 
   # MikroORM over a libSQL file under ./data (examples/Kernel.ts creates the folder). Other URLs: sqlite:..., postgres://... (see docs/STORAGE.md)
   - id: storage

@@ -117,7 +117,7 @@ Feature: The kernel follows changes: registry hook, live seams, plugins file, re
         builtin: [contribute_tools]
       plugins:
         - id: clock
-          module: $REPO/packages/plugin-clock/src/Manual.ts
+          module: $REPO/plugins/clock/src/Manual.ts
           options: { start: "2031-05-06T07:08:09Z" }
         - id: builtin
           module: $REPO/packages/plugin-tools/src/Builtin.ts
@@ -147,7 +147,7 @@ Feature: The kernel follows changes: registry hook, live seams, plugins file, re
     And a kernel booted from "plugins.yaml", watching its sources and the file
     When I call the tool "current_time" for the time
     Then the answer mentions "UTC"
-    When the plugins file gains the row "clock" from "$REPO/packages/plugin-clock/src/Manual.ts" with the options '{"start": "2050-06-07T08:09:10Z"}'
+    When the plugins file gains the row "clock" from "$REPO/plugins/clock/src/Manual.ts" with the options '{"start": "2050-06-07T08:09:10Z"}'
     Then within 8 seconds the plugins file is applied
     When I call the tool "current_time" for the time
     Then the answer mentions "2050-06-07T08:09:10"

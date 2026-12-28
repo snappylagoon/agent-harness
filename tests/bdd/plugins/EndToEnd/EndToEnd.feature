@@ -106,7 +106,7 @@ Feature: A deployment of plugins, edited live
         skills: [contribute_skills]
       plugins:
         - id: clock
-          module: $REPO/packages/plugin-clock/src/Manual.ts
+          module: $REPO/plugins/clock/src/Manual.ts
           options: { start: "2031-05-06T07:08:09Z" }
         - id: storage
           module: $REPO/packages/plugin-storage/src/Storage.ts

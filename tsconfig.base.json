@@ -87,7 +87,7 @@
         "./sdks/agent-harness-plugin-sdk/src/*"
       ],
       "@agent-harness/plugin-clock/*": [
-        "./packages/plugin-clock/src/*"
+        "./plugins/clock/src/*"
       ],
       "@agent-harness/plugin-capability-sample/*": [
         "./packages/plugin-capability-sample/src/*"

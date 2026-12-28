@@ -33,6 +33,8 @@
     "@agent-harness/project-git": "workspace:*",
     "@agent-harness/plugin-seams": "workspace:*",
     "@agent-harness/plugin-sdk": "workspace:*",
+    "@agent-harness/plugin-script-tools": "workspace:*",
+    "@agent-harness/script-runner": "workspace:*",
     "@agent-harness/plugin-secrets": "workspace:*",
     "@agent-harness/plugin-skills": "workspace:*",
     "@agent-harness/event-bus": "workspace:*",

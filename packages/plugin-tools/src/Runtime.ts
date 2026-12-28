@@ -17,6 +17,7 @@ export function runtimeToolEntry(runtime: IAiToolRuntime, spec: AiToolSpec, extr
   return {
     description: spec.tool.description,
     access: spec.access === "read" ? "read" : "write",
+    timeoutSeconds: spec.timeoutSeconds,
     inputSchema: spec.tool.inputSchema as Record<string, unknown>,
     ...(spec.outputSchema === null ? {} : { outputSchema: spec.outputSchema }),
     ...extra,

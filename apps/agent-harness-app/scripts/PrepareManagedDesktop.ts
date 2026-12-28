@@ -7,11 +7,21 @@ import { stageActiveManagedGeneration } from "./ManagedActiveResources";
 import { ManagedPreparationCache, buildKey, fileDigest, treeDigest } from "./ManagedPreparationCache";
 import { managedWorkspaceInventory, managedWorkspaceKey } from "./ManagedWorkspaceInventory";
 import { gitBuildId } from "@agent-harness/api";
-import { ENGINE_WORKER_ENTRY, packageEngine, planEngine } from "../../../scripts/PackageEngine";
 import { antigravityBuildEnvironment, codexBuildEnvironment } from "@agent-harness/harnesses/BuildEnvironment";
-import { localDigest } from "../../../scripts/LocalModules";
+import { localDigest } from "./LocalModules";
 
 const root = resolve(import.meta.dir, "../../.."), native = join(root, "apps/agent-harness-app/src-tauri");
+type SpeechPlan = { readonly target: string; readonly packages: readonly { readonly name: string; readonly dir: string }[] };
+const speechPlan = (): { readonly plan: SpeechPlan | null; readonly workerEntry: string } => {
+  const result = Bun.spawnSync([process.execPath, "--no-install", "--no-env-file", join(root, "scripts", "PackageEngine.ts"), "--plan", "win32-x64"], { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "pipe", windowsHide: true });
+  if (result.exitCode !== 0) throw new Error(result.stderr.toString().trim() || result.stdout.toString().trim() || `speech engine plan failed (exit ${result.exitCode})`);
+  return JSON.parse(result.stdout.toString()) as { readonly plan: SpeechPlan | null; readonly workerEntry: string };
+};
+const packageSpeechEngine = async (out: string, target: string, report: string): Promise<void> => {
+  const child = Bun.spawn([process.execPath, "--no-install", "--no-env-file", join(root, "scripts", "PackageEngine.ts"), out, target, "--record-inputs", report], { cwd: root, stdin: "ignore", stdout: "inherit", stderr: "pipe", windowsHide: true });
+  const [stderr, code] = await Promise.all([new Response(child.stderr).text(), child.exited]);
+  if (code !== 0) throw new Error(stderr.trim() || `speech engine packaging failed (exit ${code})`);
+};
 if (process.platform !== "win32" || process.arch !== "x64" || process.argv.length !== 2) throw new Error("managed_desktop_preparation_refused");
 const resources = join(native, "resources/managed"), stage = join(resources, `stage-${randomUUID()}`);
 mkdirSync(stage, { recursive: true });
@@ -65,15 +75,21 @@ if (profilePlugins !== null) copyFileSync(profilePlugins, join(stage, "engine", 
 copyFileSync(join(root, "config", "system_prompt.md"), join(stage, "engine", "system_prompt.md"));
 progress("copy measured Bun runtime");
 mkdirSync(join(stage, "runtime")); copyFileSync(process.execPath, join(stage, "runtime/bun.exe"));
-const speech = planEngine(root, "win32-x64");
+const speechPlanResult = speechPlan();
+const speech = speechPlanResult.plan;
 if (speech !== null) {
+  const speechTarget = speech.target;
   const packageInputs = speech.packages.map(item => [item.name, treeDigest(item.dir)]);
-  const workerInputs = [ENGINE_WORKER_ENTRY, "packages/host/src/speech/Catalogue.ts", "scripts/PackageEngine.ts", "bun.lock"];
-  await cacheStep("speech", [runtimeDigest, speech.target, packageInputs, buildKey(inventory), workerInputs.map(path => hash(join(root, path)))], async output => {
+  const workerInputs = [speechPlanResult.workerEntry, "packages/host/src/speech/Catalogue.ts", "scripts/PackageEngine.ts", "bun.lock"];
+  await cacheStep("speech", [runtimeDigest, speechTarget, packageInputs, buildKey(inventory), workerInputs.map(path => hash(join(root, path)))], async output => {
     progress("package speech engine");
-    let inputs: readonly string[] | null = null;
-    await packageEngine(root, output, speech.target, undefined, undefined, paths => { inputs = paths; });
-    return inputs;
+    const report = join(output, "..", `speech-inputs-${randomUUID()}.json`);
+    try {
+      await packageSpeechEngine(output, speechTarget, report);
+      return existsSync(report) ? JSON.parse(readFileSync(report, "utf8")) as readonly string[] | null : null;
+    } finally {
+      rmSync(report, { force: true });
+    }
   });
 }
 const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]);

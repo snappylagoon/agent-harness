@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, realpathSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 import { ENGINE_TARGETS, WINDOWS_ENGINE_LIBRARY, packagedNativeDirectory } from "../packages/host/src/speech/Catalogue";
@@ -85,15 +85,37 @@ export async function packageEngine(
 }
 
 if (import.meta.main) {
-  const [out, target] = process.argv.slice(2);
-  if (out === undefined) {
-    console.error("usage: bun scripts/PackageEngine.ts <out dir> [<platform>-<arch>]");
-    process.exit(2);
-  }
-  try {
-    await packageEngine(resolve(import.meta.dir, ".."), resolve(out), target);
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
-    process.exit(1);
+  const args = process.argv.slice(2);
+  if (args[0] === "--plan") {
+    try {
+      const target = args[1] ?? `${process.platform}-${process.arch}`;
+      console.log(JSON.stringify({ plan: planEngine(resolve(import.meta.dir, ".."), target), workerEntry: ENGINE_WORKER_ENTRY }));
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exit(1);
+    }
+  } else {
+    let recordInputs: ((paths: readonly string[] | null) => void) | undefined;
+    const recordAt = args.indexOf("--record-inputs");
+    if (recordAt >= 0) {
+      const file = args[recordAt + 1];
+      if (file === undefined) {
+        console.error("usage: bun scripts/PackageEngine.ts <out dir> [<platform>-<arch>] [--record-inputs <file>]");
+        process.exit(2);
+      }
+      args.splice(recordAt, 2);
+      recordInputs = (paths) => writeFileSync(resolve(file), JSON.stringify(paths));
+    }
+    const [out, target] = args;
+    if (out === undefined) {
+      console.error("usage: bun scripts/PackageEngine.ts <out dir> [<platform>-<arch>]");
+      process.exit(2);
+    }
+    try {
+      await packageEngine(resolve(import.meta.dir, ".."), resolve(out), target, undefined, undefined, recordInputs);
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exit(1);
+    }
   }
 }

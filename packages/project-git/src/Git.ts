@@ -128,7 +128,7 @@ const runGitBlocking: GitRunner = (args, cwd, options) => {
   const notFound = (why: string): GitError => new GitError(`git ${args[0] ?? ""} failed: git not found (${why})`, [...args], false, GitErrorCode.NotFound);
   if (exe === null) throw notFound("it is not on PATH or in the usual folders");
   assertLeaseFree(`git ${args[0] ?? ""}`);
-  const spawn = (): Bun.SyncSubprocess<"pipe", "pipe"> => Bun.spawnSync([exe, "-c", "core.longpaths=true", ...args], {
+  const spawnGit = (): Bun.SyncSubprocess<"pipe", "pipe"> => Bun.spawnSync([exe, "-c", "core.longpaths=true", ...args], {
       ...(cwd === undefined ? {} : { cwd }),
       stdout: "pipe",
       stderr: "pipe",
@@ -139,7 +139,7 @@ const runGitBlocking: GitRunner = (args, cwd, options) => {
     });
   let done: Bun.SyncSubprocess<"pipe", "pipe">;
   try {
-    done = spawn();
+    done = spawnGit();
   } catch (error) {
     if (/Executable not found|ENOENT/i.test(String(error))) {
       resolveGit(true);

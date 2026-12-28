@@ -9,6 +9,7 @@
     "./skills": "./src/skills/index.ts",
     "./Authoring": "./src/Authoring.ts",
     "./tools/BuiltinNames": "./src/tools/BuiltinNames.ts",
+    "./tools/Contract": "./src/tools/Contract.ts",
     "./ToolAuthorization": "./src/ToolAuthorization.ts",
     "./Permissions": "./src/Permissions.ts",
     "./*": {

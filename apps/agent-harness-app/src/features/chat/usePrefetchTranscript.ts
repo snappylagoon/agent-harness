@@ -3,7 +3,7 @@ import { useCallback } from "react";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
-import { readTranscript } from "./Transcript";
+import { refreshTranscript, type Transcript } from "./Transcript";
 
 /** A read this young is not read again on a hover. */
 export const PREFETCH_FRESH_MS = 30_000;
@@ -13,6 +13,8 @@ export function usePrefetchTranscript(): (sessionId: string) => void {
   const client = useClient();
   const queries = useQueryClient();
   return useCallback((sessionId: string): void => {
-    void queries.prefetchQuery({ queryKey: keys.sessions.thread(sessionId, null), staleTime: PREFETCH_FRESH_MS, queryFn: ({ signal }) => readTranscript(client, sessionId, null, undefined, signal) });
+    const queryKey = keys.sessions.thread(sessionId, null);
+    void queries.prefetchQuery({ queryKey, staleTime: PREFETCH_FRESH_MS,
+      queryFn: ({ signal }) => refreshTranscript(client, sessionId, null, () => queries.getQueryData<Transcript>(queryKey), signal) });
   }, [client, queries]);
 }

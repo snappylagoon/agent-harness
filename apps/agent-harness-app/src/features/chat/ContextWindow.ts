@@ -1,3 +1,8 @@
+import type { QueryClient } from "@tanstack/react-query";
+import type { MethodResult } from "@agent-harness/client-sdk";
+import { FeedKind } from "../../feed/Kinds";
+import type { FeedLine } from "../../feed/Reducer";
+import { asDict } from "../../lib/Json";
 import { contextWindowOf } from "./Adapter";
 import { harnessLimits } from "../models/Limits";
 import type { HarnessLimitMetadata } from "../models/Limits";
@@ -71,4 +76,36 @@ export function contextWindowOfSession(input: {
 }): number | null {
   if (input.harness === INHERIT_HARNESS) return contextWindowOf(input.offering);
   return harnessContextWindowOf(harnessModelFor(input.harnessModels ?? [], input.harness, input.model));
+}
+
+type Measurement = MethodResult<"sessions.context.measure">;
+
+/** Only apply an absolute reading to a known active turn and thread. Settings,
+ * gaps and new threads require the journal's model and identity checks. */
+export function liveContext(current: Measurement | undefined, turnId: string, event: FeedLine["e"]): Measurement | null {
+  if (!current?.runtime || current.turnId !== turnId || !current.harnessSessionId ||
+      current.harnessSessionId !== event["harnessSessionId"] || event.kind !== FeedKind.runtimeUpdated) return null;
+  const update = asDict(event["update"]);
+  const used = update.kind === "usage" ? update.used : update.kind === "compacted" ? update.after : null;
+  if (typeof used !== "number" || !Number.isSafeInteger(used) || used < 0) return null;
+  const windowTokens = typeof update.window === "number" && Number.isSafeInteger(update.window) && update.window > 0
+    ? update.window : current.windowTokens;
+  return { ...current, totalTokens: used, reported: true, windowTokens,
+    runtime: { status: "reported", reasoning: current.runtime.reasoning } };
+}
+
+/** The composer uses the resolved timeline while inspector and session routes
+ * may use the active-timeline alias. Keep both cache entries in sync. */
+export function syncLiveContext(queries: QueryClient, sessionId: string, turnId: string, event: FeedLine["e"]): void {
+  const scope = { queryKey: ["sessions", "context", sessionId] };
+  for (const [queryKey, current] of queries.getQueriesData<Measurement>(scope)) {
+    const reading = liveContext(current, turnId, event);
+    if (reading) {
+      // Cancel the older request before its response can replace this frame.
+      void queries.cancelQueries({ queryKey, exact: true });
+      queries.setQueryData(queryKey, reading);
+    } else {
+      void queries.invalidateQueries({ queryKey, exact: true });
+    }
+  }
 }

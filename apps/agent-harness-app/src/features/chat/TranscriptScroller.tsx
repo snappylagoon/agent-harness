@@ -12,6 +12,7 @@ import type { FollowEvent, FollowState } from "./ScrollFollow";
 
 
 type Props = {
+  readonly onEarlier?: (() => void) | undefined;
   readonly className?: string;
   readonly viewportClassName?: string;
   readonly viewportStyle?: CSSProperties;
@@ -93,7 +94,7 @@ function ours(viewport: HTMLElement, top: number, pending: Pending): boolean {
   return top <= pending.settledTop + 1 || Math.abs(top - edge) <= 1;
 }
 
-export function TranscriptScroller({ className, viewportClassName, viewportStyle, buttonStyle, children, overlay, handle, sending, ready, arrived }: Props) {
+export function TranscriptScroller({ onEarlier, className, viewportClassName, viewportStyle, buttonStyle, children, overlay, handle, sending, ready, arrived }: Props) {
   const [state, dispatch] = useReducer(reduceFollow, FOLLOWING);
   const [jump, setJump] = useState<ScrollJump | null>(null);
   const previousTop = useRef(0);
@@ -173,9 +174,10 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
     const box = event.target instanceof Element ? event.target.closest("[data-scrolling]") : null;
     if (box !== null && event.currentTarget.contains(box) && boxTakesWheel({ deltaY: event.deltaY, scrollTop: box.scrollTop, clientHeight: box.clientHeight, scrollHeight: box.scrollHeight })) return;
     const scrollable = scrollableOf(event.currentTarget);
+    if (event.deltaY < 0 && event.currentTarget.scrollTop <= 0) onEarlier?.();
     if (event.deltaY < 0 && scrollable) cancelByInput();
     send({ type: FollowEventType.Wheel, deltaY: event.deltaY, scrollable });
-  }, [cancelByInput, send, settle.input]);
+  }, [cancelByInput, send, settle.input, onEarlier]);
   const onKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
     settle.input();
     const pending = phase.current.kind === FollowKind.RevealRequired;
@@ -191,8 +193,9 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
       if (ours(event.currentTarget, top, current)) return;
       finish(current.token);
     }
+    if (top < before && top <= 100 && !settle.hidden) onEarlier?.();
     send({ type: FollowEventType.Scrolled, previousTop: before, top, distance: distanceOf(event.currentTarget) });
-  }, [finish, send]);
+  }, [finish, send, onEarlier, settle.hidden]);
   const onClickCapture = useCallback((event: MouseEvent<HTMLDivElement>) => {
     const target = event.target instanceof Element ? event.target : null;
     const trigger = target === null ? null : target.closest("[data-slot=work-drawer-trigger]");

@@ -1,6 +1,6 @@
 
 import { TOOL_NAME_SEPARATOR, hiddenIds, summariesOf } from "@agent-harness/agent";
-import { ContextKind, aiMessageForModel, roughContextComponents, sumUsd } from "@agent-harness/core";
+import { HarnessId, ContextKind, aiMessageForModel, roughContextComponents, sumUsd } from "@agent-harness/core";
 import type { AiContextComponent, AiContextShares, AiCaller, AiMessage } from "@agent-harness/core";
 import { SessionAction } from "../Access";
 import type { SessionContextComponent, SessionMessageContext, SessionTurn } from "../records";
@@ -21,7 +21,7 @@ export type SessionContextSource = "last_request" | "transcript";
 export type MeasureSessionContextOutput = {
   readonly timelineId: string;
   readonly source: SessionContextSource;
-  readonly runtime?: { status: "reported" | "pending"; reasoning: string | null };
+  readonly runtime?: { status: "reported" | "pending"; reasoning: string | null; previous?: { used: number; window: number | null } };
   readonly turnId: string | null;
   readonly messageId: string | null;
   readonly model: string | null;
@@ -248,10 +248,19 @@ export async function measureSessionContext(env: SessionEnv, input: MeasureSessi
       !resumedAfterLastCall({ at: new Date(native.at) }, active) &&
       !settingsChangedAfterLastCall({ turnId: active.id }, recent, recentDepth) &&
       !compactedAfterLastCall({ turnId: active.id }, recent, recentDepth)) {
+    // A new Codex thread has no current measurement until its first request.
+    // Keep only an explicitly labelled reference from the preceding turn.
+    const prior = recent.at(-2);
+    const reading = native.status === "pending" && !native.awaitingAfter && active === recent.at(-1) &&
+      active.harness === HarnessId.Codex && prior?.harness === active.harness && active.model === prior.model &&
+      !settingsChangedAfterLastCall({ turnId: prior.id }, recent, recentDepth) && !compactedAfterLastCall({ turnId: prior.id }, recent, recentDepth)
+      ? runtimeOf(prior) : undefined;
+    const previous = reading?.status === "reported" && reading.model === native.model
+      ? { used: reading.used, window: reading.window } : undefined;
     // The provider owns the compacted history. The local transcript cannot describe its components.
     return {
       timelineId: timeline.id, turnId: active.id, messageId: null, source: "last_request",
-      runtime: { status: native.status, reasoning: native.reasoning }, model: native.model,
+      runtime: { status: native.status, reasoning: native.reasoning, ...(previous ? { previous } : {}) }, model: native.model,
       totalTokens: native.status === "reported" ? native.used : 0, reported: native.status === "reported",
       windowTokens: native.window, harnessSessionId: native.sessionId, route: null,
       estimatedTokens: 0, outputTokens: null, inputCostUsd: null, outputCostUsd: null,

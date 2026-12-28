@@ -48,6 +48,7 @@ export const AiRuntimeUpdateSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("usage"), used: z.number().int().nonnegative(), window: z.number().int().positive().nullable() }),
   z.strictObject({ kind: z.literal("settings"), model: z.string().optional(), reasoning: z.string().nullable().optional() }),
   z.strictObject({ kind: z.literal("window"), model: z.string(), window: z.number().int().positive() }),
+  z.strictObject({ kind: z.literal("compacting") }),
   z.strictObject({ kind: z.literal("compacted"), after: z.number().int().nonnegative().optional(), before: z.number().int().nonnegative().nullable() }),
 ]);
 export type AiRuntimeUpdate = z.infer<typeof AiRuntimeUpdateSchema>;

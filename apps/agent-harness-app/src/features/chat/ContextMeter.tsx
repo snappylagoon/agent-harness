@@ -17,6 +17,13 @@ import { RING_CIRCUMFERENCE, RING_RADIUS, RING_SIZE, RING_STROKE, ringColor, rin
 import type { ContextMeasure, ContextTone } from "./Adapter";
 
 
+function pendingSummary(data: ContextMeasure): string {
+  const prior = data.runtime?.previous;
+  if (!prior) return "Waiting for the first context reading";
+  const size = prior.window ? ` / ${formatTokens(prior.window)}` : "";
+  return `Previous turn: ${formatTokens(prior.used)}${size} tokens. Updating...`;
+}
+
 const TONE: Readonly<Record<ContextTone, string>> = {
   ok: "",
   warn: "text-amber-600 dark:text-amber-400 [&_[data-slot=progress-indicator]]:bg-amber-500",
@@ -65,7 +72,7 @@ export function ContextBreakdown({ data, window }: { data: ContextMeasure; windo
     return (
       <div data-slot="context-breakdown" className="flex flex-col gap-3">
         <p className="font-medium">{[data.model, data.runtime.reasoning].filter(Boolean).join(" · ")}</p>
-        {data.runtime.status === "pending" ? <p>Waiting for the next context reading.</p> :
+        {data.runtime.status === "pending" ? <p>{pendingSummary(data)}</p> :
           meter.percent === null ? <p>{summary} used ? window unknown</p> :
           <Progress value={meter.percent} aria-label="Context window used">
             <ProgressLabel>Context window used</ProgressLabel>
@@ -182,9 +189,10 @@ export function ContextMeter({ sessionId, timelineId, window, route = null, open
   const shown = shownContextWindow(data, window, route ?? "");
   const meter = contextMeter(data, shown);
   const pending = data.runtime?.status === "pending";
-  const fraction = pending ? null : ringFraction(meter.tokens, meter.window);
+  const previous = data.runtime?.previous;
+  const fraction = pending ? (previous ? ringFraction(previous.used, previous.window) : null) : ringFraction(meter.tokens, meter.window);
   const approx = data.reported ? "" : "~";
-  const previewSummary = pending ? "Waiting for context usage" : meter.window === null ? `${approx}${formatTokens(meter.tokens)} tokens · window unknown` : `${approx}${formatTokens(meter.tokens)}/${formatTokens(meter.window)} (${meter.percent}%)`;
+  const previewSummary = pending ? pendingSummary(data) : meter.window === null ? `${approx}${formatTokens(meter.tokens)} tokens · window unknown` : `${approx}${formatTokens(meter.tokens)}/${formatTokens(meter.window)} (${meter.percent}%)`;
   const label = pending ? previewSummary : fraction === null || meter.window === null ? `Context window: ${approx}${formatTokens(meter.tokens)} tokens, window unknown` : `Context window: ${Math.round(fraction * 100)}% used, ${approx}${formatTokens(meter.tokens)} of ${formatTokens(meter.window)} tokens`;
   const center = RING_SIZE / 2;
   return (
@@ -208,7 +216,7 @@ export function ContextMeter({ sessionId, timelineId, window, route = null, open
                 strokeDasharray={RING_CIRCUMFERENCE}
                 strokeDashoffset={ringDashOffset(fraction)}
                 transform={`rotate(-90 ${center} ${center})`}
-                style={{ stroke: ringColor(ringWarnT(fraction)) }}
+                style={{ stroke: ringColor(ringWarnT(fraction)), opacity: pending ? 0.45 : 1 }}
               />
             )}
           </svg>

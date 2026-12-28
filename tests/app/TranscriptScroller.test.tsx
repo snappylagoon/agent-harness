@@ -8,9 +8,9 @@ import { MessageScrollerContent } from "@agent-harness/app/components/ui/message
 releaseDom();
 afterEach(cleanup);
 
-async function mounted(top = 400, height = 1000, deferSmooth = false) {
+async function mounted(top = 400, height = 1000, deferSmooth = false, onEarlier?: () => void) {
   const layout = { top, height };
-  const content = (extra = false) => <TranscriptScroller buttonStyle={{ bottom: 120 }}><MessageScrollerContent><p data-testid="messages">Messages {extra ? "and a streaming reply" : ""}</p></MessageScrollerContent></TranscriptScroller>;
+  const content = (extra = false) => <TranscriptScroller onEarlier={onEarlier} buttonStyle={{ bottom: 120 }}><MessageScrollerContent><p data-testid="messages">Messages {extra ? "and a streaming reply" : ""}</p></MessageScrollerContent></TranscriptScroller>;
   const view = render(content());
   const viewport = view.container.querySelector<HTMLElement>("[data-slot=message-scroller-viewport]")!;
   Object.defineProperties(viewport, {
@@ -38,6 +38,15 @@ async function mounted(top = 400, height = 1000, deferSmooth = false) {
   calls.length = 0;
   return { view, viewport, layout, content, calls, finish, start: view.container.querySelector<HTMLButtonElement>("[data-slot=message-scroller-button][data-direction=start]")!, end: view.getByRole("button", { name: "Scroll to end" }) };
 }
+
+test("scrolling up near the transcript start requests older turns", async () => {
+  let reads = 0;
+  const ui = await mounted(400, 1000, false, () => reads++);
+  ui.finish(180);
+  ui.finish(60);
+  ui.finish(80);
+  expect(reads).toBe(1);
+});
 
 test("modal layout styles leave the transcript viewport's scrollable state alone", () => {
   const styles = readFileSync(new URL("../../apps/agent-harness-app/src/components/ui/modal.css", import.meta.url), "utf8");

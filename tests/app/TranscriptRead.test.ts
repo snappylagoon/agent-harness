@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { TRANSCRIPT_STEP, TRANSCRIPT_WINDOW, readOlder, readTranscript, withOlder } from "@agent-harness/app/features/chat/Transcript";
+import { TRANSCRIPT_WINDOW, cacheCompletion, mergeTip, viewOfStored, refreshTranscript, readOlder, readTranscript, withOlder } from "@agent-harness/app/features/chat/Transcript";
 import type { Transcript } from "@agent-harness/app/features/chat/Transcript";
 
 const timeline = { id: "tl" };
@@ -54,7 +54,7 @@ describe("the thread is read newest first", () => {
     let read = await readTranscript(client, "s", null, undefined);
     while (read.nextCursor !== null) read = await readOlder(client, "s", null, read);
     expect(depths(read)).toEqual(ALL.map((one) => one.turn.depth));
-    expect(asked.slice(1).every((ask) => ask.order === "desc" && ask.limit === TRANSCRIPT_STEP)).toBe(true);
+    expect(asked.slice(1).every((ask) => ask.order === "desc" && ask.limit === 10 && ask.tail === 5)).toBe(true);
   });
 
   test("an older page that arrives twice adds its turns once", async () => {
@@ -91,5 +91,48 @@ describe("refreshing a cached chat", () => {
     const first = await readTranscript(client, "s", null, undefined);
     const expanded = await readOlder(client, "s", null, first);
     expect(await readTranscript(client, "s", null, expanded)).toEqual(expanded);
+  });
+});
+
+describe("updating the cached transcript tip", () => {
+  const update = (client: never, current: Transcript) =>
+    refreshTranscript(client, "s", null, () => current, new AbortController().signal);
+
+  test("a late running snapshot cannot replace an optimistic completion", async () => {
+    const current = await readTranscript(host([turn(1, "running")]).client, "s", null, undefined);
+    const done = await readTranscript(host([turn(1)]).client, "s", null, undefined);
+    const optimistic = cacheCompletion(current, viewOfStored(done.items[0]!));
+    expect(viewOfStored(optimistic.items[0]!).state).toBe("final_answer");
+    expect(mergeTip(optimistic, current)).toBe(optimistic);
+  });
+
+  test("a completion replaces only the live turn and preserves expanded history", async () => {
+    const { client } = host([...ALL.slice(0, -1), turn(120, "running")]);
+    const old = await readOlder(client, "s", null, await readTranscript(client, "s", null, undefined));
+    const next = host();
+    const read = await update(next.client, old);
+    expect(next.asked.map(ask => ask.limit)).toEqual([1]);
+    expect(read.items.at(-1)?.turn.state).toBe("final_answer");
+    expect(read.items[0]).toBe(old.items[0]);
+    expect(read.nextCursor).toBe(old.nextCursor);
+  });
+
+  test("a direct child appends without dropping earlier turns", async () => {
+    const last = turn(120);
+    const child = turn(121);
+    Object.assign(last.turn, { endedAt: "2026-01-01T00:00:00Z" });
+    Object.assign(child.turn, { parentTurnId: last.turn.id });
+    const old = await readTranscript(host([...ALL.slice(0, -1), last]).client, "s", null, undefined);
+    const next = host([...ALL, child]);
+    const read = await update(next.client, old);
+    expect(depths(read)).toEqual([116, 117, 118, 119, 120, 121]);
+    expect(read.nextCursor).toBe(old.nextCursor);
+  });
+
+  test("missing turns recover with one bounded page", async () => {
+    const old = await readTranscript(host(ALL.slice(0, 100)).client, "s", null, undefined);
+    const next = host();
+    expect(depths(await update(next.client, old))).toEqual([116, 117, 118, 119, 120]);
+    expect(next.asked.map(ask => ask.limit)).toEqual([1, 5]);
   });
 });

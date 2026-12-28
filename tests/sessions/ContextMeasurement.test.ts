@@ -76,7 +76,21 @@ describe("sessions.context.measure with a runtime measurement", () => {
     expect((await measured(w)).runtime?.status).toBe("pending");
     await send(4, { kind: "usage", used: 12, window: null });
     expect(await measured(w)).toMatchObject({ totalTokens: 12, windowTokens: 500 });
-    expect(turn.snapshot["separators"]).toMatchObject([{ kind: "settings_changed" }, { kind: "compacted", tokensBefore: 123 }]);
+    await send(5, { kind: "usage", used: 23, window: null });
+    expect(turn.snapshot["separators"]).toMatchObject([{ kind: "settings_changed" }, { kind: "compacted", tokensBefore: 123, tokensAfter: 12 }]);
+  });
+
+  test("a fresh Codex thread distinguishes the preceding reading from its own usage", async () => {
+    const { w, turn } = await world();
+    turn.snapshot = { ...turn.snapshot, runtimeContext: { model: "slow", sessionId: "previous", status: "reported", used: 120, window: 500, at: AT.getTime() } };
+    await w.uow.turns.save(turn);
+    await seedTurn(w.uow, w.session, w.timeline, 2, {
+      state: SessionTurnState.Running, model: CALL.model, harness: CALL.harness, startedAt: AT,
+      snapshot: { runtimeContext: { model: "slow", sessionId: "new", status: "pending", window: null, at: AT.getTime() } },
+    });
+    await w.uow.commit();
+    expect(await measured(w)).toMatchObject({ reported: false, totalTokens: 0, harnessSessionId: "new",
+      runtime: { status: "pending", previous: { used: 120, window: 500 } } });
   });
 
   test("the latest request's 80k prompt against the reported 200k window, while the billed input stays 240k", async () => {

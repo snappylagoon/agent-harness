@@ -111,7 +111,8 @@ function fileChangeResult(item: Row, changes: readonly Row[], streamed: string):
 export class CodexReader {
   private thread = "";
   private readonly compactions = new Set<string>();
-  private compacting: { before: number | null } | null = null;
+  private compacting: { id: string; before: number | null; after?: number } | null = null;
+  private spent: number | null = null;
   private used: number | null = null;
   private counter = 0;
   private message: string | null = null;
@@ -156,19 +157,25 @@ export class CodexReader {
     // A compaction boundary must stay ordered with usage even when tool output is deferred.
     const compaction = rowOf(params.item).type === CodexItemType.ContextCompaction;
     if (method === CodexNotification.ItemStarted && compaction) {
-      this.compacting = { before: this.used };
-      return [];
+      const id = text(rowOf(params.item).id);
+      if (this.compacting?.id === id || (id && this.compactions.has("item:" + id))) return [];
+      this.compacting = { id, before: this.used };
+      return [{ type: "runtime", update: { kind: "compacting" } }];
     }
     if (method === CodexNotification.ThreadCompacted || (method === CodexNotification.ItemCompleted && compaction)) {
       // Older servers also send thread/compacted for the same turn.
-      const id = text(params.turnId) || text(rowOf(params.item).id);
+      const turn = text(params.turnId);
+      const item = text(rowOf(params.item).id) || this.compacting?.id;
+      if (item && this.compactions.has("item:" + item)) return [];
+      if (!this.compacting && turn && this.compactions.has("turn:" + turn)) return [];
+      if (turn) this.compactions.add("turn:" + turn);
+      if (item) this.compactions.add("item:" + item);
       const before = this.compacting?.before ?? this.used;
+      const after = this.compacting?.after;
       this.compacting = null;
-      if (id && this.compactions.has(id)) return [];
-      if (id) this.compactions.add(id);
       this.context = null;
-      this.used = null;
-      return [{ type: "runtime", update: { kind: "compacted", before } }];
+      this.used = after ?? null;
+      return [{ type: "runtime", update: { kind: "compacted", before, ...(after === undefined ? {} : { after }) } }];
     }
     if (this.openCalls.size > 0) {
       if (method === CodexNotification.TurnCompleted) {
@@ -278,7 +285,19 @@ export class CodexReader {
         const last = rowOf(tokenUsage.last);
         const thread = text(params.threadId);
         this.addBilling(totalsOf(rowOf(tokenUsage.total)), last, thread);
-        if (this.compacting) return [];
+        const spent = rowOf(tokenUsage.total).totalTokens;
+        const previous = this.spent;
+        if (typeof spent === "number" && Number.isSafeInteger(spent) && spent >= 0) this.spent = spent;
+        if (this.compacting) {
+          // A compaction can spend tokens on a summary. The subsequent
+          // context restatement changes last.totalTokens without new spend.
+          const size = last.totalTokens;
+          if (typeof size === "number" && Number.isSafeInteger(size) && size > 0) {
+            if (previous !== null && spent === previous) this.compacting.after = size;
+            else delete this.compacting.after;
+          }
+          return [];
+        }
         const measured = contextOf(tokenUsage, last, thread === "" ? null : thread, this.thread);
         if (measured !== null) {
           this.context = measured;

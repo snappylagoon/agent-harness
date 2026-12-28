@@ -6,11 +6,10 @@ import { MODEL_PROFILE_ENV, defaultAgentModelEnv, operationModelsEnv, devAwsEnv,
 import { stageActiveManagedGeneration } from "./ManagedActiveResources";
 import { ManagedPreparationCache, buildKey, fileDigest, treeDigest } from "./ManagedPreparationCache";
 import { managedWorkspaceInventory, managedWorkspaceKey } from "./ManagedWorkspaceInventory";
-import { gitBuildId } from "../../agent-harness-api/src/Version";
+import { gitBuildId } from "@agent-harness/api";
 import { ENGINE_WORKER_ENTRY, packageEngine, planEngine } from "../../../scripts/PackageEngine";
-import { antigravityBuildEnvironment } from "../../../packages/harnesses/src/acp/AntigravityRuntime";
+import { antigravityBuildEnvironment, codexBuildEnvironment } from "@agent-harness/harnesses/BuildEnvironment";
 import { localDigest } from "../../../scripts/LocalModules";
-import { codexBuildEnvironment } from "../../../packages/harnesses/src/codex/Runtime";
 
 const root = resolve(import.meta.dir, "../../.."), native = join(root, "apps/agent-harness-app/src-tauri");
 if (process.platform !== "win32" || process.arch !== "x64" || process.argv.length !== 2) throw new Error("managed_desktop_preparation_refused");

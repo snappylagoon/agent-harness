@@ -3,8 +3,7 @@ import { refreshDesktopShortcut } from "./DesktopShortcut";
 import { dirname,join,resolve,delimiter } from "node:path";
 import { homedir } from "node:os";
 import { runManagedBuildStage } from "./BuildStage";
-import { antigravityBuildEnvironment } from "../../../packages/harnesses/src/acp/AntigravityRuntime";
-import { codexBuildEnvironment } from "../../../packages/harnesses/src/codex/Runtime";
+import { antigravityBuildEnvironment, codexBuildEnvironment } from "@agent-harness/harnesses/BuildEnvironment";
 
 if (process.platform!=="win32"||process.argv.length!==2) throw new Error("managed_desktop_build_refused");
 const app=resolve(import.meta.dir,".."),root=resolve(app,"../.."),started=Date.now();

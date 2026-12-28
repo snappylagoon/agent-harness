@@ -248,10 +248,15 @@ pub(crate) fn app_rebuild_start(app: AppHandle, profile: String) -> Result<(), S
     }
 }
 
-/// The person's go for the swap: the runner polls for this file.
+/// What the go file holds: nothing waits for running agent turns to end, `force` stops them (scripts/RebuildGuard.ts).
+pub(crate) fn go_contents(force: bool) -> &'static [u8] {
+    if force { b"force" } else { b"" }
+}
+
+/// The person's go for the swap: the runner polls for this file. `force` says to stop running turns instead of waiting for them.
 #[tauri::command]
-pub(crate) fn app_rebuild_swap(app: AppHandle) -> Result<(), String> {
-    fs::write(rebuild_dir(&app)?.join("go"), b"").map_err(|error| error.to_string())
+pub(crate) fn app_rebuild_swap(app: AppHandle, force: Option<bool>) -> Result<(), String> {
+    fs::write(rebuild_dir(&app)?.join("go"), go_contents(force.unwrap_or(false))).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -300,6 +305,12 @@ mod tests {
         assert_eq!(find_root(&exe), Some(root.clone()));
         assert_eq!(find_root(&std::env::temp_dir().join("elsewhere/app.exe")), None);
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn the_go_file_says_force_only_when_asked() {
+        assert_eq!(go_contents(false), b"");
+        assert_eq!(go_contents(true), b"force");
     }
 
     #[test]

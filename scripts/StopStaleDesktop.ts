@@ -2,6 +2,8 @@ import { spawnSync } from "node:child_process";
 import { closeSync, cpSync, existsSync, openSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve, win32 } from "node:path";
 import { ACTIVE_MANAGED_DIRECTORY } from "../apps/agent-harness-app/scripts/ManagedActiveResources";
+import { REFUSED_EXIT_CODE, isInteractive, nativeGuardPorts, parseGuardOptions, proceed, runGuard } from "./RebuildGuard";
+import type { GuardPorts, GuardStatus } from "./RebuildGuard";
 
 const ROOT = resolve(import.meta.dir, "..");
 
@@ -284,6 +286,16 @@ function waitForWebView(data: string): void {
   if (result.status !== 0) throw new Error("STALE: WebView2 profile release unconfirmed at " + data);
 }
 
+/**
+ * Lists the running agent turns before anything of the desktop is stopped, and waits, asks or refuses (scripts/RebuildGuard.ts).
+ * Options come from the command line (--force-stop-turns, --wait-for-turns[=minutes]) or AGENT_HARNESS_FORCE_STOP_TURNS and
+ * AGENT_HARNESS_WAIT_FOR_TURNS: a pre-script of `bun run` gets no arguments, so the environment is the way through it.
+ */
+export async function guardTurns(data: string, over: Partial<GuardPorts> = {}, argv: readonly string[] = process.argv.slice(2), env: Readonly<Record<string, string | undefined>> = process.env): Promise<GuardStatus> {
+  const native = await nativeGuardPorts(data, () => staleOf(listRunning(), ROOT));
+  return runGuard(parseGuardOptions(argv, env, isInteractive()), { ...native, ...over });
+}
+
 export async function awaitDesktopLaunch(): Promise<void> {
   const data = appData();
   if (data === null) throw new Error("Missing desktop data folder. Check APPDATA.");
@@ -292,6 +304,8 @@ export async function awaitDesktopLaunch(): Promise<void> {
   if (ownerBusy(lock)) {
     const owner = desktopOwner(listRunning(), deployment);
     if (owner && ownerBusy(lock)) {
+      const guard = await guardTurns(data, { engineAlive: () => true });
+      if (!proceed(guard)) throw new Error("Desktop PID " + owner.pid + " left running: its agent turns were not stopped. " + (guard.state === "refused" ? "Add --force-stop-turns (or AGENT_HARNESS_FORCE_STOP_TURNS=1) to stop them." : "Cancelled."));
       console.log("Swapping desktop PID " + owner.pid + " on the same profile at " + data);
       stopDesktopOwner(owner);
     }
@@ -415,6 +429,16 @@ export function stopInstanceProcesses(record: { readonly pid: number; readonly d
 if (import.meta.main) {
   try {
     const registrationOnly = process.argv.includes("--registration");
+    if (!registrationOnly && process.platform === "win32") {
+      const data = appData();
+      if (data !== null) {
+        const guard = await guardTurns(data);
+        if (!proceed(guard)) {
+          process.exitCode = REFUSED_EXIT_CODE;
+          process.exit(REFUSED_EXIT_CODE);
+        }
+      }
+    }
     checkLocalDesktopRegistration();
     if (registrationOnly) process.exit(process.exitCode ?? 0);
     const { stopped, failed } = stopStaleDesktop();

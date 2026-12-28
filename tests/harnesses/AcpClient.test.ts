@@ -256,7 +256,12 @@ const injectSteer = (text: string, options: { interrupt?: boolean; ref?: string 
 const kinds = (signals: readonly AiHarnessSignal[]) => signals.map((s) => s.signal);
 const endOf = (signals: readonly AiHarnessSignal[]) => signals.at(-1) as Extract<AiHarnessSignal, { signal: "harness_end" }>;
 
-test.each([true, false])("Antigravity uses the native replay window when model selection is accepted (%s)", async (accepted) => {
+test.each([
+  { accepted: true, words: 120_000, includesOld: true },
+  { accepted: false, words: 120_000, includesOld: true },
+  { accepted: true, words: 150_000, includesOld: true },
+  { accepted: false, words: 150_000, includesOld: false },
+])("Antigravity replay with model selection accepted=$accepted and $words words", async ({ accepted, words, includesOld }) => {
   const model = "gemini-4-neon";
   const { peer, duplex } = createScriptedAcpPeer({
     role: "agent",
@@ -274,15 +279,18 @@ test.each([true, false])("Antigravity uses the native replay window when model s
     dialect: ANTIGRAVITY_DIALECT, cwd: "/work", model,
     clientFactory: (options) => AcpClient.over(duplex, options),
   });
-  // About 150k tokens, above the default replay budget (~140k) and below the accepted model's.
-  const previous = userMessage("old", "Earlier detail. " + "word ".repeat(120_000));
+  // The o200k tokenizer counts each " word" as a token: 120k words fit the
+  // unknown-model fallback budget (139,900); 150k exceed it but fit the
+  // accepted Gemini window (668,467).
+  const previous = userMessage("old", "Earlier detail. " + "word ".repeat(words));
   const replay = agentContext([previous, userMessage("now", "Current request.")], { turnLength: 1 });
   const signals: AiHarnessSignal[] = [];
   for await (const signal of harness.signals(replay, stepOf(async () => false))) signals.push(signal);
   expect(endOf(signals).status).toBe("completed");
   await peer.done();
   const prompt = peer.received.find((message) => "method" in message && message.method === "session/prompt");
-  expect(JSON.stringify(prompt).includes("Earlier detail.")).toBe(accepted);
+  expect(JSON.stringify(prompt).includes("Earlier detail.")).toBe(includesOld);
+  expect(JSON.stringify(prompt)).toContain("Current request.");
 });
 
 test.each([true, false])("image delivery follows negotiated ACP support (%s)", async image => {

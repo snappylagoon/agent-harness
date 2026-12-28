@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { AcpContentBlockType, type AcpPromptParams } from "@agent-harness/acp";
 import { startServing } from "@agent-harness/agent/tools/Serve";
 import { AiMessageSchema } from "@agent-harness/core/Messages";
 import { AiRole, storedFileBytesPart, storedFileTextPart, type IAiFileResolver } from "@agent-harness/core";
@@ -308,10 +309,11 @@ test.each([true, false])("image delivery follows negotiated ACP support (%s)", a
   const ctx = agentContext([message], { turnLength: 1 });
   for await (const _ of harness.signals(ctx, { ...stepOf(async () => false), files })) {}
   await peer.done();
-  const request = peer.received.find(m => "method" in m && m.method === "session/prompt") as { params: { prompt: { text?: string }[] } };
+  const request = peer.received.find(m => "method" in m && m.method === "session/prompt") as { params: AcpPromptParams };
   const blocks = request.params.prompt;
-  expect(blocks[0]?.text).toContain(image ? "describe Image" : "unsupported image");
-  expect(blocks[1]).toEqual(image ? { type: "image", mimeType: "image/png", data: "AQID" } : undefined);
+  const first = blocks[0];
+  expect(first?.type === AcpContentBlockType.Text ? first.text : undefined).toContain(image ? "describe Image" : "unsupported image");
+  expect(blocks[1]).toEqual(image ? { type: AcpContentBlockType.Image, mimeType: "image/png", data: "AQID" } : undefined);
 });
 
 test("a stored text attachment reaches the session prompt as inlined text", async () => {

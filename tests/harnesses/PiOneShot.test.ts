@@ -5,6 +5,7 @@ import { basename, join } from "node:path";
 
 import { AiMessageSchema, AiRole } from "@agent-harness/core";
 import { CliHarness } from "@agent-harness/agent/harness/cli/index";
+import type { IAiCliBinding } from "@agent-harness/agent/harness/cli/Harness";
 import type { AiHarnessSignal } from "@agent-harness/agent/harness/Signals";
 import { PiBinding } from "@agent-harness/harnesses";
 import { ADAPTER } from "@agent-harness/harnesses/bindings/Pi";
@@ -59,7 +60,8 @@ const contextFor = (text: string) => agentContext([user("m1", text)], { turnLeng
 
 describe("Pi JSON mode stays one-shot", () => {
   test("the binding offers no writable stdin frames", () => {
-    expect(new PiBinding().inputFrames).toBeUndefined();
+    const binding: IAiCliBinding = new PiBinding();
+    expect(binding.inputFrames).toBeUndefined();
   });
 
   const argvCases: readonly (readonly [string, Record<string, unknown>, readonly string[]])[] = [

@@ -1,3 +1,4 @@
+import "@agent-harness/host/PluginBindings";
 import { describe, expect, test } from "bun:test";
 import { BuiltinTool } from "@agent-harness/agent/tools/BuiltinNames";
 import { ISSUE_READ } from "@agent-harness/core/Issues";

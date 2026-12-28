@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
+import { BUNDLED_MODULES } from "@agent-harness/api/Modules";
 import { SETTINGS_READ_TOOL, SETTINGS_WRITE_TOOL } from "@agent-harness/api/SettingsTools";
 
 import { quietChat } from "../host/QuietChat";
@@ -11,6 +12,7 @@ let sessionId: string;
 beforeAll(async () => {
   const agents = `${(await import("node:os")).tmpdir().replaceAll("\\", "/")}/settings-tools-${crypto.randomUUID()}`;
   running = await startServer({
+    modules: BUNDLED_MODULES,
     plugins: [
       { id: "clock", module: "@agent-harness/plugin-clock/System" },
       { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: "libsql::memory:" } },

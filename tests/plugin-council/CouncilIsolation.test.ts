@@ -1,3 +1,4 @@
+import "@agent-harness/host/PluginBindings";
 import { describe, expect, test } from "bun:test";
 import { AiCallerSchema } from "@agent-harness/core";
 import { CouncilRunner, RunPhase } from "@agent-harness/plugin-council";

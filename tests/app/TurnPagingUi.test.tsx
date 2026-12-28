@@ -26,7 +26,7 @@ test("opening a work drawer of a partly read turn reads the older steps and stay
 
   const list = client.turns.messages.list.bind(client.turns.messages);
   const asked: unknown[] = [];
-  client.turns.messages.list = (params) => { asked.push(params.beforeSequence); if (asked.length > 20) process.exit(3); return list(params); };
+  client.turns.messages.list = (params) => { asked.push(params.limit); if (asked.length > 20) process.exit(3); return list(params); };
   const transcript = client.sessions.transcript.bind(client.sessions);
   client.sessions.transcript = (params) => transcript({ ...params, tail: 1 });
 
@@ -43,7 +43,7 @@ test("opening a work drawer of a partly read turn reads the older steps and stay
     await waitFor(() => expect(ui.container.textContent).toContain("write_note"), { timeout: 8000 });
     expect(ui.container.querySelector('[data-slot="work-drawer"]')?.getAttribute("data-open")).toBe("true");
     expect(ui.container.querySelector('[data-slot="earlier-steps"]')).toBeNull();
-    expect(asked).toHaveLength(1);
+    expect(asked).toEqual([10]);
   } finally {
     ui.unmount();
   }

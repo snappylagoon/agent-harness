@@ -1,17 +1,18 @@
 import type { AgentClient, MethodResult } from "@agent-harness/client-sdk";
 
-import { viewOfTranscript } from "../../feed/TurnView";
+import { isTerminal } from "../../feed/TurnStage";
+import { viewOfTranscript, withStoredContext } from "../../feed/TurnView";
 import type { TurnView } from "../../feed/TurnView";
 
 
 export type Transcript = MethodResult<"sessions.transcript">;
-type StoredTurn = Transcript["items"][number];
+type StoredTurn = Transcript["items"][number] & { readonly paged?: boolean; readonly pendingView?: TurnView };
 
 export const TRANSCRIPT_WINDOW = 5;
-export const TRANSCRIPT_STEP = TRANSCRIPT_WINDOW;
+export const TRANSCRIPT_STEP = 10;
 /** The server also returns the trigger outside this per-turn limit. */
 export const TURN_TAIL = 5;
-export const MESSAGE_PAGE = TURN_TAIL;
+export const MESSAGE_PAGE = 10;
 export const MEASURED_TURNS = TRANSCRIPT_WINDOW;
 
 type Message = StoredTurn["messages"][number];
@@ -69,6 +70,43 @@ export async function readTranscript(client: AgentClient, sessionId: string, tim
   return keepLoaded(page, previous);
 }
 
+/** Keep the rendered result available even if the user switches chats before
+ * the server returns the canonical message IDs and paging cursor. */
+export function cacheCompletion(current: Transcript, view: TurnView): Transcript {
+  const last = current.items.at(-1);
+  if (!last || last.turn.id !== view.turnId || last.turn.endedAt != null || !isTerminal(view.state)) return current;
+  const row: StoredTurn = { ...last, pendingView: withStoredContext(view, viewOfStored(last)) };
+  return { ...current, items: [...current.items.slice(0, -1), row] };
+}
+
+// Only replace the tip or append its direct child. A branch switch, missing
+// predecessor or overlapping queued turns needs a bounded resync.
+export function mergeTip(current: Transcript, page: Transcript): Transcript | null {
+  const last: StoredTurn | undefined = current.items.at(-1);
+  const tip = page.items[0];
+  if (!last || !tip || page.timeline.id !== current.timeline.id) return null;
+  if (last.turn.id === tip.turn.id) {
+    if ((tip.turn.lastAppliedSeq ?? 0) < (last.turn.lastAppliedSeq ?? 0)) return current;
+    if ((last.turn.endedAt != null || last.pendingView) && tip.turn.endedAt == null) return current;
+    const updated = last.paged ? keptTurn(last, tip) : tip;
+    return { ...page, items: [...current.items.slice(0, -1), updated], nextCursor: current.nextCursor };
+  }
+  if (tip.turn.parentTurnId !== last.turn.id || tip.turn.depth !== last.turn.depth + 1 || last.turn.endedAt == null) return null;
+  return { ...page, items: [...current.items, tip], nextCursor: current.nextCursor };
+}
+
+export async function refreshTranscript(client: AgentClient, sessionId: string, timelineId: string | null, cached: () => Transcript | undefined, signal: AbortSignal): Promise<Transcript> {
+  const previous = cached();
+  if (previous) {
+    const page = await readBefore(client, sessionId, timelineId, null, 1, signal);
+    const latest = cached();
+    if (latest === previous && !latest.items.length && page.nextCursor == null) return page;
+    const merged = latest && mergeTip(latest, page);
+    if (merged) return merged;
+  }
+  return keepLoaded(await readTranscript(client, sessionId, timelineId, undefined, signal), cached());
+}
+
 /** Older turns joined to what is loaded. A page that was read before another one landed adds only the turns that are not there. */
 export function withOlder(current: Transcript, older: Transcript): Transcript {
   if (current.timeline.id !== older.timeline.id) return current;
@@ -86,6 +124,7 @@ export async function readOlder(client: AgentClient, sessionId: string, timeline
 const views = new WeakMap<object, TurnView>();
 
 export function viewOfStored(item: StoredTurn): TurnView {
+  if (item.pendingView) return item.pendingView;
   let view = views.get(item);
   if (view === undefined) {
     view = viewOfTranscript(item);

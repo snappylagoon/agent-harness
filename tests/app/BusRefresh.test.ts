@@ -69,7 +69,7 @@ test.each([
 const EVERYTHING = ids([keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.subagents.all, keys.memory.all, keys.projects.all, keys.issues.all, keys.automation.all, keys.browser.all, keys.notifications.hookScripts, labelKeys.all]);
 
 test.each([
-  [EventType.TurnStarted, true], [EventType.TurnEnded, true], [EventType.TurnFailed, true], [EventType.TurnCancelled, true],
+  [EventType.TurnStarted, true], [EventType.TurnEnded, false], [EventType.TurnFailed, false], [EventType.TurnCancelled, false],
   [EventType.TurnWaiting, true], [EventType.TurnCancelRequested, true], [EventType.TurnSteered, true],
   [EventType.TurnQueueChanged, false], [EventType.SessionUpdated, false],
 ] as const)("%s targets the named session", (type, thread) => {
@@ -83,6 +83,7 @@ test.each([
 
 test("scoped turn completion preserves shared list, usage, approval and summary refreshes", () => {
   const scoped = invalidatesOf(EventType.TurnEnded, { session_id: "s1" });
+  for (const key of [keys.tree.all, keys.sessions.timelines("s1"), ["sessions", "turns", "s1"]]) expect(scoped).not.toContainEqual(key);
   for (const key of [keys.sessions.lists, keys.usage.all, keys.approvals.all, keys.projects.summaries]) expect(scoped).toContainEqual(key);
 });
 

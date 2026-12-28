@@ -60,7 +60,7 @@ export type Follower = {
   /** The stored turn is still the one to draw: the replay has not reached it yet. */
   readonly holding: boolean;
   readonly error: string | null;
-  follow(turnId: string, userText: string, onEnded?: () => void, onFailed?: () => void, onContextChanged?: () => void, timelineId?: string | null, baseline?: StoredBaseline): void;
+  follow(turnId: string, userText: string, onEnded?: (turn: LiveTurn) => void, onFailed?: () => void, onContextChanged?: () => void, timelineId?: string | null, baseline?: StoredBaseline): void;
   clear(turnId: string): void;
 };
 
@@ -124,7 +124,7 @@ export function useFollow(client: AgentClient, sessionId: string, visible = true
   }, [dispatch, store, stop]);
 
   const follow = useCallback(
-    (turnId: string, userText: string, onEnded?: () => void, onFailed?: () => void, onContextChanged?: () => void, timelineId: string | null = null, baseline?: StoredBaseline) => {
+    (turnId: string, userText: string, onEnded?: (turn: LiveTurn) => void, onFailed?: () => void, onContextChanged?: () => void, timelineId: string | null = null, baseline?: StoredBaseline) => {
       stop.current?.();
       const cache = snapshotsOf(client);
       const key = JSON.stringify([sessionId, turnId]);
@@ -189,7 +189,8 @@ export function useFollow(client: AgentClient, sessionId: string, visible = true
             if (kind === FeedKind.feedEnd && !ended) {
               ended = true;
               flush();
-              onEnded?.();
+              const final = store.getSnapshot().live;
+              if (final?.turnId === turnId) onEnded?.(final);
               continue;
             }
             if (IMMEDIATE_FLUSH_KINDS.has(kind)) {

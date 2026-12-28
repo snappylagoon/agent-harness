@@ -93,7 +93,11 @@
     "vega": "6.4.3",
     "vega-lite": "6.5.0",
     "vega-interpreter": "2.3.3",
-    "html-to-image": "1.11.13"
+    "html-to-image": "1.11.13",
+    "@types/js-yaml": "4.0.9",
+    "@ui-sdk/core": "0.1.0-beta.23",
+    "@ui-sdk/react": "0.1.0-beta.23",
+    "js-yaml": "4.2.0"
   },
   "apps/agent-harness-cli": {
     "@types/bun": "^1.4.5",
@@ -103,6 +107,14 @@
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2",
     "zod": "^4.6.7"
+  },
+  "packages/acp": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  },
+  "packages/acp-agent": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
   },
   "packages/agent": {
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -116,7 +128,9 @@
     "@opentelemetry/api": "^1.10.0",
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "ajv": "^8.20.0",
+    "gpt-tokenizer": "4.1.2"
   },
   "packages/event-bus": {},
   "packages/harnesses": {
@@ -153,125 +167,192 @@
   "packages/plugin-agent": {
     "@types/bun": "^1.4.5",
     "ajv": "^8.20.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "@deepseek-ai/cordis": "~4.1.0"
   },
   "packages/plugin-agents": {
     "@types/bun": "^1.4.5",
     "fflate": "0.8.2",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "@deepseek-ai/cordis": "^4.1.0"
   },
   "packages/plugin-auth": {
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@deepseek-ai/cordis": "^4.1.0"
   },
   "packages/plugin-browser-tools": {
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@deepseek-ai/cordis": "~4.1.0"
+  },
+  "packages/plugin-capability-sample": {
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  },
+  "packages/plugin-code-graph": {
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  },
+  "packages/plugin-code-review": {
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
   },
   "packages/plugin-computer-tools": {
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@deepseek-ai/cordis": "~4.1.0"
   },
   "packages/plugin-clock": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2",
+    "@deepseek-ai/cordis": "^4.1.0"
+  },
+  "packages/plugin-computer-use-dictation": {
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  },
+  "packages/plugin-council": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2",
+    "zod": "^4.6.7",
+    "@deepseek-ai/cordis": "~4.1.0"
+  },
+  "packages/plugin-dictation": {
+    "@deepseek-ai/cordis": "~4.1.0",
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2"
   },
   "packages/plugin-issue-gate": {
     "@types/bun": "^1.4.5",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "@deepseek-ai/cordis": "^4.1.0"
   },
   "packages/plugin-commands": {
     "@types/bun": "^1.4.5",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "@deepseek-ai/cordis": "^4.1.0"
   },
   "packages/plugin-extractors": {
     "@types/bun": "^1.4.5",
     "fast-xml-parser": "4.5.7",
     "fflate": "0.8.2",
     "typescript": "^7.0.2",
-    "unpdf": "2.2.1"
+    "unpdf": "2.2.1",
+    "@deepseek-ai/cordis": "~4.1.0"
   },
   "packages/plugin-harnesses": {
     "@types/bun": "^1.4.5",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "@deepseek-ai/cordis": "~4.1.0"
   },
   "packages/plugin-marketplace": {
     "@types/bun": "^1.4.5",
     "fflate": "0.8.2",
     "typescript": "^7.0.2",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@deepseek-ai/cordis": "~4.1.0"
   },
   "packages/plugin-mcp": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@deepseek-ai/cordis": "~4.1.0"
   },
   "packages/plugin-models": {
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@aws-sdk/client-bedrock-runtime": "3.1181.0",
+    "@deepseek-ai/cordis": "^4.1.0"
   },
   "packages/plugin-projects": {
     "@types/bun": "^1.4.5",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "@deepseek-ai/cordis": "^4.1.0"
   },
   "packages/plugin-prompts": {
     "@types/bun": "^1.4.5",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "@deepseek-ai/cordis": "^4.1.0"
   },
   "packages/plugin-script-tools": {
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@deepseek-ai/cordis": "~4.1.0",
+    "ajv": "^8.20.0"
   },
   "packages/plugin-providers": {
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@deepseek-ai/cordis": "~4.1.0"
   },
   "packages/plugin-seams": {
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@deepseek-ai/cordis": "~4.1.0"
   },
   "packages/plugin-secrets": {
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@deepseek-ai/cordis": "^4.1.0"
   },
   "packages/plugin-skills": {
     "@types/bun": "^1.4.5",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "@deepseek-ai/cordis": "^4.1.0"
   },
   "packages/plugin-data": {
     "@types/bun": "^1.4.5",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "@deepseek-ai/cordis": "~4.1.0"
   },
   "packages/plugin-notes-data": {
     "@types/bun": "^1.4.5",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "@deepseek-ai/cordis": "~4.1.0"
   },
   "packages/plugin-storage": {
     "@types/bun": "^1.4.5",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "@deepseek-ai/cordis": "^4.1.0"
+  },
+  "packages/plugin-task-board": {
+    "@types/bun": "^1.4.5",
+    "@types/react": "^19.3.0",
+    "react": "^19.3.1",
+    "typescript": "^7.0.2",
+    "zod": "^4.6.7",
+    "@deepseek-ai/cordis": "~4.1.0"
   },
   "packages/plugin-tools": {
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@deepseek-ai/cordis": "~4.1.0"
   },
   "packages/plugin-trace": {
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@deepseek-ai/cordis": "^4.1.0"
   },
   "packages/plugin-ui": {
     "@types/bun": "^1.4.5",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "@deepseek-ai/cordis": "~4.1.0"
   },
   "packages/protocol": {
     "@types/bun": "^1.4.5",
@@ -294,7 +375,8 @@
   "packages/storage-mikro-libsql": {
     "@mikro-orm/libsql": "^7.2.13",
     "@types/bun": "^1.4.5",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "kysely": "0.29.9"
   },
   "packages/storage-mikro-postgres": {
     "@mikro-orm/postgresql": "^7.2.13",

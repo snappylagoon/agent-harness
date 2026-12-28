@@ -278,7 +278,7 @@ kernel.unwatch();
 ```yaml
 plugins:
   - id: clock                      # unique, no colon or whitespace
-    module: ./plugins/clock.ts     # a package name or a path; default export (or `apply`) is the plugin
+    module: ./plugins/clock/src/System.ts  # a package name or a path; default export (or `apply`) is the plugin
     options: {}                    # handed to apply(ctx, options)
     enabled: true
 ```
@@ -294,6 +294,26 @@ calling `kernel.sync(rows)` creates new rows, removes missing ones (and what the
 edit of the file. The shipped file is a working offline default (clock, MikroORM storage over a libSQL file, model catalogue, Bedrock and Ollama
 providers that build nothing until called, the scripted provider disabled, the harnesses (our own loop and `claude_code`, which can reach any model through the local model gateway, `docs/MODEL_GATEWAY.md`, experimental; `pi` and `codex` are experimental and not mounted, `config/plugins.experimental.yaml`) and the router, built-in tools,
 a skills folder, and the `memory` row, off until its tenant is yours: the search tools `memory` and `session` (each with ops `search` and `read`), registered once, with the explicit option `embedding: none | "<provider:model>"`, see docs/MEMORY.md); `bun examples/Kernel.ts [file] [--no-watch]` boots it with watching on and logs every reload and sync.
+
+### Migrating copied Clock rows
+
+A plugins file copied before the Clock move may still name the old file rows, for example:
+
+```yaml
+  - id: clock
+    module: ./packages/plugin-clock/src/System.ts
+```
+
+A copied row may instead name the old `Manual.ts` source.
+
+The old `packages/plugin-clock` folder no longer exists. There is **no compatibility fallback or silent redirect** for copied rows: each fails as a missing module until its `module` is updated. Keep the row `id` (`clock`) so its grants, preferences and provenance stay attached.
+
+| Row style | Update `module` to | Resolution and trust |
+|---|---|---|
+| File row from the repository root | `./plugins/clock/src/System.ts` or `./plugins/clock/src/Manual.ts` | Relative to the kernel's base directory (`baseUrl`, by default the process working directory), not the plugins file's folder; use an absolute path or `file:` URL when the host starts elsewhere. By default a path row has user trust (kind `community`), mounted through the reloader and watched at that source file. |
+| Public package entry | `@agent-harness/plugin-clock/System` or `@agent-harness/plugin-clock/Manual` | Resolved by Bun from the kernel's base directory through the package's public `exports`; it needs the workspace/package installed and linked. By default it is treated as bundled trust (kind `core`) unless the host or row `source` sets trust, and has no source path in the row. |
+
+The same explicit update applies as each remaining `packages/plugin-<id>` folder moves to `plugins/<id>`.
 
 ## The model plugins
 

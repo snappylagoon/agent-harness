@@ -1,6 +1,6 @@
 import { HostLogKind, HostLogLevel, HostLogThresholdMs, hostLog } from "./HostLog";
 import { recentSlowSyncCalls, runningSyncCall } from "./SyncCalls";
-import { WorkerId, WorkerMissingError, workerUrl } from "@agent-harness/core/Workers";
+import { WorkerId, WorkerMissingError, workerUrl } from "./Workers";
 
 export const STALL_WATCHDOG_ENV = "AGENT_HARNESS_STALL_WATCHDOG";
 
@@ -13,6 +13,7 @@ export type StallWatchdogOptions = {
 };
 
 const RECENT_WINDOW_MS = 30_000;
+const WorkerCtor = globalThis.Worker;
 const noop = (): void => {};
 
 /**
@@ -25,7 +26,7 @@ export function startStallWatchdog(options: StallWatchdogOptions): () => void {
   const thresholdMs = options.thresholdMs ?? HostLogThresholdMs.LoopStall;
   let worker: Worker;
   try {
-    worker = new Worker(options.workerUrl ?? workerUrl(WorkerId.StallWatchdog, import.meta.url), {
+    worker = new WorkerCtor(options.workerUrl ?? workerUrl(WorkerId.StallWatchdog, import.meta.url), {
       workerData: { logFile: options.logFile, thresholdMs, heartbeatMs, checkMs: Math.min(250, heartbeatMs), pid: process.pid },
     } as WorkerOptions);
   } catch (error) {

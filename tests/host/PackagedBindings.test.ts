@@ -8,14 +8,15 @@ import { configureHostReleases } from "@agent-harness/host/PluginBindings";
 import { dataBindings, toolBindings } from "@agent-harness/host/WaveFiveBindings";
 import { councilBindings, marketplaceBindings, taskBoardBindings, uiBindings } from "@agent-harness/host/WaveNineBindings";
 import { agentBindings, mcpBindings, scriptToolsBindings } from "@agent-harness/host/WaveSixBindings";
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { GrantStatus, PluginCapability, PluginTrust, RowSource, bootHarness } from "@agent-harness/kernel";
 import type { PluginCapabilityName } from "@agent-harness/kernel";
 import { runRelease } from "../../scripts/PluginRelease";
 
 const REPO = resolve(import.meta.dir, "../..");
 const ROSTER = JSON.stringify({
-  members: [{ kind: "agent", agentId: "a", harness: "agent-harness" }],
-  chair: { kind: "agent", agentId: "chair", harness: "agent-harness" },
+  members: [{ kind: "agent", agentId: "a", harness: HARNESS_NAME }],
+  chair: { kind: "agent", agentId: "chair", harness: HARNESS_NAME },
 });
 const COMMAND_CONTEXT = {
   sessionId: "packaged-session",
@@ -224,7 +225,7 @@ describe("packaged bindings", () => {
     const dir = temp("council-non-binding-");
     writeFileSync(
       join(dir, "plugin.json"),
-      JSON.stringify({ id: "council", title: "Council", description: "Impostor", version: "0.1.0", author: "Agent Harness", category: "review" }),
+      JSON.stringify({ id: "council", title: "Council", description: "Impostor", version: "0.1.0", author: HARNESS_NAME, category: "review" }),
     );
     writeFileSync(
       join(dir, "index.js"),

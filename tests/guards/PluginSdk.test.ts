@@ -353,8 +353,12 @@ describe("the plugin SDK declarations", () => {
     }
   }, SPAWN_TIMEOUT_MS);
 
-  test("typecheck the isolated Clock source against the released declarations", async () => {
+  test("typecheck the isolated Clock and Wave 2 consumer sources against the released declarations", async () => {
     const result = await verifySdkTypes();
+    expect(result.consumers.map((entry) => entry.name)).toEqual(["clock", "projects", "agents", "commands", "prompts", "skills"]);
+    for (const consumer of result.consumers) {
+      expect(consumer.ok, `${consumer.name}: ${consumer.lines.join(" | ")}`).toBe(true);
+    }
     expect(result.ok, result.lines.join(" | ")).toBe(true);
-  }, SPAWN_TIMEOUT_MS);
+  }, 120_000);
 });

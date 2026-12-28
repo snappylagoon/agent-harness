@@ -1,32 +1,55 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 
 import { CORDIS, runRelease, SDK_NAME } from "./PluginSdkRelease";
 
-const CLOCK_SRC = resolve("packages/plugin-clock/src");
-const CLOCK_SOURCE_FILES: readonly string[] = ["index.ts", "System.ts", "Manual.ts"];
+const TSC_BIN = resolve("node_modules/typescript/bin/tsc");
 const TSC_TIMEOUT_MS = 60_000;
+
+const CONSUMERS = [
+  { name: "clock", source: "packages/plugin-clock/src" },
+  { name: "projects", source: "packages/plugin-projects/src" },
+  { name: "agents", source: "packages/plugin-agents/src" },
+  { name: "commands", source: "packages/plugin-commands/src" },
+  { name: "prompts", source: "packages/plugin-prompts/src" },
+  { name: "skills", source: "packages/plugin-skills/src" },
+] as const;
+
+export type SdkConsumerVerification = {
+  readonly name: string;
+  readonly ok: boolean;
+  readonly lines: readonly string[];
+};
 
 export type SdkTypeVerification = {
   readonly ok: boolean;
   readonly lines: readonly string[];
   readonly cordisPeer: string;
   readonly sdkDir: string;
+  readonly consumers: readonly SdkConsumerVerification[];
 };
 
 function writeJson(file: string, value: unknown): void {
   writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
 }
 
+function linkDirectory(target: string, destination: string): void {
+  mkdirSync(dirname(destination), { recursive: true });
+  symlinkSync(target, destination, "junction");
+}
+
 /**
- * The real isolated TypeScript check for the official Clock plugin.
+ * The real isolated TypeScript check for the official Clock plugin and the
+ * in-tree Wave 2 consumers (Projects, Agents, Commands, Prompts and Skills).
  *
  * It releases the SDK (bundled JS plus the self-contained declarations) into a
- * temporary consumer, links only the host Cordis peer, copies the Clock source
- * next to it, and typechecks that source with `tsc`. No `repo` condition, no
- * `paths`, and no `@agent-harness/kernel` or `@agent-harness/core` is on the
- * consumer's module path, so this proves the declarations resolve on their own.
+ * temporary consumer, links only the host Cordis peer, the installed fflate
+ * dependency and the installed standard TypeScript ambient packages, copies the
+ * current source trees and assets, and typechecks each consumer with `tsc`. No
+ * `repo` condition, no `paths`, and no private `@agent-harness/*` package is on
+ * the consumer's module path, so this proves the declarations resolve on their
+ * own without shims.
  */
 export async function verifySdkTypes(): Promise<SdkTypeVerification> {
   mkdirSync("work", { recursive: true });
@@ -46,49 +69,95 @@ async function checkTypes(consumer: string): Promise<SdkTypeVerification> {
   };
 
   const cordisPeer = resolve("node_modules", CORDIS);
-  if (!existsSync(cordisPeer)) {
-    log(`missing host Cordis peer ${cordisPeer}; install dependencies before this check`);
-    return { ok: false, lines, cordisPeer, sdkDir: "" };
+  const fflate = resolve("node_modules", "fflate");
+  const typesBun = resolve("node_modules", "@types", "bun");
+  const typesNode = resolve("node_modules", "@types", "node");
+  const missing = [
+    ["Cordis peer", cordisPeer],
+    ["fflate dependency", fflate],
+    ["@types/bun", typesBun],
+    ["@types/node", typesNode],
+  ].find(([, path]) => !existsSync(path));
+  if (missing !== undefined) {
+    log(`missing host dependency ${missing[0]} at ${missing[1]}; install dependencies before this check`);
+    return { ok: false, lines, cordisPeer, sdkDir: "", consumers: [] };
+  }
+  if (!existsSync(TSC_BIN)) {
+    log(`missing TypeScript compiler at ${TSC_BIN}; install dependencies before this check`);
+    return { ok: false, lines, cordisPeer, sdkDir: "", consumers: [] };
   }
 
-  const sdkDir = join(consumer, "node_modules", SDK_NAME);
-  mkdirSync(join(consumer, "node_modules", "@deepseek-ai"), { recursive: true });
-  symlinkSync(cordisPeer, join(consumer, "node_modules", CORDIS), "junction");
+  const nodeModules = join(consumer, "node_modules");
+  linkDirectory(cordisPeer, join(nodeModules, CORDIS));
+  linkDirectory(fflate, join(nodeModules, "fflate"));
+  linkDirectory(typesBun, join(nodeModules, "@types", "bun"));
+  const bunTypes = join(dirname(dirname(realpathSync(typesBun))), "bun-types");
+  if (existsSync(bunTypes)) linkDirectory(bunTypes, join(nodeModules, "bun-types"));
+  linkDirectory(typesNode, join(nodeModules, "@types", "node"));
+  const undiciTypes = join(dirname(dirname(realpathSync(typesNode))), "undici-types");
+  if (existsSync(undiciTypes)) linkDirectory(undiciTypes, join(nodeModules, "undici-types"));
+
+  const sdkDir = join(nodeModules, SDK_NAME);
   await runRelease(sdkDir, log);
   log(`released SDK -> ${sdkDir}`);
 
   const srcDir = join(consumer, "src");
   mkdirSync(srcDir, { recursive: true });
-  for (const file of CLOCK_SOURCE_FILES) {
-    copyFileSync(join(CLOCK_SRC, file), join(srcDir, file));
-  }
-  writeJson(join(consumer, "tsconfig.json"), {
-    compilerOptions: {
-      target: "ESNext",
-      module: "ESNext",
-      moduleResolution: "bundler",
-      lib: ["ESNext"],
-      strict: true,
-      noEmit: true,
-      skipLibCheck: true,
-      types: [],
-    },
-    include: ["src"],
-  });
-
-  log(`typecheck isolated Clock source against ${SDK_NAME} + ${CORDIS}`);
-  const run = spawnSync(process.execPath, ["x", "tsc", "--noEmit", "-p", "."], {
-    cwd: consumer,
-    encoding: "utf8",
-    timeout: TSC_TIMEOUT_MS,
-  });
-  for (const line of `${run.stdout ?? ""}${run.stderr ?? ""}`.split(/\r?\n/)) {
-    if (line.trim() !== "") lines.push(line);
+  for (const entry of CONSUMERS) {
+    const source = resolve(entry.source);
+    if (!existsSync(source)) {
+      log(`missing consumer source ${entry.source}`);
+      continue;
+    }
+    cpSync(source, join(srcDir, entry.name), { recursive: true });
   }
 
-  const ok = run.status === 0;
-  log(`tsc exit ${run.status}; type check ${ok ? "PASSED" : "FAILED"}`);
-  return { ok, lines, cordisPeer, sdkDir };
+  const compilerOptions = {
+    target: "ESNext",
+    module: "Preserve",
+    moduleResolution: "bundler",
+    jsx: "react-jsx",
+    lib: ["ESNext"],
+    types: ["bun"],
+    strict: true,
+    noUncheckedIndexedAccess: true,
+    exactOptionalPropertyTypes: false,
+    noImplicitOverride: true,
+    noFallthroughCasesInSwitch: true,
+    verbatimModuleSyntax: true,
+    skipLibCheck: true,
+    noEmit: true,
+    allowImportingTsExtensions: true,
+  } as const;
+
+  const consumers: SdkConsumerVerification[] = [];
+  for (const entry of CONSUMERS) {
+    if (!existsSync(join(srcDir, entry.name))) {
+      const message = `missing copied source for ${entry.name}`;
+      log(message);
+      consumers.push({ name: entry.name, ok: false, lines: [message] });
+      continue;
+    }
+    const config = `tsconfig.${entry.name}.json`;
+    writeJson(join(consumer, config), { compilerOptions, include: [`src/${entry.name}`] });
+    log(`typecheck isolated ${entry.name} source against ${SDK_NAME} + ${CORDIS}`);
+    const run = spawnSync(process.execPath, [TSC_BIN, "--noEmit", "-p", config], {
+      cwd: consumer,
+      encoding: "utf8",
+      timeout: TSC_TIMEOUT_MS,
+    });
+    const output = `${run.stdout ?? ""}${run.stderr ?? ""}`
+      .split(/\r?\n/)
+      .map((line) => line.trimEnd())
+      .filter((line) => line.trim() !== "");
+    for (const line of output) lines.push(line);
+    const ok = run.status === 0;
+    log(`tsc exit ${run.status}; ${entry.name} type check ${ok ? "PASSED" : "FAILED"}`);
+    consumers.push({ name: entry.name, ok, lines: output });
+  }
+
+  const ok = consumers.length === CONSUMERS.length && consumers.every((entry) => entry.ok);
+  return { ok, lines, cordisPeer, sdkDir, consumers };
 }
 
 if (import.meta.main) {

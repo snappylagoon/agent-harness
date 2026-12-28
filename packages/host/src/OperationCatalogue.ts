@@ -12,20 +12,8 @@ import {
   type OperationId,
   type AiPrompt,
 } from "@agent-harness/core";
-import {
-  CATALOG_SELECT_PROMPT,
-  CLASSIFY_PROMPT,
-  DECIDE_PROMPT,
-  FACT_EXTRACTION_PROMPT,
-  MEMORY_RECALL_PROMPT,
-  MEMORY_RESOLVE_PROMPT,
-  PERMISSION_CHECK_PROMPT,
-  SUMMARIZE_PROMPT,
-  TITLE_PROMPT,
-  TURN_SUMMARY_PROMPT,
-  COMMIT_SUMMARY_PROMPT,
-  jsonSchemaOf,
-} from "@agent-harness/core/operations/index";
+import { jsonSchemaOf } from "@agent-harness/core";
+import { Prompts } from "@agent-harness/core/Authoring";
 
 export type OperationCatalogueEntry = {
   readonly id: OperationId;
@@ -67,18 +55,18 @@ const ASPECT_TEXT: Readonly<Record<AspectId, { readonly title: string; readonly 
 };
 
 const DEFAULT_PROMPTS: Readonly<Record<OperationId, AiPrompt>> = {
-  [OPERATIONS["title.generate"].id]: TITLE_PROMPT,
-  [OPERATIONS["memory.extract"].id]: FACT_EXTRACTION_PROMPT,
-  [OPERATIONS["memory.recall"].id]: MEMORY_RECALL_PROMPT,
-  [OPERATIONS["memory.resolve"].id]: MEMORY_RESOLVE_PROMPT,
-  [OPERATIONS["decisions.decide"].id]: DECIDE_PROMPT,
-  [OPERATIONS["decisions.classify"].id]: CLASSIFY_PROMPT,
-  [OPERATIONS["permission.check"].id]: PERMISSION_CHECK_PROMPT,
-  [OPERATIONS["summaries.session"].id]: SUMMARIZE_PROMPT,
-  [OPERATIONS["compaction.context"].id]: SUMMARIZE_PROMPT,
-  [OPERATIONS["summaries.turn"].id]: TURN_SUMMARY_PROMPT,
-  [OPERATIONS["summaries.commit"].id]: COMMIT_SUMMARY_PROMPT,
-  [OPERATIONS["catalogue.select"].id]: CATALOG_SELECT_PROMPT,
+  [OPERATIONS["title.generate"].id]: Prompts.TITLE_PROMPT,
+  [OPERATIONS["memory.extract"].id]: Prompts.FACT_EXTRACTION_PROMPT,
+  [OPERATIONS["memory.recall"].id]: Prompts.MEMORY_RECALL_PROMPT,
+  [OPERATIONS["memory.resolve"].id]: Prompts.MEMORY_RESOLVE_PROMPT,
+  [OPERATIONS["decisions.decide"].id]: Prompts.DECIDE_PROMPT,
+  [OPERATIONS["decisions.classify"].id]: Prompts.CLASSIFY_PROMPT,
+  [OPERATIONS["permission.check"].id]: Prompts.PERMISSION_CHECK_PROMPT,
+  [OPERATIONS["summaries.session"].id]: Prompts.SUMMARIZE_PROMPT,
+  [OPERATIONS["compaction.context"].id]: Prompts.SUMMARIZE_PROMPT,
+  [OPERATIONS["summaries.turn"].id]: Prompts.TURN_SUMMARY_PROMPT,
+  [OPERATIONS["summaries.commit"].id]: Prompts.COMMIT_SUMMARY_PROMPT,
+  [OPERATIONS["catalogue.select"].id]: Prompts.CATALOG_SELECT_PROMPT,
 };
 
 const plain = (value: unknown): Record<string, unknown> => jsonCopy(value) as Record<string, unknown>;

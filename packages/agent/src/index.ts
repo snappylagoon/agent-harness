@@ -103,7 +103,10 @@ export { RUNTIME, cliEnvironment } from "./harness/cli/Environment";
 export { aiTurnEndOf, AiTurnEnd } from "./records/TurnEnd";
 export type { AiTurnEndParts } from "./records/TurnEnd";
 export {
+  AI_APPROVAL_DEFAULTS,
+  AI_RECOVERY_DEFAULTS,
   AI_ROUTING_DEFAULTS,
+  AI_WAIT_DEFAULTS,
   AiAgentConfigSchema,
   AiAgentGenerationSettingsSchema,
   AiApprovalSettingsSchema,

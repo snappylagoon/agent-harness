@@ -210,6 +210,7 @@ export {
 } from "./operations/Options";
 export type { ApplyCheckpoints, HistoryStrategy, MemoryVisibility, RecallSources } from "./operations/Options";
 export { DEFAULT_ASSIGNMENT_REVIEW, AssignmentReviewMode } from "./AssignmentReview";
+export { jsonSchemaOf } from "./operations/Call";
 export { DEFAULT_DELEGATION_REVIEW, DelegationReviewMode } from "./DelegationReview";
 export { FactLabelsSchema, MemoryLabelsMode, MemoryLabelsModeSchema } from "./MemoryLabels";
 export type { FactLabels } from "./MemoryLabels";

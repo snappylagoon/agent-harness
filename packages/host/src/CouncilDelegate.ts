@@ -1,7 +1,6 @@
 import { ASK_USER_QUESTION, AiAgent, AiAskInputInvalid, AiToolAccess, AiToolUnion, AiTurnOutcome, BuiltinTool, HostedTool, INHERIT_MODEL, aiAgentResponseOutputText, askUserQuestion, askUserQuestionSpec, builtinTools, defaultRunningSubagents } from "@agent-harness/agent";
 import { usageTotal } from "@agent-harness/agent";
 import { DEFAULT_PROJECT_AGENT, HARNESS_IDS, HARNESS_NAME, ISSUE_READ, canonicalAgentId, sessionIdOfConversation } from "@agent-harness/core";
-import { RegistryToolRuntime } from "@agent-harness/plugin-agent";
 import type { CouncilInvocation, Reply } from "@agent-harness/plugin-council";
 import { SessionAction, SessionAssignmentRunner, executeTurn, loadSession, sessionConfigOf, startTurn, type SessionEnv } from "@agent-harness/sessions/services";
 
@@ -88,7 +87,7 @@ export async function invokeCouncilAssignment(host: IHost, input: CouncilInvocat
       const parent = await loadSession(env, origin.sessionId, origin.caller, { action: SessionAction.Run });
       const config = await sessionConfigOf(env, parent);
       const board = confined && catalogId !== null && await env.uow.sessionProjects.get(parent.id) !== null
-        ? new RegistryToolRuntime(host.kernel.root, [ISSUE_READ], AiToolAccess.Read)
+        ? host.agentRuntime.toolRuntime(host.kernel.root, [ISSUE_READ], AiToolAccess.Read)
         : null;
       const callId = input.callId ?? input.runId;
       const assignmentEnv: SessionEnv = {

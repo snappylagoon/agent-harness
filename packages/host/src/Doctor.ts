@@ -3,7 +3,7 @@ import type { OperationsSettings } from "@agent-harness/agent";
 import { ENDPOINT_KINDS, OPERATIONS, OPERATION_IDS } from "@agent-harness/core";
 import { SEAM_KEYS } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
-import { PROMPT_OPERATIONS } from "@agent-harness/plugin-prompts";
+import type { HostPrompts } from "./HostPrompts";
 import type { MemoryEmbedding } from "@agent-harness/sessions/services";
 import type { AuthFacts } from "@agent-harness/plugin-auth";
 import { FILES_DEFAULTS } from "./Explain";
@@ -105,7 +105,7 @@ function judgeModels(types: IDoctorInput["types"]): string[] {
   return [...found];
 }
 
-export function buildReport(input: IDoctorInput): IHostReport {
+export function buildReport(input: IDoctorInput, promptsContract: HostPrompts): IHostReport {
   const snapshot = input.kernel.snapshot();
   const root = input.kernel.root;
   const warnings: string[] = [];
@@ -192,7 +192,7 @@ export function buildReport(input: IDoctorInput): IHostReport {
   }
 
   const owners = new Map(snapshot.registries.prompts.map((row) => [row.id, row.owner] as const));
-  const prompts: IDoctorPrompt[] = PROMPT_OPERATIONS.map((id) => {
+  const prompts: IDoctorPrompt[] = promptsContract.operations.ids.map((id) => {
     const paths = promptPaths(id);
     const settingIn = [...input.types].filter(([, layer]) => paths.some((path) => at(layer.config, path) !== undefined)).map(([code]) => code);
     const owner = owners.get(id);

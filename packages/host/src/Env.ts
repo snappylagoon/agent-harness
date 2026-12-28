@@ -3,14 +3,13 @@ import type { AiClient } from "@agent-harness/core";
 import type { Context } from "@agent-harness/kernel";
 import { liveClock } from "@agent-harness/kernel";
 import { hostAgentCatalog } from "./BoundAgent";
-import { registryPromptSource } from "@agent-harness/plugin-agent";
 import { CodexAppServerHarness, type CodexQuotaObserver } from "@agent-harness/harnesses";
 import type { HarnessRouter } from "@agent-harness/plugin-harnesses/Router";
 import type { IAgentSource, ICommandGate, ISessionUnitOfWork } from "@agent-harness/sessions";
-import type { ITurnFeed } from "@agent-harness/sessions/Feed";
-import type { MemoryEmbedding, SessionEnv } from "@agent-harness/sessions/services";
+import type { ITurnFeed } from "@agent-harness/sessions";
+import type { MemoryEmbedding, SessionEnv, TurnWakeups } from "@agent-harness/sessions/services";
 import type { MemorySearchHost } from "@agent-harness/sessions/MemoryQuery";
-import type { TurnWakeups } from "@agent-harness/sessions/Wakeups";
+import type { HostAgentRuntime } from "./HostAgentRuntime";
 import type { HostSeams } from "./HostSeams";
 import type { HostSecrets } from "./HostSecrets";
 import { selfEditCandidatePlugins } from "./selfedit/CandidatePlugins";
@@ -43,6 +42,8 @@ export type EnvFixed = {
   readonly seams: HostSeams;
   /** Narrow secrets contract wired by the host composition root (SecretBindings). */
   readonly secrets: HostSecrets;
+  /** Narrow agent runtime contract wired by the host composition root (AgentRuntimeBindings). */
+  readonly agentRuntime: HostAgentRuntime;
 };
 
 const identity = (text: string): string => text;
@@ -99,7 +100,7 @@ export function liveSessionEnv(
   const embedding = seams.embedding(ctx);
   const harnesses = new MountedHarnesses(ctx, fixed.codexQuotaObserver);
   const access = seams.access(ctx);
-  const prompts = registryPromptSource(ctx);
+  const prompts = fixed.agentRuntime.promptSource(ctx);
   const env: SessionEnv = {
     uow,
     clock,

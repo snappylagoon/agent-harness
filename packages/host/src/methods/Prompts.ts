@@ -1,19 +1,8 @@
 import { AiErrorCode, PromptErrorCode } from "@agent-harness/core";
 import type { IVersionApplier } from "@agent-harness/kernel";
-import {
-  builtinPrompt,
-  editablePrompts,
-  fileTextOf,
-  knownPrompt,
-  PROMPT_OPERATIONS,
-  type PromptOperation,
-  promptSnapshot,
-  readOverride,
-  refusalOf,
-  removeOverride,
-  writeOverride,
-} from "@agent-harness/plugin-prompts";
+import type { PromptOperation } from "@agent-harness/plugin-prompts";
 import type { PromptsFiles } from "@agent-harness/plugin-prompts/Directory";
+import type { HostPrompts } from "../HostPrompts";
 import { SessionConflict, SessionNotFound, SessionRefused } from "@agent-harness/sessions/services";
 import { scrubbedContentHash } from "@agent-harness/sessions/services";
 
@@ -54,10 +43,10 @@ function folderOf(host: IHost): string {
   return folder;
 }
 
-function known(id: string): PromptOperation {
-  const operation = knownPrompt(id);
+function known(prompts: HostPrompts["operations"], id: string): PromptOperation {
+  const operation = prompts.known(id);
   if (operation === null) {
-    throw new SessionNotFound(PromptErrorCode.NotFound, `'${id}' is not an operation prompt (ids: ${PROMPT_OPERATIONS.join(", ")})`);
+    throw new SessionNotFound(PromptErrorCode.NotFound, `'${id}' is not an operation prompt (ids: ${prompts.ids.join(", ")})`);
   }
   return operation;
 }
@@ -75,33 +64,34 @@ function versionOf(host: IHost, id: string): number | null {
   return recorder?.enabled === true ? (recorder.latestOf("prompt", id) ?? 0) : null;
 }
 
-function liveHashOf(folder: string, id: PromptOperation): string {
-  const text = readOverride(folder, id);
-  return scrubbedContentHash(text === null ? null : (promptSnapshot(id, text) as never));
+function liveHashOf(folder: string, id: PromptOperation, prompts: HostPrompts["operations"]): string {
+  const text = prompts.readOverride(folder, id);
+  return scrubbedContentHash(text === null ? null : (prompts.snapshot(id, text) as never));
 }
 
 function detailOf(host: IHost, id: PromptOperation, version: number | null = versionOf(host, id)): PromptDetailed {
   const folder = folderOf(host);
-  const builtin = builtinPrompt(id);
+  const ops = host.prompts.operations;
+  const builtin = ops.builtin(id);
   if (builtin === null) {
     throw new SessionNotFound(PromptErrorCode.NotFound, `'${id}' has no built-in prompt in this build`);
   }
-  const text = readOverride(folder, id);
+  const text = ops.readOverride(folder, id);
   const running = host.kernel.root.prompts.get(id);
   return {
     id,
     builtin: viewOf(builtin),
     current: viewOf(running ?? builtin),
     overridden: text !== null,
-    fileText: fileTextOf(folder, id),
-    refused: text === null ? null : refusalOf(id, text),
+    fileText: ops.fileTextOf(folder, id),
+    refused: text === null ? null : ops.refusalOf(id, text),
     version,
   };
 }
 
 export function listPrompts(host: IHost): { readonly items: readonly PromptListed[] } {
   folderOf(host);
-  const items = editablePrompts().map((id): PromptListed => {
+  const items = host.prompts.operations.editable().map((id): PromptListed => {
     const detail = detailOf(host, id);
     return { id, description: detail.current.description, parameters: detail.current.parameters, overridden: detail.overridden, refused: detail.refused, version: detail.version };
   });
@@ -109,7 +99,7 @@ export function listPrompts(host: IHost): { readonly items: readonly PromptListe
 }
 
 export function getPrompt(host: IHost, id: string): PromptDetailed {
-  return detailOf(host, known(id));
+  return detailOf(host, known(host.prompts.operations, id));
 }
 
 export async function setPrompt(
@@ -117,11 +107,12 @@ export async function setPrompt(
   input: { readonly id: string; readonly text: string; readonly expectedRevision?: string; readonly note?: string; readonly caller?: PromptCaller },
 ): Promise<PromptWrittenView> {
   const folder = folderOf(host);
-  const id = known(input.id);
-  if (input.expectedRevision !== undefined && liveHashOf(folder, id) !== input.expectedRevision) {
+  const ops = host.prompts.operations;
+  const id = known(ops, input.id);
+  if (input.expectedRevision !== undefined && liveHashOf(folder, id, ops) !== input.expectedRevision) {
     throw new SessionConflict(AiErrorCode.VersionConflict, `'${id}' changed since it was read (revision ${input.expectedRevision}): read it again`);
   }
-  const why = writeOverride(folder, id, input.text);
+  const why = ops.writeOverride(folder, id, input.text);
   if (why !== null) {
     throw new SessionRefused(PromptErrorCode.Invalid, why);
   }
@@ -131,7 +122,7 @@ export async function setPrompt(
   let history: "skipped_too_large" | undefined;
   if (recorder?.enabled === true) {
     try {
-      const recorded = await recorder.recordFull("prompt", id, promptSnapshot(id, input.text), {
+      const recorded = await recorder.recordFull("prompt", id, ops.snapshot(id, input.text), {
         author: input.caller?.id ?? null,
         source: "api",
         ...(input.note === undefined ? {} : { note: input.note }),
@@ -149,14 +140,15 @@ export async function setPrompt(
 
 export async function resetPrompt(host: IHost, id: string, caller?: PromptCaller): Promise<PromptWrittenView> {
   const folder = folderOf(host);
-  const operation = known(id);
+  const ops = host.prompts.operations;
+  const operation = known(ops, id);
   const recorder = versionsOf(host);
-  const current = readOverride(folder, operation);
+  const current = ops.readOverride(folder, operation);
   let version = versionOf(host, operation);
   let history: "skipped_too_large" | undefined;
   if (recorder?.enabled === true && current !== null) {
     try {
-      await recorder.recordFull("prompt", operation, promptSnapshot(operation, current), { author: null, source: "system" });
+      await recorder.recordFull("prompt", operation, ops.snapshot(operation, current), { author: null, source: "system" });
       const recorded = await recorder.recordFull("prompt", operation, null, { author: caller?.id ?? null, source: "api" });
       version = recorded.version;
       history = recorded.history;
@@ -164,7 +156,7 @@ export async function resetPrompt(host: IHost, id: string, caller?: PromptCaller
       throw new SessionRefused(AiErrorCode.VersionRecordFailed, `the history could not record the reset of '${operation}', so nothing was removed: ${reasonOf(error)}`);
     }
   }
-  removeOverride(folder, operation);
+  ops.removeOverride(folder, operation);
   filesOf(host)?.refresh();
   return { ...detailOf(host, operation, version), ...(history === undefined ? {} : { history }) };
 }
@@ -174,14 +166,15 @@ export function promptsApplier(host: IHost): IVersionApplier {
     tombstones: true,
     async apply(key, content, context): Promise<void> {
       const folder = folderOf(host);
-      const id = known(key);
-      if (context.latestHash !== null && liveHashOf(folder, id) !== context.latestHash) {
+      const ops = host.prompts.operations;
+      const id = known(ops, key);
+      if (context.latestHash !== null && liveHashOf(folder, id, ops) !== context.latestHash) {
         throw new SessionConflict(AiErrorCode.VersionConflict, `'${id}' changed on disk since its latest version: save or reload it first`);
       }
       if (content === null) {
-        removeOverride(folder, id);
+        ops.removeOverride(folder, id);
       } else {
-        const why = writeOverride(folder, id, String(content["fileText"] ?? ""));
+        const why = ops.writeOverride(folder, id, String(content["fileText"] ?? ""));
         if (why !== null) {
           throw new SessionRefused(PromptErrorCode.Invalid, why);
         }

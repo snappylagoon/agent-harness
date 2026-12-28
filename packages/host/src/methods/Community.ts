@@ -2,22 +2,22 @@
 import { AiErrorCode } from "@agent-harness/core";
 import type { IKernel, IPluginRowInput } from "@agent-harness/kernel";
 import { PluginStatus, PluginTrust, RowSource } from "@agent-harness/kernel";
-import {
+import type {
   CommunityEvent,
   CommunityFlow,
   CommunityState,
-  COMMUNITY_MARKETPLACE,
-  EngineInstaller,
-  EngineStatus,
-  MarketplaceKind,
+  CommunityStateValue,
+  EngineOutcome,
+  ICommunityEntry,
+  IEngineChange,
+  IEngineInspected,
+  IEngineInstaller,
+  IInstalled,
+  IMarketplaceDone,
   MarketplaceStore,
-  Scope,
-  communityActions,
-  communitySpec,
-  initialCommunityState,
-  reduceCommunity,
 } from "@agent-harness/plugin-marketplace";
-import type { CommunityStateValue, EngineOutcome, ICommunityEntry, IEngineChange, IEngineInspected, IEngineInstaller, IInstalled, IMarketplaceDone } from "@agent-harness/plugin-marketplace";
+import type { HostMarketplace } from "../HostMarketplace";
+import { hostMarketplace } from "../MarketplaceBindings";
 
 import { PluginAuditKind } from "../PluginAudit";
 import type { PluginAudit } from "../PluginAudit";
@@ -28,7 +28,6 @@ export { CommunityGate };
 
 const CATALOGUE_TTL_MS = 5 * 60 * 1000;
 
-const COMMUNITY_SUFFIX = `@${COMMUNITY_MARKETPLACE}`;
 
 export class CommunityRuntime {
   readonly gate: CommunityGateStore;
@@ -59,6 +58,7 @@ export class CommunityRuntime {
 export type CommunityHost = {
   readonly kernel: IKernel;
   readonly community: CommunityRuntime;
+  readonly marketplace: HostMarketplace;
   readonly pluginAudit: PluginAudit;
   /** The host version checked against a plugin artifact's min_host_version before activation. */
   readonly hostVersion?: string;
@@ -74,15 +74,15 @@ export function runtimeHostVersion(): string {
 
 const refusal = (code: string, message: string, detail: Record<string, unknown> = {}): MarketplaceRefused => new MarketplaceRefused(code, message, detail);
 
-export const isCommunityRef = (host: Pick<CommunityHost, "kernel">, ref: string): boolean => {
-  if (!ref.endsWith(COMMUNITY_SUFFIX)) {
+export const isCommunityRef = (host: Pick<CommunityHost, "kernel" | "marketplace">, ref: string): boolean => {
+  if (!ref.endsWith(host.marketplace.communitySuffix)) {
     return false;
   }
   const store = storeOf(host, false);
   return store !== undefined && store.listEngine().some((one) => one.spec === ref);
 };
 
-const idOfRef = (ref: string): string => ref.slice(0, ref.length - COMMUNITY_SUFFIX.length);
+const idOfRef = (ref: string, marketplace: HostMarketplace): string => ref.slice(0, ref.length - marketplace.communitySuffix.length);
 
 function storeOf(host: Pick<CommunityHost, "kernel">, required: false): MarketplaceStore | undefined;
 function storeOf(host: Pick<CommunityHost, "kernel">, required?: true): MarketplaceStore;
@@ -99,10 +99,10 @@ function storeOf(host: Pick<CommunityHost, "kernel">, required = true): Marketpl
   return store;
 }
 
-const installerOf = (store: MarketplaceStore): IEngineInstaller => new EngineInstaller(store);
+const installerOf = (host: CommunityHost, store: MarketplaceStore): IEngineInstaller => new host.marketplace.engineInstaller(store);
 
 
-const rowOf = (one: IInstalled): IPluginRowInput => ({ id: idOfRef(one.spec), module: one.entry ?? "", source: RowSource.Marketplace, options: {}, enabled: true });
+const rowOf = (one: IInstalled, marketplace: HostMarketplace): IPluginRowInput => ({ id: idOfRef(one.spec, marketplace), module: one.entry ?? "", source: RowSource.Marketplace, options: {}, enabled: true });
 
 const mayMount = (host: CommunityHost): boolean => host.community.gate.get() === CommunityGate.Allowed && !host.kernel.safeMode() && !host.kernel.globalKill();
 
@@ -112,7 +112,7 @@ const marketplaceModule = (module: string): boolean =>
   || module.endsWith("plugin-marketplace/src/Marketplace.ts")
   || /(?:^|[\\/])plugins[\\/]marketplace[\\/]src[\\/]Marketplace(?:\.ts)?$/.test(module);
 
-export function marketplaceRows(shipped: readonly IPluginRowInput[], gate: CommunityGateStore, safeMode: boolean): readonly IPluginRowInput[] {
+export function marketplaceRows(shipped: readonly IPluginRowInput[], gate: CommunityGateStore, safeMode: boolean, marketplace: HostMarketplace = hostMarketplace): readonly IPluginRowInput[] {
   if (safeMode || gate.get() !== CommunityGate.Allowed) {
     return [];
   }
@@ -122,10 +122,10 @@ export function marketplaceRows(shipped: readonly IPluginRowInput[], gate: Commu
     return [];
   }
   try {
-    return new MarketplaceStore({ stateDir })
+    return new marketplace.marketplaceStore({ stateDir })
       .listEngine()
-      .filter((one) => one.enabled && one.present && !taken.has(idOfRef(one.spec)))
-      .map(rowOf);
+      .filter((one) => one.enabled && one.present && !taken.has(idOfRef(one.spec, marketplace)))
+      .map((one) => rowOf(one, marketplace));
   } catch {
     return [];
   }
@@ -139,14 +139,14 @@ export async function syncCommunity(host: CommunityHost, remount: readonly strin
   const allowed = mayMount(host);
   const live = new Map(host.kernel.snapshot().plugins.map((plugin) => [plugin.id, plugin]));
   for (const one of store.listEngine()) {
-    const id = idOfRef(one.spec);
+    const id = idOfRef(one.spec, host.marketplace);
     const present = live.get(id);
     if (present !== undefined && present.trust !== PluginTrust.Marketplace) {
       continue;
     }
     const wanted = allowed && one.enabled && one.present;
     if (wanted && present === undefined) {
-      await host.kernel.mount(rowOf(one));
+      await host.kernel.mount(rowOf(one, host.marketplace));
     } else if (wanted && remount.includes(id)) {
       await host.kernel.replace(id, { module: one.entry ?? "" });
     } else if (!wanted && present !== undefined) {
@@ -255,25 +255,25 @@ function requireAllowed(host: CommunityHost): void {
 }
 
 
-const recordOf = (store: MarketplaceStore, id: string): IInstalled | undefined => store.listEngine().find((one) => one.spec === communitySpec(id));
+const recordOf = (host: CommunityHost, store: MarketplaceStore, id: string): IInstalled | undefined => store.listEngine().find((one) => one.spec === host.marketplace.communitySpec(id));
 
 function stateOf(host: CommunityHost, store: MarketplaceStore, id: string): CommunityStateValue {
   const held = host.community.states.get(id);
-  const record = recordOf(store, id);
+  const record = recordOf(host, store, id);
   if (record === undefined) {
-    return held !== undefined && held.state !== CommunityState.UpdateAvailable ? held : initialCommunityState;
+    return held !== undefined && held.state !== host.marketplace.communityState.UpdateAvailable ? held : host.marketplace.initialCommunityState;
   }
-  if (held?.state === CommunityState.UpdateAvailable) {
-    return { state: CommunityState.UpdateAvailable, enabled: record.enabled };
+  if (held?.state === host.marketplace.communityState.UpdateAvailable) {
+    return { state: host.marketplace.communityState.UpdateAvailable, enabled: record.enabled };
   }
-  if (held !== undefined && held.state !== CommunityState.Enabled && held.state !== CommunityState.InstalledDisabled) {
+  if (held !== undefined && held.state !== host.marketplace.communityState.Enabled && held.state !== host.marketplace.communityState.InstalledDisabled) {
     return held;
   }
-  return record.enabled ? { state: CommunityState.Enabled } : { state: CommunityState.InstalledDisabled };
+  return record.enabled ? { state: host.marketplace.communityState.Enabled } : { state: host.marketplace.communityState.InstalledDisabled };
 }
 
 function keep(host: CommunityHost, id: string, value: CommunityStateValue): CommunityStateValue {
-  if (value.state === CommunityState.Available || value.state === CommunityState.Enabled || value.state === CommunityState.InstalledDisabled) {
+  if (value.state === host.marketplace.communityState.Available || value.state === host.marketplace.communityState.Enabled || value.state === host.marketplace.communityState.InstalledDisabled) {
     host.community.states.delete(id);
   } else {
     host.community.states.set(id, value);
@@ -281,9 +281,9 @@ function keep(host: CommunityHost, id: string, value: CommunityStateValue): Comm
   return value;
 }
 
-type Plain = Exclude<CommunityEvent, typeof CommunityEvent.Fail>;
+type Plain = Exclude<CommunityEvent, HostMarketplace["communityEvent"]["Fail"]>;
 
-const run = (value: CommunityStateValue, ...events: readonly Plain[]): CommunityStateValue => events.reduce<CommunityStateValue>((now, event) => reduceCommunity(now, { event }), value);
+const run = (host: CommunityHost, value: CommunityStateValue, ...events: readonly Plain[]): CommunityStateValue => events.reduce<CommunityStateValue>((now, event) => host.marketplace.reduceCommunity(now, { event }), value);
 
 export interface INeedsTrust {
   readonly version: string;
@@ -303,8 +303,8 @@ export interface ICommunityDone {
   readonly needsTrust: INeedsTrust | null;
 }
 
-function doneOf(id: string, value: CommunityStateValue, message: string, changed: boolean, needsTrust: INeedsTrust | null = null): ICommunityDone {
-  return { id, state: value.state, actions: communityActions(value), changed, message, needsTrust };
+function doneOf(host: CommunityHost, id: string, value: CommunityStateValue, message: string, changed: boolean, needsTrust: INeedsTrust | null = null): ICommunityDone {
+  return { id, state: value.state, actions: host.marketplace.communityActions(value), changed, message, needsTrust };
 }
 
 const needsTrustOf = (inspected: IEngineInspected, change: IEngineChange): INeedsTrust => ({
@@ -339,7 +339,7 @@ export interface ICommunityCatalogue {
 
 const entriesOf = async (host: CommunityHost, store: MarketplaceStore, refresh = false): Promise<readonly ICommunityEntry[]> => {
   try {
-    return await host.community.readCatalogue((source) => installerOf(store).catalogue(source), refresh);
+    return await host.community.readCatalogue((source) => installerOf(host, store).catalogue(source), refresh);
   } catch (error) {
     return spellRefusal(error);
   }
@@ -359,7 +359,7 @@ export async function listCommunity(host: CommunityHost, input: { readonly query
   const items = (await entriesOf(host, store))
     .filter((entry) => needle === "" || [entry.id, entry.title, entry.author, entry.description, entry.category].some((text) => text.toLowerCase().includes(needle)))
     .map((entry): ICommunityListed => {
-      const record = recordOf(store, entry.id);
+      const record = recordOf(host, store, entry.id);
       const value = stateOf(host, store, entry.id);
       return {
         id: entry.id,
@@ -369,11 +369,11 @@ export async function listCommunity(host: CommunityHost, input: { readonly query
         repo: entry.repo,
         category: entry.category,
         installed: record !== undefined,
-        updateAvailable: value.state === CommunityState.UpdateAvailable,
+        updateAvailable: value.state === host.marketplace.communityState.UpdateAvailable,
         version: record?.version ?? null,
         enabled: record?.enabled === true,
         state: value.state,
-        actions: communityActions(value),
+        actions: host.marketplace.communityActions(value),
       };
     });
   return { gate: host.community.gate.get(), items };
@@ -387,7 +387,7 @@ export async function inspectCommunity(host: CommunityHost, input: { readonly id
   const store = storeOf(host);
   const entry = await entryOf(host, store, input.id);
   try {
-    const inspected = await installerOf(store).inspect(entry.repo, input.version, input.id);
+    const inspected = await installerOf(host, store).inspect(entry.repo, input.version, input.id);
     return { ...inspected, state: stateOf(host, store, input.id).state };
   } catch (error) {
     return spellRefusal(error);
@@ -402,31 +402,31 @@ function requireFreeId(host: CommunityHost, id: string): void {
 }
 
 async function settle(host: CommunityHost, store: MarketplaceStore, id: string, started: CommunityStateValue, flow: CommunityFlow, outcome: EngineOutcome, previous?: IInstalled): Promise<ICommunityDone> {
-  if (outcome.status === EngineStatus.NeedsApproval) {
-    const back = keep(host, id, run(started, CommunityEvent.Downloaded, CommunityEvent.Declined));
-    return doneOf(id, back, `${id} ${outcome.inspected.version} needs your approval`, false, needsTrustOf(outcome.inspected, outcome.change));
+  if (outcome.status === host.marketplace.engineStatus.NeedsApproval) {
+    const back = keep(host, id, run(host, started, host.marketplace.communityEvent.Downloaded, host.marketplace.communityEvent.Declined));
+    return doneOf(host, id, back, `${id} ${outcome.inspected.version} needs your approval`, false, needsTrustOf(outcome.inspected, outcome.change));
   }
-  if (outcome.status === EngineStatus.UpToDate) {
+  if (outcome.status === host.marketplace.engineStatus.UpToDate) {
     host.community.states.delete(id);
-    return doneOf(id, stateOf(host, store, id), `${id} is up to date`, false);
+    return doneOf(host, id, stateOf(host, store, id), `${id} is up to date`, false);
   }
-  if (flow === CommunityFlow.Update) {
+  if (flow === host.marketplace.communityFlow.Update) {
     const replaced = previous === undefined
       ? { ok: true as const }
       : await replaceCommunityPlugin(host, id, outcome.entry, previous.entry ?? "", outcome.rollback);
     if (!replaced.ok) {
-      keep(host, id, reduceCommunity(started, { event: CommunityEvent.Fail, reason: replaced.error }));
+      keep(host, id, host.marketplace.reduceCommunity(started, { event: host.marketplace.communityEvent.Fail, reason: replaced.error }));
       throw refusal("marketplace_update_failed", `${id} ${outcome.inspected.version} could not replace ${previous?.version ?? "the installed version"}: ${replaced.error}`, { id, error: replaced.error });
     }
     if (previous === undefined) {
       await syncCommunity(host, [id]);
     }
-    installerOf(store).commit(id);
-  } else if (installerOf(store).listEngine().some((one) => one.spec === communitySpec(id))) {
-    installerOf(store).commit(id);
+    installerOf(host, store).commit(id);
+  } else if (installerOf(host, store).listEngine().some((one) => one.spec === host.marketplace.communitySpec(id))) {
+    installerOf(host, store).commit(id);
   }
-  const now = keep(host, id, run(started, CommunityEvent.Downloaded, CommunityEvent.Approved));
-  return doneOf(id, now, `${flow === CommunityFlow.Update ? "Updated" : "Installed"} ${id} ${outcome.inspected.version}`, true);
+  const now = keep(host, id, run(host, started, host.marketplace.communityEvent.Downloaded, host.marketplace.communityEvent.Approved));
+  return doneOf(host, id, now, `${flow === host.marketplace.communityFlow.Update ? "Updated" : "Installed"} ${id} ${outcome.inspected.version}`, true);
 }
 
 async function download(host: CommunityHost, store: MarketplaceStore, id: string, started: CommunityStateValue, flow: CommunityFlow, work: () => Promise<EngineOutcome>, previous?: IInstalled): Promise<ICommunityDone> {
@@ -435,18 +435,18 @@ async function download(host: CommunityHost, store: MarketplaceStore, id: string
   try {
     outcome = await work();
   } catch (error) {
-    keep(host, id, reduceCommunity(started, { event: CommunityEvent.Fail, reason: error instanceof Error ? error.message : String(error) }));
+    keep(host, id, host.marketplace.reduceCommunity(started, { event: host.marketplace.communityEvent.Fail, reason: error instanceof Error ? error.message : String(error) }));
     return spellRefusal(error);
   }
   try {
     return await settle(host, store, id, started, flow, outcome, previous);
   } catch (error) {
-    keep(host, id, reduceCommunity(started, { event: CommunityEvent.Fail, reason: error instanceof Error ? error.message : String(error) }));
+    keep(host, id, host.marketplace.reduceCommunity(started, { event: host.marketplace.communityEvent.Fail, reason: error instanceof Error ? error.message : String(error) }));
     return spellRefusal(error);
   }
 }
 
-const begin = (held: CommunityStateValue, event: Plain): CommunityStateValue => (held.state === CommunityState.Failed ? reduceCommunity(held, { event: CommunityEvent.Retry }) : reduceCommunity(held, { event }));
+const begin = (host: CommunityHost, held: CommunityStateValue, event: Plain): CommunityStateValue => (held.state === host.marketplace.communityState.Failed ? host.marketplace.reduceCommunity(held, { event: host.marketplace.communityEvent.Retry }) : host.marketplace.reduceCommunity(held, { event }));
 
 export async function installCommunity(host: CommunityHost, input: { readonly id: string; readonly version?: string; readonly sha256?: string; readonly trusted?: boolean }): Promise<ICommunityDone> {
   const store = storeOf(host);
@@ -454,13 +454,13 @@ export async function installCommunity(host: CommunityHost, input: { readonly id
   const entry = await entryOf(host, store, input.id);
   requireFreeId(host, input.id);
   const current = stateOf(host, store, input.id);
-  const started = begin(current, CommunityEvent.Install);
-  if (started.state !== CommunityState.Downloading || started.flow !== CommunityFlow.Install) {
-    return doneOf(input.id, current, `${input.id} is ${current.state}: nothing to install`, false);
+  const started = begin(host, current, host.marketplace.communityEvent.Install);
+  if (started.state !== host.marketplace.communityState.Downloading || started.flow !== host.marketplace.communityFlow.Install) {
+    return doneOf(host, input.id, current, `${input.id} is ${current.state}: nothing to install`, false);
   }
-  const installer = installerOf(store);
+  const installer = installerOf(host, store);
   const hostVersion = host.hostVersion ?? runtimeHostVersion();
-  return await download(host, store, input.id, started, CommunityFlow.Install, () =>
+  return await download(host, store, input.id, started, host.marketplace.communityFlow.Install, () =>
     installer.install(entry.repo, { expectedId: input.id, ...(input.version === undefined ? {} : { version: input.version }), ...(input.sha256 === undefined ? {} : { expectedSha256: input.sha256 }), ...(input.trusted === true ? { trusted: true } : {}), ...(hostVersion === undefined ? {} : { hostVersion }) }),
   );
 }
@@ -480,7 +480,7 @@ export async function addCommunityUrl(host: CommunityHost, input: { readonly url
   const repo = parseGithubUrl(input.url);
   const store = storeOf(host);
   requireAllowed(host);
-  const installer = installerOf(store);
+  const installer = installerOf(host, store);
   let id: string;
   try {
     id = (await installer.inspect(repo, input.version)).id;
@@ -489,18 +489,18 @@ export async function addCommunityUrl(host: CommunityHost, input: { readonly url
   }
   requireFreeId(host, id);
   const listed = (await entriesOf(host, store)).find((one) => one.id === id);
-  const held = recordOf(store, id);
+  const held = recordOf(host, store, id);
   const other = listed !== undefined && listed.repo !== repo ? listed.repo : held?.source !== undefined && held.source !== repo ? held.source : undefined;
   if (other !== undefined) {
     throw refusal(AiErrorCode.InvalidInput, `a plugin named "${id}" already comes from ${other}`, { id, repo: other });
   }
   const current = stateOf(host, store, id);
-  const started = begin(current, CommunityEvent.Install);
-  if (started.state !== CommunityState.Downloading || started.flow !== CommunityFlow.Install) {
-    return doneOf(id, current, `${id} is ${current.state}: nothing to install`, false);
+  const started = begin(host, current, host.marketplace.communityEvent.Install);
+  if (started.state !== host.marketplace.communityState.Downloading || started.flow !== host.marketplace.communityFlow.Install) {
+    return doneOf(host, id, current, `${id} is ${current.state}: nothing to install`, false);
   }
   const hostVersion = host.hostVersion ?? runtimeHostVersion();
-  return await download(host, store, id, started, CommunityFlow.Install, () =>
+  return await download(host, store, id, started, host.marketplace.communityFlow.Install, () =>
     installer.install(repo, { expectedId: id, ...(input.version === undefined ? {} : { version: input.version }), ...(input.sha256 === undefined ? {} : { expectedSha256: input.sha256 }), ...(input.trusted === true ? { trusted: true } : {}), ...(hostVersion === undefined ? {} : { hostVersion }) }),
   );
 }
@@ -512,73 +512,73 @@ export interface ICommunityUpdateChecked extends ICommunityDone {
 export async function checkCommunityUpdate(host: CommunityHost, input: { readonly id: string }): Promise<ICommunityUpdateChecked> {
   const store = storeOf(host);
   const current = stateOf(host, store, input.id);
-  if (recordOf(store, input.id) === undefined) {
+  if (recordOf(host, store, input.id) === undefined) {
     throw refusal("marketplace_not_found", `${input.id} is not installed`, { id: input.id });
   }
   let checked: Awaited<ReturnType<IEngineInstaller["checkUpdate"]>>;
   try {
-    checked = await installerOf(store).checkUpdate(input.id);
+    checked = await installerOf(host, store).checkUpdate(input.id);
   } catch (error) {
     return spellRefusal(error);
   }
-  const next = checked.updateAvailable ? keep(host, input.id, reduceCommunity(current, { event: CommunityEvent.UpdateFound })) : current;
+  const next = checked.updateAvailable ? keep(host, input.id, host.marketplace.reduceCommunity(current, { event: host.marketplace.communityEvent.UpdateFound })) : current;
   const latest = checked.updateAvailable ? { version: checked.inspected.version, sha256: checked.inspected.sha256, capabilities: checked.inspected.capabilities } : null;
-  return { ...doneOf(input.id, next, checked.updateAvailable ? `${input.id} ${checked.inspected.version} is available` : `${input.id} is up to date`, next !== current), latest };
+  return { ...doneOf(host, input.id, next, checked.updateAvailable ? `${input.id} ${checked.inspected.version} is available` : `${input.id} is up to date`, next !== current), latest };
 }
 
 export async function updateCommunity(host: CommunityHost, input: { readonly id: string; readonly trusted?: boolean }): Promise<ICommunityDone> {
   const store = storeOf(host);
   requireAllowed(host);
   let current = stateOf(host, store, input.id);
-  if (current.state === CommunityState.Enabled || current.state === CommunityState.InstalledDisabled) {
+  if (current.state === host.marketplace.communityState.Enabled || current.state === host.marketplace.communityState.InstalledDisabled) {
     await checkCommunityUpdate(host, { id: input.id });
     current = stateOf(host, store, input.id);
   }
-  const started = begin(current, CommunityEvent.Update);
-  if (started.state !== CommunityState.Downloading || started.flow !== CommunityFlow.Update) {
-    return doneOf(input.id, current, `${input.id} has no update to install`, false);
+  const started = begin(host, current, host.marketplace.communityEvent.Update);
+  if (started.state !== host.marketplace.communityState.Downloading || started.flow !== host.marketplace.communityFlow.Update) {
+    return doneOf(host, input.id, current, `${input.id} has no update to install`, false);
   }
-  const installer = installerOf(store);
-  const previous = recordOf(store, input.id);
+  const installer = installerOf(host, store);
+  const previous = recordOf(host, store, input.id);
   const hostVersion = host.hostVersion ?? runtimeHostVersion();
-  return await download(host, store, input.id, started, CommunityFlow.Update, () => installer.update(input.id, { ...(input.trusted === true ? { trusted: true } : {}), ...(hostVersion === undefined ? {} : { hostVersion }) }), previous);
+  return await download(host, store, input.id, started, host.marketplace.communityFlow.Update, () => installer.update(input.id, { ...(input.trusted === true ? { trusted: true } : {}), ...(hostVersion === undefined ? {} : { hostVersion }) }), previous);
 }
 
 export async function uninstallCommunity(host: CommunityHost, input: { readonly id: string }): Promise<ICommunityDone> {
   const store = storeOf(host);
   const current = stateOf(host, store, input.id);
-  const removing = begin(current, CommunityEvent.Remove);
-  if (removing.state !== CommunityState.Removing) {
-    return doneOf(input.id, current, `${input.id} is ${current.state}: nothing to remove`, false);
+  const removing = begin(host, current, host.marketplace.communityEvent.Remove);
+  if (removing.state !== host.marketplace.communityState.Removing) {
+    return doneOf(host, input.id, current, `${input.id} is ${current.state}: nothing to remove`, false);
   }
   keep(host, input.id, removing);
   try {
     if (host.kernel.snapshot().plugins.some((plugin) => plugin.id === input.id && plugin.trust === PluginTrust.Marketplace)) {
       await host.kernel.unmount(input.id);
     }
-    installerOf(store).uninstall(input.id);
+    installerOf(host, store).uninstall(input.id);
   } catch (error) {
-    keep(host, input.id, reduceCommunity(removing, { event: CommunityEvent.Fail, reason: error instanceof Error ? error.message : String(error) }));
+    keep(host, input.id, host.marketplace.reduceCommunity(removing, { event: host.marketplace.communityEvent.Fail, reason: error instanceof Error ? error.message : String(error) }));
     return spellRefusal(error);
   }
-  const gone = keep(host, input.id, run(removing, CommunityEvent.Removed));
-  return doneOf(input.id, gone, `Removed ${input.id}`, true);
+  const gone = keep(host, input.id, run(host, removing, host.marketplace.communityEvent.Removed));
+  return doneOf(host, input.id, gone, `Removed ${input.id}`, true);
 }
 
 export async function setCommunityEnabled(host: CommunityHost, ref: string, enabled: boolean): Promise<IMarketplaceDone> {
   const store = storeOf(host);
-  const id = idOfRef(ref);
+  const id = idOfRef(ref, host.marketplace);
   if (enabled) {
     requireAllowed(host);
   }
   const current = stateOf(host, store, id);
-  const next = reduceCommunity(current, { event: enabled ? CommunityEvent.Enable : CommunityEvent.Disable });
-  const done = (message: string, changed: boolean): IMarketplaceDone => ({ kind: MarketplaceKind.Plugin, ref, name: ref, message, changed });
+  const next = host.marketplace.reduceCommunity(current, { event: enabled ? host.marketplace.communityEvent.Enable : host.marketplace.communityEvent.Disable });
+  const done = (message: string, changed: boolean): IMarketplaceDone => ({ kind: host.marketplace.marketplaceKind.Plugin, ref, name: ref, message, changed });
   if (next === current) {
     return done(`${ref} is ${current.state}: nothing to change`, false);
   }
   try {
-    store.setEnabled(ref, enabled, Scope.User);
+    store.setEnabled(ref, enabled, host.marketplace.scope.User);
   } catch (error) {
     return spellRefusal(error);
   }

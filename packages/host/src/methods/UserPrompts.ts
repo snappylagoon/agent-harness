@@ -2,19 +2,8 @@ import { UserPromptErrorCode, USER_PROMPT_NAME } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { UserPromptOrigin } from "@agent-harness/kernel";
 import type { ICommandArgument, IUserPromptEntry, RegistryKey } from "@agent-harness/kernel";
-import {
-  DEFAULT_USER_PROMPT_POLICY,
-  UserPromptRefused,
-  UserPromptStanding,
-  buildUserPromptCatalogue,
-  expandUserPrompt,
-  parseUserPromptFile,
-  parseUserPromptMarkdown,
-  userPromptArgumentHint,
-  userPromptDisabledReason,
-  writeFileAtomic,
-} from "@agent-harness/plugin-prompts";
 import type { IUserPromptPolicy, IUserPromptRow, IUserPromptSource } from "@agent-harness/plugin-prompts";
+import type { HostPrompts, HostUserPromptStanding } from "../HostPrompts";
 import type { UserPromptsFiles } from "@agent-harness/plugin-prompts/UserDirectory";
 import type { PromptRendered, Session } from "@agent-harness/sessions";
 import { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused, effectiveUserPromptSettings, loadSession } from "@agent-harness/sessions/services";
@@ -38,7 +27,7 @@ export type UserPromptListed = {
   readonly enabled: boolean;
   readonly disabledReason: string | null;
   readonly override: boolean;
-  readonly standing: UserPromptStanding;
+  readonly standing: HostUserPromptStanding;
 };
 
 export type UserPromptDetailed = UserPromptListed & {
@@ -92,11 +81,11 @@ function workspaceSources(host: IHost, sessionId: string): IUserPromptSource[] {
 
 async function stateFor(host: IHost, env: SessionEnv, session: Session | null): Promise<{ readonly catalogue: readonly IUserPromptRow[]; readonly policy: IUserPromptPolicy }> {
   const root = host.kernel.root;
-  const settings = session === null ? DEFAULT_USER_PROMPT_POLICY : await effectiveUserPromptSettings(env, session);
+  const settings = session === null ? host.prompts.user.defaultPolicy : await effectiveUserPromptSettings(env, session);
   const registered: IUserPromptSource[] = root.userPrompts.list().map(({ id, entry, owner }) => ({ id, entry, plugin: owner ?? null }));
   const files = session !== null && settings.workspace ? workspaceSources(host, session.id) : [];
   return {
-    catalogue: buildUserPromptCatalogue([...registered, ...files]),
+    catalogue: host.prompts.user.catalogue([...registered, ...files]),
     policy: { enabled: settings.enabled, disabled: settings.disabled, workspace: settings.workspace },
   };
 }
@@ -107,14 +96,14 @@ export async function listUserPrompts(host: IHost, input: ListUserPromptsInput):
     const state = await stateFor(host, env, session);
     return {
       items: state.catalogue.map((row) => {
-        const off = userPromptDisabledReason(row, state.policy);
+        const off = host.prompts.user.disabledReason(row, state.policy);
         return {
           id: row.id,
           name: row.name,
           namespace: row.namespace,
           description: row.entry.description,
           arguments: row.entry.arguments ?? [],
-          argumentHint: userPromptArgumentHint(row.entry),
+          argumentHint: host.prompts.user.argumentHint(row.entry),
           plugin: row.plugin,
           origin: row.origin,
           canEdit: canEditUserPrompt(host, row.entry),
@@ -137,12 +126,12 @@ export async function resolveUserPromptForTurn(
 ): Promise<PromptRendered | null> {
   const wanted = name.startsWith("!") ? name.slice(1) : name;
   const state = await stateFor(host, env, session);
-  const row = state.catalogue.find((one) => one.name === wanted && one.standing === UserPromptStanding.Active) ?? state.catalogue.find((one) => one.name === wanted);
-  if (row === undefined || userPromptDisabledReason(row, state.policy) !== null) {
+  const row = state.catalogue.find((one) => one.name === wanted && one.standing === host.prompts.user.standing.Active) ?? state.catalogue.find((one) => one.name === wanted);
+  if (row === undefined || host.prompts.user.disabledReason(row, state.policy) !== null) {
     return null;
   }
   host.kernel.root.provenance.record({ kind: "user_prompt", registry: "userPrompts" satisfies RegistryKey, id: row.id, ref: session.id });
-  const expanded = expandUserPrompt(row.entry, rawArguments);
+  const expanded = host.prompts.user.expand(row.entry, rawArguments);
   return { body: expanded.text, argumentKeys: expanded.argumentKeys };
 }
 
@@ -190,20 +179,20 @@ const LABEL = "the prompt";
 
 type Read = { readonly name: string; readonly entry: IUserPromptEntry };
 
-function checked(text: string, fallback: string | null): Read {
+function checked(prompts: HostPrompts["user"], text: string, fallback: string | null): Read {
   const invalid = (why: string): SessionRefused => new SessionRefused(UserPromptErrorCode.Invalid, why);
   let parsedData: Readonly<Record<string, unknown>> = {};
   let read: Read;
   try {
-    const raw = parseUserPromptMarkdown(text, LABEL);
+    const raw = prompts.parseMarkdown(text, LABEL);
     parsedData = raw.data;
     if (fallback === null && parsedData["name"] === undefined) {
       throw invalid("name is needed: give the prompt a name in the front matter (name: my-prompt)");
     }
-    const parsed = parseUserPromptFile(text, LABEL, [], fallback ?? "", UserPromptOrigin.User);
+    const parsed = prompts.parseFile(text, LABEL, [], fallback ?? "", UserPromptOrigin.User);
     read = { name: parsed.name, entry: parsed.entry };
   } catch (error) {
-    if (error instanceof UserPromptRefused) {
+    if (prompts.isRefused(error)) {
       throw invalid(error.message.slice(`${LABEL}: `.length));
     }
     throw error;
@@ -248,13 +237,13 @@ export async function saveUserPrompt(host: IHost, input: SaveUserPromptInput): P
   const folder = folderOf(host);
   const replacing = input.promptId === undefined ? undefined : find(host, input.promptId);
   const replacingPath = replacing === undefined ? undefined : editable(host, replacing);
-  const { name } = checked(input.text, replacingPath === undefined ? null : basename(replacingPath, ".md"));
+  const { name } = checked(host.prompts.user, input.text, replacingPath === undefined ? null : basename(replacingPath, ".md"));
   const target = resolve(join(folder, `${name}.md`));
   const taken = registered(host).some((one) => nameOf(one) === name && one.id !== replacing?.id) || (existsSync(target) && target !== resolve(replacingPath ?? ""));
   if (taken) {
     throw new SessionConflict(UserPromptErrorCode.Exists, `a prompt named '${name}' already exists`);
   }
-  writeFileAtomic(target, input.text);
+  host.prompts.user.writeFileAtomic(target, input.text);
   if (replacingPath !== undefined && resolve(replacingPath) !== target) {
     rmSync(replacingPath, { force: true });
   }
@@ -276,7 +265,7 @@ export function deleteUserPrompt(host: IHost, promptId: string): Record<string, 
 export async function importUserPrompt(host: IHost, input: UserPromptCallerInput & { readonly text: string; readonly save?: boolean }): Promise<ImportUserPromptOutput> {
   let read: Read;
   try {
-    read = checked(input.text, null);
+    read = checked(host.prompts.user, input.text, null);
   } catch (error) {
     if (error instanceof SessionRefused) {
       return { valid: false, errors: [{ path: "", message: error.message }], preview: null, exists: false, saved: null };
@@ -294,6 +283,6 @@ export function exportUserPrompt(host: IHost, promptId: string): { readonly text
   const found = find(host, promptId);
   const name = nameOf(found);
   const written = fileTextOf(host, found);
-  const named = written !== "" && parseUserPromptMarkdown(written, LABEL).data["name"] !== undefined;
+  const named = written !== "" && host.prompts.user.parseMarkdown(written, LABEL).data["name"] !== undefined;
   return { text: named ? written : userPromptFileText(name, found.entry), fileName: `${name.replaceAll(":", "-")}.md` };
 }

@@ -8,6 +8,8 @@ import { liveSessionEnv } from "../../packages/host/src/Env";
 import type { EnvFixed } from "../../packages/host/src/Env";
 import type { HostSeams } from "../../packages/host/src/HostSeams";
 import type { HostSecrets } from "../../packages/host/src/HostSecrets";
+import type { HostAgentRuntime } from "../../packages/host/src/HostAgentRuntime";
+import { hostAgentRuntime } from "../../packages/host/src/AgentRuntimeBindings";
 import { hostSeams } from "../../packages/host/src/SeamBindings";
 import { isOperator as adminIsOperator } from "../../packages/host/src/methods/Admin";
 import { isOperator, isTenantAdmin } from "../../packages/host/src/methods/Config";
@@ -29,7 +31,7 @@ const quietSecrets = (): HostSecrets => ({
   deleteTenantSecret: async () => {},
 });
 
-const fixedWith = (seams: HostSeams, secrets: HostSecrets): EnvFixed =>
+const fixedWith = (seams: HostSeams, secrets: HostSecrets, agentRuntime: HostAgentRuntime = hostAgentRuntime): EnvFixed =>
   ({
     worker: "test-worker",
     agents: null,
@@ -50,6 +52,7 @@ const fixedWith = (seams: HostSeams, secrets: HostSecrets): EnvFixed =>
     openUnitNow: () => null,
     seams,
     secrets,
+    agentRuntime,
   }) as unknown as EnvFixed;
 
 const seamStub = (over: Partial<HostSeams> = {}): HostSeams => ({
@@ -123,6 +126,13 @@ describe("host seam contract", () => {
     expect(env.trace).toBe(trace);
     expect(env.searchEmbedding).toBe(embedding);
     expect(env.memory?.embedding).toBe(embedding);
+  });
+
+  test("the session environment takes its prompt source from the injected agent runtime", () => {
+    const promptSource = { get: () => null } as never;
+    const agentRuntime: HostAgentRuntime = { ...hostAgentRuntime, promptSource: () => promptSource };
+    const env = liveSessionEnv({ get: () => undefined } as unknown as Context, {} as never, fixedWith(seamStub(), quietSecrets(), agentRuntime));
+    expect(env.prompts).toBe(promptSource);
   });
 
   test("the session environment takes its secrets capability from the injected contract", () => {

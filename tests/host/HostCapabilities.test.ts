@@ -10,6 +10,16 @@ import type { HostSecrets } from "../../packages/host/src/HostSecrets";
 import { resolvePersonality } from "../../packages/host/src/Personalities";
 import { secretsToolRedactor } from "../../packages/host/src/ToolScreen";
 import { webhookSecretPort } from "../../packages/host/src/methods/Webhooks";
+import { modelCatalogueRead } from "../../packages/host/src/methods/ModelCatalogue";
+import { listPrompts } from "../../packages/host/src/methods/Prompts";
+import { validateUiPlugin } from "../../packages/host/src/methods/UiPlugins";
+import { CommunityGate, CommunityGateStore } from "../../packages/host/src/methods/CommunityGate";
+import { marketplaceRows } from "../../packages/host/src/methods/Community";
+import type { HostModelCatalogue } from "../../packages/host/src/HostModelCatalogue";
+import type { HostPrompts } from "../../packages/host/src/HostPrompts";
+import type { HostUiPlugins } from "../../packages/host/src/HostUiPlugins";
+import type { HostMarketplace } from "../../packages/host/src/HostMarketplace";
+import type { IHost } from "../../packages/host/src/Host";
 
 const quietSecrets = (over: Partial<HostSecrets> = {}): HostSecrets => ({
   store: () => null,
@@ -120,6 +130,77 @@ describe("host capability contracts", () => {
 
     failDelete = true;
     await expect(port.delete(ref)).resolves.toBeUndefined();
+  });
+
+  test("prompt listing uses the injected prompts contract", () => {
+    const prompts = {
+      operations: {
+        editable: () => ["title"],
+        known: (id: string) => id,
+        builtin: () => ({ description: "Built-in title", template: "Template", parameters: [] }),
+        readOverride: () => null,
+        fileTextOf: () => "file text",
+      },
+    } as unknown as HostPrompts;
+    const host = {
+      promptsDir: "/injected/prompts",
+      kernel: { root: { prompts: { get: () => undefined }, get: () => undefined } },
+      prompts,
+    } as unknown as IHost;
+    expect(listPrompts(host).items).toEqual([
+      { id: "title", description: "Built-in title", parameters: [], overridden: false, refused: null, version: null },
+    ]);
+  });
+
+  test("model catalogue reads use the injected catalogue contract", async () => {
+    const rows = { labs: [], models: [], providers: [], links: [] };
+    const seen: unknown[] = [];
+    const catalogue = {
+      read: (files: unknown, filter: unknown) => {
+        seen.push([files, filter]);
+        return rows;
+      },
+    } as unknown as HostModelCatalogue;
+    const host = {
+      kernel: { root: { get: (name: string) => (name === "modelsFiles" ? { userPath: "catalogue.json" } : undefined) } },
+      modelCatalogue: catalogue,
+    } as unknown as IHost;
+    expect(await modelCatalogueRead(host, { kind: "model", id: "m" })).toBe(rows as never);
+    expect(seen).toEqual([[{ userPath: "catalogue.json" }, { kind: "model", id: "m" }]]);
+  });
+
+  test("UI plugin validation uses the injected UI contract", () => {
+    const seen: unknown[] = [];
+    const ui = {
+      facts: () => ({ sdkVersion: "0.1.0" }),
+      validateFiles: (files: unknown, facts: unknown) => {
+        seen.push([files, facts]);
+        return { ok: false, problems: ["bad manifest"], unmet: null, manifest: { id: "demo", version: "1.2.3" }, files: files as Record<string, string> };
+      },
+    } as unknown as HostUiPlugins;
+    const result = validateUiPlugin({ files: { "ui.plugin.json": "{}" } }, ui);
+    expect(result).toMatchObject({ ok: false, problems: ["bad manifest"], plugin: "demo", version: "1.2.3" });
+    expect(seen).toHaveLength(1);
+  });
+
+  test("community rows use the injected marketplace store and suffix", () => {
+    const marketplace = {
+      communitySuffix: "@injected-community",
+      marketplaceStore: class {
+        listEngine() {
+          return [{ spec: "clock@injected-community", enabled: true, present: true, entry: "index.js" }];
+        }
+      },
+    } as unknown as HostMarketplace;
+    const gate = new CommunityGateStore(undefined);
+    gate.set(CommunityGate.Allowed);
+    const rows = marketplaceRows(
+      [{ id: "marketplace", module: "@agent-harness/plugin-marketplace/Marketplace", options: { stateDir: "state" } }],
+      gate,
+      false,
+      marketplace,
+    );
+    expect(rows).toEqual([{ id: "clock", module: "index.js", source: "marketplace", options: {}, enabled: true }]);
   });
 
   test("tool redaction and hook scrubbing use the injected secrets capability", async () => {

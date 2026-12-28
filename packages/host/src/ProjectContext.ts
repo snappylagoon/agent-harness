@@ -4,8 +4,8 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import type { AiSkill } from "@agent-harness/agent";
 import { assertNever } from "@agent-harness/core";
 import { EXTERNAL_SKILL_ORIGINS, SkillOrigin } from "@agent-harness/core/SkillOrigin";
-import { PROJECT_SKILLS_SUBDIR } from "@agent-harness/plugin-skills/Authored";
-import { externalSkillRoots, readSkillFolder, skillFolders } from "@agent-harness/plugin-skills/Directory";
+import type { HostSkills } from "./HostSkills";
+import { hostSkills } from "./SkillsBindings";
 import { ProjectContextKind } from "@agent-harness/protocol/ProjectContextKind";
 
 import type { SessionBinding } from "./ProjectBinding";
@@ -130,7 +130,7 @@ export type ScanInput = {
   readonly redact?: (text: string) => string;
 };
 
-export function scanProjectContext(input: ScanInput): ProjectContextScan {
+export function scanProjectContext(input: ScanInput, skillCapabilities: HostSkills = hostSkills): ProjectContextScan {
   if (input.roots.length === 0) {
     return EMPTY_SCAN;
   }
@@ -208,9 +208,9 @@ export function scanProjectContext(input: ScanInput): ProjectContextScan {
 
   for (const root of resolvedRoots) {
     for (const dir of foldersFromRepositoryRoot(root.path).reverse()) {
-      pushSkillDir(join(dir, ...PROJECT_SKILLS_SUBDIR), SkillOrigin.User);
+      pushSkillDir(join(dir, ...skillCapabilities.projectSubdir), SkillOrigin.User);
     }
-    for (const external of externalSkillRoots({ project: root.path, nested: true, sources: EXTERNAL_SKILL_ORIGINS })) {
+    for (const external of skillCapabilities.externalRoots({ project: root.path, nested: true, sources: EXTERNAL_SKILL_ORIGINS })) {
       pushSkillDir(external.dir, external.origin);
     }
   }
@@ -220,13 +220,13 @@ export function scanProjectContext(input: ScanInput): ProjectContextScan {
   for (const skillRoot of skillRoots) {
     let folders: string[];
     try {
-      folders = skillFolders(skillRoot.dir);
+      folders = skillCapabilities.folders(skillRoot.dir);
     } catch {
       continue;
     }
     for (const folder of folders) {
       try {
-        const { skill } = readSkillFolder(folder);
+        const { skill } = skillCapabilities.readFolder(folder);
         if (seenSkillNames.has(skill.name)) {
           continue;
         }
@@ -251,16 +251,16 @@ const SCAN_CACHE_MAX_ENTRIES = 32;
 export type ScanCacheOptions = {
   readonly ttlMs?: number;
   readonly now?: () => number;
-  readonly scan?: (input: ScanInput) => ProjectContextScan;
+  readonly scan?: (input: ScanInput, skillCapabilities: HostSkills) => ProjectContextScan;
 };
 
 /** A short-lived cache of whole scans keyed by the roots (label and path, in order); it never holds a scan for longer than the TTL. */
-export function createScanCache(options: ScanCacheOptions = {}): (input: ScanInput) => ProjectContextScan {
+export function createScanCache(options: ScanCacheOptions = {}): (input: ScanInput, skillCapabilities?: HostSkills) => ProjectContextScan {
   const ttlMs = options.ttlMs ?? SCAN_CACHE_TTL_MS;
   const now = options.now ?? Date.now;
   const scan = options.scan ?? scanProjectContext;
   const entries = new Map<string, { readonly at: number; readonly value: ProjectContextScan }>();
-  return (input) => {
+  return (input, skillCapabilities = hostSkills) => {
     const at = now();
     const key = JSON.stringify(input.roots.map((root) => [root.label ?? null, root.path]));
     const hit = entries.get(key);
@@ -273,7 +273,7 @@ export function createScanCache(options: ScanCacheOptions = {}): (input: ScanInp
     if (entries.size >= SCAN_CACHE_MAX_ENTRIES) {
       entries.clear();
     }
-    const value = scan(input);
+    const value = scan(input, skillCapabilities);
     entries.set(key, { at, value });
     return value;
   };
@@ -325,8 +325,8 @@ export function renderProjectContextInstructions(files: readonly DiscoveredConte
 
 export type ProjectContextItem = { readonly name: string; readonly path: string; readonly content: string; readonly truncated: boolean };
 
-export function readProjectContextItem(input: ScanInput & { readonly kind: ProjectContextKind; readonly name: string }): ProjectContextItem | null {
-  const scan = scanProjectContext(input);
+export function readProjectContextItem(input: ScanInput & { readonly kind: ProjectContextKind; readonly name: string }, skillCapabilities: HostSkills = hostSkills): ProjectContextItem | null {
+  const scan = scanProjectContext(input, skillCapabilities);
   switch (input.kind) {
     case ProjectContextKind.ContextFile: {
       const file = scan.contextFiles.find((one) => one.label === input.name);

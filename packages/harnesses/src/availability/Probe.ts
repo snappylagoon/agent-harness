@@ -3,6 +3,7 @@ import { syncCall } from "@agent-harness/core/SyncCalls";
 export { resolveExecutable } from "./Executable";
 import { HarnessAvailability, HarnessId } from "@agent-harness/core";
 import { antigravityRuntime } from "../acp/AntigravityRuntime";
+import { claudeCliRuntime } from "../claude/Runtime";
 import { codexRuntime } from "../codex/Runtime";
 import { AvailabilityEventKind, INITIAL_AVAILABILITY, reduceAvailability, type HarnessAvailabilityState, type ProbeFinding } from "./Availability";
 import { descriptorOf, NewerVersionPolicy, type HarnessDescriptor } from "./Descriptors";
@@ -132,7 +133,9 @@ export class HarnessProbe {
         ? codexRuntime()
         : descriptor.id === HarnessId.Antigravity
           ? antigravityRuntime()
-          : null
+          : descriptor.id === HarnessId.ClaudeCode
+            ? claudeCliRuntime()
+            : null
       : null;
     const command = runtime === null ? (exe === null ? null : [exe]) : runtime.command;
     if (command === null) {

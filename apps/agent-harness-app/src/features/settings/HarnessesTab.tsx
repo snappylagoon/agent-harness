@@ -13,9 +13,9 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { LoadState, loadState } from "../../client/LoadState";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
-import { notifyError, notifyInfo } from "../../lib/Toast";
+import { notifyError } from "../../lib/Toast";
 import { useCopied } from "../../lib/UseCopied";
-import { showTerminal } from "../terminal/OpenTerminal";
+import { InlineTerminal } from "../terminal/InlineTerminal";
 import { AiIcon } from "../models/AiIcon";
 import { LimitsView } from "../models/LimitsView";
 import { harnessLimits } from "../models/Limits";
@@ -24,8 +24,8 @@ import { newestHarnessResponse } from "../models/HarnessResponses";
 import { CollectionCard, CollectionGrid } from "./CollectionGrid";
 import { ModelsView, withModelsView } from "../models/View";
 import { SettingsCategory, SettingsGroup, SettingsRow } from "./Group";
-import { HarnessActionKind, HarnessTone, SIGN_IN_IDLE, SignInEventKind, SignInPhase, actionText, harnessRows, installButton, signInButton, signInReducer, versionText } from "./HarnessesModel";
-import type { HarnessRow } from "./HarnessesModel";
+import { HarnessActionKind, HarnessTone, SIGN_IN_IDLE, SignInEventKind, SignInPhase, actionText, canStartTerminal, harnessRows, installButton, signInButton, signInReducer, versionText } from "./HarnessesModel";
+import type { HarnessRow, SignInState } from "./HarnessesModel";
 import { useHarnessStatus } from "./UseHarnessStatus";
 
 
@@ -45,71 +45,49 @@ function CopyHint({ text }: { text: string }) {
   );
 }
 
-function SignIn({ row, command }: { row: HarnessRow; command: string }) {
+type TerminalRun = {
+  readonly state: SignInState;
+  readonly start: () => Promise<void>;
+  readonly dismiss: () => void;
+  readonly exited: () => void;
+};
+
+/** A sign-in or install run of one row: it opens the host's terminal, which the row draws under itself. */
+function useTerminalRun(row: HarnessRow): TerminalRun {
   const client = useClient();
+  const queries = useQueryClient();
   const [state, dispatch] = useReducer(signInReducer, SIGN_IN_IDLE);
-  useEffect(() => {
-    if (row.state !== HarnessAvailability.SignedOut) dispatch({ kind: SignInEventKind.AvailabilityChanged });
-  }, [row.state]);
-  const button = signInButton(state);
+  useEffect(() => dispatch({ kind: SignInEventKind.AvailabilityChanged }), [row.state]);
   const start = async () => {
-    if (state.phase !== SignInPhase.Idle && state.phase !== SignInPhase.Failed) return;
+    if (!canStartTerminal(state)) return;
     dispatch({ kind: SignInEventKind.Click });
+    const signIn = row.action.kind === HarnessActionKind.SignIn;
     try {
-      const answer = await client.harnesses.signIn({ harnessId: row.harnessId as never });
+      const input = { harnessId: row.harnessId as never };
+      const answer = signIn ? await client.harnesses.signIn(input) : await client.harnesses.install(input);
       dispatch({ kind: SignInEventKind.Opened, terminalId: answer.terminalId });
-      const shown = await showTerminal(client, answer.terminalId);
-      if (shown.kind === "closed") dispatch({ kind: SignInEventKind.Dismissed });
-      else if (shown.kind === "no_dock") notifyInfo("Sign in runs in a terminal. Open the terminal dock to see it.");
-      else if (shown.kind === "failed") notifyError(new Error(shown.message));
     } catch (error) {
-      dispatch({ kind: SignInEventKind.Failed, message: error instanceof Error ? error.message : "Sign in failed" });
+      dispatch({ kind: SignInEventKind.Failed, message: error instanceof Error ? error.message : signIn ? "Sign in failed" : "Install failed" });
       notifyError(error);
     }
   };
-  return (
-    <>
-      <Button variant="outline" className="h-(--chrome-control-height) shrink-0" disabled={button.disabled} onClick={() => void start()} title={command}>
-        {button.label}
-      </Button>
-      {state.phase === SignInPhase.Waiting ? (
-        <Button variant="ghost" className="h-(--chrome-control-height) shrink-0" onClick={() => dispatch({ kind: SignInEventKind.Dismissed })}>Stop waiting</Button>
-      ) : null}
-    </>
-  );
+  const exited = () => {
+    dispatch({ kind: SignInEventKind.Exited });
+    client.harnesses.status({ refresh: true }).then((answer) => {
+      queries.setQueryData(keys.harnesses.status, (previous: typeof answer | undefined) => newestHarnessResponse(previous, answer));
+    }, notifyError);
+  };
+  return { state, start, exited, dismiss: () => dispatch({ kind: SignInEventKind.Dismissed }) };
 }
 
-function Install({ row, command }: { row: HarnessRow; command: string }) {
-  const client = useClient();
-  const [state, dispatch] = useReducer(signInReducer, SIGN_IN_IDLE);
-  useEffect(() => {
-    if (row.state !== HarnessAvailability.Missing && row.state !== HarnessAvailability.Outdated) {
-      dispatch({ kind: SignInEventKind.AvailabilityChanged });
-    }
-  }, [row.state]);
-  const button = installButton(state);
-  const start = async () => {
-    if (state.phase !== SignInPhase.Idle && state.phase !== SignInPhase.Failed) return;
-    dispatch({ kind: SignInEventKind.Click });
-    try {
-      const answer = await client.harnesses.install({ harnessId: row.harnessId as never });
-      dispatch({ kind: SignInEventKind.Opened, terminalId: answer.terminalId });
-      const shown = await showTerminal(client, answer.terminalId);
-      if (shown.kind === "closed") dispatch({ kind: SignInEventKind.Dismissed });
-      else if (shown.kind === "no_dock") notifyInfo("Install runs in a terminal. Open the terminal dock to see it.");
-      else if (shown.kind === "failed") notifyError(new Error(shown.message));
-    } catch (error) {
-      dispatch({ kind: SignInEventKind.Failed, message: error instanceof Error ? error.message : "Install failed" });
-      notifyError(error);
-    }
-  };
+function TerminalButton({ run, button, command, slot }: { run: TerminalRun; button: { readonly label: string; readonly disabled: boolean }; command: string; slot?: string }) {
   return (
     <>
-      <Button variant="outline" className="h-(--chrome-control-height) shrink-0" disabled={button.disabled} onClick={() => void start()} title={command} data-slot="harness-install-button">
+      <Button variant="outline" className="h-(--chrome-control-height) shrink-0" disabled={button.disabled} onClick={() => void run.start()} title={command} data-slot={slot}>
         {button.label}
       </Button>
-      {state.phase === SignInPhase.Waiting ? (
-        <Button variant="ghost" className="h-(--chrome-control-height) shrink-0" onClick={() => dispatch({ kind: SignInEventKind.Dismissed })}>Stop waiting</Button>
+      {run.state.phase === SignInPhase.Waiting ? (
+        <Button variant="ghost" className="h-(--chrome-control-height) shrink-0" onClick={run.dismiss}>Stop waiting</Button>
       ) : null}
     </>
   );
@@ -118,18 +96,21 @@ function Install({ row, command }: { row: HarnessRow; command: string }) {
 function Row({ row }: { row: HarnessRow }) {
   const text = actionText(row.action);
   const action = row.action;
+  const run = useTerminalRun(row);
+  const update = row.state === HarnessAvailability.Outdated;
   return (
+    <>
     <div className="flex min-h-(--chrome-height) items-center gap-3 px-3 py-1" data-harness={row.harnessId} data-state={row.state} data-action={row.action.kind}>
       <AiIcon provider={row.harnessId} scope="provider" label={row.name} className="size-5 shrink-0" />
       <span className="w-32 shrink-0 truncate text-sm font-medium">{row.name}</span>
       <Badge variant="secondary" className={`shrink-0 ${BADGE_CLASS[row.tone]}`} data-slot="harness-state">{row.label}</Badge>
       <span className="w-40 shrink-0 truncate text-xs text-muted-foreground" data-slot="harness-version">{versionText(row)}</span>
       <code className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={text ?? undefined} data-slot="harness-action">{text ?? ""}</code>
-      {action.kind === HarnessActionKind.SignIn && action.canRun ? <SignIn row={row} command={action.command} /> : null}
+      {action.kind === HarnessActionKind.SignIn && action.canRun ? <TerminalButton run={run} button={signInButton(run.state)} command={action.command} /> : null}
       {action.kind === HarnessActionKind.Install ? (
         <>
           {action.canRun ? (
-            <Install row={row} command={action.command} />
+            <TerminalButton run={run} button={installButton(run.state, update)} command={action.command} slot="harness-install-button" />
           ) : (
             <a
               className={`${buttonVariants({ variant: "outline" })} h-(--chrome-control-height) shrink-0`}
@@ -147,6 +128,10 @@ function Row({ row }: { row: HarnessRow }) {
       ) : null}
       <a className="shrink-0 text-xs text-primary underline-offset-4 hover:underline" href={row.docsUrl} target="_blank" rel="noreferrer">Docs</a>
     </div>
+    {run.state.phase === SignInPhase.Waiting || run.state.phase === SignInPhase.Finished ? (
+      <InlineTerminal key={run.state.terminalId} terminalId={run.state.terminalId} label={`${row.name} terminal`} onEnd={run.exited} />
+    ) : null}
+    </>
   );
 }
 

@@ -346,6 +346,14 @@ shims), `versionArgv`, `minimumVersion`, `recordedVersion` (newest known good), 
 `authStatusArgv: null`: the status command is not known, so the probe cannot tell and treats a working version as `ready`. Their
 versions are placeholders (no vendor login was available); a live check settles them.
 
+**Finding Claude Code.** The desktop engine starts without a PATH, so `claudeCliRuntime()` (`claude/Runtime.ts`) reads it at run time:
+on Windows the PATH is rebuilt from the registry, and `~/.local/bin` (native installer), the npm global folder and the WinGet links
+folder are searched too. The probe, model discovery, turns and the sign-in and install terminals all use it. An npm `.cmd` shim that
+starts `claude.exe` is run as that program.
+
+**Install and update.** A `missing` Claude Code runs Anthropic's own installer (`install.ps1` on Windows, `install.sh` elsewhere; no
+Node needed). An `outdated` one runs `claude update` (`updateArgv`). Codex keeps `npm install -g`.
+
 `HarnessProbe.probe(id)` follows bundle-safety rules: it finds the executable on PATH (with `.cmd` shims on Windows), runs the version
 argv and then the auth-status argv with `Bun.spawn`, `windowsHide`, captured stdout and stderr, a 10 s timeout and a kill of the whole
 tree on timeout (`taskkill /T /F /PID` on Windows). The child env is an allow list (PATH, system root, home and app-data folders,

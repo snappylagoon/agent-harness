@@ -4,6 +4,7 @@ import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { createQueryClient, QueryClientProvider } from "@agent-harness/app/client/Query";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { HarnessesTab } from "@agent-harness/app/features/settings/HarnessesTab";
+import { setTermFactory } from "@agent-harness/app/features/terminal/Xterm";
 import type { AiClient } from "@agent-harness/client-sdk";
 
 import { cleanup, fireEvent, render, waitFor } from "./Dom";
@@ -101,6 +102,21 @@ describe("HarnessesTab", () => {
     world();
     await waitFor(() => expect(rowsOf().length).toBe(4));
     expect(document.querySelector("[data-harness=grok] [data-slot=harness-install-guide]")?.getAttribute("href")).toBe("https://x.ai");
+  });
+
+  test("Install draws its terminal under the row, where Settings has no dock", async () => {
+    setTermFactory(async () => ({
+      write: (_bytes: Uint8Array, done: () => void) => done(), reset: () => undefined, resize: () => undefined, size: () => ({ cols: 80, rows: 24 }),
+      repaint: () => undefined, mount: () => undefined, onData: () => undefined, fit: () => ({ cols: 80, rows: 24 }), focus: () => undefined, dispose: () => undefined,
+    }) as never);
+    try {
+      world();
+      await waitFor(() => expect(rowsOf().length).toBe(4));
+      fireEvent.click(document.querySelector("[data-harness=grok] [data-slot=harness-install-button]")!);
+      await waitFor(() => expect(document.querySelector('[data-slot=inline-terminal][aria-label="Grok terminal"]')).not.toBeNull());
+    } finally {
+      setTermFactory();
+    }
   });
 
   test("a failed read shows the error and no rows", async () => {

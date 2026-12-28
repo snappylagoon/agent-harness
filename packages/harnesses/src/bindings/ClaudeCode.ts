@@ -12,6 +12,7 @@ import type { AiUsage } from "@agent-harness/core/generation/Result";
 import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness/core/Messages";
 import type { AiContent } from "@agent-harness/core/Messages";
 import type { AiResolvedModel } from "@agent-harness/core/models/Catalogue";
+import { claudeCliRuntime } from "../claude/Runtime";
 import { startModelGateway } from "../model-gateway";
 import { documentedHarnessModelLimits } from "../availability/KnownModelLimits";
 import { AGHA_MCP_SERVER, mcpToolName, ownMcpTool } from "@agent-harness/core/McpNames";
@@ -244,6 +245,7 @@ export class ClaudeCodeBinding implements IAiCliBinding {
   readonly imageInput = "native" as const;
   readonly name = NAME;
   readonly executable = "claude";
+  readonly runtime = () => claudeCliRuntime();
   readonly recordedAgainst = RECORDED_AGAINST;
   readonly callIdKey = "claudecode/toolUseId";
   readonly codingTools: readonly string[] = ["Bash", "Read", "Edit", "Write", "Glob", "Grep", "NotebookEdit", "TodoWrite", "Skill"];

@@ -78,6 +78,8 @@ describe("signInReducer", () => {
   const fail: SignInEvent = { kind: SignInEventKind.Failed, message: "no terminal" };
   const changed: SignInEvent = { kind: SignInEventKind.AvailabilityChanged };
   const dismissed: SignInEvent = { kind: SignInEventKind.Dismissed };
+  const exited: SignInEvent = { kind: SignInEventKind.Exited };
+  const finished: SignInState = { phase: SignInPhase.Finished, terminalId: "t1" };
 
   test.each([
     { from: SIGN_IN_IDLE, event: click, to: opening },
@@ -87,6 +89,10 @@ describe("signInReducer", () => {
     { from: opening, event: changed, to: SIGN_IN_IDLE },
     { from: waiting, event: changed, to: SIGN_IN_IDLE },
     { from: waiting, event: dismissed, to: SIGN_IN_IDLE },
+    { from: waiting, event: exited, to: finished },
+    { from: opening, event: exited, to: opening },
+    { from: finished, event: click, to: opening },
+    { from: finished, event: changed, to: SIGN_IN_IDLE },
     { from: failed, event: dismissed, to: SIGN_IN_IDLE },
     { from: opening, event: click, to: opening },
     { from: waiting, event: click, to: waiting },

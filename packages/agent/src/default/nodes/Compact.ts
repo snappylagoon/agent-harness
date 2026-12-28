@@ -1,279 +1,149 @@
-import { APPLY_CHECKPOINTS, OPERATIONS, aiMessageExtensions, type AiMessage, type ApplyCheckpoints } from "@agent-harness/core";
-import { AiNode, AiNodeOutput, AiOutcome } from "../../engine/Node";
+import { AiCallErrorKind, aiCallError } from "@agent-harness/core/Authoring";
+import { AiErrorCode, OPERATIONS, aiMessageExtensions, roughTokenCounter } from "@agent-harness/core";
+import { AiNode, AiNodeOutput } from "../../engine/Node";
 import type { AiNodeInput } from "../../engine/Node";
 import type { AiGraphStep } from "../../engine/Step";
-import { shrinkOldToolOutputs } from "../../engine/Shrink";
 import { HookEvent } from "../../hooks/Names";
-import type { AiCheckpoint } from "../../records/Checkpoint";
-import { aiAgentContextAppended, aiAgentContextSentMessages, aiAgentContextSummaries } from "../../records/Context";
+import { aiAgentContextEstimatedTokens } from "../../records/Context";
 import type { AiAgentContext } from "../../records/Context";
-import {
-  AiContextCompactedSchema,
-  AiGeneratedExtension,
-  AiSummaryFailedExtension,
-  hiddenIds,
-  stepMessage,
-} from "../../records/Messages";
-import { KEEP_RECENT_BATCHES } from "../Defaults";
-import { CHECKPOINT_DECISION, shouldApplyCheckpoint } from "./CompactPolicy";
-import { AiRead, messagesRead } from "./Read";
-import { capSpent, resolveOperation } from "./SideCall";
-import { Summarize } from "./Summarize";
+import { AiContextCompactedSchema, AiContextCompactedExtension, stepMessage } from "../../records/Messages";
+import { operationSettings } from "../../records/Settings";
+import { resolveOperation } from "./SideCall";
+import { COMPACTION_NODE, compactionFailureMessage, compactionPass, limitsOf } from "../compaction/Pass";
+import type { CompactionMade, CompactionPass } from "../compaction/Pass";
+import { CompactStateKind } from "../compaction/Machine";
 
-/** The stages of one compaction pass. `Measuring` is the start; the other states say what the pass found. */
-export const CompactState = {
-  Measuring: "measuring",
-  UnderThreshold: "under_threshold",
-  StillOver: "still_over",
-  CheckpointReady: "checkpoint_ready",
-  Gap: "gap",
-  SummarizerFailed: "summarizer_failed",
-  Done: "done",
-} as const;
-export type CompactState = (typeof CompactState)[keyof typeof CompactState];
+/** How much the input has to grow, as a share of the trigger, before a short pass is tried again. */
+export const RETRY_GROWTH_SHARE = 0.1;
 
-export const CompactEvent = {
-  SizeUnder: "size_under",
-  SizeOver: "size_over",
-  CheckpointApplied: "checkpoint_applied",
-  Pruned: "pruned",
-  NothingToApply: "nothing_to_apply",
-  SummarizerOk: "summarizer_ok",
-  SummarizerError: "summarizer_error",
-  NothingToSummarise: "nothing_to_summarise",
-  CadenceDue: "cadence_due",
-  CadenceEmpty: "cadence_empty",
-} as const;
-export type CompactEvent = (typeof CompactEvent)[keyof typeof CompactEvent];
+const COMPACT = OPERATIONS["compaction.context"].id;
 
-const S = CompactState;
-const E = CompactEvent;
-
-/**
- * Transition table (an event not listed for a state leaves it unchanged: a stale event):
- *
- * | state            | event                                  | next             |
- * |------------------|----------------------------------------|------------------|
- * | measuring        | size_under                             | under_threshold  |
- * | measuring        | size_over                              | still_over       |
- * | measuring        | cadence_due (under threshold, policy)  | still_over       |
- * | still_over       | checkpoint_applied / pruned            | checkpoint_ready |
- * | still_over       | nothing_to_apply                       | gap              |
- * | still_over       | cadence_empty (cadence: no call, no prune) | done         |
- * | checkpoint_ready | size_under                             | done             |
- * | checkpoint_ready | size_over                              | still_over       |
- * | gap              | summarizer_ok / nothing_to_summarise   | done             |
- * | gap              | summarizer_error                       | summarizer_failed|
- */
-export function nextCompactState(state: CompactState, event: CompactEvent): CompactState {
-  switch (state) {
-    case S.Measuring:
-      return event === E.SizeUnder ? S.UnderThreshold : event === E.SizeOver || event === E.CadenceDue ? S.StillOver : state;
-    case S.StillOver:
-      if (event === E.CadenceEmpty) {
-        return S.Done;
-      }
-      return event === E.CheckpointApplied || event === E.Pruned ? S.CheckpointReady : event === E.NothingToApply ? S.Gap : state;
-    case S.CheckpointReady:
-      return event === E.SizeUnder ? S.Done : event === E.SizeOver ? S.StillOver : state;
-    case S.Gap:
-      if (event === E.SummarizerOk || event === E.NothingToSummarise) {
-        return S.Done;
-      }
-      return event === E.SummarizerError ? S.SummarizerFailed : state;
-    case S.UnderThreshold:
-    case S.SummarizerFailed:
-    case S.Done:
-      return state;
-    default:
-      return state satisfies never;
-  }
+/** The block of a pass as the session stores it, or null when the pass made none. */
+export function blockToSave(made: CompactionMade | null) {
+  return made === null
+    ? null
+    : {
+        content: made.block.text,
+        coveredTurnIds: made.coveredTurnIds,
+        throughMessageId: made.throughMessageId,
+        producedBy: made.block.address,
+        tokenCount: made.block.tokens,
+        replacedTokenCount: made.block.usage.inputTokens,
+        skills: made.block.skills.flatMap((part) => (part.source === null || part.source === undefined ? [] : [String(part.source.name)])),
+      };
 }
 
-type RecordFields = {
-  readonly activeSummaryId?: string;
-  readonly covers?: readonly string[];
-  readonly shrunkToolUseIds?: readonly string[];
-  readonly dedupedSkills?: boolean;
-};
-
-export type CompactOptions = NonNullable<ConstructorParameters<typeof Summarize>[0]> & {
-  /** Stage 2: cut old tool results and drop repeated skill payloads before a summary is made. Default off. */
-  readonly pruneToolOutputs?: boolean;
-  /** Stage 1 may bind a stored checkpoint (at turn start, or when the window is at risk). Default on. */
-  readonly bindCheckpoints?: boolean;
-  /** When a ready checkpoint is bound: on_threshold (only over the threshold) or on_cadence (also under it, at turn start). Default on_threshold. */
-  readonly applyCheckpoints?: ApplyCheckpoints;
-};
-
 /**
- * Compaction in stages: size check, then bind a ready checkpoint (no call), then a deterministic shrink, then the
- * summarizer for the gap. The summarizer is `Summarize`, unchanged.
+ * The size check before every model call, and the compaction when the input is over the trigger
+ * (docs/COMPACTION.md). The settings are read from the context at run time; `compaction.context.enabled` alone turns it off.
  */
 export class Compact extends AiNode {
-  readonly pruneToolOutputs: boolean;
-  readonly bindCheckpoints: boolean;
-  readonly applyCheckpoints: ApplyCheckpoints;
-  readonly summarizer: Summarize;
-
-  constructor(options: CompactOptions = {}) {
-    super(options.name ?? OPERATIONS["summaries.session"].id);
-    this.pruneToolOutputs = options.pruneToolOutputs ?? false;
-    this.bindCheckpoints = options.bindCheckpoints ?? true;
-    this.applyCheckpoints = options.applyCheckpoints ?? APPLY_CHECKPOINTS.OnThreshold;
-    this.summarizer = new Summarize(options);
+  constructor(options: { readonly name?: string } = {}) {
+    super(options.name ?? COMPACTION_NODE);
   }
 
   async run(input: AiNodeInput, step: AiGraphStep): Promise<AiNodeOutput> {
-    const summarizer = this.summarizer;
-    let context = input.context;
-    if (summarizer.blockedByFailure(context)) {
+    const context = input.context;
+    if (!operationSettings(context.settings.operations, COMPACT).enabled || (await this.tooSoon(context, step))) {
       return AiNodeOutput.success();
     }
-    const over = await summarizer.threshold(context, step.generator);
-    const fits = (ctx: AiAgentContext): boolean => over !== null && summarizer.size(ctx) <= over;
-    const cadence = fits(context) && (await this.cadenceDue(context, over, step));
-    let state: CompactState = nextCompactState(
-      CompactState.Measuring,
-      cadence ? CompactEvent.CadenceDue : fits(context) ? CompactEvent.SizeUnder : CompactEvent.SizeOver,
+    const controller = new AbortController();
+    if (step.cancellation.requested !== null) {
+      controller.abort();
+    } else {
+      void step.cancellation.wait().then(() => controller.abort());
+    }
+    const host = step.compaction;
+    const { address } = resolveOperation(context.settings.operations, COMPACT, context.settings.modelId, step.prompts);
+    let announced: { readonly tokens: number; readonly limit: number; readonly inTurn: boolean; readonly covers: number; readonly kept: number } | null = null;
+    const mode = operationSettings(context.settings.operations, COMPACT).options.trigger_mode;
+    const pass = await compactionPass(
+      context,
+      {
+        generator: step.generator,
+        prompts: step.prompts,
+        redact: step.redact,
+        ids: step.ids,
+        caller: context.turn.caller,
+        signal: controller.signal,
+        host,
+        runningTurnId: step.emit.turnId,
+        report: step.emit,
+        now: () => step.clock.now(),
+      },
+      {
+        starting: (about) => {
+          announced = about;
+          step.hooks.emit(HookEvent.PreCompact, {
+            node: this.name,
+            reason: mode === "every_tokens" ? "over_limit" : "over_ratio",
+            scope: about.inTurn ? "tool_loop" : "turns",
+            estimated_tokens: about.tokens,
+            limit: Math.max(0, about.limit),
+            covers: Math.max(1, about.covers),
+            kept: about.kept,
+            address,
+          });
+        },
+      },
     );
-    const emitted: AiMessage[] = [];
-    const tried = { checkpoint: false, prune: false };
-    while (state === CompactState.StillOver) {
-      const tokensBefore = summarizer.size(context);
-      let fields: RecordFields | null = null;
-      let event: CompactEvent = CompactEvent.NothingToApply;
-      if (!tried.checkpoint) {
-        tried.checkpoint = true;
-        const ready = this.canBind(context, tokensBefore, await this.hardLimit(context, step)) ? this.readyCheckpoint(context, over) : null;
-        if (ready !== null) {
-          fields = { activeSummaryId: ready.checkpoint.id, covers: ready.covers };
-          event = CompactEvent.CheckpointApplied;
-        }
-      }
-      if (fields === null && this.pruneToolOutputs && !tried.prune && !cadence) {
-        tried.prune = true;
-        fields = this.shrunk(context);
-        event = CompactEvent.Pruned;
-      }
-      if (fields !== null) {
-        this.announce(context, step, over, tokensBefore, fields.covers?.length ?? 0);
-        const id = step.ids();
-        const draft = this.record(id, tokensBefore, tokensBefore, fields);
-        const staged = this.record(id, tokensBefore, summarizer.size(aiAgentContextAppended(context, draft)), fields);
-        context = aiAgentContextAppended(context, staged);
-        emitted.push(staged);
-      } else {
-        event = cadence ? CompactEvent.CadenceEmpty : CompactEvent.NothingToApply;
-      }
-      state = nextCompactState(state, event);
-      if (state === CompactState.CheckpointReady) {
-        state = nextCompactState(state, fits(context) ? CompactEvent.SizeUnder : CompactEvent.SizeOver);
-      }
+    if (pass.state.kind === CompactStateKind.Cancelled) {
+      return AiNodeOutput.canceled(step.cancellation.requested ?? "canceled", { messages: pass.messages });
     }
-    if (state !== CompactState.Gap) {
-      return AiNodeOutput.success(emitted);
+    const messages = await this.stored(pass, step);
+    const made = pass.made;
+    const told = announced as { readonly limit: number; readonly inTurn: boolean } | null;
+    if (made !== null && told !== null) {
+      step.hooks.emit(HookEvent.PostCompact, {
+        node: this.name,
+        scope: made.inTurn ? "tool_loop" : "turns",
+        summary_message_id: made.message.id!,
+        covers: made.covers.length,
+        kept_messages: made.block.kept.map((one) => one.id),
+        skipped_messages: [],
+        tokens: made.block.tokens,
+        target_tokens: made.block.tokens,
+        over_budget: false,
+        estimated_tokens_before: pass.tokensBefore,
+        estimated_tokens_after: pass.tokensAfter,
+        address: made.block.address,
+        limit: Math.max(0, told.limit),
+      });
     }
-    const out = await summarizer.run({ context }, step);
-    if (out.outcome !== AiOutcome.Success) {
-      return out;
+    if (pass.state.kind === CompactStateKind.Failed) {
+      const error = aiCallError({
+        kind: AiCallErrorKind.Request,
+        code: AiErrorCode.ContextOverflow,
+        message: compactionFailureMessage({ ...pass, state: pass.state }),
+        retryable: false,
+      });
+      return AiNodeOutput.failed(error, messages);
     }
-    const failed = out.messages.some((message) => aiMessageExtensions(message, AiSummaryFailedExtension).length > 0);
-    const event = failed ? CompactEvent.SummarizerError : out.messages.length === 0 ? CompactEvent.NothingToSummarise : CompactEvent.SummarizerOk;
-    nextCompactState(state, event);
-    return AiNodeOutput.success([...emitted, ...out.messages]);
+    return AiNodeOutput.success(messages);
   }
 
-  /** Checkpoints bind at turn start: when the turn has generated nothing yet, or when the window itself is at risk. */
-  private canBind(context: AiAgentContext, size: number, hardLimit: number): boolean {
-    if (!this.bindCheckpoints) {
+  /** Stores the block first, so that the record of the pass can name it. */
+  private async stored(pass: CompactionPass, step: AiGraphStep) {
+    const block = blockToSave(pass.made);
+    const id = block === null || step.compaction === null ? null : await step.compaction.saveBlock(block);
+    if (id === null) {
+      return pass.messages;
+    }
+    const last = pass.messages.at(-1)!;
+    const [record] = aiMessageExtensions(last, AiContextCompactedExtension);
+    return [...pass.messages.slice(0, -1), stepMessage([AiContextCompactedSchema.parse({ ...record!, activeSummaryId: id })], { id: last.id })];
+  }
+
+  /** After a pass that could not get under the trigger, another one waits until the input grew, unless it cannot be sent. */
+  private async tooSoon(context: AiAgentContext, step: AiGraphStep): Promise<boolean> {
+    const messages = context.turn.messages;
+    const at = messages.findLastIndex((message) => aiMessageExtensions(message, AiContextCompactedExtension).some((record) => record.outcome !== null));
+    if (at < 0 || aiMessageExtensions(messages[at]!, AiContextCompactedExtension).at(-1)!.outcome !== "short") {
       return false;
     }
-    return !this.generated(context) || size > hardLimit;
-  }
-
-  /** Under the threshold, at turn start, the cadence policy may still bind a ready checkpoint (never a call, never a prune). */
-  private async cadenceDue(context: AiAgentContext, over: number | null, step: AiGraphStep): Promise<boolean> {
-    if (!this.bindCheckpoints || this.applyCheckpoints !== APPLY_CHECKPOINTS.OnCadence) {
-      return false;
-    }
-    const ready = this.readyCheckpoint(context, over);
-    if (ready === null) {
-      return false;
-    }
-    const size = this.summarizer.size(context);
-    return (
-      shouldApplyCheckpoint({
-        policy: this.applyCheckpoints,
-        size,
-        over,
-        atTurnStart: !this.generated(context),
-        coveredTurns: ready.checkpoint.coveredTurnIds.length,
-        keepRecentTurns: this.summarizer.keepRecentTurns,
-        windowAtRisk: size > (await this.hardLimit(context, step)),
-      }) === CHECKPOINT_DECISION.Apply
-    );
-  }
-
-  private generated(context: AiAgentContext): boolean {
-    return context.turn.messages.some((message) => aiMessageExtensions(message, AiGeneratedExtension).length > 0);
-  }
-
-  private async hardLimit(context: AiAgentContext, step: AiGraphStep): Promise<number> {
-    return this.summarizer.windowShare(context, step.generator, 1);
-  }
-
-  /** The newest stored checkpoint whose covered messages all lie before the recent-turns boundary and are not covered yet. */
-  private readyCheckpoint(context: AiAgentContext, over: number | null): { checkpoint: AiCheckpoint; covers: string[] } | null {
-    const before = new Set(this.summarizer.covered(context, over).flatMap((message) => (message.id === null ? [] : [message.id])));
-    const present = new Set(context.messages.flatMap((message) => (message.id === null ? [] : [message.id])));
-    const hidden = hiddenIds(context.messages);
-    const known = aiAgentContextSummaries(context);
-    let best: { checkpoint: AiCheckpoint; covers: string[] } | null = null;
-    for (const checkpoint of context.availableSummaries) {
-      const covers = checkpoint.coveredMessageIds.filter((id) => present.has(id));
-      if (known.has(checkpoint.id) || covers.length === 0 || covers.some((id) => hidden.has(id) || !before.has(id))) {
-        continue;
-      }
-      const better =
-        best === null ||
-        checkpoint.revision > best.checkpoint.revision ||
-        (checkpoint.revision === best.checkpoint.revision && covers.length > best.covers.length);
-      if (better) {
-        best = { checkpoint, covers };
-      }
-    }
-    return best;
-  }
-
-  /** The deterministic shrink: tool results older than the recent batches, and repeated skill payloads. Null when it changes nothing. */
-  private shrunk(context: AiAgentContext): RecordFields | null {
-    const inFlight = new Set(context.turn.messages.flatMap((message) => (message.id === null ? [] : [message.id])));
-    const cut = shrinkOldToolOutputs(aiAgentContextSentMessages(context), {
-      keepRecentBatches: this.summarizer.keepRecentBatches ?? KEEP_RECENT_BATCHES,
-      inFlight,
-    });
-    return cut.toolUseIds.length === 0 && !cut.dedupedSkills ? null : { shrunkToolUseIds: cut.toolUseIds, dedupedSkills: cut.dedupedSkills };
-  }
-
-  private record(id: string, tokensBefore: number, tokensAfter: number, fields: RecordFields): AiMessage {
-    return stepMessage([AiContextCompactedSchema.parse({ node: this.name, tokensBefore, tokensAfter, ...fields })], { id });
-  }
-
-  private announce(context: AiAgentContext, step: AiGraphStep, over: number | null, tokensBefore: number, covers: number): void {
-    const { spec, address } = resolveOperation(context.settings.operations, OPERATIONS["summaries.session"].id, context.settings.modelId, step.prompts);
-    if (capSpent(context, 0, spec.cap) !== null) {
-      return;
-    }
-    step.hooks.emit(HookEvent.PreCompact, {
-      node: this.name,
-      reason: this.summarizer.reason(over),
-      scope: "turns",
-      estimated_tokens: tokensBefore,
-      limit: over,
-      covers,
-      kept: messagesRead(context, AiRead.Transcript).length,
-      address,
-    });
+    const { trigger, hardLimit } = await limitsOf(context, step.generator);
+    // The growth is counted on the new messages alone: the whole input is counted by the provider or roughly, and the two differ.
+    const grown = roughTokenCounter(messages.slice(at + 1).filter((message) => message.role.sent));
+    return aiAgentContextEstimatedTokens(context) <= hardLimit && grown < Math.max(1, Math.trunc(trigger * RETRY_GROWTH_SHARE));
   }
 }

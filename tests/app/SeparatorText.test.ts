@@ -56,19 +56,19 @@ describe("the live feed keeps the separators it knows", () => {
     expect(state.separators).toHaveLength(kept);
   });
 
-  test("operation.started for summaries.session adds a running compaction, and the separator completes it in place", () => {
+  test("operation.started for compaction.context adds a running compaction, and the separator completes it in place", () => {
     let state = emptyLiveTurn("hi", "t1");
-    state = reduceFeed(state, { e: { seq: 1, kind: "operation.started", operation: "summaries.session", node: "compaction", runId: "run_1", trigger: "turn" } });
+    state = reduceFeed(state, { e: { seq: 1, kind: "operation.started", operation: "compaction.context", node: "compaction", runId: "run_1", trigger: "turn" } });
     expect(state.parts).toEqual([{ kind: "compaction", node: "compaction", status: "running" }]);
     const separator = { kind: "compacted", summaryId: "sum_2", summaryMessageId: null, revision: 2, turnsCovered: 1, tokensBefore: 120_000, tokensAfter: 18_500, trigger: "tokens", placement: "during" } as const;
     state = reduceFeed(state, { e: { seq: 2, kind: "turn.separator", separator } });
     expect(state.parts).toEqual([{ kind: "compaction", node: "compaction", status: "done", separator }]);
   });
 
-  test("operation.failed or operation.skipped for summaries.session ends the running compaction as failed", () => {
+  test("operation.failed or operation.skipped for compaction.context ends the running compaction as failed", () => {
     let state = emptyLiveTurn("hi", "t1");
-    state = reduceFeed(state, { e: { seq: 1, kind: "operation.started", operation: "summaries.session", node: "compaction", runId: "run_1", trigger: "turn" } });
-    state = reduceFeed(state, { e: { seq: 2, kind: "operation.failed", run: { operation: "summaries.session" } } });
+    state = reduceFeed(state, { e: { seq: 1, kind: "operation.started", operation: "compaction.context", node: "compaction", runId: "run_1", trigger: "turn" } });
+    state = reduceFeed(state, { e: { seq: 2, kind: "operation.failed", run: { operation: "compaction.context" } } });
     expect(state.parts).toEqual([{ kind: "compaction", node: "compaction", status: "failed" }]);
   });
 });

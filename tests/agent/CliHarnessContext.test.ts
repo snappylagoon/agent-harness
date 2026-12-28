@@ -22,7 +22,6 @@ import {
 } from "@agent-harness/core";
 import { CodexBinding } from "@agent-harness/harnesses";
 import { CodexModelRouteKind } from "@agent-harness/harnesses/codex/Protocol";
-import type { Compact } from "@agent-harness/agent/default/nodes/Operations";
 import { registryAgent } from "@agent-harness/plugin-agent/Host";
 import type { Context } from "@agent-harness/kernel";
 import { agentContext, user } from "./EngineSupport";
@@ -46,17 +45,6 @@ describe("registryAgent", () => {
       get: () => undefined,
     } as unknown as Context;
   }
-
-  test("a failed model lookup uses the registry agent's fixed compaction setting", async () => {
-    const agent = await registryAgent(registryContext(), {
-      name: "agent",
-      model: "fake:model",
-      provenance: false,
-      settings: { operations: { compaction: { options: { summarize_over_tokens: 180_000 } } } },
-    });
-    const node = agent.graph.nodes.get("compaction") as Compact;
-    expect(await node.summarizer.threshold(agentContext(), agent.generator)).toBe(180_000);
-  });
 
   test.each([
     ["harnessCwd wins over workspace", { workspace: "/proj/root", harnessCwd: "/code/repo" }, "/code/repo"],

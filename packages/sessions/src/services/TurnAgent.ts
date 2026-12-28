@@ -1,3 +1,4 @@
+import type { IAiCompactionHost } from "@agent-harness/agent";
 
 import {
   type HookRunScope,
@@ -39,6 +40,7 @@ export async function resumption(
   seq: number,
   hooks: HookRunScope | null = null,
   steerDelivery: IAiSteerDelivery | null = null,
+  compaction: IAiCompactionHost | null = null,
 ): Promise<{ readonly run: AiAgentRun }> {
   const stored = [...(await env.uow.messages.ofTurns([turn.id]))].sort((a, b) => a.sequence - b.sequence);
   const messages = [...history, ...stored.map((each) => each.message)];
@@ -53,6 +55,7 @@ export async function resumption(
     traceparent: request.traceparent,
     hooks,
     steerDelivery,
+    compaction,
   });
   return { run: resumedRun };
 }

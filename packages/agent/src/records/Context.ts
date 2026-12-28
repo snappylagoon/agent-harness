@@ -33,7 +33,7 @@ import type { AiToolCall } from "../tools/Call";
 import { availableSkills, onDemand, skillsByName, visibleSkills } from "../skills/Listing";
 import { callsOf } from "./Calls";
 import { withCatalog, withSkillsNote } from "./Catalog";
-import { cutToolResults, dedupeSkillParts } from "../engine/Shrink";
+import { KEEP_CHARS, cutToolResults, dedupeSkillParts } from "../engine/Shrink";
 import { AiCheckpointSchema, type AiCheckpoint, KEPT_LEAD, SUMMARY_LEAD } from "./Checkpoint";
 import { STEP, AiContextCompactedExtension, type AiContextCompacted, AiGeneratedExtension, AiSummarizedExtension, compactionsOf, hiddenIds, recalledIn, summariesOf } from "./Messages";
 import { AiDecimalSchema, decimalAdd } from "./Money";
@@ -278,7 +278,7 @@ export function aiAgentContextSentMessages(
   }
   const compactions = compactionsOf(context.messages);
   const checkpoints = appliedCheckpoints(context, compactions);
-  const shrunk = new Set(compactions.flatMap((one) => one.shrunkToolUseIds));
+  const shrunk = shrunkResults(compactions);
   for (const [checkpointId, made] of checkpoints) {
     const first = context.messages.find((message) => message.id !== null && made.covers.has(message.id))?.id ?? null;
     if (first !== null) {
@@ -300,6 +300,17 @@ export function aiAgentContextSentMessages(
     }
   }
   return compactions.some((one) => one.dedupedSkills) ? dedupeSkillParts(shown) : shown;
+}
+
+/** The characters kept of each cut tool result; a later record wins. */
+function shrunkResults(compactions: readonly AiContextCompacted[]): ReadonlyMap<string, number> {
+  const found = new Map<string, number>();
+  for (const one of compactions) {
+    for (const id of one.shrunkToolUseIds) {
+      found.set(id, one.shrunkKeepChars[id] ?? KEEP_CHARS);
+    }
+  }
+  return found;
 }
 
 type AppliedCheckpoint = { readonly covers: ReadonlySet<string>; readonly message: AiMessage; readonly checkpoint: AiCheckpoint };
@@ -332,7 +343,9 @@ function appliedCheckpoints(
     }
     const said = checkpoint.kept.map((one) => saidBlock(one.id, one.text));
     const kept = said.length > 0 ? `\n\n${KEPT_LEAD}\n\n${said.join("\n\n")}` : "";
-    const message = aiMessageFromText(AiRole.USER, `${SUMMARY_LEAD}\n\n${checkpoint.content}${kept}`, { id: checkpoint.id });
+    // A compact block is stored as the model reads it; an older checkpoint holds only its body.
+    const content = checkpoint.content.startsWith(SUMMARY_LEAD) ? checkpoint.content : `${SUMMARY_LEAD}\n\n${checkpoint.content}`;
+    const message = aiMessageFromText(AiRole.USER, `${content}${kept}`, { id: checkpoint.id });
     found.set(checkpoint.id, { covers: new Set(record.covers), message, checkpoint });
   }
   return found;

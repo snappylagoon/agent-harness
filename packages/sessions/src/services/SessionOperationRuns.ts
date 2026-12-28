@@ -1,8 +1,8 @@
 
-import { CompactionKind, runOperation } from "@agent-harness/agent";
-import type { AiAgent, AiAgentContext } from "@agent-harness/agent";
+import { CompactionKind, blockToSave, runOperation } from "@agent-harness/agent";
+import type { AiAgent, AiAgentContext, IAiCompactionHost } from "@agent-harness/agent";
 import type { TitleInput } from "@agent-harness/agent/Authoring";
-import { AiSummarizedExtension } from "@agent-harness/agent/Authoring";
+import { AiContextCompactedExtension, AiContextCompactedSchema, AiTurnSummarizedExtension, stepMessage } from "@agent-harness/agent/Authoring";
 import {
   SessionActionErrorCode,
   aiMessageModelText,
@@ -19,17 +19,22 @@ import type { OperationRunStatus, OperationUsage } from "@agent-harness/core/Aut
 import type { AiTitle } from "@agent-harness/core/Authoring";
 import { SessionAction } from "../Access";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
+import { sessionCompactionHost } from "../CompactionHost";
+import { graphKind } from "../graphs/Kinds";
 import { hydrate } from "../Hydrate";
-import { newJournalPolicy } from "../JournalPolicy";
+import { journalPolicyOf, newJournalPolicy } from "../JournalPolicy";
+import type { JournalPolicy } from "../JournalPolicy";
 import { attemptMessageId, latestRunOf, newPersonRun } from "../OperationRuns";
 import { SessionState, SummaryTrigger } from "../records";
 import type { SessionOperationAttempt, SessionOperationRun } from "../records";
 import { SessionJournal } from "../SessionJournal";
 import { offeringPricesOf, recordUsage, settleTurn } from "../Usage";
+import { loadRunSettings } from "./TurnStart";
+import type { Session, SessionTurn } from "../records";
 import { operationContext, operationContextFor, runSettingsOf } from "./SessionOperations";
 import { emitThrough, sideCallContext } from "./SessionSideCalls";
 import { updateSession } from "./Sessions";
-import { loadSession, requireInput, requireState, timelineOf } from "./Support";
+import { loadSession, requireInput, requireState, sessionEmbeddingOf, timelineOf } from "./Support";
 import type { SessionEnv } from "./Support";
 
 export const TITLE_TURNS = 2;
@@ -159,7 +164,7 @@ const nothingToRun = (why: string): SessionRefused => new SessionRefused(Session
 
 const MANUAL: Partial<Record<OperationId, Manual>> = {
   [OPERATIONS["title.generate"].id]: titleNow,
-  [OPERATIONS["summaries.session"].id]: summaryNow,
+  [OPERATIONS["compaction.context"].id]: compactNow,
 };
 
 export async function runSessionOperation(env: SessionEnv, input: RunSessionOperationInput): Promise<RunSessionOperationOutput> {
@@ -178,7 +183,7 @@ export type OperationUnit = <T>(work: (env: SessionEnv) => Promise<T>) => Promis
 
 /** Same as runSessionOperation, but a summary makes its model call outside the unit, so a slow call does not hold the database connection. */
 export async function runSessionOperationApart(inUnit: OperationUnit, input: RunSessionOperationInput): Promise<RunSessionOperationOutput> {
-  if (input.operation !== OPERATIONS["summaries.session"].id) {
+  if (input.operation !== OPERATIONS["compaction.context"].id) {
     return await inUnit((env) => runSessionOperation(env, input));
   }
   const gathered = await inUnit((env) => gatherSummary(env, input));
@@ -192,7 +197,8 @@ export async function runSessionOperationApart(inUnit: OperationUnit, input: Run
     async (read) => await inUnit(async (env) => await read(env.uow)),
   );
   const prepared: PreparedSummary = { agent, context, headId: gathered.headId };
-  const outcome = await prepared.agent.compact(prepared.context, { instructions: input.input?.guidance ?? null });
+  const host = await inUnit(async (env) => await compactionHostOf(env, input, gathered.session.id, async (work) => await inUnit(work)));
+  const outcome = await prepared.agent.compact(prepared.context, { instructions: input.input?.guidance ?? null, host });
   return await inUnit(async (env) => {
     const run = await storeSummary(env, input, prepared, outcome);
     return { run: await viewOf(env, run), result: run.result };
@@ -257,11 +263,48 @@ async function titleNow(env: SessionEnv, input: RunSessionOperationInput): Promi
   return await storedRun(env, outcome.run.id);
 }
 
-async function summaryNow(env: SessionEnv, input: RunSessionOperationInput): Promise<SessionOperationRun> {
+/** The journal policy of a compaction made by hand: what the session keeps, and always the separator. */
+async function compactionPolicy(env: SessionEnv, session: Session, timelineId: string): Promise<JournalPolicy> {
+  const { config, runtime } = await loadRunSettings(env, session);
+  const kind = runtime !== null ? graphKind(runtime.graph) : null;
+  return { ...journalPolicyOf(kind, config, timelineId, false, session.parentSessionId !== null), summary: true };
+}
+
+function manualJournal(env: SessionEnv, session: Session, head: SessionTurn, policy: JournalPolicy): SessionJournal {
+  return new SessionJournal(env.uow, session, head, policy, {
+    screen: env.screen,
+    offering: offeringPricesOf(env.client),
+    embeddingModel: sessionEmbeddingOf(env)?.model ?? null,
+    summaryTrigger: SummaryTrigger.Manual,
+    now: () => env.clock.now(),
+  });
+}
+
+/** The compaction host of a pass made by hand; every read and write is one unit of `within`. */
+async function compactionHostOf(
+  env: SessionEnv,
+  input: RunSessionOperationInput,
+  sessionId: string,
+  within: <T>(work: (env: SessionEnv) => Promise<T>) => Promise<T>,
+): Promise<IAiCompactionHost> {
+  const { session, timeline, turns } = await summaryScope(env, input);
+  const head = turns[turns.length - 1]!;
+  const policy = await compactionPolicy(env, session, timeline.id);
+  const messages = await env.uow.messages.ofTurns(turns.map((turn) => turn.id));
+  return sessionCompactionHost({
+    sessionId,
+    turns: new Map(messages.flatMap((row) => (row.message.id === null ? [] : [[row.message.id, row.turnId] as const]))),
+    memory: policy.memory,
+    journal: async (work) => await within(async (unit) => await work(manualJournal(unit, session, head, policy))),
+  });
+}
+
+async function compactNow(env: SessionEnv, input: RunSessionOperationInput): Promise<SessionOperationRun> {
   const scope = await summaryScope(env, input);
   const { agent, context } = await operationContext(env, scope.session, scope.history, input.caller);
   const prepared: PreparedSummary = { agent, context, headId: scope.turns[scope.turns.length - 1]!.id };
-  const outcome = await prepared.agent.compact(prepared.context, { instructions: input.input?.guidance ?? null });
+  const host = await compactionHostOf(env, input, scope.session.id, async (work) => await work(env));
+  const outcome = await prepared.agent.compact(prepared.context, { instructions: input.input?.guidance ?? null, host });
   return await storeSummary(env, input, prepared, outcome);
 }
 
@@ -313,30 +356,38 @@ export async function storeSummary(
     case CompactionKind.Compacted: {
       const head = turns[turns.length - 1]!;
       const offering = offeringPricesOf(env.client);
-      const journal = new SessionJournal(env.uow, session, head, newJournalPolicy({ timelineId: timeline.id, summary: true }), { screen: env.screen, offering, summaryTrigger: SummaryTrigger.Manual });
+      const journal = manualJournal(env, session, head, await compactionPolicy(env, session, timeline.id));
       const at = env.clock.now();
-      for (const message of outcome.messages) {
+      // The block is stored first, so that the record of the pass can name it.
+      const blockId = await journal.recordCompactBlock(blockToSave(outcome.made)!);
+      for (const message of outcome.messages.slice(0, -1)) {
         await journal.record(message);
       }
-      const record = aiMessageExtensions(outcome.messages[1], AiSummarizedExtension)[0];
-      const prior = await latestRunOf(env.uow, session.id, OPERATIONS["summaries.session"].id, (run) => run.timelineId === timeline.id);
+      const last = outcome.messages[outcome.messages.length - 1]!;
+      const [passRecord] = aiMessageExtensions(last, AiContextCompactedExtension);
+      await journal.recordCompaction(stepMessage([AiContextCompactedSchema.parse({ ...passRecord!, activeSummaryId: blockId })], { id: last.id }));
+      const block = await env.uow.summaries.latest(session.id, timeline.id);
+      if (blockId === null || block === null || block.id !== blockId) {
+        throw new SessionConflict("history_incomplete", "the summary was not stored");
+      }
+      const prior = await latestRunOf(env.uow, session.id, OPERATIONS["compaction.context"].id, (run) => run.timelineId === timeline.id);
       const run = newPersonRun({
         tenant: session.tenant,
         sessionId: session.id,
         timelineId: timeline.id,
         turnId: head.id,
-        operation: OPERATIONS["summaries.session"].id,
+        operation: OPERATIONS["compaction.context"].id,
         trigger: OperationTrigger.Manual,
         result: {
-          text: aiMessageText(outcome.messages[0]),
-          covers: record?.covers ?? [],
+          text: outcome.text,
+          covers: outcome.made.covers,
           address: outcome.address,
           usage: outcome.usage,
           tokensBefore: outcome.estimatedTokensBefore,
           tokensAfter: outcome.estimatedTokensAfter,
           replacedMessages: outcome.covers,
         },
-        refs: { summaryMessageId: outcome.summaryMessageId },
+        refs: { summaryMessageId: outcome.summaryMessageId, summaryId: blockId, summaryRevision: block.revision },
         supersedesRunId: prior?.id ?? null,
         at,
       });
@@ -346,7 +397,7 @@ export async function storeSummary(
         sessionId: session.id,
         turnId: head.id,
         messageId: attemptMessageId(run.id, 1),
-        purpose: operationPurpose(OPERATIONS["summaries.session"].id),
+        purpose: operationPurpose(OPERATIONS["compaction.context"].id),
         step: 1,
         node: "compaction",
         address: outcome.address,
@@ -355,20 +406,36 @@ export async function storeSummary(
         at,
         offering: offering === null ? null : await offering(outcome.address),
       });
+      // The turn summaries of the pass were calls of this run too.
+      const summaries = outcome.messages.flatMap((message) => aiMessageExtensions(message, AiTurnSummarizedExtension));
+      for (const [index, summary] of summaries.entries()) {
+        await recordUsage(env.uow, {
+          tenant: session.tenant,
+          sessionId: session.id,
+          turnId: head.id,
+          messageId: attemptMessageId(run.id, index + 2),
+          purpose: operationPurpose(OPERATIONS["summaries.turn"].id),
+          step: index + 2,
+          node: "compaction",
+          address: summary.address,
+          stopReason: "ok",
+          usage: summary.usage,
+          at,
+          offering: offering === null ? null : await offering(summary.address),
+        });
+      }
       const updatedHead = await env.uow.turns.get(head.id);
       if (updatedHead !== null) {
-        updatedHead.inputTokens += outcome.usage.inputTokens;
-        updatedHead.outputTokens += outcome.usage.outputTokens;
-        updatedHead.cacheReadTokens += outcome.usage.cacheReadTokens;
-        updatedHead.cacheWriteTokens += outcome.usage.cacheWriteTokens;
+        for (const usage of [outcome.usage, ...summaries.map((summary) => summary.usage)]) {
+          updatedHead.inputTokens += usage.inputTokens;
+          updatedHead.outputTokens += usage.outputTokens;
+          updatedHead.cacheReadTokens += usage.cacheReadTokens;
+          updatedHead.cacheWriteTokens += usage.cacheWriteTokens;
+        }
         await settleTurn(env.uow, updatedHead, { spent: null, at, offering });
         await env.uow.turns.save(updatedHead);
       }
       await env.uow.commit();
-      const stored = await env.uow.summaries.latest(session.id, timeline.id);
-      if (stored === null || stored.content !== aiMessageText(outcome.messages[0])) {
-        throw new SessionConflict("history_incomplete", "the summary was not stored");
-      }
       return await storedRun(env, run.id);
     }
     default:

@@ -4,8 +4,13 @@ import { AiGraph } from "../../engine/Graph";
 import { END } from "../../engine/Route";
 import { to } from "../../engine/Transition";
 import { APPROVAL, ASK, CLOSE, EXIT_GUARD, GENERATE, RUN_TOOLS, exitGuarded, exitKept } from "../nodes";
+import { Compact } from "../nodes/Compact";
 import { isFinalAnswer } from "../Rules";
 
+/**
+ * The loop every path runs: chat and other session types, registry agents and delegates all start from this graph,
+ * so each of them checks the size of the input before every model call (`Compact`).
+ */
 export function defaultGraph(): AiGraph {
   return new AiGraph("agent-kit.default", {
     entry: GENERATE,
@@ -22,5 +27,5 @@ export function defaultGraph(): AiGraph {
       ASK.transitions(to(RUN_TOOLS)),
       RUN_TOOLS.transitions(to(GENERATE, { label: "next pass" })),
     ],
-  });
+  }).before(GENERATE, new Compact());
 }

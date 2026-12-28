@@ -59,12 +59,11 @@ stateDiagram-v2
   Generate --> Done: final answer
   Approval --> RunTools: allowed
   Approval --> Suspended: waiting for a person
-  RunTools --> Generate: results go back to the model
+  RunTools --> Compact: results go back to the model
   Generate --> Recover: model call failed
   Recover --> Generate: retried
   Recover --> Failed: gave up
-  Generate --> Summarize: context too large
-  Summarize --> Generate
+  Compact --> Generate: the input fits
   Generate --> Canceled: cancel()
   Done --> [*]
   Failed --> [*]

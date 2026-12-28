@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 
-import { TurnSummary } from "@agent-harness/agent/default/nodes/Operations";
 import { DEFAULT_ATTEMPT_TIMEOUT_MS, SUMMARY_ATTEMPT_TIMEOUT_MS } from "@agent-harness/agent/operations/RunOperation";
 import { operationContextOf } from "@agent-harness/agent/operations/Wire";
 import { OPERATIONS } from "@agent-harness/core/operations/Names";
@@ -19,15 +18,11 @@ describe("a summary attempt may take ten minutes", () => {
   ])("the operation context carries %s", (_name, given, expected) => {
     const { step } = recordingStep(new ScriptedGenerator(answer("x")));
     const context = operationContextOf(step, agentContext([user("u1", "hi")], { turnLength: 1 }), {
-      operation: OPERATIONS["summaries.session"].id,
+      operation: OPERATIONS["compaction.context"].id,
       node: "compaction",
       trigger: OperationTrigger.Turn,
       ...(given === undefined ? {} : { timeoutMs: given }),
     });
     expect(context.timeoutMs).toBe(expected);
-  });
-
-  test("the per-turn summary node asks for it", () => {
-    expect((new TurnSummary() as unknown as { timeoutMs: number }).timeoutMs).toBe(SUMMARY_ATTEMPT_TIMEOUT_MS);
   });
 });

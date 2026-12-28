@@ -6,7 +6,6 @@ export { EXIT_GUARD, ExitGuard, exitGuarded, exitKept } from "./ExitGuard";
 export { GENERATE, modelNode } from "./Generate";
 export {
   FACT_EXTRACTION,
-  SUMMARIZE,
   TITLE,
   Afterwards,
   AiRead,
@@ -18,11 +17,7 @@ export {
   CatalogCheck,
   MemoryRecall,
   Compact,
-  CompactEvent,
-  CompactState,
-  nextCompactState,
-  Summarize,
+  RETRY_GROWTH_SHARE,
   Title,
-  TurnSummary,
 } from "./Operations";
 export { RUN_TOOLS } from "./RunTools";

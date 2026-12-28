@@ -46,7 +46,7 @@ describe("the default graph", () => {
       expect(ids.indexOf(`${node}.canceled`)).toBeLessThan(ids.indexOf(`${node}.failed`));
       expect(ids.indexOf(`${node}.failed`)).toBeLessThan(ids.length - 1);
     }
-    expect(DEFAULT_GRAPH.entry).toBe(GENERATE);
+    expect(DEFAULT_GRAPH.entry.name).toBe("compaction");
   });
 });
 

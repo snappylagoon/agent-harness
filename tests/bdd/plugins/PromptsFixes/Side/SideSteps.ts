@@ -1,20 +1,14 @@
 import { expect } from "bun:test";
 
 import { AiAgent } from "@agent-harness/agent/Agent";
-import { Summarize } from "@agent-harness/agent/default/nodes/Operations";
-import type { AiAgentEvent } from "@agent-harness/agent/events/Kinds";
 import { AiAgentContextSchema } from "@agent-harness/agent/records/Context";
 import type { AiAgentContext } from "@agent-harness/agent/records/Context";
-import { AiSummarizedExtension, summariesOf } from "@agent-harness/agent/records/Messages";
-import type { AiSummarized } from "@agent-harness/agent/records/Messages";
 import type { IPromptSource } from "@agent-harness/agent/prompts/Source";
 import { AiPermissionSettingsSchema } from "@agent-harness/agent/tools/Permissions";
 import { aiToolCompleted } from "@agent-harness/agent/tools/Contract";
 import type { ChatRequest } from "@agent-harness/core/converters/Converter";
-import { countingIds } from "@agent-harness/core/Ids";
-import { AiRole, aiMessageExtensions, aiMessageFromText, aiMessageText } from "@agent-harness/core/Messages";
+import { AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
 import type { AiMessage } from "@agent-harness/core/Messages";
-import { roughTextTokens } from "@agent-harness/core/Tokens";
 import type { Session } from "@agent-harness/sessions/records/Session";
 import { newJournalPolicy } from "@agent-harness/sessions/Journal";
 import type { SessionJournal } from "@agent-harness/sessions/Journal";
@@ -25,33 +19,19 @@ import { OperationEventKind, operationEventKindOf } from "@agent-harness/core/op
 import type { OperationRun } from "@agent-harness/core/operations/Run";
 
 import { FakeRuntime, runDefault } from "../../../../agent/DefaultSupport";
-import { ScriptedGenerator, agentContext, answer, chatSystemText, chatTexts, recordingStep, toolCall, user } from "../../../../agent/EngineSupport";
+import { ScriptedGenerator, agentContext, answer, chatSystemText, chatTexts, toolCall, user } from "../../../../agent/EngineSupport";
 import { StepRegistry } from "../../../Gherkin";
 
 function textOf(request: ChatRequest): string {
   return [chatSystemText(request), ...chatTexts(request)].join("\n");
 }
 
-type Compaction = { readonly before: readonly AiMessage[]; readonly reply: string; readonly number: number };
-
 export class SideWorld {
-  list: AiMessage[] = [];
-
-  readonly said = new Map<string, string>();
-
-  readonly replies: string[] = [];
-
-  readonly compactions: Compaction[] = [];
-
-  events: AiAgentEvent[] = [];
-
-  requests: string[] = [];
-
   readonly source = new Map<string, string>();
 
   operations: Record<string, unknown> = {};
 
-  reply = "";
+  requests: string[] = [];
 
   recorded: AiMessage[] = [];
 
@@ -61,43 +41,12 @@ export class SideWorld {
     return this.source.size === 0 ? null : { get: (id: string) => this.source.get(id) ?? null };
   }
 
-  get records(): AiSummarized[] {
-    return [...summariesOf(this.list).values()];
-  }
-
-  get lastRecord(): AiSummarized {
-    const found = this.records.at(-1);
-    if (found === undefined) {
-      throw new Error("no compaction has run: add 'When the compaction runs'");
-    }
-    return found;
-  }
-
-  get lastSummary(): AiMessage {
-    const id = this.lastRecord.summaryMessageId;
-    const found = this.list.find((message) => message.id === id);
-    if (found === undefined) {
-      throw new Error(`no summary message ${id}`);
-    }
-    return found;
-  }
-
   get lastRequest(): string {
     const found = this.requests.at(-1);
     if (found === undefined) {
       throw new Error("the model was not called");
     }
     return found;
-  }
-
-  async compact(before: readonly AiMessage[], reply: string, number: number): Promise<{ events: AiAgentEvent[]; messages: readonly AiMessage[]; requests: string[] }> {
-    const generator = new ScriptedGenerator(answer(reply));
-    const { step, events } = recordingStep(generator, {
-      extra: { ids: countingIds(`c${number}`), ...(this.prompts === null ? {} : { prompts: this.prompts }) },
-    });
-    const node = new Summarize({ over: 10, keepRecentTurns: 1 });
-    const out = await node.run({ context: agentContext(before, { turnLength: 1 }) }, step);
-    return { events, messages: out.messages, requests: generator.requests.map((request) => textOf(request)) };
   }
 
   contextOfTurn(): AiAgentContext {
@@ -111,77 +60,10 @@ export class SideWorld {
 export const steps = new StepRegistry<SideWorld>();
 
 
-steps.step("the person says {string}: {string}", (world: SideWorld, id: string, text: string) => {
-  world.list.push(user(id, text));
-  world.said.set(id, text);
-});
-
-steps.step("the person says {string} in {int} words", (world: SideWorld, id: string, words: number) => {
-  const text = `Rule ${id}: ${"word ".repeat(words).trim()}`;
-  world.list.push(user(id, text));
-  world.said.set(id, text);
-});
-
-steps.step("the assistant answers {string}: {string}", (world: SideWorld, id: string, text: string) => {
-  world.list.push(aiMessageFromText(AiRole.ASSISTANT, text, { id }));
-});
-
-
-steps.step("the summarising model keeps the messages {string}", (world: SideWorld, ids: string) => {
-  const keep = ids.split(",").map((id) => id.trim()).filter((id) => id !== "");
-  world.replies.push(JSON.stringify({ summary: `checkpoint ${world.replies.length + 1}`, left_out: "", keep_messages: keep }));
-});
-
-steps.step("the summarising model writes a summary of {int} words", (world: SideWorld, words: number) => {
-  world.replies.push(JSON.stringify({ summary: "word ".repeat(words).trim(), left_out: "", keep_messages: [] }));
-});
-
-steps.step("the compaction runs", async (world: SideWorld) => {
-  const number = world.compactions.length + 1;
-  const reply = world.replies[number - 1];
-  if (reply === undefined) {
-    throw new Error(`no scripted answer for compaction ${number}: add 'the summarising model keeps the messages ...'`);
-  }
-  const before = [...world.list];
-  const done = await world.compact(before, reply, number);
-  expect(done.messages, "the node made no summary").toHaveLength(2);
-  world.list.push(...done.messages);
-  world.events = done.events;
-  world.requests = done.requests;
-  world.compactions.push({ before, reply, number });
-});
-
 steps.step("the prompt source has {string} as {string}", (world: SideWorld, id: string, text: string) => {
   world.source.set(id, text);
 });
 
-
-steps.step("the last summary keeps the messages {string}", (world: SideWorld, ids: string) => {
-  expect(world.lastRecord.keptMessages.join(", ")).toBe(ids);
-});
-
-steps.step("the last summary skipped the messages {string}", (world: SideWorld, ids: string) => {
-  expect(world.lastRecord.skippedMessages.join(", ")).toBe(ids);
-});
-
-steps.step("the last summary message keeps {string} word for word", (world: SideWorld, id: string) => {
-  const text = world.said.get(id);
-  expect(text, `nobody said ${id}`).toBeDefined();
-  expect(aiMessageText(world.lastSummary)).toContain(`<said id="${id}">\n${text}\n</said>`);
-});
-
-steps.step("the last summary message does not keep {string}", (world: SideWorld, id: string) => {
-  expect(aiMessageText(world.lastSummary)).not.toContain(`<said id="${id}">`);
-});
-
-steps.step("the record of the last summary holds the text of {string} word for word", (world: SideWorld, id: string) => {
-  expect(world.lastRecord.kept.find((one) => one.id === id)?.text).toBe(world.said.get(id));
-});
-
-steps.step("the kept messages of the last summary take at most {int} tokens together", (world: SideWorld, most: number) => {
-  const tokens = world.lastRecord.kept.reduce((sum, one) => sum + roughTextTokens(one.text), 0);
-  expect(tokens, `kept: ${world.lastRecord.keptMessages.join(", ")}`).toBeLessThanOrEqual(most);
-});
 
 steps.step("the last request to the model contains {string}", (world: SideWorld, text: string) => {
   expect(world.lastRequest).toContain(text);
@@ -190,56 +72,6 @@ steps.step("the last request to the model contains {string}", (world: SideWorld,
 steps.step("the last request to the model does not contain {string}", (world: SideWorld, text: string) => {
   expect(world.lastRequest).not.toContain(text);
 });
-
-steps.step("the last request to the model offers {string} once", (world: SideWorld, id: string) => {
-  const found = world.lastRequest.split(`[${id}] user:`).length - 1;
-  expect(found).toBe(1);
-});
-
-steps.step("the last compaction run again from the same conversation writes the same summary and record", async (world: SideWorld) => {
-  const last = world.compactions.at(-1)!;
-  const again = await world.compact(last.before, last.reply, last.number);
-  const [summary, step] = again.messages;
-  const [record] = aiMessageExtensions(step!, AiSummarizedExtension);
-  expect(aiMessageText(summary!)).toBe(aiMessageText(world.lastSummary));
-  expect(JSON.stringify(record!.kept)).toBe(JSON.stringify(world.lastRecord.kept));
-});
-
-steps.step("a summary record written before carry-over reads with no kept texts", () => {
-  const record = AiSummarizedExtension.schema.parse({
-    node: OPERATIONS["summaries.session"].id,
-    summaryMessageId: "s1",
-    covers: ["m1"],
-    keptMessages: ["m1"],
-    address: "test:m",
-    usage: { inputTokens: 1, outputTokens: 1 },
-  });
-  expect(record.kept).toEqual([]);
-});
-
-
-function compactionResult(world: SideWorld): { overBudget: boolean; tokens: number; targetTokens: number } {
-  const event = world.events.find(
-    (one) => one.kind === OperationEventKind.Completed && (one as unknown as { run: OperationRun }).run.operation === OPERATIONS["summaries.session"].id,
-  ) as unknown as { run: OperationRun } | undefined;
-  expect(event, "no completed run of the session summary").toBeDefined();
-  return event!.run.result as { overBudget: boolean; tokens: number; targetTokens: number };
-}
-
-steps.step("the compaction run says the summary is over its budget", (world: SideWorld) => {
-  expect(compactionResult(world)).toMatchObject({ overBudget: true });
-});
-
-steps.step("the compaction run says the summary is within its budget", (world: SideWorld) => {
-  expect(compactionResult(world)).toMatchObject({ overBudget: false });
-});
-
-steps.step("the compaction run reports the summary's size and the target it was given", (world: SideWorld) => {
-  const result = compactionResult(world);
-  expect(result.tokens).toBeGreaterThan(result.targetTokens);
-  expect(result.targetTokens).toBeGreaterThan(0);
-});
-
 
 steps.step("the session type sets the {string} prompt to {string}", (world: SideWorld, operation: string, text: string) => {
   const [aspect, name] = operation.split(".") as [string, string];

@@ -4,6 +4,7 @@ import { resultBudget } from "./ResultBudget";
 import { AiAgentEventKind, AiMessageSource, type AiAgent, type AiAgentConfig, aiMessageWithTurnNote, operationSettings, type AiAgentResponse, type AiAgentRun } from "@agent-harness/agent";
 import type { AiAgentContext } from "@agent-harness/agent/Authoring";
 import { availableCheckpoints } from "../CheckpointHydrate";
+import { sessionCompactionHost } from "../CompactionHost";
 import { AiMessageAppendedEventSchema, type AiAgentEvent } from "@agent-harness/agent/Authoring";
 import type { IAgentAssignmentRunner } from "@agent-harness/agent";
 import type { AiRecall } from "@agent-harness/agent/Authoring";
@@ -226,6 +227,12 @@ export async function* executeClaimed(
       },
     });
     const sourceJournal = journal;
+    const compaction = sessionCompactionHost({
+      sessionId,
+      turns: new Map(handed.flatMap(([earlier, group]) => group.flatMap((one) => (one.id === null ? [] : [[one.id, earlier.id] as const])))),
+      memory: journalPolicy.memory,
+      journal: async (work) => await work(sourceJournal),
+    });
     // The agent still receives the recorded input, with any model-only workflow note.
     let recordedInput: AiMessage | null = null;
     const wasRecordedEarly = (event: AiAgentEvent): boolean =>
@@ -391,7 +398,7 @@ export async function* executeClaimed(
     const hookScope = hookEvents !== null ? hookEvents.scope(session) : null;
     let agentRun: AiAgentRun;
     if (resumed) {
-      agentRun = (await resumption(env, made, turn, history, request, effective, events.seq, hookScope, sourceJournal.steerDelivery)).run;
+      agentRun = (await resumption(env, made, turn, history, request, effective, events.seq, hookScope, sourceJournal.steerDelivery, compaction)).run;
     } else {
       let context: AiAgentContext | null = null;
       if (history.length > 0) {
@@ -399,7 +406,8 @@ export async function* executeClaimed(
         if (isAiCallError(rebuilt)) {
           throw new SessionRefused("history_unusable", `the stored history cannot be continued: ${rebuilt.message}`);
         }
-        const stored = await uow.summaries.coveringTurns(sessionId, timeline.id, handed.map(([earlier]) => earlier.id));
+        // A block of any timeline: a branch reuses one whose turns it all has.
+        const stored = await uow.summaries.coveringTurnsOfSession(sessionId, handed.map(([earlier]) => earlier.id));
         context = { ...rebuilt, availableSummaries: availableCheckpoints(stored, handed) };
       }
       const permissions = aiPermissionSettingsNarrowed(made.defaults.permissions, effective.permissions);
@@ -455,6 +463,7 @@ export async function* executeClaimed(
         recall,
         hooks: hookScope,
         steerDelivery: sourceJournal.steerDelivery,
+        compaction,
       });
     }
     agentRun.onEvent(events.saw);

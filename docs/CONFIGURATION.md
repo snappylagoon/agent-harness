@@ -86,7 +86,7 @@ that spells them; every other file imports it.
 | | `decisions.classify` | `op_decisions_classify` | decision, chat | yes | `maxOutputTokens` 512, `temperature` 0.1 |
 | `permission` | `permission.check` | `op_decide` (named by the table: the same prompt as `decisions.decide`) | decision, chat | yes (it runs only under `auto` approvals) | `maxOutputTokens` 512, `temperature` 0.1 |
 | `summaries` | `summaries.session` | `op_summaries_session` (and `op_summaries_session_update`, the update rule) | chat | no | none: the output cap follows the summary's budget |
-| `compaction` | `compaction.context` | none of its own: it uses `op_summaries_session` through `summaries.session` | none (it makes no model call) | no | none |
+| `compaction` | `compaction.context` | `op_summaries_session` | chat | no | none: the output cap follows `block_max_tokens` |
 | `summaries` | `summaries.turn` | `op_summaries_turn` | chat | yes (it runs only at compaction) | none |
 | | `summaries.commit` | `op_summaries_commit` | chat | yes | `maxOutputTokens` 512, `temperature` 0.1 |
 | `catalogue` | `catalogue.select` | `op_catalogue_select` | rerank, decision, chat | yes | `maxOutputTokens` 512, `temperature` 0.1; option `skip_when_at_most` (0 = off) |
@@ -98,7 +98,7 @@ from it (`IMPLEMENTED_ENDPOINTS` are the rows that are implemented and that an e
 keeps its spellings. Settings stored with the old endpoint values (`systemone`, `extractions`, `embeddings`) are no longer read: write `decision`, `extraction`, `embedding`.
 
 Option defaults in the table: `memory` `kinds` (fact, preference, decision, procedure), `visibility` session, `labels.mode` create; `memory.recall` `judge` true, `sources` session,
-`candidates` 20, `max_items` 8, `max_tokens` 1500; `memory.resolve` `same_above` 0.96, `ask_above` 0.5, `candidates` 5; `compaction.context` `enabled` on, `trigger_mode` window (or `every_tokens`, which needs `trigger_tokens`), `trigger_ratio` 0.95 (0.3 to 0.95), `recent_tokens` 8000, `long_turn_tokens` 8000, `block_max_tokens` 4000 (these new ones are [not read by the loop yet](COMPACTION.md#in-the-app)), `over_ratio` 0.7,
+`candidates` 20, `max_items` 8, `max_tokens` 1500; `memory.resolve` `same_above` 0.96, `ask_above` 0.5, `candidates` 5; `compaction.context` `enabled` on, `trigger_mode` window (or `every_tokens`, which needs `trigger_tokens`), `trigger_ratio` 0.95 (0.3 to 0.95), `recent_tokens` 8000, `long_turn_tokens` 8000, `block_max_tokens` 4000, `over_ratio` 0.7,
 `keep_recent_turns` 2, `keep_recent_batches` 3, `apply_checkpoints` `on_threshold` (or `on_cadence`: bind a ready checkpoint at turn start after at least 6 more turns, one cold turn per step). Set `summarize_over_tokens` to apply an additional fixed cap to summarized chat history. `catalogue.select` defaults are `recent` 6, `recent_chars` 500, `skip_when_at_most` 0 (off; a number N above 0 makes no model call when at most N tools plus on-demand skills are unloaded: all are loaded or shown, and the `catalog_selected` record carries `skipped: few_entries`; a pick that ran records its duration in `durationMs`), `max_picks` 5 (the most a reranker loads in a turn; a rerank entry's own `max_picks` wins).
 
 The default chain is one `chat` entry, on the session's

@@ -40,7 +40,8 @@ import { withOwnTools } from "./tools/Own";
 import type { AiAgentIdentity } from "./AgentIdentity";
 import { AiAgentIdentitySchema } from "./AgentIdentity";
 import { ByHandOperations } from "./operations/ByHand";
-import type { CompactionOutcome } from "./default/nodes/Summarize";
+import type { CompactionOutcome } from "./default/compaction/Manual";
+import type { IAiCompactionHost } from "./default/compaction/Host";
 import { announceAbort, describe, emitRefused, isCallError, isResponse, settler, userIndexes } from "./AgentSupport";
 import { CLOSE } from "./default/nodes/Close";
 import { DEFAULT_GRAPH } from "./default";
@@ -172,6 +173,8 @@ export type AiRequestOptions = {
   readonly recall?: AiRecall | null;
   readonly hooks?: HookRunScope | null;
   readonly steerDelivery?: IAiSteerDelivery | null;
+  /** The session's side of compaction: turn boundaries and what is stored. */
+  readonly compaction?: IAiCompactionHost | null;
   readonly knobs?: Readonly<Record<string, unknown>>;
 };
 
@@ -187,6 +190,8 @@ export type AiResumeOptions = {
   readonly knobs?: Readonly<Record<string, unknown>>;
   readonly hooks?: HookRunScope | null;
   readonly steerDelivery?: IAiSteerDelivery | null;
+  /** The session's side of compaction: turn boundaries and what is stored. */
+  readonly compaction?: IAiCompactionHost | null;
 };
 
 function isIdentity(value: string | AiAgentIdentity): value is AiAgentIdentity {
@@ -413,7 +418,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
 
   async compact(
     context: AiAgentContext,
-    options: { readonly instructions?: string | null; readonly stop?: Promise<string> } = {},
+    options: { readonly instructions?: string | null; readonly stop?: Promise<string>; readonly host?: IAiCompactionHost | null } = {},
   ): Promise<CompactionOutcome> {
     return this.operations.compact(context, options);
   }
@@ -622,6 +627,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
       delegateRunner: options.assignmentRunner ? null : options.delegateRunner ?? null,
       hooks: options.hooks ?? null,
       steerDelivery: options.steerDelivery ?? null,
+      compaction: options.compaction ?? null,
     });
   }
 
@@ -668,6 +674,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
       traceparent: options.traceparent ?? null,
       hooks: options.hooks ?? null,
       steerDelivery: options.steerDelivery ?? null,
+      compaction: options.compaction ?? null,
     });
   }
 
@@ -752,6 +759,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
       delegateRunner?: LegacyAssignmentRunner | null;
       hooks?: HookRunScope | null;
       steerDelivery?: IAiSteerDelivery | null;
+      compaction?: IAiCompactionHost | null;
     },
   ): AiAgentRun {
     const { turnId, createdAt, configured, stream } = options;
@@ -784,6 +792,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
         cancellation,
         steering,
         steerDelivery: options.steerDelivery ?? null,
+        compaction: options.compaction ?? null,
         serveTools: startServing,
         tools: this.tools,
         catalog: this.catalog,

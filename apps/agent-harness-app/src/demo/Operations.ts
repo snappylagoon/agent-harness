@@ -72,7 +72,7 @@ export function demoCatalogue(): Dict {
 const usageOf = (prompt: number, completion: number): Usage => ({ promptTokens: prompt, completionTokens: completion, totalTokens: prompt + completion });
 const NO_USAGE = usageOf(0, 0);
 
-const RUNNABLE: readonly OperationId[] = [OPERATIONS["title.generate"].id, OPERATIONS["summaries.session"].id];
+const RUNNABLE: readonly OperationId[] = [OPERATIONS["title.generate"].id, OPERATIONS["compaction.context"].id];
 
 export type DemoOperations = {
   readonly script: Script;
@@ -212,7 +212,7 @@ export function createOperations(context: DemoContext): DemoOperations {
       const run = record(session, { operation: params.operation, result, attempts: [attemptOf("", 1, { usage: usageOf(before, 200) })] });
       const head = context.timelineTurns(session.id, session.activeTimelineId).filter((turn) => turn.ended).at(-1);
       if (head !== undefined) {
-        const revision = runsOf(session.id).filter((one) => `${one.aspect}.${one.operation}` === OPERATIONS["summaries.session"].id).length;
+        const revision = runsOf(session.id).filter((one) => `${one.aspect}.${one.operation}` === OPERATIONS["compaction.context"].id).length;
         head.separators.push({
           kind: "compacted",
           summaryId: `${session.id}-summary-${revision}`,

@@ -93,10 +93,10 @@ describe("resolving a held queue delivery", () => {
     expect(within(ui.row).queryByRole("button", { name: "Edit message" })).toBeNull();
     const listed = (await ui.client.turns.queue.list({ sessionId: ui.sessionId })).items[0]!;
     const delivery = ui.held.request["delivery"];
-    const attemptId =
-      typeof delivery === "object" && delivery !== null && "attemptId" in delivery && typeof delivery.attemptId === "string"
-        ? delivery.attemptId
-        : undefined;
+    if (typeof delivery !== "object" || delivery === null || !("attemptId" in delivery) || typeof delivery.attemptId !== "string") {
+      throw new Error("the held delivery fixture has no string attemptId");
+    }
+    const attemptId = delivery.attemptId;
     expect(listed.delivery).toEqual({ state: "uncertain", attemptId, cause: "ambiguous_write" });
     expect(JSON.stringify(listed)).not.toContain("internal-owner");
 

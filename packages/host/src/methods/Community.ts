@@ -96,12 +96,18 @@ const rowOf = (one: IInstalled): IPluginRowInput => ({ id: idOfRef(one.spec), mo
 
 const mayMount = (host: CommunityHost): boolean => host.community.gate.get() === CommunityGate.Allowed && !host.kernel.safeMode() && !host.kernel.globalKill();
 
+const marketplaceModule = (module: string): boolean =>
+  module.endsWith("plugin-marketplace/Marketplace")
+  || module.endsWith("plugin-marketplace/src/Marketplace")
+  || module.endsWith("plugin-marketplace/src/Marketplace.ts")
+  || /(?:^|[\\/])plugins[\\/]marketplace[\\/]src[\\/]Marketplace(?:\.ts)?$/.test(module);
+
 export function marketplaceRows(shipped: readonly IPluginRowInput[], gate: CommunityGateStore, safeMode: boolean): readonly IPluginRowInput[] {
   if (safeMode || gate.get() !== CommunityGate.Allowed) {
     return [];
   }
   const taken = new Set(shipped.map((row) => row.id));
-  const stateDir = shipped.find((row) => row.module.endsWith("plugin-marketplace/Marketplace") || row.module.endsWith("plugin-marketplace/src/Marketplace"))?.options?.["stateDir"];
+  const stateDir = shipped.find((row) => marketplaceModule(row.module))?.options?.["stateDir"];
   if (typeof stateDir !== "string") {
     return [];
   }

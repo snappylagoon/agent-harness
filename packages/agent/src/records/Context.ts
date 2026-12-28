@@ -26,7 +26,7 @@ import type { AiUsage } from "@agent-harness/core/Authoring";
 import { aiMessageWithId } from "@agent-harness/core/Authoring";
 import { AiPromptError } from "@agent-harness/core/Authoring";
 import { type AiTokenCounter, toolDefinitionTokens } from "@agent-harness/core/Authoring";
-import type { AiTool } from "@agent-harness/core/ToolDefinition";
+import type { AiTool } from "@agent-harness/core/Authoring";
 import { InstructionSourceKind } from "../hooks/events/InstructionsLoaded";
 import { aiSkillRender, aiSkillRendersWithoutInputs, AiSkillSchema } from "../skills/Skill";
 import type { AiToolCall } from "../tools/Call";

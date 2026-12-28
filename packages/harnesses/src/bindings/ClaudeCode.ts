@@ -9,7 +9,7 @@ import { AiPermissionMode, AiShellProfile, AiToolAccess, aiPermissionSettingsEff
 import type { AiCliLaunch, AiCliRefusal, IAiCliModelEndpoint } from "@agent-harness/agent/Authoring";
 import { BEDROCK_CONVERSE, OLLAMA, newId, type IAiGenerator, AiStopReason, AiUsageSchema } from "@agent-harness/core/Authoring";
 import type { AiUsage } from "@agent-harness/core/Authoring";
-import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness/core/Messages";
+import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness/core/Authoring";
 import type { AiContent } from "@agent-harness/core/Authoring";
 import type { AiResolvedModel } from "@agent-harness/core/Authoring";
 import { startModelGateway } from "../model-gateway";

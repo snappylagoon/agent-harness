@@ -24,7 +24,7 @@ import {
   operationEventKindOf,
   operationPurpose,
   redactFeatures,
-} from "@agent-harness/core/operations/Run";
+} from "@agent-harness/core/Authoring";
 import type { OperationAttempt, OperationRun, OperationTrigger, OperationUsage } from "@agent-harness/core/Authoring";
 import { withSourcePrompt } from "../prompts/Source";
 import type { IPromptSource } from "../prompts/Source";

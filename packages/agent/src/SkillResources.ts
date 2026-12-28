@@ -1,5 +1,5 @@
 
-import { SKILL_RESOURCE_KINDS, type SkillResourceKind } from "@agent-harness/core/CatalogNames";
+import { SKILL_RESOURCE_KINDS, type SkillResourceKind } from "@agent-harness/core/Authoring";
 import type { AiSkill } from "./skills/Skill";
 import type { AiToolSet } from "./tools/Toolset";
 

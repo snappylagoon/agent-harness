@@ -11,7 +11,7 @@ import {
 import { isAiTurn } from "@agent-harness/core/Authoring";
 import type { AiUsage } from "@agent-harness/core/Authoring";
 import type { AiContent } from "@agent-harness/core/Authoring";
-import type { AiTool } from "@agent-harness/core/ToolDefinition";
+import type { AiTool } from "@agent-harness/core/Authoring";
 
 
 export class GatewayRequestError extends Error {

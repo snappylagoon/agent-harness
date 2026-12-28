@@ -19,7 +19,7 @@ import {
 import type { AiApprovalAsk, AiQuestionAsk } from "@agent-harness/core/Authoring";
 import { AiCallErrorKind } from "@agent-harness/core/Authoring";
 import { aiCallError } from "@agent-harness/core/Authoring";
-import type { AiDecision } from "@agent-harness/core/operations/Results";
+import type { AiDecision } from "@agent-harness/core/Authoring";
 import { OperationRunStatus, OperationTrigger } from "@agent-harness/core/Authoring";
 import type { OperationAttempt } from "@agent-harness/core/Authoring";
 import type { PermissionCheckInput } from "../../operations/Chat";

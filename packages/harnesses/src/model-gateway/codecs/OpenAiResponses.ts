@@ -2,7 +2,7 @@ import { type AiCallError, assertNever, AiStopReason, isAiCallError, type AiTurn
 import { isAiTurn } from "@agent-harness/core/Authoring";
 import type { AiUsage } from "@agent-harness/core/Authoring";
 import type { AiContent } from "@agent-harness/core/Authoring";
-import type { AiTool } from "@agent-harness/core/ToolDefinition";
+import type { AiTool } from "@agent-harness/core/Authoring";
 import { Conversation, GatewayRequestError, argumentsOf, failureClass, isRecord, promptTokens, sse, str } from "../Codec";
 import type { EncodeOptions, GatewayFailure, GatewayRequest, IGatewayCodec } from "../Codec";
 import { imagePart, limitOf, openAiFailure, openAiRequestError, openAiStatus, samplingKnobs, textOf, toolChoiceOf, toolOf } from "./OpenAiCommon";

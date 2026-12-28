@@ -3,7 +3,7 @@ import { z } from "zod";
 import { assertNever } from "@agent-harness/protocol/Never";
 
 import { JsonValueSchema } from "@agent-harness/core/Authoring";
-import type { JsonValue } from "@agent-harness/core/Base";
+import type { JsonValue } from "@agent-harness/core/Authoring";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { AiCallErrorKind } from "@agent-harness/core/Authoring";
 import type { AiCallError } from "@agent-harness/core/Authoring";

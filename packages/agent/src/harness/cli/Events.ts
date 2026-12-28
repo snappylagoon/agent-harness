@@ -1,5 +1,5 @@
 
-import type { AiRuntimeUpdate, AiContextMeasurement, AiStopReason, AiUsage } from "@agent-harness/core/generation/index";
+import type { AiRuntimeUpdate, AiContextMeasurement, AiStopReason, AiUsage } from "@agent-harness/core/Authoring";
 import type { TextDeltaPhase } from "@agent-harness/core/Authoring";
 import type { AiContent } from "@agent-harness/core/Authoring";
 

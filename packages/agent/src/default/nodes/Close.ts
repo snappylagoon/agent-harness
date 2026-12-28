@@ -1,8 +1,8 @@
 
-import { aiMessagesOpenToolUseIds } from "@agent-harness/core/generation/index";
+import { aiMessagesOpenToolUseIds } from "@agent-harness/core/Authoring";
 import { AiMessageSchema, AiRole, aiMessageFromText, type AiMessage, AiErrorCode } from "@agent-harness/core";
-import type { AiToolResult } from "@agent-harness/core/Messages";
-import { AiToolResultSchema } from "@agent-harness/core/Messages";
+import type { AiToolResult } from "@agent-harness/core/Authoring";
+import { AiToolResultSchema } from "@agent-harness/core/Authoring";
 import { AiToolCallState, aiToolCallMoved } from "../../tools/Call";
 import { AiToolErrorKind, AiToolErrorSchema, aiToolErrorForModel } from "../../tools/Contract";
 import { AiToolResultEvent } from "../../events/Kinds";

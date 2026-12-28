@@ -9,7 +9,7 @@ import { conversationPrompt, type IAiHarnessServices, type AiAgentContext, type 
 import type { AiCliLaunch, AiCliRefusal } from "@agent-harness/agent/Authoring";
 import { AGHA_MCP_SERVER, BEDROCK_CONVERSE, OLLAMA, AiStopReason, AiUsageSchema } from "@agent-harness/core/Authoring";
 import type { AiUsage } from "@agent-harness/core/Authoring";
-import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness/core/Messages";
+import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness/core/Authoring";
 import type { AiContent } from "@agent-harness/core/Authoring";
 import type { AiResolvedModel } from "@agent-harness/core/Authoring";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";

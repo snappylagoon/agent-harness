@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { JsonValueSchema } from "@agent-harness/core/Authoring";
-import { AiPromptParameterSchema, AiPromptSchema, renderPrompt } from "@agent-harness/core/Prompt";
+import { AiPromptParameterSchema, AiPromptSchema, renderPrompt } from "@agent-harness/core/Authoring";
 import { AiToolSchema } from "@agent-harness/core/Authoring";
 
 

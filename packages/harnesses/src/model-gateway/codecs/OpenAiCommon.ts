@@ -2,7 +2,7 @@ import { repr, assertNever, type AiCallError, AiFileSchema, AiToolSchema } from 
 import { aiToolChoiceAny, aiToolChoiceNamed } from "@agent-harness/core/Authoring";
 import type { AiToolChoice } from "@agent-harness/core/Authoring";
 import type { AiContent } from "@agent-harness/core/Authoring";
-import type { AiTool } from "@agent-harness/core/ToolDefinition";
+import type { AiTool } from "@agent-harness/core/Authoring";
 import { GatewayRequestError, dataUri, failureClass, isRecord, schemaOf, str } from "../Codec";
 import type { GatewayFailure } from "../Codec";
 

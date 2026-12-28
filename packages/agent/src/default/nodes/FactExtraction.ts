@@ -1,5 +1,5 @@
 import { type AiMessage, OPERATIONS } from "@agent-harness/core";
-import type { AiFacts } from "@agent-harness/core/operations/Results";
+import type { AiFacts } from "@agent-harness/core/Authoring";
 import type { ExtractInput } from "../../operations/Chat";
 import type { AiAgentContext } from "../../records/Context";
 import { AiFactsExtractedSchema, knownFacts } from "../../records/Messages";

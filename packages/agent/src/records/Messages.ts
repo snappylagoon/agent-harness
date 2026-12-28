@@ -11,8 +11,8 @@ import {
   type AiExtension,
   type AiMessage,
 } from "@agent-harness/core/Authoring";
-import { AiDispatchedRequestSchema } from "@agent-harness/core/generation/Result";
-import { AiStopReasonSchema } from "@agent-harness/core/generation/index";
+import { AiDispatchedRequestSchema } from "@agent-harness/core/Authoring";
+import { AiStopReasonSchema } from "@agent-harness/core/Authoring";
 import type { AiUsage } from "@agent-harness/core/Authoring";
 import type { AiContent } from "@agent-harness/core/Authoring";
 import { CONTEXT_COMPACTED_EXTENSION, REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION, SUMMARY_FAILED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";

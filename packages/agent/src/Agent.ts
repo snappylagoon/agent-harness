@@ -17,11 +17,11 @@ import {
   type AiMessage,
   AiErrorCode,
 } from "@agent-harness/core";
-import { aiCallError, textSelection } from "@agent-harness/core/generation/index";
+import { aiCallError, textSelection } from "@agent-harness/core/Authoring";
 import type { ModelInput } from "./records/ModelInput";
-import { span, traceId } from "@agent-harness/core/Tracing";
-import type { AiClassification, AiCommitSummary, AiDecision, AiFacts, AiSummary, AiTitle, AiTurnSummary } from "@agent-harness/core/operations/index";
-import type { AiOperationInput } from "@agent-harness/core/operations/Inputs";
+import { span, traceId } from "@agent-harness/core/Authoring";
+import type { AiClassification, AiCommitSummary, AiDecision, AiFacts, AiSummary, AiTitle, AiTurnSummary } from "@agent-harness/core/Authoring";
+import type { AiOperationInput } from "@agent-harness/core/Authoring";
 import type { AiSkill } from "./skills/Skill";
 import type { AiApprover } from "./tools/Approval";
 import { startServing } from "./tools/Serve";

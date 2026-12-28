@@ -7,7 +7,7 @@ import {
   type AiMessage,
   type AiToolResult,
 } from "@agent-harness/core/Authoring";
-import { wellFormedPrefix } from "@agent-harness/core/Truncate";
+import { wellFormedPrefix } from "@agent-harness/core/Authoring";
 
 export const FILL = 0.8;
 export const KEEP_CHARS = 2_000;

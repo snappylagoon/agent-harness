@@ -20,7 +20,7 @@ import { aiToolChoiceAny, aiToolChoiceNamed } from "@agent-harness/core/Authorin
 import type { AiToolChoice } from "@agent-harness/core/Authoring";
 import { documentNameFrom } from "@agent-harness/core/BrowserInput";
 import type { AiContent } from "@agent-harness/core/Authoring";
-import type { AiTool } from "@agent-harness/core/ToolDefinition";
+import type { AiTool } from "@agent-harness/core/Authoring";
 import { CONTEXT_CODES, GatewayRequestError, isRecord, sse, str } from "../Codec";
 import type { Block, EncodeOptions, GatewayFailure, GatewayRequest, IGatewayCodec } from "../Codec";
 

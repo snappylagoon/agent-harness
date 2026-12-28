@@ -1,5 +1,5 @@
 import { OPERATIONS, aiMessageModelText, type AiMessage } from "@agent-harness/core";
-import type { AiClassification } from "@agent-harness/core/operations/Results";
+import type { AiClassification } from "@agent-harness/core/Authoring";
 import type { ClassifyInput } from "../../operations/Chat";
 import type { OperationDefinition } from "../../operations/RunOperation";
 import { AiClassifiedSchema } from "../../records/Messages";

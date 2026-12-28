@@ -12,7 +12,7 @@ import {
   type AiAnswer,
   type AiAskLimits,
   type AiQuestionAsk,
-} from "@agent-harness/core/ask/index";
+} from "@agent-harness/core/Authoring";
 import type { AiToolCall } from "./Call";
 import { AiToolAccess, AiToolErrorKind, AiToolSpecSchema, aiToolError, type AiToolError, type AiToolSpec } from "./Contract";
 import { validationMessage } from "./Errors";

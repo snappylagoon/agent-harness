@@ -1,4 +1,4 @@
-import type { AiTool } from "@agent-harness/core/ToolDefinition";
+import type { AiTool } from "@agent-harness/core/Authoring";
 import type { AiToolCompleted, AiToolFailed } from "./Contract";
 
 export const ASK_TOOL_APPROVAL = "ask_tool_approval";

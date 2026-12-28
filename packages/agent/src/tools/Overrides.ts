@@ -21,7 +21,7 @@ import {
   type IAiToolRuntime,
   type AiUnaskedCall,
 } from "./Contract";
-import { NOT_SHOWN } from "@agent-harness/core/Truncate";
+import { NOT_SHOWN } from "@agent-harness/core/Authoring";
 import { fnmatchCase } from "./Fnmatch";
 
 

@@ -2,7 +2,7 @@ import type { AiCliEvent } from "@agent-harness/agent/Authoring";
 import { AiStopReason, AiUsageSchema, shown, textDeltaPhaseOf } from "@agent-harness/core/Authoring";
 import type { TextDeltaPhase } from "@agent-harness/core/Authoring";
 import type { AiContextMeasurement, AiUsage } from "@agent-harness/core/Authoring";
-import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness/core/Messages";
+import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness/core/Authoring";
 import { AGHA_MCP_SERVER, mcpToolName } from "@agent-harness/core/Authoring";
 
 import {

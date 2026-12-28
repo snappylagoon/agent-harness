@@ -22,7 +22,7 @@ import {
   type IAiToolRuntime,
 } from "./Contract";
 import { validationMessage } from "./Errors";
-import { SEARCH_MODES, SearchMode } from "@agent-harness/core/SearchMode";
+import { SEARCH_MODES, SearchMode } from "@agent-harness/core/Authoring";
 
 export const MEMORY_TOOL = "memory";
 export const MemoryOp = { Search: "search", Read: "read" } as const;

@@ -1,6 +1,5 @@
-import { assertNever, commandNameMatchesAny } from "@agent-harness/core";
-import { CommandAccess, CommandKind, CommandOrigin, CommandRequires } from "@agent-harness/kernel";
-import type { CommandValues, ICommandContext, ICommandEntry, ICommandOutcome } from "@agent-harness/kernel";
+import { CommandAccess, CommandKind, CommandOrigin, CommandRequires, assertNever, commandNameMatchesAny } from "@agent-harness/plugin-sdk";
+import type { CommandValues, ICommandContext, ICommandEntry, ICommandOutcome } from "@agent-harness/plugin-sdk";
 
 import { ParsedKind, parseArgumentObject, parseArguments } from "./Arguments";
 import type { ArgumentProblem } from "./Arguments";

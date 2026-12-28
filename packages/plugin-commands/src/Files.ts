@@ -1,4 +1,4 @@
-import { CommandAccess } from "@agent-harness/kernel";
+import { CommandAccess } from "@agent-harness/plugin-sdk";
 
 import { action, callerOf, client, domain, done, hostOf, refused } from "./Builtin";
 import { ClientAction } from "./ClientActions";

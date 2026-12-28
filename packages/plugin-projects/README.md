@@ -1,6 +1,6 @@
 # @agent-harness/plugin-projects
 
-Declares the `projects` plugin (git project type detection) and re-exports the engine git, worktree and forge primitives from `@agent-harness/project-git` until the cutover.
+Declares the `projects` plugin (git project type detection) and its public detector helpers through the public `@agent-harness/plugin-sdk` entry.
 
 This folder is shaped like a plugin repo. It can move to its own repo later. The plan is in `docs/specs/2026-12-18-core-community-plugins-plan.md`.
 

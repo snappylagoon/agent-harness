@@ -1,6 +1,5 @@
-import { OPERATIONS } from "@agent-harness/core";
-import { CommandAccess, CommandRequires } from "@agent-harness/kernel";
-import type { ICommandContext, ICommandOutcome } from "@agent-harness/kernel";
+import { CommandAccess, CommandRequires, OPERATIONS } from "@agent-harness/plugin-sdk";
+import type { ICommandContext, ICommandOutcome } from "@agent-harness/plugin-sdk";
 
 import { action, callerOf, client, compactCount, domain, done, friendly, hostOf, refused, text } from "./Builtin";
 import { ClientAction } from "./ClientActions";

@@ -1,14 +1,7 @@
-import { definePlugin } from "@agent-harness/kernel";
-import type { IProjectTypeEntry } from "@agent-harness/kernel";
-
-import { ProjectRepoKind } from "@agent-harness/core";
+import { ProjectRepoKind, definePlugin, probeGitAsync, parseRemoteUrl, readRemotes, runGitAsync } from "@agent-harness/plugin-sdk";
+import type { GitRunnerLike, IProjectTypeEntry } from "@agent-harness/plugin-sdk";
 
 import { existsSync } from "node:fs";
-
-import { runGitAsync } from "@agent-harness/project-git/GitAsync";
-import type { GitRunnerLike } from "@agent-harness/project-git/GitAsync";
-import { probeGitAsync } from "@agent-harness/project-git/Probe";
-import { parseRemoteUrl, readRemotes } from "@agent-harness/project-git/Remotes";
 
 export interface IProjectTypesOptions {
   readonly runGit?: GitRunnerLike;

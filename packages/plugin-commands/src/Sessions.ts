@@ -1,6 +1,5 @@
-import { OPERATIONS } from "@agent-harness/core";
-import { CommandAccess, CommandRequires } from "@agent-harness/kernel";
-import type { CommandValues } from "@agent-harness/kernel";
+import { CommandAccess, CommandRequires, OPERATIONS } from "@agent-harness/plugin-sdk";
+import type { CommandValues } from "@agent-harness/plugin-sdk";
 
 import { action, callerOf, client, domain, done, friendly, hostOf, refused, sessionArgument, text } from "./Builtin";
 import { compactCount } from "./Builtin";

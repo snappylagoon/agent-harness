@@ -1,7 +1,5 @@
-import { SessionActionErrorCode } from "@agent-harness/core";
-import type { AiCaller } from "@agent-harness/core";
-import { CommandAccess, CommandArgumentType, CommandKind, CommandOrigin, definePlugin, PluginCapability } from "@agent-harness/kernel";
-import type { CommandValues, ICommandArgument, ICommandContext, ICommandEntry, ICommandOutcome } from "@agent-harness/kernel";
+import { CommandAccess, CommandArgumentType, CommandKind, CommandOrigin, SessionActionErrorCode, definePlugin, PluginCapability } from "@agent-harness/plugin-sdk";
+import type { AiCaller, CommandValues, ICommandArgument, ICommandContext, ICommandEntry, ICommandOutcome } from "@agent-harness/plugin-sdk";
 
 import type { ClientAction } from "./ClientActions";
 

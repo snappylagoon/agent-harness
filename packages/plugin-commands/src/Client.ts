@@ -1,4 +1,4 @@
-import { TEST_CHAT_MESSAGES_COMMAND } from "@agent-harness/core/Commands";
+import { TEST_CHAT_MESSAGES_COMMAND } from "@agent-harness/plugin-sdk";
 import { choice, client, domain, text } from "./Builtin";
 import { ClientAction } from "./ClientActions";
 

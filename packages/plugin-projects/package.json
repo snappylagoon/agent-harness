@@ -1,23 +1,19 @@
 {
   "name": "@agent-harness/plugin-projects",
   "version": "0.1.0",
-  "description": "Projects plugin: git project type detection, re-exporting the engine git/worktree/forge primitives",
+  "description": "Detects project types: a git repository (coding) and any folder.",
   "type": "module",
   "private": true,
   "exports": {
     ".": "./src/index.ts",
-    "./Detect": "./src/Detect.ts",
-    "./*": {
-      "repo": "./src/*.ts"
-    }
+    "./Detect": "./src/Detect.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
-  "dependencies": {
-    "@agent-harness/core": "workspace:*",
-    "@agent-harness/kernel": "workspace:*",
-    "@agent-harness/project-git": "workspace:*"
+  "peerDependencies": {
+    "@agent-harness/plugin-sdk": "^0.1.0",
+    "@deepseek-ai/cordis": "^4.1.0"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

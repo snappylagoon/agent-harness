@@ -1,6 +1,5 @@
-import { assertNever } from "@agent-harness/core";
-import { CommandArgumentType } from "@agent-harness/kernel";
-import type { CommandValues, ICommandArgument, ICommandEntry } from "@agent-harness/kernel";
+import { CommandArgumentType, assertNever } from "@agent-harness/plugin-sdk";
+import type { CommandValues, ICommandArgument, ICommandEntry } from "@agent-harness/plugin-sdk";
 
 
 export const ArgumentProblemKind = {

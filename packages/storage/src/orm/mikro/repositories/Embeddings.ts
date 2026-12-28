@@ -18,7 +18,7 @@ import type {
   SummarySource,
   VectorScan,
 } from "@agent-harness/sessions/repositories/Embeddings";
-import type { Visibility } from "@agent-harness/sessions/Access";
+import type { Visibility } from "@agent-harness/sessions/Authoring";
 import { EmbeddingClaimEntity, EmbeddingJobEntity, SessionTurnEdgeEntity, SessionVectorEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 import { decodeVector, type VectorBytes } from "../VectorCodec";

@@ -1,6 +1,5 @@
 
-import { type SessionApprovalAsk, SessionApprovalState } from "@agent-harness/sessions";
-import type { ISessionApprovalAskRepository } from "@agent-harness/sessions/repositories/ApprovalAsks";
+import { type SessionApprovalAsk, SessionApprovalState, type ISessionUnitOfWork } from "@agent-harness/sessions";
 import { EventType } from "@agent-harness/event-bus";
 import { EventActorKind } from "@agent-harness/event-bus";
 import { SessionApprovalAskEntity, SessionApprovalClaimEntity } from "../Entities";
@@ -9,6 +8,8 @@ import { emitEvent } from "./Emit";
 import { inList, select, without } from "./Support";
 
 const KIND = "approval_ask";
+
+type ISessionApprovalAskRepository = ISessionUnitOfWork["approvalAsks"];
 
 export class MikroSessionApprovalAskRepository implements ISessionApprovalAskRepository {
   constructor(private readonly unit: MikroUnit) {}

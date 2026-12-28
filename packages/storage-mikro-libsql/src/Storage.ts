@@ -4,8 +4,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
 import type { IStorage, StorageCapabilities, StorageOptions } from "@agent-harness/storage/Storage";
-import { type BusyContext, SQLITE_READ_PRAGMAS, WAL_PRAGMAS, beginPolicy } from "@agent-harness/storage/orm/mikro/Begin";
-import { ENTITY_SCHEMAS, MikroStorage } from "@agent-harness/storage/orm/mikro/Storage";
+import { type BusyContext, ENTITY_SCHEMAS, MikroStorage, SQLITE_READ_PRAGMAS, WAL_PRAGMAS, beginPolicy } from "@agent-harness/storage/Adapter";
 import { RecyclingLibSqlDriver, onCreateConnection } from "./Driver";
 
 const CAPABILITIES: StorageCapabilities = {

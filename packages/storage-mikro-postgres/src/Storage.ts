@@ -3,9 +3,7 @@ import { MikroORM } from "@mikro-orm/postgresql";
 import type { MikroORM as SqlMikroORM } from "@mikro-orm/sql";
 
 import type { IStorage, StorageCapabilities, StorageOptions } from "@agent-harness/storage";
-import { ENTITY_SCHEMAS, MikroStorage, missingHotIndexes } from "@agent-harness/storage/orm/mikro/Storage";
-import { installPgvector } from "@agent-harness/storage/orm/mikro/repositories/PgvectorIndex";
-import { installPluginVectorsPgvector } from "@agent-harness/storage/orm/mikro/repositories/PluginVectorsPgvector";
+import { ENTITY_SCHEMAS, MikroStorage, installPgvector, installPluginVectorsPgvector, missingHotIndexes } from "@agent-harness/storage/Adapter";
 import { listenForEvents } from "./Listen";
 
 const CAPABILITIES: StorageCapabilities = {

@@ -1,8 +1,7 @@
 
 import { EventType } from "@agent-harness/event-bus";
 import type { SessionSummaryStoredData } from "@agent-harness/event-bus";
-import type { SessionSummary, SessionTurnSummary } from "@agent-harness/sessions";
-import type { ISessionSummaryRepository } from "@agent-harness/sessions/repositories/Summaries";
+import type { SessionSummary, SessionTurnSummary, ISessionUnitOfWork } from "@agent-harness/sessions";
 import { SessionSummaryEntity, SessionTurnSummaryEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 import { dropOwners } from "./Embeddings";
@@ -14,6 +13,8 @@ const withDefaults = (row: SessionSummary): SessionSummary => ({
   kept: row.kept ?? { messages: 0 },
   skills: row.skills ?? [],
 });
+
+type ISessionSummaryRepository = ISessionUnitOfWork["summaries"];
 
 export class MikroSessionSummaryRepository implements ISessionSummaryRepository {
   constructor(private readonly unit: MikroUnit) {}

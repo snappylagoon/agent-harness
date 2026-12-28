@@ -1,8 +1,9 @@
 
-import type { SessionTimeline, SessionTimelineTurn, SessionTurn } from "@agent-harness/sessions";
-import type { ISessionTimelineRepository } from "@agent-harness/sessions/repositories/Timelines";
+import type { SessionTimeline, SessionTimelineTurn, SessionTurn, ISessionUnitOfWork } from "@agent-harness/sessions";
 import { SessionTimelineEntity, SessionTimelineTurnEntity, SessionTurnEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
+
+type ISessionTimelineRepository = ISessionUnitOfWork["timelines"];
 
 export class MikroSessionTimelineRepository implements ISessionTimelineRepository {
   constructor(private readonly unit: MikroUnit) {}

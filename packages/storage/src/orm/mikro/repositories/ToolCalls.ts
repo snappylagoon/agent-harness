@@ -1,12 +1,13 @@
 
-import type { SessionToolCall } from "@agent-harness/sessions";
-import type { ISessionToolCallRepository } from "@agent-harness/sessions/repositories/ToolCalls";
+import type { SessionToolCall, ISessionUnitOfWork } from "@agent-harness/sessions";
 import { AiToolCallState } from "@agent-harness/agent/ToolAuthorization";
 import { aiToolCallStateTerminal } from "@agent-harness/agent";
 import { SessionToolCallEntity } from "../Entities";
 import { inClauses, rawRowMapper, rawRowsOfClauses, rawRowsOfTurn, rawRowsOfTurns } from "../RawRows";
 import type { MikroUnit } from "../Unit";
 import { without } from "./Support";
+
+type ISessionToolCallRepository = ISessionUnitOfWork["toolCalls"];
 
 export class MikroSessionToolCallRepository implements ISessionToolCallRepository {
   constructor(private readonly unit: MikroUnit) {}

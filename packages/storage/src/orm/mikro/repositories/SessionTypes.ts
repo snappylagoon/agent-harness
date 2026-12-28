@@ -1,9 +1,10 @@
 
-import type { SessionType, SessionTypeSettings } from "@agent-harness/sessions";
-import type { ISessionTypeRepository } from "@agent-harness/sessions/repositories/SessionTypes";
+import type { SessionType, SessionTypeSettings, ISessionUnitOfWork } from "@agent-harness/sessions";
 import { SessionTypeEntity, SessionTypeSettingsEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 import { select, without } from "./Support";
+
+type ISessionTypeRepository = ISessionUnitOfWork["sessionTypes"];
 
 export class MikroSessionTypeRepository implements ISessionTypeRepository {
   constructor(private readonly unit: MikroUnit) {}

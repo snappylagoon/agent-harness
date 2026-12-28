@@ -1,4 +1,5 @@
-import { BrowserAccessProfileMode } from "@agent-harness/core";
+import type { MethodParams } from "@agent-harness/client-sdk";
+import { browserProfiles } from "@agent-harness/protocol";
 
 import { UsageError } from "../Args";
 import { flag } from "../Command";
@@ -7,14 +8,15 @@ import { orNone, renderTable } from "../Format";
 import { confirm } from "./Mcp";
 
 const YES = flag("yes", "boolean", "Do not ask", { short: "y" });
-const MODES: readonly string[] = Object.values(BrowserAccessProfileMode);
+type BrowserProfileMode = MethodParams<"browser_profiles.put">["mode"];
+const MODES: readonly BrowserProfileMode[] = browserProfiles["browser_profiles.put"].params.shape.mode.options;
 
-function parseMode(raw: string | undefined): BrowserAccessProfileMode {
+function parseMode(raw: string | undefined): BrowserProfileMode {
   const mode = MODES.find((m) => m === raw);
   if (mode === undefined) {
     throw new UsageError(`--mode is required and is one of: ${MODES.join(", ")}`);
   }
-  return mode as BrowserAccessProfileMode;
+  return mode;
 }
 
 const ls: Command = {

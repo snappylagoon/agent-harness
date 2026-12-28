@@ -158,8 +158,9 @@ function Row({ item, steerable, queue, onEdit, place }: { item: QueueItem; steer
               </Tip>
               {steerable ? (
                 <Tip label="Steer: stop the running command and answer now">
-                  <Button type="button" variant="ghost" size="icon-xs" aria-label="Steer message" disabled={off} onClick={() => void queue.steer(id)}>
-                    <ArrowUpRightIcon />
+                  <Button type="button" variant="ghost" size="xs" aria-label="Steer message" disabled={off} onClick={() => void queue.steer(id)}>
+                    <ArrowUpRightIcon data-icon="inline-start" />
+                    Steer
                   </Button>
                 </Tip>
               ) : null}

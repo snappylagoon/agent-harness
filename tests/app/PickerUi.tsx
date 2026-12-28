@@ -271,7 +271,7 @@ export function pickerTests(): void {
       const ui = await chat(false);
       type(ui.box, "/label ");
       key(ui.box, "Enter");
-      await waitFor(() => expect(ui.view.container.querySelector("[data-slot=command-usage]")?.textContent).toContain("Usage: /label <key>=<value>"));
+      await waitFor(() => expect(ui.view.container.querySelector("[data-slot=chat-composer-context-menu] [data-slot=command-usage]")?.textContent).toContain("Usage: /label <key>=<value>"));
       expect(ui.box.value).toBe("/label ");
     });
 

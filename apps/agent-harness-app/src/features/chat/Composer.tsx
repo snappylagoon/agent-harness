@@ -784,23 +784,28 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
       <ComposerContextMenu key={sessionId ?? `draft:${projectId ?? ""}`} menu={menu} ask={ask} {...(onAnswer === undefined ? {} : { onAnswer })} onFolderChosen={async (path) => folderPaths.suggest(`"${path}"`)} picker={picker.popover}
         anchor={anchor} readOnly={readOnly} {...(panel === undefined ? {} : { panel })}
         queue={queue.total === 0 ? null : <QueueMenu queue={queue} running={running} open={queueExpanded} onOpenChange={setQueueExpanded} onEdit={(requestId) => void startEdit(requestId)} />}
-        ctx={{ ...(sessionId === null ? {} : { sessionId }), sessionType, route: "chat" }} />
-      {readOnly ? (
-        <p role="note" data-slot="composer-read-only" className="mb-2 text-xs text-muted-foreground">
-          {READ_ONLY_NOTE}
-        </p>
-      ) : null}
-      {alert === null ? null : (
-        <div className="mb-2">
+        notices={<>
+        {readOnly ? (
+          <p role="note" data-slot="composer-read-only" className="px-2 py-1 text-xs text-muted-foreground">
+            {READ_ONLY_NOTE}
+          </p>
+        ) : null}
+        {alert === null ? null : (
           <ProblemAlert message={alert.message} title={alert.title} />
-        </div>
-      )}
-      {pasteNotice === null ? null : <p role="status" className="mb-2 text-xs text-muted-foreground">{pasteNotice}</p>}
-      <FolderPathNotices paths={folderPaths} />
-      {blocked === undefined ? null : <ProblemAlert message={`${blocked} Remove it or change the model before sending. Other session limits are validated on Send.`} />}
-      {editing === null ? null : (
-        <p role="status" data-slot="editing-banner" className="mb-2 text-xs text-muted-foreground">{engine.t("app.composer.editingQueued")}</p>
-      )}
+        )}
+        {pasteNotice === null ? null : <p role="status" className="px-2 py-1 text-xs text-muted-foreground">{pasteNotice}</p>}
+        <FolderPathNotices paths={folderPaths} />
+        {blocked === undefined ? null : <ProblemAlert message={`${blocked} Remove it or change the model before sending. Other session limits are validated on Send.`} />}
+        {editing === null ? null : (
+          <p role="status" data-slot="editing-banner" className="px-2 py-1 text-xs text-muted-foreground">{engine.t("app.composer.editingQueued")}</p>
+        )}
+        {runner.feedback.kind === FeedbackKind.Usage ? (
+          <p role="status" data-slot="command-usage" className="px-2 py-1 text-xs text-muted-foreground">
+            {runner.feedback.text}
+          </p>
+        ) : null}
+        </>}
+        ctx={{ ...(sessionId === null ? {} : { sessionId }), sessionType, route: "chat" }} />
       <InputGroup
         ref={setAnchor}
         data-dragging={dragging || undefined}
@@ -962,11 +967,6 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
         </TooltipGroup>
       </InputGroup>
       <ComposerStatusRow sessionId={sessionId} running={running} onOpenFolders={() => openModal(ComposerModalKind.Folders)} />
-      {runner.feedback.kind === FeedbackKind.Usage ? (
-        <p role="status" data-slot="command-usage" className="mt-1.5 px-1 text-xs text-muted-foreground">
-          {runner.feedback.text}
-        </p>
-      ) : null}
       {runner.confirm.kind === ConfirmKind.Asking ? (
         <Suspense fallback={null}>
           <RunConfirm sessionId={sessionId} line={runner.confirm.line} onAnswer={runner.confirm.answer} />

@@ -27,13 +27,14 @@ export type ComposerContextMenuProps = {
   readonly onFolderChosen?: (path: string) => Promise<void>;
   readonly picker: ReactNode;
   readonly queue?: ReactNode;
+  readonly notices?: ReactNode;
   readonly anchor: HTMLElement | null;
   readonly panel?: ComposerPanel;
   readonly readOnly: boolean;
   readonly ctx: ComposerMenuSlotContext;
 };
 
-export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picker, queue, anchor, panel, readOnly, ctx }: ComposerContextMenuProps) {
+export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picker, queue, notices, anchor, panel, readOnly, ctx }: ComposerContextMenuProps) {
   const entries = useSlot(UiSlot.ChatComposerContextMenu, ctx);
   const modules = entries.filter((entry) => entry.panel !== undefined);
   const [selected, select] = useState<Contribution<typeof UiSlot.ChatComposerContextMenu> | null>(null);
@@ -69,18 +70,21 @@ export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picke
     </div>,
   }) : null;
   return (
-    <div data-slot="chat-composer-context-menu" data-menu={menu.kind} className="mb-2 flex flex-col gap-2 empty:hidden">
-      {holds ? <div hidden={menu.kind === MenuKind.Picker}>{card()}</div> : null}
-      {queue == null ? null : <div hidden={showsPicker(menu)}>{queue}</div>}
+    <div className="relative">
       {showsPicker(menu) ? picker : null}
       {panel === undefined ? null : renderPanel(panel)}
       {modulePanel}
+      <div data-slot="chat-composer-context-menu" data-menu={menu.kind} className="absolute inset-x-0 bottom-full z-20 mb-2 flex max-h-[50dvh] flex-col gap-2 overflow-y-auto rounded-(--composer-radius) bg-popover p-2 text-popover-foreground shadow-md ring-1 ring-foreground/10 [&:not(:has(>:not([hidden])))]:hidden">
+      {holds ? <div hidden={menu.kind === MenuKind.Picker}>{card()}</div> : null}
+      {queue == null ? null : <div hidden={showsPicker(menu)}>{queue}</div>}
+      {notices}
       {modules.length === 0 ? null : <div className="flex flex-wrap gap-1">
         {modules.map((entry) => <Button key={entry.id} type="button" size="sm" variant="outline" aria-haspopup="dialog"
           aria-expanded={modulePanel !== null && active?.id === entry.id} disabled={readOnly || !available || panel !== undefined}
           onClick={() => select((current) => current === entry ? null : entry)}>{entry.label ?? entry.id}</Button>)}
       </div>}
       {notes.map((entry, index) => <SlotEntry key={entry.id} entry={entry} ctx={entryCtx} position={{ index, count: notes.length }} />)}
+      </div>
     </div>
   );
 }

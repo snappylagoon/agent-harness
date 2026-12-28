@@ -122,7 +122,7 @@ describe("a turn that works", () => {
     expect(row?.closest("[data-slot=work-drawer-content] [role=region]")?.lastElementChild).toBe(row);
     expect(spinner(container)?.getAttribute("aria-label")).toBe("Working");
     expect(spinner(container)?.getAttribute("role")).toBe("status");
-    expect(spinner(container)?.querySelector('[data-pattern="wave"][aria-hidden="true"]')).not.toBeNull();
+    expect(spinner(container)?.querySelector('[data-pattern="helix"][aria-hidden="true"]')).not.toBeNull();
     expect(row?.textContent).toBe("Working…");
     fireEvent.click(trigger);
     expect(spinner(container)).toBeNull();

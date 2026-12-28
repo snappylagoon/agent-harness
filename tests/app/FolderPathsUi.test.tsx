@@ -25,7 +25,7 @@ const SENTENCE = `please identify all of the pictures in this folder "${DOWNLOAD
 const listed = async (ui: Awaited<ReturnType<typeof chat>>): Promise<string[]> => (await ui.client.session.folders.list({ sessionId: ui.sessionId })).items.map((folder) => folder.path);
 const library = async (ui: Awaited<ReturnType<typeof chat>>): Promise<string[]> => (await ui.client.workspace.folders.list({})).items.map((folder) => folder.path);
 
-const suggestionNotice = (container: HTMLElement): Promise<HTMLElement> => waitFor(() => { const found = container.querySelector<HTMLElement>("[data-slot=folder-suggestion]"); if (found === null) throw new Error("no folder suggestion yet"); return found; });
+const suggestionNotice = (container: HTMLElement): Promise<HTMLElement> => waitFor(() => { const found = container.querySelector<HTMLElement>("[data-slot=chat-composer-context-menu] [data-slot=folder-suggestion]"); if (found === null) throw new Error("no folder suggestion yet"); return found; });
 
 const addedNotice = (container: HTMLElement): Promise<HTMLElement> =>
   waitFor(() => {

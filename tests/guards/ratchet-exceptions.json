@@ -65,15 +65,14 @@
     "plugin-agent->agent": 10,
     "plugin-agent->core": 3,
     "plugin-tools->agent": 5,
-    "plugin-tools->plugin-providers": 1,
     "plugin-tools->sessions": 4,
     "sessions->agent": 86,
     "sessions->core": 138,
     "storage->agent": 2,
     "storage->sessions": 50,
-    "storage-mikro-libsql->storage": 5,
+    "storage-mikro-libsql->storage": 3,
     "storage-mikro-postgres->storage": 3,
-    "storage-mikro-sqlite->storage": 4
+    "storage-mikro-sqlite->storage": 2
   },
   "sm:lifecycleFlags": {
     "apps/agent-harness-app/src/demo/Backend.ts": 1,
@@ -141,7 +140,6 @@
     "plugin-agent->agent": 10,
     "plugin-agent->core": 3,
     "plugin-tools->agent": 5,
-    "plugin-tools->plugin-providers": 1,
     "plugin-tools->sessions": 4
   },
   "syncSpawn": {

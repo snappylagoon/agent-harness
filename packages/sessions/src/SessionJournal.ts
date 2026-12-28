@@ -451,8 +451,57 @@ export class SessionJournal implements IAiPricer {
       case AiAgentEventKind.TurnEnded:
         next = SessionActivity.Background;
         break;
-      default:
+      // These events do not change the activity phase.
+      case AiAgentEventKind.RequestReceived:
+      case AiAgentEventKind.RequestRefused:
+      case AiAgentEventKind.TurnStarted:
+      case AiAgentEventKind.TurnSuspended:
+      case AiAgentEventKind.TurnResumed:
+      case AiAgentEventKind.ContextBuilding:
+      case AiAgentEventKind.ContextBuilt:
+      case AiAgentEventKind.SkillToolsChecked:
+      case AiAgentEventKind.ModelRequested:
+      case AiAgentEventKind.RuntimeUpdated:
+      case AiAgentEventKind.ModelDelta:
+      case AiAgentEventKind.ModelGenerated:
+      case AiAgentEventKind.ModelRetrying:
+      case AiAgentEventKind.ModelFailed:
+      case AiAgentEventKind.ModelCacheMissSuspected:
+      case AiAgentEventKind.MessageAppended:
+      case AiAgentEventKind.ToolCallsRequested:
+      case AiAgentEventKind.ToolApprovalRequested:
+      case AiAgentEventKind.ToolApprovalAccepted:
+      case AiAgentEventKind.ToolApprovalDenied:
+      case AiAgentEventKind.AskRequested:
+      case AiAgentEventKind.AskAnswered:
+      case AiAgentEventKind.AskDeclined:
+      case AiAgentEventKind.AskExpired:
+      case AiAgentEventKind.PermissionRequested:
+      case AiAgentEventKind.PermissionApproved:
+      case AiAgentEventKind.PermissionDenied:
+      case AiAgentEventKind.ToolStarted:
+      case AiAgentEventKind.ToolRepairRequested:
+      case AiAgentEventKind.ToolRepaired:
+      case AiAgentEventKind.ToolResult:
+      case AiAgentEventKind.ToolRedacted:
+      case AiAgentEventKind.ToolMockApplied:
+      case AiAgentEventKind.GraphExited:
+      case AiAgentEventKind.GraphBudgetChecked:
+      case AiAgentEventKind.OperationStarted:
+      case AiAgentEventKind.OperationCompleted:
+      case AiAgentEventKind.OperationFailed:
+      case AiAgentEventKind.OperationSkipped:
+      case AiAgentEventKind.ControlAccepted:
+      case AiAgentEventKind.ControlApplied:
+      case AiAgentEventKind.ControlRejected:
+      case AiAgentEventKind.JobStarted:
+      case AiAgentEventKind.JobSettled:
+      case AiAgentEventKind.HookStarted:
+      case AiAgentEventKind.HookCompleted:
+      case AiAgentEventKind.HookFailed:
         return;
+      default:
+        return assertNever(event, "activity event");
     }
     if ((this.turn.snapshot["activity"] ?? SessionActivity.Turn) === next) return;
     const snapshot = { ...this.turn.snapshot, activity: next };

@@ -15,6 +15,7 @@
     "tauri": "bun scripts/Tauri.ts"
   },
   "dependencies": {
+    "@agent-harness/agent": "workspace:*",
     "@agent-harness/client-sdk": "workspace:*",
     "@agent-harness/core": "workspace:*",
     "@agent-harness/i18n": "workspace:*",

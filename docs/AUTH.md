@@ -13,7 +13,7 @@ agha_<id>_<secret>
 - `id`: 12 random letters and digits. Public: it is the primary key of the row, what a list shows and what the lookup uses. Never the reserved word `launch`.
 - `secret`: 32 random bytes in base64url (43 characters). Shown once, at creation, and never stored.
 
-`newApiToken()` makes one, `parseApiToken(text)` returns `{ id, secret }` or null when the shape is wrong (it never throws: a caller may send anything). All of it is in `@agent-harness/plugin-auth` (`packages/plugin-auth/src/Token.ts`).
+`newApiToken()` makes one, `parseApiToken(text)` returns `{ id, secret }` or null when the shape is wrong (it never throws: a caller may send anything). All of it is in `@agent-harness/plugin-auth` (`plugins/auth/src/Token.ts`).
 
 ## Hashing and the pepper
 

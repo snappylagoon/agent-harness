@@ -84,6 +84,11 @@ export function sessionsSettingsTests(): void {
       await waitFor(() => view.getByRole("region", { name: "Limits" }));
     });
 
+    test("the Summaries tab holds the commit message settings", async () => {
+      const { view } = open("#/settings?tab=types&view=summaries");
+      await waitFor(() => expect(view.container.querySelector("[data-slot=operation-override][data-operation='summaries.commit']")).not.toBeNull());
+    });
+
     test("the Summaries tab does not repeat the compaction options", async () => {
       const { view } = open("#/settings?tab=types&view=summaries");
       await waitFor(() => expect(view.container.querySelector("[data-slot=operation-card][data-aspect=summaries]")).not.toBeNull());

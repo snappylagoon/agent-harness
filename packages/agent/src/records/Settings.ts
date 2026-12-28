@@ -22,6 +22,7 @@ import {
 import { AiTextGenerationSettingsObject } from "@agent-harness/core/Authoring";
 import type { AiResolvedTextSettings } from "@agent-harness/core/Authoring";
 import { AiPromptSchema } from "@agent-harness/core/Authoring";
+import { TRIGGER_MODE } from "@agent-harness/core/operations/Options";
 
 
 export const INHERIT_MODEL = "inherit";
@@ -225,6 +226,78 @@ function withOptions(holder: Loose, options: unknown): Loose {
  * Returns a copy where they sit under `compaction` (aspect to aspect, session to context). The new key wins. The input stays unchanged.
  */
 export function compactionFromLegacy(operations: unknown): unknown {
+  return switchAndTriggerFromLegacy(compactionFieldsFromLegacy(operations));
+}
+
+function looseAt(value: unknown, key: string): Loose {
+  const found = isLoose(value) ? value[key] : undefined;
+  return isLoose(found) ? found : {};
+}
+
+/** A stored `summarize_over_tokens` is the `every_tokens` trigger. Fields that `explicit` has stay as they are. */
+function withTokenTrigger(options: Loose, explicit: readonly Loose[]): Loose {
+  const tokens = options.summarize_over_tokens;
+  const set = (field: string): unknown => explicit.map((one) => one[field]).find((value) => value !== undefined);
+  const mode = set("trigger_mode");
+  if (typeof tokens !== "number" || (mode !== undefined && mode !== TRIGGER_MODE.EveryTokens) || set("trigger_tokens") !== undefined) {
+    return options;
+  }
+  // Explicit sizes that leave no room under the old cap would make the migrated settings invalid.
+  const { recent_tokens: recent, block_max_tokens: block } = options;
+  if (typeof recent === "number" && typeof block === "number" && recent + block >= tokens) {
+    return options;
+  }
+  return { ...options, trigger_mode: TRIGGER_MODE.EveryTokens, trigger_tokens: tokens };
+}
+
+/**
+ * The old compaction switch, model, prompt and token cap, copied to `compaction`. A value already set there wins.
+ * The old values stay: the loop still reads them.
+ */
+function switchAndTriggerFromLegacy(operations: unknown): unknown {
+  if (!isLoose(operations)) {
+    return operations;
+  }
+  const summaries = looseAt(operations, "summaries");
+  const session = looseAt(looseAt(summaries, "operations"), "session");
+  const compaction: Loose = { ...looseAt(operations, "compaction") };
+  const compactionOps = looseAt(compaction, "operations");
+  const context: Loose = { ...looseAt(compactionOps, "context") };
+  let changed = false;
+
+  if (compaction.enabled === undefined && context.enabled === undefined) {
+    const off = summaries.enabled === false || session.enabled === false;
+    if (off || session.enabled === true) {
+      // On the aspect: the Settings switch writes there, and an operation value would override it.
+      compaction.enabled = !off;
+      changed = true;
+    }
+  }
+  for (const field of ["executors", "prompt"] as const) {
+    const old = session[field] ?? summaries[field];
+    if (old !== undefined && compaction[field] === undefined && context[field] === undefined) {
+      context[field] = old;
+      changed = true;
+    }
+  }
+  const levels = [looseAt(compaction, "options"), looseAt(context, "options")] as const;
+  for (const [holder, options] of [[compaction, levels[0]], [context, levels[1]]] as const) {
+    const next = withTokenTrigger(options, levels);
+    if (next !== options) {
+      holder.options = next;
+      changed = true;
+    }
+  }
+  if (!changed) {
+    return operations;
+  }
+  if (Object.keys(context).length > 0) {
+    compaction.operations = { ...compactionOps, context };
+  }
+  return { ...operations, compaction };
+}
+
+function compactionFieldsFromLegacy(operations: unknown): unknown {
   if (!isLoose(operations) || !isLoose(operations.summaries)) {
     return operations;
   }

@@ -149,9 +149,10 @@ operations:
       recall:  { enabled: true, options: { sources: session, candidates: 20, min_relevance: 0.3, max_items: 8, max_tokens: 1500, judge: true } }
       resolve: { options: { same_above: 0.96, ask_above: 0.5, candidates: 5 } }
   summaries:
-    enabled: true                       # the compaction switch (the summarising call: model, prompt, budget)
-  compaction:                           # options only; no model, no prompt. Old fields under summaries are still read
-    options: { over_ratio: 0.7, keep_recent_turns: 2, strategy: summarize }
+    enabled: true                       # the summary call that the loop still makes for compaction
+  compaction:                           # old fields under summaries are still read
+    enabled: true
+    options: { trigger_mode: every_tokens, trigger_tokens: 60000 }
   catalogue:
     enabled: true                       # false leaves loading to the model
     options: { recent: 6, recent_chars: 500, max_picks: 5, skip_when_at_most: 0 }
@@ -165,6 +166,25 @@ An aspect's `options` also reach its operations unless the table marks them as t
 `operations.memory.operations.<operation>.options`; `summaries.turn` takes `options.timing`; `summaries.commit` has none). `maxOperationTokens` of the agent's limits still caps the side calls.
 
 `operationRetention` (host setting of the sessions environment, `SessionEnv.operationRetention`) is the number of days an operation attempt keeps its `features` (the redacted input kept for replay); the default is 30 and `0` stores none. Old features are set to null by `purgeOperationFeatures`; the attempt rows stay.
+
+#### Older compaction settings
+
+Settings stored with the older names still load (`compactionFromLegacy`, applied to every layer when it is parsed):
+
+| Stored | Read also as |
+|---|---|
+| `summaries.operations.session.enabled: false`, or `summaries.enabled: false` | `compaction.enabled: false` |
+| `summaries.operations.session.enabled: true` | `compaction.enabled: true` |
+| `executors` or `prompt` on `summaries.operations.session`, else on `summaries` | the same field on `compaction.operations.context` |
+| `summarize_over_tokens: N` | `trigger_mode: every_tokens`, `trigger_tokens: N` |
+
+A value already set under `compaction` in the same layer wins. A higher layer still overrides a lower one. The old values are copied, not removed, because the loop still reads
+them. For the same reason, a copied model or prompt comes back if you reset it under `compaction` while the old value is stored. `N` is not copied when it is not over
+`recent_tokens` plus `block_max_tokens` of the same options. The names `keep_recent_turns`, `keep_recent_batches`, `apply_checkpoints`, `prune_tool_outputs`,
+`strategy`, `every_turns`, `every_messages` and `every_tokens` (the checkpoint option) are still accepted.
+
+The `chat` seed no longer sets `keep_recent_turns` (2 is the default). The `evaluation` seed sets `trigger_mode: every_tokens` with `trigger_tokens: 32000`, and keeps
+`strategy: window` with `window_tokens: 32000`, which the loop reads today. A stored type that still holds an earlier seed is updated when the host opens.
 
 `enabled` means the same on every aspect (it replaces `graph.title.enabled`, `graph.memory.enabled`, `graph.turnSummary.enabled`, `graph.catalogCheck`,
 `graph.compaction.enabled` and `graph.history.strategy`). `options` is validated per aspect by Zod. The agent reads the effective merged settings of one

@@ -18,7 +18,8 @@ describe("the built-in chat settings", () => {
   const cases: [string, typeof EDITED, "unchanged" | "drifted" | "updated", unknown][] = [
     ["a type someone edited is left alone", EDITED, "drifted", undefined],
     ["a type already at the new seed is unchanged", CHAT.config, "unchanged", null],
-    ["the previous seed drops the 120k limit", CHAT.supersedes[0]!, "updated", null],
+    ["the previous seed is updated", CHAT.supersedes[0]!, "updated", null],
+    ["the seed with the 120k limit drops it", CHAT.supersedes[1]!, "updated", null],
   ];
   test.each(cases)("%s", async (_name, before, outcome, steps) => {
     const { env } = await freshEnv(new ScriptedGenerator(answer("ok")));

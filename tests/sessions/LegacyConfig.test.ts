@@ -31,7 +31,7 @@ describe("a stored settings document written before the operations moved", () =>
   });
 
   test.each([
-    ["the evaluation window", { graph: { history: { strategy: "window", windowTokens: 32_000 } } }, EVALUATION.config.operations],
+    ["the evaluation window", { graph: { history: { strategy: "window", windowTokens: 32_000 } } }, EVALUATION.supersedes[0]!.operations],
   ])("%s", (_name, raw, expected) => {
     expect(parsed(raw).operations).toEqual(expected);
   });

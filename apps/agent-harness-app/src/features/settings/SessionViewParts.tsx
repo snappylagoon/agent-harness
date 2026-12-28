@@ -44,15 +44,16 @@ export function OperationParts({ scope, draft, edit, defaultModel = false, promp
   const change = (next: OperationDict): void => edit(setIn(draft, OPERATIONS_PATH, Object.keys(next).length === 0 ? undefined : next));
   const only = scope.operation;
   const many = only === undefined && aspect.operations.length > 1;
+  const shown = { ...(only === undefined ? {} : { only }), ...(scope.also === undefined ? {} : { also: scope.also }) };
   return (
     <>
       <Part kind={PartKind.Operation} title={many ? "Operations" : "Operation"}>
         {defaultModel ? <DefaultModel value={value} onChange={change} /> : null}
-        <OperationSettings aspect={aspect} {...(only === undefined ? {} : { only })} value={value} onChange={change} />
+        <OperationSettings aspect={aspect} {...shown} value={value} onChange={change} />
       </Part>
       <Part kind={PartKind.Prompts}>
         {promptsLead}
-        <OperationPromptSettings aspect={aspect} {...(only === undefined ? {} : { only })} value={value} onChange={change} />
+        <OperationPromptSettings aspect={aspect} {...shown} value={value} onChange={change} />
       </Part>
     </>
   );

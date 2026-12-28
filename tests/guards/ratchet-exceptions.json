@@ -57,7 +57,6 @@
   },
   "deepImport": {
     "agent->core": 242,
-    "harnesses->agent": 20,
     "harnesses->core": 42,
     "host->agent": 2,
     "host->core": 1,
@@ -65,7 +64,6 @@
     "host->storage": 1,
     "plugin-agent->agent": 10,
     "plugin-agent->core": 3,
-    "plugin-harnesses->agent": 3,
     "plugin-providers->core": 12,
     "plugin-seams->sessions": 6,
     "plugin-tools->agent": 5,
@@ -144,7 +142,6 @@
   "pluginDeepImport": {
     "plugin-agent->agent": 10,
     "plugin-agent->core": 3,
-    "plugin-harnesses->agent": 3,
     "plugin-providers->core": 12,
     "plugin-seams->sessions": 6,
     "plugin-tools->agent": 5,

@@ -667,15 +667,14 @@
     "packages/plugin-harnesses": {
       "name": "@agent-harness/plugin-harnesses",
       "version": "0.1.0",
-      "dependencies": {
-        "@agent-harness/agent": "workspace:*",
-        "@agent-harness/core": "workspace:*",
-        "@agent-harness/harnesses": "workspace:*",
-        "@agent-harness/kernel": "workspace:*",
-      },
       "devDependencies": {
+        "@deepseek-ai/cordis": "4.1.0",
         "@types/bun": "^1.4.5",
         "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "~4.1.0",
       },
     },
     "packages/plugin-issue-gate": {
@@ -830,6 +829,7 @@
       "dependencies": {
         "@agent-harness/agent": "workspace:*",
         "@agent-harness/core": "workspace:*",
+        "@agent-harness/harnesses": "workspace:*",
         "@agent-harness/kernel": "workspace:*",
         "@agent-harness/project-git": "workspace:*",
         "@agent-harness/protocol": "workspace:*",

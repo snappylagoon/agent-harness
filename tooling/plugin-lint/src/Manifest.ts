@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { parseCapability } from "../../../packages/kernel/src/Capabilities";
+import { parseCapability } from "@agent-harness/kernel/Capabilities";
 import {
   MANIFEST_FILE,
   PACKAGE_FILE,
@@ -11,7 +11,7 @@ import {
   type ManifestError,
   type ManifestErrorCode,
   type PluginManifest,
-} from "../../../packages/kernel/src/Manifest";
+} from "@agent-harness/kernel/Manifest";
 
 import type { Diagnostic } from "./Types";
 
@@ -29,8 +29,8 @@ import type { Diagnostic } from "./Types";
  *
  * The checker never executes plugin code: it only reads `package.json`,
  * `plugin.json` and the existence of the files those manifests point at. It reuses
- * the kernel's manifest utilities through a relative import so the checker bundles
- * offline with no runtime dependency on the engine.
+ * the kernel's manifest and capability utilities through their narrow public entries
+ * so the checker bundles offline without the kernel Boot runtime.
  */
 
 import { SDK_PACKAGE, CORDIS_PACKAGE } from "./Names";

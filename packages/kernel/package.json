@@ -6,6 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./Authoring": "./src/Authoring.ts",
+    "./Capabilities": "./src/Capabilities.ts",
+    "./Manifest": "./src/Manifest.ts",
     "./*": {
       "repo": "./src/*.ts"
     }

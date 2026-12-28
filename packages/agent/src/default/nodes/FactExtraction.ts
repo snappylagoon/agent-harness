@@ -1,10 +1,11 @@
-import { type AiMessage, OPERATIONS } from "@agent-harness/core";
+import { type AiMessage, OPERATIONS, roughTokenCounter } from "@agent-harness/core";
 import type { AiFacts } from "@agent-harness/core/Authoring";
 import type { ExtractInput } from "../../operations/Chat";
 import type { AiAgentContext } from "../../records/Context";
 import { AiFactsExtractedSchema, knownFacts } from "../../records/Messages";
 import type { AiFactsExtracted } from "../../records/Messages";
 import { givenStatements } from "../../records/Recall";
+import { operationSettings } from "../../records/Settings";
 import { AspectNode } from "./AspectNode";
 import type { AspectInit } from "./AspectNode";
 import { AiRead } from "./Read";
@@ -25,7 +26,9 @@ export class FactExtraction extends AspectNode<ExtractInput, AiFacts, AiFactsExt
   }
 
   protected chooseInput(messages: readonly AiMessage[], context: AiAgentContext): ExtractInput | null {
-    if (messages.length === 0) {
+    // A long turn gets its memories from its turn summary, at compaction.
+    const limit = operationSettings(context.settings.operations, OPERATIONS["compaction.context"].id).options.long_turn_tokens;
+    if (messages.length === 0 || (limit !== undefined && roughTokenCounter(context.turn.messages.filter((m) => m.role.sent)) > limit)) {
       return null;
     }
     return {

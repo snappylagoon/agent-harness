@@ -30,7 +30,8 @@ import { BATCH_FLUSH_MS, BATCH_MAX_EVENTS, BatchActionKind, type BatchAction, ty
 import { type JournalRetryPolicy, journalRetryPolicy, nextBusyDelay } from "./JournalRetry";
 import { JournalHeartbeat, type HeartbeatHooks, type StartHeartbeatOptions } from "./JournalHeartbeat";
 import { type JournalPolicy, newJournalPolicy } from "./JournalPolicy";
-import { type ProjectionScope, projectCompaction } from "./JournalProjection";
+import { type ProjectionScope, projectCompaction, recordTurnSummary } from "./JournalProjection";
+import type { TurnSummaryRecord, TurnSummaryRecorded } from "./JournalProjection";
 import { recordOperationRun } from "./OperationRuns";
 import { type JournalState, isAbort } from "./JournalState";
 import { sessionMessageOf } from "./records/Message";
@@ -94,6 +95,7 @@ export class SessionJournal implements IAiPricer {
   private readonly maxEvents: number;
   private readonly retry: JournalRetryPolicy;
   private readonly signal: AbortSignal | null;
+  private readonly now: () => Date;
 
   constructor(
     uow: ISessionUnitOfWork,
@@ -117,6 +119,8 @@ export class SessionJournal implements IAiPricer {
       readonly busyBackoffMs?: number;
       /** The turn's cancellation: a wait for a busy database ends at once when it aborts. */
       readonly signal?: AbortSignal | null;
+      /** The time of what `recordTurnSummary` writes. */
+      readonly now?: () => Date;
     } = {},
   ) {
     this.uow = uow;
@@ -128,6 +132,7 @@ export class SessionJournal implements IAiPricer {
       capMs: journalRetryPolicy.capMs,
     };
     this.signal = search.signal ?? null;
+    this.now = search.now ?? (() => new Date());
     this.turn = turn;
     this.state = { failed: null, hasFailed: false, abandoned: false, lastEventAt: turn.lastEventAt };
     this.started = turn.startedAt !== null;
@@ -737,6 +742,26 @@ export class SessionJournal implements IAiPricer {
           await recordOperationRun(this.scope, run, attempts, at);
         }
         await this.uow.commit();
+      } catch (error) {
+        if (!isAbort(error)) {
+          this.state.failed = error;
+          this.state.hasFailed = true;
+        }
+        await this.uow.rollback();
+        throw error;
+      }
+    });
+  }
+
+  /** Keeps what a turn summary call made for a turn of this session, and commits it. Parallel calls take turns. */
+  async recordTurnSummary(record: TurnSummaryRecord): Promise<TurnSummaryRecorded> {
+    return await this.lock.run(async () => {
+      this.refuse();
+      await this.drain();
+      try {
+        const recorded = await recordTurnSummary(this.scope, record, this.now());
+        await this.uow.commit();
+        return recorded;
       } catch (error) {
         if (!isAbort(error)) {
           this.state.failed = error;

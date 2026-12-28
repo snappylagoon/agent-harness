@@ -7,7 +7,7 @@ import { SessionJournal } from "../SessionJournal";
 import { offeringPricesOf } from "../Usage";
 import type { OperationUnit } from "./SessionOperationRuns";
 import { operationHistoryOf } from "../OperationRuns";
-import { needsAutomaticTitle, runAfterTurnApart, type SideCallHistory } from "./SessionSideCalls";
+import { needsAutomaticTitle, runAfterTurnApart, unextractedMessages, type SideCallHistory } from "./SessionSideCalls";
 import { sessionEmbeddingOf, type SessionEnv } from "./Support";
 
 /**
@@ -147,14 +147,13 @@ export type FactsJobInput = {
 /** Build the policy for post-turn operations (`after_turn` timing, or everything on a non-graph harness). */
 export function afterTurnPolicyOf(policy: JournalPolicy, timelineId: string, hasGraph = true): JournalPolicy {
   const memory = policy.memory && (!hasGraph || policy.memoryTiming === MEMORY_TIMING.AfterTurn);
-  const turnSummary = policy.turnSummary && (!hasGraph || policy.turnSummaryTiming === MEMORY_TIMING.AfterTurn);
   const title = !hasGraph && policy.title;
-  return { ...policy, title, summary: false, memory, turnSummary, timelineId };
+  return { ...policy, title, summary: false, memory, timelineId };
 }
 
 export function hasAfterTurnWork(policy: JournalPolicy, hasGraph = true): boolean {
   const after = afterTurnPolicyOf(policy, policy.timelineId ?? "", hasGraph);
-  return after.memory || after.turnSummary || after.title;
+  return after.memory || after.title;
 }
 
 /**
@@ -184,7 +183,7 @@ async function alive(env: SessionEnv, input: FactsJobInput): Promise<Session | n
 }
 
 /**
- * Runs the post-turn operations (`memory.extract`, `summaries.turn`, and any non-graph `title.generate`) of one finished turn,
+ * Runs the post-turn operations (`memory.extract` and any non-graph `title.generate`) of one finished turn,
  * in parallel with no database unit held during the model calls. The turn row itself is never touched.
  * Results are written only while the job is `running`, the session is active and the turn is on its timeline.
  * It never throws: a failure is logged, the state becomes `failed`, and the final state is returned.
@@ -211,7 +210,8 @@ export async function runFactsJob(inUnit: OperationUnit, input: FactsJobInput, i
         return null;
       }
       const needsTitle = postPolicy.title && (await needsAutomaticTitle(env, session));
-      return { env, session, turn, needsTitle };
+      const unextracted = postPolicy.memory ? await unextractedMessages(env.uow, input.agentContext, turnId) : null;
+      return { env, session, turn, needsTitle, unextracted };
     });
     if (gathered === null) {
       jobs.dispatch(sessionId, turnId, FactsJobEventKind.Abandon);
@@ -228,6 +228,7 @@ export async function runFactsJob(inUnit: OperationUnit, input: FactsJobInput, i
       history,
       postPolicy,
       gathered.needsTitle,
+      gathered.unextracted,
     );
     const failed = await inUnit(async (env) => {
       if (state() !== FactsJobState.Running || (await alive(env, input)) === null) {

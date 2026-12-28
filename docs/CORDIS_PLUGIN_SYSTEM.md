@@ -304,7 +304,7 @@ and `plugin-trace`'s `Archive.ts` writes them to `<dir>/provenance/<turnId>.json
 ## 6. The layer rule and its exception for `plugin-*` self imports
 
 `docs/PACKAGES.md`, layer rule 1: a package imports only packages to its left in the dependency graph and never itself by
-package name. **Exception, for `packages/plugin-*` only:** a module may import a *helper* of the same package by package name.
+package name. **Exception, for plugin packages (`plugins/*`) only:** a module may import a *helper* of the same package by package name.
 Real cases: `Router.ts` imports `@agent-harness/plugin-harnesses/Errors`; `Builtin.ts`, `Delegates.ts`, `Local.ts` and `Memory.ts`
 import `@agent-harness/plugin-tools/Runtime`.
 

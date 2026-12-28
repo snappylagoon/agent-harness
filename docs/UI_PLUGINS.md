@@ -48,7 +48,7 @@ Only `application: "applied"` means the change is in effect. An incompatible plu
 
 An agent that builds a plugin does not guess names. Three things give it the contract:
 
-- `ui_plugin_read { op: "docs", topic }` (`packages/plugin-ui/src/Docs.ts`) builds its text from the slot tables of the protocol (`uiSlotCatalog()`, `UI_PROTECTED_BUILTINS`), the SDK sources (the API types and `UI_SDK_COMPONENTS`) and the real template files, never from a hand-written list.
+- `ui_plugin_read { op: "docs", topic }` (`plugins/ui/src/Docs.ts`) builds its text from the slot tables of the protocol (`uiSlotCatalog()`, `UI_PROTECTED_BUILTINS`), the SDK sources (the API types and `UI_SDK_COMPONENTS`) and the real template files, never from a hand-written list.
 - The scaffold writes `<plugin>/sdk.d.ts` (`uiSdkDeclarations()`: the public types of the SDK in one file) and `<plugin>/CONTRACT.md` (the contract of the template's slot, its props, the protected surfaces and one worked example) into the plugin folder for every template, so an agent confined to its workspace can read them. Both are read only by convention (a header line says so) and the scaffold's answer says so. They are ordinary files of the folder: the validator accepts them, install copies them and the integrity hash covers them; `<plugin>/sdk.d.ts` is outside `src/`, so the module typecheck does not read it.
 - A refusal that names an unknown member (slot, kind, field, icon, method, component) ends with `available: ...` and, when one is close, `did you mean "x"?`; the typecheck of a module prints the members of the type it rejected.
 

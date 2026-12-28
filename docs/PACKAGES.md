@@ -116,7 +116,7 @@ packages without a cycle. `skills` is small and used only by those two. They sha
 ### Layer rules
 
 1. A package imports only the packages to its left in the graph above, and never itself by package name. **One exception, for plugin
-   packages (`packages/plugin-*`) only:** a module of the package may import a *helper* module of the same package by its package name
+   packages (`plugins/*`) only:** a module of the package may import a *helper* module of the same package by its package name
    (`@agent-harness/plugin-harnesses/Errors` from `Router.ts`; `@agent-harness/plugin-tools/Runtime` from `Builtin.ts`).
    - *Why.* The reloader bundles a plugin entry privately and leaves `@agent-harness/*` external. A class that several entries
      share (so `instanceof` holds, and its module state is one) must therefore be loaded from outside every bundle: a relative import

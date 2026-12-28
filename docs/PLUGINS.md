@@ -53,13 +53,13 @@ A plugin folder may hold a `plugin.json`. The kernel reads it with `loadPluginMa
 
 Without a `plugin.json`, the loader falls back to `package.json`. The `id` is the package `name` without the `@scope/` and `plugin-` prefixes. The title comes from the id. The description comes from `package.json`; the loader clips it to 120 characters with an ellipsis. The category is `other`. `manifestFolderOf(modulePath)` finds the package folder of a resolved source file. It stops at a `node_modules` folder.
 
-Every bundled `packages/plugin-*` folder holds a `plugin.json` with the `id`, `title`, `description`, `category`, `experimental` and `capabilities` that `plugins.list` shows. One file covers one package, even when the package holds several `definePlugin` names. `tests/kernel/BundledManifests.test.ts` checks them.
+Every bundled plugin folder (`plugins/<id>`) holds a `plugin.json` with the `id`, `title`, `description`, `category`, `experimental` and `capabilities` that `plugins.list` shows. One file covers one package, even when the package holds several `definePlugin` names. `tests/kernel/BundledManifests.test.ts` checks them.
 
 The kind of a plugin is `core` or `community`. The kernel derives it from the trust with `pluginKind(trust)`: `bundled` gives `core`, every other trust gives `community`. A plugin never sets its own trust or kind. At load, `checkManifestAgainstCode(manifest, { name, capabilities })` lists a mismatch between the manifest and the code: an id that differs from the `definePlugin` name, and capabilities that differ as sets.
 
 ## Core plugin folders emulate a repo
 
-Each core plugin lives in `packages/plugin-*`. The folder is shaped like the repo of a community plugin, so it can move to its own repo later with no change of layout.
+Each core plugin lives in `plugins/<id>`. The folder is shaped like the repo of a community plugin, so it can move to its own repo later with no change of layout.
 
 | Path | Purpose |
 |---|---|
@@ -214,7 +214,7 @@ config edit that changes it) mounts it again.
 ```ts
 const kernel = await bootHarness({ plugins: loadPluginsConfig("config/plugins.yaml").plugins });
 kernel.root.tools.list();            // the root Cordis context
-await kernel.mount({ id: "x", module: "./packages/plugin-x/src/X.ts", options: {} });
+await kernel.mount({ id: "x", module: "./plugins/x/src/X.ts", options: {} });
 await kernel.replace("x", { options: { prefix: "b-" } });   // re-import and remount; dependents re-apply
 await kernel.unmount("x");
 await kernel.sync(rows);             // make the mounted set equal to these rows
@@ -313,7 +313,7 @@ The old `packages/plugin-clock` folder is gone. The kernel accepts a copied old 
 | File row from the repository root | `./plugins/clock/src/System.ts` or `./plugins/clock/src/Manual.ts` | Relative to the kernel's base directory (`baseUrl`, by default the process working directory), not the plugins file's folder; use an absolute path or `file:` URL when the host starts elsewhere. By default a path row has user trust (kind `community`), mounted through the reloader and watched at that source file. |
 | Public package entry | `@agent-harness/plugin-clock/System` or `@agent-harness/plugin-clock/Manual` | Resolved by Bun from the kernel's base directory through the package's public `exports`; it needs the workspace/package installed and linked. By default it is treated as bundled trust (kind `core`) unless the host or row `source` sets trust, and has no source path in the row. |
 
-The same explicit update applies as each remaining `packages/plugin-<id>` folder moves to `plugins/<id>`.
+All 33 official plugins now live under `plugins/<id>`; any copied `packages/plugin-<id>` rows still need the explicit update above.
 
 ## The model plugins
 
@@ -540,7 +540,7 @@ definePlugin({
 - **Served by `ui.contributions.list`** (`host.listUi(holds)`): the entries as written (keys verbatim), left out when `requires.contract` is above the host's `UI_CONTRACT` or `requires.scope` names a scope the token does not hold, with a `revision` (a hash of the served set), the `contract`, a `manifestVersion` (the shape of the result, 1), `owners` (`{ owner, rev }` per owner with served entries: `rev` is a hash of that owner's entries and moves only when they do) and `refusals` (`{ owner, path, message }` for every manifest file refused now; a fixed file leaves the list).
 - **`ui-directory`** (`@agent-harness/plugin-ui/Directory`, option `directory` or `directories`) reads the `*.json`, `*.yaml` and `*.yml` files of a folder (for example `config/ui/`): each file is one object or a list of objects, every one with an `id` and the fields of a manifest entry. A file is good or refused as a whole. While the kernel watches, an edit is applied in place, a file that no longer reads is refused (`ui/refused`, its last good entries stay), a deleted file's entries go, and an id used by two files belongs to the first by name. The owner is the row's id (for example `config-ui`). Options: `create` makes a missing folder (otherwise a configured missing folder is an error), `watch` follows the folder with the plugin's own debounced watcher even when the kernel does not watch (the desktop engine never does). With no `directory` the folder is read from the environment variable `AGENT_HARNESS_UI_DIR` (`UI_DIR_ENV`); with neither, the plugin mounts and reads nothing. The files refused now are kept in the registry (`ui.refusals()`, cleared when the plugin unmounts) and served in `refusals`; a change of that list emits `registry/changed` with kind `changed`. Mount it with `{ id: config-ui, module: "@agent-harness/plugin-ui/Directory", options: { directory: config/ui } }`.
 - **Origin and safe mode.** `ui-directory` registers its entries with `origin: "user"` (`IUiEntry.origin`), and with the environment variable `AGENT_HARNESS_SAFE_MODE=1` (`SAFE_MODE_ENV`) it and `ui-plugins` register nothing. `ui.contributions.list { safe: true }` serves only entries without that origin. Safe mode is no longer UI-plugins-only: with the same variable the kernel mounts bundled plugins only and refuses the rest with `capability_denied`. The operator methods `plugins.kill` (one plugin), `plugins.safe_mode.set` and `plugins.kill_all.set` (scope `config:admin`) sit beside `plugins.grants.approve|deny|revoke`; see [PLUGIN_CAPABILITIES.md](PLUGIN_CAPABILITIES.md), "Audit, safe mode and kill (w6)".
-- **`ui-plugins`** (`@agent-harness/plugin-ui/Plugins`, options `directory`, `create`, `watch`, `hostVersion`; the folder defaults to `AGENT_HARNESS_UI_PLUGINS_DIR`) reads one folder per plugin, written by the installer (`packages/plugin-ui/src/Store.ts`, docs/specs/UI_PLUGINS_PLAN.md 4.1, 6.4, 6.5):
+- **`ui-plugins`** (`@agent-harness/plugin-ui/Plugins`, options `directory`, `create`, `watch`, `hostVersion`; the folder defaults to `AGENT_HARNESS_UI_PLUGINS_DIR`) reads one folder per plugin, written by the installer (`plugins/ui/src/Store.ts`, docs/specs/UI_PLUGINS_PLAN.md 4.1, 6.4, 6.5):
 
   ```
   <root>/<plugin_id>/

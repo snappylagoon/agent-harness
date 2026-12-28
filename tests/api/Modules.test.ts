@@ -32,10 +32,15 @@ describe("the module map of a compiled program", () => {
     expect(seams.filter((name) => BUNDLED_MODULES[`@agent-harness/plugin-seams/${name}`] === undefined)).toEqual([]);
   });
 
-  test("holds every seam module the package ships, and the auth and secrets modules the host mounts by name (the regex above skips them)", () => {
-    const exportsOf = (pkg: string): string[] => Object.keys((JSON.parse(readFileSync(join(import.meta.dir, `../../packages/${pkg}/package.json`), "utf8")) as { exports: Record<string, unknown> }).exports);
-    const seamModules = exportsOf("plugin-seams").filter((key) => /^\.\/[A-Z]\w*$/.test(key)).map((key) => `@agent-harness/plugin-seams/${key.slice(2)}`);
-    expect(seamModules.length).toBeGreaterThan(5);
+  test("holds every mountable seam entry the shipped manifest declares, and the auth and secrets modules the host mounts by name", () => {
+    const seamRoot = join(import.meta.dir, "../../plugins/seams");
+    const seamPackage = JSON.parse(readFileSync(join(seamRoot, "package.json"), "utf8")) as { exports: Record<string, unknown> };
+    const seamManifest = JSON.parse(readFileSync(join(seamRoot, "plugin.json"), "utf8")) as { entries: Record<string, unknown> };
+    const mountable = Object.keys(seamManifest.entries);
+    const publicExports = Object.keys(seamPackage.exports).filter((key) => key.startsWith("./") && !key.includes("*")).map((key) => key.slice(2));
+    expect(mountable.length).toBeGreaterThan(5);
+    expect(mountable.filter((entry) => !publicExports.includes(entry))).toEqual([]);
+    const seamModules = mountable.map((entry) => `@agent-harness/plugin-seams/${entry}`);
     expect([...seamModules, "@agent-harness/plugin-auth/Auth", "@agent-harness/plugin-secrets"].filter((module) => BUNDLED_MODULES[module] === undefined)).toEqual([]);
     const host = readFileSync(join(import.meta.dir, "../../packages/host/src/Host.ts"), "utf8");
     expect(host).toContain('const AUTH_PLUGINS = "@agent-harness/plugin-auth";');

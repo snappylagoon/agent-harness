@@ -8,7 +8,7 @@ import { AiToolAccess, AiToolSpecSchema } from "../../tools/Contract";
 import { ASK_TOOL_APPROVAL } from "../../tools/ServeContract";
 import type { AiServeTools, IAiServedTools } from "../../tools/ServeContract";
 import type { AiAgentContext } from "../../records/Context";
-import { SKILLS_TOOL } from "../../SkillsTool";
+import { SKILLS_TOOL } from "../../tools/BuiltinNames";
 import { AiHost, READ_ONLY_BUILTINS, failedEnd } from "../Host";
 import type { IAiToolNaming } from "../Host";
 import type { IAiHarnessServices } from "../Services";

@@ -1,4 +1,4 @@
-import { definePlugin, registerHook, registerTurnTools } from "@agent-harness/kernel";
+import { definePlugin, registerHook, registerTurnTools } from "@agent-harness/plugin-sdk";
 
 import { PROBE_CAPABILITIES, SampleEvent, SampleIds, SamplePlugin } from "./Names";
 import { sampleNotesManifest } from "./Manifest";

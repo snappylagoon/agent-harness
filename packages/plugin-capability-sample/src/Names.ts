@@ -1,4 +1,4 @@
-import { PluginCapability } from "@agent-harness/kernel";
+import { PluginCapability } from "@agent-harness/plugin-sdk";
 
 
 export const SamplePlugin = {

@@ -1,9 +1,9 @@
-import { AiToolSpecSchema, HookDecisionKind, aiToolCompleted } from "@agent-harness/agent";
-import type { AiToolInvocation, AiToolList } from "@agent-harness/agent";
-import { definePlugin, registerHook, registerTurnTools } from "@agent-harness/kernel";
-import type { Context } from "@agent-harness/kernel";
-import { dataOf } from "@agent-harness/plugin-data";
-import type { PluginCollection } from "@agent-harness/plugin-data";
+import { AiToolSpecSchema, HookDecisionKind, aiToolCompleted } from "@agent-harness/plugin-sdk";
+import type { AiToolInvocation, AiToolList } from "@agent-harness/plugin-sdk";
+import { definePlugin, registerHook, registerTurnTools } from "@agent-harness/plugin-sdk";
+import type { Context } from "@agent-harness/plugin-sdk";
+import { dataOf } from "@agent-harness/plugin-sdk";
+import type { PluginCollection } from "@agent-harness/plugin-sdk";
 
 import { sampleNotesManifest } from "./Manifest";
 import { SAMPLE_CAPABILITIES, SampleEvent, SampleIds, SamplePlugin } from "./Names";

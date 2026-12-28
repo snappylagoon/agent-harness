@@ -1,12 +1,12 @@
 import type { AiContextMeasurement, AiUsage } from "@agent-harness/core/Authoring";
 import { HarnessId, type AiCallError, isResolvedModel, apportion, type AiContextComponent, type AiPricing } from "@agent-harness/core";
 import type { AiResolvedModel } from "@agent-harness/core/Authoring";
-import { priceUsage as priceCatalogueUsage } from "@agent-harness/core/models/Pricing";
+import { priceUsage as priceCatalogueUsage } from "@agent-harness/core/Authoring";
 import { decimalAdd, decimalShares } from "@agent-harness/agent";
 import { TOKEN, TOKEN_KINDS, TURN_REST, newSessionMessageContext, newSessionMessageUsage, newSessionUsageItem } from "./records/Usage";
 import type { SessionMessageUsage } from "./records/Usage";
 import { newSessionPromptSnapshot, promptDigest, type SessionPromptSystemPart, type SessionPromptTool } from "./records/PromptSnapshot";
-import { TURN_PURPOSE } from "@agent-harness/core/operations/Run";
+import { TURN_PURPOSE } from "@agent-harness/core/Authoring";
 import { usageTotalsComplete } from "./repositories/Usage";
 import type { ISessionUnitOfWork } from "./repositories/UnitOfWork";
 import type { SessionTurn } from "./records/Turn";

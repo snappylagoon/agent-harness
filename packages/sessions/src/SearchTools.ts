@@ -14,7 +14,7 @@ import {
   validationMessage,
   HostedTool,
 } from "@agent-harness/agent";
-import { MEMORY_TOOL, MemoryOp, MemoryTool, modeSchema } from "@agent-harness/agent/tools/Memory";
+import { MEMORY_TOOL, MemoryOp, MemoryTool, modeSchema } from "@agent-harness/agent/Authoring";
 import { OWNER_ONLY } from "./Access";
 import type { IAccessPolicy } from "./Access";
 import { SessionError, SessionForbidden } from "./Errors";

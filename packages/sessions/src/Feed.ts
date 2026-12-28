@@ -2,7 +2,7 @@
 import { CounterName, registerCounter } from "@agent-harness/core/Counters";
 import { AiAgentEventKind } from "@agent-harness/agent/Authoring";
 import { AiBudgetDimension } from "@agent-harness/agent/Authoring";
-import { AiTurnOutcomeSchema } from "@agent-harness/agent/records/Outcome";
+import { AiTurnOutcomeSchema } from "@agent-harness/protocol/TurnOutcome";
 import { type TraceEvent, lineClass } from "./Events";
 import { SessionTurnState, sessionTurnStateOf } from "./records/Turn";
 

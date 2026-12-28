@@ -1,5 +1,5 @@
 import type { AiCaller } from "@agent-harness/core/Authoring";
-import { checkedTags, MAX_TAGS } from "@agent-harness/core/MemoryTags";
+import { checkedTags, MAX_TAGS } from "@agent-harness/core/Authoring";
 import { SessionAction } from "../Access";
 import { SessionNotFound, SessionRefused } from "../Errors";
 import { memoryBoundaryLockKey } from "../MemoryBoundary";

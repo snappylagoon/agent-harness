@@ -1,13 +1,13 @@
 
 import { z } from "zod";
 
-import { AiContextCompactedExtension, type AiContextCompacted } from "@agent-harness/agent/records/Messages";
-import { givenStatements } from "@agent-harness/agent/records/Recall";
+import { AiContextCompactedExtension, type AiContextCompacted } from "@agent-harness/agent/Authoring";
+import { givenStatements } from "@agent-harness/agent/Authoring";
 import { REPO_PREFIX, aiMessageExtensions, type AiMessage, mergedTags, modelTags, normalTag, aiMessageText, OPERATIONS, normalStatement } from "@agent-harness/core";
-import { AiFactsSchema, AiTitleSchema, AiTurnSummarySchema } from "@agent-harness/core/operations/Results";
-import type { AiFact } from "@agent-harness/core/operations/Results";
+import { AiFactsSchema, AiTitleSchema, AiTurnSummarySchema } from "@agent-harness/core/Authoring";
+import type { AiFact } from "@agent-harness/core/Authoring";
 import { OperationRunStatus, OperationTrigger } from "@agent-harness/core/Authoring";
-import type { OperationRun } from "@agent-harness/core/operations/Run";
+import type { OperationRun } from "@agent-harness/core/Authoring";
 import { FIRST_SENTENCE } from "@agent-harness/core/Authoring";
 import { hasFinalTitle, hasPlaceholderTitle } from "./AutomaticTitle";
 import { effectiveAgentRef } from "./EffectiveAgent";

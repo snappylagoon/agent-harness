@@ -12,10 +12,10 @@ import {
 } from "@agent-harness/core";
 
 import { INHERIT_MODEL, operationSettings, type OperationsSettings, resolveMemory as runResolveMemory, type OperationOutcome } from "@agent-harness/agent";
-import type { ResolveInput } from "@agent-harness/agent/operations/Chat";
-import { OperationRunStatus, OperationSkipReason, OperationTrigger } from "@agent-harness/core/operations/Run";
-import type { AiResolution } from "@agent-harness/core/operations/Results";
-import { aiResolutionVerdict } from "@agent-harness/core/operations/Results";
+import type { ResolveInput } from "@agent-harness/agent/Authoring";
+import { OperationRunStatus, OperationSkipReason, OperationTrigger } from "@agent-harness/core/Authoring";
+import type { AiResolution } from "@agent-harness/core/Authoring";
+import { aiResolutionVerdict } from "@agent-harness/core/Authoring";
 import { memoryBoundary, memoryBoundaryHolds, memoryBoundaryLockKey } from "../MemoryBoundary";
 import type { MemoryBoundary } from "../MemoryBoundary";
 import { currentFirst } from "../MemoryQuery";

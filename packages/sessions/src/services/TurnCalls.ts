@@ -1,9 +1,9 @@
 
-import { AiToolClosedSchema, stepMessage } from "@agent-harness/agent/records/Messages";
+import { AiToolClosedSchema, stepMessage } from "@agent-harness/agent/Authoring";
 import { newId } from "@agent-harness/core";
 import { AiMessageSchema, AiRole, aiMessageToolResults, aiMessageToolUses } from "@agent-harness/core/Authoring";
-import { AiToolResultSchema } from "@agent-harness/core/Messages";
-import { AiToolCallState, aiToolCallMoved, aiToolCallStateTerminal } from "@agent-harness/agent/tools/Call";
+import { AiToolResultSchema } from "@agent-harness/core/Authoring";
+import { AiToolCallState, aiToolCallMoved, aiToolCallStateTerminal } from "@agent-harness/agent/Authoring";
 import { AiToolErrorKind } from "@agent-harness/agent/tools/Contract";
 import { type SessionTurn, sessionMessageOf, sessionToolCallApply } from "../records";
 import type { SessionEnv } from "./Support";

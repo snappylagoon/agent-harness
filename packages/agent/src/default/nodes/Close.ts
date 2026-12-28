@@ -13,8 +13,9 @@ import { AiNode, AiNodeOutput } from "../../engine/Node";
 import type { AiNodeInput } from "../../engine/Node";
 import { AiEndingKind, aiEnding, aiGraphStepNow, emitEvent } from "../../engine/Step";
 import type { AiGraphStep } from "../../engine/Step";
+import { CANCELED_TEXT } from "../../SessionText";
 
-export const CANCELED_TEXT = "Request canceled";
+export { CANCELED_TEXT };
 
 export class Close extends AiNode {
   constructor(name?: string | null) {

@@ -1,5 +1,5 @@
 import { AiDelegateRefused } from "@agent-harness/agent";
-import { AiAgentConfigSchema } from "@agent-harness/agent/records/AgentConfig";
+import { AiAgentConfigSchema } from "@agent-harness/agent/Authoring";
 import { AiErrorCode, isResolvedModel } from "@agent-harness/core";
 import type { AiClient } from "@agent-harness/core/Authoring";
 import { adaptReasoningEffort, aiReasoningEffortOf } from "@agent-harness/core/ModelSelection";

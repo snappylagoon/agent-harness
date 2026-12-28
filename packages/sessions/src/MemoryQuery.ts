@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { MAX_TAGS, checkedTags } from "@agent-harness/core/MemoryTags";
+import { MAX_TAGS, checkedTags } from "@agent-harness/core/Authoring";
 import { normalStatement } from "@agent-harness/core";
 import { MemoryEmbeddingSchema, type MemoryEmbedding } from "./records/Embedding";
 import { MemoryOrigin } from "./records/Memory";

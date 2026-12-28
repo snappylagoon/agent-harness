@@ -1,6 +1,6 @@
 import { expect, mock, test } from "bun:test";
 import { treeSlots } from "@agent-harness/agent";
-import type { AiDelegate } from "@agent-harness/agent/Delegates";
+import type { AiDelegate } from "@agent-harness/agent/Authoring";
 import { newSession } from "../src/records";
 import type { ISessionUnitOfWork } from "../src/repositories/UnitOfWork";
 import { createSessionEnv } from "../src/services/Support";

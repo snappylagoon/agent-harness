@@ -1,7 +1,7 @@
 
 import { newId } from "@agent-harness/core/Authoring";
-import type { EmbedInput } from "@agent-harness/core/Client";
-import { AiEmbeddingPurpose } from "@agent-harness/core/generation/Settings";
+import type { EmbedInput } from "@agent-harness/core/Authoring";
+import { AiEmbeddingPurpose } from "@agent-harness/core/Authoring";
 import { isAiCallError } from "@agent-harness/core/Authoring";
 import type { AiUsage } from "@agent-harness/core/Authoring";
 import type { AiModelCapabilities } from "@agent-harness/core/Authoring";

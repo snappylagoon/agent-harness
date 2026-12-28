@@ -34,7 +34,7 @@ export { mergePricing, resolve } from "./models/Resolve";
 export type { UserFields } from "./models/Resolve";
 export { FLAT_LISTS, mergeUserLayer, normalise, userRowsOf } from "./models/Flat";
 export type { FlatCatalogue, FlatList, FlatRow } from "./models/Flat";
-export { sumUsd } from "./models/Pricing";
+export { priceUsage, sumUsd } from "./models/Pricing";
 export type { AiPricing } from "./models/Pricing";
 export { enabledProviderModels, MODEL_LABS_FILE, MODEL_PROVIDERS_FILE, modelFilePaths, parseModelFiles, readModelFiles } from "./models/File";
 export { withLocalSpeech } from "./models/LocalSpeech";
@@ -83,8 +83,8 @@ export {
   aiMessageToolUses,
   defineExtension,
 } from "./Messages";
-export type { AiExtension, AiFile, AiMessage } from "./Messages";
-export { AiAnswerSchema } from "./ask/Answers";
+export type { AiContextReference, AiExtension, AiFile, AiMessage } from "./Messages";
+export { AiAnswerInvalid, AiAnswerSchema, checkAnswer } from "./ask/Answers";
 export { AiApprovalAskSchema, AiApprovalDurationSchema, AiQuestionAskSchema } from "./ask/Asks";
 export { AiContextMeasurementSchema, AiUsageSchema } from "./generation/Result";
 export { AiResolvedTextSettingsSchema, AiTextGenerationSettingsObject } from "./generation/Settings";
@@ -113,7 +113,7 @@ export {
   AiApprovalKind,
   aiApprovalDuration,
 } from "./ask/Asks";
-export type { AiAnswer } from "./ask/Answers";
+export type { AiAnswer, AiReplyInput } from "./ask/Answers";
 export { AiAnswerOutcomeSchema } from "./ask/Answers";
 export { AiAnswerOutcome } from "./ask/Answers";
 export { AiAskUnanswered, AiHoldAnswered, AiHoldBroke, AiHoldExpired, AiHoldStopped, hold } from "./ask/Hold";
@@ -151,7 +151,8 @@ export { AiDeltaSchema } from "./generation/Streaming";
 export type { AiDelta, AiReasoningDelta, AiStreamEvent, AiTextDelta, AiToolUseStart } from "./generation/Streaming";
 export { aiToolChoiceAny, aiToolChoiceNamed } from "./generation/Settings";
 export type { AiToolChoice } from "./generation/Settings";
-export { OperationDecidedBy, OperationEventKind, OperationRunStatus, OperationTrigger, newRunId } from "./operations/Run";
+export { DEFAULT_OPERATION_RETENTION_DAYS, OPERATION_RUN_STATUSES, OperationDecidedBy, OperationEventKind, OperationRunStatus, OperationSkipReason, OperationTrigger, TURN_PURPOSE, newRunId, operationPurpose } from "./operations/Run";
+export type { OperationAttempt, OperationRun, OperationUsage } from "./operations/Run";
 export { FIRST_SENTENCE, firstSentence } from "./operations/Text";
 export { AiFileMedium } from "./Media";
 export { CATALOG_TOOLS } from "./CatalogNames";
@@ -161,7 +162,7 @@ export type { IAiGenerator } from "./Execution";
 export type { IdFactory } from "./Ids";
 export type { Clock } from "./Clock";
 export type { AiResolvedModel } from "./models/Cards";
-export { aiConversationIssue, aiMessagesAnswering, aiMessagesOpenToolUseIds } from "./generation/Transcript";
+export { aiConversationIssue, aiMessagesAnswering, aiMessagesCloseOpenToolCalls, aiMessagesOpenToolUseIds } from "./generation/Transcript";
 export { AGHA_MCP_SERVER, isMcpNamespace, mcpToolName, ownMcpTool } from "./McpNames";
 
 // Harness availability, reasoning and display helpers used by the harness
@@ -178,9 +179,23 @@ export type { TextDeltaPhase } from "./TextDeltaPhase";
 
 // Remaining core values the harness loop reads; all from their narrow leaves.
 export { merged } from "./Base";
-export { AiCachePointSchema, aiMessageCachePoints } from "./Messages";
+export { AiCachePointSchema, AiToolResultSchema, aiBytesSize, aiIsDisplayOnlyPart, aiMessageCachePoints, aiMessageWithCaller, aiMessageWithReferences } from "./Messages";
 export type { AiApprovalAsk, AiQuestionAsk } from "./ask/Asks";
 export type { AiModelCapabilities } from "./models/Capabilities";
 export { messageInputTokens, toolDefinitionTokens } from "./Tokens";
 export { AiReasoningDeltaSchema, AiTextDeltaSchema } from "./generation/Streaming";
-export { span } from "./Tracing";
+export { count, span } from "./Tracing";
+
+// Additional narrow leaves used by the session services.
+export { jsonCopy } from "./JsonCopy";
+export { MAX_TAGS, checkedTags, mergedTags, normalTags, repoTag, tagsMatch } from "./MemoryTags";
+export { normalStatement } from "./MemoryText";
+export { SearchMode } from "./SearchMode";
+export type { IAiMemoryStore } from "./Memory";
+export { EmbeddingSkipReason, aiFileWithBytes, embeddingInputsOf } from "./EmbeddingInputs";
+export type { SkippedPart } from "./EmbeddingInputs";
+export { chunkText } from "./Chunking";
+export { AiFactsSchema, AiTitleSchema, AiTurnSummarySchema, aiResolutionVerdict } from "./operations/Results";
+export type { AiFact, AiResolution, AiTitle } from "./operations/Results";
+export { AiEmbeddingPurpose } from "./generation/Settings";
+export type { EmbedInput } from "./Client";

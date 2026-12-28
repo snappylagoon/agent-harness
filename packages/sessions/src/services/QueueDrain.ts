@@ -1,5 +1,5 @@
 
-import { AiAgentConfigSchema } from "@agent-harness/agent/records/AgentConfig";
+import { AiAgentConfigSchema } from "@agent-harness/agent/Authoring";
 import { aiMessageSentText, assertNever, TurnTrigger } from "@agent-harness/core";
 import { type AiCaller, AiCallerKind } from "@agent-harness/core/Authoring";
 import { newId } from "@agent-harness/core/Authoring";

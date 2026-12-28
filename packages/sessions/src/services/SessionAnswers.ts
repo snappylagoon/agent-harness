@@ -1,9 +1,9 @@
 
 import { type AiAnswer, AiAnswerSchema } from "@agent-harness/core/Authoring";
-import { AiAnswerOutcome, type AiApprovalDuration, type AiReplyInput } from "@agent-harness/core/ask/index";
+import { AiAnswerOutcome, type AiApprovalDuration, type AiReplyInput } from "@agent-harness/core/Authoring";
 import type { AiCaller } from "@agent-harness/core/Authoring";
-import { jsonCopy } from "@agent-harness/core/JsonCopy";
-import { AiRole, aiMessageFromText, aiMessageWithCaller } from "@agent-harness/core/Messages";
+import { jsonCopy } from "@agent-harness/core/Authoring";
+import { AiRole, aiMessageFromText, aiMessageWithCaller } from "@agent-harness/core/Authoring";
 import { SessionAction } from "../Access";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
 import {

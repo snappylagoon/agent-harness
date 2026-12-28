@@ -2,7 +2,7 @@ import { isAbsolute } from "node:path";
 import { z } from "zod";
 
 import { AiAgentConfigSchema, OPERATIONS_MERGE_RULES, OperationsSettingsSchema, operationSettings } from "@agent-harness/agent";
-import { AGENT_CONFIG_MERGE_RULES } from "@agent-harness/agent/records/AgentConfig";
+import { AGENT_CONFIG_MERGE_RULES } from "@agent-harness/agent/Authoring";
 import { DEFAULT_MEMORY_KINDS, HISTORY_STRATEGY, OPERATIONS, AssignmentReviewMode, HistoryStrategySchema, MemoryLabelsMode, MemoryLabelsModeSchema, MemoryVisibilitySchema, RecallSourcesSchema } from "@agent-harness/core";
 import type { HistoryStrategy as HistoryStrategyValue, MemoryVisibility, RecallSources } from "@agent-harness/core";
 import { merged, sparseObject } from "@agent-harness/core/Authoring";

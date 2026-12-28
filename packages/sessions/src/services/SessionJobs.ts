@@ -11,7 +11,7 @@ import {
   type IAiJobHost,
   aiJobStateTerminal,
   jobResultText,
-} from "@agent-harness/agent/tools/Jobs";
+} from "@agent-harness/agent/Authoring";
 import { SessionAction } from "../Access";
 import { SessionNotFound, SessionRefused } from "../Errors";
 import { emitAssignmentDelivery } from "../Hooks";

@@ -17,13 +17,13 @@ import {
   type AiMessageAppendedEvent,
   type AiModelGeneratedEvent,
   type AiModelRequestedEvent,
-} from "@agent-harness/agent/events/Kinds";
-import type { AiToolCall } from "@agent-harness/agent/tools/Call";
+} from "@agent-harness/agent/Authoring";
+import type { AiToolCall } from "@agent-harness/agent/Authoring";
 import { isFinishingNode, SessionActivity } from "@agent-harness/protocol";
 import { AsyncLock } from "@agent-harness/core/Async";
 import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
 import { assertNever, isOperationId, type AiMessage, type AiContextComponent } from "@agent-harness/core";
-import type { OperationAttempt, OperationRun } from "@agent-harness/core/operations/Run";
+import type { OperationAttempt, OperationRun } from "@agent-harness/core/Authoring";
 import type { AiUsage } from "@agent-harness/core/Authoring";
 import { SessionConflict } from "./Errors";
 import { BATCH_FLUSH_MS, BATCH_MAX_EVENTS, BatchActionKind, type BatchAction, type BatchEvent, BatchEventKind, type BatchState, batchIdle, batchStep } from "./JournalBatch";

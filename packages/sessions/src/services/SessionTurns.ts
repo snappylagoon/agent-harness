@@ -1,6 +1,6 @@
 
-import type { AiAgentConfig } from "@agent-harness/agent/records/AgentConfig";
-import type { AiAgentResponse } from "@agent-harness/agent/Response";
+import type { AiAgentConfig } from "@agent-harness/agent/Authoring";
+import type { AiAgentResponse } from "@agent-harness/agent/Authoring";
 import type { AiCaller } from "@agent-harness/core/Authoring";
 import type { AiMessage } from "@agent-harness/core/Authoring";
 import { SessionAction } from "../Access";

@@ -1,5 +1,5 @@
-import { AiGeneratedExtension, latest } from "@agent-harness/agent/records/Messages";
-import type { AiAgentResponse } from "@agent-harness/agent/Response";
+import { AiGeneratedExtension, latest } from "@agent-harness/agent/Authoring";
+import type { AiAgentResponse } from "@agent-harness/agent/Authoring";
 import {
   SubAgentExecution, SubAgentEffectiveExecution, SubAgentExecutionMetadata, SubAgentExecutionSource, SubAgentSelectionSource,
   fromWire, toWire, type SubAgentExecutionDetails,

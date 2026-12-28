@@ -1,5 +1,5 @@
 import type { AiCaller } from "@agent-harness/core/Authoring";
-import { AiEmbeddingPurpose } from "@agent-harness/core/generation/Settings";
+import { AiEmbeddingPurpose } from "@agent-harness/core/Authoring";
 import { isAiCallError } from "@agent-harness/core/Authoring";
 import type { AiCallError } from "@agent-harness/core/Authoring";
 import { allowed, SessionAction } from "../Access";

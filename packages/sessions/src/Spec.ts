@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import type { AiAgentMemory } from "@agent-harness/agent/Memory";
+import type { AiAgentMemory } from "@agent-harness/agent/Authoring";
 import {
   AiAgentConfigSchema,
   AiHarnessRegistry,
@@ -12,12 +12,10 @@ import {
   type IAiRedactor,
 } from "@agent-harness/agent";
 import type { AiEventSink } from "@agent-harness/agent/Authoring";
-import type { IAiMemoryStore } from "@agent-harness/core/Memory";
+import type { IAiMemoryStore } from "@agent-harness/core/Authoring";
 import { AiToolAccessSchema } from "@agent-harness/agent/tools/Contract";
-import { MemoryTool } from "@agent-harness/agent/tools/Memory";
-import { AiMockEntrySchema, MockToolRuntime, RedactToolRuntime, withAccess } from "@agent-harness/agent/tools/Overrides";
-import { withOwnTools } from "@agent-harness/agent/tools/Own";
-import { AiGrantedTools, union } from "@agent-harness/agent/tools/Union";
+import { MemoryTool } from "@agent-harness/agent/Authoring";
+import { AiGrantedTools, AiMockEntrySchema, MockToolRuntime, RedactToolRuntime, union, withAccess, withOwnTools } from "@agent-harness/agent/HostTools";
 import type { AgentForOptions, BuiltAgent, IAgentSource } from "./Agents";
 import { CodingSpecSchema } from "./Coding";
 import { SessionRefused } from "./Errors";
@@ -380,8 +378,7 @@ export class SpecAgentSource implements IAgentSource {
     if (mcp === null) {
       throw new SessionRefused("no_mcp_endpoints", "this host reaches no MCP server by URL, and the session names some");
     }
-    const { McpRuntime } = await import("@agent-harness/agent/tools/Mcp");
-    const { http } = await import("@agent-harness/agent/tools/Transports");
+    const { McpRuntime, http } = await import("@agent-harness/agent/HostMcp");
 
     const mounted: IAiToolRuntime[] = [];
     for (const endpoint of endpoints) {

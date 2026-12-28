@@ -1,6 +1,6 @@
-import { missingCause } from "@agent-harness/agent/records/Cause";
-import type { AiTurnCause } from "@agent-harness/agent/records/Cause";
-import { count } from "@agent-harness/core/Tracing";
+import { missingCause } from "@agent-harness/agent/Authoring";
+import type { AiTurnCause } from "@agent-harness/agent/Authoring";
+import { count } from "@agent-harness/core/Authoring";
 import { newId } from "@agent-harness/core/Authoring";
 import { cutWithin } from "@agent-harness/core/Authoring";
 import { SessionTurnState, newSessionTurn, sessionTurnStateTerminal } from "./records/Turn";

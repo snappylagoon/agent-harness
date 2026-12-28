@@ -1,6 +1,6 @@
 
 import { type AiAgentConfig, AiAgentConfigSchema, aiAgentConfigOverriddenBy } from "@agent-harness/agent";
-import { aiAgentConfigNarrowedBy } from "@agent-harness/agent/records/AgentConfig";
+import { aiAgentConfigNarrowedBy } from "@agent-harness/agent/Authoring";
 import { type AiCaller, AiCallerKind, type FactLabels, IssueActorKind } from "@agent-harness/core";
 import { SessionConflict, SessionRefused } from "../Errors";
 import { hydrateTurns } from "../Hydrate";

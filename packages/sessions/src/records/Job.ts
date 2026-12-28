@@ -1,4 +1,4 @@
-import { AiJobState } from "@agent-harness/agent/tools/Jobs";
+import { AiJobState } from "@agent-harness/agent/Authoring";
 import { newId } from "@agent-harness/core/Authoring";
 import type { Init } from "./Init";
 

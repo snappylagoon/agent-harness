@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { memoryBoundary } from "./MemoryBoundary";
 import type { MemoryBoundary } from "./MemoryBoundary";
-import { normalStatement } from "@agent-harness/core/MemoryText";
+import { normalStatement } from "@agent-harness/core/Authoring";
 import { newSessionMemory, newSessionMemoryTombstone } from "./records/Memory";
 import type { SessionMemory, SessionMemoryTombstone } from "./records/Memory";
 import type { ISessionUnitOfWork } from "./repositories/UnitOfWork";

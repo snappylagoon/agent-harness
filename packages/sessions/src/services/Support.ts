@@ -4,7 +4,7 @@ import type { IWorkspaceProbe } from "../Separators";
 
 import { AiHarnessRegistry, type HookDispatcher, type IPromptSource } from "@agent-harness/agent";
 import { type AiCaller, newId, systemClock, type Clock, type AiClient } from "@agent-harness/core";
-import { jsonCopy } from "@agent-harness/core/JsonCopy";
+import { jsonCopy } from "@agent-harness/core/Authoring";
 import { OWNER_ONLY } from "../Access";
 import type { IAccessPolicy } from "../Access";
 import type { IAgentSource } from "../Agents";

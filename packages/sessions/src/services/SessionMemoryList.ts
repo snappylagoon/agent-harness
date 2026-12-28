@@ -1,5 +1,5 @@
 import type { AiCaller } from "@agent-harness/core/Authoring";
-import { tagsMatch } from "@agent-harness/core/MemoryTags";
+import { tagsMatch } from "@agent-harness/core/Authoring";
 import { SessionAction } from "../Access";
 import { sessionMemoryBare } from "../records";
 import type { SessionMemory } from "../records";

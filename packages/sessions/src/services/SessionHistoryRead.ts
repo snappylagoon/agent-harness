@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import type { AiCaller } from "@agent-harness/core/Authoring";
 import { AiErrorCode, assertNever } from "@agent-harness/core";
-import { aiBytesSize, aiIsDisplayOnlyPart } from "@agent-harness/core/Messages";
+import { aiBytesSize, aiIsDisplayOnlyPart } from "@agent-harness/core/Authoring";
 import type { AiFile, AiMessage } from "@agent-harness/core/Authoring";
 import { allowed, SessionAction } from "../Access";
 import { SessionForbidden, SessionNotFound, SessionRefused } from "../Errors";

@@ -1,8 +1,8 @@
 
 import { CompactionKind, runOperation } from "@agent-harness/agent";
 import type { AiAgent, AiAgentContext } from "@agent-harness/agent";
-import type { TitleInput } from "@agent-harness/agent/operations/Chat";
-import { AiSummarizedExtension } from "@agent-harness/agent/records/Messages";
+import type { TitleInput } from "@agent-harness/agent/Authoring";
+import { AiSummarizedExtension } from "@agent-harness/agent/Authoring";
 import {
   SessionActionErrorCode,
   aiMessageModelText,
@@ -14,9 +14,9 @@ import {
   isOperationId,
   type OperationId,
 } from "@agent-harness/core";
-import { OPERATION_RUN_STATUSES, OperationTrigger, operationPurpose } from "@agent-harness/core/operations/Run";
-import type { OperationRunStatus, OperationUsage } from "@agent-harness/core/operations/Run";
-import type { AiTitle } from "@agent-harness/core/operations/Results";
+import { OPERATION_RUN_STATUSES, OperationTrigger, operationPurpose } from "@agent-harness/core/Authoring";
+import type { OperationRunStatus, OperationUsage } from "@agent-harness/core/Authoring";
+import type { AiTitle } from "@agent-harness/core/Authoring";
 import { SessionAction } from "../Access";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
 import { hydrate } from "../Hydrate";

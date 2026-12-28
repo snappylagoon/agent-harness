@@ -4,10 +4,13 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
+
 import { resolveSdkRoot } from "../../scripts/PluginSdkPaths";
 
 const REPO = resolve(import.meta.dir, "../..");
 const SDK = resolveSdkRoot("plugin", REPO);
+const PLUGIN_SDK_DIR = `sdks/${HARNESS_NAME}-plugin-sdk` as const;
 const roots: string[] = [];
 
 afterEach(() => {
@@ -20,7 +23,7 @@ function link(target: string, destination: string): void {
   symlinkSync(target, destination, process.platform === "win32" ? "junction" : "dir");
 }
 
-function wave5Fixture(layout: "packages/plugin-sdk" | "sdks/agent-harness-plugin-sdk"): string {
+function wave5Fixture(layout: "packages/plugin-sdk" | typeof PLUGIN_SDK_DIR): string {
   const root = mkdtempSync(join(tmpdir(), "plugin-sdk-wave5-"));
   roots.push(root);
   link(join(REPO, "node_modules"), join(root, "node_modules"));
@@ -44,7 +47,7 @@ export interface FixtureContract {
 }
 
 describe("SDK declaration generation paths", () => {
-  test.each(["packages/plugin-sdk", "sdks/agent-harness-plugin-sdk"] as const)(
+  test.each(["packages/plugin-sdk", PLUGIN_SDK_DIR] as const)(
     "Wave 5 declarations resolve their authoring source from %s",
     async (layout) => {
       const modulePath = wave5Fixture(layout);
@@ -64,7 +67,7 @@ describe("SDK declaration generation paths", () => {
     roots.push(root);
     link(join(REPO, "packages"), join(root, "packages"));
     link(join(REPO, "node_modules"), join(root, "node_modules"));
-    const sdk = join(root, "sdks", "agent-harness-plugin-sdk");
+    const sdk = join(root, "sdks", `${HARNESS_NAME}-plugin-sdk`);
     mkdirSync(dirname(join(sdk, "ProviderDeclarations.ts")), { recursive: true });
     cpSync(join(SDK, "ProviderDeclarations.ts"), join(sdk, "ProviderDeclarations.ts"));
     const { providerDeclarations } = await import(pathToFileURL(join(sdk, "ProviderDeclarations.ts")).href) as {

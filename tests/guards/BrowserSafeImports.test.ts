@@ -90,7 +90,7 @@ test("nothing the app imports reaches a node: or bun: module at run time", () =>
 
 test("the import walk follows relocated SDK sources through package identity", () => {
   const files = new Set(reachedOnce().map(({ file }) => relative(ROOT, file).replaceAll("\\", "/")));
-  expect([...files].some((file) => file.startsWith("sdks/agent-harness-client-sdk/"))).toBe(true);
+  expect([...files].some((file) => file.startsWith(`sdks/${HARNESS_NAME}-client-sdk/`))).toBe(true);
 }, 90_000);
 
 const BROWSER_CONDITIONS = ["browser", "import", "default"];

@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { resolveInstalledThirdParty, scan } from "@agent-harness/plugin-lint/Scan";
 import { lintPlugin } from "@agent-harness/plugin-lint/Plugin";
 import { lintManifest } from "@agent-harness/plugin-lint/Manifest";
@@ -908,12 +909,12 @@ function mixedLayoutFixture(
   const workspace = writeFixture({
     ...(options.extraFiles ?? {}),
     "package.json": json({ name: "fixture-workspace", private: true, workspaces: [...workspaces] }),
-    "sdks/agent-harness-plugin-sdk/package.json": packageJson("@agent-harness/plugin-sdk", {
+    [`sdks/${HARNESS_NAME}-plugin-sdk/package.json`]: packageJson("@agent-harness/plugin-sdk", {
       version: SDK_VERSION,
       exports: { ".": "./src/index.ts" },
     }),
-    "sdks/agent-harness-plugin-sdk/src/index.ts": "export const definePlugin = (p: unknown) => p;\nexport const Service = class {};\n",
-    "sdks/agent-harness-plugin-sdk/src/private.ts": "export const secret = 1;\n",
+    [`sdks/${HARNESS_NAME}-plugin-sdk/src/index.ts`]: "export const definePlugin = (p: unknown) => p;\nexport const Service = class {};\n",
+    [`sdks/${HARNESS_NAME}-plugin-sdk/src/private.ts`]: "export const secret = 1;\n",
     "plugins/clock/package.json": packageJson("@agent-harness/plugin-clock", {
       exports: { ".": "./src/index.ts", "./System": "./src/System.ts" },
       peerDependencies: { "@agent-harness/plugin-sdk": `^${SDK_VERSION}` },

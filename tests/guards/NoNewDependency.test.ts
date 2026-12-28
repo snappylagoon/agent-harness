@@ -3,6 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
+
 import { workspacePackages } from "../../scripts/EnsureWorkspace";
 
 const root = join(import.meta.dir, "..", "..");
@@ -29,9 +31,9 @@ const PLUGIN_IDS = [
 type Relocation = { readonly identity: string; readonly originalKey: string; readonly destination: string };
 
 const RELOCATIONS: readonly Relocation[] = [
-  { identity: "@agent-harness/client-sdk", originalKey: "apps/agent-harness-client-sdk", destination: "sdks/agent-harness-client-sdk" },
-  { identity: "@agent-harness/plugin-sdk", originalKey: "packages/plugin-sdk", destination: "sdks/agent-harness-plugin-sdk" },
-  { identity: "@agent-harness/ui-sdk", originalKey: "packages/ui-sdk", destination: "sdks/agent-harness-ui-sdk" },
+  { identity: "@agent-harness/client-sdk", originalKey: `apps/${HARNESS_NAME}-client-sdk`, destination: `sdks/${HARNESS_NAME}-client-sdk` },
+  { identity: "@agent-harness/plugin-sdk", originalKey: "packages/plugin-sdk", destination: `sdks/${HARNESS_NAME}-plugin-sdk` },
+  { identity: "@agent-harness/ui-sdk", originalKey: "packages/ui-sdk", destination: `sdks/${HARNESS_NAME}-ui-sdk` },
   { identity: "@agent-harness/plugin-lint", originalKey: "packages/plugin-lint", destination: "tooling/plugin-lint" },
   ...PLUGIN_IDS.map((id): Relocation => ({
     identity: `@agent-harness/plugin-${id}`,
@@ -159,7 +161,7 @@ afterEach(() => {
 function fixture(manifests: readonly (readonly [dir: string, manifest: Record<string, unknown>])[], workspaces: readonly string[] = ["packages/*", "apps/*", "sdks/*", "plugins/*", "tooling/*"]): string {
   const project = mkdtempSync(join(tmpdir(), "no-new-dependency-"));
   dirs.push(project);
-  writeFileSync(join(project, "package.json"), JSON.stringify({ name: "agent-harness-fixture", private: true, workspaces, dependencies: { zod: "^4.6.7" } }));
+  writeFileSync(join(project, "package.json"), JSON.stringify({ name: `${HARNESS_NAME}-fixture`, private: true, workspaces, dependencies: { zod: "^4.6.7" } }));
   for (const [dir, manifest] of manifests) {
     mkdirSync(join(project, dir), { recursive: true });
     writeFileSync(join(project, dir, "package.json"), JSON.stringify(manifest));
@@ -182,8 +184,8 @@ describe("workspace dependency policy across roots", () => {
   test("recorded dependencies of legacy and relocated workspaces are allowed in mixed roots", () => {
     const project = fixture([
       ["packages/core", { name: "@agent-harness/core", dependencies: { zod: "^4.6.7" }, devDependencies: { typescript: "^7.0.2" } }],
-      ["apps/agent-harness-cli", { name: "@agent-harness/cli", devDependencies: { typescript: "^7.0.2" } }],
-      ["sdks/agent-harness-ui-sdk", { name: "@agent-harness/ui-sdk", devDependencies: { react: "19.3.1", "@types/react": "19.3.3" } }],
+      [`apps/${HARNESS_NAME}-cli`, { name: "@agent-harness/cli", devDependencies: { typescript: "^7.0.2" } }],
+      [`sdks/${HARNESS_NAME}-ui-sdk`, { name: "@agent-harness/ui-sdk", devDependencies: { react: "19.3.1", "@types/react": "19.3.3" } }],
       ["plugins/clock", { name: "@agent-harness/plugin-clock", devDependencies: { typescript: "^7.0.2" }, peerDependencies: { "@deepseek-ai/cordis": "^4.1.0" } }],
       ["tooling/plugin-lint", { name: "@agent-harness/plugin-lint", dependencies: { "@agent-harness/kernel": "workspace:*" }, devDependencies: { typescript: "^7.0.2", "typescript-ast": "npm:typescript@5.9.3" } }],
     ]);
@@ -191,9 +193,9 @@ describe("workspace dependency policy across roots", () => {
   });
 
   test.each<[what: string, dir: string, manifest: Record<string, unknown>, violation: string]>([
-    ["root", ".", { name: "agent-harness-fixture", dependencies: { "left-pad": "1.0.0" } }, ".: left-pad@1.0.0 (dependencies)"],
+    ["root", ".", { name: `${HARNESS_NAME}-fixture`, dependencies: { "left-pad": "1.0.0" } }, ".: left-pad@1.0.0 (dependencies)"],
     ["recorded package", "packages/core", { name: "@agent-harness/core", dependencies: { "left-pad": "1.0.0" } }, "packages/core: left-pad@1.0.0 (dependencies)"],
-    ["relocated sdk", "sdks/agent-harness-ui-sdk", { name: "@agent-harness/ui-sdk", dependencies: { "left-pad": "1.0.0" } }, "sdks/agent-harness-ui-sdk: left-pad@1.0.0 (dependencies)"],
+    ["relocated sdk", `sdks/${HARNESS_NAME}-ui-sdk`, { name: "@agent-harness/ui-sdk", dependencies: { "left-pad": "1.0.0" } }, `sdks/${HARNESS_NAME}-ui-sdk: left-pad@1.0.0 (dependencies)`],
     ["relocated plugin", "plugins/clock", { name: "@agent-harness/plugin-clock", dependencies: { "left-pad": "1.0.0" } }, "plugins/clock: left-pad@1.0.0 (dependencies)"],
     ["new package runtime dependency", "tooling/plugin-lint", { name: "@agent-harness/plugin-lint", dependencies: { typescript: "^7.0.2" } }, "tooling/plugin-lint: typescript@^7.0.2 (dependencies)"],
   ])("rejects an unauthorized dependency in %s", (_what, dir, manifest, violation) => {

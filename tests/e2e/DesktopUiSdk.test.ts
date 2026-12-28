@@ -3,6 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
+
 import { uiSdkDir } from "./support/Desktop";
 
 const roots: string[] = [];
@@ -25,7 +27,7 @@ function fixture(path: string, name: string = "@agent-harness/ui-sdk"): string {
 describe("the desktop UI SDK directory", () => {
   test.each([
     ["legacy", "packages/ui-sdk"],
-    ["consolidated", "sdks/agent-harness-ui-sdk"],
+    ["consolidated", `sdks/${HARNESS_NAME}-ui-sdk`],
   ])("resolves AGENT_HARNESS_UI_SDK_DIR from the %s layout by manifest identity", (_layout, path) => {
     const root = fixture(path);
     expect(uiSdkDir(root)).toBe(resolve(root, path));

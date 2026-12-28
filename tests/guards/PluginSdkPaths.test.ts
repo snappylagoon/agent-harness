@@ -3,6 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
+
 import { sdkBuildInputProblems } from "../../scripts/PluginSdkIsolation";
 import { findSdkRoot, resolveSdkRoot, SDK_MANIFEST_NAMES } from "../../scripts/PluginSdkPaths";
 import { SDK_ENTRY, sdkEntryFile, sdkPackageManifest } from "../../scripts/PluginSdkRelease";
@@ -54,13 +56,13 @@ describe("SDK workspace roots", () => {
     expect(resolve(ROOT, SDK_ENTRY)).toBe(sdkEntryFile(ROOT));
     const root = fixture([
       { path: "packages/ui-sdk", name: "@agent-harness/ui-sdk" },
-      { path: "sdks/agent-harness-plugin-sdk", name: "@agent-harness/plugin-sdk", version: "9.8.7" },
+      { path: `sdks/${HARNESS_NAME}-plugin-sdk`, name: "@agent-harness/plugin-sdk", version: "9.8.7" },
       { path: "sdks/client-folder", name: "@agent-harness/client-sdk" },
     ]);
-    expect(resolveSdkRoot("plugin", root)).toBe(resolve(root, "sdks/agent-harness-plugin-sdk"));
+    expect(resolveSdkRoot("plugin", root)).toBe(resolve(root, `sdks/${HARNESS_NAME}-plugin-sdk`));
     expect(resolveSdkRoot("ui", root)).toBe(resolve(root, "packages/ui-sdk"));
     expect(resolveSdkRoot("client", root)).toBe(resolve(root, "sdks/client-folder"));
-    expect(sdkEntryFile(root)).toBe(resolve(root, "sdks/agent-harness-plugin-sdk/src/index.ts"));
+    expect(sdkEntryFile(root)).toBe(resolve(root, `sdks/${HARNESS_NAME}-plugin-sdk/src/index.ts`));
     const manifest = JSON.parse(sdkPackageManifest(root)) as { name?: string; version?: string };
     expect(manifest.name).toBe("@agent-harness/plugin-sdk");
     expect(manifest.version).toBe("9.8.7");
@@ -69,7 +71,7 @@ describe("SDK workspace roots", () => {
   test.each([
     ["plugin", "packages/plugin-sdk"],
     ["ui", "packages/ui-sdk"],
-    ["client", "apps/agent-harness-client-sdk"],
+    ["client", `apps/${HARNESS_NAME}-client-sdk`],
   ] as const)("reject a missing %s SDK instead of using the legacy folder path", (sdk, legacyPath) => {
     const root = fixture([{ path: legacyPath, name: "@agent-harness/wrong-owner" }]);
     const result = findSdkRoot(sdk, root);
@@ -81,9 +83,9 @@ describe("SDK workspace roots", () => {
   });
 
   test.each([
-    ["plugin", "packages/plugin-sdk", "sdks/agent-harness-plugin-sdk"],
-    ["ui", "packages/ui-sdk", "sdks/agent-harness-ui-sdk"],
-    ["client", "apps/agent-harness-client-sdk", "sdks/agent-harness-client-sdk"],
+    ["plugin", "packages/plugin-sdk", `sdks/${HARNESS_NAME}-plugin-sdk`],
+    ["ui", "packages/ui-sdk", `sdks/${HARNESS_NAME}-ui-sdk`],
+    ["client", `apps/${HARNESS_NAME}-client-sdk`, `sdks/${HARNESS_NAME}-client-sdk`],
   ] as const)("reject duplicate %s SDK manifests across old and new roots", (sdk, legacyPath, relocatedPath) => {
     const root = fixture([
       { path: legacyPath, name: SDK_MANIFEST_NAMES[sdk] },
@@ -105,6 +107,6 @@ describe("SDK workspace roots", () => {
   );
 
   test("preserve SDK isolation for the relocated plugin SDK source root", () => {
-    expect(sdkBuildInputProblems(["sdks/agent-harness-plugin-sdk/src/index.ts"])).toEqual([]);
+    expect(sdkBuildInputProblems([`sdks/${HARNESS_NAME}-plugin-sdk/src/index.ts`])).toEqual([]);
   });
 });

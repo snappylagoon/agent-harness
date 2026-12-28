@@ -3,6 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
+
 import { resolveWave7PluginSource } from "../../scripts/PluginSdkWave7Check";
 import { resolveWave8PluginSource } from "../../scripts/PluginSdkWave8Check";
 
@@ -44,9 +46,9 @@ describe("plugin SDK check plugin source paths", () => {
     const root = mkdtempSync(join(tmpdir(), "plugin-sdk-plugin-paths-"));
     dirs.push(root);
     const deps = join(root, "deps");
-    const installed7 = join(deps, "@agent-harness", "plugin-code-review", "src");
+    const installed7 = join(deps, `@${HARNESS_NAME}`, "plugin-code-review", "src");
     const engine = join(root, "engine");
-    const installed8 = join(engine, "node_modules", "@agent-harness", "plugin-dictation", "src");
+    const installed8 = join(engine, "node_modules", `@${HARNESS_NAME}`, "plugin-dictation", "src");
     mkdirSync(installed7, { recursive: true });
     mkdirSync(installed8, { recursive: true });
     writeFileSync(join(installed7, "index.ts"), "export {};\n");

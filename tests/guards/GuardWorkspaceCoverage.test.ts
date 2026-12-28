@@ -3,6 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
+
 import { appFolders, appNames, entryNames, libraryRoots, packageDir, packageFolders, pluginFolders, publicEntries, readPackageJson, workspaceOfFile } from "./Imports";
 import { sourceFiles } from "./SourceScan";
 
@@ -40,8 +42,8 @@ function fixture(packages: readonly FixturePackage[]): string {
 const FIVE_ROOT_FIXTURE: readonly FixturePackage[] = [
   { path: "packages/core", name: "@agent-harness/core", exports: { ".": "./src/index.ts" }, files: { "src/index.ts": "// core comment\nexport const coreValue = 1;\n", "src/components/ui/Ignored.ts": "export const ignored = true;\n" } },
   { path: "apps/agent-harness-app", name: "@agent-harness/app", files: { "src/App.ts": "export const appValue = 1;\n" } },
-  { path: "sdks/agent-harness-plugin-sdk", name: "@agent-harness/plugin-sdk", exports: { ".": "./src/index.ts" }, files: { "src/index.ts": "export const sdk = 1;\n" } },
-  { path: "sdks/agent-harness-client-sdk", name: "@agent-harness/client-sdk", files: { "src/index.ts": "export const client = 1;\n" } },
+  { path: `sdks/${HARNESS_NAME}-plugin-sdk`, name: "@agent-harness/plugin-sdk", exports: { ".": "./src/index.ts" }, files: { "src/index.ts": "export const sdk = 1;\n" } },
+  { path: `sdks/${HARNESS_NAME}-client-sdk`, name: "@agent-harness/client-sdk", files: { "src/index.ts": "export const client = 1;\n" } },
   { path: "plugins/clock", name: "@agent-harness/plugin-clock", exports: { ".": "./src/index.ts", "./System": "./src/System.ts" }, files: { "src/index.ts": "export const clockValue = 1;\n", "src/System.ts": "export const systemClock = 2;\n" } },
   { path: "tooling/plugin-lint", name: "@agent-harness/plugin-lint", files: { "src/Cli.ts": "export const lint = 1;\n" } },
 ];
@@ -54,8 +56,8 @@ describe("guard workspace helpers cover all five workspace roots", () => {
     expect(appFolders(root)).toEqual(["agent-harness-app"]);
     expect(appNames(root)).toEqual(["@agent-harness/app"]);
     expect(packageDir("core", root)).toBe(resolve(root, "packages/core"));
-    expect(packageDir("client-sdk", root)).toBe(resolve(root, "sdks/agent-harness-client-sdk"));
-    expect(packageDir("plugin-sdk", root)).toBe(resolve(root, "sdks/agent-harness-plugin-sdk"));
+    expect(packageDir("client-sdk", root)).toBe(resolve(root, `sdks/${HARNESS_NAME}-client-sdk`));
+    expect(packageDir("plugin-sdk", root)).toBe(resolve(root, `sdks/${HARNESS_NAME}-plugin-sdk`));
     expect(packageDir("plugin-clock", root)).toBe(resolve(root, "plugins/clock"));
     expect(packageDir("plugin-lint", root)).toBe(resolve(root, "tooling/plugin-lint"));
     expect(readPackageJson("plugin-clock", root).name).toBe("@agent-harness/plugin-clock");
@@ -64,7 +66,7 @@ describe("guard workspace helpers cover all five workspace roots", () => {
     expect([...entryNames("plugin-clock", "System", root)]).toEqual(["systemClock"]);
     expect(libraryRoots(root)).toEqual(["packages", "plugins", "sdks", "tooling"]);
     expect(workspaceOfFile("plugins/clock/src/index.ts", root)).toBe("plugin-clock");
-    expect(workspaceOfFile("sdks/agent-harness-plugin-sdk/src/index.ts", root)).toBe("plugin-sdk");
+    expect(workspaceOfFile(`sdks/${HARNESS_NAME}-plugin-sdk/src/index.ts`, root)).toBe("plugin-sdk");
     expect(workspaceOfFile("apps/agent-harness-app/src/App.ts", root)).toBe("app");
     expect(workspaceOfFile("README.md", root)).toBeUndefined();
   });
@@ -77,8 +79,8 @@ describe("guard workspace helpers cover all five workspace roots", () => {
       "packages/core/src/index.ts",
       "plugins/clock/src/System.ts",
       "plugins/clock/src/index.ts",
-      "sdks/agent-harness-client-sdk/src/index.ts",
-      "sdks/agent-harness-plugin-sdk/src/index.ts",
+      `sdks/${HARNESS_NAME}-client-sdk/src/index.ts`,
+      `sdks/${HARNESS_NAME}-plugin-sdk/src/index.ts`,
       "tooling/plugin-lint/src/Cli.ts",
     ]);
     const core = files.find((file) => file.path === "packages/core/src/index.ts");

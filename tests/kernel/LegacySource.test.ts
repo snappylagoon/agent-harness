@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { bootHarness, legacyPluginSource, PluginKind, pluginKind, PluginTrust } from "@agent-harness/kernel";
 
 const ROOT = resolve(import.meta.dir, "../..");
@@ -22,7 +23,7 @@ function write(path: string, text: string): void {
 function workspace(workspaces: readonly string[] = ["packages/*", "apps/*", "plugins/*", "tooling/*"]): string {
   const root = mkdtempSync(join(tmpdir(), "legacy-source-"));
   roots.push(root);
-  write(join(root, "package.json"), JSON.stringify({ name: "agent-harness", private: true, workspaces }));
+  write(join(root, "package.json"), JSON.stringify({ name: HARNESS_NAME, private: true, workspaces }));
   return root;
 }
 
@@ -83,7 +84,7 @@ describe("legacyPluginSource", () => {
     }],
     ["an unanchored workspace manifest", (root: string) => {
       plugin(root, "clock", { source: { "System.ts": "export default { name: \"clock\", apply() {} };\n" } });
-      write(join(root, "package.json"), JSON.stringify({ name: "agent-harness", workspaces: ["packages/*"] }));
+      write(join(root, "package.json"), JSON.stringify({ name: HARNESS_NAME, workspaces: ["packages/*"] }));
       return join(root, "packages", "plugin-clock", "src", "System.ts");
     }],
     ["a path outside the legacy src folder", (root: string) => {

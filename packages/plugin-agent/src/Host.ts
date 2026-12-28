@@ -1,39 +1,7 @@
 import { existsSync } from "node:fs";
-
-import { liveClock } from "@agent-harness/kernel";
-import type { Context } from "@agent-harness/kernel";
-
-import {
-  AiAgent,
-  AiAgentConfigSchema,
-  operationSettings,
-  type AiGraph,
-  type AgentAssignment,
-  type AiAgentEvent,
-  AiSkillSchema,
-  type AiSkill,
-  type IPromptSource,
-  ScreenedRuntime,
-  type AiTurnNotes,
-  type IAiRedactor,
-  AiAgentEventKind,
-} from "@agent-harness/agent";
-import type { AiAgentConfigInput } from "@agent-harness/agent/Agent";
-import type { AiEventSink } from "@agent-harness/agent/events/Emitter";
-import { defaultGraph } from "@agent-harness/agent/default/graphs/index";
-import { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS, OVER_RATIO } from "@agent-harness/agent/default/Defaults";
-import { Compact, GENERATE } from "@agent-harness/agent/default/nodes/index";
-import type { AiTokenCounter } from "@agent-harness/core/Tokens";
-import { INTERNAL_HARNESS_NAME } from "@agent-harness/agent/harness/Internal";
-import { AGENT_LIST, AGENT_START, APPLY_CHECKPOINTS, OPERATIONS } from "@agent-harness/core";
-import type { ApplyCheckpoints, McpLoading } from "@agent-harness/core";
-import { SKILLS_TOOL } from "@agent-harness/agent/SkillsTool";
-import { AiPromptSchema } from "@agent-harness/core/Prompt";
-import type { AiApprover } from "@agent-harness/agent/tools/Approval";
-import { AiToolUnion, type IAiToolRuntime } from "@agent-harness/agent";
-import type {} from "@agent-harness/plugin-harnesses/Router";
-import { registryClient, resolveModel } from "@agent-harness/plugin-providers";
-import type { ISkillFolderEntry } from "@agent-harness/plugin-skills/Directory";
+import { liveClock, AiSkillSchema, AiPromptSchema, AiAgentEventKind, OPERATIONS, INTERNAL_HARNESS_NAME } from "@agent-harness/plugin-sdk";
+import type { Context, HarnessRouter, AiAgent, AiGraph, AgentAssignment, AiAgentEvent, AiSkill, IPromptSource, AiTurnNotes, IAiRedactor, AiAgentConfigInput, AiEventSink, AiTokenCounter, ApplyCheckpoints, McpLoading, AiApprover, IAiToolRuntime } from "@agent-harness/plugin-sdk";
+import { getAgentBindings } from "./HostBindings";
 import { RegistryToolRuntime } from "./Tools";
 
 function holdsFile(folder: string | null, globs: readonly string[]): boolean {
@@ -48,7 +16,7 @@ export function registrySkills(ctx: Context, workspace: string | null = null, na
     .list()
     .filter(({ id }) => names === null || names.includes(id))
     .map(({ id, entry }) => {
-      const folder = entry as Partial<ISkillFolderEntry>;
+      const folder = entry as { readonly skill?: AiSkill };
       const skill =
         folder.skill ??
         AiSkillSchema.parse({ name: id, description: entry.description ?? "", template: entry.render(), directory: "", allowedTools: entry.allowedTools });
@@ -79,6 +47,7 @@ export function registryPromptSource(ctx: Context): IPromptSource {
 }
 
 export function provenanceSink(ctx: Context, harness: string, own: readonly string[] = []): AiEventSink {
+  const { resolveModel, SKILLS_TOOL } = getAgentBindings();
   return (event: AiAgentEvent): void => {
     const ref = event.id;
     const turnId = event.turnId;
@@ -125,6 +94,7 @@ export interface IRegistryCompaction {
 }
 
 export function compactedLoop(compaction: IRegistryCompaction = {}): AiGraph {
+  const { defaultGraph, GENERATE, Compact, OVER_RATIO, KEEP_RECENT_TURNS, KEEP_RECENT_BATCHES, APPLY_CHECKPOINTS } = getAgentBindings();
   return defaultGraph()
     .before(
       GENERATE,
@@ -180,9 +150,11 @@ export interface IRegistryAgentSpec {
 }
 
 export async function registryAgent(ctx: Context, spec: IRegistryAgentSpec): Promise<AiAgent> {
+  const { AiAgent, AiAgentConfigSchema, operationSettings, AiToolUnion, ScreenedRuntime, registryClient, AGENT_LIST, AGENT_START } = getAgentBindings();
   const harnessId = spec.harness ?? INTERNAL_HARNESS_NAME;
   const cwd = spec.harnessCwd ?? spec.workspace ?? process.cwd();
-  const harness = await ctx.harnessRouter.harnessFor(harnessId, { cwd, model: spec.model });
+  const harnessRouter = ctx.get("harnessRouter") as HarnessRouter;
+  const harness = await harnessRouter.harnessFor(harnessId, { cwd, model: spec.model });
   const assignments = spec.assignments ?? spec.delegates ?? [];
   let graph: AiGraph | null = null;
   if (harness === null && spec.compaction !== false) {
@@ -225,7 +197,7 @@ export async function registryAgent(ctx: Context, spec: IRegistryAgentSpec): Pro
     assignments,
   });
   if (spec.provenance !== false) {
-    agent.onEvent(provenanceSink(ctx, ctx.harnessRouter.route(harnessId).id, assignments.flatMap((assignment) => (assignment.grouped === true ? [assignment.name, AGENT_LIST, AGENT_START] : [assignment.name]))));
+    agent.onEvent(provenanceSink(ctx, harnessRouter.route(harnessId).id, assignments.flatMap((assignment) => (assignment.grouped === true ? [assignment.name, AGENT_LIST, AGENT_START] : [assignment.name]))));
   }
   return agent;
 }

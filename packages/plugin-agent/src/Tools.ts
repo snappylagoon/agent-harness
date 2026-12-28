@@ -1,26 +1,14 @@
-import type { Context, IToolEntry } from "@agent-harness/kernel";
+import type { Context, IToolEntry, AiToolAccess, AiToolInvocation, AiToolList, AiToolOutcome, AiToolSpec, AiUnaskedCall, IAiToolRuntime } from "@agent-harness/plugin-sdk";
 import Ajv from "ajv";
 import type { ValidateFunction } from "ajv";
 import Ajv2019 from "ajv/dist/2019";
 import Ajv2020 from "ajv/dist/2020";
-
-import { AiToolSchema } from "@agent-harness/core/ToolDefinition";
-import {
-  AiToolAccess,
-  AiToolErrorKind,
-  AiToolSpecSchema,
-  aiToolCompleted,
-  aiToolFailed,
-  aiToolFailedWith,
-  aiToolListLists,
-  approvalFor,
-} from "@agent-harness/agent/tools/Contract";
-import type { AiToolInvocation, AiToolList, AiToolOutcome, AiToolSpec, AiUnaskedCall, IAiToolRuntime } from "@agent-harness/agent/tools/Contract";
-import { ToolCallFailed } from "@agent-harness/plugin-tools/Runtime";
+import { getAgentBindings } from "./HostBindings";
 
 const EMPTY_SCHEMA = { type: "object", properties: {}, additionalProperties: true };
 
 function accessOf(entry: IToolEntry): AiToolAccess {
+  const { AiToolAccess } = getAgentBindings();
   return entry.access === "read" ? AiToolAccess.Read : AiToolAccess.Write;
 }
 
@@ -68,6 +56,7 @@ export class RegistryToolRuntime implements IAiToolRuntime {
   }
 
   async tools(enabled: AiToolList): Promise<AiToolSpec[]> {
+    const { aiToolListLists, AiToolSpecSchema, AiToolSchema, approvalFor } = getAgentBindings();
     const specs: AiToolSpec[] = [];
     for (const id of this.ids()) {
       if (!aiToolListLists(enabled, id)) {
@@ -114,6 +103,7 @@ export class RegistryToolRuntime implements IAiToolRuntime {
   }
 
   async invoke(call: AiToolInvocation): Promise<AiToolOutcome> {
+    const { aiToolListLists, aiToolFailedWith, AiToolErrorKind, aiToolCompleted, ToolCallFailed, aiToolFailed } = getAgentBindings();
     if (!aiToolListLists(call.enabled, call.tool)) {
       return aiToolFailedWith(AiToolErrorKind.Denied, "not_enabled", `'${call.tool}' is not enabled for this run`);
     }

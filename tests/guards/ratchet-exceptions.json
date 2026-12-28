@@ -68,8 +68,6 @@
     "plugin-harnesses->agent": 3,
     "plugin-providers->core": 12,
     "plugin-seams->sessions": 6,
-    "plugin-storage->sessions": 1,
-    "plugin-storage->storage": 2,
     "plugin-tools->agent": 5,
     "plugin-tools->plugin-providers": 1,
     "plugin-tools->sessions": 4,
@@ -149,8 +147,6 @@
     "plugin-harnesses->agent": 3,
     "plugin-providers->core": 12,
     "plugin-seams->sessions": 6,
-    "plugin-storage->sessions": 1,
-    "plugin-storage->storage": 2,
     "plugin-tools->agent": 5,
     "plugin-tools->plugin-providers": 1,
     "plugin-tools->sessions": 4

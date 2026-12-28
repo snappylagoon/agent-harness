@@ -494,14 +494,16 @@
       "name": "@agent-harness/plugin-auth",
       "version": "0.1.0",
       "dependencies": {
-        "@agent-harness/core": "workspace:*",
-        "@agent-harness/kernel": "workspace:*",
-        "@agent-harness/sessions": "workspace:*",
         "zod": "^4.6.7",
       },
       "devDependencies": {
+        "@deepseek-ai/cordis": "^4.1.0",
         "@types/bun": "^1.4.5",
         "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "^4.1.0",
       },
     },
     "packages/plugin-browser-tools": {
@@ -827,6 +829,8 @@
         "@agent-harness/kernel": "workspace:*",
         "@agent-harness/project-git": "workspace:*",
         "@agent-harness/protocol": "workspace:*",
+        "@agent-harness/sessions": "workspace:*",
+        "@agent-harness/storage": "workspace:*",
       },
       "devDependencies": {
         "@types/bun": "^1.4.5",
@@ -852,14 +856,15 @@
       "name": "@agent-harness/plugin-secrets",
       "version": "0.1.0",
       "dependencies": {
-        "@agent-harness/core": "workspace:*",
-        "@agent-harness/kernel": "workspace:*",
-        "@agent-harness/sessions": "workspace:*",
         "zod": "^4.6.7",
       },
       "devDependencies": {
         "@types/bun": "^1.4.5",
         "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "^4.1.0",
       },
     },
     "packages/plugin-skills": {
@@ -877,14 +882,13 @@
     "packages/plugin-storage": {
       "name": "@agent-harness/plugin-storage",
       "version": "0.1.0",
-      "dependencies": {
-        "@agent-harness/kernel": "workspace:*",
-        "@agent-harness/sessions": "workspace:*",
-        "@agent-harness/storage": "workspace:*",
-      },
       "devDependencies": {
         "@types/bun": "^1.4.5",
         "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "^4.1.0",
       },
     },
     "packages/plugin-task-board": {

@@ -1,6 +1,6 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 import { buildUiModule } from "./Build.ts";
 import { sdkHint } from "./Members.ts";
@@ -30,6 +30,59 @@ function reactTypesDir(sdkRoot: string): string | undefined {
   return undefined;
 }
 
+function typeScriptBinIn(nodeModulesDir: string): string | undefined {
+  const packageDir = join(nodeModulesDir, "typescript");
+  const manifestFile = join(packageDir, "package.json");
+  if (!existsSync(manifestFile)) {
+    return undefined;
+  }
+  try {
+    const manifest = JSON.parse(readFileSync(manifestFile, "utf8")) as { bin?: string | Record<string, string> };
+    const bin = typeof manifest.bin === "string" ? manifest.bin : manifest.bin?.tsc;
+    if (typeof bin !== "string" || bin.trim() === "") {
+      return undefined;
+    }
+    const candidate = resolve(packageDir, bin);
+    return existsSync(candidate) && statSync(candidate).isFile() ? candidate : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Resolve the declared `typescript` package's local `bin/tsc` relative to the SDK.
+ * An installed SDK under a project's node_modules uses its own or that project's
+ * hoisted node_modules; a workspace source checkout walks upward until found.
+ */
+function localTypeScriptBin(sdkRoot: string): string | undefined {
+  const start = resolve(sdkRoot);
+  const direct = typeScriptBinIn(join(start, "node_modules"));
+  if (direct !== undefined) {
+    return direct;
+  }
+  for (let dir = start; ; ) {
+    if (basename(dir) === "node_modules") {
+      return typeScriptBinIn(join(dirname(dir), "node_modules"));
+    }
+    const parent = dirname(dir);
+    if (parent === dir) {
+      break;
+    }
+    dir = parent;
+  }
+  for (let dir = start; ; ) {
+    const found = typeScriptBinIn(join(dir, "node_modules"));
+    if (found !== undefined) {
+      return found;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) {
+      return undefined;
+    }
+    dir = parent;
+  }
+}
+
 function writeTsconfig(folder: string, dir: string, sdkRoot: string): string {
   const react = reactTypesDir(sdkRoot);
   const paths: Record<string, string[]> = { "@agent-harness/ui-sdk": [join(sdkRoot, "src", "index.ts")] };
@@ -50,11 +103,13 @@ function writeTsconfig(folder: string, dir: string, sdkRoot: string): string {
   return path;
 }
 
-async function typecheck(folder: string, sdkRoot: string, bun: string): Promise<string[]> {
+const MISSING_TYPESCRIPT = "typescript compiler is missing: install the declared typescript dependency (expected node_modules/typescript/bin/tsc next to @agent-harness/ui-sdk); it is not downloaded automatically";
+
+async function typecheck(folder: string, sdkRoot: string, bun: string, tsc: string): Promise<string[]> {
   const dir = mkdtempSync(join(tmpdir(), "agh-ui-tsc-"));
   try {
     const config = writeTsconfig(folder, dir, sdkRoot);
-    const child = Bun.spawn([bun, "x", "tsc", "--noEmit", "--pretty", "false", "-p", config], { cwd: sdkRoot, stdout: "pipe", stderr: "pipe", windowsHide: true });
+    const child = Bun.spawn([bun, tsc, "--noEmit", "--pretty", "false", "-p", config], { cwd: sdkRoot, stdout: "pipe", stderr: "pipe", windowsHide: true });
     const [out] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
     return out.split(/\r?\n/).filter((line) => /error TS\d+/.test(line));
   } finally {
@@ -79,7 +134,12 @@ export async function buildAndTypecheckUiModule(folder: string, options: { reado
     built.problems.forEach(push);
   }
   const sdkRoot = resolve(process.env[UI_SDK_DIR_ENV] ?? defaultSdkRoot);
-  const errors = await typecheck(root, sdkRoot, options.bun ?? resolveUiBunExecutable());
+  const tsc = localTypeScriptBin(sdkRoot);
+  if (tsc === undefined) {
+    push(MISSING_TYPESCRIPT);
+    return problems;
+  }
+  const errors = await typecheck(root, sdkRoot, options.bun ?? resolveUiBunExecutable(), tsc);
   for (const line of errors) {
     push(`typecheck ${line}`);
     const hint = sdkHint(line);

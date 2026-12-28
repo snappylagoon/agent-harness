@@ -70,7 +70,7 @@ export function uiSdkPackageManifest(root: string = ROOT): string {
   const typescript = devDependencies["typescript"] ?? "^7.0.2";
   const exports: Record<string, { types: string; default: string }> = {};
   for (const entry of UI_SDK_ENTRIES) {
-    exports[entry.key] = { types: `./src/${entry.name}.d.ts`, default: `./src/${entry.name}.js` };
+    exports[entry.key] = { types: `./lib/${entry.name}.d.ts`, default: `./lib/${entry.name}.js` };
   }
   return `${JSON.stringify({
     name: UI_SDK_NAME,
@@ -78,7 +78,7 @@ export function uiSdkPackageManifest(root: string = ROOT): string {
     ...(description === undefined ? {} : { description }),
     type: "module",
     exports,
-    files: ["src", "templates", "README.md"],
+    files: ["lib", "src", "templates", "README.md"],
     dependencies: { "@types/react": typesReact, typescript },
     peerDependencies: { react },
   }, null, 2)}\n`;
@@ -235,8 +235,8 @@ function declarationsFor(sdkRoot: string): Map<string, string> {
  * Run by uiModuleBuildCli() (which resolves <sdk>/src/BuildCli.ts) under Bun:
  * the package's ./BuildCli export is ESM for importers, this launcher executes it.
  */
-const BUILD_CLI_LAUNCHER = `import { buildAndTypecheckUiModule } from "./BuildCli.js";
-import { UI_MODULE_PROBLEM_PREFIX } from "./Template.js";
+const BUILD_CLI_LAUNCHER = `import { buildAndTypecheckUiModule } from "../lib/BuildCli.js";
+import { UI_MODULE_PROBLEM_PREFIX } from "../lib/Template.js";
 
 if (import.meta.main) {
   const problems = await buildAndTypecheckUiModule(process.argv[2] ?? "");
@@ -246,6 +246,15 @@ if (import.meta.main) {
   process.exit(problems.length > 0 ? 1 : 0);
 }
 `;
+
+/** The release src/index.ts is a type-check and declaration source: its factory import points at the compiled lib entry. */
+function releaseIndexSource(source: string): string {
+  const rewritten = source.replace(/(from\s+["'])\.\/Factory(["'])/, "$1../lib/Factory.js$2");
+  if (rewritten === source) {
+    throw new Error("UI SDK src/index.ts no longer imports ./Factory; update the release source mapping");
+  }
+  return rewritten;
+}
 
 function writeTemplates(sdkRoot: string, outDir: string, version: string): void {
   const source = join(sdkRoot, "templates");
@@ -267,25 +276,34 @@ function writeTemplates(sdkRoot: string, outDir: string, version: string): void 
 
 /**
  * Write the installable UI SDK to `out`:
- * - explicit ESM entries and complete declarations under src/
- * - the browser-safe root (and Factory/Components) with no runtime import
- * - the separate Bun build CLI with templates and the host React identity
- * - the original src/index.ts the declaration generator and module typecheck read
+ * - explicit ESM entries and complete declarations under lib/ (outside src/, the aggregate
+ *   release policy reserves src/ for source);
+ * - the compiled modules' runtime root is the parent of lib/, so the unchanged template
+ *   helpers still resolve <package>/templates, <package>/src/index.ts and <package>/src/BuildCli.ts;
+ * - the browser-safe root (and Factory/Components) with no runtime import;
+ * - the separate Bun build CLI with templates and the host React identity;
+ * - the public type source the declaration generator and module typecheck read.
  */
 export async function releaseUiSdk(out: string): Promise<void> {
   const sdkRoot = uiSdkRoot();
   const manifest = readManifest(sdkRoot);
   const outDir = resolve(out);
+  const libOut = join(outDir, "lib");
   const srcOut = join(outDir, "src");
+  mkdirSync(libOut, { recursive: true });
   mkdirSync(srcOut, { recursive: true });
 
   for (const entry of UI_SDK_ENTRIES) {
-    writeFileSync(join(srcOut, `${entry.name}.js`), await bundleEntry(sdkRoot, entry));
+    writeFileSync(join(libOut, `${entry.name}.js`), await bundleEntry(sdkRoot, entry));
   }
   for (const [name, text] of declarationsFor(sdkRoot)) {
-    writeFileSync(join(srcOut, name), text);
+    writeFileSync(join(libOut, name), text);
   }
-  writeFileSync(join(srcOut, "index.ts"), readFileSync(join(sdkRoot, "src", "index.ts")));
+  const indexSource = readFileSync(join(sdkRoot, "src", "index.ts"), "utf8");
+  // Members reads <its dir>/index.ts; compiled modules live in lib/.
+  writeFileSync(join(libOut, "index.ts"), indexSource);
+  // The declaration generator and module typecheck read <sdk>/src/index.ts.
+  writeFileSync(join(srcOut, "index.ts"), releaseIndexSource(indexSource));
   writeFileSync(join(srcOut, "BuildCli.ts"), BUILD_CLI_LAUNCHER);
 
   writeTemplates(sdkRoot, outDir, manifest.version);

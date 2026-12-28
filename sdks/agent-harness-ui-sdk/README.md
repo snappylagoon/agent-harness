@@ -23,7 +23,8 @@ dependency because the build CLI typechecks with `bun x tsc`.
 
 ## Entrypoints
 
-Every explicit entry is installable ESM with a matching `.d.ts` declaration:
+Every explicit entry is installable ESM with a matching `.d.ts` declaration (released under
+`lib/`, outside `src/`):
 
 | Export | Runtime | Purpose |
 |---|---|---|
@@ -49,10 +50,13 @@ bun node_modules/@agent-harness/ui-sdk/src/BuildCli.ts .
 ```
 
 It builds `module.js` (and `module.css`) from `src/index.tsx` or `src/index.ts`, then typechecks
-against `<sdk>/src/index.ts` with `bun x tsc`. With the package dependencies installed, and the host
-React peer present, this needs no network, no running engine and no repository checkout. A compiled
-sidecar reads the same template and build script from `AGENT_HARNESS_UI_SDK_DIR` instead of the
-package's own folder.
+against `<sdk>/src/index.ts` by resolving the declared `typescript` dependency's local
+`node_modules/typescript/bin/tsc` upward from the SDK folder and running it directly with Bun. It
+never runs `bun x` or downloads/auto-installs a compiler: if the local TypeScript compiler is
+absent, the build fails with a `problem: typescript compiler is missing` line. With the package
+dependencies installed, and the host React peer present, this needs no network, no running engine
+and no repository checkout. A compiled sidecar reads the same template and build script from
+`AGENT_HARNESS_UI_SDK_DIR` instead of the package's own folder.
 
 ## Release
 
@@ -62,9 +66,10 @@ package's own folder.
 | Path | Purpose |
 |---|---|
 | `package.json` | `type: "module"`, explicit `exports` for the entries above (`types` + `default`), dependencies `@types/react` and `typescript`, peer dependency `react`. No `@agent-harness/*` dependency and no `workspace:` range. |
-| `src/*.js`, `src/*.d.ts` | The bundled ESM entry and its complete declarations for each explicit export. The browser-safe entries have no runtime imports; the Bun entries keep only Node/Bun builtins and the external `react` runtime. |
-| `src/index.ts` | The original public type source `uiSdkDeclarations()`, `sdkHint` and the build CLI typecheck read. |
-| `src/BuildCli.ts` | The executable launcher `uiModuleBuildCli()` points at; it delegates to the released `BuildCli.js`. |
+| `lib/*.js`, `lib/*.d.ts` | The bundled ESM entry and its complete declarations for each explicit export, outside `src/` so aggregate release validation accepts them. The browser-safe entries have no runtime imports; the Bun entries keep only Node/Bun builtins and the external `react` runtime. The compiled modules' parent is the package root, so the unchanged template helpers resolve `templates/`, `src/index.ts` and `src/BuildCli.ts`. |
+| `lib/index.ts` | The public type source copy `Members` reads beside its compiled module. |
+| `src/index.ts` | The public type source `uiSdkDeclarations()` and the build CLI typecheck read; its factory import points at the compiled `lib/Factory.js`. |
+| `src/BuildCli.ts` | The executable launcher `uiModuleBuildCli()` points at; it delegates to the released `lib/BuildCli.js` and `lib/Template.js`. |
 | `templates/{module,composer}` | The plugin templates with their `@agent-harness/ui-sdk` dependency pinned to the released version. |
 | `README.md` | This guide. |
 

@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { builtinModules } from "node:module";
-import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -12,9 +11,11 @@ import { uiSdkDeclarations } from "@agent-harness/ui-sdk/Declarations";
 import { UI_SDK_ENTRIES, UI_SDK_NAME, UI_SDK_OUT, releaseUiSdk, uiSdkRoot } from "../../scripts/UiSdkRelease";
 
 const REPO = resolve(import.meta.dir, "../..");
+const WORK_ROOT = join(REPO, "work");
 const SDK_ROOT = uiSdkRoot(REPO);
 const TSC_BIN = join(REPO, "node_modules", "typescript", "bin", "tsc");
 const TIMEOUT_MS = 60_000;
+mkdirSync(WORK_ROOT, { recursive: true });
 
 const NODE_BUILTINS = new Set([...builtinModules, ...builtinModules.map((name) => `node:${name}`), "bun"]);
 
@@ -30,7 +31,7 @@ const EXPORTS: Readonly<Record<string, string>> = {
 };
 
 const temps: string[] = [];
-const releaseDir = mkdtempSync(join(tmpdir(), "ui-sdk-release-"));
+const releaseDir = mkdtempSync(join(WORK_ROOT, "ui-sdk-release-"));
 temps.push(releaseDir);
 
 beforeAll(async () => {
@@ -77,33 +78,39 @@ function linkDirectory(target: string, destination: string): void {
 }
 
 /**
- * An isolated installation: the released package is copied (not linked) into
- * node_modules/@agent-harness/ui-sdk and only its declared npm dependencies
- * and host React peer are linked from the installed packages.
+ * An isolated installation inside worktree work/: the released package is copied
+ * (not linked) into node_modules/@agent-harness/ui-sdk and only its declared npm
+ * dependencies and host React peer are linked from the installed packages.
  */
-function makeFixture(): string {
-  const fixture = mkdtempSync(join(tmpdir(), "ui-sdk-release-consumer-"));
+function makeFixture(options: { readonly typescript?: boolean } = {}): string {
+  const fixture = mkdtempSync(join(WORK_ROOT, "ui-sdk-release-consumer-"));
   temps.push(fixture);
   writeFileSync(join(fixture, "package.json"), `${JSON.stringify({ name: "ui-sdk-fixture", private: true, type: "module" }, null, 2)}\n`);
+  writeFileSync(join(fixture, "tsconfig.json"), `${JSON.stringify({ compilerOptions: { paths: {} } }, null, 2)}\n`);
+  mkdirSync(join(fixture, "tmp"), { recursive: true });
+  mkdirSync(join(fixture, "home"), { recursive: true });
   const nodeModules = join(fixture, "node_modules");
   cpSync(releaseDir, join(nodeModules, "@agent-harness", "ui-sdk"), { recursive: true });
-  for (const name of ["react", "@types/react", "csstype", "typescript"]) {
+  const packages = options.typescript === false ? ["react", "@types/react", "csstype"] : ["react", "@types/react", "csstype", "typescript"];
+  for (const name of packages) {
     linkDirectory(installedPackage(name), join(nodeModules, ...name.split("/")));
   }
-  // bun x resolves a local binary without touching a registry or cache.
-  const bin = join(nodeModules, ".bin");
-  mkdirSync(bin, { recursive: true });
-  if (process.platform === "win32") {
-    for (const file of ["tsc.exe", "tsc.bunx"]) {
-      const source = join(REPO, "node_modules", ".bin", file);
-      if (existsSync(source)) copyFileSync(source, join(bin, file));
-    }
-  } else {
-    const target = join(bin, "tsc");
-    symlinkSync("../../../typescript/bin/tsc", target);
-    chmodSync(target, 0o755);
-  }
   return fixture;
+}
+
+function offlineEnv(fixture: string): Readonly<Record<string, string | undefined>> {
+  return {
+    AGENT_HARNESS_UI_SDK_DIR: undefined,
+    AGENT_HARNESS_BUN: process.execPath,
+    BUN_CONFIG_REGISTRY: "http://127.0.0.1:9",
+    BUN_INSTALL_CACHE_DIR: join(fixture, "bun-cache"),
+    XDG_CACHE_HOME: join(fixture, "home"),
+    HOME: join(fixture, "home"),
+    USERPROFILE: join(fixture, "home"),
+    TMPDIR: join(fixture, "tmp"),
+    TEMP: join(fixture, "tmp"),
+    TMP: join(fixture, "tmp"),
+  };
 }
 
 function runBun(cwd: string, args: readonly string[], envOverrides: Readonly<Record<string, string | undefined>> = {}): { status: number | null; stdout: string; stderr: string } {
@@ -160,8 +167,10 @@ describe("the released UI SDK package", () => {
     for (const [key, name] of Object.entries(EXPORTS)) {
       const entry = manifest.exports[key]!;
       expect(Object.keys(entry).sort()).toEqual(["default", "types"]);
-      expect(entry.default).toBe(`./src/${name}.js`);
-      expect(entry.types).toBe(`./src/${name}.d.ts`);
+      expect(entry.default).toBe(`./lib/${name}.js`);
+      expect(entry.types).toBe(`./lib/${name}.d.ts`);
+      expect(entry.default).not.toContain("/src/");
+      expect(entry.types).not.toContain("/src/");
       expect(existsSync(join(releaseDir, entry.default!))).toBe(true);
       expect(existsSync(join(releaseDir, entry.types!))).toBe(true);
     }
@@ -173,8 +182,11 @@ describe("the released UI SDK package", () => {
 
     expect(existsSync(join(releaseDir, "README.md"))).toBe(true);
     expect(readFileSync(join(releaseDir, "README.md"), "utf8")).toBe(readFileSync(join(SDK_ROOT, "README.md"), "utf8"));
+    expect(existsSync(join(releaseDir, "lib", "index.ts"))).toBe(true);
     expect(existsSync(join(releaseDir, "src", "index.ts"))).toBe(true);
+    expect(readFileSync(join(releaseDir, "src", "index.ts"), "utf8")).toContain("../lib/Factory.js");
     expect(existsSync(join(releaseDir, "src", "BuildCli.ts"))).toBe(true);
+    expect(readdirSync(join(releaseDir, "src")).sort()).toEqual(["BuildCli.ts", "index.ts"]);
     for (const template of ["module", "composer"]) {
       const dir = join(releaseDir, "templates", template);
       expect(existsSync(join(dir, "ui.plugin.json"))).toBe(true);
@@ -183,11 +195,23 @@ describe("the released UI SDK package", () => {
       expect(templateManifest.dependencies["@agent-harness/ui-sdk"]).toBe(manifest.version);
     }
 
-    for (const file of readdirSync(join(releaseDir, "src"))) {
-      const text = readFileSync(join(releaseDir, "src", file), "utf8");
+    const scanned = [
+      ...readdirSync(join(releaseDir, "lib")).map((name) => ({ file: name, text: readFileSync(join(releaseDir, "lib", name), "utf8") })),
+      ...["index.ts", "BuildCli.ts"].map((name) => ({ file: `src/${name}`, text: readFileSync(join(releaseDir, "src", name), "utf8") })),
+    ];
+    for (const { file, text } of scanned) {
       expect(text).not.toContain(REPO);
       expect(text).not.toContain(REPO.replaceAll("\\", "/"));
       expect(text).not.toContain("workspace:");
+      const source = file.endsWith(".ts") && !file.endsWith(".d.ts");
+      if (source) {
+        for (const specifier of importSpecifiers(text)) {
+          const allowed = specifier === "react" || specifier.startsWith("./") || specifier.startsWith("../");
+          expect(allowed, `${file} imports ${specifier}`).toBe(true);
+          expect(specifier).not.toContain("typescript-ast");
+        }
+        continue;
+      }
       if (!file.endsWith(".js") && !file.endsWith(".d.ts")) continue;
       const entry = UI_SDK_ENTRIES.find((one) => file.startsWith(`${one.name}.`));
       expect(entry).toBeDefined();
@@ -207,11 +231,11 @@ describe("the released UI SDK package", () => {
 
   test("browser-safe entries have no runtime imports and read the host React identity", async () => {
     for (const name of ["index", "Factory", "Components"]) {
-      const text = readFileSync(join(releaseDir, "src", `${name}.js`), "utf8");
+      const text = readFileSync(join(releaseDir, "lib", `${name}.js`), "utf8");
       expect(importSpecifiers(text)).toEqual([]);
       expect(text).not.toMatch(/node:|\bBun\.|\bprocess\.|__TAURI_INTERNALS__|ReactCurrentDispatcher/);
     }
-    const indexText = readFileSync(join(releaseDir, "src", "index.js"), "utf8");
+    const indexText = readFileSync(join(releaseDir, "lib", "index.js"), "utf8");
     expect(indexText).toContain("__AGENT_HARNESS_UI__");
 
     const fixture = makeFixture();
@@ -411,13 +435,8 @@ export const used = [api, attachment, host, factory, rootFactory, component, bui
         include: ["consumer.tsx"],
       }, null, 2)}\n`,
     );
-    const typecheck = spawnSync(process.execPath, [TSC_BIN, "--noEmit", "-p", "tsconfig.json"], {
-      cwd: fixture,
-      encoding: "utf8",
-      timeout: TIMEOUT_MS,
-      windowsHide: true,
-    });
-    const output = `${typecheck.stdout ?? ""}${typecheck.stderr ?? ""}`.trim();
+    const typecheck = runBun(fixture, [TSC_BIN, "--noEmit", "-p", "tsconfig.json"], offlineEnv(fixture));
+    const output = `${typecheck.stdout}${typecheck.stderr}`.trim();
     expect(output, output).toBe("");
     expect(typecheck.status).toBe(0);
   }, 60_000);
@@ -425,12 +444,8 @@ export const used = [api, attachment, host, factory, rootFactory, component, bui
   test("templates build and typecheck offline with the released Bun build CLI and host React identity", () => {
     const fixture = makeFixture();
     const sdkDir = join(fixture, "node_modules", "@agent-harness", "ui-sdk");
-    const offlineEnv = {
-      AGENT_HARNESS_UI_SDK_DIR: undefined,
-      AGENT_HARNESS_BUN: process.execPath,
-      BUN_CONFIG_REGISTRY: "http://127.0.0.1:9",
-      BUN_INSTALL_CACHE_DIR: join(fixture, "empty-bun-cache"),
-    };
+    const env = offlineEnv(fixture);
+    expect(existsSync(join(fixture, "node_modules", ".bin"))).toBe(false);
 
     const cases = [
       { template: "module", hooks: 1, textarea: false },
@@ -440,7 +455,7 @@ export const used = [api, attachment, host, factory, rootFactory, component, bui
       const folder = join(fixture, "plugins", template);
       cpSync(join(releaseDir, "templates", template), folder, { recursive: true });
       const buildCli = join(sdkDir, "src", "BuildCli.ts");
-      const built = runBun(folder, [buildCli, folder], offlineEnv);
+      const built = runBun(folder, [buildCli, folder], env);
       expect(built.status, `${built.stdout}\n${built.stderr}`).toBe(0);
       expect(built.stdout).not.toContain("problem:");
       const modulePath = join(folder, "module.js");
@@ -506,7 +521,7 @@ function findHost(node: unknown, target: unknown): boolean {
 console.log(JSON.stringify({ hookCalls, button: findHost(tree, hostButton), textarea: findHost(tree, hostTextarea) }));
 `,
       );
-      const executed = runBun(fixture, [probe, pathToFileURL(modulePath).href], offlineEnv);
+      const executed = runBun(fixture, [probe, pathToFileURL(modulePath).href], env);
       expect(executed.stderr).toBe("");
       expect(executed.status).toBe(0);
       expect(JSON.parse(executed.stdout)).toEqual({ hookCalls: hooks, button: true, textarea });
@@ -518,10 +533,24 @@ console.log(JSON.stringify({ hookCalls, button: findHost(tree, hostButton), text
       join(broken, "src", "index.tsx"),
       `import { defineUiModule } from "@agent-harness/ui-sdk";\nexport default defineUiModule((api) => { api.notAMember(); return null; });\n`,
     );
-    const failed = runBun(broken, [join(sdkDir, "src", "BuildCli.ts"), broken], offlineEnv);
+    const failed = runBun(broken, [join(sdkDir, "src", "BuildCli.ts"), broken], env);
     expect(failed.status).toBe(1);
     expect(failed.stdout).toContain("problem: typecheck");
     expect(failed.stdout).toContain("error TS2339");
     expect(failed.stdout).toContain("available on UiPluginApi");
+  }, 60_000);
+
+  test("the released build CLI fails clearly when the local TypeScript compiler is missing", () => {
+    const fixture = makeFixture({ typescript: false });
+    const sdkDir = join(fixture, "node_modules", "@agent-harness", "ui-sdk");
+    expect(existsSync(join(fixture, "node_modules", ".bin"))).toBe(false);
+    expect(existsSync(join(fixture, "node_modules", "typescript"))).toBe(false);
+    const folder = join(fixture, "plugins", "module");
+    cpSync(join(releaseDir, "templates", "module"), folder, { recursive: true });
+    const result = runBun(folder, [join(sdkDir, "src", "BuildCli.ts"), folder], offlineEnv(fixture));
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("problem: typescript compiler is missing");
+    expect(result.stdout).toContain("install the declared typescript dependency");
+    expect(result.stdout).not.toContain("downloaded and extracted");
   }, 60_000);
 });

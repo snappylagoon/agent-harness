@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { packageRootNamed, publicPackageEntry, resolvePackageRootFrom, scan } from "./Scan";
+import { packageRootNamed, publicPackageEntry, resolveInstalledThirdParty, resolvePackageRootFrom, scan } from "./Scan";
 import type { Diagnostic, Finding } from "./Types";
 
 /**
@@ -188,6 +188,81 @@ function sdkPublicEntry(root: string, finding: Finding, canonical: string | unde
   return vendored === undefined ? undefined : publicPackageEntry(vendored);
 }
 
+/** A semver range acceptable as a registry third-party declaration; protocol and path specs are not. */
+function registryRange(range: string): boolean {
+  const trimmed = range.trim();
+  if (trimmed === "" || /[:/\\]/.test(trimmed)) {
+    return false;
+  }
+  return true;
+}
+
+function satisfiesRange(version: string, range: string): boolean {
+  if (!registryRange(range)) {
+    return false;
+  }
+  try {
+    return Bun.semver.satisfies(version, range);
+  } catch {
+    return false;
+  }
+}
+
+/** The runtime range, or a dev range for a dev-only file, that declares a third-party package. */
+function thirdPartyRange(pkg: PluginPackageInfo, name: string, file: string): string | undefined {
+  const runtime = pkg.dependencies[name] ?? pkg.peerDependencies[name] ?? pkg.optionalDependencies[name];
+  if (runtime !== undefined) {
+    return runtime;
+  }
+  const dev = pkg.devDependencies[name];
+  return dev !== undefined && isDevFile(file) ? dev : undefined;
+}
+
+type ThirdPartyDecision = "allow" | "fallthrough" | Diagnostic;
+
+/**
+ * A declared third-party bare import is allowed outside the plugin folder only when it is the exact
+ * public entry of the canonical package installed under an ancestor node_modules (direct or Bun store),
+ * with a matching declared semver range. Everything else keeps the existing diagnostics.
+ */
+function decideThirdParty(root: string, pkg: PluginPackageInfo, finding: Finding, owner: string, name: string): ThirdPartyDecision {
+  const declared = thirdPartyRange(pkg, name, finding.file);
+  if (declared === undefined) {
+    return "fallthrough";
+  }
+  const reject = (fix: string): ThirdPartyDecision => {
+    if (finding.resolved === undefined) {
+      return diagnostic(RULES.importUnresolved, finding, owner, "declare and install the package, or fix the specifier");
+    }
+    return isInsideRoot(root, finding.resolved)
+      ? diagnostic(RULES.privateSubpath, finding, owner, fix)
+      : diagnostic(RULES.importOutsideRoot, finding, owner, "keep every import inside the package folder; use a declared dependency instead of reaching sibling source");
+  };
+  const installed = resolveInstalledThirdParty(root, finding.specifier);
+  if (installed.kind === "absent") {
+    if (finding.resolved !== undefined && isInsideRoot(root, finding.resolved)) {
+      return reject(`import the installed package through its public entry ${name} only`);
+    }
+    return "fallthrough";
+  }
+  if (installed.kind === "invalid") {
+    return reject(`the installed package ${name} is not the declared dependency; reinstall it or use its public entry`);
+  }
+  if (owner !== installed.name || !satisfiesRange(installed.version, declared)) {
+    return reject(`the installed package ${installed.name}@${installed.version} does not satisfy the declared dependency; reinstall it or use its public entry`);
+  }
+  if (installed.target === undefined) {
+    return reject(`import the installed package through its public entry ${name} only`);
+  }
+  if (finding.resolved === undefined) {
+    return diagnostic(RULES.importUnresolved, finding, owner, "declare and install the package, or fix the specifier");
+  }
+  if (normalizedPath(installed.target) !== normalizedPath(finding.resolved)) {
+    return reject(`import the installed package through its public entry ${name} only`);
+  }
+  return "allow";
+}
+
 function diagnostic(rule: Rule, finding: Finding, owner: string, fix: string): Diagnostic {
   return { rule, file: finding.file, line: finding.line, specifier: finding.specifier, owner, fix, form: finding.form };
 }
@@ -239,6 +314,21 @@ function classify(
       return diagnostic(RULES.undeclaredImport, finding, SDK_PACKAGE, "declare the SDK as a peer dependency");
     }
     return null;
+  }
+
+  // Declared third-party bare imports may resolve outside the plugin folder
+  // only when they are the exact public entry of the canonical installed package.
+  if (!isRelativeSpecifier(specifier)) {
+    const name = bareName(specifier);
+    if (name !== SDK_PACKAGE && !name.startsWith(ENGINE_SCOPE) && name !== pkg.name) {
+      const third = decideThirdParty(root, pkg, finding, owner, name);
+      if (third === "allow") {
+        return null;
+      }
+      if (typeof third !== "string") {
+        return third;
+      }
+    }
   }
 
   // Source containment: a relative escape, a tsconfig alias or a symlink that

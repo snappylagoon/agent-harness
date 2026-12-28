@@ -17,7 +17,7 @@
  * so the scanner works both with and without an installed tree.
  */
 
-import { readdirSync, readFileSync, realpathSync, statSync, type Dirent } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, realpathSync, statSync, type Dirent } from "node:fs";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import ts from "typescript-ast";
 
@@ -52,6 +52,7 @@ const CONDITION_ORDER = ["default", "import", "require", "node", "repo", "types"
 
 type PackageManifest = {
   readonly name?: unknown;
+  readonly version?: unknown;
   readonly main?: unknown;
   readonly types?: unknown;
   readonly exports?: unknown;
@@ -423,6 +424,200 @@ export function resolvePackageRootFrom(fromDir: string, name: string): string | 
   }
   const workspace = readWorkspacePackages(workspaceRoot).get(name);
   return workspace === undefined ? undefined : toForward(realpathSync(workspace));
+}
+
+export type InstalledRegistryResolution =
+  | { readonly kind: "absent" }
+  | { readonly kind: "invalid" }
+  | {
+      readonly kind: "installed";
+      readonly root: string;
+      readonly name: string;
+      readonly version: string;
+      readonly target: string | undefined;
+    };
+
+const REGISTRY_PACKAGE_NAME = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
+
+const comparablePath = (path: string): string => {
+  const forward = toForward(path);
+  return process.platform === "win32" ? forward.toLowerCase() : forward;
+};
+
+function pathInside(parent: string, child: string): boolean {
+  const root = comparablePath(parent).replace(/\/+$/, "");
+  const target = comparablePath(child);
+  return target === root || target.startsWith(`${root}/`);
+}
+
+function ancestorDirectories(fromDir: string): string[] {
+  const out: string[] = [];
+  for (let dir = resolve(fromDir); ; ) {
+    out.push(dir);
+    const parent = dirname(dir);
+    if (parent === dir) {
+      return out;
+    }
+    dir = parent;
+  }
+}
+
+function bareImportParts(specifier: string): { readonly name: string; readonly subpath: string } | null {
+  if (specifier === "" || specifier.startsWith(".") || specifier.startsWith("/") || specifier.startsWith("\\") || /^[A-Za-z]:[\\/]/.test(specifier) || specifier.startsWith("node:") || specifier.endsWith("/")) {
+    return null;
+  }
+  const first = specifier.indexOf("/");
+  let name: string;
+  let subpath: string;
+  if (specifier.startsWith("@")) {
+    const second = first < 0 ? -1 : specifier.indexOf("/", first + 1);
+    if (second < 0) {
+      return null;
+    }
+    name = specifier.slice(0, second);
+    subpath = specifier.slice(second + 1);
+  } else {
+    name = first < 0 ? specifier : specifier.slice(0, first);
+    subpath = first < 0 ? "" : specifier.slice(first + 1);
+  }
+  if (!REGISTRY_PACKAGE_NAME.test(name)) {
+    return null;
+  }
+  if (subpath !== "" && subpath.split("/").some((segment) => segment === "" || segment === "." || segment === ".." || segment.includes("\\"))) {
+    return null;
+  }
+  return { name, subpath };
+}
+
+/** The exact public entry of a package for one subpath, authoritative on `exports` and contained in the real package root. */
+function installedPublicEntry(packageRoot: string, manifest: PackageManifest, subpath: string): string | undefined {
+  if (manifest.exports !== undefined && manifest.exports !== null) {
+    const target = resolveExports(manifest.exports, subpath);
+    if (target === null || !target.startsWith("./")) {
+      return undefined;
+    }
+    const file = resolveFile(join(packageRoot, target));
+    if (file === null) {
+      return undefined;
+    }
+    const resolved = toForward(realpathSync(file));
+    return pathInside(packageRoot, resolved) ? resolved : undefined;
+  }
+  if (subpath !== "") {
+    return undefined;
+  }
+  const entry = publicPackageEntry(packageRoot);
+  return entry !== undefined && pathInside(packageRoot, entry) ? entry : undefined;
+}
+
+type InstalledLocation = { readonly kind: "direct" } | { readonly kind: "store"; readonly entry: string };
+
+function installedLocation(ancestors: readonly string[], nameParts: readonly string[], real: string): InstalledLocation | null {
+  for (const dir of ancestors) {
+    const direct = join(dir, "node_modules", ...nameParts);
+    if (comparablePath(real) === comparablePath(direct)) {
+      return { kind: "direct" };
+    }
+    const bun = join(dir, "node_modules", ".bun");
+    if (!pathInside(bun, real) || comparablePath(real) === comparablePath(bun)) {
+      continue;
+    }
+    const bunPrefix = `${toForward(bun).replace(/\/+$/, "")}/`;
+    const realForward = toForward(real);
+    if (!realForward.toLowerCase().startsWith(bunPrefix.toLowerCase())) {
+      continue;
+    }
+    const parts = realForward.slice(bunPrefix.length).split("/");
+    if (parts.length < 3 || parts[1] !== "node_modules") {
+      continue;
+    }
+    if (parts.slice(2).join("/").toLowerCase() !== nameParts.join("/").toLowerCase()) {
+      continue;
+    }
+    return { kind: "store", entry: parts[0]! };
+  }
+  return null;
+}
+
+function storeEntryMatches(entry: string, name: string, version: string): boolean {
+  const base = `${name.replaceAll("/", "+")}@${version}`;
+  if (entry === base) {
+    return true;
+  }
+  return entry.startsWith(`${base}+`) && /^[0-9a-f]+$/i.test(entry.slice(base.length + 1));
+}
+
+/**
+ * Resolve a bare third-party specifier to a genuinely installed package under an ancestor node_modules
+ * (a direct package directory or a Bun store symlink), independently of tsconfig aliases and workspace maps.
+ * The result is `invalid` when a nearer node_modules entry exists but is not that canonical installed package.
+ */
+export function resolveInstalledThirdParty(fromRoot: string, specifier: string): InstalledRegistryResolution {
+  const parts = bareImportParts(specifier);
+  if (parts === null) {
+    return { kind: "absent" };
+  }
+  const ancestors = ancestorDirectories(fromRoot);
+  const nameParts = parts.name.split("/");
+  for (const dir of ancestors) {
+    const candidate = join(dir, "node_modules", ...nameParts);
+    let stat;
+    try {
+      stat = lstatSync(candidate, { throwIfNoEntry: false });
+    } catch {
+      return { kind: "invalid" };
+    }
+    if (stat === undefined) {
+      continue;
+    }
+    if (!stat.isDirectory() && !stat.isSymbolicLink()) {
+      return { kind: "invalid" };
+    }
+    let real: string;
+    try {
+      real = toForward(realpathSync(candidate));
+    } catch {
+      return { kind: "invalid" };
+    }
+    if (!isDirectory(real)) {
+      return { kind: "invalid" };
+    }
+    const location = installedLocation(ancestors, nameParts, real);
+    if (location === null) {
+      return { kind: "invalid" };
+    }
+    const manifestPath = join(real, "package.json");
+    if (!isFile(manifestPath)) {
+      return { kind: "invalid" };
+    }
+    const manifestReal = toForward(realpathSync(manifestPath));
+    if (!pathInside(real, manifestReal)) {
+      return { kind: "invalid" };
+    }
+    let manifest: PackageManifest;
+    try {
+      manifest = JSON.parse(readFileSync(manifestReal, "utf8")) as PackageManifest;
+    } catch {
+      return { kind: "invalid" };
+    }
+    if (manifest.name !== parts.name) {
+      return { kind: "invalid" };
+    }
+    if (typeof manifest.version !== "string" || manifest.version.length === 0) {
+      return { kind: "invalid" };
+    }
+    if (location.kind === "store" && !storeEntryMatches(location.entry, parts.name, manifest.version)) {
+      return { kind: "invalid" };
+    }
+    return {
+      kind: "installed",
+      root: real,
+      name: parts.name,
+      version: manifest.version,
+      target: installedPublicEntry(real, manifest, parts.subpath),
+    };
+  }
+  return { kind: "absent" };
 }
 
 /** The real root of the nearest package declaring `name`, else undefined. */

@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import { OperationsSettingsSchema, compactionFromLegacy, operationSettings } from "@agent-harness/agent/records/Settings";
+import { OPERATIONS } from "@agent-harness/core/operations/Names";
 
 const effective = (raw: unknown) => operationSettings(OperationsSettingsSchema.parse(raw), "compaction.context").options;
 
 describe("compaction settings read fallback", () => {
-  const defaults = { over_ratio: 0.7, keep_recent_turns: 2, keep_recent_batches: 3 };
+  const defaults = OPERATIONS["compaction.context"].optionDefaults;
   const cases: readonly [string, unknown, Record<string, unknown>][] = [
     ["old at aspect level", { summaries: { options: { window_tokens: 1000 } } }, { ...defaults, window_tokens: 1000 }],
     ["old at operation level", { summaries: { operations: { session: { options: { strategy: "window" } } } } }, { ...defaults, strategy: "window" }],

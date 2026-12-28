@@ -16,7 +16,7 @@ const catalogues: readonly (readonly [string, () => Listed])[] = [
 describe.each(catalogues)("the operation catalogue of %s", (_name, make) => {
   test.each([
     [SessionsView.Compaction, [OPERATIONS["compaction.context"].id]],
-    [SessionsView.Summaries, [OPERATIONS["summaries.session"].id, OPERATIONS["summaries.turn"].id, OPERATIONS["summaries.commit"].id]],
+    [SessionsView.Summaries, [OPERATIONS["summaries.turn"].id]],
   ])("the %s view lists %j", (view, expected) => {
     const operations = scopesOf(view).flatMap((scope) => make().aspects.filter((aspect) => aspect.id === scope.aspect).flatMap((aspect) => aspect.operations.filter((one) => scope.operation === undefined || one.id === `${scope.aspect}.${scope.operation}`)));
     expect(operations.map((one) => one.id)).toEqual(expected);

@@ -78,7 +78,7 @@ describe("the operations table", () => {
   });
 
   test("the compaction defaults are the ones the default graphs use", () => {
-    expect(OPERATIONS["compaction.context"].optionDefaults).toEqual({
+    expect(OPERATIONS["compaction.context"].optionDefaults).toMatchObject({
       over_ratio: OVER_RATIO,
       keep_recent_turns: KEEP_RECENT_TURNS,
       keep_recent_batches: KEEP_RECENT_BATCHES,

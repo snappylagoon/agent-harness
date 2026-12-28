@@ -16,12 +16,12 @@ const catalogue = demoCatalogue() as unknown as OperationCatalogue;
 const TITLE_VIEW = "#/settings?tab=types&view=title";
 const DECISIONS_VIEW = "#/settings?tab=types&view=decisions";
 const OPERATION_AND_PROMPTS = ["operation", "prompts"];
-/** Where each operation lives: a tab of its own, except the permission check, which General holds, Summaries holds both summary operations, and Compaction holds the compaction options only: the model and the prompt are set on Summaries. */
+/** Where each operation lives: a tab of its own, except the permission check, which General holds, Summaries holds the turn summary only. */
 const TABS: readonly (readonly [string, string, string, string | null, readonly string[]])[] = [
   ["General", "#/settings?tab=types", "permission", null, OPERATION_AND_PROMPTS],
   ["Memory", "#/settings?tab=types&view=memory", "memory", null, OPERATION_AND_PROMPTS],
-  ["Compaction", "#/settings?tab=types&view=compaction", "compaction", "context", ["operation"]],
-  ["Summaries", "#/settings?tab=types&view=summaries", "summaries", null, OPERATION_AND_PROMPTS],
+  ["Compaction", "#/settings?tab=types&view=compaction", "compaction", "context", OPERATION_AND_PROMPTS],
+  ["Summaries", "#/settings?tab=types&view=summaries", "summaries", "turn", OPERATION_AND_PROMPTS],
   ["Title", TITLE_VIEW, "title", null, OPERATION_AND_PROMPTS],
   ["Decisions", DECISIONS_VIEW, "decisions", null, OPERATION_AND_PROMPTS],
   ["Catalogue", "#/settings?tab=types&view=catalogue", "catalogue", null, OPERATION_AND_PROMPTS],
@@ -92,7 +92,7 @@ export function operationsTests(): void {
       expect(within(dialog).getByText("Attempts")).toBeTruthy();
     });
 
-    test.each(TABS.filter(([, , aspect]) => aspect !== "compaction"))("the %s tab offers only the endpoints its operation allows, and marks those not built", async (_tab, hash, id, operation) => {
+    test.each(TABS)("the %s tab offers only the endpoints its operation allows, and marks those not built", async (_tab, hash, id, operation) => {
       const view = open(hash);
       const card = await waitFor(() => {
         const found = view.container.querySelector<HTMLElement>(`[data-slot=operation-card][data-aspect=${id}]`);

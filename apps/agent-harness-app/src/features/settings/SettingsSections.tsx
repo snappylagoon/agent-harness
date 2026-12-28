@@ -29,15 +29,13 @@ import { SettingsCategory, SettingsGroup, SettingsRow } from "./Group";
 import {
   AUTO_RENAME_PATH,
   COMPACTION_ENABLED_PATH,
-  COMPACTION_KEEP_BATCHES_PATH,
-  COMPACTION_KEEP_TURNS_PATH,
-  COMPACTION_APPLY_CHECKPOINTS_PATH,
-  COMPACTION_OVER_RATIO_PATH,
-  COMPACTION_OVER_TOKENS_PATH,
-  DEFAULT_COMPACTION_KEEP_BATCHES,
-  DEFAULT_COMPACTION_KEEP_TURNS,
-  DEFAULT_COMPACTION_APPLY_CHECKPOINTS,
-  DEFAULT_COMPACTION_OVER_RATIO,
+  COMPACTION_MODE_PATH,
+  COMPACTION_RATIO_PATH,
+  COMPACTION_TOKENS_PATH,
+  COMPACTION_RECENT_PATH,
+  COMPACTION_LONG_TURN_PATH,
+  COMPACTION_BLOCK_PATH,
+  COMPACTION_DEFAULTS,
   ASSIGNMENT_REVIEW_PATH,
   MEMORY_ENABLED_PATH,
   MEMORY_LABELS_PATH,
@@ -79,7 +77,7 @@ import {
   widensPermissionMode,
   withLimit,
 } from "./TypeSettings";
-import { APPLY_CHECKPOINTS } from "@agent-harness/core/operations/Options";
+import { TRIGGER_MODE } from "@agent-harness/core/operations/Options";
 import { DEFAULT_CHOICE } from "./TypeSettings";
 import type { ChoiceSpec, Dict, LimitField, LimitState } from "./TypeSettings";
 
@@ -230,9 +228,10 @@ function LimitRow({ field, state, onChange, onError, source }: { field: LimitFie
   );
 }
 
-function CountRow({ label, help, value, fallback, onChange, onError, source }: { label: string; help: string; value: number | undefined;  fallback: number | null; onChange: (value: number | undefined) => void; onError: (error: string | null) => void; source: ReactNode }) {
+function CountRow({ label, help, value, fallback, onChange, onError, source, required = false }: { label: string; help: string; value: number | undefined;  fallback: number | null; onChange: (value: number | undefined) => void; onError: (error: string | null) => void; source: ReactNode; required?: boolean }) {
   const [text, setText] = useState(value === undefined ? "" : String(value));
-  const parsed = parseCount(label, text);
+  const check = (typed: string): ReturnType<typeof parseCount> => (required && typed.trim() === "" ? { ok: false, error: `${label} is required.` } : parseCount(label, typed));
+  const parsed = check(text);
   useEffect(() => {
     const typed = parseCount(label, text);
     if (!typed.ok || typed.value !== value) {
@@ -241,6 +240,12 @@ function CountRow({ label, help, value, fallback, onChange, onError, source }: {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
+  useEffect(() => {
+    if (!required) return;
+    onError(value === undefined ? `${label} is required.` : null);
+    return () => onError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, required]);
   return (
     <SettingsRow label={label} htmlFor={`count-${label}`} description={parsed.ok ? help : undefined} source={source} invalid={!parsed.ok} below={parsed.ok ? undefined : <FieldError>{parsed.error}</FieldError>}>
       <Input
@@ -253,7 +258,7 @@ function CountRow({ label, help, value, fallback, onChange, onError, source }: {
         value={text}
         onChange={(event) => {
           setText(event.target.value);
-          const next = parseCount(label, event.target.value);
+          const next = check(event.target.value);
           onError(next.ok ? null : next.error);
           if (next.ok) {
             onChange(next.value);
@@ -287,9 +292,9 @@ function Choose({ label, help, value, choices, onChange, source }: { label: stri
   );
 }
 
-const APPLY_CHECKPOINT_CHOICES: readonly Choice[] = [
-  { value: APPLY_CHECKPOINTS.OnThreshold, label: "Only when over the limit (keeps the cache stable)", isDefault: true },
-  { value: APPLY_CHECKPOINTS.OnCadence, label: "On a cadence (at turn start, after at least 6 more turns)" },
+const TRIGGER_MODE_CHOICES: readonly Choice[] = [
+  { value: TRIGGER_MODE.Window, label: "When the model window fills", isDefault: true },
+  { value: TRIGGER_MODE.EveryTokens, label: "Every set number of tokens" },
 ];
 
 const LABEL_WIDTH: Readonly<Record<MemoryLabelsMode, number>> = { off: 0, existing: 1, create: 2 };
@@ -348,11 +353,21 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
   const labelsMode = memoryLabelsModeOf(view);
   const memoryOn = getIn(view, MEMORY_ENABLED_PATH) === true;
   const compactionOn = compactionEnabledOf(view);
-  const compactionOverTokens = compactionOptionOf(view, "summarize_over_tokens");
-  const compactionOverRatio = compactionOptionOf(view, "over_ratio");
-  const compactionApplyCheckpoints = compactionOptionOf(view, "apply_checkpoints");
-  const compactionKeepTurns = compactionOptionOf(view, "keep_recent_turns");
-  const compactionKeepBatches = compactionOptionOf(view, "keep_recent_batches");
+  const compactionMode = String(compactionOptionOf(view, "trigger_mode") ?? COMPACTION_DEFAULTS.trigger_mode);
+  const compactionNumber = (field: string): number | undefined => {
+    const value = compactionOptionOf(view, field);
+    return typeof value === "number" ? value : undefined;
+  };
+  const compactionRatio = compactionNumber("trigger_ratio");
+  const compactionTokens = compactionNumber("trigger_tokens");
+  // A session stores only what it sets, so the mode takes the inherited token number with it: the two are checked together.
+  const setCompactionMode = (mode: string): void => {
+    const next = setIn(draft, COMPACTION_MODE_PATH, mode);
+    edit(mode === TRIGGER_MODE.EveryTokens && compactionTokens !== undefined ? setIn(next, COMPACTION_TOKENS_PATH, compactionTokens) : next);
+  };
+  const sizeRow = (label: string, help: string, field: "recent_tokens" | "long_turn_tokens" | "block_max_tokens", path: string): ReactNode => (
+    <CountRow label={label} help={help} value={compactionNumber(field)} fallback={COMPACTION_DEFAULTS[field] ?? null} onChange={(value) => edit(setIn(draft, path, value))} onError={report(field)} source={source(path)} />
+  );
   const profile = String(getIn(view, BROWSER_PROFILE_PATH) ?? "");
   const concurrent = getIn(view, MAX_CONCURRENT_PATH);
   const attempts = getIn(view, MAX_ATTEMPTS_PATH);
@@ -420,16 +435,20 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
       ) : null}
 
       {shown("compaction") ? (
-        <Section title="Compaction" help={`Keeps ${subject} inside the active model's context window by replacing earlier messages with a checkpoint summary. It runs before each model call, also inside a long turn. The model, prompt and budget of the summary are set on Summaries.`}>
+        <Section title="Compaction" help={`Keeps ${subject} inside the model's context window. Old history becomes one compact block before the model input gets too large. The model and prompt are set below.`}>
           <>
-            <SettingsRow label="Compact context automatically" description="When the conversation grows past the limits below, earlier messages are replaced by a summary before the model is called." source={source(COMPACTION_ENABLED_PATH)}>
+            <SettingsRow label="Compact context automatically" description="On by default. Only this switch turns compaction off." source={source(COMPACTION_ENABLED_PATH)}>
               <Switch aria-label="Compact context automatically" checked={compactionOn} onCheckedChange={(checked) => edit(setIn(draft, COMPACTION_ENABLED_PATH, checked))} />
             </SettingsRow>
-            <CountRow label="Compact above (tokens)" help="When both context and input limits are unknown, this value sets the threshold. Leave it blank to apply the percentage below to a 200,000-token fallback. For known limits, the lower threshold wins." value={typeof compactionOverTokens === "number" ? compactionOverTokens : undefined} fallback={null} onChange={(value) => edit(setIn(draft, COMPACTION_OVER_TOKENS_PATH, value))} onError={report("compactionOverTokens")} source={source(COMPACTION_OVER_TOKENS_PATH)} />
-            <CountRow label="Compact at (% of window)" help="Use 30 to 95% of the context window or input limit, whichever allows less. The context window also needs room for the reply." value={typeof compactionOverRatio === "number" ? Math.round(compactionOverRatio * 100) : undefined} fallback={Math.round(DEFAULT_COMPACTION_OVER_RATIO * 100)} onChange={(value) => { if (value !== undefined && (value < 30 || value > 95)) { report("compactionOverRatio")("Use a value from 30 to 95."); return; } edit(setIn(draft, COMPACTION_OVER_RATIO_PATH, value === undefined ? undefined : value / 100)); }} onError={report("compactionOverRatio")} source={source(COMPACTION_OVER_RATIO_PATH)} />
-            <Choose label="When Compact applies a stored checkpoint" help="A checkpoint replaces the turns it covers. On a cadence, the next turn starts with a changed prefix, so the prompt cache is cold for that one turn at each cadence boundary. Over the limit only keeps the sent prefix stable until the limit." value={typeof compactionApplyCheckpoints === "string" ? compactionApplyCheckpoints : DEFAULT_COMPACTION_APPLY_CHECKPOINTS} choices={APPLY_CHECKPOINT_CHOICES} onChange={(next) => edit(setIn(draft, COMPACTION_APPLY_CHECKPOINTS_PATH, next === DEFAULT_COMPACTION_APPLY_CHECKPOINTS ? undefined : next))} source={source(COMPACTION_APPLY_CHECKPOINTS_PATH)} />
-            <CountRow label="Recent turns kept verbatim" help="Recent turns kept as they are when compacting. Drops to 1 (the current turn only) if those turns alone exceed the limit." value={typeof compactionKeepTurns === "number" ? compactionKeepTurns : undefined} fallback={DEFAULT_COMPACTION_KEEP_TURNS} onChange={(value) => edit(setIn(draft, COMPACTION_KEEP_TURNS_PATH, value))} onError={report("compactionKeepTurns")} source={source(COMPACTION_KEEP_TURNS_PATH)} />
-            <CountRow label="Recent tool steps kept verbatim" help="Inside a long turn, the latest tool calls and results kept as they are when the turn is compacted." value={typeof compactionKeepBatches === "number" ? compactionKeepBatches : undefined} fallback={DEFAULT_COMPACTION_KEEP_BATCHES} onChange={(value) => edit(setIn(draft, COMPACTION_KEEP_BATCHES_PATH, value))} onError={report("compactionKeepBatches")} source={source(COMPACTION_KEEP_BATCHES_PATH)} />
+            <Choose label="Compaction trigger" help="What starts a compaction." value={compactionMode} choices={TRIGGER_MODE_CHOICES} onChange={setCompactionMode} source={source(COMPACTION_MODE_PATH)} />
+            {compactionMode === TRIGGER_MODE.EveryTokens ? (
+              <CountRow required label="Compact every (tokens)" help="Compacts when the model input is over this size, or earlier if the model's window needs it." value={compactionTokens} fallback={null} onChange={(value) => edit(setIn(draft, COMPACTION_TOKENS_PATH, value))} onError={report("compactionTokens")} source={source(COMPACTION_TOKENS_PATH)} />
+            ) : (
+              <CountRow label="Compact at (% of window)" help="Use 30 to 95% of the model's input limit. Room for the reply is kept apart." value={compactionRatio === undefined ? undefined : Math.round(compactionRatio * 100)} fallback={Math.round((COMPACTION_DEFAULTS.trigger_ratio ?? 0) * 100)} onChange={(value) => { if (value !== undefined && (value < 30 || value > 95)) { report("compactionRatio")("Use a value from 30 to 95."); return; } edit(setIn(draft, COMPACTION_RATIO_PATH, value === undefined ? undefined : value / 100)); }} onError={report("compactionRatio")} source={source(COMPACTION_RATIO_PATH)} />
+            )}
+            {sizeRow("Recent content kept (tokens)", "The newest content, kept as it is.", "recent_tokens", COMPACTION_RECENT_PATH)}
+            {sizeRow("Long turn (tokens)", "A turn over this size gets its own summary.", "long_turn_tokens", COMPACTION_LONG_TURN_PATH)}
+            {sizeRow("Compact block limit (tokens)", "The largest block that replaces old history.", "block_max_tokens", COMPACTION_BLOCK_PATH)}
           </>
         </Section>
       ) : null}

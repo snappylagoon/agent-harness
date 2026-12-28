@@ -33,6 +33,18 @@ describe("compaction options", () => {
     expect(CompactionOptionsSchema.parse({ apply_checkpoints: value })).toEqual({ apply_checkpoints: value });
   });
 
+  test.each([
+    ["every_tokens without trigger_tokens", { trigger_mode: "every_tokens" }, false],
+    ["every_tokens with trigger_tokens", { trigger_mode: "every_tokens", trigger_tokens: 8000 }, true],
+    ["every_tokens with no free space left", { trigger_mode: "every_tokens", trigger_tokens: 8000, recent_tokens: 6000, block_max_tokens: 2000 }, false],
+    ["trigger_tokens alone", { trigger_tokens: 8000 }, true],
+    ["a trigger_ratio below the range", { trigger_ratio: 0.29 }, false],
+    ["a trigger_ratio above the range", { trigger_ratio: 0.96 }, false],
+    ["an unknown trigger_mode", { trigger_mode: "every_turns" }, false],
+  ] as const)("trigger settings: %s", (_name, options, ok) => {
+    expect(CompactionOptionsSchema.safeParse(options).success).toBe(ok);
+  });
+
   test("apply_checkpoints stays absent when not given", () => {
     expect("apply_checkpoints" in CompactionOptionsSchema.parse({})).toBe(false);
   });

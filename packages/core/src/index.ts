@@ -207,8 +207,10 @@ export {
   TitleOptionsSchema,
   TurnSummaryOptionsSchema,
   CommitSummaryOptionsSchema,
+  TRIGGER_MODE,
+  TriggerModeSchema,
 } from "./operations/Options";
-export type { ApplyCheckpoints, HistoryStrategy, MemoryVisibility, RecallSources } from "./operations/Options";
+export type { ApplyCheckpoints, HistoryStrategy, MemoryVisibility, RecallSources, TriggerMode } from "./operations/Options";
 export { DEFAULT_ASSIGNMENT_REVIEW, AssignmentReviewMode } from "./AssignmentReview";
 export { jsonSchemaOf } from "./operations/Call";
 export { DEFAULT_DELEGATION_REVIEW, DelegationReviewMode } from "./DelegationReview";

@@ -45,27 +45,38 @@ export function sessionsSettingsTests(): void {
       await waitFor(() => view.getByText("Operations model"));
     });
 
-    test("the compaction switch is saved as the session override and leaves per-turn summaries alone", async () => {
+    test("the compaction switch is on by default, and off is saved for compaction only", async () => {
       const { view, connection } = open(COMPACTION_VIEW);
       const compaction = await waitFor(() => view.getByRole("region", { name: "Compaction" }));
       const toggle = within(compaction).getByRole("switch", { name: "Compact context automatically" });
+      expect(toggle.getAttribute("aria-checked")).toBe("true");
       fireEvent.click(toggle);
       fireEvent.click(view.getByRole("button", { name: "Save settings" }));
       await waitFor(async () => {
-        const types = await connection.client.sessionTypes.list({});
-        const code = types.items[0]!.code;
-        const config = (await connection.client.sessionTypes.settings.get({ code })).settings?.config as { operations?: { summaries?: { operations?: Record<string, { enabled?: boolean }> } } } | undefined;
-        expect(config?.operations?.summaries?.operations?.["session"]?.enabled).toBeDefined();
-        expect(config?.operations?.summaries?.operations?.["turn"]).toBeUndefined();
+        const code = (await connection.client.sessionTypes.list({})).items[0]!.code;
+        const config = (await connection.client.sessionTypes.settings.get({ code })).settings?.config as { operations?: { compaction?: { enabled?: boolean } } } | undefined;
+        expect(config?.operations?.compaction?.enabled).toBe(false);
       });
+    });
+
+    test("the token trigger replaces the percentage, and Save waits for the number", async () => {
+      const { view } = open(COMPACTION_VIEW);
+      const compaction = await waitFor(() => view.getByRole("region", { name: "Compaction" }));
+      await choosePopupOption(within(compaction).getByRole("combobox", { name: "Compaction trigger" }), "Every set number of tokens");
+      const box = await waitFor(() => within(compaction).getByRole("textbox", { name: "Compact every (tokens)" }));
+      expect(within(compaction).queryByRole("textbox", { name: "Compact at (% of window)" })).toBeNull();
+      const save = view.getByRole("button", { name: "Save settings" });
+      await waitFor(() => expect(save.hasAttribute("disabled")).toBe(true));
+      fireEvent.change(box, { target: { value: "40000" } });
+      await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
     });
 
     test("the search finds a setting of another view, and says when nothing matches", async () => {
       const { view } = open("#/settings?tab=types");
       await waitFor(() => view.getByRole("region", { name: "Limits" }));
       const box = view.getByLabelText("Search session settings");
-      fireEvent.change(box, { target: { value: "compact above" } });
-      await waitFor(() => view.getByText("Compact above (tokens)"));
+      fireEvent.change(box, { target: { value: "compact at" } });
+      await waitFor(() => view.getByText("Compact at (% of window)"));
       expect(view.queryByText("Remember facts")).toBeNull();
       fireEvent.change(box, { target: { value: "zzzzqq" } });
       await waitFor(() => view.getByText("No setting matches your search."));

@@ -6,6 +6,7 @@ import { chromium } from "playwright-core";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
+import { resolveSdkRoot } from "../../../scripts/PluginSdkPaths";
 import { freePort } from "./Ports";
 import { cleanupAll, killTree, startProcess, waitFor } from "./Process";
 
@@ -27,6 +28,10 @@ export function desktopExe(target: string = TARGET): string | null {
 export function managedDesktopExe(target: string = TARGET): string | null {
   const path = join(target, "debug", `${HARNESS_NAME}-app.exe`);
   return existsSync(path) ? path : null;
+}
+
+export function uiSdkDir(root: string = REPO): string {
+  return resolveSdkRoot("ui", root);
 }
 
 export type DesktopOptions = {
@@ -69,7 +74,7 @@ export async function startDesktop(options: DesktopOptions): Promise<Desktop> {
       AGENT_HARNESS_PLUGINS: options.plugins,
       AGENT_HARNESS_UI_DIR: join(dataDir, "ui"),
       AGENT_HARNESS_UI_PLUGINS_DIR: join(dataDir, "ui-plugins"),
-      AGENT_HARNESS_UI_SDK_DIR: join(REPO, "packages", "ui-sdk"),
+      AGENT_HARNESS_UI_SDK_DIR: uiSdkDir(),
       AGENT_HARNESS_WORKSPACES_DIR: workspacesDir,
       ...options.env,
     },

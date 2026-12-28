@@ -4,7 +4,7 @@ import { useReducer, useState } from "react";
 
 import type { MethodResult } from "@agent-harness/client-sdk";
 import { SkillReferenceSource } from "../../../../../packages/core/src/SkillReferences";
-import type { SkillReferenceStatus } from "../../../../../packages/core/src/SkillReferences";
+import type { SkillReferenceStatus } from "@agent-harness/core/Authoring";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Badge } from "@/components/ui/badge";

@@ -2,7 +2,7 @@ import { isAgentError } from "@agent-harness/client-sdk";
 import { lineDiff } from "@agent-harness/client-sdk";
 import type { DiffLine, MethodResult } from "@agent-harness/client-sdk";
 
-import { AiErrorCode } from "../../../../../packages/core/src/ErrorCodes";
+import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
 
 type ListResult = MethodResult<"sessions.turn_changes.list">;

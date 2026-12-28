@@ -4,10 +4,10 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import type { Script } from "@agent-harness/client-sdk/testing";
 
 import { WireErrorCode, assertNever } from "@agent-harness/client-sdk";
-import { SessionActionErrorCode } from "../../../../packages/core/src/Commands";
+import { SessionActionErrorCode } from "@agent-harness/core/Commands";
 import { DEFAULT_TOKEN_COUNT_METHOD, type TokenCountMethod, countTexts } from "../../../../packages/core/src/TextTokens";
-import { TextSourceKind } from "../../../../packages/protocol/src/TextSourceKind";
-import { SkillOrigin } from "../../../../packages/core/src/SkillOrigin";
+import { TextSourceKind } from "@agent-harness/protocol/TextSourceKind";
+import { SkillOrigin } from "@agent-harness/core/SkillOrigin";
 import { SkillReferenceSource, SkillReferenceStatus } from "../../../../packages/core/src/SkillReferences";
 import { TOOL_TOPICS, ToolGroupErrorCode, ToolGroupKind, ToolGroupPrefix, isDerivedToolGroupId, toolGroupSlug, toolTopicOf } from "../../../../packages/core/src/ToolGroups";
 import { OPERATIONS } from "../../../../packages/core/src/operations/Names";

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { PERSONALITY_SEEDS, personalityPromptSchema } from "@agent-harness/plugin-council/Ui";
-import type { PersonalityPrompt } from "@agent-harness/plugin-council/Ui";
+import { PERSONALITY_SEEDS, personalityPromptSchema } from "../council/CouncilBindings";
+import type { PersonalityPrompt } from "../council/CouncilBindings";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";

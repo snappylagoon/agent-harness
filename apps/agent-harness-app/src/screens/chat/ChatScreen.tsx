@@ -58,7 +58,7 @@ import { ChangeWindow } from "../../features/changes/useTurnChanges";
 import { TurnCard } from "../../features/chat/TurnCard";
 import { CouncilTranscriptRows, pendingCouncilQuestion, useCouncilTranscript } from "../../features/council/CouncilTranscript";
 import { councilKeys } from "../../features/council/useCouncil";
-import { COUNCIL_REPLY_COMMAND, COUNCIL_SESSION_TYPE, isCouncilConversation } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_REPLY_COMMAND, COUNCIL_SESSION_TYPE, isCouncilConversation } from "../../features/council/CouncilBindings";
 import { effectiveHarness, harnessLabel } from "../../features/chat/HarnessSelectorModel";
 import { INHERIT_HARNESS } from "../../features/sessions/HarnessChoices";
 import { useHarnessModels } from "../../features/models/UseHarnessModels";

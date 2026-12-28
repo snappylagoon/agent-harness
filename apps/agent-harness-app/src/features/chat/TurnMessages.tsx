@@ -12,7 +12,7 @@ import { Message, MessageContent, MessageFooter } from "@/components/ui/message"
 import { MessageRow } from "./MessageReveal";
 import { AgentBlockKind, parseAgentBlock } from "./AgentBlocks";
 import { CouncilResult } from "../council/CouncilResult";
-import { COUNCIL_SESSION_TYPE, MemberKind, RunPhase, type CouncilRun } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_SESSION_TYPE, MemberKind, RunPhase, type CouncilRun } from "../council/CouncilBindings";
 import type { AgentBlock } from "./AgentBlocks";
 import { BlockBubble } from "./MessageBubble";
 import { UserMessageBubble } from "./UserMessageBubble";

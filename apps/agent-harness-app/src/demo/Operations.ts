@@ -3,9 +3,9 @@ import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 
 import { jsonCopy } from "../../../../packages/core/src/JsonCopy";
-import { SessionActionErrorCode } from "../../../../packages/core/src/Commands";
+import { SessionActionErrorCode } from "@agent-harness/core/Commands";
 import { ASPECTS, ASPECT_IDS, ENDPOINT_KINDS, ENDPOINT_KIND_LIST, IMPLEMENTED_ENDPOINTS, OPERATIONS, OPERATION_IDS, isOperationId } from "../../../../packages/core/src/operations/Names";
-import type { AspectId, OperationId } from "../../../../packages/core/src/operations/Names";
+import type { AspectId, OperationId } from "@agent-harness/core/Authoring";
 import { OperationAttemptStatus, OperationDecidedBy, OperationRunStatus, OperationSkipReason, OperationTrigger } from "../../../../packages/core/src/operations/Run";
 import { z } from "zod";
 

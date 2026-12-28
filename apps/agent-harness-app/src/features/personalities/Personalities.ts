@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { PERSONALITIES_ID, PersonalityCollection, personalityPromptSchema } from "@agent-harness/plugin-council/Ui";
-import type { PersonalityPrompt } from "@agent-harness/plugin-council/Ui";
+import { PERSONALITIES_ID, PersonalityCollection, personalityPromptSchema } from "../council/CouncilBindings";
+import type { PersonalityPrompt } from "../council/CouncilBindings";
 
 import { keys } from "../../client/Query";
 import { useClient } from "../../client/ClientProvider";

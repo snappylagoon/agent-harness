@@ -1,5 +1,5 @@
 import { FadeText } from "@/components/ui/fade-text";
-import { isCouncilConversation } from "@agent-harness/plugin-council/Ui";
+import { isCouncilConversation } from "../council/CouncilBindings";
 import { cn } from "cn";
 import { PinIcon, ShieldQuestionIcon, UsersIcon } from "lucide-react";
 import type { ReactNode } from "react";

@@ -29,7 +29,7 @@ import { CouncilComposerControls, useCouncilComposer } from "../council/CouncilC
 import { councilRosterCommand } from "../council/Council";
 import { useStartCouncil } from "../council/useStartCouncil";
 import type { CouncilAsk } from "../council/Council";
-import { COUNCIL_ID, COUNCIL_QUESTION_LIMIT, COUNCIL_SESSION_TYPE } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_ID, COUNCIL_QUESTION_LIMIT, COUNCIL_SESSION_TYPE } from "../council/CouncilBindings";
 import type { AskAnswer } from "./ComposerContextMenu";
 import type { OpenAsk } from "./ComposerContextMenuAsk";
 import { MENU_IDLE, MenuEventType, reduceMenu } from "./ComposerContextMenuState";

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { PERSONALITIES_ID, PersonalityCollection } from "@agent-harness/plugin-council/Ui";
+import { PERSONALITIES_ID, PersonalityCollection } from "../council/CouncilBindings";
 
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { useClient } from "../../client/ClientProvider";

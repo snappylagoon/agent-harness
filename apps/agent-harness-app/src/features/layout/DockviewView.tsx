@@ -27,7 +27,7 @@ import { isProjectTasksPane } from "./ProjectTasksIdentity";
 import { followSize } from "./SyncResize";
 import { RenameTabDialog, TabContextMenu } from "./TabContextMenu";
 import type { TabMenuPoint } from "./TabContextMenu";
-import { isCouncilConversation } from "@agent-harness/plugin-council/Ui";
+import { isCouncilConversation } from "../council/CouncilBindings";
 import { tabIconOf } from "./TabIcons";
 import { FadeText } from "@/components/ui/fade-text";
 import { TabDragContext, TabDragPhase, TabPreview } from "./TabPreview";

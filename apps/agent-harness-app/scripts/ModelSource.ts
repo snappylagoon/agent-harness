@@ -1,8 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { readModelFiles } from "../../../packages/core/src/models/File";
-import { OPERATIONS } from "../../../packages/core/src/operations/Names";
+import { OPERATIONS, readModelFiles } from "@agent-harness/core";
 
 export const MODEL_PROFILE_ENV = "AGENT_HARNESS_MODEL_PROFILE";
 export const LOCAL_MODULE_PREFIX = "@local/";

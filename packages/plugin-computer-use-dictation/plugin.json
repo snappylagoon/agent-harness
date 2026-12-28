@@ -8,5 +8,13 @@
   "experimental": true,
   "capabilities": [
     "events_publish"
-  ]
+  ],
+  "entries": {
+    "Bridge": {
+      "name": "computer-use-dictation",
+      "capabilities": [
+        "events_publish"
+      ]
+    }
+  }
 }

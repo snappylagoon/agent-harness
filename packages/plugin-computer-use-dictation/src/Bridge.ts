@@ -1,5 +1,5 @@
-import { PluginCapability, definePlugin } from "@agent-harness/kernel";
-import type { IDictationUtterance } from "@agent-harness/kernel";
+import { PluginCapability, definePlugin } from "@agent-harness/plugin-sdk";
+import type { IDictationUtterance } from "@agent-harness/plugin-sdk";
 
 export const ComputerUseDictationPlugin = {
   Name: "computer-use-dictation",

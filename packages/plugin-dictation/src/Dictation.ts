@@ -1,5 +1,5 @@
-import { PluginCapability, Service, definePlugin } from "@agent-harness/kernel";
-import type { Context, IDictationPort, IDictationService, IDictationUtterance } from "@agent-harness/kernel";
+import { PluginCapability, Service, definePlugin } from "@agent-harness/plugin-sdk";
+import type { Context, IDictationPort, IDictationService, IDictationUtterance } from "@agent-harness/plugin-sdk";
 import { isStopUtterance } from "./StopWords";
 
 export const DictationPlugin = { Name: "dictation" } as const;

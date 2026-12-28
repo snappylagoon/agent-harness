@@ -8,5 +8,13 @@
   "experimental": true,
   "capabilities": [
     "dictation"
-  ]
+  ],
+  "entries": {
+    "Dictation": {
+      "name": "dictation",
+      "capabilities": [
+        "dictation"
+      ]
+    }
+  }
 }

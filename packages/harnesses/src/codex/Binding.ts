@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { AiPermissionMode, RUNTIME, cliEnvironment, conversationPrompt, type IAiHarnessServices, type AiAgentContext, type CliReplayLimits } from "@agent-harness/agent/Authoring";
+import { AiPermissionMode, RUNTIME, cliEnvironment, conversationPrompt, type CliReplayRequest, type IAiHarnessServices, type AiAgentContext, type CliReplayLimits } from "@agent-harness/agent/Authoring";
 import type { AiCliEvent } from "@agent-harness/agent/Authoring";
 import type { IAiCliBinding } from "@agent-harness/agent/Authoring";
 import type { AiHostPlan } from "@agent-harness/agent/Authoring";
@@ -190,13 +190,16 @@ export class CodexBinding implements IAiCliBinding {
     return [];
   }
 
-  prompt(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): string {
+  replayRequest(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): CliReplayRequest | null {
+    if (typeof options?.resume === "string" && options.resume !== "") return null;
     const route = options?.codexRoute as CodexModelRoute | undefined;
     const model = route?.kind === CodexModelRouteKind.Account ? nativeCodexModelId(context.settings.modelId) ?? route.modelId : null;
-    const resuming = typeof options?.resume === "string" && options.resume !== "";
-    return conversationPrompt(context, limits ?? (model === null ? undefined : documentedHarnessModelLimits(model)), {
-      replayHistory: !resuming, maxInputCharacters: this.maxInputCharacters,
-    });
+    return { limits: limits ?? (model === null ? undefined : documentedHarnessModelLimits(model)), maxInputCharacters: this.maxInputCharacters };
+  }
+
+  prompt(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): string {
+    const replay = this.replayRequest(context, limits, options);
+    return conversationPrompt(context, replay?.limits, { replayHistory: replay !== null, maxInputCharacters: this.maxInputCharacters });
   }
 
   parse(line: string): AiCliEvent[] {

@@ -1,8 +1,9 @@
 import { AiCallErrorKind, aiCallError } from "@agent-harness/core/Authoring";
-import { AiErrorCode, OPERATIONS, aiMessageExtensions, roughTokenCounter } from "@agent-harness/core";
+import { type AiMessage, AiErrorCode, OPERATIONS, aiMessageExtensions, roughTokenCounter } from "@agent-harness/core";
 import { AiNode, AiNodeOutput } from "../../engine/Node";
 import type { AiNodeInput } from "../../engine/Node";
 import type { AiGraphStep } from "../../engine/Step";
+import type { IAiCancelView } from "../../harness/Services";
 import { HookEvent } from "../../hooks/Names";
 import { aiAgentContextEstimatedTokens } from "../../records/Context";
 import type { AiAgentContext } from "../../records/Context";
@@ -10,7 +11,7 @@ import { AiContextCompactedSchema, AiContextCompactedExtension, stepMessage } fr
 import { operationSettings } from "../../records/Settings";
 import { resolveOperation } from "./SideCall";
 import { COMPACTION_NODE, compactionFailureMessage, compactionPass, limitsOf } from "../compaction/Pass";
-import type { CompactionMade, CompactionPass } from "../compaction/Pass";
+import type { CompactionMade, CompactionOptions, CompactionPass } from "../compaction/Pass";
 import { CompactStateKind } from "../compaction/Machine";
 
 /** How much the input has to grow, as a share of the trigger, before a short pass is tried again. */
@@ -33,6 +34,101 @@ export function blockToSave(made: CompactionMade | null) {
       };
 }
 
+/** What a pass needs of the step that runs it. */
+export type CompactStepServices = Pick<
+  AiGraphStep,
+  "generator" | "prompts" | "redact" | "ids" | "compaction" | "emit" | "clock" | "hooks"
+> & { readonly cancellation: IAiCancelView };
+
+/**
+ * One pass with its hooks, its stored block and its record. The loop's node and the history replay to an external
+ * harness both run it. `messages` is what the turn appends.
+ */
+export async function compactStep(
+  context: AiAgentContext,
+  step: CompactStepServices,
+  node: string,
+  options: CompactionOptions = {},
+): Promise<{ readonly pass: CompactionPass; readonly messages: readonly AiMessage[] }> {
+  const controller = new AbortController();
+  if (step.cancellation.requested !== null) {
+    controller.abort();
+  } else {
+    void step.cancellation.wait().then(() => controller.abort());
+  }
+  const host = step.compaction;
+  const { address } = resolveOperation(context.settings.operations, COMPACT, context.settings.modelId, step.prompts);
+  let announced: { readonly tokens: number; readonly limit: number; readonly inTurn: boolean; readonly covers: number; readonly kept: number } | null = null;
+  const mode = operationSettings(context.settings.operations, COMPACT).options.trigger_mode;
+  const pass = await compactionPass(
+    context,
+    {
+      generator: step.generator,
+      prompts: step.prompts,
+      redact: step.redact,
+      ids: step.ids,
+      caller: context.turn.caller,
+      signal: controller.signal,
+      host,
+      runningTurnId: step.emit.turnId,
+      report: step.emit,
+      now: () => step.clock.now(),
+    },
+    {
+      ...options,
+      starting: (about) => {
+        announced = about;
+        step.hooks.emit(HookEvent.PreCompact, {
+          node,
+          reason: mode === "every_tokens" ? "over_limit" : "over_ratio",
+          scope: about.inTurn ? "tool_loop" : "turns",
+          estimated_tokens: about.tokens,
+          limit: Math.max(0, about.limit),
+          covers: Math.max(1, about.covers),
+          kept: about.kept,
+          address,
+        });
+      },
+    },
+  );
+  if (pass.state.kind === CompactStateKind.Cancelled) {
+    return { pass, messages: pass.messages };
+  }
+  const messages = await stored(pass, step);
+  const made = pass.made;
+  const told = announced as { readonly limit: number; readonly inTurn: boolean } | null;
+  if (made !== null && told !== null) {
+    step.hooks.emit(HookEvent.PostCompact, {
+      node,
+      scope: made.inTurn ? "tool_loop" : "turns",
+      summary_message_id: made.message.id!,
+      covers: made.covers.length,
+      kept_messages: made.block.kept.map((one) => one.id),
+      skipped_messages: [],
+      tokens: made.block.tokens,
+      target_tokens: made.block.tokens,
+      over_budget: false,
+      estimated_tokens_before: pass.tokensBefore,
+      estimated_tokens_after: pass.tokensAfter,
+      address: made.block.address,
+      limit: Math.max(0, told.limit),
+    });
+  }
+  return { pass, messages };
+}
+
+/** Stores the block first, so that the record of the pass can name it. */
+async function stored(pass: CompactionPass, step: CompactStepServices): Promise<readonly AiMessage[]> {
+  const block = blockToSave(pass.made);
+  const id = block === null || step.compaction === null ? null : await step.compaction.saveBlock(block);
+  if (id === null) {
+    return pass.messages;
+  }
+  const last = pass.messages.at(-1)!;
+  const [record] = aiMessageExtensions(last, AiContextCompactedExtension);
+  return [...pass.messages.slice(0, -1), stepMessage([AiContextCompactedSchema.parse({ ...record!, activeSummaryId: id })], { id: last.id })];
+}
+
 /**
  * The size check before every model call, and the compaction when the input is over the trigger
  * (docs/COMPACTION.md). The settings are read from the context at run time; `compaction.context.enabled` alone turns it off.
@@ -47,68 +143,9 @@ export class Compact extends AiNode {
     if (!operationSettings(context.settings.operations, COMPACT).enabled || (await this.tooSoon(context, step))) {
       return AiNodeOutput.success();
     }
-    const controller = new AbortController();
-    if (step.cancellation.requested !== null) {
-      controller.abort();
-    } else {
-      void step.cancellation.wait().then(() => controller.abort());
-    }
-    const host = step.compaction;
-    const { address } = resolveOperation(context.settings.operations, COMPACT, context.settings.modelId, step.prompts);
-    let announced: { readonly tokens: number; readonly limit: number; readonly inTurn: boolean; readonly covers: number; readonly kept: number } | null = null;
-    const mode = operationSettings(context.settings.operations, COMPACT).options.trigger_mode;
-    const pass = await compactionPass(
-      context,
-      {
-        generator: step.generator,
-        prompts: step.prompts,
-        redact: step.redact,
-        ids: step.ids,
-        caller: context.turn.caller,
-        signal: controller.signal,
-        host,
-        runningTurnId: step.emit.turnId,
-        report: step.emit,
-        now: () => step.clock.now(),
-      },
-      {
-        starting: (about) => {
-          announced = about;
-          step.hooks.emit(HookEvent.PreCompact, {
-            node: this.name,
-            reason: mode === "every_tokens" ? "over_limit" : "over_ratio",
-            scope: about.inTurn ? "tool_loop" : "turns",
-            estimated_tokens: about.tokens,
-            limit: Math.max(0, about.limit),
-            covers: Math.max(1, about.covers),
-            kept: about.kept,
-            address,
-          });
-        },
-      },
-    );
+    const { pass, messages } = await compactStep(context, step, this.name);
     if (pass.state.kind === CompactStateKind.Cancelled) {
-      return AiNodeOutput.canceled(step.cancellation.requested ?? "canceled", { messages: pass.messages });
-    }
-    const messages = await this.stored(pass, step);
-    const made = pass.made;
-    const told = announced as { readonly limit: number; readonly inTurn: boolean } | null;
-    if (made !== null && told !== null) {
-      step.hooks.emit(HookEvent.PostCompact, {
-        node: this.name,
-        scope: made.inTurn ? "tool_loop" : "turns",
-        summary_message_id: made.message.id!,
-        covers: made.covers.length,
-        kept_messages: made.block.kept.map((one) => one.id),
-        skipped_messages: [],
-        tokens: made.block.tokens,
-        target_tokens: made.block.tokens,
-        over_budget: false,
-        estimated_tokens_before: pass.tokensBefore,
-        estimated_tokens_after: pass.tokensAfter,
-        address: made.block.address,
-        limit: Math.max(0, told.limit),
-      });
+      return AiNodeOutput.canceled(step.cancellation.requested ?? "canceled", { messages });
     }
     if (pass.state.kind === CompactStateKind.Failed) {
       const error = aiCallError({
@@ -120,18 +157,6 @@ export class Compact extends AiNode {
       return AiNodeOutput.failed(error, messages);
     }
     return AiNodeOutput.success(messages);
-  }
-
-  /** Stores the block first, so that the record of the pass can name it. */
-  private async stored(pass: CompactionPass, step: AiGraphStep) {
-    const block = blockToSave(pass.made);
-    const id = block === null || step.compaction === null ? null : await step.compaction.saveBlock(block);
-    if (id === null) {
-      return pass.messages;
-    }
-    const last = pass.messages.at(-1)!;
-    const [record] = aiMessageExtensions(last, AiContextCompactedExtension);
-    return [...pass.messages.slice(0, -1), stepMessage([AiContextCompactedSchema.parse({ ...record!, activeSummaryId: id })], { id: last.id })];
   }
 
   /** After a pass that could not get under the trigger, another one waits until the input grew, unless it cannot be sent. */

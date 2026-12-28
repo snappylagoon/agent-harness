@@ -260,8 +260,8 @@ const endOf = (signals: readonly AiHarnessSignal[]) => signals.at(-1) as Extract
 test.each([
   { accepted: true, words: 120_000, includesOld: true },
   { accepted: false, words: 120_000, includesOld: true },
-  { accepted: true, words: 150_000, includesOld: true },
-  { accepted: false, words: 150_000, includesOld: false },
+  { accepted: true, words: 190_000, includesOld: true },
+  { accepted: false, words: 190_000, includesOld: false },
 ])("Antigravity replay with model selection accepted=$accepted and $words words", async ({ accepted, words, includesOld }) => {
   const model = "gemini-4-neon";
   const { peer, duplex } = createScriptedAcpPeer({
@@ -281,8 +281,8 @@ test.each([
     clientFactory: (options) => AcpClient.over(duplex, options),
   });
   // The o200k tokenizer counts each " word" as a token: 120k words fit the
-  // unknown-model fallback budget (139,900); 150k exceed it but fit the
-  // accepted Gemini window (668,467).
+  // unknown-model hard limit (200,000 less the reply and the reserve); 190k exceed it but fit the
+  // accepted Gemini window (1,048,576).
   const previous = userMessage("old", "Earlier detail. " + "word ".repeat(words));
   const replay = agentContext([previous, userMessage("now", "Current request.")], { turnLength: 1 });
   const signals: AiHarnessSignal[] = [];

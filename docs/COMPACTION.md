@@ -15,7 +15,8 @@ place of the earlier content **in what the model is sent**. It never changes the
 message plus an `AiSummarized` record that names the messages it `covers`.
 
 `defaultGraph()` has one `Compact` node in front of every model call. So every run of our loop uses it: chat, other session
-types, registry agents, inline delegates, catalog delegates and `/compact`. An external harness does not.
+types, registry agents, inline delegates, catalog delegates and `/compact`. An external harness compacts its own session;
+the history we replay into a new one goes through the same pass (see [External harnesses](#external-harnesses)).
 The settings are read at run time. A child session uses the compaction settings of its parent, unless it sets its own.
 
 ## When it starts
@@ -106,9 +107,17 @@ packages the instructions, eligible prior messages, recalled memory, and the cur
 - Only what was **said** is replayed (user and assistant text), not tool traffic. Stored text attachments in those messages are
   inlined as labelled text (and their attachment link becomes the label); a file that cannot be read keeps its link with a
   short note instead of failing the turn.
-- Replay fits the newest messages and any previous summary within the compaction budget. For a known window,
-  replay also limits history to the configured share of the space left after reserving the full reply.
-  Instructions, skills, recalled memory, notes and the current request take precedence.
+- History that fits is replayed whole, with no model call. It fits when the whole prompt is at or under the trigger of the
+  harness's model (`compactionLimits`, with the model's limits; 200,000 when they are unknown). A character limit of the
+  harness (Codex) lowers that trigger.
+- History that does not fit is compacted first (`harness/cli/Replay.ts`, the same pass as the loop's): a stored compact
+  block and the stored turn summaries are used again; the newest content stays, up to three quarters of the trigger less
+  the block and the rest of the prompt; long turns that leave and have no summary get one, oldest first; short turns go in
+  as their first and last message. The turn gets the same records and "Context compacted" row as in our loop. Summaries,
+  memories and the block are stored, so a later switch of harness, or a turn in our loop, does not pay for a turn twice.
+- What still cannot go under the hard limit (a failed call, or one huge message), and everything with compaction off, is
+  dropped oldest first with a note. A compact block is kept before any other message.
+- Instructions, skills, recalled memory, notes and the current request take precedence.
 - Codex and ACP sessions that resume a native conversation use the history already held by the harness. The host replays earlier chat
   when it starts a new native conversation.
 - A session that switches harness between turns is therefore consistent: the transcript is ours and whole; each harness is shown

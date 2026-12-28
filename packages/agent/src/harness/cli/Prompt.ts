@@ -10,10 +10,11 @@ import { AiFileMedium } from "@agent-harness/core/Authoring";
 import type { AiAgentContext } from "../../records/Context";
 import type { IAiHarnessServices } from "../Services";
 import { promptTokens } from "@agent-harness/core/Authoring";
+import { compactionLimitsOf, type CompactionLimits } from "../../default/compaction/Budget";
 import { operationSettings } from "../../records/Settings";
-import { compactionBudget, OVER_RATIO } from "../../default/Defaults";
+import { DEFAULT_CONTEXT_TOKENS } from "../../default/Defaults";
 import { aiAgentContextSentMessages } from "../../records/Context";
-import { recalledIn, summariesOf } from "../../records/Messages";
+import { STEP, recalledIn, summariesOf } from "../../records/Messages";
 import { recalledText } from "../../records/Recall";
 import { aiSkillRender, aiSkillRendersWithoutInputs } from "../../skills/Skill";
 
@@ -196,14 +197,11 @@ function inlineSkillTexts(context: AiAgentContext): string[] {
   return texts;
 }
 
-export function conversationPrompt(
-  context: AiAgentContext,
-  limits?: CliReplayLimits,
-  { replayHistory = true, maxInputCharacters = Infinity }: {
-    readonly replayHistory?: boolean;
-    readonly maxInputCharacters?: number;
-  } = {},
-): string {
+const HISTORY_HEADER = "The conversation so far:\n";
+const omission = (count: number): string => `(${count} earlier messages are left out: too long to repeat)\n`;
+
+/** The parts of the prompt around the history, which goes in at `historyAt`. */
+function requestParts(context: AiAgentContext): { readonly parts: string[]; readonly historyAt: number } {
   const parts: string[] = [];
   const instructions = [
     ...(context.system !== null && aiMessageText(context.system) ? [aiMessageText(context.system)] : []),
@@ -212,60 +210,127 @@ export function conversationPrompt(
   if (instructions) {
     parts.push(`Instructions:\n${instructions}`);
   }
-  const inTurn = new Set(context.turn.messages.map((m) => m.id));
-  const summaries = new Set(summariesOf(context.messages).keys());
-  const before = aiAgentContextSentMessages(context).filter((m) => m.id === null || !inTurn.has(m.id));
   const historyAt = parts.length;
   const recalled = recalledIn(context.turn.messages);
   if (recalled !== null && recalled.facts.length > 0) {
     parts.push(recalledText(recalled.facts));
   }
   const first = context.turn.messages[0];
-  const notes = latestTurnNotes([...before, ...(first !== undefined ? [first] : [])]);
+  const inTurn = new Set(context.turn.messages.map((m) => m.id));
+  // Notes are read from the whole transcript: a compaction covers messages, not what the model was last told.
+  const earlier = context.messages.filter((m) => m.role !== STEP && (m.id === null || !inTurn.has(m.id)));
+  const notes = latestTurnNotes([...earlier, ...(first !== undefined ? [first] : [])]);
   if (notes.length > 0) {
     parts.push(notes.join("\n\n"));
   }
   parts.push(first !== undefined ? aiMessageSentText(first) : "");
+  return { parts, historyAt };
+}
+
+/**
+ * How a message is replayed, or null when it is not: only what was said. A compact block is replayed as it is, also
+ * one that the running turn made.
+ */
+function replayLine(message: AiMessage, summaries: ReadonlySet<string>): string | null {
+  if (!SPOKEN.has(message.role) || !aiMessageSentText(message)) return null;
+  if (message.id !== null && summaries.has(message.id)) return aiMessageSentText(message);
+  return `${message.role === AiRole.USER ? "User" : "Assistant"}: ${aiMessageSentText(message)}`;
+}
+
+/** The earlier conversation as it is replayed, oldest first. */
+function replayedLines(context: AiAgentContext): { readonly text: string; readonly block: boolean }[] {
+  const inTurn = new Set(context.turn.messages.map((m) => m.id));
+  const summaries = new Set(summariesOf(context.messages).keys());
+  return aiAgentContextSentMessages(context)
+    .filter((m) => m.id === null || !inTurn.has(m.id) || summaries.has(m.id))
+    .flatMap((m) => {
+      const text = replayLine(m, summaries);
+      return text === null ? [] : [{ text, block: m.id !== null && summaries.has(m.id) }];
+    });
+}
+
+/** The compaction limits of the harness's model: the same trigger rules as the loop. */
+function replayLimits(context: AiAgentContext, limits: CliReplayLimits | undefined): CompactionLimits {
+  const declared = [limits?.contextTokens, limits?.maxPromptTokens].filter((value): value is number => value !== undefined && value !== null);
+  const window = declared.length === 0 ? DEFAULT_CONTEXT_TOKENS : Math.min(...declared);
+  const reply = limits?.maxOutputTokens ?? context.settings.maxOutputTokens;
+  return compactionLimitsOf(operationSettings(context.settings.operations, OPERATIONS["compaction.context"].id).options, window, reply);
+}
+
+/**
+ * The sizes a compaction of the replayed history works with. A character limit of the harness lowers the trigger, at
+ * the characters per token of this history.
+ */
+export function replaySizes(context: AiAgentContext, limits: CliReplayLimits | undefined, maxInputCharacters = Infinity) {
+  const summaries = () => new Set(summariesOf(context.messages).keys());
+  const request = requestParts(context).parts.join("\n\n");
+  const fixed = promptTokens(request) + promptTokens(HISTORY_HEADER);
+  const tokensOf = (lines: readonly string[]): number => lines.reduce((sum, line) => sum + promptTokens(line + "\n"), 0);
+  let budget = replayLimits(context, limits);
+  const lines = replayedLines(context).map((line) => line.text);
+  const characters = lines.reduce((sum, line) => sum + line.length + 1, 0);
+  if (characters > 0 && request.length + HISTORY_HEADER.length + characters > maxInputCharacters) {
+    const room = Math.max(0, maxInputCharacters - request.length - HISTORY_HEADER.length);
+    const most = Math.max(1, fixed + Math.floor((room * tokensOf(lines)) / characters));
+    budget = { ...budget, trigger: Math.min(budget.trigger, most), hardLimit: Math.min(budget.hardLimit, most) };
+  }
+  return {
+    limits: budget,
+    fixedTokens: fixed,
+    sizeOf: (of: AiAgentContext): number => fixed + tokensOf(replayedLines(of).map((line) => line.text)),
+    recentCounter: (messages: readonly AiMessage[]): number => {
+      const shown = summaries();
+      return tokensOf(messages.flatMap((message) => replayLine(message, shown) ?? []));
+    },
+  };
+}
+
+export function conversationPrompt(
+  context: AiAgentContext,
+  limits?: CliReplayLimits,
+  { replayHistory = true, maxInputCharacters = Infinity }: {
+    readonly replayHistory?: boolean;
+    readonly maxInputCharacters?: number;
+  } = {},
+): string {
+  const { parts, historyAt } = requestParts(context);
   const prompt = parts.join("\n\n");
   if (!replayHistory || prompt.length >= maxInputCharacters) return prompt;
 
-  const said = before
-    .filter((message) => SPOKEN.has(message.role) && aiMessageSentText(message))
-    .map((message) => message.id !== null && summaries.has(message.id)
-      ? aiMessageSentText(message)
-      : `${message.role === AiRole.USER ? "User" : "Assistant"}: ${aiMessageSentText(message)}`);
+  const said = replayedLines(context);
   if (said.length > 0) {
-    const header = "The conversation so far:\n";
-    const omission = (count: number): string => `(${count} earlier messages are left out: too long to repeat)\n`;
-    const output = limits?.maxOutputTokens ?? context.settings.maxOutputTokens;
-    const window = limits?.contextTokens;
-    const promptLimit = limits?.maxPromptTokens;
-    const options = operationSettings(context.settings.operations, OPERATIONS["compaction.context"].id).options;
-    const ratio = options.over_ratio ?? OVER_RATIO;
-    const budget = compactionBudget(window, promptLimit, output, ratio, options.summarize_over_tokens);
-    // Replay can omit every old message when the reply needs most of the window.
-    const promptBudget = window == null ? budget : Math.min(budget, Math.floor((window - output) * ratio));
+    const header = HISTORY_HEADER;
     const framing = promptTokens(header + omission(said.length) + "\n\n");
-    let room = promptBudget - promptTokens(prompt) - framing;
+    // What a compaction could not bring under the hard limit, or with compaction off: the oldest messages are left out.
+    let room = replayLimits(context, limits).hardLimit - promptTokens(prompt) - framing;
     if (room < 0) return prompt;
     // The current input already includes instructions, skills, recall and notes.
     // Inserting history adds one blank-line separator and possibly an omission notice.
     const available = maxInputCharacters - prompt.length - header.length - 2;
     let used = 0;
-    const kept: string[] = [];
-    for (let index = said.length - 1; index >= 0; index -= 1) {
+    const taken = new Set<number>();
+    const take = (index: number): boolean => {
       const line = said[index]!;
-      const next = used + line.length + (kept.length ? 1 : 0);
-      if (next + (index > 0 ? omission(index).length : 0) > available) break;
-      const cost = promptTokens(line + "\n");
-      if (cost > room) break;
+      const next = used + line.text.length + (taken.size ? 1 : 0);
+      if (next + (index > 0 ? omission(index).length : 0) > available) return false;
+      const cost = promptTokens(line.text + "\n");
+      if (cost > room) return false;
       room -= cost;
       used = next;
-      kept.push(line);
+      taken.add(index);
+      return true;
+    };
+    // A compact block stands for everything before it, so it is kept first; then the newest messages.
+    said.forEach((line, index) => {
+      if (line.block) take(index);
+    });
+    for (let index = said.length - 1; index >= 0; index -= 1) {
+      if (!said[index]!.block && !take(index)) break;
     }
+    const kept = said.filter((_line, index) => taken.has(index)).map((line) => line.text);
     const omitted = said.length - kept.length;
     if (omitted && used + omission(omitted).length > available) return prompt;
-    parts.splice(historyAt, 0, `${header}${omitted > 0 ? omission(omitted) : ""}${kept.reverse().join("\n")}`);
+    parts.splice(historyAt, 0, `${header}${omitted > 0 ? omission(omitted) : ""}${kept.join("\n")}`);
   }
   return parts.join("\n\n");
 }

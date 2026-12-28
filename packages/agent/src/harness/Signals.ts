@@ -4,7 +4,7 @@ import { z } from "zod";
 import { AiAnswerSchema, AiApprovalAskSchema, AiApprovalDurationSchema, AiQuestionAskSchema } from "@agent-harness/core/Authoring";
 import type { AiAnswer, AiApprovalDuration } from "@agent-harness/core/Authoring";
 import type { AiCallError } from "@agent-harness/core/Authoring";
-import { AiTurnSchema } from "@agent-harness/core/Authoring";
+import { AiMessageSchema, AiTurnSchema } from "@agent-harness/core/Authoring";
 import type { AiTurn } from "@agent-harness/core/Authoring";
 import type { AiApprovalAsk, AiQuestionAsk } from "@agent-harness/core/Authoring";
 import { AiCallErrorSchema } from "@agent-harness/core/Authoring";
@@ -168,7 +168,15 @@ export const AiHarnessEndSchema = z
   .readonly();
 export type AiHarnessEnd = z.infer<typeof AiHarnessEndSchema>;
 
+/** The history replayed to the harness was compacted first: the turn appends these messages. */
+export const AiHistoryCompactedSchema = z.object({
+  signal: z.literal("history_compacted"),
+  messages: z.array(AiMessageSchema),
+});
+export type AiHistoryCompacted = z.infer<typeof AiHistoryCompactedSchema>;
+
 export type AiHarnessSignal =
+  | AiHistoryCompacted
   | AiModelStarted
   | z.infer<typeof runtimeSignal>
   | AiModelDelta
@@ -186,6 +194,7 @@ export type AiHarnessSignal =
   | AiHarnessEnd;
 
 export const AiHarnessSignalSchema = z.discriminatedUnion("signal", [
+  AiHistoryCompactedSchema,
   AiModelStartedSchema,
   runtimeSignal,
   AiModelDeltaSchema,

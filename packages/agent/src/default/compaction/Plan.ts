@@ -18,6 +18,8 @@ export type CompactionPlanInput = {
   readonly recentTokens: number;
   readonly longTurnTokens: number;
   readonly counter?: AiTokenCounter;
+  /** The size of content against `recentTokens`, when only a part of each message is sent. */
+  readonly recentCounter?: AiTokenCounter;
 };
 
 export type CompactionOldTurn = {
@@ -96,7 +98,7 @@ export function planCompaction(input: CompactionPlanInput): CompactionPlan {
   let cut = items.length;
   let size = 0;
   while (cut > 0) {
-    size += counter((items[cut - 1] as Item).messages);
+    size += (input.recentCounter ?? counter)((items[cut - 1] as Item).messages);
     if (size > input.recentTokens && cut < items.length) {
       break;
     }

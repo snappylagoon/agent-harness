@@ -66,6 +66,22 @@ export function compactionLimits(input: CompactionBudgetInput): CompactionLimits
   return { trigger: wanted, hardLimit, reserve, reply };
 }
 
+/** The limits of a window under the stored compaction options. `every_tokens` with no size works as `window`. */
+export function compactionLimitsOf(
+  options: { readonly trigger_mode?: string; readonly trigger_ratio?: number; readonly trigger_tokens?: number | null },
+  window: number,
+  reply: number,
+): CompactionLimits {
+  const tokens = options.trigger_tokens ?? null;
+  return compactionLimits({
+    window,
+    reply,
+    trigger_mode: options.trigger_mode === CompactTriggerMode.EveryTokens && tokens !== null ? CompactTriggerMode.EveryTokens : CompactTriggerMode.Window,
+    trigger_ratio: options.trigger_ratio ?? 0.95,
+    trigger_tokens: tokens,
+  });
+}
+
 /** The reason these sizes are rejected, or null. */
 export function compactionSizesProblem(
   trigger: number,

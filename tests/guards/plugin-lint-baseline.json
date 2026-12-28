@@ -1,5 +1,4 @@
 [
-["packages/plugin-computer-use-dictation/plugin.json","@agent-harness/plugin-computer-use-dictation","manifest-invalid","description",""],
 ["packages/plugin-council/package.json","@agent-harness/plugin-council","workspace-protocol","@agent-harness/agent",""],
 ["packages/plugin-council/package.json","@agent-harness/plugin-council","workspace-protocol","@agent-harness/core",""],
 ["packages/plugin-council/package.json","@agent-harness/plugin-council","workspace-protocol","@agent-harness/kernel",""],

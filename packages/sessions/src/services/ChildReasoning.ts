@@ -1,7 +1,7 @@
 import { AiDelegateRefused } from "@agent-harness/agent";
 import { AiAgentConfigSchema } from "@agent-harness/agent/records/AgentConfig";
 import { AiErrorCode, isResolvedModel } from "@agent-harness/core";
-import type { AiClient } from "@agent-harness/core/Client";
+import type { AiClient } from "@agent-harness/core/Authoring";
 import { adaptReasoningEffort, aiReasoningEffortOf } from "@agent-harness/core/ModelSelection";
 
 /** Explicit selection wins; omission inherits only while the parent's model is retained. */

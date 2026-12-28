@@ -16,7 +16,7 @@ import { emitAssignmentDelivery, emitSubagentStart } from "../Hooks";
 import { reasoningOf } from "../Separators";
 import { subAgentExecutionOf, subAgentRequestMetadata } from "../SubAgentExecution";
 import type { SubAgentExecutionDetails } from "@agent-harness/protocol";
-import { defaultClient } from "@agent-harness/core/bindings/Defaults";
+import { defaultClient } from "@agent-harness/core";
 import { CHILD_REASONING_OVERRIDE_LABEL, childReasoningSelection } from "./ChildReasoning";
 import { AiTurnOutcome, HookEvent } from "@agent-harness/agent";
 import { ASSIGNED_BY_CALL, DELEGATED_BY_CALL, type Session, type SessionConfig, type SessionTurnState, newSessionProject, newSessionSettings, newSessionType, referencePathsOf } from "../records";

@@ -67,7 +67,7 @@
     "plugin-tools->agent": 5,
     "plugin-tools->sessions": 4,
     "sessions->agent": 86,
-    "sessions->core": 138,
+    "sessions->core": 136,
     "storage->agent": 2,
     "storage->sessions": 50,
     "storage-mikro-libsql->storage": 3,

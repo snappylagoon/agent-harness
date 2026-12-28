@@ -4,7 +4,7 @@ import {
   type IAiSteerDelivery,
   type IAiSteerDeliveryAttempt,
 } from "@agent-harness/agent";
-import { newId } from "@agent-harness/core/Ids";
+import { newId } from "@agent-harness/core/Authoring";
 import type { ISessionUnitOfWork } from "./repositories";
 import {
   RequestAttemptEventKind,

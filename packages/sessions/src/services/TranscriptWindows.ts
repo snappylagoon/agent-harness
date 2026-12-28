@@ -1,4 +1,4 @@
-import { AiRole } from "@agent-harness/core/Messages";
+import { AiRole } from "@agent-harness/core/Authoring";
 import { CONTEXT_COMPACTED_EXTENSION, REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION, SUMMARY_FAILED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
 
 import { SeparatorKind, separatorsOfTurn } from "../Separators";

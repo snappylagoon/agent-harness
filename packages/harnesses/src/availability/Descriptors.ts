@@ -2,13 +2,6 @@ import { HarnessId } from "@agent-harness/core/Authoring";
 
 import { harnessModelLimits } from "./KnownModelLimits";
 
-/** What a version newer than `recordedVersion` means: the harness still runs, or it is held back as `unsupported_version`. */
-export const NewerVersionPolicy = {
-  Allowed: "allowed",
-  Unsupported: "unsupported",
-} as const;
-export type NewerVersionPolicy = (typeof NewerVersionPolicy)[keyof typeof NewerVersionPolicy];
-
 /** Where the model list of a harness comes from. `Acp` lists come from the agent's own `session/new` answer (steps h4 and h5); until then the descriptor rows are the answer. */
 export const HarnessModelSource = {
   Descriptor: "descriptor",
@@ -73,11 +66,10 @@ export interface HarnessDescriptor {
   /** Shim names tried on Windows, in order (the npm and installer wrappers are `.cmd`). */
   readonly windowsNames: readonly string[];
   readonly versionArgv: readonly string[];
-  /** The oldest version the binding works with. */
+  /** The oldest version the binding works with. Every newer one runs: there is no ceiling and no list. */
   readonly minimumVersion: string;
-  /** The newest version known to work. Grok and Antigravity: a PLACEHOLDER, never run here (no vendor login); a live check settles it. */
+  /** The last version tried here; information only. Grok and Antigravity: a PLACEHOLDER, never run here (no vendor login). */
   readonly recordedVersion: string;
-  readonly newerVersion: NewerVersionPolicy;
   /** Run in a terminal by the Sign in button. */
   readonly loginArgv: readonly string[];
   /** Run in a terminal by the Install button; empty when installed via a web installer/docs instead of a CLI command. */
@@ -101,8 +93,7 @@ export const HARNESS_DESCRIPTORS: readonly HarnessDescriptor[] = [
     windowsNames: ["claude.cmd", "claude.exe"],
     versionArgv: ["--version"],
     minimumVersion: "2.1.0",
-    recordedVersion: "2.1.263",
-    newerVersion: NewerVersionPolicy.Allowed,
+    recordedVersion: "2.1.358",
     loginArgv: ["auth", "login"],
     installArgv: claudeInstallArgv(),
     updateArgv: ["claude", "update"],
@@ -126,8 +117,7 @@ export const HARNESS_DESCRIPTORS: readonly HarnessDescriptor[] = [
     windowsNames: ["codex.cmd", "codex.exe"],
     versionArgv: ["--version"],
     minimumVersion: "0.177.4",
-    recordedVersion: "0.178.0",
-    newerVersion: NewerVersionPolicy.Allowed,
+    recordedVersion: "0.180.0",
     loginArgv: ["login"],
     installArgv: ["npm", "install", "-g", "@openai/codex"],
     installHint: "npm install -g @openai/codex",
@@ -144,7 +134,6 @@ export const HARNESS_DESCRIPTORS: readonly HarnessDescriptor[] = [
     versionArgv: ["--version"],
     minimumVersion: "0.1.0",
     recordedVersion: "0.1.0",
-    newerVersion: NewerVersionPolicy.Allowed,
     loginArgv: ["login"],
     installArgv: [],
     installHint: "Install the Grok CLI from docs.grok.com/build/cli",
@@ -162,7 +151,6 @@ export const HARNESS_DESCRIPTORS: readonly HarnessDescriptor[] = [
     versionArgv: ["--version"],
     minimumVersion: "0.1.0",
     recordedVersion: "1.6.0",
-    newerVersion: NewerVersionPolicy.Allowed,
     // `agy acp --login` logs in interactively with Google and exits (ACP terminal auth).
     loginArgv: ["acp", "--login"],
     installArgv: [],

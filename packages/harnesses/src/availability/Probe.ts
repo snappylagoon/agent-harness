@@ -4,7 +4,7 @@ export { resolveExecutable } from "./Executable";
 import { HarnessAvailability, HarnessId } from "@agent-harness/core/Authoring";
 import { cliRuntime } from "./CliRuntime";
 import { AvailabilityEventKind, INITIAL_AVAILABILITY, reduceAvailability, type HarnessAvailabilityState, type ProbeFinding } from "./Availability";
-import { descriptorOf, NewerVersionPolicy, type HarnessDescriptor } from "./Descriptors";
+import { descriptorOf, type HarnessDescriptor } from "./Descriptors";
 import { compareVersions, parseVersion } from "./Versions";
 
 export const DEFAULT_PROBE_TIMEOUT_MS = 10_000;
@@ -93,9 +93,6 @@ export function classifyVersion(descriptor: HarnessDescriptor, text: string): Pr
   const version = parsed.join(".");
   if ((compareVersions(version, descriptor.minimumVersion) ?? 0) < 0) {
     return { kind: HarnessAvailability.Outdated, found: version, minimum: descriptor.minimumVersion };
-  }
-  if (descriptor.newerVersion === NewerVersionPolicy.Unsupported && (compareVersions(version, descriptor.recordedVersion) ?? 0) > 0) {
-    return { kind: HarnessAvailability.UnsupportedVersion, found: version, recorded: descriptor.recordedVersion };
   }
   return { kind: "ok", version };
 }

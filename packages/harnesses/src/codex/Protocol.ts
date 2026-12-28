@@ -114,6 +114,4 @@ export const CodexTool = {
   Permissions: "permissions",
 } as const;
 
-export const CODEX_RECORDED_AGAINST: readonly string[] = ["codex-cli 0.178.", "codex-cli 0.177.4"];
-
 export const CODEX_CLIENT = { name: HARNESS_NAME, title: HARNESS_NAME.replace("-", " "), version: "0.1.0" } as const;

@@ -35,6 +35,7 @@ export { AiCliHost } from "./harness/cli/Host";
 export type { AiHostPlan, IAiCliNaming } from "./harness/cli/Host";
 export { conversationPrompt, promptImages, nativeSteer, promptContextResolved, continuedConversationPrompt, steerPrompt, continuedConversationPromptResolved, conversationPromptResolved } from "./harness/cli/Prompt";
 export type { CliReplayLimits } from "./harness/cli/Prompt";
+export { CLI_IMAGE_TYPES, CliImageInput, announceAttachments } from "./harness/cli/Attachments";
 export { RUNTIME, AMBIENT_LOGIN, cliEnvironment } from "./harness/cli/Environment";
 export { launchable } from "./harness/cli/WindowsShim";
 export { aiCliExit, stopProcess } from "./harness/cli/Process";

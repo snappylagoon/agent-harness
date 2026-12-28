@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HarnessAvailability, HarnessId } from "@agent-harness/core";
-import { HarnessProbe, NewerVersionPolicy, classifyVersion, descriptorOf, type HarnessDescriptor, type ProbeSpawn, type SpawnResult } from "@agent-harness/harnesses";
+import { HarnessProbe, classifyVersion, descriptorOf, type HarnessDescriptor, type ProbeSpawn, type SpawnResult } from "@agent-harness/harnesses";
 
 const dir = mkdtempSync(join(tmpdir(), "h1-probe-"));
 const isWin = process.platform === "win32";
@@ -60,10 +60,6 @@ describe("HarnessProbe against stub executables", () => {
     expect(state).toMatchObject({ kind: HarnessAvailability.Ready, version: "3.0.0" });
   });
 
-  test("a version above the recorded one is unsupported_version when the row says so", () => {
-    const strict: HarnessDescriptor = { ...descriptorOf(HarnessId.Grok), newerVersion: NewerVersionPolicy.Unsupported, recordedVersion: "0.1.0" };
-    expect(classifyVersion(strict, "grok 0.5.0")).toMatchObject({ kind: HarnessAvailability.UnsupportedVersion, found: "0.5.0", recorded: "0.1.0" });
-  });
 
   test("a nonzero auth status exit is signed out; zero is ready", async () => {
     const probe = new HarnessProbe({ path: dir });

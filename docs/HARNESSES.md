@@ -328,6 +328,19 @@ harness still refuses; `pi` and `codex` keep the old rule). The router stays pic
   `filesystem`. The person's own `~/.claude` settings apply, so a built-in they pre-allowed runs without asking; the capability shape cannot
   say that, so do not read `approvals: "hold"` as a promise about it. Only a model route keeps the CLI to our approvals.
 
+## Versions
+
+Every CLI has a **minimum** version and no maximum: `minimumVersion` on its descriptor (Pi: `PI_MINIMUM_VERSION`). Any newer version runs; there is no list
+of allowed versions. An older one is `outdated` in Settings and ends a turn with `cli_version_unsupported`. `recordedVersion` is the last one tried, for
+information only. A newer CLI that changes its protocol shows up as a failed turn, not as a refusal.
+
+## Attachments
+
+One rule for every CLI harness (`agent/src/harness/cli/Attachments.ts`): a file on the current message or on a steer is delivered, or the prompt says it
+was not. Every binding declares `imageInput`: `native` (Claude Code, Codex), `file` (Pi) or `none`; ACP harnesses follow the agent's `image` prompt
+capability. PNG, JPEG, WebP and GIF are delivered as images. Text files are inlined. Anything else (PDF, audio, video, other images) becomes a line naming
+the file and its type. Earlier messages are replayed as text only.
+
 ## Availability and probe
 
 Which subscription harnesses can run on this machine: `claude_code`, `codex`, `grok`, `antigravity` (`HarnessId` in `core/src/Harnesses.ts`).
@@ -339,7 +352,6 @@ One state per harness (`HarnessAvailability`, a discriminated union on `kind` wi
 |---|---|---|---|
 | `missing` | `installHint` | the executable is not on PATH, or its version command failed or timed out | `canInstall` |
 | `outdated` | `found`, `minimum` | the version is below `minimumVersion`, or has no readable version | `canInstall` |
-| `unsupported_version` | `found`, `recorded` | newer than `recordedVersion` and the row says `unsupported` | none |
 | `signed_out` | `version` | the auth-status command exited nonzero | `canSignIn` |
 | `ready` | `version` | version ok and not signed out | `canStart` |
 
@@ -349,7 +361,7 @@ changes. Events: `probe_result` (any state to the finding), `login_finished` (on
 and `canInstall` come from `availabilityFlags(state)`; they are never stored.
 
 The descriptor table `HARNESS_DESCRIPTORS` has one row per harness: `id`, `displayName`, `executable` and `windowsNames` (the `.cmd`
-shims), `versionArgv`, `minimumVersion`, `recordedVersion` (newest known good), `newerVersion` (`allowed` or `unsupported`), `loginArgv`,
+shims), `versionArgv`, `minimumVersion`, `recordedVersion` (last tried), `loginArgv`,
 `installHint`, `authStatusArgv` and `docsUrl`. `claude` uses `auth status` and `codex` uses `login status`. `grok` and `agy` have
 `authStatusArgv: null`: the status command is not known, so the probe cannot tell and treats a working version as `ready`. Their
 versions are placeholders (no vendor login was available); a live check settles them.

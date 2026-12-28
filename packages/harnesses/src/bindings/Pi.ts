@@ -20,7 +20,7 @@ import { CliName, cliRuntime, whichIn } from "../availability/CliRuntime";
 const piRuntime = () => cliRuntime(CliName.Pi);
 
 export const NAME = "pi";
-export const RECORDED_AGAINST: readonly string[] = ["0.73.", "1.3."];
+export const PI_MINIMUM_VERSION = "0.73.0";
 export const OLLAMA_URL = "http://localhost:11434";
 
 export const ADAPTER = fileURLToPath(new URL("./assets/pi_agha_mcp.ts", import.meta.url));
@@ -70,7 +70,7 @@ export class PiBinding implements IAiCliBinding {
   readonly name = NAME;
   readonly executable = "pi";
   readonly runtime = () => piRuntime();
-  readonly recordedAgainst = RECORDED_AGAINST;
+  readonly minimumVersion = PI_MINIMUM_VERSION;
   readonly versionArgv: readonly string[] = ["--version"];
   readonly versionEnv: Readonly<Record<string, string>> = { PI_OFFLINE: "1", PI_TELEMETRY: "0" };
   readonly callIdKey = "pi/toolCallId";

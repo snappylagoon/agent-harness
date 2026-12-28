@@ -90,13 +90,21 @@ type-only contracts.
 
 ## Release
 
-`bun scripts/PluginSdkRelease.ts` (or `runRelease` in `scripts/PluginSdkRelease.ts`) writes one folder:
+`bun run build:sdks [--out <dist-dir>]` (`scripts/SdkRelease.ts`) releases the three public SDKs with one coordinated
+version (currently `0.1.0`) and writes this SDK to `dist/sdks/plugin-sdk` plus the shared `dist/manifests/compatibility.json`
+(coordinated version, host contract, peers, per-file SHA-256 and aggregate integrity; docs/RELEASING.md, "SDK releases").
+The aggregate calls `runRelease(out)` in `scripts/PluginSdkRelease.ts`; the legacy `bun run build:plugin-sdk`
+(`bun scripts/PluginSdkRelease.ts [out]`) still writes one folder to `dist/plugin-sdk`. Both write:
 
 | Path | Purpose |
 |---|---|
 | `index.js` | The bundled entry. Cordis stays external; the kernel surface and clock seam are inlined. |
 | `index.d.ts` | The self-contained declarations. Only the public `@deepseek-ai/cordis` runtime peer and the public `zod` and `@modelcontextprotocol/sdk/client/index.js` type peers are imported; the kernel and core shapes are inlined so the consumer never resolves the private engine packages. |
 | `package.json` | `exports["."]` resolves `types` to `index.d.ts` and `default` to `index.js`. Cordis, `zod` and `@modelcontextprotocol/sdk` are declared peer dependencies. |
+
+All 33 official plugins pass isolated compilation against the released declarations (`bun scripts/PluginSdkTypesCheck.ts`;
+the post-3G run `work/wave3g-plugin-sdk-types-check.log` ended exit 0 at 2026-12-28T10:20:44Z with 33 consumers). Releasing is
+offline: Bun and the checkout's installed dependencies only; no `bun x`, network access, download or install runs.
 
 ## Rules
 

@@ -68,7 +68,7 @@ Each core plugin lives in `plugins/<id>`. The folder is shaped like the repo of 
 | `src/` | The sources. The entry is `src/index.ts`. |
 | `package.json` | The package name, version and exports. |
 
-Each release folder contains `plugin.json` and may include `styles.css` from the folder root or `src/`. A single-entry release sets `entry` to `index.js`. A multi-entry release keeps the manifest’s `entries` and bundles each separately. For Clock, load `System.js` or `Manual.js`. Packages `@agent-harness/*` stay external in the bundle.
+Each release folder contains `plugin.json` and may include `styles.css` from the folder root or `src/`. A single-entry release sets `entry` to `index.js`. A multi-entry release keeps the manifest’s `entries` and bundles each separately. For Clock, load `System.js` or `Manual.js`. Packages `@agent-harness/*` stay external in the bundle. Export keys that differ only by case (Task Board's `./Ui` and `./ui`) are written as distinct portable files (`Ui.export.js`, `ui.export-2.js`) instead of colliding on a case-insensitive filesystem; shared code between entries is written under `chunks/`.
 
 Build a release with the script:
 

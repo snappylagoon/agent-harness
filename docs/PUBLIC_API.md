@@ -90,6 +90,15 @@ the entries above, and a change to one is announced in `CHANGELOG.md`:
 - Anything internal (a file, a name an entry does not export) is not listed: it may change in any commit.
 
 Read **Changed (public API)** between your pin and the commit you move to; it is the whole list of what can break you.
+
+The three public SDKs (`@agent-harness/client-sdk`, `@agent-harness/plugin-sdk`, `@agent-harness/ui-sdk`) also have offline
+release producers with one coordinated version (`bun run build:sdks --out <dist-dir>`, docs/RELEASING.md "SDK releases").
+They write installable folders under `<dist-dir>/sdks/` with explicit `exports`, bundled JavaScript and complete declarations,
+plus `<dist-dir>/manifests/compatibility.json` recording the coordinated version, host protocol and UI-contract
+compatibility, peers, exports, per-file SHA-256 and aggregate integrity. The source pin and CHANGELOG rules above still
+govern a checkout consumer; the released folders are installable without the workspace graph and upgrade together by their
+coordinated version and manifest.
+
 The local self-edit S1 contract exports `SelfEditJob`, `SelfEditPhase`, `SelfEditEventKind`, `SelfEditEvent`, `nextSelfEditState`, `SelfEditCreateSchema`, `SelfEditExecutionMode`, `SelfEditChildBinding`, `SelfEditChildState` and `CreateSelfEditInput` from `@agent-harness/core`. `@agent-harness/sessions` exports `SelfEditJobRecord`, `selfEditJobRecord` and `ISelfEditJobs`; its `./services` entry exports `SelfEditJobsService` and its options/command input types. Only a trusted effect adapter submits verified facts through that service; the host and protocol expose create, status, cancel and retry, with the fixed `selfEditJobStatus` projection exported by `@agent-harness/host`. The [protocol catalogue](specs/PROTOCOL_CATALOGUE.md#428-local-self-edit-jobs) describes authorization and the boundary before runner integration.
 
 The exact `@agent-harness/protocol/AutomationExecution` entry owns the browser-safe `ManagedExecutor` port, execution identities, immutable policy snapshots, public-origin normalization, hard ceilings and opaque artifact/read/release contracts. Core re-exports these session-facing types and policy helpers. This leaf performs no launch or I/O; its policy cannot grant local/private destinations or application authority. Runtime admission remains unavailable until a supported native backend is proven; the port alone does not provide execution.

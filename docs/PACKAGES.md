@@ -2,8 +2,9 @@
 
 The repository is a Bun workspace over `packages/*`, `apps/*`, `sdks/*`, `plugins/*` and `tooling/*`. Engine libraries and the
 official plugin packages live under `packages/` for now, composition roots under `apps/`, the public SDKs under `sdks/` and plugin
-lint under `tooling/`. There is no build step and no registry: each `package.json`
-`exports` points straight at TypeScript source, and consumers run on Bun. `tests/` (the BDD and unit suites),
+lint under `tooling/`. There is no build step for source consumers and no registry: each `package.json`
+`exports` points straight at TypeScript source, and consumers run on Bun. The three public SDKs also have offline release
+producers that write installable package folders with JavaScript and declarations (docs/RELEASING.md, "SDK releases"). `tests/` (the BDD and unit suites),
 `examples/` and `config/` stay at the repository root and import the packages by name.
 
 ## The packages
@@ -95,6 +96,12 @@ The public SDKs and the plugin lint checker live in their own workspace roots an
 | `ui-sdk` | `sdks/agent-harness-ui-sdk` | the browser UI contribution SDK ([UI_PLUGINS.md](UI_PLUGINS.md)) |
 | `plugin-lint` | `tooling/plugin-lint` | the plugin boundary checker ([README](../tooling/plugin-lint/README.md)) |
 
+The three SDKs release together with one coordinated version (`0.1.0`, the root version): `bun run build:sdks [--out <dir>]`
+writes `<dir>/sdks/{client-sdk,plugin-sdk,ui-sdk}` and `<dir>/manifests/compatibility.json` with each SDK's explicit
+exports, dependencies, peers, host protocol and UI-contract compatibility and per-file SHA-256 plus aggregate integrity
+(docs/RELEASING.md, "SDK releases"). The legacy `bun run build:plugin-sdk` still writes `dist/plugin-sdk`. Consuming the
+source workspace folders below is unchanged by a release.
+
 Edges between engine libraries (an arrow reads "imports") - `agent -> core, protocol`; `harnesses -> acp, agent, core`; `sessions -> core, agent, project-git`; `storage -> agent, core, event-bus, sessions`; `kernel -> core, protocol`; `storage-mikro-* -> storage` - are declared as `workspace:*` in each package's `package.json`; plugin packages declare their SDK/Cordis peers instead. The graph is acyclic.
 
 ## Apps
@@ -164,7 +171,7 @@ imports the entries, and the rest is not importable. The entries, how to add one
 
 ## Using the packages from another repository
 
-There is no registry and no build: the consumer runs on Bun and imports the TypeScript source through `exports`. Tested on
+There is no registry and no build for source consumers: the consumer runs on Bun and imports the TypeScript source through `exports`. (For an installable SDK folder with bundled JavaScript and declarations instead, see docs/RELEASING.md, "SDK releases".) Tested on
 Windows with Bun 1.4.5, each way with a fresh consumer outside this repo that builds an agent on a scripted model, opens the default
 libSQL storage (`openStorage`), runs a turn with a tool call, reads the session back, boots a kernel from a plugins YAML with a plugin of its own, and passes
 `tsc` (`moduleResolution: bundler`) so the types resolve through `exports`.
@@ -217,6 +224,16 @@ machines; regenerate it.
 Notes for every way: the consumer runs under Bun (no build), and the packages' `exports` give the entries only (docs/PUBLIC_API.md), so imports are
 `@agent-harness/agent`, `@agent-harness/core`, `@agent-harness/sessions/services`. A relative storage URL needs a folder
 in the path: use `libsql:./data/app.db`, not `libsql:./app.db`.
+
+### Installing a released SDK folder
+
+`bun run build:sdks --out <dir>` produces installable folders for the client, plugin and UI SDKs (docs/RELEASING.md, "SDK
+releases"): they carry bundled JavaScript, complete declarations and explicit `exports`, and declare only published
+dependency and peer ranges (no `workspace:` ranges, no `@agent-harness/*` dependencies, no source wildcard). Installing one
+into a consumer needs that folder, its declared dependencies and peers, and Bun; it does not need this checkout's workspace
+graph or network access when those packages are already available locally. Verify the folder against
+`<dir>/manifests/compatibility.json` (host contract, peers, per-file SHA-256 and aggregate integrity) and follow the upgrade
+steps in docs/RELEASING.md. A clean external consumer run with the released SDKs is still an open gate (Waves 4–7).
 
 ## Working in the repository
 

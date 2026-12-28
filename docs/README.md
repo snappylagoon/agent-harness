@@ -109,7 +109,7 @@ Plans, decision records, investigations and dated reports are not here: they liv
 | [LESSONS_LEARNED.md](LESSONS_LEARNED.md) | Faults that came back: the symptom, the cause, the fix and the rule that stops it |
 | [FREEZE.md](FREEZE.md) | The turn-boundary freeze: how to read `lease_held` in `host.log` and how to run the freeze probe |
 | [REVIEW_GUIDE.md](REVIEW_GUIDE.md) | Review the sessions services, the drain and the tools plugin in a day |
-| [RELEASING.md](RELEASING.md) | Tags, what breaks a consumer, the changelog, taking an update |
+| [RELEASING.md](RELEASING.md) | Tags, what breaks a consumer, the changelog, taking an update, coordinated SDK releases, the compatibility manifest and offline prerequisites |
 | [EXPERIMENTAL.md](EXPERIMENTAL.md) | What is experimental, what that promises, how to opt in |
 
 ## Documentation or spec?

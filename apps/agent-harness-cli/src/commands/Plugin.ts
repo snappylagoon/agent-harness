@@ -1,4 +1,5 @@
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, watch, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, watch, writeFileSync } from "node:fs";
 import type { FSWatcher } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
@@ -13,7 +14,7 @@ import { renderPairs } from "../Format";
 import { VERSION } from "../Version";
 import { releaseLayout, runRelease } from "./PluginPackaging";
 import type { ReleasePlan } from "./PluginPackaging";
-import { GrantStatus, bootHarness, canonicalCapability, formatCapability, parseCapability } from "./PluginRuntime";
+import { GrantStatus, bootHarness, canonicalCapability, formatCapability, hostVersionSatisfies, loadPluginManifest, parseCapability } from "./PluginRuntime";
 import type { IKernel } from "./PluginRuntime";
 
 const PLUGIN_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -902,4 +903,358 @@ const devCommand: Command = {
   },
 };
 
-export const PLUGIN_WORKFLOW_COMMANDS: readonly Command[] = [create, validate, build, testCommand, devCommand];
+const INSTALL_MARKER = ".agh-install.json";
+const INSTALL_MARKER_SCHEMA = 1;
+
+type InstallProblem = { readonly rule: string; readonly message: string };
+type InstalledFile = { readonly name: string; readonly bytes: number; readonly sha256: string };
+
+type InstallResult = {
+  readonly ok: boolean;
+  readonly package: string;
+  readonly dest: string;
+  readonly folder?: string;
+  readonly id?: string;
+  readonly version?: string;
+  readonly entry?: string;
+  readonly module?: string;
+  readonly files?: readonly InstalledFile[];
+  readonly problems?: readonly InstallProblem[];
+};
+
+type UninstallResult = {
+  readonly ok: boolean;
+  readonly id: string;
+  readonly folder: string;
+  readonly removed: boolean;
+  readonly error?: string;
+};
+
+function safePackageRelative(rel: string): string | undefined {
+  if (rel === "" || rel.includes("\0") || rel.includes("\\") || isAbsolute(rel) || /^[A-Za-z]:/.test(rel)) {
+    return undefined;
+  }
+  const normalized = rel.startsWith("./") ? rel.slice(2) : rel;
+  if (normalized === "") {
+    return undefined;
+  }
+  const parts = normalized.split("/");
+  return parts.every((part) => part !== "" && part !== "." && part !== "..") ? normalized : undefined;
+}
+
+function messageOfError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function packageFilesOf(root: string): { readonly files: readonly string[]; readonly problems: readonly InstallProblem[] } {
+  const files: string[] = [];
+  const problems: InstallProblem[] = [];
+  const walk = (dir: string, prefix: string): void => {
+    let entries: { readonly name: string; isDirectory(): boolean; isFile(): boolean; isSymbolicLink(): boolean }[];
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch (error) {
+      problems.push({ rule: "package-unreadable", message: `${prefix === "" ? "." : prefix}: ${safeText(messageOfError(error), 200)}` });
+      return;
+    }
+    for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
+      const rel = safePackageRelative(prefix === "" ? entry.name : `${prefix}/${entry.name}`);
+      if (rel === undefined) {
+        problems.push({ rule: "path-escape", message: `unsafe package path "${prefix}/${entry.name}"` });
+        continue;
+      }
+      if (entry.isSymbolicLink()) {
+        problems.push({ rule: "symlink-refused", message: `"${rel}" is a symbolic link; a local package may contain only regular files and folders` });
+        continue;
+      }
+      if (entry.isDirectory()) {
+        walk(join(dir, entry.name), rel);
+        continue;
+      }
+      if (!entry.isFile()) {
+        problems.push({ rule: "unsupported-file", message: `"${rel}" is not a regular file` });
+        continue;
+      }
+      if (rel === INSTALL_MARKER) {
+        problems.push({ rule: "reserved-file", message: `the package contains the reserved install marker ${INSTALL_MARKER}` });
+        continue;
+      }
+      files.push(rel);
+    }
+  };
+  walk(resolve(root), "");
+  return { files, problems };
+}
+
+function validateReleasePackage(packageDir: string, hostVersion: string): {
+  readonly id?: string;
+  readonly version?: string;
+  readonly entry?: string;
+  readonly problems: readonly InstallProblem[];
+} {
+  const problems: InstallProblem[] = [];
+  if (!existsSync(join(packageDir, "plugin.json"))) {
+    problems.push({ rule: "manifest-missing", message: "a built release folder needs plugin.json; run agha plugin build first" });
+    return { problems };
+  }
+  if (existsSync(join(packageDir, "package.json"))) {
+    problems.push({ rule: "not-a-built-release", message: "the folder contains package.json; install a built release folder (run agha plugin build) instead of a source project" });
+  }
+  const loaded = loadPluginManifest(packageDir);
+  if (!loaded.ok) {
+    for (const error of loaded.errors) {
+      problems.push({ rule: "manifest-invalid", message: `${error.path}: ${error.message}` });
+    }
+    return { problems };
+  }
+  const manifest = loaded.manifest;
+  if (manifest.minHostVersion !== undefined && !hostVersionSatisfies(hostVersion, manifest.minHostVersion)) {
+    problems.push({ rule: "host-incompatible", message: `requires host ${manifest.minHostVersion} or newer; this CLI is ${hostVersion}` });
+  }
+  let entry: string | undefined;
+  if (manifest.entry === undefined) {
+    if (manifest.entries !== undefined && Object.keys(manifest.entries).length > 0) {
+      problems.push({ rule: "multi-entry-unsupported", message: "local install currently supports a single-entry build (plugin.json entry); a multi-entry release needs an entry selection" });
+    } else {
+      problems.push({ rule: "entry-missing", message: "plugin.json has no entry; build the package with agha plugin build" });
+    }
+  } else {
+    const safe = safePackageRelative(manifest.entry);
+    if (safe === undefined) {
+      problems.push({ rule: "entry-escape", message: `entry "${manifest.entry}" must be a relative path inside the package` });
+    } else {
+      const entryPath = resolve(packageDir, safe);
+      if (!pathInside(packageDir, entryPath)) {
+        problems.push({ rule: "entry-escape", message: `entry "${manifest.entry}" leaves the package folder` });
+      } else {
+        try {
+          const stat = lstatSync(entryPath);
+          if (stat.isSymbolicLink()) {
+            problems.push({ rule: "symlink-refused", message: `entry "${safe}" is a symbolic link` });
+          } else if (!stat.isFile()) {
+            problems.push({ rule: "entry-missing", message: `entry "${safe}" is not a file` });
+          } else {
+            entry = safe;
+          }
+        } catch {
+          problems.push({ rule: "entry-missing", message: `entry "${safe}" does not exist` });
+        }
+      }
+    }
+  }
+  const collected = packageFilesOf(packageDir);
+  problems.push(...collected.problems);
+  if (entry !== undefined && !collected.files.includes(entry)) {
+    problems.push({ rule: "entry-missing", message: `entry "${entry}" was not found among the package files` });
+  }
+  return { id: manifest.id, version: manifest.version, ...(entry === undefined ? {} : { entry }), problems };
+}
+
+function installResultText(result: InstallResult): string {
+  if (!result.ok) {
+    const lines = [
+      renderPairs([
+        ["ok", false],
+        ["package", result.package],
+        ["dest", result.dest],
+      ]),
+      ...(result.problems ?? []).map((problem) => `  - ${problem.rule}: ${problem.message}`),
+    ];
+    return lines.join("\n");
+  }
+  return [
+    `installed ${result.id} ${result.version} -> ${result.folder}`,
+    renderPairs([
+      ["module", result.module],
+      ["entry", result.entry],
+    ]),
+    "files:",
+    ...(result.files ?? []).map((file) => `  ${file.sha256}  ${file.name}`),
+    `activate: add this row to a user plugins file: { id: "${result.id}", module: ${JSON.stringify(result.module)} }`,
+    `remove: remove that row, then run agha plugin uninstall ${result.id} --dest ${JSON.stringify(result.dest)}`,
+  ].join("\n");
+}
+
+const installCommand: Command = {
+  path: ["plugin", "install"],
+  summary: "Install a built local plugin release folder into an explicit destination, offline (no config, grants or trust change)",
+  usage: "<package> --dest <dir>",
+  min: 1,
+  max: 1,
+  client: false,
+  flags: [
+    flag("dest", "string", "Explicit destination base folder; the package is installed to <dest>/<id> (required)", { value: "<dir>" }),
+    flag("host-version", "string", "Host version to check min_host_version against (default: this CLI's version)", { value: "<version>" }),
+  ],
+  examples: ["agha plugin install ./my-plugin/dist/plugins/hello --dest ./plugins"],
+  async run(ctx) {
+    const packageDir = existingFolder(ctx.args[0]!);
+    if (lstatSync(packageDir).isSymbolicLink()) {
+      throw new UsageError(`"${packageDir}" is a symbolic link; pass a real package folder`);
+    }
+    const destFlag = ctx.flags.string("dest");
+    if (destFlag === undefined || destFlag.trim() === "") {
+      throw new UsageError("plugin install needs --dest <dir>: an explicit destination folder (no user config is read or written)");
+    }
+    const dest = resolve(destFlag);
+    const hostVersion = ctx.flags.string("host-version") ?? VERSION;
+    const validation = validateReleasePackage(packageDir, hostVersion);
+    if (validation.problems.length > 0 || validation.id === undefined || validation.entry === undefined || validation.version === undefined) {
+      const result: InstallResult = { ok: false, package: packageDir, dest, ...(validation.id === undefined ? {} : { id: validation.id }), problems: validation.problems };
+      ctx.print(result, () => installResultText(result));
+      return EXIT.failure;
+    }
+    const releaseDir = resolve(dest, validation.id);
+    if (releaseDir === packageDir || pathInside(releaseDir, packageDir) || pathInside(packageDir, releaseDir)) {
+      throw new UsageError(`destination "${releaseDir}" must be outside the package folder "${packageDir}"`);
+    }
+    for (const existing of [dest, releaseDir]) {
+      if (!existsSync(existing)) {
+        continue;
+      }
+      const stat = lstatSync(existing);
+      if (stat.isSymbolicLink()) {
+        throw new UsageError(`"${existing}" is a symbolic link; choose a real destination folder`);
+      }
+      if (!stat.isDirectory()) {
+        throw new UsageError(`"${existing}" exists and is not a folder; choose another --dest`);
+      }
+      if (existing === releaseDir) {
+        throw new UsageError(`"${releaseDir}" already exists; refusing to overwrite an installed plugin folder`);
+      }
+    }
+    const collected = packageFilesOf(packageDir);
+    let createdDirs: string[] = [];
+    let staging = "";
+    const installedFiles: InstalledFile[] = [];
+    const marker = {
+      schema: INSTALL_MARKER_SCHEMA,
+      id: validation.id,
+      version: validation.version,
+      entry: validation.entry,
+      files: installedFiles,
+    };
+    try {
+      createdDirs = ensureDirectory(dest);
+      staging = mkdtempSync(join(dest, ".agh-plugin-install-"));
+      for (const name of collected.files) {
+        const from = join(packageDir, name);
+        const to = join(staging, name);
+        const stat = lstatSync(from);
+        if (stat.isSymbolicLink() || !stat.isFile()) {
+          throw new UsageError(`"${name}" changed while installing; refusing to copy a non-regular file`);
+        }
+        mkdirSync(dirname(to), { recursive: true });
+        copyFileSync(from, to);
+        const bytes = readFileSync(to);
+        installedFiles.push({ name, bytes: bytes.byteLength, sha256: createHash("sha256").update(bytes).digest("hex") });
+      }
+      const copiedEntry = lstatSync(join(staging, validation.entry));
+      if (copiedEntry.isSymbolicLink() || !copiedEntry.isFile()) {
+        throw new UsageError(`entry "${validation.entry}" was not copied as a regular file`);
+      }
+      writeFileSync(join(staging, INSTALL_MARKER), `${JSON.stringify(marker, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
+      if (existsSync(releaseDir)) {
+        throw new UsageError(`"${releaseDir}" already exists; refusing to overwrite an installed plugin folder`);
+      }
+      renameSync(staging, releaseDir);
+      staging = "";
+      const result: InstallResult = {
+        ok: true,
+        package: packageDir,
+        dest,
+        folder: releaseDir,
+        id: validation.id,
+        version: validation.version,
+        entry: validation.entry,
+        module: join(releaseDir, validation.entry),
+        files: installedFiles,
+      };
+      ctx.print(result, () => installResultText(result));
+      return EXIT.ok;
+    } catch (error) {
+      if (error instanceof UsageError) {
+        throw error;
+      }
+      const message = safeText(messageOfError(error), 400);
+      const result: InstallResult = {
+        ok: false,
+        package: packageDir,
+        dest,
+        id: validation.id,
+        folder: releaseDir,
+        problems: [{ rule: "install-failed", message }],
+      };
+      ctx.print(result, () => installResultText(result));
+      return EXIT.failure;
+    } finally {
+      if (staging !== "") {
+        rmSync(staging, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+        cleanupEmptyDirectories(createdDirs);
+      }
+    }
+  },
+};
+
+const uninstallCommand: Command = {
+  path: ["plugin", "uninstall"],
+  summary: "Remove a locally installed plugin package from its explicit destination after checking its install marker and manifest",
+  usage: "<id> --dest <dir>",
+  min: 1,
+  max: 1,
+  client: false,
+  flags: [flag("dest", "string", "Explicit destination base folder the package was installed to (required)", { value: "<dir>" })],
+  examples: ["agha plugin uninstall hello --dest ./plugins"],
+  async run(ctx) {
+    const id = ctx.args[0]!;
+    if (!PLUGIN_ID.test(id)) {
+      throw new UsageError(`"${id}" is not a plugin id`);
+    }
+    const destFlag = ctx.flags.string("dest");
+    if (destFlag === undefined || destFlag.trim() === "") {
+      throw new UsageError("plugin uninstall needs --dest <dir>: the explicit destination folder used at install");
+    }
+    const dest = resolve(destFlag);
+    if (!existsSync(dest) || lstatSync(dest).isSymbolicLink() || !statSync(dest).isDirectory()) {
+      throw new UsageError(`"${dest}" is not a folder`);
+    }
+    const installedDir = resolve(dest, id);
+    if (!pathInside(dest, installedDir)) {
+      throw new UsageError(`"${installedDir}" is outside the destination folder`);
+    }
+    if (!existsSync(installedDir) || lstatSync(installedDir).isSymbolicLink() || !statSync(installedDir).isDirectory()) {
+      throw new UsageError(`"${installedDir}" is not an installed plugin folder`);
+    }
+    const markerFile = join(installedDir, INSTALL_MARKER);
+    if (!existsSync(markerFile)) {
+      throw new UsageError(`"${installedDir}" has no ${INSTALL_MARKER}; refusing to remove a folder that agha plugin install did not create`);
+    }
+    let marker: Record<string, unknown>;
+    try {
+      const parsed = JSON.parse(readFileSync(markerFile, "utf8")) as unknown;
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+        throw new Error("marker must be an object");
+      }
+      marker = parsed as Record<string, unknown>;
+    } catch (error) {
+      throw new UsageError(`cannot read ${INSTALL_MARKER} in "${installedDir}": ${safeText(messageOfError(error), 200)}`);
+    }
+    if (marker["schema"] !== INSTALL_MARKER_SCHEMA || marker["id"] !== id || typeof marker["entry"] !== "string" || safePackageRelative(marker["entry"]) === undefined) {
+      throw new UsageError(`"${installedDir}" has an invalid install marker; refusing to remove it`);
+    }
+    const loaded = loadPluginManifest(installedDir);
+    if (!loaded.ok || loaded.manifest.id !== id) {
+      throw new UsageError(`"${installedDir}" does not contain the manifest of plugin "${id}"; refusing to remove it`);
+    }
+    try {
+      rmSync(installedDir, { recursive: true, force: false, maxRetries: 5, retryDelay: 50 });
+    } catch (error) {
+      throw new Error(`cannot remove "${installedDir}": ${safeText(messageOfError(error), 300)}`);
+    }
+    const result: UninstallResult = { ok: true, id, folder: installedDir, removed: true };
+    ctx.print(result, () => `removed ${id} from ${installedDir}`);
+    return EXIT.ok;
+  },
+};
+
+export const PLUGIN_WORKFLOW_COMMANDS: readonly Command[] = [create, validate, build, testCommand, devCommand, installCommand, uninstallCommand];

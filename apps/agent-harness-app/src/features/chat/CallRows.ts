@@ -1,8 +1,11 @@
+import { EmbeddingPart, UsageCategory } from "@agent-harness/protocol/UsageCategory";
+
 import { formatCacheHit, formatTokens, formatUsd } from "../../lib/Format";
 
 
 export type CallRowInput = {
   readonly purpose: string;
+  readonly category?: UsageCategory;
   readonly step: number;
   readonly inputTokens: number;
   readonly outputTokens: number;
@@ -21,7 +24,7 @@ export type CallRowCells = {
 
 export function callRowCells(call: CallRowInput): CallRowCells {
   return {
-    title: `${call.purpose} ${call.step}`,
+    title: `${call.category === undefined ? "" : `${CATEGORY_LABEL[call.category]} · `}${call.purpose} ${call.step}`,
     figures: [
       ["context", call.context === null ? "-" : `${call.context.reported ? "" : "~"}${formatTokens(call.context.requestTokens)}`],
       ["in", formatTokens(call.inputTokens)],
@@ -30,4 +33,70 @@ export function callRowCells(call: CallRowInput): CallRowCells {
     ],
     cost: call.priced ? formatUsd(call.costUsd) : "unpriced",
   };
+}
+
+export const CATEGORY_LABEL: Readonly<Record<UsageCategory, string>> = {
+  [UsageCategory.Model]: "Model",
+  [UsageCategory.Compaction]: "Compaction",
+  [UsageCategory.TurnSummary]: "Turn summary",
+  [UsageCategory.Memory]: "Memory",
+  [UsageCategory.Embeddings]: "Embeddings",
+  [UsageCategory.Other]: "Other",
+};
+
+export const PART_LABEL: Readonly<Record<EmbeddingPart, string>> = {
+  [EmbeddingPart.Messages]: "Messages (first/last)",
+  [EmbeddingPart.Summaries]: "Summaries",
+  [EmbeddingPart.Memories]: "Memories",
+  [EmbeddingPart.Queries]: "Search queries",
+  [EmbeddingPart.Other]: "Other",
+};
+
+export type CostLineInput = {
+  readonly calls: number;
+  readonly unpricedCalls: number;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly cacheReadTokens: number;
+  readonly cacheWriteTokens: number;
+  readonly costUsd: string | number;
+};
+
+export type CostBreakdownInput = {
+  readonly totalCostUsd?: string | number | undefined;
+  readonly unpricedCalls?: number | undefined;
+  readonly breakdown?: readonly (CostLineInput & { readonly category: UsageCategory; readonly parts: readonly (CostLineInput & { readonly part: EmbeddingPart })[] })[] | undefined;
+};
+
+export type CostRow = { readonly key: string; readonly label: string; readonly part: boolean; readonly cost: string; readonly detail: string };
+
+const notPriced = (count: number): string => (count === 0 ? "" : `${count} not priced`);
+
+function costRow(key: string, label: string, part: boolean, line: CostLineInput): CostRow {
+  const tokens = line.inputTokens + line.outputTokens + line.cacheReadTokens + line.cacheWriteTokens;
+  const detail = [`${formatTokens(tokens)} tokens`, `${line.calls} ${line.calls === 1 ? "call" : "calls"}`, notPriced(line.unpricedCalls)];
+  return {
+    key,
+    label,
+    part,
+    cost: line.unpricedCalls === line.calls ? "not priced" : formatUsd(line.costUsd),
+    detail: detail.filter((text) => text !== "").join(" · "),
+  };
+}
+
+/** The turn's total cost as one value; null while there is no call to total. */
+export function turnTotalText(data: CostBreakdownInput): string | null {
+  const lines = data.breakdown ?? [];
+  const calls = lines.reduce((total, line) => total + line.calls, 0);
+  if (data.totalCostUsd === undefined || calls === 0) return null;
+  const unpriced = data.unpricedCalls ?? 0;
+  if (unpriced === calls) return "not priced";
+  return [formatUsd(data.totalCostUsd), notPriced(unpriced)].filter((text) => text !== "").join(" · ");
+}
+
+export function costRows(data: CostBreakdownInput): readonly CostRow[] {
+  return (data.breakdown ?? []).flatMap((line) => [
+    costRow(line.category, CATEGORY_LABEL[line.category], false, line),
+    ...line.parts.map((part) => costRow(`${line.category}.${part.part}`, PART_LABEL[part.part], true, part)),
+  ]);
 }

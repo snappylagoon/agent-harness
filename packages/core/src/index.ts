@@ -269,3 +269,4 @@ export type { MetadataState, ModelMetadata, ModelMetadataLimit, MetadataRefresh,
 export * from "./Labels";
 export { startStallWatchdog, STALL_WATCHDOG_ENV } from "./StallWatchdog";
 export type { StallWatchdogOptions } from "./StallWatchdog";
+export { EmbeddingPart, EmbeddingPurpose, TURN_MODEL_PURPOSES, UsageCategory, usageSourceOf, type UsageSource } from "./UsageCategory";

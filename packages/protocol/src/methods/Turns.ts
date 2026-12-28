@@ -6,7 +6,7 @@ import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { FeedLine } from "../ws/Feed";
 import { SubscriptionResult } from "../ws/Messages";
 import { cursorParam, limitParam, page } from "../wire/Pagination";
-import { Count, Id, OpenMap, StringMap, Timestamp } from "../wire/Primitives";
+import { Count, Id, Money, OpenMap, StringMap, Timestamp } from "../wire/Primitives";
 import {
   AnswerDuration,
   ContextReference,
@@ -26,6 +26,7 @@ import {
   Turn,
   WaitingOn,
   TurnCall,
+  UsageCategoryLine,
 } from "../wire/Views";
 
 const str = z.string();
@@ -277,7 +278,13 @@ export const turns = methodsOf([
     rest: { verb: "GET", route: `${HARNESS_PREFIX}/sessions/{session_id}/turns/{turn_id}/calls`, status: 200 },
     summary: "The model calls a turn made, in order, each with its tokens, cost and what its request was made of",
     params: z.strictObject({ session_id: sessionId, turn_id: Id }),
-    result: z.object({ turn_id: Id, items: z.array(TurnCall) }),
+    result: z.object({
+      turn_id: Id,
+      items: z.array(TurnCall),
+      total_cost_usd: Money.optional().meta({ description: "Every priced call of the turn, background calls included" }),
+      unpriced_calls: Count.optional().meta({ description: "How many calls of the turn have no price; they are not in the total" }),
+      breakdown: z.array(UsageCategoryLine).optional().meta({ description: "The total by where each part came from" }),
+    }),
     errors: ["turn_not_found"],
     scope: Scope.UsageRead,
     host: "NEW",

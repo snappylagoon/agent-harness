@@ -25,7 +25,7 @@ import { attemptMessageId, latestRunOf, newPersonRun } from "../OperationRuns";
 import { SessionState, SummaryTrigger } from "../records";
 import type { SessionOperationAttempt, SessionOperationRun } from "../records";
 import { SessionJournal } from "../SessionJournal";
-import { offeringPricesOf, recordUsage, settleTurn } from "../Usage";
+import { offeringPricesOf, recordUsage } from "../Usage";
 import { operationContext, operationContextFor, runSettingsOf } from "./SessionOperations";
 import { emitThrough, sideCallContext } from "./SessionSideCalls";
 import { updateSession } from "./Sessions";
@@ -355,15 +355,6 @@ export async function storeSummary(
         at,
         offering: offering === null ? null : await offering(outcome.address),
       });
-      const updatedHead = await env.uow.turns.get(head.id);
-      if (updatedHead !== null) {
-        updatedHead.inputTokens += outcome.usage.inputTokens;
-        updatedHead.outputTokens += outcome.usage.outputTokens;
-        updatedHead.cacheReadTokens += outcome.usage.cacheReadTokens;
-        updatedHead.cacheWriteTokens += outcome.usage.cacheWriteTokens;
-        await settleTurn(env.uow, updatedHead, { spent: null, at, offering });
-        await env.uow.turns.save(updatedHead);
-      }
       await env.uow.commit();
       const stored = await env.uow.summaries.latest(session.id, timeline.id);
       if (stored === null || stored.content !== aiMessageText(outcome.messages[0])) {

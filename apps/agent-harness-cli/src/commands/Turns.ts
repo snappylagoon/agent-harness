@@ -223,7 +223,7 @@ const steer: Command = {
 
 const calls: Command = {
   path: ["turns", "calls"],
-  summary: "The model calls a turn made, with tokens and cost",
+  summary: "The model calls a turn made, with category, tokens and cost",
   usage: "<session-id> <turn-id>",
   min: 2,
   max: 2,
@@ -232,9 +232,17 @@ const calls: Command = {
   examples: ["agha turns calls ses_1 trn_1"],
   async run(ctx) {
     const result = await ctx.client.turns.calls({ sessionId: ctx.args[0]!, turnId: ctx.args[1]! });
+    const lines = (result.breakdown ?? []).flatMap((line) => [
+      [line.category, line.calls, line.inputTokens + line.outputTokens + line.cacheReadTokens + line.cacheWriteTokens, line.costUsd, line.unpricedCalls],
+      ...line.parts.map((part) => [`  ${part.part}`, part.calls, part.inputTokens + part.outputTokens + part.cacheReadTokens + part.cacheWriteTokens, part.costUsd, part.unpricedCalls]),
+    ]);
+    const total = result.totalCostUsd === undefined ? "" : `\ntotal ${result.totalCostUsd} USD${result.unpricedCalls ? `, ${result.unpricedCalls} call(s) not priced` : ""}`;
     ctx.print(result, () =>
       orNone(
-        renderTable(["step", "purpose", "model", "in", "out", "cache read", "cost", "at"], result.items.map((c) => [c.step, c.purpose, c.model, c.inputTokens, c.outputTokens, c.cacheReadTokens, c.priced ? c.costUsd : "unpriced", c.at])),
+        [
+          renderTable(["step", "purpose", "category", "model", "in", "out", "cache read", "cost", "at"], result.items.map((c) => [c.step, c.purpose, c.category ?? "-", c.model, c.inputTokens, c.outputTokens, c.cacheReadTokens, c.priced ? c.costUsd : "unpriced", c.at])),
+          renderTable(["category", "calls", "tokens", "cost", "not priced"], lines),
+        ].join("\n\n") + total,
         result.items.length,
         "model calls",
       ),

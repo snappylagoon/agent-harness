@@ -445,13 +445,19 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
         throw fail("turn_not_found", `no turn ${params.turnId} in this session`);
       }
       if (!turn.ended) {
-        return { turnId: turn.id, items: [] };
+        return { turnId: turn.id, items: [], totalCostUsd: "0", unpricedCalls: 0, breakdown: [] };
       }
       const { components, estimated } = demoComposition(context.timelineTurns(turn.sessionId, turn.timelineId).filter((other) => other.ended && other.depth <= turn.depth));
+      const line = { calls: 1, unpricedCalls: 0, inputTokens: DEMO_INPUT_TOKENS, outputTokens: DEMO_OUTPUT_TOKENS, ...demoCache(turn.depth), costUsd: money(DEMO_CALL_COST) };
       return {
         turnId: turn.id,
+        totalCostUsd: money(DEMO_CALL_COST),
+        unpricedCalls: 0,
+        breakdown: [{ category: "model" as const, ...line, parts: [] }],
         items: [
           {
+            category: "model" as const,
+            part: null,
             messageId: turn.answerMessageId ?? `${turn.id}-call`,
             purpose: "turn",
             step: 1,

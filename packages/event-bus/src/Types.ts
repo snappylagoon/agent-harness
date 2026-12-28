@@ -89,6 +89,7 @@ export const EventType = {
   ProjectPeopleChanged: "project.people_changed",
   TurnCancelRequested: "turn.cancel_requested",
   TurnSteered: "turn.steered",
+  TurnUsageChanged: "turn.usage_changed",
   TurnQueueChanged: "turn_queue.changed",
   HarnessAccountUsageChanged: "harness.account_usage_changed",
   HarnessAvailabilityChanged: "harness.availability_changed",

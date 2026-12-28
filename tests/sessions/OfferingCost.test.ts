@@ -58,6 +58,7 @@ if (prices === null) {
 const offering: OfferingPrices = prices;
 
 class FakeUnit {
+  readonly turns = { lockForUsage: async () => null };
   readonly headers: SessionMessageUsage[] = [];
   readonly items: SessionUsageItem[] = [];
   readonly usage = {
@@ -67,6 +68,7 @@ class FakeUnit {
       return true;
     },
     remove: async (): Promise<void> => undefined,
+    callsOfTurns: async () => this.headers,
     totalsOfTurns: async () =>
       usageTotals({
         messages: this.headers.length,

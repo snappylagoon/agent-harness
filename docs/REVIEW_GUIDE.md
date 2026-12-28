@@ -171,7 +171,7 @@ an owner is charged only for what was sent to the model and came back with no ve
 that is down charges the two oldest owners, never the batch. An owner is `done` only when every non-skipped (part, chunk) key has a vector
 of the pass's model; the old model's vectors are deleted only then.
 
-Invariants: 2, 3, 5 (usage is the tenant's, purpose `memory_embedding`, `NO_SESSION`).
+Invariants: 2, 3, 5 (usage is the owning turn's; with no turn, the tenant's: `memory_embedding`, `NO_SESSION`).
 
 Pinned by: `tests/sessions/EmbedderLocks.test.ts`, `tests/sessions/MemorySafety.test.ts`, `tests/bdd/plugins/SearchE2E/Embedder.feature`, `NoEmbedder.feature`,
 `tests/bdd/plugins/SearchAudit/Chunking.feature`, `tests/bdd/plugins/Memory/Lifecycle.feature`, `tests/bdd/plugins/SearchEmbed/` (the whole folder), `tests/bdd/features/fake/storage_search_embed.feature`.

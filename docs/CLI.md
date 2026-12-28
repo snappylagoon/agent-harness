@@ -248,7 +248,7 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `turns wait <session-id> <turn-id>` | Block until a turn ends and print its state; exit 0 on a final answer, else 9 |
 | `turns cancel <session-id> [turn-id]` | Cancel a turn (the one in flight when no turn id is given) |
 | `turns steer <session-id> <message\|->` | Change the turn in flight: inject a message before its next model call, or redirect it |
-| `turns calls <session-id> <turn-id>` | The model calls a turn made, with tokens and cost |
+| `turns calls <session-id> <turn-id>` | The model calls a turn made, with category, tokens and cost |
 | `feedback rate <session-id> <turn-id> <up\|down>` | Rate an ended turn or one of its messages up or down (an empty --comment clears the comment) |
 | `feedback show <session-id> <turn-id>` | Your rating of a turn or message, and the tally |
 | `feedback rm <session-id> <turn-id>` | Remove your rating of a turn or message |

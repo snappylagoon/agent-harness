@@ -1,5 +1,6 @@
 
-import { type AiCaller, OPERATIONS, isOperationId } from "@agent-harness/core";
+import { type AiCaller, OPERATIONS, isOperationId, usageSourceOf, type UsageSource } from "@agent-harness/core";
+import { turnCostBreakdown, type TurnCostBreakdown } from "../TurnCostBreakdown";
 import { visibilityNothing } from "../Access";
 import { SessionNotFound } from "../Errors";
 import type { SessionMessageContext, SessionMessageUsage, SessionTurnState } from "../records";
@@ -93,6 +94,7 @@ export type ListTurnCallsInput = { readonly caller: AiCaller; readonly sessionId
 export type TurnCall = {
   readonly usage: SessionMessageUsage;
   readonly context: SessionMessageContext | null;
+  readonly source: UsageSource;
   readonly operation: { readonly aspect: string; readonly operation: string; readonly runId: string; readonly attempt: number } | null;
 };
 
@@ -101,7 +103,7 @@ function operationOf(usage: SessionMessageUsage): TurnCall["operation"] {
   return ref === null || !isOperationId(usage.purpose) ? null : { aspect: OPERATIONS[usage.purpose].aspect, operation: usage.purpose, runId: ref.runId, attempt: ref.n };
 }
 
-export async function listTurnCalls(env: SessionEnv, input: ListTurnCallsInput): Promise<{ readonly turnId: string; readonly items: readonly TurnCall[] }> {
+export async function listTurnCalls(env: SessionEnv, input: ListTurnCallsInput): Promise<{ readonly turnId: string; readonly items: readonly TurnCall[] } & TurnCostBreakdown> {
   const session = await loadSession(env, input.sessionId, input.caller);
   const turn = await env.uow.turns.get(input.turnId);
   if (turn === null || turn.sessionId !== session.id) {
@@ -109,5 +111,6 @@ export async function listTurnCalls(env: SessionEnv, input: ListTurnCallsInput):
   }
   const contexts = new Map((await env.uow.usage.contextsOfTurns([turn.id])).map((row) => [row.messageId, row]));
   const calls = [...(await env.uow.usage.callsOfTurns([turn.id]))].sort((a, b) => a.at.getTime() - b.at.getTime() || a.step - b.step);
-  return { turnId: turn.id, items: calls.map((usage) => ({ usage, context: contexts.get(usage.messageId) ?? null, operation: operationOf(usage) })) };
+  const items = calls.map((usage) => ({ usage, context: contexts.get(usage.messageId) ?? null, source: usageSourceOf(usage.purpose), operation: operationOf(usage) }));
+  return { turnId: turn.id, items, ...turnCostBreakdown(calls) };
 }

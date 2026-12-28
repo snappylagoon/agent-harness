@@ -12,9 +12,10 @@ import type { ISessionUnitOfWork } from "./repositories/UnitOfWork";
 import { newJournalPolicy } from "./JournalPolicy";
 import { SummaryTrigger } from "./records/Summary";
 import type { SessionEnv } from "./services/Support";
+import { NO_SESSION } from "./NoSession";
 import { offeringPricesOf, recordUsage } from "./Usage";
 
-export const NO_SESSION = "00000000-0000-0000-0000-000000000000";
+export { NO_SESSION };
 
 export function aiUsageOf(usage: OperationUsage): AiUsage {
   const cacheRead = usage.prompt_tokens_details?.cached_tokens ?? 0;

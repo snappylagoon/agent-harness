@@ -38,6 +38,7 @@ class FakeUnit {
   };
 
   readonly turns = {
+    lockForUsage: async (): Promise<null> => null,
     save: async (): Promise<void> => undefined,
     move: async (): Promise<boolean> => true,
     touch: async (): Promise<boolean> => true,

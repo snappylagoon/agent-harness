@@ -1143,14 +1143,15 @@
             {
               "type": "string",
               "enum": [
-                "job_result"
+                "job_result",
+                "restart_continuation"
               ]
             },
             {
               "type": "null"
             }
           ],
-          "description": "What started the turn when it was not a person's message: `job_result` (an assignment result delivered into the conversation); null for a person's"
+          "description": "What started the turn when it was not a person's message: `job_result` (an assignment result delivered into the conversation), `restart_continuation` (the turn that continues one a restart cut short); null for a person's"
         },
         "job_id": {
           "description": "The job whose result started the turn (the first one when several results were batched into it); null unless `trigger` is set",

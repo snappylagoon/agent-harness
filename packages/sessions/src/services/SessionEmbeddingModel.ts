@@ -1,4 +1,5 @@
 
+import { EmbeddingPurpose } from "@agent-harness/core";
 import { newId } from "@agent-harness/core/Authoring";
 import type { EmbedInput } from "@agent-harness/core/Authoring";
 import { AiEmbeddingPurpose } from "@agent-harness/core/Authoring";
@@ -7,9 +8,15 @@ import type { AiUsage } from "@agent-harness/core/Authoring";
 import type { AiModelCapabilities } from "@agent-harness/core/Authoring";
 import type { MemoryEmbedding } from "../MemoryQuery";
 import { EmbeddingJobState, VectorOwnerKind } from "../records";
-import { billed, offeringPricesOf, recordUsage } from "../Usage";
+import type { TurnOwner } from "../TurnOwner";
+import { billed, offeringPricesOf, recordSharedUsage, recordUsage, type UsageShare } from "../Usage";
 import { type SessionEnv } from "./Support";
-import { EMBEDDING_PURPOSE, NO_SESSION } from "./SessionEmbeddingOutcome";
+import { NO_SESSION } from "./SessionEmbeddingOutcome";
+
+/** What one input embeds, and the turn that owns it (null: no turn does). */
+export type EmbedOwner = { readonly purpose: EmbeddingPurpose; readonly turn: TurnOwner | null };
+
+export const UNOWNED: EmbedOwner = { purpose: EmbeddingPurpose.Unowned, turn: null };
 
 type Client = {
   capabilities(modelId: string): PromiseLike<unknown>;
@@ -63,6 +70,7 @@ async function callModel(
   inputs: readonly EmbedInput[],
   tenant: string,
   counts: Counts,
+  owners: readonly EmbedOwner[],
 ): Promise<Answer> {
   counts.calls += 1;
   let result: unknown;
@@ -80,7 +88,7 @@ async function callModel(
     usage?: AiUsage | null;
     message: { content?: readonly { kind?: string; vector?: readonly number[] }[] };
   };
-  await recordEmbeddingUsage(env, embedding, tenant, done.usage ?? null);
+  await recordEmbeddingUsage(env, embedding, tenant, done.usage ?? null, inputs, owners);
   const vectors = (done.message.content ?? []).filter((part) => part.kind === "embedding").map((part) => [...(part.vector ?? [])]);
   if (vectors.length !== inputs.length || vectors.some((vector) => vector.length === 0)) {
     console.warn(`embedder: ${embedding.model} gave ${vectors.length} vector(s) for ${inputs.length} input(s), not all with a size`);
@@ -89,21 +97,43 @@ async function callModel(
   return { vectors, retryable: true };
 }
 
+/** The size of what one input sends: the weight of its share of the call's bill. */
+function sizeOf(input: EmbedInput): number {
+  return Math.max(1, typeof input === "string" ? input.length : JSON.stringify(input).length);
+}
+
+function sharesOf(inputs: readonly EmbedInput[], owners: readonly EmbedOwner[]): UsageShare[] {
+  const shares = new Map<string, UsageShare>();
+  for (const [index, input] of inputs.entries()) {
+    const { purpose, turn } = owners[index] ?? UNOWNED;
+    const key = turn === null ? "" : `${turn.turnId}|${purpose}`;
+    const held = shares.get(key);
+    const share = held ?? {
+      sessionId: turn?.sessionId ?? NO_SESSION,
+      turnId: turn?.turnId ?? newId(),
+      purpose: turn === null ? EmbeddingPurpose.Unowned : purpose,
+      messageId: turn === null ? EmbeddingPurpose.Unowned : `${purpose}:${newId()}`,
+      weight: 0,
+    };
+    shares.set(key, { ...share, weight: share.weight + sizeOf(input) });
+  }
+  // One order for every drain, so two of them cannot each wait for the other's turn row.
+  return [...shares.values()].sort((a, b) => a.turnId.localeCompare(b.turnId) || a.purpose.localeCompare(b.purpose));
+}
+
 async function recordEmbeddingUsage(
   env: SessionEnv,
   embedding: MemoryEmbedding,
   tenant: string,
   usage: AiUsage | null,
+  inputs: readonly EmbedInput[],
+  owners: readonly EmbedOwner[],
 ): Promise<void> {
   if (usage === null || billed(usage).length === 0) {
     return;
   }
-  await recordUsage(env.uow, {
+  const call = {
     tenant,
-    sessionId: NO_SESSION,
-    turnId: newId(),
-    messageId: EMBEDDING_PURPOSE,
-    purpose: EMBEDDING_PURPOSE,
     step: 0,
     node: null,
     address: embedding.model,
@@ -111,7 +141,15 @@ async function recordEmbeddingUsage(
     usage,
     at: env.clock.now(),
     offering: (await offeringPricesOf(env.client)?.(embedding.model)) ?? null,
-  });
+  };
+  const shares = sharesOf(inputs, owners);
+  const [only] = shares;
+  if (shares.length === 1 && only !== undefined) {
+    const { weight: _weight, ...row } = only;
+    await recordUsage(env.uow, { ...call, ...row });
+  } else {
+    await recordSharedUsage(env.uow, call, shares);
+  }
   await env.uow.commit();
 }
 
@@ -122,6 +160,8 @@ export async function vectorsOf(
   inputs: readonly EmbedInput[],
   tenant: string,
   counts: Counts,
+  /** Parallel to `inputs`. An input with none is tenant spend. */
+  owners: readonly EmbedOwner[] = [],
 ): Promise<Slot[]> {
   const slots: Slot[] = inputs.map(() => ({ vector: null, state: "untried" }));
   const batch = Math.max(1, profile.capabilities.input.inputsPerCall);
@@ -136,7 +176,7 @@ export async function vectorsOf(
   }
   let failures = 0;
   const alone = async (index: number): Promise<void> => {
-    const answer = await callModel(env, embedding, profile.settings, [inputs[index] as EmbedInput], tenant, counts);
+    const answer = await callModel(env, embedding, profile.settings, [inputs[index] as EmbedInput], tenant, counts, [owners[index] ?? UNOWNED]);
     const slot = slots[index] as Slot;
     if (answer.vectors !== null) {
       slot.vector = answer.vectors[0] ?? null;
@@ -155,7 +195,7 @@ export async function vectorsOf(
       await alone(group[0] as number);
       continue;
     }
-    const answer = await callModel(env, embedding, profile.settings, group.map((index) => inputs[index] as EmbedInput), tenant, counts);
+    const answer = await callModel(env, embedding, profile.settings, group.map((index) => inputs[index] as EmbedInput), tenant, counts, group.map((index) => owners[index] ?? UNOWNED));
     if (answer.vectors !== null) {
       group.forEach((index, at) => {
         const slot = slots[index] as Slot;

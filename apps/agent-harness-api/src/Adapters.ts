@@ -223,7 +223,12 @@ export function sessionTraceView(trace: SessionTraceOf): Record<string, unknown>
 export function turnCallsView(out: Awaited<ReturnType<IHost["turnCalls"]>>): Record<string, unknown> {
   return {
     turnId: out.turnId,
-    items: out.items.map(({ usage, context, operation }) => ({
+    totalCostUsd: out.totalCostUsd,
+    unpricedCalls: out.unpricedCalls,
+    breakdown: out.breakdown,
+    items: out.items.map(({ usage, context, operation, source }) => ({
+      category: source.category,
+      part: source.part,
       aspect: operation?.aspect ?? null,
       operation: operation?.operation ?? null,
       runId: operation?.runId ?? null,

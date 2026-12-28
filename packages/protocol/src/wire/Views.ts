@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { CALL_ERROR_KINDS, CAUSE_CATEGORIES, CAUSE_CODES } from "./Errors";
 import { Count, DateOnly, Id, IsoInstant, Money, OpenMap, StringMap, Timestamp } from "./Primitives";
+import { EmbeddingPart, UsageCategory } from "../UsageCategory";
 import { AttentionTier } from "../AttentionTier";
 import { SessionActivity } from "../SessionActivity";
 import { AssignmentState, AssignmentStateCause } from "../AssignmentState";
@@ -886,9 +887,30 @@ export const PromptSnapshot = z.object({
   created_at: nts,
 });
 
+export const UsageCategoryName = z.enum(Object.values(UsageCategory) as [UsageCategory, ...UsageCategory[]]);
+export const EmbeddingPartName = z.enum(Object.values(EmbeddingPart) as [EmbeddingPart, ...EmbeddingPart[]]);
+
+const usageLine = {
+  calls: Count,
+  unpriced_calls: Count,
+  input_tokens: Count,
+  output_tokens: Count,
+  cache_read_tokens: Count,
+  cache_write_tokens: Count,
+  cost_usd: Money.meta({ description: "The sum of the priced calls" }),
+};
+
+export const UsageCategoryLine = z.object({
+  category: UsageCategoryName,
+  ...usageLine,
+  parts: z.array(z.object({ part: EmbeddingPartName, ...usageLine })).meta({ description: "What was embedded; empty except for embeddings" }),
+});
+
 export const TurnCall = z.object({
   message_id: Id,
   purpose: str,
+  category: UsageCategoryName.optional().meta({ description: "Where the spend came from, derived from the purpose" }),
+  part: EmbeddingPartName.nullable().optional().meta({ description: "What was embedded; null for a call that is not an embedding" }),
   step: int,
   model: str,
   provider: nstr,

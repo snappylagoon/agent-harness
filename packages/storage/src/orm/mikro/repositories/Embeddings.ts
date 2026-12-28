@@ -496,7 +496,7 @@ export class MikroEmbeddingJobRepository implements IEmbeddingJobRepository {
           where f.deleted_at is null and u.id in (${ids.map(() => "?").join(", ")})`,
         ids,
       );
-      found.push(...rows.map((row) => ({ id: row.id, tenant: row.tenant, sessionId: row.session_id, content: `${row.label}\n${row.text}` })));
+      found.push(...rows.map((row) => ({ id: row.id, turnId: null, tenant: row.tenant, sessionId: row.session_id, content: `${row.label}\n${row.text}` })));
     }
     return found;
   }
@@ -504,12 +504,12 @@ export class MikroEmbeddingJobRepository implements IEmbeddingJobRepository {
   async summarySources(summaryIds: readonly string[]): Promise<readonly SummarySource[]> {
     const found: SummarySource[] = [];
     for (const ids of chunks(summaryIds)) {
-      const rows = await select<{ id: string; tenant: string; session_id: string; content: string }>(
+      const rows = await select<{ id: string; turn_id: string; tenant: string; session_id: string; content: string }>(
         this.unit,
-        `select id, tenant, session_id, content from session_turn_summaries where content <> '' and id in (${ids.map(() => "?").join(", ")})`,
+        `select id, turn_id, tenant, session_id, content from session_turn_summaries where content <> '' and id in (${ids.map(() => "?").join(", ")})`,
         ids,
       );
-      found.push(...rows.map((row) => ({ id: row.id, tenant: row.tenant, sessionId: row.session_id, content: row.content })));
+      found.push(...rows.map((row) => ({ id: row.id, turnId: row.turn_id, tenant: row.tenant, sessionId: row.session_id, content: row.content })));
     }
     return found;
   }

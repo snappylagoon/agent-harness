@@ -488,46 +488,90 @@ function bareImportParts(specifier: string): { readonly name: string; readonly s
   return { name, subpath };
 }
 
-/** The exact public target a registry package exports for one subpath, authoritative on `exports` and contained in the real package root. */
-function installedPublicTarget(packageRoot: string, manifest: PackageManifest, subpath: string, typeOnly: boolean): string | undefined {
-  const inside = (target: string): string | undefined => {
+const isDeclarationFile = (file: string): boolean => /\.d\.[cm]?ts$/i.test(file);
+const RUNTIME_INDEX_FILES = ["index.ts", "index.tsx", "index.js", "index.jsx", "index.mts", "index.cts", "index.mjs", "index.cjs"] as const;
+const TYPE_INDEX_FILES = [...RUNTIME_INDEX_FILES, "index.d.ts"] as const;
+
+/** Resolve a package-relative target inside the real package root; exports targets must start with `./`. */
+function insidePackage(packageRoot: string, target: string, strict: boolean): string | undefined {
+  if (strict) {
     if (!target.startsWith("./")) {
       return undefined;
     }
-    const file = resolveFile(join(packageRoot, target));
-    if (file === null) {
-      return undefined;
-    }
-    const resolved = toForward(realpathSync(file));
-    return pathInside(packageRoot, resolved) ? resolved : undefined;
-  };
-  const isDeclaration = (file: string): boolean => /\.d\.[cm]?ts$/i.test(file);
-  if (manifest.exports !== undefined && manifest.exports !== null) {
-    const target = resolveExports(manifest.exports, subpath, typeOnly);
-    return target === null ? undefined : inside(target);
-  }
-  if (subpath !== "") {
+  } else if (isAbsoluteSpecifier(target) || target.startsWith("/") || target.startsWith("\\")) {
     return undefined;
   }
+  const file = resolveFile(join(packageRoot, target));
+  if (file === null) {
+    return undefined;
+  }
+  const resolved = toForward(realpathSync(file));
+  return pathInside(packageRoot, resolved) ? resolved : undefined;
+}
+
+/** Whether a package-relative manifest target leaves the package (absolute, lexical escape or symlink). */
+function escapesPackageTarget(packageRoot: string, target: string, strict: boolean): boolean {
+  if (strict) {
+    if (!target.startsWith("./")) {
+      return true;
+    }
+  } else if (isAbsoluteSpecifier(target) || target.startsWith("/") || target.startsWith("\\")) {
+    return true;
+  }
+  const candidate = resolve(packageRoot, target);
+  if (!pathInside(packageRoot, candidate)) {
+    return true;
+  }
+  const file = resolveFile(candidate);
+  if (file === null) {
+    return false;
+  }
+  return !pathInside(packageRoot, toForward(realpathSync(file)));
+}
+
+/** The no-exports root entry: type-only imports prefer `types`, value imports prefer `main` and never a declaration file. */
+function manifestRootEntry(packageRoot: string, manifest: PackageManifest, typeOnly: boolean): string | undefined {
   if (typeOnly && typeof manifest.types === "string") {
-    const resolved = inside(manifest.types);
+    if (escapesPackageTarget(packageRoot, manifest.types, false)) {
+      return undefined;
+    }
+    const resolved = insidePackage(packageRoot, manifest.types, false);
     if (resolved !== undefined) {
       return resolved;
     }
   }
   if (typeof manifest.main === "string") {
-    const resolved = inside(manifest.main);
-    if (resolved !== undefined && (typeOnly || !isDeclaration(resolved))) {
-      return resolved;
+    if (escapesPackageTarget(packageRoot, manifest.main, false)) {
+      return undefined;
+    }
+    const resolved = insidePackage(packageRoot, manifest.main, false);
+    if (resolved !== undefined) {
+      return !typeOnly && isDeclarationFile(resolved) ? undefined : resolved;
     }
   }
-  for (const index of ["index.ts", "index.tsx", "index.js", "index.jsx", "index.mts", "index.cts", "index.mjs", "index.cjs", "index.d.ts"]) {
-    const resolved = inside(`./${index}`);
-    if (resolved !== undefined && (typeOnly || !isDeclaration(resolved))) {
+  for (const index of typeOnly ? TYPE_INDEX_FILES : RUNTIME_INDEX_FILES) {
+    const resolved = insidePackage(packageRoot, `./${index}`, false);
+    if (resolved !== undefined) {
       return resolved;
     }
   }
   return undefined;
+}
+
+/** The exact public target a registry package exports for one subpath, authoritative on `exports` and contained in the real package root. */
+function installedPublicTarget(packageRoot: string, manifest: PackageManifest, subpath: string, typeOnly: boolean): string | undefined {
+  if (manifest.exports !== undefined && manifest.exports !== null) {
+    const target = resolveExports(manifest.exports, subpath, typeOnly);
+    if (target === null) {
+      return undefined;
+    }
+    const resolved = insidePackage(packageRoot, target, true);
+    return resolved !== undefined && !typeOnly && isDeclarationFile(resolved) ? undefined : resolved;
+  }
+  if (subpath !== "") {
+    return undefined;
+  }
+  return manifestRootEntry(packageRoot, manifest, typeOnly);
 }
 
 type InstalledLocation = { readonly kind: "direct" } | { readonly kind: "store"; readonly entry: string };
@@ -675,16 +719,20 @@ function resolvePackage(pkgDir: string, subpath: string, typeOnly: boolean): Res
   const real = realpathSync(pkgDir);
   const manifest = JSON.parse(readFileSync(join(real, "package.json"), "utf8")) as PackageManifest;
   const owner = typeof manifest.name === "string" && manifest.name.length > 0 ? manifest.name : undefined;
-  const target = resolveExports(manifest.exports, subpath, typeOnly);
-  let resolved = realOf(target === null ? null : resolveFile(join(real, target)));
-  if (resolved === undefined) {
-    // Packages without an `exports` map resolve the subpath as a file (or directory).
+  let resolved: string | undefined;
+  if (manifest.exports !== undefined && manifest.exports !== null) {
+    const target = resolveExports(manifest.exports, subpath, typeOnly);
+    resolved = realOf(target === null ? null : resolveFile(join(real, target)));
+    if (resolved === undefined) {
+      resolved = realOf(resolveFile(join(real, subpath)));
+    }
+  } else if (subpath === "") {
+    resolved = manifestRootEntry(toForward(real), manifest, typeOnly);
+  } else {
     resolved = realOf(resolveFile(join(real, subpath)));
   }
-  if (resolved === undefined && subpath === "") {
-    // A bare root import falls back to the declared `main` or `types` entry.
-    const entry = typeof manifest.main === "string" ? manifest.main : typeof manifest.types === "string" ? manifest.types : null;
-    resolved = entry === null ? undefined : realOf(resolveFile(join(real, entry)));
+  if (resolved !== undefined && !typeOnly && isDeclarationFile(resolved)) {
+    resolved = undefined;
   }
   return { resolved: resolved === undefined ? undefined : toForward(resolved), owner };
 }

@@ -7,6 +7,7 @@ import type { ShellSpec } from "@agent-harness/agent";
 import { UI_PLUGINS_DIR_ENV } from "@agent-harness/plugin-ui/Store";
 
 import { BUILTIN_HOOKS, BUILTIN_HOOK_IDS, MAIN_CHECKOUT_ENV, PROTECTED_PATHS, protectedPathDecision, scrubbedResult, secretPathDecision, uiInstallDecision, uiProtectedPathDecision } from "../../packages/host/src/BuiltinHooks";
+import { hostSecrets } from "../../packages/host/src/SecretBindings";
 
 const alnum = (length: number): string => "aB3dE5gH7jK9mN1pQ2rS4tU6vW8xY0zC".repeat(2).slice(0, length);
 
@@ -163,13 +164,13 @@ describe("the UI protected paths guard blocks a write into the live plugins fold
 
 describe("the secret scrub", () => {
   test("takes a look-alike out of text and says how many", () => {
-    const out = scrubbedResult(`ok\nAPI_TOKEN=${alnum(24)}\nAKIAIOSFODNN7EXAMPLE`);
+    const out = scrubbedResult(`ok\nAPI_TOKEN=${alnum(24)}\nAKIAIOSFODNN7EXAMPLE`, hostSecrets);
     expect(out?.text).toBe("ok\nAPI_TOKEN=[secret:detected:named_value]\n[secret:detected:aws_access_key]");
     expect(out?.reason).toContain("2 look-alike secrets");
   });
 
   test.each<[string, unknown]>([["plain text", "3 files changed"], ["a result that is not text", { rows: 3 }]])("leaves %s alone", (_name, response) => {
-    expect(scrubbedResult(response)).toBeNull();
+    expect(scrubbedResult(response, hostSecrets)).toBeNull();
   });
 });
 

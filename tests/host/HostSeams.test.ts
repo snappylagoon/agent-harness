@@ -7,6 +7,7 @@ import type { SessionEnv } from "@agent-harness/sessions/services";
 import { liveSessionEnv } from "../../packages/host/src/Env";
 import type { EnvFixed } from "../../packages/host/src/Env";
 import type { HostSeams } from "../../packages/host/src/HostSeams";
+import type { HostSecrets } from "../../packages/host/src/HostSecrets";
 import { hostSeams } from "../../packages/host/src/SeamBindings";
 import { isOperator as adminIsOperator } from "../../packages/host/src/methods/Admin";
 import { isOperator, isTenantAdmin } from "../../packages/host/src/methods/Config";
@@ -18,6 +19,48 @@ const accessOf = (configure: boolean): SessionEnv["access"] =>
     canConfigureTypes: () => configure,
     visibility: () => ({ everything: configure, tenant: configure ? null : "other" }),
   }) as unknown as SessionEnv["access"];
+
+const quietSecrets = (): HostSecrets => ({
+  store: () => null,
+  redactor: () => null,
+  scrub: (text) => ({ text, found: {} }),
+  countFound: () => 0,
+  setTenantSecret: async () => {},
+  deleteTenantSecret: async () => {},
+});
+
+const fixedWith = (seams: HostSeams, secrets: HostSecrets): EnvFixed =>
+  ({
+    worker: "test-worker",
+    agents: null,
+    cancelPollSeconds: 1,
+    heartbeatSeconds: 1,
+    feed: null,
+    wakeups: null,
+    onRequestExpired: null,
+    onQueueEvent: null,
+    onTurnPending: null,
+    commands: null,
+    hooks: null,
+    searchTimeoutSeconds: null,
+    client: null,
+    openAssignmentUnit: () => {
+      throw new Error("unused in this test");
+    },
+    openUnitNow: () => null,
+    seams,
+    secrets,
+  }) as unknown as EnvFixed;
+
+const seamStub = (over: Partial<HostSeams> = {}): HostSeams => ({
+  access: () => accessOf(true),
+  embedding: () => () => null,
+  extractors: () => null,
+  files: () => null,
+  screen: () => null,
+  trace: () => null,
+  ...over,
+});
 
 describe("host seam contract", () => {
   test("host methods use the injected access seam, not a kernel service", () => {
@@ -72,28 +115,7 @@ describe("host seam contract", () => {
       trace: () => trace,
     };
     const ctx = { get: () => undefined } as unknown as Context;
-    const fixed = {
-      worker: "test-worker",
-      agents: null,
-      cancelPollSeconds: 1,
-      heartbeatSeconds: 1,
-      feed: null,
-      wakeups: null,
-      onRequestExpired: null,
-      onQueueEvent: null,
-      onTurnPending: null,
-      commands: null,
-      hooks: null,
-      searchTimeoutSeconds: null,
-      client: null,
-      openAssignmentUnit: () => {
-        throw new Error("unused in this test");
-      },
-      openUnitNow: () => null,
-      seams,
-    } as unknown as EnvFixed;
-
-    const env = liveSessionEnv(ctx, {} as never, fixed);
+    const env = liveSessionEnv(ctx, {} as never, fixedWith(seams, quietSecrets()));
     expect(env.access).toBe(access);
     expect(env.files).toBe(files);
     expect(env.extractors).toBe(extractors);
@@ -101,5 +123,27 @@ describe("host seam contract", () => {
     expect(env.trace).toBe(trace);
     expect(env.searchEmbedding).toBe(embedding);
     expect(env.memory?.embedding).toBe(embedding);
+  });
+
+  test("the session environment takes its secrets capability from the injected contract", () => {
+    const store = { kind: "injected-store" } as unknown as NonNullable<SessionEnv["secrets"]>;
+    const redactor = { scrub: (text: string) => text.replaceAll("SECRET", "[masked]") } as unknown as NonNullable<SessionEnv["redactor"]>;
+    const trace = { store: {} } as unknown as SessionEnv["trace"];
+    const secrets: HostSecrets = {
+      store: () => store,
+      redactor: () => redactor,
+      scrub: (text) => ({ text: `scrub(${text})`, found: { named_value: 1 } }),
+      countFound: () => 1,
+      setTenantSecret: async () => {},
+      deleteTenantSecret: async () => {},
+    };
+    const ctx = { get: () => undefined } as unknown as Context;
+    const env = liveSessionEnv(ctx, {} as never, fixedWith(seamStub({ screen: () => (text) => `screen:${text}`, trace: () => trace }), secrets));
+
+    expect(env.secrets).toBe(store);
+    expect(env.redactor).toBe(redactor);
+    expect(env.scrubText?.("a SECRET b")).toBe("scrub(a [masked] b)");
+    expect(env.screen?.("SECRET")).toBe("screen:[masked]");
+    expect(env.trace?.redact?.("SECRET")).toBe("[masked]");
   });
 });

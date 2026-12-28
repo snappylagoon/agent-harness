@@ -1,8 +1,8 @@
 import { aiMessageModelText, AiRole } from "@agent-harness/core";
 import type { BusEvent } from "@agent-harness/event-bus";
-import { MemberStatus } from "@agent-harness/plugin-council";
 import type { MemberOutcome } from "@agent-harness/plugin-council";
-import { scrubPatterns } from "@agent-harness/plugin-secrets";
+import type { HostCouncil } from "./HostCouncil";
+import type { HostSecrets } from "./HostSecrets";
 import { SessionTurnState, sessionTurnStateTerminal } from "@agent-harness/sessions";
 import type { Session, SessionTurn } from "@agent-harness/sessions";
 import type { SessionEnv } from "@agent-harness/sessions/services";
@@ -29,19 +29,19 @@ export async function memberOf(env: SessionEnv, session: Session): Promise<Membe
 }
 
 /** What the member's session says now: a turn is still going, or its latest turn ended. */
-export async function outcomeOf(env: SessionEnv, session: Session, turn: SessionTurn): Promise<MemberOutcome> {
+export async function outcomeOf(env: SessionEnv, session: Session, turn: SessionTurn, council: Pick<HostCouncil, "memberStatus">, secrets: Pick<HostSecrets, "scrub">): Promise<MemberOutcome> {
   if (!sessionTurnStateTerminal(turn.state)) return { kind: "working" };
   switch (turn.state) {
     case SessionTurnState.FinalAnswer: {
       const stored = await env.uow.messages.ofTurns([turn.id]);
       const text = [...stored].reverse().map((row) => row.message).find((message) => message.role === AiRole.ASSISTANT && aiMessageModelText(message).trim() !== "");
-      if (text === undefined) return { kind: "settled", result: { status: MemberStatus.Failed, reason: FAILED_REASON } };
+      if (text === undefined) return { kind: "settled", result: { status: council.memberStatus.Failed, reason: FAILED_REASON } };
       return {
         kind: "settled",
         result: {
-          status: MemberStatus.Completed,
+          status: council.memberStatus.Completed,
           reply: {
-            text: scrubPatterns(aiMessageModelText(text)).text,
+            text: secrets.scrub(aiMessageModelText(text)).text,
             childSessionId: session.id,
             ...(turn.model === null ? {} : { model: turn.model }),
             totalTokens: turn.inputTokens + turn.outputTokens,
@@ -53,11 +53,11 @@ export async function outcomeOf(env: SessionEnv, session: Session, turn: Session
       };
     }
     case SessionTurnState.Canceled:
-      return { kind: "settled", result: { status: MemberStatus.Canceled } };
+      return { kind: "settled", result: { status: council.memberStatus.Canceled } };
     case SessionTurnState.TimedOut:
-      return { kind: "settled", result: { status: MemberStatus.TimedOut } };
+      return { kind: "settled", result: { status: council.memberStatus.TimedOut } };
     default:
-      return { kind: "settled", result: { status: MemberStatus.Failed, reason: FAILED_REASON } };
+      return { kind: "settled", result: { status: council.memberStatus.Failed, reason: FAILED_REASON } };
   }
 }
 
@@ -72,7 +72,7 @@ export async function reconcileMemberOf(host: IHost, event: BusEvent): Promise<v
     const member = await memberOf(env, session);
     if (member === null || session.activeTimelineId === null) return null;
     const [turn] = await env.uow.turns.tailOfTimeline(session.activeTimelineId, 1);
-    return turn === undefined ? null : { member, outcome: await outcomeOf(env, session, turn) };
+    return turn === undefined ? null : { member, outcome: await outcomeOf(env, session, turn, host.council, host.secrets) };
   }, "council.member.outcome");
   if (found === null) return;
   await runner.reconcileMember({ sessionId: found.member.originSessionId, runId: found.member.runId, index: found.member.index, outcome: found.outcome, ...(found.member.turnId === null ? {} : { turnId: found.member.turnId }) });

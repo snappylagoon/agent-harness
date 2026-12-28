@@ -29,7 +29,7 @@ test("the six seeds are available with Council disabled, and restarting initiali
   expect((await prompts().list({ scopes: [globalScope] })).rows.map((row) => row.id).sort()).toEqual(PERSONALITY_SEEDS.map((one) => one.id).sort());
   const row = await prompts().get("researcher", [globalScope]);
   await prompts().update("researcher", { name: "Researcher", text: "Edited analytical perspective." }, { scope: globalScope, expectedVersion: row!.version });
-  await initializePersonalities(host.kernel.root);
+  await initializePersonalities(host.kernel.root, host.council);
   expect((await prompts().get("researcher", [globalScope]))?.data["text"]).toBe("Edited analytical perspective.");
 });
 
@@ -51,7 +51,7 @@ test("personality roundtrips without changing agent abilities", () => {
 });
 
 test("an existing binding reads assignment changes on the next turn", async () => {
-  const overlay = boundAgentOverlay(host.kernel.root);
+  const overlay = boundAgentOverlay(host.kernel.root, host.council);
   const session = newSession({ agentRef: "assistant", sessionType: "chat", ownerId: userScope.id });
   const binding = { agentId: "assistant", agentRevision: parsed.revision, role: AgentRole.Primary, definitionSnapshot: { definition, instructions: definition.instructions! } };
   const options = { binding, runtime: null, commit: async () => {} } as unknown as Parameters<typeof overlay>[1];
@@ -67,11 +67,11 @@ test("an existing binding reads assignment changes on the next turn", async () =
 
 test("Council snapshots survive prompt edits and a missing custom prompt clears gracefully", async () => {
   await prompts().create({ name: "Custom", text: "Original perspective." }, { scope: globalScope, id: "custom" });
-  const member = await snapshotCouncilMember(host.kernel.root, userScope.id, { kind: MemberKind.Model, model: "fake", personality: "custom" });
+  const member = await snapshotCouncilMember(host.kernel.root, host.council, userScope.id, { kind: MemberKind.Model, model: "fake", personality: "custom" });
   await prompts().update("custom", { name: "Custom", text: "Changed perspective." }, { scope: globalScope });
   expect(member.personalitySnapshot?.text).toBe("Original perspective.");
   await prompts().delete("custom", { scope: globalScope });
-  expect(await resolvePersonality(host.kernel.root, userScope.id, undefined, undefined, "custom")).toBeNull();
+  expect(await resolvePersonality(host.kernel.root, host.council, userScope.id, undefined, undefined, "custom")).toBeNull();
 });
 
 test.each(["single", "batch"])("built-in prompt deletion is refused through %s writes", async (kind) => {
@@ -83,7 +83,7 @@ test.each(["single", "batch"])("built-in prompt deletion is refused through %s w
 
 test("global prompt edits respect the configuration policy", async () => {
   const root = host.kernel.root;
-  const fakeHost = { kernel: { root }, seams: { access: () => ({ canConfigureTypes: () => false }) }, tenant: host.tenant, withEnv: host.withEnv.bind(host) } as unknown as typeof host;
+  const fakeHost = { kernel: { root }, seams: { access: () => ({ canConfigureTypes: () => false }) }, council: host.council, secrets: host.secrets, tenant: host.tenant, withEnv: host.withEnv.bind(host) } as unknown as typeof host;
   await expect(hostPluginDataUpdate(fakeHost, { caller, plugin: PERSONALITIES_ID, collection: PersonalityCollection.Prompts, id: "analyst", data: { name: "Analyst", text: "Denied." } })).rejects.toThrow("may not write");
 });
 
@@ -98,7 +98,7 @@ test("Council persists resolved members and sends shared instructions and skills
   const reply = { text: "Answer", model: "fake", totalTokens: 1, elapsedMs: 1, endedAt: new Date().toISOString() };
   const port: CouncilPort = {
     prepare: async () => ({ origin, context: "Context data", model: "fake", sessionType: COUNCIL_SESSION_TYPE, skillInstructions: "Selected skill instruction" }),
-    snapshotMember: (member, userId) => snapshotCouncilMember(host.kernel.root, userId, member),
+    snapshotMember: (member, userId) => snapshotCouncilMember(host.kernel.root, host.council, userId, member),
     invoke: async (input) => { invoked.push(input); return reply; },
   };
   const roster = {

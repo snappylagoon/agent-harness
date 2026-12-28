@@ -3,7 +3,6 @@ import { dirname, join, resolve } from "node:path";
 import { AiErrorCode, PROJECTS_ENV } from "@agent-harness/core";
 import type { AiCaller, ProjectRole } from "@agent-harness/core";
 import { Coalescer } from "@agent-harness/core/Coalesce";
-import { liveRedactor, scrubPatterns } from "@agent-harness/plugin-secrets";
 import type { ProjectContextKind } from "@agent-harness/protocol/ProjectContextKind";
 import { EventType } from "@agent-harness/event-bus";
 import type { Project, ProjectPerson, ProjectRepo } from "@agent-harness/sessions";
@@ -21,7 +20,7 @@ import { worktreeWatchOf } from "./ProjectWorktreeWatch";
 import type { WorkspaceStatusView } from "./ProjectWorkspaceStatus";
 
 
-type ProjectsHost = Pick<IHost, "kernel" | "seams" | "tenant" | "withEnv" | "withReadEnv" | "workspaceFoldersFile" | "projectsBase" | "projectsGit" | "bus" | "listProjectWorkspaces" | "listProjectExternalWorktrees">;
+type ProjectsHost = Pick<IHost, "kernel" | "seams" | "secrets" | "tenant" | "withEnv" | "withReadEnv" | "workspaceFoldersFile" | "projectsBase" | "projectsGit" | "bus" | "listProjectWorkspaces" | "listProjectExternalWorktrees">;
 
 export function projectsBaseOf(option: string | undefined, env: NodeJS.ProcessEnv = process.env): string {
   const named = option ?? (env[PROJECTS_ENV] === "" ? undefined : env[PROJECTS_ENV]);
@@ -80,7 +79,7 @@ function contextRootsOf(view: ProjectView): { readonly label: string; readonly p
 
 export async function hostGetProjectContext(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly kind: ProjectContextKind; readonly name: string }): Promise<ProjectContextItem> {
   const view = await run(host, (service) => service.get(input.caller, input.projectId));
-  const redact = (text: string): string => scrubPatterns(liveRedactor(host.kernel.root)?.scrub(text) ?? text).text;
+  const redact = (text: string): string => host.secrets.scrub(host.secrets.redactor(host.kernel.root)?.scrub(text) ?? text).text;
   const item = readProjectContextItem({ roots: contextRootsOf(view), kind: input.kind, name: input.name, redact });
   if (item === null) {
     throw new SessionNotFound(AiErrorCode.FileNotFound, `the project has no ${input.kind} named '${input.name}'`);

@@ -42,7 +42,6 @@ import type { AuthAuditEvent, AuthPluginOptions, AuthService } from "@agent-harn
 import type { ModelsFiles } from "@agent-harness/plugin-models/ModelsFiles";
 import { registryClient, secretResolverOf } from "@agent-harness/plugin-providers";
 import type { CouncilPort } from "@agent-harness/plugin-council";
-import { COUNCIL_SESSION_TYPE, isCouncilConversation } from "@agent-harness/plugin-council";
 import { councilPort } from "./CouncilPort";
 import { reconcileMemberOf } from "./CouncilMembers";
 import { initializePersonalities } from "./Personalities";
@@ -205,7 +204,7 @@ import type { AddWorkspaceFolderInput } from "./methods/WorkspaceFolders";
 import { addSessionFolder, listSessionFolders, removeSessionFolder, setSessionFolderAccess, setSessionProjectFolders } from "./methods/SessionFolders";
 import type { SessionFolderList, SessionFolderRow } from "./methods/SessionFolders";
 import { liveTenant } from "@agent-harness/plugin-seams/Tenant";
-import { envOnlyStore, liveAllowsPlaintext, liveRedactor, liveSecrets, scanRows, scrubPatterns } from "@agent-harness/plugin-secrets";
+import { envOnlyStore, liveAllowsPlaintext, scanRows } from "@agent-harness/plugin-secrets";
 import type { SecretsPluginOptions } from "@agent-harness/plugin-secrets";
 import type { IAiRedactor } from "@agent-harness/agent";
 import type { ISecretStore } from "@agent-harness/sessions/secrets/SecretStore";
@@ -442,7 +441,11 @@ import { branchFromMessageOf, getPromptSnapshotOf, inspectSessionOf, getSessionO
 import type { HostStartAnswerAgainOutput, HostStartEditInput, HostStartRegenerateInput } from "./methods/Sessions";
 import type { IDoctorInput, IDoctorSecrets, IHostReport } from "./Doctor";
 import { liveSessionEnv } from "./Env";
+import { hostCouncil } from "./CouncilBindings";
+import type { HostCouncil } from "./HostCouncil";
 import type { HostSeams } from "./HostSeams";
+import type { HostSecrets } from "./HostSecrets";
+import { hostSecrets } from "./SecretBindings";
 import { hostSeams } from "./SeamBindings";
 import { diffSettings, getSettingsView, listSettingsVersions, restoreSettings, updateSettings } from "./methods/SessionSettings";
 import type { SessionSettingsView } from "./methods/SessionSettings";
@@ -675,6 +678,10 @@ export interface IHost {
   readonly kernel: IKernel;
   /** Narrow seam contract wired once at host composition. */
   readonly seams: HostSeams;
+  /** Narrow Council contract wired once at host composition. */
+  readonly council: HostCouncil;
+  /** Narrow secrets contract wired once at host composition. */
+  readonly secrets: HostSecrets;
   readonly worker: string;
   readonly tenant: string;
   readonly client: AiClient;
@@ -1179,6 +1186,7 @@ export function registryAgentSource(
   assignmentOptions?: (scope: { readonly sessionId: string; readonly projectId: string | null; readonly leadId: string | null }, agentIds: readonly string[]) => Promise<(agentId: string) => IAssignmentOptions>,
   assignmentToolPerAgent = false,
   delegateModels: DelegateModels = async () => undefined,
+  secrets: HostSecrets = hostSecrets,
 ): IAgentSource {
   const git = createGitReader();
   return {
@@ -1220,7 +1228,7 @@ export function registryAgentSource(
       const enabled = (effectiveConfig.agent as { readonly tools?: { readonly enabled?: readonly string[] | null } } | undefined)?.tools?.enabled;
       const folder = sessionWorkspace(root, session.id, agent.tools, enabled);
       const shell = folder === null ? null : sessionShell(root, agent.tools, enabled);
-      const redact = (text: string): string => scrubPatterns(liveRedactor(root)?.scrub(text) ?? text).text;
+      const redact = (text: string): string => secrets.scrub(secrets.redactor(root)?.scrub(text) ?? text).text;
       const chatFolders = folder === null ? null : bindings?.chats.get(session.id) ?? [];
       const scannedContext = scanProjectContextCached({
         roots: scanRootsForSession({ project, folders: chatFolders, workspace: folder }),
@@ -1281,7 +1289,7 @@ export function registryAgentSource(
       const baseSkills = [...(agent.skills ?? []), ...(bound?.inlineSkills ?? []), ...folderSkills];
       const made = await Promise.resolve().then(() => registryAgent(root, {
         name: "agent",
-        redactToolResults: secretsToolRedactor(root),
+        redactToolResults: secretsToolRedactor(root, secrets),
         ...agent,
         ...(harness === undefined ? {} : { harness }),
         ...(assignments === undefined ? {} : { assignments }),
@@ -1314,8 +1322,8 @@ function withOperationModels(agent: HostAgent, models: HostOptions["operationMod
   return { ...agent, settings: { ...agent.settings, operations } as AiAgentConfigInput };
 }
 
-export function boundAgentSource(root: IKernel["root"], agent: HostAgent, systemPrompt?: SystemPromptSource, offerCatalog = false, bindings?: ProjectBindings, onNoteSkipped?: (name: string, error: unknown) => void, meterOf?: (session: Session) => () => Promise<MeterReading | null>, pluginTools?: Parameters<typeof registryAgentSource>[8], onToolOwners?: Parameters<typeof registryAgentSource>[9], assignmentOptions?: Parameters<typeof registryAgentSource>[10], assignmentToolPerAgent = false, delegateModels?: DelegateModels): IAgentSource {
-  return registryAgentSource(root, agent, systemPrompt, boundAgentOverlay(root), offerCatalog, bindings, onNoteSkipped, meterOf, pluginTools, onToolOwners, assignmentOptions, assignmentToolPerAgent, delegateModels);
+export function boundAgentSource(root: IKernel["root"], agent: HostAgent, systemPrompt?: SystemPromptSource, offerCatalog = false, bindings?: ProjectBindings, onNoteSkipped?: (name: string, error: unknown) => void, meterOf?: (session: Session) => () => Promise<MeterReading | null>, pluginTools?: Parameters<typeof registryAgentSource>[8], onToolOwners?: Parameters<typeof registryAgentSource>[9], assignmentOptions?: Parameters<typeof registryAgentSource>[10], assignmentToolPerAgent = false, delegateModels?: DelegateModels, council: HostCouncil = hostCouncil, secrets: HostSecrets = hostSecrets): IAgentSource {
+  return registryAgentSource(root, agent, systemPrompt, boundAgentOverlay(root, council), offerCatalog, bindings, onNoteSkipped, meterOf, pluginTools, onToolOwners, assignmentOptions, assignmentToolPerAgent, delegateModels, secrets);
 }
 
 function dispatcherOf(hooks: HostOptions["hooks"], hostHooks: readonly HookInput[] = []): HookDispatcher {
@@ -1426,7 +1434,7 @@ export async function createHost(options: HostOptions = {}): Promise<IHost> {
   hostRef = host;
   try {
     await host.open();
-    await initializePersonalities(kernel.root);
+    await initializePersonalities(kernel.root, host.council);
     for (const id of await pluginGrants.hydrate()) {
       await kernel.replace(id).catch(() => undefined);
     }
@@ -1451,6 +1459,8 @@ function applyLaunchLimits(limits: HostLaunchLimits): void {
 
 class Host implements IHost {
   readonly seams: HostSeams = hostSeams;
+  readonly council: HostCouncil = hostCouncil;
+  readonly secrets: HostSecrets = hostSecrets;
   get councilPort(): CouncilPort {
     return councilPort(this, this.options.agent?.model);
   }
@@ -1738,7 +1748,7 @@ class Host implements IHost {
       await this.withEnv(async (env) => {
         await seedSessionTypes(env, { caller: HOST_CALLER });
         await seedSessionTypes(env, { caller: HOST_CALLER, definitions: [{
-          code: COUNCIL_SESSION_TYPE, name: "Council", description: "A conversation with a roster of agents and a chair.",
+          code: this.council.sessionType, name: "Council", description: "A conversation with a roster of agents and a chair.",
           runtime: { graph: "operation", harness: null }, config: {}, supersedes: [],
         }] });
         await seedMemoryLabels(env.uow, this.tenant);
@@ -1818,12 +1828,12 @@ class Host implements IHost {
     return {
       worker: this.worker,
       codexQuotaObserver: this.accountUsageState.codex.observe,
-      projectTitleForSession: isCouncilConversation,
+      projectTitleForSession: this.council.isConversation,
       turnWorkflow: councilTurnWorkflow(this),
       agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, withOperationModels(options.agent, options.operationModels), options.systemPrompt, (options.catalogAssignments ?? options.catalogDelegates) === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf({ withEnv: (work) => this.withCurrentEnv(work, "host.meter") }, session), (session, turnId, reserved, toolsEnabled) => pluginTurnTools(this.kernel, session, { ...(turnId === undefined ? {} : { turnId }), reserved, toolsEnabled, enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (session, owners) => this.toolOwners.set(session.id, owners), (scope, agentIds) => pluginAssignmentOptions(this.kernel, agentIds, scope, { enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (options.assignmentToolPerAgent ?? options.delegateToolPerAgent) === true, async (id) => {
         if (!this.kernel.root.harnessRouter.ids().some(name => name.replaceAll("-", "_") === id)) return undefined;
         return (await this.harnesses().modelLists([id], true))[0];
-      })),
+      }, this.council, this.secrets)),
       cancelPollSeconds: options.polling?.cancelSeconds ?? 2,
       heartbeatSeconds: options.polling?.heartbeatSeconds ?? 15,
       feed: this.feed,
@@ -1846,6 +1856,7 @@ class Host implements IHost {
       openAssignmentUnit: () => lazyUnit(storage().unitOfWork("host.assignment")),
       openUnitNow: () => (storage().capabilities.concurrentUnits ? () => lazyUnit(storage().unitOfWork("host.open_unit_now")) : null),
       seams: this.seams,
+      secrets: this.secrets,
     };
   }
 
@@ -1971,7 +1982,7 @@ class Host implements IHost {
   async createSession(input: Omit<CreateSessionInput, "agentRef"> & { readonly agentRef?: string }): Promise<CreateSessionOutput> {
     const agentRef = input.agentRef ?? this.agentRefFor(input.sessionType);
     const generalChat = (input.sessionType ?? "chat") === "chat"
-      && !isCouncilConversation({ sessionType: "chat", labels: input.labels ?? {} });
+      && !this.council.isConversation({ sessionType: "chat", labels: input.labels ?? {} });
     const defaultAgent = generalChat ? [DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT].find((id) => {
       const entry = this.kernel.root.agents.get(id);
       if (entry === undefined) return false;
@@ -2042,7 +2053,7 @@ class Host implements IHost {
   }
 
   private addDbSecrets(): void {
-    const store = liveSecrets(this.kernel.root);
+    const store = this.secrets.store(this.kernel.root);
     if (store === null || store.schemes().includes("db") || !("addProvider" in store)) {
       return;
     }
@@ -2369,7 +2380,7 @@ class Host implements IHost {
     return {
       embedding: { value: this.seams.embedding(this.kernel.root)()?.model ?? "none", ...layerOf("embedding") },
       tenant: { value: this.tenant, ...layerOf("tenant") },
-      secrets: { value: liveSecrets(this.kernel.root)?.schemes().join(", ") ?? "none", ...layerOf("secrets") },
+      secrets: { value: this.secrets.store(this.kernel.root)?.schemes().join(", ") ?? "none", ...layerOf("secrets") },
       storage: { value: storage?.kind ?? null, ...layerOf("storage") },
       auth: { value: this.authenticatorNames(), ...layerOf("auth") },
       worker: { value: this.worker, layer: "code", origin: this.options.worker === undefined ? "default <host name>-<pid>" : "host option" },
@@ -2432,7 +2443,7 @@ class Host implements IHost {
   }
 
   private async secretsFact(): Promise<IDoctorSecrets> {
-    const store = liveSecrets(this.kernel.root);
+    const store = this.secrets.store(this.kernel.root);
     const rows = this.kernel.pluginRows().filter((row) => row.enabled).map((row) => ({ id: row.id, options: row.options }));
     const found = scanRows(rows);
     const checker = store ?? envOnlyStore();

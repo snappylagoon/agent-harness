@@ -2,11 +2,13 @@ import { BuiltinTool, HIGH_RISK_TOOLS, builtinHook, HookDecisionKind, HookEvent,
 import type { HookInput, ShellSpec } from "@agent-harness/agent";
 import { AiPermissionMode, aiPermissionSettingsEffectiveMode, type AiPermissionSettings } from "@agent-harness/agent";
 import { HARNESS_NAME } from "@agent-harness/core";
-import { countFound, scrubPatterns } from "@agent-harness/plugin-secrets";
 import { UI_PLUGINS_DIR_ENV } from "@agent-harness/plugin-ui/Store";
 import { UI_PLUGIN_MANIFEST_FILE, UI_PLUGIN_TOOLS, UiPluginWriteOp } from "@agent-harness/protocol/wire";
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
+
+import { hostSecrets } from "./SecretBindings";
+import type { HostSecrets } from "./HostSecrets";
 
 
 export const BUILTIN_HOOK_IDS = Object.freeze({
@@ -24,12 +26,14 @@ export function secretPathDecision(input: unknown, shell?: ShellSpec["kind"]): {
     : null;
 }
 
-export function scrubbedResult(response: unknown): { readonly text: string; readonly reason: string } | null {
+type ScrubSecrets = Pick<HostSecrets, "scrub" | "countFound">;
+
+export function scrubbedResult(response: unknown, secrets: ScrubSecrets): { readonly text: string; readonly reason: string } | null {
   if (typeof response !== "string") {
     return null;
   }
-  const scrubbed = scrubPatterns(response);
-  const count = countFound(scrubbed.found);
+  const scrubbed = secrets.scrub(response);
+  const count = secrets.countFound(scrubbed.found);
   return count === 0 ? null : { text: scrubbed.text, reason: `${count} look-alike secret${count === 1 ? "" : "s"} scrubbed: ${Object.keys(scrubbed.found).join(", ")}` };
 }
 
@@ -189,7 +193,8 @@ export function protectedPathDecision(input: { readonly toolName: string; readon
   return entry === undefined ? null : { decision: HookDecisionKind.Ask, reason: `${entry} is protected (permissions, guards, auth, secrets, CI or shipped agents): a person decides` };
 }
 
-const BUILTIN_HOOK_SOURCES: readonly HookInput[] = [
+function builtinHookSources(secrets: ScrubSecrets): readonly HookInput[] {
+  return [
   {
     id: BUILTIN_HOOK_IDS.SecretPathGuard,
     event: HookEvent.PreToolUse,
@@ -206,7 +211,7 @@ const BUILTIN_HOOK_SOURCES: readonly HookInput[] = [
     event: HookEvent.PostToolUse,
     kind: HookKind.Gate,
     handler: (payload) => {
-      const scrubbed = scrubbedResult((payload as { tool_response?: unknown }).tool_response);
+      const scrubbed = scrubbedResult((payload as { tool_response?: unknown }).tool_response, secrets);
       return scrubbed === null ? undefined : { decision: HookDecisionKind.Allow, reason: scrubbed.reason, modified_output: scrubbed.text };
     },
   },
@@ -241,6 +246,12 @@ const BUILTIN_HOOK_SOURCES: readonly HookInput[] = [
       return protectedPathDecision({ toolName: p.tool_name ?? "", toolInput: p.tool_input, mainCheckout: given === undefined || given === "" ? null : given, permissions: p.permissions }) ?? undefined;
     },
   },
-];
+  ];
+}
 
-export const BUILTIN_HOOKS: readonly HookInput[] = BUILTIN_HOOK_SOURCES.map(builtinHook);
+/** Build the built-in hooks with the injected secrets capability (the module constant wires the host composition root). */
+export function builtinHooks(secrets: ScrubSecrets): readonly HookInput[] {
+  return builtinHookSources(secrets).map(builtinHook);
+}
+
+export const BUILTIN_HOOKS: readonly HookInput[] = builtinHooks(hostSecrets);

@@ -8,7 +8,7 @@ import type { HarnessModelList } from "@agent-harness/harnesses";
 import { registryCatalogue } from "@agent-harness/plugin-providers";
 import type { AgentForOptions, AgentMissing, IAgentCatalog, Session, SessionAgent } from "@agent-harness/sessions";
 import { SessionRefused } from "@agent-harness/sessions/services";
-import { isCouncilConversation } from "@agent-harness/plugin-council";
+import type { HostCouncil } from "./HostCouncil";
 import { resolvePersonality } from "./Personalities";
 
 type Root = IKernel["root"];
@@ -78,14 +78,14 @@ export function overlayOf(root: Root, binding: SessionAgent): AgentOverlay {
   };
 }
 
-export function boundAgentOverlay(root: Root): AgentOverlayFor {
+export function boundAgentOverlay(root: Root, council: HostCouncil): AgentOverlayFor {
   return async (session, options) => {
     const binding = options.binding;
     if (binding == null || agentRoleOf(binding.role) === null) return null;
     const overlay = overlayOf(root, binding);
     // isCouncilConversation is false for children (parentSessionId check): only the council parent skips personality.
-    const personality = options.personalityResolved || isCouncilConversation(session) ? null
-      : await resolvePersonality(root, session.ownerId, binding.agentId, binding.definitionSnapshot.definition);
+    const personality = options.personalityResolved || council.isConversation(session) ? null
+      : await resolvePersonality(root, council, session.ownerId, binding.agentId, binding.definitionSnapshot.definition);
     return personality === null ? overlay : { ...overlay, instructions: [overlay.instructions, personality.text].filter(Boolean).join("\n\n") };
   };
 }

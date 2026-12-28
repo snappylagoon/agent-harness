@@ -1,8 +1,6 @@
 
 import { AiCallerKind, AiCallerSchema, AiErrorCode } from "@agent-harness/core";
-import { deleteSecret, setSecret } from "@agent-harness/plugin-secrets/Db";
-import type { MasterKeyFn } from "@agent-harness/plugin-secrets/Db";
-import { SecretScope } from "@agent-harness/sessions";
+import type { HostSecretMasterKey } from "../HostSecrets";
 import { OWNER_ONLY, createVisibility } from "@agent-harness/sessions/services";
 import type { IAccessPolicy } from "@agent-harness/sessions/services";
 import { SessionNotFound, SessionRefused } from "@agent-harness/sessions/services";
@@ -98,11 +96,11 @@ export function deliveryWire(record: WebhookDeliveryRecord): WebhookDeliveryWire
 
 const HOST_ADMIN: IAccessPolicy = Object.assign(Object.create(OWNER_ONLY) as IAccessPolicy, { visibility: () => createVisibility({ everything: true }) });
 
-export function webhookSecretPort(host: OpsHost, masterKey: MasterKeyFn): SecretPort {
+export function webhookSecretPort(host: OpsHost, masterKey: HostSecretMasterKey): SecretPort {
   const actor = AiCallerSchema.parse({ id: "host", kind: AiCallerKind.Service });
   return {
     async set(name, value) {
-      await host.withEnv((env) => setSecret(env, { masterKey }, { actor, scope: SecretScope.Tenant, name, value, tenant: host.tenant }), { access: HOST_ADMIN });
+      await host.withEnv((env) => host.secrets.setTenantSecret(env, { actor, name, value, tenant: host.tenant, masterKey }), { access: HOST_ADMIN });
       return `secret:db:${name}`;
     },
     async get(ref) {
@@ -116,7 +114,7 @@ export function webhookSecretPort(host: OpsHost, masterKey: MasterKeyFn): Secret
     },
     async delete(ref) {
       const name = ref.replace(/^secret:db:/, "");
-      await host.withEnv((env) => deleteSecret(env, { actor, scope: SecretScope.Tenant, name, tenant: host.tenant }), { access: HOST_ADMIN }).catch(() => undefined);
+      await host.withEnv((env) => host.secrets.deleteTenantSecret(env, { actor, name, tenant: host.tenant }), { access: HOST_ADMIN }).catch(() => undefined);
     },
   };
 }

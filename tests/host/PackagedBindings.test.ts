@@ -1,17 +1,18 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { appendFileSync, cpSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { configureHostReleases } from "@agent-harness/host/PluginBindings";
-import { councilBindings } from "@agent-harness/host/WaveNineBindings";
+import { dataBindings, toolBindings } from "@agent-harness/host/WaveFiveBindings";
+import { councilBindings, marketplaceBindings, taskBoardBindings, uiBindings } from "@agent-harness/host/WaveNineBindings";
+import { agentBindings, mcpBindings, scriptToolsBindings } from "@agent-harness/host/WaveSixBindings";
 import { GrantStatus, PluginCapability, PluginTrust, RowSource, bootHarness } from "@agent-harness/kernel";
 import type { PluginCapabilityName } from "@agent-harness/kernel";
 import { runRelease } from "../../scripts/PluginRelease";
 
 const REPO = resolve(import.meta.dir, "../..");
-const COUNCIL = join(REPO, "plugins/council");
 const ROSTER = JSON.stringify({
   members: [{ kind: "agent", agentId: "a", harness: "agent-harness" }],
   chair: { kind: "agent", agentId: "chair", harness: "agent-harness" },
@@ -23,6 +24,7 @@ const COMMAND_CONTEXT = {
 } as never;
 const BINDING_MISSING = "council: configureCouncilUiBindings or configureCouncilBindings must be called before using UI helpers";
 const ROSTER_SAVED = { ok: true, message: "Council roster saved", effects: [] };
+const BINDING_PLUGINS = ["agent", "council", "data", "marketplace", "mcp", "providers", "script-tools", "seams", "task-board", "tools", "ui"] as const;
 const temps: string[] = [];
 
 afterAll(() => {
@@ -41,11 +43,17 @@ function link(target: string, destination: string): void {
   symlinkSync(target, destination, process.platform === "win32" ? "junction" : "dir");
 }
 
-async function releaseCouncil(): Promise<string> {
-  const out = temp("council-packaged-release-");
-  await runRelease({ folder: COUNCIL, out, dryRun: false, timeoutSeconds: 30 }, () => {});
+async function releasePlugins(names: readonly string[]): Promise<Readonly<Record<string, string>>> {
+  const out = temp("plugin-releases-");
   link(join(REPO, "node_modules"), join(out, "node_modules"));
-  return join(out, "council");
+  for (const name of names) {
+    await runRelease({ folder: join(REPO, "plugins", name), out, dryRun: false, timeoutSeconds: 30 }, () => {});
+  }
+  return Object.fromEntries(names.map((name) => [name, join(out, name)]));
+}
+
+async function releaseCouncil(): Promise<string> {
+  return (await releasePlugins(["council"])).council!;
 }
 
 function plugins(councilModule: string, source?: typeof RowSource.Marketplace) {
@@ -59,6 +67,15 @@ function plugins(councilModule: string, source?: typeof RowSource.Marketplace) {
 function effectiveOf(kernel: Awaited<ReturnType<typeof bootHarness>>): readonly PluginCapabilityName[] {
   const guard = kernel.lookupGuard("council");
   return typeof guard.effective === "function" ? guard.effective() : guard.effective;
+}
+
+function fakeCouncilBindingRelease(marker: string): string {
+  const dir = temp("council-binding-");
+  writeFileSync(
+    join(dir, "index.js"),
+    `Reflect.set(globalThis, ${JSON.stringify(marker)}, true);\nexport function configureCouncilBindings() {}\n`,
+  );
+  return dir;
 }
 
 describe("packaged bindings", () => {
@@ -141,4 +158,118 @@ describe("packaged bindings", () => {
       await kernel.dispose();
     }
   }, 60_000);
+
+  test("discovers and configures released bindings for all 11 official binding plugins", async () => {
+    const roots = await releasePlugins(BINDING_PLUGINS);
+    const host = await configureHostReleases(BINDING_PLUGINS.map((name) => roots[name]!));
+    expect(host.hostReleases).toHaveLength(BINDING_PLUGINS.length);
+    const load = (name: string, file: string): Promise<Record<string, any>> =>
+      import(pathToFileURL(join(roots[name]!, file)).href) as Promise<Record<string, any>>;
+
+    const agent = await load("agent", "index.js");
+    expect(agent.compactedLoop()).toBeDefined();
+
+    const council = await load("council", "HostBindings.js");
+    expect(council.getCouncilBindings().BuiltinTool).toBe(councilBindings.BuiltinTool);
+
+    const data = await load("data", "HostBindings.js");
+    expect(data.dataBindings().storageOf).toBe(dataBindings.storageOf);
+
+    const marketplace = await load("marketplace", "HostBindings.js");
+    expect(marketplace.getMarketplaceBindings().skillFolders).toBe(marketplaceBindings.skillFolders);
+
+    const mcp = await load("mcp", "HostBindings.js");
+    expect(mcp.mcpBindings().registerRuntime).toBe(mcpBindings.registerRuntime);
+
+    const providers = await load("providers", "index.js");
+    const provider = { id: "test-provider", protocol: "openai", name: "Test" };
+    const entry = providers.bindingEntry(provider, () => ({}));
+    const context = { effect: () => {}, providers: { list: () => [{ id: provider.id, entry }] }, models: { list: () => [] } };
+    expect(() => providers.registryCatalogue(context).providers()).not.toThrow();
+
+    const scriptTools = await load("script-tools", "HostBindings.js");
+    expect(scriptTools.getScriptToolsBindings().runScript).toBe(scriptToolsBindings.runScript);
+
+    const seams = await load("seams", "Extractors.js");
+    expect(seams.buildExtractors({ defaults: true }).kind).toBe("default");
+
+    const taskBoard = await load("task-board", "HostBindings.js");
+    expect(taskBoard.getTaskBoardBindings().scrubPatterns).toBe(taskBoardBindings.scrubPatterns);
+
+    const tools = await load("tools", "HostBindings.js");
+    expect(tools.getToolBindings().tool).toBe(toolBindings.tool);
+
+    const ui = await load("ui", "HostBindings.js");
+    expect(ui.getUiBindings().acceptsRisk).toBe(uiBindings.acceptsRisk);
+
+    expect(agentBindings.AiAgent).toBeDefined();
+    expect(Object.keys(councilBindings)).toContain("BuiltinTool");
+  }, 60_000);
+
+  test("prefers the explicit HostBindings subpath over executing the release root index", async () => {
+    const release = await releaseCouncil();
+    const marker = `__packaged_root_index_${Date.now()}`;
+    appendFileSync(join(release, "index.js"), `\nReflect.set(globalThis, ${JSON.stringify(marker)}, true);\n`);
+    await configureHostReleases([release]);
+    expect(Reflect.get(globalThis, marker)).toBeUndefined();
+    const loaded = await import(pathToFileURL(join(release, "HostBindings.js")).href) as {
+      getCouncilBindings(): Readonly<Record<string, unknown>>;
+    };
+    expect(loaded.getCouncilBindings().BuiltinTool).toBe(councilBindings.BuiltinTool);
+    Reflect.deleteProperty(globalThis, marker);
+  }, 60_000);
+
+  test("does not execute a release whose root index has no binding export", async () => {
+    const marker = `__packaged_non_binding_${Date.now()}`;
+    const dir = temp("council-non-binding-");
+    writeFileSync(
+      join(dir, "plugin.json"),
+      JSON.stringify({ id: "council", title: "Council", description: "Impostor", version: "0.1.0", author: "Agent Harness", category: "review" }),
+    );
+    writeFileSync(
+      join(dir, "index.js"),
+      `// export { configureCouncilBindings }\nReflect.set(globalThis, ${JSON.stringify(marker)}, true);\nexport default { name: "council", apply() {} };\n`,
+    );
+    await configureHostReleases([dir]);
+    expect(Reflect.get(globalThis, marker)).toBeUndefined();
+    Reflect.deleteProperty(globalThis, marker);
+  }, 60_000);
+
+  test.each([
+    ["blank root", [""]],
+    ["whitespace root", ["   "]],
+    ["blank root after a valid release", ["__VALID__", "  "]],
+  ] as const)("refuses %s before importing any binding module", async (_label, roots) => {
+    const marker = `__packaged_blank_root_${Date.now()}`;
+    const valid = fakeCouncilBindingRelease(marker);
+    const supplied = roots.map((root) => (root === "__VALID__" ? valid : root));
+    await expect(configureHostReleases(supplied)).rejects.toThrow("non-empty release folder paths");
+    expect(Reflect.get(globalThis, marker)).toBeUndefined();
+    Reflect.deleteProperty(globalThis, marker);
+  }, 60_000);
+
+  test.each([["HostBindings.js"], ["index.js"]] as const)(
+    "refuses a junction escaping the release folder for %s before import",
+    async (bindingFile) => {
+      const marker = `__packaged_escape_${Date.now()}`;
+      const valid = fakeCouncilBindingRelease(marker);
+      const outside = temp("binding-outside-");
+      writeFileSync(
+        join(outside, "binding.js"),
+        `Reflect.set(globalThis, ${JSON.stringify(marker)}, true);\nexport function configureCouncilBindings() {}\n`,
+      );
+      const escaped = temp("binding-escape-");
+      if (bindingFile === "index.js") {
+        // A non-binding sibling would otherwise be inspected before the escape.
+        mkdirSync(join(escaped, "unused"));
+        link(outside, join(escaped, "index.js"));
+      } else {
+        link(outside, join(escaped, "HostBindings.js"));
+      }
+      await expect(configureHostReleases([valid, escaped])).rejects.toThrow("escapes its release folder");
+      expect(Reflect.get(globalThis, marker)).toBeUndefined();
+      Reflect.deleteProperty(globalThis, marker);
+    },
+    60_000,
+  );
 });

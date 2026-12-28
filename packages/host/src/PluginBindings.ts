@@ -1,5 +1,5 @@
-import { existsSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { HostedTool, AiToolUnion, AiToolFiles } from "@agent-harness/agent";
 import { setDefaultRunningDelegates, setMaxModelStreams } from "@agent-harness/agent/Authoring";
@@ -92,30 +92,71 @@ configureTaskBoardBindings(taskBoardBindings);
 
 export type HostReleaseOptions = { readonly hostReleases: readonly string[] };
 
+type ReleaseBinding = { readonly root: string; readonly file: string; readonly names: readonly string[] };
+
+function hostPathKey(path: string): string {
+  return process.platform === "win32" ? path.toLowerCase() : path;
+}
+
+function inside(root: string, candidate: string): boolean {
+  const rel = relative(hostPathKey(root), hostPathKey(candidate));
+  return rel !== "" && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
+function configureExportsOf(text: string): readonly string[] {
+  const scanned = new Bun.Transpiler({ loader: "js" }).scan(text);
+  return scanned.exports.filter((name) => Object.hasOwn(hostBindings, name));
+}
+
+function bindingFileOf(root: string): ReleaseBinding | undefined {
+  const explicit = join(root, "HostBindings.js");
+  const candidate = existsSync(explicit) ? explicit : join(root, "index.js");
+  if (!existsSync(candidate)) {
+    return undefined;
+  }
+  const real = realpathSync(candidate);
+  if (!inside(root, real)) {
+    throw new TypeError(`host release binding file escapes its release folder: ${candidate}`);
+  }
+  if (!statSync(real).isFile()) {
+    throw new TypeError(`host release binding path is not a file: ${candidate}`);
+  }
+  const names = configureExportsOf(readFileSync(real, "utf8"));
+  return names.length === 0 ? undefined : { root, file: real, names };
+}
+
 /**
  * Initializes explicit official host-supplied packaged releases from their actual
- * loaded modules: configure each release's HostBindings.js with this host's binding
- * values, and return the exact release folders for bootHarness to trust and share.
- * Never called by id, path suffix or manifest: only the folders the host names here.
+ * loaded modules: configure each release's released binding module (HostBindings.js,
+ * or its root index.js when that is the explicit binding module) with this host's
+ * binding values, and return the exact release folders for bootHarness to trust and
+ * share. Never called by id, path suffix or manifest: only the folders the host names.
  */
 export async function configureHostReleases(roots: readonly string[]): Promise<HostReleaseOptions> {
-  const hostReleases: string[] = [];
+  const releases: string[] = [];
   for (const root of roots) {
+    if (typeof root !== "string" || root.trim() === "") {
+      throw new TypeError("host release roots must be non-empty release folder paths");
+    }
     const resolved = resolve(root);
     if (!existsSync(resolved) || !statSync(resolved).isDirectory()) {
       throw new TypeError(`host release "${root}" is not a release folder`);
     }
-    const bindingsFile = join(resolved, "HostBindings.js");
-    if (existsSync(bindingsFile)) {
-      const loaded = await import(pathToFileURL(bindingsFile).href) as Readonly<Record<string, unknown>>;
-      for (const [name, value] of Object.entries(hostBindings)) {
-        const configure = loaded[name];
-        if (typeof configure === "function") {
-          (configure as (bindings: unknown) => void)(value);
-        }
-      }
-    }
-    hostReleases.push(resolved);
+    releases.push(realpathSync(resolved));
   }
-  return { hostReleases };
+  const bindings = releases.flatMap((root) => {
+    const binding = bindingFileOf(root);
+    return binding === undefined ? [] : [binding];
+  });
+  for (const binding of bindings) {
+    const loaded = await import(pathToFileURL(binding.file).href) as Readonly<Record<string, unknown>>;
+    for (const name of binding.names) {
+      const configure = loaded[name];
+      if (typeof configure !== "function") {
+        throw new TypeError(`host release binding "${name}" is not a function in ${binding.file}`);
+      }
+      (configure as (bindings: unknown) => void)(hostBindings[name as keyof typeof hostBindings]);
+    }
+  }
+  return { hostReleases: releases };
 }

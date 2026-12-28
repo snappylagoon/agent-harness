@@ -164,7 +164,7 @@ describe("the engine boundary on this checkout", () => {
     expect(changes([], recorded)).toHaveLength(1);
   });
 
-  test("reports repo-relative violations and the library->plugin ceiling", () => {
+  test("reports repo-relative violations and the library->plugin ceiling only shrinks", () => {
     const diagnostics = lintEngine(ROOT);
 
     for (const diagnostic of diagnostics) {

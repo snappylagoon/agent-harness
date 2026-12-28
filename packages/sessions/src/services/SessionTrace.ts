@@ -7,7 +7,7 @@ import { readTrace } from "../Trace";
 import type { TraceLine, TraceSettings } from "../Trace";
 import { summarizeFeedLine } from "./SessionFeed";
 import type { FeedDetail } from "./SessionFeed";
-import { loadSession } from "./Support";
+import { loadSession } from "./SessionAccess";
 import type { SessionEnv } from "./Support";
 
 export type GetTurnTraceInput = {

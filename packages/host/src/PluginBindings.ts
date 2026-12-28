@@ -5,6 +5,10 @@ import { setDefaultRunningDelegates, setMaxModelStreams } from "@agent-harness/a
 import { bindingFor, defaultProviders, DESCRIBERS } from "@agent-harness/core/BindingComposition";
 import { configureSharedModules } from "@agent-harness/kernel";
 import { configureAgentBindings } from "@agent-harness/plugin-agent";
+import { configureUiBindings } from "@agent-harness/plugin-ui";
+import { configureMarketplaceBindings } from "@agent-harness/plugin-marketplace";
+import { configureCouncilBindings } from "@agent-harness/plugin-council";
+import { configureTaskBoardBindings } from "@agent-harness/plugin-task-board";
 import { configureDataBindings, dataOf } from "@agent-harness/plugin-data";
 import { configureMcpBindings } from "@agent-harness/plugin-mcp";
 import { constantTimeEqual, parseApiToken, refusal } from "@agent-harness/plugin-auth";
@@ -19,6 +23,7 @@ import { configureScriptToolsBindings } from "@agent-harness/plugin-script-tools
 import { configureToolBindings } from "@agent-harness/plugin-tools";
 import { dataBindings, toolBindings } from "./WaveFiveBindings";
 import { agentBindings, mcpBindings, scriptToolsBindings } from "./WaveSixBindings";
+import { uiBindings, marketplaceBindings, councilBindings, taskBoardBindings } from "./WaveNineBindings";
 
 const hostBindingModule = (packageName: string): (() => string | undefined) => () => {
   let root: string;
@@ -42,6 +47,10 @@ configureSharedModules([
   hostBindingModule("@agent-harness/plugin-agent"),
   hostBindingModule("@agent-harness/plugin-mcp"),
   hostBindingModule("@agent-harness/plugin-script-tools"),
+  hostBindingModule("@agent-harness/plugin-ui"),
+  hostBindingModule("@agent-harness/plugin-marketplace"),
+  hostBindingModule("@agent-harness/plugin-council"),
+  hostBindingModule("@agent-harness/plugin-task-board"),
 ]);
 configureHostLimits({ setDefaultRunningDelegates, setMaxModelStreams });
 configureWave8Host({ HostedTool, AiToolUnion, AiToolFiles });
@@ -56,3 +65,7 @@ configureToolBindings(toolBindings);
 configureAgentBindings(agentBindings);
 configureMcpBindings(mcpBindings);
 configureScriptToolsBindings(scriptToolsBindings);
+configureUiBindings(uiBindings);
+configureMarketplaceBindings(marketplaceBindings);
+configureCouncilBindings(councilBindings);
+configureTaskBoardBindings(taskBoardBindings);

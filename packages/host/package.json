@@ -55,7 +55,9 @@
     "@agent-harness/webhooks": "workspace:*",
     "@xterm/headless": "6.0.0",
     "koffi": "3.5.0",
-    "transcribe-cpp": "0.6.0"
+    "transcribe-cpp": "0.6.0",
+    "@agent-harness/ui-sdk": "workspace:*",
+    "@agent-harness/plugin-task-board": "workspace:*"
   },
   "optionalDependencies": {
     "@transcribe-cpp/darwin-arm64-metal": "0.6.0",

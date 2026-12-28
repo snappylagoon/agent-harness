@@ -1,6 +1,4 @@
-import { assertNever, commandNameMatchesAny } from "@agent-harness/core";
-import { UserPromptOrigin } from "@agent-harness/kernel";
-import type { IUserPromptEntry } from "@agent-harness/kernel";
+import { assertNever, commandNameMatchesAny, UserPromptOrigin, type IUserPromptEntry } from "@agent-harness/plugin-sdk";
 
 export const UserPromptStanding = {
   Active: "active",

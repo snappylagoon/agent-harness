@@ -1,6 +1,4 @@
-import { USER_PROMPT_NAME } from "@agent-harness/core";
-import { CommandArgumentType } from "@agent-harness/kernel";
-import type { ICommandArgument, IUserPromptEntry, UserPromptOrigin } from "@agent-harness/kernel";
+import { USER_PROMPT_NAME, CommandArgumentType, type ICommandArgument, type IUserPromptEntry, type UserPromptOrigin } from "@agent-harness/plugin-sdk";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 

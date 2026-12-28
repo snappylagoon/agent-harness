@@ -1,5 +1,4 @@
-import { AiErrorCode, OPERATIONS } from "@agent-harness/core";
-import { definePlugin, PluginCapability } from "@agent-harness/kernel";
+import { AiErrorCode, OPERATIONS, definePlugin, PluginCapability } from "@agent-harness/plugin-sdk";
 
 import { builtinPrompt } from "./Defaults";
 import { editablePrompts, fileTextOf, knownPrompt, promptSnapshot, readOverride, refusalOf, removeOverride, writeOverride } from "./Edit";

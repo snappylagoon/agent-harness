@@ -1,5 +1,4 @@
-import { LastGoodSet, PluginCapability, Service, UserPromptOrigin, definePlugin, watchFiles } from "@agent-harness/kernel";
-import type { Context, IUserPromptEntry, IUserPromptsWorkspaceService, IWorkspaceUserPrompt } from "@agent-harness/kernel";
+import { LastGoodSet, PluginCapability, Service, UserPromptOrigin, definePlugin, watchFiles, type Context, type IUserPromptEntry, type IUserPromptsWorkspaceService, type IWorkspaceUserPrompt } from "@agent-harness/plugin-sdk";
 import { copyFileSync, existsSync, type FSWatcher, mkdirSync, statSync, watch } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 

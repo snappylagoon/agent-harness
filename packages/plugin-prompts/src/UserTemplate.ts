@@ -1,4 +1,4 @@
-import type { CommandValues, ICommandArgument, IUserPromptEntry } from "@agent-harness/kernel";
+import type { CommandValues, ICommandArgument, IUserPromptEntry } from "@agent-harness/plugin-sdk";
 
 export function userPromptArgumentHint(entry: Pick<IUserPromptEntry, "argumentHint" | "arguments">): string {
   if (entry.argumentHint !== undefined) {

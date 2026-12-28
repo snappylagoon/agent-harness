@@ -1,4 +1,4 @@
-import { PluginCapability, UserPromptOrigin, definePlugin } from "@agent-harness/kernel";
+import { PluginCapability, UserPromptOrigin, definePlugin } from "@agent-harness/plugin-sdk";
 
 import { parseUserPromptFile } from "./UserMarkdown";
 

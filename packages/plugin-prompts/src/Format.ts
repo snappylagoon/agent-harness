@@ -1,7 +1,4 @@
-import type { IPromptEntry } from "@agent-harness/kernel";
-
-import { AiPromptSchema } from "@agent-harness/core/Prompt";
-import type { AiPrompt } from "@agent-harness/core/Prompt";
+import { AiPromptSchema, type AiPrompt, type IPromptEntry } from "@agent-harness/plugin-sdk";
 import { builtinPrompt, isPromptOperation, PROMPT_OPERATIONS } from "./Defaults";
 
 export interface IPromptSpec {

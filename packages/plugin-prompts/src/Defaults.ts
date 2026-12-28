@@ -1,6 +1,4 @@
-import { AiPromptSchema } from "@agent-harness/core/Prompt";
-import { type AiPrompt, OPERATION_PROMPT_IDS, type OperationPromptId } from "@agent-harness/core";
-import * as Prompts from "@agent-harness/core/operations/Prompts";
+import { AiPromptSchema, type AiPrompt, OPERATION_PROMPT_IDS, type OperationPromptId, Prompts } from "@agent-harness/plugin-sdk";
 
 export const PROMPT_OPERATIONS: readonly OperationPromptId[] = OPERATION_PROMPT_IDS;
 export type PromptOperation = OperationPromptId;

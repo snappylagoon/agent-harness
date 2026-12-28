@@ -1,6 +1,5 @@
-import { AgentScope, agentToYaml } from "@agent-harness/core";
-import type { AgentDefinition, AgentParsed } from "@agent-harness/core";
-import type { IAgentEntry } from "@agent-harness/kernel";
+import { AgentScope, agentToYaml } from "@agent-harness/plugin-sdk";
+import type { AgentDefinition, AgentParsed, IAgentEntry } from "@agent-harness/plugin-sdk";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 

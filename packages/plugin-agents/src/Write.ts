@@ -1,5 +1,5 @@
-import { AgentScope, agentToYaml, checkAgent } from "@agent-harness/core";
-import type { AgentFileError } from "@agent-harness/core";
+import { AgentScope, agentToYaml, checkAgent } from "@agent-harness/plugin-sdk";
+import type { AgentFileError } from "@agent-harness/plugin-sdk";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 

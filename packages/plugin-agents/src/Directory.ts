@@ -1,12 +1,10 @@
-import { AgentScope, DEFAULT_PROJECT_AGENT, parseAgentYaml } from "@agent-harness/core";
-import type { AgentDefinition } from "@agent-harness/core";
-import { LastGoodSet, definePlugin, watchFiles, PluginCapability } from "@agent-harness/kernel";
-import type { Context, IAgentEntry } from "@agent-harness/kernel";
-import { Service } from "@deepseek-ai/cordis";
+/// <reference path="./Yaml.d.ts" />
+import { AgentScope, DEFAULT_PROJECT_AGENT, LastGoodSet, PluginCapability, Service, definePlugin, parseAgentYaml, watchFiles } from "@agent-harness/plugin-sdk";
+import type { AgentDefinition, Context, IAgentEntry } from "@agent-harness/plugin-sdk";
 import { type FSWatcher, mkdirSync, readFileSync, readdirSync, statSync, watch } from "node:fs";
 import { join, resolve } from "node:path";
 
-import assistant from "../../../config/agents/assistant.agent.yaml" with { type: "text" };
+import assistant from "./assistant.agent.yaml" with { type: "text" };
 import { AGENT_FILE_SUFFIX, PROJECT_AGENTS_FOLDER, agentEntryOf, agentIdOf, agentKeyOf, agentSnapshot, canEditScope, instructionsFileTextOf, shadowAgents } from "./Resolve";
 import type { IAgentRead, IAgentWarning } from "./Resolve";
 import { takeOwnWrite } from "./Write";

@@ -1,7 +1,6 @@
-import { AgentScope, agentToYaml, checkAgent } from "@agent-harness/core";
+import { AgentScope, agentToYaml, checkAgent } from "@agent-harness/plugin-sdk";
+import type { AgentDefinition, AgentFileError, AgentInlineSkill, AgentSkillEntry } from "@agent-harness/plugin-sdk";
 import { zipSync } from "fflate";
-
-import type { AgentDefinition, AgentFileError, AgentInlineSkill, AgentSkillEntry } from "@agent-harness/core";
 
 export interface IInlineSkillSource {
   readonly description: string;

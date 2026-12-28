@@ -8,5 +8,13 @@
   "experimental": false,
   "capabilities": [
     "contribute_agents"
-  ]
+  ],
+  "entries": {
+    "Directory": {
+      "name": "agents-directory",
+      "capabilities": [
+        "contribute_agents"
+      ]
+    }
+  }
 }

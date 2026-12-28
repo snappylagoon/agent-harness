@@ -1,5 +1,4 @@
-import { LastGoodSet, Service, definePlugin, watchFiles, PluginCapability } from "@agent-harness/kernel";
-import type { Context, IPromptEntry } from "@agent-harness/kernel";
+import { LastGoodSet, Service, definePlugin, watchFiles, PluginCapability, type Context, type IPromptEntry } from "@agent-harness/plugin-sdk";
 import { type FSWatcher, existsSync, readdirSync, readFileSync, statSync, watch } from "node:fs";
 import { basename, join, resolve } from "node:path";
 

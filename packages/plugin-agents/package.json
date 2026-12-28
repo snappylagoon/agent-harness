@@ -9,17 +9,16 @@
     "./Directory": "./src/Directory.ts",
     "./Write": "./src/Write.ts",
     "./Export": "./src/Export.ts",
-    "./Resolve": "./src/Resolve.ts",
-    "./*": {
-      "repo": "./src/*.ts"
-    }
+    "./Resolve": "./src/Resolve.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
+  "peerDependencies": {
+    "@agent-harness/plugin-sdk": "^0.1.0",
+    "@deepseek-ai/cordis": "^4.1.0"
+  },
   "dependencies": {
-    "@agent-harness/core": "workspace:*",
-    "@agent-harness/kernel": "workspace:*",
     "fflate": "0.8.2"
   },
   "devDependencies": {

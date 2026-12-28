@@ -83,6 +83,9 @@
       "@agent-harness/plugin-lint/*": [
         "./packages/plugin-lint/src/*"
       ],
+      "@agent-harness/plugin-sdk/*": [
+        "./packages/plugin-sdk/src/*"
+      ],
       "@agent-harness/plugin-clock/*": [
         "./packages/plugin-clock/src/*"
       ],

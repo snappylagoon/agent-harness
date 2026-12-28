@@ -15,7 +15,15 @@ export type ReleaseOptions = { readonly folder: string; readonly out: string; re
 
 export type ReleaseAsset = { readonly target: string; readonly source?: string; readonly kind: "manifest" | "entry" | "styles" };
 
-export type ReleasePlan = { readonly id: string; readonly manifest: PluginManifest; readonly entrySource: string; readonly assets: readonly ReleaseAsset[] };
+export type ReleaseEntry = { readonly key: string; readonly source: string; readonly outFile: string };
+
+export type ReleasePlan = {
+  readonly id: string;
+  readonly manifest: PluginManifest;
+  readonly entrySource: string;
+  readonly entries: readonly ReleaseEntry[];
+  readonly assets: readonly ReleaseAsset[];
+};
 
 export function parseArgs(argv: readonly string[]): ReleaseOptions {
   let folder: string | undefined;
@@ -53,18 +61,32 @@ export function parseArgs(argv: readonly string[]): ReleaseOptions {
   return { folder, out, dryRun, timeoutSeconds };
 }
 
-function exportsRoot(folder: string): string | undefined {
+function packageExports(folder: string): Readonly<Record<string, unknown>> {
   const file = join(folder, "package.json");
   if (!existsSync(file)) {
-    return undefined;
+    return {};
   }
   const pkg = JSON.parse(readFileSync(file, "utf8")) as { exports?: unknown };
-  const root = typeof pkg.exports === "object" && pkg.exports !== null ? (pkg.exports as Record<string, unknown>)["."] : undefined;
-  return typeof root === "string" ? root : undefined;
+  return typeof pkg.exports === "object" && pkg.exports !== null && !Array.isArray(pkg.exports)
+    ? (pkg.exports as Record<string, unknown>)
+    : {};
+}
+
+function exportSource(folder: string, value: unknown): string | undefined {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  const candidates = ["repo", "types", "default", "import", "require", "bun"]
+    .flatMap((condition) => (typeof record[condition] === "string" ? [record[condition] as string] : []));
+  return candidates.find((candidate) => existsSync(resolve(folder, candidate))) ?? candidates[0];
 }
 
 export function entryOf(folder: string, manifest: PluginManifest): string {
-  return manifest.entry ?? exportsRoot(folder) ?? FALLBACK_ENTRY;
+  return manifest.entry ?? exportSource(folder, packageExports(folder)["."]) ?? FALLBACK_ENTRY;
 }
 
 export function stylesOf(folder: string): string | undefined {
@@ -81,7 +103,41 @@ export function releaseManifest(folder: string): PluginManifest {
   if (!loaded.ok) {
     throw new Error(`manifest of ${folder}: ${loaded.errors.map((e) => `${e.path}: ${e.message}`).join("; ")}`);
   }
+  const entries = loaded.manifest.entries;
+  if (entries !== undefined && Object.keys(entries).length > 0) {
+    if (loaded.manifest.entry !== undefined) {
+      throw new Error(`manifest of ${folder}: declare either "entry" or "entries", not both`);
+    }
+    return { ...loaded.manifest };
+  }
   return { ...loaded.manifest, entry: RELEASE_ENTRY };
+}
+
+function releaseEntries(folder: string, manifest: PluginManifest, exports: Readonly<Record<string, unknown>>): ReleaseEntry[] {
+  const entries = manifest.entries;
+  if (entries === undefined || Object.keys(entries).length === 0) {
+    return [];
+  }
+  const seen = new Set<string>([RELEASE_ENTRY.toLowerCase()]);
+  return Object.keys(entries).map((key) => {
+    const exportKey = `./${key}`;
+    if (!Object.hasOwn(exports, exportKey)) {
+      throw new Error(`manifest entry "${key}" needs a package export "${exportKey}"`);
+    }
+    const source = exportSource(folder, exports[exportKey]);
+    if (source === undefined) {
+      throw new Error(`manifest entry "${key}" export "${exportKey}" has no source target`);
+    }
+    if (!existsSync(resolve(folder, source))) {
+      throw new Error(`manifest entry "${key}" source "${source}" does not exist`);
+    }
+    const outFile = `${key}.js`;
+    if (seen.has(outFile.toLowerCase())) {
+      throw new Error(`manifest entry "${key}" release file "${outFile}" collides with another artifact`);
+    }
+    seen.add(outFile.toLowerCase());
+    return { key, source, outFile };
+  });
 }
 
 export function releaseLayout(folder: string): ReleasePlan {
@@ -89,16 +145,19 @@ export function releaseLayout(folder: string): ReleasePlan {
   if (!loaded.ok) {
     throw new Error(`manifest of ${folder}: ${loaded.errors.map((e) => `${e.path}: ${e.message}`).join("; ")}`);
   }
-  const entrySource = entryOf(folder, loaded.manifest);
+  const exports = packageExports(folder);
+  const entrySource = loaded.manifest.entry ?? exportSource(folder, exports["."]) ?? FALLBACK_ENTRY;
   const manifest = releaseManifest(folder);
+  const entries = releaseEntries(folder, manifest, exports);
   const manifestSource = join(folder, MANIFEST_FILE);
   const styles = stylesOf(folder);
   const assets: ReleaseAsset[] = [
     { target: MANIFEST_FILE, kind: "manifest", ...(existsSync(manifestSource) ? { source: manifestSource } : {}) },
     { target: RELEASE_ENTRY, kind: "entry", source: join(folder, entrySource) },
+    ...entries.map((entry): ReleaseAsset => ({ target: entry.outFile, kind: "entry", source: join(folder, entry.source) })),
     ...(styles === undefined ? [] : [{ target: RELEASE_STYLES, kind: "styles" as const, source: join(folder, styles) }]),
   ];
-  return { id: manifest.id, manifest, entrySource, assets };
+  return { id: manifest.id, manifest, entrySource, entries, assets };
 }
 
 export function releaseAssets(folder: string): string[] {

@@ -23,8 +23,9 @@ The code declares these plugins. See `src/` for the exact definitions.
 
 A release is one folder:
 
-- `plugin.json`: the manifest, with `entry` set to `index.js`.
-- `index.js`: the bundled entry. Packages `@agent-harness/*` stay external.
+- `plugin.json`: the manifest. A single-entry plugin sets `entry` to `index.js`; a multi-entry plugin keeps its `entries` and ships one `<Entry>.js` per entry.
+- `index.js`: the bundled root entry. Packages `@agent-harness/*` stay external.
+- `<Entry>.js` (for example `System.js` and `Manual.js`): one bundled module per manifest entry. Packages `@agent-harness/*` stay external.
 - `styles.css`: optional. The script copies it when the folder has one (in the root or in `src/`).
 
 ## Build a release

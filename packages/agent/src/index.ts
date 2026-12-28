@@ -178,6 +178,7 @@ export type {
 } from "./records/Messages";
 export { AiTurnOutcome, AiTurnOutcomeSchema } from "./records/Outcome";
 export { AiContextCompactedExtension } from "./records/Messages";
+export { compactionLimits } from "./default/compaction/Budget";
 export { AiMemoryRecalledExtension } from "./records/Recall";
 export { usageTotal } from "./records/Usage";
 export { AiGraphRouting, AiOfferSchema, aiGraphRoutingLevel } from "./records/Routing";

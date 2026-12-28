@@ -216,6 +216,7 @@ export function createOperations(context: DemoContext): DemoOperations {
         head.separators.push({
           kind: "compacted",
           summaryId: `${session.id}-summary-${revision}`,
+          summaryMessageId: null,
           revision,
           turnsCovered: ended,
           tokensBefore: result.tokensBefore,

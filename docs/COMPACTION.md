@@ -125,7 +125,7 @@ Settings > Sessions has nine views: General, Title, Decisions, Memory, Summaries
 
 A compaction is one row of the turn. While turn summaries run, the status reads "Summarizing N turns" (`operation.started` of
 `summaries.turn` with `count`). Then it reads "Compacting context" (`compaction.context`). The stored separator then shows
-"Context compacted" with the tokens before and after. The row is a `compaction` part of the turn (`feed/Reducer.ts`).
+"Context compacted" with the tokens before and after. The row is a `compaction` part of the turn (`feed/Reducer.ts`). When a compaction fails, the row adds the reason, live and after a reload.
 
 ## Checkpoints (background summaries)
 

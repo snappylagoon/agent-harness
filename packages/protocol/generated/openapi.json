@@ -97894,14 +97894,15 @@
               {
                 "type": "string",
                 "enum": [
-                  "job_result"
+                  "job_result",
+                  "restart_continuation"
                 ]
               },
               {
                 "type": "null"
               }
             ],
-            "description": "What started the turn when it was not a person's message: `job_result` (an assignment result delivered into the conversation); null for a person's"
+            "description": "What started the turn when it was not a person's message: `job_result` (an assignment result delivered into the conversation), `restart_continuation` (the turn that continues one a restart cut short); null for a person's"
           },
           "job_id": {
             "description": "The job whose result started the turn (the first one when several results were batched into it); null unless `trigger` is set",
@@ -99575,6 +99576,31 @@
                   "string",
                   "null"
                 ]
+              },
+              "previous": {
+                "type": "object",
+                "properties": {
+                  "used": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "window": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "used",
+                  "window"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -99669,6 +99695,19 @@
           "window_tokens": {
             "default": null,
             "description": "The context window the running harness reported with the last request; null when it reported none or the measurement is stale",
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "compaction_trigger": {
+            "default": null,
+            "description": "The input size in tokens over which the next model call is compacted; null when compaction is off, another harness owns the context, or the model's limits are not known",
             "anyOf": [
               {
                 "type": "integer",
@@ -99916,6 +99955,7 @@
           "input_cost_usd",
           "output_cost_usd",
           "window_tokens",
+          "compaction_trigger",
           "route",
           "harness_session_id",
           "components",

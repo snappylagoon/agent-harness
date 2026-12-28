@@ -7,11 +7,11 @@ import { chmodSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs
 import { join } from "node:path";
 import { z } from "zod";
 
-import { AiCallerKind, AiCallerSchema, AiErrorCode } from "@agent-harness/core";
-import { definePlugin } from "@agent-harness/kernel";
-import { constantTimeEqual, parseApiToken, refusal } from "@agent-harness/plugin-auth";
-import type { AuthService } from "@agent-harness/plugin-auth";
-import type { IAuthCredential, IAuthRefusal, IAuthResult, IAuthenticator } from "@agent-harness/sessions/auth/Authenticator";
+import { AiCallerKind, AiCallerSchema, AiErrorCode } from "@agent-harness/plugin-sdk";
+import { definePlugin } from "@agent-harness/plugin-sdk";
+import { constantTimeEqual, parseApiToken, refusal } from "./HostBindings";
+import type { AuthService } from "./HostBindings";
+import type { IAuthCredential, IAuthRefusal, IAuthResult, IAuthenticator } from "@agent-harness/plugin-sdk";
 
 /** The fixed 12-character id of the door token. */
 export const STRESS_DOOR_TOKEN_ID = "StressDoor01";

@@ -1,7 +1,7 @@
-import { definePlugin } from "@agent-harness/kernel";
+import { definePlugin } from "@agent-harness/plugin-sdk";
 import { z } from "zod";
 
-import { BINDING_SHAPE_CHAT } from "@agent-harness/core/Execution";
+import { BINDING_SHAPE_CHAT } from "@agent-harness/plugin-sdk";
 import {
   type ChatRoute,
   type EmbedRequest,
@@ -17,12 +17,12 @@ import {
   type ChatResult,
   AiCallErrorKind,
   aiCallError,
-} from "@agent-harness/core";
-import type { ChatStreamItem } from "@agent-harness/core/Execution";
-import { AiFileMedium } from "@agent-harness/core/BrowserInput";
-import { AiProviderModelSchema, AiProviderSchema, modelSettingsOf } from "@agent-harness/core/models/Catalogue";
-import { multimodalInEmbeddingOut, multimodalInTextOut, textInEmbeddingOut } from "@agent-harness/core/models/Capabilities";
-import { modelAddress, modelEntry } from "@agent-harness/plugin-models/Entry";
+} from "@agent-harness/plugin-sdk";
+import type { ChatStreamItem } from "@agent-harness/plugin-sdk";
+import { AiFileMedium } from "@agent-harness/plugin-sdk";
+import { AiProviderModelSchema, AiProviderSchema, modelSettingsOf } from "@agent-harness/plugin-sdk";
+import { multimodalInEmbeddingOut, multimodalInTextOut, textInEmbeddingOut } from "@agent-harness/plugin-sdk";
+import { modelAddress, modelEntry } from "./HostBindings";
 import { bindingEntry } from "./Entry";
 import { scriptedChatChunks, scriptedChatResult, textOfRequest } from "./ScriptedChat";
 import type { ScriptedChatAnswer } from "./ScriptedChat";

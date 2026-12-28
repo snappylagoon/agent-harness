@@ -1,8 +1,8 @@
 // Pure script engine of the stress mock provider (docs/specs/investigations/2026-12-23-stress-test-design.md, section 2).
 // No I/O, no timers, no globals, no Date, no Math.random: every draw comes from a seeded PRNG, so a plan replays.
 // Spelling: the script JSON (also the `@stress {json}` control line) is camelCase, as the design grammar shows.
-import { ASK_USER_QUESTION } from "@agent-harness/agent";
-import { AGENT_START, AGENT_START_MAX, ChatFinishReason } from "@agent-harness/core";
+import { ASK_USER_QUESTION } from "@agent-harness/plugin-sdk";
+import { AGENT_START, AGENT_START_MAX, ChatFinishReason } from "@agent-harness/plugin-sdk";
 import { z } from "zod";
 
 export const StressLatencyKind = { Fixed: "fixed", Uniform: "uniform", Lognormal: "lognormal" } as const;

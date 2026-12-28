@@ -10,3 +10,5 @@ export { scriptedChatChunks, scriptedChatResult, textOfRequest } from "./Scripte
 export type { ScriptedChatAnswer, ScriptedChatToolCall } from "./ScriptedChat";
 export { StressBinding } from "./Stress";
 export { StressDoorAuthenticator } from "./StressDoor";
+export { configureProviderBindings } from "./HostBindings";
+export type { ProviderBindings } from "./HostBindings";

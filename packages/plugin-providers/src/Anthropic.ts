@@ -1,9 +1,9 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { definePlugin } from "@agent-harness/kernel";
-import { parseAnthropicModels } from "@agent-harness/core";
-import type { DiscoveredAnthropicModel, DiscoveredModelCache } from "@agent-harness/core";
+import { definePlugin } from "@agent-harness/plugin-sdk";
+import { parseAnthropicModels } from "@agent-harness/plugin-sdk";
+import type { DiscoveredAnthropicModel, DiscoveredModelCache } from "@agent-harness/plugin-sdk";
 import { z } from "zod";
 
 import { AnthropicConnectionSchema } from "./Connection";

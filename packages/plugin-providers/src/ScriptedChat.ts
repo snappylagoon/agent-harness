@@ -1,5 +1,5 @@
-import { type ChatResult, type ChatRequest, type ChatStreamChunk, ChatFinishReason } from "@agent-harness/core";
-import type { ChatStreamItem } from "@agent-harness/core/Execution";
+import { type ChatResult, type ChatRequest, type ChatStreamChunk, ChatFinishReason } from "@agent-harness/plugin-sdk";
+import type { ChatStreamItem } from "@agent-harness/plugin-sdk";
 
 export type ScriptedChatToolCall = { readonly id: string; readonly name: string; readonly input: Record<string, unknown> };
 

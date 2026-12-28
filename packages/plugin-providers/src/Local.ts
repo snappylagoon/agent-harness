@@ -1,7 +1,7 @@
-import { definePlugin } from "@agent-harness/kernel";
+import { definePlugin } from "@agent-harness/plugin-sdk";
 import { z } from "zod";
 
-import { TRANSCRIBE_CPP, type LocalTranscriber } from "@agent-harness/core";
+import { TRANSCRIBE_CPP, type LocalTranscriber } from "@agent-harness/plugin-sdk";
 import { serveProtocols } from "./Serve";
 
 export const LocalOptionsSchema = z.strictObject({});

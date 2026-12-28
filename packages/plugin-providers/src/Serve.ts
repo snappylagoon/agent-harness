@@ -1,13 +1,12 @@
-import { definePlugin } from "@agent-harness/kernel";
-import type { Context } from "@agent-harness/kernel";
+import { definePlugin } from "@agent-harness/plugin-sdk";
+import type { Context } from "@agent-harness/plugin-sdk";
 import { z } from "zod";
 
-import { defaultProviders } from "@agent-harness/core/bindings/Defaults";
-import { ANTHROPIC_MESSAGES, GEMINI_GENERATE_CONTENT, OPENAI, OPENAI_BASE_URL, OPENROUTER, bindingFor, envSecretResolver, type BindingDeps, type SecretResolver } from "@agent-harness/core/bindings/index";
-import { EMPTY_MODEL_FILES } from "@agent-harness/core/models/File";
-import type { ModelFiles } from "@agent-harness/core";
-import { locateModelFiles, readFiles } from "@agent-harness/plugin-models/Files";
-import type { ModelsFiles } from "@agent-harness/plugin-models/ModelsFiles";
+import { ANTHROPIC_MESSAGES, GEMINI_GENERATE_CONTENT, OPENAI, OPENAI_BASE_URL, OPENROUTER, envSecretResolver, type BindingDeps, type SecretResolver } from "@agent-harness/plugin-sdk";
+import { EMPTY_MODEL_FILES } from "@agent-harness/plugin-sdk";
+import type { ModelFiles } from "@agent-harness/plugin-sdk";
+import { bindingFor, defaultProviders, locateModelFiles, readFiles } from "./HostBindings";
+import type { ModelsFiles } from "./HostBindings";
 import { bindingEntry } from "./Entry";
 
 export function secretResolverOf(ctx: Context): SecretResolver {

@@ -1,11 +1,12 @@
-import type { Context, IModelEntry } from "@agent-harness/kernel";
+import type { Context, IModelEntry } from "@agent-harness/plugin-sdk";
 
-import { AiClient, type IAiBinding, type AiLab, type AiLabModel, type AiProvider, type AiProviderModel } from "@agent-harness/core";
-import { DESCRIBERS, GEMINI_GENERATE_CONTENT, OPENROUTER } from "@agent-harness/core/bindings/index";
-import { AiModelSource, InMemoryCatalogue } from "@agent-harness/core/models/Catalogue";
-import type { Describe, Discover, IAiCatalogue } from "@agent-harness/core/models/Catalogue";
-import type { MetadataRefresh, ModelMetadataDiscovery } from "@agent-harness/core/models/Catalogue";
-import type { IModelCatalogueEntry } from "@agent-harness/plugin-models/Entry";
+import { AiClient, type IAiBinding, type AiLab, type AiLabModel, type AiProvider, type AiProviderModel } from "@agent-harness/plugin-sdk";
+import { GEMINI_GENERATE_CONTENT, OPENROUTER } from "@agent-harness/plugin-sdk";
+import { AiModelSource, InMemoryCatalogue } from "@agent-harness/plugin-sdk";
+import type { Describe, Discover, IAiCatalogue } from "@agent-harness/plugin-sdk";
+import type { MetadataRefresh, ModelMetadataDiscovery } from "@agent-harness/plugin-sdk";
+import type { IModelCatalogueEntry } from "./HostBindings";
+import { providerDescribers } from "./HostBindings";
 import { isBindingEntry } from "./Entry";
 import type { IBindingProviderEntry } from "./Entry";
 
@@ -83,6 +84,7 @@ class RegistryCatalogue implements IAiCatalogue {
           return binding.discover(p);
         };
       }
+      const DESCRIBERS = providerDescribers();
       const describe = Object.hasOwn(DESCRIBERS, provider.protocol) ? DESCRIBERS[provider.protocol] : undefined;
       if (describe !== undefined) {
         describers[provider.id] = describe;

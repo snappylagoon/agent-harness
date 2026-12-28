@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AnthropicAuth, OpenAiDialect } from "@agent-harness/core";
+import { AnthropicAuth, OpenAiDialect } from "@agent-harness/plugin-sdk";
 
 const common = {
   base_url: z.url().optional(),

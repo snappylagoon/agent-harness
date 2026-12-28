@@ -5,8 +5,8 @@ import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { z } from "zod";
 
-import { definePlugin } from "@agent-harness/kernel";
-import { setDefaultRunningDelegates as setDefaultRunningSubagents, setMaxModelStreams } from "@agent-harness/agent";
+import { definePlugin } from "@agent-harness/plugin-sdk";
+import { setDefaultRunningDelegates as setDefaultRunningSubagents, setMaxModelStreams } from "@agent-harness/plugin-sdk";
 import {
   AiCallErrorKind,
   AiProviderModelSchema,
@@ -25,8 +25,8 @@ import {
   type IAiBinding,
   type ChatResult,
   type ChatStreamChunk,
-} from "@agent-harness/core";
-import { modelAddress, modelEntry } from "@agent-harness/plugin-models/Entry";
+} from "@agent-harness/plugin-sdk";
+import { modelAddress, modelEntry } from "./HostBindings";
 import { bindingEntry } from "./Entry";
 import {
   STRESS_DEFAULT_SCRIPTS,

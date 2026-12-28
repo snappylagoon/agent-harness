@@ -1,6 +1,6 @@
-import type { IProviderEntry } from "@agent-harness/kernel";
+import type { IProviderEntry } from "@agent-harness/plugin-sdk";
 
-import type { IAiBinding, AiProvider } from "@agent-harness/core";
+import type { IAiBinding, AiProvider } from "@agent-harness/plugin-sdk";
 
 export interface IBindingProviderEntry extends IProviderEntry<IAiBinding> {
   readonly provider: AiProvider;

@@ -38,6 +38,9 @@ export type Diagnostic = {
   readonly form?: string;
 };
 
+/** How a bare or relative specifier resolution found its file. */
+export type ResolutionOrigin = "node_modules" | "tsconfig-path" | "workspace" | "relative" | "absolute";
+
 /** One module reference found in a source file. */
 export type Finding = {
   /** Relative to the scanned package root with forward slashes (`src/index.ts`). */
@@ -56,4 +59,6 @@ export type Finding = {
   readonly resolved?: string;
   /** The resolved package `name`; absent for builtins and references that do not resolve. */
   readonly owner?: string;
+  /** The resolution route that produced `resolved`; absent when unresolved or a builtin. */
+  readonly origin?: ResolutionOrigin;
 };

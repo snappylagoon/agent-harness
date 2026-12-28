@@ -21,7 +21,7 @@ import { lstatSync, readdirSync, readFileSync, realpathSync, statSync, type Dire
 import { dirname, extname, join, relative, resolve } from "node:path";
 import ts from "typescript-ast";
 
-import type { Finding } from "./Types";
+import type { Finding, ResolutionOrigin } from "./Types";
 
 /** Source extensions the scanner reads; `.d.ts`, `.d.mts` and `.d.cts` end in one of these. */
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"]);
@@ -47,8 +47,10 @@ const SKIPPED_DIRECTORIES = new Set([
 const FILE_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs", ".d.ts", ".json"] as const;
 const INDEX_FILES = ["index.ts", "index.tsx", "index.js", "index.jsx", "index.mts", "index.cts", "index.mjs", "index.cjs", "index.d.ts"] as const;
 
-/** Conditions considered, in order, when a package `exports` entry is an object. */
-const CONDITION_ORDER = ["default", "import", "require", "node", "repo", "types", "browser", "development", "production", "module"] as const;
+/** Conditions Bun enables for an ESM import; the object key order of `exports` decides among active conditions. */
+const RUNTIME_EXPORT_CONDITIONS: ReadonlySet<string> = new Set(["bun", "node", "import", "default"]);
+/** Conditions a type-only import may use in addition to the runtime conditions. */
+const TYPE_EXPORT_CONDITIONS: ReadonlySet<string> = new Set(["types", "bun", "node", "import", "default"]);
 
 type PackageManifest = {
   readonly name?: unknown;
@@ -68,7 +70,7 @@ type ResolutionContext = {
   readonly baseDir: string;
 };
 
-type Resolution = { readonly resolved?: string; readonly owner?: string };
+type Resolution = { readonly resolved?: string; readonly owner?: string; readonly origin?: ResolutionOrigin };
 
 type RawFinding = Finding & { readonly pos: number };
 
@@ -315,14 +317,15 @@ function matchWildcard(pattern: string, key: string): string | null {
   return key.slice(prefix.length, key.length - suffix.length);
 }
 
-/** The string target of an `exports` value (string, conditions object or array). */
-function conditionTarget(value: unknown): string | null {
+/** The string target of an `exports` value, following Bun's active conditions in package key order. */
+function conditionTarget(value: unknown, typeOnly: boolean): string | null {
+  const active = typeOnly ? TYPE_EXPORT_CONDITIONS : RUNTIME_EXPORT_CONDITIONS;
   if (typeof value === "string") {
     return value;
   }
   if (Array.isArray(value)) {
     for (const item of value) {
-      const target = conditionTarget(item);
+      const target = conditionTarget(item, typeOnly);
       if (target !== null) {
         return target;
       }
@@ -330,20 +333,16 @@ function conditionTarget(value: unknown): string | null {
     return null;
   }
   if (value !== null && typeof value === "object") {
-    const record = value as Readonly<Record<string, unknown>>;
-    for (const key of CONDITION_ORDER) {
-      const target = conditionTarget(record[key]);
-      if (target !== null) {
-        return target;
-      }
-    }
-    for (const [key, item] of Object.entries(record)) {
-      if (key === "default") {
+    for (const [key, item] of Object.entries(value as Readonly<Record<string, unknown>>)) {
+      if (!active.has(key)) {
         continue;
       }
-      const target = conditionTarget(item);
+      const target = conditionTarget(item, typeOnly);
       if (target !== null) {
         return target;
+      }
+      if (item === null) {
+        return null;
       }
     }
   }
@@ -351,7 +350,7 @@ function conditionTarget(value: unknown): string | null {
 }
 
 /** Resolve a subpath to a target string via the package `exports` map, else null. */
-function resolveExports(exports: unknown, subpath: string): string | null {
+function resolveExports(exports: unknown, subpath: string, typeOnly = false): string | null {
   if (typeof exports === "string") {
     return subpath === "" ? exports : null;
   }
@@ -360,7 +359,7 @@ function resolveExports(exports: unknown, subpath: string): string | null {
   }
   if (Array.isArray(exports)) {
     for (const item of exports) {
-      const target = resolveExports(item, subpath);
+      const target = resolveExports(item, subpath, typeOnly);
       if (target !== null) {
         return target;
       }
@@ -373,7 +372,7 @@ function resolveExports(exports: unknown, subpath: string): string | null {
   const record = exports as Readonly<Record<string, unknown>>;
   const key = subpath === "" ? "." : `./${subpath.replace(/^\.\//, "")}`;
   if (key in record) {
-    const target = conditionTarget(record[key]);
+    const target = conditionTarget(record[key], typeOnly);
     if (typeof target === "string") {
       return target;
     }
@@ -386,7 +385,7 @@ function resolveExports(exports: unknown, subpath: string): string | null {
     if (captured === null) {
       continue;
     }
-    const target = conditionTarget(value);
+    const target = conditionTarget(value, typeOnly);
     if (typeof target === "string") {
       return target.replace("*", captured);
     }
@@ -489,11 +488,10 @@ function bareImportParts(specifier: string): { readonly name: string; readonly s
   return { name, subpath };
 }
 
-/** The exact public entry of a package for one subpath, authoritative on `exports` and contained in the real package root. */
-function installedPublicEntry(packageRoot: string, manifest: PackageManifest, subpath: string): string | undefined {
-  if (manifest.exports !== undefined && manifest.exports !== null) {
-    const target = resolveExports(manifest.exports, subpath);
-    if (target === null || !target.startsWith("./")) {
+/** The exact public target a registry package exports for one subpath, authoritative on `exports` and contained in the real package root. */
+function installedPublicTarget(packageRoot: string, manifest: PackageManifest, subpath: string, typeOnly: boolean): string | undefined {
+  const inside = (target: string): string | undefined => {
+    if (!target.startsWith("./")) {
       return undefined;
     }
     const file = resolveFile(join(packageRoot, target));
@@ -502,18 +500,40 @@ function installedPublicEntry(packageRoot: string, manifest: PackageManifest, su
     }
     const resolved = toForward(realpathSync(file));
     return pathInside(packageRoot, resolved) ? resolved : undefined;
+  };
+  const isDeclaration = (file: string): boolean => /\.d\.[cm]?ts$/i.test(file);
+  if (manifest.exports !== undefined && manifest.exports !== null) {
+    const target = resolveExports(manifest.exports, subpath, typeOnly);
+    return target === null ? undefined : inside(target);
   }
   if (subpath !== "") {
     return undefined;
   }
-  const entry = publicPackageEntry(packageRoot);
-  return entry !== undefined && pathInside(packageRoot, entry) ? entry : undefined;
+  if (typeOnly && typeof manifest.types === "string") {
+    const resolved = inside(manifest.types);
+    if (resolved !== undefined) {
+      return resolved;
+    }
+  }
+  if (typeof manifest.main === "string") {
+    const resolved = inside(manifest.main);
+    if (resolved !== undefined && (typeOnly || !isDeclaration(resolved))) {
+      return resolved;
+    }
+  }
+  for (const index of ["index.ts", "index.tsx", "index.js", "index.jsx", "index.mts", "index.cts", "index.mjs", "index.cjs", "index.d.ts"]) {
+    const resolved = inside(`./${index}`);
+    if (resolved !== undefined && (typeOnly || !isDeclaration(resolved))) {
+      return resolved;
+    }
+  }
+  return undefined;
 }
 
 type InstalledLocation = { readonly kind: "direct" } | { readonly kind: "store"; readonly entry: string };
 
-function installedLocation(ancestors: readonly string[], nameParts: readonly string[], real: string): InstalledLocation | null {
-  for (const dir of ancestors) {
+function installedLocation(locationAncestors: readonly string[], nameParts: readonly string[], real: string): InstalledLocation | null {
+  for (const dir of locationAncestors) {
     const direct = join(dir, "node_modules", ...nameParts);
     if (comparablePath(real) === comparablePath(direct)) {
       return { kind: "direct" };
@@ -552,12 +572,20 @@ function storeEntryMatches(entry: string, name: string, version: string): boolea
  * (a direct package directory or a Bun store symlink), independently of tsconfig aliases and workspace maps.
  * The result is `invalid` when a nearer node_modules entry exists but is not that canonical installed package.
  */
-export function resolveInstalledThirdParty(fromRoot: string, specifier: string): InstalledRegistryResolution {
+export function resolveInstalledThirdParty(fromRoot: string, specifier: string, typeOnly = false): InstalledRegistryResolution {
   const parts = bareImportParts(specifier);
   if (parts === null) {
     return { kind: "absent" };
   }
   const ancestors = ancestorDirectories(fromRoot);
+  const realAncestors = ancestors.map((dir) => {
+    try {
+      return toForward(realpathSync(dir));
+    } catch {
+      return toForward(dir);
+    }
+  });
+  const locationAncestors = [...new Set([...ancestors.map((path) => toForward(path)), ...realAncestors])];
   const nameParts = parts.name.split("/");
   for (const dir of ancestors) {
     const candidate = join(dir, "node_modules", ...nameParts);
@@ -582,7 +610,7 @@ export function resolveInstalledThirdParty(fromRoot: string, specifier: string):
     if (!isDirectory(real)) {
       return { kind: "invalid" };
     }
-    const location = installedLocation(ancestors, nameParts, real);
+    const location = installedLocation(locationAncestors, nameParts, real);
     if (location === null) {
       return { kind: "invalid" };
     }
@@ -614,7 +642,7 @@ export function resolveInstalledThirdParty(fromRoot: string, specifier: string):
       root: real,
       name: parts.name,
       version: manifest.version,
-      target: installedPublicEntry(real, manifest, parts.subpath),
+      target: installedPublicTarget(real, manifest, parts.subpath, typeOnly),
     };
   }
   return { kind: "absent" };
@@ -643,11 +671,11 @@ export function packageRootNamed(file: string, name: string): string | undefined
 }
 
 /** Resolve a package directory plus subpath to a real file and the owner name. */
-function resolvePackage(pkgDir: string, subpath: string): Resolution {
+function resolvePackage(pkgDir: string, subpath: string, typeOnly: boolean): Resolution {
   const real = realpathSync(pkgDir);
   const manifest = JSON.parse(readFileSync(join(real, "package.json"), "utf8")) as PackageManifest;
   const owner = typeof manifest.name === "string" && manifest.name.length > 0 ? manifest.name : undefined;
-  const target = resolveExports(manifest.exports, subpath);
+  const target = resolveExports(manifest.exports, subpath, typeOnly);
   let resolved = realOf(target === null ? null : resolveFile(join(real, target)));
   if (resolved === undefined) {
     // Packages without an `exports` map resolve the subpath as a file (or directory).
@@ -672,7 +700,7 @@ function resolveRelative(specifier: string, fromFile: string): Resolution {
     return {}; // a relative target that does not exist: reported, not resolved
   }
   const real = realpathSync(file);
-  return { resolved: toForward(real), owner: ownerOfFile(real) };
+  return { resolved: toForward(real), owner: ownerOfFile(real), origin: "relative" };
 }
 
 function resolveAbsolute(specifier: string): Resolution {
@@ -681,23 +709,23 @@ function resolveAbsolute(specifier: string): Resolution {
     return {};
   }
   const real = realpathSync(file);
-  return { resolved: toForward(real), owner: ownerOfFile(real) };
+  return { resolved: toForward(real), owner: ownerOfFile(real), origin: "absolute" };
 }
 
-function resolveBare(specifier: string, fromFile: string, ctx: ResolutionContext): Resolution {
+function resolveBare(specifier: string, fromFile: string, ctx: ResolutionContext, typeOnly: boolean): Resolution {
   const viaPaths = resolveTsconfigPath(ctx, specifier);
   if (viaPaths !== null) {
     const real = realpathSync(viaPaths);
-    return { resolved: toForward(real), owner: ownerOfFile(real) };
+    return { resolved: toForward(real), owner: ownerOfFile(real), origin: "tsconfig-path" };
   }
   const { name, subpath } = splitPackageSpecifier(specifier);
   const installed = findPackageDir(name, dirname(fromFile));
   if (installed !== null) {
-    return resolvePackage(installed, subpath);
+    return { ...resolvePackage(installed, subpath, typeOnly), origin: "node_modules" };
   }
   const workspace = ctx.workspaceByName.get(name);
   if (workspace !== undefined) {
-    return resolvePackage(workspace, subpath);
+    return { ...resolvePackage(workspace, subpath, typeOnly), origin: "workspace" };
   }
   return {};
 }
@@ -706,7 +734,7 @@ function isAbsoluteSpecifier(specifier: string): boolean {
   return specifier.startsWith("/") || specifier.startsWith("\\\\") || /^[A-Za-z]:[\\/]/.test(specifier);
 }
 
-function resolveSpecifier(specifier: string, fromFile: string, ctx: ResolutionContext): Resolution {
+function resolveSpecifier(specifier: string, fromFile: string, ctx: ResolutionContext, typeOnly: boolean): Resolution {
   if (specifier.startsWith("node:")) {
     return {}; // a Node builtin: no file and no package owner
   }
@@ -716,7 +744,7 @@ function resolveSpecifier(specifier: string, fromFile: string, ctx: ResolutionCo
   if (isAbsoluteSpecifier(specifier)) {
     return resolveAbsolute(specifier);
   }
-  return resolveBare(specifier, fromFile, ctx);
+  return resolveBare(specifier, fromFile, ctx, typeOnly);
 }
 
 // ---------------------------------------------------------------------------
@@ -880,8 +908,8 @@ export function scan(root: string): Finding[] {
     const source = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, scriptKindFor(abs));
     const raw = collectFindings(rel, source).sort((a, b) => a.pos - b.pos);
     for (const ref of raw) {
-      const key = dirname(abs) + "::" + ref.specifier;
-      const resolution = cache.get(key) ?? (ref.computed ? {} : resolveSpecifier(ref.specifier, abs, ctx));
+      const key = dirname(abs) + "::" + ref.specifier + (ref.typeOnly ? "::type" : "");
+      const resolution = cache.get(key) ?? (ref.computed ? {} : resolveSpecifier(ref.specifier, abs, ctx, ref.typeOnly));
       cache.set(key, resolution);
       findings.push({
         file: ref.file,
@@ -892,6 +920,7 @@ export function scan(root: string): Finding[] {
         computed: ref.computed,
         ...(resolution.resolved === undefined ? {} : { resolved: resolution.resolved }),
         ...(resolution.owner === undefined ? {} : { owner: resolution.owner }),
+        ...(resolution.origin === undefined ? {} : { origin: resolution.origin }),
       });
     }
   }

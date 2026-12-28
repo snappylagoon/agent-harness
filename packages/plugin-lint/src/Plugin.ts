@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 
 import { packageRootNamed, publicPackageEntry, resolveInstalledThirdParty, resolvePackageRootFrom, scan } from "./Scan";
 import type { Diagnostic, Finding } from "./Types";
@@ -148,7 +148,10 @@ function isDevFile(file: string): boolean {
   if (/\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/.test(slash)) {
     return true;
   }
-  return /(^|\/)(tests?|__tests__|specs?|e2e|scripts|build)(\/|$)/.test(slash);
+  if (/^(?:tests?|__tests__|specs?|e2e|scripts|build)(?:\/|$)/.test(slash)) {
+    return true;
+  }
+  return /(?:^|\/)(?:tests?|__tests__|specs?|e2e)(?:\/|$)/.test(slash);
 }
 
 function normalizedPath(path: string): string {
@@ -238,7 +241,7 @@ function decideThirdParty(root: string, pkg: PluginPackageInfo, finding: Finding
       ? diagnostic(RULES.privateSubpath, finding, owner, fix)
       : diagnostic(RULES.importOutsideRoot, finding, owner, "keep every import inside the package folder; use a declared dependency instead of reaching sibling source");
   };
-  const installed = resolveInstalledThirdParty(root, finding.specifier);
+  const installed = resolveInstalledThirdParty(root, finding.specifier, finding.typeOnly);
   if (installed.kind === "absent") {
     if (finding.resolved !== undefined && isInsideRoot(root, finding.resolved)) {
       return reject(`import the installed package through its public entry ${name} only`);
@@ -247,6 +250,9 @@ function decideThirdParty(root: string, pkg: PluginPackageInfo, finding: Finding
   }
   if (installed.kind === "invalid") {
     return reject(`the installed package ${name} is not the declared dependency; reinstall it or use its public entry`);
+  }
+  if (finding.origin !== "node_modules") {
+    return reject(`resolve the installed dependency ${name} through node_modules, not a path or workspace alias`);
   }
   if (owner !== installed.name || !satisfiesRange(installed.version, declared)) {
     return reject(`the installed package ${installed.name}@${installed.version} does not satisfy the declared dependency; reinstall it or use its public entry`);
@@ -257,7 +263,7 @@ function decideThirdParty(root: string, pkg: PluginPackageInfo, finding: Finding
   if (finding.resolved === undefined) {
     return diagnostic(RULES.importUnresolved, finding, owner, "declare and install the package, or fix the specifier");
   }
-  if (normalizedPath(installed.target) !== normalizedPath(finding.resolved)) {
+  if (installed.target === undefined || normalizedPath(installed.target) !== normalizedPath(finding.resolved)) {
     return reject(`import the installed package through its public entry ${name} only`);
   }
   return "allow";
@@ -501,11 +507,42 @@ function isExternalExtends(value: string): boolean {
   return value.includes("/");
 }
 
-function resolvesOutsideRoot(root: string, target: string): boolean {
+/** Whether `candidate` and the nearest existing path on it resolve inside the real plugin root. */
+function containsRealPath(root: string, candidate: string): boolean {
+  if (!isInsideRoot(root, candidate)) {
+    return false;
+  }
+  let current = resolve(candidate);
+  for (;;) {
+    let stat;
+    try {
+      stat = lstatSync(current, { throwIfNoEntry: false });
+    } catch {
+      stat = undefined;
+      if (!/[*?]/.test(current)) {
+        return false;
+      }
+    }
+    if (stat !== undefined) {
+      try {
+        return isInsideRoot(root, realpathSync(current));
+      } catch {
+        return false;
+      }
+    }
+    const parent = dirname(current);
+    if (parent === current) {
+      return false;
+    }
+    current = parent;
+  }
+}
+
+function resolvesOutsideRoot(root: string, baseDir: string, target: string): boolean {
   if (isAbsoluteSpecifier(target)) {
     return true;
   }
-  return !isInsideRoot(root, resolve(root, target));
+  return !containsRealPath(root, resolve(baseDir, target));
 }
 
 /** Compiler settings: no external inheritance, aliases or include patterns escaping the package. */
@@ -523,25 +560,37 @@ export function lintConfig(root: string): Diagnostic[] {
   }
 
   const extendsValue = config["extends"];
-  if (typeof extendsValue === "string" && isExternalExtends(extendsValue)) {
-    out.push(
-      packageDiag(
-        RULES.configEscape,
-        "tsconfig.json",
-        `extends: ${extendsValue}`,
-        "",
-        `keep tsconfig self-contained; do not inherit ${extendsValue}`,
-      ),
-    );
+  if (typeof extendsValue === "string") {
+    const external = isExternalExtends(extendsValue);
+    const escaping = external || (extendsValue.startsWith(".") && resolvesOutsideRoot(root, root, extendsValue));
+    if (escaping) {
+      out.push(
+        packageDiag(
+          RULES.configEscape,
+          "tsconfig.json",
+          `extends: ${extendsValue}`,
+          "",
+          `keep tsconfig self-contained; do not inherit ${extendsValue}`,
+        ),
+      );
+    }
   }
 
   const compilerOptions = config["compilerOptions"];
+  let pathsBase = root;
   if (typeof compilerOptions === "object" && compilerOptions !== null && !Array.isArray(compilerOptions)) {
+    const baseUrl = (compilerOptions as Readonly<Record<string, unknown>>)["baseUrl"];
+    if (typeof baseUrl === "string") {
+      if (resolvesOutsideRoot(root, root, baseUrl)) {
+        out.push(packageDiag(RULES.configEscape, "tsconfig.json", `baseUrl: ${baseUrl}`, "", `keep baseUrl inside the package`));
+      }
+      pathsBase = resolve(root, baseUrl);
+    }
     const paths = (compilerOptions as Readonly<Record<string, unknown>>)["paths"];
     if (typeof paths === "object" && paths !== null && !Array.isArray(paths)) {
       for (const [alias, targets] of Object.entries(paths as Readonly<Record<string, unknown>>)) {
         for (const target of Array.isArray(targets) ? targets : [targets]) {
-          if (typeof target === "string" && resolvesOutsideRoot(root, target)) {
+          if (typeof target === "string" && resolvesOutsideRoot(root, pathsBase, target)) {
             out.push(
               packageDiag(
                 RULES.configEscape,
@@ -561,7 +610,7 @@ export function lintConfig(root: string): Diagnostic[] {
     const value = config[key];
     const entries = Array.isArray(value) ? value : value === undefined ? [] : [value];
     for (const entry of entries) {
-      if (typeof entry === "string" && resolvesOutsideRoot(root, entry)) {
+      if (typeof entry === "string" && resolvesOutsideRoot(root, root, entry)) {
         out.push(packageDiag(RULES.configEscape, "tsconfig.json", `${key}: ${entry}`, "", `keep ${key} inside the package`));
       }
     }

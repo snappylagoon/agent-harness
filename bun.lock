@@ -522,15 +522,14 @@
     "packages/plugin-capability-sample": {
       "name": "@agent-harness/plugin-capability-sample",
       "version": "0.1.0",
-      "dependencies": {
-        "@agent-harness/agent": "workspace:*",
-        "@agent-harness/core": "workspace:*",
-        "@agent-harness/kernel": "workspace:*",
-        "@agent-harness/plugin-data": "workspace:*",
-      },
       "devDependencies": {
+        "@deepseek-ai/cordis": "4.1.0",
         "@types/bun": "^1.4.5",
         "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "~4.1.0",
       },
     },
     "packages/plugin-clock": {
@@ -560,14 +559,14 @@
     "packages/plugin-code-review": {
       "name": "@agent-harness/plugin-code-review",
       "version": "0.1.0",
-      "dependencies": {
-        "@agent-harness/core": "workspace:*",
-        "@agent-harness/kernel": "workspace:*",
-        "@agent-harness/plugin-data": "workspace:*",
-      },
       "devDependencies": {
+        "@deepseek-ai/cordis": "4.1.0",
         "@types/bun": "^1.4.5",
         "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "~4.1.0",
       },
     },
     "packages/plugin-commands": {
@@ -759,13 +758,14 @@
     "packages/plugin-notes-data": {
       "name": "@agent-harness/plugin-notes-data",
       "version": "0.1.0",
-      "dependencies": {
-        "@agent-harness/kernel": "workspace:*",
-        "@agent-harness/plugin-data": "workspace:*",
-      },
       "devDependencies": {
+        "@deepseek-ai/cordis": "4.1.0",
         "@types/bun": "^1.4.5",
         "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "~4.1.0",
       },
     },
     "packages/plugin-projects": {

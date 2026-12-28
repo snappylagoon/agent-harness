@@ -34,7 +34,7 @@ Feature: The memory resolution's judge reads the configuration's prompt
       """
       Say how the new fact relates to the kept ones, JUDGE-FROM-FOLDER.
       """
-    And the extra plugin "prompts" from "$REPO/packages/plugin-prompts/src/Directory.ts" with the options '{"directory": "$WORK/prompts"}'
+    And the extra plugin "prompts" from "$REPO/plugins/prompts/src/Directory.ts" with the options '{"directory": "$WORK/prompts"}'
     And a kernel booted from the standard plugins
     When "ann" opens the session "s1"
     And the session "s1" is told "How do we deploy?"

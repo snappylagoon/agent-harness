@@ -238,6 +238,7 @@ export class FullLoopWorld extends EndToEndWorld {
             skills: [PluginCapability.ContributeSkills],
             report: [PluginCapability.ContributeTools],
             memory: [PluginCapability.ContributeTools],
+            prompts: [PluginCapability.ContributePrompts],
           },
         },
         null,

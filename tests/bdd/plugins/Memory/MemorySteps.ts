@@ -28,7 +28,7 @@ import { seedSession } from "../../../db/support";
 import { StepRegistry } from "../../Gherkin";
 import { FullLoopWorld, fullLoopSteps } from "../FullLoop/FullLoopSteps";
 
-const REPO_PLUGINS = resolve(import.meta.dir, "../../../../packages").replaceAll("\\", "/");
+const REPO_PLUGINS = resolve(import.meta.dir, "../../../../plugins").replaceAll("\\", "/");
 
 function storageUrl(dir: string): string {
   const url = process.env["STORAGE_URL"] ?? "";
@@ -103,7 +103,7 @@ export class MemoryWorld extends FullLoopWorld {
     const model = this.embedder ?? "none";
     return {
       id: "embedding",
-      module: `${REPO_PLUGINS}/plugin-seams/src/Embedding.ts`,
+      module: `${REPO_PLUGINS}/seams/src/Embedding.ts`,
       options: { model },
     };
   }

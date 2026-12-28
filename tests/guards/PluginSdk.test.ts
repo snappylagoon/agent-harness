@@ -1268,6 +1268,8 @@ describe("the plugin SDK declarations", () => {
       "ScriptToolListing",
       "ScriptToolsHostBindings",
       "ScriptToolTrust",
+      "AiServeTools",
+      "IAiServedTools",
       "ServeOptions",
       "TurnToolRow",
       "TurnToolsQuery",
@@ -1513,6 +1515,7 @@ void agent; void mcp; void scripts; void data; void tools; void request; void ag
   AgentHostBindings, McpHostBindings, ScriptToolsHostBindings, IAiToolRuntime,
   RunRequest, RunResult, AiAgentConfigInput, AiAgent, AiGraph, AiEventSink,
   AiToolSpec, AiToolError, IToolEntry, HarnessRouter, ISkillFolderEntry, IAiRedactor, IAiMcpTransport,
+  IAiHarnessServices, AiServeTools, IAiServedTools, ServeOptions,
 } from "./index";
 import { Context, AiAgentEventKind, OPERATIONS, definePlugin } from "./index";
 import { z } from "zod";
@@ -1548,6 +1551,20 @@ const sink: AiEventSink = event => {
   if (event.kind === AiAgentEventKind.ModelRequested) { const address: string = event.address; }
 };
 agent.onEvent(sink);
+declare const services: IAiHarnessServices;
+const serveTools: AiServeTools | null | undefined = services.serveTools;
+if (serveTools) {
+  const serveOptions: ServeOptions = { name: "fixture", tools: [], call: async () => host.aiToolCompleted("ok") };
+  const served: Promise<IAiServedTools> = serveTools(serveOptions);
+  const stop: Promise<void> = served.then(value => value.stop());
+  // @ts-expect-error a tool endpoint needs the call handler
+  serveTools({ name: "fixture", tools: [] });
+  // @ts-expect-error serve result retains endpoint and stop
+  const invalidServe: IAiServedTools = { stop: async () => {} };
+  // @ts-expect-error host callback returns the served endpoint
+  const invalidServer: AiServeTools = async () => ({ stop: async () => {} });
+  void stop; void invalidServe; void invalidServer;
+}
 const provider: string = host.resolveModel(ctx, "fixture/model").providerId;
 const checkToolInput = host.createToolInputValidator()({ type: "object" });
 const problem: string | undefined = checkToolInput({});
@@ -1608,7 +1625,8 @@ const origin: ISkillFolderEntry["origin"] = "invented";
 void keepRecent; void wrongOperation; void settings; void agentStart; void wrongAgentStart; void provider;
 void problem; void wrongProblem; void findVersion; void screened; void union; void own; void local; void declared;
 void hosted; void parsed; void schema; void failed; void entry; void stdio; void remote; void run; void result;
-void bad; void routeId; void directory; void origin;
+void bad; void routeId; void directory; void origin; void serveTools;
+
 `);
       const program = ts.createProgram([file], {
         noEmit: true, strict: true, skipLibCheck: false, target: ts.ScriptTarget.ESNext,

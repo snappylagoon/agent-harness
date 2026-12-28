@@ -55,7 +55,7 @@ openStorage(undefined, { vectorIndex: "hnsw" });
   test("emitted harness contracts support authors and reject invalid execution", () => {
     console.log("compile isolated custom harness with precise execution, settings, context and services");
     strictConsumer("harness", `import { aiHarnessCapabilities } from "./index";
-import type { IAiHarness, AiAgentContext, IAiHarnessServices, AiHarnessSignal, AcpHarness, CliHarness } from "./index";
+import type { IAiHarness, AiAgentContext, IAiHarnessServices, AiHarnessSignal, AcpHarness, CliHarness, AiServeTools, IAiServedTools, ServeOptions } from "./index";
 type Step = Parameters<IAiHarness["run"]>[1];
 type Options = Parameters<IAiHarness["run"]>[2];
 type Result = Awaited<ReturnType<IAiHarness["run"]>>;
@@ -80,6 +80,16 @@ services.ids();
 services.cancellation.wait().then(reason => reason.toUpperCase());
 services.steering?.observe(steer => { steer.message.content; });
 services.files?.resolve;
+const serveTools: AiServeTools | null | undefined = services.serveTools;
+if (serveTools) {
+  const serveOptions: ServeOptions = { name: "fixture", tools: [], call: async () => ({ kind: "completed", output: "ok", provenance: null, files: [] } as never) };
+  const served: Promise<IAiServedTools> = serveTools(serveOptions);
+  // @ts-expect-error a tool endpoint needs the call handler
+  serveTools({ name: "fixture", tools: [] });
+  // @ts-expect-error host callback returns the served endpoint
+  const badServer: AiServeTools = async () => ({ stop: async () => {} });
+  void served; void badServer;
+}
 declare const signal: AiHarnessSignal;
 if (signal.signal === "model_delta") signal.delta.kind;
 const result: Promise<Result> = custom.run(context, step, options);

@@ -34,7 +34,7 @@ export type { AiTokenCounter } from "@agent-harness/core/Authoring";
 export type { ApplyCheckpoints } from "@agent-harness/core";
 export type { McpLoading } from "@agent-harness/core";
 export type { AiApprover } from "@agent-harness/agent/Authoring";
-export type { ServeOptions } from "@agent-harness/agent/Authoring";
+export type { AiServeTools, IAiServedTools, ServeOptions } from "@agent-harness/agent/Authoring";
 export type { VersionSource } from "@agent-harness/core";
 export type { IAiMcpTransport } from "@agent-harness/agent";
 export type { RunRequest } from "@agent-harness/script-runner";

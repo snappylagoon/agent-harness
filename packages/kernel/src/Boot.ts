@@ -1,3 +1,4 @@
+import { setRootModules } from "./Live";
 import { Context, Service } from "@deepseek-ai/cordis";
 import type { Fiber } from "@deepseek-ai/cordis";
 import Loader from "@deepseek-ai/cordis-plugin-loader";
@@ -1032,11 +1033,7 @@ class Kernel implements IKernel {
   }
 }
 
-const rootModules = new WeakMap<Context, Readonly<Record<string, object>>>();
-
-export function modulesOf(ctx: Context): Readonly<Record<string, object>> {
-  return rootModules.get(ctx.root) ?? {};
-}
+export { modulesOf } from "./Live";
 
 export async function bootHarness(config: IBootConfig): Promise<IKernel> {
   const root = new Context();
@@ -1050,7 +1047,7 @@ export async function bootHarness(config: IBootConfig): Promise<IKernel> {
     ...(config.grants === undefined ? {} : { grants: config.grants }),
     ...(config.onCapabilityDenied === undefined ? {} : { onCapabilityDenied: config.onCapabilityDenied }),
   }, config.allow, config.safeMode ?? safeModeFromEnv());
-  rootModules.set(root, config.modules ?? {});
+  setRootModules(root, config.modules ?? {});
   await kernel.mountRegistries();
   const rows = parsePluginsConfig({ plugins: config.plugins }).plugins;
   for (const row of rows) {

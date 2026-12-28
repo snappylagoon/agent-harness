@@ -34,3 +34,5 @@ export type {
   IUserPromptsWorkspaceService,
   IWorkspaceUserPrompt,
 } from "./Entries";
+
+export { liveClock, modulesOf } from "./Live";

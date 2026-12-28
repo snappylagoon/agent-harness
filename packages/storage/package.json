@@ -6,6 +6,7 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
+    "./Storage": "./src/Storage.ts",
     "./*": {
       "repo": "./src/*.ts"
     }

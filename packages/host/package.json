@@ -6,6 +6,7 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
+    "./PluginBindings": "./src/PluginBindings.ts",
     "./selfedit/Preparation": "./src/selfedit/Preparation.ts",
     "./selfedit/Runtime": "./src/selfedit/Runtime.ts",
     "./*": {

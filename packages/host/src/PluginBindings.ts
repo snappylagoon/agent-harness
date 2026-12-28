@@ -1,5 +1,5 @@
 import { setDefaultRunningDelegates, setMaxModelStreams } from "@agent-harness/agent/Authoring";
-import { bindingFor, defaultProviders, DESCRIBERS } from "@agent-harness/core/bindings/index";
+import { bindingFor, defaultProviders, DESCRIBERS } from "@agent-harness/core/BindingComposition";
 import { constantTimeEqual, parseApiToken, refusal } from "@agent-harness/plugin-auth";
 import { defaultExtractors } from "@agent-harness/plugin-extractors";
 import { modelAddress, modelEntry } from "@agent-harness/plugin-models/Entry";

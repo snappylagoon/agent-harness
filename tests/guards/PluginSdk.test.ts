@@ -11,7 +11,7 @@ import * as hostSlots from "../../packages/agent/src/Slots";
 import type { HostLimitBindings } from "../../packages/plugin-sdk/src/HostLimits";
 import * as sourceProviders from "../../packages/plugin-sdk/src/Providers";
 import { declarationSpecifiers, sdkDeclarations, SDK_DECLARATION_FILE } from "../../scripts/PluginSdkDeclarations";
-import { CORDIS, runRelease } from "../../scripts/PluginSdkRelease";
+import { CORDIS, runRelease, sdkBuildInputProblemsFromMetafile } from "../../scripts/PluginSdkRelease";
 import { verifySdkTypes } from "../../scripts/PluginSdkTypesCheck";
 
 import { packageFolders, readPackageJson } from "./Imports";
@@ -1667,6 +1667,27 @@ setMaxModelStreams("3");
       rmSync(out, { recursive: true, force: true });
     }
   }, SPAWN_TIMEOUT_MS);
+
+  test("release metafile inspection rejects forbidden runtime inputs", () => {
+    const problems = sdkBuildInputProblemsFromMetafile({
+      inputs: {
+        "packages/plugin-sdk/src/index.ts": {},
+        "packages/agent/src/tools/Local.ts": {},
+        "node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js": {},
+        "packages/host/src/browser/Relay.ts": {},
+        "packages/plugin-data/src/DataService.ts": {},
+      },
+    });
+    expect(problems.map((problem) => problem.split(":")[0]).sort()).toEqual([
+      "host agent/tool runtime",
+      "host device/browser runtime",
+      "MCP client implementation",
+      "plugin implementation",
+    ].sort());
+    expect(problems.join("\n")).toContain("packages/agent/src/tools/Local.ts");
+    expect(problems.join("\n")).toContain("@modelcontextprotocol/sdk");
+    expect(sdkBuildInputProblemsFromMetafile(undefined)).toEqual(["Bun.build produced no metafile inputs; SDK isolation cannot be verified"]);
+  });
 
   test("release writes declarations and a types + default exports map", async () => {
     const out = mkdtempSync(join(tmpdir(), "plugin-sdk-release-"));

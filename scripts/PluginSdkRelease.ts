@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import { sdkBuildInputProblems } from "./PluginSdkIsolation";
 
 import { CORDIS, SDK_DECLARATION_FILE, sdkDeclarations } from "./PluginSdkDeclarations";
 
@@ -10,6 +11,16 @@ export const SDK_OUT = "dist/plugin-sdk";
 export const SDK_NAME = "@agent-harness/plugin-sdk";
 
 export { sdkBuildInputProblems } from "./PluginSdkIsolation";
+
+type BuildMetafile = { readonly inputs?: Readonly<Record<string, unknown>> };
+
+/** Read the actual Bun.build metafile inputs and reject host runtimes before release. */
+export function sdkBuildInputProblemsFromMetafile(metafile: BuildMetafile | undefined): string[] {
+  if (metafile?.inputs === undefined) {
+    return ["Bun.build produced no metafile inputs; SDK isolation cannot be verified"];
+  }
+  return sdkBuildInputProblems(Object.keys(metafile.inputs).map(path => resolve(path)));
+}
 
 export async function bundleSdk(): Promise<string> {
   const result = await Bun.build({
@@ -22,9 +33,17 @@ export async function bundleSdk(): Promise<string> {
     // `repo` condition and without resolving the private workspace packages.
     define: { SDK_MODULES_ONLY: "true" },
     external: [CORDIS],
+    metafile: true,
   });
   if (!result.success || result.outputs.length === 0) {
     throw new Error(`bundle of ${SDK_ENTRY} failed: ${result.logs.map((log) => log.message).join("; ")}`);
+  }
+  if (result.outputs.length !== 1) {
+    throw new Error(`bundle of ${SDK_ENTRY} produced ${result.outputs.length} outputs, expected one JS output`);
+  }
+  const problems = sdkBuildInputProblemsFromMetafile((result as unknown as { metafile?: BuildMetafile }).metafile);
+  if (problems.length > 0) {
+    throw new Error(`SDK isolation failed; expose narrow authoring exports or inject the host runtime:\n${problems.map((problem) => " - " + problem).join("\n")}`);
   }
   return await result.outputs[0]!.text();
 }

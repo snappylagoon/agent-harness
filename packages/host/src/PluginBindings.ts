@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { HostedTool, AiToolUnion, AiToolFiles } from "@agent-harness/agent";
 import { setDefaultRunningDelegates, setMaxModelStreams } from "@agent-harness/agent/Authoring";
 import { bindingFor, defaultProviders, DESCRIBERS } from "@agent-harness/core/BindingComposition";
@@ -29,7 +29,7 @@ import { uiBindings, marketplaceBindings, councilBindings, taskBoardBindings } f
 const hostSourceModule = (packageName: string, file: string): (() => string | undefined) => () => {
   let root: string;
   try {
-    root = Bun.resolveSync(packageName, process.cwd());
+    root = fileURLToPath(import.meta.resolve(packageName));
   } catch (error) {
     if ((error as { code?: unknown }).code === "ERR_MODULE_NOT_FOUND") {
       return undefined;

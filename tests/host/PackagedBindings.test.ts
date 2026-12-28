@@ -117,6 +117,41 @@ describe("packaged bindings", () => {
     expect(kernel.root.get("councilConversation")).toBeUndefined();
   }, 60_000);
 
+  test("a same-name fixture in the launch folder cannot shadow source host bindings or break shared identity", async () => {
+    const launch = temp("council-shadow-launch-");
+    const shadow = join(launch, "node_modules", "@agent-harness", "plugin-council");
+    mkdirSync(join(shadow, "src"), { recursive: true });
+    writeFileSync(join(shadow, "package.json"), JSON.stringify({
+      name: "@agent-harness/plugin-council",
+      type: "module",
+      exports: { ".": "./src/index.ts", "./HostBindings": "./src/HostBindings.ts" },
+    }));
+    writeFileSync(join(shadow, "src", "index.ts"), "export {};\n");
+    writeFileSync(join(shadow, "src", "HostBindings.ts"), "export function configureCouncilBindings() { throw new Error('shadow fixture used'); }\n");
+    const previous = process.cwd();
+    let kernel: Awaited<ReturnType<typeof bootHarness>> | undefined;
+    try {
+      process.chdir(launch);
+      kernel = await bootHarness({
+        baseUrl: pathToFileURL(`${REPO}/`).href,
+        plugins: plugins("@agent-harness/plugin-council/Council"),
+        reload: { cacheDir: temp("council-shadow-cache-") },
+      });
+    } finally {
+      process.chdir(previous);
+    }
+    try {
+      expect(kernel.snapshot().plugins.map((plugin) => [plugin.id, plugin.status])).toEqual([
+        ["storage", "active"],
+        ["data", "active"],
+        ["council", "active"],
+      ]);
+      expect(await kernel.root.commands.require("council:configure").handler!({ roster: ROSTER }, COMMAND_CONTEXT)).toEqual(ROSTER_SAVED);
+    } finally {
+      await kernel.dispose();
+    }
+  }, 60_000);
+
   test.each([
     ["user path impostor", undefined],
     ["marketplace impostor", RowSource.Marketplace],

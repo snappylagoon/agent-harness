@@ -53,10 +53,18 @@ const otherApp = pkg(`apps/${HARNESS_NAME}-app-e2e`, { name: `${SCOPE}/app-e2e` 
 const unknownRoot = pkg(`apps/${HARNESS_NAME}-extra`, { name: `${SCOPE}/extra`, role: "composition" });
 const host = pkg("packages/host", { name: `${SCOPE}/host`, role: "composition", manifest: { exports: { ".": "./src/index.ts" } } });
 const hostExtra = pkg("packages/host-extra", { name: `${SCOPE}/host-extra` });
-const core = pkg("packages/core", { name: `${SCOPE}/core`, manifest: { exports: { ".": "./src/index.ts", "./Authoring": "./src/Authoring.ts" } } });
-const kernel = pkg("packages/kernel", { name: `${SCOPE}/kernel`, manifest: { exports: { ".": "./src/index.ts", "./Authoring": "./src/Authoring.ts" } } });
-const protocol = pkg("packages/protocol", { name: `${SCOPE}/protocol`, manifest: { exports: { ".": "./src/index.ts", "./wire": "./src/wire/index.ts" } } });
+const core = pkg("packages/core", { name: `${SCOPE}/core`, manifest: { exports: { ".": "./src/index.ts", "./Authoring": "./src/Authoring.ts", "./*": { repo: "./src/*.ts" } } } });
+const agent = pkg("packages/agent", { name: `${SCOPE}/agent`, manifest: { exports: { ".": "./src/index.ts", "./Authoring": "./src/Authoring.ts", "./tools/BuiltinNames": "./src/tools/BuiltinNames.ts", "./*": { repo: "./src/*.ts" } } } });
+const kernel = pkg("packages/kernel", { name: `${SCOPE}/kernel`, manifest: { exports: { ".": "./src/index.ts", "./Authoring": "./src/Authoring.ts", "./*": { repo: "./src/*.ts" } } } });
+const sessions = pkg("packages/sessions", { name: `${SCOPE}/sessions`, manifest: { exports: { ".": "./src/index.ts", "./Authoring": "./src/Authoring.ts", "./services": "./src/services/index.ts", "./*": { repo: "./src/*.ts" } } } });
+const storage = pkg("packages/storage", { name: `${SCOPE}/storage`, manifest: { exports: { ".": "./src/index.ts", "./Storage": "./src/Storage.ts", "./*": { repo: "./src/*.ts" } } } });
+const harnesses = pkg("packages/harnesses", { name: `${SCOPE}/harnesses`, manifest: { exports: { ".": "./src/index.ts", "./HarnessAcp": "./src/HarnessAcp.ts", "./*": { repo: "./src/*.ts" } } } });
+const projectGit = pkg("packages/project-git", { name: `${SCOPE}/project-git`, manifest: { exports: { ".": "./src/index.ts", "./Git": "./src/Git.ts", "./*": { repo: "./src/*.ts" } } } });
+const scriptRunner = pkg("packages/script-runner", { name: `${SCOPE}/script-runner`, manifest: { exports: { ".": "./src/index.ts" } } });
+const protocol = pkg("packages/protocol", { name: `${SCOPE}/protocol`, manifest: { exports: { ".": "./src/index.ts", "./wire": "./src/wire/index.ts", "./*": { repo: "./src/*.ts" } } } });
 const openrouter = pkg("packages/openrouter", { name: `${SCOPE}/openrouter`, manifest: { exports: { ".": "./src/index.ts" } } });
+const eventBus = pkg("packages/event-bus", { name: `${SCOPE}/event-bus`, manifest: { exports: { ".": "./src/index.ts" } } });
+const storageDriver = pkg("packages/storage-mikro-libsql", { name: "storage-mikro-libsql", manifest: { exports: { ".": "./src/index.ts" } } });
 const tooling = pkg("tooling/plugin-lint", { name: `${SCOPE}/plugin-lint` });
 const toolingExtra = pkg(`tooling/${HARNESS_NAME}-extra`, { name: `${SCOPE}/tooling-extra` });
 const legacyLint = pkg("packages/plugin-lint", { name: `${SCOPE}/plugin-lint` });
@@ -91,6 +99,16 @@ describe("the architecture dependency-direction policy allows", () => {
     { label: "the plugin SDK importing an engine authoring contract", edge: edge(pluginSdk, core, `${SCOPE}/core`) },
     { label: "the plugin SDK type-only re-exporting an engine contract", edge: edge(pluginSdk, core, `${SCOPE}/core/Authoring`, { finding: { form: "export", typeOnly: true } }) },
     { label: "the plugin SDK importing the kernel", edge: edge(pluginSdk, kernel, `${SCOPE}/kernel`) },
+    { label: "the plugin SDK importing kernel Authoring", edge: edge(pluginSdk, kernel, `${SCOPE}/kernel/Authoring`) },
+    { label: "the plugin SDK importing the agent Authoring entry", edge: edge(pluginSdk, agent, `${SCOPE}/agent/Authoring`) },
+    { label: "the plugin SDK importing agent builtin tool names", edge: edge(pluginSdk, agent, `${SCOPE}/agent/tools/BuiltinNames`) },
+    { label: "the plugin SDK importing sessions services", edge: edge(pluginSdk, sessions, `${SCOPE}/sessions/services`) },
+    { label: "the plugin SDK importing sessions Authoring", edge: edge(pluginSdk, sessions, `${SCOPE}/sessions/Authoring`) },
+    { label: "the plugin SDK importing the storage contract entry", edge: edge(pluginSdk, storage, `${SCOPE}/storage/Storage`) },
+    { label: "the plugin SDK importing a harness authoring entry", edge: edge(pluginSdk, harnesses, `${SCOPE}/harnesses/HarnessAcp`) },
+    { label: "the plugin SDK importing a project Git entry", edge: edge(pluginSdk, projectGit, `${SCOPE}/project-git/Git`) },
+    { label: "the plugin SDK importing a protocol wire entry", edge: edge(pluginSdk, protocol, `${SCOPE}/protocol/wire`) },
+    { label: "the plugin SDK importing the script runner root", edge: edge(pluginSdk, scriptRunner, `${SCOPE}/script-runner`) },
     { label: "the plugin SDK type-only importing UI SDK contracts", edge: edge(pluginSdk, uiSdk, `${SCOPE}/ui-sdk`, { finding: { typeOnly: true } }) },
     { label: "the plugin SDK type-only importing a legacy UI SDK from packages/", edge: edge(pluginSdk, legacyUiSdk, `${SCOPE}/ui-sdk`, { finding: { typeOnly: true } }) },
     { label: "the plugin SDK importing an external package", edge: edge(pluginSdk, null, "zod") },
@@ -149,6 +167,19 @@ describe("the architecture dependency-direction policy rejects", () => {
     { label: "the plugin SDK importing the client SDK", edge: edge(pluginSdk, clientSdk, `${SCOPE}/client-sdk`) },
     { label: "the plugin SDK importing tooling", edge: edge(pluginSdk, tooling, `${SCOPE}/plugin-lint`) },
     { label: "the plugin SDK importing a legacy plugin-lint placed under packages/", edge: edge(pluginSdk, legacyLint, `${SCOPE}/plugin-lint`) },
+    { label: "the plugin SDK importing the host package", edge: edge(pluginSdk, host, `${SCOPE}/host`) },
+    { label: "the plugin SDK importing a host binding subpath", edge: edge(pluginSdk, host, `${SCOPE}/host/PluginBindings`) },
+    { label: "the plugin SDK type-only importing the host package", edge: edge(pluginSdk, host, `${SCOPE}/host`, { finding: { typeOnly: true } }) },
+    { label: "the plugin SDK importing kernel Boot", edge: edge(pluginSdk, kernel, `${SCOPE}/kernel/Boot`, { repoTarget: "packages/kernel/src/Boot.ts" }) },
+    { label: "the plugin SDK relative-importing kernel Boot", edge: edge(pluginSdk, kernel, "../../packages/kernel/src/Boot", { repoTarget: "packages/kernel/src/Boot.ts" }) },
+    { label: "the plugin SDK aliasing a kernel Boot path", edge: edge(pluginSdk, kernel, "@alias/kernel-boot", { repoTarget: "packages/kernel/src/Boot.ts" }) },
+    { label: "the plugin SDK importing a storage ORM internal", edge: edge(pluginSdk, storage, `${SCOPE}/storage/src/orm/Mikro`, { repoTarget: "packages/storage/src/orm/Mikro.ts" }) },
+    { label: "the plugin SDK relative-importing a storage ORM file", edge: edge(pluginSdk, storage, "../../packages/storage/src/orm/Models", { repoTarget: "packages/storage/src/orm/Models.ts" }) },
+    { label: "the plugin SDK importing a script-runner internal", edge: edge(pluginSdk, scriptRunner, `${SCOPE}/script-runner/Run`, { repoTarget: "packages/script-runner/src/Run.ts" }) },
+    { label: "the plugin SDK importing an unapproved event-bus package", edge: edge(pluginSdk, eventBus, `${SCOPE}/event-bus`) },
+    { label: "the plugin SDK importing an unapproved storage driver", edge: edge(pluginSdk, storageDriver, "storage-mikro-libsql") },
+    { label: "the plugin SDK importing openrouter as an engine package", edge: edge(pluginSdk, openrouter, `${SCOPE}/openrouter`) },
+    { label: "the plugin SDK relative-importing an approved engine authoring file", edge: edge(pluginSdk, core, "../../packages/core/src/Authoring", { repoTarget: "packages/core/src/Authoring.ts" }) },
     { label: "an engine package importing an app", edge: edge(core, api, `${SCOPE}/api`) },
     { label: "the host composition package importing an app", edge: edge(host, cli, `${SCOPE}/cli`) },
     { label: "tooling importing an app", edge: edge(tooling, api, `${SCOPE}/api`) },

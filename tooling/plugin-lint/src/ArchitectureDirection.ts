@@ -14,22 +14,48 @@
  */
 
 import type { ArchitectureEdge, Diagnostic } from "./Architecture";
+import { ENGINE_SCOPE } from "./Names";
 
 export const ARCHITECTURE_DEPENDENCY_DIRECTION_RULE = "architecture-dependency-direction";
 export const ARCHITECTURE_COMPOSITION_ROOT_RULE = "architecture-composition-root";
 
-const SCOPE = "@agent-harness/";
-
 type Kind = "client-sdk" | "ui-sdk" | "plugin-sdk" | "plugin" | "app" | "tooling" | "package";
 
 type RootKind = "host" | "api" | "app" | "cli";
+
+/**
+ * Engine packages whose public authoring entries the plugin SDK may re-export.
+ * This is the SDK's approved dependency set (docs/PACKAGES.md, plugin-sdk
+ * package dependencies), not every workspace package: host, the storage
+ * drivers and other engine packages stay outside the authoring SDK.
+ */
+const PLUGIN_SDK_AUTHORING_PACKAGES: ReadonlySet<string> = new Set([
+  "agent",
+  "core",
+  "harnesses",
+  "kernel",
+  "project-git",
+  "protocol",
+  "script-runner",
+  "sessions",
+  "storage",
+]);
+
+/** Host/runtime implementations that must never be pulled into the SDK, mirroring scripts/PluginSdkIsolation.ts. */
+const PLUGIN_SDK_FORBIDDEN_AUTHORING_TARGETS: readonly RegExp[] = [
+  /(?:^|\/)packages\/kernel\/src\/Boot\.ts$/,
+  /(?:^|\/)packages\/storage\/src\/orm\//,
+  /(?:^|\/)packages\/script-runner\/src\/Run\.ts$/,
+  /(?:^|\/)packages\/core\/src\/bindings\/bedrock\/Binding\.ts$/,
+  /(?:^|\/)packages\/agent\/src\/(?:Agent\.ts|default\/(?:graphs|nodes)\/.*|tools\/(?:Transports|Mcp|Local|Union|Own|Screen|Hosted)\.ts)$/,
+];
 
 function toForward(path: string): string {
   return path.replaceAll("\\", "/");
 }
 
 function identityOf(name: string): string {
-  return name.startsWith(SCOPE) ? name.slice(SCOPE.length) : name;
+  return name.startsWith(ENGINE_SCOPE) ? name.slice(ENGINE_SCOPE.length) : name;
 }
 
 function kindOf(pkg: NonNullable<ArchitectureEdge["target"]>): Kind {
@@ -85,6 +111,64 @@ function libraryTargetViolation(from: ArchitectureEdge["from"], targetKind: Kind
       owner,
       targetName: owner,
       fix: `engine libraries stay independent of concrete extensions: remove the dependency on ${owner}, use its SDK contract, or compose it in host/API/UI composition modules`,
+    };
+  }
+  return null;
+}
+
+function explicitPublicSubpaths(manifest: NonNullable<ArchitectureEdge["target"]>["manifest"]): ReadonlySet<string> {
+  const entries = new Set<string>();
+  for (const [key, value] of Object.entries(manifest.exports ?? {})) {
+    if (key.includes("*")) continue;
+    const runtime = typeof value === "object" && value !== null && "default" in value
+      ? (value as { readonly default?: unknown }).default
+      : value;
+    if (typeof runtime !== "string") continue;
+    entries.add(key === "." ? "" : key.replace(/^\.\//, ""));
+  }
+  return entries;
+}
+
+/** The approved engine authoring boundary for one plugin-SDK edge, or null when allowed. */
+function pluginSdkAuthoringViolation(edge: ArchitectureEdge, target: NonNullable<ArchitectureEdge["target"]>): Violation | null {
+  const identity = identityOf(target.name);
+  const owner = target.name;
+  if (!PLUGIN_SDK_AUTHORING_PACKAGES.has(identity)) {
+    return {
+      owner,
+      targetName: owner,
+      fix: `the plugin SDK may depend only on approved engine authoring contracts (${[...PLUGIN_SDK_AUTHORING_PACKAGES].join(", ")}), not ${owner}; keep host internals and unapproved engine packages out of the SDK`,
+    };
+  }
+
+  const qualified = `${ENGINE_SCOPE}${identity}`;
+  const specifier = edge.finding.specifier;
+  let subpath: string | null = null;
+  if (specifier === qualified) {
+    subpath = "";
+  } else if (specifier.startsWith(`${qualified}/`)) {
+    const rest = specifier.slice(qualified.length + 1);
+    if (rest !== "" && !rest.startsWith("/") && !rest.split("/").includes("..")) {
+      subpath = rest;
+    }
+  }
+  if (subpath === null) {
+    return {
+      owner,
+      targetName: owner,
+      fix: `the plugin SDK must reach approved authoring entries through ${qualified} (not relative, aliased or internal paths); replace "${specifier}" with a public authoring entry of ${owner}`,
+    };
+  }
+
+  const repoTarget = edge.repoTarget === undefined ? undefined : toForward(edge.repoTarget);
+  const forbidden = (identity === "kernel" && (subpath === "Boot" || subpath.startsWith("Boot/")))
+    || (repoTarget !== undefined && PLUGIN_SDK_FORBIDDEN_AUTHORING_TARGETS.some((pattern) => pattern.test(repoTarget)));
+  const explicit = explicitPublicSubpaths(target.manifest).has(subpath);
+  if (forbidden || !explicit) {
+    return {
+      owner,
+      targetName: owner,
+      fix: `the plugin SDK may re-export only explicit public authoring entries of approved engine packages; ${specifier} is an internal or non-public path of ${owner}`,
     };
   }
   return null;
@@ -156,7 +240,7 @@ function directionViolation(edge: ArchitectureEdge, targetKind: Kind): Violation
         fix: `the plugin SDK may depend only on approved engine authoring contracts, not ${owner}`,
       };
     }
-    return null;
+    return pluginSdkAuthoringViolation(edge, target);
   }
 
   if (fromKind === "app") {

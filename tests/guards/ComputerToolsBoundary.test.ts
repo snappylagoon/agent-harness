@@ -1,13 +1,15 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "bun:test";
+import { join, relative } from "node:path";
 
 import { PluginCapability } from "@agent-harness/kernel";
 
-import { scanText } from "./Imports";
+import { packageDir, scanText } from "./Imports";
 import { ROOT } from "./SourceScan";
 
 
-const SOURCES = [...new Bun.Glob("packages/plugin-computer-tools/src/**/*.ts").scanSync({ cwd: ROOT })].map((path) => path.replaceAll("\\", "/")).sort();
+const PLUGIN_DIR = packageDir("plugin-computer-tools");
+const SOURCES = [...new Bun.Glob("src/**/*.ts").scanSync({ cwd: PLUGIN_DIR })].map((path) => relative(ROOT, join(PLUGIN_DIR, path)).replaceAll("\\", "/")).sort();
 /** The one harness contract a plugin may reach: the plugin SDK root, never an engine package or an SDK subpath. */
 const SDK_ROOT = "@agent-harness/plugin-sdk";
 const harnessOffenders = (file: string, text: string): string[] =>

@@ -69,8 +69,11 @@ test("configuration captures getters once and preserves identity across bootstra
   expectBindings(replacement);
 });
 
-test.each(["browser-tools", "computer-tools", "dictation", "computer-use-dictation"])("SDK isolation rejects the %s implementation", name => {
-  expect(sdkBuildInputProblems([`packages/plugin-${name}/src/index.ts`]).join("\n")).toContain("plugin implementation");
+test.each(["browser-tools", "computer-tools", "dictation", "computer-use-dictation"].flatMap(name => [
+  `packages/plugin-${name}/src/index.ts`,
+  `plugins/${name}/src/index.ts`,
+]))("SDK isolation rejects the %s implementation", path => {
+  expect(sdkBuildInputProblems([path]).join("\n")).toContain("plugin implementation");
 });
 
 test("host bridge bundles with no runtime imports", async () => {

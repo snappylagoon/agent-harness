@@ -597,12 +597,156 @@ describe("lintPlugin", () => {
           },
         },
       },
+      {
+        name: "a tsconfig baseUrl alias to a declared canonical dependency",
+        src: source(),
+        specifier: THIRD_PARTY,
+        options: {
+          packageExtra: declared,
+          files: {
+            ...THIRD_PARTY_PACKAGE,
+            "packages/plugin-fixture/tsconfig.json": json({
+              compilerOptions: { baseUrl: "../..", paths: { [THIRD_PARTY]: ["node_modules/third-party/index.js"] } },
+            }),
+          },
+        },
+      },
+      {
+        name: "a tsconfig alias through an inside-package symlink to a declared canonical dependency",
+        src: source(),
+        specifier: THIRD_PARTY,
+        options: {
+          packageExtra: declared,
+          files: {
+            ...THIRD_PARTY_PACKAGE,
+            "packages/plugin-fixture/tsconfig.json": json({
+              compilerOptions: { baseUrl: ".", paths: { [THIRD_PARTY]: ["./alias-dep/index.js"] } },
+            }),
+          },
+          link: (plugin, workspace) => {
+            symlinkSync(
+              join(workspace, "node_modules", THIRD_PARTY),
+              join(plugin, "alias-dep"),
+              process.platform === "win32" ? "junction" : "dir",
+            );
+          },
+        },
+      },
+      {
+        name: "a declared dependency whose import condition target is missing",
+        src: source(),
+        specifier: THIRD_PARTY,
+        options: {
+          packageExtra: declared,
+          files: {
+            "node_modules/third-party/package.json": packageJson(THIRD_PARTY, {
+              version: "1.0.0",
+              exports: { ".": { default: "./index.js", import: "./missing.js" } },
+            }),
+            "node_modules/third-party/index.js": "export const value = 1;\n",
+          },
+        },
+      },
+      {
+        name: "a declared dependency whose exports expose only types",
+        src: source(),
+        specifier: THIRD_PARTY,
+        options: {
+          packageExtra: declared,
+          files: {
+            "node_modules/third-party/package.json": packageJson(THIRD_PARTY, {
+              version: "1.0.0",
+              exports: { ".": { types: "./index.d.ts" } },
+            }),
+            "node_modules/third-party/index.d.ts": "export declare const value: number;\n",
+          },
+        },
+      },
+      {
+        name: "a declared dependency whose exports expose only a custom condition",
+        src: source(),
+        specifier: THIRD_PARTY,
+        options: {
+          packageExtra: declared,
+          files: {
+            "node_modules/third-party/package.json": packageJson(THIRD_PARTY, {
+              version: "1.0.0",
+              exports: { ".": { custom: "./index.js" } },
+            }),
+            "node_modules/third-party/index.js": "export const value = 1;\n",
+          },
+        },
+      },
+      {
+        name: "a declared dependency with no runtime entry, only declarations",
+        src: source(),
+        specifier: THIRD_PARTY,
+        options: {
+          packageExtra: declared,
+          files: {
+            "node_modules/third-party/package.json": packageJson(THIRD_PARTY, {
+              version: "1.0.0",
+              types: "./index.d.ts",
+            }),
+            "node_modules/third-party/index.d.ts": "export declare const value: number;\n",
+          },
+        },
+      },
+      {
+        name: "a production entry reaching a dev-only installed dependency through a scripts path",
+        src: `import { value } from "./scripts/helper";
+void value;
+${entrySource("fixture")}`,
+        specifier: THIRD_PARTY,
+        options: {
+          packageExtra: { devDependencies: { [THIRD_PARTY]: "1.0.0" } },
+          files: {
+            ...THIRD_PARTY_PACKAGE,
+            "packages/plugin-fixture/src/scripts/helper.ts": `import { value } from "${THIRD_PARTY}";
+void value;
+export const helper = value;
+`,
+          },
+        },
+      },
+      {
+        name: "a wildcard declaration with an unrelated installed version",
+        src: source(),
+        specifier: THIRD_PARTY,
+        options: {
+          packageExtra: { dependencies: { [THIRD_PARTY]: "*" } },
+          files: {
+            "node_modules/third-party/package.json": packageJson(THIRD_PARTY, { version: "2.0.0", exports: { ".": "./index.js" } }),
+            "node_modules/third-party/index.js": "export const value = 1;\n",
+          },
+        },
+      },
+      {
+        name: "an installed version outside the declared range",
+        src: source(),
+        specifier: THIRD_PARTY,
+        options: {
+          packageExtra: declared,
+          files: {
+            "node_modules/third-party/package.json": packageJson(THIRD_PARTY, { version: "2.0.0", exports: { ".": "./index.js" } }),
+            "node_modules/third-party/index.js": "export const value = 1;\n",
+          },
+        },
+      },
     ];
 
     test.each(bad)("rejects $name", ({ src, specifier, options }) => {
       const diagnostics = lintPlugin(installed(src, options));
       expect(diagnostics.length, "expected at least one diagnostic").toBeGreaterThan(0);
       expect(diagnostics.some((d) => d.specifier === specifier), `no diagnostic for ${specifier} in ${JSON.stringify(diagnostics)}`).toBe(true);
+    });
+
+    test("accepts a declared runtime dependency through a symlinked ancestor root", () => {
+      const { workspace } = workspaceFixture(source(), { extraFiles: THIRD_PARTY_PACKAGE, packageExtra: declared });
+      const wrapper = writeFixture({});
+      const linked = join(wrapper, "linked-workspace");
+      symlinkSync(workspace, linked, process.platform === "win32" ? "junction" : "dir");
+      expect(lintPlugin(join(linked, "packages", "plugin-fixture"))).toEqual([]);
     });
   });
 });

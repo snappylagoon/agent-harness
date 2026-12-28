@@ -76,7 +76,8 @@ export type UiModuleProps = { readonly api: UiPluginApi };
 
 export type UiModuleFactory = (api: UiPluginApi) => ReactNode | ComponentType;
 
-export const defineUiModule = (factory: UiModuleFactory): UiModuleFactory => factory;
+import { defineUiModule as defineFactory } from "./Factory";
+export const defineUiModule = defineFactory;
 
 function host(): UiHostObject {
   const found = (globalThis as { __AGENT_HARNESS_UI__?: UiHostObject }).__AGENT_HARNESS_UI__;

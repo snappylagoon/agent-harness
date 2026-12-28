@@ -9,7 +9,7 @@ export type UiSdkTypeSources = { readonly api: string; readonly components: read
 function apiText(): string {
   const source = readFileSync(uiSdkIndexSource(), "utf8").replace(/\r\n/g, "\n");
   return source
-    .replace(/^import type .*\n/m, "")
+    .replace(/^import (?:type |[{] defineUiModule as ).*\n/gm, "")
     .replace(/\/\*\*(?:(?!\*\/)[\s\S])*\*\/\nexport type UiHostObject = \{[\s\S]*?\n\};\n/, "")
     .replace(/function host\(\)[\s\S]*?\n\}\n/, "")
     .replace(/^const ui = .*\n/m, "")

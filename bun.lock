@@ -464,9 +464,6 @@
     "packages/plugin-agent": {
       "name": "@agent-harness/plugin-agent",
       "version": "0.1.0",
-      "dependencies": {
-        "ajv": "^8.20.0",
-      },
       "devDependencies": {
         "@deepseek-ai/cordis": "4.1.0",
         "@types/bun": "^1.4.5",

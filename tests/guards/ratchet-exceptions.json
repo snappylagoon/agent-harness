@@ -62,7 +62,7 @@
     "host->core": 1,
     "host->sessions": 13,
     "host->storage": 1,
-    "sessions->agent": 83,
+    "sessions->agent": 76,
     "sessions->core": 136,
     "storage->agent": 2,
     "storage->sessions": 49,

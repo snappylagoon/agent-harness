@@ -1,6 +1,4 @@
 [
-["packages/plugin-agent/src/Tools.ts","ajv","plugin-import-outside-root","ajv/dist/2019","import"],
-["packages/plugin-agent/src/Tools.ts","ajv","plugin-import-outside-root","ajv/dist/2020","import"],
 ["packages/plugin-browser-tools/package.json","@agent-harness/plugin-browser-tools","plugin-repo-only-export","./*",""],
 ["packages/plugin-browser-tools/package.json","@agent-harness/plugin-browser-tools","workspace-protocol","@agent-harness/agent",""],
 ["packages/plugin-browser-tools/package.json","@agent-harness/plugin-browser-tools","workspace-protocol","@agent-harness/core",""],

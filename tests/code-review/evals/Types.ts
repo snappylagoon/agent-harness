@@ -1,7 +1,7 @@
-import type { AnchorSide } from "../../../packages/plugin-code-review/src/Anchor";
-import type { FiledFinding } from "../../../packages/plugin-code-review/src/Finding";
-import type { FileStatus, FindingCategory, FindingSeverity } from "../../../packages/plugin-code-review/src/Names";
-import type { Judgement, VerdictEntry } from "../../../packages/plugin-code-review/src/Verify";
+import type { AnchorSide } from "@agent-harness/plugin-code-review/Anchor";
+import type { FiledFinding } from "@agent-harness/plugin-code-review/Finding";
+import type { FileStatus, FindingCategory, FindingSeverity } from "@agent-harness/plugin-code-review/Names";
+import type { Judgement, VerdictEntry } from "@agent-harness/plugin-code-review/Verify";
 
 export const EvalGroup = {
   Correctness: "correctness",

@@ -69,7 +69,7 @@ describe("modules map", () => {
 describe("worker location", () => {
   const lost: IFileExtractor = Object.create(docxExtractor, { worker: { value: { module: "file:///no/such/Docx.ts", export: "docxExtractor" } } });
   const input = { bytes: docx(para("hello")), mediaType: DOCX };
-  const entry = pathToFileURL(join(import.meta.dir, "../../packages/plugin-extractors/src/Worker.ts"));
+  const entry = pathToFileURL(join(import.meta.dir, "../../plugins/extractors/src/Worker.ts"));
 
   test("workerUrl names an entry that finds the shipped extractor by name", async () => {
     const registry = new FileExtractors({ workerUrl: entry }).register(lost);

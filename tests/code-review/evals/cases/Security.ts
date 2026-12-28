@@ -1,5 +1,5 @@
-import { FindingCategory, FindingSeverity } from "../../../../packages/plugin-code-review/src/Names";
-import { AnchorSide } from "../../../../packages/plugin-code-review/src/Anchor";
+import { FindingCategory, FindingSeverity } from "@agent-harness/plugin-code-review/Names";
+import { AnchorSide } from "@agent-harness/plugin-code-review/Anchor";
 import { EvalGroup, EvalKind } from "../Types";
 import type { EvalCase } from "../Types";
 import { hunk, modified } from "./Diff";

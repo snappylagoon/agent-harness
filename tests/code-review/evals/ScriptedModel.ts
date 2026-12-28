@@ -1,6 +1,6 @@
-import type { FiledFinding } from "../../../packages/plugin-code-review/src/Finding";
-import { FindingCategory, FindingSeverity, FindingVerdict } from "../../../packages/plugin-code-review/src/Names";
-import type { Judgement, VerdictEntry } from "../../../packages/plugin-code-review/src/Verify";
+import type { FiledFinding } from "@agent-harness/plugin-code-review/Finding";
+import { FindingCategory, FindingSeverity, FindingVerdict } from "@agent-harness/plugin-code-review/Names";
+import type { Judgement, VerdictEntry } from "@agent-harness/plugin-code-review/Verify";
 import { CASES } from "./cases";
 import { SAFE_PATH_QUOTE } from "./cases/Security";
 import { EvalKind } from "./Types";

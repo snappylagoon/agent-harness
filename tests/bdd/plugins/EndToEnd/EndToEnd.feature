@@ -128,12 +128,12 @@ Feature: A deployment of plugins, edited live
         - id: router
           module: $REPO/packages/plugin-harnesses/src/Router.ts
         - id: builtin
-          module: $REPO/packages/plugin-tools/src/Builtin.ts
+          module: $REPO/plugins/tools/src/Builtin.ts
           options: { root: "$WORK", tools: ["current_time", "http_get", "file_read", "file_write"] }
         - id: greet
           module: $WORK/plugins/Tools.ts
         - id: skills
-          module: $REPO/packages/plugin-skills/src/Directory.ts
+          module: $REPO/plugins/skills/src/Directory.ts
           options: { directory: "$WORK/skills" }
       """
     And a kernel booted from "plugins.yaml", watching its sources and the file

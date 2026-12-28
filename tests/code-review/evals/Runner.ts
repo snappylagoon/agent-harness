@@ -1,14 +1,14 @@
 import { assertNever } from "@agent-harness/core";
 
-import { AnchorSide, resolveLines } from "../../../packages/plugin-code-review/src/Anchor";
-import { duplicateOf } from "../../../packages/plugin-code-review/src/Dedupe";
-import { fingerprintOf, normalisePath } from "../../../packages/plugin-code-review/src/Finding";
-import type { FiledFinding } from "../../../packages/plugin-code-review/src/Finding";
-import { CiStatus, evaluateGate } from "../../../packages/plugin-code-review/src/Gate";
-import type { GateFinding } from "../../../packages/plugin-code-review/src/Gate";
-import { FindingState, GateState, ReviewDepth, ReviewState } from "../../../packages/plugin-code-review/src/Names";
-import { selectFile } from "../../../packages/plugin-code-review/src/Select";
-import { applyVerdicts, conservativeFilter } from "../../../packages/plugin-code-review/src/Verify";
+import { AnchorSide, resolveLines } from "@agent-harness/plugin-code-review/Anchor";
+import { duplicateOf } from "@agent-harness/plugin-code-review/Dedupe";
+import { fingerprintOf, normalisePath } from "@agent-harness/plugin-code-review/Finding";
+import type { FiledFinding } from "@agent-harness/plugin-code-review/Finding";
+import { CiStatus, evaluateGate } from "@agent-harness/plugin-code-review/Gate";
+import type { GateFinding } from "@agent-harness/plugin-code-review/Gate";
+import { FindingState, GateState, ReviewDepth, ReviewState } from "@agent-harness/plugin-code-review/Names";
+import { selectFile } from "@agent-harness/plugin-code-review/Select";
+import { applyVerdicts, conservativeFilter } from "@agent-harness/plugin-code-review/Verify";
 import { EVAL_STAGES, EvalKind, EvalStage } from "./Types";
 import type { EvalCase, EvalFunnel, EvalRow, FlagExpectation, Pipeline } from "./Types";
 

@@ -76,7 +76,7 @@ steps.step("the tools plugin is mounted with the embedding {string}", async (wor
   await world.useEmbedder(embedding === "none" ? null : embedding);
   world.extraRows.push({
     id: "memory",
-    module: `${REPO}/packages/plugin-tools/src/Memory.ts`,
+    module: `${REPO}/plugins/tools/src/Memory.ts`,
     options: { tenant: `main-${world.tenant}` },
   });
 });

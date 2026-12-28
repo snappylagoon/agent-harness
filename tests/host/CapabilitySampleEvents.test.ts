@@ -11,11 +11,11 @@ import type { IHost } from "@agent-harness/host";
 import { PluginCapability } from "@agent-harness/kernel";
 import type { IPluginEventView } from "@agent-harness/kernel";
 
-import { SampleEvent, SampleIds, SamplePlugin } from "../../packages/plugin-capability-sample/src/Names";
+import { SampleEvent, SampleIds, SamplePlugin } from "@agent-harness/plugin-capability-sample/Names";
 import { pluginTurnTools } from "../../packages/host/src/PluginTurnTools";
 
 
-const SAMPLE_MODULE = join(import.meta.dir, "../../packages/plugin-capability-sample/src/Sample.ts").replaceAll("\\", "/");
+const SAMPLE_MODULE = join(import.meta.dir, "../../plugins/capability-sample/src/Sample.ts").replaceAll("\\", "/");
 const ALLOW = [
   PluginCapability.HooksGate,
   PluginCapability.TurnTools,

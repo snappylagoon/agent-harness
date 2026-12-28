@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { FindingCategory, FindingSeverity, FindingState } from "../../packages/plugin-code-review/src/Names";
-import { fingerprintOf } from "../../packages/plugin-code-review/src/Finding";
-import { CarryAction, NOT_APPLIED_NOTE, carryOver, matchPrior, priorFindingsBlock, repeatSuppressed } from "../../packages/plugin-code-review/src/Memory";
-import type { EarlierComment, NewFinding, PriorFinding } from "../../packages/plugin-code-review/src/Memory";
+import { FindingCategory, FindingSeverity, FindingState } from "@agent-harness/plugin-code-review/Names";
+import { fingerprintOf } from "@agent-harness/plugin-code-review/Finding";
+import { CarryAction, NOT_APPLIED_NOTE, carryOver, matchPrior, priorFindingsBlock, repeatSuppressed } from "@agent-harness/plugin-code-review/Memory";
+import type { EarlierComment, NewFinding, PriorFinding } from "@agent-harness/plugin-code-review/Memory";
 
 const nf = (extra: Partial<NewFinding> = {}): NewFinding => ({
   path: "src/a.ts", content: "The loop reads past the end of the array", existing_code: "for (i = 0; i <= n; i++)", category: FindingCategory.Bug, start_line: 10, end_line: 12, ...extra,

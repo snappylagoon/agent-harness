@@ -11,7 +11,7 @@ import {
   sampleScrub,
   sampleToolRows,
   type SampleNoteRecord,
-} from "../../packages/plugin-capability-sample/src/index";
+} from "@agent-harness/plugin-capability-sample/index";
 
 const TOKEN = "acme_tok_AAAAAAAAAAAAAAAA";
 const AWS_KEY_ID = "AKIAIOSFODNN7EXAMPLE";

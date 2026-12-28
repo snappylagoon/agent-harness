@@ -12,14 +12,14 @@ import { PluginCapability } from "@agent-harness/kernel";
 import type { Context } from "@agent-harness/kernel";
 import { dataOf } from "@agent-harness/plugin-data";
 
-import { sampleNotesManifest } from "../../packages/plugin-capability-sample/src/Manifest";
-import { SampleIds, SamplePlugin } from "../../packages/plugin-capability-sample/src/Names";
+import { sampleNotesManifest } from "@agent-harness/plugin-capability-sample/Manifest";
+import { SampleIds, SamplePlugin } from "@agent-harness/plugin-capability-sample/Names";
 import { pluginTurnTools } from "../../packages/host/src/PluginTurnTools";
 
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const root = AiCallerSchema.parse({ id: "root" });
-const SAMPLE_MODULE = join(import.meta.dir, "../../packages/plugin-capability-sample/src/Sample.ts").replaceAll("\\", "/");
+const SAMPLE_MODULE = join(import.meta.dir, "../../plugins/capability-sample/src/Sample.ts").replaceAll("\\", "/");
 const ALLOW = [PluginCapability.HooksGate, PluginCapability.TurnTools, `${PluginCapability.Data}:${SampleIds.Collection}`];
 const OTHER_TOOL = "file_read";
 

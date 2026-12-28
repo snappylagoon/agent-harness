@@ -107,7 +107,7 @@ describe("through the real path", () => {
   }, 60_000);
 
   test("with no grant: nothing is registered", async () => {
-    const { dispatcher, kernel, stop } = await world(undefined, pathToFileURL(join(import.meta.dir, "../../packages/plugin-issue-gate/src/IssueGate.ts")).href);
+    const { dispatcher, kernel, stop } = await world(undefined, pathToFileURL(join(import.meta.dir, "../../plugins/issue-gate/src/IssueGate.ts")).href);
     expect(dispatcher.hooks().map((spec) => spec.id)).toEqual(BUILTIN_HOOKS.map((hook) => hook.id));
     stop();
     await kernel.dispose();

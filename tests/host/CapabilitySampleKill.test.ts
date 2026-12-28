@@ -14,8 +14,8 @@ import { KillStage, PluginCapability, PluginTrust, SAFE_MODE_ENV, SAFE_MODE_REAS
 import type { IKernel } from "@agent-harness/kernel";
 
 import { BUILTIN_HOOKS } from "../../packages/host/src/BuiltinHooks";
-import { SampleIds, SamplePlugin, SampleSecret } from "../../packages/plugin-capability-sample/src/Names";
-import { PROBE_RESULT_KEY } from "../../packages/plugin-capability-sample/src/Probe";
+import { SampleIds, SamplePlugin, SampleSecret } from "@agent-harness/plugin-capability-sample/Names";
+import { PROBE_RESULT_KEY } from "@agent-harness/plugin-capability-sample/Probe";
 import { PATH_CAPABILITIES, PATH_LATCH_KEY, PATH_LATE_OUTPUT, PATH_PLUGIN } from "./fixtures/CapabilitySamplePath";
 
 
@@ -52,11 +52,11 @@ async function world(options: WorldOptions) {
     { id: "data", module: "@agent-harness/plugin-data/Data", options: {} },
   ];
   if (options.sample === true) {
-    modules[HELD_SAMPLE] = (await import("../../packages/plugin-capability-sample/src/Sample")) as object;
+    modules[HELD_SAMPLE] = (await import("@agent-harness/plugin-capability-sample/Sample")) as object;
     rows.push({ id: SamplePlugin.Name, module: HELD_SAMPLE });
   }
   if (options.probe === true) {
-    modules[HELD_PROBE] = (await import("../../packages/plugin-capability-sample/src/Probe")) as object;
+    modules[HELD_PROBE] = (await import("@agent-harness/plugin-capability-sample/Probe")) as object;
     rows.push({ id: SamplePlugin.ProbeName, module: HELD_PROBE });
   }
   if (options.path === true) {

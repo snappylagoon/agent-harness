@@ -180,7 +180,7 @@ Feature: A session of tool-calling turns is explained from stored data alone
     Given the file "plugins/Report.ts" contains:
       """
       import { definePlugin, PluginCapability } from "$KERNEL";
-      import { registerRuntime } from "$REPO/packages/plugin-tools/src/Runtime";
+      import { registerRuntime } from "$REPO/plugins/tools/src/Runtime";
       import { AiToolAccess } from "@agent-harness/agent/tools/Contract";
       import { LocalRuntime, tool } from "@agent-harness/agent/tools/Local";
 

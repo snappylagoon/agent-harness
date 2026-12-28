@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import {
   discoverWorkspacePackages,
   resolveImportSpecifier,
-} from "../../packages/plugin-code-graph/src/store/Resolver";
+} from "../../plugins/code-graph/src/store/Resolver";
 
 const tempDirs: string[] = [];
 

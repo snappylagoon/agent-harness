@@ -120,7 +120,7 @@ Feature: The kernel follows changes: registry hook, live seams, plugins file, re
           module: $REPO/plugins/clock/src/Manual.ts
           options: { start: "2031-05-06T07:08:09Z" }
         - id: builtin
-          module: $REPO/packages/plugin-tools/src/Builtin.ts
+          module: $REPO/plugins/tools/src/Builtin.ts
           options: { root: "$WORK", tools: ["current_time", "http_get", "file_read", "file_write"] }
       """
     And a kernel booted from "plugins.yaml", watching its sources and the file
@@ -141,7 +141,7 @@ Feature: The kernel follows changes: registry hook, live seams, plugins file, re
         builtin: [contribute_tools]
       plugins:
         - id: builtin
-          module: $REPO/packages/plugin-tools/src/Builtin.ts
+          module: $REPO/plugins/tools/src/Builtin.ts
           options: { root: "$WORK", tools: ["current_time", "http_get", "file_read", "file_write"] }
       """
     And a kernel booted from "plugins.yaml", watching its sources and the file

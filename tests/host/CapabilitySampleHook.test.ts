@@ -10,8 +10,8 @@ import { PluginCapability, bootHarness } from "@agent-harness/kernel";
 import type { Context } from "@agent-harness/kernel";
 import { dataOf } from "@agent-harness/plugin-data";
 import { storageOf } from "@agent-harness/plugin-storage/Storage";
-import { scrubHandler } from "../../packages/plugin-capability-sample/src/Sample";
-import { SampleIds, SamplePlugin, SampleSecret } from "../../packages/plugin-capability-sample/src/Names";
+import { scrubHandler } from "@agent-harness/plugin-capability-sample/Sample";
+import { SampleIds, SamplePlugin, SampleSecret } from "@agent-harness/plugin-capability-sample/Names";
 
 import { BUILTIN_HOOKS } from "../../packages/host/src/BuiltinHooks";
 import { mountPluginHooks } from "../../packages/host/src/PluginHooks";
@@ -32,7 +32,7 @@ beforeEach(() => {
 
 const TOKEN = SampleSecret.Prefix + "A".repeat(16);
 const AWS_KEY = "AKIA" + "C".repeat(16);
-const SAMPLE_MODULE = "../../packages/plugin-capability-sample/src/Sample.ts";
+const SAMPLE_MODULE = "../../plugins/capability-sample/src/Sample.ts";
 const SAMPLE_ROW = { id: SamplePlugin.Name, module: SAMPLE_MODULE };
 const GATE_ALLOW = [PluginCapability.HooksGate, PluginCapability.TurnTools];
 const DATA_ALLOW = `${PluginCapability.Data}:${SampleIds.Collection}`;

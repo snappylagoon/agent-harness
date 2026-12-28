@@ -110,7 +110,7 @@ export type {
 } from "./Boot";
 export { liveClock, liveService, onRegistryChange } from "./Live";
 export { isWatching, watchFiles } from "./Watch";
-export { Reloader } from "./reload";
+export { Reloader, configureSharedModules } from "./reload";
 export type { PluginHandle, PluginInfo, PluginSpec, ReloadResult, ReloadStatus, SweepReport } from "./reload";
 export { PluginIsolation, PluginRowSchema, PluginsConfigSchema, loadPluginsConfig, parsePluginsConfig, parsePluginsYaml } from "./Config";
 export type { IPluginRow, IPluginRowInput, IPluginsConfig } from "./Config";

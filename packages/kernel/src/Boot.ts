@@ -82,6 +82,7 @@ export interface IReloadConfig {
   readonly cacheDir?: string;
   readonly external?: readonly string[];
   readonly shared?: readonly string[];
+  readonly sharedModules?: readonly string[];
   readonly debounceMs?: number;
   readonly sweepEvery?: number;
   readonly maxSwapsBeforeRecycle?: number;
@@ -351,6 +352,7 @@ class Kernel implements IKernel {
       cacheDir: reloadConfig.cacheDir ?? this.ownCache!,
       ...(reloadConfig.external === undefined ? {} : { external: reloadConfig.external }),
       shared: reloadConfig.shared ?? [join(this.baseDir, "src")],
+      ...(reloadConfig.sharedModules === undefined ? {} : { sharedModules: reloadConfig.sharedModules }),
       ...(reloadConfig.debounceMs === undefined ? {} : { debounceMs: reloadConfig.debounceMs }),
       ...(reloadConfig.maxSwapsBeforeRecycle === undefined ? {} : { maxSwapsBeforeRecycle: reloadConfig.maxSwapsBeforeRecycle }),
       ...(reloadConfig.maxRssGrowthMb === undefined ? {} : { maxRssGrowthMb: reloadConfig.maxRssGrowthMb }),

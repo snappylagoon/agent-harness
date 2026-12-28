@@ -1,26 +1,29 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { Context } from "@deepseek-ai/cordis";
 
-import { buildPlugin } from "@agent-harness/kernel/reload/index";
+import { Reloader, buildPlugin, configureSharedModules } from "@agent-harness/kernel/reload/index";
 
 const project = mkdtempSync(join(tmpdir(), "reload-shared-modules-"));
-const source = join(project, "src");
 const cacheDir = join(project, "cache");
-mkdirSync(source, { recursive: true });
 
+beforeEach(() => configureSharedModules([]));
 afterAll(() => rmSync(project, { recursive: true, force: true }));
 
 describe("a bundled plugin's relative imports", () => {
-  test("share an already-loaded module's identity instead of bundling a second copy", async () => {
-    const shared = join(source, "Shared.ts");
-    const entry = join(source, "Entry.ts");
+  test("share an explicitly configured host singleton module instead of bundling a second copy", async () => {
+    const dir = join(project, "singleton");
+    mkdirSync(dir, { recursive: true });
+    const shared = join(dir, "Shared.ts");
+    const entry = join(dir, "Entry.ts");
     writeFileSync(shared, 'let value = "unconfigured";\nexport function configure(next: string) { value = next; }\nexport function read() { return value; }\n');
     writeFileSync(entry, 'import { read } from "./Shared";\nexport const seen = read();\nexport default { name: "probe", apply() {} };\n');
     const host = (await import(pathToFileURL(shared).href)) as { configure(next: string): void };
     host.configure("host");
+    configureSharedModules([shared]);
     const first = await buildPlugin({ id: "probe", entry, cacheDir, external: [] });
     expect(first.exports.seen).toBe("host");
     writeFileSync(entry, 'import { read } from "./Shared";\nexport const seen = read() + "!";\nexport default { name: "probe", apply() {} };\n');
@@ -28,16 +31,44 @@ describe("a bundled plugin's relative imports", () => {
     expect(reloaded.exports.seen).toBe("host!");
   });
 
-  test("keep unloaded local dependencies bundled so edits reload fresh", async () => {
-    const local = join(source, "Local.ts");
-    const entry = join(source, "LocalPlugin.ts");
-    writeFileSync(local, 'export const note = "one";\n');
-    writeFileSync(entry, 'import { note } from "./Local";\nexport const seen = note;\nexport default { name: "local", apply() {} };\n');
-    const first = await buildPlugin({ id: "local", entry, cacheDir, external: [] });
-    expect(first.exports.seen).toBe("one");
-    writeFileSync(local, 'export const note = "two";\n');
-    const reloaded = await buildPlugin({ id: "local", entry, cacheDir, external: [] });
-    expect(reloaded.exports.seen).toBe("two");
-    expect(reloaded.hash).not.toBe(first.hash);
-  });
+  test("reload and watch edits to an ordinary preloaded helper while host bindings stay shared", async () => {
+    const dir = join(project, "plugin");
+    mkdirSync(dir, { recursive: true });
+    const shared = join(dir, "Shared.ts");
+    const helper = join(dir, "Helper.ts");
+    const entry = join(dir, "Entry.ts");
+    const key = `__reload_shared_${Date.now()}`;
+    writeFileSync(shared, 'let value = "unconfigured";\nexport function configure(next: string) { value = next; }\nexport function read() { return value; }\n');
+    writeFileSync(helper, 'export const value = "one";\n');
+    writeFileSync(
+      entry,
+      `import { read } from "./Shared";\nimport { value } from "./Helper";\nexport default { name: "probe", apply() { (globalThis as Record<string, unknown>)[${JSON.stringify(key)}] = { shared: read(), helper: value }; } };\n`,
+    );
+    const host = (await import(pathToFileURL(shared).href)) as { configure(next: string): void };
+    host.configure("host");
+    const preloaded = (await import(pathToFileURL(helper).href)) as { value: string };
+    expect(preloaded.value).toBe("one");
+    configureSharedModules([shared]);
+    const ctx = new Context();
+    const reloader = new Reloader(ctx, { cacheDir: join(project, "reload-cache"), debounceMs: 20 });
+    try {
+      const added = await reloader.add({ id: "probe", entry });
+      expect(added.status).toBe("applied");
+      expect((globalThis as Record<string, unknown>)[key]).toEqual({ shared: "host", helper: "one" });
+      reloader.watch();
+      writeFileSync(helper, 'export const value = "two";\n');
+      const until = Date.now() + 3000;
+      while ((globalThis as Record<string, Record<string, unknown>>)[key]?.helper !== "two") {
+        if (Date.now() > until) {
+          throw new Error(`the helper edit was not watched: ${JSON.stringify((globalThis as Record<string, unknown>)[key])}`);
+        }
+        await new Promise((done) => setTimeout(done, 20));
+      }
+      expect((globalThis as Record<string, unknown>)[key]).toEqual({ shared: "host", helper: "two" });
+    } finally {
+      await reloader.dispose();
+      await ctx.fiber.dispose();
+      delete (globalThis as Record<string, unknown>)[key];
+    }
+  }, 10_000);
 });

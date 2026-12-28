@@ -27,6 +27,7 @@ export type ReloaderOptions = {
   readonly cacheDir: string;
   readonly external?: readonly string[];
   readonly shared?: readonly string[];
+  readonly sharedModules?: readonly string[];
   readonly debounceMs?: number;
   readonly maxSwapsBeforeRecycle?: number;
   readonly maxRssGrowthMb?: number;
@@ -284,7 +285,14 @@ export class Reloader {
   }
 
   private build(spec: PluginSpec): Promise<Built> {
-    return buildPlugin({ id: spec.id, entry: spec.entry, cacheDir: this.options.cacheDir, external: this.external, ...(this.options.shared === undefined ? {} : { shared: this.options.shared }) });
+    return buildPlugin({
+      id: spec.id,
+      entry: spec.entry,
+      cacheDir: this.options.cacheDir,
+      external: this.external,
+      ...(this.options.shared === undefined ? {} : { shared: this.options.shared }),
+      ...(this.options.sharedModules === undefined ? {} : { sharedModules: this.options.sharedModules }),
+    });
   }
 
   private async mount(handle: PluginHandle, config: unknown): Promise<void> {

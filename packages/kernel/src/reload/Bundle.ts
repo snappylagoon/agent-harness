@@ -3,6 +3,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 
+import { configuredSharedModules } from "./SharedModules";
+
 export type Built = {
   readonly hash: string;
   readonly file: string;
@@ -16,21 +18,18 @@ export type BundleOptions = {
   readonly cacheDir: string;
   readonly external: readonly string[];
   readonly shared?: readonly string[];
+  /** Explicit host singleton module files; only these relative imports share loaded identity. */
+  readonly sharedModules?: readonly string[];
 };
 
-function moduleKey(path: string): string {
+function fileKey(path: string): string {
   const resolved = resolve(path);
   return process.platform === "win32" ? resolved.toLowerCase() : resolved;
 }
 
-function loadedModules(entry: string): ReadonlySet<string> {
-  const cache = (createRequire(entry) as { readonly cache?: Readonly<Record<string, unknown>> }).cache ?? {};
-  return new Set(Object.keys(cache).map(moduleKey));
-}
-
-function sharedPlugin(roots: readonly string[], loaded: ReadonlySet<string>, entry: string): Bun.BunPlugin {
+function sharedPlugin(roots: readonly string[], modules: ReadonlySet<string>, entry: string): Bun.BunPlugin {
   const normal = roots.map((root) => `${resolve(root).replaceAll("\\", "/").replace(/\/+$/, "")}/`);
-  const entryKey = moduleKey(entry);
+  const entryKey = fileKey(entry);
   return {
     name: "shared-host-code",
     setup(build) {
@@ -41,7 +40,7 @@ function sharedPlugin(roots: readonly string[], loaded: ReadonlySet<string>, ent
         } catch {
           target = isAbsolute(args.path) ? resolve(args.path) : resolve(dirname(args.importer), args.path);
         }
-        const targetKey = moduleKey(target);
+        const targetKey = fileKey(target);
         if (targetKey === entryKey) {
           return undefined;
         }
@@ -49,10 +48,9 @@ function sharedPlugin(roots: readonly string[], loaded: ReadonlySet<string>, ent
         if (normal.some((root) => compared.startsWith(root))) {
           return { path: target, external: true };
         }
-        // Share the host's already-loaded module identity instead of bundling a
-        // second copy of configured host bindings. Unloaded source stays bundled,
-        // so ordinary plugin dependencies still reload fresh.
-        return loaded.has(targetKey) ? { path: target, external: true } : undefined;
+        // Only explicitly configured host singleton modules are shared. Ordinary
+        // relative plugin dependencies stay bundled and reload fresh.
+        return modules.has(targetKey) ? { path: target, external: true } : undefined;
       });
     },
   };
@@ -68,7 +66,7 @@ export function describe(error: unknown): string {
 
 export async function buildPlugin(options: BundleOptions): Promise<Built> {
   const entry = resolve(options.entry);
-  const loaded = loadedModules(entry);
+  const modules = new Set((options.sharedModules ?? configuredSharedModules()).map(fileKey));
   let result: Awaited<ReturnType<typeof Bun.build>>;
   try {
     result = await Bun.build({
@@ -76,7 +74,7 @@ export async function buildPlugin(options: BundleOptions): Promise<Built> {
       target: "bun",
       format: "cjs",
       external: [...options.external],
-      plugins: [sharedPlugin(options.shared ?? [], loaded, entry)],
+      plugins: [sharedPlugin(options.shared ?? [], modules, entry)],
       metafile: true,
       throw: false,
     } as Bun.BuildConfig);

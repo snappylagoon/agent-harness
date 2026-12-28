@@ -28,7 +28,7 @@ export function useRebuild(open: boolean) {
   const refresh = () => client.invalidateQueries({ queryKey: STATUS_KEY });
   const command = (run: () => Promise<void>) => ({ mutationFn: run, onSettled: refresh });
   const start = useMutation({ mutationFn: (profile: string) => rebuild!.start(profile), onSettled: refresh });
-  const swap = useMutation(command(() => rebuild!.swap()));
+  const swap = useMutation<void, Error, boolean | undefined>({ mutationFn: (force) => rebuild!.swap(force), onSettled: refresh });
   const cancel = useMutation(command(() => rebuild!.cancel()));
   const ack = useMutation(command(() => rebuild!.ack()));
   const status: RebuildStatus = reply.data === undefined ? IDLE : viewOf(reply.data.status, Date.now());

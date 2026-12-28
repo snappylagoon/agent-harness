@@ -22,7 +22,9 @@ export const REBUILD_TEXT = {
   close: "Close",
   dismiss: "Dismiss",
   swapping: "Swapping: the app closes now and the new build opens.",
-  stopsTurns: (count: number) => `${count} ${count === 1 ? "chat has a turn" : "chats have turns"} that did not end. The swap stops ${count === 1 ? "it" : "them"}; they are closed when the new build starts.`,
+  stopsTurns: (count: number) => `${count} ${count === 1 ? "chat has a turn" : "chats have turns"} that did not end. "Swap when they end" waits up to 30 minutes for ${count === 1 ? "it" : "them"} and then keeps the app; "Stop them and swap" ends ${count === 1 ? "it" : "them"} now and they are closed when the new build starts.`,
+  swapForce: "Stop them and swap",
+  swapWait: "Swap when they end",
   built: (commit: string) => `Built ${commit}. The running app is untouched until you swap.`,
   done: (commit: string) => `Rebuilt: now running ${commit}.`,
   failed: (step: string, error: string) => `The rebuild failed at ${step}: ${error}`,
@@ -111,9 +113,14 @@ function Body() {
             {REBUILD_TEXT.start}
           </Button>
         ) : null}
+        {ready && stopped > 0 ? (
+          <Button type="button" variant="destructive" disabled={swap.isPending} onClick={() => swap.mutate(true, { onError: fail })}>
+            {REBUILD_TEXT.swapForce}
+          </Button>
+        ) : null}
         {ready ? (
-          <Button type="button" disabled={swap.isPending} onClick={() => swap.mutate(undefined, { onError: fail })}>
-            {REBUILD_TEXT.swap}
+          <Button type="button" disabled={swap.isPending} onClick={() => swap.mutate(false, { onError: fail })}>
+            {stopped > 0 ? REBUILD_TEXT.swapWait : REBUILD_TEXT.swap}
           </Button>
         ) : null}
         {status.state === RebuildState.Swapping ? null : (

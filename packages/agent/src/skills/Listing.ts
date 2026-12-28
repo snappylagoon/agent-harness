@@ -75,4 +75,3 @@ export function availableSkills(skills: readonly AiSkill[]): string {
     `Before following a skill, call the \`${SKILLS_TOOL}\` tool with its name to load its full instructions. A skill that is not listed is found with \`${SKILLS_TOOL}\` op \`list\`.`
   );
 }
-

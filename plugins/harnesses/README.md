@@ -1,6 +1,6 @@
-# @agent-harness/plugin-providers
+# @agent-harness/plugin-harnesses
 
-Holds the model providers (Bedrock, Ollama, OpenAI-compatible, OpenRouter, Anthropic, Google, local, fake) and model resolution.
+Holds the harness plugins (Claude Code, Codex, Grok, Pi, Antigravity, the agent harness) and the harness router.
 
 This folder is shaped like a plugin repo. It can move to its own repo later. The plan is in `docs/specs/2026-12-18-core-community-plugins-plan.md`.
 
@@ -8,7 +8,7 @@ This folder is shaped like a plugin repo. It can move to its own repo later. The
 
 The code declares these plugins. See `src/` for the exact definitions.
 
-- `provider-anthropic`, `provider-bedrock`, `provider-fake`, `provider-google`, `provider-local`, `provider-ollama`, `provider-openai`, `provider-stress`: inject `providers` (some also `models`); no declared capability.
+- `harness-router` and the per-harness plugins: inject `harnesses`; no declared capability.
 
 ## Layout
 
@@ -30,7 +30,7 @@ A release is one folder:
 ## Build a release
 
 ```
-bun scripts/PluginRelease.ts packages/plugin-providers [--dry-run]
+bun scripts/PluginRelease.ts plugins/harnesses [--dry-run]
 ```
 
 The release goes to `dist/plugins/<id>/`. Use `--out <dir>` to change the base folder. `--dry-run` lists the files with no build and no write. The script prints one `sha256` line per file.

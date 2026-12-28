@@ -111,10 +111,10 @@
         "./plugins/extractors/src/*"
       ],
       "@agent-harness/plugin-harnesses/*": [
-        "./packages/plugin-harnesses/src/*"
+        "./plugins/harnesses/src/*"
       ],
       "@agent-harness/plugin-models/*": [
-        "./packages/plugin-models/src/*"
+        "./plugins/models/src/*"
       ],
       "@agent-harness/plugin-projects/*": [
         "./packages/plugin-projects/src/*"
@@ -141,7 +141,7 @@
         "./packages/plugin-marketplace/src/*"
       ],
       "@agent-harness/plugin-providers/*": [
-        "./packages/plugin-providers/src/*"
+        "./plugins/providers/src/*"
       ],
       "@agent-harness/plugin-seams/*": [
         "./packages/plugin-seams/src/*"

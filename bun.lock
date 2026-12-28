@@ -566,19 +566,6 @@
         "@deepseek-ai/cordis": "~4.1.0",
       },
     },
-    "packages/plugin-harnesses": {
-      "name": "@agent-harness/plugin-harnesses",
-      "version": "0.1.0",
-      "devDependencies": {
-        "@deepseek-ai/cordis": "4.1.0",
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-      "peerDependencies": {
-        "@agent-harness/plugin-sdk": "^0.1.0",
-        "@deepseek-ai/cordis": "~4.1.0",
-      },
-    },
     "packages/plugin-marketplace": {
       "name": "@agent-harness/plugin-marketplace",
       "version": "0.1.0",
@@ -594,23 +581,6 @@
       "peerDependencies": {
         "@agent-harness/plugin-sdk": "^0.1.0",
         "@deepseek-ai/cordis": "~4.1.0",
-      },
-    },
-    "packages/plugin-models": {
-      "name": "@agent-harness/plugin-models",
-      "version": "0.1.0",
-      "dependencies": {
-        "@aws-sdk/client-bedrock-runtime": "3.1181.0",
-        "zod": "^4.6.7",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "^4.1.0",
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-      "peerDependencies": {
-        "@agent-harness/plugin-sdk": "^0.1.0",
-        "@deepseek-ai/cordis": "^4.1.0",
       },
     },
     "packages/plugin-notes-data": {
@@ -648,22 +618,6 @@
       "peerDependencies": {
         "@agent-harness/plugin-sdk": "^0.1.0",
         "@deepseek-ai/cordis": "^4.1.0",
-      },
-    },
-    "packages/plugin-providers": {
-      "name": "@agent-harness/plugin-providers",
-      "version": "0.1.0",
-      "dependencies": {
-        "zod": "^4.6.7",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "4.1.0",
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-      "peerDependencies": {
-        "@agent-harness/plugin-sdk": "^0.1.0",
-        "@deepseek-ai/cordis": "~4.1.0",
       },
     },
     "packages/plugin-seams": {
@@ -965,6 +919,19 @@
         "@deepseek-ai/cordis": "~4.1.0",
       },
     },
+    "plugins/harnesses": {
+      "name": "@agent-harness/plugin-harnesses",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@deepseek-ai/cordis": "4.1.0",
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "~4.1.0",
+      },
+    },
     "plugins/issue-gate": {
       "name": "@agent-harness/plugin-issue-gate",
       "version": "0.1.0",
@@ -986,6 +953,39 @@
       "devDependencies": {
         "@deepseek-ai/cordis": "4.1.0",
         "@modelcontextprotocol/sdk": "^1.32.2",
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "~4.1.0",
+      },
+    },
+    "plugins/models": {
+      "name": "@agent-harness/plugin-models",
+      "version": "0.1.0",
+      "dependencies": {
+        "@aws-sdk/client-bedrock-runtime": "3.1181.0",
+        "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@deepseek-ai/cordis": "^4.1.0",
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "^4.1.0",
+      },
+    },
+    "plugins/providers": {
+      "name": "@agent-harness/plugin-providers",
+      "version": "0.1.0",
+      "dependencies": {
+        "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@deepseek-ai/cordis": "4.1.0",
         "@types/bun": "^1.4.5",
         "typescript": "^7.0.2",
       },
@@ -1157,7 +1157,7 @@
 
     "@agent-harness/plugin-extractors": ["@agent-harness/plugin-extractors@workspace:plugins/extractors"],
 
-    "@agent-harness/plugin-harnesses": ["@agent-harness/plugin-harnesses@workspace:packages/plugin-harnesses"],
+    "@agent-harness/plugin-harnesses": ["@agent-harness/plugin-harnesses@workspace:plugins/harnesses"],
 
     "@agent-harness/plugin-issue-gate": ["@agent-harness/plugin-issue-gate@workspace:plugins/issue-gate"],
 
@@ -1167,7 +1167,7 @@
 
     "@agent-harness/plugin-mcp": ["@agent-harness/plugin-mcp@workspace:plugins/mcp"],
 
-    "@agent-harness/plugin-models": ["@agent-harness/plugin-models@workspace:packages/plugin-models"],
+    "@agent-harness/plugin-models": ["@agent-harness/plugin-models@workspace:plugins/models"],
 
     "@agent-harness/plugin-notes-data": ["@agent-harness/plugin-notes-data@workspace:packages/plugin-notes-data"],
 
@@ -1175,7 +1175,7 @@
 
     "@agent-harness/plugin-prompts": ["@agent-harness/plugin-prompts@workspace:packages/plugin-prompts"],
 
-    "@agent-harness/plugin-providers": ["@agent-harness/plugin-providers@workspace:packages/plugin-providers"],
+    "@agent-harness/plugin-providers": ["@agent-harness/plugin-providers@workspace:plugins/providers"],
 
     "@agent-harness/plugin-script-tools": ["@agent-harness/plugin-script-tools@workspace:plugins/script-tools"],
 

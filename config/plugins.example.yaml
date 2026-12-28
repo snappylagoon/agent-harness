@@ -4,25 +4,25 @@ plugins:
   # The model catalogue: config/model_labs.yaml (the model cards) and config/model_providers.yaml (the providers and their offerings)
   # into the `models` registry, one entry per enabled offering (id `<provider>:<wire id>`, with its key, lab, card and pricing).
   # The files are found by AGENT_HARNESS_MODEL_LABS and AGENT_HARNESS_MODEL_PROVIDERS, then config/ under the working directory.
-  # Swap it by pointing this row at ./packages/plugin-models/src/Inline.ts (a catalogue given as options, in the files' shapes).
+  # Swap it by pointing this row at ./plugins/models/src/Inline.ts (a catalogue given as options, in the files' shapes).
   - id: models
-    module: ./packages/plugin-models/src/Catalogue.ts
+    module: ./plugins/models/src/Catalogue.ts
     # options:                              # optional: the paths, when they are not the default
     #   labs: config/model_labs.yaml
     #   providers: config/model_providers.yaml
 
   # Match the shipped catalogue: DeepSeek direct and OpenRouter, with secret references in the provider rows.
   - id: deepseek
-    module: ./packages/plugin-providers/src/Openai.ts
+    module: ./plugins/providers/src/Openai.ts
   - id: openrouter
-    module: ./packages/plugin-providers/src/Openrouter.ts
+    module: ./plugins/providers/src/Openrouter.ts
   # Local speech-to-text (provider local, the models of the speech catalogue): the engine is the host's; without it a call answers speech_not_available.
   - id: local
-    module: ./packages/plugin-providers/src/Local.ts
+    module: ./plugins/providers/src/Local.ts
 
   # For tests and demos only: a scripted provider and its model `fake:scripted`; no network.
   - id: fake
-    module: ./packages/plugin-providers/src/Fake.ts
+    module: ./plugins/providers/src/Fake.ts
     enabled: false
     options:
       replies: ["fake answer"]

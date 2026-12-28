@@ -5,7 +5,7 @@ import { OPERATIONS } from "@agent-harness/core/OperationContracts";
 import { isFinishingNode } from "@agent-harness/protocol";
 import { TextDeltaPhase } from "@agent-harness/core/ConversationContracts";
 import { TextSourceKind, isHiddenTextSource } from "@agent-harness/protocol/TextSourceKind";
-import { AiMessageSource } from "@agent-harness/protocol/TranscriptMessages";
+import { AiMessageSource, SUMMARY_FAILED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
 import { asArray, asDict, asString, pick } from "../lib/Json";
 import type { Dict } from "../lib/Json";
 import { FeedKind } from "./Kinds";
@@ -102,6 +102,15 @@ const failed = (node: string | null, error?: CompactionError): CompactionPart =>
 /** The compaction part at `at`, turned into `next(part)`. */
 function turnCompaction(parts: readonly Part[], at: number, next: (part: CompactionPart) => CompactionPart): readonly Part[] {
   return parts.map((part, index) => (index === at && part.kind === "compaction" ? next(part) : part));
+}
+
+/** The stored record of a failed summary names the reason; it goes on the row that waits for one. */
+function withSummaryFailure(state: LiveTurn, message: Record<string, unknown>): LiveTurn {
+  const record = asArray(message["content"]).map(asDict).find((part) => part["type"] === SUMMARY_FAILED_EXTENSION);
+  if (record === undefined) return state;
+  const error = { code: asString(record["code"]), message: asString(record["message"]) };
+  const at = compactionAt(state.parts, (part) => part.status === PartStatus.Running || (part.status === PartStatus.Failed && part.error === undefined));
+  return { ...state, parts: at < 0 ? [...state.parts, failed(null, error)] : turnCompaction(state.parts, at, (part) => failed(part.node, error)) };
 }
 
 function endCompactions(state: LiveTurn): LiveTurn {
@@ -432,6 +441,7 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
     case FeedKind.messageAppended: {
       const message = asDict(event["message"]);
       if (pick(event, "producedBy", "produced_by") === AiMessageSource.Summary) return state;
+      if (message["role"] === "step") return withSummaryFailure(state, message);
       const text = textOf(message);
       if (message["role"] === "user") {
         const { results: incoming, rest } = parseAssignmentResults(text);

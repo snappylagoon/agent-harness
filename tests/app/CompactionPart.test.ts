@@ -90,6 +90,26 @@ describe("the words of a compaction row", () => {
   });
 });
 
+describe("a failed summary says why", () => {
+  const record = { kind: "message.appended", message: { role: "step", content: [{ kind: "extension", type: "summary_failed", node: "compaction", code: "rate_limited", message: "try later" }] } };
+
+  test.each<[string, Record<string, unknown>[]]>([
+    ["after the failed operation", [started, { kind: "operation.failed", node: "compaction", run: runOf }, record]],
+    ["while the row still runs", [started, record]],
+    ["with no row yet", [record]],
+  ])("%s: one failed row with the reason", (_name, events) => {
+    const state = events.reduce<LiveTurn>((at, event, index) => feed(at, index + 1, event), emptyLiveTurn("hi", "t1"));
+    expect(state.parts).toMatchObject([{ kind: "compaction", status: PartStatus.Failed, error: { code: "rate_limited", message: "try later" } }]);
+  });
+
+  test.each([
+    [{ code: "rate_limited", message: "try later" }, "Context compaction did not finish: try later"],
+    [{ code: "rate_limited", message: "" }, "Context compaction did not finish: rate_limited"],
+  ])("%o reads %s", (error, text) => {
+    expect(compactionLabel({ kind: "compaction", node: null, status: PartStatus.Failed, error }, (address) => address)).toBe(text);
+  });
+});
+
 describe("a retry after a failed summary reuses the failed row", () => {
   test("started, failed, started again: one row, running again", () => {
     let state = feed(emptyLiveTurn("hi", "t1"), 1, started);

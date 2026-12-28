@@ -476,6 +476,7 @@ export function chatTests(): void {
       expect(within(tools).getAllByRole("listitem").map((item) => item.getAttribute("data-part")).sort()).toEqual(["Built-in tools (3)", "docs (2)"]);
       expect(ui.view.getByText("The last request to demo:fast: the total is what the provider counted", { exact: false })).toBeTruthy();
       expect(ui.view.getByText("of 200k,", { exact: false }).textContent).toContain("$0.00024");
+      expect(ui.view.getByText("Compacts at 150k tokens (75%)")).toBeTruthy();
     });
 
     test("an approval is a confirmation: it names the tool and the input, and Approve answers it", async () => {

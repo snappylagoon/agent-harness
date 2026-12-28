@@ -200,7 +200,7 @@ A compaction is one row of the turn, at the place where it happened, like a tool
 |---|---|---|
 | The summary call starts | agent event `operation.started` (observe) for `summaries.session`: `node`, `runId`, `operation`, `trigger` | "Compacting context", shimmering |
 | The summary is stored | session event `turn.separator` with a `compacted` separator (`summaryMessageId`, `tokensBefore`, `tokensAfter`, `placement`) | "Context compacted · 367.1k → 17.9k tokens" |
-| The summary fails or is skipped | `operation.failed` or `operation.skipped` of the same `node` | "Context compaction did not finish" |
+| The summary fails or is skipped | `operation.failed` or `operation.skipped` of the same `node` | "Context compaction did not finish"; the stored `summary_failed` record (`message.appended` of a step message) then adds ": <reason>" |
 
 `tokensBefore` is the size of the context before the summary and `tokensAfter` its size with the summary in place of what it covers (both measured by the summarize node in `decorate`). `placement` is `before` (no assistant work yet in the turn), `during` (mid-turn) or `after` (a manual compaction).
 

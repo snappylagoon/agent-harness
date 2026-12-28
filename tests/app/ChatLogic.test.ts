@@ -217,3 +217,16 @@ describe("the composer's running flag", () => {
     expect(viewOfLive({ ...ended, ended: false }, "t1").live).toBe(true);
   });
 });
+
+describe("the compaction trigger on the context meter", () => {
+  const data = { source: "last_request", totalTokens: 1, reported: true, estimatedTokens: 1, outputTokens: null, inputCostUsd: null, outputCostUsd: null, components: [], notRecorded: [] } as const;
+
+  test.each<[string, number | null, number | null, unknown]>([
+    ["inside the window", 150_000, 200_000, { tokens: 150_000, fraction: 0.75 }],
+    ["none", null, 200_000, null],
+    ["window unknown", 150_000, null, null],
+    ["over the shown window", 250_000, 200_000, null],
+  ])("%s", (_name, compactionTrigger, window, trigger) => {
+    expect(contextMeter({ ...data, compactionTrigger }, window).trigger).toEqual(trigger as never);
+  });
+});

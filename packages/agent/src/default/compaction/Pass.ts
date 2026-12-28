@@ -1,3 +1,4 @@
+import { assertNever } from "@agent-harness/protocol/Never";
 import {
   type AiCaller,
   type AiMessage,
@@ -570,8 +571,11 @@ export async function compactionPass(context: AiAgentContext, io: CompactionIo, 
         dispatch({ kind: CompactEventKind.Pruned });
         break;
       }
-      default:
+      case CompactStateKind.Idle:
+      case CompactStateKind.Measuring:
         throw new Error(`compaction cannot leave ${state.kind}`);
+      default:
+        return assertNever(state, "compaction state");
     }
     if (io.signal.aborted) {
       canceled();

@@ -18,6 +18,7 @@ export async function bundleSdk(): Promise<string> {
     // ships a second copy. Everything else (kernel's definePlugin, core's clock)
     // is inlined, so the artifact is one file a consumer can link without the
     // `repo` condition and without resolving the private workspace packages.
+    define: { SDK_MODULES_ONLY: "true" },
     external: [CORDIS],
   });
   if (!result.success || result.outputs.length === 0) {

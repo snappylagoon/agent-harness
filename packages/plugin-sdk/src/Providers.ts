@@ -14,10 +14,10 @@ import { setDefaultRunningDelegates as hostDelegates, setMaxModelStreams as host
 import { setDefaultRunningDelegates as boundDelegates, setMaxModelStreams as boundStreams } from "./HostLimits";
 export { configureHostLimits, type HostLimitBindings } from "./HostLimits";
 
+declare const SDK_MODULES_ONLY: boolean;
 // Source execution keeps the engine's exact setter identities for plain
-// development. A released bundle has its own entry path and must use the
-// host-injected binders instead of a private copy of the host limit state.
-const sourceModule = /\/plugin-sdk\/src\/Providers\.ts$/.test(import.meta.url.replaceAll("\\", "/"));
-export const setDefaultRunningDelegates = sourceModule ? hostDelegates : boundDelegates;
-export const setMaxModelStreams = sourceModule ? hostStreams : boundStreams;
+// development. The release build defines SDK_MODULES_ONLY, so released copies
+// use the host-injected binders instead of a private copy of the host limit state.
+export const setDefaultRunningDelegates = typeof SDK_MODULES_ONLY !== "undefined" && SDK_MODULES_ONLY ? boundDelegates : hostDelegates;
+export const setMaxModelStreams = typeof SDK_MODULES_ONLY !== "undefined" && SDK_MODULES_ONLY ? boundStreams : hostStreams;
 export { ModelsRegistry, ProvidersRegistry } from "@agent-harness/kernel/Authoring";

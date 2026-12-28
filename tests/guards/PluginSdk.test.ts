@@ -691,6 +691,30 @@ console.log(FileExtractionCode,FileExtractionError,FileExtractors,DEFAULT_FILE_L
     expect(source).not.toContain('import("@agent-harness/plugin-');
   });
 
+  test("released host limits stay host-injected when the emitted bundle is relocated under plugin-sdk/src/Providers.ts", async () => {
+    const out = mkdtempSync(join(tmpdir(), "plugin-sdk-host-limits-relocated-"));
+    try {
+      await runRelease(out, () => {});
+      linkCordis(out);
+      const relocated = join(out, "plugin-sdk", "src", "Providers.ts");
+      mkdirSync(dirname(relocated), { recursive: true });
+      copyFileSync(join(out, "index.js"), relocated);
+      const sdk = await import(pathToFileURL(relocated).href) as HostLimitSdk;
+      const keys = ["setDefaultRunningDelegates", "setMaxModelStreams"] as const;
+      for (const key of keys) expect(() => sdk[key](1)).toThrow("not configured");
+      const calls: string[] = [];
+      sdk.configureHostLimits({
+        setDefaultRunningDelegates: value => { calls.push("delegates:" + value); },
+        setMaxModelStreams: value => { calls.push("streams:" + value); },
+      });
+      sdk.setMaxModelStreams(5);
+      sdk.setDefaultRunningDelegates(2);
+      expect(calls).toEqual(["streams:5", "delegates:2"]);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  }, SPAWN_TIMEOUT_MS);
+
 });
 
 describe("the plugin SDK declarations", () => {

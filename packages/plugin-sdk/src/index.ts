@@ -157,3 +157,10 @@ export type * from "./Wave5";
 
 // Wave 6 Agent, MCP and Script Tools contracts erase at runtime; host values stay injected.
 export type * from "./Wave6";
+
+// Wave 7: consumer helpers and host-configured data access.
+export * from "./Wave7";
+
+// Wave 8 host bridge contracts and host-owned tool constructor identities.
+export * from "./Wave8";
+export { HostedTool, AiToolUnion, AiToolErrorKind } from "./Wave8";

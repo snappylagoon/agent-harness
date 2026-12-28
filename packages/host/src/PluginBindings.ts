@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { HostedTool, AiToolUnion, AiToolFiles } from "@agent-harness/agent";
 import { setDefaultRunningDelegates, setMaxModelStreams } from "@agent-harness/agent/Authoring";
 import { bindingFor, defaultProviders, DESCRIBERS } from "@agent-harness/core/BindingComposition";
 import { configureSharedModules } from "@agent-harness/kernel";
@@ -13,7 +14,7 @@ import { locateModelFiles, readFiles } from "@agent-harness/plugin-models/Files"
 import { configureProviderBindings } from "@agent-harness/plugin-providers";
 import { configureSeamBindings } from "@agent-harness/plugin-seams";
 import { envOnlyStore, liveRedactor, liveSecrets, secretRef } from "@agent-harness/plugin-secrets";
-import { configureHostLimits, configurePluginDataAccess } from "@agent-harness/plugin-sdk";
+import { configureHostLimits, configurePluginDataAccess, configureWave8Host } from "@agent-harness/plugin-sdk";
 import { configureScriptToolsBindings } from "@agent-harness/plugin-script-tools";
 import { configureToolBindings } from "@agent-harness/plugin-tools";
 import { dataBindings, toolBindings } from "./WaveFiveBindings";
@@ -43,6 +44,7 @@ configureSharedModules([
   hostBindingModule("@agent-harness/plugin-script-tools"),
 ]);
 configureHostLimits({ setDefaultRunningDelegates, setMaxModelStreams });
+configureWave8Host({ HostedTool, AiToolUnion, AiToolFiles });
 configureProviderBindings({
   constantTimeEqual, parseApiToken, refusal, modelAddress, modelEntry,
   locateModelFiles, readFiles, bindingFor, defaultProviders, DESCRIBERS,

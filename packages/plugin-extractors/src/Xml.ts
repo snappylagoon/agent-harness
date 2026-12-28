@@ -1,6 +1,6 @@
 import { XMLParser } from "fast-xml-parser";
 
-import { FileExtractionCode, FileExtractionError } from "@agent-harness/sessions/files/Extractor";
+import { FileExtractionCode, FileExtractionError } from "@agent-harness/plugin-sdk";
 
 
 export type XNode = Record<string, unknown>;

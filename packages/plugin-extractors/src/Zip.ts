@@ -1,7 +1,7 @@
 import { Inflate } from "fflate";
 
-import { FileExtractionCode, FileExtractionError } from "@agent-harness/sessions/files/Extractor";
-import type { IFileLimits } from "@agent-harness/sessions/files/Extractor";
+import { FileExtractionCode, FileExtractionError } from "@agent-harness/plugin-sdk";
+import type { IFileLimits } from "@agent-harness/plugin-sdk";
 
 
 const EOCD = 0x06054b50;

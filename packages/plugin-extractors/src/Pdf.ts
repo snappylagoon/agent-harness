@@ -1,7 +1,7 @@
 import { getDocumentProxy } from "unpdf";
 
-import { FileExtractionCode, FileExtractionError } from "@agent-harness/sessions/files/Extractor";
-import type { IExtraction, IFileExtractor, IFileInput, IFileLimits } from "@agent-harness/sessions/files/Extractor";
+import { FileExtractionCode, FileExtractionError } from "@agent-harness/plugin-sdk";
+import type { IExtraction, IFileExtractor, IFileInput, IFileLimits } from "@agent-harness/plugin-sdk";
 
 import { UnitBuilder } from "./Units";
 

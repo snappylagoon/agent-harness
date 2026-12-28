@@ -1,5 +1,5 @@
-import { FileExtractionCode, FileExtractionError } from "@agent-harness/sessions/files/Extractor";
-import type { IExtraction, IFileExtractor } from "@agent-harness/sessions/files/Extractor";
+import { FileExtractionCode, FileExtractionError } from "@agent-harness/plugin-sdk";
+import type { IExtraction, IFileExtractor } from "@agent-harness/plugin-sdk";
 
 const LEGACY: Record<string, string> = {
   "application/msword": "Word .doc",

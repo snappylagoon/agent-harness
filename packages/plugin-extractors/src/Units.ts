@@ -1,4 +1,4 @@
-import type { FileUnitKind, IExtraction, IFileLimits, IFileUnit } from "@agent-harness/sessions/files/Extractor";
+import type { FileUnitKind, IExtraction, IFileLimits, IFileUnit } from "@agent-harness/plugin-sdk";
 
 export class UnitBuilder {
   private readonly units: IFileUnit[] = [];

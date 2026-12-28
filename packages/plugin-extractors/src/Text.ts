@@ -1,5 +1,5 @@
-import { bareMediaType } from "@agent-harness/sessions/files/Extractor";
-import type { IExtraction, IFileExtractor, IFileInput, IFileLimits } from "@agent-harness/sessions/files/Extractor";
+import { bareMediaType } from "@agent-harness/plugin-sdk";
+import type { IExtraction, IFileExtractor, IFileInput, IFileLimits } from "@agent-harness/plugin-sdk";
 
 import { UnitBuilder } from "./Units";
 

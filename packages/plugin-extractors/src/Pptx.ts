@@ -1,5 +1,5 @@
-import { FileExtractionCode, FileExtractionError } from "@agent-harness/sessions/files/Extractor";
-import type { IExtraction, IFileExtractor, IFileInput, IFileLimits } from "@agent-harness/sessions/files/Extractor";
+import { FileExtractionCode, FileExtractionError } from "@agent-harness/plugin-sdk";
+import type { IExtraction, IFileExtractor, IFileInput, IFileLimits } from "@agent-harness/plugin-sdk";
 
 import { UnitBuilder } from "./Units";
 import { attrOf, child, childrenOf, descendants, parseXml, relationships, tagOf, textOfNode } from "./Xml";

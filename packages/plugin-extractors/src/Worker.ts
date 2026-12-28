@@ -1,6 +1,6 @@
-import { registerWorkerExtractors } from "@agent-harness/sessions/files/Extractor";
-import "@agent-harness/sessions/files/ExtractWorker";
+import { registerWorkerExtractors, startExtractWorker } from "@agent-harness/plugin-sdk";
 
 import { defaultExtractors } from "./index";
 
 registerWorkerExtractors(defaultExtractors());
+startExtractWorker();

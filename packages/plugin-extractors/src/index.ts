@@ -1,4 +1,4 @@
-import type { IFileExtractor } from "@agent-harness/sessions/files/Extractor";
+import type { IFileExtractor } from "@agent-harness/plugin-sdk";
 
 import { docxExtractor } from "./Docx";
 import { legacyOfficeExtractor } from "./Legacy";

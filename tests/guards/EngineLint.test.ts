@@ -64,9 +64,9 @@ const composition = (dir: string, manifest: PackageManifest = {}): WorkspacePack
   manifest,
 });
 
-const byFolder = (pkgs: readonly WorkspacePackage[]): ReadonlyMap<string, WorkspacePackage> => {
+const byWorkspace = (pkgs: readonly WorkspacePackage[]): ReadonlyMap<string, WorkspacePackage> => {
   const map = new Map<string, WorkspacePackage>();
-  for (const pkg of pkgs) map.set(pkg.folder, pkg);
+  for (const pkg of pkgs) map.set(pkg.dir, pkg);
   return map;
 };
 
@@ -139,7 +139,7 @@ describe("the engine plugin-import policy", () => {
   const data = plugin("plugin-data");
   const host = composition("packages/host", { dependencies: { "@agent-harness/plugin-projects": "workspace:*" } });
   const undeclared = composition("apps/" + HARNESS_NAME + "-api");
-  const folders = byFolder([core, sdk, kernel, projects, data, host, undeclared]);
+  const folders = byWorkspace([core, sdk, kernel, projects, data, host, undeclared]);
 
   test("classifies every plugin import form by role", () => {
     const cases: readonly (readonly [label: string, from: WorkspacePackage, specifier: string, extra: Partial<Finding>, rules: string[]])[] = [
@@ -192,7 +192,7 @@ describe("the engine plugin-import policy", () => {
     const core = lib("packages/core");
     const sdk = lib("sdks/agent-harness-plugin-sdk");
     const tooling = lib("tooling/plugin-lint");
-    const folders = byFolder([clock, host, undeclared, core, sdk, tooling]);
+    const folders = byWorkspace([clock, host, undeclared, core, sdk, tooling]);
     const clockGit = join(ROOT, "plugins/clock/src/Git.ts");
 
     const cases: readonly (readonly [label: string, from: WorkspacePackage, specifier: string, extra: Partial<Finding>, rules: string[]])[] = [
@@ -426,6 +426,85 @@ describe("the engine boundary on a mixed legacy and consolidated layout", () => 
       ].sort());
       expect(diagnostics.some((d) => d.rule === "sdk-peer-incompatible")).toBe(false);
       expect(diagnostics.some((d) => d.file.startsWith("plugins/clock/"))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the engine package identity collisions", () => {
+  const engineHarnesses = lib("packages/harnesses");
+  const pluginHarnesses = pluginAt("plugins/harnesses", "harnesses", "@agent-harness/plugin-harnesses");
+  const engineStorage = lib("packages/storage");
+  const pluginStorage = pluginAt("plugins/storage", "storage", "@agent-harness/plugin-storage");
+  const host = composition("packages/host", {
+    dependencies: {
+      "@agent-harness/harnesses": "workspace:*",
+      "@agent-harness/storage": "workspace:*",
+      "@agent-harness/plugin-harnesses": "workspace:*",
+      "@agent-harness/plugin-storage": "workspace:*",
+    },
+  });
+  const packages = [engineHarnesses, pluginHarnesses, engineStorage, pluginStorage, host];
+  const lookupOrders = [
+    ["packages before plugins", byWorkspace(packages)],
+    ["plugins before packages", byWorkspace([...packages].reverse())],
+  ] as const;
+
+  test("canonical identities, not folder names, resolve colliding harnesses and storage packages in either order", () => {
+    type Row = readonly [label: string, from: WorkspacePackage, specifier: string, extra: Partial<Finding>, rules: readonly string[]];
+    const cases: readonly Row[] = [
+      ["relative import inside packages/harnesses", engineHarnesses, "./Helper", { resolved: join(ROOT, "packages/harnesses/src/Helper.ts") }, []],
+      ["package import inside packages/harnesses", engineHarnesses, "@agent-harness/harnesses", { owner: "@agent-harness/harnesses" }, []],
+      ["relative import inside packages/storage", engineStorage, "./Helper", { resolved: join(ROOT, "packages/storage/src/Helper.ts") }, []],
+      ["composition importing the harnesses library", host, "@agent-harness/harnesses", { owner: "@agent-harness/harnesses" }, []],
+      ["composition importing the storage library", host, "@agent-harness/storage", { owner: "@agent-harness/storage" }, []],
+      ["composition importing declared plugin-harnesses", host, "@agent-harness/plugin-harnesses", { owner: "@agent-harness/plugin-harnesses" }, []],
+      ["composition private plugin-harnesses subpath", host, "@agent-harness/plugin-harnesses/src/X", { owner: "@agent-harness/plugin-harnesses" }, ["engine-composition-private-plugin:plugin-harnesses"]],
+      ["library importing plugin-harnesses", engineHarnesses, "@agent-harness/plugin-harnesses", { owner: "@agent-harness/plugin-harnesses" }, ["engine-library-imports-plugin:plugin-harnesses"]],
+      ["library importing plugin-storage", engineStorage, "@agent-harness/plugin-storage", { owner: "@agent-harness/plugin-storage" }, ["engine-library-imports-plugin:plugin-storage"]],
+      ["library relative-importing relocated plugin-storage", engineStorage, "../../plugins/storage/src/Storage", { resolved: join(ROOT, "plugins/storage/src/Storage.ts") }, ["engine-library-imports-plugin:plugin-storage"]],
+    ];
+    for (const [order, lookup] of lookupOrders) {
+      for (const [label, from, specifier, extra, rules] of cases) {
+        const found = classifyFinding(ROOT, from, finding(specifier, extra), lookup).map((d) => `${d.rule}:${d.owner}`);
+        expect({ order, label, found }).toEqual({ order, label, found: rules });
+      }
+    }
+  });
+
+  test("lintEngine keeps colliding engine libraries separate from same-named plugins", () => {
+    const root = mkdtempSync(join(tmpdir(), "engine-lint-collision-"));
+    try {
+      const write = (rel: string, content: string): void => {
+        const file = join(root, rel);
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, content);
+      };
+      const writeJson = (rel: string, value: unknown): void => write(rel, JSON.stringify(value));
+      writeJson("package.json", { name: "fixture-root", version: "1.0.0", private: true, workspaces: ["apps/*", "packages/*", "sdks/*", "plugins/*", "tooling/*"] });
+      writeJson("packages/harnesses/package.json", { name: "@agent-harness/harnesses", version: "0.1.0", exports: { ".": "./src/index.ts" } });
+      write("packages/harnesses/src/Helper.ts", "export const helper = true;\n");
+      write("packages/harnesses/src/index.ts", 'import { helper } from "./Helper";\nimport { storage } from "@agent-harness/storage";\nimport { pluginHarnesses } from "@agent-harness/plugin-harnesses";\nexport const harness = helper; export { storage, pluginHarnesses };\n');
+      writeJson("packages/storage/package.json", { name: "@agent-harness/storage", version: "0.1.0", exports: { ".": "./src/index.ts" } });
+      write("packages/storage/src/Helper.ts", "export const helper = true;\n");
+      write("packages/storage/src/index.ts", 'import { helper } from "./Helper";\nimport { pluginStorage } from "@agent-harness/plugin-storage/Storage";\nexport const storage = helper; export { pluginStorage };\n');
+      writeJson("plugins/harnesses/package.json", { name: "@agent-harness/plugin-harnesses", version: "0.1.0", type: "module", exports: { ".": "./src/index.ts" }, peerDependencies: { "@agent-harness/plugin-sdk": "^0.1.0" } });
+      writeJson("plugins/harnesses/plugin.json", { id: "harnesses", title: "Harnesses", description: "fixture", version: "0.1.0", category: "other", experimental: false, capabilities: [], entries: { Main: { name: "harness" } } });
+      write("plugins/harnesses/src/index.ts", "export const pluginHarnesses = true;\n");
+      writeJson("plugins/storage/package.json", { name: "@agent-harness/plugin-storage", version: "0.1.0", type: "module", exports: { ".": "./src/index.ts", "./Storage": "./src/Storage.ts" }, peerDependencies: { "@agent-harness/plugin-sdk": "^0.1.0" } });
+      writeJson("plugins/storage/plugin.json", { id: "storage", title: "Storage", description: "fixture", version: "0.1.0", category: "other", experimental: false, capabilities: [], entries: { Storage: { name: "storage" } } });
+      write("plugins/storage/src/Storage.ts", "export const pluginStorage = true;\n");
+      write("plugins/storage/src/index.ts", "export const storage = true;\n");
+
+      const engineDiagnostics = lintEngine(root)
+        .filter((d) => d.rule.startsWith("engine-"))
+        .map((d) => `${d.file}:${d.rule}:${d.specifier}:${d.owner}`)
+        .sort();
+      expect(engineDiagnostics).toEqual([
+        "packages/harnesses/src/index.ts:engine-library-imports-plugin:@agent-harness/plugin-harnesses:plugin-harnesses",
+        "packages/storage/src/index.ts:engine-library-imports-plugin:@agent-harness/plugin-storage/Storage:plugin-storage",
+      ]);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

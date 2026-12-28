@@ -130,27 +130,20 @@ function repoRelative(root: string, absolute: string): string {
   return relative(root, absolute).replaceAll("\\", "/");
 }
 
-function packageFolderOf(repoRelativePath: string): string | null {
-  const match = /^(apps|packages|sdks|plugins|tooling)\/([^/]+)\//.exec(repoRelativePath);
-  return match?.[2] ?? null;
-}
-
 function packageDirOf(repoRelativePath: string): string | null {
   const match = /^((?:apps|packages|sdks|plugins|tooling)\/[^/]+)\//.exec(repoRelativePath);
   return match?.[1] ?? null;
 }
 
-function lookupPackage(byKey: ReadonlyMap<string, WorkspacePackage>, key: string): WorkspacePackage | undefined {
-  const direct = byKey.get(key);
-  if (direct !== undefined) return direct;
-  for (const pkg of byKey.values()) {
-    if (packageIdentity(pkg) === key || pkg.folder === key) return pkg;
+function lookupPackageByIdentity(packages: ReadonlyMap<string, WorkspacePackage>, identity: string): WorkspacePackage | undefined {
+  for (const pkg of packages.values()) {
+    if (packageIdentity(pkg) === identity) return pkg;
   }
   return undefined;
 }
 
-function lookupPackageByDir(byKey: ReadonlyMap<string, WorkspacePackage>, dir: string): WorkspacePackage | undefined {
-  for (const pkg of byKey.values()) {
+function lookupPackageByDir(packages: ReadonlyMap<string, WorkspacePackage>, dir: string): WorkspacePackage | undefined {
+  for (const pkg of packages.values()) {
     if (pkg.dir === dir) return pkg;
   }
   return undefined;
@@ -164,10 +157,10 @@ function syntheticPlugin(root: string, identity: string): WorkspacePackage {
 }
 
 /** Resolves a finding to the workspace package it targets (via scan's owner, resolved path, or plugin identity). */
-function resolveTarget(root: string, finding: Finding, byKey: ReadonlyMap<string, WorkspacePackage>): WorkspacePackage | null {
+function resolveTarget(root: string, finding: Finding, packages: ReadonlyMap<string, WorkspacePackage>): WorkspacePackage | null {
   if (finding.owner !== undefined) {
     const identity = unscope(finding.owner);
-    const known = lookupPackage(byKey, identity);
+    const known = lookupPackageByIdentity(packages, identity);
     if (known !== undefined) return known;
     if (roleOf("", identity) === "plugin") return syntheticPlugin(root, identity);
   }
@@ -175,12 +168,7 @@ function resolveTarget(root: string, finding: Finding, byKey: ReadonlyMap<string
     const rel = repoRelative(root, finding.resolved);
     const dir = packageDirOf(rel);
     if (dir !== null) {
-      const known = lookupPackageByDir(byKey, dir);
-      if (known !== undefined) return known;
-    }
-    const folder = packageFolderOf(rel);
-    if (folder !== null) {
-      const known = lookupPackage(byKey, folder);
+      const known = lookupPackageByDir(packages, dir);
       if (known !== undefined) return known;
     }
   }
@@ -220,9 +208,9 @@ export function classifyFinding(
   root: string,
   from: WorkspacePackage,
   finding: Finding,
-  byFolder: ReadonlyMap<string, WorkspacePackage>,
+  packages: ReadonlyMap<string, WorkspacePackage>,
 ): Diagnostic[] {
-  const target = resolveTarget(root, finding, byFolder);
+  const target = resolveTarget(root, finding, packages);
   if (target === null || target.dir === from.dir || target.name === from.name) return [];
   if (target.role !== "plugin") return [];
 
@@ -272,10 +260,9 @@ export function lintEngine(root: string): Diagnostic[] {
     throw new Error(`plugin-lint: ${root}/package.json has no version`);
   }
   const sdk = sdkVersion(root, packages);
-  const byKey = new Map<string, WorkspacePackage>();
+  const byDir = new Map<string, WorkspacePackage>();
   for (const pkg of packages) {
-    byKey.set(pkg.folder, pkg);
-    byKey.set(packageIdentity(pkg), pkg);
+    byDir.set(pkg.dir, pkg);
   }
 
   const diagnostics: Diagnostic[] = [];
@@ -283,7 +270,7 @@ export function lintEngine(root: string): Diagnostic[] {
     if (pkg.role === "plugin") continue;
     if (process.env.LINT_PROGRESS) console.error(Math.round(process.uptime()), pkg.dir);
     for (const finding of scan(join(root, pkg.dir))) {
-      diagnostics.push(...classifyFinding(root, pkg, finding, byKey));
+      diagnostics.push(...classifyFinding(root, pkg, finding, byDir));
     }
   }
 

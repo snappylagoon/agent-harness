@@ -6,7 +6,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
-| [Compaction for every session and every model](2026-12-28-compaction-for-every-session.md) | Proposed (review 2026-12-28, nothing built): one compaction path for chats and delegates, delegates inherit the parent's compaction policy, 95% default of the model's window including the compaction prompt, fixed `summarize_over_tokens` still a `min()`; three open decisions |
+| [Compaction and turn summaries for every session](2026-12-28-compaction-for-every-session.md) | Approved for build (2026-12-28, nothing built yet): one `Compact` state machine for every session, two trigger modes (95% of the window or every N tokens), long turns summarized once with their memories and fed into compaction, UI changes, tests on real Haiku with a 16k window |
 | [Agent Harness SDK and Plugin Architecture Consolidation](2026-12-28-sdk-plugin-consolidation.md) | Approved plan, implementation in progress |
 | [Adaptive agent admission](2026-12-27-adaptive-admission.md) | First implementation and benchmark results |
 | [Nine-subagent slowdown and approval expiry](2026-12-26-nine-subagent-approvals.md) | Implemented 2026-12-27. Two parents with nine children each verified in Edge. Latency follow-up remains. |

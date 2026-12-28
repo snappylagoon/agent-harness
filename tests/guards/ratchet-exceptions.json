@@ -72,7 +72,6 @@
   },
   "sm:lifecycleFlags": {
     "apps/agent-harness-app/src/demo/Backend.ts": 1,
-    "apps/agent-harness-app/src/features/chat/QueueMenu.tsx": 1,
     "packages/agent/src/tools/Execution.ts": 1
   },
   "sm:statusNullable": {

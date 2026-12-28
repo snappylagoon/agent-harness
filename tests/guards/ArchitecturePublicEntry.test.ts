@@ -117,6 +117,15 @@ const undeclared = pkg(
   { name: `${SCOPE}/api`, role: "composition" },
 );
 
+test.each([
+  ["plain", "plain", 0],
+  ["plain", plain.name, 1],
+  [plain.name, "plain", 1],
+] as const)("target %s with dependency %s has %i findings", (name, dependency, count) => {
+  const from = pkg("apps/example", { dependencies: { [dependency]: "workspace:*" } });
+  expect(architecturePublicEntry(edge(from, { ...plain, name }, name))).toHaveLength(count);
+});
+
 describe("the architecture public-entry policy allows", () => {
   const positiveCases: readonly { readonly label: string; readonly edge: ArchitectureEdge }[] = [
     {

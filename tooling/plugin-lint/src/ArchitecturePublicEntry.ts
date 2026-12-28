@@ -12,7 +12,7 @@
  */
 
 import type { ArchitectureEdge, Diagnostic } from "./Architecture";
-import { isDeclared } from "./Engine";
+import { declaresPackage } from "./Engine";
 import { matchWildcard } from "./Wildcard";
 
 export const ARCHITECTURE_PUBLIC_ENTRY_RULE = "architecture-public-entry";
@@ -217,7 +217,7 @@ export function architecturePublicEntry(edge: ArchitectureEdge): Diagnostic[] {
     && matchesExports(exportsValue, subpath, new Set([...active, "repo"]));
 
   const diagnostics: Diagnostic[] = [];
-  if (!isDeclared(from, target.name)) {
+  if (!declaresPackage(from, target.name)) {
     diagnostics.push(diagnostic(edge, target.name, undeclaredFix(edge, target)));
   }
   if (!isPublic) {

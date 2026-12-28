@@ -114,6 +114,11 @@ export function publicEntries(manifest: PackageManifest): ReadonlySet<string> {
 /** Whether a composition package declares `@agent-harness/<owner>` as a dependency, peer or optional peer. */
 export function isDeclared(from: WorkspacePackage, owner: string): boolean {
   const name = owner.startsWith(`${HARNESS_SCOPE}/`) ? owner : `${HARNESS_SCOPE}/${owner}`;
+  return declaresPackage(from, name);
+}
+
+/** Match a resolved package name exactly, including its scope if present. */
+export function declaresPackage(from: WorkspacePackage, name: string): boolean {
   return name in (from.manifest.dependencies ?? {})
     || name in (from.manifest.peerDependencies ?? {})
     || name in (from.manifest.optionalDependencies ?? {});

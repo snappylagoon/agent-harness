@@ -70,3 +70,12 @@ export type {
   aiToolListOf,
 } from "./tools/Contract";
 export type { AiToolContext, AiToolDeclaration, AiToolFunction, AiToolOptions } from "./tools/Local";
+
+// Wave 6 type-only agent authoring leaves; runtime exports stay unchanged.
+export type { AiAgentConfigInput, AiAgentOptions } from "./Agent";
+export type { AiEventSink } from "./events/Emitter";
+export type { AiApprover } from "./tools/Approval";
+export type { defaultGraph } from "./default/graphs/index";
+export type { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS, OVER_RATIO } from "./default/Defaults";
+export type { Compact, GENERATE } from "./default/nodes/index";
+export type { ServeOptions } from "./tools/Serve";

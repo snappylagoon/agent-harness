@@ -31,6 +31,8 @@ typechecks against the same `Context` the host provides.
 | `src/HostLimits.ts` | Host-injected limit binders (`configureHostLimits`); fails closed before bootstrap. |
 | `Wave4Declarations.ts` | Self-contained Wave 4 declarations appended to the released declarations. |
 | `ProviderDeclarations.ts` | Provider contract declarations derived from the engine types without executing them. |
+| `src/Wave6.ts` | Type-only Agent, MCP and Script Tools contracts and host bindings (including `createToolInputValidator`). |
+| `scripts/PluginSdkWave6Declarations.ts` | Standalone Wave 6 declarations derived from the engine types. |
 
 ## Wave 4 extractor, provider and seam surface
 
@@ -73,6 +75,19 @@ Missing type-only leaves are exposed through the narrow `agent/Authoring` and
 declarations inline the engine contracts and refer to the public `zod` type peers
 for schema inference.
 
+## Wave 6 Agent, MCP and Script Tools contracts
+
+The Wave 6 contracts are type-only and erased from the runtime bundle. They
+publish the host binding surfaces for Agent (`AgentHostBindings`, including
+`createToolInputValidator`), MCP (`McpHostBindings`) and Script Tools
+(`ScriptToolsHostBindings`), plus their structural seams and engine helper
+types. The host supplies the actual constructors, schemas, scrubbers, tool
+runtimes, script runner and turn-tool registration; the SDK never imports a
+plugin implementation. The emitted declarations add the `turnTools` and
+`versions` service keys, preserve the public MCP client type as a declared
+peer, and add `@agent-harness/script-runner` as a workspace dependency for the
+type-only contracts.
+
 ## Release
 
 `bun scripts/PluginSdkRelease.ts` (or `runRelease` in `scripts/PluginSdkRelease.ts`) writes one folder:
@@ -80,11 +95,11 @@ for schema inference.
 | Path | Purpose |
 |---|---|
 | `index.js` | The bundled entry. Cordis stays external; the kernel surface and clock seam are inlined. |
-| `index.d.ts` | The self-contained declarations. Only the public `@deepseek-ai/cordis` runtime peer and the public `zod` type peers are imported; the kernel and core shapes are inlined so the consumer never resolves the private engine packages. |
-| `package.json` | `exports["."]` resolves `types` to `index.d.ts` and `default` to `index.js`. Cordis is a peer dependency. |
+| `index.d.ts` | The self-contained declarations. Only the public `@deepseek-ai/cordis` runtime peer and the public `zod` and `@modelcontextprotocol/sdk/client/index.js` type peers are imported; the kernel and core shapes are inlined so the consumer never resolves the private engine packages. |
+| `package.json` | `exports["."]` resolves `types` to `index.d.ts` and `default` to `index.js`. Cordis, `zod` and `@modelcontextprotocol/sdk` are declared peer dependencies. |
 
 ## Rules
 
 - Import only through the public entry (`.`).
 - Do not bundle `@deepseek-ai/cordis`: the host owns the one Cordis runtime.
-- The declarations must stay self-contained: re-export `Service` and `Context` from Cordis, retain public Zod type peers, and inline every other public shape. `tests/guards/PluginSdk.test.ts` enforces this and typechecks the official Clock, Wave 2/3/4 and Wave 5 consumer sources against the released declarations.
+- The declarations must stay self-contained: re-export `Service` and `Context` from Cordis, retain public Zod and MCP type peers, and inline every other public shape. `tests/guards/PluginSdk.test.ts` enforces this and typechecks the official Clock, Wave 2/3/4/5 and Wave 6 consumer sources against the released declarations.

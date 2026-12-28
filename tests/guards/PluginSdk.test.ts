@@ -30,6 +30,11 @@ const linkCordis = (out: string): void => {
   symlinkSync(join(ROOT, "node_modules", "@deepseek-ai", "cordis"), join(out, "node_modules", "@deepseek-ai", "cordis"), process.platform === "win32" ? "junction" : "dir");
   const zod = join(ROOT, "node_modules", "zod");
   if (existsSync(zod)) symlinkSync(zod, join(out, "node_modules", "zod"), process.platform === "win32" ? "junction" : "dir");
+  const mcp = join(ROOT, "node_modules", "@modelcontextprotocol", "sdk");
+  if (existsSync(mcp)) {
+    mkdirSync(join(out, "node_modules", "@modelcontextprotocol"), { recursive: true });
+    symlinkSync(mcp, join(out, "node_modules", "@modelcontextprotocol", "sdk"), process.platform === "win32" ? "junction" : "dir");
+  }
 };
 
 describe("the plugin SDK", () => {
@@ -715,6 +720,13 @@ console.log(FileExtractionCode,FileExtractionError,FileExtractors,DEFAULT_FILE_L
     }
   }, SPAWN_TIMEOUT_MS);
 
+  test("Wave 6 authoring contracts are type-only and add no runtime dependency", () => {
+    const source = readFileSync(join(ROOT, "packages/plugin-sdk/src/Wave6.ts"), "utf8");
+    expect(new Bun.Transpiler({ loader: "ts" }).transformSync(source).trim()).toBe("");
+    expect(source).not.toContain("@agent-harness/plugin-");
+    expect(readFileSync(join(ROOT, "packages/plugin-sdk/src/index.ts"), "utf8")).toContain('export type * from "./Wave6"');
+  });
+
 });
 
 describe("the plugin SDK declarations", () => {
@@ -726,7 +738,7 @@ describe("the plugin SDK declarations", () => {
     const specifiers = declarationSpecifiers(text);
     // Self-contained: never an engine/private package, only the shared Cordis and public Zod type peers.
     expect(specifiers.filter((spec) => spec.startsWith("@agent-harness/"))).toEqual([]);
-    expect(specifiers).toEqual(["zod", "zod/v4/core", CORDIS, CORDIS]);
+    expect(specifiers).toEqual(["zod", "zod/v4/core", "@modelcontextprotocol/sdk/client/index.js", CORDIS, CORDIS]);
   });
 
   test("declare the public surface: types and default-exportable values", () => {
@@ -1195,6 +1207,47 @@ describe("the plugin SDK declarations", () => {
       "ToolsHostBindings",
       "WorkspaceFolder",
       "WorktreeToolsInit",
+      "AgentHostBindings",
+      "AiAgent",
+      "AiAgentConfigInput",
+      "AiAgentEvent",
+      "AiAgentOptions",
+      "AiApprover",
+      "AiEventSink",
+      "AiGraph",
+      "AiOwnTools",
+      "AiTokenCounter",
+      "AiToolFailure",
+      "AiToolUnion",
+      "AiTurnNotes",
+      "ApplyCheckpoints",
+      "Compact",
+      "HarnessRouter",
+      "HookEventName",
+      "HookKind",
+      "HostedTool",
+      "IAiMcpTransport",
+      "IAiRedactor",
+      "IBindingProviderEntry",
+      "IPromptSource",
+      "IResolvedModel",
+      "IRoutedHarness",
+      "ISkillFolderEntry",
+      "LocalRuntime",
+      "McpHostBindings",
+      "McpLoading",
+      "McpRuntime",
+      "RunRequest",
+      "RunResult",
+      "ScreenedRuntime",
+      "ScriptToolListing",
+      "ScriptToolsHostBindings",
+      "ScriptToolTrust",
+      "ServeOptions",
+      "TurnToolRow",
+      "TurnToolsQuery",
+      "TurnToolsResult",
+      "VersionSource",
     ]) {
       expect(text).toContain(name);
     }
@@ -1267,6 +1320,13 @@ describe("the plugin SDK declarations", () => {
     expect(text).toContain("readonly clock: IClockService;");
     expect(text).toContain('import type * as Zod from "zod";');
     expect(text).toContain('import type * as ZodCore from "zod/v4/core";');
+    expect(text).toContain('import type { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";');
+    expect(text).toContain("export type AgentHostBindings = Wave6SdkTypes.");
+    expect(text).toContain("export type McpHostBindings = Wave6SdkTypes.");
+    expect(text).toContain("export type ScriptToolsHostBindings = Wave6SdkTypes.");
+    expect(text).toContain("readonly createToolInputValidator: () => (schema: object) => (input: unknown) => string | undefined;");
+    expect(text).toContain("turnTools: Registry<");
+    expect(text).toContain("versions: Wave6SdkTypes.");
   });
 
   test("emitted declarations strictly type the Wave 5 Data and Tools contracts", async () => {
@@ -1359,6 +1419,167 @@ reactions.listDeliveries("id", "invented");
         getCurrentDirectory: () => ROOT,
         getCanonicalFileName: file => file,
         getNewLine: () => String.fromCharCode(10),
+      });
+      expect(diagnostics, output).toHaveLength(0);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  test("release metadata declares every external declaration dependency and resolves without hoisted fallback", async () => {
+    const out = mkdtempSync(join(tmpdir(), "plugin-sdk-release-peers-"));
+    try {
+      await runRelease(out, () => {});
+      const manifest = JSON.parse(readFileSync(join(out, "package.json"), "utf8")) as { peerDependencies?: Record<string, string> };
+      const peers = manifest.peerDependencies ?? {};
+      const declaration = readFileSync(join(out, SDK_DECLARATION_FILE), "utf8");
+      const external = declarationSpecifiers(declaration).filter(spec => !spec.startsWith("node:") && !spec.startsWith("bun:"));
+      const packages = [...new Set(external.map(spec => spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0]!))].sort();
+      expect(packages).toEqual(["@deepseek-ai/cordis", "@modelcontextprotocol/sdk", "zod"]);
+      for (const pkg of packages) expect(peers[pkg], `release metadata declares ${pkg}`).toBeDefined();
+      for (const pkg of packages) {
+        const target = join(ROOT, "node_modules", ...pkg.split("/"));
+        expect(existsSync(target), `installed peer ${pkg}`).toBe(true);
+        mkdirSync(dirname(join(out, "node_modules", pkg)), { recursive: true });
+        symlinkSync(target, join(out, "node_modules", pkg), process.platform === "win32" ? "junction" : "dir");
+      }
+      const file = join(out, "peers-consumer.ts");
+      writeFileSync(file, `import type { AgentHostBindings, McpHostBindings, ScriptToolsHostBindings, DataHostBindings, ToolsHostBindings, RunRequest, AiAgent, IAiMcpTransport } from "./index";
+declare const agent: AgentHostBindings; declare const mcp: McpHostBindings; declare const scripts: ScriptToolsHostBindings;
+declare const data: DataHostBindings; declare const tools: ToolsHostBindings; declare const request: RunRequest;
+declare const agentInstance: AiAgent; declare const transport: IAiMcpTransport;
+void agent; void mcp; void scripts; void data; void tools; void request; void agentInstance; void transport;
+`);
+      const program = ts.createProgram([file], {
+        noEmit: true, strict: true, skipLibCheck: false, target: ts.ScriptTarget.ESNext,
+        module: ts.ModuleKind.Preserve, moduleResolution: ts.ModuleResolutionKind.Bundler,
+        types: ["bun"], typeRoots: [join(ROOT, "node_modules/@types")],
+      });
+      const diagnostics = ts.getPreEmitDiagnostics(program);
+      const output = ts.formatDiagnosticsWithColorAndContext(diagnostics, {
+        getCurrentDirectory: () => ROOT, getCanonicalFileName: file => file, getNewLine: () => String.fromCharCode(10),
+      });
+      expect(diagnostics, output).toHaveLength(0);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  }, SPAWN_TIMEOUT_MS);
+
+  test("emitted declarations strictly type the Wave 6 Agent, MCP and Script Tools contracts", async () => {
+    const out = mkdtempSync(join(tmpdir(), "plugin-sdk-wave6-types-"));
+    try {
+      await runRelease(out, () => {});
+      linkCordis(out);
+      const file = join(out, "consumer.ts");
+      writeFileSync(file, `import type {
+  AgentHostBindings, McpHostBindings, ScriptToolsHostBindings, IAiToolRuntime,
+  RunRequest, RunResult, AiAgentConfigInput, AiAgent, AiGraph, AiEventSink,
+  AiToolSpec, AiToolError, IToolEntry, HarnessRouter, ISkillFolderEntry, IAiRedactor, IAiMcpTransport,
+} from "./index";
+import { Context, AiAgentEventKind, OPERATIONS, definePlugin } from "./index";
+import { z } from "zod";
+declare const host: AgentHostBindings;
+declare const mcp: McpHostBindings;
+declare const scripts: ScriptToolsHostBindings;
+declare const runtime: IAiToolRuntime;
+declare const ctx: Context;
+const compaction = host.operationSettings(undefined, OPERATIONS["compaction.context"].id);
+const keepRecent: number | undefined = compaction.options.keep_recent_turns;
+// @ts-expect-error operation-specific options do not accept arbitrary fields
+compaction.options.invented;
+// @ts-expect-error a different operation ID cannot be assigned
+const wrongOperation: "title.generate" = OPERATIONS["compaction.context"].id;
+definePlugin({ name: "script-tools-fixture", inject: ["turnTools"], apply(context) {
+  context.turnTools.register("fixture", { factory: (session, services, signal) => ({ tools: runtime }) }, context);
+  // @ts-expect-error factories must return a tool runtime
+  context.turnTools.register("bad", { factory: () => ({ tools: 42 }) }, context);
+} });
+// @ts-expect-error service injection still rejects unknown keys
+definePlugin({ name: "bad-service", inject: ["inventedService"], apply() {} });
+const settings = host.AiAgentConfigSchema.parse({} as AiAgentConfigInput);
+const agentStart: "agent_start" = host.AGENT_START;
+// @ts-expect-error host constants retain their original literal type
+const wrongAgentStart: "invented" = host.AGENT_START;
+const graph: AiGraph = host.defaultGraph().before(host.GENERATE, new host.Compact({
+  overRatio: host.OVER_RATIO, keepRecentTurns: host.KEEP_RECENT_TURNS,
+  keepRecentBatches: host.KEEP_RECENT_BATCHES, applyCheckpoints: host.APPLY_CHECKPOINTS.OnThreshold,
+})).named("wave6");
+const client = host.registryClient(ctx);
+const agent: AiAgent = new host.AiAgent("fixture", { model: "fixture/model", client, graph });
+const sink: AiEventSink = event => {
+  if (event.kind === AiAgentEventKind.ModelRequested) { const address: string = event.address; }
+};
+agent.onEvent(sink);
+const provider: string = host.resolveModel(ctx, "fixture/model").providerId;
+const checkToolInput = host.createToolInputValidator()({ type: "object" });
+const problem: string | undefined = checkToolInput({});
+// @ts-expect-error validator reports a string or undefined
+const wrongProblem: number = checkToolInput({});
+const findVersion = ctx.get("versions");
+declare const redactor: IAiRedactor;
+const screened: IAiToolRuntime = new host.ScreenedRuntime(runtime, redactor);
+const union: IAiToolRuntime = new host.AiToolUnion([runtime]);
+const own: IAiToolRuntime = new scripts.AiOwnTools(runtime, [runtime]);
+const local: IAiToolRuntime = mcp.LocalRuntime.of({});
+const declared = new mcp.LocalRuntime();
+declared.tool({ name: "fixture", input: z.object({ count: z.number() }), run: input => {
+  const count: number = input.count;
+  // @ts-expect-error tool schema inference remains precise
+  const bad: string = input.count;
+  return String(count);
+} });
+// @ts-expect-error graph node remains typed
+host.defaultGraph().before(host.GENERATE, 42);
+// @ts-expect-error agent options retain required model
+new host.AiAgent("fixture", {});
+declare const spec: AiToolSpec;
+const hosted: IAiToolRuntime = new scripts.HostedTool(spec, async (input, caller, where) => {
+  const signal: AbortSignal = where.signal;
+  return "answer";
+});
+const parsed: AiToolSpec = scripts.AiToolSpecSchema.parse({});
+const schema: z.ZodType<AiToolSpec> = scripts.AiToolSpecSchema;
+// @ts-expect-error schema retains its parse argument
+scripts.AiToolSpecSchema.parse();
+declare const error: AiToolError;
+const failed: Error & { readonly error: AiToolError } = new host.ToolCallFailed(error);
+const entry: IToolEntry = mcp.runtimeToolEntry(runtime, spec, { access: "read" });
+mcp.registerRuntime(ctx, runtime, "mcp:", name => ({ description: name }));
+// @ts-expect-error registry entry access remains closed
+mcp.runtimeToolEntry(runtime, spec, { access: "invented" });
+const transport: IAiMcpTransport = mcp.mcpHttp("https://example.invalid");
+const stdio: IAiMcpTransport = mcp.mcpStdio(["fixture"], { env: {} });
+const remote: IAiToolRuntime = new mcp.McpRuntime("fixture", transport, { trustAnnotations: true });
+transport.open().then(async session => { await session.client.listTools(); await session.close(); });
+// @ts-expect-error public MCP client methods remain typed
+transport.open().then(session => session.client.listTools({ cursor: 42 }));
+declare const request: RunRequest;
+const run: Promise<RunResult> = scripts.runScript(request);
+declare const result: RunResult;
+if (result.status === "finished") { const text: string = result.text; }
+// @ts-expect-error runner result discriminant remains closed
+const bad: RunResult = { status: "invented" };
+scripts.registerTurnTools(ctx, { id: "fixture", factory: session => ({ tools: runtime }) });
+declare const router: HarnessRouter;
+router.harnessFor("fixture", { model: "fixture/model" });
+const routeId: string = router.route("fixture").id;
+declare const folder: ISkillFolderEntry;
+const directory: string = folder.directory;
+// @ts-expect-error structural skill folder preserves its origin union
+const origin: ISkillFolderEntry["origin"] = "invented";
+void keepRecent; void wrongOperation; void settings; void agentStart; void wrongAgentStart; void provider;
+void problem; void wrongProblem; void findVersion; void screened; void union; void own; void local; void declared;
+void hosted; void parsed; void schema; void failed; void entry; void stdio; void remote; void run; void result;
+void bad; void routeId; void directory; void origin;
+`);
+      const program = ts.createProgram([file], {
+        noEmit: true, strict: true, skipLibCheck: false, target: ts.ScriptTarget.ESNext,
+        module: ts.ModuleKind.Preserve, moduleResolution: ts.ModuleResolutionKind.Bundler,
+        types: ["bun"], typeRoots: [join(ROOT, "node_modules/@types")],
+      });
+      const diagnostics = ts.getPreEmitDiagnostics(program);
+      const output = ts.formatDiagnosticsWithColorAndContext(diagnostics, {
+        getCurrentDirectory: () => ROOT, getCanonicalFileName: file => file, getNewLine: () => String.fromCharCode(10),
       });
       expect(diagnostics, output).toHaveLength(0);
     } finally {
@@ -1541,9 +1762,9 @@ setMaxModelStreams("3");
     }
   }, SPAWN_TIMEOUT_MS);
 
-  test("typecheck the isolated Clock, Wave 2/3/4 and Wave 5 consumer sources against the released declarations", async () => {
+  test("typecheck the isolated Clock, Wave 2/3/4/5 and Wave 6 consumer sources against the released declarations", async () => {
     const result = await verifySdkTypes();
-    expect(result.consumers.map((entry) => entry.name)).toEqual(["clock", "projects", "agents", "commands", "prompts", "skills", "auth", "secrets", "storage", "models", "trace", "harnesses", "code-graph", "issue-gate", "extractors", "providers", "seams", "data", "tools"]);
+    expect(result.consumers.map((entry) => entry.name)).toEqual(["clock", "projects", "agents", "commands", "prompts", "skills", "auth", "secrets", "storage", "models", "trace", "harnesses", "code-graph", "issue-gate", "extractors", "providers", "seams", "data", "tools", "agent", "mcp", "script-tools"]);
     for (const consumer of result.consumers) {
       expect(consumer.ok, `${consumer.name}: ${consumer.lines.join(" | ")}`).toBe(true);
     }

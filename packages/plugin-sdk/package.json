@@ -20,6 +20,7 @@
     "@agent-harness/kernel": "workspace:*",
     "@agent-harness/project-git": "workspace:*",
     "@agent-harness/protocol": "workspace:*",
+    "@agent-harness/script-runner": "workspace:*",
     "@agent-harness/sessions": "workspace:*",
     "@agent-harness/storage": "workspace:*"
   },

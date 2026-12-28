@@ -154,3 +154,6 @@ export * from "./Providers";
 
 // Wave 5 Data and Tools contracts erase at runtime; host factories stay host-owned.
 export type * from "./Wave5";
+
+// Wave 6 Agent, MCP and Script Tools contracts erase at runtime; host values stay injected.
+export type * from "./Wave6";

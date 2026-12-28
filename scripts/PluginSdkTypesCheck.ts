@@ -27,6 +27,9 @@ const CONSUMERS = [
   { name: "seams", source: "packages/plugin-seams/src" },
   { name: "data", source: "packages/plugin-data/src" },
   { name: "tools", source: "packages/plugin-tools/src" },
+  { name: "agent", source: "packages/plugin-agent/src" },
+  { name: "mcp", source: "packages/plugin-mcp/src" },
+  { name: "script-tools", source: "packages/plugin-script-tools/src" },
 ] as const;
 
 export type SdkConsumerVerification = {
@@ -92,6 +95,8 @@ async function checkTypes(consumer: string): Promise<SdkTypeVerification> {
   const cordisPeer = resolve("node_modules", CORDIS);
   const fflate = resolve("node_modules", "fflate");
   const zod = resolve("node_modules", "zod");
+  const ajv = resolve("node_modules", "ajv");
+  const mcpSdk = resolve("node_modules", "@modelcontextprotocol", "sdk");
   const extractorModules = resolve("packages/plugin-extractors/node_modules");
   const unpdf = existsSync(resolve(extractorModules, "unpdf")) ? resolve(extractorModules, "unpdf") : installedModule("unpdf");
   const fastXmlParser = existsSync(resolve(extractorModules, "fast-xml-parser")) ? resolve(extractorModules, "fast-xml-parser") : installedModule("fast-xml-parser");
@@ -104,6 +109,8 @@ async function checkTypes(consumer: string): Promise<SdkTypeVerification> {
     ["Cordis peer", cordisPeer],
     ["fflate dependency", fflate],
     ["zod dependency", zod],
+    ["ajv dependency", ajv],
+    ["MCP SDK dependency", mcpSdk],
     ["unpdf dependency", unpdf],
     ["fast-xml-parser dependency", fastXmlParser],
     ["AWS Bedrock Runtime dependency", bedrock],
@@ -123,6 +130,8 @@ async function checkTypes(consumer: string): Promise<SdkTypeVerification> {
   linkDirectory(cordisPeer, join(nodeModules, CORDIS));
   linkDirectory(fflate, join(nodeModules, "fflate"));
   linkDirectory(zod, join(nodeModules, "zod"));
+  linkDirectory(ajv, join(nodeModules, "ajv"));
+  linkDirectory(mcpSdk, join(nodeModules, "@modelcontextprotocol", "sdk"));
   linkDirectory(unpdf, join(nodeModules, "unpdf"));
   linkDirectory(fastXmlParser, join(nodeModules, "fast-xml-parser"));
   linkDirectory(bedrock, join(nodeModules, "@aws-sdk", "client-bedrock-runtime"));

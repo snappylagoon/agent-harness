@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { baseline, changes, keyOf } from "../../packages/plugin-lint/src/Baseline";
+import { baseline, changes, keyOf } from "@agent-harness/plugin-lint/Baseline";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
 import {
@@ -13,8 +13,8 @@ import {
   roleOf,
   type PackageManifest,
   type WorkspacePackage,
-} from "../../packages/plugin-lint/src/Engine";
-import type { Finding } from "../../packages/plugin-lint/src/Types";
+} from "@agent-harness/plugin-lint/Engine";
+import type { Finding } from "@agent-harness/plugin-lint/Types";
 
 const ROOT = join(import.meta.dir, "..", "..");
 
@@ -232,7 +232,7 @@ describe("the engine boundary on this checkout", () => {
     const diagnostics = lintEngine(ROOT);
 
     for (const diagnostic of diagnostics) {
-      expect(diagnostic.file).toMatch(/^(packages|apps)\//);
+      expect(diagnostic.file).toMatch(/^(packages|apps|sdks|plugins|tooling)\//);
       expect(diagnostic.file).not.toContain("\\");
       expect(diagnostic.rule.length).toBeGreaterThan(0);
       expect(diagnostic.owner.length).toBeGreaterThan(0);

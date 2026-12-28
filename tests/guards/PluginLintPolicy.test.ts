@@ -12,9 +12,9 @@ import {
   lintPlugin,
   lintVendorSdk,
   readPluginPackage,
-} from "../../packages/plugin-lint/src/Plugin";
-import type { PluginPackageInfo } from "../../packages/plugin-lint/src/Plugin";
-import type { Finding } from "../../packages/plugin-lint/src/Types";
+} from "@agent-harness/plugin-lint/Plugin";
+import type { PluginPackageInfo } from "@agent-harness/plugin-lint/Plugin";
+import type { Finding } from "@agent-harness/plugin-lint/Types";
 
 
 const pkgInfo = (overrides: Partial<PluginPackageInfo> = {}): PluginPackageInfo => ({

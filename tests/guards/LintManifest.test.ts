@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { ManifestRule, SDK_PACKAGE, lintManifest } from "../../packages/plugin-lint/src/Manifest";
+import { ManifestRule, SDK_PACKAGE, lintManifest } from "@agent-harness/plugin-lint/Manifest";
 
 // A valid standalone extracted Clock-shaped package: one id, two mountable entries,
 // empty capabilities, a compatible SDK peer. Every file its exports point at exists.

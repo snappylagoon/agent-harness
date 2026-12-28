@@ -1,4 +1,4 @@
-// Guard fixtures for the standalone plugin linter (packages/plugin-lint).
+// Guard fixtures for the standalone plugin linter (@agent-harness/plugin-lint).
 // Every case writes a temporary package under the OS temp directory and
 // exercises scan, lintPlugin and lintManifest through their public entry
 // points. Assertions on bad cases are by file/specifier or by non-empty

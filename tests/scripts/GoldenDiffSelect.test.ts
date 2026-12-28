@@ -96,3 +96,74 @@ describe("changedPaths and selectFromDiff", () => {
     expect(picked.paths).toEqual(["packages/agent/src/tools/Candidates.ts"]);
   });
 });
+
+const PLUGIN_IDS = [
+  "clock", "capability-sample",
+  "tools", "script-tools", "code-graph", "code-review", "commands", "extractors", "issue-gate", "mcp", "skills",
+  "providers", "models", "harnesses",
+  "data", "notes-data", "storage", "auth", "secrets",
+  "agent", "agents", "projects", "prompts", "seams", "trace",
+  "browser-tools", "computer-tools", "computer-use-dictation", "dictation",
+  "ui", "marketplace", "council", "task-board",
+] as const;
+
+const RELOCATIONS: [from: string, to: string][] = [
+  ["apps/agent-harness-client-sdk", "sdks/agent-harness-client-sdk"],
+  ["packages/plugin-sdk", "sdks/agent-harness-plugin-sdk"],
+  ["packages/ui-sdk", "sdks/agent-harness-ui-sdk"],
+  ["packages/plugin-lint", "tooling/plugin-lint"],
+  ...PLUGIN_IDS.map((id): [string, string] => [`packages/plugin-${id}`, `plugins/${id}`]),
+];
+
+const MOVED_RULES: [oldPath: string, newPath: string, ids: string[]][] = [
+  ["packages/plugin-providers/src/StressBudget.ts", "plugins/providers/src/StressBudget.ts", ["G68"]],
+  ["packages/plugin-storage/src/Db.ts", "plugins/storage/src/Db.ts", ["G00-bdd", "G00-unit"]],
+  ["packages/plugin-data/src/Db.ts", "plugins/data/src/Db.ts", ["G00-bdd", "G00-unit"]],
+  ["packages/plugin-council/src/index.ts", "plugins/council/src/index.ts", ["G66"]],
+  ["packages/plugin-mcp/src/index.ts", "plugins/mcp/src/index.ts", ["G30"]],
+  ["packages/plugin-skills/src/index.ts", "plugins/skills/src/index.ts", ["G30"]],
+  ["packages/plugin-projects/src/index.ts", "plugins/projects/src/index.ts", ["G60a", "G60b", "G60c", "G62", "G63"]],
+  ["packages/plugin-extractors/src/index.ts", "plugins/extractors/src/index.ts", ["G12", "G13"]],
+  ["packages/plugin-agents/src/index.ts", "plugins/agents/src/index.ts", ["G20", "G20b", "G63"]],
+  ["packages/plugin-tools/src/index.ts", "plugins/tools/src/index.ts", ["G10", "G26", "G64", "G65"]],
+  ["packages/plugin-script-tools/src/index.ts", "plugins/script-tools/src/index.ts", ["G00-unit", "G50"]],
+  ["packages/plugin-issue-gate/src/index.ts", "plugins/issue-gate/src/index.ts", ["G00-unit", "G62"]],
+  ["packages/ui-sdk/src/index.tsx", "sdks/agent-harness-ui-sdk/src/index.tsx", ["G00-app", "G00-typecheck"]],
+  ["packages/plugin-ui/src/index.tsx", "plugins/ui/src/index.tsx", ["G00-app", "G00-typecheck"]],
+  ["apps/agent-harness-client-sdk/src/index.ts", "sdks/agent-harness-client-sdk/src/index.ts", ["G00-typecheck", "G41"]],
+];
+
+describe("the planned workspace relocations", () => {
+  test.each(RELOCATIONS)("%s -> %s selects the same ids and reason", (from, to) => {
+    const oldPath = `${from}/src/index.ts`;
+    const newPath = `${to}/src/index.ts`;
+    const before = goldenIdsForPaths([oldPath], real, known);
+    const after = goldenIdsForPaths([newPath], real, known);
+    expect({ ids: after.ids, reason: after.reason, capped: after.capped }).toEqual({ ids: before.ids, reason: before.reason, capped: before.capped });
+    expect(after.unmapped).toEqual(before.unmapped.map((path) => path.replace(from, to)));
+  });
+
+  test("an unmapped relocated path still falls back to the fixed selection", () => {
+    const unmapped = [
+      ["packages/plugin-sdk", "sdks/agent-harness-plugin-sdk"],
+      ["packages/plugin-lint", "tooling/plugin-lint"],
+      ["packages/plugin-clock", "plugins/clock"],
+      ["packages/plugin-providers", "plugins/providers"],
+    ] as const;
+    for (const [from, to] of unmapped) {
+      const before = goldenIdsForPaths([`${from}/src/index.ts`], real, known);
+      const after = goldenIdsForPaths([`${to}/src/index.ts`], real, known);
+      expect(before.reason).toBe("fallback");
+      expect(after.reason).toBe("fallback");
+      expect(after.ids).toEqual([...real.fallback].sort());
+      expect(after.ids).toEqual(before.ids);
+    }
+  });
+
+  test.each(MOVED_RULES)("%s -> %s keeps its mapping", (oldPath, newPath, ids) => {
+    const before = goldenIdsForPaths([oldPath], real, known);
+    const after = goldenIdsForPaths([newPath], real, known);
+    expect(before.ids).toEqual(ids);
+    expect(after).toEqual(before);
+  });
+});

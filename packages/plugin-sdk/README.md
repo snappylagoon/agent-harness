@@ -2,14 +2,23 @@
 
 The SDK of an engine plugin: the kernel surface (`Service`, `definePlugin`, `Context`,
 `PluginCapability`, `registerHook`, `registerAssignmentOptions`, `IClockService`, `IPlugin`,
-`IToolCall`, `IToolEntry`, `IHookLookups`), a few leaf helpers from `core` and `agent`
+`IToolCall`, `IToolEntry`, `IHookLookups`), the Wave 2 authoring surface for agents, commands,
+skills, prompts and project types (the entry/registry types, `LastGoodSet`, `watchFiles`,
+`AgentScope`/`AgentDefinition`/`parseAgentYaml`/`checkAgent`/`agentToYaml`, the command
+enums and entries, `OPERATIONS`/`OPERATION_PROMPT_IDS`, `AiPrompt`/`AiPromptSchema`/`Prompts`,
+`AiSkill`/`AiSkillSchema`/`aiSkillInvoke`/`aiSkillRender`, `ProjectRepoKind` and the skill
+origin/reference/service types, plus the narrow Git runner/probe/remote helpers used by project
+types), a few leaf helpers from `core` and `agent`
 (`assertNever`, `yamlText`, `ISSUE_WRITE`, `IssueState`, `holdsSecrets`, `SEARCH_SKIPPED`,
 `HookDecisionKind`) and the clock seam (`SystemClock`, `ManualClock`) a plugin imports to author a plugin.
 
 A plugin imports this package only, instead of `@agent-harness/kernel`, `@agent-harness/core` and
 `@agent-harness/agent` directly. It re-exports the public names of those entries; `Service` and
 `Context` are the same values the kernel gets from `@deepseek-ai/cordis`, so a plugin and the host
-share one Cordis runtime.
+share one Cordis runtime. The released declarations also augment `Context` with the registry
+services a plugin injects (`tools`, `skills`, `agents`, `commands`, `prompts`, `userPrompts`,
+`projectTypes` and `userPromptsWorkspace`), so `definePlugin({ inject: ["agents"], apply(ctx) { ... } })`
+typechecks against the same `Context` the host provides.
 
 ## Layout
 

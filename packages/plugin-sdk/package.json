@@ -17,6 +17,7 @@
     "@agent-harness/agent": "workspace:*",
     "@agent-harness/core": "workspace:*",
     "@agent-harness/kernel": "workspace:*",
+    "@agent-harness/project-git": "workspace:*",
     "@agent-harness/protocol": "workspace:*"
   },
   "devDependencies": {

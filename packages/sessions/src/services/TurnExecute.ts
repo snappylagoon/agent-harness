@@ -394,7 +394,7 @@ export async function* executeClaimed(
     } else {
       let context: AiAgentContext | null = null;
       if (history.length > 0) {
-        const rebuilt = await made.contextFrom(history, { conversationId: sessionId.replaceAll("-", "") });
+        const rebuilt = await made.contextFrom(history, { model: effective.generation?.text?.model ?? null, conversationId: sessionId.replaceAll("-", "") });
         if (isAiCallError(rebuilt)) {
           throw new SessionRefused("history_unusable", `the stored history cannot be continued: ${rebuilt.message}`);
         }

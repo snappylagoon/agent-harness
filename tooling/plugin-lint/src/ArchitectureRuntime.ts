@@ -12,6 +12,7 @@
 import { builtinModules } from "node:module";
 
 import type { ArchitectureEdge, Diagnostic, WorkspacePackage } from "./Architecture";
+import { ENGINE_SCOPE } from "./Names";
 
 export const ARCHITECTURE_RUNTIME_RULE = "architecture-runtime-boundary";
 
@@ -48,6 +49,26 @@ const SERVER_IDENTITIES: ReadonlySet<string> = new Set([
   "webhooks",
 ]);
 
+/** External packages that are backend/runtime-only even though their manifest is outside the workspace. */
+const SERVER_ONLY_EXTERNAL_PREFIXES: readonly string[] = [
+  "@aws-sdk/client-bedrock-runtime",
+  "@deepseek-ai/cordis",
+  "@libsql/",
+  "@mikro-orm/",
+  "@modelcontextprotocol/sdk",
+];
+
+const SERVER_ONLY_EXTERNAL_PACKAGES: ReadonlySet<string> = new Set([
+  "better-sqlite3",
+  "embedded-postgres",
+  "koffi",
+  "kysely",
+  "pg",
+  "playwright",
+  "playwright-core",
+  "transcribe-cpp",
+]);
+
 /** Explicit exports of the browser-safe UI SDK entries (README: `.`, `./Factory`, `./Components`). */
 const BROWSER_UI_SDK_EXPORTS: ReadonlySet<string> = new Set(["", "Factory", "Components"]);
 
@@ -67,27 +88,39 @@ function unscopedIdentity(name: string): string {
   return name;
 }
 
-function packageIdentity(pkg: WorkspacePackage): string {
-  const identity = pkg.name === "" ? "" : unscopedIdentity(pkg.name);
-  return identity === "" ? pkg.folder : identity;
+/** The identity of a workspace package name, or undefined for an unrelated package scope. */
+function internalIdentityOf(name: string, workspaceNames?: ReadonlySet<string>): string | undefined {
+  if (name.startsWith(ENGINE_SCOPE)) {
+    return name.slice(ENGINE_SCOPE.length);
+  }
+  if (name.startsWith("storage-mikro-")) {
+    return name;
+  }
+  if (workspaceNames?.has(name) === true) {
+    return unscopedIdentity(name);
+  }
+  return undefined;
+}
+
+function packageIdentity(pkg: WorkspacePackage): string | undefined {
+  if (pkg.name === "") {
+    return pkg.folder;
+  }
+  if (pkg.name.startsWith("@")) {
+    return pkg.name.startsWith(ENGINE_SCOPE) ? pkg.name.slice(ENGINE_SCOPE.length) : undefined;
+  }
+  return pkg.name;
 }
 
 function sdkKindOf(pkg: WorkspacePackage): SdkKind | null {
   const identity = packageIdentity(pkg);
-  if (
-    identity === "client-sdk"
-    || identity.endsWith("-client-sdk")
-    || pkg.folder === "client-sdk"
-    || pkg.folder.endsWith("-client-sdk")
-  ) {
+  if (identity === undefined) {
+    return null;
+  }
+  if (identity === "client-sdk" || identity.endsWith("-client-sdk")) {
     return "client-sdk";
   }
-  if (
-    identity === "ui-sdk"
-    || identity.endsWith("-ui-sdk")
-    || pkg.folder === "ui-sdk"
-    || pkg.folder.endsWith("-ui-sdk")
-  ) {
+  if (identity === "ui-sdk" || identity.endsWith("-ui-sdk")) {
     return "ui-sdk";
   }
   return null;
@@ -99,12 +132,7 @@ function isBrowserApp(pkg: WorkspacePackage): boolean {
     return false;
   }
   const identity = packageIdentity(pkg);
-  return (
-    identity === "app"
-    || identity.endsWith("-app")
-    || pkg.folder === "app"
-    || pkg.folder.endsWith("-app")
-  );
+  return identity !== undefined && (identity === "app" || identity.endsWith("-app"));
 }
 
 function isServerOnlyPackage(pkg: WorkspacePackage): boolean {
@@ -112,6 +140,9 @@ function isServerOnlyPackage(pkg: WorkspacePackage): boolean {
     return false;
   }
   const identity = packageIdentity(pkg);
+  if (identity === undefined) {
+    return false;
+  }
   if (BROWSER_SAFE_LIBRARIES.has(identity)) {
     return false;
   }
@@ -155,12 +186,26 @@ function barePackageName(specifier: string): string | undefined {
   return slash < 0 ? specifier : specifier.slice(0, slash);
 }
 
-function isServerOnlySpecifier(specifier: string): boolean {
+function isServerOnlyExternalPackage(name: string): boolean {
+  if (SERVER_ONLY_EXTERNAL_PACKAGES.has(name)) {
+    return true;
+  }
+  return SERVER_ONLY_EXTERNAL_PREFIXES.some((prefix) =>
+    prefix.endsWith("/") ? name.startsWith(prefix) : name === prefix || name.startsWith(`${prefix}/`));
+}
+
+function isServerOnlySpecifier(specifier: string, workspaceNames: ReadonlySet<string>): boolean {
   const name = barePackageName(specifier);
   if (name === undefined) {
     return false;
   }
-  const identity = unscopedIdentity(name);
+  if (isServerOnlyExternalPackage(name)) {
+    return true;
+  }
+  const identity = internalIdentityOf(name, workspaceNames);
+  if (identity === undefined) {
+    return false;
+  }
   if (BROWSER_SAFE_LIBRARIES.has(identity) || identity === "client-sdk" || identity === "ui-sdk" || identity === "app") {
     return false;
   }
@@ -350,8 +395,15 @@ export function architectureRuntime(edges: readonly ArchitectureEdge[]): Diagnos
   const outgoing = new Map<string, ArchitectureEdge[]>();
   const rootFiles = new Set<string>();
   const sdkEntries = new Map<string, ReadonlySet<string>>();
+  const workspaceNames = new Set<string>();
 
   for (const edge of edges) {
+    if (edge.from.name !== "") {
+      workspaceNames.add(edge.from.name);
+    }
+    if (edge.target !== null && edge.target.name !== "") {
+      workspaceNames.add(edge.target.name);
+    }
     const source = sourceFileOf(edge);
     const list = outgoing.get(source);
     if (list === undefined) {
@@ -407,7 +459,7 @@ export function architectureRuntime(edges: readonly ArchitectureEdge[]): Diagnos
         if (isServerOnlyPackage(edge.target)) {
           diagnostics.push(serverOnlyDiagnostic(edge, edge.target.name, current.trace));
         }
-      } else if (isServerOnlySpecifier(edge.finding.specifier)) {
+      } else if (isServerOnlySpecifier(edge.finding.specifier, workspaceNames)) {
         const label = barePackageName(edge.finding.specifier) ?? edge.finding.specifier;
         diagnostics.push(serverOnlyDiagnostic(edge, label, current.trace));
       }

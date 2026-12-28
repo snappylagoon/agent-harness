@@ -133,6 +133,26 @@ describe("the architecture runtime-boundary policy allows", () => {
       ],
     },
     {
+      label: "a type-only edge into the plugin SDK from a browser entry",
+      edges: [
+        edge(app, pluginSdk, `${SCOPE}/plugin-sdk`, "src/main.tsx", { typeOnly: true, repoTarget: repo(PLUGIN_SDK_DIR, "src/index.ts") }),
+      ],
+    },
+    {
+      label: "external scoped and unscoped packages whose bare names collide with internal identities",
+      edges: [
+        edge(app, null, "@tauri-apps/api/core", "src/native/Browser.ts", { owner: "@tauri-apps/api", repoTarget: "node_modules/@tauri-apps/api/core.js" }),
+        edge(app, null, "@tauri-apps/api/event", "src/native/Tauri.ts", { form: "dynamic", owner: "@tauri-apps/api", repoTarget: "node_modules/@tauri-apps/api/event.js" }),
+        edge(app, null, "@tauri-apps/plugin-dialog", "src/native/Tauri.ts", { owner: "@tauri-apps/plugin-dialog" }),
+        edge(app, null, "@other/api", "src/native/Other.ts", { owner: "@other/api" }),
+        edge(app, null, "@other/host", "src/native/Other.ts", { owner: "@other/host" }),
+        edge(app, null, "@other/kernel", "src/native/Other.ts", { owner: "@other/kernel" }),
+        edge(app, null, "@other/plugin-sdk", "src/native/Other.ts", { owner: "@other/plugin-sdk" }),
+        edge(app, null, "api", "src/native/Other.ts"),
+        edge(app, null, "host", "src/native/Other.ts"),
+      ],
+    },
+    {
       label: "a type-only re-export chain into a file that imports node:fs",
       edges: [
         edge(clientSdk, clientSdk, "./ServerOnly", "src/index.ts", { typeOnly: true, form: "export", repoTarget: repo(CLIENT_SDK_DIR, "src/ServerOnly.ts") }),
@@ -446,6 +466,66 @@ describe("the architecture runtime-boundary policy flags server-only leakage", (
         form: "import",
         owner: `${SCOPE}/plugin-sdk`,
         trace: [repo(APP_DIR, "src/main.tsx"), repo("plugins/council", "src/Ui.ts"), `${SCOPE}/plugin-sdk`],
+      },
+    },
+    {
+      label: "a direct browser app runtime import of the plugin SDK",
+      edges: [edge(app, pluginSdk, `${SCOPE}/plugin-sdk`, "src/main.tsx", { line: 5, repoTarget: repo(PLUGIN_SDK_DIR, "src/index.ts") })],
+      expected: {
+        file: repo(APP_DIR, "src/main.tsx"),
+        line: 5,
+        specifier: `${SCOPE}/plugin-sdk`,
+        form: "import",
+        owner: `${SCOPE}/plugin-sdk`,
+        trace: [repo(APP_DIR, "src/main.tsx"), `${SCOPE}/plugin-sdk`],
+      },
+    },
+    {
+      label: "an unresolved engine plugin-sdk specifier from a client SDK export",
+      edges: [edge(clientSdk, null, `${SCOPE}/plugin-sdk`, "src/index.ts", { line: 11 })],
+      expected: {
+        file: repo(CLIENT_SDK_DIR, "src/index.ts"),
+        line: 11,
+        specifier: `${SCOPE}/plugin-sdk`,
+        form: "import",
+        owner: `${SCOPE}/plugin-sdk`,
+        trace: [repo(CLIENT_SDK_DIR, "src/index.ts"), `${SCOPE}/plugin-sdk`],
+      },
+    },
+    {
+      label: "a real external backend package imported by the browser app",
+      edges: [edge(app, null, "@mikro-orm/core", "src/main.tsx", { line: 7, owner: "@mikro-orm/core", repoTarget: "node_modules/@mikro-orm/core/index.js" })],
+      expected: {
+        file: repo(APP_DIR, "src/main.tsx"),
+        line: 7,
+        specifier: "@mikro-orm/core",
+        form: "import",
+        owner: "@mikro-orm/core",
+        trace: [repo(APP_DIR, "src/main.tsx"), "@mikro-orm/core"],
+      },
+    },
+    {
+      label: "a real external backend package dynamically imported by a client SDK export",
+      edges: [edge(clientSdk, null, "@modelcontextprotocol/sdk/client/index.js", "src/index.ts", { form: "dynamic", line: 12, owner: "@modelcontextprotocol/sdk", repoTarget: "node_modules/@modelcontextprotocol/sdk/client/index.js" })],
+      expected: {
+        file: repo(CLIENT_SDK_DIR, "src/index.ts"),
+        line: 12,
+        specifier: "@modelcontextprotocol/sdk/client/index.js",
+        form: "dynamic",
+        owner: "@modelcontextprotocol/sdk",
+        trace: [repo(CLIENT_SDK_DIR, "src/index.ts"), "@modelcontextprotocol/sdk"],
+      },
+    },
+    {
+      label: "a real external backend package re-exported by a UI SDK browser entry",
+      edges: [edge(uiSdk, null, "better-sqlite3", "src/Factory.ts", { form: "export", line: 8, owner: "better-sqlite3", repoTarget: "node_modules/better-sqlite3/lib/index.js" })],
+      expected: {
+        file: repo(UI_SDK_DIR, "src/Factory.ts"),
+        line: 8,
+        specifier: "better-sqlite3",
+        form: "export",
+        owner: "better-sqlite3",
+        trace: [repo(UI_SDK_DIR, "src/Factory.ts"), "better-sqlite3"],
       },
     },
   ];

@@ -1,4 +1,4 @@
-import type { IClock } from "@agent-harness/core";
+import type { IClock } from "@agent-harness/plugin-sdk";
 
 export const DEFAULT_LOCKOUT = { failures: 10, windowSeconds: 300 } as const;
 

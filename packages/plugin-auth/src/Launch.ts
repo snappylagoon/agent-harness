@@ -1,5 +1,5 @@
-import { AiCallerKind, AiCallerSchema, AiErrorCode } from "@agent-harness/core";
-import type { IAuthCredential, IAuthRefusal, IAuthResult, IAuthenticator } from "@agent-harness/sessions/auth/Authenticator";
+import { AiCallerKind, AiCallerSchema, AiErrorCode } from "@agent-harness/plugin-sdk";
+import type { IAuthCredential, IAuthRefusal, IAuthResult, IAuthenticator } from "@agent-harness/plugin-sdk";
 import { refusal } from "./Refusal";
 import { LAUNCH_TOKEN_ID, constantTimeEqual, parseApiToken } from "./Token";
 

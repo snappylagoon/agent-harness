@@ -1,4 +1,4 @@
-import type { AuthRefusalCode } from "@agent-harness/sessions/auth/Authenticator";
+import type { AuthRefusalCode } from "@agent-harness/plugin-sdk";
 
 export const AuthAuditKind = {
   Succeeded: "auth.succeeded",

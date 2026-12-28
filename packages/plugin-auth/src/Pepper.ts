@@ -1,5 +1,5 @@
-import { SecretError, parseSecretRef } from "@agent-harness/sessions/secrets/SecretStore";
-import type { ISecretStore } from "@agent-harness/sessions/secrets/SecretStore";
+import { SecretError, parseSecretRef } from "@agent-harness/plugin-sdk";
+import type { ISecretStore } from "@agent-harness/plugin-sdk";
 
 export interface IPepper {
   readonly version: number;

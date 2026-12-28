@@ -1,6 +1,5 @@
-import { AiErrorCode } from "@agent-harness/core";
-import type { IClock } from "@agent-harness/core";
-import type { IAuth, IAuthCredential, IAuthRefusal, IAuthResult, IAuthenticator } from "@agent-harness/sessions/auth/Authenticator";
+import { AiErrorCode } from "@agent-harness/plugin-sdk";
+import type { IAuth, IAuthCredential, IAuthRefusal, IAuthResult, IAuthenticator, IClock } from "@agent-harness/plugin-sdk";
 import { AuthAuditKind } from "./Audit";
 import type { AuthAuditSink } from "./Audit";
 import { FailureCounter } from "./Lockout";

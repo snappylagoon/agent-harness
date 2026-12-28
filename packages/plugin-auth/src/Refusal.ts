@@ -1,5 +1,5 @@
-import { AiErrorCode } from "@agent-harness/core";
-import type { AuthRefusalCode, IAuthRefusal } from "@agent-harness/sessions/auth/Authenticator";
+import { AiErrorCode } from "@agent-harness/plugin-sdk";
+import type { AuthRefusalCode, IAuthRefusal } from "@agent-harness/plugin-sdk";
 
 const MESSAGES: Readonly<Record<AuthRefusalCode, string>> = {
   [AiErrorCode.AuthInvalid]: "the token is not valid",

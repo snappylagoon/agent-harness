@@ -6,5 +6,10 @@
   "author": "Agent Harness",
   "category": "other",
   "experimental": false,
-  "capabilities": []
+  "capabilities": [],
+  "entries": {
+    "Auth": {
+      "name": "auth"
+    }
+  }
 }

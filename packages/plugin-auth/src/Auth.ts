@@ -1,14 +1,7 @@
 import { z } from "zod";
 
-import { AiCallerKind, AiErrorCode } from "@agent-harness/core";
-import type { IClock } from "@agent-harness/core";
-import { Service, definePlugin, liveClock } from "@agent-harness/kernel";
-import type { Context, IAuthService, ISecretsService } from "@agent-harness/kernel";
-import type { ApiTokenInfo, ISessionUnitOfWork } from "@agent-harness/sessions";
-import { newApiTokenRecord } from "@agent-harness/sessions";
-import type { IAuth, ITokenLimits } from "@agent-harness/sessions/auth/Authenticator";
-import type { IAuthenticator } from "@agent-harness/sessions/auth/Authenticator";
-import type { ISecretStore } from "@agent-harness/sessions/secrets/SecretStore";
+import { AiCallerKind, AiErrorCode, Service, definePlugin, liveClock, newApiTokenRecord } from "@agent-harness/plugin-sdk";
+import type { ApiTokenInfo, Context, IAuth, IAuthService, IAuthenticator, IClock, ISecretStore, ISecretsService, ISessionUnitOfWork, ITokenLimits } from "@agent-harness/plugin-sdk";
 import { AuthAuditKind } from "./Audit";
 import type { AuthAuditEvent, AuthAuditSink } from "./Audit";
 import { Auth } from "./Chain";

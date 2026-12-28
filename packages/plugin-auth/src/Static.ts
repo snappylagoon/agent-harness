@@ -1,8 +1,7 @@
 import { z } from "zod";
 
-import { AiCallerKind, AiCallerSchema, AiErrorCode } from "@agent-harness/core";
-import type { IClock } from "@agent-harness/core";
-import type { IAuthCredential, IAuthRefusal, IAuthResult, IAuthenticator } from "@agent-harness/sessions/auth/Authenticator";
+import { AiCallerKind, AiCallerSchema, AiErrorCode } from "@agent-harness/plugin-sdk";
+import type { IAuthCredential, IAuthRefusal, IAuthResult, IAuthenticator, IClock } from "@agent-harness/plugin-sdk";
 import { requirePeppers } from "./Pepper";
 import type { PepperSource } from "./Pepper";
 import { refusal } from "./Refusal";

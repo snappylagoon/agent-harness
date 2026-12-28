@@ -1,4 +1,4 @@
-import { OPERATIONS } from "../../../../../packages/core/src/operations/Names";
+import { OPERATIONS } from "@agent-harness/core/OperationContracts";
 import { SessionsView } from "./View";
 
 

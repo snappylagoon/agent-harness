@@ -1,7 +1,7 @@
 import { AI_PREFIX, createAiClient } from "@agent-harness/client-sdk";
 import type { AiClient, FetchLike } from "@agent-harness/client-sdk";
 
-import { capabilities, kindByPath } from "../../../../packages/core/src/ai/Kinds";
+import { capabilities, kindByPath } from "@agent-harness/core/ModelContracts";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
 

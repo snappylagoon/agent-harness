@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { isAgentError } from "@agent-harness/client-sdk";
 import { BROWSER_PROFILE_LIMITS } from "@agent-harness/protocol/BrowserAutomation";
 
-import { BrowserAccessProfileMode } from "../../../../../packages/core/src/BrowserProfiles";
+import { BrowserAccessProfileMode } from "@agent-harness/core/ProfileContracts";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";

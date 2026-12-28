@@ -1,5 +1,5 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
-import { OPERATIONS } from "../../../../../packages/core/src/operations/Names";
+import { OPERATIONS } from "@agent-harness/core/OperationContracts";
 
 
 export type OperationCatalogue = MethodResult<"operations.catalogue">;

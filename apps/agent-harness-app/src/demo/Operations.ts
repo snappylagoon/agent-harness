@@ -2,11 +2,11 @@ import { WireErrorCode } from "@agent-harness/client-sdk";
 import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 
-import { jsonCopy } from "../../../../packages/core/src/JsonCopy";
+import { jsonCopy } from "@agent-harness/core/JsonContracts";
 import { SessionActionErrorCode } from "@agent-harness/core/Commands";
-import { ASPECTS, ASPECT_IDS, ENDPOINT_KINDS, ENDPOINT_KIND_LIST, IMPLEMENTED_ENDPOINTS, OPERATIONS, OPERATION_IDS, isOperationId } from "../../../../packages/core/src/operations/Names";
+import { ASPECTS, ASPECT_IDS, ENDPOINT_KINDS, ENDPOINT_KIND_LIST, IMPLEMENTED_ENDPOINTS, OPERATIONS, OPERATION_IDS, isOperationId } from "@agent-harness/core/OperationContracts";
 import type { AspectId, OperationId } from "@agent-harness/core/Authoring";
-import { OperationAttemptStatus, OperationDecidedBy, OperationRunStatus, OperationSkipReason, OperationTrigger } from "../../../../packages/core/src/operations/Run";
+import { OperationAttemptStatus, OperationDecidedBy, OperationRunStatus, OperationSkipReason, OperationTrigger } from "@agent-harness/core/OperationContracts";
 import { z } from "zod";
 
 import { DEMO_INPUT_TOKENS, DEMO_OUTPUT_TOKENS } from "./Composition";

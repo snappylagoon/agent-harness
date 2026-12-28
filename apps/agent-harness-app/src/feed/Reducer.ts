@@ -1,9 +1,9 @@
 import { TURN_TRIGGERS, parseAssignmentResults } from "@agent-harness/client-sdk";
 import type { MethodResult } from "@agent-harness/client-sdk";
 
-import { OPERATIONS } from "../../../../packages/core/src/operations/Names";
+import { OPERATIONS } from "@agent-harness/core/OperationContracts";
 import { isFinishingNode } from "@agent-harness/protocol";
-import { TextDeltaPhase } from "../../../../packages/core/src/TextDeltaPhase";
+import { TextDeltaPhase } from "@agent-harness/core/ConversationContracts";
 import { TextSourceKind, isHiddenTextSource } from "@agent-harness/protocol/TextSourceKind";
 import { AiMessageSource } from "@agent-harness/protocol/TranscriptMessages";
 import { asArray, asDict, asString, pick } from "../lib/Json";

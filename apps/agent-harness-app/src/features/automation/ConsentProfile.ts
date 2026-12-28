@@ -1,6 +1,6 @@
 
 import { BROWSER_CONSENT_MAX_ORIGINS } from "@agent-harness/protocol/BrowserAutomation";
-import { BrowserAccessProfileMode } from "../../../../../packages/core/src/BrowserProfiles";
+import { BrowserAccessProfileMode } from "@agent-harness/core/ProfileContracts";
 import type { ProfileRow } from "../settings/BrowserProfiles";
 
 const WILDCARD_PREFIX = "*.";

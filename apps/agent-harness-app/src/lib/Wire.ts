@@ -1,4 +1,4 @@
-import { OPERATIONS, operationPromptId } from "../../../../packages/core/src/operations/Names";
+import { OPERATIONS, operationPromptId } from "@agent-harness/core/OperationContracts";
 
 export const SearchMode = { hybrid: "hybrid", semantic: "semantic", keyword: "keyword", grep: "grep", glob: "glob" } as const;
 export type SearchModeName = (typeof SearchMode)[keyof typeof SearchMode];

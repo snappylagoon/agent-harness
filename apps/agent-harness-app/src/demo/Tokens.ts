@@ -2,7 +2,7 @@ import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
-import { DEFAULT_TOKEN_COUNT_METHOD, countTexts } from "../../../../packages/core/src/TextTokens";
+import { DEFAULT_TOKEN_COUNT_METHOD, countTexts } from "@agent-harness/core/TextTokenContracts";
 
 
 const MAX_TEXTS = 100;

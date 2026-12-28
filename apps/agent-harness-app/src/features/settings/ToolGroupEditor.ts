@@ -1,5 +1,5 @@
 
-import { ToolGroupErrorCode } from "../../../../../packages/core/src/ToolGroups";
+import { ToolGroupErrorCode } from "@agent-harness/core/ToolContracts";
 
 export const EditorPhase = { Idle: "idle", Editing: "editing", Saving: "saving", Failed: "failed" } as const;
 export type EditorPhase = (typeof EditorPhase)[keyof typeof EditorPhase];

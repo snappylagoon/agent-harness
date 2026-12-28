@@ -3,7 +3,7 @@ import { PencilIcon } from "lucide-react";
 import { useReducer, useState } from "react";
 
 import type { MethodResult } from "@agent-harness/client-sdk";
-import { SkillReferenceSource } from "../../../../../packages/core/src/SkillReferences";
+import { SkillReferenceSource } from "@agent-harness/core/SkillContracts";
 import type { SkillReferenceStatus } from "@agent-harness/core/Authoring";
 
 import { ProblemAlert } from "@/components/ProblemAlert";

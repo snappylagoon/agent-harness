@@ -1,4 +1,4 @@
-Status: Approved plan, implementation in progress (Waves 1–4 landed; Wave 5 packaged-binding/rollback and Wave 6 CLI/example slices landed with bounded evidence; outstanding Wave 5–6 gates and Wave 7 remain open). Baseline dev at fcf0387c1.
+Status: Approved plan, implementation in progress (Waves 1–4 landed; Wave 5 packaged-binding/rollback, Wave 6 CLI/example/offline-walkthrough slices and focused Wave 7 evidence landed; full golden, desktop/native and browser/live gates remain open). Baseline dev at fcf0387c1.
 
 # Agent Harness SDK and Plugin Architecture Consolidation
 
@@ -153,28 +153,91 @@ workspace/private resolution, each SDK typechecks and runs in a stage outside th
 examples are verified. The earlier run of the same verifier at 10:51:58Z had 5 failures: plugin-sdk `index.d.ts` imported
 `react` as an undeclared module specifier; fixture third-party resolution conflicts (content-type/express/express-rate-limit/
 body-parser/type-is/negotiator versions and missing wrappy/safer-buffer); client browser bundle `node builtin`; plugin-sdk
-consumer `IPlugin<TOptions>` generic arity error; and UI `defineIdentity:false`. The verifier scripts (`scripts/VerifyExternalSdks.ts`
-and `tests/scripts/VerifyExternalSdks.test.ts`) were untracked in the working tree at `HEAD=3886d0b38` when this evidence was
-captured; they are not committed by this docs change and must be committed and rerun for a closed gate.
+consumer `IPlugin<TOptions>` generic arity error; and UI `defineIdentity:false`. That earlier capture recorded the verifier scripts (`scripts/VerifyExternalSdks.ts` and
+`tests/scripts/VerifyExternalSdks.test.ts`) as untracked at `HEAD=3886d0b38`; they were later committed as `e040d40c7` and the
+current rerun is recorded under "Wave 7 current evidence" below.
 
 **Outstanding gates (open, not claimed complete).**
 - Wave 5: the exploratory all-11 live binding probe is not passing evidence (`work/wave5-binding-all11-probe.log` failed in its
   own probe because `cat.providers().map` is not a function; `work/wave5-binding-seams-probe.log` printed only `seams default`);
   packaged lifecycle integration beyond `tests/host/PackagedBindings.test.ts` and `PluginRelease.test.ts` (desktop, sidecar,
   installed host) is open.
-- Wave 6: `tests/cli/Guards.test.ts` has the 1 inherited failure above; the empty-project workflow without cloning the engine is
-  demonstrated only in disposable fixtures/scripts (and the untracked external verifier), not as a committed standalone project
-  walkthrough; `plugin install`, live `plugin dev` reload against a running engine or desktop and browser use remain open.
-  `work/wave6-createhost-probe.log` (`no storage plugin is mounted`) and `work/wave6-createhost-probe2.log` (EBUSY temp cleanup)
-  are exploratory probes and are not counted as passing evidence.
+- Wave 6: the earlier capture's inherited `tests/cli/Guards.test.ts` failure and missing committed walkthrough are superseded
+  by the CLI walkthrough and focused evidence in the next section (the offline walkthrough was verified at `be520f7ee`, and
+  `plugin install`/uninstall at `f8c55973b`); live `plugin dev` reload against a running engine or desktop and browser use
+  remain open. `work/wave6-createhost-probe.log` (`no storage plugin is mounted`) and
+  `work/wave6-createhost-probe2.log` (EBUSY temp cleanup) are exploratory probes and are not counted as passing evidence.
 - Wave 4/7: the external rerun used `--out work/sdk-release-combined-20261228T1032Z`; the default `dist` output and legacy
-  `build:plugin-sdk` were not rerun. Root golden (`G00-typecheck`, `G00-guards`), the full lint/test gate, 33 isolated consumers
-  after the latest commits, desktop packaging, native launches and the inherited evidence-gate failures remain open or
-  unchanged. `examples/README.md` links all three standalone examples with their prerequisites; `docs/CLI.md` and guarded texts
-  were not modified here; no network, install, native launch or push was run for this evidence.
-- Docs check: `bun run docs:check` at capture reported `2 problems (path 2)`, both pre-existing in `docs/CLI.md:10`
-  (`commands/Plugin.ts` and `commands/PluginRuntime.ts`, from `2d366c013`, now collide with the `commands` workspace alias;
-  log `work/docs-check-waves56.log`). No `docs:check` problem is in the files changed by this docs commit.
+  `build:plugin-sdk` were not rerun. Later Wave 7 evidence is recorded in the next section; full golden, desktop/native,
+  browser/live and the inherited evidence-gate failures remain open. `examples/README.md` links all three standalone examples
+  with their prerequisites; `docs/CLI.md` and guarded text were not modified here; no network, install, native launch or push
+  was run for this evidence.
+- Docs check: the earlier capture's 2 pre-existing `docs/CLI.md:10` path problems (`work/docs-check-waves56.log`) were resolved
+  by `624073139`; the current `bun run docs:check` passes (`docs:check: 90 files, no problem`, exit 0,
+  `work/wave7-docs-check-20261228T112635Z.log`).
+
+### Wave 7 current evidence and CLI walkthrough (2026-12-28)
+
+Captured from git and the bounded logs under `work/`; it separates the golden run at `1dc6a950d` from the later parser fix
+`dc6a4242b` and keeps pending gates open.
+
+**Golden at `1dc6a950d`** (`work/wave7-golden-final-20261228T1112Z.log`, `work/golden/report/report.md`; `report.md` names
+commit `1dc6a950d221eb32b41f0cc3bb2649a2b26d1892`, started 2026-12-28T11:12:28.172Z, ended 11:20:59.031Z, wall 510.9s, fast
+tier FAIL, live/app NOT RUN, "NOT A MERGE GATE", `GOLDEN_EXIT=1`):
+- **G00-guards: FAIL**, 96.5s, `tests 103/6/0`; the latest section of `work/golden/report/G00-guards.log` ends
+  `Ran 109 tests across 52 files` and `103 pass / 6 fail`. The only six failures are the inherited evidence-gate texts
+  (`repository_agent_instructions`, `note_project`, `note_folders`, `note_git_render`, `note_environment`, `note_user`); no
+  other guard fails in this run.
+- **G00-typecheck: PASS**, 414.3s; the latest section of `work/golden/report/G00-typecheck.log` ends
+  `typecheck: 61 workspace scripts passed in 388.2s` (root `tsc --noEmit` plus 61 workspace targets).
+- This is a partial fast run (`--only=G00-typecheck,G00-guards --jobs=1`), not the full golden gate.
+
+**Parser dev-dependency fix at `dc6a4242b`.** `dc6a4242b` (11:22:42Z, "Keep the linter parser a bundled build dependency")
+moves `typescript-ast` from `dependencies` to `devDependencies` in `tooling/plugin-lint/package.json` (with `bun.lock` and
+`tests/guards/PluginLintRelease.test.ts`). Its focused check, `work/wave7-plugin-lint-bundle/guards-release-tests.log`
+(11:22Z), is **25 pass / 0 fail (92 expects, 2 files: `tests/guards/NoNewDependency.test.ts` and
+`tests/guards/PluginLintRelease.test.ts`)**, including the bundled linter parser tests that the isolated lint and CLI
+bundles include `typescript-ast` and run without `node_modules`; `work/wave7-plugin-lint-bundle/tsc-lint.log` and
+`tsc-test.log` are empty (scoped `tsc` clean), and `work/wave7-plugin-lint-bundle/{isolated-probe,metafile-probe}.log` show
+both bundles carrying the bundled parser (`lint build true`, `cli build true`, isolated `lint run 0 "plugin lint passed"`, CLI
+fixture `no findings`).
+
+**At `dc6a4242b` (post-commit logs):**
+- Plugin lint: `work/wave7-lint-plugins-dc6a4242b-20261228T1123Z.log` runs `bun tooling/plugin-lint/src/Cli.ts engine .`
+  over 33 plugin rows, ends `0 recorded legacy violations, no changes`, `engine lint passed`, `LINT_EXIT=0` (11:23:58Z).
+- Isolated plugin consumers: `work/wave7-sdk-types-dc6a4242b-20261228T1123Z.log` ends `SDK_TYPES_EXIT=0` (11:24:38Z) with
+  **33 distinct consumers** typechecking against the released plugin SDK (66 `type check PASSED` lines because of the
+  duplicated progress logging), matching the 33 `SDK_CONSUMERS` names.
+
+**External clean-room checks (84/84).** `work/verify-external-sdks-uamefM/VerifyExternalSdks-cli.log` (11:12:06Z) ends
+`EXTERNAL_SDKS {"ok":true, ..., "summary":{"checks":84,"passed":84,"failed":0}, ...}`: manifest schema and portable paths,
+SHA-256/size and aggregate integrity for 139/3/27 files, explicit export targets, no workspace resolution, isolated
+typecheck and runs outside the repository, and the client/UI/plugin examples verified. `tests/scripts/VerifyExternalSdks.test.ts`
+ran 27 pass / 0 fail (116 expects, 57.85s) in `work/verify-external-sdks-uamefM/VerifyExternalSdks-test.log`; the verifier
+was committed as `e040d40c7` (10:56:56Z).
+
+**Verified offline CLI walkthrough at `be520f7ee`.** `work/wave6-cli-empty-walkthrough-20261228T1102Z/walkthrough.log`
+(11:06Z) records: `plugin create example` writing `package.json`, `plugin.json`, `src/index.ts` and `tsconfig.json`;
+`plugin validate` `ok: true`, `diagnostics: []`, exit 0; `plugin build` exit 0 with `plugin.json` sha256 `94a8b0fb…` and
+`index.js` sha256 `9c281580…`; `plugin install` exit 0 into `installed/example`; the first `plugin test` attempt exited 1 on
+a missing offline `@deepseek-ai/cosmokit` copy and the retry after adding the offline prerequisite copies exited 0
+(`ok: true`, `status: "active"`, `grants: ["hooks_gate"]`, `disposed: true`); the installed-artifact verification exited 0
+(SDK and Cordis resolve from the fixture `node_modules` only, no symlinks, default-closed without a grant, active with user
+trust and the gate under a test-only grant, hook removed on unmount); `plugin uninstall` exit 0 removed the installed
+package. Commit `be520f7ee` (11:09:11Z) documents this verified walkthrough and its offline prerequisites in
+`examples/plugin/README.md` and reuses the core timeout helper; `work/wave6-cli-followup-focused2.log` is 56 pass / 0 fail
+(304 expects, 6 files, 11:08:59Z) and `work/wave6-cli-followup-typecheck2.log` is clean `tsc --noEmit`. The walkthrough
+covers the offline local workflow only; live host/desktop reload and browser use are not part of it.
+
+**Pending gates (explicitly open).**
+- Full golden: only the partial fast `G00-typecheck`/`G00-guards` run at `1dc6a950d` is recorded; `golden` exited 1 and the
+  report says `NOT A MERGE GATE`; live and app tiers were `NOT RUN`. The six inherited evidence-gate failures still need
+  benchmark reports, and no golden/typecheck/guards rerun after `dc6a4242b` is recorded.
+- Desktop/native: the Tauri/Rust desktop build and packaging, sidecar/desktop integration and native launches (WebView2,
+  speech engine, computer-use) were not run or verified in these logs.
+- Browser/live: live-tier model calls, browser/WebView2/Playwright paths and external Genspire integration remain pending.
+- Other Wave 7 items not established by these logs: the full all-workspace lint/test/typecheck gate at latest HEAD, default
+  `dist` and legacy release runs, and any external installation beyond the offline fixture checks above.
 
 The historical text below is the Wave 0 baseline inventory; it intentionally preserves old `packages/plugin-*` references and counts as captured at `a3f6f42fc`.
 

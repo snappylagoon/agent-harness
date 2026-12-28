@@ -94,6 +94,21 @@ function expected(attempt: RequestAttempt, event: RequestAttemptEvent): RequestA
       return attempt.state === S.Uncertain
         ? { state: S.Resolved, ...identityOf(attempt), resolution: event.resolution }
         : null;
+    case K.Terminate:
+      if (
+        attempt.state !== S.Reserved &&
+        attempt.state !== S.Awaiting &&
+        attempt.state !== S.Accepted &&
+        attempt.state !== S.Applied
+      ) {
+        return null;
+      }
+      return {
+        state: S.Uncertain,
+        ...identityOf(attempt),
+        cause: event.cause,
+        receipt: attempt.state === S.Awaiting || attempt.state === S.Accepted ? attempt.receipt : null,
+      };
   }
 }
 

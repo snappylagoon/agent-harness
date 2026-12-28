@@ -16,7 +16,7 @@ import { queueItemView } from "../../apps/agent-harness-api/src/Adapters";
 
 const message = (text: string) => JSON.parse(JSON.stringify(aiMessageFromText(AiRole.USER, text, { id: "m-1" }))) as never;
 
-function requestWith(options: Record<string, unknown>, kind = SessionRequestKind.Steer) {
+function requestWith(options: Record<string, unknown>, kind: SessionRequestKind = SessionRequestKind.Steer) {
   const request = newSessionRequest({
     sessionId: "ses-1",
     seq: 1,

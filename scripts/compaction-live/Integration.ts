@@ -108,7 +108,8 @@ export type Expect = {
   /** The history passed the trigger, so a compaction has to have happened. */
   readonly compacts: boolean;
   readonly injected?: Operation;
-  readonly turnSummaryCalls: number;
+  /** The message ids of each distinct turn summary request. */
+  readonly summarized: readonly (readonly string[])[];
   readonly compactionCalls: number;
 };
 
@@ -122,10 +123,10 @@ export function recordChecks(records: Records, expect: Expect): readonly Check[]
   const perTurn = records.turnSummaries.map((row) => row.turnId);
   check("one summary row per turn", new Set(perTurn).size === perTurn.length, `${perTurn.length} rows, ${new Set(perTurn).size} turns`);
   if (expect.injected === undefined) {
-    const stored = records.turnSummaries.filter((row) => row.content !== "").length;
-    // A running turn that is compacted again takes one more call: it extends the stored summary with the new steps.
-    const extensions = Math.max(0, records.blocks - 1);
-    check("no content is summarized twice (a call per stored summary, and per later pass of a running turn)", expect.turnSummaryCalls <= Math.min(stored, records.turns) + extensions, `${expect.turnSummaryCalls} calls, ${stored} summaries, ${extensions} later passes, ${records.turns} turns`);
+    // A running turn that is compacted again takes one more call: it reads only the steps after the stored summary.
+    const read = expect.summarized.flat();
+    const twice = read.length - new Set(read).size;
+    check("no message is summarized twice", twice === 0, `${expect.summarized.length} turn summaries, ${read.length} messages read, ${twice} of them again`);
     check("no recorded summary failure", records.failures.length === 0, records.failures.join(" | ") || "none");
   }
   return checks;

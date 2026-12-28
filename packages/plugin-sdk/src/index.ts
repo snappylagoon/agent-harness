@@ -59,6 +59,7 @@ export { ProjectRepoKind, DEFAULT_PROJECT_AGENT } from "@agent-harness/core/Proj
 export { aiSkillInvoke, skillArgumentWords, AiSkillSchema, aiSkillRender, fnmatchCase } from "@agent-harness/agent/Authoring";
 export type { ISkillInvocation, SkillShell, AiSkill, IScriptToolsService, ISkillWriterService, SkillWriterScope } from "@agent-harness/agent/Authoring";
 
+export { GitError } from "@agent-harness/project-git/Git";
 export { runGitAsync } from "@agent-harness/project-git/GitAsync";
 export type { GitRunnerLike } from "@agent-harness/project-git/GitAsync";
 export { probeGitAsync } from "@agent-harness/project-git/Probe";
@@ -164,3 +165,6 @@ export * from "./Wave7";
 // Wave 8 host bridge contracts and host-owned tool constructor identities.
 export * from "./Wave8";
 export { HostedTool, AiToolUnion, AiToolErrorKind } from "./Wave8";
+
+// Wave 9 final plugin host contracts; no runtime additions.
+export type * from "./Wave9";

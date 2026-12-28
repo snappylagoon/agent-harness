@@ -57,9 +57,51 @@ Verification fails on both sides of the ratchet:
 `bun run lint:plugins` prints the errors and exits non-zero in either case.
 Never add rows; remove rows as the violations are fixed.
 
+## Repository architecture check (report-only rollout)
+
+Run `bun run lint:architecture` from the repository root. The script runs
+`bun tooling/plugin-lint/src/Cli.ts architecture .`. Architecture mode:
+
+- scans every workspace package under all five workspace roots (`apps/`,
+  `packages/`, `sdks/`, `plugins/`, `tooling/`), plugins included, with the
+  same discovery and resolution as engine mode;
+- resolves every module reference once into an `ArchitectureEdge`
+  (`tooling/plugin-lint/src/Architecture.ts`): the source `WorkspacePackage`,
+  the target package by actual owner and resolved path (aliases, unresolved
+  named workspace subpaths, colliding folder names and unowned repository
+  files such as `scripts/` included), and the normalized repo-relative
+  `repoTarget` when the resolved file is inside the repository. External
+  packages, builtins and unowned files have a null target;
+- runs three pure policy modules over those edges:
+  `architectureDirection(edge)` (dependency direction and composition),
+  `architecturePublicEntry(edge)` (public package entries and declared
+  dependencies) and `architectureRuntime(edges)` (runtime import boundaries).
+  Policy modules import types only from `Architecture.ts` and never rescan or
+  mutate the checkout;
+- prints each finding as `file:line rule specifier [owner] fix` in
+  deterministic order and then a summary line
+  `architecture: N finding(s) in M file(s) (report-only)`.
+
+Architecture mode is additive and report-only by default: it prints findings
+and exits 0 even when findings exist, applies no baseline or exemptions, and
+does not change the enforced `lint:plugins` gate (which keeps its empty
+legacy baseline and exits non-zero on any engine, plugin or manifest
+violation). Opt into a failing exit with `--strict` or
+`bun run lint:architecture:strict`; that mode exits 1 when at least one
+finding exists and 0 when clean.
+
+Staged rollout:
+
+1. Report-only (current): run `bun run lint:architecture` in development and
+   review the deterministic report; fix findings without adding allowances.
+2. Opt-in strict: run `bun run lint:architecture:strict` in focused CI or
+   local checks once the report has been triaged.
+3. Gate: switch the architecture check to required only after the report is
+   clean; never introduce blanket exemptions or baselines to bypass it.
+
 ## Regression suite
 
-Run `bun run test:plugin-lint`. It runs four guard files:
+Run `bun run test:plugin-lint`. It runs the plugin-lint guard files:
 
 - `tests/guards/EngineLint.test.ts` — role model, engine classification and the
   checkout baseline ratchet;
@@ -68,7 +110,15 @@ Run `bun run test:plugin-lint`. It runs four guard files:
 - `tests/guards/PluginLintFixtures.test.ts` — scanner, plugin and manifest
   fixtures;
 - `tests/guards/LintManifest.test.ts` — manifest policy and diagnostic
-  contract.
+  contract;
+- `tests/guards/Architecture.test.ts` — architecture edge collection across
+  all five roots, policy aggregation contract and CLI report/strict mode;
+- `tests/guards/ArchitecturePublicEntry.test.ts` — public-entry architecture
+  policy;
+- `tests/guards/ArchitectureDirection.test.ts` — dependency direction and
+  composition policy;
+- `tests/guards/ArchitectureRuntime.test.ts` — runtime import boundary
+  policy.
 
 ## Standalone plugin check
 

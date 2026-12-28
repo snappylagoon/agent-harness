@@ -86,7 +86,8 @@ export function roleOf(dir: string, folder: string, name?: string): Role {
   return "library";
 }
 
-function discover(root: string): WorkspacePackage[] {
+/** Discover every workspace package under the five workspace roots, sorted by directory. */
+export function discoverWorkspacePackages(root: string): WorkspacePackage[] {
   const packages: WorkspacePackage[] = [];
   for (const { dir, folder, path } of workspaceFolders(root)) {
     const manifest = JSON.parse(readFileSync(join(path, "package.json"), "utf8")) as PackageManifest;
@@ -254,7 +255,7 @@ function sdkVersion(root: string, packages: readonly WorkspacePackage[]): string
 
 /** Runs the engine boundary lint over a full checkout and returns the raw violations with repo-relative files. */
 export function lintEngine(root: string): Diagnostic[] {
-  const packages = discover(root);
+  const packages = discoverWorkspacePackages(root);
   const host = manifestVersion(root, ".");
   if (host === undefined) {
     throw new Error(`plugin-lint: ${root}/package.json has no version`);

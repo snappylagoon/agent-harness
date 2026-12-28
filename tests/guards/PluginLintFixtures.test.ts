@@ -731,6 +731,35 @@ export const helper = value;
           },
         },
       },
+      {
+        name: "an active import export mapped to a declaration file for a value import",
+        src: source(),
+        specifier: THIRD_PARTY,
+        options: {
+          packageExtra: declared,
+          files: {
+            "node_modules/third-party/package.json": packageJson(THIRD_PARTY, {
+              version: "1.0.0",
+              exports: { ".": { import: "./index.d.ts", default: "./index.js" } },
+            }),
+            "node_modules/third-party/index.d.ts": "export declare const value: number;\n",
+            "node_modules/third-party/index.js": "export const value = 1;\n",
+          },
+        },
+      },
+      {
+        name: "a dependency main escaping the package folder",
+        src: source(),
+        specifier: THIRD_PARTY,
+        options: {
+          packageExtra: declared,
+          files: {
+            "node_modules/third-party/package.json": packageJson(THIRD_PARTY, { version: "1.0.0", main: "./../outside.js" }),
+            "node_modules/third-party/index.js": "export const value = 1;\n",
+            "node_modules/outside.js": "export const value = 2;\n",
+          },
+        },
+      },
     ];
 
     test.each(bad)("rejects $name", ({ src, specifier, options }) => {
@@ -745,6 +774,39 @@ export const helper = value;
       const linked = join(wrapper, "linked-workspace");
       symlinkSync(workspace, linked, process.platform === "win32" ? "junction" : "dir");
       expect(lintPlugin(join(linked, "packages", "plugin-fixture"))).toEqual([]);
+    });
+
+    test("accepts an Ajv-like package with main/types without ./ for runtime and import type in one file", () => {
+      const files: Files = {
+        "node_modules/third-party/package.json": packageJson(THIRD_PARTY, {
+          version: "1.0.0",
+          main: "dist/ajv.js",
+          types: "dist/ajv.d.ts",
+        }),
+        "node_modules/third-party/dist/ajv.js": "export const value = 1;\n",
+        "node_modules/third-party/dist/ajv.d.ts": "export declare const value: number;\nexport interface Options { readonly strict?: boolean; }\n",
+      };
+      const src = `import { value } from "${THIRD_PARTY}";
+import type { Options } from "${THIRD_PARTY}";
+const options: Options = {};
+void value;
+void options;
+${entrySource("fixture")}`;
+      expect(lintPlugin(installed(src, { files, packageExtra: declared }))).toEqual([]);
+    });
+
+    test("accepts a types-only export condition for an import type", () => {
+      const files: Files = {
+        "node_modules/third-party/package.json": packageJson(THIRD_PARTY, {
+          version: "1.0.0",
+          exports: { ".": { types: "./index.d.ts" } },
+        }),
+        "node_modules/third-party/index.d.ts": "export type Value = number;\nexport declare const value: Value;\n",
+      };
+      const src = `import type { Value } from "${THIRD_PARTY}";
+export type Used = Value;
+${entrySource("fixture")}`;
+      expect(lintPlugin(installed(src, { files, packageExtra: declared }))).toEqual([]);
     });
   });
 });

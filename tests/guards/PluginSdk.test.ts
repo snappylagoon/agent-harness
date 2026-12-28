@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from "node:os";
 import { builtinModules } from "node:module";
 import { dirname, join } from "node:path";
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { pathToFileURL } from "node:url";
 import ts from "typescript-ast";
 
@@ -79,6 +80,7 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "AiContextCompactedExtension",
       "AiErrorCode",
       "AiFileMedium",
+      "AiFileSchema",
       "AiHarnessRegistry",
       "AiMemoryRecalledExtension",
       "AiModelSource",
@@ -88,6 +90,10 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "AiRole",
       "AiSkillSchema",
       "AiStopReason",
+      "AiToolErrorKind",
+      "AiToolFiles",
+      "AiToolSpecSchema",
+      "AiToolUnion",
       "AiTurnSchema",
       "AnthropicAuth",
       "BEDROCK_CONVERSE",
@@ -95,6 +101,8 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "CLAUDE_CODE_CAPABILITIES",
       "CLI_CAPABILITIES",
       "CODEX_CAPABILITIES",
+      "COMPUTER_CONTROLLER_LIMITS",
+      "COMPUTER_TOOL_NAMES",
       "ChatFinishReason",
       "ClaudeCodeBinding",
       "CliHarness",
@@ -106,6 +114,9 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "CommandKind",
       "CommandOrigin",
       "CommandRequires",
+      "ComputerActionKind",
+      "ComputerGrantMode",
+      "ComputerUnavailableReason",
       "Context",
       "DEFAULT_FILE_LIMITS",
       "DEFAULT_PROJECT_AGENT",
@@ -117,10 +128,12 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "FileExtractors",
       "GEMINI_GENERATE_CONTENT",
       "GROK_DIALECT",
+      "GitError",
       "HarnessAvailability",
       "HarnessId",
       "HarnessProbe",
       "HookDecisionKind",
+      "HostedTool",
       "INTERNAL_HARNESS_CAPABILITIES",
       "INTERNAL_HARNESS_NAME",
       "ISSUE_WRITE",
@@ -175,6 +188,8 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "aiMessageExtensions",
       "aiSkillInvoke",
       "aiSkillRender",
+      "aiToolCompleted",
+      "aiToolError",
       "antigravityDialect",
       "antigravityRuntime",
       "asExtractionError",
@@ -187,6 +202,10 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "codexRuntime",
       "commandNameMatchesAny",
       "configureHostLimits",
+      "configurePluginDataAccess",
+      "configureWave8Host",
+      "cutWithin",
+      "dataOf",
       "definePlugin",
       "describeSeparator",
       "enabledProviderModels",
@@ -200,6 +219,7 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "mergePricing",
       "mergeUserLayer",
       "modelFilePaths",
+      "modelSchemaOf",
       "modelSettingsOf",
       "modulesOf",
       "multimodalInEmbeddingOut",
@@ -208,6 +228,7 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "newApiTokenRecord",
       "newSecretKeyRow",
       "newSecretRow",
+      "newShortId",
       "normalise",
       "openStorage",
       "parseAgentYaml",
@@ -222,11 +243,14 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "readRemotes",
       "registerAssignmentOptions",
       "registerHook",
+      "registerTurnTools",
       "registerWorkerExtractors",
       "resolve",
       "runGitAsync",
+      "sessionIdOfConversation",
       "setDefaultRunningDelegates",
       "setMaxModelStreams",
+      "shown",
       "skillArgumentWords",
       "startExtractWorker",
       "streamTurnTrace",
@@ -731,7 +755,8 @@ console.log(FileExtractionCode,FileExtractionError,FileExtractors,DEFAULT_FILE_L
 
 describe("the plugin SDK declarations", () => {
   test("are syntactically valid and self-contained", () => {
-    const text = sdkDeclarations();
+    const started = Date.now();
+    const text = sdkDeclarations(undefined, step => console.log(`[${((Date.now() - started) / 1000).toFixed(1)}s] ${step}`));
     // Syntactic validity: the declarations parse as TypeScript.
     expect(new Bun.Transpiler({ loader: "ts" }).transformSync(text)).toEqual(expect.any(String));
 
@@ -739,7 +764,7 @@ describe("the plugin SDK declarations", () => {
     // Self-contained: never an engine/private package, only the shared Cordis and public Zod type peers.
     expect(specifiers.filter((spec) => spec.startsWith("@agent-harness/"))).toEqual([]);
     expect(specifiers).toEqual(["zod", "zod/v4/core", "@modelcontextprotocol/sdk/client/index.js", CORDIS, CORDIS]);
-  });
+  }, 180_000);
 
   test("declare the public surface: types and default-exportable values", () => {
     const text = sdkDeclarations();
@@ -1653,7 +1678,7 @@ setMaxModelStreams("3");
       const specifiers = [...text.matchAll(/(?:^|\n)\s*(?:import|export)\s+(?:[^;\n]*?\sfrom\s+)?["']([^"']+)["']/g)].map((match) => match[1]!);
       const external = [...new Set(specifiers.filter((specifier) => !specifier.startsWith("node:") && !specifier.startsWith("bun:") && !builtinModules.includes(specifier)))].sort();
       expect(external).toEqual([CORDIS]);
-      expect(text.split(/\r?\n/).filter((line) => /from\s+["']@agent-harness\//.test(line))).toEqual([]);
+      expect(text.split(/\r?\n/).filter((line) => new RegExp(`from\\s+["']@${HARNESS_NAME}/`).test(line))).toEqual([]);
       const probe = join(out, "probe.mjs");
       const importPath = join(out, "index.js").replaceAll("\\", "/");
       writeFileSync(

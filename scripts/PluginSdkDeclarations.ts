@@ -68,11 +68,35 @@ export type ${name} = (typeof ${name})[keyof typeof ${name}];
  * instead of re-exporting them. `Service` and `Context` stay re-exports of the
  * one Cordis runtime the host owns (the package declares Cordis as a peer).
  */
-export function sdkDeclarations(): string {
-  const wave4 = `${wave4EnumDeclarations()}${WAVE4_DECLARATIONS}${providerDeclarations()}`;
-  const wave5 = wave5Declarations();
-  const wave6 = wave6Declarations();
-  return `${HEADER}${wave5}${wave6}import type { Context, Service } from "${CORDIS}";
+let cachedDeclarations: string | undefined;
+export function sdkDeclarations(program?: ts.Program, log: (step: string) => void = () => {}): string {
+  const cacheable = program === undefined;
+  if (cacheable && cachedDeclarations !== undefined) return cachedDeclarations;
+  // All renderers walk the same authoring graph. Reuse its checker instead of
+  // parsing and checking the engine separately for each declaration wave.
+  if (program === undefined) {
+    log("create declaration program");
+    const root = resolve(import.meta.dir, "..");
+    program = ts.createProgram([
+      "packages/core/src/Authoring.ts", "packages/core/src/models/Cards.ts",
+      "packages/agent/src/Authoring.ts", "packages/plugin-sdk/src/Wave5.ts",
+      "packages/plugin-sdk/src/Wave6.ts", "packages/plugin-sdk/src/Wave7.ts",
+      "packages/plugin-sdk/src/Wave8.ts",
+    ].map(file => resolve(root, file)), {
+      target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.Preserve,
+      moduleResolution: ts.ModuleResolutionKind.Bundler, strict: true,
+      skipLibCheck: true, customConditions: ["repo"], types: ["bun"],
+    });
+  }
+  const wave4 = `${wave4EnumDeclarations()}${WAVE4_DECLARATIONS}`;
+  log("generate provider declarations");
+  const providers = providerDeclarations(program);
+  log("generate Wave 5 declarations");
+  const wave5 = wave5Declarations(program);
+  log("generate Waves 6–9 declarations");
+  const wave6 = wave6Declarations(program);
+  log("assemble declarations");
+  const text = `${HEADER}${wave4}${providers}${wave5}${wave6}import type { Context, Service } from "${CORDIS}";
 
 export { Service, Context } from "${CORDIS}";
 
@@ -81,8 +105,6 @@ export interface HostLimitBindings {
   readonly setMaxModelStreams: typeof setMaxModelStreams;
 }
 export declare function configureHostLimits(bindings: HostLimitBindings): void;
-
-${wave4}
 
 // ---------------------------------------------------------------------------
 // Kernel entries: the registry rows a plugin authors and the services it injects.
@@ -551,19 +573,6 @@ export type StorageCapabilities = {
   readonly skipLocked: boolean;
   readonly concurrentUnits: boolean;
   readonly multiProcess: boolean;
-};
-
-export type StorageOptions = {
-  readonly clock?: IClock;
-  readonly allowDowngrade?: boolean;
-  readonly busyMs?: number;
-  readonly immediate?: boolean;
-  readonly modules?: Readonly<Record<string, object>>;
-  readonly poolSize?: number;
-  readonly warn?: (message: string) => void;
-  readonly schema?: string;
-  readonly vectorIndex?: "brute_force" | "pgvector";
-  readonly pgvectorDimensions?: readonly number[];
 };
 
 export type ReadUnitMode = "snapshot" | "autocommit";
@@ -1753,76 +1762,10 @@ export type HarnessAvailabilityState =
 export type SecretResolver = (ref: string) => Promise<string>;
 export declare const envSecretResolver: SecretResolver;
 
-export type AiHarnessCapabilities = {
-  readonly graph: boolean;
-  readonly graphEvents: boolean;
-  readonly approvals: "hold" | "none";
-  readonly suspend: boolean;
-  readonly needs: ReadonlySet<string>;
-};
 export declare function aiHarnessCapabilities(fields?: Partial<AiHarnessCapabilities>): AiHarnessCapabilities;
 
 export type AiBudgetDimension = "steps" | "tokens" | "cost" | "seconds";
 export type AiHarnessOutcome = "completed" | "exhausted" | "failed" | "canceled";
-export interface AiAgentContext {
-  readonly system: unknown | null;
-  readonly messages: readonly unknown[];
-  readonly tools: readonly unknown[];
-  readonly settings: unknown;
-  readonly conversationId: string | null;
-  readonly skills: readonly unknown[];
-  readonly availableSummaries: readonly unknown[];
-  readonly turn: unknown;
-  readonly budget: unknown;
-}
-
-export interface IAiHarnessServices {
-  readonly generator: unknown;
-  readonly tools: unknown | null;
-  readonly toolset: unknown;
-  readonly approver: unknown | null;
-  readonly askTimeout: number | null;
-  readonly approvalTimeout: number | null;
-  readonly ids: unknown;
-  readonly caller: unknown | null;
-  readonly autoApprove: unknown | null;
-  readonly permissions: unknown | null;
-  readonly cancellation: { readonly requested: string | null; wait(): Promise<string> };
-  readonly clock: IClockService;
-}
-
-export type AiHarnessEnd = {
-  readonly signal: "harness_end";
-  readonly status: AiHarnessOutcome;
-  readonly error: AiCallError | null;
-  readonly reason: string | null;
-  readonly exhaustedBy: AiBudgetDimension | null;
-  readonly cause: unknown | null;
-};
-
-export type AiHarnessSignal =
-  | { readonly signal: "model_started"; readonly messageId: string; readonly address: string }
-  | { readonly signal: "model_delta"; readonly messageId: string; readonly delta: unknown }
-  | { readonly signal: "model_finished"; readonly generation: unknown; readonly context: unknown | null }
-  | { readonly signal: "model_failure"; readonly error: AiCallError }
-  | { readonly signal: "approval_asked"; readonly ask: unknown; readonly deadline: Date | null; readonly toolUseId: string | null }
-  | { readonly signal: "approval_decided"; readonly ask: unknown; readonly approved: boolean; readonly by: string; readonly reason: string; readonly duration: unknown; readonly toolUseId: string | null; readonly automatic: boolean }
-  | { readonly signal: "question_asked"; readonly toolUseId: string; readonly ask: unknown; readonly deadline: Date | null }
-  | { readonly signal: "question_answered"; readonly toolUseId: string; readonly ask: unknown; readonly answer: unknown }
-  | { readonly signal: "question_expired"; readonly toolUseId: string; readonly ask: unknown; readonly seconds: number }
-  | { readonly signal: "tool_started"; readonly toolUseId: string }
-  | { readonly signal: "tool_ended"; readonly toolUseId: string; readonly outcome: unknown }
-  | { readonly signal: "session_titled"; readonly title: string }
-  | { readonly signal: "harness_reported"; readonly sessionId: string | null; readonly version: string | null; readonly models: readonly string[]; readonly route: string | null; readonly turns: number | null; readonly costUsd: number | null }
-  | AiHarnessEnd;
-
-export interface IAiHarness {
-  readonly name: string;
-  readonly capabilities: AiHarnessCapabilities;
-  textSettings?(model: string, values: Readonly<Record<string, unknown>>): Promise<unknown>;
-  run(context: AiAgentContext, step: unknown, options: { readonly closer: unknown }): Promise<unknown>;
-}
-
 export type AiHarnessFactory = (options: Readonly<Record<string, unknown>>) => IAiHarness | null;
 export type AiHarnessEntry = {
   readonly name: string;
@@ -1978,7 +1921,7 @@ export declare class AcpHarness implements IAiHarness {
   signals(context: AiAgentContext, step: IAiHarnessServices): AsyncGenerator<AiHarnessSignal, void, undefined>;
   stop(): void;
   held(): number;
-  run(context: AiAgentContext, step: unknown, options: { readonly closer: unknown }): Promise<unknown>;
+  run(...args: Parameters<IAiHarness["run"]>): ReturnType<IAiHarness["run"]>;
 }
 export type AiHarnessProfile = {
   readonly name: string;
@@ -2001,7 +1944,7 @@ export declare class CliHarness implements IAiHarness {
   readonly capabilities: AiHarnessCapabilities;
   constructor(binding: IAiCliBinding, options: CliHarnessOptions);
   signals(context: AiAgentContext, step: IAiHarnessServices): AsyncGenerator<AiHarnessSignal, void, undefined>;
-  run(context: AiAgentContext, step: unknown, options: { readonly closer: unknown }): Promise<unknown>;
+  run(...args: Parameters<IAiHarness["run"]>): ReturnType<IAiHarness["run"]>;
 }
 export declare class CodexAppServerHarness extends CliHarness {
   readonly capabilities: AiHarnessCapabilities;
@@ -2052,6 +1995,8 @@ export declare class ManualClock implements IClock {
   sleep(seconds: number): Promise<void>;
 }
 `;
+  if (cacheable) cachedDeclarations = text;
+  return text;
 }
 
 /** The module specifiers the declarations reference (for the self-containment guard). */

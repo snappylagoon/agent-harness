@@ -9,6 +9,8 @@ export const SDK_ENTRY = "packages/plugin-sdk/src/index.ts";
 export const SDK_OUT = "dist/plugin-sdk";
 export const SDK_NAME = "@agent-harness/plugin-sdk";
 
+export { sdkBuildInputProblems } from "./PluginSdkIsolation";
+
 export async function bundleSdk(): Promise<string> {
   const result = await Bun.build({
     entrypoints: [resolve(SDK_ENTRY)],
@@ -50,7 +52,7 @@ export async function runRelease(out: string, log: (line: string) => void = cons
   stamp(`write index.js`);
   writeFileSync(join(dir, "index.js"), text);
   stamp(`write ${SDK_DECLARATION_FILE}`);
-  writeFileSync(join(dir, SDK_DECLARATION_FILE), sdkDeclarations());
+  writeFileSync(join(dir, SDK_DECLARATION_FILE), sdkDeclarations(undefined, stamp));
   stamp(`write package.json`);
   writeFileSync(join(dir, "package.json"), sdkPackageManifest());
   stamp(`done -> ${relative(process.cwd(), dir) || "."}`);

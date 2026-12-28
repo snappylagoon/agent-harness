@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import ts from "typescript-ast";
 
 // Follows Wave5Declarations: derive library/MCP/script contracts from engine types.
@@ -11,6 +12,9 @@ export function wave6Declarations(givenProgram?: ts.Program): string {
   const root = resolve(import.meta.dir, "..");
   const files = {
     authoring: "packages/plugin-sdk/src/Wave6.ts",
+    consumers: "packages/plugin-sdk/src/Wave7.ts",
+    bridges: "packages/plugin-sdk/src/Wave8.ts",
+    storage: "packages/storage/src/Storage.ts",
   };
   const program = givenProgram ?? ts.createProgram(Object.values(files).map(file => resolve(root, file)), {
     target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.Preserve,
@@ -76,7 +80,7 @@ export function wave6Declarations(givenProgram?: ts.Program): string {
     return name;
   };
   const localize = (text: string): string => text.replace(/(?:typeof )?import\("([^"]+)"\)\.([A-Za-z_$][\w$]*)/g, (whole, file: string, name: string) => {
-    if (!file.replaceAll("\\", "/").includes("/packages/") && !file.replaceAll("\\", "/").includes("/zod/") && !file.replaceAll("\\", "/").includes("/@modelcontextprotocol/sdk/") && !file.startsWith("packages/")) throw new Error(`external Wave 6 SDK declaration: ${whole}`);
+    if (!file.replaceAll("\\", "/").includes("/packages/") && !file.replaceAll("\\", "/").includes("/zod/") && !file.startsWith("packages/")) throw new Error(`external Wave 6 SDK declaration: ${whole}`);
     const local = enqueue(lookup(file, name));
     return whole.startsWith("typeof ") ? `typeof ${local}` : local;
   });
@@ -218,12 +222,49 @@ export function wave6Declarations(givenProgram?: ts.Program): string {
     typeExport(files.authoring, symbol.name);
     exportedTypes.add(symbol.name);
   }
+  // Derive the public storage options and their dependencies from the owning
+  // source contract, using the same isolation/localization graph as the waves.
+  typeExport(files.storage, "StorageOptions");
+  // Harness authors receive the exact execution graph, context and services.
+  // Localize owner contracts rather than maintaining parallel handwritten shapes.
+  for (const [file, names] of [
+    ["packages/agent/src/harness/Port.ts", ["AiHarnessCapabilities", "IAiHarness"]],
+    ["packages/agent/src/records/Context.ts", ["AiAgentContext"]],
+    ["packages/agent/src/harness/Services.ts", ["IAiHarnessServices"]],
+    ["packages/agent/src/harness/Signals.ts", ["AiHarnessSignal", "AiHarnessEnd"]],
+    ["packages/core/src/generation/Result.ts", ["AiRuntimeUpdate"]],
+  ] as const) for (const name of names) { typeExport(file, name); exportedTypes.add(name); }
+  exports.push("export declare const AiRuntimeUpdateSchema: typeof Wave6SdkTypes." + enqueue(lookup("packages/core/src/generation/Result.ts", "AiRuntimeUpdateSchema")) + ";");
   // Match the kernel's Cordis service augmentation with its generated entry
   // contract, sharing the SDK registry shape without a runtime dependency.
   const turnToolsEntry = enqueue(lookup("packages/kernel/src/Services.ts", "ITurnToolsEntry"));
   exports.push('declare module "@deepseek-ai/cordis" { interface Context { turnTools: Registry<' + turnToolsEntry + '>; } }');
   const versions = enqueue(lookup("packages/kernel/src/Services.ts", "IVersionsService"));
   exports.push('declare module "@deepseek-ai/cordis" { interface Context { versions: ' + versions + '; } }');
+  const uiEntry = enqueue(lookup("packages/kernel/src/Services.ts", "IUiEntry"));
+  exports.push('declare module "@deepseek-ai/cordis" { interface Context { ui: Registry<' + uiEntry + '> & { setRefusals(ctx: Context, list: readonly { readonly path: string; readonly message: string }[]): void }; } }');
+  const projects = enqueue(lookup("packages/sessions/src/repositories/Projects.ts", "ISessionProjectRepository"));
+  exports.push("export interface ISessionUnitOfWork { readonly sessionProjects: " + projects + "; }");
+  // Consumer helpers and bridge contracts share the localization graph so
+  // schema/service identities survive without private imports in the release.
+  for (const consumerFile of [files.consumers, files.bridges]) {
+    const consumers = program.getSourceFile(resolve(root, consumerFile));
+    if (!consumers) throw new Error("missing consumer authoring source: " + consumerFile);
+    const consumerErrors = [...program.getSyntacticDiagnostics(consumers), ...program.getSemanticDiagnostics(consumers)];
+    if (consumerErrors.length) throw new Error("invalid consumer contracts: " + consumerErrors.map(error => ts.flattenDiagnosticMessageText(error.messageText, " ")).join("; "));
+    for (const exported of checker.getExportsOfModule(checker.getSymbolAtLocation(consumers)!).sort((a, b) => a.name.localeCompare(b.name))) {
+      const symbol = unalias(exported);
+      if (symbol.flags & ts.SymbolFlags.Type && !exportedTypes.has(exported.name)) {
+        typeExport(consumerFile, exported.name);
+        exportedTypes.add(exported.name);
+      }
+      if (symbol.flags & ts.SymbolFlags.Value) exports.push("export declare const " + exported.name + ": typeof Wave6SdkTypes." + enqueue(symbol) + ";");
+    }
+  }
+  for (const [service, contract] of [
+    ["browserAutomation", "IBrowserAutomationPort"], ["computerAutomation", "IComputerAutomationPort"],
+    ["dictationPort", "IDictationPort"], ["dictation", "IDictationService"], ["computerUse", "IComputerUseService"],
+  ]) exports.push('declare module "@deepseek-ai/cordis" { interface Context { ' + service + ': ' + enqueue(lookup("packages/kernel/src/Services.ts", contract!)) + '; } }');
   while (pending.length) {
     const symbol = pending.shift()!;
     const name = names.get(symbol)!;
@@ -270,7 +311,7 @@ export function wave6Declarations(givenProgram?: ts.Program): string {
   }
   const text = `import type { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 declare namespace Wave6SdkTypes {\n${declarations.join("\n")}\n}\n${exports.map(qualify).join("\n")}\n`;
-  if (/import\(|@agent-harness\/|[A-Z]:[\/]/.test(text)) throw new Error("private Wave 6 SDK declaration escaped localization");
+  if (new RegExp(`import\\(|@${HARNESS_NAME}/|[A-Z]:[/]`).test(text)) throw new Error("private Wave 6 SDK declaration escaped localization");
   if (givenProgram === undefined) cached = text;
   return text;
 }

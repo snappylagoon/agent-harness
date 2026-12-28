@@ -243,6 +243,7 @@
         "@agent-harness/client-sdk": "workspace:*",
         "@agent-harness/core": "workspace:*",
         "@agent-harness/host": "workspace:*",
+        "@agent-harness/plugin-lint": "workspace:*",
         "@agent-harness/plugin-ui": "workspace:*",
         "@agent-harness/protocol": "workspace:*",
       },

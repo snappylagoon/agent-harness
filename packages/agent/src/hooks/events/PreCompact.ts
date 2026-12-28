@@ -22,7 +22,7 @@ export const PreCompact = {
   group: HookGroup.ContextAndMemory,
   capability: HookCapability.Observe,
   status: HookStatus.Emitted,
-  source: { kinds: [], place: "default/nodes/Summarize.ts: before the node makes its summary call" },
+  source: { kinds: [], place: "default/nodes/Compact.ts: before the pass makes its first model call" },
   matcherField: "scope",
   modifies: { input: null, output: null },
   schema: PreCompactPayloadSchema,

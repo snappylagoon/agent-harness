@@ -34,7 +34,7 @@ export function useRunOperation(sessionId: string) {
   const queries = useQueryClient();
   return useMutation({
     mutationFn: async (input: RunOperationInput) => {
-      const stopCompacting = input.operation === OPERATIONS["summaries.session"].id ? beginManualCompaction(sessionId) : null;
+      const stopCompacting = input.operation === OPERATIONS["compaction.context"].id ? beginManualCompaction(sessionId) : null;
       try {
         return await client.sessions.operations.run({ sessionId, ...input });
       } finally {

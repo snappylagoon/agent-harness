@@ -59,7 +59,7 @@ export function provenanceSink(ctx: Context, harness: string, own: readonly stri
         ctx.provenance.record({ kind: "provider", registry: "providers", id: resolveModel(ctx, event.address).providerId, turnId, ref });
       } catch {
       }
-    } else if (event.kind === AiAgentEventKind.OperationCompleted && event.run.operation === OPERATIONS["summaries.session"].id) {
+    } else if (event.kind === AiAgentEventKind.OperationCompleted && event.run.operation === OPERATIONS["compaction.context"].id) {
       for (const { model } of event.attempts) {
         if (model === "") {
           continue;
@@ -81,35 +81,6 @@ export function provenanceSink(ctx: Context, harness: string, own: readonly stri
       }
     }
   };
-}
-
-export interface IRegistryCompaction {
-  readonly overRatio?: number;
-  readonly over?: number | null;
-  readonly keepRecentTurns?: number;
-  readonly keepRecentBatches?: number | null;
-  readonly counter?: AiTokenCounter | null;
-  readonly pruneToolOutputs?: boolean;
-  readonly applyCheckpoints?: ApplyCheckpoints;
-}
-
-export function compactedLoop(compaction: IRegistryCompaction = {}): AiGraph {
-  const { defaultGraph, GENERATE, Compact, OVER_RATIO, KEEP_RECENT_TURNS, KEEP_RECENT_BATCHES, APPLY_CHECKPOINTS } = getAgentBindings();
-  return defaultGraph()
-    .before(
-      GENERATE,
-      new Compact({
-        overRatio: compaction.overRatio ?? OVER_RATIO,
-        over: compaction.over ?? null,
-        keepRecentTurns: compaction.keepRecentTurns ?? KEEP_RECENT_TURNS,
-        keepRecentBatches: compaction.keepRecentBatches === undefined ? KEEP_RECENT_BATCHES : compaction.keepRecentBatches,
-        counter: compaction.counter ?? null,
-        pruneToolOutputs: compaction.pruneToolOutputs ?? false,
-        applyCheckpoints: compaction.applyCheckpoints ?? APPLY_CHECKPOINTS.OnThreshold,
-        name: "compaction",
-      }),
-    )
-    .named("agent-kit.compacted");
 }
 
 type McpServerLike = {
@@ -145,7 +116,8 @@ export interface IRegistryAgentSpec {
   readonly delegates?: readonly AgentAssignment[];
   readonly settings?: AiAgentConfigInput;
   readonly commit?: AiEventSink | null;
-  readonly compaction?: IRegistryCompaction | boolean;
+  /** false: this agent never compacts. It does by default, with the settings in `settings`. */
+  readonly compaction?: boolean;
   readonly graph?: AiGraph | null;
   readonly provenance?: boolean;
   readonly redactToolResults?: IAiRedactor | null;
@@ -158,16 +130,11 @@ export async function registryAgent(ctx: Context, spec: IRegistryAgentSpec): Pro
   const harnessRouter = ctx.get("harnessRouter") as HarnessRouter;
   const harness = await harnessRouter.harnessFor(harnessId, { cwd, model: spec.model, ...(spec.harnessResume ? { resume: spec.harnessResume } : {}) });
   const assignments = spec.assignments ?? spec.delegates ?? [];
-  let graph: AiGraph | null = null;
-  if (harness === null && spec.compaction !== false) {
-    const settings = AiAgentConfigSchema.parse(spec.settings ?? {});
-    const { options } = operationSettings(settings.operations, OPERATIONS["compaction.context"].id);
-    graph = compactedLoop({
-      over: options.summarize_over_tokens,
-      overRatio: options.over_ratio,
-      ...(spec.compaction === true ? {} : spec.compaction),
-    });
-  }
+  const given = (spec.settings ?? {}) as { readonly operations?: { readonly compaction?: object } };
+  const settings =
+    spec.compaction !== false
+      ? spec.settings
+      : ({ ...given, operations: { ...given.operations, compaction: { ...given.operations?.compaction, enabled: false } } } as AiAgentConfigInput);
   const registered = new RegistryToolRuntime(ctx, spec.tools ?? null);
   const tools = spec.turnTools === undefined ? registered : new AiToolUnion([registered, spec.turnTools]);
   const extraSkills = spec.skills ?? [];
@@ -189,11 +156,10 @@ export async function registryAgent(ctx: Context, spec: IRegistryAgentSpec): Pro
     progressive: spec.bootstrapSkill !== undefined,
     harness,
     prompts: registryPromptSource(ctx),
-    ...(graph === null ? {} : { graph }),
     ...(spec.instructions === undefined ? {} : { instructions: spec.instructions }),
     ...(spec.note === undefined ? {} : { note: spec.note }),
     ...(spec.approver === undefined ? {} : { approver: spec.approver }),
-    ...(spec.settings === undefined ? {} : { settings: spec.settings }),
+    ...(settings === undefined ? {} : { settings }),
     ...(spec.commit === undefined ? {} : { commit: spec.commit }),
     ...(spec.graph === undefined || spec.graph === null ? {} : { graph: spec.graph }),
     assignments,

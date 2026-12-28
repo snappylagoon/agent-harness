@@ -46,6 +46,8 @@ export const TurnSeparatorSchema = z.discriminatedUnion("kind", [
     tokensAfter: z.number().int().min(0).nullable().default(null),
     trigger: z.enum(["tokens", "manual"]).default("tokens"),
     placement: z.enum(["before", "during", "after"]).default("before"),
+    /** Why the pass stayed over the trigger; absent when it fitted. */
+    failureReason: z.string().optional(),
   }),
 ]);
 export type TurnSeparator = z.infer<typeof TurnSeparatorSchema>;

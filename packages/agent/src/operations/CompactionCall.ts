@@ -25,7 +25,7 @@ import {
 } from "@agent-harness/core/Authoring";
 import type { AiSummary, AiUsage } from "@agent-harness/core/Authoring";
 import { DEFAULT_CONTEXT_TOKENS } from "../default/Defaults";
-import { keptSkillParts } from "../default/nodes/Summarize";
+import { keptSkillParts } from "../default/compaction/Skills";
 import { resolveOperation } from "../default/nodes/SideCall";
 import { KEPT_LEAD, SUMMARY_LEAD } from "../records/Checkpoint";
 import type { SessionSummaryInput } from "./Chat";
@@ -210,7 +210,7 @@ export async function compactBlock(
         ...(keep === "" ? {} : { keep }),
       },
     };
-    const outcome = await runOperation<SessionSummaryInput, AiSummary>({ id }, given, { ...context, timeoutMs: SUMMARY_ATTEMPT_TIMEOUT_MS });
+    const outcome = await runOperation<SessionSummaryInput, AiSummary>({ id, announceStart: true }, given, { ...context, timeoutMs: SUMMARY_ATTEMPT_TIMEOUT_MS });
     const result = modelCallResult(outcome);
     if (!result.ok) {
       return result;

@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { PluginCapability } from "@agent-harness/kernel";
 import type { IProvenanceRecord } from "@agent-harness/kernel";
 import { registryAgent } from "@agent-harness/plugin-agent/Host";
-import type { IRegistryAgentSpec, IRegistryCompaction } from "@agent-harness/plugin-agent/Host";
+import type { IRegistryAgentSpec } from "@agent-harness/plugin-agent/Host";
 import { createHost } from "@agent-harness/host";
 import type { HostOptions, IHost } from "@agent-harness/host";
 import { TraceKind, buildSessionTrace } from "@agent-harness/plugin-trace/Builder";
@@ -47,7 +47,8 @@ export interface IAgentPlan {
   approves: boolean;
   allows?: boolean;
   delegates: { name: string; model: string; tools: string[] }[];
-  compaction?: IRegistryCompaction | false;
+  compaction?: boolean;
+  settings?: Readonly<Record<string, unknown>>;
 }
 
 interface ILoopHook {
@@ -113,6 +114,7 @@ export class FullLoopWorld extends EndToEndWorld {
       ...(plan.approves ? { approver: async () => plan.allows !== false } : {}),
       delegates,
       ...(plan.compaction === undefined ? {} : { compaction: plan.compaction }),
+      ...(plan.settings === undefined ? {} : { settings: plan.settings }),
       ...extra,
     });
   }

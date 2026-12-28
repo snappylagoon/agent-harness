@@ -15,13 +15,16 @@ import { aiGraphStepNow, aiGraphStepPrice, emitEvent } from "../../engine/Step";
 import type { AiGraphStep } from "../../engine/Step";
 import { AiContextBuildingEvent, AiContextBuiltEvent, AiModelPurpose, AiSkillToolsCheckedEvent } from "../../events/Kinds";
 import { HookEvent } from "../../hooks/Names";
-import { RESUME, aiAgentContextAppended, aiAgentContextInstructionSources, aiAgentContextSystemParts, aiAgentContextToContext } from "../../records/Context";
+import { RESUME, aiAgentContextAppended, aiAgentContextEstimatedTokens, aiAgentContextInstructionSources, aiAgentContextSystemParts, aiAgentContextToContext } from "../../records/Context";
 import type { AiAgentContext } from "../../records/Context";
 import { AiGeneratedExtension, AiGeneratedSchema, AiToolsDeclaredSchema, latest, stepMessage } from "../../records/Messages";
 import type { AiToolsDeclared } from "../../records/Messages";
 import { catalogMessageFor, loadSkillTools } from "../../Catalog";
 import { aiToolSetTools } from "../../tools/Toolset";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
+import { OPERATIONS } from "@agent-harness/core";
+import type { ModelInput } from "../../records/ModelInput";
+import { operationSettings } from "../../records/Settings";
 
 export class Generate extends AiNode {
   override readonly spends: boolean = true;
@@ -114,6 +117,7 @@ export class Generate extends AiNode {
     if (isAiCallError(request)) {
       return AiNodeOutput.failed(request, [...stored, recorded]);
     }
+    request = await withReplyThatFits(context, request, step);
     request = await withCachePoint(request, step);
     request = await withoutSignedReasoning(step, request);
     request = await withoutRefusedReasoning(step, request);
@@ -214,4 +218,19 @@ function declaredBy(context: AiAgentContext, step: AiGraphStep, tools: readonly 
 
 export function modelNode(name: string, options: { instructions?: string | null } = {}): Generate {
   return new Generate(name, options);
+}
+
+/** Input plus the requested reply over the window: this call asks for a smaller reply. */
+async function withReplyThatFits(context: AiAgentContext, request: ModelInput, step: AiGraphStep): Promise<ModelInput> {
+  if (request.settings.kind !== "text" || !operationSettings(context.settings.operations, OPERATIONS["compaction.context"].id).enabled) {
+    return request;
+  }
+  const found = await step.generator.capabilities(request.settings.modelId);
+  // A prompt ceiling bounds the input alone: only a combined window needs room for the reply.
+  const window = isAiCallError(found) || (found.input.maxPromptTokens ?? null) !== null ? null : (found.input.maxTokens ?? null);
+  if (window === null) {
+    return request;
+  }
+  const room = window - aiAgentContextEstimatedTokens(context);
+  return room < 1 || request.settings.maxOutputTokens <= room ? request : { ...request, settings: { ...request.settings, maxOutputTokens: room } };
 }

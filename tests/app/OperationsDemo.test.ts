@@ -5,7 +5,7 @@ import { ASPECT_IDS, OPERATIONS } from "../../packages/core/src/operations/Names
 
 
 const TITLE = OPERATIONS["title.generate"].id;
-const SUMMARY = OPERATIONS["summaries.session"].id;
+const SUMMARY = OPERATIONS["compaction.context"].id;
 
 const setup = async () => {
   const { client } = createDemoBackend({ validate: true });

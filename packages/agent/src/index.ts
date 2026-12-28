@@ -276,8 +276,10 @@ export {
 } from "./hooks/index";
 export { ModelSwitchReason } from "./hooks/events/PreModelSwitch";
 export { HookExpansionKind } from "./hooks/events/UserPromptExpansion";
-export { CompactionKind } from "./default/nodes/Summarize";
-export type { CompactionOutcome } from "./default/nodes/Summarize";
+export { CompactionKind } from "./default/compaction/Manual";
+export type { CompactionOutcome } from "./default/compaction/Manual";
+export type { CompactBlockToSave, IAiCompactionHost, StoredTurnSummary, TurnSummaryToSave } from "./default/compaction/Host";
+export { blockToSave } from "./default/nodes/Compact";
 export { FirstTitle, SYSTEM_PROMPT_CHARS } from "./default/nodes/Title";
 export { aiAgentConfigOverriddenBy } from "./records/AgentConfig";
 export { aiContextSettingsLifted } from "./records/Settings";

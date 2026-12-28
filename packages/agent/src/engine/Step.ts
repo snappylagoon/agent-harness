@@ -35,6 +35,7 @@ import type { AiExpired, AiWaitingOn } from "../records/Suspension";
 import type { IPromptSource } from "../prompts/Source";
 import type { AiNodeOutput } from "./Node";
 import { AiSteering } from "./Steering";
+import type { IAiCompactionHost } from "../default/compaction/Host";
 import type { IAiSteerDelivery } from "../harness/Services";
 import type { AiServeTools } from "../tools/ServeContract";
 
@@ -143,6 +144,7 @@ export type AiGraphStep = {
   cancellation: AiCancellation;
   steering: AiSteering;
   steerDelivery: IAiSteerDelivery | null;
+  compaction: IAiCompactionHost | null;
   serveTools: AiServeTools | null;
   tools: IAiToolRuntime | null;
   catalog: AiCatalog | null;
@@ -197,6 +199,7 @@ export function aiGraphStep(init: AiGraphStepInit): AiGraphStep {
     cancellation: new AiCancellation(),
     steering: new AiSteering(),
     steerDelivery: null,
+    compaction: null,
     serveTools: null,
     files: null,
     tools: null,

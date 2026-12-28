@@ -79,7 +79,7 @@ describe("the bundled Wave Six public entries", () => {
     expect(mcpServers).toBe(servers.default);
     expect(scriptToolsPlugin).toBe(scripts.default);
     expect("default" in agent).toBe(false);
-    for (const name of ["registryAgent", "RegistryToolRuntime", "registrySkills", "registryPromptSource", "provenanceSink", "compactedLoop"] as const) {
+    for (const name of ["registryAgent", "RegistryToolRuntime", "registrySkills", "registryPromptSource", "provenanceSink"] as const) {
       expect(typeof agent[name]).toBe("function");
     }
     expect(BUNDLED_MODULES["@agent-harness/plugin-agent"]).toBeUndefined();

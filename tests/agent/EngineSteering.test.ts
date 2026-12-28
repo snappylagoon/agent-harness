@@ -381,7 +381,7 @@ describe("a redirect", () => {
     expect(JSON.stringify(generator.requests[1]?.messages)).toContain("do this instead");
     expect(eventsOf(events, "control.applied")[0]?.atBoundary).toBe("after_node");
     const entered = eventsOf(events, "graph.entered").map((event) => `${event.node} via ${event.enteredBy}`);
-    expect(entered).toContain("generate via redirect");
+    expect(entered).toContain("compaction via redirect");
   });
 
   test("during a running tool keeps the dispatched result, says the new message and enters the entry again", async () => {
@@ -412,7 +412,7 @@ describe("a redirect", () => {
     expect(generator.requests[1] && chatTexts(generator.requests[1]).at(-1)).toBe("do this instead");
     expect(eventsOf(events, "control.applied")[0]?.atBoundary).toBe("after_node");
     const entered = eventsOf(events, "graph.entered").map((event) => `${event.node} via ${event.enteredBy}`);
-    expect(entered).toContain("generate via redirect");
+    expect(entered).toContain("compaction via redirect");
   });
 
   test("with an inject also waiting closes the open call, redirects, then says the inject before the restarted model call", async () => {

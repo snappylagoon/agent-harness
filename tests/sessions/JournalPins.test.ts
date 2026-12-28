@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { AiContextCompactedSchema, stepMessage } from "@agent-harness/agent/records/Messages";
 import { AiAgentEventKind } from "@agent-harness/agent/events/Kinds";
 import { aiMessageFromText, AiRole } from "@agent-harness/core/Messages";
 import { OPERATIONS } from "@agent-harness/core/operations/Names";
@@ -90,46 +91,33 @@ describe("the labels the model may put on a fact (operations.memory.options.labe
   });
 });
 
-describe("the summary a run projects", () => {
-  test("a summary of the policy's timeline is a revision naming the last turn it covers, revisions count up, and a compacted separator is stored", async () => {
+describe("the block a compaction stores", () => {
+  const block = (content: string) => ({ content, coveredTurnIds: [] as string[], throughMessageId: null, producedBy: "test:m", tokenCount: 3, replacedTokenCount: 7, skills: [] });
+  const recordOf = (id: string, activeSummaryId: string) =>
+    stepMessage(
+      [AiContextCompactedSchema.parse({ node: "compaction", covers: ["m1"], tokensBefore: 80_000, tokensAfter: 12_500, activeSummaryId, summaryMessageId: "sum", outcome: "compacted" })],
+      { id },
+    );
+
+  test.each([
+    ["before any assistant work", false, "before"],
+    ["after assistant work has started", true, "during"],
+  ])("is a revision of the timeline, and its record adds a separator %s", async (_name, worked, placement) => {
     const w = await world({ summary: true });
     await w.journal.record(userMessage("m1", "first"));
-    for (const [id, gist] of [["sum-1", "the gist"], ["sum-2", "the gist again"]] as const) {
-      await w.journal.record(aiMessageFromText(AiRole.USER, gist, { id }));
-      await w.journal.handle(runEvent(w, OPERATIONS["summaries.session"].id, made.summary(gist, ["m1"]), { refs: { summaryMessageId: id } }).event);
+    if (worked) {
+      await w.journal.record(aiMessageFromText(AiRole.ASSISTANT, "working...", { id: "a1" }));
+    }
+    for (const [step, gist] of [["c1", "the gist"], ["c2", "the gist again"]] as const) {
+      const id = await w.journal.recordCompactBlock({ ...block(gist), coveredTurnIds: [w.turn.id] });
+      await w.journal.recordCompaction(recordOf(step, id!));
     }
     const latest = await w.uow.summaries.latest(w.session.id, w.timeline.id);
     expect(latest).toMatchObject({ revision: 2, throughTurnId: w.turn.id, content: "the gist again", tokenCount: 3, replacedTokenCount: 7 });
     const storedTurn = await w.uow.turns.get(w.turn.id);
     expect(storedTurn?.snapshot["separators"]).toEqual([
-      expect.objectContaining({ kind: "compacted", revision: 1, turnsCovered: 1, trigger: "tokens", placement: "before" }),
-      expect.objectContaining({ kind: "compacted", summaryId: latest?.id, revision: 2, turnsCovered: 1, trigger: "tokens", placement: "before" }),
-    ]);
-  });
-
-  test("a mid-turn compaction (after assistant work has started) records placement 'during' and keeps token counts", async () => {
-    const w = await world({ summary: true });
-    await w.journal.record(userMessage("m1", "first"));
-    await w.journal.record(aiMessageFromText(AiRole.ASSISTANT, "working...", { id: "a1" }));
-    await w.journal.record(aiMessageFromText(AiRole.USER, "compacted mid-turn", { id: "sum-mid" }));
-    await w.journal.handle(
-      runEvent(
-        w,
-        OPERATIONS["summaries.session"].id,
-        { ...made.summary("compacted mid-turn", ["m1"]), tokensBefore: 80_000, tokensAfter: 12_500 },
-        { refs: { summaryMessageId: "sum-mid" } },
-      ).event,
-    );
-    const storedTurn = await w.uow.turns.get(w.turn.id);
-    expect(storedTurn?.snapshot["separators"]).toEqual([
-      expect.objectContaining({
-        kind: "compacted",
-        revision: 1,
-        tokensBefore: 80_000,
-        tokensAfter: 12_500,
-        trigger: "tokens",
-        placement: "during",
-      }),
+      expect.objectContaining({ kind: "compacted", revision: 1, turnsCovered: 1, trigger: "tokens", placement }),
+      expect.objectContaining({ kind: "compacted", summaryId: latest?.id, revision: 2, tokensBefore: 80_000, tokensAfter: 12_500, placement }),
     ]);
   });
 });

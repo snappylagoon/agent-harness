@@ -252,7 +252,7 @@ describe("pre-model loopActivity lifecycle", () => {
   test.each([
     [OPERATIONS["catalogue.select"].id, TURN_STATUS_COPY.selectingTools],
     [OPERATIONS["memory.recall"].id, TURN_STATUS_COPY.recallingMemory],
-    [OPERATIONS["summaries.session"].id, TURN_STATUS_COPY.compactingContext],
+    [OPERATIONS["compaction.context"].id, TURN_STATUS_COPY.compactingContext],
   ])("%s sets %s and clears on completion, failure, skip, or model.requested", (operation, expected) => {
     const started = fold([line(1, FeedKind.operationStarted, { operation, node: "before_the_model" })]);
     expect(started.phase).toBe(LiveTurnPhase.Working);
@@ -263,6 +263,13 @@ describe("pre-model loopActivity lifecycle", () => {
     expect(fold([line(2, FeedKind.operationSkipped, { run: { operation } })], started).loopActivity).toBeNull();
     expect(fold([line(2, FeedKind.modelRequested, { address: "openai/gpt-5" })], started).loopActivity).toBeNull();
     expect(fold([line(2, FeedKind.contextBuilding)], started).loopActivity).toBeNull();
+  });
+
+  test("turn summaries read 'Summarizing N turns', then the compaction reads 'Compacting context'", () => {
+    const summarizing = fold([line(1, FeedKind.operationStarted, { operation: OPERATIONS["summaries.turn"].id, count: 3 })]);
+    expect(summarizing.loopActivity).toBe("Summarizing 3 turns");
+    const composing = fold([line(2, FeedKind.operationStarted, { operation: OPERATIONS["compaction.context"].id, node: "compaction" })], summarizing);
+    expect(composing.loopActivity).toBe(TURN_STATUS_COPY.compactingContext);
   });
 
   test("an unrelated operation completing does not clear an active loopActivity", () => {

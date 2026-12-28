@@ -70,13 +70,14 @@ export type PartStatus = (typeof PartStatus)[keyof typeof PartStatus];
 /** What a status means for an event that is over by the time the turn shows it (it can only have worked or not). */
 type Settled = typeof PartStatus.Done | typeof PartStatus.Failed;
 
-const COMPACTION_OPERATION: string = OPERATIONS["summaries.session"].id;
+const COMPACTION_OPERATION: string = OPERATIONS["compaction.context"].id;
+const TURN_SUMMARY_OPERATION: string = OPERATIONS["summaries.turn"].id;
 
 /** Pre-model and loop operations surfaced as `loopActivity` while running. */
 const LOOP_OPERATION_ACTIVITY: Readonly<Record<string, string>> = {
   [OPERATIONS["catalogue.select"].id]: TURN_STATUS_COPY.selectingTools,
   [OPERATIONS["memory.recall"].id]: TURN_STATUS_COPY.recallingMemory,
-  [OPERATIONS["summaries.session"].id]: TURN_STATUS_COPY.compactingContext,
+  [OPERATIONS["compaction.context"].id]: TURN_STATUS_COPY.compactingContext,
 };
 
 
@@ -548,7 +549,11 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
     }
     case FeedKind.operationStarted: {
       const operation = asString(event["operation"]);
-      const activity = LOOP_OPERATION_ACTIVITY[operation] ?? null;
+      const count = event["count"];
+      const summarizing = operation === TURN_SUMMARY_OPERATION && typeof count === "number"
+        ? count === 1 ? TURN_STATUS_COPY.summarizingTurn : TURN_STATUS_COPY.summarizingTurns.replace("{count}", String(count))
+        : null;
+      const activity = summarizing ?? LOOP_OPERATION_ACTIVITY[operation] ?? null;
       const nextPhase = advanceToWorking(state.phase);
       const nextActivity = activity ?? state.loopActivity;
       if (operation !== COMPACTION_OPERATION) {

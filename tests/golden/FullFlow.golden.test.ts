@@ -69,9 +69,9 @@ export const FULL_FLOW_MANIFEST = defineManifest({
     { operation: "memory.extract", status: "ok", min: 1 },
     { operation: "permission.check", status: "ok", min: 1 },
     { operation: "catalogue.select", status: "ok", min: 1 },
-    { operation: "summaries.session", status: "ok", min: 1 },
+    { operation: "compaction.context", status: "ok", min: 1 },
     { operation: "summaries.turn", status: "ok", min: 0 },
-    ...(["title.generate", "memory.extract", "memory.recall", "catalogue.select", "summaries.session", "summaries.turn"] as const).map((operation) => ({
+    ...(["title.generate", "memory.extract", "memory.recall", "catalogue.select", "compaction.context", "summaries.turn"] as const).map((operation) => ({
       operation,
       status: "skipped" as const,
       skipReason: OperationSkipReason.NotNeeded,
@@ -322,8 +322,8 @@ test.skipIf(!live)(
       const picked = await awaitRun(host, main, OPERATIONS["catalogue.select"].id, [OperationRunStatus.Ok], t9.turnId);
       expect(JSON.stringify(picked.result), "catalogue.select picked the new skill").toContain("fx-sum");
 
-      const compacted = await host.runSessionOperation({ caller: ann, sessionId: main, operation: OPERATIONS["summaries.session"].id });
-      expect(compacted.run.status, "summaries.session completed").toBe(OperationRunStatus.Ok);
+      const compacted = await host.runSessionOperation({ caller: ann, sessionId: main, operation: OPERATIONS["compaction.context"].id });
+      expect(compacted.run.status, "compaction.context completed").toBe(OperationRunStatus.Ok);
       say("scenes 1 to 10 done");
     } catch (error) {
       failure = error;

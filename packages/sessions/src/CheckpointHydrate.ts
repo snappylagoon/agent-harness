@@ -2,6 +2,13 @@ import type { AiCheckpoint } from "@agent-harness/agent/Authoring";
 import type { TurnMessages } from "./Hydrate";
 import type { SessionSummary } from "./records/Summary";
 
+/** The messages of the covered turns; a block that stops inside its newest turn covers that turn up to `through`. */
+function coveredOf(turnIds: readonly string[], idsByTurn: ReadonlyMap<string, readonly string[]>, through: string | null): string[] {
+  const all = turnIds.flatMap((id) => idsByTurn.get(id) ?? []);
+  const at = through === null ? -1 : all.indexOf(through);
+  return through === null ? all : all.slice(0, at + 1);
+}
+
 /**
  * The stored checkpoints as the context sees them (`availableSummaries`), newest revision first. A checkpoint
  * is listed only when every turn it covers is in `history`. Listing one hides nothing: only an AiContextCompacted
@@ -18,7 +25,7 @@ export function availableCheckpoints(summaries: readonly SessionSummary[], histo
       id: one.id,
       content: one.content,
       coveredTurnIds: one.coveredTurnIds,
-      coveredMessageIds: one.coveredTurnIds.flatMap((id) => idsByTurn.get(id) ?? []),
+      coveredMessageIds: coveredOf(one.coveredTurnIds, idsByTurn, one.throughMessageId),
       throughTurnId: one.throughTurnId,
       revision: one.revision,
       kept: [],

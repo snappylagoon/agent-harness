@@ -10,8 +10,8 @@ import { viewOfLive } from "@agent-harness/app/feed/TurnView";
 import { compactionLabel } from "@agent-harness/app/features/chat/SeparatorText";
 
 const feed = (state: LiveTurn, seq: number, event: Record<string, unknown>): LiveTurn => reduceFeed(state, { e: { seq, ...event } } as never);
-const started = { kind: "operation.started", node: "compaction", operation: OPERATIONS["summaries.session"].id, runId: "r1", trigger: "turn" };
-const runOf = { operation: OPERATIONS["summaries.session"].id };
+const started = { kind: "operation.started", node: "compaction", operation: OPERATIONS["compaction.context"].id, runId: "r1", trigger: "turn" };
+const runOf = { operation: OPERATIONS["compaction.context"].id };
 const compacted = { kind: "compacted", summaryId: "s1", summaryMessageId: "m-sum", revision: 1, turnsCovered: 2, tokensBefore: 367_100, tokensAfter: 17_900, trigger: "tokens", placement: "before" };
 const message = (text: string) => ({ role: "assistant", content: [{ kind: "text", text }] });
 

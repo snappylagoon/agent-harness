@@ -6,7 +6,7 @@ import { branchFromMessage } from "@agent-harness/sessions/services/SessionBranc
 import { runSessionOperation } from "@agent-harness/sessions/services/SessionOperationRuns";
 import { answerAgain } from "@agent-harness/sessions/services/SessionRegeneration";
 
-import { COMPACT_OPERATION, Operation, recordChecks, recordsOf } from "./Integration";
+import { COMPACT_OPERATION, Operation, delegateCompactions, recordChecks, recordsOf } from "./Integration";
 import type { Expect } from "./Integration";
 import type { Meter } from "./Meter";
 import { caller, newFact, outcomeOf, runTurn } from "./World";
@@ -133,7 +133,8 @@ export const SCENARIOS: readonly Scenario[] = [
       ended(run, await say(run, session, `Ask the researcher to read records ${TEN.join(", ")} and report every access code. Then reply DONE with the codes. [task:delegate]`));
       run.check("the delegate read the records", TEN.every((id) => run.world.toolCalls.some((one) => one.agent === "researcher" && one.id === id)), `${run.world.toolCalls.length} tool calls`);
       await remembers(run, session, codes, "delegate");
-      run.recordCheck("the delegate compacted", run.meter.count(Operation.Compaction) > 0, `${run.meter.count(Operation.Compaction)} compaction calls`);
+      const own = await delegateCompactions(run.world.env, session.sessionId);
+      run.recordCheck("the delegate compacted", own > 0, `${own} compact blocks of the delegate`);
     },
   },
   {

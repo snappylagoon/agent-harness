@@ -45,6 +45,8 @@ import { setRegisterGate } from "./Registry";
 import { PluginTrust, trustFromSource, type RowSource } from "./Trust";
 import { Reloader, SwapEventKind } from "./reload/Reloader";
 import type { PluginHandle, ReloadResult, SwapEvent } from "./reload/Reloader";
+import { hostReleaseOf, normalizeHostReleases } from "./reload/HostReleases";
+import type { HostReleaseRoot } from "./reload/HostReleases";
 import type { SweepReport } from "./reload/Sweep";
 import { REGISTRY_KEYS, REGISTRY_SERVICES } from "./Services";
 import type { IAgentExtension, IAgentExtensionsService, IPluginLifecycleService, RegistryKey } from "./Services";
@@ -95,6 +97,8 @@ export interface IReloadConfig {
 export interface IBootConfig {
   readonly plugins: readonly IPluginRowInput[];
   readonly baseUrl?: string;
+  /** Exact packaged release folders supplied by the host as official: their entries are trusted and share loaded module identity. */
+  readonly hostReleases?: readonly string[];
   readonly builtins?: Readonly<Record<string, unknown>>;
   readonly modules?: Readonly<Record<string, object>>;
   readonly reload?: IReloadConfig;
@@ -266,10 +270,27 @@ class Kernel implements IKernel {
     }
   }
 
+  private hostReleaseOf(module: string): string | undefined {
+    if (this.hostReleases.length === 0) {
+      return undefined;
+    }
+    let file: string | undefined;
+    try {
+      file = this.fileOf(module);
+    } catch {
+      return undefined;
+    }
+    return file === undefined ? undefined : hostReleaseOf(file, this.hostReleases);
+  }
+
   private trustOf(id: string, rowModule?: string, rowSource?: RowSource): PluginTrust {
     const fromHost = this.caps.grants?.trust?.(id);
     if (fromHost !== undefined) {
       return fromHost;
+    }
+    const releaseModule = rowModule ?? this.records.get(id)?.row.module;
+    if (releaseModule !== undefined && this.hostReleaseOf(releaseModule) !== undefined) {
+      return PluginTrust.Bundled;
     }
     const source = rowModule === undefined ? this.records.get(id)?.row.source : rowSource;
     if (source !== undefined) {
@@ -323,6 +344,7 @@ class Kernel implements IKernel {
     private readonly caps: Pick<IBootConfig, "grants" | "onCapabilityDenied"> = {},
     allow: Readonly<Record<string, readonly string[]>> = {},
     safeMode: boolean = safeModeFromEnv(),
+    private readonly hostReleases: readonly HostReleaseRoot[] = [],
   ) {
     this.safe = safeMode;
     this.setAllow(allow);
@@ -354,6 +376,7 @@ class Kernel implements IKernel {
       ...(reloadConfig.external === undefined ? {} : { external: reloadConfig.external }),
       shared: reloadConfig.shared ?? [join(this.baseDir, "src")],
       ...(reloadConfig.sharedModules === undefined ? {} : { sharedModules: reloadConfig.sharedModules }),
+      ...(hostReleases.length === 0 ? {} : { hostReleases: hostReleases.map((release) => release.root) }),
       ...(reloadConfig.debounceMs === undefined ? {} : { debounceMs: reloadConfig.debounceMs }),
       ...(reloadConfig.maxSwapsBeforeRecycle === undefined ? {} : { maxSwapsBeforeRecycle: reloadConfig.maxSwapsBeforeRecycle }),
       ...(reloadConfig.maxRssGrowthMb === undefined ? {} : { maxRssGrowthMb: reloadConfig.maxRssGrowthMb }),
@@ -1049,7 +1072,7 @@ export async function bootHarness(config: IBootConfig): Promise<IKernel> {
   const kernel = new Kernel(root, loader, baseUrl, config.reload ?? {}, config.modules, {
     ...(config.grants === undefined ? {} : { grants: config.grants }),
     ...(config.onCapabilityDenied === undefined ? {} : { onCapabilityDenied: config.onCapabilityDenied }),
-  }, config.allow, config.safeMode ?? safeModeFromEnv());
+  }, config.allow, config.safeMode ?? safeModeFromEnv(), normalizeHostReleases(config.hostReleases));
   setRootModules(root, config.modules ?? {});
   await kernel.mountRegistries();
   const rows = parsePluginsConfig({ plugins: config.plugins }).plugins;

@@ -1,5 +1,6 @@
-import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { HostedTool, AiToolUnion, AiToolFiles } from "@agent-harness/agent";
 import { setDefaultRunningDelegates, setMaxModelStreams } from "@agent-harness/agent/Authoring";
 import { bindingFor, defaultProviders, DESCRIBERS } from "@agent-harness/core/BindingComposition";
@@ -57,11 +58,27 @@ configureSharedModules([
 ]);
 configureHostLimits({ setDefaultRunningDelegates, setMaxModelStreams });
 configureWave8Host({ HostedTool, AiToolUnion, AiToolFiles });
-configureProviderBindings({
+const providerBindings = {
   constantTimeEqual, parseApiToken, refusal, modelAddress, modelEntry,
   locateModelFiles, readFiles, bindingFor, defaultProviders, DESCRIBERS,
-});
-configureSeamBindings({ defaultExtractors, envOnlyStore, liveSecrets, liveRedactor, secretRef });
+};
+const seamBindings = { defaultExtractors, envOnlyStore, liveSecrets, liveRedactor, secretRef };
+const hostBindings = {
+  configureProviderBindings: providerBindings,
+  configureSeamBindings: seamBindings,
+  configureDataBindings: dataBindings,
+  configureToolBindings: toolBindings,
+  configureAgentBindings: agentBindings,
+  configureMcpBindings: mcpBindings,
+  configureScriptToolsBindings: scriptToolsBindings,
+  configureUiBindings: uiBindings,
+  configureMarketplaceBindings: marketplaceBindings,
+  configureCouncilBindings: councilBindings,
+  configureTaskBoardBindings: taskBoardBindings,
+} as const;
+
+configureProviderBindings(providerBindings);
+configureSeamBindings(seamBindings);
 configureDataBindings(dataBindings);
 configurePluginDataAccess(dataOf);
 configureToolBindings(toolBindings);
@@ -72,3 +89,33 @@ configureUiBindings(uiBindings);
 configureMarketplaceBindings(marketplaceBindings);
 configureCouncilBindings(councilBindings);
 configureTaskBoardBindings(taskBoardBindings);
+
+export type HostReleaseOptions = { readonly hostReleases: readonly string[] };
+
+/**
+ * Initializes explicit official host-supplied packaged releases from their actual
+ * loaded modules: configure each release's HostBindings.js with this host's binding
+ * values, and return the exact release folders for bootHarness to trust and share.
+ * Never called by id, path suffix or manifest: only the folders the host names here.
+ */
+export async function configureHostReleases(roots: readonly string[]): Promise<HostReleaseOptions> {
+  const hostReleases: string[] = [];
+  for (const root of roots) {
+    const resolved = resolve(root);
+    if (!existsSync(resolved) || !statSync(resolved).isDirectory()) {
+      throw new TypeError(`host release "${root}" is not a release folder`);
+    }
+    const bindingsFile = join(resolved, "HostBindings.js");
+    if (existsSync(bindingsFile)) {
+      const loaded = await import(pathToFileURL(bindingsFile).href) as Readonly<Record<string, unknown>>;
+      for (const [name, value] of Object.entries(hostBindings)) {
+        const configure = loaded[name];
+        if (typeof configure === "function") {
+          (configure as (bindings: unknown) => void)(value);
+        }
+      }
+    }
+    hostReleases.push(resolved);
+  }
+  return { hostReleases };
+}

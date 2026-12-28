@@ -1,5 +1,5 @@
-import { cpSync, existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { realpathSync, cpSync, existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve, relative } from "node:path";
 import { treeDigest } from "./ManagedPreparationCache";
 
 export const ACTIVE_MANAGED_DIRECTORY = "active";
@@ -59,4 +59,46 @@ function isAlreadyStaged(active: string, source: string, version: string, instal
   } catch {
     return false;
   }
+}
+
+// Tauri copies active resources but leaves old content-addressed directories
+// in debug. Keep rollback builds, both published manifests and live processes.
+export function pruneManagedGenerations(native: string, running: ReadonlySet<string>): number {
+  const root = realpathSync(native);
+  const resources = join(root, "resources/managed");
+  const deployed = join(root, "target/debug/managed");
+  const keep = new Set(running);
+  const hash = /^[a-f0-9]{64}$/;
+  for (const manifest of [join(resources, ACTIVE_MANAGED_DIRECTORY, "install.json"), join(deployed, "install.json")]) {
+    if (!existsSync(manifest)) continue;
+    const directory = JSON.parse(readFileSync(manifest, "utf8")).directory;
+    if (typeof directory !== "string" || !hash.test(directory)) return 0;
+    keep.add(directory);
+  }
+  let removed = 0;
+  const slots = ["driver", "engine", "native-owner", "normal-outer", "speech"]
+    .map(name => join(resources, "build-cache", name));
+  for (const base of [resources, deployed, ...slots]) {
+    if (!existsSync(base) || relative(root, realpathSync(base)) !== relative(root, base)) continue;
+    const versions = readdirSync(base).filter(name => hash.test(name)).flatMap(name => {
+      const dir = join(base, name);
+      const entry = lstatSync(dir);
+      if (!entry.isDirectory()) return [];
+      const markers = slots.includes(base) ? ["receipt.json", "files"] : ["owner.exe", "runtime/bun.exe"];
+      return markers.every(path => existsSync(join(dir, path))) ? [{ dir, name, modified: entry.mtimeMs }] : [];
+    }).sort((a, b) => b.modified - a.modified);
+    for (const { dir, name } of versions.slice(3)) {
+      if (keep.has(name)) continue;
+      const child = relative(base, realpathSync(dir));
+      if (child !== name) continue;
+      try {
+        rmSync(dir, { recursive: true });
+        removed++;
+        if (removed % 10 === 0) console.log("Removed old managed builds", removed);
+      } catch {
+        console.warn("Could not remove managed build", name);
+      }
+    }
+  }
+  return removed;
 }

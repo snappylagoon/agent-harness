@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ACTIVE_MANAGED_DIRECTORY, stageActiveManagedGeneration } from "@agent-harness/app-scripts/ManagedActiveResources";
+import { ACTIVE_MANAGED_DIRECTORY, pruneManagedGenerations, stageActiveManagedGeneration } from "@agent-harness/app-scripts/ManagedActiveResources";
 
 let root: string | undefined;
 afterEach(() => {
@@ -53,4 +53,39 @@ test("staging the same verified generation preserves its manifest timestamp", ()
   writeFileSync(join(root, ACTIVE_MANAGED_DIRECTORY, first, "engine", "script.js"), "damaged");
   stageActiveManagedGeneration(root, descriptor);
   expect(readFileSync(join(root, ACTIVE_MANAGED_DIRECTORY, first, "engine", "script.js"), "utf8")).toBe(first);
+});
+
+test("cleanup retains published, running and recent builds in both managed roots", () => {
+  const native = cache();
+  const names = Array.from("abcdef", letter => letter.repeat(64));
+  const bases = ["resources/managed", "target/debug/managed"];
+  for (const base of bases) {
+    for (const [index, name] of names.entries()) {
+      const dir = join(native, base, name);
+      mkdirSync(join(dir, "runtime"), { recursive: true });
+      writeFileSync(join(dir, "owner.exe"), "");
+      writeFileSync(join(dir, "runtime/bun.exe"), "");
+      utimesSync(dir, 100 + index, 100 + index);
+    }
+    mkdirSync(join(native, base, "build-cache"));
+  }
+  writeFileSync(join(native, bases[1]!, "install.json"), JSON.stringify({ directory: first }));
+  expect(pruneManagedGenerations(native, new Set([second]))).toBe(2);
+  for (const base of bases) {
+    expect(readdirSync(join(native, base)).filter(name => name.length === 64).sort()).toEqual(names.filter(name => name !== names[2]));
+    expect(statSync(join(native, base, "build-cache")).isDirectory()).toBe(true);
+  }
+});
+
+test("preparation cache retains three complete entries and leaves scratch directories alone", () => {
+  const native = cache();
+  const slot = join(native, "resources/managed/build-cache/engine");
+  for (const name of ["a", "b", "c", "d"]) {
+    const dir = join(slot, name.repeat(64));
+    mkdirSync(join(dir, "files"), { recursive: true });
+    writeFileSync(join(dir, "receipt.json"), "{}");
+  }
+  mkdirSync(join(slot, "stage-unpublished"));
+  expect(pruneManagedGenerations(native, new Set())).toBe(1);
+  expect(readdirSync(slot)).toContain("stage-unpublished");
 });

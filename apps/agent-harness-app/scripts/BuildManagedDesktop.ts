@@ -1,3 +1,4 @@
+import { pruneManagedGenerations } from "./ManagedActiveResources";
 import { refreshDesktopShortcut } from "./DesktopShortcut";
 import { dirname,join,resolve,delimiter } from "node:path";
 import { homedir } from "node:os";
@@ -9,6 +10,18 @@ if (process.platform!=="win32"||process.argv.length!==2) throw new Error("manage
 const app=resolve(import.meta.dir,".."),root=resolve(app,"../.."),started=Date.now();
 const sysRoot=process.env.SystemRoot??"C:/Windows",sysDrive=process.env.SystemDrive??(/^[A-Za-z]:/.exec(sysRoot)?.[0]??"C:");
 const env={...codexBuildEnvironment(process.env),...antigravityBuildEnvironment(process.env),SystemRoot:sysRoot,SystemDrive:sysDrive,ProgramData:process.env.ProgramData??`${sysDrive}/ProgramData`,ProgramFiles:process.env.ProgramFiles??`${sysDrive}/Program Files`,"ProgramFiles(x86)":process.env["ProgramFiles(x86)"]??`${sysDrive}/Program Files (x86)`,USERPROFILE:process.env.USERPROFILE??homedir(),...(process.env.TEMP?{TEMP:process.env.TEMP}:{}),...(process.env.TMP?{TMP:process.env.TMP}:{}),PATH:[dirname(process.execPath),join(homedir(),".cargo/bin"),`${sysDrive}/Windows/system32`,`${sysDrive}/Program Files/Git/cmd`].join(delimiter),PATHEXT:".COM;.EXE;.BAT;.CMD",CARGO_HOME:join(homedir(),".cargo"),RUSTUP_HOME:join(homedir(),".rustup"),...Object.fromEntries(["AGENT_HARNESS_MODEL_LABS","AGENT_HARNESS_MODEL_PROVIDERS","AGENT_HARNESS_DEV_AWS_PROFILE","AGENT_HARNESS_MODEL_PROFILE"].flatMap(name=>process.env[name]?[[name,process.env[name]]]:[]))};
+// Fail closed if Windows cannot report the running generation paths.
+try {
+  const scan = Bun.spawnSync([join(sysRoot, "System32/WindowsPowerShell/v1.0/powershell.exe"),
+    "-NoProfile", "-NonInteractive", "-Command",
+    "$ErrorActionPreference='Stop'; Get-CimInstance Win32_Process | ForEach-Object { if ($_.ExecutablePath -match '[\\\\/]managed[\\\\/]([0-9a-f]{64})[\\\\/]') { $Matches[1] } }"],
+    { timeout: 15000, windowsHide: true });
+  if (scan.exitCode !== 0) throw new Error("process scan failed");
+  const live = new Set(scan.stdout.toString().trim().toLowerCase().split(/\s+/));
+  console.log("Removed obsolete managed generations", pruneManagedGenerations(join(app, "src-tauri"), live));
+} catch {
+  console.warn("Skipping managed generation cleanup because build ownership could not be verified");
+}
 for(const [step,args] of [
   ["prepare",["--no-install","--no-env-file",join(import.meta.dir,"PrepareManagedDesktop.ts")]],
   ["embedded build",["--no-install","--no-env-file",join(dirname(Bun.resolveSync("@tauri-apps/cli/package.json",import.meta.dir)),"tauri.js"),"build","--debug","--no-bundle","--ci"]],

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import { WORKERS } from "@agent-harness/core/Workers";
 
@@ -8,11 +8,45 @@ import { ratchetProblems } from "./Ratchet";
 import { ROOT, matchesOutside, sourceFiles } from "./SourceScan";
 
 const CONTRACT = "see docs/BUNDLE_CONTRACT.md";
+const REGISTRY_FILE = resolve(ROOT, "packages/core/src/Workers.ts");
+const REGISTRY_IMPORT = /(?:from\s+|import\s+|import\(\s*)["']([^"']+)["']/g;
+const pathKey = (path: string): string => (process.platform === "win32" ? path.toLowerCase() : path);
+
+/** True when the file imports the registry by its public entry or by a relative path resolving to core/src/Workers.ts. */
+export function importsWorkerRegistry(file: { readonly path: string; readonly code: string }): boolean {
+  for (const match of file.code.matchAll(REGISTRY_IMPORT)) {
+    const specifier = match[1]!;
+    if (specifier === "@agent-harness/core/Workers") {
+      return true;
+    }
+    if (!specifier.startsWith(".")) {
+      continue;
+    }
+    const target = resolve(ROOT, dirname(file.path), specifier);
+    const candidates = [target, `${target}.ts`, join(target, "index.ts")];
+    if (candidates.some((candidate) => pathKey(candidate) === pathKey(REGISTRY_FILE))) {
+      return true;
+    }
+  }
+  return false;
+}
 
 describe("files are found through the registry, not through import.meta.url", () => {
+  test.each([
+    ["public registry import", "packages/sessions/src/search/Grep.ts", 'import { workerUrl } from "@agent-harness/core/Workers";', true],
+    ["internal sibling registry import", "packages/core/src/StallWatchdog.ts", 'import { workerUrl } from "./Workers";', true],
+    ["internal parent registry import", "packages/core/src/sub/Dir.ts", 'import { workerUrl } from "../Workers";', true],
+    ["internal registry import with extension", "packages/core/src/StallWatchdog.ts", 'import { workerUrl } from "./Workers.ts";', true],
+    ["unrelated sibling import", "packages/core/src/StallWatchdog.ts", 'import { workerUrl } from "./HostLog";', false],
+    ["relative path that leaves the registry", "packages/core/src/StallWatchdog.ts", 'import { workerUrl } from "../Workers";', false],
+    ["public-looking string that is not an import", "packages/core/src/StallWatchdog.ts", 'const label = "@agent-harness/core/Workers";', false],
+  ] as const)("recognizes the worker registry: %s", (_label, path, code, expected) => {
+    expect(importsWorkerRegistry({ path, code })).toBe(expected);
+  });
+
   test("every `new Worker(` is in a file that resolves its worker through the registry (@agent-harness/core/Workers)", () => {
     const stray = sourceFiles()
-      .filter((file) => /\bnew Worker\(/.test(file.code) && !file.code.includes("@agent-harness/core/Workers") && !file.path.endsWith("core/src/Workers.ts"))
+      .filter((file) => /\bnew Worker\(/.test(file.code) && !importsWorkerRegistry(file) && !file.path.endsWith("core/src/Workers.ts"))
       .map((file) => file.path);
     expect(stray, `a worker is started without the registry: add it to WORKERS and use workerUrl(id, import.meta.url) (${CONTRACT})`).toEqual([]);
   }, 30_000);

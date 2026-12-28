@@ -33,7 +33,6 @@ import { StepRegistry } from "../../Gherkin";
 import { EndToEndWorld, endToEndSteps } from "../EndToEnd/EndToEndSteps";
 
 const REPO_ROOT = resolve(import.meta.dir, "../../../..").replaceAll("\\", "/");
-const REPO_PLUGINS = `${REPO_ROOT}/packages`;
 
 function named(text: string): string {
   return text.replaceAll("<own>", INTERNAL_HARNESS_NAME);
@@ -220,7 +219,7 @@ export class FullLoopWorld extends EndToEndWorld {
       { id: "builtin", module: `${REPO_ROOT}/plugins/tools/src/Builtin.ts`, options: { root: `${this.dir}/box`, tools: [BuiltinTool.CurrentTime, BuiltinTool.HttpGet, BuiltinTool.FileRead, BuiltinTool.FileWrite] } },
       { id: "greet", module: `${this.dir}/plugins/Tools.ts` },
       { id: "skills", module: `${REPO_ROOT}/plugins/skills/src/Directory.ts`, options: { directory: `${this.dir}/skills` } },
-      { id: "archive", module: `${REPO_PLUGINS}/plugin-trace/src/Archive.ts`, options: { dir: this.archiveDir } },
+      { id: "archive", module: `${REPO_ROOT}/plugins/trace/src/Archive.ts`, options: { dir: this.archiveDir } },
       ...this.extraRows,
     ];
   }
@@ -238,6 +237,7 @@ export class FullLoopWorld extends EndToEndWorld {
             greet: [PluginCapability.ContributeTools],
             skills: [PluginCapability.ContributeSkills],
             report: [PluginCapability.ContributeTools],
+            memory: [PluginCapability.ContributeTools],
           },
         },
         null,

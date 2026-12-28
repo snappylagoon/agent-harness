@@ -6,6 +6,11 @@ const PATTERN = "spelled in one place|imports itself|snake_case|vocabulary|spell
 const { scripts } = await Bun.file(join(import.meta.dir, "../../package.json")).json();
 const LINT_TESTS = new Set<string>(scripts["test:plugin-lint"].split(/\s+/));
 
+const architecture = Bun.spawnSync([process.execPath, "run", "lint:architecture:strict"], {
+  stdout: "inherit", stderr: "inherit", timeout: 90_000,
+});
+if (architecture.exitCode !== 0) process.exit(1);
+
 const lint = Bun.spawnSync([process.execPath, "run", "test:plugin-lint"], {
   stdout: "inherit", stderr: "inherit", timeout: 110_000,
 });

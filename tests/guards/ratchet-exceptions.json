@@ -55,12 +55,7 @@
     "\"{string} is in the team {string}\"": 1,
     "\"{string} of tenant {string} calls {string} with\"": 1
   },
-  "deepImport": {
-    "host->agent": 2,
-    "host->core": 1,
-    "host->sessions": 13,
-    "host->storage": 1
-  },
+  "deepImport": {},
   "sm:lifecycleFlags": {
     "apps/agent-harness-app/src/demo/Backend.ts": 1,
     "packages/agent/src/tools/Execution.ts": 1

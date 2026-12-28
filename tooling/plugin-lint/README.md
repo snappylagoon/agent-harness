@@ -57,7 +57,7 @@ Verification fails on both sides of the ratchet:
 `bun run lint:plugins` prints the errors and exits non-zero in either case.
 Never add rows; remove rows as the violations are fixed.
 
-## Repository architecture check (report-only rollout)
+## Repository architecture check
 
 Run `bun run lint:architecture` from the repository root. The script runs
 `bun tooling/plugin-lint/src/Cli.ts architecture .`. Architecture mode:
@@ -90,14 +90,9 @@ violation). Opt into a failing exit with `--strict` or
 `bun run lint:architecture:strict`; that mode exits 1 when at least one
 finding exists and 0 when clean.
 
-Staged rollout:
-
-1. Report-only (current): run `bun run lint:architecture` in development and
-   review the deterministic report; fix findings without adding allowances.
-2. Opt-in strict: run `bun run lint:architecture:strict` in focused CI or
-   local checks once the report has been triaged.
-3. Gate: switch the architecture check to required only after the report is
-   clean; never introduce blanket exemptions or baselines to bypass it.
+Golden step `G00-guards` runs `bun run lint:architecture:strict` before the
+plugin lint tests and repository guards. Any finding fails the step. Use
+`bun run lint:architecture` for a local report without a failing exit code.
 
 ## Regression suite
 

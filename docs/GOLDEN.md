@@ -109,7 +109,7 @@ Title and one-line description of every golden id, from [tests/golden/support/Ti
 
 | Id | Title | What it proves |
 |---|---|---|
-| G00-guards | Repository guards | Ratchet guards find no stray literal or duplicated helper. |
+| G00-guards | Repository guards | Run `bun run lint:architecture:strict` first. Require zero architecture findings, then run plugin lint tests and repository guards. |
 | G00-docs | Docs check | Docs match the code and every page is indexed. |
 | G00-typecheck | Type check | The whole tree compiles with no type errors. |
 | G00-unit | Unit tests | Every offline unit test passes with no network. |

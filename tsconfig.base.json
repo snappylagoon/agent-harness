@@ -66,13 +66,13 @@
         "./packages/plugin-task-board/src/*"
       ],
       "@agent-harness/plugin-notes-data/*": [
-        "./packages/plugin-notes-data/src/*"
+        "./plugins/notes-data/src/*"
       ],
       "@agent-harness/plugin-agent/*": [
         "./packages/plugin-agent/src/*"
       ],
       "@agent-harness/plugin-auth/*": [
-        "./packages/plugin-auth/src/*"
+        "./plugins/auth/src/*"
       ],
       "@agent-harness/protocol/*": [
         "./packages/protocol/src/*"
@@ -159,13 +159,13 @@
         "./plugins/skills/src/*"
       ],
       "@agent-harness/plugin-data/*": [
-        "./packages/plugin-data/src/*"
+        "./plugins/data/src/*"
       ],
       "@agent-harness/plugin-storage/*": [
-        "./packages/plugin-storage/src/*"
+        "./plugins/storage/src/*"
       ],
       "@agent-harness/plugin-secrets/*": [
-        "./packages/plugin-secrets/src/*"
+        "./plugins/secrets/src/*"
       ],
       "@agent-harness/event-bus/*": [
         "./packages/event-bus/src/*"

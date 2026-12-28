@@ -479,22 +479,6 @@
         "@deepseek-ai/cordis": "^4.1.0",
       },
     },
-    "packages/plugin-auth": {
-      "name": "@agent-harness/plugin-auth",
-      "version": "0.1.0",
-      "dependencies": {
-        "zod": "^4.6.7",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "^4.1.0",
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-      "peerDependencies": {
-        "@agent-harness/plugin-sdk": "^0.1.0",
-        "@deepseek-ai/cordis": "^4.1.0",
-      },
-    },
     "packages/plugin-browser-tools": {
       "name": "@agent-harness/plugin-browser-tools",
       "version": "0.1.0",
@@ -540,19 +524,6 @@
         "@deepseek-ai/cordis": "~4.1.0",
       },
     },
-    "packages/plugin-data": {
-      "name": "@agent-harness/plugin-data",
-      "version": "0.1.0",
-      "devDependencies": {
-        "@deepseek-ai/cordis": "4.1.0",
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-      "peerDependencies": {
-        "@agent-harness/plugin-sdk": "^0.1.0",
-        "@deepseek-ai/cordis": "~4.1.0",
-      },
-    },
     "packages/plugin-dictation": {
       "name": "@agent-harness/plugin-dictation",
       "version": "0.1.0",
@@ -573,19 +544,6 @@
         "fflate": "0.8.2",
         "zod": "^4.6.7",
       },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "4.1.0",
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-      "peerDependencies": {
-        "@agent-harness/plugin-sdk": "^0.1.0",
-        "@deepseek-ai/cordis": "~4.1.0",
-      },
-    },
-    "packages/plugin-notes-data": {
-      "name": "@agent-harness/plugin-notes-data",
-      "version": "0.1.0",
       "devDependencies": {
         "@deepseek-ai/cordis": "4.1.0",
         "@types/bun": "^1.4.5",
@@ -634,33 +592,6 @@
       "peerDependencies": {
         "@agent-harness/plugin-sdk": "^0.1.0",
         "@deepseek-ai/cordis": "~4.1.0",
-      },
-    },
-    "packages/plugin-secrets": {
-      "name": "@agent-harness/plugin-secrets",
-      "version": "0.1.0",
-      "dependencies": {
-        "zod": "^4.6.7",
-      },
-      "devDependencies": {
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-      "peerDependencies": {
-        "@agent-harness/plugin-sdk": "^0.1.0",
-        "@deepseek-ai/cordis": "^4.1.0",
-      },
-    },
-    "packages/plugin-storage": {
-      "name": "@agent-harness/plugin-storage",
-      "version": "0.1.0",
-      "devDependencies": {
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-      "peerDependencies": {
-        "@agent-harness/plugin-sdk": "^0.1.0",
-        "@deepseek-ai/cordis": "^4.1.0",
       },
     },
     "packages/plugin-task-board": {
@@ -823,6 +754,22 @@
         "typescript": "^7.0.2",
       },
     },
+    "plugins/auth": {
+      "name": "@agent-harness/plugin-auth",
+      "version": "0.1.0",
+      "dependencies": {
+        "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@deepseek-ai/cordis": "^4.1.0",
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "^4.1.0",
+      },
+    },
     "plugins/capability-sample": {
       "name": "@agent-harness/plugin-capability-sample",
       "version": "0.1.0",
@@ -891,6 +838,19 @@
       "dependencies": {
         "zod": "^4.6.7",
       },
+      "devDependencies": {
+        "@deepseek-ai/cordis": "4.1.0",
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "~4.1.0",
+      },
+    },
+    "plugins/data": {
+      "name": "@agent-harness/plugin-data",
+      "version": "0.1.0",
       "devDependencies": {
         "@deepseek-ai/cordis": "4.1.0",
         "@types/bun": "^1.4.5",
@@ -978,6 +938,19 @@
         "@deepseek-ai/cordis": "^4.1.0",
       },
     },
+    "plugins/notes-data": {
+      "name": "@agent-harness/plugin-notes-data",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@deepseek-ai/cordis": "4.1.0",
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "~4.1.0",
+      },
+    },
     "plugins/providers": {
       "name": "@agent-harness/plugin-providers",
       "version": "0.1.0",
@@ -1011,8 +984,35 @@
         "@deepseek-ai/cordis": "~4.1.0",
       },
     },
+    "plugins/secrets": {
+      "name": "@agent-harness/plugin-secrets",
+      "version": "0.1.0",
+      "dependencies": {
+        "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "^4.1.0",
+      },
+    },
     "plugins/skills": {
       "name": "@agent-harness/plugin-skills",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "^4.1.0",
+      },
+    },
+    "plugins/storage": {
+      "name": "@agent-harness/plugin-storage",
       "version": "0.1.0",
       "devDependencies": {
         "@types/bun": "^1.4.5",
@@ -1131,7 +1131,7 @@
 
     "@agent-harness/plugin-agents": ["@agent-harness/plugin-agents@workspace:packages/plugin-agents"],
 
-    "@agent-harness/plugin-auth": ["@agent-harness/plugin-auth@workspace:packages/plugin-auth"],
+    "@agent-harness/plugin-auth": ["@agent-harness/plugin-auth@workspace:plugins/auth"],
 
     "@agent-harness/plugin-browser-tools": ["@agent-harness/plugin-browser-tools@workspace:packages/plugin-browser-tools"],
 
@@ -1151,7 +1151,7 @@
 
     "@agent-harness/plugin-council": ["@agent-harness/plugin-council@workspace:plugins/council"],
 
-    "@agent-harness/plugin-data": ["@agent-harness/plugin-data@workspace:packages/plugin-data"],
+    "@agent-harness/plugin-data": ["@agent-harness/plugin-data@workspace:plugins/data"],
 
     "@agent-harness/plugin-dictation": ["@agent-harness/plugin-dictation@workspace:packages/plugin-dictation"],
 
@@ -1169,7 +1169,7 @@
 
     "@agent-harness/plugin-models": ["@agent-harness/plugin-models@workspace:plugins/models"],
 
-    "@agent-harness/plugin-notes-data": ["@agent-harness/plugin-notes-data@workspace:packages/plugin-notes-data"],
+    "@agent-harness/plugin-notes-data": ["@agent-harness/plugin-notes-data@workspace:plugins/notes-data"],
 
     "@agent-harness/plugin-projects": ["@agent-harness/plugin-projects@workspace:packages/plugin-projects"],
 
@@ -1183,11 +1183,11 @@
 
     "@agent-harness/plugin-seams": ["@agent-harness/plugin-seams@workspace:packages/plugin-seams"],
 
-    "@agent-harness/plugin-secrets": ["@agent-harness/plugin-secrets@workspace:packages/plugin-secrets"],
+    "@agent-harness/plugin-secrets": ["@agent-harness/plugin-secrets@workspace:plugins/secrets"],
 
     "@agent-harness/plugin-skills": ["@agent-harness/plugin-skills@workspace:plugins/skills"],
 
-    "@agent-harness/plugin-storage": ["@agent-harness/plugin-storage@workspace:packages/plugin-storage"],
+    "@agent-harness/plugin-storage": ["@agent-harness/plugin-storage@workspace:plugins/storage"],
 
     "@agent-harness/plugin-task-board": ["@agent-harness/plugin-task-board@workspace:packages/plugin-task-board"],
 

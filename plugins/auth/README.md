@@ -1,6 +1,6 @@
-# @agent-harness/plugin-notes-data
+# @agent-harness/plugin-auth
 
-Example plugin: a notes collection declared through `ctx.data` (text, a file attachment, a vector over the body).
+Holds the auth seam: token format and hashing, the database, and the static and launch authenticators.
 
 This folder is shaped like a plugin repo. It can move to its own repo later. The plan is in `docs/specs/2026-12-18-core-community-plugins-plan.md`.
 
@@ -8,7 +8,7 @@ This folder is shaped like a plugin repo. It can move to its own repo later. The
 
 The code declares these plugins. See `src/` for the exact definitions.
 
-- `notes-data`: injects `data`; no declared capability.
+- `auth`: provides the auth seam; no declared capability.
 
 ## Layout
 
@@ -30,7 +30,7 @@ A release is one folder:
 ## Build a release
 
 ```
-bun scripts/PluginRelease.ts packages/plugin-notes-data [--dry-run]
+bun scripts/PluginRelease.ts plugins/auth [--dry-run]
 ```
 
 The release goes to `dist/plugins/<id>/`. Use `--out <dir>` to change the base folder. `--dry-run` lists the files with no build and no write. The script prints one `sha256` line per file.

@@ -1,6 +1,6 @@
-# @agent-harness/plugin-auth
+# @agent-harness/plugin-secrets
 
-Holds the auth seam: token format and hashing, the database, and the static and launch authenticators.
+Holds the secrets seam: reference parsing, the environment and file providers, the redactor and the encrypted database provider (its own entry, `./db`).
 
 This folder is shaped like a plugin repo. It can move to its own repo later. The plan is in `docs/specs/2026-12-18-core-community-plugins-plan.md`.
 
@@ -8,7 +8,7 @@ This folder is shaped like a plugin repo. It can move to its own repo later. The
 
 The code declares these plugins. See `src/` for the exact definitions.
 
-- `auth`: provides the auth seam; no declared capability.
+- `secrets`: provides the secrets seam; no declared capability.
 
 ## Layout
 
@@ -30,7 +30,7 @@ A release is one folder:
 ## Build a release
 
 ```
-bun scripts/PluginRelease.ts packages/plugin-auth [--dry-run]
+bun scripts/PluginRelease.ts plugins/secrets [--dry-run]
 ```
 
 The release goes to `dist/plugins/<id>/`. Use `--out <dir>` to change the base folder. `--dry-run` lists the files with no build and no write. The script prints one `sha256` line per file.

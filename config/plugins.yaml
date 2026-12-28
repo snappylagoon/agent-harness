@@ -22,10 +22,10 @@ plugins:
 
   # MikroORM over a libSQL file under ./data (examples/Kernel.ts creates the folder). Other URLs: sqlite:..., postgres://... (see docs/STORAGE.md)
   - id: storage
-    module: ./packages/plugin-storage/src/Storage.ts
+    module: ./plugins/storage/src/Storage.ts
     options: { url: "libsql:./data/agent.db" }
   - id: data
-    module: ./packages/plugin-data/src/Data.ts
+    module: ./plugins/data/src/Data.ts
     options: { maxRows: 100000, maxBytes: 104857600, ratePerMinute: 600, apiAllow: ["council/presets", "council/board-presets", "council/runs", "council/rosters", "personalities/prompts", "personalities/assignments"] }
   - id: council
     module: "@agent-harness/plugin-council/Council"

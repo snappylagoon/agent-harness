@@ -1,47 +1,126 @@
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 
+import { workspacePackages, type WorkspacePackage } from "./EnsureWorkspace";
 import { CORDIS, runRelease, SDK_NAME } from "./PluginSdkRelease";
 
 const TSC_BIN = resolve("node_modules/typescript/bin/tsc");
 const TSC_TIMEOUT_MS = 60_000;
 
-const CONSUMERS = [
-  { name: "clock", source: "packages/plugin-clock/src" },
-  { name: "projects", source: "packages/plugin-projects/src" },
-  { name: "agents", source: "packages/plugin-agents/src" },
-  { name: "commands", source: "packages/plugin-commands/src" },
-  { name: "prompts", source: "packages/plugin-prompts/src" },
-  { name: "skills", source: "packages/plugin-skills/src" },
-  { name: "auth", source: "packages/plugin-auth/src" },
-  { name: "secrets", source: "packages/plugin-secrets/src" },
-  { name: "storage", source: "packages/plugin-storage/src" },
-  { name: "models", source: "packages/plugin-models/src" },
-  { name: "trace", source: "packages/plugin-trace/src" },
-  { name: "harnesses", source: "packages/plugin-harnesses/src" },
-  { name: "code-graph", source: "packages/plugin-code-graph/src" },
-  { name: "issue-gate", source: "packages/plugin-issue-gate/src" },
-  { name: "extractors", source: "packages/plugin-extractors/src" },
-  { name: "providers", source: "packages/plugin-providers/src" },
-  { name: "seams", source: "packages/plugin-seams/src" },
-  { name: "data", source: "packages/plugin-data/src" },
-  { name: "tools", source: "packages/plugin-tools/src" },
-  { name: "agent", source: "packages/plugin-agent/src" },
-  { name: "mcp", source: "packages/plugin-mcp/src" },
-  { name: "script-tools", source: "packages/plugin-script-tools/src" },
-  { name: "ui", source: "packages/plugin-ui/src" },
-  { name: "marketplace", source: "packages/plugin-marketplace/src" },
-  { name: "council", source: "packages/plugin-council/src" },
-  { name: "task-board", source: "packages/plugin-task-board/src" },
-  { name: "browser-tools", source: "packages/plugin-browser-tools/src" },
-  { name: "capability-sample", source: "packages/plugin-capability-sample/src" },
-  { name: "code-review", source: "packages/plugin-code-review/src" },
-  { name: "computer-tools", source: "packages/plugin-computer-tools/src" },
-  { name: "computer-use-dictation", source: "packages/plugin-computer-use-dictation/src" },
-  { name: "dictation", source: "packages/plugin-dictation/src" },
-  { name: "notes-data", source: "packages/plugin-notes-data/src" },
-] as const;
+const pluginConsumer = (name: string): SdkConsumer => ({ name, packageName: `@agent-harness/plugin-${name}` });
+
+export type SdkConsumer = {
+  readonly name: string;
+  readonly packageName: string;
+};
+
+export type ResolvedSdkConsumer = SdkConsumer & {
+  readonly dir: string;
+  readonly source: string;
+};
+
+export type SdkConsumerResolution = {
+  readonly ok: boolean;
+  readonly consumers: readonly ResolvedSdkConsumer[];
+  readonly problems: readonly string[];
+};
+
+export const SDK_CONSUMERS: readonly SdkConsumer[] = [
+  pluginConsumer("clock"),
+  pluginConsumer("projects"),
+  pluginConsumer("agents"),
+  pluginConsumer("commands"),
+  pluginConsumer("prompts"),
+  pluginConsumer("skills"),
+  pluginConsumer("auth"),
+  pluginConsumer("secrets"),
+  pluginConsumer("storage"),
+  pluginConsumer("models"),
+  pluginConsumer("trace"),
+  pluginConsumer("harnesses"),
+  pluginConsumer("code-graph"),
+  pluginConsumer("issue-gate"),
+  pluginConsumer("extractors"),
+  pluginConsumer("providers"),
+  pluginConsumer("seams"),
+  pluginConsumer("data"),
+  pluginConsumer("tools"),
+  pluginConsumer("agent"),
+  pluginConsumer("mcp"),
+  pluginConsumer("script-tools"),
+  pluginConsumer("ui"),
+  pluginConsumer("marketplace"),
+  pluginConsumer("council"),
+  pluginConsumer("task-board"),
+  pluginConsumer("browser-tools"),
+  pluginConsumer("capability-sample"),
+  pluginConsumer("code-review"),
+  pluginConsumer("computer-tools"),
+  pluginConsumer("computer-use-dictation"),
+  pluginConsumer("dictation"),
+  pluginConsumer("notes-data"),
+];
+
+function displayPath(root: string, path: string): string {
+  return relative(resolve(root), resolve(path)).replaceAll("\\", "/") || ".";
+}
+
+/**
+ * Resolve each isolated consumer's `src` through its stable workspace manifest
+ * name, so a plugin reads the same whether it lives under `packages/plugin-*`
+ * or `plugins/*`. Duplicate declarations, duplicate manifest identities and
+ * missing packages or sources reject the whole set instead of picking one.
+ */
+export function resolveSdkConsumers(
+  root: string = resolve("."),
+  consumers: readonly SdkConsumer[] = SDK_CONSUMERS,
+  packages: readonly WorkspacePackage[] = workspacePackages(root),
+): SdkConsumerResolution {
+  const problems: string[] = [];
+  const resolved: ResolvedSdkConsumer[] = [];
+  const nameCounts = new Map<string, number>();
+  const packageCounts = new Map<string, number>();
+  for (const consumer of consumers) {
+    nameCounts.set(consumer.name, (nameCounts.get(consumer.name) ?? 0) + 1);
+    packageCounts.set(consumer.packageName, (packageCounts.get(consumer.packageName) ?? 0) + 1);
+  }
+  for (const [name, count] of nameCounts) {
+    if (count > 1) problems.push(`duplicate consumer name ${name}`);
+  }
+  for (const [packageName, count] of packageCounts) {
+    if (count > 1) problems.push(`duplicate consumer package ${packageName}`);
+  }
+  const byPackage = new Map<string, WorkspacePackage[]>();
+  for (const pkg of packages) {
+    const matching = byPackage.get(pkg.name) ?? [];
+    matching.push(pkg);
+    byPackage.set(pkg.name, matching);
+  }
+  for (const consumer of consumers) {
+    if ((nameCounts.get(consumer.name) ?? 0) > 1 || (packageCounts.get(consumer.packageName) ?? 0) > 1) {
+      continue;
+    }
+    const matches = byPackage.get(consumer.packageName) ?? [];
+    if (matches.length === 0) {
+      problems.push(`missing consumer package ${consumer.packageName} (${consumer.name})`);
+      continue;
+    }
+    if (matches.length > 1) {
+      const places = matches.map((pkg) => displayPath(root, pkg.dir)).join(", ");
+      problems.push(`duplicate consumer package ${consumer.packageName} (${consumer.name}) in ${places}`);
+      continue;
+    }
+    const dir = resolve(matches[0]!.dir);
+    const sourceDir = join(dir, "src");
+    if (!existsSync(sourceDir)) {
+      problems.push(`missing consumer source ${displayPath(root, sourceDir)} (${consumer.name}, ${consumer.packageName})`);
+      continue;
+    }
+    resolved.push({ ...consumer, dir, source: displayPath(root, sourceDir) });
+  }
+  return { ok: problems.length === 0 && resolved.length === consumers.length, consumers: resolved, problems };
+}
 
 export type SdkConsumerVerification = {
   readonly name: string;
@@ -103,15 +182,26 @@ async function checkTypes(consumer: string): Promise<SdkTypeVerification> {
     console.log(line);
   };
 
+  const root = resolve(".");
   const cordisPeer = resolve("node_modules", CORDIS);
+  const resolution = resolveSdkConsumers(root);
+  if (!resolution.ok) {
+    for (const problem of resolution.problems) log(problem);
+    return { ok: false, lines, cordisPeer, sdkDir: "", consumers: [] };
+  }
+  const resolvedConsumer = (name: string): ResolvedSdkConsumer => {
+    const consumer = resolution.consumers.find((entry) => entry.name === name);
+    if (consumer === undefined) throw new Error(`consumer ${name} was not resolved`);
+    return consumer;
+  };
   const fflate = resolve("node_modules", "fflate");
   const zod = resolve("node_modules", "zod");
   const ajv = resolve("node_modules", "ajv");
   const mcpSdk = resolve("node_modules", "@modelcontextprotocol", "sdk");
-  const extractorModules = resolve("packages/plugin-extractors/node_modules");
+  const extractorModules = join(resolvedConsumer("extractors").dir, "node_modules");
   const unpdf = existsSync(resolve(extractorModules, "unpdf")) ? resolve(extractorModules, "unpdf") : installedModule("unpdf");
   const fastXmlParser = existsSync(resolve(extractorModules, "fast-xml-parser")) ? resolve(extractorModules, "fast-xml-parser") : installedModule("fast-xml-parser");
-  const modelsPackage = JSON.parse(readFileSync("packages/plugin-models/package.json", "utf8")) as { dependencies?: Record<string, string> };
+  const modelsPackage = JSON.parse(readFileSync(join(resolvedConsumer("models").dir, "package.json"), "utf8")) as { dependencies?: Record<string, string> };
   const bedrockVersion = modelsPackage.dependencies?.["@aws-sdk/client-bedrock-runtime"]?.replace(/^[^0-9]*/, "");
   const bedrock = installedModule("@aws-sdk/client-bedrock-runtime", bedrockVersion);
   const typesBun = resolve("node_modules", "@types", "bun");
@@ -165,13 +255,8 @@ async function checkTypes(consumer: string): Promise<SdkTypeVerification> {
 
   const srcDir = join(consumer, "src");
   mkdirSync(srcDir, { recursive: true });
-  for (const entry of CONSUMERS) {
-    const source = resolve(entry.source);
-    if (!existsSync(source)) {
-      log(`missing consumer source ${entry.source}`);
-      continue;
-    }
-    cpSync(source, join(srcDir, entry.name), { recursive: true });
+  for (const entry of resolution.consumers) {
+    cpSync(join(entry.dir, "src"), join(srcDir, entry.name), { recursive: true });
   }
 
   const compilerOptions = {
@@ -193,13 +278,7 @@ async function checkTypes(consumer: string): Promise<SdkTypeVerification> {
   } as const;
 
   const consumers: SdkConsumerVerification[] = [];
-  for (const entry of CONSUMERS) {
-    if (!existsSync(join(srcDir, entry.name))) {
-      const message = `missing copied source for ${entry.name}`;
-      log(message);
-      consumers.push({ name: entry.name, ok: false, lines: [message] });
-      continue;
-    }
+  for (const entry of resolution.consumers) {
     const config = `tsconfig.${entry.name}.json`;
     writeJson(join(consumer, config), { compilerOptions, include: [`src/${entry.name}`] });
     log(`typecheck isolated ${entry.name} source against ${SDK_NAME} + ${CORDIS}`);
@@ -218,7 +297,7 @@ async function checkTypes(consumer: string): Promise<SdkTypeVerification> {
     consumers.push({ name: entry.name, ok, lines: output });
   }
 
-  const ok = consumers.length === CONSUMERS.length && consumers.every((entry) => entry.ok);
+  const ok = resolution.ok && consumers.length === SDK_CONSUMERS.length && consumers.every((entry) => entry.ok);
   return { ok, lines, cordisPeer, sdkDir, consumers };
 }
 

@@ -9,5 +9,14 @@
   "capabilities": [
     "contribute_tools",
     "contribute_commands"
-  ]
+  ],
+  "entries": {
+    "Servers": {
+      "name": "mcp-servers",
+      "capabilities": [
+        "contribute_tools",
+        "contribute_commands"
+      ]
+    }
+  }
 }

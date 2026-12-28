@@ -1,17 +1,17 @@
-import { CommandAccess, CommandArgumentType, CommandKind, CommandOrigin, CommandRequires, definePlugin, PluginCapability } from "@agent-harness/kernel";
-import type { ICommandArgument, ICommandEntry, ICommandOutcome } from "@agent-harness/kernel";
-import { Service } from "@deepseek-ai/cordis";
-import type { Context } from "@deepseek-ai/cordis";
+import { mcpBindings } from "./HostBindings";
+import { CommandAccess, CommandArgumentType, CommandKind, CommandOrigin, CommandRequires, definePlugin, PluginCapability } from "@agent-harness/plugin-sdk";
+import type { ICommandArgument, ICommandEntry, ICommandOutcome } from "@agent-harness/plugin-sdk";
+import { Service } from "@agent-harness/plugin-sdk";
+import type { Context } from "@agent-harness/plugin-sdk";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 
-import { AiErrorCode, McpErrorCode, MCP_LOADING } from "@agent-harness/core";
-import type { McpLoading } from "@agent-harness/core";
+import { AiErrorCode } from "@agent-harness/plugin-sdk";
+import type { McpLoading } from "@agent-harness/plugin-sdk";
 import { MCP_VERSION_KIND, McpVersionSource, mcpSnapshotOf } from "./History";
 import type { McpActor } from "./History";
 import { mcpInstallRuntime } from "./Install";
-import { registerRuntime } from "@agent-harness/plugin-tools";
 import { McpOrigin, McpServerError, McpServers, McpStatus, checkPolicy, checkSpec, isSessionOrigin, sessionOrigin } from "./Manager";
 import type { McpPolicy, McpServerSpec, McpServerView } from "./Manager";
 
@@ -35,7 +35,7 @@ export const McpServerOptionSchema = z.looseObject({
   enabled: z.boolean().optional(),
   trustAnnotations: z.boolean().optional(),
   timeoutSeconds: z.number().positive().optional(),
-  loading: z.enum([MCP_LOADING.Always, MCP_LOADING.OnDemand]).optional(),
+  loading: z.lazy(() => z.enum([mcpBindings().MCP_LOADING.Always, mcpBindings().MCP_LOADING.OnDemand])).optional(),
 });
 export type McpServerOption = z.infer<typeof McpServerOptionSchema>;
 
@@ -48,7 +48,7 @@ export function specOf(id: string, option: McpServerOption, origin: string): Mcp
     const command = typeof option.command === "string" ? [option.command, ...(option.args ?? [])] : [...option.command, ...(option.args ?? [])];
     return { ...common, transport: { kind: "stdio", command, env: option.env ?? {}, ...(option.cwd === undefined ? {} : { cwd: option.cwd }) } };
   }
-  throw new McpServerError(McpErrorCode.Invalid, `${id} has neither a url nor a command`);
+  throw new McpServerError(mcpBindings().McpErrorCode.Invalid, `${id} has neither a url nor a command`);
 }
 
 const WHOLE_VARIABLE = /^(Bearer\s+)?\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/;
@@ -64,11 +64,11 @@ const fillAll = (values: Readonly<Record<string, string>> | undefined, folder: s
 export function bundleServerSpec(bundle: string, name: string, raw: unknown, folder: string): McpServerSpec {
   const parsed = McpServerOptionSchema.safeParse(raw);
   if (!parsed.success) {
-    throw new McpServerError(McpErrorCode.Invalid, `${name}: ${parsed.error.issues.map((issue) => issue.message).join("; ")}`);
+    throw new McpServerError(mcpBindings().McpErrorCode.Invalid, `${name}: ${parsed.error.issues.map((issue) => issue.message).join("; ")}`);
   }
   const option = parsed.data;
   if ((option as { type?: unknown }).type === "sse") {
-    throw new McpServerError(McpErrorCode.Invalid, `${name} is an sse server: only http and stdio are supported`);
+    throw new McpServerError(mcpBindings().McpErrorCode.Invalid, `${name} is an sse server: only http and stdio are supported`);
   }
   const id = `${bundle}-${name}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   const headers = fillAll(option.headers, folder);
@@ -117,7 +117,7 @@ export function sessionServerId(sessionId: string, name: string): string {
   const short = sessionId.toLowerCase().replace(/[^a-z0-9]/g, "").slice(-8);
   const mapped = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   if (short === "" || mapped === "" || mapped.length > SESSION_NAME_MAX) {
-    throw new McpServerError(McpErrorCode.Invalid, `"${name}" cannot be a server name: use 1 to ${SESSION_NAME_MAX} letters, digits or hyphens`);
+    throw new McpServerError(mcpBindings().McpErrorCode.Invalid, `"${name}" cannot be a server name: use 1 to ${SESSION_NAME_MAX} letters, digits or hyphens`);
   }
   return `${SESSION_SERVER_PREFIX}-${short}-${mapped}`;
 }
@@ -132,7 +132,7 @@ export interface IMcpConnectInput {
 const UserFile = z.object({
   version: z.literal(1),
   overrides: z.record(z.string(), z.boolean()).default({}),
-  loadings: z.record(z.string(), z.enum([MCP_LOADING.Always, MCP_LOADING.OnDemand])).default({}),
+  loadings: z.record(z.string(), z.lazy(() => z.enum([mcpBindings().MCP_LOADING.Always, mcpBindings().MCP_LOADING.OnDemand]))).default({}),
   servers: z.array(
     z.object({
       id: z.string(),
@@ -252,7 +252,7 @@ export class McpService extends Service {
     const made = specs.map((one): McpServerSpec => {
       const id = sessionServerId(sessionId, one.name);
       if ((one.url === undefined) === (one.command === undefined)) {
-        throw new McpServerError(McpErrorCode.Invalid, `${one.name}: give either a url or a command`);
+        throw new McpServerError(mcpBindings().McpErrorCode.Invalid, `${one.name}: give either a url or a command`);
       }
       const transport: McpServerSpec["transport"] =
         one.url !== undefined
@@ -265,7 +265,7 @@ export class McpService extends Service {
     const seen = new Set<string>();
     for (const spec of made) {
       if (seen.has(spec.id) || this.servers.has(spec.id)) {
-        throw new McpServerError(McpErrorCode.Exists, `${spec.id} is already attached for this session`);
+        throw new McpServerError(mcpBindings().McpErrorCode.Exists, `${spec.id} is already attached for this session`);
       }
       seen.add(spec.id);
     }
@@ -301,7 +301,7 @@ export class McpService extends Service {
       }
     }
     if (input.url === undefined) {
-      throw new McpServerError(McpErrorCode.Invalid, `${input.id} is not declared: give its URL to connect it`);
+      throw new McpServerError(mcpBindings().McpErrorCode.Invalid, `${input.id} is not declared: give its URL to connect it`);
     }
     const spec: McpServerSpec = { id: input.id, transport: { kind: "http", url: input.url, headers: input.headers ?? {} }, enabled: true, trustAnnotations: input.trustAnnotations ?? false, origin: McpOrigin.User };
     checkSpec(spec);
@@ -314,7 +314,7 @@ export class McpService extends Service {
 
   async connectCommand(input: { readonly id: string; readonly command: readonly string[]; readonly env?: Readonly<Record<string, string>>; readonly cwd?: string; readonly trustAnnotations?: boolean }, actor: McpActor = {}): Promise<McpServerView> {
     if (this.servers.has(input.id)) {
-      throw new McpServerError(McpErrorCode.Exists, `${input.id} is already declared: remove it first, or connect it by its id`);
+      throw new McpServerError(mcpBindings().McpErrorCode.Exists, `${input.id} is already declared: remove it first, or connect it by its id`);
     }
     const spec: McpServerSpec = {
       id: input.id,
@@ -343,7 +343,7 @@ export class McpService extends Service {
   async remove(id: string, actor: McpActor = {}): Promise<{ readonly version: number | null }> {
     const spec = this.servers.specOf(id);
     if (spec.origin !== McpOrigin.User) {
-      throw new McpServerError(McpErrorCode.Refused, `${id} is declared in the plugins file or a bundle, not connected by a person: disconnect it, or remove it there`);
+      throw new McpServerError(mcpBindings().McpErrorCode.Refused, `${id} is declared in the plugins file or a bundle, not connected by a person: disconnect it, or remove it there`);
     }
     const seam = this.ctx.get("versions");
     let version: number | null = null;
@@ -372,7 +372,7 @@ function secretResolver(ctx: Context): (reference: string) => Promise<string> {
     const env = /^secret:env:(.+)$/.exec(reference);
     const value = env === null ? undefined : process.env[env[1] ?? ""];
     if (value === undefined || value === "") {
-      throw new McpServerError(McpErrorCode.Invalid, `${reference} names nothing (no secrets seam is mounted: only secret:env: resolves)`);
+      throw new McpServerError(mcpBindings().McpErrorCode.Invalid, `${reference} names nothing (no secrets seam is mounted: only secret:env: resolves)`);
     }
     return value;
   };
@@ -456,7 +456,7 @@ export default definePlugin<IMcpServersOptions>({
       return `Removed ${String(values["server"])}.`;
     });
     if (options.installTool !== false) {
-      await registerRuntime(ctx, mcpInstallRuntime({ connectUrl: (input) => service.connect(input, { source: McpVersionSource.Tool }), connectCommand: (input) => service.connectCommand(input, { source: McpVersionSource.Tool }) }));
+      await mcpBindings().registerRuntime(ctx, mcpInstallRuntime({ connectUrl: (input) => service.connect(input, { source: McpVersionSource.Tool }), connectCommand: (input) => service.connectCommand(input, { source: McpVersionSource.Tool }) }));
     }
   },
 });

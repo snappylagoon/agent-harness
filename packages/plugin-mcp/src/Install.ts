@@ -1,10 +1,12 @@
+import { mcpBindings } from "./HostBindings";
+import type { McpHostBindings } from "@agent-harness/plugin-sdk";
 import { z } from "zod";
 
-import { AiToolAccess, AiToolErrorKind, AiToolFailure, LocalRuntime } from "@agent-harness/agent";
-import { McpErrorCode } from "@agent-harness/core";
 import { McpServerError } from "./Manager";
 import type { McpServerView } from "./Manager";
 
+
+type LocalRuntimeInstance = InstanceType<McpHostBindings["LocalRuntime"]>;
 
 export const MCP_INSTALL_TOOL = "mcp_install";
 
@@ -24,8 +26,8 @@ const Input = z.object({
   trust_read_only: z.boolean().default(false).describe("Run the tools the server marks read-only without asking. Leave false unless the person said they trust the server."),
 });
 
-export function mcpInstallRuntime(installer: McpInstaller): LocalRuntime {
-  const runtime = new LocalRuntime();
+export function mcpInstallRuntime(installer: McpInstaller): LocalRuntimeInstance {
+  const runtime = new (mcpBindings().LocalRuntime)();
   runtime.tool({
     name: MCP_INSTALL_TOOL,
     description:
@@ -35,11 +37,11 @@ export function mcpInstallRuntime(installer: McpInstaller): LocalRuntime {
       "Never put a token or key in a value: give the name of an environment variable (`token_env`, or `secret:env:NAME` in `env`). " +
       "A person approves every call, seeing exactly what will run.",
     input: Input,
-    access: AiToolAccess.Delete,
+    access: mcpBindings().AiToolAccess.Delete,
     timeoutSeconds: 120,
     run: async (input) => {
       if ((input.url === undefined) === (input.command === undefined)) {
-        throw new AiToolFailure(AiToolErrorKind.Input, "invalid_server", "give either `url` or `command`, not both and not neither");
+        throw new (mcpBindings().AiToolFailure)(mcpBindings().AiToolErrorKind.Input, "invalid_server", "give either `url` or `command`, not both and not neither");
       }
       try {
         const view =
@@ -55,7 +57,7 @@ export function mcpInstallRuntime(installer: McpInstaller): LocalRuntime {
         return `connected ${view.id} (${view.transport}, ${view.tools.length} tool(s)): ${names === "" ? "none" : names}`;
       } catch (error) {
         if (error instanceof McpServerError) {
-          throw new AiToolFailure(error.code === McpErrorCode.ConnectFailed ? AiToolErrorKind.Transport : AiToolErrorKind.Input, error.code, error.message);
+          throw new (mcpBindings().AiToolFailure)(error.code === mcpBindings().McpErrorCode.ConnectFailed ? mcpBindings().AiToolErrorKind.Transport : mcpBindings().AiToolErrorKind.Input, error.code, error.message);
         }
         throw error;
       }

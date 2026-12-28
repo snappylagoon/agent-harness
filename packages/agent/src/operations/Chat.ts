@@ -25,7 +25,7 @@ import { selectionKnobs } from "@agent-harness/core/Authoring";
 import type { AiTextSelection } from "@agent-harness/core/Authoring";
 import type { AiOperationInput } from "@agent-harness/core/Authoring";
 import type { SelectableSkill, SelectableTool } from "@agent-harness/core/Authoring";
-import type { KeptFact } from "@agent-harness/core/Authoring";
+import type { FactRuleOptions, KeptFact } from "@agent-harness/core/Authoring";
 import type { ExecutorAnswer, ExecutorCall, ExecutorMap, IOperationExecutor } from "./Executor";
 import type { HistoryItem } from "./History";
 
@@ -34,7 +34,11 @@ export type InputExtras = { readonly extra?: Readonly<Record<string, unknown>>; 
 
 export type TitleInput = InputExtras & { readonly messages: readonly AiMessage[]; readonly about: string };
 export type SessionSummaryInput = InputExtras & { readonly input: AiOperationInput };
-export type TurnSummaryInput = InputExtras & { readonly messages: readonly AiMessage[] };
+export type TurnSummaryInput = InputExtras & {
+  readonly messages: readonly AiMessage[];
+  readonly previousSummary?: string | null;
+  readonly memories?: FactRuleOptions | null;
+};
 export type CommitSummaryInput = InputExtras & { readonly diff: string };
 export type CatalogueInput = InputExtras & {
   readonly incoming: string;
@@ -62,7 +66,13 @@ const RUNNERS: Partial<Record<OperationId, Runner>> = {
     return title(address, input.messages, { ...options, about });
   },
   [OPERATIONS["summaries.session"].id]: (address, input: SessionSummaryInput, options) => summarize(address, input.input, options),
-  [OPERATIONS["summaries.turn"].id]: (address, input: TurnSummaryInput, options) => turnSummary(address, input.messages, options),
+  [OPERATIONS["summaries.turn"].id]: (address, input: TurnSummaryInput, options) =>
+    turnSummary(address, input.messages, {
+      ...options,
+      previousSummary: input.previousSummary ?? null,
+      memories: input.memories ?? null,
+    }),
+  [OPERATIONS["compaction.context"].id]: (address, input: SessionSummaryInput, options) => summarize(address, input.input, options),
   [OPERATIONS["summaries.commit"].id]: (address, input: CommitSummaryInput, options) => commitSummary(address, input.diff, options),
   [OPERATIONS["catalogue.select"].id]: (address, input: CatalogueInput, options, history) =>
     catalogSelect(address, input.incoming, {

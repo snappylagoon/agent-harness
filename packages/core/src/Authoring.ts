@@ -108,7 +108,10 @@ export { newId } from "./Ids";
 export { promptTokens } from "./TextTokens";
 export { roughTokenCounter } from "./Tokens";
 export type { AiCallError } from "./Errors";
-export { messagesOf, saidBlock } from "./operations/Inputs";
+export { messagesOf, saidBlock, transcript } from "./operations/Inputs";
+export { COMPACTION_BUDGET, outputTokensFor } from "./operations/Budget";
+export { SUMMARIZE_PROMPT } from "./operations/Prompts";
+export type { FactRuleOptions } from "./operations/Facts";
 export type { AiOperationInput } from "./operations/Inputs";
 
 // Agent harness authoring leaves: the harness contracts and the core values

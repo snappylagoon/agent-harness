@@ -1,5 +1,5 @@
 Feature: Operations that run outside the agent's nodes use the configuration's prompts
-  The title, the facts and the turn summary of a turn that ran no graph, and the permission check, are called from outside the
+  The title and the facts of a turn that ran no graph, and the permission check, are called from outside the
   nodes. Each takes its prompt as an agent does: the session type's setting, then the prompts source (config/prompts), then the
   built-in default.
 
@@ -17,16 +17,6 @@ Feature: Operations that run outside the agent's nodes use the configuration's p
     Given the prompt source has "op_memory_extract" as "List what is worth keeping, FACTS-FROM-FOLDER."
     When the facts are made after a turn that ran no graph, the model answering '{"facts":[]}'
     Then the last request to the model contains "FACTS-FROM-FOLDER"
-
-  Scenario: the turn summary made after a turn with no graph is sent the folder's prompt
-    Given the prompt source has "op_summaries_turn" as "Record the turn, TURN-FROM-FOLDER."
-    When the turn summary is made after a turn that ran no graph, the model answering '{"summary":"Renamed the module."}'
-    Then the last request to the model contains "TURN-FROM-FOLDER"
-    And the last request to the model does not contain "You write the record of one turn"
-
-  Scenario: with no source the built-in default is sent
-    When the turn summary is made after a turn that ran no graph, the model answering '{"summary":"Renamed the module."}'
-    Then the last request to the model contains "You write the record of one turn"
 
   Scenario: the session type's setting beats the folder
     Given the prompt source has "op_title_generate" as "Folder title, TITLE-FROM-FOLDER."

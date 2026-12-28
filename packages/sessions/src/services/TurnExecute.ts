@@ -220,6 +220,7 @@ export async function* executeClaimed(
       offering: offeringPricesOf(env.client),
       hooks: env.hooks,
       signal: run.signal,
+      now: () => env.clock.now(),
       onSeparator: async (separator) => {
         await events.emit(TurnSeparatorEventSchema, { separator });
       },

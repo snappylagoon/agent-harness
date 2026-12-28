@@ -4,8 +4,8 @@ import { z } from "zod";
 import { AiContextCompactedExtension, type AiContextCompacted } from "@agent-harness/agent/Authoring";
 import { givenStatements } from "@agent-harness/agent/Authoring";
 import { REPO_PREFIX, aiMessageExtensions, type AiMessage, mergedTags, modelTags, normalTag, aiMessageText, OPERATIONS, normalStatement } from "@agent-harness/core";
-import { AiFactsSchema, AiTitleSchema, AiTurnSummarySchema } from "@agent-harness/core/Authoring";
-import type { AiFact } from "@agent-harness/core/Authoring";
+import { AiFactsSchema, AiTitleSchema } from "@agent-harness/core/Authoring";
+import type { AiFact, AiTurnSummary } from "@agent-harness/core/Authoring";
 import { OperationRunStatus, OperationTrigger } from "@agent-harness/core/Authoring";
 import type { OperationRun } from "@agent-harness/core/Authoring";
 import { FIRST_SENTENCE } from "@agent-harness/core/Authoring";
@@ -17,7 +17,8 @@ import { MemoryChangeAction, type SessionMemory, newSessionMemory, newSessionMem
 import { MemoryLabelOrigin, MemoryLabelPurpose, newSessionMemoryLabel } from "./records/MemoryLabel";
 import { MemoryLabelsMode } from "./records/Settings";
 import { memoryLabelsOf, registerMemoryLabel } from "./services/SessionMemoryLabels";
-import { SummaryTrigger, newSessionSummary } from "./records/Summary";
+import { SummaryTrigger, TurnCursorKind, newSessionSummary } from "./records/Summary";
+import type { TurnCursor, TurnSummaryWrite } from "./records/Summary";
 import { SeparatorKind, type TurnSeparator, appendTurnSeparator } from "./Separators";
 import { VectorOwnerKind, newEmbeddingJob } from "./records/Embedding";
 import type { SessionTurn } from "./records/Turn";
@@ -70,13 +71,15 @@ export async function projectRun(scope: ProjectionScope, run: OperationRun): Pro
       const made = SummaryResultSchema.safeParse(run.result);
       return made.success && policy.summary && policy.timelineId !== null ? await summary(scope, run, made.data, policy.timelineId) : {};
     }
-    case OPERATIONS["summaries.turn"].id: {
-      const made = AiTurnSummarySchema.safeParse(run.result);
-      return made.success && policy.turnSummary && policy.timelineId !== null ? await turnSummary(scope, made.data, policy.timelineId) : {};
-    }
     case OPERATIONS["memory.extract"].id: {
       const made = AiFactsSchema.safeParse(run.result);
-      return made.success && policy.memory && policy.timelineId !== null ? await facts(scope, made.data.items, policy.timelineId, run.finishedAt ?? run.startedAt) : {};
+      if (!made.success || !policy.memory || policy.timelineId === null) return {};
+      const refs = await facts(scope, made.data.items, policy.timelineId, run.finishedAt ?? run.startedAt);
+      // A run a person asked for is not the extraction of a turn: it leaves the turn's cursor alone.
+      if (run.trigger !== OperationTrigger.Manual && scope.turnId !== "") {
+        await putTurn(scope, policy.timelineId, { extraction: { through: { kind: TurnCursorKind.Turn }, memoryIds: refs.memoryIds } });
+      }
+      return refs;
     }
     default:
       return {};
@@ -213,36 +216,72 @@ async function compactedSeparator(scope: ProjectionScope, record: AiContextCompa
   };
 }
 
-async function turnSummary(
-  scope: ProjectionScope,
-  made: { readonly text: string; readonly address: string; readonly usage: Spent },
-  timelineId: string,
-): Promise<ProjectedRefs> {
-  const [held] = await scope.uow.summaries.turnSummariesFor([scope.turnId]);
-  if (held !== undefined && held.content !== "" && held.throughMessageId === null) {
-    return {};
+/** What one `summaries.turn` call made for one turn. The two parts apply independently. */
+export type TurnSummaryRecord = {
+  readonly turnId: string;
+  readonly summary?: NonNullable<TurnSummaryWrite["summary"]>;
+  /** `memories` undefined: the call did not ask for them, so the turn is not marked. */
+  readonly extraction?: { readonly through: TurnCursor; readonly memories: AiTurnSummary["memories"] };
+};
+
+export type TurnSummaryRecorded = { readonly memoryIds: readonly string[]; readonly summaryStored: boolean };
+
+function putTurn(scope: ProjectionScope, timelineId: string, parts: Pick<TurnSummaryWrite, "summary" | "extraction">) {
+  return scope.uow.summaries.putTurnSummary({ turnId: scope.turnId, timelineId, sessionId: scope.sessionId, tenant: scope.tenant, ...parts });
+}
+
+const sameCursor = (a: TurnCursor | null, b: TurnCursor): boolean =>
+  a?.kind === TurnCursorKind.Message && b.kind === TurnCursorKind.Message ? a.messageId === b.messageId : a?.kind === b.kind;
+
+/** True when an earlier `memory.extract` run read this turn: turns from before the cursor existed have no other mark. */
+async function extractedByARun(scope: ProjectionScope): Promise<boolean> {
+  const runs = await scope.uow.operationRuns.list({ sessionId: scope.sessionId, turnId: scope.turnId, operation: OPERATIONS["memory.extract"].id, limit: 10 });
+  return runs.some((run) => run.status === OperationRunStatus.Ok && run.trigger !== OperationTrigger.Manual);
+}
+
+/**
+ * Stores the result of a turn summary call: the turn row, and the memories the way `memory.extract` keeps them.
+ * The caller owns the unit and commits it. Cursors only move forward, and memories are kept only when the extraction
+ * cursor moves, so a turn is not extracted twice.
+ */
+export async function recordTurnSummary(owner: ProjectionScope, record: TurnSummaryRecord, at: Date): Promise<TurnSummaryRecorded> {
+  const scope: ProjectionScope = { ...owner, turnId: record.turnId };
+  const timelineId = scope.policy.timelineId;
+  const turn = await scope.uow.turns.get(record.turnId);
+  if (timelineId === null || turn === null || turn.sessionId !== scope.sessionId) {
+    throw new Error(`turn ${record.turnId} cannot be recorded in session ${scope.sessionId}`);
   }
-  const content = redactedText(made.text, scope.screen);
-  if (content === null) {
-    console.warn(`the summary of turn ${scope.turnId} is not kept: the host's screen failed on it`);
-    return {};
+  let summary = record.summary;
+  if (summary !== undefined) {
+    const content = redactedText(summary.content, scope.screen);
+    if (content === null) console.warn(`the summary of turn ${scope.turnId} is not kept: the host's screen failed on it`);
+    summary = content === null ? undefined : { ...summary, content };
   }
-  const { row: kept, summaryStored } = await scope.uow.summaries.putTurnSummary({
-    turnId: scope.turnId,
-    timelineId,
-    sessionId: scope.sessionId,
-    tenant: scope.tenant,
-    summary: { content, producedBy: made.address, tokenCount: made.usage.outputTokens, replacedTokenCount: made.usage.inputTokens },
+  const memories = scope.policy.memory ? record.extraction?.memories : undefined;
+  const through = memories === undefined ? undefined : record.extraction?.through;
+  if (summary === undefined && through === undefined) {
+    return { memoryIds: [], summaryStored: false };
+  }
+  // The first write makes and locks the row, so `held` cannot change under this unit.
+  const { row: held } = await putTurn(scope, timelineId, {});
+  const ran = through !== undefined && held.extracted === null && (await extractedByARun(scope));
+  const cursor: TurnCursor | undefined = ran ? { kind: TurnCursorKind.Turn } : through;
+  const { row, summaryStored } = await putTurn(scope, timelineId, {
+    ...(summary === undefined ? {} : { summary }),
+    ...(cursor === undefined ? {} : { extraction: { through: cursor, memoryIds: [] } }),
   });
-  if (!summaryStored) {
-    return {};
-  }
-  if (scope.embeddingModel !== null) {
+  if (summaryStored && scope.embeddingModel !== null) {
     await scope.uow.embeddingJobs.enqueue(
-      newEmbeddingJob({ ownerKind: VectorOwnerKind.TurnSummary, ownerId: kept.id, tenant: scope.tenant, model: scope.embeddingModel }),
+      newEmbeddingJob({ ownerKind: VectorOwnerKind.TurnSummary, ownerId: row.id, tenant: scope.tenant, model: scope.embeddingModel }),
     );
   }
-  return { turnSummaryId: kept.id };
+  const advanced = through !== undefined && !ran && !sameCursor(held.extracted, through) && sameCursor(row.extracted, through);
+  if (!advanced) {
+    return { memoryIds: [], summaryStored };
+  }
+  const { memoryIds } = await facts(scope, memories ?? [], timelineId, at);
+  await putTurn(scope, timelineId, { extraction: { through, memoryIds } });
+  return { memoryIds, summaryStored };
 }
 
 async function labelRules(scope: ProjectionScope): Promise<{
@@ -294,7 +333,7 @@ async function labelRules(scope: ProjectionScope): Promise<{
   };
 }
 
-async function facts(scope: ProjectionScope, items: readonly AiFact[], timelineId: string, at: Date): Promise<ProjectedRefs> {
+async function facts(scope: ProjectionScope, items: readonly AiFact[], timelineId: string, at: Date): Promise<{ readonly memoryIds: readonly string[] }> {
   const rules = await labelRules(scope);
   const kept = new Set((await scope.uow.memories.active(scope.sessionId)).map((memory) => normalStatement(memory.statement)));
   const turn = (await scope.uow.messages.ofTurns([scope.turnId])).map((stored) => stored.message);

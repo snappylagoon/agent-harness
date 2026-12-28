@@ -182,7 +182,7 @@ const ENTRIES = [
     operation: "turn",
     endpoints: [Chat],
     defaults: {},
-    enabled: false,
+    enabled: true,
     inherits: false,
     options: TurnSummaryOptionsSchema,
     optionDefaults: {},

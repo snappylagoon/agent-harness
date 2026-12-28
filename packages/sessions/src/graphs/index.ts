@@ -18,7 +18,7 @@ export const CHAT = registerGraphKind(
     name: "chat",
     description: "a conversation a person has: history that is summarised as it grows, a title, and memory",
     allows: [TITLE.id, EXTRACT.id, RECALL.id, RESOLVE.id, SUMMARY.id, TURN.id, SELECT.id],
-    projects: ["title", "summary", "memory", "turnSummary"],
+    projects: ["title", "summary", "memory"],
     graphFor: chatGraph,
   }),
 );
@@ -39,7 +39,7 @@ export const OPERATION = registerGraphKind(
     description: "a platform run: its history is not trimmed, it has no title, and it keeps facts as its memory says",
     allows: [EXTRACT.id, RECALL.id, RESOLVE.id, SUMMARY.id, TURN.id],
     strategies: [],
-    projects: ["memory", "turnSummary"],
+    projects: ["memory"],
     graphFor: operationGraph,
   }),
 );

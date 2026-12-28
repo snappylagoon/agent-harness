@@ -252,9 +252,9 @@ steps.step("the journal kept a run of {string} that ended {string}", (world: Sid
   expect(operationEventKindOf(found[0]!.status)).toBe(OperationEventKind.Completed);
 });
 
-const OPERATION_OF = { title: ["title", "generate"], memory: ["memory", "extract"], turnSummary: ["summaries", "turn"] } as const;
+const OPERATION_OF = { title: ["title", "generate"], memory: ["memory", "extract"] } as const;
 
-async function afterTurn(world: SideWorld, flag: "title" | "memory" | "turnSummary", reply: string): Promise<void> {
+async function afterTurn(world: SideWorld, flag: "title" | "memory", reply: string): Promise<void> {
   const [aspect, name] = OPERATION_OF[flag];
   const held = (world.operations[aspect] ?? {}) as { operations?: Record<string, object> };
   world.operations = { ...world.operations, [aspect]: { ...held, enabled: true, operations: { ...held.operations, [name]: { ...held.operations?.[name], enabled: true } } } };
@@ -268,7 +268,7 @@ async function afterTurn(world: SideWorld, flag: "title" | "memory" | "turnSumma
     client: null,
     screen: null,
     prompts: world.prompts,
-    uow: { operationRuns: { recent: async () => [] } },
+    uow: { sessions: { get: async () => null }, operationRuns: { recent: async () => [] }, summaries: { turnSummariesFor: async () => [] } },
     clock: { now: () => new Date(0) },
   } as unknown as SessionEnv;
   const session = { id: "ses_1", tenant: "t", title: null } as unknown as Session;
@@ -279,10 +279,6 @@ async function afterTurn(world: SideWorld, flag: "title" | "memory" | "turnSumma
 steps.step("the title is made after a turn that ran no graph, the model answering {string}", (world: SideWorld, reply: string) => afterTurn(world, "title", reply));
 
 steps.step("the facts are made after a turn that ran no graph, the model answering {string}", (world: SideWorld, reply: string) => afterTurn(world, "memory", reply));
-
-steps.step("the turn summary is made after a turn that ran no graph, the model answering {string}", (world: SideWorld, reply: string) =>
-  afterTurn(world, "turnSummary", reply),
-);
 
 steps.step("the permission check judges a write in auto mode, the model answering {string}", async (world: SideWorld, reply: string) => {
   const generator = new ScriptedGenerator(toolCall("save"), answer(reply), answer("Saved."));

@@ -11,7 +11,7 @@ import { latestRunOf, operationHistoryOf, recordPersonRun } from "@agent-harness
 import { START, fresh, seedSession, seedTurn } from "../db/support";
 import { attemptOf, made, runEvent } from "./RunSupport";
 
-const POLICY = { memory: true, summary: true, turnSummary: true, title: true } as const;
+const POLICY = { memory: true, summary: true, title: true } as const;
 
 async function world() {
   const store = fresh();
@@ -30,7 +30,7 @@ describe("what each operation's run projects", () => {
   const PROJECTIONS: readonly [OperationId, (w: World) => unknown, (w: World) => Promise<unknown>, unknown][] = [
     ["title.generate", () => made.title("Trip to Lisbon"), async (w) => (await w.uow.sessions.get(w.session.id))?.title, "Trip to Lisbon"],
     ["memory.extract", () => made.facts({ text: "Ann uses bun" }), async (w) => (await w.uow.memories.active(w.session.id)).map((m) => m.statement), ["Ann uses bun"]],
-    ["summaries.turn", () => made.turnSummary("Ann asked about bun"), async (w) => ((await w.uow.summaries.turnSummariesFor([w.turn.id]))[0] ?? null)?.content, "Ann asked about bun"],
+    ["summaries.turn", () => made.turnSummary("Ann asked about bun"), async (w) => (await w.uow.summaries.turnSummariesFor([w.turn.id])).length, 0],
     ["summaries.session", () => made.summary("the gist", []), async (w) => (await w.uow.summaries.latest(w.session.id, w.timeline.id))?.content, "the gist"],
     ["summaries.commit", () => ({ message: "Fix parser edge case" }), async () => null, null],
     ["compaction.context", () => ({}), async () => null, null],

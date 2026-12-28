@@ -66,7 +66,7 @@ async function liveClient(): Promise<IAiGenerator | null> {
   }
   const offering = model.slice(model.indexOf(":") + 1);
   const listed = await aws("bedrock", "list-inference-profiles", "--region", REGION, "--query", "inferenceProfileSummaries[].inferenceProfileId", "--output", "text");
-  if (listed.code !== 0 || !listed.out.split(/s+/).includes(offering)) {
+  if (listed.code !== 0 || !listed.out.split(/\s+/).includes(offering)) {
     console.error(`Bedrock in ${REGION} does not list the inference profile ${offering} for ${PROFILE}`);
     return null;
   }

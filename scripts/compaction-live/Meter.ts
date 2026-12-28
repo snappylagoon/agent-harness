@@ -98,7 +98,7 @@ export class Meter {
       return;
     }
     for await (const event of inner.stream(open.request, options)) {
-      yield isAiCallError(event) || "usage" in event ? this.close(open.operation, event as AiTurn | AiCallError) : event;
+      yield isAiCallError(event) || ("usage" in event && "stopReason" in event) ? this.close(open.operation, event as AiTurn | AiCallError) : event;
     }
   }
 

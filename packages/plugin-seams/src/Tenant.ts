@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import { Service, definePlugin } from "@agent-harness/kernel";
-import type { Context, ITenantService } from "@agent-harness/kernel";
+import { Service, definePlugin } from "@agent-harness/plugin-sdk";
+import type { Context, ITenantService } from "@agent-harness/plugin-sdk";
 
 export const DEFAULT_TENANT = "default";
 

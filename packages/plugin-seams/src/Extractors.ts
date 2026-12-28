@@ -1,10 +1,10 @@
 import { z } from "zod";
 
-import { Service, definePlugin } from "@agent-harness/kernel";
-import type { Context, IExtractorsService } from "@agent-harness/kernel";
+import { Service, definePlugin } from "@agent-harness/plugin-sdk";
+import type { Context, IExtractorsService } from "@agent-harness/plugin-sdk";
 
-import { defaultExtractors } from "@agent-harness/plugin-extractors";
-import { FileExtractors } from "@agent-harness/sessions/files/Extractor";
+import { defaultExtractors } from "./HostBindings";
+import { FileExtractors } from "@agent-harness/plugin-sdk";
 
 export const ExtractorsOptionsSchema = z.strictObject({
   defaults: z.boolean().optional(),

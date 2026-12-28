@@ -1,14 +1,14 @@
 import { z } from "zod";
 
-import { Service, definePlugin } from "@agent-harness/kernel";
-import type { Context, IFilesService } from "@agent-harness/kernel";
-import { envOnlyStore, liveRedactor, liveSecrets, secretRef } from "@agent-harness/plugin-secrets";
+import { Service, definePlugin } from "@agent-harness/plugin-sdk";
+import type { Context, IFilesService } from "@agent-harness/plugin-sdk";
+import { envOnlyStore, liveRedactor, liveSecrets, secretRef } from "./HostBindings";
 
-import { isSecretRef, parseSecretRef } from "@agent-harness/sessions/secrets/SecretStore";
-import type { ISecretRedactor, ISecretStore } from "@agent-harness/sessions/secrets/SecretStore";
+import { isSecretRef, parseSecretRef } from "@agent-harness/plugin-sdk";
+import type { ISecretRedactor, ISecretStore } from "@agent-harness/plugin-sdk";
 
 import { liveTenant } from "./Tenant";
-import { LocalFileStore, MemoryFileStore, S3FileStore, type IFileStore } from "@agent-harness/sessions/FileStores";
+import { LocalFileStore, MemoryFileStore, S3FileStore, type IFileStore } from "@agent-harness/plugin-sdk";
 
 export const FilesOptionsSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("local"), directory: z.string().min(1) }),

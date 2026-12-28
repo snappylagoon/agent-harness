@@ -6,5 +6,31 @@
   "author": "Agent Harness",
   "category": "other",
   "experimental": false,
-  "capabilities": []
+  "capabilities": [],
+  "entries": {
+    "Access": {
+      "name": "access"
+    },
+    "Embedding": {
+      "name": "embedding"
+    },
+    "Extractors": {
+      "name": "extractors"
+    },
+    "Files": {
+      "name": "files"
+    },
+    "LocalTranscriber": {
+      "name": "localTranscriber"
+    },
+    "Screen": {
+      "name": "screen"
+    },
+    "Tenant": {
+      "name": "tenant"
+    },
+    "TraceStore": {
+      "name": "traceStore"
+    }
+  }
 }

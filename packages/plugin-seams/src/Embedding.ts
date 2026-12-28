@@ -1,10 +1,10 @@
 import { z } from "zod";
 
-import { Service, definePlugin } from "@agent-harness/kernel";
-import type { Context, IEmbeddingService } from "@agent-harness/kernel";
+import { Service, definePlugin } from "@agent-harness/plugin-sdk";
+import type { Context, IEmbeddingService } from "@agent-harness/plugin-sdk";
 
-import { type MemoryEmbedding } from "@agent-harness/sessions/services";
-import { MemoryEmbeddingSchema } from "@agent-harness/sessions/MemoryQuery";
+import { type MemoryEmbedding } from "@agent-harness/plugin-sdk";
+import { MemoryEmbeddingSchema } from "@agent-harness/plugin-sdk";
 
 export const EmbeddingOptionsSchema = z.strictObject({
   model: z.string().min(1).default("none"),

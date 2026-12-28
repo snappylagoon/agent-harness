@@ -1,5 +1,5 @@
-import { Service, definePlugin } from "@agent-harness/kernel";
-import type { Context, IScreenService } from "@agent-harness/kernel";
+import { Service, definePlugin } from "@agent-harness/plugin-sdk";
+import type { Context, IScreenService } from "@agent-harness/plugin-sdk";
 
 export type ScreenOptions = {
   readonly text: (text: string) => string;

@@ -14,3 +14,5 @@ export { default as extractorsSeam, ExtractorsOptionsSchema, ExtractorsService, 
 export type { ExtractorsOptions, ExtractorsPluginOptions } from "./Extractors";
 export { default as localTranscriberSeam, LocalTranscriberService } from "./LocalTranscriber";
 export type { LocalTranscriberOptions } from "./LocalTranscriber";
+export { configureSeamBindings } from "./HostBindings";
+export type { SeamBindings } from "./HostBindings";

@@ -1,5 +1,5 @@
-import { Service, definePlugin } from "@agent-harness/kernel";
-import type { Context } from "@agent-harness/kernel";
+import { Service, definePlugin } from "@agent-harness/plugin-sdk";
+import type { Context } from "@agent-harness/plugin-sdk";
 
 export interface LocalTranscriberPort {
   availability(model?: string): { available: true } | { available: false; reason: string };

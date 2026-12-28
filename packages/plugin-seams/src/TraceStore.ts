@@ -1,10 +1,10 @@
 import { z } from "zod";
 
-import { Service, definePlugin } from "@agent-harness/kernel";
-import type { Context, ITraceStoreService } from "@agent-harness/kernel";
+import { Service, definePlugin } from "@agent-harness/plugin-sdk";
+import type { Context, ITraceStoreService } from "@agent-harness/plugin-sdk";
 
-import { LocalTraceStore } from "@agent-harness/sessions/Trace";
-import type { TraceSettings } from "@agent-harness/sessions/Trace";
+import { LocalTraceStore } from "@agent-harness/plugin-sdk";
+import type { TraceSettings } from "@agent-harness/plugin-sdk";
 
 export const TraceStoreOptionsSchema = z.strictObject({
   directory: z.string().min(1),

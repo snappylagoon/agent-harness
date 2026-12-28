@@ -1,8 +1,8 @@
-import { Service, definePlugin } from "@agent-harness/kernel";
-import type { Context, IAccessService } from "@agent-harness/kernel";
+import { Service, definePlugin } from "@agent-harness/plugin-sdk";
+import type { Context, IAccessService } from "@agent-harness/plugin-sdk";
 
-import { OwnerOnly, canConfigureTypes, projectAllowed } from "@agent-harness/sessions/Access";
-import type { IAccessPolicy } from "@agent-harness/sessions/Access";
+import { OwnerOnly, canConfigureTypes, projectAllowed } from "@agent-harness/plugin-sdk";
+import type { IAccessPolicy } from "@agent-harness/plugin-sdk";
 import { liveTenant } from "./Tenant";
 
 export type AccessOptions = {

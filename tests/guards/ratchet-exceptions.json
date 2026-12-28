@@ -62,8 +62,6 @@
     "host->core": 1,
     "host->sessions": 13,
     "host->storage": 1,
-    "plugin-agent->agent": 8,
-    "plugin-agent->core": 3,
     "sessions->agent": 83,
     "sessions->core": 136,
     "storage->agent": 2,
@@ -134,10 +132,7 @@
   "sessionAccess": {},
   "pluginJson": {},
   "pluginRelativeEscape": {},
-  "pluginDeepImport": {
-    "plugin-agent->agent": 8,
-    "plugin-agent->core": 3
-  },
+  "pluginDeepImport": {},
   "syncSpawn": {
     "apps/agent-harness-api/src/Version.ts": 1,
     "packages/agent/src/tools/WindowsEnvironment.ts": 1,

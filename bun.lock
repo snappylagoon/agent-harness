@@ -363,6 +363,7 @@
         "@agent-harness/plugin-models": "workspace:*",
         "@agent-harness/plugin-prompts": "workspace:*",
         "@agent-harness/plugin-providers": "workspace:*",
+        "@agent-harness/plugin-script-tools": "workspace:*",
         "@agent-harness/plugin-sdk": "workspace:*",
         "@agent-harness/plugin-seams": "workspace:*",
         "@agent-harness/plugin-secrets": "workspace:*",
@@ -373,6 +374,7 @@
         "@agent-harness/plugin-ui": "workspace:*",
         "@agent-harness/project-git": "workspace:*",
         "@agent-harness/protocol": "workspace:*",
+        "@agent-harness/script-runner": "workspace:*",
         "@agent-harness/sessions": "workspace:*",
         "@agent-harness/storage": "workspace:*",
         "@agent-harness/webhooks": "workspace:*",
@@ -463,18 +465,16 @@
       "name": "@agent-harness/plugin-agent",
       "version": "0.1.0",
       "dependencies": {
-        "@agent-harness/agent": "workspace:*",
-        "@agent-harness/core": "workspace:*",
-        "@agent-harness/kernel": "workspace:*",
-        "@agent-harness/plugin-harnesses": "workspace:*",
-        "@agent-harness/plugin-providers": "workspace:*",
-        "@agent-harness/plugin-skills": "workspace:*",
-        "@agent-harness/plugin-tools": "workspace:*",
         "ajv": "^8.20.0",
       },
       "devDependencies": {
+        "@deepseek-ai/cordis": "4.1.0",
         "@types/bun": "^1.4.5",
         "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "~4.1.0",
       },
     },
     "packages/plugin-agents": {
@@ -729,16 +729,17 @@
       "name": "@agent-harness/plugin-mcp",
       "version": "0.1.0",
       "dependencies": {
-        "@agent-harness/agent": "workspace:*",
-        "@agent-harness/core": "workspace:*",
-        "@agent-harness/kernel": "workspace:*",
-        "@agent-harness/plugin-tools": "workspace:*",
         "zod": "^4.6.7",
       },
       "devDependencies": {
+        "@deepseek-ai/cordis": "4.1.0",
         "@modelcontextprotocol/sdk": "^1.32.2",
         "@types/bun": "^1.4.5",
         "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "~4.1.0",
       },
     },
     "packages/plugin-models": {
@@ -814,16 +815,17 @@
       "name": "@agent-harness/plugin-script-tools",
       "version": "0.1.0",
       "dependencies": {
-        "@agent-harness/agent": "workspace:*",
-        "@agent-harness/core": "workspace:*",
-        "@agent-harness/kernel": "workspace:*",
-        "@agent-harness/script-runner": "workspace:*",
         "ajv": "^8.20.0",
         "zod": "^4.6.7",
       },
       "devDependencies": {
+        "@deepseek-ai/cordis": "4.1.0",
         "@types/bun": "^1.4.5",
         "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "~4.1.0",
       },
     },
     "packages/plugin-sdk": {
@@ -836,6 +838,7 @@
         "@agent-harness/kernel": "workspace:*",
         "@agent-harness/project-git": "workspace:*",
         "@agent-harness/protocol": "workspace:*",
+        "@agent-harness/script-runner": "workspace:*",
         "@agent-harness/sessions": "workspace:*",
         "@agent-harness/storage": "workspace:*",
       },

@@ -1,22 +1,22 @@
 import { describe, expect, test } from "bun:test";
-import { AiAgent } from "../src/Agent";
+import { AiAgent } from "@agent-harness/agent/Agent";
 import {
   AgentAssignmentRuntime, AssignmentRefused, MAX_SUBAGENT_DEPTH,
   SUBAGENT_CAP_REACHED_CODE, SUBAGENT_TREE_FULL_CODE, checkAssignments, subagentDepthOf,
-} from "../src/AgentAssignments";
-import type { AgentAssignment, IAgentAssignmentRunner } from "../src/AgentAssignments";
-import { AiDelegateRuntime, AiDelegateRefused, DELEGATE_CAP_REACHED_CODE, DELEGATE_TREE_FULL_CODE } from "../src/Delegates";
-import type { IAiDelegateRunner } from "../src/Delegates";
-import { AiToolInvocationSchema, aiToolListOf, AiToolAccess } from "../src/tools/Contract";
-import { AiHost } from "../src/harness/Host";
-import { servicesOf } from "../../../tests/agent/harnessSupport";
-import { AiJobs } from "../src/tools/JobsMemory";
-import { AiToolRouter } from "../src/tools/Router";
-import { AiPermissionMode } from "../src/tools/Permissions";
-import { tool } from "../src/tools/Local";
+} from "@agent-harness/agent/AgentAssignments";
+import type { AgentAssignment, IAgentAssignmentRunner } from "@agent-harness/agent/AgentAssignments";
+import { AiDelegateRuntime, AiDelegateRefused, DELEGATE_CAP_REACHED_CODE, DELEGATE_TREE_FULL_CODE } from "@agent-harness/agent/Delegates";
+import type { IAiDelegateRunner } from "@agent-harness/agent/Delegates";
+import { AiToolInvocationSchema, aiToolListOf, AiToolAccess } from "@agent-harness/agent/tools/Contract";
+import { AiHost } from "@agent-harness/agent/harness/Host";
+import { servicesOf } from "./harnessSupport";
+import { AiJobs } from "@agent-harness/agent/tools/JobsMemory";
+import { AiToolRouter } from "@agent-harness/agent/tools/Router";
+import { AiPermissionMode } from "@agent-harness/agent/tools/Permissions";
+import { tool } from "@agent-harness/agent/tools/Local";
 import { z } from "zod";
 import { AGENT_START, AiErrorCode } from "@agent-harness/core";
-import { answer, ScriptedGenerator, toolCall } from "../../../tests/agent/EngineSupport";
+import { answer, ScriptedGenerator, toolCall } from "./EngineSupport";
 
 const child = () => new AiAgent("child", { model: "test:m", client: new ScriptedGenerator(answer("done")) });
 const response = await child().request("fixture");

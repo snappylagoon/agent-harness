@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 import {
   subagentSlotsOf, delegateSlotsOf, defaultRunningSubagents, defaultRunningDelegates,
   setDefaultRunningSubagents, setDefaultRunningDelegates, raiseHostLimits,
-} from "../src/Slots";
-import { TurnHooks } from "../src/hooks/TurnHooks";
-import { AiJobState, AssignmentResultStatus, DelegateResultStatus, jobResultText } from "../src/tools/Jobs";
+} from "@agent-harness/agent/Slots";
+import { TurnHooks } from "@agent-harness/agent/hooks/TurnHooks";
+import { AiJobState, AssignmentResultStatus, DelegateResultStatus, jobResultText } from "@agent-harness/agent/tools/Jobs";
 
 describe("subagent slot compatibility", () => {
   test("legacy and canonical calls share admission, cancellation and idle cleanup", async () => {

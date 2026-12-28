@@ -191,7 +191,7 @@ export function lintEngine(root: string): Diagnostic[] {
   const packages = discover(root);
   const version = (file: string): string => JSON.parse(readFileSync(join(root, file, "package.json"), "utf8")).version;
   const host = version(".");
-  const sdk = existsSync(join(root, "packages/plugin-sdk/package.json")) ? version("packages/plugin-sdk") : host;
+  const sdk = existsSync(join(root, "packages/plugin-sdk/package.json")) ? version("packages/plugin-sdk") : undefined;
   const byFolder = new Map<string, WorkspacePackage>();
   for (const pkg of packages) {
     byFolder.set(pkg.folder, pkg);

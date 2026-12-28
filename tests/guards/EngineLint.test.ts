@@ -178,34 +178,104 @@ describe("the engine boundary on this checkout", () => {
   }, SCAN_TIMEOUT_MS);
 });
 
+type EngineFixture = {
+  readonly hostVersion?: string;
+  readonly sdkVersion?: string;
+  readonly sdkPeer?: string;
+  readonly minHostVersion?: string;
+};
+
+const writeEngineFixture = (fixture: EngineFixture = {}): string => {
+  const root = mkdtempSync(join(tmpdir(), "engine-lint-"));
+  mkdirSync(join(root, "packages/plugin-fixture/src"), { recursive: true });
+  mkdirSync(join(root, "packages/plugin-fixture/node_modules/@agent-harness/core"), { recursive: true });
+  writeFileSync(join(root, "package.json"), JSON.stringify({ name: "fixture-root", version: fixture.hostVersion ?? "0.1.0" }));
+  writeFileSync(
+    join(root, "packages/plugin-fixture/package.json"),
+    JSON.stringify({
+      name: "@agent-harness/plugin-fixture",
+      version: "0.1.0",
+      exports: { ".": "./src/index.ts", "./*": { repo: "./src/*.ts" } },
+      dependencies: { "@agent-harness/core": "workspace:*" },
+      ...(fixture.sdkPeer === undefined ? {} : { peerDependencies: { "@agent-harness/plugin-sdk": fixture.sdkPeer } }),
+    }),
+  );
+  if (fixture.minHostVersion !== undefined) {
+    writeFileSync(
+      join(root, "packages/plugin-fixture/plugin.json"),
+      JSON.stringify({
+        id: "fixture",
+        title: "Fixture",
+        description: "A fixture.",
+        version: "0.1.0",
+        min_host_version: fixture.minHostVersion,
+      }),
+    );
+  }
+  writeFileSync(
+    join(root, "packages/plugin-fixture/node_modules/@agent-harness/core/package.json"),
+    JSON.stringify({ name: "@agent-harness/core", version: "0.1.0", exports: { ".": "./index.js" } }),
+  );
+  writeFileSync(join(root, "packages/plugin-fixture/node_modules/@agent-harness/core/index.js"), "export const x = 1;\n");
+  writeFileSync(join(root, "packages/plugin-fixture/src/index.ts"), 'import { x } from "@agent-harness/core";\nexport { x };\n');
+  if (fixture.sdkVersion !== undefined) {
+    mkdirSync(join(root, "packages/plugin-sdk/src"), { recursive: true });
+    writeFileSync(
+      join(root, "packages/plugin-sdk/package.json"),
+      JSON.stringify({ name: "@agent-harness/plugin-sdk", version: fixture.sdkVersion, exports: { ".": "./src/index.ts" } }),
+    );
+    writeFileSync(join(root, "packages/plugin-sdk/src/index.ts"), "export const sdk = true;\n");
+  }
+  return root;
+};
+
+const inspectFixture = (fixture: EngineFixture = {}) => {
+  const root = writeEngineFixture(fixture);
+  try {
+    return lintEngine(root);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+};
+
 describe("the engine boundary without an installed plugin SDK package", () => {
   test("guards the missing SDK manifest while keeping plugin and manifest rules", () => {
-    const root = mkdtempSync(join(tmpdir(), "engine-lint-"));
-    try {
-      mkdirSync(join(root, "packages/plugin-fixture/src"), { recursive: true });
-      mkdirSync(join(root, "packages/plugin-fixture/node_modules/@agent-harness/core"), { recursive: true });
-      writeFileSync(join(root, "package.json"), JSON.stringify({ name: "fixture-root", version: "0.1.0" }));
-      writeFileSync(
-        join(root, "packages/plugin-fixture/package.json"),
-        JSON.stringify({
-          name: "@agent-harness/plugin-fixture",
-          version: "0.1.0",
-          exports: { ".": "./src/index.ts", "./*": { repo: "./src/*.ts" } },
-          dependencies: { "@agent-harness/core": "workspace:*" },
-        }),
-      );
-      writeFileSync(
-        join(root, "packages/plugin-fixture/node_modules/@agent-harness/core/package.json"),
-        JSON.stringify({ name: "@agent-harness/core", version: "0.1.0", exports: { ".": "./index.js" } }),
-      );
-      writeFileSync(join(root, "packages/plugin-fixture/node_modules/@agent-harness/core/index.js"), "export const x = 1;\n");
-      writeFileSync(join(root, "packages/plugin-fixture/src/index.ts"), 'import { x } from "@agent-harness/core";\nexport { x };\n');
-      const diagnostics = lintEngine(root);
-      expect(diagnostics.some((d) => d.rule === "plugin-import-engine")).toBe(true);
-      expect(diagnostics.some((d) => d.rule === "plugin-repo-only-export")).toBe(true);
-      expect(diagnostics.some((d) => d.rule === "workspace-protocol")).toBe(true);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
+    const diagnostics = inspectFixture();
+    expect(diagnostics.some((d) => d.rule === "plugin-import-engine")).toBe(true);
+    expect(diagnostics.some((d) => d.rule === "plugin-repo-only-export")).toBe(true);
+    expect(diagnostics.some((d) => d.rule === "workspace-protocol")).toBe(true);
+    expect(diagnostics.some((d) => d.rule === "sdk-peer-incompatible")).toBe(false);
+  });
+
+  test.each([
+    ["without a declared SDK peer", {}, false],
+    ["with a declared SDK peer", { sdkPeer: "^0.1.0" }, true],
+  ] as const)("the absent SDK %s never substitutes the host version", (_label, peer, diagnosed) => {
+    const diagnostics = inspectFixture({ ...peer, minHostVersion: "9.9.9" });
+    expect(diagnostics.filter((d) => d.rule === "sdk-peer-incompatible").map((d) => d.specifier)).toEqual(diagnosed ? ["^0.1.0"] : []);
+    if (diagnosed) {
+      const [peerDiagnostic] = diagnostics.filter((d) => d.rule === "sdk-peer-incompatible");
+      expect(peerDiagnostic!.fix).toContain("no @agent-harness/plugin-sdk package is available");
     }
+    expect(diagnostics.some((d) => d.rule === "host-too-old")).toBe(true);
+    expect(diagnostics.some((d) => d.rule === "plugin-import-engine")).toBe(true);
+  });
+
+  test.each([
+    ["a peer accepting the divergent SDK version", "^2.0.0", false],
+    ["a peer accepting only the host version", "^1.0.0", true],
+  ] as const)("a present SDK is checked instead of the host version: %s", (_label, sdkPeer, diagnosed) => {
+    const diagnostics = inspectFixture({ hostVersion: "1.0.0", sdkVersion: "2.0.0", sdkPeer });
+    expect(diagnostics.filter((d) => d.rule === "sdk-peer-incompatible").map((d) => d.specifier)).toEqual(diagnosed ? [sdkPeer] : []);
+    if (diagnosed) {
+      const [peerDiagnostic] = diagnostics.filter((d) => d.rule === "sdk-peer-incompatible");
+      expect(peerDiagnostic!.fix).toContain("SDK version 2.0.0");
+    }
+  });
+
+  test("host minima still use the host version when the SDK differs", () => {
+    const diagnostics = inspectFixture({ hostVersion: "1.0.0", sdkVersion: "2.0.0", sdkPeer: "^2.0.0", minHostVersion: "2.0.0" });
+    expect(diagnostics.some((d) => d.rule === "host-too-old" && d.specifier === "2.0.0")).toBe(true);
+    expect(diagnostics.some((d) => d.rule === "sdk-peer-incompatible")).toBe(false);
   });
 });

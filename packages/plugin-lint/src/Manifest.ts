@@ -235,13 +235,26 @@ function lintDependencies(pkg: JsonRecord, owner: string, out: Diagnostic[]): vo
   }
 }
 
-function lintSdkPeer(pkg: JsonRecord, sdkVersion: string, owner: string, out: Diagnostic[]): void {
+/** Checks a declared SDK peer against the SDK version; an absent SDK is diagnosed, never replaced by the host version. */
+function lintSdkPeer(pkg: JsonRecord, sdkVersion: string | undefined, owner: string, out: Diagnostic[]): void {
   const peers = pkg.peerDependencies;
   if (typeof peers !== "object" || peers === null || Array.isArray(peers)) {
     return;
   }
   const peer = (peers as JsonRecord)[SDK_PACKAGE];
   if (typeof peer !== "string") {
+    return;
+  }
+  if (sdkVersion === undefined) {
+    out.push(
+      diagnostic(
+        ManifestRule.SdkPeerIncompatible,
+        PACKAGE_FILE,
+        peer,
+        owner,
+        `no ${SDK_PACKAGE} package is available here to verify the peer "${peer}"; check it against the plugin SDK version`,
+      ),
+    );
     return;
   }
   let satisfied = false;
@@ -389,7 +402,7 @@ function mapManifestError(error: ManifestError, owner: string): Diagnostic {
   return diagnostic(ManifestRule.ManifestInvalid, MANIFEST_FILE, error.path, owner, error.message);
 }
 
-export function lintManifest(root: string, hostVersion: string, sdkVersion: string): Diagnostic[] {
+export function lintManifest(root: string, hostVersion: string, sdkVersion: string | undefined): Diagnostic[] {
   const out: Diagnostic[] = [];
   const pkg = readPackage(root);
   if (!pkg.ok) {

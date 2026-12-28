@@ -35,7 +35,7 @@ function workspaceInfos(root: string): readonly WorkspaceInfo[] {
   } catch {
     return [];
   }
-  const out: WorkspaceInfo[] = [];
+  const raw: { readonly dirRel: string; readonly logical: string; readonly folder: string }[] = [];
   for (const one of packages) {
     const dirAbs = resolve(one.dir);
     const dirRel = relative(root, dirAbs).replaceAll("\\", "/");
@@ -45,10 +45,20 @@ function workspaceInfos(root: string): readonly WorkspaceInfo[] {
     const folder = basename(dirAbs);
     const name = one.name;
     const logical = name.startsWith("@") && name.includes("/") ? name.slice(name.indexOf("/") + 1) : name;
-    const shortNames = [...new Set([logical, folder].filter((value) => value.length > 0))];
-    out.push({ dirRel, shortNames });
+    raw.push({ dirRel, logical, folder });
   }
-  return out;
+  const logicalNames = new Set(raw.map((one) => one.logical));
+  const folderCounts = new Map<string, number>();
+  for (const one of raw) {
+    folderCounts.set(one.folder, (folderCounts.get(one.folder) ?? 0) + 1);
+  }
+  return raw.map(({ dirRel, logical, folder }) => {
+    // A folder alias (for example `agent` for `plugins/agent`) must not collide
+    // with another workspace's package identity (`packages/agent`) or become
+    // ambiguous when two workspaces share one folder name.
+    const alias = folder !== logical && !logicalNames.has(folder) && (folderCounts.get(folder) ?? 0) === 1 ? [folder] : [];
+    return { dirRel, shortNames: [...new Set([logical, ...alias].filter((value) => value.length > 0))] };
+  });
 }
 
 function trackedFileNames(root: string): ReadonlySet<string> {

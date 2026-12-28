@@ -31,6 +31,8 @@ function fixture(): string {
     ["sdks/agent-harness-ui-sdk", "@agent-harness/ui-sdk", ["src/Template.ts"]],
     ["sdks/agent-harness-client-sdk", "@agent-harness/client-sdk", ["src/testing/index.ts"]],
     ["plugins/clock", "@agent-harness/plugin-clock", ["src/System.ts"]],
+    ["packages/agent", "@agent-harness/agent", ["src/index.ts", "src/Agent.ts"]],
+    ["plugins/agent", "@agent-harness/plugin-agent", ["src/index.ts", "src/PluginOnly.ts"]],
     ["tooling/plugin-lint", "@agent-harness/plugin-lint", ["src/Engine.ts"]],
   ];
   for (const [dir, name, files] of packages) {
@@ -97,5 +99,20 @@ describe("CheckDocs workspace path discovery", () => {
     ]);
     expect(problems.filter((problem) => problem.kind === "link").map((problem) => problem.text)).toEqual(["../plugins/missing/README.md"]);
     expect(problems.some((problem) => problem.text.includes("unknown/missing.ts"))).toBe(false);
+  });
+
+  test("prevents the plugin folder alias agent from hiding the engine agent package", () => {
+    const root = fixture();
+    writeText(root, "docs/Agent.md", [
+      "# Agent",
+      "",
+      "Engine: `agent/src/index.ts`, `agent/Agent.ts`, `packages/agent/src/Agent.ts`.",
+      "Plugin: `plugin-agent/src/index.ts`, `plugins/agent/src/PluginOnly.ts`.",
+      "Wrong alias: `agent/PluginOnly.ts`.",
+      "",
+    ].join("\n"));
+
+    const problems = checkDocs(root).filter((problem) => problem.kind === "path" && problem.file === "docs/Agent.md");
+    expect(problems.map((problem) => problem.text)).toEqual(["agent/PluginOnly.ts"]);
   });
 });

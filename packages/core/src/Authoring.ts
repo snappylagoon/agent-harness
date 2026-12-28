@@ -54,6 +54,21 @@ export const OLLAMA = ConverterProtocol.Ollama;
 export type { AiTokenCounter } from "./Tokens";
 export { AiToolSchema } from "./ToolDefinition";
 
+// Provider and seam authoring leaves. Each name comes from its narrow leaf;
+// concrete bindings, default provider tables and protocol factories stay with
+// the host instead of this entry.
+export { TRANSCRIBE_CPP } from "./bindings/Names";
+export type { SecretResolver } from "./bindings/Credentials";
+export { AnthropicAuth, parseAnthropicModels } from "./bindings/anthropic/Binding";
+export type { DiscoveredAnthropicModel, DiscoveredModelCache } from "./bindings/anthropic/Binding";
+export { OPENAI_BASE_URL } from "./bindings/openai/Binding";
+export { OpenAiDialect } from "./converters/openai/OpenAiWire";
+export { ChatFinishReason, ReasoningDetailType } from "./converters/Converter";
+export { BINDING_SHAPE_CHAT } from "./Execution";
+export { EMPTY_MODEL_FILES } from "./models/File";
+export { AGENT_START, AGENT_START_MAX } from "./AgentTalk";
+export type { LocalAvailability, LocalTranscribeOptions, LocalTranscriber } from "./LocalTranscriber";
+
 // Narrow authoring leaves shared with the SDK and its plugins. Each name is
 // re-exported from its leaf module so this entry stays free of the core barrel
 // and concrete provider registration.

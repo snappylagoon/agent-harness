@@ -18,24 +18,36 @@ export {
 } from "./Entries";
 export type {
   CommandValues,
+  IAccessService,
   IAgentEntry,
   IAgentRequires,
+  IAuthService,
   ICommandArgument,
   ICommandContext,
   ICommandEntry,
   ICommandOutcome,
+  IEmbeddingService,
   IEntry,
+  IExtractorsService,
+  IFilesService,
   IHarnessEntry,
   IModelEntry,
+  IProviderEntry,
   IPromptEntry,
   IPromptParameter,
   IProjectTypeEntry,
   IProjectTypeMatch,
+  IScreenService,
+  ISecretsService,
   ISkillEntry,
+  IStorageService,
+  ITenantService,
+  ITraceStoreService,
   IUserPromptEntry,
   IUserPromptsWorkspaceService,
   IWorkspaceUserPrompt,
 } from "./Entries";
 
 export { liveClock, modulesOf } from "./Live";
+export { ModelsRegistry, ProvidersRegistry } from "./Services";
 export type { IProvenanceRecord } from "./Provenance";

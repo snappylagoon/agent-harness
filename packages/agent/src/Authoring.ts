@@ -1,5 +1,6 @@
 export { holdsSecrets, SEARCH_SKIPPED } from "./tools/FilePolicy";
 export { HookDecisionKind } from "./hooks/Decision";
+export { ASK_USER_QUESTION } from "./tools/Ask";
 export { aiSkillInvoke, skillArgumentWords } from "./skills/Invoke";
 export type { ISkillInvocation, SkillShell } from "./skills/Invoke";
 export { AiSkillSchema, aiSkillRender } from "./skills/Skill";

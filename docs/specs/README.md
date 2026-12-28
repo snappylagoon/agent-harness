@@ -276,3 +276,4 @@ A spec starts with a `Status:` line (proposed, decided, built, superseded) and t
 - [Orchestrator ramp](reports/2026-12-24-orchestrator-ramp.md) - one orchestrator with N sub-agents, N+1 until the host breaks: the definition, the target, the baseline (B0 = 3), eight rounds of fixes and the final result (B >= 12 median; lag target met, wall target not met).
 
 - [Agents that keep working through a rebuild](2026-12-28-durable-agent-runners-plan.md) - issues found and continue after restart, then a relay that keeps CLIs alive (informed by Orca and T3 Code); proposed, nothing built.
+- [One shape for live steering across harnesses](2026-12-28-live-steering-contract-plan.md) - review of the Codex, Claude Code and ACP steering code and one coordinator for all; proposed, nothing built.

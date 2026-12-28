@@ -357,20 +357,3 @@ Feature: The journal writes a turn's edges and queues them for embedding, the sa
       | mikro | libsql   |
       | mikro | sqlite   |
       | mikro | postgres |
-
-  Scenario Outline: a journal not asked to keep summaries writes none (<orm> over <database>)
-    Given a "<database>" store through the "<orm>" ORM
-    And a pending turn is committed
-    And a journal of the turn is opened
-    When the journal commits:
-      """
-      - { id: m1, role: user, text: "question" }
-      """
-    And the journal commits the turn summary "A summary that is not asked for."
-    Then the session holds 0 turn summaries
-
-    Examples:
-      | orm   | database |
-      | mikro | libsql   |
-      | mikro | sqlite   |
-      | mikro | postgres |

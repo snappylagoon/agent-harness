@@ -46,7 +46,7 @@ const turnOf = (store: Store) => ({ turnId: store.turn!.id, sessionId: store.ses
 
 async function openJournal(
   world: World,
-  options: { model?: string | null; summaries?: boolean; hide?: string | null; screen?: boolean; throws?: boolean },
+  options: { model?: string | null; hide?: string | null; screen?: boolean; throws?: boolean },
 ): Promise<void> {
   const store = storeOf(world);
   const state = stateOf(world);
@@ -54,7 +54,7 @@ async function openJournal(
   const session = (await uow.sessions.get(store.session!.id))!;
   const turn = (await uow.turns.get(store.turn!.id))!;
   const hide = options.hide ?? null;
-  const policy = newJournalPolicy({ timelineId: session.activeTimelineId, turnSummary: options.summaries === true });
+  const policy = newJournalPolicy({ timelineId: session.activeTimelineId });
   state.model = options.model ?? null;
   state.opened = {
     uow,
@@ -83,15 +83,15 @@ steps.step("a journal of the turn is opened with the search model {string}", asy
 });
 
 steps.step("a journal of the turn that keeps its summary is opened, its screen hiding {string}", async (world: World, hide: string) => {
-  await openJournal(world, { summaries: true, hide });
+  await openJournal(world, { hide });
 });
 
 steps.step("a journal of the turn that keeps its summary is opened with a screen hiding {string}", async (world: World, hide: string) => {
-  await openJournal(world, { summaries: true, hide });
+  await openJournal(world, { hide });
 });
 
 steps.step("a journal of the turn that keeps its summary is opened with the search model {string}", async (world: World, model: string) => {
-  await openJournal(world, { summaries: true, model });
+  await openJournal(world, { model });
 });
 
 const warned = new WeakMap<World, { readonly mock: { readonly calls: readonly (readonly unknown[])[] }; mockRestore(): void }>();
@@ -99,11 +99,11 @@ const warned = new WeakMap<World, { readonly mock: { readonly calls: readonly (r
 steps.step("a journal of the turn that keeps its summary is opened, its screen failing", async (world: World) => {
   const warn = spyOn(console, "warn").mockImplementation(() => undefined);
   warned.set(world, warn);
-  await openJournal(world, { summaries: true, throws: true });
+  await openJournal(world, { throws: true });
 });
 
 steps.step("a journal of the turn that keeps its summary is opened with no screen", async (world: World) => {
-  await openJournal(world, { summaries: true, screen: false });
+  await openJournal(world, { screen: false });
 });
 
 type Scripted = { id: string; role: string; text?: string; tool?: string };
@@ -158,16 +158,13 @@ steps.step("the journal commits:", async (world: World, yaml: string) => {
   }
 });
 
-async function commitTurnSummaryRun(world: World, text: string): Promise<void> {
+async function commitTurnSummaryRun(world: World, content: string): Promise<void> {
   const store = storeOf(world);
   const open = stateOf(world).opened;
   if (open === null) {
     throw new Error("no journal: add 'a journal of the turn is opened'");
   }
-  const session = (await open.uow.sessions.get(store.session!.id))!;
-  const where = { session: store.session!, timeline: { id: session.activeTimelineId! }, turn: store.turn! };
-  await open.journal.handle(runEvent(where, OPERATIONS["summaries.turn"].id, { ...made.turnSummary(text), address: "summarizer:scripted" }).event);
-  await open.journal.flush();
+  await open.journal.recordTurnSummary({ turnId: store.turn!.id, summary: { content, producedBy: "summarizer:scripted" } });
 }
 
 steps.step("the journal commits the turn summary {string}", async (world: World, text: string) => {

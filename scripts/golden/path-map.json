@@ -67,6 +67,7 @@
     { "pattern": "packages/plugin-mcp/**", "ids": ["G30"] },
     { "pattern": "packages/plugin-skills/**", "ids": ["G30"] },
     { "pattern": "packages/plugin-projects/**", "ids": ["G60a", "G60b", "G60c", "G62", "G63"] },
+    { "pattern": "packages/project-git/**", "ids": ["G60a", "G60b", "G60c", "G62", "G63"] },
     { "pattern": "packages/plugin-extractors/**", "ids": ["G12", "G13"] },
     { "pattern": "packages/plugin-agents/**", "ids": ["G20", "G20b", "G63"] },
     { "pattern": "packages/plugin-tools/**", "ids": ["G10", "G26", "G64", "G65"] },

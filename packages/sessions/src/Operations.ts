@@ -100,5 +100,8 @@ export { RESERVED_CLIENT_METADATA, TRUSTED_ORIGIN } from "./records";
 
 export { SessionDelegateRunner, type TrustedDelegateToolBoundary } from "./services/SessionSubAgents";
 export * from "./services/AssignmentLifecycle";
+export { IssueService, type CreateIssueInput, type CreateMilestoneInput, type IssueServiceOptions, type IssueView, type ListIssuesInput, type MilestoneView, type UpdateIssueInput, type UpdateMilestoneInput } from "./services/Issues";
+export { assignmentBrief, assignmentResultNotes, childLabels, linkedTurnOf, reviewBrief, settleIssueFor, settleOf, startIssueFor, startReviewFor } from "./services/AssignmentIssues";
+export { RunKind, runKindOf } from "./services/ReviewRun";
 
 export { listSubagents, type ListSubagentsInput, type SubagentSession, type SubagentSessionSummary, type TrustedAssignmentBinding, type SessionAssignmentInput } from "./services/SessionSubAgents";

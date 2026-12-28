@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { SkillReferenceSource, SkillReferenceStatus } from "@agent-harness/core";
-import { countBroken, resolveSkillReferences } from "@agent-harness/plugin-skills/References";
-import type { ISkillReferenceInput } from "@agent-harness/plugin-skills/References";
+import { countBroken, resolveSkillReferences } from "@agent-harness/plugin-skills";
+import type { ISkillReferenceInput } from "@agent-harness/plugin-skills";
 
 const registry = [
   { name: "browser_open", server: null, plugin: "browser", enabled: true },

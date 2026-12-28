@@ -1,16 +1,11 @@
 {
   "name": "@agent-harness/plugin-projects",
   "version": "0.1.0",
-  "description": "Projects: git probe, remote parser, dedupe keys",
+  "description": "Projects plugin: git project type detection, re-exporting the engine git/worktree/forge primitives",
   "type": "module",
   "private": true,
   "exports": {
     ".": "./src/index.ts",
-    "./Git": "./src/Git.ts",
-    "./GitAsync": "./src/GitAsync.ts",
-    "./Probe": "./src/Probe.ts",
-    "./Remotes": "./src/Remotes.ts",
-    "./Dedupe": "./src/Dedupe.ts",
     "./Detect": "./src/Detect.ts",
     "./*": {
       "repo": "./src/*.ts"
@@ -21,7 +16,8 @@
   },
   "dependencies": {
     "@agent-harness/core": "workspace:*",
-    "@agent-harness/kernel": "workspace:*"
+    "@agent-harness/kernel": "workspace:*",
+    "@agent-harness/project-git": "workspace:*"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

@@ -5,10 +5,10 @@ import { ProjectRepoKind } from "@agent-harness/core";
 
 import { existsSync } from "node:fs";
 
-import { runGitAsync } from "./GitAsync";
-import type { GitRunnerLike } from "./GitAsync";
-import { probeGitAsync } from "./Probe";
-import { parseRemoteUrl, readRemotes } from "./Remotes";
+import { runGitAsync } from "@agent-harness/project-git/GitAsync";
+import type { GitRunnerLike } from "@agent-harness/project-git/GitAsync";
+import { probeGitAsync } from "@agent-harness/project-git/Probe";
+import { parseRemoteUrl, readRemotes } from "@agent-harness/project-git/Remotes";
 
 export interface IProjectTypesOptions {
   readonly runGit?: GitRunnerLike;

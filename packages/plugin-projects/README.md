@@ -1,6 +1,6 @@
 # @agent-harness/plugin-projects
 
-Holds the project types: git probe, remote parser, dedupe keys, worktree and checkpoint helpers.
+Declares the `projects` plugin (git project type detection) and re-exports the engine git, worktree and forge primitives from `@agent-harness/project-git` until the cutover.
 
 This folder is shaped like a plugin repo. It can move to its own repo later. The plan is in `docs/specs/2026-12-18-core-community-plugins-plan.md`.
 
@@ -16,7 +16,8 @@ The code declares these plugins. See `src/` for the exact definitions.
 |---|---|
 | `package.json` | The package name, version and exports. |
 | `plugin.json` | The manifest. The kernel reads it when it exists. Without it, the kernel derives a manifest from `package.json`. |
-| `src/index.ts` | The entry. |
+| `src/Detect.ts` | The plugin entry: registers the `coding` and `folder` project types. |
+| `src/index.ts` | Thin re-exports of `Detect` and `@agent-harness/project-git`. |
 | `README.md` | This file. |
 
 ## Release layout

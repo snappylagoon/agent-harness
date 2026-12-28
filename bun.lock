@@ -152,6 +152,7 @@
         "@agent-harness/agent": "workspace:*",
         "@agent-harness/client-sdk": "workspace:*",
         "@agent-harness/core": "workspace:*",
+        "@agent-harness/event-bus": "workspace:*",
         "@agent-harness/i18n": "workspace:*",
         "@agent-harness/plugin-council": "workspace:*",
         "@agent-harness/plugin-task-board": "workspace:*",

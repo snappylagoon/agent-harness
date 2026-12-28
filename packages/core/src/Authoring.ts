@@ -12,3 +12,42 @@ export { SkillReferenceSource, SkillReferenceStatus } from "./SkillReferences";
 export { AiPromptSchema } from "./Prompt";
 export type { AiPrompt, AiPromptParameter } from "./Prompt";
 export * as Prompts from "./operations/Prompts";
+
+// Provider-independent model catalogue, trace and leaf helpers. Each name is
+// re-exported from its narrow leaf so this entry never reaches the core barrel,
+// the bindings/index barrel (concrete providers), or the Bedrock AWS client.
+export { AiClient } from "./Client";
+export type { BindingFor } from "./Client";
+export type { IAiBinding, ChatRoute, ChatStreamItem, EmbedRequest } from "./Execution";
+export type { ChatRequest, ChatResult, ChatStreamChunk } from "./converters/Converter";
+export { AiTurnSchema } from "./generation/Result";
+export { cacheHitRate } from "./generation/Result";
+export type { AiTurn } from "./generation/Result";
+export { InMemoryCatalogue } from "./models/InMemory";
+export type { Describe, Discover, InMemoryCatalogueOptions } from "./models/InMemory";
+export type { IAiCatalogue } from "./models/Lookup";
+export type { MetadataRefresh, ModelMetadataDiscovery } from "./models/Metadata";
+export { modelSettingsOf } from "./models/Cards";
+export { AiModelSource, AiProviderSchema, AiProviderModelSchema, providerModelAddress, strictCapabilities } from "./models/Cards";
+export type { AiLab, AiLabModel, AiProvider, AiProviderModel } from "./models/Cards";
+export { mergePricing, resolve } from "./models/Resolve";
+export type { UserFields } from "./models/Resolve";
+export { FLAT_LISTS, mergeUserLayer, normalise, userRowsOf } from "./models/Flat";
+export type { FlatCatalogue, FlatList, FlatRow } from "./models/Flat";
+export { sumUsd } from "./models/Pricing";
+export type { AiPricing } from "./models/Pricing";
+export type { ModelFiles } from "./models/File";
+export { ModelCatalogueErrorCode } from "./ModelCatalogueErrors";
+export { aiMessageExtensions } from "./Messages";
+export { multimodalInEmbeddingOut, multimodalInTextOut, textInEmbeddingOut, textInTextOut } from "./models/Capabilities";
+export { envSecretResolver } from "./bindings/Credentials";
+export type { BindingDeps } from "./bindings/http/Deps";
+import { ConverterProtocol } from "./converters/Registry";
+export const OPENAI = ConverterProtocol.OpenAi;
+export const OPENROUTER = ConverterProtocol.OpenRouter;
+export const ANTHROPIC_MESSAGES = ConverterProtocol.AnthropicMessages;
+export const GEMINI_GENERATE_CONTENT = ConverterProtocol.GeminiGenerateContent;
+export const BEDROCK_CONVERSE = ConverterProtocol.BedrockConverse;
+export const OLLAMA = ConverterProtocol.Ollama;
+export type { AiTokenCounter } from "./Tokens";
+export type { AiToolSchema } from "./ToolDefinition";

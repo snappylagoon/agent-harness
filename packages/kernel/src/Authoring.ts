@@ -25,6 +25,8 @@ export type {
   ICommandEntry,
   ICommandOutcome,
   IEntry,
+  IHarnessEntry,
+  IModelEntry,
   IPromptEntry,
   IPromptParameter,
   IProjectTypeEntry,
@@ -36,3 +38,4 @@ export type {
 } from "./Entries";
 
 export { liveClock, modulesOf } from "./Live";
+export type { IProvenanceRecord } from "./Provenance";

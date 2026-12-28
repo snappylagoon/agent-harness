@@ -5,7 +5,7 @@ import { withTimeout } from "@agent-harness/core/Async";
 import { CounterName, registerCounter } from "@agent-harness/core/Counters";
 import { lineClass } from "./Events";
 import type { TraceEvent } from "./Events";
-import { AiAgentEventKind } from "@agent-harness/agent/events/Kinds";
+import { AiAgentEventKind } from "@agent-harness/agent/Authoring";
 
 
 export const ROOT = "sessions";

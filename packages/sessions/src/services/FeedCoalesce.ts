@@ -1,4 +1,4 @@
-import { AiAgentEventKind } from "@agent-harness/agent";
+import { AiAgentEventKind } from "@agent-harness/agent/Authoring";
 import type { FeedLine } from "../Feed";
 
 /** A client stream merges the deltas of one block that arrive within this window into one line. */

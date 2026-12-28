@@ -90,6 +90,14 @@ export const TURN_SUMMARY_PROMPT: AiPrompt = authored(
   ["guidance", false],
 );
 
+export const TURN_SUMMARY_UPDATE_RULE =
+  "<previous_summary> is the record of the earlier steps of this same turn, and <conversation> holds only the steps " +
+  "after it. Write one record of the whole turn: keep what still matters from it and add what is new.";
+
+export const TURN_SUMMARY_MEMORIES_RULE =
+  "Do two tasks on the same conversation. Task `summary` is described above. Task `memories` is described below; " +
+  "answer it in `memories`, an empty list if nothing.";
+
 export const COMMIT_SUMMARY_PROMPT: AiPrompt = authored(
   OPERATIONS["summaries.commit"].promptId,
   "v1: write a git commit message for a diff",

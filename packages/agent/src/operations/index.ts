@@ -20,3 +20,8 @@ export { bandsOf, rerankConfidence, rerankExecutor } from "./Rerank";
 export type { IReranker, RerankExecutorDeps } from "./Rerank";
 export { extractionExecutor, extractionExecutors } from "./Extractions";
 export type { ExtractionExecutorDeps, IExtractor } from "./Extractions";
+export { summarizeTurn } from "./TurnSummaryCall";
+export type { TurnSummaryRequest } from "./TurnSummaryCall";
+export { MEMORIES_LEAD, TURN_SUMMARY_LEAD, compactBlock } from "./CompactionCall";
+export type { CompactBlock, CompactionLimits, CompactionMemory, CompactionRequest, CompactionTurn, KeptMessage } from "./CompactionCall";
+export type { ModelCallFailure, ModelCallResult } from "./ModelCall";

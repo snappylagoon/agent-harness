@@ -38,9 +38,6 @@ export const AiSummarySchema = z
   .readonly();
 export type AiSummary = z.infer<typeof AiSummarySchema>;
 
-export const AiTurnSummarySchema = z.strictObject({ ...resultShape, text: z.string().min(1), ...budgetShape }).readonly();
-export type AiTurnSummary = z.infer<typeof AiTurnSummarySchema>;
-
 export const AiCommitSummarySchema = z.strictObject({ ...resultShape, text: z.string().min(1) }).readonly();
 export type AiCommitSummary = z.infer<typeof AiCommitSummarySchema>;
 
@@ -56,6 +53,12 @@ export const AiFactSchema = z
   })
   .readonly();
 export type AiFact = z.infer<typeof AiFactSchema>;
+
+/** `memories` is absent when the call asked for the summary only. */
+export const AiTurnSummarySchema = z
+  .strictObject({ ...resultShape, text: z.string().min(1), ...budgetShape, memories: z.array(AiFactSchema).readonly().optional() })
+  .readonly();
+export type AiTurnSummary = z.infer<typeof AiTurnSummarySchema>;
 
 export const AiFactsSchema = z
   .strictObject({

@@ -253,6 +253,7 @@ export class SessionJournal implements IAiPricer {
               const next = runtimeTransition(target, event.update, event.harnessSessionId, event.at.getTime());
               if (next) {
                 target.snapshot = { ...target.snapshot, runtimeContext: next.state };
+                if (event.harnessSessionId) target.runtimeSessionId = event.harnessSessionId;
                 if (next.separator) {
                   appendTurnSeparator(target, next.separator);
                   separators.push(next.separator);

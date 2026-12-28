@@ -1,4 +1,4 @@
-Status: Proposed. Step 1 (the guard) is built, see docs/APP_REBUILD.md, "Running turns"; nothing else. Based on a source review on 2026-12-28; no restart experiment has been run yet. Revised the same day after a partial review of Orca and T3 Code.
+Status: Partly built (2026-12-28). Step 1 (the guard): docs/APP_REBUILD.md, "Running turns". Step 2 (continue after restart): docs/AGENT_SESSIONS.md. Step 3 (harness contract): docs/HARNESSES.md. Step 4 (spike): reports/2026-12-28-durable-relay-spike.md. Steps 5 and 6 are not built. Based on a source review and a partial review of Orca and T3 Code.
 
 # Agents that keep working through a rebuild
 

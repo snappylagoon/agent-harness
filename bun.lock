@@ -251,19 +251,6 @@
         "typescript": "^7.0.2",
       },
     },
-    "apps/agent-harness-client-sdk": {
-      "name": "@agent-harness/client-sdk",
-      "version": "0.1.0",
-      "dependencies": {
-        "@agent-harness/openrouter": "workspace:*",
-        "@agent-harness/protocol": "workspace:*",
-        "zod": "^4.6.7",
-      },
-      "devDependencies": {
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-    },
     "packages/acp": {
       "name": "@agent-harness/acp",
       "version": "0.1.0",
@@ -700,18 +687,6 @@
         "@deepseek-ai/cordis": "^4.1.0",
       },
     },
-    "packages/plugin-lint": {
-      "name": "@agent-harness/plugin-lint",
-      "version": "0.1.0",
-      "dependencies": {
-        "@agent-harness/kernel": "workspace:*",
-      },
-      "devDependencies": {
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-        "typescript-ast": "npm:typescript@5.9.3",
-      },
-    },
     "packages/plugin-marketplace": {
       "name": "@agent-harness/plugin-marketplace",
       "version": "0.1.0",
@@ -831,25 +806,6 @@
       "peerDependencies": {
         "@agent-harness/plugin-sdk": "^0.1.0",
         "@deepseek-ai/cordis": "~4.1.0",
-      },
-    },
-    "packages/plugin-sdk": {
-      "name": "@agent-harness/plugin-sdk",
-      "version": "0.1.0",
-      "dependencies": {
-        "@agent-harness/agent": "workspace:*",
-        "@agent-harness/core": "workspace:*",
-        "@agent-harness/harnesses": "workspace:*",
-        "@agent-harness/kernel": "workspace:*",
-        "@agent-harness/project-git": "workspace:*",
-        "@agent-harness/protocol": "workspace:*",
-        "@agent-harness/script-runner": "workspace:*",
-        "@agent-harness/sessions": "workspace:*",
-        "@agent-harness/storage": "workspace:*",
-      },
-      "devDependencies": {
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
       },
     },
     "packages/plugin-seams": {
@@ -1070,16 +1026,6 @@
         "typescript": "^7.0.2",
       },
     },
-    "packages/ui-sdk": {
-      "name": "@agent-harness/ui-sdk",
-      "version": "0.1.0",
-      "devDependencies": {
-        "@types/bun": "^1.4.5",
-        "@types/react": "19.3.3",
-        "react": "19.3.1",
-        "typescript": "^7.0.2",
-      },
-    },
     "packages/webhooks": {
       "name": "@agent-harness/webhooks",
       "version": "0.1.0",
@@ -1091,6 +1037,60 @@
       "devDependencies": {
         "@types/bun": "^1.4.5",
         "typescript": "^7.0.2",
+      },
+    },
+    "sdks/agent-harness-client-sdk": {
+      "name": "@agent-harness/client-sdk",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agent-harness/openrouter": "workspace:*",
+        "@agent-harness/protocol": "workspace:*",
+        "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+    },
+    "sdks/agent-harness-plugin-sdk": {
+      "name": "@agent-harness/plugin-sdk",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agent-harness/agent": "workspace:*",
+        "@agent-harness/core": "workspace:*",
+        "@agent-harness/harnesses": "workspace:*",
+        "@agent-harness/kernel": "workspace:*",
+        "@agent-harness/project-git": "workspace:*",
+        "@agent-harness/protocol": "workspace:*",
+        "@agent-harness/script-runner": "workspace:*",
+        "@agent-harness/sessions": "workspace:*",
+        "@agent-harness/storage": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+    },
+    "sdks/agent-harness-ui-sdk": {
+      "name": "@agent-harness/ui-sdk",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "@types/react": "19.3.3",
+        "react": "19.3.1",
+        "typescript": "^7.0.2",
+      },
+    },
+    "tooling/plugin-lint": {
+      "name": "@agent-harness/plugin-lint",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agent-harness/kernel": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+        "typescript-ast": "npm:typescript@5.9.3",
       },
     },
   },
@@ -1107,7 +1107,7 @@
 
     "@agent-harness/cli": ["@agent-harness/cli@workspace:apps/agent-harness-cli"],
 
-    "@agent-harness/client-sdk": ["@agent-harness/client-sdk@workspace:apps/agent-harness-client-sdk"],
+    "@agent-harness/client-sdk": ["@agent-harness/client-sdk@workspace:sdks/agent-harness-client-sdk"],
 
     "@agent-harness/core": ["@agent-harness/core@workspace:packages/core"],
 
@@ -1161,7 +1161,7 @@
 
     "@agent-harness/plugin-issue-gate": ["@agent-harness/plugin-issue-gate@workspace:packages/plugin-issue-gate"],
 
-    "@agent-harness/plugin-lint": ["@agent-harness/plugin-lint@workspace:packages/plugin-lint"],
+    "@agent-harness/plugin-lint": ["@agent-harness/plugin-lint@workspace:tooling/plugin-lint"],
 
     "@agent-harness/plugin-marketplace": ["@agent-harness/plugin-marketplace@workspace:packages/plugin-marketplace"],
 
@@ -1179,7 +1179,7 @@
 
     "@agent-harness/plugin-script-tools": ["@agent-harness/plugin-script-tools@workspace:packages/plugin-script-tools"],
 
-    "@agent-harness/plugin-sdk": ["@agent-harness/plugin-sdk@workspace:packages/plugin-sdk"],
+    "@agent-harness/plugin-sdk": ["@agent-harness/plugin-sdk@workspace:sdks/agent-harness-plugin-sdk"],
 
     "@agent-harness/plugin-seams": ["@agent-harness/plugin-seams@workspace:packages/plugin-seams"],
 
@@ -1207,7 +1207,7 @@
 
     "@agent-harness/storage": ["@agent-harness/storage@workspace:packages/storage"],
 
-    "@agent-harness/ui-sdk": ["@agent-harness/ui-sdk@workspace:packages/ui-sdk"],
+    "@agent-harness/ui-sdk": ["@agent-harness/ui-sdk@workspace:sdks/agent-harness-ui-sdk"],
 
     "@agent-harness/webhooks": ["@agent-harness/webhooks@workspace:packages/webhooks"],
 

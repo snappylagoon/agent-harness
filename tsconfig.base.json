@@ -33,7 +33,7 @@
         "./apps/agent-harness-app/src/*"
       ],
       "@agent-harness/client-sdk/*": [
-        "./apps/agent-harness-client-sdk/src/*"
+        "./sdks/agent-harness-client-sdk/src/*"
       ],
       "@agent-harness/agent/*": [
         "./packages/agent/src/*"
@@ -81,10 +81,10 @@
         "./packages/openrouter/src/*"
       ],
       "@agent-harness/plugin-lint/*": [
-        "./packages/plugin-lint/src/*"
+        "./tooling/plugin-lint/src/*"
       ],
       "@agent-harness/plugin-sdk/*": [
-        "./packages/plugin-sdk/src/*"
+        "./sdks/agent-harness-plugin-sdk/src/*"
       ],
       "@agent-harness/plugin-clock/*": [
         "./packages/plugin-clock/src/*"
@@ -150,7 +150,7 @@
         "./packages/plugin-agents/src/*"
       ],
       "@agent-harness/ui-sdk/*": [
-        "./packages/ui-sdk/src/*"
+        "./sdks/agent-harness-ui-sdk/src/*"
       ],
       "@agent-harness/plugin-ui/*": [
         "./packages/plugin-ui/src/*"

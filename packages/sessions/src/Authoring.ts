@@ -11,3 +11,42 @@ export type { TurnSeparator } from "./Separators";
 export type { Session } from "./records/Session";
 export type { SessionTurn } from "./records/Turn";
 export type { SessionEnv } from "./services/Support";
+
+// Wave 4: extractor protocol, seam contracts and host-injectable access/embedding/trace primitives.
+export {
+  DEFAULT_FILE_LIMITS,
+  FileExtractionCode,
+  FileExtractionError,
+  FileExtractors,
+  asExtractionError,
+  bareMediaType,
+  registerWorkerExtractors,
+  workerExtractorFor,
+} from "./files/Extractor";
+export type {
+  FileLimitName,
+  FileUnitKind,
+  IExtraction,
+  IExtractorWorkerSpec,
+  IFileExtractor,
+  IFileExtractorsOptions,
+  IFileInput,
+  IFileLimits,
+  IFileUnit,
+} from "./files/Extractor";
+export { startExtractWorker } from "./files/ExtractWorkerRuntime";
+export { OwnerOnly, canConfigureTypes, projectAllowed } from "./Access";
+export type { IAccessPolicy, ProjectAction, SessionMembership, Visibility } from "./Access";
+export type { Project } from "./records/Project";
+export { MemoryEmbeddingSchema } from "./records/Embedding";
+export type { MemoryEmbedding } from "./records/Embedding";
+export type { ITraceStore, TraceSettings } from "./Trace";
+export type { IFilePutInput, IFileRange, IFileStore, IStoredBlob } from "./files/FileStore";
+export type { LocalFileStoreOptions } from "./files/Local";
+export type { S3FileStoreOptions } from "./files/S3";
+
+// Host-injected store implementations; S3 uses Bun's native client and imports no AWS package.
+export { LocalFileStore } from "./files/Local";
+export { MemoryFileStore } from "./files/Memory";
+export { S3FileStore } from "./files/S3";
+export { LocalTraceStore } from "./Trace";

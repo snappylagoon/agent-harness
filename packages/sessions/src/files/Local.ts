@@ -1,7 +1,7 @@
 import { mkdir, open, rename, rm, stat, unlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
-import { newId } from "@agent-harness/core";
+import { newId } from "@agent-harness/core/Authoring";
 
 import { DEFAULT_FILE_MAX_BYTES, FileStoreError } from "./FileStore";
 import type { IFilePutInput, IFileRange, IFileStore, IStoredBlob } from "./FileStore";

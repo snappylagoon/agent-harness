@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { MAX_TAGS, checkedTags } from "@agent-harness/core/MemoryTags";
 import { normalStatement } from "@agent-harness/core";
-import { EMBEDDING_MAX_ATTEMPTS } from "./records/Embedding";
+import { MemoryEmbeddingSchema, type MemoryEmbedding } from "./records/Embedding";
 import { MemoryOrigin } from "./records/Memory";
 import type { SessionMemory } from "./records/Memory";
 import type { SearchBound } from "./search/Grep";
@@ -155,15 +155,8 @@ export type MemorySearchResult = {
   readonly notice?: string;
 };
 
-export const MemoryEmbeddingSchema = z
-  .strictObject({
-    model: z.string().min(1),
-    dimensions: z.number().int().positive().optional(),
-    batch: z.number().int().min(1).max(256).default(32),
-    maxAttempts: z.number().int().min(1).max(EMBEDDING_MAX_ATTEMPTS).default(3),
-  })
-  .readonly();
-export type MemoryEmbedding = z.infer<typeof MemoryEmbeddingSchema>;
+export { MemoryEmbeddingSchema };
+export type { MemoryEmbedding };
 
 export type MemorySearchHost = {
   readonly embedding?: MemoryEmbedding | null;

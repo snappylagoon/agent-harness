@@ -262,7 +262,7 @@ describe("timing in_turn", () => {
 describe("what the job extracts", () => {
   test.each([
     ["a short turn", 8000, ["Ann deploys on Fridays"], { kind: "turn" }],
-    ["a long turn", 1, [], undefined],
+    ["a long turn", 1, ["Ann deploys on Fridays"], { kind: "turn" }],
   ] as const)("%s", async (_name, limit, facts, extracted) => {
     const w = await world(MEMORY_TIMING.AfterTurn, { compaction: { options: { long_turn_tokens: limit } } });
     const out = await w.say();

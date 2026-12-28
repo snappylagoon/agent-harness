@@ -382,6 +382,20 @@ export function hiddenIds(messages: Iterable<AiMessage>): ReadonlySet<string> {
   return found;
 }
 
+/**
+ * The messages of `of` that the turn itself wrote: not a compact block (it holds earlier turns) and not one that a
+ * repair replaced. A message that a compaction covers is still the turn's own.
+ */
+export function ownMessages(transcript: readonly AiMessage[], of: readonly AiMessage[]): AiMessage[] {
+  const other = new Set<string>(summariesOf(transcript).keys());
+  for (const message of transcript) {
+    if (message.role === STEP) {
+      aiMessageExtensions(message, AiToolRepairedExtension).forEach((repair) => repair.hides.forEach((id) => other.add(id)));
+    }
+  }
+  return of.filter((message) => !(message.id !== null && other.has(message.id)));
+}
+
 export function summariesOf(messages: Iterable<AiMessage>): Map<string, AiSummarized> {
   const found = new Map<string, AiSummarized>();
   for (const message of messages) {

@@ -9,7 +9,7 @@ export type { AiSkill } from "./skills/Skill";
 export { fnmatchCase } from "./tools/Fnmatch";
 export type { IScriptToolsService } from "./tools/ScriptToolsService";
 export type { ISkillWriterService, SkillWriterScope } from "./skills/SkillWriterService";
-export { AiContextCompactedExtension, AiContextCompactedSchema, AiGeneratedExtension, AiSummarizedExtension, AiToolClosedSchema, AiTurnSummarizedExtension, hiddenIds, knownFacts, latest, stepMessage, summariesOf } from "./records/Messages";
+export { AiContextCompactedExtension, AiContextCompactedSchema, AiGeneratedExtension, AiSummarizedExtension, AiToolClosedSchema, AiTurnSummarizedExtension, hiddenIds, knownFacts, latest, ownMessages, stepMessage, summariesOf } from "./records/Messages";
 export type { AiContextCompacted } from "./records/Messages";
 export { AiMemoryRecalledExtension, AiRecallSchema, budgeted, givenStatements } from "./records/Recall";
 export type { AiRecall, AiRecallCandidate } from "./records/Recall";

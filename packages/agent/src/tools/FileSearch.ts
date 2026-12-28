@@ -6,7 +6,8 @@ import { z } from "zod";
 import { PatternError, compileRegex, globToRegExp } from "@agent-harness/core";
 import { AiToolAccess, AiToolErrorKind } from "./Contract";
 import { BuiltinTool } from "./BuiltinNames";
-import { SKIPPED, holdsSecrets, posix } from "./FilePaths";
+import { SEARCH_SKIPPED } from "./FilePolicy";
+import { holdsSecrets, posix } from "./FilePaths";
 import type { Workspace } from "./FilePaths";
 import { AiToolFailure } from "./Local";
 import type { AiToolContext, LocalRuntime } from "./Local";
@@ -21,7 +22,7 @@ const GREP_MATCH_CHARS = 5_000;
 export const GREP_BUDGET_MS = 5_000;
 export const WALK_MAX_FILES = 20_000;
 
-export const SEARCH_SKIPPED: ReadonlySet<string> = new Set([...SKIPPED, "bin", "obj", "dist"]);
+export { SEARCH_SKIPPED } from "./FilePolicy";
 
 const NESTED_REPEAT = /\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)(?:[+*]|\{\d+,\d*\})/;
 

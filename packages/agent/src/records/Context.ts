@@ -17,8 +17,9 @@ import {
   type AiSystemPart,
   roughTokenCounter,
   AiToolSchema,
-  AiErrorCode,
-} from "@agent-harness/core";
+  saidBlock,
+} from "@agent-harness/core/Authoring";
+import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { AiCallErrorKind } from "@agent-harness/core/Errors";
 import { aiCallError, aiConversationIssue, aiMessagesCloseOpenToolCalls, aiMessagesOpenToolUseIds } from "@agent-harness/core/generation/index";
 import type { AiUsage } from "@agent-harness/core/generation/index";
@@ -32,7 +33,6 @@ import type { AiToolCall } from "../tools/Call";
 import { availableSkills, onDemand, skillsByName, visibleSkills } from "../SkillsTool";
 import { callsOf } from "./Calls";
 import { withCatalog, withSkillsNote } from "./Catalog";
-import { saidBlock } from "@agent-harness/core/operations/index";
 import { cutToolResults, dedupeSkillParts } from "../engine/Shrink";
 import { AiCheckpointSchema, type AiCheckpoint, KEPT_LEAD, SUMMARY_LEAD } from "./Checkpoint";
 import { STEP, AiContextCompactedExtension, type AiContextCompacted, AiGeneratedExtension, AiSummarizedExtension, compactionsOf, hiddenIds, recalledIn, summariesOf } from "./Messages";

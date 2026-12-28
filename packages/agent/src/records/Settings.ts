@@ -17,10 +17,10 @@ import {
   type OperationNameOf,
   type OperationOptions,
   type AiPrompt,
-} from "@agent-harness/core";
+  type DecisionJsonMode,
+} from "@agent-harness/core/Authoring";
 import { AiTextGenerationSettingsObject } from "@agent-harness/core/generation/Settings";
 import type { AiResolvedTextSettings } from "@agent-harness/core/generation/Settings";
-import type { DecisionJsonMode } from "@agent-harness/core";
 import { AiPromptSchema } from "@agent-harness/core/Prompt";
 
 

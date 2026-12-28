@@ -2,8 +2,7 @@ import { z } from "zod";
 
 import { JsonValueSchema, repr } from "@agent-harness/core/Base";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
-import { AiFileSchema } from "@agent-harness/core";
-import type { AiFile } from "@agent-harness/core";
+import { AiFileSchema, type AiFile } from "@agent-harness/core/Authoring";
 import { AiToolSchema } from "@agent-harness/core/ToolDefinition";
 import type { IAgentAssignmentRunner, LegacyAssignmentRunner } from "../AgentAssignments";
 import type { IAiJobHost } from "./Jobs";

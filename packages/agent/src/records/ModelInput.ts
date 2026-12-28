@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AiResolvedTextSettingsSchema, AiMessageSchema, AiToolSchema } from "@agent-harness/core";
+import { AiResolvedTextSettingsSchema, AiMessageSchema, AiToolSchema } from "@agent-harness/core/Authoring";
 import { aiConversationIssue } from "@agent-harness/core/generation/index";
 import { AiCachePointSchema } from "@agent-harness/core/Messages";
 

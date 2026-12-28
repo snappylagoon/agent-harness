@@ -1,4 +1,4 @@
-import { assertNever } from "@agent-harness/core";
+import { assertNever } from "@agent-harness/protocol/Never";
 import { AiTurnOutcome } from "@agent-harness/agent/records/Outcome";
 import { newId } from "@agent-harness/core/Ids";
 import type { Init } from "./Init";

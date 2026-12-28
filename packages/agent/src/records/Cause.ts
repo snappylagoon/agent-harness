@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { assertNever } from "@agent-harness/core";
+import { assertNever } from "@agent-harness/protocol/Never";
 
 import { JsonValueSchema } from "@agent-harness/core/Base";
 import type { JsonValue } from "@agent-harness/core/Base";

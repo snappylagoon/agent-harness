@@ -1,7 +1,8 @@
 import { z } from "zod";
 
-import { AiAnswerSchema, AiQuestionAskSchema } from "@agent-harness/core/ask/index";
 import {
+  AiAnswerSchema,
+  AiQuestionAskSchema,
   AiUsageSchema,
   AiMessageSchema,
   AiRole,
@@ -9,7 +10,7 @@ import {
   defineExtension,
   type AiExtension,
   type AiMessage,
-} from "@agent-harness/core";
+} from "@agent-harness/core/Authoring";
 import { AiDispatchedRequestSchema } from "@agent-harness/core/generation/Result";
 import { AiStopReasonSchema } from "@agent-harness/core/generation/index";
 import type { AiUsage } from "@agent-harness/core/generation/index";

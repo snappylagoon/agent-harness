@@ -1,4 +1,4 @@
-import { yamlText } from "@agent-harness/core";
+import { yamlText } from "@agent-harness/core/Yaml";
 import { z } from "zod";
 
 import { TimedOut, withTimeout } from "@agent-harness/core/Async";

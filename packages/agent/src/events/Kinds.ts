@@ -1,8 +1,17 @@
 import { RequestShapeSchema } from "../records/RequestShape";
 import { z } from "zod";
 
-import { AiApprovalAskSchema, AiApprovalDurationSchema, AiAnswerSchema, AiQuestionAskSchema } from "@agent-harness/core/ask/index";
-import { AiCallerSchema, AiContextMeasurementSchema, AiTurnSchema, AiUsageSchema, AiMessageSchema } from "@agent-harness/core";
+import {
+  AiAnswerSchema,
+  AiApprovalAskSchema,
+  AiApprovalDurationSchema,
+  AiCallerSchema,
+  AiContextMeasurementSchema,
+  AiMessageSchema,
+  AiQuestionAskSchema,
+  AiTurnSchema,
+  AiUsageSchema,
+} from "@agent-harness/core/Authoring";
 import { AiCallErrorSchema } from "@agent-harness/core/Errors";
 import { AiRuntimeUpdateSchema, AiDeltaSchema, AiReasoningEffortSchema } from "@agent-harness/core/generation/index";
 import { OperationAttemptSchema, OperationEventKind, OperationRunSchema } from "@agent-harness/core/operations/Run";

@@ -1,6 +1,6 @@
 
-import { ProjectRole } from "@agent-harness/core";
-import type { AiCaller } from "@agent-harness/core";
+import { ProjectRole } from "@agent-harness/core/Projects";
+import type { AiCaller } from "@agent-harness/core/Authoring";
 import type { Project } from "./records/Project";
 import type { ProjectPerson } from "./records/ProjectPerson";
 import type { Session } from "./records/Session";

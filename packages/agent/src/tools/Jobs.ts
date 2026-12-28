@@ -1,5 +1,5 @@
 
-import { assertNever } from "@agent-harness/core";
+import { assertNever } from "@agent-harness/protocol/Never";
 import type { AiCaller } from "@agent-harness/core/Caller";
 
 export const AiJobState = {

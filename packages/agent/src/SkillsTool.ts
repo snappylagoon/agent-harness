@@ -1,12 +1,13 @@
 
 import { z } from "zod";
 
-import { AiPromptError } from "@agent-harness/core/Prompt";
+import { AiPromptError, SKILL_TURN_TOOLS } from "@agent-harness/core/Authoring";
 import { aiSkillInvoke } from "./skills/Invoke";
 import type { AiSkill } from "./skills/Skill";
 import { AiToolAccess } from "./tools/Contract";
 import { LocalRuntime } from "./tools/Local";
-import { CATALOG_TOOLS, SKILL_TURN_TOOLS, yamlScalar } from "@agent-harness/core";
+import { CATALOG_TOOLS } from "@agent-harness/core/CatalogNames";
+import { yamlScalar } from "@agent-harness/core/Yaml";
 import { skillToolsFor } from "./Catalog";
 import { SkillsTaken, listSkillsText, resourceCounts, skillFileText } from "./SkillResources";
 import { SKILLS_TOOL } from "./tools/BuiltinNames";

@@ -1,4 +1,5 @@
-import { type AiCaller, ProjectRole } from "@agent-harness/core";
+import type { AiCaller } from "@agent-harness/core/Authoring";
+import { ProjectRole } from "@agent-harness/core/Projects";
 import { allowed, SessionAction, type SessionMembership } from "../Access";
 import { SessionForbidden, SessionNotFound } from "../Errors";
 import type { Session } from "../records";

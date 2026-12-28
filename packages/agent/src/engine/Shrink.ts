@@ -1,4 +1,11 @@
-import { AiMessageSchema, AiRole, promptTokens, roughTokenCounter, aiMessageSkills, type AiMessage } from "@agent-harness/core";
+import {
+  AiMessageSchema,
+  AiRole,
+  aiMessageSkills,
+  promptTokens,
+  roughTokenCounter,
+  type AiMessage,
+} from "@agent-harness/core/Authoring";
 import type { AiToolResult } from "@agent-harness/core/Messages";
 
 export const FILL = 0.8;

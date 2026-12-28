@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { newId } from "@agent-harness/core";
+import { newId } from "@agent-harness/core/Authoring";
 import type { Init } from "./Init";
 
 

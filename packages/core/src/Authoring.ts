@@ -52,4 +52,40 @@ export const GEMINI_GENERATE_CONTENT = ConverterProtocol.GeminiGenerateContent;
 export const BEDROCK_CONVERSE = ConverterProtocol.BedrockConverse;
 export const OLLAMA = ConverterProtocol.Ollama;
 export type { AiTokenCounter } from "./Tokens";
-export type { AiToolSchema } from "./ToolDefinition";
+export { AiToolSchema } from "./ToolDefinition";
+
+// Narrow authoring leaves shared with the SDK and its plugins. Each name is
+// re-exported from its leaf module so this entry stays free of the core barrel
+// and concrete provider registration.
+export {
+  AiFileSchema,
+  AiMessageSchema,
+  AiRole,
+  aiMessageForModel,
+  aiMessageFromText,
+  aiMessageSkills,
+  aiMessageToolResults,
+  aiMessageToolUses,
+  defineExtension,
+} from "./Messages";
+export type { AiExtension, AiFile, AiMessage } from "./Messages";
+export { AiAnswerSchema } from "./ask/Answers";
+export { AiApprovalAskSchema, AiApprovalDurationSchema, AiQuestionAskSchema } from "./ask/Asks";
+export { AiContextMeasurementSchema, AiUsageSchema } from "./generation/Result";
+export { AiResolvedTextSettingsSchema, AiTextGenerationSettingsObject } from "./generation/Settings";
+export type { AiResolvedTextSettings } from "./generation/Settings";
+export { QuestionKind } from "./decisions/Questions";
+export type { DecisionJsonMode } from "./decisions/LlmDecider";
+export { ASPECTS, ASPECT_IDS, ENDPOINT_KINDS, operationIdOf, operationsOfAspect } from "./operations/Names";
+export type { AspectId, EndpointKind, OperationId, OperationNameOf, OperationOptions } from "./operations/Names";
+export { ContextKind } from "./ContextComposition";
+export type { AiSystemPart } from "./ContextComposition";
+export { AiPromptError } from "./Prompt";
+export { SKILL_TURN_TOOLS } from "./ComputerTools";
+export { dropNulls, JsonValueSchema, repr, sparseObject } from "./Base";
+export type { MergeRules } from "./Base";
+export { newId } from "./Ids";
+export { promptTokens } from "./TextTokens";
+export { roughTokenCounter } from "./Tokens";
+export type { AiCallError } from "./Errors";
+export { saidBlock } from "./operations/Inputs";

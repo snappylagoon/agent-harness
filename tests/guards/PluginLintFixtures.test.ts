@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { resolveInstalledThirdParty, scan } from "@agent-harness/plugin-lint/Scan";
 import { lintPlugin } from "@agent-harness/plugin-lint/Plugin";
 import { lintManifest } from "@agent-harness/plugin-lint/Manifest";
+import { ENGINE_SCOPE, SDK_PACKAGE } from "@agent-harness/plugin-lint/Names";
 import type { Diagnostic, Finding } from "@agent-harness/plugin-lint/Types";
 
 
@@ -20,6 +21,8 @@ type Files = Record<string, string>;
 const HOST_VERSION = "0.1.0";
 const SDK_VERSION = "0.1.0";
 const FIXTURE_PACKAGE = "@agent-harness/plugin-fixture";
+const SDK_SCOPE = ENGINE_SCOPE.slice(0, -1);
+const SDK_NAME = SDK_PACKAGE.slice(ENGINE_SCOPE.length);
 
 const created: string[] = [];
 afterAll(() => {
@@ -344,8 +347,8 @@ describe("lintPlugin", () => {
     const sdk = join(workspace, "packages", "plugin-sdk");
     const plugin = join(workspace, "packages", "plugin-fixture");
     if (options.link === true) {
-      mkdirSync(join(plugin, "node_modules", "@agent-harness"), { recursive: true });
-      symlinkSync(sdk, join(plugin, "node_modules", "@agent-harness", "plugin-sdk"), process.platform === "win32" ? "junction" : "dir");
+      mkdirSync(join(plugin, "node_modules", SDK_SCOPE), { recursive: true });
+      symlinkSync(sdk, join(plugin, "node_modules", SDK_SCOPE, SDK_NAME), process.platform === "win32" ? "junction" : "dir");
     }
     return { plugin, sdk, workspace };
   }
@@ -415,10 +418,10 @@ describe("lintPlugin", () => {
       "vendor/plugin-sdk/index.js": "export const definePlugin = (p) => p;\nexport const Service = class {};\n",
       "src/index.ts": entrySource("fixture"),
     });
-    mkdirSync(join(root, "node_modules", "@agent-harness"), { recursive: true });
+    mkdirSync(join(root, "node_modules", SDK_SCOPE), { recursive: true });
     symlinkSync(
       join(root, "vendor", "plugin-sdk"),
-      join(root, "node_modules", "@agent-harness", "plugin-sdk"),
+      join(root, "node_modules", SDK_SCOPE, SDK_NAME),
       process.platform === "win32" ? "junction" : "dir",
     );
     expect(lintPlugin(root)).toEqual([]);

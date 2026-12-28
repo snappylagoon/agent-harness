@@ -1,17 +1,9 @@
-import { LastGoodPhase, LastGoodSet, Service, definePlugin, watchFiles, PluginCapability } from "@agent-harness/kernel";
-import type { Context, ISkillEntry } from "@agent-harness/kernel";
+import { AiSkillSchema, EXTERNAL_SKILL_ORIGINS, LastGoodPhase, LastGoodSet, PluginCapability, Service, SkillOrigin, aiSkillInvoke, aiSkillRender, definePlugin, skillArgumentWords, syncCall, watchFiles } from "@agent-harness/plugin-sdk";
+import type { AiSkill, Context, ExternalSkillOrigin, ISkillEntry, SkillShell } from "@agent-harness/plugin-sdk";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { syncCall } from "@agent-harness/core/SyncCalls";
-
-import { aiSkillInvoke, skillArgumentWords } from "@agent-harness/agent";
-import type { SkillShell } from "@agent-harness/agent";
-import { AiSkillSchema, aiSkillRender } from "@agent-harness/agent/skills/Skill";
-import type { AiSkill } from "@agent-harness/agent/skills/Skill";
-import { EXTERNAL_SKILL_ORIGINS, SkillOrigin } from "@agent-harness/core/SkillOrigin";
-import type { ExternalSkillOrigin } from "@agent-harness/core/SkillOrigin";
 
 declare module "@deepseek-ai/cordis" {
   interface Context {

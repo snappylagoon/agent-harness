@@ -1,9 +1,8 @@
-/// <reference path="./Markdown.d.ts" />
-import { definePlugin, PluginCapability } from "@agent-harness/kernel";
+import { PluginCapability, definePlugin } from "@agent-harness/plugin-sdk";
 
 import { readSkillText, registerSkill } from "./Directory";
 
-import { aghaAddMcp, aghaAddTool, aghaAddSkill, aghaEditModels, aghaEditPrompts, aghaEditCore, aghaEditUi, agha, aghaOrchestrator, aghaShellFiles, aghaUiPlugin, aghaWorktrees, aghaSettings, computerUse, browserRequests, uiRefComposer, uiRefModule, uiRefNavItem, uiRefPane, uiRefPanel, uiRefSettingsTab, uiRefVerification, uiTplManifest, uiTplComposerPackage, uiTplComposerIndex, uiTplComposerManifest, uiTplModulePackage, uiTplModuleIndex, uiTplModuleManifest, shellRefLinux, shellRefMacos, shellRefMobile, shellRefWindows, researchIndex, researchGlossary, researchWorkflow, reviewIndex, reviewGlossary, reviewWorkflow, gatedReview } from "../../../config/skills/Texts";
+import { aghaAddMcp, aghaAddTool, aghaAddSkill, aghaEditModels, aghaEditPrompts, aghaEditCore, aghaEditUi, agha, aghaOrchestrator, aghaShellFiles, aghaUiPlugin, aghaWorktrees, aghaSettings, computerUse, browserRequests, uiRefComposer, uiRefModule, uiRefNavItem, uiRefPane, uiRefPanel, uiRefSettingsTab, uiRefVerification, uiTplManifest, uiTplComposerPackage, uiTplComposerIndex, uiTplComposerManifest, uiTplModulePackage, uiTplModuleIndex, uiTplModuleManifest, shellRefLinux, shellRefMacos, shellRefMobile, shellRefWindows, researchIndex, researchGlossary, researchWorkflow, reviewIndex, reviewGlossary, reviewWorkflow, gatedReview } from "./internal/Texts";
 
 export const INTERNAL_SKILLS: Readonly<Record<string, string>> = {
   agha,

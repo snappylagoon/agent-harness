@@ -1,10 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, normalize, resolve } from "node:path";
 
-import { definePlugin, PluginCapability } from "@agent-harness/kernel";
-import type { IToolCall } from "@agent-harness/kernel";
-import type { IScriptToolsService, ISkillWriterService, SkillWriterScope } from "@agent-harness/agent";
-import { Service } from "@deepseek-ai/cordis";
+import { PluginCapability, Service, definePlugin } from "@agent-harness/plugin-sdk";
+import type { IScriptToolsService, ISkillWriterService, IToolCall, SkillWriterScope } from "@agent-harness/plugin-sdk";
 
 import { SKILL_FILE_LIMITS, joinUserSkills, parseSkillMarkdown, noteOwnSkillWrite, readSkillFiles, readSkillFolder, recordSkillReloads, registerSkill, skillFolderSnapshot, skillFolders, skillToolsOf } from "./Directory";
 import type { ISkillRead } from "./Directory";

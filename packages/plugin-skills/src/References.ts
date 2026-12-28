@@ -1,5 +1,4 @@
-import { fnmatchCase } from "@agent-harness/agent";
-import { SkillReferenceSource, SkillReferenceStatus } from "@agent-harness/core";
+import { SkillReferenceSource, SkillReferenceStatus, fnmatchCase } from "@agent-harness/plugin-sdk";
 
 export interface ISkillReferenceInput {
   readonly allowedTools: readonly string[] | null;

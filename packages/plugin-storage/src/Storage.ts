@@ -1,9 +1,5 @@
-import { Service, definePlugin, liveClock, modulesOf } from "@agent-harness/kernel";
-import type { Context, IStorageService } from "@agent-harness/kernel";
-
-import { openStorage } from "@agent-harness/storage/Storage";
-import type { IStorage, StorageCapabilities } from "@agent-harness/storage/Storage";
-import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
+import { Service, definePlugin, liveClock, modulesOf, openStorage } from "@agent-harness/plugin-sdk";
+import type { Context, IStorage, IStorageService, ISessionUnitOfWork, StorageCapabilities } from "@agent-harness/plugin-sdk";
 
 export interface IStorageOptions {
   readonly url: string;

@@ -6,18 +6,14 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
-    "./Storage": "./src/Storage.ts",
-    "./*": {
-      "repo": "./src/*.ts"
-    }
+    "./Storage": "./src/Storage.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
-  "dependencies": {
-    "@agent-harness/kernel": "workspace:*",
-    "@agent-harness/storage": "workspace:*",
-    "@agent-harness/sessions": "workspace:*"
+  "peerDependencies": {
+    "@agent-harness/plugin-sdk": "^0.1.0",
+    "@deepseek-ai/cordis": "^4.1.0"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

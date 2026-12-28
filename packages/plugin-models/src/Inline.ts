@@ -1,7 +1,7 @@
-import { definePlugin } from "@agent-harness/kernel";
+import { definePlugin } from "@agent-harness/plugin-sdk";
 import { z } from "zod";
 
-import { parseModelFiles } from "@agent-harness/core";
+import { parseModelFiles } from "@agent-harness/plugin-sdk";
 import { registerModels } from "./Register";
 
 export const InlineOptionsSchema = z.strictObject({

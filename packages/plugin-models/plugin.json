@@ -8,5 +8,19 @@
   "experimental": false,
   "capabilities": [
     "contribute_tools"
-  ]
+  ],
+  "entries": {
+    "Catalogue": {
+      "name": "models-catalogue"
+    },
+    "Inline": {
+      "name": "models-inline"
+    },
+    "Tools": {
+      "name": "models-tools",
+      "capabilities": [
+        "contribute_tools"
+      ]
+    }
+  }
 }

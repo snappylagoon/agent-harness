@@ -1,4 +1,4 @@
-import { modelFilePaths, readModelFiles, withLocalSpeech, type ModelFiles } from "@agent-harness/core";
+import { modelFilePaths, readModelFiles, withLocalSpeech, type ModelFiles } from "@agent-harness/plugin-sdk";
 
 declare module "@deepseek-ai/cordis" {
   interface Events {

@@ -1,5 +1,5 @@
-import { LastGoodPhase, LastGoodSet, Service, watchFiles } from "@agent-harness/kernel";
-import type { Context } from "@agent-harness/kernel";
+import { LastGoodPhase, LastGoodSet, Service, watchFiles } from "@agent-harness/plugin-sdk";
+import type { Context } from "@agent-harness/plugin-sdk";
 import { type FSWatcher, mkdirSync, renameSync, rmSync, watch, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 

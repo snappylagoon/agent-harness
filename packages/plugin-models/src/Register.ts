@@ -1,6 +1,6 @@
-import type { Context } from "@agent-harness/kernel";
+import type { Context } from "@agent-harness/plugin-sdk";
 
-import { enabledProviderModels, type AiProvider, type ModelFiles } from "@agent-harness/core";
+import { enabledProviderModels, type AiProvider, type ModelFiles } from "@agent-harness/plugin-sdk";
 import { modelAddress, modelEntry } from "./Entry";
 
 export function registerModels(ctx: Context, files: ModelFiles): (() => void)[] {

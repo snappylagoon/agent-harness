@@ -1,4 +1,4 @@
-import { definePlugin, PluginCapability } from "@agent-harness/kernel";
+import { definePlugin, PluginCapability } from "@agent-harness/plugin-sdk";
 
 import { applyOps, CatalogueError, flatRows, readRows } from "./CatalogueEdit";
 import type { CatalogueKind, CatalogueOp } from "./CatalogueEdit";

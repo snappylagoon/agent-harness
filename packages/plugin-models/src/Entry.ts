@@ -1,4 +1,4 @@
-import type { IModelEntry } from "@agent-harness/kernel";
+import type { IModelEntry } from "@agent-harness/plugin-sdk";
 
 import {
   mergePricing,
@@ -9,7 +9,7 @@ import {
   type AiProvider,
   type AiProviderModel,
   type AiPricing,
-} from "@agent-harness/core";
+} from "@agent-harness/plugin-sdk";
 
 export interface IModelCatalogueEntry extends IModelEntry {
   readonly key?: string;

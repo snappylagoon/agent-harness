@@ -14,7 +14,7 @@ import {
   type FlatRow,
   resolve,
   type UserFields,
-} from "@agent-harness/core";
+} from "@agent-harness/plugin-sdk";
 import { existsSync, readFileSync } from "node:fs";
 
 import type { ModelsFiles } from "./ModelsFiles";

@@ -1,12 +1,11 @@
 import {
   BEDROCK_CONVERSE,
   OLLAMA,
-  bedrockRuntimeClient,
   ModelCatalogueErrorCode,
   providerModelAddress,
   type AiProvider,
   type AiProviderModel,
-} from "@agent-harness/core";
+} from "@agent-harness/plugin-sdk";
 
 import { CatalogueError } from "./CatalogueEdit";
 import type { ModelsFiles } from "./ModelsFiles";
@@ -24,8 +23,9 @@ export type ConnectionDeps = {
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 async function defaultCredentials({ region, profile }: { readonly region: string; readonly profile: string | null }): Promise<void> {
-  const resolver = bedrockRuntimeClient(region, { profile }).config.credentials;
-  await resolver();
+  const { BedrockRuntimeClient } = await import("@aws-sdk/client-bedrock-runtime");
+  const client = new BedrockRuntimeClient({ region, ...(profile ? { profile } : {}), maxAttempts: 1 });
+  try { await client.config.credentials(); } finally { client.destroy(); }
 }
 
 type Run = { readonly fetch: typeof fetch; readonly timeoutMs: number };

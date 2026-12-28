@@ -1,4 +1,4 @@
-import { definePlugin } from "@agent-harness/kernel";
+import { definePlugin } from "@agent-harness/plugin-sdk";
 import { z } from "zod";
 
 import { locateModelFiles, readFiles } from "./Files";

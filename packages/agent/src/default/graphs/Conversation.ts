@@ -1,5 +1,5 @@
 
-import type { AiTokenCounter } from "@agent-harness/core/Tokens";
+import type { AiTokenCounter } from "@agent-harness/core/Authoring";
 import { AiGraph } from "../../engine/Graph";
 import { END } from "../../engine/Route";
 import { to } from "../../engine/Transition";

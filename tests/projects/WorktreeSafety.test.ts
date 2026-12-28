@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { atRiskFiles, preserveDetachedHead, protectedPathReason, ProtectedPathReason, runGit } from "@agent-harness/plugin-projects";
+import { atRiskFiles, preserveDetachedHead, protectedPathReason, ProtectedPathReason, runGit } from "@agent-harness/project-git";
 
 const temp: string[] = [];
 const scratch = (): string => {

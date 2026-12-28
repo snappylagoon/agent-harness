@@ -20,8 +20,8 @@ import { fileURLToPath } from "node:url";
 import { PROFILE_PATTERN, RebuildEventKind, RebuildPhase, RebuildState, IDLE, parseStatus, slotFor, stepRebuild } from "../src/features/rebuild/State";
 import type { RebuildEvent, RebuildStatus } from "../src/features/rebuild/State";
 import { buildEnv, hookOf, launchEnv, plainWindowsPath, slotsOf } from "../src/features/rebuild/Plan";
-import { GuardState, nativeGuardPorts, proceed, runGuard } from "../../../scripts/RebuildGuard";
-import { listRunning, staleOf } from "../../../scripts/StopStaleDesktop";
+import { GuardState, nativeGuardPorts, proceed, runGuard } from "./RebuildGuard";
+import { listRunning, staleOf } from "./StopStaleDesktop";
 
 export const GO_FILE = "go";
 /** What the go file says when the person chose to stop the running turns; an empty file waits for them to end. */
@@ -316,7 +316,7 @@ async function main(argv: readonly string[]): Promise<number> {
       await Bun.sleep(500);
     }
     check("wait");
-    // The running turns decide whether the app may be stopped (scripts/RebuildGuard.ts). The state stays ready_to_swap while they
+    // The running turns decide whether the app may be stopped (apps/agent-harness-app/scripts/RebuildGuard.ts). The state stays ready_to_swap while they
     // are waited for, so the dialog still offers Cancel and "stop them now". Non-interactive: a refusal ends the rebuild, never a hang.
     const goes = (): string => (readText(file(GO_FILE)) ?? "").trim();
     const guard = await runGuard(
@@ -413,8 +413,8 @@ function copyResources(slot: string, profile: string): void {
     ["system_prompt.md", "system_prompt.md"],
     ["plugins.desktop.yaml", "plugins.yaml"],
   ] as const) {
-    const source = pick(from);
-    if (source === null) throw new Stop("install", `no source for ${from}`);
+    const source = from === "plugins.desktop.yaml" ? join(slot, "apps", "agent-harness-api", "resources", "plugins.desktop.yaml") : pick(from);
+    if (source === null || !existsSync(source)) throw new Stop("install", `no source for ${from}`);
     copyFileSync(source, join(resources, to));
   }
   const profilePlugins = join(slot, "local", "profiles", profile, "plugins.yaml");

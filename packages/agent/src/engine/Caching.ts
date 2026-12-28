@@ -1,6 +1,6 @@
 
-import { AiCacheTtl, AiMessageSchema, AiRole, aiMessageText, type AiMessage, roughContextShares, isAiCallError } from "@agent-harness/core";
-import { AiCachePointSchema, aiMessageCachePoints } from "@agent-harness/core/Messages";
+import { AiCacheTtl, AiMessageSchema, AiRole, aiMessageText, type AiMessage, roughContextShares, isAiCallError } from "@agent-harness/core/Authoring";
+import { AiCachePointSchema, aiMessageCachePoints } from "@agent-harness/core/Authoring";
 import { ModelInputSchema } from "../records/ModelInput";
 import type { ModelInput } from "../records/ModelInput";
 import type { AiGraphStep } from "./Step";

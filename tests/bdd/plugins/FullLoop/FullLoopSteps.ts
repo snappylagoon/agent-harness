@@ -3,6 +3,7 @@ import { BuiltinTool } from "@agent-harness/agent";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+import { PluginCapability } from "@agent-harness/kernel";
 import type { IProvenanceRecord } from "@agent-harness/kernel";
 import { registryAgent } from "@agent-harness/plugin-agent/Host";
 import type { IRegistryAgentSpec, IRegistryCompaction } from "@agent-harness/plugin-agent/Host";
@@ -31,7 +32,7 @@ import { seedSession } from "../../../db/support";
 import { StepRegistry } from "../../Gherkin";
 import { EndToEndWorld, endToEndSteps } from "../EndToEnd/EndToEndSteps";
 
-const REPO_PLUGINS = resolve(import.meta.dir, "../../../../packages").replaceAll("\\", "/");
+const REPO_ROOT = resolve(import.meta.dir, "../../../..").replaceAll("\\", "/");
 
 function named(text: string): string {
   return text.replaceAll("<own>", INTERNAL_HARNESS_NAME);
@@ -206,19 +207,19 @@ export class FullLoopWorld extends EndToEndWorld {
 
   standardRows(): Record<string, unknown>[] {
     return [
-      { id: "clock", module: `${REPO_PLUGINS}/plugin-clock/src/Manual.ts`, options: { start: "2031-05-06T07:08:09Z" } },
-      { id: "storage", module: `${REPO_PLUGINS}/plugin-storage/src/Storage.ts`, options: { url: `libsql:${this.dir}/data/loop.db` } },
+      { id: "clock", module: `${REPO_ROOT}/plugins/clock/src/Manual.ts`, options: { start: "2031-05-06T07:08:09Z" } },
+      { id: "storage", module: `${REPO_ROOT}/plugins/storage/src/Storage.ts`, options: { url: `libsql:${this.dir}/data/loop.db` } },
       ...[...this.providers].map(([id, replies]) => ({
         id: `provider-${id}`,
-        module: `${REPO_PLUGINS}/plugin-providers/src/Fake.ts`,
+        module: `${REPO_ROOT}/plugins/providers/src/Fake.ts`,
         options: { id, model: "scripted", cycle: false, replies, ...this.cards.get(id) },
       })),
-      { id: "own", module: `${REPO_PLUGINS}/plugin-harnesses/src/AgentHarness.ts` },
-      { id: "router", module: `${REPO_PLUGINS}/plugin-harnesses/src/Router.ts` },
-      { id: "builtin", module: `${REPO_PLUGINS}/plugin-tools/src/Builtin.ts`, options: { root: `${this.dir}/box`, tools: [BuiltinTool.CurrentTime, BuiltinTool.HttpGet, BuiltinTool.FileRead, BuiltinTool.FileWrite] } },
+      { id: "own", module: `${REPO_ROOT}/plugins/harnesses/src/AgentHarness.ts` },
+      { id: "router", module: `${REPO_ROOT}/plugins/harnesses/src/Router.ts` },
+      { id: "builtin", module: `${REPO_ROOT}/plugins/tools/src/Builtin.ts`, options: { root: `${this.dir}/box`, tools: [BuiltinTool.CurrentTime, BuiltinTool.HttpGet, BuiltinTool.FileRead, BuiltinTool.FileWrite] } },
       { id: "greet", module: `${this.dir}/plugins/Tools.ts` },
-      { id: "skills", module: `${REPO_PLUGINS}/plugin-skills/src/Directory.ts`, options: { directory: `${this.dir}/skills` } },
-      { id: "archive", module: `${REPO_PLUGINS}/plugin-trace/src/Archive.ts`, options: { dir: this.archiveDir } },
+      { id: "skills", module: `${REPO_ROOT}/plugins/skills/src/Directory.ts`, options: { directory: `${this.dir}/skills` } },
+      { id: "archive", module: `${REPO_ROOT}/plugins/trace/src/Archive.ts`, options: { dir: this.archiveDir } },
       ...this.extraRows,
     ];
   }
@@ -226,7 +227,24 @@ export class FullLoopWorld extends EndToEndWorld {
   async bootStandard(): Promise<void> {
     mkdirSync(this.path("box"), { recursive: true });
     mkdirSync(this.path("data"), { recursive: true });
-    writeFileSync(this.path("plugins.yaml"), JSON.stringify({ plugins: this.standardRows() }, null, 2));
+    writeFileSync(
+      this.path("plugins.yaml"),
+      JSON.stringify(
+        {
+          plugins: this.standardRows(),
+          allow: {
+            builtin: [PluginCapability.ContributeTools],
+            greet: [PluginCapability.ContributeTools],
+            skills: [PluginCapability.ContributeSkills],
+            report: [PluginCapability.ContributeTools],
+            memory: [PluginCapability.ContributeTools],
+            prompts: [PluginCapability.ContributePrompts],
+          },
+        },
+        null,
+        2,
+      ),
+    );
     await this.boot("plugins.yaml");
   }
 

@@ -3,8 +3,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { GitError, normalizePath } from "@agent-harness/plugin-projects/Git";
-import { branchOfHead, probeOrMarkerAsync, readMarker, remotesOfConfig, workspaceHead } from "@agent-harness/plugin-projects/Marker";
+import { GitError, normalizePath } from "@agent-harness/project-git/Git";
+import { branchOfHead, probeOrMarkerAsync, readMarker, remotesOfConfig, workspaceHead } from "@agent-harness/project-git/Marker";
 
 
 let base = "";

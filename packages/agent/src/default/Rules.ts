@@ -1,9 +1,9 @@
 
-import { AiStopReason } from "@agent-harness/core/generation/index";
+import { AiStopReason } from "@agent-harness/core/Authoring";
 import { condition } from "../engine/Conditions";
 import { aiMoveAnswer, aiMoveLastGeneration } from "../engine/Move";
 import type { AiMove } from "../engine/Move";
-import { aiMessageText } from "@agent-harness/core/Messages";
+import { aiMessageText } from "@agent-harness/core/Authoring";
 
 export function isFinal(stopReason: AiStopReason, text: string): boolean {
   if (stopReason === AiStopReason.Refusal) {

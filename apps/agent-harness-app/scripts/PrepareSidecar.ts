@@ -1,14 +1,19 @@
 import { copyFileSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
-import { packageEngine } from "../../../scripts/PackageEngine";
-import { ensureWorkspace } from "../../../scripts/EnsureWorkspace";
 import { profilePluginsSource } from "./ModelSource";
 import { sidecarFileName } from "./Triple";
 
 const APP = resolve(import.meta.dir, "..");
 const ROOT = resolve(APP, "..", "..");
-if (ensureWorkspace(ROOT).length > 0) {
+const workspaceCheck = Bun.spawnSync([process.execPath, "--no-install", "--no-env-file", join(ROOT, "scripts", "EnsureWorkspace.ts")], {
+  cwd: ROOT,
+  stdin: "ignore",
+  stdout: "inherit",
+  stderr: "inherit",
+  windowsHide: true,
+});
+if (workspaceCheck.exitCode !== 0) {
   console.error("the workspace is not linked: run `bun install` at the repository root");
   process.exit(1);
 }
@@ -19,7 +24,7 @@ if (process.platform === "win32") {
   process.exit(await managed.exited);
 }
 const entry = args.includes("--entry") ? args[args.indexOf("--entry") + 1]! : join(ROOT, "apps/agent-harness-api/src/Sidecar.ts");
-const plugins = join(ROOT, "config/plugins.desktop.yaml");
+const plugins = join(ROOT, "apps/agent-harness-api/resources/plugins.desktop.yaml");
 
 const copy = (from: string, to: string): void => {
   mkdirSync(dirname(to), { recursive: true });
@@ -34,7 +39,16 @@ copy(join(ROOT, "config/system_prompt.md"), join(APP, "src-tauri/resources/syste
 const profilePlugins = profilePluginsSource(ROOT, process.env);
 if (profilePlugins !== null) copy(profilePlugins, join(APP, "src-tauri/resources/profile_plugins.yaml"));
 
-await packageEngine(ROOT, join(APP, "src-tauri/resources"));
+const speechEngine = Bun.spawnSync([process.execPath, "--no-install", "--no-env-file", join(ROOT, "scripts", "PackageEngine.ts"), join(APP, "src-tauri/resources")], {
+  cwd: ROOT,
+  stdin: "ignore",
+  stdout: "inherit",
+  stderr: "pipe",
+  windowsHide: true,
+});
+if (speechEngine.exitCode !== 0) {
+  throw new Error(speechEngine.stderr.toString().trim() || `speech engine packaging failed (exit ${speechEngine.exitCode})`);
+}
 
 if (!args.includes("--no-compile")) {
   const out = join(APP, "src-tauri", sidecarFileName());

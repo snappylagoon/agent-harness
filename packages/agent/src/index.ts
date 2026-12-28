@@ -103,7 +103,10 @@ export { RUNTIME, cliEnvironment } from "./harness/cli/Environment";
 export { aiTurnEndOf, AiTurnEnd } from "./records/TurnEnd";
 export type { AiTurnEndParts } from "./records/TurnEnd";
 export {
+  AI_APPROVAL_DEFAULTS,
+  AI_RECOVERY_DEFAULTS,
   AI_ROUTING_DEFAULTS,
+  AI_WAIT_DEFAULTS,
   AiAgentConfigSchema,
   AiAgentGenerationSettingsSchema,
   AiApprovalSettingsSchema,
@@ -315,6 +318,8 @@ export type { BrowserDriver } from "./tools/CandidateView";
 export { MAIN_CHECKOUT_IN_TASK, bashUnasked, spillFolderOf } from "./tools/Bash";
 export type { BashSession } from "./tools/Bash";
 export { BASH_INSIDE_FOLDER, writesInsideFolder } from "./tools/ShellWrites";
+export { createToolInputValidator } from "./tools/InputCheck";
+export type { ToolInputValidator } from "./tools/InputCheck";
 export type { TaskCheckout } from "./tools/Bash";
 export { classifyCommand, namesSecretPath } from "./tools/ShellRisk";
 export type { ShellRisk, ShellVerdict } from "./tools/ShellRisk";

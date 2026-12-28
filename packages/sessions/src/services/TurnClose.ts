@@ -1,9 +1,9 @@
 
 import { softTimeLimitReached } from "@agent-harness/agent";
 import { recordSubAgentResult } from "../SubAgentExecution";
-import type { AiAgentResponse } from "@agent-harness/agent/Response";
-import { type AiSuspension } from "@agent-harness/agent/records/Suspension";
-import { AiBudgetDimension } from "@agent-harness/agent/records/Context";
+import type { AiAgentResponse } from "@agent-harness/agent/Authoring";
+import { type AiSuspension } from "@agent-harness/agent/Authoring";
+import { AiBudgetDimension } from "@agent-harness/agent/Authoring";
 import {
   SessionMoveKind,
   SessionState,

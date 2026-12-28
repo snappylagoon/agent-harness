@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { BookmarkIcon } from "lucide-react";
-import { COUNCIL_ID, CouncilCollection, boardPresetSchema } from "@agent-harness/plugin-council/Ui";
-import type { CouncilBoardPreset, CouncilRoster } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_ID, CouncilCollection, boardPresetSchema } from "./CouncilBindings";
+import type { CouncilBoardPreset, CouncilRoster } from "./CouncilBindings";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";

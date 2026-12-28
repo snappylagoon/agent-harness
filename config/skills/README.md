@@ -63,7 +63,7 @@ Claude Code's folders are read only when asked for: `claude: { home, project, ne
 | `claude` | `.claude/skills` (with `nested`, also below the project) | `<home>/.claude/skills` |
 | `codex` | `.codex/skills` | `<codexHome>/skills` (default `<home>/.codex/skills`) |
 
-Order of precedence (first wins): `directory` and `directories`, then the project roots, then the person roots; in each, the order of the table. The loser of a name is named in `skills/warned`, with the folder that won. The desktop app (`config/plugins.desktop.yaml`, row `skills-directory`) turns on the person roots; it has no `project` (a config file does not know the open project), so the project roots are read only where `project` is given.
+Order of precedence (first wins): `directory` and `directories`, then the project roots, then the person roots; in each, the order of the table. The loser of a name is named in `skills/warned`, with the folder that won. The desktop app (`apps/agent-harness-api/resources/plugins.desktop.yaml`, row `skills-directory`) turns on the person roots; it has no `project` (a config file does not know the open project), so the project roots are read only where `project` is given.
 
 The on-demand listing in the system message is capped: a description (with its `when_to_use`) at 1,536 characters, the listing at 8,000; past that the next skills are names only, and past twice that they are counted in one line. A skill is loadable by name whether it is listed or not (`SKILL_LISTING_LIMITS`). A skill with `hidden_when_tools_loaded` is also left out of the listing and the catalogue check while every tool it names is loaded; when one of them is not loaded, it is listed again.
 

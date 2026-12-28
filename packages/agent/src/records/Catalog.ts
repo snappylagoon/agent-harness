@@ -1,7 +1,19 @@
 import { z } from "zod";
 
-import { AiRole, AiUsageSchema, CATALOG_TOOLS, aiMessageExtensions, aiMessageFromText, aiMessageToolResults, aiMessageToolUses, defineExtension, type AiExtension, type AiMessage } from "@agent-harness/core";
-import { SKILLS_TOOL, skillExpanded } from "../SkillsTool";
+import {
+  AiRole,
+  AiUsageSchema,
+  aiMessageExtensions,
+  aiMessageFromText,
+  aiMessageToolResults,
+  aiMessageToolUses,
+  defineExtension,
+  type AiExtension,
+  type AiMessage,
+} from "@agent-harness/core/Authoring";
+import { CATALOG_TOOLS } from "@agent-harness/core/Authoring";
+import { SKILLS_TOOL } from "../tools/BuiltinNames";
+import { skillExpanded } from "../skills/Listing";
 import { STEP, hiddenIds } from "./Messages";
 import type { Definition } from "./Messages";
 

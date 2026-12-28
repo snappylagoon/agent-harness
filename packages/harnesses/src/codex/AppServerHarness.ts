@@ -1,20 +1,20 @@
-import { CODEX_INPUT_CHARACTERS } from "@agent-harness/core";
+import { CODEX_INPUT_CHARACTERS } from "@agent-harness/core/Authoring";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 
 import { AcpConnection, AcpDiagnosticKind, AcpRpcError, JsonRpcErrorCode, acpDuplexFromNodeStreams } from "@agent-harness/acp";
-import { CliHarness } from "@agent-harness/agent/harness/cli/Harness";
-import type { CliHarnessOptions } from "@agent-harness/agent/harness/cli/Harness";
-import { aiCliExit, stopProcess } from "@agent-harness/agent/harness/cli/Process";
-import { nativeSteer, promptImages, type AiAgentContext, AiPermissionMode, AiShellProfile, AiSteerDeliveryUncertainty, AiToolAccess, aiPermissionSettingsEffectiveMode, launchable, aiHarnessCapabilities, type AiHarnessCapabilities, type IAiHarnessServices, type IAiSteerDeliveryAttempt } from "@agent-harness/agent";
-import type { AsyncQueue } from "@agent-harness/agent/harness/Queue";
+import { CliHarness } from "@agent-harness/agent/Authoring";
+import type { CliHarnessOptions } from "@agent-harness/agent/Authoring";
+import { aiCliExit, stopProcess } from "@agent-harness/agent/Authoring";
+import { nativeSteer, promptImages, type AiAgentContext, AiPermissionMode, AiShellProfile, AiSteerDeliveryUncertainty, AiToolAccess, aiPermissionSettingsEffectiveMode, launchable, aiHarnessCapabilities, type AiHarnessCapabilities, type IAiHarnessServices, type IAiSteerDeliveryAttempt } from "@agent-harness/agent/Authoring";
+import type { AsyncQueue } from "@agent-harness/agent/Authoring";
 
 import { approvalReplyOf, approvalRequestOf } from "./Approvals";
 import { CodexBinding, codexPermissionsFor } from "./Binding";
 import { codexQuotaIdentity, discoverCodexModels, hasChatGptAccount, parseCodexAccountUsage, type CodexAccountUsage, type CodexQuotaObserver } from "./Account";
 import { applyTurnSettings, isAppliedTurnSettings } from "../TurnSettings";
 import { CodexModelRouteKind, nativeCodexModelId, type CodexModelRoute } from "./Protocol";
-import { AiResolvedTextSettingsSchema, aiCallError, AiCallErrorKind, AiErrorCode, aiReasoningEffortToStandard } from "@agent-harness/core";
+import { AiResolvedTextSettingsSchema, aiCallError, AiCallErrorKind, AiErrorCode, aiReasoningEffortToStandard } from "@agent-harness/core/Authoring";
 import { adaptReasoningEffort } from "@agent-harness/core/ModelSelection";
 import {
   CODEX_CLIENT,

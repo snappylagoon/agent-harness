@@ -39,6 +39,7 @@ export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picke
   const modules = entries.filter((entry) => entry.panel !== undefined);
   const [selected, select] = useState<Contribution<typeof UiSlot.ChatComposerContextMenu> | null>(null);
   const active = selected !== null && modules.includes(selected) ? selected : undefined;
+  const [context, setContext] = useState<HTMLDivElement | null>(null);
   const held = heldOfMenu(menu);
   const holds = held !== null && ask !== null && ask.askId === held.askId;
   const card = (): ReactNode => {
@@ -71,12 +72,16 @@ export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picke
   }) : null;
   return (
     <div className="relative">
+      {queue != null && !showsPicker(menu) && panel === undefined && modulePanel === null && context !== null ? (
+        <ComposerContextMenuPanel anchor={context} label="Message queue" bounded>
+          {queue}
+        </ComposerContextMenuPanel>
+      ) : null}
       {showsPicker(menu) ? picker : null}
       {panel === undefined ? null : renderPanel(panel)}
       {modulePanel}
-      <div data-slot="chat-composer-context-menu" data-menu={menu.kind} className="absolute inset-x-0 bottom-full z-20 mb-2 flex max-h-[50dvh] flex-col gap-2 overflow-y-auto rounded-(--composer-radius) bg-popover p-2 text-popover-foreground shadow-md ring-1 ring-foreground/10 [&:not(:has(>:not([hidden])))]:hidden">
+      <div ref={setContext} data-slot="chat-composer-context-menu" data-menu={menu.kind} className="absolute inset-x-0 bottom-full z-20 mb-2 flex max-h-[50dvh] flex-col gap-2 overflow-y-auto rounded-(--composer-radius) bg-popover p-2 text-popover-foreground shadow-md ring-1 ring-foreground/10 [&:not(:has(>:not([hidden])))]:invisible [&:not(:has(>:not([hidden])))]:p-0">
       {holds ? <div hidden={menu.kind === MenuKind.Picker}>{card()}</div> : null}
-      {queue == null ? null : <div hidden={showsPicker(menu)}>{queue}</div>}
       {notices}
       {modules.length === 0 ? null : <div className="flex flex-wrap gap-1">
         {modules.map((entry) => <Button key={entry.id} type="button" size="sm" variant="outline" aria-haspopup="dialog"

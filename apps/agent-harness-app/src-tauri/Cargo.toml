@@ -9,7 +9,12 @@ rust-version = "1.94"
 
 [lib]
 name = "agent_harness_app_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# The desktop binary links this crate directly.
+crate-type = ["rlib"]
+
+[profile.dev]
+debug = 0
+incremental = false
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

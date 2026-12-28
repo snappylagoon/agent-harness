@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSy
 import { homedir, tmpdir } from "node:os";
 import { basename, join, parse } from "node:path";
 
-import { runGit } from "@agent-harness/plugin-projects";
-import type { GitRunner } from "@agent-harness/plugin-projects";
+import { runGit } from "@agent-harness/project-git";
+import type { GitRunner } from "@agent-harness/project-git";
 import { SnapshotOff, createTurnSnapshots } from "@agent-harness/host/Snapshots";
 import type { TurnSnapshotsOptions } from "@agent-harness/host/Snapshots";
 

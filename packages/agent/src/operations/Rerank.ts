@@ -1,6 +1,6 @@
 import type { RerankRequest } from "@agent-harness/openrouter";
 
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
+import { AiCallErrorKind } from "@agent-harness/core/Authoring";
 import {
   type AiCallError,
   AiErrorCode,
@@ -14,8 +14,8 @@ import {
   ENDPOINT_KINDS,
   OPERATIONS,
 } from "@agent-harness/core";
-import { aiCallError } from "@agent-harness/core/generation/index";
-import type { AiUsage } from "@agent-harness/core/generation/index";
+import { aiCallError } from "@agent-harness/core/Authoring";
+import type { AiUsage } from "@agent-harness/core/Authoring";
 import type { z } from "zod";
 import type { RerankExecutorSchema } from "../records/Settings";
 import type { CatalogueInput, RecallInput } from "./Chat";

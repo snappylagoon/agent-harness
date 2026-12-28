@@ -1,6 +1,6 @@
 
 import type { AiCallError, AiExtension, AiMessage, OperationId } from "@agent-harness/core";
-import { OperationRunStatus, OperationSkipReason, OperationTrigger } from "@agent-harness/core/operations/Run";
+import { OperationRunStatus, OperationSkipReason, OperationTrigger } from "@agent-harness/core/Authoring";
 import type { OperationRun } from "@agent-harness/core";
 import { AiNode, AiNodeOutput } from "../../engine/Node";
 import type { AiNodeInput } from "../../engine/Node";

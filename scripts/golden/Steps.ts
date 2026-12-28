@@ -173,13 +173,18 @@ export const RUNNER_TESTS: readonly string[] = [
   "tests/scripts/DevPort.test.ts",
 ];
 
-export const STATIC_COMMANDS: readonly { id: string; argv: readonly string[] }[] = [
+export const STATIC_COMMANDS: readonly { id: string; argv: readonly string[]; isolated?: boolean }[] = [
   { id: `${OFFLINE_ID}-guards`, argv: ["bun", "run", "test:guards"] },
   { id: `${OFFLINE_ID}-docs`, argv: ["bun", "run", "docs:check"] },
   { id: `${OFFLINE_ID}-typecheck`, argv: ["bun", "run", "typecheck"] },
   { id: `${OFFLINE_ID}-unit`, argv: ["bun", "run", "test:unit"] },
   { id: `${OFFLINE_ID}-bdd`, argv: ["bun", "run", "bdd"] },
   { id: `${OFFLINE_ID}-app`, argv: ["bun", "run", "app:test"] },
+  {
+    id: `${OFFLINE_ID}-host-smoke`,
+    argv: ["bun", "test", "--timeout=60000", "tests/golden/host/Cli.golden.test.ts", "tests/golden/host/Api.golden.test.ts"],
+    isolated: true,
+  },
 ];
 
 export type StepsOptions = { args: Pick<GoldenArgs, "skipOllama">; registry: ProcessRegistry; root: string; files?: { golden: GoldenFile[]; helpers: string[] } };
@@ -189,9 +194,9 @@ export function buildSteps(options: StepsOptions): Step[] {
   const root = resolve(options.root);
   const found = options.files ?? discoverGolden(root);
   const baseEnv: Record<string, string> = { LIVE: "0", ...(options.args.skipOllama ? { [SKIP_OLLAMA_ENV]: "1" } : {}) };
-  const command = (id: string, argv: readonly string[], env: Record<string, string>, live: boolean): ((ctx: StepContext) => Promise<StepResult>) => {
+  const command = (id: string, argv: readonly string[], env: Record<string, string>, live: boolean, isolated = live): ((ctx: StepContext) => Promise<StepResult>) => {
     return (ctx) => {
-      if (live) {
+      if (isolated) {
         const dir = join(resolve(dirname(ctx.logPath)), "work", id);
         for (const sub of ["", "data", "files", "trace", "workspaces"]) mkdirSync(join(dir, sub), { recursive: true });
         return runCommandStep(ctx, { argv, env: { ...env, ...isolationEnv(dir) }, cwd: root, live, registry });
@@ -202,9 +207,9 @@ export function buildSteps(options: StepsOptions): Step[] {
   const bunTest = (files: readonly string[]): string[] => ["bun", "test", "--timeout=60000", ...files];
   const steps: Step[] = [];
 
-  for (const { id, argv } of STATIC_COMMANDS) {
+  for (const { id, argv, isolated } of STATIC_COMMANDS) {
     const timeoutMs = id === `${OFFLINE_ID}-unit` ? UNIT_TIMEOUT_MS : id === `${OFFLINE_ID}-bdd` ? BDD_TIMEOUT_MS : id === `${OFFLINE_ID}-app` ? APP_SUITE_TIMEOUT_MS : STATIC_TIMEOUT_MS;
-    steps.push({ id, tier: "fast", lane: "static", command: argv.join(" "), timeoutMs, run: command(id, argv, baseEnv, false) });
+    steps.push({ id, tier: "fast", lane: "static", command: argv.join(" "), timeoutMs, run: command(id, argv, baseEnv, false, isolated === true) });
   }
   const helperArgv = bunTest([...found.helpers, ...RUNNER_TESTS]);
   steps.push({ id: `${OFFLINE_ID}-golden`, tier: "fast", lane: "static", command: helperArgv.join(" "), timeoutMs: STATIC_TIMEOUT_MS, run: command(`${OFFLINE_ID}-golden`, helperArgv, baseEnv, false) });

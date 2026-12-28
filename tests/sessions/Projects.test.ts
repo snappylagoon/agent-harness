@@ -5,8 +5,8 @@ import { join } from "node:path";
 
 import { AiErrorCode, ProjectKind, ProviderId, ProjectRepoKind, ProjectRepoProbe } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { GitError, runGit } from "@agent-harness/plugin-projects";
-import type { GitRunner } from "@agent-harness/plugin-projects";
+import { GitError, runGit } from "@agent-harness/project-git";
+import type { GitRunner } from "@agent-harness/project-git";
 import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { ProjectService, PROJECT_SUBFOLDERS } from "@agent-harness/sessions/services/Projects";
 import { fresh } from "../db/support";

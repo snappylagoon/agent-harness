@@ -8,11 +8,9 @@ import {
   AiToolErrorKind,
   AiToolSpecSchema,
   aiToolCompleted,
-  aiToolError,
   aiToolFailed,
   aiToolFailedWith,
   approvalFor,
-  type AiToolError,
   type AiToolFailed,
   type AiToolInvocation,
   type AiToolList,
@@ -21,17 +19,9 @@ import {
   type IAiToolRuntime,
 } from "./Contract";
 import { jobHandleText } from "./Jobs";
+import { AiToolFailure, validationMessage } from "./Errors";
+export { AiToolFailure, validationMessage } from "./Errors";
 
-
-export class AiToolFailure extends Error {
-  readonly error: AiToolError;
-
-  constructor(kind: AiToolErrorKind, code: string, message: string, options: { retryable?: boolean } = {}) {
-    super(message);
-    this.name = "AiToolFailure";
-    this.error = aiToolError(kind, code, message, options.retryable ?? false);
-  }
-}
 
 export type AiToolContext = {
   readonly signal: AbortSignal;
@@ -98,10 +88,6 @@ type Registered = {
 
 function failed(kind: AiToolErrorKind, code: string, message: string, retryable: boolean = false): AiToolFailed {
   return aiToolFailedWith(kind, code, message, retryable);
-}
-
-export function validationMessage(error: z.ZodError): string {
-  return error.issues.map((issue) => `${issue.path.map(String).join(".") || "input"}: ${issue.message}`).join("; ");
 }
 
 export function inputSchemaOf(schema: z.ZodType): Record<string, unknown> {

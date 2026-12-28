@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 
 import { ensureWorkspace, missingLinks, workspacePackages } from "../../scripts/EnsureWorkspace";
+import { runTypechecks, typecheckTargets } from "../../scripts/TypecheckWorkspaces";
 
+const FIVE_ROOTS = ["packages/*", "apps/*", "sdks/*", "plugins/*", "tooling/*"] as const;
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -109,5 +111,124 @@ describe("the workspace links", () => {
     const root = fake(["@x/a"], ["@x/a"]);
     mkdirSync(join(root, "packages", "stray"), { recursive: true });
     expect(workspacePackages(root).map((one) => one.name)).toEqual(["@x/a"]);
+  });
+});
+
+function rootsFixture(workspaces: readonly string[], packages: readonly (readonly [dir: string, manifest: Record<string, unknown>])[]): string {
+  const root = mkdtempSync(join(tmpdir(), "workspace-"));
+  dirs.push(root);
+  writeFileSync(join(root, "package.json"), JSON.stringify({ name: "root", private: true, workspaces }));
+  for (const [dir, manifest] of packages) {
+    mkdirSync(join(root, dir), { recursive: true });
+    writeFileSync(join(root, dir, "package.json"), JSON.stringify(manifest));
+  }
+  return root;
+}
+
+describe("the workspace roots", () => {
+  const ROOT = join(import.meta.dir, "..", "..");
+
+  test("the repository declares all five roots", () => {
+    const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { workspaces: string[] };
+    expect(manifest.workspaces).toEqual([...FIVE_ROOTS]);
+  });
+
+  test("discovers a package from each of the five roots and skips roots that are empty or absent", () => {
+    const root = rootsFixture(FIVE_ROOTS, [
+      ["packages/core", { name: "@x/core" }],
+      ["apps/app", { name: "@x/app" }],
+      ["sdks/client", { name: "@x/client" }],
+      ["plugins/clock", { name: "@x/clock" }],
+      ["tooling/lint", { name: "@x/lint" }],
+    ]);
+    expect(workspacePackages(root).map((one) => one.name).sort()).toEqual(["@x/app", "@x/client", "@x/clock", "@x/core", "@x/lint"]);
+    const sparse = rootsFixture(FIVE_ROOTS, [["apps/app", { name: "@x/app" }]]);
+    expect(workspacePackages(sparse).map((one) => one.name)).toEqual(["@x/app"]);
+  });
+
+  test("finds each workspace once even when patterns overlap", () => {
+    const root = rootsFixture(["packages/*", "packages/*"], [["packages/a", { name: "@x/a" }]]);
+    expect(workspacePackages(root).map((one) => one.name)).toEqual(["@x/a"]);
+  });
+});
+
+describe("workspace typecheck scripts", () => {
+  const ROOT = join(import.meta.dir, "..", "..");
+
+  test("the repository typecheck runs the root compiler first and then the workspace helper", () => {
+    const scripts = (JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { scripts: Record<string, string> }).scripts;
+    expect(scripts["typecheck"]).toBe("tsc --noEmit && bun scripts/TypecheckWorkspaces.ts");
+    expect(scripts["pretypecheck"]).toBe("bun scripts/EnsureWorkspace.ts");
+  });
+
+  test("the repository covers all 61 workspace typecheck scripts exactly once, including i18n and the multi-tsc app", () => {
+    const targets = typecheckTargets(ROOT);
+    expect(targets.length).toBe(61);
+    expect(new Set(targets.map((one) => one.dir)).size).toBe(61);
+    expect(new Set(targets.map((one) => one.name)).size).toBe(61);
+    const script = (dir: string): string => (JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { scripts: Record<string, string> }).scripts["typecheck"]!;
+    const i18n = targets.find((one) => one.name === "@agent-harness/i18n");
+    expect(i18n).toBeDefined();
+    expect(script(i18n!.dir)).toBe("bun scripts/Catalogs.ts check && tsc --noEmit");
+    const app = targets.find((one) => relative(ROOT, one.dir).replaceAll("\\", "/") === "apps/agent-harness-app");
+    expect(app).toBeDefined();
+    expect(script(app!.dir)).toBe("tsc --noEmit && tsc --noEmit -p scripts && tsc --noEmit -p ../../tests/app");
+  });
+
+  test("targets skip empty roots and packages without a typecheck script", () => {
+    const root = rootsFixture(FIVE_ROOTS, [
+      ["packages/a", { name: "@x/a", scripts: { typecheck: "tsc --noEmit" } }],
+      ["apps/b", { name: "@x/b", scripts: { typecheck: "tsc --noEmit && tsc --noEmit -p scripts" } }],
+      ["sdks/c", { name: "@x/c", scripts: { test: "bun test" } }],
+      ["plugins/d", { name: "@x/d", scripts: { typecheck: "tsc --noEmit" } }],
+      ["tooling/e", { name: "@x/e", scripts: { typecheck: "tsc --noEmit" } }],
+    ]);
+    expect(typecheckTargets(root).map((one) => one.name)).toEqual(["@x/a", "@x/b", "@x/d", "@x/e"]);
+    const sparse = rootsFixture(FIVE_ROOTS, [
+      ["apps/b", { name: "@x/b", scripts: { typecheck: "tsc --noEmit" } }],
+      ["sdks/c", { name: "@x/c", scripts: { test: "bun test" } }],
+    ]);
+    expect(typecheckTargets(sparse).map((one) => one.name)).toEqual(["@x/b"]);
+  });
+
+  test.each<[what: string, failed: string | null, ran: string[]]>([
+    ["all pass", null, ["@x/a", "@x/b", "@x/c"]],
+    ["stops at the first failure", "@x/b", ["@x/a", "@x/b"]],
+  ])("%s", (_what, failed, ran) => {
+    const root = rootsFixture(FIVE_ROOTS, [
+      ["packages/a", { name: "@x/a", scripts: { typecheck: "tsc --noEmit" } }],
+      ["apps/b", { name: "@x/b", scripts: { typecheck: "tsc --noEmit" } }],
+      ["tooling/c", { name: "@x/c", scripts: { typecheck: "tsc --noEmit" } }],
+    ]);
+    const seen: string[] = [];
+    const outcome = runTypechecks(root, { log: () => {}, run: (target) => { seen.push(target.name); return target.name === failed ? 2 : 0; } });
+    expect(seen).toEqual(ran);
+    expect(outcome.ok).toBe(failed === null);
+    if (!outcome.ok) {
+      expect([outcome.target.name, outcome.status]).toEqual([failed, 2]);
+    }
+  });
+
+  test("the default runner executes each package's own typecheck script in its folder", () => {
+    const root = mkdtempSync(join(tmpdir(), "workspace-"));
+    dirs.push(root);
+    writeFileSync(join(root, "package.json"), JSON.stringify({ name: "root", private: true, workspaces: ["packages/*"] }));
+    const marker = "require('node:fs').appendFileSync('calls.txt', process.argv[2] + String.fromCharCode(10));";
+    const scripts: readonly (readonly [folder: string, typecheck: string])[] = [
+      ["a", "bun mark.js a && bun mark.js a2"],
+      ["b", "bun mark.js b && bun fail.js"],
+      ["c", "bun mark.js c"],
+    ];
+    for (const [folder, typecheck] of scripts) {
+      const dir = join(root, "packages", folder);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "package.json"), JSON.stringify({ name: `@x/${folder}`, scripts: { typecheck } }));
+      writeFileSync(join(dir, "mark.js"), marker);
+      writeFileSync(join(dir, "fail.js"), "process.exit(1);\n");
+    }
+    expect(runTypechecks(root, { log: () => {} }).ok).toBe(false);
+    expect(readFileSync(join(root, "packages", "a", "calls.txt"), "utf8")).toBe("a\na2\n");
+    expect(readFileSync(join(root, "packages", "b", "calls.txt"), "utf8")).toBe("b\n");
+    expect(existsSync(join(root, "packages", "c", "calls.txt"))).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import type { AiToolApprovalRequest, AiToolApprovalVerdict } from "@agent-harness/agent/tools/Serve";
+import type { AiToolApprovalRequest, AiToolApprovalVerdict } from "@agent-harness/agent/Authoring";
 
 import { CodexApprovalRequest, CodexDecision, CodexTool } from "./Protocol";
 

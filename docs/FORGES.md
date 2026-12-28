@@ -1,6 +1,6 @@
 # Forges: providers for pull requests and issues
 
-This page describes the provider interfaces in `packages/plugin-projects/src`. A provider talks to one code host or issue tracker. GitHub through the `gh` CLI is the only provider built today. The types are provider-neutral, so GitLab, Linear and Jira can be added later.
+This page describes the provider interfaces in `packages/project-git/src`. A provider talks to one code host or issue tracker. GitHub through the `gh` CLI is the only provider built today. The types are provider-neutral, so GitLab, Linear and Jira can be added later.
 
 The plan is in `docs/specs/2026-12-24-forge-pr-and-issues-plan.md`.
 

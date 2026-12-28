@@ -12,9 +12,9 @@ import type { IKernel } from "@agent-harness/kernel";
 import { PluginAudit } from "@agent-harness/host/PluginAudit";
 import { PluginGrants } from "@agent-harness/host/PluginGrants";
 import { listPluginAudit } from "@agent-harness/host/methods/PluginAuditList";
-import { PROBE_ALLOWED, PROBE_RESULT_KEY } from "../../packages/plugin-capability-sample/src/Probe";
-import type { IProbeResult } from "../../packages/plugin-capability-sample/src/Probe";
-import { SamplePlugin } from "../../packages/plugin-capability-sample/src/Names";
+import { PROBE_ALLOWED, PROBE_RESULT_KEY } from "@agent-harness/plugin-capability-sample/Probe";
+import type { IProbeResult } from "@agent-harness/plugin-capability-sample/Probe";
+import { SamplePlugin } from "@agent-harness/plugin-capability-sample/Names";
 import { Scope, eventTypeScope } from "@agent-harness/protocol";
 
 
@@ -37,7 +37,7 @@ beforeAll(async () => {
   grants = new PluginGrants({ withStore: async () => undefined, plugins, now: () => 5, audit });
   kernel = await bootHarness({
     plugins: [
-      { id: Probe, module: pathToFileURL(join(import.meta.dir, "../../packages/plugin-capability-sample/src/Probe.ts")).href },
+      { id: Probe, module: pathToFileURL(join(import.meta.dir, "../../plugins/capability-sample/src/Probe.ts")).href },
       { id: LEGACY, module: "held:legacy" },
     ],
     modules: { "held:legacy": legacy },

@@ -1,6 +1,6 @@
 import { PROJECT_ORCHESTRATOR_TITLE } from "@agent-harness/core";
-import { OperationDecidedBy, OperationTrigger } from "@agent-harness/core/operations/Run";
-import { FIRST_SENTENCE } from "@agent-harness/core/operations/Title";
+import { OperationDecidedBy, OperationTrigger } from "@agent-harness/core/Authoring";
+import { FIRST_SENTENCE } from "@agent-harness/core/Authoring";
 import type { Session } from "./records/Session";
 import type { ISessionUnitOfWork } from "./repositories";
 

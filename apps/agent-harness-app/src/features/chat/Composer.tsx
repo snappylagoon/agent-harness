@@ -29,7 +29,7 @@ import { CouncilComposerControls, useCouncilComposer } from "../council/CouncilC
 import { councilRosterCommand } from "../council/Council";
 import { useStartCouncil } from "../council/useStartCouncil";
 import type { CouncilAsk } from "../council/Council";
-import { COUNCIL_ID, COUNCIL_QUESTION_LIMIT, COUNCIL_SESSION_TYPE } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_ID, COUNCIL_QUESTION_LIMIT, COUNCIL_SESSION_TYPE } from "../council/CouncilBindings";
 import type { AskAnswer } from "./ComposerContextMenu";
 import type { OpenAsk } from "./ComposerContextMenuAsk";
 import { MENU_IDLE, MenuEventType, reduceMenu } from "./ComposerContextMenuState";
@@ -783,7 +783,7 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
     >
       <ComposerContextMenu key={sessionId ?? `draft:${projectId ?? ""}`} menu={menu} ask={ask} {...(onAnswer === undefined ? {} : { onAnswer })} onFolderChosen={async (path) => folderPaths.suggest(`"${path}"`)} picker={picker.popover}
         anchor={anchor} readOnly={readOnly} {...(panel === undefined ? {} : { panel })}
-        queue={queue.total === 0 ? null : <QueueMenu queue={queue} running={running} open={queueExpanded} onOpenChange={setQueueExpanded} onEdit={(requestId) => void startEdit(requestId)} />}
+        queue={queue.total === 0 || !queueExpanded ? null : <QueueMenu queue={queue} running={running} onEdit={(requestId) => void startEdit(requestId)} />}
         notices={<>
         {readOnly ? (
           <p role="note" data-slot="composer-read-only" className="px-2 py-1 text-xs text-muted-foreground">
@@ -922,6 +922,11 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
             ) : null}
           </div>
           <div className={FOOTER_END}>
+            {queue.total > 0 && (
+              <InputGroupButton type="button" aria-haspopup="dialog" aria-expanded={queueExpanded} onClick={() => setQueueExpanded(open => !open)}>
+                Queue ({queue.total})
+              </InputGroupButton>
+            )}
             {sessionId === null ? null : <ContextMeter sessionId={sessionId} timelineId={timelineId} window={contextWindow} route={contextRoute} open={popup.kind === PopupKind.Meter} onOpenChange={meterOpen} />}
             {continuousCouncil ? <InputGroupButton type="button" aria-expanded={councilOpen} disabled={!council.available || pending !== null} onClick={() => { if (councilOpen) council.reset(); else council.open(); }}>{engine.t("app.composer.councilMembers")}</InputGroupButton>
               : <ModelSelector sessionId={sessionId} labels={labels} {...(draftModel === undefined ? {} : { draft: draftModel })} {...(draftHarness === undefined ? {} : { draftHarness })} />}

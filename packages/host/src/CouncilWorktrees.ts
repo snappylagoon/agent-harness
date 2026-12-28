@@ -1,7 +1,7 @@
 import { HARNESS_NAME, ProjectRepoKind } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { MemberIsolation, type CouncilInvocation } from "@agent-harness/plugin-council";
-import { GitPriority, runGitAsync } from "@agent-harness/plugin-projects";
+import type { CouncilInvocation } from "@agent-harness/plugin-council";
+import { GitPriority, runGitAsync } from "@agent-harness/project-git";
 import { workspaceFolderName } from "@agent-harness/sessions/services";
 
 import type { SessionEnv } from "@agent-harness/sessions/services";
@@ -40,7 +40,7 @@ export function memberFolderName(runId: string, index: number): string {
 
 export async function memberWorktreePlan(host: IHost, input: Pick<CouncilInvocation, "runId" | "origin" | "member" | "readOnly" | "isolation" | "callId">, held?: SessionEnv): Promise<MemberWorktreePlan> {
   if (input.readOnly ?? false) return { kind: "shared" };
-  if (input.isolation === MemberIsolation.Shared) return { kind: "shared", warning: SHARED_OPTION_WARNING };
+  if (input.isolation === host.council.memberIsolation.Shared) return { kind: "shared", warning: SHARED_OPTION_WARNING };
   if ((input.member.harness ?? HARNESS_NAME) !== HARNESS_NAME) return { kind: "shared", warning: SHARED_NATIVE_WARNING };
   const read = async (env: SessionEnv) => {
     const parent = await env.uow.sessions.get(input.origin.sessionId);

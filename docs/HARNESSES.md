@@ -16,6 +16,8 @@ measurement. Otherwise the published model limit below applies. The measurement 
 When Codex, Grok or Antigravity supplies only aggregate billing, the meter marks the prompt size as an estimate
 based on the recorded components. The billing totals remain unchanged.
 
+Codex live context uses the latest request total (`last.totalTokens`) and the effective `modelContextWindow`. A `contextCompaction` item starts a live progress row. While it runs, a new size with unchanged cumulative spend measures the compacted context. A billed summarization request cannot supply that size. The next reported usage can fill a missing result after completion. The session journal stores both counts on one divider.
+
 The optional `harnesses.models` limit metadata carries context, maximum prompt and maximum output independently.
 Each value names the installed model, source field, discovery source, retrieval time and installed-model scope
 (plus harness version when available). Invalid values or a different identity are discarded. The shipped descriptor
@@ -46,7 +48,7 @@ and the distinction between subscription limits, balances and session costs.
 - `grok` and `antigravity` are ACP agents, not CLI bindings: `AcpHarness` (`packages/harnesses/src/acp/`) starts `grok agent stdio` or `agy acp` and speaks ACP, with one small **dialect** per vendor.
 - Claude Code and Codex can run on any model through a local **model gateway** (`packages/harnesses/src/model-gateway/`) that
   translates their vendor API into a call of our own client.
-- Each harness is mounted as a plugin (`packages/plugin-harnesses`); `HarnessRouter` picks one by id and fails loudly, never
+- Each harness is mounted as a plugin (`plugins/harnesses`); `HarnessRouter` picks one by id and fails loudly, never
   falling back to another.
 
 ## Where things live
@@ -64,7 +66,7 @@ and the distinction between subscription limits, balances and session costs.
 | `packages/harnesses/src/acp/` | `AcpHarness`, `AcpClient`, `AcpSession` (the session machine), `AcpProcess`, `AcpSignals`, the dialects (`Dialect.ts` holds `GROK_DIALECT`; `AntigravityDialect.ts`) |
 | `packages/harnesses/src/availability/` | `Descriptors.ts` (`HARNESS_DESCRIPTORS`), `Availability.ts` (the reducer), `Probe.ts` (`HarnessProbe`), `Models.ts`, `Versions.ts` |
 | `packages/harnesses/src/model-gateway/` | `Gateway.ts`, `Codec.ts`, `codecs/{Anthropic,OpenAiChat,OpenAiResponses,OpenAiCommon}.ts` |
-| `packages/plugin-harnesses/src/` | `AgentHarness`, `ClaudeCode`, `Pi`, `Codex`, `Grok`, `Antigravity` plugins; `Router.ts`, `Errors.ts`, `Support.ts`, `Cli.ts` |
+| `plugins/harnesses/src/` | `AgentHarness`, `ClaudeCode`, `Pi`, `Codex`, `Grok`, `Antigravity` plugins; `Router.ts`, `Errors.ts`, `Support.ts`, `Cli.ts` |
 
 Dependency rule (from `packages/harnesses/src/index.ts`): `agent/` never imports `packages/harnesses`; a binding may import only
 `core/`, `tools/` and, from `agent/`, the harness port, records and identity, never the engine.
@@ -400,7 +402,7 @@ signals, and a `session/request_permission` is held for a person (`approvals: "h
   the version to record (the descriptor's is a placeholder), that `initialize` offers the auth method `cached_token`, that a write is asked
   with `session/request_permission` first, and that `session/load` resumes.
 
-The plugin is bundled (`BUNDLED_MODULES`) and has a row in `config/plugins.desktop.yaml`, off (`enabled: false`) because it is experimental and needs
+The plugin is bundled (`BUNDLED_MODULES`) and has a row in `apps/agent-harness-api/resources/plugins.desktop.yaml`, off (`enabled: false`) because it is experimental and needs
 the person's own `grok` install. Turn it on there, or add the row of `config/plugins.experimental.yaml` to your own file.
 
 ### Models per harness
@@ -448,7 +450,7 @@ It starts `agy acp` and speaks ACP to it (docs/ACP.md). The loop is Antigravity'
   real sign-in): the version to record (the descriptor's `0.1.0` is a placeholder), the `authMethods` ids, that a write is asked with
   `session/request_permission` first, whether `session/load` resumes, what `--gemini-dir` does exactly, and any version quirk.
 
-The plugin is bundled and has a row in `config/plugins.desktop.yaml`, off (`enabled: false`), like grok. Tests: `tests/bdd/plugins/Harnesses/Antigravity.feature`
+The plugin is bundled and has a row in `apps/agent-harness-api/resources/plugins.desktop.yaml`, off (`enabled: false`), like grok. Tests: `tests/bdd/plugins/Harnesses/Antigravity.feature`
 (a stub `agy`, `StubAgy.ts` over the shared `StubAcp.ts`), `tests/harnesses/AntigravityDialect.test.ts`. The shared client tests (`tests/harnesses/AcpClient.test.ts`) are the
 common contract suite; there is no separate per-harness contract suite.
 
@@ -462,7 +464,7 @@ There are two routes. Pick by what the CLI speaks.
 For either route, a **subscription harness** also needs these (the plan, "Parts"):
 
 1. A row in `HARNESS_DESCRIPTORS` (`availability/Descriptors.ts`) and the id in `HarnessId` (`core/src/Harnesses.ts`): executable, `.cmd` shims, version argv, minimum and recorded version, login argv, install hint, auth-status argv, docs link, models. The probe, `harnesses.status` and the Settings page read it; no literal lives elsewhere.
-2. The plugin in `BUNDLED_MODULES` (`apps/agent-harness-api/src/Modules.ts`) and a row in `config/plugins.desktop.yaml` (bundle-safety: a plugin missing there works in dev and fails in the packaged app), and a row in `config/plugins.experimental.yaml` while it is experimental.
+2. The plugin in `BUNDLED_MODULES` (`apps/agent-harness-api/src/Modules.ts`) and a row in `apps/agent-harness-api/resources/plugins.desktop.yaml` (bundle-safety: a plugin missing there works in dev and fails in the packaged app), and a row in `config/plugins.experimental.yaml` while it is experimental.
 3. Child process rules: `windowsHide`, a minimal allow-list env (never `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` unless an API-key route was chosen), captured stderr, `taskkill /T /F` on Windows, a key only by `secret:` reference and never in argv.
 4. Truthful `capabilities` (not `CLI_CAPABILITIES` by default), and the error `cli_approval_unavailable` when nobody can approve and the agent could write.
 5. Docs: a row in the comparison table above, in [EXPERIMENTAL.md](EXPERIMENTAL.md) and in [SUBSCRIPTION_HARNESSES.md](SUBSCRIPTION_HARNESSES.md); a pending live gate under `tests/live/` for a login no agent has.
@@ -477,7 +479,7 @@ For another **coding CLI** on the binding route (extends `docs/MODEL_GATEWAY.md`
    (`IAiCliModelEndpointBinding`), starting `startModelGateway`; add a codec only for a wire we do not have.
 2. **Export it** from `bindings/index.ts`, and add `[Binding, description]` to `CLIS` in `packages/harnesses/src/index.ts` (this
    feeds `registerHarnesses` and `registerHarnessNames`). Give it `codingTools` (the factory reads `binding.codingTools`).
-3. **Plugin**: `packages/plugin-harnesses/src/<Cli>.ts`, same shape as `Codex.ts`:
+3. **Plugin**: `plugins/harnesses/src/<Cli>.ts`, same shape as `Codex.ts`:
    ```ts
    export default harnessPlugin({
      name: new MyBinding().name,

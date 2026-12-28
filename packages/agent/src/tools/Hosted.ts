@@ -1,6 +1,6 @@
-import type { AiCaller } from "@agent-harness/core/Caller";
+import type { AiCaller } from "@agent-harness/core/Authoring";
 import { TimedOut, withTimeout } from "@agent-harness/core/Async";
-import { shown } from "@agent-harness/core/Truncate";
+import { shown } from "@agent-harness/core/Authoring";
 import {
   AiToolErrorKind,
   AiToolErrorSchema,

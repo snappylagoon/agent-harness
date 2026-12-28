@@ -1,6 +1,6 @@
 import { SUMMARY_ATTEMPT_TIMEOUT_MS } from "../../operations/RunOperation";
 import { type AiMessage, OPERATIONS } from "@agent-harness/core";
-import type { AiTurnSummary } from "@agent-harness/core/operations/Results";
+import type { AiTurnSummary } from "@agent-harness/core/Authoring";
 import type { TurnSummaryInput } from "../../operations/Chat";
 import { AiTurnSummarizedSchema } from "../../records/Messages";
 import type { AiTurnSummarized } from "../../records/Messages";

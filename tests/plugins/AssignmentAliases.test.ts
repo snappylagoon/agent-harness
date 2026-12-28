@@ -1,3 +1,4 @@
+import "@agent-harness/host/PluginBindings";
 import { expect, test } from "bun:test";
 import { RegistryToolRuntime } from "@agent-harness/plugin-agent";
 import { aiToolListEverything } from "@agent-harness/agent/tools/Contract";

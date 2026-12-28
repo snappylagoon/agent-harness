@@ -24,10 +24,12 @@ function checkout(build: string) {
   const main = join(base, "repo");
   const data = join(base, "data");
   mkdirSync(join(main, "config"), { recursive: true });
+  mkdirSync(join(main, "apps", "agent-harness-api", "resources"), { recursive: true });
   mkdirSync(join(main, "scripts"), { recursive: true });
   mkdirSync(join(main, "apps", "agent-harness-app", "src-tauri"), { recursive: true });
   mkdirSync(data, { recursive: true });
-  for (const name of ["model_labs.yaml", "model_providers.yaml", "system_prompt.md", "plugins.desktop.yaml"]) writeFileSync(join(main, "config", name), "x");
+  for (const name of ["model_labs.yaml", "model_providers.yaml", "system_prompt.md"]) writeFileSync(join(main, "config", name), "x");
+  writeFileSync(join(main, "apps", "agent-harness-api", "resources", "plugins.desktop.yaml"), "x");
   writeFileSync(
     join(main, "apps", "agent-harness-app", "src-tauri", ".gitignore"),
     "/resources/plugins.yaml\n/resources/profile_plugins.yaml\n/resources/model_labs.yaml\n/resources/model_providers.yaml\n/resources/system_prompt.md\n",

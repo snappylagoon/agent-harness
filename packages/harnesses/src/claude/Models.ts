@@ -1,4 +1,4 @@
-import { HarnessId, aiReasoningEffortFromStandard } from "@agent-harness/core";
+import { HarnessId, aiReasoningEffortFromStandard } from "@agent-harness/core/Authoring";
 import { descriptorOf, type HarnessModelRow } from "../availability/Descriptors";
 import { bunSpawn, DEFAULT_PROBE_TIMEOUT_MS } from "../availability/Probe";
 import { claudeCliRuntime } from "./Runtime";

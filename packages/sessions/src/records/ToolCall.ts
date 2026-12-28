@@ -1,4 +1,4 @@
-import { type AiToolCall, AiToolCallState } from "@agent-harness/agent/tools/Call";
+import { type AiToolCall, AiToolCallState } from "@agent-harness/agent/Authoring";
 
 export { AiToolCallState as SessionToolCallState };
 

@@ -2,6 +2,10 @@
 export * from "./Support";
 export { outsideOf } from "./OutsideUnit";
 export { TurnWakeups, WakeupEvent } from "../Wakeups";
+export { recoverStaleTurns } from "./SessionRecovery";
+export { readSessionHistory, type ReadSessionHistoryInput, type ReadSessionHistoryResult } from "./SessionHistoryRead";
+export { seedSessionTypes } from "./SessionSeed";
+export { executeNextTurn } from "./SessionTurns";
 export * from "./AssignmentLifecycle";
 export * from "./BrowserCaptures";
 export { browserCaptureId } from "../browser/State";

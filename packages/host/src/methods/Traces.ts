@@ -1,5 +1,4 @@
 
-import { buildSessionTrace } from "@agent-harness/plugin-trace";
 import type { ISessionTrace, TraceArchive } from "@agent-harness/plugin-trace";
 import type { AiCaller } from "@agent-harness/core";
 import { SessionAction, SessionRefused, getTurnTrace, loadSession, openTurnTrace } from "@agent-harness/sessions/services";
@@ -23,6 +22,6 @@ export async function hostBuildSessionTrace(host: OpsHost, input: BuildSessionTr
     if (env.trace === null) {
       throw new SessionRefused("trace_not_configured", "this deployment keeps no session traces");
     }
-    return await buildSessionTrace({ env, caller: input.caller, provenanceOf: (turnId) => archive?.read(turnId) ?? [] }, input.sessionId);
+    return await host.trace.buildSessionTrace({ env, caller: input.caller, provenanceOf: (turnId) => archive?.read(turnId) ?? [] }, input.sessionId);
   });
 }

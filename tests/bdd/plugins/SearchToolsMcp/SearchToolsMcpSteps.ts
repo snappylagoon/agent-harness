@@ -67,7 +67,7 @@ steps.step("the claude CLI is the MCP stub, which calls:", (world: SearchMcpWorl
   writeFileSync(world.path("calls.json"), JSON.stringify(JSON.parse(world.fill(calls))));
   world.extraRows.push({
     id: "claude",
-    module: `${REPO}/packages/plugin-harnesses/src/ClaudeCode.ts`,
+    module: `${REPO}/plugins/harnesses/src/ClaudeCode.ts`,
     options: { allowAmbientLogin: true, command: ["bun", STUB_MCP, world.path("calls.json").replaceAll("\\", "/")] },
   });
 });
@@ -76,7 +76,7 @@ steps.step("the tools plugin is mounted with the embedding {string}", async (wor
   await world.useEmbedder(embedding === "none" ? null : embedding);
   world.extraRows.push({
     id: "memory",
-    module: `${REPO}/packages/plugin-tools/src/Memory.ts`,
+    module: `${REPO}/plugins/tools/src/Memory.ts`,
     options: { tenant: `main-${world.tenant}` },
   });
 });

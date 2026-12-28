@@ -1,0 +1,21 @@
+{
+  "id": "commands",
+  "title": "Commands",
+  "description": "Adds slash commands: built-in ones, your files and examples. They cover sessions, turns, memory, files and models.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "other",
+  "experimental": false,
+  "capabilities": [
+    "contribute_commands"
+  ],
+  "entries": {
+    "Client": { "name": "commands-client", "capabilities": ["contribute_commands"] },
+    "Debug": { "name": "commands-debug", "capabilities": ["contribute_commands"] },
+    "Files": { "name": "commands-files", "capabilities": ["contribute_commands"] },
+    "Memory": { "name": "commands-memory", "capabilities": ["contribute_commands"] },
+    "Models": { "name": "commands-models", "capabilities": ["contribute_commands"] },
+    "Sessions": { "name": "commands-sessions", "capabilities": ["contribute_commands"] },
+    "Turns": { "name": "commands-turns", "capabilities": ["contribute_commands"] }
+  }
+}

@@ -1,6 +1,6 @@
 import { agentDisplayName } from "@agent-harness/client-sdk";
-import { COUNCIL_CONFIGURE_COMMAND, MemberKind, RunPhase, sessionRosterSchema } from "@agent-harness/plugin-council/Ui";
-import type { CouncilRoster, CouncilRun, Member } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_CONFIGURE_COMMAND, MemberKind, RunPhase, sessionRosterSchema } from "./CouncilBindings";
+import type { CouncilRoster, CouncilRun, Member } from "./CouncilBindings";
 import type { ContextReference } from "../../slots/Slots";
 
 export type CouncilAsk = { readonly id: string; readonly focus: string; readonly roster: CouncilRoster; readonly references: readonly ContextReference[] };

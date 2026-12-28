@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { ForgeId } from "@agent-harness/core/Projects";
-import { GitError } from "@agent-harness/plugin-projects/Git";
-import { forgeOf, parseRemoteUrl, readRemotes } from "@agent-harness/plugin-projects/Remotes";
+import { GitError } from "@agent-harness/project-git/Git";
+import { forgeOf, parseRemoteUrl, readRemotes } from "@agent-harness/project-git/Remotes";
 
 
 describe("parseRemoteUrl", () => {

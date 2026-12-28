@@ -1,6 +1,6 @@
 # Extraction
 
-How a document becomes text units. The plan is `docs/specs/FILES_AND_INGESTION_PLAN.md` (Part B). Built (F3): the port and the registry in `packages/sessions/src/files/Extractor.ts`, and the extractors in `packages/plugin-extractors`. Built (F4): the `extractors` seam that wires them to the host, and the extraction job, units, embedding, search and read scopes that use them (docs/FILES.md, "Ingestion"). Not built (F5): OCR for scanned pages and images, and passing a PDF straight to a model that takes documents.
+How a document becomes text units. The plan is `docs/specs/FILES_AND_INGESTION_PLAN.md` (Part B). Built (F3): the port and the registry in `packages/sessions/src/files/Extractor.ts`, and the extractors in `plugins/extractors`. Built (F4): the `extractors` seam that wires them to the host, and the extraction job, units, embedding, search and read scopes that use them (docs/FILES.md, "Ingestion"). Not built (F5): OCR for scanned pages and images, and passing a PDF straight to a model that takes documents.
 
 ## The port
 
@@ -27,7 +27,7 @@ Labels: `page 12`, `slide 3: Title`, `sheet Budget`, `section Introduction`, `te
 
 ```yaml
 - id: extractors
-  module: ./packages/plugin-seams/src/Extractors.ts
+  module: ./plugins/seams/src/Extractors.ts
   options: { defaults: true, limits: { timeoutMs: 20000 } }   # defaults: the shipped set; limits: any of IFileLimits
 ```
 
@@ -111,7 +111,7 @@ Decision: ship a PDF extractor on `unpdf`. It reads the text layer only. A scann
 
 ## Adding an extractor
 
-1. Implement `IFileExtractor` in a file of `packages/plugin-extractors/src` (or any package): `handles` by full media type, `extract` building its units with `UnitBuilder` (it applies the unit, character and unit-size caps and the labels' numbering), and typed `FileExtractionError`s for what it refuses.
+1. Implement `IFileExtractor` in a file of `plugins/extractors/src` (or any package): `handles` by full media type, `extract` building its units with `UnitBuilder` (it applies the unit, character and unit-size caps and the labels' numbering), and typed `FileExtractionError`s for what it refuses.
 2. Export an instance by name and give it `worker: { module: import.meta.url, export: "<thatName>" }` so it runs in a terminable worker.
 3. Add it to `defaultExtractors()` and `index.ts`; if a host should have it only sometimes, register it on its `FileExtractors` instead.
 4. Test it from generated fixtures (`tests/extractors/Fixtures.ts` builds docx, pptx, xlsx and PDF files from strings): units and labels in a table, and one test per refusal.

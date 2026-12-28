@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join,resolve } from "node:path";
-import { awaitDesktopLaunch } from "../../../scripts/StopStaleDesktop";
+import { awaitDesktopLaunch } from "./StopStaleDesktop";
 import { ACTIVE_MANAGED_DIRECTORY } from "./ManagedActiveResources";
 
 if(process.platform!=="win32"||process.arch!=="x64"||process.argv.length!==2)throw new Error("managed_desktop_run_refused");

@@ -1,4 +1,4 @@
-import type { AiContent } from "@agent-harness/core/Messages";
+import type { AiContent } from "@agent-harness/core/Authoring";
 import { REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
 import type { SessionMessage, SessionToolCall } from "./records";
 

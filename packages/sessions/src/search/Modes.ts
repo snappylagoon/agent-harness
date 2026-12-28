@@ -1,6 +1,6 @@
 
 import { SessionRefused } from "../Errors";
-import { SearchMode } from "@agent-harness/core/SearchMode";
+import { SearchMode } from "@agent-harness/core/Authoring";
 
 export { SearchMode };
 

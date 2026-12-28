@@ -6,6 +6,7 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
+    "./PluginBindings": "./src/PluginBindings.ts",
     "./selfedit/Preparation": "./src/selfedit/Preparation.ts",
     "./selfedit/Runtime": "./src/selfedit/Runtime.ts",
     "./*": {
@@ -25,10 +26,15 @@
     "@agent-harness/plugin-harnesses": "workspace:*",
     "@agent-harness/plugin-mcp": "workspace:*",
     "@agent-harness/plugin-marketplace": "workspace:*",
+    "@agent-harness/plugin-models": "workspace:*",
     "@agent-harness/plugin-commands": "workspace:*",
     "@agent-harness/plugin-prompts": "workspace:*",
     "@agent-harness/plugin-providers": "workspace:*",
+    "@agent-harness/project-git": "workspace:*",
     "@agent-harness/plugin-seams": "workspace:*",
+    "@agent-harness/plugin-sdk": "workspace:*",
+    "@agent-harness/plugin-script-tools": "workspace:*",
+    "@agent-harness/script-runner": "workspace:*",
     "@agent-harness/plugin-secrets": "workspace:*",
     "@agent-harness/plugin-skills": "workspace:*",
     "@agent-harness/event-bus": "workspace:*",
@@ -37,6 +43,7 @@
     "@agent-harness/plugin-storage": "workspace:*",
     "@agent-harness/plugin-council": "workspace:*",
     "@agent-harness/plugin-data": "workspace:*",
+    "@agent-harness/plugin-extractors": "workspace:*",
     "@agent-harness/plugin-ui": "workspace:*",
     "@agent-harness/openrouter": "workspace:*",
     "@agent-harness/playwright-runner": "workspace:*",
@@ -48,7 +55,9 @@
     "@agent-harness/webhooks": "workspace:*",
     "@xterm/headless": "6.0.0",
     "koffi": "3.5.0",
-    "transcribe-cpp": "0.6.0"
+    "transcribe-cpp": "0.6.0",
+    "@agent-harness/ui-sdk": "workspace:*",
+    "@agent-harness/plugin-task-board": "workspace:*"
   },
   "optionalDependencies": {
     "@transcribe-cpp/darwin-arm64-metal": "0.6.0",

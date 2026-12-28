@@ -1,4 +1,6 @@
 import { afterAll, expect, test } from "bun:test";
+
+import "../../packages/host/src/PluginBindings";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,6 +8,8 @@ import { join } from "node:path";
 import { ASK_USER_QUESTION, BuiltinTool, FileReadOp, FileWriteOp, builtinTools } from "@agent-harness/agent";
 import { AiCallerSchema, parseAgentYaml } from "@agent-harness/core";
 import type { IHost } from "@agent-harness/host";
+import { hostCouncil } from "../../packages/host/src/CouncilBindings";
+import { hostSecrets } from "../../packages/host/src/SecretBindings";
 import { invokeCouncilDelegate } from "@agent-harness/host/CouncilDelegate";
 import { COUNCIL_SESSION_LABEL, MemberKind, type CouncilInvocation } from "@agent-harness/plugin-council";
 import { answerApproval, listPendingApprovals } from "@agent-harness/sessions/services/SessionApprovals";
@@ -49,6 +53,8 @@ async function world(generator = new ScriptedGenerator(answer("reviewed")), exte
   const host = {
     tenant: made.session.tenant,
     kernel: { root: { tools: { ids: () => [] } } },
+    council: hostCouncil,
+    secrets: hostSecrets,
     sessionWorkspace: async () => ({ path: root, exists: true }),
     withEnv: async <T>(work: (env: typeof made.env) => Promise<T>) => await work(env),
     withReadEnv: async <T>(work: (env: typeof made.env) => Promise<T>) => await work(env),

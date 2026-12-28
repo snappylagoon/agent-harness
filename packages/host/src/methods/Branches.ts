@@ -6,8 +6,8 @@ import { projectFolder } from "@agent-harness/agent";
 import { AiErrorCode, ProjectRepoKind } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
-import { GitError, GitPriority, runGitAsync, withPriority, samePath, scanWorktrees } from "@agent-harness/plugin-projects";
-import type { GitRunnerLike } from "@agent-harness/plugin-projects";
+import { GitError, GitPriority, runGitAsync, withPriority, samePath, scanWorktrees } from "@agent-harness/project-git";
+import type { GitRunnerLike } from "@agent-harness/project-git";
 import { ProjectAction, SessionAction, SessionConflict, SessionForbidden, SessionNotFound, SessionRefused, loadSession, projectAllowed, withProjectPeople, workspaceFolderName } from "@agent-harness/sessions/services";
 import { sessionTurnStateTerminal } from "@agent-harness/sessions";
 

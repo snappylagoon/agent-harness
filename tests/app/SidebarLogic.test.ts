@@ -50,7 +50,7 @@ describe("manual pin order", () => {
     ["a", "a", "after", [...ids]],
     ["b", "c", "before", [...ids]],
   ] as const)("move %s relative to %s (%s)", (source, target, edge, expected) => {
-    expect([...movePinnedSession(ids, source, target, edge)]).toEqual(expected);
+    expect([...movePinnedSession(ids, source, target, edge)]).toEqual([...expected]);
   });
 });
 
@@ -64,7 +64,7 @@ describe("user request order", () => {
     ["empty session uses its creation time", { lastUserRequestAt: null, updatedAt: ago(0) }, ["b", "a"]],
   ] as const)("%s", (_, change, expected) => {
     const groups = groupSessions([newer, { ...older, ...change }], new Set(), "");
-    expect(groups.rest.map((item) => item.id)).toEqual(expected);
+    expect(groups.rest.map((item) => item.id)).toEqual([...expected]);
   });
 });
 

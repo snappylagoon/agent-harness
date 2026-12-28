@@ -1,7 +1,7 @@
 
-import { CANCELED_TEXT } from "@agent-harness/agent/default/nodes/Close";
+import { CANCELED_TEXT } from "@agent-harness/agent/SessionText";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
-import { AiCauseCode, type AiTurnCause, VOCABULARY, exceptionCause, safeCause, turnCause } from "@agent-harness/agent/records/Cause";
+import { AiCauseCode, type AiTurnCause, VOCABULARY, exceptionCause, safeCause, turnCause } from "@agent-harness/agent/Authoring";
 import { emitTurnNotification } from "../Hooks";
 import { SessionTurnState, type SessionTurn, TurnEventKind, sessionTurnStateTerminal } from "../records";
 import type { TraceWriter } from "../Trace";

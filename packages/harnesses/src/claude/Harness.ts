@@ -1,4 +1,4 @@
-import { CliHarness, type CliHarnessOptions } from "@agent-harness/agent/harness/cli/Harness";
+import { CliHarness, type CliHarnessOptions } from "@agent-harness/agent/Authoring";
 import { ClaudeCodeBinding } from "../bindings/ClaudeCode";
 import { applyTurnSettings, catalogueModelRefusal, isAppliedTurnSettings } from "../TurnSettings";
 

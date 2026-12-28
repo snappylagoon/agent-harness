@@ -27,7 +27,7 @@ describe.skipIf(!enabled)("compiled build", () => {
     try {
       const build = await step(
         "build",
-        [process.execPath, join(root, "scripts/BuildSidecar.ts"), join(root, "tests/host/compiled/Hello.ts"), exe, "--minify", "--worker", join(root, "packages/plugin-extractors/src/Worker.ts")],
+        [process.execPath, join(root, "scripts/BuildSidecar.ts"), join(root, "tests/host/compiled/Hello.ts"), exe, "--minify", "--worker", join(root, "plugins/extractors/src/Worker.ts")],
         55_000,
       );
       expect(build.code).toBe(0);

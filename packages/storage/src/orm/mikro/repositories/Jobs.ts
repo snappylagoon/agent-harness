@@ -1,6 +1,5 @@
 
-import { type SessionJob, type SessionJobDelivery, deliveryLeaseCutoff } from "@agent-harness/sessions";
-import type { ISessionJobRepository } from "@agent-harness/sessions/repositories/Jobs";
+import { type SessionJob, type SessionJobDelivery, deliveryLeaseCutoff, type ISessionUnitOfWork } from "@agent-harness/sessions";
 import { AiJobState } from "@agent-harness/agent";
 import { EventType } from "@agent-harness/event-bus";
 import { SessionJobEntity } from "../Entities";
@@ -23,6 +22,8 @@ async function emitJob(unit: MikroUnit, job: SessionJob, started: boolean): Prom
     });
   }
 }
+
+type ISessionJobRepository = ISessionUnitOfWork["jobs"];
 
 export class MikroSessionJobRepository implements ISessionJobRepository {
   constructor(private readonly unit: MikroUnit) {}

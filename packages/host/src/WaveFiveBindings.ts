@@ -1,0 +1,165 @@
+import {
+  AgentAssignmentRuntime,
+  WORKSPACES_ENV,
+  ShellKind,
+  aiToolListEverything,
+  bashUnasked,
+  builtinTools,
+  chooseShell,
+  describeShell,
+  inFullFolder,
+  isShellKind,
+  LocalRuntime,
+  sessionReach,
+  sessionWorkspaces,
+  terminalRunUnasked,
+  terminalSendUnasked,
+  tool,
+  toolCallContext,
+} from "@agent-harness/agent";
+import { AiToolInvocationSchema, aiToolListOf } from "@agent-harness/agent/tools/Contract";
+import { BuiltinTool, DEFAULT_BUILTIN_TOOLS, FOLDER_TOOLS } from "@agent-harness/agent/tools/BuiltinNames";
+import {
+  AiApprovalDuration,
+  PluginDataApi,
+  PluginDataTier,
+  PluginDataState,
+  PluginDataEventKind,
+  PluginDataVectorMetric,
+  PluginDataVectorState,
+  PluginDataVectorEventKind,
+  PluginReactionDeliveryState,
+  PluginReactionDeliveryEventKind,
+  createSchemaValidator,
+  parsePluginCollection,
+  parsePluginFilter,
+  parsePluginOrder,
+  transitionCollection,
+  transitionVector,
+  servingGeneration,
+  vectorSpecChanged,
+  canReact,
+  evaluateReactionFilter,
+  nextDepth,
+  reduceDelivery,
+  newId,
+} from "@agent-harness/core";
+import { registryClient } from "@agent-harness/plugin-providers";
+import { liveAccess, liveEmbedding, liveFiles, liveTenant } from "@agent-harness/plugin-seams";
+import { scrubPatterns } from "@agent-harness/plugin-secrets";
+import type { DataHostBindings, PluginServiceBindings, ToolsHostBindings } from "@agent-harness/plugin-sdk";
+import { storageOf } from "@agent-harness/plugin-storage";
+import {
+  DEFAULT_FILE_MAX_BYTES,
+  FileStoreError,
+  assignmentTalkTools,
+  blobKey,
+  fileTools,
+  issueTools,
+  newPluginCollection,
+  newPluginFile,
+  newPluginMigration,
+  newPluginReactionDelivery,
+  newPluginVector,
+  newPluginVectorState,
+  profileOf,
+  reviewRequiredFor,
+  timerTools,
+  turnUnitOf,
+  vectorsOf,
+  worktreeTools,
+} from "@agent-harness/sessions";
+import { MemoryAccessSpecSchema, MemoryScopeSchema } from "@agent-harness/sessions/MemoryQuery";
+import { SessionConflict } from "@agent-harness/sessions/services";
+import { searchTools } from "@agent-harness/sessions/SearchTools";
+
+type DataServices = Pick<PluginServiceBindings, "storageOf" | "registryClient">;
+type ToolServices = Pick<PluginServiceBindings, "registryClient" | "liveAccess" | "liveFiles" | "liveEmbedding" | "liveTenant"> & {
+  readonly scrubPatterns: (text: string) => {
+    readonly text: string;
+    readonly found: Readonly<Partial<Record<string, number>>>;
+  };
+};
+
+/** Host identities and live service lookups, configured by the composition root. */
+export const dataBindings = {
+  PluginDataApi,
+  PluginDataTier,
+  PluginDataState,
+  PluginDataEventKind,
+  PluginDataVectorMetric,
+  PluginDataVectorState,
+  PluginDataVectorEventKind,
+  PluginReactionDeliveryState,
+  PluginReactionDeliveryEventKind,
+  AiApprovalDuration,
+  SessionConflict,
+  FileStoreError,
+  DEFAULT_FILE_MAX_BYTES,
+  createSchemaValidator,
+  parsePluginCollection,
+  parsePluginFilter,
+  parsePluginOrder,
+  transitionCollection,
+  transitionVector,
+  servingGeneration,
+  vectorSpecChanged,
+  canReact,
+  evaluateReactionFilter,
+  nextDepth,
+  reduceDelivery,
+  newId,
+  newPluginCollection,
+  newPluginMigration,
+  newPluginFile,
+  newPluginVector,
+  newPluginVectorState,
+  newPluginReactionDelivery,
+  profileOf,
+  vectorsOf,
+  blobKey,
+  storageOf,
+  registryClient,
+} satisfies DataHostBindings & DataServices;
+
+/** Factories construct runtimes on demand; callbacks retain their live owners. */
+export const toolBindings = {
+  localRuntime: (...declarations) => LocalRuntime.of(...declarations),
+  assignmentRuntime: (host, assignments) => new AgentAssignmentRuntime(host, assignments),
+  tool,
+  aiToolListOf,
+  aiToolListEverything,
+  AiToolInvocationSchema,
+  MemoryScopeSchema,
+  MemoryAccessSpecSchema,
+  BuiltinTool,
+  DEFAULT_BUILTIN_TOOLS,
+  FOLDER_TOOLS,
+  WORKSPACES_ENV,
+  ShellKind,
+  builtinTools,
+  fileTools,
+  searchTools,
+  issueTools,
+  timerTools,
+  worktreeTools,
+  assignmentTalkTools,
+  turnUnitOf,
+  reviewRequiredFor,
+  chooseShell,
+  describeShell,
+  isShellKind,
+  sessionReach,
+  sessionWorkspaces,
+  toolCallContext,
+  inFullFolder,
+  bashUnasked,
+  terminalRunUnasked,
+  terminalSendUnasked,
+  registryClient,
+  scrubPatterns,
+  liveAccess,
+  liveFiles,
+  liveEmbedding,
+  liveTenant,
+} satisfies ToolsHostBindings & ToolServices;

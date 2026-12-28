@@ -1,3 +1,4 @@
+import "@agent-harness/host/PluginBindings";
 import { runFeatures } from "../../Gherkin";
 import { EndToEndWorld, endToEndSteps } from "./EndToEndSteps";
 

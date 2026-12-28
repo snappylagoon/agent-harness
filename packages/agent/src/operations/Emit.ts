@@ -1,7 +1,7 @@
 import type { AiCallError } from "@agent-harness/core";
 import { ignoreUnknown } from "@agent-harness/protocol/Never";
-import { OperationEventKind } from "@agent-harness/core/operations/Run";
-import type { OperationAttempt, OperationRun } from "@agent-harness/core/operations/Run";
+import { OperationEventKind } from "@agent-harness/core/Authoring";
+import type { OperationAttempt, OperationRun } from "@agent-harness/core/Authoring";
 import type { AiGraphStep } from "../engine/Step";
 import type { AiEmitter } from "../events/Emitter";
 import { AiOperationCompletedEvent, AiOperationFailedEvent, AiOperationSkippedEvent, AiOperationStartedEvent } from "../events/Kinds";

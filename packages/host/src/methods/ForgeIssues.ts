@@ -1,7 +1,7 @@
 import { AiErrorCode, ProviderId } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { ForgeError, ForgeErrorCode, ForgeUnavailableReason, GhCliIssueTracker, IssueSort, IssueState, readRemotes } from "@agent-harness/plugin-projects";
-import type { CommentPage, IRemote, IssueDetail, IssueListResult, IssueQuery, IssueRef, IssueSummary, IssueTracker, ProviderCapabilities, ProviderUnavailable, TrackerSource } from "@agent-harness/plugin-projects";
+import { ForgeError, ForgeErrorCode, ForgeUnavailableReason, GhCliIssueTracker, IssueSort, IssueState, readRemotes } from "@agent-harness/project-git";
+import type { CommentPage, IRemote, IssueDetail, IssueListResult, IssueQuery, IssueRef, IssueSummary, IssueTracker, ProviderCapabilities, ProviderUnavailable, TrackerSource } from "@agent-harness/project-git";
 
 import { gitRefusal } from "./Branches";
 import type { GitTargetInput } from "./Branches";

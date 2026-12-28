@@ -1,6 +1,5 @@
 
-import type { SessionMessageFeedback, SessionRating, SessionTurnFeedback } from "@agent-harness/sessions";
-import type { ISessionFeedbackRepository } from "@agent-harness/sessions/repositories/Feedback";
+import type { SessionMessageFeedback, SessionRating, SessionTurnFeedback, ISessionUnitOfWork } from "@agent-harness/sessions";
 import { SessionMessageFeedbackEntity, SessionTurnFeedbackEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 import { without } from "./Support";
@@ -22,6 +21,8 @@ function tally(rows: readonly { readonly rating: SessionRating }[]): ReadonlyMap
   }
   return counts;
 }
+
+type ISessionFeedbackRepository = ISessionUnitOfWork["feedback"];
 
 export class MikroSessionFeedbackRepository implements ISessionFeedbackRepository {
   constructor(private readonly unit: MikroUnit) {}

@@ -1,8 +1,8 @@
 import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 
-import { jsonCopy } from "../../../../packages/core/src/JsonCopy";
-import { ModelCatalogueErrorCode } from "../../../../packages/core/src/ModelCatalogueErrors";
+import { jsonCopy } from "@agent-harness/core/JsonContracts";
+import { ModelCatalogueErrorCode } from "@agent-harness/core/ModelContracts";
 import { credentialProblem, getAt, setAt } from "../features/models/Fields";
 import type { Dict } from "../features/models/Fields";
 import { LINK_FIELDS } from "../features/models/Inherit";

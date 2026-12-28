@@ -12,7 +12,7 @@ import { GIT_NOTE_HEADER, forgetGitSnapshot, gitNote, gitSection, isSecretPath }
 import { createGitReader } from "@agent-harness/host/GitReader";
 import type { GitRepoState } from "@agent-harness/host/GitReader";
 import type { SessionNoteContext } from "@agent-harness/host/Notes";
-import { GitError } from "@agent-harness/plugin-projects";
+import { GitError } from "@agent-harness/project-git";
 
 
 const repo = (over: Partial<GitRepoState> = {}): GitRepoState => ({

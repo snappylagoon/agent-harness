@@ -1,0 +1,175 @@
+import { AiErrorCode, type AiCaller } from "@agent-harness/plugin-sdk";
+import { SecretScope, newSecretRow } from "@agent-harness/plugin-sdk";
+import type { SecretMeta, SecretRow } from "@agent-harness/plugin-sdk";
+import { SessionForbidden, SessionNotFound, SessionRefused, canAdminTenant } from "@agent-harness/plugin-sdk";
+import type { SessionEnv } from "@agent-harness/plugin-sdk";
+import { open, secretAad, seal } from "../crypto/Aead";
+import { createDataKey, currentDataKey, dataKeyOf, unwrapDataKeyBytes, wrapDataKey } from "../crypto/DataKeys";
+import { type KeyMaterial, fromUtf8, utf8 } from "../crypto/Encoding";
+import { type MasterKeyFn, loadMasterKey, masterKeyOf } from "../crypto/MasterKey";
+
+
+export type SecretsEnv = Pick<SessionEnv, "uow" | "clock" | "access">;
+
+export type SecretsDeps = { readonly masterKey: MasterKeyFn };
+
+export const SECRET_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
+export const SECRET_VALUE_MAX_BYTES = 16 * 1024;
+
+export type SecretScopeName = (typeof SecretScope)[keyof typeof SecretScope];
+
+export type SetSecretInput = {
+  readonly actor: AiCaller;
+  readonly scope: SecretScopeName;
+  readonly name: string;
+  readonly value: string;
+  readonly tenant: string;
+};
+
+export type DeleteSecretInput = Omit<SetSecretInput, "value">;
+
+export type ListSecretsInput = { readonly actor: AiCaller; readonly scope: SecretScopeName; readonly tenant: string };
+
+export type SecretListing = Pick<SecretMeta, "scope" | "name" | "createdAt" | "rotatedAt" | "lastUsedAt">;
+
+export type RotateMasterKeyInput = {
+  readonly actor: AiCaller;
+  readonly oldKey?: KeyMaterial;
+  readonly newKey: KeyMaterial;
+  readonly tenant: string;
+};
+export type RotateMasterKeyOutput = { readonly rewrapped: number };
+
+export type RotateDataKeyInput = { readonly actor: AiCaller; readonly tenant: string };
+export type RotateDataKeyOutput = { readonly keyVersion: number; readonly reencrypted: number };
+
+function listing(row: SecretMeta): SecretListing {
+  return { scope: row.scope, name: row.name, createdAt: row.createdAt, rotatedAt: row.rotatedAt, lastUsedAt: row.lastUsedAt };
+}
+
+function refuse(message: string): SessionRefused {
+  return new SessionRefused(AiErrorCode.InvalidRequest, message);
+}
+
+function forbidden(message: string): SessionForbidden {
+  return new SessionForbidden(AiErrorCode.ForbiddenScope, message);
+}
+
+function ownerOf(env: SecretsEnv, actor: AiCaller, scope: SecretScopeName, tenant: string): string {
+  if (tenant === "") {
+    throw refuse("a secret needs a tenant");
+  }
+  if (scope === SecretScope.Tenant) {
+    if (!canAdminTenant(env.access, actor, tenant)) {
+      throw forbidden("only an administrator of the tenant may manage its secrets");
+    }
+    return tenant;
+  }
+  if (scope !== SecretScope.User) {
+    throw refuse("the scope is tenant or user");
+  }
+  return actor.id;
+}
+
+function checkName(name: string): void {
+  if (!SECRET_NAME.test(name)) {
+    throw refuse("a secret name is 1 to 128 letters, digits, dots, dashes and underscores, and starts with a letter or a digit");
+  }
+}
+
+export async function setSecret(env: SecretsEnv, deps: SecretsDeps, input: SetSecretInput): Promise<SecretListing> {
+  const ownerId = ownerOf(env, input.actor, input.scope, input.tenant);
+  checkName(input.name);
+  const plain = utf8(input.value);
+  if (plain.byteLength === 0) {
+    throw refuse("a secret value is not empty");
+  }
+  if (plain.byteLength > SECRET_VALUE_MAX_BYTES) {
+    throw refuse(`a secret value is at most ${SECRET_VALUE_MAX_BYTES} bytes`);
+  }
+  const master = await loadMasterKey(deps.masterKey);
+  const { tenant, scope, name } = input;
+  const dataKey = await currentDataKey(env.uow, master, tenant);
+  const sealed = await seal(dataKey.key, plain, secretAad(tenant, scope, ownerId, name, dataKey.version));
+  const key = { tenant, scope, ownerId, name };
+  const existing = await env.uow.secrets.find(key);
+  if (existing === null) {
+    await env.uow.secrets.add(newSecretRow({ ...key, ...sealed, keyVersion: dataKey.version, createdBy: input.actor.id, createdAt: env.clock.now() }));
+  } else {
+    await env.uow.secrets.replace(tenant, existing.id, { ...sealed, keyVersion: dataKey.version, rotatedAt: env.clock.now() });
+  }
+  return listing((await env.uow.secrets.find(key))!);
+}
+
+export async function deleteSecret(env: SecretsEnv, input: DeleteSecretInput): Promise<void> {
+  const ownerId = ownerOf(env, input.actor, input.scope, input.tenant);
+  checkName(input.name);
+  if (!(await env.uow.secrets.delete({ tenant: input.tenant, scope: input.scope, ownerId, name: input.name }))) {
+    throw new SessionNotFound(AiErrorCode.SecretNotFound, "no such secret");
+  }
+}
+
+export async function listSecrets(env: SecretsEnv, input: ListSecretsInput): Promise<SecretListing[]> {
+  const ownerId = ownerOf(env, input.actor, input.scope, input.tenant);
+  return (await env.uow.secrets.list(input.tenant, input.scope, ownerId)).map(listing);
+}
+
+export async function rotateMasterKey(env: SecretsEnv, deps: SecretsDeps, input: RotateMasterKeyInput): Promise<RotateMasterKeyOutput> {
+  if (!canAdminTenant(env.access, input.actor, input.tenant) || env.access.visibility(input.actor).tenant !== null) {
+    throw forbidden("only a deployment administrator may rotate the master key");
+  }
+  const next = await masterKeyOf(input.newKey, "new master key");
+  const previous = input.oldKey === undefined ? await loadMasterKey(deps.masterKey) : await masterKeyOf(input.oldKey, "old master key");
+  const rows = await env.uow.secretKeys.listAll();
+  const rewrapped = await Promise.all(
+    rows.map(async (row) => ({ row, wrapped: await wrapDataKey(next, row.tenant, row.keyVersion, await unwrapDataKeyBytes(previous, row)) })),
+  );
+  for (const { row, wrapped } of rewrapped) {
+    await env.uow.secretKeys.rewrap(row.tenant, row.keyVersion, wrapped.wrappedKey, wrapped.nonce);
+  }
+  return { rewrapped: rewrapped.length };
+}
+
+export async function rotateDataKey(env: SecretsEnv, deps: SecretsDeps, input: RotateDataKeyInput): Promise<RotateDataKeyOutput> {
+  if (!canAdminTenant(env.access, input.actor, input.tenant)) {
+    throw forbidden("only an administrator of the tenant may rotate its data key");
+  }
+  const { tenant } = input;
+  const master = await loadMasterKey(deps.masterKey);
+  const next = await createDataKey(env.uow, master, tenant);
+  const olds = new Map<number, Awaited<ReturnType<typeof dataKeyOf>>>();
+  let reencrypted = 0;
+  for (const meta of await env.uow.secrets.listByTenant(tenant)) {
+    if (meta.keyVersion === next.version) {
+      continue;
+    }
+    const row = await env.uow.secrets.getForUse({ tenant, scope: meta.scope, ownerId: meta.ownerId, name: meta.name });
+    if (row === null) {
+      continue;
+    }
+    if (!olds.has(row.keyVersion)) {
+      olds.set(row.keyVersion, await dataKeyOf(env.uow, master, tenant, row.keyVersion));
+    }
+    const plain = await open(olds.get(row.keyVersion)!.key, row, secretAad(tenant, row.scope, row.ownerId, row.name, row.keyVersion));
+    const sealed = await seal(next.key, plain, secretAad(tenant, row.scope, row.ownerId, row.name, next.version));
+    await env.uow.secrets.replace(tenant, row.id, { ...sealed, keyVersion: next.version });
+    reencrypted += 1;
+  }
+  const at = env.clock.now();
+  for (const version of await env.uow.secretKeys.list(tenant)) {
+    if (version.keyVersion < next.version && version.retiredAt === null) {
+      await env.uow.secretKeys.retire(tenant, version.keyVersion, at);
+    }
+  }
+  return { keyVersion: next.version, reencrypted };
+}
+
+export async function decryptSecret(
+  env: Pick<SessionEnv, "uow">,
+  master: CryptoKey,
+  row: SecretRow,
+): Promise<string> {
+  const dataKey = await dataKeyOf(env.uow, master, row.tenant, row.keyVersion);
+  return fromUtf8(await open(dataKey.key, row, secretAad(row.tenant, row.scope, row.ownerId, row.name, row.keyVersion)));
+}

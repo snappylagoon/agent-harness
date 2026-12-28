@@ -1,0 +1,19 @@
+{
+  "id": "prompts",
+  "title": "Prompts",
+  "description": "Loads prompt files from config/prompts into the prompts registry. Adds prompt tools.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "other",
+  "experimental": false,
+  "capabilities": [
+    "contribute_prompts",
+    "contribute_tools"
+  ],
+  "entries": {
+    "Directory": { "name": "prompts-directory", "capabilities": ["contribute_prompts"] },
+    "Tools": { "name": "prompts-tools", "capabilities": ["contribute_tools"] },
+    "UserDirectory": { "name": "user-prompts-directory", "capabilities": ["contribute_prompts"] },
+    "UserExamples": { "name": "user-prompts-examples", "capabilities": ["contribute_prompts"] }
+  }
+}

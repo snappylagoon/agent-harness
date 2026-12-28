@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
+import { workspacePackages } from "../../scripts/EnsureWorkspace";
 import { ROOT } from "./SourceScan";
 
 
@@ -17,46 +18,123 @@ export function parseSpecifier(specifier: string): Specifier | null {
 
 export type PackageJson = { readonly name: string; readonly exports?: Readonly<Record<string, unknown>> };
 
-export function appFolders(): string[] {
-  return [...new Bun.Glob("*/package.json").scanSync({ cwd: join(ROOT, "apps") })].map((path) => dirname(path)).sort();
+type GuardWorkspace = {
+  readonly name: string;
+  readonly logical: string;
+  readonly dir: string;
+  readonly relative: string;
+  readonly folder: string;
+};
+
+const workspaceCache = new Map<string, readonly GuardWorkspace[]>();
+
+function logicalName(name: string): string {
+  const prefix = `@${HARNESS_NAME}/`;
+  return name.startsWith(prefix) ? name.slice(prefix.length) : name;
 }
 
-export function appNames(): string[] {
-  return appFolders().map((folder) => (JSON.parse(readFileSync(join(ROOT, "apps", folder, "package.json"), "utf8")) as PackageJson).name);
-}
-
-export function readPackageJson(pkg: string): PackageJson {
-  const own = join(ROOT, "packages", pkg, "package.json");
-  if (existsSync(own) || !existsSync(join(ROOT, "apps"))) {
-    return JSON.parse(readFileSync(own, "utf8"));
+function guardWorkspaces(root: string = ROOT): readonly GuardWorkspace[] {
+  const project = resolve(root);
+  const cached = workspaceCache.get(project);
+  if (cached !== undefined) {
+    return cached;
   }
-  const app = appFolders()
-    .map((folder) => JSON.parse(readFileSync(join(ROOT, "apps", folder, "package.json"), "utf8")) as PackageJson)
-    .find((manifest) => manifest.name === `@${HARNESS_NAME}/${pkg}`);
-  if (app === undefined) {
+  const found = workspacePackages(project).map((one) => ({
+    name: one.name,
+    logical: logicalName(one.name),
+    dir: resolve(one.dir),
+    relative: relative(project, one.dir).replaceAll("\\", "/"),
+    folder: basename(one.dir),
+  }));
+  workspaceCache.set(project, found);
+  return found;
+}
+
+function appWorkspaces(root: string = ROOT): readonly GuardWorkspace[] {
+  return guardWorkspaces(root)
+    .filter((one) => one.relative.startsWith("apps/"))
+    .sort((a, b) => (a.folder < b.folder ? -1 : a.folder > b.folder ? 1 : 0));
+}
+
+export function appFolders(root: string = ROOT): string[] {
+  return appWorkspaces(root).map((one) => one.folder);
+}
+
+export function appNames(root: string = ROOT): string[] {
+  return appWorkspaces(root).map((one) => one.name);
+}
+
+function workspaceFor(pkg: string, root: string = ROOT): GuardWorkspace {
+  const matches = guardWorkspaces(root).filter((one) => one.logical === pkg || one.name === pkg);
+  if (matches.length === 0) {
     throw new Error(`no package or app named ${pkg}`);
   }
-  return app;
+  if (matches.length > 1) {
+    throw new Error(`duplicate workspace for ${pkg}: ${matches.map((one) => one.relative).sort().join(", ")}`);
+  }
+  return matches[0]!;
 }
 
-export function packageFolders(): string[] {
-  return [...new Bun.Glob("*/package.json").scanSync({ cwd: join(ROOT, "packages") })].map((path) => dirname(path)).sort();
+export function packageDir(pkg: string, root: string = ROOT): string {
+  return workspaceFor(pkg, root).dir;
+}
+
+export function readPackageJson(pkg: string, root: string = ROOT): PackageJson {
+  return JSON.parse(readFileSync(join(packageDir(pkg, root), "package.json"), "utf8")) as PackageJson;
+}
+
+export function packageFolders(root: string = ROOT): string[] {
+  return guardWorkspaces(root)
+    .filter((one) => !one.relative.startsWith("apps/"))
+    .map((one) => one.logical)
+    .sort();
+}
+
+/** Top-level workspace roots that hold library packages (everything except `apps/`), derived from workspace identity. */
+export function libraryRoots(root: string = ROOT): string[] {
+  const roots = new Set<string>();
+  for (const one of guardWorkspaces(root)) {
+    if (one.relative.startsWith("apps/")) continue;
+    const [top] = one.relative.split("/");
+    if (top !== undefined && top !== "") {
+      roots.add(top);
+    }
+  }
+  return [...roots].sort();
+}
+
+/** Logical workspace name owning a repo-relative source file, independent of the root it lives under. */
+export function workspaceOfFile(file: string, root: string = ROOT): string | undefined {
+  const normalized = file.replaceAll("\\", "/");
+  return guardWorkspaces(root).find((one) => normalized === one.relative || normalized.startsWith(`${one.relative}/`))?.logical;
+}
+
+/** The SDK packages that are shaped like a plugin (a `plugin-` folder) but are not plugins: a plugin imports them, never the reverse. */
+const SDK_PACKAGES: ReadonlySet<string> = new Set(["plugin-sdk", "plugin-lint"]);
+
+export function isPluginFolder(folder: string): boolean {
+  return folder.startsWith("plugin-") && !SDK_PACKAGES.has(folder);
+}
+
+export function pluginFolders(root: string = ROOT): string[] {
+  return packageFolders(root).filter(isPluginFolder);
 }
 
 const publicEntriesCache = new Map<string, ReadonlySet<string>>();
 
-export function publicEntries(pkg: string): ReadonlySet<string> {
-  const cached = publicEntriesCache.get(pkg);
+export function publicEntries(pkg: string, root: string = ROOT): ReadonlySet<string> {
+  const cacheKey = `${resolve(root)}::${pkg}`;
+  const cached = publicEntriesCache.get(cacheKey);
   if (cached !== undefined) {
     return cached;
   }
   const entries = new Set<string>();
-  for (const [key, target] of Object.entries(readPackageJson(pkg).exports ?? {})) {
+  for (const [key, target] of Object.entries(readPackageJson(pkg, root).exports ?? {})) {
     if (typeof target === "string" && !key.includes("*")) {
       entries.add(key === "." ? "" : key.replace(/^\.\//, ""));
     }
   }
-  publicEntriesCache.set(pkg, entries);
+  publicEntriesCache.set(cacheKey, entries);
   return entries;
 }
 
@@ -221,12 +299,12 @@ export function exportedNames(file: string, seen: Set<string> = new Set()): Set<
   return names;
 }
 
-export function entryNames(pkg: string, subpath: string): Set<string> {
-  const target = readPackageJson(pkg).exports?.[subpath === "" ? "." : `./${subpath}`];
+export function entryNames(pkg: string, subpath: string, root: string = ROOT): Set<string> {
+  const target = readPackageJson(pkg, root).exports?.[subpath === "" ? "." : `./${subpath}`];
   if (typeof target !== "string") {
     return new Set();
   }
-  return exportedNames(join(ROOT, "packages", pkg, target));
+  return exportedNames(join(packageDir(pkg, root), target));
 }
 
 export const isHistorical = (file: string): boolean => file.startsWith("docs/specs/investigations/");

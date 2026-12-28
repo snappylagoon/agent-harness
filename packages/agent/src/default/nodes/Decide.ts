@@ -1,5 +1,5 @@
 import { type AiMessage, OPERATIONS } from "@agent-harness/core";
-import type { AiDecision } from "@agent-harness/core/operations/Results";
+import type { AiDecision } from "@agent-harness/core/Authoring";
 import type { DecideInput } from "../../operations/Chat";
 import { AiDecidedSchema } from "../../records/Messages";
 import type { AiDecided } from "../../records/Messages";

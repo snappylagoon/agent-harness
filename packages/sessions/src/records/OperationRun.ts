@@ -1,5 +1,5 @@
-import type { OperationAttempt, OperationRun } from "@agent-harness/core/operations/Run";
-import { OperationDecidedBy } from "@agent-harness/core/operations/Run";
+import type { OperationAttempt, OperationRun } from "@agent-harness/core/Authoring";
+import { OperationDecidedBy } from "@agent-harness/core/Authoring";
 import type { Init } from "./Init";
 
 export type SessionOperationRun = OperationRun;

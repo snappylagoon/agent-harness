@@ -1,4 +1,4 @@
-import { HarnessAvailability, HarnessId } from "@agent-harness/core";
+import { HarnessAvailability, HarnessId } from "@agent-harness/core/Authoring";
 
 import { UNPROBED, type HarnessAvailabilityState } from "./Availability";
 import { HarnessModelSource, descriptorOf, type HarnessModelLimits, type HarnessModelRow, type HarnessModelTokenLimit } from "./Descriptors";

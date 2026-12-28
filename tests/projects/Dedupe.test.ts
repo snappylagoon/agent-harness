@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { dedupeKeys, sameRepo } from "@agent-harness/plugin-projects/Dedupe";
-import type { ProbeResult } from "@agent-harness/plugin-projects/Probe";
+import { dedupeKeys, sameRepo } from "@agent-harness/project-git/Dedupe";
+import type { ProbeResult } from "@agent-harness/project-git/Probe";
 
 
 const repo = (root: string, mainCheckout: string | null = null): ProbeResult => ({ kind: "repo", root, branch: "main", defaultBranch: "main", linkedWorktree: mainCheckout !== null, mainCheckout });

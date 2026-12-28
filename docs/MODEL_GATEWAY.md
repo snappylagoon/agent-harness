@@ -78,7 +78,7 @@ The gateway calls the client with a `ChatRequest` (the OpenRouter chat shape, bu
   `modelEndpoint` and `startModelEndpoint` starts a gateway; Claude Code gets `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` and no
   API key. (An Anthropic model on Bedrock keeps Claude Code's own route; Ollama is reached directly by its Anthropic-compatible
   API.)
-- **Codex** (`harnesses/src/codex/`, harness id `codex`, plugin `packages/plugin-harnesses/src/Codex.ts`): always through the
+- **Codex** (`harnesses/src/codex/`, harness id `codex`, plugin `plugins/harnesses/src/Codex.ts`): always through the
   gateway, whatever the provider, because Codex cannot speak to Bedrock or Ollama's own APIs and, since 0.161, only to the
   Responses wire. `route()` names the model by its `<provider>:<model>` address (`-c model=<address>`) and gives its context
   window (`-c model_context_window=<n>`, Codex has no metadata for the name). `startModelEndpoint` starts the gateway and
@@ -230,7 +230,7 @@ Note: the `codex exec --json` facts below were recorded on `codex-cli 0.161.0` f
    `AiCliEvent`s, `hostArgv` / `hostEnv`, `recordedAgainst`; for a route, `route()` returns `modelEndpoint: true` and
    `startModelEndpoint(generator, address)` starts `startModelGateway` and returns the environment (and any throw-away
    configuration) that points the CLI at `gateway.url` with `gateway.token`. Clean up in the endpoint's `stop()`.
-3. **A plugin** `packages/plugin-harnesses/src/<Cli>.ts` (`harnessPlugin` + `cliHarness(binding, options, plugin)`), exported
+3. **A plugin** `plugins/harnesses/src/<Cli>.ts` (`harnessPlugin` + `cliHarness(binding, options, plugin)`), exported
    from `index.ts`, and a `[Binding, description]` entry in `CLIS` in `packages/harnesses/src/index.ts`.
 4. **A stub executable** in `tests/bdd/plugins/Harnesses/` that prints the CLI's recorded output (and its `--version`), a
    scenario in `tests/bdd/plugins/FullLoop/`, and, where the binary may be installed, a scenario like

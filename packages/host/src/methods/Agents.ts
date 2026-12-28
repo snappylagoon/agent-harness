@@ -2,12 +2,9 @@ import { AgentErrorCode, AgentScope, AiErrorCode, InspectErrorCode, agentDisplay
 import type { AgentDefinition, AgentFileError, AgentParsed, VersionSource } from "@agent-harness/core";
 import type { IAgentEntry, IVersionApplier } from "@agent-harness/kernel";
 import type { AgentsFiles } from "@agent-harness/plugin-agents/Directory";
-import { exportAgent, exportSkill } from "@agent-harness/plugin-agents/Export";
 import type { IInlineSkillSource, SkillExportFormat } from "@agent-harness/plugin-agents/Export";
-import { AGENT_FILE_SUFFIX, agentKeyOf, agentKeyOfEntry, agentSnapshot } from "@agent-harness/plugin-agents/Resolve";
-import { AgentWriteError, AgentWriteFailure, writeAgent } from "@agent-harness/plugin-agents/Write";
 import type { IAgentWriteOptions, IAgentWritten } from "@agent-harness/plugin-agents/Write";
-import { McpStatus } from "@agent-harness/plugin-mcp";
+import type { HostAgents } from "../HostAgents";
 import { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused } from "@agent-harness/sessions/services";
 import { scrubbedContentHash } from "@agent-harness/sessions/services";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -46,7 +43,7 @@ export type AgentDetailed = AgentListed & {
 
 export function missingOf(host: IHost, requires: IAgentEntry["requires"]): AgentMissing {
   const { root } = host.kernel;
-  const connected = new Set((root.get("mcp")?.servers.list() ?? []).filter((server) => server.status === McpStatus.Connected).map((server) => server.id));
+  const connected = new Set((root.get("mcp")?.servers.list() ?? []).filter((server) => server.status === host.mcp.status.Connected).map((server) => server.id));
   return {
     skills: requires.skills.map((skill) => skill.name).filter((name) => !root.skills.has(name)),
     mcp: requires.mcp.filter((name) => !connected.has(name)),
@@ -57,7 +54,7 @@ export function missingOf(host: IHost, requires: IAgentEntry["requires"]): Agent
 type EntryLike = Pick<IAgentEntry, "definition" | "origin" | "canEdit" | "revision" | "requires">;
 
 function versionOfEntry(host: IHost, entry: Pick<IAgentEntry, "origin" | "definition">): number | null {
-  const key = agentKeyOfEntry(entry);
+  const key = host.agents.keyOfEntry(entry);
   return key === null ? null : (versionsOf(host)?.latestOf("agent", key) ?? null);
 }
 
@@ -135,12 +132,13 @@ function readSource(input: AgentSourceInput, scope: AgentScope): Source {
 
 const describe = (errors: readonly AgentFileError[]): string => errors.map((error) => (error.path === "" ? error.message : `${error.path}: ${error.message}`)).join("; ");
 
-function writeAgentOrThrow(directory: string, definition: unknown, options: IAgentWriteOptions): IAgentWritten {
+function writeAgentOrThrow(agents: HostAgents, directory: string, definition: unknown, options: IAgentWriteOptions): IAgentWritten {
   try {
-    return writeAgent(directory, definition, options);
+    return agents.write(directory, definition, options);
   } catch (error) {
-    if (error instanceof AgentWriteError) {
-      throw error.failure === AgentWriteFailure.Exists ? new SessionConflict(AgentErrorCode.Exists, error.message) : new SessionRefused(AgentErrorCode.Invalid, error.message, { errors: error.errors });
+    const failure = agents.writeErrorOf(error);
+    if (failure !== null) {
+      throw failure.failure === agents.writeFailure.Exists ? new SessionConflict(AgentErrorCode.Exists, failure.message) : new SessionRefused(AgentErrorCode.Invalid, failure.message, { errors: failure.errors });
     }
     throw error;
   }
@@ -157,10 +155,10 @@ function liveRevisionOf(path: string, scope: AgentScope): string | null {
   }
 }
 
-function liveSnapshotOf(path: string, scope: AgentScope): Record<string, unknown> | null {
+function liveSnapshotOf(agents: HostAgents, path: string, scope: AgentScope): Record<string, unknown> | null {
   try {
     const parsed = parseAgentYaml(readFileSync(path, "utf8"), scope);
-    return parsed.ok ? agentSnapshot(parsed.definition, scope, path) : null;
+    return parsed.ok ? agents.snapshot(parsed.definition, scope, path) : null;
   } catch {
     return null;
   }
@@ -197,10 +195,10 @@ export async function saveAgent(host: IHost, input: SaveAgentInput): Promise<Sav
   }
   const { definition, revision, requires } = source.parsed;
   const oldDefinition = replacing?.definition as AgentDefinition | undefined;
-  const renamedFrom = oldDefinition !== undefined && oldDefinition.agent !== definition.agent ? agentKeyOf(scope, oldDefinition.agent) : null;
-  const oldSnapshot = renamedFrom !== null && replacing !== undefined && oldDefinition !== undefined ? agentSnapshot(oldDefinition, scope, replacing.path) : null;
-  const written = writeAgentOrThrow(directory, definition, { scope, ...(replacing === undefined ? {} : { replacing: replacing.path }) });
-  const key = agentKeyOf(scope, definition.agent);
+  const renamedFrom = oldDefinition !== undefined && oldDefinition.agent !== definition.agent ? host.agents.keyOf(scope, oldDefinition.agent) : null;
+  const oldSnapshot = renamedFrom !== null && replacing !== undefined && oldDefinition !== undefined ? host.agents.snapshot(oldDefinition, scope, replacing.path) : null;
+  const written = writeAgentOrThrow(host.agents, directory, definition, { scope, ...(replacing === undefined ? {} : { replacing: replacing.path }) });
+  const key = host.agents.keyOf(scope, definition.agent);
   const author = input.caller?.id ?? null;
   const recorder = versionsOf(host);
   let recorded: VersionRecorded = { version: null, changed: false };
@@ -210,7 +208,7 @@ export async function saveAgent(host: IHost, input: SaveAgentInput): Promise<Sav
         await recorder.recordFull("agent", renamedFrom, oldSnapshot, { author: null, source: "system" });
         await recorder.recordFull("agent", renamedFrom, null, { author, source: input.source ?? "api" });
       }
-      recorded = await recorder.recordFull("agent", key, agentSnapshot(definition, scope, written.path), {
+      recorded = await recorder.recordFull("agent", key, host.agents.snapshot(definition, scope, written.path), {
         author,
         source: input.source ?? "api",
         ...(input.note === undefined ? {} : { note: input.note }),
@@ -237,12 +235,12 @@ export async function deleteAgent(host: IHost, id: string, caller?: AgentCaller)
   if (!entry.canEdit) {
     throw new SessionForbidden(AgentErrorCode.ReadOnly, `'${id}' is a ${entry.origin} agent and cannot be removed`);
   }
-  const key = agentKeyOfEntry(entry);
+  const key = host.agents.keyOfEntry(entry);
   const recorder = versionsOf(host);
   let version: number | null = null;
   if (key !== null && recorder?.enabled === true) {
     try {
-      await recorder.recordFull("agent", key, agentSnapshot(entry.definition as AgentDefinition, entry.origin as AgentScope, entry.path), { author: null, source: "system" });
+      await recorder.recordFull("agent", key, host.agents.snapshot(entry.definition as AgentDefinition, entry.origin as AgentScope, entry.path), { author: null, source: "system" });
       version = (await recorder.recordFull("agent", key, null, { author: caller?.id ?? null, source: "api" })).version;
     } catch (error) {
       throw new SessionRefused(AiErrorCode.VersionRecordFailed, `the history could not record the delete of '${id}', so nothing was deleted: ${reasonOf(error)}`);
@@ -291,13 +289,13 @@ export function agentsApplier(host: IHost): IVersionApplier {
       if (entry !== undefined && !entry.canEdit) {
         throw new SessionForbidden(AgentErrorCode.ReadOnly, `'${slug}' is a ${entry.origin} agent and cannot be edited: duplicate it to edit`);
       }
-      const candidate = join(directory, `${slug}${AGENT_FILE_SUFFIX}`);
+      const candidate = join(directory, `${slug}${host.agents.fileSuffix}`);
       const live = entry !== undefined && entry.origin === scope ? entry.path : existsSync(candidate) ? candidate : undefined;
       if (live !== undefined) {
         if (context.latestHash === scrubbedContentHash(null)) {
           throw new SessionConflict(AgentErrorCode.Exists, `an agent named '${slug}' already exists: it was recreated after it was deleted`);
         }
-        const now = liveSnapshotOf(live, scope);
+        const now = liveSnapshotOf(host.agents, live, scope);
         if (now === null || (context.latestHash !== null && scrubbedContentHash(now) !== context.latestHash)) {
           throw new SessionConflict(AiErrorCode.VersionConflict, `'${slug}' changed on disk since its latest version: save or reload it first`);
         }
@@ -310,7 +308,7 @@ export function agentsApplier(host: IHost): IVersionApplier {
         return;
       }
       const definition = content["definition"] as AgentDefinition;
-      writeAgentOrThrow(directory, definition, { scope, ...(live === undefined ? {} : { replacing: live }) });
+      writeAgentOrThrow(host.agents, directory, definition, { scope, ...(live === undefined ? {} : { replacing: live }) });
       const text = content["instructionsFileText"];
       if (typeof definition.instructionsFile === "string" && typeof text === "string") {
         const target = join(directory, definition.instructionsFile);
@@ -338,9 +336,9 @@ export function exportSkillOf(host: IHost, name: string, format: SkillExportForm
   if (source === undefined) {
     throw new SessionNotFound(InspectErrorCode.SkillNotFound, `no skill named '${name}' is mounted`);
   }
-  let out: ReturnType<typeof exportSkill>;
+  let out: ReturnType<HostAgents["exportSkill"]>;
   try {
-    out = exportSkill(name, source, format);
+    out = host.agents.exportSkill(name, source, format);
   } catch (error) {
     throw new SessionRefused(AgentErrorCode.Invalid, error instanceof Error ? error.message : String(error));
   }
@@ -354,6 +352,6 @@ export function exportAgentOf(host: IHost, id: string, includeSkills: boolean): 
   }
   const definition = entry.definition as AgentDefinition;
   const skill = (name: string): IInlineSkillSource | undefined => skillSourceOf(host, name);
-  const out = exportAgent(definition, { includeSkills, skill });
+  const out = host.agents.exportAgent(definition, { includeSkills, skill });
   return { yaml: out.yaml, fileName: `${definition.agent}.agent.yaml`, inlined: out.inlined, omitted: out.omitted };
 }

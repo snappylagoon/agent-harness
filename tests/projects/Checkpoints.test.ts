@@ -15,8 +15,8 @@ import {
   runGit,
   runGitAsync,
   takeCheckpoint,
-} from "@agent-harness/plugin-projects";
-import type { IGitAsyncOptions } from "@agent-harness/plugin-projects";
+} from "@agent-harness/project-git";
+import type { IGitAsyncOptions } from "@agent-harness/project-git";
 
 const temp: string[] = [];
 afterEach(() => {

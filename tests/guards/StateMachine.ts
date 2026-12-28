@@ -228,7 +228,7 @@ let cached: readonly SourceText[] | null = null;
 
 export function productionSources(): readonly SourceText[] {
   if (cached === null) {
-    const glob = new Bun.Glob("{packages,apps}/*/src/**/*.{ts,tsx}");
+    const glob = new Bun.Glob("{packages,apps,sdks,plugins,tooling}/*/src/**/*.{ts,tsx}");
     cached = [...glob.scanSync({ cwd: ROOT })]
       .map((path) => path.replaceAll("\\", "/"))
       .sort()

@@ -4,10 +4,10 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { EdgeKind, EdgeProvenance, ParseStatus, SymbolKind } from "../../packages/plugin-code-graph/src/Names";
-import { CodeGraphService } from "../../packages/plugin-code-graph/src/CodeGraphService";
-import { gitCheckoutIdentity, SqliteGraphStore } from "../../packages/plugin-code-graph/src/store/SqliteGraphStore";
-import type { ExtractedFile, ExtractedImport, ExtractedRef, ExtractedSymbol } from "../../packages/plugin-code-graph/src/Types";
+import { EdgeKind, EdgeProvenance, ParseStatus, SymbolKind } from "../../plugins/code-graph/src/Names";
+import { CodeGraphService } from "../../plugins/code-graph/src/CodeGraphService";
+import { gitCheckoutIdentity, SqliteGraphStore } from "../../plugins/code-graph/src/store/SqliteGraphStore";
+import type { ExtractedFile, ExtractedImport, ExtractedRef, ExtractedSymbol } from "../../plugins/code-graph/src/Types";
 
 function sha256(text: string): string {
   return createHash("sha256").update(text).digest("hex");

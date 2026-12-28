@@ -25,7 +25,7 @@ import type { TranscriptScrollerHandle } from "../../features/chat/TranscriptScr
 import { MessageRail } from "../../features/chat/MessageRailView";
 import { railMarkOf, railMarksOf } from "../../features/chat/MessageRail";
 import { useSubagentsOfRoot } from "../../features/subagents/useSubagents";
-import { emptyLiveTurn } from "../../feed/Reducer";
+import { emptyLiveTurn, type LiveTurn, type FeedLine } from "../../feed/Reducer";
 import { useClient } from "../../client/ClientProvider";
 import { isLoaded, loadState } from "../../client/LoadState";
 import { keys } from "../../client/Query";
@@ -33,14 +33,14 @@ import { isTerminal } from "../../feed/TurnStage";
 import { viewOfLive, withStoredContext } from "../../feed/TurnView";
 import type { TurnView } from "../../feed/TurnView";
 import { actionsOff, modeOf, mutationOf } from "./ChatMode";
-import { MEASURED_TURNS, TRANSCRIPT_WINDOW, hiddenTurns, keepLoaded, readTranscript, viewOfStored, widenedWindow } from "../../features/chat/Transcript";
+import { MEASURED_TURNS, TRANSCRIPT_WINDOW, cacheCompletion, hiddenTurns, refreshTranscript, viewOfStored, widenedWindow } from "../../features/chat/Transcript";
 import { useOlderTurns } from "../../features/chat/useOlderTurns";
 import type { Transcript } from "../../features/chat/Transcript";
 import { Overlay, OverlayEventType, reduceOverlay } from "./Overlay";
 import { ChatAside } from "./ChatAside";
 import { ThreadNotice } from "./ThreadNotice";
 import { useAnswer } from "../../features/approvals/Approvals";
-import { contextWindowOfSession } from "../../features/chat/ContextWindow";
+import { contextWindowOfSession, syncLiveContext } from "../../features/chat/ContextWindow";
 import { StableComposerSlot } from "../../features/surfaces/StableComposerSlot";
 import { boxKey, boxSendStore } from "../../modules/ComposerApi";
 import { runSend, startRequest, steerFallbackNotice, steerRequest } from "../../features/chat/SendSteps";
@@ -58,7 +58,7 @@ import { ChangeWindow } from "../../features/changes/useTurnChanges";
 import { TurnCard } from "../../features/chat/TurnCard";
 import { CouncilTranscriptRows, pendingCouncilQuestion, useCouncilTranscript } from "../../features/council/CouncilTranscript";
 import { councilKeys } from "../../features/council/useCouncil";
-import { COUNCIL_REPLY_COMMAND, COUNCIL_SESSION_TYPE, isCouncilConversation } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_REPLY_COMMAND, COUNCIL_SESSION_TYPE, isCouncilConversation } from "../../features/council/CouncilBindings";
 import { effectiveHarness, harnessLabel } from "../../features/chat/HarnessSelectorModel";
 import { INHERIT_HARNESS } from "../../features/sessions/HarnessChoices";
 import { useHarnessModels } from "../../features/models/UseHarnessModels";
@@ -141,7 +141,7 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const transcript = useQuery({
     queryKey: threadKey,
     enabled: visible && !isOptimistic(regen.state),
-    queryFn: async ({ signal }) => keepLoaded(await readTranscript(client, sessionId, timelineId, undefined, signal), queries.getQueryData<Transcript>(threadKey)),
+    queryFn: async ({ signal }) => refreshTranscript(client, sessionId, timelineId, () => queries.getQueryData<Transcript>(threadKey), signal),
   });
 
   const branches = timelines.data?.items ?? [];
@@ -194,11 +194,14 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const refresh = async (): Promise<void> => {
     await Promise.all(keys.sessions.boundaryOf(sessionId).map((queryKey) => queries.invalidateQueries({ queryKey })));
   };
-  const refreshThread = async (): Promise<void> => {
-    for (const queryKey of keys.sessions.boundaryOf(sessionId)) {
-      if (queryKey[1] !== "thread") void queries.invalidateQueries({ queryKey });
+  // Keep the optimistic feed row visible until the persisted tip is cached.
+  // The terminal bus event handles usage, attention and approvals separately.
+  const settleThread = (final?: LiveTurn): void => {
+    if (final?.ended && !final.gap && final.turnId !== null) {
+      const view = viewOfLive(final, final.turnId);
+      queries.setQueryData<Transcript>(threadKey, current => current && cacheCompletion(current, view));
     }
-    await queries.invalidateQueries({ queryKey: keys.sessions.boundaryOf(sessionId)[0] });
+    void queries.invalidateQueries({ queryKey: threadKey, exact: true });
   };
 
   const watchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -213,20 +216,20 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
 
   const settleQueue = (): void => {
     if ((queries.getQueryData<{ items: readonly unknown[] }>(keys.sessions.queue(sessionId))?.items.length ?? 0) > 0) {
-      setTimeout(() => void refresh(), 700);
+      setTimeout(settleThread, 700);
     }
   };
 
-  const refreshContext = (): void => {
-    void queries.invalidateQueries({ queryKey: ["sessions", "context", sessionId] });
+  const refreshContext = (turnId: string, event: FeedLine["e"]): void => {
+    syncLiveContext(queries, sessionId, turnId, event);
   };
 
   const watch = (turnId: string, userText: string, timelineId: string | null = null): void => {
     follower.follow(
       turnId,
       userText,
-      () => {
-        void refreshThread().then(() => follower.clear(turnId));
+      final => {
+        settleThread(final);
         settleQueue();
       },
       () => void refresh(),
@@ -387,8 +390,8 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
       follower.follow(
         last.turnId,
         last.userText,
-        () => {
-          void refreshThread().then(() => follower.clear(last.turnId));
+        final => {
+          settleThread(final);
           settleQueue();
         },
         () => void refresh(),
@@ -479,6 +482,11 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const windowSize = widened.sessionId === sessionId ? widened.size : TRANSCRIPT_WINDOW;
   const hidden = hiddenTurns(views.length, windowSize);
   const older = useOlderTurns(client, sessionId, timelineId, threadKey, transcript.data);
+  const showEarlier = async (): Promise<boolean> => {
+    if (hidden === 0 && !await older.load()) return false;
+    setWidened({ sessionId, size: widenedWindow(windowSize) });
+    return true;
+  };
   const readyScrolls = useMemo(() => {
     if (pendingScrolls.length === 0) return [];
     const rendered = views.slice(hidden).map((view) => liveView?.turnId === view.turnId ? liveView : view);
@@ -614,14 +622,14 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
       <div className="flex min-h-0 flex-1">
         { }
         <div className="chat-transcript-column relative flex min-w-0 flex-1 flex-col">
-        <TranscriptScroller sending={readyScrolls.length > 0} handle={scroller} ready={isLoaded(transcriptState)} arrived={isLoaded(transcriptState)} className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} liveMark={liveView === null ? null : railMarkOf(presented(liveView), railAgentRefs)} inset={dock.height} messageIdOf={slotKey} onReveal={revealTurn} />}>
+        <TranscriptScroller firstTurnId={views[hidden]?.turnId} onEarlier={hidden > 0 || older.more ? showEarlier : undefined} sending={readyScrolls.length > 0} handle={scroller} ready={isLoaded(transcriptState)} arrived={isLoaded(transcriptState)} className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} liveMark={liveView === null ? null : railMarkOf(presented(liveView), railAgentRefs)} inset={dock.height} messageIdOf={slotKey} onReveal={revealTurn} />}>
               <MessageScrollerContent>
                 <ThreadNotice mode={mode} message={transcript.error === null ? "" : messageOf(transcript.error)} onRetry={() => void transcript.refetch()} />
                 <Slot slot={UiSlot.ChatThreadBefore} ctx={slotContext} />
                 {views.length === 0 && isLoaded(transcriptState) ? <Suggestions disabled={send.isPending} onPick={(text) => send.mutate({ text, files: [] })} /> : null}
                 {views.length === 0 && isLoaded(transcriptState) ? <Slot slot={UiSlot.ChatThreadEmpty} ctx={slotContext} /> : null}
                 {hidden === 0 && !older.more ? null : (
-                  <Button type="button" variant="ghost" size="sm" className="self-center" data-slot="show-earlier-turns" disabled={hidden === 0 && older.loading} onClick={async () => { if (hidden > 0 || await older.load()) setWidened({ sessionId, size: widenedWindow(windowSize) }); }}>
+                  <Button type="button" variant="ghost" size="sm" className="self-center" data-slot="show-earlier-turns" disabled={hidden === 0 && older.loading} onClick={() => scroller.current?.showEarlier()}>
                     {hidden === 0 && older.loading ? "Loading earlier turns…" : `Show earlier turns${hidden > 0 ? ` (${hidden}${older.more ? "+" : ""})` : ""}`}
                   </Button>
                 )}

@@ -95,12 +95,28 @@ describe("codex reader: one notification, its events", () => {
     expect(read(method, params)).toEqual([{ type: "runtime", update: { kind: "settings", ...settings } }]);
   });
 
+  test("Codex restates the compacted size before completion without increasing spend", () => {
+    const reader = new CodexReader();
+    const usage = (used: number, spent: number) => reader.read("thread/tokenUsage/updated", {
+      tokenUsage: { last: { totalTokens: used }, total: { totalTokens: spent }, modelContextWindow: 258400 },
+    });
+    usage(259269, 259269);
+    for (const [id, before, after] of [["c1", 259269, 79630], ["c2", 79630, 30211]] as const) {
+      const params = { turnId: "t", item: { type: "contextCompaction", id } };
+      expect(reader.read("item/started", params)).toEqual([{ type: "runtime", update: { kind: "compacting" } }]);
+      usage(after, 259269);
+      expect(reader.read("item/completed", params)).toEqual([{ type: "runtime", update: { kind: "compacted", before, after } }]);
+      expect(reader.read("thread/compacted", { turnId: "t" })).toEqual([]);
+    }
+  });
+
   test("Codex compaction ignores summarizer usage and the legacy duplicate", () => {
     const reader = new CodexReader();
     const params = { turnId: "t", item: { type: "contextCompaction", id: "c" } };
+    reader.read("thread/tokenUsage/updated", { tokenUsage: { last: { totalTokens: 100 }, total: { totalTokens: 300 } } });
     reader.read("item/started", params);
-    expect(reader.read("thread/tokenUsage/updated", { tokenUsage: { last: { totalTokens: 77 } } })).toEqual([]);
-    expect(reader.read("item/completed", params)).toMatchObject([{ type: "runtime", update: { kind: "compacted" } }]);
+    expect(reader.read("thread/tokenUsage/updated", { tokenUsage: { last: { totalTokens: 77 }, total: { totalTokens: 377 } } })).toEqual([]);
+    expect(reader.read("item/completed", params)).toEqual([{ type: "runtime", update: { kind: "compacted", before: 100 } }]);
     expect(reader.read("thread/compacted", { turnId: "t" })).toEqual([]);
   });
 

@@ -1,21 +1,35 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, posix } from "node:path";
+import { dirname, join, posix, relative } from "node:path";
 
-import { isPublic, packageFolders, scanTracked, trackedFiles } from "./Imports";
+import { isPluginFolder, isPublic, packageDir, pluginFolders, scanTracked, trackedFiles, workspaceOfFile } from "./Imports";
 import { ratchetProblems } from "./Ratchet";
 import { ROOT } from "./SourceScan";
 
 
 const SCAN_TIMEOUT_MS = 60_000;
 const PLUGIN_PREFIX = "plugin-";
-const plugins = packageFolders().filter((folder) => folder.startsWith(PLUGIN_PREFIX));
-const folderPath = (folder: string, file: string): string => join(ROOT, "packages", folder, file);
+const plugins = pluginFolders();
+const folderPath = (folder: string, file: string): string => join(packageDir(folder), file);
+const folderRelative = (folder: string): string => relative(ROOT, packageDir(folder)).replaceAll("\\", "/");
+const pluginPrefixes = (): string[] => plugins.map((folder) => `${folderRelative(folder)}/`);
 
 const RELATIVE = /(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])(\.{1,2}(?:\/[^"']*)?)\1/g;
 
+const workspaceRootOf = (file: string): string => {
+  const owner = workspaceOfFile(file);
+  if (owner !== undefined) {
+    return folderRelative(owner);
+  }
+  const root = /^(?:packages|plugins)\/[^/]+/.exec(file)?.[0];
+  if (root === undefined) {
+    throw new Error(`not a workspace source path: ${file}`);
+  }
+  return root;
+};
+
 export function relativeEscapes(file: string, text: string): string[] {
-  const root = /^packages\/[^/]+/.exec(file)![0];
+  const root = workspaceRootOf(file);
   return [...text.matchAll(RELATIVE)]
     .map((match) => match[2]!)
     .filter((specifier) => {
@@ -29,12 +43,32 @@ describe("the plugin folders are repo-shaped", () => {
     expect(plugins.length).toBeGreaterThan(0);
   });
 
+  test("every plugin resolves to its workspace package in either layout, including a moved Clock", () => {
+    for (const folder of plugins) {
+      const manifest = JSON.parse(readFileSync(folderPath(folder, "package.json"), "utf8")) as { name?: unknown };
+      expect({ folder, name: manifest.name }).toEqual({ folder, name: `@agent-harness/${folder}` });
+      expect(workspaceOfFile(`${folderRelative(folder)}/src/index.ts`)).toBe(folder);
+    }
+    expect(plugins).toContain("plugin-clock");
+    expect(["packages/plugin-clock", "plugins/clock"]).toContain(folderRelative("plugin-clock"));
+  });
+
+  test("plugin-sdk and plugin-lint are the SDK, not plugins: the plugin folder detection excludes them", () => {
+    expect(isPluginFolder("plugin-sdk")).toBe(false);
+    expect(isPluginFolder("plugin-lint")).toBe(false);
+    expect(isPluginFolder("plugin-clock")).toBe(true);
+    expect(isPluginFolder("core")).toBe(false);
+    expect(isPluginFolder("ui-sdk")).toBe(false);
+    expect(pluginFolders()).not.toContain("plugin-sdk");
+    expect(pluginFolders()).not.toContain("plugin-lint");
+  });
+
   test.each(plugins)("%s has a README.md", (folder) => {
     expect(existsSync(folderPath(folder, "README.md"))).toBe(true);
   });
 
   test("the folders without a plugin.json only shrink", () => {
-    const found = Object.fromEntries(plugins.filter((folder) => !existsSync(folderPath(folder, "plugin.json"))).map((folder) => [`packages/${folder}`, 1]));
+    const found = Object.fromEntries(plugins.filter((folder) => !existsSync(folderPath(folder, "plugin.json"))).map((folder) => [folderRelative(folder), 1]));
     expect(ratchetProblems("pluginJson", found)).toEqual([]);
   });
 
@@ -63,6 +97,10 @@ describe("the plugin folders are self-contained", () => {
       ["an export-from escapes", "packages/plugin-x/src/A.ts", 'export * from "../../core/src/y";', ["../../core/src/y"]],
       ["a dynamic import escapes", "packages/plugin-x/src/a/B.ts", 'await import("../../../core/z");', ["../../../core/z"]],
       ["a package specifier is not relative", "packages/plugin-x/src/A.ts", 'import { a } from "@agent-harness/core";', []],
+      ["a consolidated-layout sibling stays inside", "plugins/clock/src/A.ts", 'import { a } from "./B";', []],
+      ["one level up from a consolidated plugin src stays inside", "plugins/clock/src/A.ts", 'import { a } from "../clock";', []],
+      ["two levels up from a consolidated plugin src escapes", "plugins/clock/src/A.ts", 'import { a } from "../../data/src/x";', ["../../data/src/x"]],
+      ["a consolidated dynamic import escapes", "plugins/clock/src/a/B.ts", 'await import("../../../core/z");', ["../../../core/z"]],
     ];
     for (const [label, file, text, escapes] of cases) {
       expect({ label, found: relativeEscapes(file, text) }).toEqual({ label, found: escapes });
@@ -71,7 +109,7 @@ describe("the plugin folders are self-contained", () => {
 
   test("no relative path leaves its plugin folder; the files that do only shrink", () => {
     const found: Record<string, number> = {};
-    for (const file of trackedFiles(plugins.map((folder) => `packages/${folder}/`), [".ts", ".tsx"])) {
+    for (const file of trackedFiles(pluginPrefixes(), [".ts", ".tsx"])) {
       if (!existsSync(join(ROOT, file))) {
         continue;
       }
@@ -85,9 +123,9 @@ describe("the plugin folders are self-contained", () => {
 
   test("deep imports from a plugin into another package only shrink, per pair", () => {
     const found: Record<string, number> = {};
-    for (const ref of scanTracked(["packages"])) {
-      const from = /^packages\/([^/]+)\//.exec(ref.file)?.[1];
-      if (from !== undefined && from.startsWith(PLUGIN_PREFIX) && from !== ref.target.pkg && !isPublic(ref.target)) {
+    for (const ref of scanTracked(["packages", "plugins"])) {
+      const from = workspaceOfFile(ref.file);
+      if (from !== undefined && isPluginFolder(from) && from !== ref.target.pkg && !isPublic(ref.target)) {
         const pair = `${from}->${ref.target.pkg}`;
         found[pair] = (found[pair] ?? 0) + 1;
       }

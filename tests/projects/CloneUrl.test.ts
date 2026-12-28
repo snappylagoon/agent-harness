@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { resolve } from "node:path";
 
-import { parseCloneUrl, redactUrl } from "@agent-harness/plugin-projects";
+import { parseCloneUrl, redactUrl } from "@agent-harness/project-git";
 
 const local = resolve("some", "dir", "repo.git");
 

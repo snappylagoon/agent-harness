@@ -2,24 +2,24 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { EdgeKind, EdgeProvenance, SymbolKind } from "../../packages/plugin-code-graph/src/Names";
+import { EdgeKind, EdgeProvenance, SymbolKind } from "../../plugins/code-graph/src/Names";
 import type {
   CheckoutFileRow,
   SymbolEdgeRow,
   SymbolNodeRow,
-} from "../../packages/plugin-code-graph/src/Types";
+} from "../../plugins/code-graph/src/Types";
 import {
   coNamedInFile,
   type IGraphQueryReader,
   parseExploreQuery,
   rankSubgraphWithRwr,
-} from "../../packages/plugin-code-graph/src/graph/Rwr";
+} from "../../plugins/code-graph/src/graph/Rwr";
 import {
   computeBlastRadius,
   runRgResidualCheck,
   traceCallSpine,
-} from "../../packages/plugin-code-graph/src/graph/FlowAndImpact";
-import { HARNESS_SYNTHESIZERS } from "../../packages/plugin-code-graph/src/synthesizers/HarnessSynthesizers";
+} from "../../plugins/code-graph/src/graph/FlowAndImpact";
+import { HARNESS_SYNTHESIZERS } from "../../plugins/code-graph/src/synthesizers/HarnessSynthesizers";
 
 const CHECKOUT = "chk-test";
 

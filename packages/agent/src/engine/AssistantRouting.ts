@@ -1,17 +1,8 @@
 
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import {
-  type AiCallError,
-  isAiCallError,
-  type AiTurn,
-  AiRole,
-  aiMessageFromText,
-  aiMessageToolUses,
-  AiToolSchema,
-  type AiMessage,
-} from "@agent-harness/core";
-import { aiToolChoiceNamed } from "@agent-harness/core/generation/Settings";
-import type { AiResolvedTextSettings } from "@agent-harness/core/generation/Settings";
+import { AiCallErrorKind } from "@agent-harness/core/Authoring";
+import { type AiCallError, isAiCallError, type AiTurn, AiRole, aiMessageFromText, aiMessageToolUses, AiToolSchema, type AiMessage } from "@agent-harness/core/Authoring";
+import { aiToolChoiceNamed } from "@agent-harness/core/Authoring";
+import type { AiResolvedTextSettings } from "@agent-harness/core/Authoring";
 import { AiModelPurpose } from "../events/Kinds";
 import { aiAgentContextToContext } from "../records/Context";
 import { ModelInputSchema } from "../records/ModelInput";

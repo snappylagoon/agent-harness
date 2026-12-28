@@ -1,5 +1,5 @@
-import { AiToolSchema } from "@agent-harness/core/ToolDefinition";
-import { repr } from "@agent-harness/core/Base";
+import { AiToolSchema } from "@agent-harness/core/Authoring";
+import { repr } from "@agent-harness/core/Authoring";
 import {
   AiToolErrorKind,
   aiToolFailedWith,

@@ -7,9 +7,9 @@ import {
   type AiApprovalAsk,
   type AiQuestionAsk,
   type AiResponder,
-} from "@agent-harness/core/ask/index";
-import { AiCallerKind, type AiCaller } from "@agent-harness/core/Caller";
-import type { JsonValue } from "@agent-harness/core/Base";
+} from "@agent-harness/core/Authoring";
+import { AiCallerKind, type AiCaller } from "@agent-harness/core/Authoring";
+import type { JsonValue } from "@agent-harness/core/Authoring";
 import type { AiToolCall } from "./Call";
 import { AiToolAccess, AiToolApproval, aiToolAccessRank, type AiToolSpec } from "./Contract";
 

@@ -6,7 +6,8 @@ import type { AiAgentContext } from "../records/Context";
 import { drive, recallInto } from "./Drive";
 import type { IAiHarnessServices } from "./Services";
 import type { AiHarnessSignal } from "./Signals";
-import type { AiCallError, AiResolvedTextSettings } from "@agent-harness/core";
+import type { AiCallError } from "@agent-harness/core/Authoring";
+import type { AiResolvedTextSettings } from "@agent-harness/core/Authoring";
 
 export type AiHarnessCapabilities = {
   readonly graph: boolean;

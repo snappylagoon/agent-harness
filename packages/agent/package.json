@@ -7,7 +7,15 @@
   "exports": {
     ".": "./src/index.ts",
     "./skills": "./src/skills/index.ts",
+    "./Authoring": "./src/Authoring.ts",
+    "./HostTools": "./src/HostTools.ts",
+    "./HostMcp": "./src/HostMcp.ts",
+    "./SessionText": "./src/SessionText.ts",
+    "./default/Defaults": "./src/default/Defaults.ts",
+    "./default/graphs/index": "./src/default/graphs/index.ts",
+    "./default/nodes/index": "./src/default/nodes/index.ts",
     "./tools/BuiltinNames": "./src/tools/BuiltinNames.ts",
+    "./tools/Contract": "./src/tools/Contract.ts",
     "./ToolAuthorization": "./src/ToolAuthorization.ts",
     "./Permissions": "./src/Permissions.ts",
     "./*": {
@@ -20,6 +28,7 @@
   "dependencies": {
     "@agent-harness/protocol": "workspace:*",
     "@agent-harness/core": "workspace:*",
+    "@agent-harness/openrouter": "workspace:*",
     "zod": "^4.6.7",
     "ajv": "^8.20.0",
     "@modelcontextprotocol/sdk": "^1.32.2"

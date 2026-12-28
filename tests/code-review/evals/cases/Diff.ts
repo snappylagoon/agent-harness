@@ -1,4 +1,4 @@
-import { FileStatus } from "../../../../packages/plugin-code-review/src/Names";
+import { FileStatus } from "@agent-harness/plugin-code-review/Names";
 
 export function hunk(oldStart: number, newStart: number, rows: readonly string[]): string {
   const oldCount = rows.filter((r) => !r.startsWith("+")).length;

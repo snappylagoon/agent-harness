@@ -2,10 +2,10 @@ import { AiErrorCode, McpErrorCode } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import type { McpLoading } from "@agent-harness/core";
 import type { IVersionApplier } from "@agent-harness/kernel";
-import { McpOrigin, McpServerError, McpVersionSource, scrubMcpSnapshot } from "@agent-harness/plugin-mcp";
 import type { McpServerView } from "@agent-harness/plugin-mcp";
 import { SessionConflict, SessionNotFound, SessionRefused } from "@agent-harness/sessions/services";
 
+import type { HostMcp } from "../HostMcp";
 import type { IHost } from "../Host";
 
 
@@ -26,18 +26,19 @@ function serviceOf(host: IHost): NonNullable<IHost["kernel"]["root"]["mcp"]> {
   return service;
 }
 
-async function translated<T>(work: () => Promise<T> | T): Promise<T> {
+async function translated<T>(host: IHost, work: () => Promise<T> | T): Promise<T> {
   try {
     return await work();
   } catch (error) {
-    if (error instanceof McpServerError) {
-      switch (error.code) {
+    const refusal = host.mcp.errorOf(error);
+    if (refusal !== null) {
+      switch (refusal.code) {
         case McpErrorCode.NotFound:
-          throw new SessionNotFound(error.code, error.message);
+          throw new SessionNotFound(refusal.code, refusal.message);
         case McpErrorCode.Exists:
-          throw new SessionConflict(error.code, error.message);
+          throw new SessionConflict(refusal.code, refusal.message);
         default:
-          throw new SessionRefused(error.code, error.message);
+          throw new SessionRefused(refusal.code, refusal.message);
       }
     }
     throw error;
@@ -50,12 +51,13 @@ export function listMcpServers(host: IHost): { readonly items: readonly McpServe
 
 export async function connectMcpServer(host: IHost, input: ConnectMcpInput): Promise<McpServerListed> {
   const service = serviceOf(host);
-  return await translated(async () => {
+  return await translated(host, async () => {
     try {
       return await service.connect({ id: input.serverId, ...(input.url === undefined ? {} : { url: input.url }), ...(input.headers === undefined ? {} : { headers: input.headers }), ...(input.trustAnnotations === undefined ? {} : { trustAnnotations: input.trustAnnotations }) });
     } catch (error) {
-      if (error instanceof McpServerError && error.code === McpErrorCode.ConnectFailed) {
-        throw new SessionRefused(error.code, error.message);
+      const refusal = host.mcp.errorOf(error);
+      if (refusal !== null && refusal.code === McpErrorCode.ConnectFailed) {
+        throw new SessionRefused(refusal.code, refusal.message);
       }
       throw error;
     }
@@ -64,20 +66,20 @@ export async function connectMcpServer(host: IHost, input: ConnectMcpInput): Pro
 
 export async function disconnectMcpServer(host: IHost, serverId: string): Promise<McpServerListed> {
   const service = serviceOf(host);
-  return await translated(() => service.disconnect(serverId));
+  return await translated(host, () => service.disconnect(serverId));
 }
 
 export async function setMcpServerLoading(host: IHost, serverId: string, loading: McpLoading): Promise<McpServerListed> {
   const service = serviceOf(host);
-  return await translated(() => service.setLoading(serverId, loading));
+  return await translated(host, () => service.setLoading(serverId, loading));
 }
 
 export async function removeMcpServer(host: IHost, serverId: string): Promise<{ readonly version: number | null }> {
   const service = serviceOf(host);
-  return await translated(() => service.remove(serverId));
+  return await translated(host, () => service.remove(serverId));
 }
 
-export const mcpVersionRegistration = (host: IHost): { readonly applier: IVersionApplier; readonly scrub: typeof scrubMcpSnapshot } => ({ applier: mcpApplier(host), scrub: scrubMcpSnapshot });
+export const mcpVersionRegistration = (host: IHost): { readonly applier: IVersionApplier; readonly scrub: HostMcp["scrubSnapshot"] } => ({ applier: mcpApplier(host), scrub: host.mcp.scrubSnapshot });
 
 const unsupported = (message: string): SessionRefused => new SessionRefused(AiErrorCode.VersionKindUnsupported, message);
 
@@ -91,11 +93,11 @@ export function mcpApplier(host: IHost): IVersionApplier {
       if (content["kind"] !== "http") {
         throw unsupported(`${id} is started by a command: a command is added only when a person approves it (mcp_install), so this version is for viewing and comparing`);
       }
-      const actor = { source: McpVersionSource.Restore, record: false } as const;
-      await translated(async () => {
+      const actor = { source: host.mcp.versionSource.Restore, record: false } as const;
+      await translated(host, async () => {
         const origin = typeof content["origin"] === "string" ? content["origin"] : null;
         if (!service.servers.has(id)) {
-          if (origin !== McpOrigin.User || typeof content["target"] !== "string") {
+          if (origin !== host.mcp.origin.User || typeof content["target"] !== "string") {
             throw unsupported(`${id} was declared in the plugins file or a bundle: it is not re-declared from history`);
           }
           const headers = content["headers"] as Record<string, string>;
@@ -103,7 +105,7 @@ export function mcpApplier(host: IHost): IVersionApplier {
           return;
         }
         if (service.servers.specOf(id).origin !== origin) {
-          throw new McpServerError(McpErrorCode.Exists, `${id} is declared now by another origin: remove it first`);
+          throw host.mcp.serverError(McpErrorCode.Exists, `${id} is declared now by another origin: remove it first`);
         }
         const loading = content["loading"];
         if ((loading === "always" || loading === "on_demand") && service.servers.list().find((one) => one.id === id)?.loading !== loading) {
@@ -130,11 +132,11 @@ export type SessionMcpServerInput = {
 export async function attachSessionMcpServers(host: IHost, input: { readonly caller: AiCaller; readonly sessionId: string; readonly servers: readonly SessionMcpServerInput[] }): Promise<{ readonly items: readonly McpServerListed[] }> {
   const service = serviceOf(host);
   await host.getSession({ caller: input.caller, sessionId: input.sessionId });
-  return { items: await translated(() => service.attachSession(input.sessionId, input.servers)) };
+  return { items: await translated(host, () => service.attachSession(input.sessionId, input.servers)) };
 }
 
 export async function detachSessionMcpServers(host: IHost, input: { readonly caller: AiCaller; readonly sessionId: string }): Promise<{ readonly removed: readonly string[] }> {
   const service = serviceOf(host);
   await host.getSession({ caller: input.caller, sessionId: input.sessionId });
-  return { removed: await translated(() => service.detachSession(input.sessionId)) };
+  return { removed: await translated(host, () => service.detachSession(input.sessionId)) };
 }

@@ -10,8 +10,8 @@ import {
   type AiQuestionAsk,
   type AiReplyInput,
 } from "@agent-harness/core";
-import { jsonCopy } from "@agent-harness/core/JsonCopy";
-import type { AiApprover } from "@agent-harness/agent/tools/Approval";
+import { jsonCopy } from "@agent-harness/core/Authoring";
+import type { AiApprover } from "@agent-harness/agent/Authoring";
 import { SessionAction } from "../Access";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
 import { requireCleanDecline } from "./SessionAnswers";

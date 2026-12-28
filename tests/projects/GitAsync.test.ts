@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { GIT_BACKGROUND_QUEUE_CAP, GitError, GitErrorCode, GitPriority, isReadOnlyGit, runGit, runGitAsync, setGitConcurrency, setGitResolver, takeCheckpoint } from "@agent-harness/plugin-projects";
+import { GIT_BACKGROUND_QUEUE_CAP, GitError, GitErrorCode, GitPriority, isReadOnlyGit, runGit, runGitAsync, setGitConcurrency, setGitResolver, takeCheckpoint } from "@agent-harness/project-git";
 
 const roots: string[] = [];
 afterEach(async () => {

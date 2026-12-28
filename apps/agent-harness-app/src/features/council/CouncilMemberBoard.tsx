@@ -2,7 +2,7 @@ import { GripVerticalIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
-import { COUNCIL_BOARD_MAX_MEMBERS, COUNCIL_SKILL_LIMIT, MemberIsolation, MemberKind, readOnlyUnenforced, type Member } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_BOARD_MAX_MEMBERS, COUNCIL_SKILL_LIMIT, MemberIsolation, MemberKind, readOnlyUnenforced, type Member } from "./CouncilBindings";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ChoiceSelect } from "@/components/ui/choice-select";

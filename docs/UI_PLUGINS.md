@@ -32,7 +32,7 @@ There are two tools. Each takes an `op` and keeps the arguments of that op. `ui_
 
 | Tool and op | Access | What it does |
 |---|---|---|
-| `ui_plugin_write` op `scaffold` | write | Writes `<workspace>/<plugin_id>/`. Template `manifest` (default): a nav item panel and a Settings tab. Template `module`: the SDK's `templates/module` (`ui.plugin.json` for contract 5 with entry `<id>.panel`, `entry: module.js`, `requires.scope: []`; `package.json`; `src/index.tsx`). Refuses an existing folder and the live folder. A compiled sidecar has no source tree: `AGENT_HARNESS_UI_SDK_DIR` names the SDK folder it reads the template and `BuildCli.ts` from (the WebView2 specs set it to the checkout's `packages/ui-sdk`; shipping the SDK with the installer is open) |
+| `ui_plugin_write` op `scaffold` | write | Writes `<workspace>/<plugin_id>/`. Template `manifest` (default): a nav item panel and a Settings tab. Template `module`: the SDK's `templates/module` (`ui.plugin.json` for contract 5 with entry `<id>.panel`, `entry: module.js`, `requires.scope: []`; `package.json`; `src/index.tsx`). Refuses an existing folder and the live folder. A compiled sidecar has no source tree: `AGENT_HARNESS_UI_SDK_DIR` names the SDK folder it reads the template and `BuildCli.ts` from (the WebView2 specs resolve it from the workspace's `@agent-harness/ui-sdk` manifest, at `sdks/agent-harness-ui-sdk`; shipping the SDK with the installer is open) |
 | `ui_plugin_read` op `docs` | read | `{ topic }`: the contract, generated from the code that enforces it, see [Self-describing tools](#self-describing-tools). Topics: `slots`, `api`, `components`, `slot:<id>`, `example:<id>` (a template name or a slot id); an unknown topic answers with `available: ...` and the closest topic |
 | `ui_plugin_read` op `validate` | read | Runs the host's validator on a folder; each problem is its exact sentence. For a module (a `module` entry and a `src/index.tsx` or `src/index.ts`) it first builds `module.js` and `module.css` into the folder and typechecks the source, see [Building a module](#building-a-module) |
 | `ui_plugin_write` op `install` | write | Copies a validated folder into the live folder as `preview` or `active`, records a `ui_plugin` version, answers `{application, next_step, problems}` |
@@ -48,13 +48,13 @@ Only `application: "applied"` means the change is in effect. An incompatible plu
 
 An agent that builds a plugin does not guess names. Three things give it the contract:
 
-- `ui_plugin_read { op: "docs", topic }` (`packages/plugin-ui/src/Docs.ts`) builds its text from the slot tables of the protocol (`uiSlotCatalog()`, `UI_PROTECTED_BUILTINS`), the SDK sources (the API types and `UI_SDK_COMPONENTS`) and the real template files, never from a hand-written list.
+- `ui_plugin_read { op: "docs", topic }` (`plugins/ui/src/Docs.ts`) builds its text from the slot tables of the protocol (`uiSlotCatalog()`, `UI_PROTECTED_BUILTINS`), the SDK sources (the API types and `UI_SDK_COMPONENTS`) and the real template files, never from a hand-written list.
 - The scaffold writes `<plugin>/sdk.d.ts` (`uiSdkDeclarations()`: the public types of the SDK in one file) and `<plugin>/CONTRACT.md` (the contract of the template's slot, its props, the protected surfaces and one worked example) into the plugin folder for every template, so an agent confined to its workspace can read them. Both are read only by convention (a header line says so) and the scaffold's answer says so. They are ordinary files of the folder: the validator accepts them, install copies them and the integrity hash covers them; `<plugin>/sdk.d.ts` is outside `src/`, so the module typecheck does not read it.
 - A refusal that names an unknown member (slot, kind, field, icon, method, component) ends with `available: ...` and, when one is close, `did you mean "x"?`; the typecheck of a module prints the members of the type it rejected.
 
 ## Mounting
 
-On the desktop (`config/plugins.desktop.yaml`): rows `ui-plugins` (`@agent-harness/plugin-ui/Plugins`, `create` and `watch`) and `ui-tools` (`@agent-harness/plugin-ui/Tools`), both in the sidecar's module map (`apps/agent-harness-api/src/Modules.ts`). Both read the folder from the option `directory` or the variable above. The authoring tools live in `plugin-ui` (not a package of their own). The shipped `builder` agent lists them in `tools.enabled`; the skill `agha-ui-plugin` (config/skills) tells the agent the flow.
+On the desktop (`apps/agent-harness-api/resources/plugins.desktop.yaml`): rows `ui-plugins` (`@agent-harness/plugin-ui/Plugins`, `create` and `watch`) and `ui-tools` (`@agent-harness/plugin-ui/Tools`), both in the sidecar's module map (`apps/agent-harness-api/src/Modules.ts`). Both read the folder from the option `directory` or the variable above. The authoring tools live in `plugin-ui` (not a package of their own). The shipped `builder` agent lists them in `tools.enabled`; the skill `agha-ui-plugin` (config/skills) tells the agent the flow.
 
 ## Safe mode, history and the other surfaces
 
@@ -100,7 +100,12 @@ A plugin that needs more than manifest entries ships a code module: a built ES m
 
 ### Building a module
 
-`ui_plugin_read` op `validate` builds in a **child process**: `bun <ui-sdk>/src/BuildCli.ts <folder>` run in the plugin folder with a 60 second timeout, never `Bun.build` inside the sidecar (it is not trusted when compiled). The script calls `buildUiModule` (so `module.js` and `module.css` land in the folder and install copies prebuilt files), then runs `bun x tsc --noEmit` with a generated tsconfig that maps `@agent-harness/ui-sdk` and React's types to the SDK. Every problem is printed as a `problem: <sentence>` line and comes back as a validator sentence (`src/index.tsx:3 Could not resolve ...`, `typecheck src/index.tsx(5,1): error TS2322 ...`). The build also refuses a bundle that reads `window.__TAURI_INTERNALS__` (the forbidden imports are refused by `Build.ts`). If `bun` is not on the PATH, or the build passes 60 seconds, the answer is one problem sentence, not a crash. `has_module` of the result and of `ui_plugin_read` op `list` is true when the manifest has a `module` entry. The runner is injectable (`runner` option of `ui-tools`); tests use a fake.
+`ui_plugin_read` op `validate` builds in a **child process**: `bun <ui-sdk>/src/BuildCli.ts <folder>` run in the plugin folder with a 60 second timeout, never `Bun.build` inside the sidecar (it is not trusted when compiled). The script calls `buildUiModule` (so `module.js` and `module.css` land in the folder and install copies prebuilt files), then typechecks with the installed `typescript` compiler resolved locally from the SDK folder's `node_modules` and a generated tsconfig that maps `@agent-harness/ui-sdk` and React's types to the SDK (it never runs `bun x` or downloads a compiler; a missing local compiler is the problem `typescript compiler is missing`). Every problem is printed as a `problem: <sentence>` line and comes back as a validator sentence (`src/index.tsx:3 Could not resolve ...`, `typecheck src/index.tsx(5,1): error TS2322 ...`). The build also refuses a bundle that reads `window.__TAURI_INTERNALS__` (the forbidden imports are refused by `Build.ts`). If `bun` is not on the PATH, or the build passes 60 seconds, the answer is one problem sentence, not a crash. `has_module` of the result and of `ui_plugin_read` op `list` is true when the manifest has a `module` entry. The runner is injectable (`runner` option of `ui-tools`); tests use a fake.
+
+The released `@agent-harness/ui-sdk` (`bun run build:sdks [--out <dir>]` -> `<dir>/sdks/ui-sdk`, docs/RELEASING.md
+"SDK releases") ships the same compiled `lib/*.js` and `lib/*.d.ts` entries, templates, `src/BuildCli.ts` launcher and
+README: building and typechecking a module from it needs only its installed `react` peer and `typescript` dependency,
+offline.
 
 ### The scoped client
 
@@ -158,7 +163,7 @@ Pane replacement was added in contract 8. An `app.pane` entry may declare `repla
 
 ## The composer API (contract 6)
 
-`UI_CONTRACT = 6` (add-only: a manifest or entry at contract 5 or below stays valid). It adds two members to the object a module's factory receives (types: `UiComposerApi` and `UiChatApi` in `packages/ui-sdk/src/index.ts`; the shapes and rules: [specs/UI_SLOTS.md](specs/UI_SLOTS.md), "Contract 6").
+`UI_CONTRACT = 6` (add-only: a manifest or entry at contract 5 or below stays valid). It adds two members to the object a module's factory receives (types: `UiComposerApi` and `UiChatApi` in `sdks/agent-harness-ui-sdk/src/index.ts`; the shapes and rules: [specs/UI_SLOTS.md](specs/UI_SLOTS.md), "Contract 6").
 
 | Contract | What it added for modules |
 |---|---|

@@ -1,6 +1,6 @@
 
-import { aiMessagesCloseOpenToolCalls } from "@agent-harness/core/generation/index";
-import type { AiMessage } from "@agent-harness/core/Messages";
+import { aiMessagesCloseOpenToolCalls } from "@agent-harness/core/Authoring";
+import type { AiMessage } from "@agent-harness/core/Authoring";
 import { SessionConflict } from "./Errors";
 import type { SessionMessage } from "./records/Message";
 import { type SessionTurn, sessionTurnStateTerminal } from "./records/Turn";

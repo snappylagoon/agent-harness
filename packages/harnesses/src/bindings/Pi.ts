@@ -2,16 +2,16 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { AiCliEvent } from "@agent-harness/agent/harness/cli/Events";
-import type { IAiCliBinding } from "@agent-harness/agent/harness/cli/Harness";
-import type { AiHostPlan } from "@agent-harness/agent/harness/cli/Host";
-import { conversationPrompt, type IAiHarnessServices, type AiAgentContext, type CliReplayLimits } from "@agent-harness/agent";
-import type { AiCliLaunch, AiCliRefusal } from "@agent-harness/agent/harness/cli/Route";
-import { AGHA_MCP_SERVER, BEDROCK_CONVERSE, OLLAMA, AiStopReason, AiUsageSchema } from "@agent-harness/core";
-import type { AiUsage } from "@agent-harness/core/generation/Result";
-import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness/core/Messages";
-import type { AiContent } from "@agent-harness/core/Messages";
-import type { AiResolvedModel } from "@agent-harness/core/models/Catalogue";
+import type { AiCliEvent } from "@agent-harness/agent/Authoring";
+import type { IAiCliBinding } from "@agent-harness/agent/Authoring";
+import type { AiHostPlan } from "@agent-harness/agent/Authoring";
+import { conversationPrompt, type IAiHarnessServices, type AiAgentContext, type CliReplayLimits } from "@agent-harness/agent/Authoring";
+import type { AiCliLaunch, AiCliRefusal } from "@agent-harness/agent/Authoring";
+import { AGHA_MCP_SERVER, BEDROCK_CONVERSE, OLLAMA, AiStopReason, AiUsageSchema } from "@agent-harness/core/Authoring";
+import type { AiUsage } from "@agent-harness/core/Authoring";
+import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness/core/Authoring";
+import type { AiContent } from "@agent-harness/core/Authoring";
+import type { AiResolvedModel } from "@agent-harness/core/Authoring";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
 

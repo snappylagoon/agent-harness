@@ -165,7 +165,7 @@ export {
 export type { AiCapability, AiKind, AiKindRow, AiScope } from "./ai/Kinds";
 export { DATA_TAGS } from "./operations/Inputs";
 export { conversationOf } from "./operations/Support";
-export { catalogSelect, commitSummary, factExtraction, memoryRecall, memoryResolve, summarize, title, turnSummary } from "./operations";
+export { catalogSelect, classify, commitSummary, decide, factExtraction, memoryRecall, memoryResolve, summarize, title, turnSummary } from "./operations";
 export type { AiCatalogSelection } from "./operations";
 export {
   ASPECTS,
@@ -210,6 +210,7 @@ export {
 } from "./operations/Options";
 export type { ApplyCheckpoints, HistoryStrategy, MemoryVisibility, RecallSources } from "./operations/Options";
 export { DEFAULT_ASSIGNMENT_REVIEW, AssignmentReviewMode } from "./AssignmentReview";
+export { jsonSchemaOf } from "./operations/Call";
 export { DEFAULT_DELEGATION_REVIEW, DelegationReviewMode } from "./DelegationReview";
 export { FactLabelsSchema, MemoryLabelsMode, MemoryLabelsModeSchema } from "./MemoryLabels";
 export type { FactLabels } from "./MemoryLabels";

@@ -2,6 +2,8 @@ import type { Context, Fiber } from "@deepseek-ai/cordis";
 import { type FSWatcher, existsSync, watch } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { type Built, buildPlugin, describe } from "./Bundle";
+import { hostReleaseOf, normalizeHostReleases } from "./HostReleases";
+import type { HostReleaseRoot } from "./HostReleases";
 import { KernelDisposedError, WatchEventKind, WatchPhase, watchStep } from "../Phases";
 import { type SweepReport, sweepCache } from "./Sweep";
 
@@ -27,6 +29,9 @@ export type ReloaderOptions = {
   readonly cacheDir: string;
   readonly external?: readonly string[];
   readonly shared?: readonly string[];
+  readonly sharedModules?: readonly string[];
+  /** Exact host-supplied official release folders whose entries keep their release module identity. */
+  readonly hostReleases?: readonly string[];
   readonly debounceMs?: number;
   readonly maxSwapsBeforeRecycle?: number;
   readonly maxRssGrowthMb?: number;
@@ -76,6 +81,7 @@ export class Reloader {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private queue: Promise<unknown> = Promise.resolve();
   private readonly external: readonly string[];
+  private readonly hostReleases: readonly HostReleaseRoot[];
   private readonly baseRss = process.memoryUsage().rss;
   private swapCount = 0;
   private recycleReason: string | undefined;
@@ -86,6 +92,7 @@ export class Reloader {
     private readonly options: ReloaderOptions,
   ) {
     this.external = [...DEFAULT_EXTERNAL, ...(options.external ?? [])];
+    this.hostReleases = normalizeHostReleases(options.hostReleases ?? []);
   }
 
   get swaps(): number {
@@ -284,7 +291,19 @@ export class Reloader {
   }
 
   private build(spec: PluginSpec): Promise<Built> {
-    return buildPlugin({ id: spec.id, entry: spec.entry, cacheDir: this.options.cacheDir, external: this.external, ...(this.options.shared === undefined ? {} : { shared: this.options.shared }) });
+    const shared = this.options.shared === undefined ? [] : [...this.options.shared];
+    const release = hostReleaseOf(spec.entry, this.hostReleases);
+    if (release !== undefined) {
+      shared.push(release);
+    }
+    return buildPlugin({
+      id: spec.id,
+      entry: spec.entry,
+      cacheDir: this.options.cacheDir,
+      external: this.external,
+      ...(shared.length === 0 ? {} : { shared }),
+      ...(this.options.sharedModules === undefined ? {} : { sharedModules: this.options.sharedModules }),
+    });
   }
 
   private async mount(handle: PluginHandle, config: unknown): Promise<void> {

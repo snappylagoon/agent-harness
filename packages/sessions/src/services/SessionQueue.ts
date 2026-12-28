@@ -1,11 +1,11 @@
 
-import type { AiAgentConfig } from "@agent-harness/agent/records/AgentConfig";
-import { type AiRedirect } from "@agent-harness/agent/records/Suspension";
-import type { AiCaller } from "@agent-harness/core/Caller";
+import type { AiAgentConfig } from "@agent-harness/agent/Authoring";
+import { type AiRedirect } from "@agent-harness/agent/Authoring";
+import type { AiCaller } from "@agent-harness/core/Authoring";
 import { CONTEXT_REFERENCE_KINDS, ContextReferenceKind } from "@agent-harness/core";
-import { newId } from "@agent-harness/core/Ids";
-import { jsonCopy } from "@agent-harness/core/JsonCopy";
-import { type AiContextReference, type AiMessage, AiRole, aiMessageFromText, aiMessageText, aiMessageWithCaller, aiMessageWithId, aiMessageWithReferences } from "@agent-harness/core/Messages";
+import { newId } from "@agent-harness/core/Authoring";
+import { jsonCopy } from "@agent-harness/core/Authoring";
+import { type AiContextReference, type AiMessage, AiRole, aiMessageFromText, aiMessageText, aiMessageWithCaller, aiMessageWithId, aiMessageWithReferences } from "@agent-harness/core/Authoring";
 import { SessionAction } from "../Access";
 import { SteerDelivery, steerCapability } from "../Coding";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";

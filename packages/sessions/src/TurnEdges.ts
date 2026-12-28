@@ -1,5 +1,5 @@
-import { summariesOf } from "@agent-harness/agent/records/Messages";
-import { type AiMessage, AiRole, aiMessageText, aiMessageToolUses } from "@agent-harness/core/Messages";
+import { summariesOf } from "@agent-harness/agent/Authoring";
+import { type AiMessage, AiRole, aiMessageText, aiMessageToolUses } from "@agent-harness/core/Authoring";
 import {
   type EdgeMessage,
   type SessionMessage,

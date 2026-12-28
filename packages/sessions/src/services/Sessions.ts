@@ -1,7 +1,7 @@
 
 import { type AgentRole, type AiCaller, AiErrorCode, OPERATIONS, canonicalAgentId } from "@agent-harness/core";
 import { SessionAction, visibilityNothing } from "../Access";
-import { OperationDecidedBy } from "@agent-harness/core/operations/Run";
+import { OperationDecidedBy } from "@agent-harness/core/Authoring";
 import { SessionConflict, SessionRefused } from "../Errors";
 import { recordPersonRun } from "../OperationRuns";
 import { changedKeys, ConfigLayer, emitConfigChange, emitSessionEnd } from "../Hooks";

@@ -3,13 +3,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { ProviderId } from "@agent-harness/core";
-import { ForgeErrorCode, ForgeUnavailableReason } from "@agent-harness/plugin-projects/ForgeAdapter";
-import { GhCliIssueTracker } from "@agent-harness/plugin-projects/GhCliIssueTracker";
-import type { GhRunner, IGhRunOptions, IGhRunResult } from "@agent-harness/plugin-projects/GhCliForgeAdapter";
-import { parseIssueComments, parseIssueDetail, parseIssueSearch } from "@agent-harness/plugin-projects/GhIssueParse";
-import { GitClass, GitScheduler } from "@agent-harness/plugin-projects/GitScheduler";
-import { IssueState } from "@agent-harness/plugin-projects/ProviderTypes";
-import type { IssueRef, TrackerSource } from "@agent-harness/plugin-projects/ProviderTypes";
+import { ForgeErrorCode, ForgeUnavailableReason } from "@agent-harness/project-git/ForgeAdapter";
+import { GhCliIssueTracker } from "@agent-harness/project-git/GhCliIssueTracker";
+import type { GhRunner, IGhRunOptions, IGhRunResult } from "@agent-harness/project-git/GhCliForgeAdapter";
+import { parseIssueComments, parseIssueDetail, parseIssueSearch } from "@agent-harness/project-git/GhIssueParse";
+import { GitClass, GitScheduler } from "@agent-harness/project-git/GitScheduler";
+import { IssueState } from "@agent-harness/project-git/ProviderTypes";
+import type { IssueRef, TrackerSource } from "@agent-harness/project-git/ProviderTypes";
 
 import { runIssueTrackerConformance } from "./helpers/ProviderConformance";
 

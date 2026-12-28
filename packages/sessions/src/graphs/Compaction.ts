@@ -1,7 +1,7 @@
 import { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS, OVER_RATIO } from "@agent-harness/agent/default/Defaults";
 import { defaultGraph } from "@agent-harness/agent/default/graphs/index";
 import { Afterwards, Alongside, CatalogCheck, Compact, FactExtraction, GENERATE, MemoryRecall, TurnSummary } from "@agent-harness/agent/default/nodes/index";
-import { isFinalAnswer } from "@agent-harness/agent/default/Rules";
+import { isFinalAnswer } from "@agent-harness/agent/Authoring";
 import { operationSettings, type AiGraph, END, to } from "@agent-harness/agent";
 import { APPLY_CHECKPOINTS, MEMORY_TIMING, memoryTimingOf, OPERATIONS } from "@agent-harness/core";
 import { HistoryStrategy } from "../records/Settings";

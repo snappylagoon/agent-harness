@@ -1,0 +1,31 @@
+{
+  "name": "@agent-harness/plugin-harnesses",
+  "version": "0.1.0",
+  "description": "Harness plugins and the router",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./AgentHarness": "./src/AgentHarness.ts",
+    "./Antigravity": "./src/Antigravity.ts",
+    "./ClaudeCode": "./src/ClaudeCode.ts",
+    "./Codex": "./src/Codex.ts",
+    "./Grok": "./src/Grok.ts",
+    "./Pi": "./src/Pi.ts",
+    "./Router": "./src/Router.ts",
+    "./Cli": "./src/Cli.ts",
+    "./Errors": "./src/Errors.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "@agent-harness/plugin-sdk": "^0.1.0",
+    "@deepseek-ai/cordis": "~4.1.0"
+  }
+}

@@ -1,5 +1,5 @@
 
-import { checkedTags, MAX_TAGS, mergedTags } from "@agent-harness/core/MemoryTags";
+import { checkedTags, MAX_TAGS, mergedTags } from "@agent-harness/core/Authoring";
 import { SessionRefused } from "../Errors";
 import { requireTenantAdmin, type LiftMemoryTombstoneInput } from "./SessionMemoryAdmin";
 import type { SessionEnv } from "./Support";

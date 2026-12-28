@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { Context, ToolsRegistry } from "@agent-harness/kernel";
 import { HostedTool, AiToolSpecSchema, AiToolErrorKind, aiToolError, modelSchemaOf, AiToolUnion } from "@agent-harness/agent";
-import { RegistryToolRuntime } from "@agent-harness/plugin-agent";
-import { registerRuntime } from "@agent-harness/plugin-tools";
+import type { HostAgentRuntime } from "../HostAgentRuntime";
+import { hostAgentRuntime } from "../AgentRuntimeBindings";
 import { AiErrorCode, AUTOMATION_SOURCE_MAX_BYTES } from "@agent-harness/core";
 import type { Session, TurnServices } from "@agent-harness/sessions";
 import { createAutomationScript, updateAutomationScript, getAutomationScript, listAutomationScripts } from "@agent-harness/sessions/services";
@@ -20,7 +20,8 @@ const schemas = {
   automation_script_get: z.strictObject({ script_id: z.string().min(1), revision: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER).optional() }),
   automation_script_list: z.strictObject({}),
 };
-export async function automationCatalogueTools(session: Session, services: TurnServices, only?: readonly string[]) {
+export async function automationCatalogueTools(session: Session, turnServices: TurnServices, only?: readonly string[], runtime: HostAgentRuntime = hostAgentRuntime) {
+  const services = turnServices;
   if (services.sessionId !== session.id) throw new Error("catalogue generation session mismatch");
   const ctx = new Context(); new ToolsRegistry(ctx);
   const tools = Object.entries(automationCatalogueDescriptions).filter(([name]) => only === undefined || only.includes(name)).map(([name, description]) => {
@@ -62,8 +63,8 @@ export async function automationCatalogueTools(session: Session, services: TurnS
       }
     });
   });
-  try { await registerRuntime(ctx, new AiToolUnion(tools)); }
+  try { await runtime.registerRuntime(ctx, new AiToolUnion(tools)); }
   catch (error) { await ctx.fiber.dispose(); throw error; }
-  const registered = new RegistryToolRuntime(ctx);
+  const registered = runtime.toolRuntime(ctx);
   return Object.assign(registered, { async open() {}, async aclose() { await ctx.fiber.dispose(); } });
 }

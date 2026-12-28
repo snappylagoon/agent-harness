@@ -1,8 +1,8 @@
 import { type AiCaller, type AiCallError, AiErrorCode, type IAiGenerator, OPERATIONS } from "@agent-harness/core";
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import { aiCallError } from "@agent-harness/core/generation/index";
-import { OperationSkipReason, OperationTrigger } from "@agent-harness/core/operations/Run";
-import type { AiResolution } from "@agent-harness/core/operations/Results";
+import { AiCallErrorKind } from "@agent-harness/core/Authoring";
+import { aiCallError } from "@agent-harness/core/Authoring";
+import { OperationSkipReason, OperationTrigger } from "@agent-harness/core/Authoring";
+import type { AiResolution } from "@agent-harness/core/Authoring";
 import { AiEmitter } from "../events/Emitter";
 import type { IPromptSource } from "../prompts/Source";
 import type { OperationsSettings } from "../records/Settings";

@@ -31,17 +31,19 @@ afterEach(async () => {
 const REPO = "github:acme/clock";
 const API = "https://api.github.com/repos/acme/clock/releases";
 const sha = (text: string): string => createHash("sha256").update(text).digest("hex");
-const code = (tag: string): string => `export default { name: "clock", apply() { Reflect.set(globalThis, "clockMark", "${tag}"); } };\n`;
+const code = (tag: string): string => `export default { name: "clock", apply() { Reflect.set(globalThis, "clockMark", "${tag}"); Reflect.set(globalThis, "clockRun", () => "${tag}"); } };\n`;
+const clockRun = (): unknown => (globalThis as { clockRun?: () => unknown }).clockRun?.();
 
 interface IRelease {
   readonly capabilities?: readonly string[];
   readonly source?: string;
+  readonly minHostVersion?: string;
 }
 
 function releases(table: Record<string, IRelease>, latest: { tag: string }): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [tag, release] of Object.entries(table)) {
-    const manifest = { id: "clock", title: "Clock", description: "Shows the time", version: tag, entry: "index.js", repo: REPO, capabilities: release.capabilities ?? ["turn_tools"] };
+    const manifest = { id: "clock", title: "Clock", description: "Shows the time", version: tag, entry: "index.js", repo: REPO, capabilities: release.capabilities ?? ["turn_tools"], ...(release.minHostVersion === undefined ? {} : { min_host_version: release.minHostVersion }) };
     const answerOf = { tag_name: tag, assets: ["plugin.json", "index.js"].map((name) => ({ name, browser_download_url: `https://dl/${tag}/${name}` })) };
     out[`${API}/tags/${tag}`] = JSON.stringify(answerOf);
     out[`https://dl/${tag}/plugin.json`] = JSON.stringify(manifest);
@@ -228,6 +230,92 @@ describe("update", () => {
     const host = await open(w);
     await installed(host);
     expect(await host.communityUpdate({ id: "clock", trusted: true })).toMatchObject({ state: "enabled", changed: false });
+  });
+
+  test("a replacement that fails at activation keeps the previous cache, record, enabled state and live plugin", async () => {
+    const w = world();
+    const host = await open(w);
+    await installed(host);
+    const before = clock(host);
+    expect(before).toMatchObject({ status: "active", trust: "marketplace" });
+    const previousEntry = before!.module;
+    const readVersion = () => (JSON.parse(readFileSync(join(w.stateDir, "installed.json"), "utf8")) as { plugins: Record<string, { version: string; enabled: boolean; entry: string }> }).plugins["clock@community"]!;
+    expect(readVersion()).toMatchObject({ version: "v1", enabled: true, entry: previousEntry });
+
+    // v2 loads but throws during apply: the kernel's replacement must not stay active.
+    w.table["v2"] = { source: 'export default { name: "clock", apply() { throw new Error("v2 boom"); } };\n' };
+    w.latest.tag = "v2";
+    expect(await codeOf(() => host.communityUpdate({ id: "clock", trusted: true }))).toBe("marketplace_update_failed");
+    expect(readVersion()).toMatchObject({ version: "v1", enabled: true, entry: previousEntry });
+    expect(readFileSync(previousEntry, "utf8")).toContain('"v1"');
+    expect(existsSync(join(w.stateDir, "cache", "engine", "clock", "v2"))).toBe(false);
+    expect(clock(host)).toMatchObject({ status: "active", trust: "marketplace", module: previousEntry });
+    expect((clock(host) as { error?: string } | undefined)?.error).toBeUndefined();
+  });
+
+  test("a same-version rebuild with a new hash that fails at activation restores old bytes, enabled record and live command", async () => {
+    const w = world();
+    const host = await open(w);
+    await installed(host);
+    const before = clock(host);
+    expect(before).toMatchObject({ status: "active", trust: "marketplace" });
+    const entry = before!.module;
+    const oldBytes = readFileSync(entry, "utf8");
+    type IRecord = { version: string; enabled: boolean; entry: string; assetSha256: string };
+    const record = () => (JSON.parse(readFileSync(join(w.stateDir, "installed.json"), "utf8")) as { plugins: Record<string, IRecord> }).plugins["clock@community"]!;
+    const oldRecord = { ...record() };
+    expect(oldRecord).toMatchObject({ version: "v1", enabled: true, entry, assetSha256: sha(code("v1")) });
+    expect(clockRun()).toBe("v1");
+
+    // Same version, rebuilt bytes with a different hash: the new apply changes the command and throws.
+    w.table["v1"] = { source: 'export default { name: "clock", apply() { Reflect.set(globalThis, "clockRun", () => "broken"); throw new Error("rebuilt v1 boom"); } };\n' };
+    w.latest.tag = "v1";
+    expect(await codeOf(() => host.communityUpdate({ id: "clock", trusted: true }))).toBe("marketplace_update_failed");
+
+    expect(readFileSync(entry, "utf8")).toBe(oldBytes);
+    expect(record()).toEqual(oldRecord);
+    expect(clock(host)).toMatchObject({ status: "active", trust: "marketplace", module: entry });
+    expect((clock(host) as { error?: string } | undefined)?.error).toBeUndefined();
+    expect(clockRun()).toBe("v1");
+  });
+
+  test("a failed replacement reports when the previous plugin cannot be restored", async () => {
+    const w = world();
+    const host = await open(w);
+    await allow(host);
+    const fragile = 'const count = (Reflect.get(globalThis, "clockApplies") ?? 0) + 1; Reflect.set(globalThis, "clockApplies", count); export default { name: "clock", apply() { if (count > 1) throw new Error("old plugin cannot remount"); } };\n';
+    w.table["v1"] = { source: fragile };
+    w.latest.tag = "v1";
+    await host.communityInstall({ id: "clock", trusted: true });
+    await host.marketplaceSetEnabled({ ref: "clock@community", enabled: true });
+    expect(clock(host)).toMatchObject({ status: "active" });
+    const entry = clock(host)!.module;
+    w.table["v1"] = { source: 'export default { name: "clock", apply() { throw new Error("rebuilt v1 boom"); } };\n' };
+    let failure: { code?: string; message?: string } | undefined;
+    try {
+      await host.communityUpdate({ id: "clock", trusted: true });
+    } catch (error) {
+      failure = error as { code?: string; message?: string };
+    }
+    expect(failure?.code).toBe("marketplace_update_failed");
+    expect(failure?.message).toContain("rebuilt v1 boom");
+    expect(failure?.message).toContain("old plugin cannot remount");
+    expect(readFileSync(entry, "utf8")).toContain("old plugin cannot remount");
+    const rec = (JSON.parse(readFileSync(join(w.stateDir, "installed.json"), "utf8")) as { plugins: Record<string, { enabled: boolean; assetSha256: string }> }).plugins["clock@community"]!;
+    expect(rec).toMatchObject({ enabled: true, assetSha256: sha(fragile) });
+    expect(clock(host)?.status).toBe("failed");
+    Reflect.deleteProperty(globalThis, "clockApplies");
+  });
+
+  test("a manifest min_host_version the host cannot meet is refused before any change", async () => {
+    const w = world();
+    w.table["bad"] = { source: 'export default { name: "clock", apply() {} };\n', minHostVersion: "99.0.0" };
+    w.latest.tag = "bad";
+    const host = await open(w);
+    await allow(host);
+    expect(await codeOf(() => host.communityInstall({ id: "clock", trusted: true }))).toBe("marketplace_invalid");
+    expect((await host.communityCatalogueList({})).items[0]).toMatchObject({ installed: false, state: "failed" });
+    expect(existsSync(join(w.stateDir, "cache", "engine", "clock", "bad"))).toBe(false);
   });
 });
 

@@ -1,4 +1,4 @@
-import type { GitRunnerLike } from "@agent-harness/plugin-projects";
+import type { GitRunnerLike } from "@agent-harness/project-git";
 import { StatusFreshness } from "@agent-harness/protocol";
 import type { TaskFolderPhase } from "@agent-harness/protocol";
 

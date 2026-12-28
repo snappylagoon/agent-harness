@@ -1,4 +1,4 @@
-/// <reference path="../../packages/plugin-skills/src/Markdown.d.ts" />
+/// <reference path="../../plugins/skills/src/Markdown.d.ts" />
 // The text of the internal skills. Plugin code imports this one file instead of reaching into each skill folder.
 import aghaAddMcp from "./agha-add-mcp/SKILL.md" with { type: "text" };
 import aghaAddTool from "./agha-add-tool/SKILL.md" with { type: "text" };

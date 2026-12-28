@@ -1,5 +1,5 @@
-import { CliHarness } from "@agent-harness/agent/harness/cli/index";
-import type { CliHarnessOptions, IAiCliBinding } from "@agent-harness/agent/harness/cli/index";
+import { CliHarness } from "@agent-harness/agent/Authoring";
+import type { CliHarnessOptions, IAiCliBinding } from "@agent-harness/agent/Authoring";
 import {
   aiHarnessCapabilities,
   namedEntry,
@@ -7,7 +7,7 @@ import {
   type AiHarnessEntry,
   type AiHarnessRegistry,
   type IAiHarness,
-} from "@agent-harness/agent";
+} from "@agent-harness/agent/Authoring";
 import { ClaudeCodeBinding, PiBinding } from "./bindings";
 import { CODEX_CAPABILITIES, CodexAppServerHarness } from "./codex/AppServerHarness";
 import { CodexBinding } from "./codex/Binding";
@@ -42,10 +42,8 @@ type CliBindingClass = {
   new (): IAiCliBinding & { readonly codingTools: readonly string[] };
 };
 
-export const CLI_CAPABILITIES: AiHarnessCapabilities = aiHarnessCapabilities({
-  approvals: "hold",
-  needs: new Set(["cli", "filesystem"]),
-});
+import { CLI_CAPABILITIES } from "./harness-caps";
+export { CLI_CAPABILITIES, CLAUDE_CODE_CAPABILITIES } from "./harness-caps";
 
 type CliEntry = {
   readonly binding: CliBindingClass;
@@ -111,10 +109,6 @@ export function registerHarnessNames(registry: AiHarnessRegistry): AiHarnessRegi
   return registry.register(namedEntry(STRANDS, "the Strands loop, on Bedrock", STRANDS_CAPABILITIES));
 }
 
-export const CLAUDE_CODE_CAPABILITIES: AiHarnessCapabilities = aiHarnessCapabilities({
-  approvals: "hold",
-  needs: new Set(["cli", "filesystem"]),
-});
 export * from "./availability/index";
 
 export * from "./acp";

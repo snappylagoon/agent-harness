@@ -90,7 +90,7 @@ Script tools and automation use one engine, `@agent-harness/script-runner`: the 
 
 ## Tool store (step s1, library only)
 
-The package `packages/plugin-script-tools` holds the store (this section) and the plugin `script-tools` (next sections).
+The package `plugins/script-tools` holds the store (this section) and the plugin `script-tools` (next sections).
 
 ### Folder layout
 
@@ -138,7 +138,7 @@ A tool is disabled by the marker file `.disabled` in its folder. The marker is n
 
 ## The plugin `script-tools` (step w2)
 
-`packages/plugin-script-tools/src/Tools.ts`, mounted in `config/plugins.desktop.yaml` and `BUNDLED_MODULES` (the list did not change in the migration). The plugin names its capabilities one by one: `contribute_tools`, `hooks_gate` and `turn_tools`. Nothing is implicit. It injects `tools`, `hooks` and `turnTools`. It is one plugin and one row: the three tools, the gate hook and the turn tools entry belong to the same row. Options are plain data: `userDir`, `trustFile`, optional `dataDir` (default `tool-runs` beside the trust file), optional `projectRoot` and an injected `runner` for tests. The project root of a call is the working folder of its session (what a file tool reports as its `workspace`), unless `projectRoot` is set.
+`plugins/script-tools/src/Tools.ts`, mounted in `apps/agent-harness-api/resources/plugins.desktop.yaml` and `BUNDLED_MODULES` (the list did not change in the migration). The plugin names its capabilities one by one: `contribute_tools`, `hooks_gate` and `turn_tools`. Nothing is implicit. It injects `tools`, `hooks` and `turnTools`. It is one plugin and one row: the three tools, the gate hook and the turn tools entry belong to the same row. Options are plain data: `userDir`, `trustFile`, optional `dataDir` (default `tool-runs` beside the trust file), optional `projectRoot` and an injected `runner` for tests. The project root of a call is the working folder of its session (what a file tool reports as its `workspace`), unless `projectRoot` is set.
 
 ### The fixed tools
 
@@ -163,7 +163,7 @@ The secret scrub of the result is the existing `builtin:secret_scrub` hook; the 
 
 ### Next-turn exposure
 
-Every `active` tool is also offered as the native tool `script___<name>`, with its own description, its `args_schema` as input schema and the access of its manifest. The plugin mounts the service `script-tools` (`IScriptToolsService`) and registers a turn tools entry with `registerTurnTools` (`packages/plugin-script-tools/src/TurnToolsEntry.ts`; the entry contract is in [PLUGIN_CAPABILITIES.md](PLUGIN_CAPABILITIES.md), "Turn tools"). The factory of the entry reads both scopes from disk at the start of each turn, and the host unions its tools into the tools of the turn. So create, update, disable, enable and delete show at the next turn, with no restart.
+Every `active` tool is also offered as the native tool `script___<name>`, with its own description, its `args_schema` as input schema and the access of its manifest. The plugin mounts the service `script-tools` (`IScriptToolsService`) and registers a turn tools entry with `registerTurnTools` (`plugins/script-tools/src/TurnToolsEntry.ts`; the entry contract is in [PLUGIN_CAPABILITIES.md](PLUGIN_CAPABILITIES.md), "Turn tools"). The factory of the entry reads both scopes from disk at the start of each turn, and the host unions its tools into the tools of the turn. So create, update, disable, enable and delete show at the next turn, with no restart.
 
 The tools are offered only while the gate hook is registered ("Approval"). The `script___` tools pass the same `tools.enabled` filter as every other plugged tool: a narrow `tools.enabled` of an agent hides them, and `tools.list` then shows `enabled: false` for them. A name over 55 characters is not offered (the wire name is at most 64 with the prefix). Tests: `tests/plugins/ScriptToolsTurnTools.test.ts`.
 

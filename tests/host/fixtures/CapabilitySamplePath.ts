@@ -1,8 +1,8 @@
 import { aiToolCompleted } from "@agent-harness/agent";
 import { PluginCapability, definePlugin, registerHook, registerTurnTools } from "@agent-harness/kernel";
 
-import { SampleIds } from "../../../packages/plugin-capability-sample/src/Names";
-import { sampleScrub } from "../../../packages/plugin-capability-sample/src/Scrub";
+import { SampleIds } from "@agent-harness/plugin-capability-sample/Names";
+import { sampleScrub } from "@agent-harness/plugin-capability-sample/Scrub";
 
 export const PATH_PLUGIN = "capability-sample-path";
 export const PATH_TOOL = "sample_path_note";

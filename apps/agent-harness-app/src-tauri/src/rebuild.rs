@@ -248,7 +248,7 @@ pub(crate) fn app_rebuild_start(app: AppHandle, profile: String) -> Result<(), S
     }
 }
 
-/// What the go file holds: nothing waits for running agent turns to end, `force` stops them (scripts/RebuildGuard.ts).
+/// What the go file holds: nothing waits for running agent turns to end, `force` stops them (apps/agent-harness-app/scripts/RebuildGuard.ts).
 pub(crate) fn go_contents(force: bool) -> &'static [u8] {
     if force { b"force" } else { b"" }
 }

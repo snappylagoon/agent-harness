@@ -1,7 +1,7 @@
 import { memo, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import type { CouncilRun } from "@agent-harness/plugin-council/Ui";
-import { COUNCIL_SESSION_TYPE } from "@agent-harness/plugin-council/Ui";
+import type { CouncilRun } from "../council/CouncilBindings";
+import { COUNCIL_SESSION_TYPE } from "../council/CouncilBindings";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

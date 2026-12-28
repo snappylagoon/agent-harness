@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { GitPriority } from "@agent-harness/plugin-projects";
-import type { GitRunner, IGitOptions } from "@agent-harness/plugin-projects";
+import { GitPriority } from "@agent-harness/project-git";
+import type { GitRunner, IGitOptions } from "@agent-harness/project-git";
 import { RefreshReason, TaskFolderStatusWatcher } from "../../packages/host/src/taskfolders/TaskFolderStatusWatcher";
 import type { IClock, IStatusChange } from "../../packages/host/src/taskfolders/TaskFolderStatusWatcher";
 

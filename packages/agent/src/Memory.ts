@@ -1,6 +1,6 @@
-import { aiMessageModelText, AiMessageSchema } from "@agent-harness/core/Messages";
-import type { AiMessage } from "@agent-harness/core/Messages";
-import type { IAiMemoryStore } from "@agent-harness/core/Memory";
+import { aiMessageModelText, AiMessageSchema } from "@agent-harness/core/Authoring";
+import type { AiMessage } from "@agent-harness/core/Authoring";
+import type { IAiMemoryStore } from "@agent-harness/core/Authoring";
 
 export const MEMORY_HEADING = "## Relevant past context";
 

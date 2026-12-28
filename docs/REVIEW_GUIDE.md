@@ -308,9 +308,9 @@ Checklist:
 
 | File | Lines |
 |---|---|
-| `packages/plugin-tools/src/Memory.ts` (the plugin that mounts the four tools) | 117 |
-| `packages/plugin-tools/src/Runtime.ts` | 55 |
-| `packages/plugin-tools/src/Builtin.ts`, `Delegates.ts`, `Local.ts`, `index.ts` | 32, 23, 26, 9 |
+| `plugins/tools/src/Memory.ts` (the plugin that mounts the four tools) | 117 |
+| `plugins/tools/src/Runtime.ts` | 55 |
+| `plugins/tools/src/Builtin.ts`, `Delegates.ts`, `Local.ts`, `index.ts` | 32, 23, 26, 9 |
 | `packages/sessions/src/SearchTools.ts` (`memory`, `session`) | 294 |
 | `packages/sessions/src/MemoryLookup.ts` | 196 |
 | `packages/sessions/src/MemoryQuery.ts` (the scope and access schemas) | - |

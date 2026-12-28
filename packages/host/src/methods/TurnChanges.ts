@@ -2,7 +2,7 @@
 import { EventType } from "@agent-harness/event-bus";
 import type { Bus, BusEvent } from "@agent-harness/event-bus";
 import type { AiCaller } from "@agent-harness/core";
-import { GitPriority, runGitAsync, withPriority } from "@agent-harness/plugin-projects";
+import { GitPriority, runGitAsync, withPriority } from "@agent-harness/project-git";
 import { SessionAction, SessionNotFound, loadSession } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";

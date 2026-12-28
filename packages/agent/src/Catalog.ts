@@ -3,7 +3,8 @@ import { createHash } from "node:crypto";
 
 import { z } from "zod";
 
-import { CATALOG_TOOLS, MCP_LOADING, SKILL_TURN_TOOLS, type AiMessage, type McpLoading } from "@agent-harness/core";
+import { SKILL_TURN_TOOLS, type AiMessage } from "@agent-harness/core/Authoring";
+import { CATALOG_TOOLS, MCP_LOADING, type McpLoading } from "@agent-harness/core/Authoring";
 import { AiCatalogShownSchema, AiToolsLoadedSchema, SKILL_LOADED_BY, SkillToolWhy, catalogShownIn } from "./records/Catalog";
 import { stepMessage } from "./records/Messages";
 import { AiToolAccess, AiToolErrorKind } from "./tools/Contract";

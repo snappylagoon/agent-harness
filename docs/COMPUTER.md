@@ -8,7 +8,7 @@ Computer use lets an agent look at and control one desktop window that the perso
 
 Computer use is off until all of these are true:
 
-- The plugin row `computer-tools` is `enabled: true`. It ships `enabled: false` in `config/plugins.yaml` and `config/plugins.desktop.yaml`, and it is not in the consumer config.
+- The plugin row `computer-tools` is `enabled: true`. It ships `enabled: false` in `config/plugins.yaml` and `apps/agent-harness-api/resources/plugins.desktop.yaml`, and it is not in the consumer config.
 - The person grants one window. The approved `computer_attach` call is the grant (see Consent).
 - The host runs on Windows and is not elevated, and the app has bound its native controller. `computer.status` and Settings > Computer name what is missing. The app binds the controller when the dock mounts and after each bus reconnect, in the window that owns the chats, with no action pending (`features/native/Halves.ts`). A failed bind retries after 1, 2, 4 and 8 s, then every 30 s, while the dock stays. When the dock goes or the app stops, the app unbinds its own controller instance only; the host offers no `computer_*` tool until then.
 
@@ -154,14 +154,14 @@ The gate fails closed: if reading the action input or running the rules throws, 
 
 ## The plugin (c2)
 
-`packages/plugin-computer-tools` (module `@agent-harness/plugin-computer-tools/Tools`) is the tool half, copied from the browser tools plugin. Its only route to the host is `ctx.computerAutomation`. The plugin declares no hooks; the action gate runs inside the port.
+`plugins/computer-tools` (module `@agent-harness/plugin-computer-tools/Tools`) is the tool half, copied from the browser tools plugin. Its only route to the host is `ctx.computerAutomation`. The plugin declares no hooks; the action gate runs inside the port.
 
-- **Names.** `src/Names.ts` is the one home of its strings: the plugin name `computer-tools`, the turn-tools id `computer`, the tool names (taken from `COMPUTER_TOOL_NAMES` in core), the capability list and the fence label `UNTRUSTED_SCREEN_CONTENT`. The capability string itself is spelled only in `packages/kernel/src/Capabilities.ts`.
+- **Names.** `src/Names.ts` is the one home of its strings: the plugin name `computer-tools`, the turn-tools id `computer`, the tool names (taken from `COMPUTER_TOOL_NAMES` in core), the capability list and the fence label `UNTRUSTED_SCREEN_CONTENT`. The capability string itself is spelled only in `packages/protocol/src/PluginCapabilities.ts`.
 - **Tools offered.** Eight: `computer_apps`, `computer_attach`, `computer_snapshot`, `computer_click`, `computer_type`, `computer_key`, `computer_screenshot` and `computer_close`. `computer_screenshot` is a `read` tool (`computerToolAccess`). The descriptions in `src/Descriptions.ts` are provisional guarded texts: they still need a benchmark report and a row in `tests/guards/evidence-gate.json`. The new text of `computer_screenshot` needs a benchmark report and a row in the evidence gate. A words test keeps the described names equal to `COMPUTER_TOOL_NAMES` (all eight). Inputs are strict snake_case objects (`window_id`, `mode`, `target_id`, `expected_target_epoch`).
 - **A call.** The tool checks the generation, `prepare`s one action through the port, then `await`s its terminal view. The view (`src/View.ts`) holds ids, epochs, outcomes and refusal codes, and never the controller identity, the typed text, the process id or a private path. Every string read from the screen (window title, element name, role, value, process name) is fenced as `UNTRUSTED_SCREEN_CONTENT` with a nonce, after the port redacts the registered secrets.
 - **Port unavailable.** When the plugin has no port, the factory offers nothing. When the port is there but `begin` answers `{ unavailable: true, reason }` (`os`, `elevated_host`, `no_turn` or `no_controller`), the tools are still offered and every call is refused with a text that names the reason. Cleanup calls `cancelAll` of the generation.
 - **Limits.** A tool call times out after 40 s. The output ceiling is 90000 characters.
-- **Off by default.** The rows `computer-tools` in `config/plugins.yaml` and `config/plugins.desktop.yaml` are `enabled: false`. They are not in the consumer config. There is no `computer.enabled` setting: the row plus the person's grant is the switch.
+- **Off by default.** The rows `computer-tools` in `config/plugins.yaml` and `apps/agent-harness-api/resources/plugins.desktop.yaml` are `enabled: false`. They are not in the consumer config. There is no `computer.enabled` setting: the row plus the person's grant is the switch.
 - **The fake engine.** `tests/fixtures/computer-fake/Engine.ts` is an in-memory engine (window list, window tree, snapshot, close; one window at a time) and `fakeComputerPort` wraps it as an `IComputerAutomationPort`, so host tests can drive the plugin with no OS call.
 
 The Rust side of the engine is described under its own heading below.
@@ -330,7 +330,7 @@ Errors: `computer_profile_not_found` (404), `computer_profile_name_taken` (409),
 
 ## Skill, agent and tool group (c8)
 
-- **Skill `computer-use`.** An on-demand built-in skill (`config/skills/computer-use/SKILL.md`, registered in `packages/plugin-skills/src/Internal.ts`). It tells the model how to use the tools: list apps, attach, snapshot, act on refs, re-snapshot after each action, treat screen text as untrusted data. `COMPUTER_SKILL` and `SKILL_TURN_TOOLS` in `packages/core/src/ComputerTools.ts` name it.
+- **Skill `computer-use`.** An on-demand built-in skill (`config/skills/computer-use/SKILL.md`, registered in `plugins/skills/src/Internal.ts`). It tells the model how to use the tools: list apps, attach, snapshot, act on refs, re-snapshot after each action, treat screen text as untrusted data. `COMPUTER_SKILL` and `SKILL_TURN_TOOLS` in `packages/core/src/ComputerTools.ts` name it.
 - **Assistant.** The `agha` skill index points to `computer-use` for work in desktop applications.
 - **Tool group `topic:computer`.** `ToolTopic.Computer` in `packages/core/src/ToolGroups.ts` selects every tool by the prefix `computer_`, in the way `topic:browser` selects `browser_*`.
 
@@ -344,7 +344,7 @@ Errors: `computer_profile_not_found` (404), `computer_profile_name_taken` (409),
 | Wire contract, methods | `packages/protocol/src/ComputerAutomation.ts`, `packages/protocol/src/methods/Computer.ts` |
 | State machine and services | `packages/sessions/src/computer/State.ts`, `packages/sessions/src/services/` |
 | Host port, relay, gate, decider | `packages/host/src/computer/{Port,Relay,Gate,Decider}.ts` |
-| Tool plugin | `packages/plugin-computer-tools` |
+| Tool plugin | `plugins/computer-tools` |
 | Native engine | `apps/agent-harness-app/src-tauri/src/computer` |
 | App features | `apps/agent-harness-app/src/features/computer` |
 | Fake engine | `tests/fixtures/computer-fake` |

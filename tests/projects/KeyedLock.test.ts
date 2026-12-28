@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { KeyedLock } from "@agent-harness/plugin-projects";
+import { KeyedLock } from "@agent-harness/project-git";
 
 function deferred<T = void>() {
   let resolve!: (value: T) => void;

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { startServing } from "@agent-harness/agent/tools/Serve";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -359,6 +360,7 @@ test.each([
   });
   const never = Promise.withResolvers<string>().promise;
   await using host = new AiCliHost(naming, {
+    serveTools: startServing,
     clock, generator, tools: runtime, toolset, approver: async () => true, askTimeout: null, approvalTimeout: null,
     ids: countingIds("bridge"), caller: AiCallerSchema.parse({ id: "fixture" }), autoApprove: null, permissions: null,
     cancellation: { requested: null, wait: () => never },

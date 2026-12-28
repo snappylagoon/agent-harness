@@ -1,0 +1,29 @@
+{
+  "name": "@agent-harness/plugin-capability-sample",
+  "version": "0.1.0",
+  "description": "Capability sample plugin: one bundled plugin that uses a gate hook, a per-turn tool, plugin events and plugin data together",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./index": "./src/index.ts",
+    "./Manifest": "./src/Manifest.ts",
+    "./Names": "./src/Names.ts",
+    "./Probe": "./src/Probe.ts",
+    "./Sample": "./src/Sample.ts",
+    "./Scrub": "./src/Scrub.ts",
+    "./Tool": "./src/Tool.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "@agent-harness/plugin-sdk": "^0.1.0",
+    "@deepseek-ai/cordis": "~4.1.0"
+  }
+}

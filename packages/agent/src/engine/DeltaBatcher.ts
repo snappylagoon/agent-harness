@@ -1,5 +1,5 @@
 
-import type { AiStreamEvent } from "@agent-harness/core";
+import type { AiStreamEvent } from "@agent-harness/core/Authoring";
 
 type Joinable = Extract<AiStreamEvent, { kind: "text" | "reasoning" }>;
 

@@ -1,3 +1,4 @@
+import "@agent-harness/host/PluginBindings";
 import { definePlugin } from "@agent-harness/kernel";
 import type { Context } from "@agent-harness/kernel";
 import manualClock from "@agent-harness/plugin-clock/Manual";

@@ -25,6 +25,8 @@ The page sends only a profile name. It never sends a command line. The native co
 
 **Detached.** The native command runs `bun.exe ... RebuildDesktop.ts --spawn`, which opens `<data>/rebuild/rebuild.log` directly, spawns a detached background copy of `RebuildDesktop.ts` without `--spawn`, and exits at once. The background runner's parent is that short-lived trampoline rather than the app, so the swap step (`taskkill /T`) stops the app without stopping the runner. Passing literal paths directly to Bun avoids PowerShell `Start-Process` wildcard path resolution on `\\?\` or `[...]` paths. When the app started under the managed launcher's scrubbed environment, `windowsRunnerEnv` reconstructs standard Windows system variables (`SystemDrive`, `USERPROFILE`, `ProgramData`, `ComSpec`) and `PATH` from the Windows environment registry without leaking `AGENT_HARNESS_*` or `TAURI_*` variables of the running app. Output (stdout and stderr) goes to `<data>/rebuild/rebuild.log`.
 
+**Local build storage.** On Windows the managed build checks for running generations before preparation. In both `src-tauri/resources/managed` and `src-tauri/target/debug/managed` it keeps the three newest generated directories, published versions and versions in use. The preparation cache also keeps three complete entries per component. If the process scan fails, cleanup is skipped. The Rust desktop builds only an rlib for the executable. Dev builds omit debug symbols and incremental compilation, trading longer recompiles for lower disk use. Old Cargo artifacts from earlier profiles may remain until cleaned.
+
 **Two slots.** A running exe is locked on Windows and cannot be built over. The runner builds in `<repo>-worktrees/app-run` or `app-run-b`, whichever the running app is not in (`slotFor`). The first rebuild creates a slot; later ones move it to the ref (`git checkout --detach`) and reuse its caches. A slot must have no tracked changes.
 
 **Steps of the runner.**
@@ -48,7 +50,7 @@ The launcher checks the exclusive deployment lock even if the desktop has retire
 
 ## Running turns
 
-A relaunch stops the app, its engine and the CLIs under it, so a running turn is lost. Step 1 of [the durable runners plan](specs/2026-12-28-durable-agent-runners-plan.md) puts a guard in front of every stop (`scripts/RebuildGuard.ts`; the table of states is at the top of the file; tests `tests/scripts/RebuildGuard.test.ts`). It reads the turns that are `running`, `awaiting_tool` or `awaiting_approval` from `<data>/agent.db` (read-only), counts them only while an app, engine or sidecar of this checkout is alive (a row left by a crash is not a running turn), lists them (title, state, harness, model, age) and then:
+A relaunch stops the app, its engine and the CLIs under it, so a running turn is lost. Step 1 of [the durable runners plan](specs/2026-12-28-durable-agent-runners-plan.md) puts a guard in front of every stop (`apps/agent-harness-app/scripts/RebuildGuard.ts`; the table of states is at the top of the file; tests `tests/scripts/RebuildGuard.test.ts`). It reads the turns that are `running`, `awaiting_tool` or `awaiting_approval` from `<data>/agent.db` (read-only), counts them only while an app, engine or sidecar of this checkout is alive (a row left by a crash is not a running turn), lists them (title, state, harness, model, age) and then:
 
 | Situation | Result |
 |---|---|

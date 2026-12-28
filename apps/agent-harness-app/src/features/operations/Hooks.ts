@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { MethodParams, MethodResult } from "@agent-harness/client-sdk";
 
-import { OPERATIONS } from "../../../../../packages/core/src/operations/Names";
+import { OPERATIONS } from "@agent-harness/core/OperationContracts";
 import { beginManualCompaction } from "../chat/CompactingStore";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";

@@ -459,7 +459,7 @@ Durability points:
 Two different things:
 
 - **The event log**: every event a turn emitted, as JSONL parts in an `ITraceStore` outside the database (`sessions/<sessionId>/<turnId>/<attempt>/...`). The database keeps only a manifest row per span (`session_turn_traces`). `getTurnTrace` / `streamTurnTrace` read it; with no store configured there is no trace.
-- **The trace tree**: `buildSessionTrace(source, sessionId)` in `packages/plugin-trace/src/Builder.ts` builds, on demand from stored rows and events, `{ nodes, sessions, problems }`. It is not itself stored.
+- **The trace tree**: `buildSessionTrace(source, sessionId)` in `plugins/trace/src/Builder.ts` builds, on demand from stored rows and events, `{ nodes, sessions, problems }`. It is not itself stored.
 
 ```mermaid
 flowchart TD
@@ -634,7 +634,7 @@ Tenancy:
 | Memory search and lookup | [MemoryQuery.ts](../packages/sessions/src/MemoryQuery.ts), [MemoryLookup.ts](../packages/sessions/src/MemoryLookup.ts), [services/SessionMemorySearch.ts](../packages/sessions/src/services/SessionMemorySearch.ts), `SessionMemoryWrite/Remove/List/Import.ts` (`SessionMemory.ts` is the shim) |
 | Summaries | [services/SessionSummaries.ts](../packages/sessions/src/services/SessionSummaries.ts), [records/Summary.ts](../packages/sessions/src/records/Summary.ts) |
 | Trace event log and store | [Trace.ts](../packages/sessions/src/Trace.ts), [services/SessionTrace.ts](../packages/sessions/src/services/SessionTrace.ts) |
-| Trace tree builder and renderer | [plugin-trace/src/Builder.ts](../packages/plugin-trace/src/Builder.ts), [Render.ts](../packages/plugin-trace/src/Render.ts) |
+| Trace tree builder and renderer | [plugin-trace/src/Builder.ts](../plugins/trace/src/Builder.ts), [Render.ts](../plugins/trace/src/Render.ts) |
 | Ports | [repositories/UnitOfWork.ts](../packages/sessions/src/repositories/UnitOfWork.ts) and the files beside it |
 | `openStorage`, capabilities, `PACKAGES` | [storage/src/Storage.ts](../packages/storage/src/Storage.ts) |
 | MikroORM implementation | [storage/src/orm/mikro/](../packages/storage/src/orm/mikro): [UnitOfWork.ts](../packages/storage/src/orm/mikro/UnitOfWork.ts), [Unit.ts](../packages/storage/src/orm/mikro/Unit.ts), [Begin.ts](../packages/storage/src/orm/mikro/Begin.ts), `Entities*.ts`, `repositories/` |

@@ -1,7 +1,7 @@
 import { BASH_TOOL, bashTitle } from "../features/chat/Adapter";
 import { agentToolLabel, assignmentsOf, isAgentTool } from "../features/subagents/Rows";
-import { AGENT_SESSION } from "../../../../packages/core/src/AgentTalk";
-import { BuiltinTool } from "../../../../packages/agent/src/tools/BuiltinNames";
+import { AGENT_SESSION } from "@agent-harness/core/ConversationContracts";
+import { BuiltinTool } from "@agent-harness/protocol/BuiltinTools";
 import type { ToolView } from "./Reducer";
 import { TurnStage } from "./TurnStage";
 import { LiveTurnPhase, TURN_STATUS_COPY, describeActiveTurnLabel, elapsedOf, formatActiveTurnLabel, formatElapsed } from "./TurnStatus";

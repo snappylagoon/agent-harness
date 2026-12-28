@@ -514,7 +514,7 @@ async function runLive(argv: { shots: string; model: string; uiPath: string | nu
   let browser: { close(): Promise<void> } | null = null;
   try {
     const host = join(temp, process.platform === "win32" ? "host.exe" : "host");
-    const built = await step("build the host", 300_000, async () => await exec(["bun", "scripts/BuildSidecar.ts", "apps/agent-harness-api/src/Sidecar.ts", host, "--minify", "--worker", "packages/plugin-extractors/src/Worker.ts"], 290_000, { AGENT_HARNESS_DEV_AWS_PROFILE: PROFILE }));
+    const built = await step("build the host", 300_000, async () => await exec(["bun", "scripts/BuildSidecar.ts", "apps/agent-harness-api/src/Sidecar.ts", host, "--minify", "--registered-workers"], 290_000, { AGENT_HARNESS_DEV_AWS_PROFILE: PROFILE }));
     if (built.code !== 0) throw new Error(`the host build failed: ${built.out.slice(-400)}`);
     const apiPort = await freePort();
     const appPort = await freePort();
@@ -530,7 +530,7 @@ async function runLive(argv: { shots: string; model: string; uiPath: string | nu
         ...process.env,
         AGENT_HARNESS_DATA_DIR: data,
         AGENT_HARNESS_LAUNCH_TOKEN: token,
-        AGENT_HARNESS_PLUGINS: join(ROOT, "config/plugins.desktop.yaml"),
+        AGENT_HARNESS_PLUGINS: join(ROOT, "apps/agent-harness-api/resources/plugins.desktop.yaml"),
         AGENT_HARNESS_MODEL_LABS: join(profile, "model_labs.yaml"),
         AGENT_HARNESS_MODEL_PROVIDERS: join(profile, "model_providers.yaml"),
         AGENT_HARNESS_AGENT_MODEL: argv.model,

@@ -6,6 +6,9 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
+    "./HarnessAcp": "./src/HarnessAcp.ts",
+    "./HarnessAvailability": "./src/HarnessAvailability.ts",
+    "./HarnessBindings": "./src/HarnessBindings.ts",
     "./*": {
       "repo": "./src/*.ts"
     }

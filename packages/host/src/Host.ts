@@ -1,11 +1,12 @@
+import "./PluginBindings";
 import { hostListLabels, hostCreateLabel, hostUpdateLabel, hostDeleteLabel, hostListLabelAssignments, hostSetLabelAssignments, hostCreateLabelCategory, hostRenameLabelCategory, hostDeleteLabelCategory } from "./methods/Labels";
 import type { LabelContext, LabelCreateInput, LabelUpdateInput, LabelAssignmentsInput, LabelAssignmentsSetInput, LabelCategoryIdentity, LabelCategoryCreateInput, LabelCategoryRenameInput } from "@agent-harness/sessions/services";
 import type { Milestone } from "@agent-harness/sessions";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { runGitAsync, samePath } from "@agent-harness/plugin-projects";
-import type { GitRunnerLike } from "@agent-harness/plugin-projects";
-import type { CommentPage, IPr, IPrCheck, IPrThread, IssueDetail, PrCurrent, PrDetail } from "@agent-harness/plugin-projects";
+import { runGitAsync, samePath } from "@agent-harness/project-git";
+import type { GitRunnerLike } from "@agent-harness/project-git";
+import type { CommentPage, IPr, IPrCheck, IPrThread, IssueDetail, PrCurrent, PrDetail } from "@agent-harness/project-git";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { hostname } from "node:os";
 import { createManagedExecutor } from "@agent-harness/playwright-runner";
@@ -41,7 +42,6 @@ import type { AuthAuditEvent, AuthPluginOptions, AuthService } from "@agent-harn
 import type { ModelsFiles } from "@agent-harness/plugin-models/ModelsFiles";
 import { registryClient, secretResolverOf } from "@agent-harness/plugin-providers";
 import type { CouncilPort } from "@agent-harness/plugin-council";
-import { COUNCIL_SESSION_TYPE, isCouncilConversation } from "@agent-harness/plugin-council";
 import { councilPort } from "./CouncilPort";
 import { reconcileMemberOf } from "./CouncilMembers";
 import { initializePersonalities } from "./Personalities";
@@ -49,15 +49,11 @@ import { councilTurnWorkflow } from "./CouncilTurns";
 import { AccountUsageState } from "./methods/AccountUsage";
 import type { AccountUsageRow } from "@agent-harness/protocol";
 import type { AccessOptions } from "@agent-harness/plugin-seams/Access";
-import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { ProjectTeam } from "@agent-harness/sessions/services";
 import { ProjectRoleIndex } from "./methods/SessionAccess";
 import type { IMarketplaceDone, IMarketplaceInspected, IMarketplaceListed, IMarketplaceUploaded, MarketplaceKind, Scope } from "@agent-harness/plugin-marketplace";
-import { liveEmbedding } from "@agent-harness/plugin-seams/Embedding";
 import type { EmbeddingOptions } from "@agent-harness/plugin-seams/Embedding";
-import { liveExtractors } from "@agent-harness/plugin-seams/Extractors";
 import type { ExtractorsService } from "@agent-harness/plugin-seams/Extractors";
-import { liveFiles } from "@agent-harness/plugin-seams/Files";
 import type { FilesPluginOptions, FilesService } from "@agent-harness/plugin-seams/Files";
 import { forwardRegistryChanges } from "./ConfigHooks";
 import { HarnessesState, hostHarnessesInstall, hostHarnessesModels, hostHarnessesSignIn, hostHarnessesStatus } from "./methods/Harnesses";
@@ -208,14 +204,14 @@ import type { AddWorkspaceFolderInput } from "./methods/WorkspaceFolders";
 import { addSessionFolder, listSessionFolders, removeSessionFolder, setSessionFolderAccess, setSessionProjectFolders } from "./methods/SessionFolders";
 import type { SessionFolderList, SessionFolderRow } from "./methods/SessionFolders";
 import { liveTenant } from "@agent-harness/plugin-seams/Tenant";
-import { envOnlyStore, liveAllowsPlaintext, liveRedactor, liveSecrets, scanRows, scrubPatterns } from "@agent-harness/plugin-secrets";
+import { envOnlyStore, liveAllowsPlaintext, scanRows } from "@agent-harness/plugin-secrets";
 import type { SecretsPluginOptions } from "@agent-harness/plugin-secrets";
 import type { IAiRedactor } from "@agent-harness/agent";
 import type { ISecretStore } from "@agent-harness/sessions/secrets/SecretStore";
 import type { TraceStoreOptions } from "@agent-harness/plugin-seams/TraceStore";
 import { storageOf } from "@agent-harness/plugin-storage/Storage";
 import type { StorageService } from "@agent-harness/plugin-storage/Storage";
-import { graphKind } from "@agent-harness/sessions/graphs/index";
+import { MemoryTurnFeed, graphKind, type ITurnFeed, type MemoryTurnFeedOptions } from "@agent-harness/sessions";
 import {
   builtAgent,
   type IAgentSource,
@@ -243,7 +239,6 @@ import {
 import { DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT, boundAgentOverlay, catalogAssignments, delegateSelection, type DelegateModels, catalogLeadOf, leadAssignableAgentIds, missingOf, toolsOfOverlay } from "./BoundAgent";
 import { canonicalAgentId } from "@agent-harness/core";
 import type { AgentOverlayFor } from "./BoundAgent";
-import { MemoryTurnFeed, type ITurnFeed, type MemoryTurnFeedOptions } from "@agent-harness/sessions/Feed";
 import {
   type MemoryEmbedding,
   generate,
@@ -400,7 +395,7 @@ import {
   type TraceLine,
 } from "@agent-harness/sessions/services";
 import type { FileExtractors } from "@agent-harness/sessions/files/Extractor";
-import { recoverStaleTurns } from "@agent-harness/sessions/services/SessionRecovery";
+import { executeNextTurn, readSessionHistory, recoverStaleTurns, seedSessionTypes, type ReadSessionHistoryInput, type ReadSessionHistoryResult } from "@agent-harness/sessions/services";
 import { localWorkerGone } from "./LocalWorkers";
 import { type CreateTimerInput, type CreateTimerOutput, type ListTimersInput, fireDueTimers } from "@agent-harness/sessions/services";
 import * as timerMethods from "./methods/Timers";
@@ -408,14 +403,7 @@ import { DEFAULT_SUBAGENT_TTL_SECONDS } from "@agent-harness/sessions";
 import { archiveExpiredSubAgents } from "@agent-harness/sessions/services";
 import { agentBindingHistory, bindAgent, getAgentBinding, unbindAgent } from "./methods/SessionAgents";
 import type { BindSessionAgentInput, BindSessionAgentOutput, GetSessionAgentInput, GetSessionAgentOutput, UnbindSessionAgentOutput } from "./methods/SessionAgents";
-import type { GenerateInput, GenerateOutput } from "@agent-harness/sessions/services/SessionGeneration";
-import { readSessionHistory } from "@agent-harness/sessions/services/SessionHistoryRead";
-import type { ReadSessionHistoryInput, ReadSessionHistoryResult } from "@agent-harness/sessions/services/SessionHistoryRead";
-import type { SearchSessionHistoryInput, SessionHistoryResult } from "@agent-harness/sessions/services/SessionHistorySearch";
-import type { CreateSessionInput, CreateSessionOutput, DeleteSessionInput, DeleteSessionOutput } from "@agent-harness/sessions/services/Sessions";
 import type { IAuthCredential, IAuthRefusal, IAuthResult, ITokenLimits } from "@agent-harness/sessions/auth/Authenticator";
-import { seedSessionTypes } from "@agent-harness/sessions/services/SessionSeed";
-import { executeNextTurn } from "@agent-harness/sessions/services/SessionTurns";
 import { TurnWakeups } from "@agent-harness/sessions/services";
 import { editMemory, getMemory, importMemories, listMemory, memoryMembers, readMemory, removeMemory, searchMemory } from "./methods/Memory";
 import type { HostMemorySearch, MemorySearched, ReadMemoryInput } from "./methods/Memory";
@@ -429,8 +417,7 @@ import type { PutToolGroupInput, ToolGroupListed } from "./methods/ToolGroups";
 import type { CreateLabelInput, DeleteLabelInput, ListLabelsInput, UpdateLabelInput } from "./methods/MemoryLabels";
 import { exportMemoriesOf, liftTombstone, listTombstones, memoryEmbeddingStatusOf, tagMemories } from "./methods/MemoryAdmin";
 import type { ExportMemoriesHostInput, LiftTombstoneInput, ListTombstonesInput, MemoryEmbeddingStatusHostInput, TagMemoriesInput } from "./methods/MemoryAdmin";
-import { lazyUnit } from "@agent-harness/storage/LazyUnit";
-import { NestedLeaseError, runDetached as runWithoutLease } from "@agent-harness/storage";
+import { lazyUnit, NestedLeaseError, runDetached as runWithoutLease } from "@agent-harness/storage";
 import type { ReadingSink } from "@agent-harness/sessions";
 import { createDbSecretProvider, defaultMasterKey, deleteSecret, listSecrets, rotateDataKey, rotateMasterKey, setSecret } from "@agent-harness/plugin-secrets/Db";
 import type { DeleteSecretInput, ListSecretsInput, MasterKeyFn, RotateDataKeyOutput, RotateMasterKeyInput, RotateMasterKeyOutput, SecretListing, SetSecretInput } from "@agent-harness/plugin-secrets/Db";
@@ -445,6 +432,36 @@ import { branchFromMessageOf, getPromptSnapshotOf, inspectSessionOf, getSessionO
 import type { HostStartAnswerAgainOutput, HostStartEditInput, HostStartRegenerateInput } from "./methods/Sessions";
 import type { IDoctorInput, IDoctorSecrets, IHostReport } from "./Doctor";
 import { liveSessionEnv } from "./Env";
+import { hostCouncil } from "./CouncilBindings";
+import type { HostPrompts } from "./HostPrompts";
+import { hostPrompts } from "./PromptsBindings";
+import { hostModelCatalogue } from "./ModelCatalogueBindings";
+import type { HostModelCatalogue } from "./HostModelCatalogue";
+import type { HostPluginData } from "./HostPluginData";
+import { hostPluginData } from "./PluginDataBindings";
+import type { HostProviders } from "./HostProviders";
+import { hostProviders } from "./ProvidersBindings";
+import type { HostAgentRuntime } from "./HostAgentRuntime";
+import { hostAgentRuntime } from "./AgentRuntimeBindings";
+import type { HostTrace } from "./HostTrace";
+import { hostTrace } from "./TraceBindings";
+import type { HostUiPlugins } from "./HostUiPlugins";
+import { hostUiPlugins } from "./UiPluginsBindings";
+import { hostAgents } from "./AgentsBindings";
+import type { HostAgents } from "./HostAgents";
+import { hostMcp } from "./McpBindings";
+import type { HostMcp } from "./HostMcp";
+import { hostSkills } from "./SkillsBindings";
+import type { HostSkills } from "./HostSkills";
+import { hostCommands } from "./CommandsBindings";
+import type { HostCommands } from "./HostCommands";
+import { hostMarketplace } from "./MarketplaceBindings";
+import type { HostMarketplace } from "./HostMarketplace";
+import type { HostCouncil } from "./HostCouncil";
+import type { HostSeams } from "./HostSeams";
+import type { HostSecrets } from "./HostSecrets";
+import { hostSecrets } from "./SecretBindings";
+import { hostSeams } from "./SeamBindings";
 import { diffSettings, getSettingsView, listSettingsVersions, restoreSettings, updateSettings } from "./methods/SessionSettings";
 import type { SessionSettingsView } from "./methods/SessionSettings";
 import { explainSetting } from "./Explain";
@@ -674,6 +691,36 @@ export interface IHost {
   readBrowserCapture(input: { caller: AiCaller; captureId: string }): ReturnType<typeof automationCatalogue.readBrowserCapture>;
   promoteBrowserCapture(input: { caller: AiCaller; captureId: string }): ReturnType<typeof automationCatalogue.promoteBrowserCapture>;
   readonly kernel: IKernel;
+  /** Narrow seam contract wired once at host composition. */
+  readonly seams: HostSeams;
+  /** Narrow Council contract wired once at host composition. */
+  readonly council: HostCouncil;
+  /** Narrow secrets contract wired once at host composition. */
+  readonly secrets: HostSecrets;
+  /** Narrow prompts contract wired once at host composition. */
+  readonly prompts: HostPrompts;
+  /** Narrow model catalogue contract wired once at host composition. */
+  readonly modelCatalogue: HostModelCatalogue;
+  /** Narrow UI plugins contract wired once at host composition. */
+  readonly uiPlugins: HostUiPlugins;
+  /** Narrow providers contract wired once at host composition. */
+  readonly providers: HostProviders;
+  /** Narrow trace contract wired once at host composition. */
+  readonly trace: HostTrace;
+  /** Narrow plugin-data contract wired once at host composition. */
+  readonly pluginData: HostPluginData;
+  /** Narrow agent runtime contract wired once at host composition. */
+  readonly agentRuntime: HostAgentRuntime;
+  /** Narrow agents plugin contract wired once at host composition. */
+  readonly agents: HostAgents;
+  /** Narrow MCP plugin contract wired once at host composition. */
+  readonly mcp: HostMcp;
+  /** Narrow skills plugin contract wired once at host composition. */
+  readonly skills: HostSkills;
+  /** Narrow commands plugin contract wired once at host composition. */
+  readonly commands: HostCommands;
+  /** Narrow marketplace plugin contract wired once at host composition. */
+  readonly marketplace: HostMarketplace;
   readonly worker: string;
   readonly tenant: string;
   readonly client: AiClient;
@@ -1070,7 +1117,7 @@ export interface IHost {
   revokePluginGrant(input: Parameters<typeof revokePluginGrant>[1]): ReturnType<typeof revokePluginGrant>;
   removeUiPlugin(input: Parameters<typeof removeUiPlugin>[1], caller: Parameters<typeof removeUiPlugin>[2]): ReturnType<typeof removeUiPlugin>;
   listUiPlugins(): ReturnType<typeof listUiPlugins>;
-  validateUiPlugin: typeof validateUiPlugin;
+  validateUiPlugin(source: Parameters<typeof validateUiPlugin>[0]): ReturnType<typeof validateUiPlugin>;
   installUiPlugin(input: Parameters<typeof installUiPlugin>[1], caller: Parameters<typeof installUiPlugin>[2]): ReturnType<typeof installUiPlugin>;
   setUiPluginStatus(input: Parameters<typeof setUiPluginStatus>[1], caller: Parameters<typeof setUiPluginStatus>[2]): ReturnType<typeof setUiPluginStatus>;
   restoreUiPlugin(input: Parameters<typeof restoreUiPlugin>[1], caller: Parameters<typeof restoreUiPlugin>[2]): ReturnType<typeof restoreUiPlugin>;
@@ -1156,6 +1203,15 @@ export type CreatedApiToken = {
 };
 
 
+type GenerateInput = Parameters<typeof generate>[1];
+type GenerateOutput = Awaited<ReturnType<typeof generate>>;
+type SearchSessionHistoryInput = Parameters<typeof searchSessionHistory>[1];
+type SessionHistoryResult = Awaited<ReturnType<typeof searchSessionHistory>>;
+type CreateSessionInput = Parameters<typeof createSession>[1];
+type CreateSessionOutput = Awaited<ReturnType<typeof createSession>>;
+type DeleteSessionInput = Parameters<typeof deleteSession>[1];
+type DeleteSessionOutput = Awaited<ReturnType<typeof deleteSession>>;
+
 const HOST_CALLER = AiCallerSchema.parse({ id: "host", kind: AiCallerKind.Service });
 
 /** A turn of the loop between the steps of one agent build (no unit of work is open there), so a batch of builds does not hold the loop for one long stretch. */
@@ -1182,6 +1238,10 @@ export function registryAgentSource(
   assignmentOptions?: (scope: { readonly sessionId: string; readonly projectId: string | null; readonly leadId: string | null }, agentIds: readonly string[]) => Promise<(agentId: string) => IAssignmentOptions>,
   assignmentToolPerAgent = false,
   delegateModels: DelegateModels = async () => undefined,
+  secrets: HostSecrets = hostSecrets,
+  providers: HostProviders = hostProviders,
+  agentRuntime: HostAgentRuntime = hostAgentRuntime,
+  skills: HostSkills = hostSkills,
 ): IAgentSource {
   const git = createGitReader();
   return {
@@ -1223,12 +1283,12 @@ export function registryAgentSource(
       const enabled = (effectiveConfig.agent as { readonly tools?: { readonly enabled?: readonly string[] | null } } | undefined)?.tools?.enabled;
       const folder = sessionWorkspace(root, session.id, agent.tools, enabled);
       const shell = folder === null ? null : sessionShell(root, agent.tools, enabled);
-      const redact = (text: string): string => scrubPatterns(liveRedactor(root)?.scrub(text) ?? text).text;
+      const redact = (text: string): string => secrets.scrub(secrets.redactor(root)?.scrub(text) ?? text).text;
       const chatFolders = folder === null ? null : bindings?.chats.get(session.id) ?? [];
       const scannedContext = scanProjectContextCached({
         roots: scanRootsForSession({ project, folders: chatFolders, workspace: folder }),
         redact,
-      });
+      }, skills);
       await yieldBetweenBuildSteps();
       const prompt = readSystemPrompt(systemPrompt);
       const sessionText = bound === null ? null : config.instructions?.text;
@@ -1244,7 +1304,7 @@ export function registryAgentSource(
         const limits: { readonly maxRunningSubagents?: number; readonly maxRunningDelegates?: number } | undefined = config.limits;
         const assignmentScope = { sessionId: session.id, projectId: project === null ? null : project.projectId, leadId: lead.id };
         const optionsOf = assignmentOptions === undefined ? (): IAssignmentOptions => ({}) : await assignmentOptions(assignmentScope, leadAssignableAgentIds(root, lead));
-        assignments = [...(agent.assignments ?? agent.delegates ?? []), ...catalogAssignments(root, placeholder, new Set((agent.assignments ?? agent.delegates ?? []).map((assignment) => assignment.name)), lead, limits?.maxRunningSubagents ?? limits?.maxRunningDelegates ?? defaultRunningSubagents(), optionsOf, !assignmentToolPerAgent, delegateSelection(harness ?? HARNESS_NAME, delegateModels))];
+        assignments = [...(agent.assignments ?? agent.delegates ?? []), ...catalogAssignments(root, placeholder, new Set((agent.assignments ?? agent.delegates ?? []).map((assignment) => assignment.name)), lead, limits?.maxRunningSubagents ?? limits?.maxRunningDelegates ?? defaultRunningSubagents(), optionsOf, !assignmentToolPerAgent, delegateSelection(harness ?? HARNESS_NAME, delegateModels), providers)];
       }
       const readChildren = reading !== undefined && (options.binding?.agentId === DEFAULT_PROJECT_AGENT || canonicalAgentId(session.agentRef) === DEFAULT_PROJECT_AGENT || (assignments?.length ?? 0) > 0)
         ? async () => await reading((uow) => runningChildren(uow, session.id)) as Awaited<ReturnType<typeof runningChildren>>
@@ -1256,7 +1316,7 @@ export function registryAgentSource(
       );
       await yieldBetweenBuildSteps();
       if (options.services !== undefined) { noteBrowserTurn(session, options.services); noteComputerTurn(session, options.services); }
-      const catalogue = options.services === undefined ? undefined : await automationCatalogueTools(session, options.services, tools);
+      const catalogue = options.services === undefined ? undefined : await automationCatalogueTools(session, options.services, tools, agentRuntime);
       const reserved = new Set<string>();
       if (pluginTools !== undefined) {
         for (const runtime of [agent.turnTools, catalogue]) {
@@ -1284,7 +1344,7 @@ export function registryAgentSource(
       const baseSkills = [...(agent.skills ?? []), ...(bound?.inlineSkills ?? []), ...folderSkills];
       const made = await Promise.resolve().then(() => registryAgent(root, {
         name: "agent",
-        redactToolResults: secretsToolRedactor(root),
+        redactToolResults: secretsToolRedactor(root, secrets),
         ...agent,
         ...(harness === undefined ? {} : { harness }),
         ...(assignments === undefined ? {} : { assignments }),
@@ -1318,8 +1378,8 @@ function withOperationModels(agent: HostAgent, models: HostOptions["operationMod
   return { ...agent, settings: { ...agent.settings, operations } as AiAgentConfigInput };
 }
 
-export function boundAgentSource(root: IKernel["root"], agent: HostAgent, systemPrompt?: SystemPromptSource, offerCatalog = false, bindings?: ProjectBindings, onNoteSkipped?: (name: string, error: unknown) => void, meterOf?: (session: Session) => () => Promise<MeterReading | null>, pluginTools?: Parameters<typeof registryAgentSource>[8], onToolOwners?: Parameters<typeof registryAgentSource>[9], assignmentOptions?: Parameters<typeof registryAgentSource>[10], assignmentToolPerAgent = false, delegateModels?: DelegateModels): IAgentSource {
-  return registryAgentSource(root, agent, systemPrompt, boundAgentOverlay(root), offerCatalog, bindings, onNoteSkipped, meterOf, pluginTools, onToolOwners, assignmentOptions, assignmentToolPerAgent, delegateModels);
+export function boundAgentSource(root: IKernel["root"], agent: HostAgent, systemPrompt?: SystemPromptSource, offerCatalog = false, bindings?: ProjectBindings, onNoteSkipped?: (name: string, error: unknown) => void, meterOf?: (session: Session) => () => Promise<MeterReading | null>, pluginTools?: Parameters<typeof registryAgentSource>[8], onToolOwners?: Parameters<typeof registryAgentSource>[9], assignmentOptions?: Parameters<typeof registryAgentSource>[10], assignmentToolPerAgent = false, delegateModels?: DelegateModels, council: HostCouncil = hostCouncil, secrets: HostSecrets = hostSecrets, providers: HostProviders = hostProviders, agentRuntime: HostAgentRuntime = hostAgentRuntime, skills: HostSkills = hostSkills): IAgentSource {
+  return registryAgentSource(root, agent, systemPrompt, boundAgentOverlay(root, council), offerCatalog, bindings, onNoteSkipped, meterOf, pluginTools, onToolOwners, assignmentOptions, assignmentToolPerAgent, delegateModels, secrets, providers, agentRuntime, skills);
 }
 
 function dispatcherOf(hooks: HostOptions["hooks"], hostHooks: readonly HookInput[] = []): HookDispatcher {
@@ -1421,7 +1481,7 @@ export async function createHost(options: HostOptions = {}): Promise<IHost> {
   });
   const safeMode = options.safeMode ?? (process.env[SAFE_MODE_ENV] === "1" || readSafeModeFlag(overridesPath));
   const community = new CommunityRuntime(overridesPath, options.communityCatalogue);
-  const communityRows = marketplaceRows(shippedRows, community.gate, safeMode);
+  const communityRows = marketplaceRows(shippedRows, community.gate, safeMode, hostMarketplace);
   const kernel =
     options.kernel ??
     (await bootHarness({ grants: pluginGrants, onCapabilityDenied: pluginAudit.denied, allow, safeMode, plugins: [...rowsWithEmbeddingChoice(rowsWithPluginOverrides(shippedRows, readPluginOverrides(overridesPath)), readEmbeddingChoice(embeddingChoicePath(overridesPath))), ...communityRows], ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }), ...(options.modules === undefined ? {} : { modules: options.modules }) }));
@@ -1430,7 +1490,7 @@ export async function createHost(options: HostOptions = {}): Promise<IHost> {
   hostRef = host;
   try {
     await host.open();
-    await initializePersonalities(kernel.root);
+    await initializePersonalities(kernel.root, host.council);
     for (const id of await pluginGrants.hydrate()) {
       await kernel.replace(id).catch(() => undefined);
     }
@@ -1454,6 +1514,21 @@ function applyLaunchLimits(limits: HostLaunchLimits): void {
 }
 
 class Host implements IHost {
+  readonly seams: HostSeams = hostSeams;
+  readonly council: HostCouncil = hostCouncil;
+  readonly secrets: HostSecrets = hostSecrets;
+  readonly prompts: HostPrompts = hostPrompts;
+  readonly modelCatalogue: HostModelCatalogue = hostModelCatalogue;
+  readonly uiPlugins: HostUiPlugins = hostUiPlugins;
+  readonly providers: HostProviders = hostProviders;
+  readonly trace: HostTrace = hostTrace;
+  readonly pluginData: HostPluginData = hostPluginData;
+  readonly agentRuntime: HostAgentRuntime = hostAgentRuntime;
+  readonly agents: HostAgents = hostAgents;
+  readonly mcp: HostMcp = hostMcp;
+  readonly skills: HostSkills = hostSkills;
+  readonly commands: HostCommands = hostCommands;
+  readonly marketplace: HostMarketplace = hostMarketplace;
   get councilPort(): CouncilPort {
     return councilPort(this, this.options.agent?.model);
   }
@@ -1741,7 +1816,7 @@ class Host implements IHost {
       await this.withEnv(async (env) => {
         await seedSessionTypes(env, { caller: HOST_CALLER });
         await seedSessionTypes(env, { caller: HOST_CALLER, definitions: [{
-          code: COUNCIL_SESSION_TYPE, name: "Council", description: "A conversation with a roster of agents and a chair.",
+          code: this.council.sessionType, name: "Council", description: "A conversation with a roster of agents and a chair.",
           runtime: { graph: "operation", harness: null }, config: {}, supersedes: [],
         }] });
         await seedMemoryLabels(env.uow, this.tenant);
@@ -1763,7 +1838,7 @@ class Host implements IHost {
     }
     provider.register("prompt", { applier: promptsApplier(this) });
     if ((process.env[UI_PLUGINS_DIR_ENV] ?? "") !== "") {
-      provider.register("ui_plugin", uiPluginVersionRegistration());
+      provider.register("ui_plugin", uiPluginVersionRegistration(this.uiPlugins));
     }
     provider.register("skill", { applier: skillsApplier(this), hashOf: skillHashOf });
     provider.register("browser_profile", { applier: browserProfilesApplier(this) });
@@ -1821,12 +1896,12 @@ class Host implements IHost {
     return {
       worker: this.worker,
       codexQuotaObserver: this.accountUsageState.codex.observe,
-      projectTitleForSession: isCouncilConversation,
+      projectTitleForSession: this.council.isConversation,
       turnWorkflow: councilTurnWorkflow(this),
       agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, withOperationModels(options.agent, options.operationModels), options.systemPrompt, (options.catalogAssignments ?? options.catalogDelegates) === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf({ withEnv: (work) => this.withCurrentEnv(work, "host.meter") }, session), (session, turnId, reserved, toolsEnabled) => pluginTurnTools(this.kernel, session, { ...(turnId === undefined ? {} : { turnId }), reserved, toolsEnabled, enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (session, owners) => this.toolOwners.set(session.id, owners), (scope, agentIds) => pluginAssignmentOptions(this.kernel, agentIds, scope, { enabled: () => options.pluginHooks !== false, log: (source, reason) => this.report({ kind: "note_skipped", name: source, error: reason }) }), (options.assignmentToolPerAgent ?? options.delegateToolPerAgent) === true, async (id) => {
         if (!this.kernel.root.harnessRouter.ids().some(name => name.replaceAll("-", "_") === id)) return undefined;
         return (await this.harnesses().modelLists([id], true))[0];
-      })),
+      }, this.council, this.secrets, this.providers, this.agentRuntime, this.skills)),
       cancelPollSeconds: options.polling?.cancelSeconds ?? 2,
       heartbeatSeconds: options.polling?.heartbeatSeconds ?? 15,
       feed: this.feed,
@@ -1848,6 +1923,9 @@ class Host implements IHost {
       client: this.client,
       openAssignmentUnit: () => lazyUnit(storage().unitOfWork("host.assignment")),
       openUnitNow: () => (storage().capabilities.concurrentUnits ? () => lazyUnit(storage().unitOfWork("host.open_unit_now")) : null),
+      seams: this.seams,
+      secrets: this.secrets,
+      agentRuntime: this.agentRuntime,
     };
   }
 
@@ -1973,7 +2051,7 @@ class Host implements IHost {
   async createSession(input: Omit<CreateSessionInput, "agentRef"> & { readonly agentRef?: string }): Promise<CreateSessionOutput> {
     const agentRef = input.agentRef ?? this.agentRefFor(input.sessionType);
     const generalChat = (input.sessionType ?? "chat") === "chat"
-      && !isCouncilConversation({ sessionType: "chat", labels: input.labels ?? {} });
+      && !this.council.isConversation({ sessionType: "chat", labels: input.labels ?? {} });
     const defaultAgent = generalChat ? [DEFAULT_PROJECT_AGENT, LEGACY_PROJECT_AGENT].find((id) => {
       const entry = this.kernel.root.agents.get(id);
       if (entry === undefined) return false;
@@ -2044,7 +2122,7 @@ class Host implements IHost {
   }
 
   private addDbSecrets(): void {
-    const store = liveSecrets(this.kernel.root);
+    const store = this.secrets.store(this.kernel.root);
     if (store === null || store.schemes().includes("db") || !("addProvider" in store)) {
       return;
     }
@@ -2086,7 +2164,7 @@ class Host implements IHost {
   }
 
   async collectFiles(limit: number = DEFAULT_FILES_BATCH): Promise<FileBlobReport | null> {
-    return liveFiles(this.kernel.root) === null ? null : await this.withEnv((env) => collectFileBlobs(env, { limit }));
+    return this.seams.files(this.kernel.root) === null ? null : await this.withEnv((env) => collectFileBlobs(env, { limit }));
   }
 
   private authService(): AuthService | null {
@@ -2115,7 +2193,7 @@ class Host implements IHost {
     if (service === null || !service.hasDatabase) {
       throw new AuthError(AiErrorCode.AuthNotConfigured, "the host has no database authenticator: API tokens cannot be made");
     }
-    if (!canAdminTenant(liveAccess(this.kernel.root), actor.caller, actor.tenant)) {
+    if (!canAdminTenant(this.seams.access(this.kernel.root), actor.caller, actor.tenant)) {
       throw new AuthError(AiErrorCode.TokenAdminRequired, "only an administrator of the tenant may manage its API tokens");
     }
     return service;
@@ -2171,12 +2249,12 @@ class Host implements IHost {
   }
 
   embedding(): MemoryEmbedding | null {
-    return liveEmbedding(this.kernel.root)();
+    return this.seams.embedding(this.kernel.root)();
   }
 
   async drain(): Promise<BackgroundDrain | null> {
     const model = this.embedding();
-    if (model === null && liveExtractors(this.kernel.root) === null) {
+    if (model === null && this.seams.extractors(this.kernel.root) === null) {
       return null;
     }
     const pass = this.withEnv((env) => drainBackground(env, model), {}, EMBEDDING_DRAIN_LABEL);
@@ -2202,7 +2280,7 @@ class Host implements IHost {
 
   private startEmbeddingLoop(): void {
     const loops = this.options.loops ?? {};
-    if ((this.phase !== "starting" && this.phase !== "started") || this.runner.has(HostLoop.Embedding) || loops.embedding === false || (this.embedding() === null && liveExtractors(this.kernel.root) === null)) {
+    if ((this.phase !== "starting" && this.phase !== "started") || this.runner.has(HostLoop.Embedding) || loops.embedding === false || (this.embedding() === null && this.seams.extractors(this.kernel.root) === null)) {
       return;
     }
     this.runner.start({ name: HostLoop.Embedding, everySeconds: loops.embedding?.everySeconds ?? 30, minNudgeSeconds: EMBEDDING_MIN_NUDGE_SECONDS, tick: () => this.drain() });
@@ -2232,7 +2310,7 @@ class Host implements IHost {
     await this.openAutomation();
     await this.openCouncilMembers();
     this.startEmbeddingLoop();
-    if (loops.files !== false && liveFiles(this.kernel.root) !== null) {
+    if (loops.files !== false && this.seams.files(this.kernel.root) !== null) {
       const batch = loops.files?.batch ?? DEFAULT_FILES_BATCH;
       this.runner.start({ name: HostLoop.Files, everySeconds: loops.files?.everySeconds ?? DEFAULT_FILES_SECONDS, tick: () => this.collectFiles(batch) });
       this.running.push(HostLoop.Files);
@@ -2348,9 +2426,9 @@ class Host implements IHost {
       worker: this.worker,
       storage: storage.kind,
       concurrentUnits: storage.capabilities.concurrentUnits,
-      embedding: liveEmbedding(this.kernel.root)()?.model ?? "none",
+      embedding: this.seams.embedding(this.kernel.root)()?.model ?? "none",
       tenant: this.tenant,
-      files: liveFiles(this.kernel.root)?.kind ?? "none",
+      files: this.seams.files(this.kernel.root)?.kind ?? "none",
       extractors: (this.kernel.root.get("extractors") as ExtractorsService | undefined)?.kind ?? "none",
       auth: this.authenticatorNames(),
       seams: Object.fromEntries(SEAM_KEYS.map((key) => [key, services[key] ?? "default"])),
@@ -2370,9 +2448,9 @@ class Host implements IHost {
     };
     const storage = this.kernel.root.get("storage") === undefined ? null : this.storage;
     return {
-      embedding: { value: liveEmbedding(this.kernel.root)()?.model ?? "none", ...layerOf("embedding") },
+      embedding: { value: this.seams.embedding(this.kernel.root)()?.model ?? "none", ...layerOf("embedding") },
       tenant: { value: this.tenant, ...layerOf("tenant") },
-      secrets: { value: liveSecrets(this.kernel.root)?.schemes().join(", ") ?? "none", ...layerOf("secrets") },
+      secrets: { value: this.secrets.store(this.kernel.root)?.schemes().join(", ") ?? "none", ...layerOf("secrets") },
       storage: { value: storage?.kind ?? null, ...layerOf("storage") },
       auth: { value: this.authenticatorNames(), ...layerOf("auth") },
       worker: { value: this.worker, layer: "code", origin: this.options.worker === undefined ? "default <host name>-<pid>" : "host option" },
@@ -2420,11 +2498,11 @@ class Host implements IHost {
       prompts: registryPromptSource(this.kernel.root),
       promptOwner: (id) => prompts.find((row) => row.id === id)?.owner,
     };
-    return (key) => explainSetting(key, input, scope);
+    return (key) => explainSetting(key, input, scope, this.prompts);
   }
 
   private filesFact(): { readonly kind: string; readonly missingEnv: readonly string[] } | null {
-    const store = liveFiles(this.kernel.root);
+    const store = this.seams.files(this.kernel.root);
     const service = this.kernel.root.get("files") as FilesService | undefined;
     return store === null ? null : { kind: store.kind, missingEnv: service?.missingEnv ?? [] };
   }
@@ -2435,7 +2513,7 @@ class Host implements IHost {
   }
 
   private async secretsFact(): Promise<IDoctorSecrets> {
-    const store = liveSecrets(this.kernel.root);
+    const store = this.secrets.store(this.kernel.root);
     const rows = this.kernel.pluginRows().filter((row) => row.enabled).map((row) => ({ id: row.id, options: row.options }));
     const found = scanRows(rows);
     const checker = store ?? envOnlyStore();
@@ -2498,7 +2576,7 @@ class Host implements IHost {
       embeddingLoopOff: given.loops?.embedding === false,
       auth: await this.authFact(present),
       filesCollectorEverySeconds: given.loops?.files === false ? null : (given.loops?.files?.everySeconds ?? DEFAULT_FILES_SECONDS),
-    });
+    }, this.prompts);
   }
 
   dispose(): Promise<void> {
@@ -2721,7 +2799,7 @@ class Host implements IHost {
     const folders = project !== null ? null : await this.bindings.chats.refresh(session);
     const path = sessionWorkspace(this.kernel.root, session.id);
     const roots = scanRootsForSession({ project, folders, workspace: path });
-    const projectContext = summarizeProjectContext(scanProjectContext({ roots }));
+    const projectContext = summarizeProjectContext(scanProjectContext({ roots }, this.skills));
     return { path, exists: path !== null && existsSync(path), projectContext };
   }
 
@@ -3304,7 +3382,7 @@ class Host implements IHost {
         getAutomationGrant: (input) => this.getAutomationGrant(input) as never,
         startAutomationRun: (input) => this.startAutomationRun(input),
         startWake: (input) => turns.startTurnTrusted(this.turnHost, input),
-      });
+      }, this.pluginData);
       const dispatcher = new ReactionDispatcher({
         tenant: this.tenant,
         reactions: ports.reactions,
@@ -3970,8 +4048,8 @@ class Host implements IHost {
     return this.kernel.root.get("storage") === undefined ? undefined : await this.withCurrentEnv((env) => work((env.uow as unknown as { pluginGrants: IGrantStore }).pluginGrants), "host.grant_store");
   }
   removeUiPlugin = (input: Parameters<typeof removeUiPlugin>[1], caller: Parameters<typeof removeUiPlugin>[2]) => removeUiPlugin(this, input, caller);
-  listUiPlugins = () => listUiPlugins();
-  validateUiPlugin = validateUiPlugin;
+  listUiPlugins = () => listUiPlugins(this.uiPlugins);
+  validateUiPlugin = (source: Parameters<typeof validateUiPlugin>[0]) => validateUiPlugin(source, this.uiPlugins);
   installUiPlugin = (input: Parameters<typeof installUiPlugin>[1], caller: Parameters<typeof installUiPlugin>[2]) => installUiPlugin(this, input, caller);
   setUiPluginStatus = (input: Parameters<typeof setUiPluginStatus>[1], caller: Parameters<typeof setUiPluginStatus>[2]) => setUiPluginStatus(this, input, caller);
   restoreUiPlugin = (input: Parameters<typeof restoreUiPlugin>[1], caller: Parameters<typeof restoreUiPlugin>[2]) => restoreUiPlugin(this, input, caller);

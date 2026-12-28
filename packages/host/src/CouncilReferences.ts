@@ -2,7 +2,6 @@ import { BuiltinTool, FileReadOp, WorkspaceAccess, builtinTools } from "@agent-h
 import type { AiToolInvocation } from "@agent-harness/agent";
 import { ContextReferenceKind, newId } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { COUNCIL_CONTEXT_LIMIT } from "@agent-harness/plugin-council";
 import type { CouncilReference } from "@agent-harness/plugin-council";
 import { expandSkillMentions, SkillExpansionKind } from "@agent-harness/sessions";
 import type { SessionEnv } from "@agent-harness/sessions/services";
@@ -24,7 +23,7 @@ export async function councilFiles(host: IHost, scope: { readonly sessionId: str
   const [workspace, ...granted] = await rootsOf(host, scope);
   if (workspace === undefined) return "\n\n[No workspace available for selected files and folders]".slice(0, limit);
   const runtime = builtinTools(workspace.path, {
-    tools: [BuiltinTool.FileRead], maxChars: COUNCIL_CONTEXT_LIMIT,
+    tools: [BuiltinTool.FileRead], maxChars: host.council.contextLimit,
     folders: () => granted.map(({ path }) => ({ path, access: WorkspaceAccess.Ask })),
   });
   let contents = "";

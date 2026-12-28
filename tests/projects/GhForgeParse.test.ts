@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import { ForgeErrorCode } from "@agent-harness/plugin-projects/ForgeAdapter";
-import type { IRateLimit } from "@agent-harness/plugin-projects/GhForgeParse";
-import { buildPrStack, parseDetail, parsePrView, parseRateLimit, parseRollupChecks, parseThreadPage } from "@agent-harness/plugin-projects/GhForgeParse";
+import { ForgeErrorCode } from "@agent-harness/project-git/ForgeAdapter";
+import type { IRateLimit } from "@agent-harness/project-git/GhForgeParse";
+import { buildPrStack, parseDetail, parsePrView, parseRateLimit, parseRollupChecks, parseThreadPage } from "@agent-harness/project-git/GhForgeParse";
 
 import { fixture, withNextPage } from "./helpers/Fixtures";
 

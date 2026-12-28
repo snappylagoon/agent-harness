@@ -1,3 +1,4 @@
+import "@agent-harness/host/PluginBindings";
 import { type FSWatcher, existsSync, readFileSync, statSync, watch } from "node:fs";
 import { basename, join, resolve } from "node:path";
 

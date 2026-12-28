@@ -1,6 +1,6 @@
 # Code review evals (offline)
 
-An offline harness for the code review pipeline. It runs paired cases through the REAL pure stages of `packages/plugin-code-review`
+An offline harness for the code review pipeline. It runs paired cases through the REAL pure stages of `plugins/code-review`
 (select, path normalise, anchor, dedupe, conservative filter, verify, gate) with a scripted fake model. It never calls a real model,
 a network or a credential. A real-model run is a later, separate job. It runs on every `bun test tests/code-review`.
 

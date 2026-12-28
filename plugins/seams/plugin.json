@@ -1,0 +1,36 @@
+{
+  "id": "seams",
+  "title": "Session seams",
+  "description": "Provides the session seams: embedding, access, files, screen, tenant, trace store and extractors.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "other",
+  "experimental": false,
+  "capabilities": [],
+  "entries": {
+    "Access": {
+      "name": "access"
+    },
+    "Embedding": {
+      "name": "embedding"
+    },
+    "Extractors": {
+      "name": "extractors"
+    },
+    "Files": {
+      "name": "files"
+    },
+    "LocalTranscriber": {
+      "name": "localTranscriber"
+    },
+    "Screen": {
+      "name": "screen"
+    },
+    "Tenant": {
+      "name": "tenant"
+    },
+    "TraceStore": {
+      "name": "traceStore"
+    }
+  }
+}

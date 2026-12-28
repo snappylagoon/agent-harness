@@ -9,13 +9,13 @@ const root = join(import.meta.dir, "..", "..");
 // Every plugin that opens a unit through the storage seam names its owner,
 // so a lease holder is never logged as "unlabelled".
 const OWNERS: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ["packages/plugin-tools/src/Files.ts", ["files.open"]],
-  ["packages/plugin-tools/src/Issues.ts", ["issues.open"]],
-  ["packages/plugin-tools/src/Memory.ts", ["memory.open"]],
-  ["packages/plugin-tools/src/Timers.ts", ["timers.open"]],
-  ["packages/plugin-tools/src/Worktrees.ts", ["worktrees.open"]],
-  ["packages/plugin-task-board/src/TaskBoard.ts", ["task_board.open"]],
-  ["packages/plugin-data/src/DataService.ts", ["data.service"]],
+  ["plugins/tools/src/Files.ts", ["files.open"]],
+  ["plugins/tools/src/Issues.ts", ["issues.open"]],
+  ["plugins/tools/src/Memory.ts", ["memory.open"]],
+  ["plugins/tools/src/Timers.ts", ["timers.open"]],
+  ["plugins/tools/src/Worktrees.ts", ["worktrees.open"]],
+  ["plugins/task-board/src/TaskBoard.ts", ["task_board.open"]],
+  ["plugins/data/src/DataService.ts", ["data.service"]],
 ];
 
 test.each(OWNERS)("%s opens its units with a label", (file, labels) => {

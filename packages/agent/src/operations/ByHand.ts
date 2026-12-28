@@ -8,9 +8,9 @@ import {
   OPERATIONS,
   type OperationId,
 } from "@agent-harness/core";
-import type { AiClassification, AiCommitSummary, AiDecision, AiFacts, AiSummary, AiTitle, AiTurnSummary } from "@agent-harness/core/operations/index";
-import type { AiOperationInput } from "@agent-harness/core/operations/Inputs";
-import { OperationTrigger } from "@agent-harness/core/operations/Run";
+import type { AiClassification, AiCommitSummary, AiDecision, AiFacts, AiSummary, AiTitle, AiTurnSummary } from "@agent-harness/core/Authoring";
+import type { AiOperationInput } from "@agent-harness/core/Authoring";
+import { OperationTrigger } from "@agent-harness/core/Authoring";
 import { isAgentContext, sentMessagesOf } from "../AgentSupport";
 import { compactContext } from "../default/nodes/Summarize";
 import type { CompactionOutcome } from "../default/nodes/Summarize";
@@ -22,7 +22,7 @@ import type { AiAgentContext } from "../records/Context";
 import { hiddenIds, knownFacts } from "../records/Messages";
 import { givenStatements } from "../records/Recall";
 import type { AiAgentDefaults } from "../Request";
-import { messagesOf } from "@agent-harness/core/operations/Inputs";
+import { messagesOf } from "@agent-harness/core/Authoring";
 import type { ClassifyInput, CommitSummaryInput, DecideInput, ExtractInput, InputExtras, SessionSummaryInput, TitleInput, TurnSummaryInput } from "./Chat";
 import type { ExecutorMap } from "./Executor";
 import { runOperation } from "./RunOperation";

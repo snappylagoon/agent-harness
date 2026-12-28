@@ -1,13 +1,9 @@
 import { z } from "zod";
 
-import { dropNulls, merged } from "@agent-harness/core/Base";
-import { AI_CACHE_TTLS } from "@agent-harness/core";
-import type { MergeRules } from "@agent-harness/core/Base";
-import {
-  AI_TEXT_KNOBS,
-  AiTextSelectionSchema,
-  selectionKnobs,
-} from "@agent-harness/core/generation/index";
+import { dropNulls, merged } from "@agent-harness/core/Authoring";
+import { AI_CACHE_TTLS } from "@agent-harness/core/Authoring";
+import type { MergeRules } from "@agent-harness/core/Authoring";
+import { AI_TEXT_KNOBS, AiTextSelectionSchema, selectionKnobs } from "@agent-harness/core/Authoring";
 import { AiPermissionSettingsSchema } from "../tools/Permissions";
 import { AiToolAccess, AiToolAccessSchema } from "../tools/Contract";
 import { AiGraphRoutingSchema } from "./Routing";

@@ -133,7 +133,7 @@ The Markdown report shows completion and responsiveness separately. The raw `wor
 
 One orchestrator session starts N sub-agents at once. N goes from `--from` to `--to` in steps of +1 (a linear ladder, `linearSteps` and `searchBreakingPoint({ linear: true })`: every step runs once, there is no bisection and no confirm run) and the run stops at the first failing step. That step is the breaking point; the capacity B is the largest passing N. Each step is one `runStress` run with `orch=1,answerer=1` and `--children N` (isolated data dir, mock model, below-normal priority, the run lock).
 
-The scripts (`packages/plugin-providers/src/StressScript.ts`; control line `{"script":"orch","children":N,"askShare":0.25}`):
+The scripts (`plugins/providers/src/StressScript.ts`; control line `{"script":"orch","children":N,"askShare":0.25}`):
 
 - `orch` is the lead. It uses `agent_start` to submit N assignments in batches of up to ten. Each task contains `@stress {"script":"orch_child","index":i,"askShare":s}` and a short brief. It then answers briefly, including on later turns that deliver child results.
 - `orch_child` (index i) is deterministic per index: a thinking block, 3 to 6 tool calls (`file_read` of `README.md` and `bash` `echo stress`, each in its own step), a final answer, then stop. A share `askShare` of the children (spread evenly: 0.25 is every 4th child) first calls `ask_user_question`; the `answerer` persona answers it.

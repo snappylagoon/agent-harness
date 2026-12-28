@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import { ProviderId } from "@agent-harness/core";
-import { CachedChangeRequestProvider } from "@agent-harness/plugin-projects/CachedChangeRequestProvider";
-import { CachedIssueTracker } from "@agent-harness/plugin-projects/CachedIssueTracker";
-import { ForgeCache, ForgeTtl } from "@agent-harness/plugin-projects/ForgeCache";
-import { GitPriority } from "@agent-harness/plugin-projects/GitScheduler";
-import { IssueState } from "@agent-harness/plugin-projects/ProviderTypes";
-import type { IssueQuery, RepoRef, TrackerSource } from "@agent-harness/plugin-projects/ProviderTypes";
+import { CachedChangeRequestProvider } from "@agent-harness/project-git/CachedChangeRequestProvider";
+import { CachedIssueTracker } from "@agent-harness/project-git/CachedIssueTracker";
+import { ForgeCache, ForgeTtl } from "@agent-harness/project-git/ForgeCache";
+import { GitPriority } from "@agent-harness/project-git/GitScheduler";
+import { IssueState } from "@agent-harness/project-git/ProviderTypes";
+import type { IssueQuery, RepoRef, TrackerSource } from "@agent-harness/project-git/ProviderTypes";
 import { FakeProvider } from "./helpers/FakeProvider";
 
 const SIGNAL = new AbortController().signal;

@@ -5,8 +5,8 @@ import { basename, join, relative, resolve, isAbsolute } from "node:path";
 import { WorkspaceFolderRefused, samePlace, validWorkspaceFolder } from "@agent-harness/agent";
 import { AiErrorCode, ProjectKind, ProviderId, ProjectRepoKind, ProjectRepoProbe, ProjectRepoSource, ProjectRole, systemClock } from "@agent-harness/core";
 import type { AiCaller, Clock } from "@agent-harness/core";
-import { dedupeKeys, parseCloneUrl, probeOrMarkerAsync, readRemotes, redactUrl, runGitAsync, sameRepo } from "@agent-harness/plugin-projects";
-import type { GitRunnerLike } from "@agent-harness/plugin-projects";
+import { dedupeKeys, parseCloneUrl, probeOrMarkerAsync, readRemotes, redactUrl, runGitAsync, sameRepo } from "@agent-harness/project-git";
+import type { GitRunnerLike } from "@agent-harness/project-git";
 
 import { ProjectAction, projectAllowed, withProjectPeople } from "../Access";
 import type { IAccessPolicy } from "../Access";

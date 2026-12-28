@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { addWorktree, branchTip, deleteBranchIfMerged, removeWorktree, runGit } from "@agent-harness/plugin-projects";
+import { addWorktree, branchTip, deleteBranchIfMerged, removeWorktree, runGit } from "@agent-harness/project-git";
 
 const temp: string[] = [];
 afterEach(() => {

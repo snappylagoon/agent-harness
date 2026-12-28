@@ -1,4 +1,5 @@
-import { assertNever, newId } from "@agent-harness/core";
+import { newId } from "@agent-harness/core/Authoring";
+import { assertNever } from "@agent-harness/protocol/Never";
 import type { Init } from "./Init";
 
 export const DEFAULT_TENANT = "default";

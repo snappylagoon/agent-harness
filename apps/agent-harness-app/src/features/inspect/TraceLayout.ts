@@ -1,4 +1,4 @@
-import { ASPECTS } from "../../../../../packages/core/src/operations/Names";
+import { ASPECTS } from "@agent-harness/core/OperationContracts";
 import type { InspectResult } from "./InspectPanel";
 
 export type TraceTurn = InspectResult["turns"][number];

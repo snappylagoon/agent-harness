@@ -1,5 +1,5 @@
 import { UsersIcon } from "lucide-react";
-import { COUNCIL_SESSION_TYPE } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_SESSION_TYPE } from "../../features/council/CouncilBindings";
 import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel } from "@/components/ui/dropdown-menu";
 import { disabledReason } from "../../features/chat/AgentPicker";
 import { initialNewSessionDraft } from "../../features/chat/NewSessionModelPrefs";

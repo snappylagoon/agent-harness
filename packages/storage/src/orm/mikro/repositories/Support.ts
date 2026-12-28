@@ -1,7 +1,7 @@
 
 import { AgentRole } from "@agent-harness/core";
 import { OPEN_TURN_STATES } from "@agent-harness/sessions";
-import type { Visibility } from "@agent-harness/sessions/Access";
+import type { Visibility } from "@agent-harness/sessions/Authoring";
 import type { Dialect, MikroUnit } from "../Unit";
 
 export function without<T extends object>(record: T, ...keys: readonly string[]): Record<string, unknown> {

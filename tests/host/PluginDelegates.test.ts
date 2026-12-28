@@ -82,7 +82,7 @@ describe("plugin delegate options in the host", () => {
 
 describe("the bundled issue-gate plugin owns the issue and task_folder arguments", () => {
   const GATE = "@agent-harness/plugin-issue-gate/IssueGate";
-  const FILE = pathToFileURL(`${import.meta.dir}/../../packages/plugin-issue-gate/src/IssueGate.ts`).href;
+  const FILE = pathToFileURL(`${import.meta.dir}/../../plugins/issue-gate/src/IssueGate.ts`).href;
   const boot = async (allow: Record<string, string[]> | undefined, module = GATE) =>
     await bootHarness({ plugins: [{ id: "gate", module }], baseUrl, reload: { cacheDir: project }, ...(allow === undefined ? {} : { allow }) });
   const BOTH = [PluginCapability.HooksGate, PluginCapability.DelegateOptions];

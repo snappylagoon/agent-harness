@@ -3,10 +3,10 @@ import { describe, expect, test } from "bun:test";
 import {
   CiStatus, GATE_RULES, GATE_STATUS_CONTEXT, STATUS_DESCRIPTION_MAX, applyWaiver, evaluateGate, gateStep, newGate,
   type GateCounts, type GateEventInput, type GateFinding, type GateInput, type GateMachine, type Waiver,
-} from "../../packages/plugin-code-review/src/Gate";
+} from "@agent-harness/plugin-code-review/Gate";
 import {
   BlockingReason, CommitStatusState, FindingCategory, FindingSeverity, FindingState, FindingVerdict, GateEvent, GateState, ReviewDepth, ReviewState,
-} from "../../packages/plugin-code-review/src/Names";
+} from "@agent-harness/plugin-code-review/Names";
 
 const SHA = "aaa111";
 const MEMBER = { isProjectMember: true };

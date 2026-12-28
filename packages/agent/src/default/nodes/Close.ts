@@ -1,8 +1,8 @@
 
-import { aiMessagesOpenToolUseIds } from "@agent-harness/core/generation/index";
+import { aiMessagesOpenToolUseIds } from "@agent-harness/core/Authoring";
 import { AiMessageSchema, AiRole, aiMessageFromText, type AiMessage, AiErrorCode } from "@agent-harness/core";
-import type { AiToolResult } from "@agent-harness/core/Messages";
-import { AiToolResultSchema } from "@agent-harness/core/Messages";
+import type { AiToolResult } from "@agent-harness/core/Authoring";
+import { AiToolResultSchema } from "@agent-harness/core/Authoring";
 import { AiToolCallState, aiToolCallMoved } from "../../tools/Call";
 import { AiToolErrorKind, AiToolErrorSchema, aiToolErrorForModel } from "../../tools/Contract";
 import { AiToolResultEvent } from "../../events/Kinds";
@@ -13,8 +13,9 @@ import { AiNode, AiNodeOutput } from "../../engine/Node";
 import type { AiNodeInput } from "../../engine/Node";
 import { AiEndingKind, aiEnding, aiGraphStepNow, emitEvent } from "../../engine/Step";
 import type { AiGraphStep } from "../../engine/Step";
+import { CANCELED_TEXT } from "../../SessionText";
 
-export const CANCELED_TEXT = "Request canceled";
+export { CANCELED_TEXT };
 
 export class Close extends AiNode {
   constructor(name?: string | null) {

@@ -1,5 +1,5 @@
 
-import type { AiMessage } from "@agent-harness/core/Messages";
+import type { AiMessage } from "@agent-harness/core/Authoring";
 import type { SessionRun } from "./Run";
 import { type AnswerAgainInput, type AnswerAgainOutput, answerAgain } from "./SessionRegeneration";
 import type { SessionEnv } from "./Support";

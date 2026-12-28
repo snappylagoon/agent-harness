@@ -1,7 +1,7 @@
 import { HARNESS_IDS } from "@agent-harness/core/Harnesses";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { aiReasoningEffortOf, localReasoningChoice } from "@agent-harness/core/ModelSelection";
-import { MemberKind, type Member } from "@agent-harness/plugin-council/Ui";
+import { MemberKind, type Member } from "./CouncilBindings";
 
 import { HarnessSection } from "../chat/HarnessSelector";
 import { composerHarnessChoices, harnessModelRows } from "../chat/HarnessSelectorModel";

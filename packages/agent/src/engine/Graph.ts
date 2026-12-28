@@ -1,9 +1,9 @@
 
-import { AiRole, aiMessageFromText, assertNever, type AiCallError, AiErrorCode } from "@agent-harness/core";
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
+import { AiRole, aiMessageFromText, assertNever, type AiCallError, AiErrorCode } from "@agent-harness/core/Authoring";
+import { AiCallErrorKind } from "@agent-harness/core/Authoring";
 import { aiSteer } from "./Steering";
-import { aiCallError, aiMessagesOpenToolUseIds } from "@agent-harness/core/generation/index";
-import { log } from "@agent-harness/core/generation/index";
+import { aiCallError, aiMessagesOpenToolUseIds } from "@agent-harness/core/Authoring";
+import { log } from "@agent-harness/core/Authoring";
 import {
   AiAgentCommandName,
   AiBudgetCheckedEvent,

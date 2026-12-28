@@ -1,4 +1,4 @@
-import { SkillReferenceSource, SkillReferenceStatus } from "../../../../../packages/core/src/SkillReferences";
+import { SkillReferenceSource, SkillReferenceStatus } from "@agent-harness/core/SkillContracts";
 import { withQuery } from "../../lib/Hash";
 import { SETTINGS_PATH, settingsAddress } from "./SettingsNav";
 

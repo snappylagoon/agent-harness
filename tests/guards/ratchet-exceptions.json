@@ -11,7 +11,7 @@
   },
   "dup:newId": {
     "packages/kernel/src/Provenance.ts": 1,
-    "packages/plugin-tools/src/Runtime.ts": 1
+    "plugins/tools/src/Runtime.ts": 1
   },
   "dup:truncation": {
     "packages/agent/src/tools/JobsMemory.ts": 1,
@@ -55,38 +55,9 @@
     "\"{string} is in the team {string}\"": 1,
     "\"{string} of tenant {string} calls {string} with\"": 1
   },
-  "deepImport": {
-    "agent->core": 242,
-    "harnesses->agent": 20,
-    "harnesses->core": 42,
-    "host->agent": 2,
-    "host->core": 1,
-    "host->sessions": 14,
-    "host->storage": 1,
-    "plugin-agent->agent": 10,
-    "plugin-agent->core": 3,
-    "plugin-clock->core": 2,
-    "plugin-harnesses->agent": 3,
-    "plugin-prompts->core": 4,
-    "plugin-providers->core": 12,
-    "plugin-seams->sessions": 6,
-    "plugin-skills->agent": 2,
-    "plugin-storage->sessions": 1,
-    "plugin-storage->storage": 2,
-    "plugin-tools->agent": 5,
-    "plugin-tools->plugin-providers": 1,
-    "plugin-tools->sessions": 4,
-    "sessions->agent": 86,
-    "sessions->core": 138,
-    "storage->agent": 2,
-    "storage->sessions": 50,
-    "storage-mikro-libsql->storage": 5,
-    "storage-mikro-postgres->storage": 3,
-    "storage-mikro-sqlite->storage": 4
-  },
+  "deepImport": {},
   "sm:lifecycleFlags": {
     "apps/agent-harness-app/src/demo/Backend.ts": 1,
-    "apps/agent-harness-app/src/features/chat/QueueMenu.tsx": 1,
     "packages/agent/src/tools/Execution.ts": 1
   },
   "sm:statusNullable": {
@@ -95,9 +66,9 @@
     "apps/agent-harness-app/src/demo/Queue.ts": 1,
     "apps/agent-harness-app/src/feed/Reducer.ts": 1,
     "apps/agent-harness-app/src/feed/TurnView.ts": 1,
-    "apps/agent-harness-client-sdk/src/AgentError.ts": 1,
-    "apps/agent-harness-client-sdk/src/Client.ts": 1,
-    "apps/agent-harness-client-sdk/src/Types.ts": 1,
+    "sdks/agent-harness-client-sdk/src/AgentError.ts": 1,
+    "sdks/agent-harness-client-sdk/src/Client.ts": 1,
+    "sdks/agent-harness-client-sdk/src/Types.ts": 1,
     "packages/agent/src/engine/Node.ts": 1,
     "packages/agent/src/tools/Jobs.ts": 1,
     "packages/agent/src/Turn.ts": 1,
@@ -122,7 +93,7 @@
   },
   "sm:loadingFailed": {},
   "sm:unclosedSwitch": {
-    "apps/agent-harness-client-sdk/src/Socket.ts": 2,
+    "sdks/agent-harness-client-sdk/src/Socket.ts": 2,
     "packages/sessions/src/services/SessionContext.ts": 1,
     "packages/sessions/src/SessionJournal.ts": 1
   },
@@ -136,41 +107,24 @@
   "bundleDirLookup": {
     "apps/agent-harness-api/src/ManagedDesktopEntry.ts": 2,
     "apps/agent-harness-api/src/Version.ts": 1,
-    "packages/ui-sdk/src/BuildCli.ts": 1,
-    "packages/ui-sdk/src/Members.ts": 1,
-    "packages/ui-sdk/src/Template.ts": 1
+    "sdks/agent-harness-ui-sdk/src/BuildCli.ts": 1,
+    "sdks/agent-harness-ui-sdk/src/Members.ts": 1,
+    "sdks/agent-harness-ui-sdk/src/Template.ts": 1
   },
   "spawnWindowsHide": {
     "packages/host/src/terminals/BunPtyDriver.ts": 1
   },
   "sessionAccess": {},
   "pluginJson": {},
-  "pluginRelativeEscape": {
-    "packages/plugin-agents/src/Directory.ts": 1,
-    "packages/plugin-skills/src/Internal.ts": 1
-  },
-  "pluginDeepImport": {
-    "plugin-agent->agent": 10,
-    "plugin-agent->core": 3,
-    "plugin-clock->core": 2,
-    "plugin-harnesses->agent": 3,
-    "plugin-prompts->core": 4,
-    "plugin-providers->core": 12,
-    "plugin-seams->sessions": 6,
-    "plugin-skills->agent": 2,
-    "plugin-storage->sessions": 1,
-    "plugin-storage->storage": 2,
-    "plugin-tools->agent": 5,
-    "plugin-tools->plugin-providers": 1,
-    "plugin-tools->sessions": 4
-  },
+  "pluginRelativeEscape": {},
+  "pluginDeepImport": {},
   "syncSpawn": {
     "apps/agent-harness-api/src/Version.ts": 1,
     "packages/agent/src/tools/WindowsEnvironment.ts": 1,
     "packages/harnesses/src/availability/Probe.ts": 1,
-    "packages/plugin-projects/src/Git.ts": 2,
-    "packages/plugin-projects/src/UserEnv.ts": 1,
-    "packages/plugin-skills/src/Directory.ts": 1,
+    "plugins/skills/src/Directory.ts": 1,
+    "packages/project-git/src/Git.ts": 2,
+    "packages/project-git/src/UserEnv.ts": 1,
     "packages/sessions/src/selfedit/NativeProcess.ts": 1,
     "packages/sessions/src/selfedit/ProcessIdentity.ts": 1
   }

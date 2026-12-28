@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { FindingCategory, FindingSeverity, FindingVerdict } from "../../packages/plugin-code-review/src/Names";
-import type { FiledFinding } from "../../packages/plugin-code-review/src/Finding";
+import { FindingCategory, FindingSeverity, FindingVerdict } from "@agent-harness/plugin-code-review/Names";
+import type { FiledFinding } from "@agent-harness/plugin-code-review/Finding";
 import {
   DEFAULT_PROTECTED_TOPICS, EVIDENCE_MAX_CALLERS, EVIDENCE_TOTAL_CUT, adversaryTargets, applyVerdicts, balanced, buildEvidencePack, conservativeFilter,
   fixUsable, stripUnusableFix,
-} from "../../packages/plugin-code-review/src/Verify";
-import type { EvidenceReader, Judgement, VerdictEntry } from "../../packages/plugin-code-review/src/Verify";
+} from "@agent-harness/plugin-code-review/Verify";
+import type { EvidenceReader, Judgement, VerdictEntry } from "@agent-harness/plugin-code-review/Verify";
 
 const f = (extra: Partial<FiledFinding> = {}): FiledFinding => ({
   path: "src/a.ts", content: "problem", existing_code: "const x = load(a);", category: FindingCategory.Bug, severity: FindingSeverity.Medium, start_line: 20, end_line: 22, ...extra,

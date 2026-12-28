@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { COUNCIL_SESSION_LABEL } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_SESSION_LABEL } from "./CouncilBindings";
 
 import { useClient } from "../../client/ClientProvider";
 import { seedSession } from "../../screens/sessions/OptimisticSend";

@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import { PROVIDER_CAPABILITY_KEYS, ProviderId } from "@agent-harness/core";
-import type { ChangeRequestProvider } from "@agent-harness/plugin-projects/ChangeRequestProvider";
-import { ForgeErrorCode } from "@agent-harness/plugin-projects/ForgeAdapter";
-import type { IssueTracker } from "@agent-harness/plugin-projects/IssueTracker";
-import type { IssueRef, IssueSummary, RepoRef, TrackerSource } from "@agent-harness/plugin-projects/ProviderTypes";
+import type { ChangeRequestProvider } from "@agent-harness/project-git/ChangeRequestProvider";
+import { ForgeErrorCode } from "@agent-harness/project-git/ForgeAdapter";
+import type { IssueTracker } from "@agent-harness/project-git/IssueTracker";
+import type { IssueRef, IssueSummary, RepoRef, TrackerSource } from "@agent-harness/project-git/ProviderTypes";
 
 export interface IChangeRequestFixture {
   readonly provider: ChangeRequestProvider;

@@ -7,11 +7,11 @@ import {
   AiRole,
   type AiMessage,
   type AiStreamEvent,
-} from "@agent-harness/core";
-import { isAiTurn } from "@agent-harness/core/generation/Result";
-import type { AiUsage } from "@agent-harness/core/generation/Result";
-import type { AiContent } from "@agent-harness/core/Messages";
-import type { AiTool } from "@agent-harness/core/ToolDefinition";
+} from "@agent-harness/core/Authoring";
+import { isAiTurn } from "@agent-harness/core/Authoring";
+import type { AiUsage } from "@agent-harness/core/Authoring";
+import type { AiContent } from "@agent-harness/core/Authoring";
+import type { AiTool } from "@agent-harness/core/Authoring";
 
 
 export class GatewayRequestError extends Error {

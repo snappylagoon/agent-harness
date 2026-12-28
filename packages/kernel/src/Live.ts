@@ -27,3 +27,12 @@ export function liveClock(ctx: Context): IClockService {
     sleep: (seconds) => current()?.sleep(seconds) ?? new Promise<void>((done) => setTimeout(done, seconds * 1000)),
   };
 }
+
+const moduleKey = Symbol.for("@agent-harness/kernel/rootModules");
+export function setRootModules(root: Context, modules: Readonly<Record<string, object>>): void {
+  Object.defineProperty(root, moduleKey, { value: modules });
+}
+
+export function modulesOf(ctx: Context): Readonly<Record<string, object>> {
+  return Reflect.get(ctx.root ?? ctx, moduleKey) ?? {};
+}

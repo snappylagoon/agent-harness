@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { runGit, scanWorktrees } from "@agent-harness/plugin-projects";
+import { runGit, scanWorktrees } from "@agent-harness/project-git";
 import { WorktreeAdminWatcher } from "@agent-harness/host/taskfolders";
 import { EventType } from "@agent-harness/event-bus";
 import type { Bus } from "@agent-harness/event-bus";

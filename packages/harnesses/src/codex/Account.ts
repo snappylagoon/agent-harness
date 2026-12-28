@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { AcpConnection, acpDuplexFromNodeStreams } from "@agent-harness/acp";
-import { stopProcess } from "@agent-harness/agent";
-import { aiReasoningEffortFromStandard } from "@agent-harness/core";
+import { stopProcess } from "@agent-harness/agent/Authoring";
+import { aiReasoningEffortFromStandard } from "@agent-harness/core/Authoring";
 import { HarnessModelSource } from "../availability/Descriptors";
 import type { HarnessModelRow } from "../availability/Descriptors";
 import { harnessModelLimits } from "../availability/KnownModelLimits";

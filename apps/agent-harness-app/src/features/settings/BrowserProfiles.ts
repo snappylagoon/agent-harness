@@ -1,5 +1,5 @@
 
-import { BrowserAccessProfileMode } from "../../../../../packages/core/src/BrowserProfiles";
+import { BrowserAccessProfileMode } from "@agent-harness/core/ProfileContracts";
 
 export { BrowserAccessProfileMode };
 

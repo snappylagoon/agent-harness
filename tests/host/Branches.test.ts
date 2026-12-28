@@ -9,7 +9,7 @@ import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import { branchesList, branchesSwitch } from "@agent-harness/host/methods/Branches";
 import type { BranchesHost } from "@agent-harness/host/methods/Branches";
-import { GitPriority, runGit } from "@agent-harness/plugin-projects";
+import { GitPriority, runGit } from "@agent-harness/project-git";
 
 
 setDefaultTimeout(60_000);

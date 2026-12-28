@@ -1,5 +1,5 @@
-import { AiRole, aiMessageExtensions, aiMessageToolResults, aiMessageToolUses } from "@agent-harness/core/Messages";
-import type { AiMessage, AiToolResult } from "@agent-harness/core/Messages";
+import { AiRole, aiMessageExtensions, aiMessageToolResults, aiMessageToolUses } from "@agent-harness/core/Authoring";
+import type { AiMessage, AiToolResult } from "@agent-harness/core/Authoring";
 import { AiToolCallSchema, AiToolCallState } from "../tools/Call";
 import type { AiToolCall } from "../tools/Call";
 import { AiToolErrorKind } from "../tools/Contract";

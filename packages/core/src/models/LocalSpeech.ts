@@ -1,6 +1,6 @@
 import { MODEL_CATALOGUE } from "../SpeechCatalogue";
-import { TRANSCRIBE_CPP } from "../bindings/index";
-import { AiProviderModelSchema } from "./Catalogue";
+import { TRANSCRIBE_CPP } from "../bindings/Names";
+import { AiProviderModelSchema } from "./Cards";
 import type { ModelFiles } from "./File";
 import { parseModelLabs, parseModelProviders } from "./File";
 

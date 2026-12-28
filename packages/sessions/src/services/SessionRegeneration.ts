@@ -1,8 +1,8 @@
 
 import type { AiAgentConfig, AiAgentResponse } from "@agent-harness/agent";
-import type { AiCaller } from "@agent-harness/core/Caller";
-import { AiMessageSchema, AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
-import type { AiMessage } from "@agent-harness/core/Messages";
+import type { AiCaller } from "@agent-harness/core/Authoring";
+import { AiMessageSchema, AiRole, aiMessageFromText } from "@agent-harness/core/Authoring";
+import type { AiMessage } from "@agent-harness/core/Authoring";
 import { SessionAction } from "../Access";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
 import { specOf } from "../Spec";

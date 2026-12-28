@@ -1,6 +1,6 @@
 import { assertNever, isBackgroundJobHandle } from "@agent-harness/client-sdk";
-import { TurnTrigger } from "../../../../../packages/core/src/TurnTrigger";
-import { AGENT_SESSION, AGENT_STOP, SEND_MESSAGE } from "../../../../../packages/core/src/AgentTalk";
+import { TurnTrigger } from "@agent-harness/core/ConversationContracts";
+import { AGENT_SESSION, AGENT_STOP, SEND_MESSAGE } from "@agent-harness/core/ConversationContracts";
 import { Fragment, useCallback, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -12,7 +12,7 @@ import { Message, MessageContent, MessageFooter } from "@/components/ui/message"
 import { MessageRow } from "./MessageReveal";
 import { AgentBlockKind, parseAgentBlock } from "./AgentBlocks";
 import { CouncilResult } from "../council/CouncilResult";
-import { COUNCIL_SESSION_TYPE, MemberKind, RunPhase, type CouncilRun } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_SESSION_TYPE, MemberKind, RunPhase, type CouncilRun } from "../council/CouncilBindings";
 import type { AgentBlock } from "./AgentBlocks";
 import { BlockBubble } from "./MessageBubble";
 import { UserMessageBubble } from "./UserMessageBubble";

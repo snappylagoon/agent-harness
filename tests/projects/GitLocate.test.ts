@@ -14,7 +14,7 @@ import {
   runGit,
   scanWorktrees,
   setGitResolver,
-} from "@agent-harness/plugin-projects";
+} from "@agent-harness/project-git";
 
 setDefaultTimeout(60_000);
 

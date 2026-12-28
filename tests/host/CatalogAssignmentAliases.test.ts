@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { AgentRole, DEFAULT_ASSIGNMENT_REVIEW } from "@agent-harness/core";
 import { boundAgentOverlay, catalogLeadOf, leadAssignableAgentIds, catalogAssignmentName, catalogDelegateName } from "@agent-harness/host/BoundAgent";
+import { hostCouncil } from "../../packages/host/src/CouncilBindings";
 import { codeDefaults } from "@agent-harness/host";
 
 test.each([
@@ -40,7 +41,7 @@ test.each([
     tools: { ids: () => [] },
     get: () => undefined,
   } as unknown as Parameters<typeof boundAgentOverlay>[0];
-  const overlay = boundAgentOverlay(root);
+  const overlay = boundAgentOverlay(root, hostCouncil);
   const options = {
     personalityResolved: true,
     binding: {

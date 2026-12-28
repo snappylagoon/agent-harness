@@ -1,11 +1,12 @@
 
-import { AiRole } from "@agent-harness/core/Messages";
+import { AiRole } from "@agent-harness/core/Authoring";
 import { jsonKey } from "./Support";
-import type { SessionMessage } from "@agent-harness/sessions";
-import type { ISessionMessageRepository } from "@agent-harness/sessions/repositories/Messages";
+import type { SessionMessage, ISessionUnitOfWork } from "@agent-harness/sessions";
 import { SessionMessageEntity } from "../Entities";
 import { inClauses, rawRowMapper, rawRowsOfClauses, rawRowsOfTurns } from "../RawRows";
 import type { MikroUnit } from "../Unit";
+
+type ISessionMessageRepository = ISessionUnitOfWork["messages"];
 
 export class MikroSessionMessageRepository implements ISessionMessageRepository {
   constructor(private readonly unit: MikroUnit) {}

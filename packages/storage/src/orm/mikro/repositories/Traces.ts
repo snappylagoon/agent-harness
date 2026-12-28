@@ -1,9 +1,10 @@
 
-import type { SessionTurnTrace } from "@agent-harness/sessions";
-import type { ISessionTraceRepository } from "@agent-harness/sessions/repositories/Traces";
+import type { SessionTurnTrace, ISessionUnitOfWork } from "@agent-harness/sessions";
 import { SessionTurnTraceEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 import { without } from "./Support";
+
+type ISessionTraceRepository = ISessionUnitOfWork["traces"];
 
 export class MikroSessionTraceRepository implements ISessionTraceRepository {
   constructor(private readonly unit: MikroUnit) {}

@@ -1,0 +1,14 @@
+{
+  "id": "clock",
+  "title": "Clock",
+  "description": "Tells agents the time. It has a system clock and a manual clock for tests.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "other",
+  "experimental": false,
+  "capabilities": [],
+  "entries": {
+    "System": { "name": "clock-system" },
+    "Manual": { "name": "clock-manual" }
+  }
+}

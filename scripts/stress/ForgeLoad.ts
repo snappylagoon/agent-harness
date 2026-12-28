@@ -4,7 +4,7 @@
 import { ForgeWatcher } from "../../packages/host/src/methods/ForgeWatcher";
 import type { IForgeWatchKey } from "../../packages/host/src/methods/ForgeWatcher";
 import { systemClock } from "../../packages/host/src/taskfolders";
-import { GitPriority, forgeQueueDepth, scheduleForge } from "../../packages/plugin-projects/src";
+import { GitPriority, forgeQueueDepth, scheduleForge } from "@agent-harness/project-git";
 import { loadBudgets } from "./Budgets";
 import { stats } from "./HostLogTail";
 

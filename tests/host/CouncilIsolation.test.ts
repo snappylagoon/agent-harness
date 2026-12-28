@@ -8,7 +8,8 @@ import type { AiCaller } from "@agent-harness/core";
 import type { IHost } from "@agent-harness/host";
 import { SHARED_NATIVE_WARNING, SHARED_NO_GIT_WARNING, SHARED_OPTION_WARNING, changedFilesOf, memberFolderName, memberIndexOf, memberWorktreePlan, recordCouncilWorktree, releaseCouncilWorktrees } from "@agent-harness/host/CouncilWorktrees";
 import { MemberKind, MemberIsolation } from "@agent-harness/plugin-council";
-import { runGit } from "@agent-harness/plugin-projects";
+import { runGit } from "@agent-harness/project-git";
+import { hostCouncil } from "../../packages/host/src/CouncilBindings";
 
 const caller = { id: "ann" } as unknown as AiCaller;
 let base: string;
@@ -31,6 +32,7 @@ function hostOf(options: { repoKind?: ProjectRepoKind; bound?: boolean } = {}) {
     },
   };
   const host = {
+    council: hostCouncil,
     withReadEnv: async (work: (env: unknown) => Promise<unknown>) => await work({ uow }),
     removeProjectWorkspace: async (input: { name: string }) => { removed.push(input.name); },
   } as unknown as IHost;

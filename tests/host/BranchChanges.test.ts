@@ -9,7 +9,7 @@ import type { IHost } from "@agent-harness/host";
 import { branchChangesDiff, branchChangesList } from "@agent-harness/host/methods/BranchChanges";
 import type { BranchChangesHost } from "@agent-harness/host/methods/BranchChanges";
 import { SnapshotOff } from "@agent-harness/host/Snapshots";
-import { BRANCH_DIFF_MAX_FILES, runGit } from "@agent-harness/plugin-projects";
+import { BRANCH_DIFF_MAX_FILES, runGit } from "@agent-harness/project-git";
 
 
 setDefaultTimeout(60_000);

@@ -1,0 +1,24 @@
+{
+  "name": "@agent-harness/plugin-skills",
+  "version": "0.1.0",
+  "description": "Skills: loads skills and commands from folders, authors new skills and holds the internal skills.",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./Directory": "./src/Directory.ts",
+    "./Authored": "./src/Authored.ts",
+    "./Internal": "./src/Internal.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@agent-harness/plugin-sdk": "^0.1.0",
+    "@deepseek-ai/cordis": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

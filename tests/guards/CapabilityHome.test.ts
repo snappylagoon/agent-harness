@@ -16,7 +16,7 @@ const CAPABILITY = new RegExp(`["'\`](?:${underscored})(?::[^"'\`]*)?["'\`]`, "g
 
 describe("capability wire strings are spelled in their home", () => {
   test("capability names", () => {
-    expect(matchesOutside(CAPABILITY, ["kernel/src/Capabilities.ts", ...CATALOGUE])).toEqual({});
+    expect(matchesOutside(CAPABILITY, ["protocol/src/PluginCapabilities.ts", ...CATALOGUE])).toEqual({});
   }, 60_000);
 
   test("capability_denied", () => {

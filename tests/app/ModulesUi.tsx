@@ -18,7 +18,7 @@ import { CRASH_LIMIT } from "@agent-harness/app/slots/Crashes";
 import { UiSlot, createSlotRegistry } from "@agent-harness/app/slots/Slots";
 import type { AnyContribution } from "@agent-harness/app/slots/Slots";
 
-import { UI_SDK_COMPONENTS } from "../../packages/ui-sdk/src/Components";
+import { UI_SDK_COMPONENTS } from "@agent-harness/ui-sdk/Components";
 import { cleanup, render, waitFor } from "./Dom";
 
 

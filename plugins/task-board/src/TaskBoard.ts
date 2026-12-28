@@ -1,0 +1,123 @@
+import { z } from "zod";
+
+import { PluginCapability, definePlugin, registerAssignmentOptions, registerHook } from "@agent-harness/plugin-sdk";
+import type { Context } from "@agent-harness/plugin-sdk";
+import { liveAccess, liveTenant, reviewRequiredFor, getTaskBoardBindings } from "./HostBindings";
+import { scrubPatterns, registerRuntime, issueTools } from "./HostBindings";
+import type { ISessionUnitOfWork, LookupUnit } from "@agent-harness/plugin-sdk";
+
+import { registerTaskBoardAgentExtensions } from "./AgentExtensions";
+import { ISSUE_GATE_ASSIGNMENT_OPTIONS_ID, ISSUE_GATE_HOOK_ID, ISSUE_GATE_MATCHER, issueGateDecision } from "./Gate";
+import { TaskBoardService } from "./Service";
+import { registerTaskBoardSkills } from "./Skills";
+import { registerTaskBoardUi } from "./Ui";
+
+export const TaskBoardOptionsSchema = z.strictObject({
+  tenant: z.string().min(1).optional(),
+  timeoutSeconds: z.number().gt(0).optional(),
+  prefix: z.string().optional(),
+});
+export type TaskBoardOptions = z.input<typeof TaskBoardOptionsSchema>;
+
+interface IStorageSeam {
+  unitOfWork(label?: string): Promise<ISessionUnitOfWork>;
+}
+
+function storageOf(ctx: Context): IStorageSeam {
+  const seam = (ctx.root as unknown as { storage?: Partial<IStorageSeam> }).storage;
+  if (seam === undefined || typeof seam.unitOfWork !== "function") {
+    throw new Error("task-board reads the `storage` seam, and no storage plugin is mounted");
+  }
+  return seam as IStorageSeam;
+}
+
+export default definePlugin<TaskBoardOptions>({
+  name: "task-board",
+  inject: ["tools", "skills", "hooks", "assignableAgents", "ui"],
+  capabilities: [
+    PluginCapability.ContributeTools,
+    PluginCapability.ContributeSkills,
+    PluginCapability.ContributeUi,
+    PluginCapability.HooksGate,
+    PluginCapability.AssignmentOptions,
+  ],
+  async apply(ctx, options) {
+    getTaskBoardBindings();
+    const given = TaskBoardOptionsSchema.parse(options ?? {});
+    const rowId = (ctx.fiber as { entry?: { id: string } }).entry?.id ?? "task-board";
+    const lifecycle = ctx.root.get("pluginLifecycle");
+
+    new TaskBoardService(ctx, {
+      ...(given.tenant === undefined ? {} : { tenant: given.tenant }),
+      ...(lifecycle === undefined ? {} : { tracker: { acquireRun: () => lifecycle.retain(rowId) } }),
+    });
+
+    const open = async (): Promise<LookupUnit> => {
+      const uow = await storageOf(ctx).unitOfWork("task_board.open");
+      return { uow, release: async () => await uow.commit() };
+    };
+
+    const runtimes = issueTools({
+      open,
+      tenant: given.tenant === undefined ? liveTenant(ctx) : given.tenant,
+      policy: liveAccess(ctx),
+      scrub: (text) => scrubPatterns(text).text,
+      reviewRequired: async (_projectId, sessionId, uow) => await reviewRequiredFor(uow, sessionId),
+      ...(given.timeoutSeconds === undefined ? {} : { timeoutSeconds: given.timeoutSeconds }),
+    });
+    for (const runtime of runtimes) {
+      await registerRuntime(ctx, runtime, given.prefix);
+    }
+
+    let surfaceDisposers: (() => void)[] = [];
+    const mountNewSurfaces = (): void => {
+      if (surfaceDisposers.length > 0) {
+        return;
+      }
+      surfaceDisposers = [
+        registerHook(ctx, {
+          id: ISSUE_GATE_HOOK_ID,
+          event: "pre_tool_use",
+          kind: "gate",
+          matcher: ISSUE_GATE_MATCHER,
+          handler: async (payload, call) => {
+            const p = payload as { tool_input?: unknown; session_id?: string | null };
+            return (await issueGateDecision({ toolInput: p.tool_input, sessionId: p.session_id ?? null, lookups: call.lookups })) ?? undefined;
+          },
+        }),
+        registerAssignmentOptions(ctx, {
+          id: ISSUE_GATE_ASSIGNMENT_OPTIONS_ID,
+          options: (scope) => (scope.projectId === null ? {} : { issue: "optional", taskFolder: "optional" }),
+        }),
+        registerTaskBoardSkills(ctx),
+        registerTaskBoardAgentExtensions(ctx),
+        registerTaskBoardUi(ctx),
+      ];
+    };
+    const unmountNewSurfaces = (): void => {
+      const current = surfaceDisposers;
+      surfaceDisposers = [];
+      for (const dispose of current) {
+        try {
+          dispose();
+        } catch {
+        }
+      }
+    };
+
+    mountNewSurfaces();
+    if (lifecycle !== undefined) {
+      const offDrain = lifecycle.onDrain(rowId, (draining: boolean) => {
+        if (draining) {
+          unmountNewSurfaces();
+        } else {
+          mountNewSurfaces();
+        }
+      });
+      ctx.effect(() => () => {
+        offDrain();
+        unmountNewSurfaces();
+      });
+    }
+  },
+});

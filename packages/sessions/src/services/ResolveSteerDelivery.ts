@@ -1,7 +1,7 @@
-import type { AiCaller } from "@agent-harness/core/Caller";
-import { newId } from "@agent-harness/core/Ids";
-import { aiMessageWithId } from "@agent-harness/core/Messages";
-import { jsonCopy } from "@agent-harness/core/JsonCopy";
+import type { AiCaller } from "@agent-harness/core/Authoring";
+import { newId } from "@agent-harness/core/Authoring";
+import { aiMessageWithId } from "@agent-harness/core/Authoring";
+import { jsonCopy } from "@agent-harness/core";
 import { SessionAction } from "../Access";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
 import {

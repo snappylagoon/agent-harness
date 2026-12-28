@@ -2,22 +2,18 @@
 import { AiErrorCode, CommandErrorCode, InspectErrorCode, SCRIPT_TOOL_PREFIX, SKILL_TURN_TOOLS, SkillReferenceSource, DEFAULT_TOKEN_COUNT_METHOD, type TokenCountMethod, assertNever, countTexts } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { SkillOrigin } from "@agent-harness/core/SkillOrigin";
-import { CommandKind, CommandRequires, PluginCategory, PluginStatus, loadPluginManifest, manifestFolderOf, pluginKind } from "@agent-harness/kernel";
+import { CommandKind, CommandRequires, PluginCategory, PluginStatus, legacyPluginSource, loadPluginManifest, manifestFolderOf, pluginKind } from "@agent-harness/kernel";
 import type { PluginKind } from "@agent-harness/kernel";
 import type { CommandValues, ICommandArgument, ISkillEntry, IVersionApplier, PluginTrust, RegistryKey, TurnToolRow, TurnToolsQuery } from "@agent-harness/kernel";
 import type { IPluginCapabilityRow } from "../PluginGrants";
 import { nativeHalfOf } from "./NativeHalf";
 import type { PluginNativeHalf } from "./NativeHalf";
-import { CommandStanding, DEFAULT_COMMAND_POLICY, ResolutionKind, argumentHint, buildCatalogue, describeProblem, disabledReason, requiresOf, resolveCommand } from "@agent-harness/plugin-commands";
-import type { ICommandPolicy, ICommandRow, ICommandSource, Resolution } from "@agent-harness/plugin-commands";
+import type * as CommandContract from "@agent-harness/plugin-commands";
+import type { CommandStanding, ICommandPolicy, ICommandRow, ICommandSource, Resolution } from "@agent-harness/plugin-commands";
 import { aiSkillInvoke, skillSummary } from "@agent-harness/agent";
 import { aiSkillRender } from "@agent-harness/agent/skills";
 import type { AiSkill } from "@agent-harness/agent";
-import { liveAccess } from "@agent-harness/plugin-seams/Access";
-import { countBroken, resolveSkillReferences } from "@agent-harness/plugin-skills";
 import type { IReferenceServer, IRegistryTool, ISkillReferenceScope, ISkillReferences } from "@agent-harness/plugin-skills";
-import { SKILL_NAME_RULE, renameSkillFolder, writeSkillFolder } from "@agent-harness/plugin-skills/Authored";
-import { readSkillFiles, readSkillFolder, skillFolderSnapshot } from "@agent-harness/plugin-skills/Directory";
 import type { ISkillFolderEntry, SkillsFiles } from "@agent-harness/plugin-skills/Directory";
 import type { PluginOrigin } from "@agent-harness/protocol/wire";
 import type { ICommandGate, Session } from "@agent-harness/sessions";
@@ -31,6 +27,8 @@ import { fileURLToPath } from "node:url";
 
 import type { IHost } from "../Host";
 import { mayOffer } from "../PluginTurnTools";
+import type { HostCommands } from "../HostCommands";
+import type { HostSkills } from "../HostSkills";
 import { scanProjectContext } from "../ProjectContext";
 import type { DiscoveredFolderSkill } from "../ProjectContext";
 import { sessionWorkspace } from "../Workspace";
@@ -53,7 +51,7 @@ type CommandState = {
 
 async function stateFor(host: IHost, env: SessionEnv, session: Session | null, caller: AiCaller, holds: CommandHolds): Promise<CommandState> {
   const root = host.kernel.root;
-  const settings = session === null ? DEFAULT_COMMAND_POLICY : await effectiveCommandSettings(env, session);
+  const settings = session === null ? host.commands.defaultPolicy : await effectiveCommandSettings(env, session);
   const registered: ICommandSource[] = root.commands.list().map(({ id, entry, owner }) => ({ id, entry, plugin: owner ?? null }));
   const mayDo = {
     [CommandRequires.View]: session === null || (await sessionAccess(env, caller, session, SessionAction.View)),
@@ -71,7 +69,7 @@ async function stateFor(host: IHost, env: SessionEnv, session: Session | null, c
     }
   };
   return {
-    catalogue: buildCatalogue(registered),
+    catalogue: host.commands.buildCatalogue(registered),
     policy: { enabled: settings.enabled, disabled: settings.disabled },
     permits: (requires) => holds(requires) && may(requires),
   };
@@ -105,8 +103,8 @@ export async function listCommands(host: IHost, input: ListCommandsInput): Promi
     const state = await stateFor(host, env, session, input.caller, input.holds ?? allowAll);
     return {
       items: state.catalogue.map((row) => {
-        const off = disabledReason(row, state.policy);
-        const requires = requiresOf(row.entry);
+        const off = host.commands.disabledReason(row, state.policy);
+        const requires = host.commands.requiresOf(row.entry);
         return {
           id: row.id,
           name: row.name,
@@ -114,7 +112,7 @@ export async function listCommands(host: IHost, input: ListCommandsInput): Promi
           description: row.entry.description,
           kind: row.entry.kind,
           arguments: row.entry.arguments ?? [],
-          argumentHint: argumentHint(row.entry),
+          argumentHint: host.commands.argumentHint(row.entry),
           plugin: row.plugin,
           origin: row.origin,
           enabled: off === null,
@@ -147,31 +145,34 @@ export type CommandRunOutput =
 
 const slashless = (name: string): string => (name.startsWith("/") ? name.slice(1) : name);
 
-function refusalOf(resolution: Exclude<Resolution, { readonly kind: typeof ResolutionKind.Resolved }>): SessionRefused | SessionForbidden | SessionNotFound {
+type ResolutionOf<K extends CommandContract.ResolutionKind> = Extract<Resolution, { readonly kind: K }>;
+
+function refusalOf(resolution: Exclude<Resolution, ResolutionOf<typeof CommandContract.ResolutionKind.Resolved>>, commands: HostCommands): SessionRefused | SessionForbidden | SessionNotFound {
+  const kinds = commands.resolutionKind;
   switch (resolution.kind) {
-    case ResolutionKind.Unknown:
+    case kinds.Unknown:
       return new SessionNotFound(CommandErrorCode.NotFound, `no command /${resolution.name}${resolution.suggestions.length === 0 ? "" : `: did you mean ${resolution.suggestions.map((one) => `/${one}`).join(", ")}?`}`, {
         command: resolution.name,
         suggestions: resolution.suggestions,
       });
-    case ResolutionKind.Disabled:
+    case kinds.Disabled:
       return new SessionRefused(CommandErrorCode.Disabled, `/${resolution.command.name} is off in this session (${resolution.why})`, { command: resolution.command.name, reason: resolution.why });
-    case ResolutionKind.Forbidden:
+    case kinds.Forbidden:
       return new SessionForbidden(CommandErrorCode.Forbidden, `you may not run /${resolution.command.name}: it needs the right to ${resolution.requires} this session`, { command: resolution.command.name, requires: resolution.requires });
-    case ResolutionKind.InvalidArguments:
-      return new SessionRefused(CommandErrorCode.InvalidArguments, `/${resolution.command.name}: ${resolution.problems.map(describeProblem).join("; ")}`, {
+    case kinds.InvalidArguments:
+      return new SessionRefused(CommandErrorCode.InvalidArguments, `/${resolution.command.name}: ${resolution.problems.map(commands.describeProblem).join("; ")}`, {
         command: resolution.command.name,
-        hint: argumentHint(resolution.command.entry),
-        problems: resolution.problems.map((problem) => ({ kind: problem.kind, message: describeProblem(problem) })),
+        hint: commands.argumentHint(resolution.command.entry),
+        problems: resolution.problems.map((problem) => ({ kind: problem.kind, message: commands.describeProblem(problem) })),
       });
-    case ResolutionKind.NeedsConfirmation:
+    case kinds.NeedsConfirmation:
       return new SessionRefused(CommandErrorCode.NeedsConfirmation, `/${resolution.command.name} asks for confirmation: run it again with confirmed set`, { command: resolution.command.name });
     default:
       return assertNever(resolution, "command resolution");
   }
 }
 
-async function perform(host: IHost, input: RunCommandInput & { readonly sessionId: string }, resolution: Extract<Resolution, { readonly kind: typeof ResolutionKind.Resolved }>): Promise<CommandRunOutput> {
+async function perform(host: IHost, input: RunCommandInput & { readonly sessionId: string }, resolution: ResolutionOf<typeof CommandContract.ResolutionKind.Resolved>): Promise<CommandRunOutput> {
   const { command, plan } = resolution;
   host.kernel.root.provenance.record({ kind: "command", registry: "commands" satisfies RegistryKey, id: command.id, ref: input.sessionId });
   switch (plan.kind) {
@@ -192,11 +193,11 @@ export async function runCommand(host: IHost, input: RunCommandInput): Promise<C
   const resolution = await host.withEnv(async (env) => {
     const session = input.sessionId == null ? null : await loadSession(env, input.sessionId, input.caller);
     const state = await stateFor(host, env, session, input.caller, input.holds ?? allowAll);
-    return resolveCommand({ name: slashless(input.command), arguments: input.arguments ?? "", confirmed: input.confirmed === true, ...state });
+    return host.commands.resolve({ name: slashless(input.command), arguments: input.arguments ?? "", confirmed: input.confirmed === true, ...state });
   });
-  if (input.sessionId == null && resolution.kind === ResolutionKind.NeedsConfirmation && resolution.command.entry.kind !== CommandKind.Client) throw sessionRequired(resolution.command.name);
+  if (input.sessionId == null && resolution.kind === host.commands.resolutionKind.NeedsConfirmation && resolution.command.entry.kind !== CommandKind.Client) throw sessionRequired(resolution.command.name);
   switch (resolution.kind) {
-    case ResolutionKind.Resolved:
+    case host.commands.resolutionKind.Resolved:
       if (input.sessionId == null) {
         if (resolution.plan.kind !== CommandKind.Client) {
           throw sessionRequired(resolution.command.name);
@@ -204,12 +205,12 @@ export async function runCommand(host: IHost, input: RunCommandInput): Promise<C
         return { kind: CommandKind.Client, command: resolution.command.name, clientAction: resolution.plan.clientAction, arguments: resolution.plan.values };
       }
       return await perform(host, { ...input, sessionId: input.sessionId }, resolution);
-    case ResolutionKind.Unknown:
-    case ResolutionKind.Disabled:
-    case ResolutionKind.Forbidden:
-    case ResolutionKind.InvalidArguments:
-    case ResolutionKind.NeedsConfirmation:
-      throw refusalOf(resolution);
+    case host.commands.resolutionKind.Unknown:
+    case host.commands.resolutionKind.Disabled:
+    case host.commands.resolutionKind.Forbidden:
+    case host.commands.resolutionKind.InvalidArguments:
+    case host.commands.resolutionKind.NeedsConfirmation:
+      throw refusalOf(resolution, host.commands);
     default:
       return assertNever(resolution, "command resolution");
   }
@@ -244,7 +245,7 @@ function sessionSkillRows(host: IHost, sessionId?: string | null): readonly Sess
   if (roots.length === 0) {
     return mounted;
   }
-  const scanned = scanProjectContext({ roots }).skills;
+  const scanned = scanProjectContext({ roots }, host.skills).skills;
   if (scanned.length === 0) {
     return mounted;
   }
@@ -373,7 +374,7 @@ function referencesOf(host: IHost, rows: readonly { readonly id: string; readonl
     let references = cache.entries.get(key);
     if (references === undefined) {
       referenceResolutions.count += 1;
-      references = resolveSkillReferences({ allowedTools, body, tools: ownTools }, registry, servers, scoped.scope);
+      references = host.skills.resolveReferences({ allowedTools, body, tools: ownTools }, registry, servers, scoped.scope);
       cache.entries.set(key, references);
     }
     result.set(id, references);
@@ -449,7 +450,7 @@ export async function listSkills(host: IHost, input: { readonly caller: AiCaller
         origin,
         editable: folderOrigin === undefined && origin === SkillOrigin.User,
         referenceCount: found.tools.length + found.mcp_servers.length,
-        brokenCount: countBroken(found),
+        brokenCount: host.skills.countBroken(found),
         ...skillTokens(id, entry),
         ...(links.get(id) ?? NO_LINKS),
       };
@@ -466,13 +467,13 @@ export type SkillDetailed = SkillListed & {
   readonly references: ISkillReferences;
 };
 
-function sourceOf(entry: object, editable: boolean): { readonly skillMd: string | null; readonly files: Record<string, string> } {
+function sourceOf(entry: object, editable: boolean, skills: HostSkills): { readonly skillMd: string | null; readonly files: Record<string, string> } {
   const folder = (entry as Partial<ISkillFolderEntry>).directory;
   const path = folder === undefined ? null : join(folder, "SKILL.md");
   if (!editable || folder === undefined || path === null || !existsSync(path)) {
     return { skillMd: null, files: {} };
   }
-  return { skillMd: readFileSync(path, "utf8"), files: readSkillFiles(folder).files };
+  return { skillMd: readFileSync(path, "utf8"), files: skills.readFiles(folder).files };
 }
 
 export async function getSkill(host: IHost, name: string, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<SkillDetailed> {
@@ -498,13 +499,13 @@ function skillDetailed(host: IHost, name: string, scoped: ReferenceScope, sessio
     origin,
     editable: folderOrigin === undefined && origin === SkillOrigin.User,
     referenceCount: references.tools.length + references.mcp_servers.length,
-    brokenCount: countBroken(references),
+    brokenCount: host.skills.countBroken(references),
     ...skillTokens(name, entry),
     ...NO_LINKS,
     body: entry.render(),
     userInvocable: entry.userInvocable !== false,
     allowedTools: [...(entry.allowedTools ?? [])],
-    ...sourceOf(entry, folderOrigin === undefined && origin === SkillOrigin.User),
+    ...sourceOf(entry, folderOrigin === undefined && origin === SkillOrigin.User, host.skills),
     references,
   };
 }
@@ -538,9 +539,9 @@ function writeTargetOf(host: IHost, name: string): { readonly root: string; read
   return { root: directory, folder: join(directory, name) };
 }
 
-function liveHashOf(folder: string): string {
+function liveHashOf(folder: string, skills: HostSkills): string {
   const path = join(folder, "SKILL.md");
-  return existsSync(path) ? skillContentHash(readFileSync(path, "utf8"), readSkillFiles(folder).files) : skillHashOf(null);
+  return existsSync(path) ? skillContentHash(readFileSync(path, "utf8"), skills.readFiles(folder).files) : skillHashOf(null);
 }
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -557,27 +558,27 @@ export async function putSkill(
     readonly caller?: SkillCaller;
   },
 ): Promise<{ readonly skill: SkillDetailed; readonly contentHash: string; readonly version: number | null; readonly history?: "skipped_too_large" }> {
-  if (!SKILL_NAME_RULE.test(input.name)) {
+  if (!host.skills.nameRule.test(input.name)) {
     throw new SessionRefused("invalid_input", `"${input.name}" is not a skill name: lowercase words joined by single hyphens`);
   }
-  if (input.previousName !== undefined && !SKILL_NAME_RULE.test(input.previousName)) {
+  if (input.previousName !== undefined && !host.skills.nameRule.test(input.previousName)) {
     throw new SessionRefused("invalid_input", `"${input.previousName}" is not a skill name: lowercase words joined by single hyphens`);
   }
   if (input.previousName !== undefined && input.previousName !== input.name) {
     return await renameSkill(host, input, input.previousName);
   }
   const target = writeTargetOf(host, input.name);
-  if (input.expectedRevision !== undefined && liveHashOf(target.folder) !== input.expectedRevision) {
+  if (input.expectedRevision !== undefined && liveHashOf(target.folder, host.skills) !== input.expectedRevision) {
     throw new SessionConflict(AiErrorCode.VersionConflict, `'${input.name}' changed since it was read (revision ${input.expectedRevision}): read it again`);
   }
-  let written: ReturnType<typeof writeSkillFolder>;
+  let written: ReturnType<HostSkills["writeFolder"]>;
   try {
-    written = writeSkillFolder(target.root, input.name, input.skillMd, input.files ?? {});
+    written = host.skills.writeFolder(target.root, input.name, input.skillMd, input.files ?? {});
   } catch (error) {
     throw new SessionRefused("invalid_input", reasonOf(error));
   }
   skillFilesOf(host)?.refresh();
-  const snapshot = skillFolderSnapshot(target.folder, written.skill);
+  const snapshot = host.skills.snapshot(target.folder, written.skill);
   const recorder = versionsOf(host);
   let version: number | null = null;
   let history: "skipped_too_large" | undefined;
@@ -622,24 +623,24 @@ async function renameSkill(
   if (host.kernel.root.skills.list().some((one) => one.id === input.name) || existsSync(join(source.root, input.name))) {
     throw new SessionRefused("invalid_input", `a skill named '${input.name}' already exists: choose another name`);
   }
-  if (input.expectedRevision !== undefined && liveHashOf(source.folder) !== input.expectedRevision) {
+  if (input.expectedRevision !== undefined && liveHashOf(source.folder, host.skills) !== input.expectedRevision) {
     throw new SessionConflict(AiErrorCode.VersionConflict, `'${previousName}' changed since it was read (revision ${input.expectedRevision}): read it again`);
   }
   let oldSnapshot: Record<string, unknown>;
   try {
-    oldSnapshot = skillFolderSnapshot(source.folder, readSkillFolder(source.folder).skill);
+    oldSnapshot = host.skills.snapshot(source.folder, host.skills.readFolder(source.folder).skill);
   } catch (error) {
     throw new SessionRefused("invalid_input", `'${previousName}' cannot be read: ${reasonOf(error)}`);
   }
-  let written: ReturnType<typeof renameSkillFolder>;
+  let written: ReturnType<HostSkills["renameFolder"]>;
   try {
-    written = renameSkillFolder(source.root, previousName, input.name, input.skillMd, input.files ?? {});
+    written = host.skills.renameFolder(source.root, previousName, input.name, input.skillMd, input.files ?? {});
   } catch (error) {
     throw new SessionRefused("invalid_input", reasonOf(error));
   }
   skillFilesOf(host)?.refresh();
   const targetFolder = join(source.root, input.name);
-  const snapshot = skillFolderSnapshot(targetFolder, written.skill);
+  const snapshot = host.skills.snapshot(targetFolder, written.skill);
   const recorder = versionsOf(host);
   const author = input.caller?.id ?? null;
   let version: number | null = null;
@@ -676,18 +677,18 @@ async function renameSkill(
 export function skillsApplier(host: IHost): IVersionApplier {
   return {
     async apply(key, content, context): Promise<void> {
-      if (!SKILL_NAME_RULE.test(key)) {
+      if (!host.skills.nameRule.test(key)) {
         throw new SessionRefused(AiErrorCode.VersionKindUnsupported, `'${key}' is not the key of a skill`);
       }
       if (content === null) {
         throw new SessionRefused(AiErrorCode.VersionKindUnsupported, "a skill has no tombstone to restore");
       }
       const target = writeTargetOf(host, key);
-      if (context.latestHash !== null && liveHashOf(target.folder) !== context.latestHash) {
+      if (context.latestHash !== null && liveHashOf(target.folder, host.skills) !== context.latestHash) {
         throw new SessionConflict(AiErrorCode.VersionConflict, `'${key}' changed on disk since its latest version: save or reload it first`);
       }
       try {
-        writeSkillFolder(target.root, key, String(content["skillMd"] ?? ""), (content["files"] ?? {}) as Record<string, string>);
+        host.skills.writeFolder(target.root, key, String(content["skillMd"] ?? ""), (content["files"] ?? {}) as Record<string, string>);
       } catch (error) {
         throw new SessionRefused("invalid_input", reasonOf(error));
       }
@@ -888,7 +889,8 @@ function manifestFactsOf(id: string, module: string): ManifestFacts {
   let facts = fallback;
   try {
     if (!module.startsWith("cordis:")) {
-      const path = module.startsWith("file:") ? fileURLToPath(module) : isAbsolute(module) || module.startsWith(".") ? resolve(module) : Bun.resolveSync(module, process.cwd());
+      const resolved = module.startsWith("file:") ? fileURLToPath(module) : isAbsolute(module) || module.startsWith(".") ? resolve(module) : Bun.resolveSync(module, process.cwd());
+      const path = legacyPluginSource(resolved, process.cwd()) ?? resolved;
       const folder = manifestFolderOf(path);
       const loaded = folder === undefined ? undefined : loadPluginManifest(folder);
       if (loaded?.ok === true) {

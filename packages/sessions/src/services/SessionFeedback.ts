@@ -1,7 +1,7 @@
 
-import { AiCallerKind } from "@agent-harness/core/Caller";
-import type { AiCaller } from "@agent-harness/core/Caller";
-import { AiRole } from "@agent-harness/core/Messages";
+import { AiCallerKind } from "@agent-harness/core/Authoring";
+import type { AiCaller } from "@agent-harness/core/Authoring";
+import { AiRole } from "@agent-harness/core/Authoring";
 import { SessionAction } from "../Access";
 import { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused } from "../Errors";
 import {

@@ -8,12 +8,13 @@ Feature: A session of tool-calling turns is explained from stored data alone
   Background:
     Given the file "plugins/Tools.ts" contains:
       """
-      import { definePlugin } from "$KERNEL";
+      import { definePlugin, PluginCapability } from "$KERNEL";
 
       const VERSION = "v1";
 
       export default definePlugin({
         name: "tools-greet",
+        capabilities: [PluginCapability.ContributeTools],
         inject: ["tools"],
         apply(ctx) {
           ctx.tools.register(
@@ -178,8 +179,8 @@ Feature: A session of tool-calling turns is explained from stored data alone
   Scenario: a background tool's job is in the trace, hanging from the call that started it, with the turn that delivered its result
     Given the file "plugins/Report.ts" contains:
       """
-      import { definePlugin } from "$KERNEL";
-      import { registerRuntime } from "$REPO/packages/plugin-tools/src/Runtime";
+      import { definePlugin, PluginCapability } from "$KERNEL";
+      import { registerRuntime } from "$REPO/plugins/tools/src/Runtime";
       import { AiToolAccess } from "@agent-harness/agent/tools/Contract";
       import { LocalRuntime, tool } from "@agent-harness/agent/tools/Local";
 
@@ -190,6 +191,7 @@ Feature: A session of tool-calling turns is explained from stored data alone
 
       export default definePlugin({
         name: "tools-report",
+        capabilities: [PluginCapability.ContributeTools],
         inject: ["tools"],
         async apply(ctx) {
           const report = tool({

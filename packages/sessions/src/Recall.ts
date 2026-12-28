@@ -1,5 +1,5 @@
-import { AiRecallSchema } from "@agent-harness/agent/records/Recall";
-import type { AiRecall, AiRecallCandidate } from "@agent-harness/agent/records/Recall";
+import { AiRecallSchema } from "@agent-harness/agent/Authoring";
+import type { AiRecall, AiRecallCandidate } from "@agent-harness/agent/Authoring";
 import { type AiCaller, OPERATIONS, aiMessageModelText, type AiMessage, normalStatement } from "@agent-harness/core";
 import { graphKind } from "./graphs";
 import { MemoryAudienceSchema, MemoryMatchSchema, MemoryQuerySchema, MemoryScopeSchema, memorySearchHost } from "./MemoryQuery";

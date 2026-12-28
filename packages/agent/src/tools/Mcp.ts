@@ -3,8 +3,8 @@ import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 
 import { withTimeout } from "@agent-harness/core/Async";
-import { repr } from "@agent-harness/core/Base";
-import { AiToolSchema } from "@agent-harness/core/ToolDefinition";
+import { repr } from "@agent-harness/core/Authoring";
+import { AiToolSchema } from "@agent-harness/core/Authoring";
 import { resultText } from "./Content";
 import { BadSchema, invalid } from "./InputCheck";
 import type { AiToolInvocation, AiToolList, AiToolOutcome, AiToolSpec, IAiToolRuntime } from "./Contract";

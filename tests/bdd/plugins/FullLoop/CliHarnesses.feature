@@ -8,8 +8,8 @@ Feature: Coding CLIs run through a turn, as plugins
       """
       - "unused"
       """
-    And the extra plugin "claude" from "$REPO/packages/plugin-harnesses/src/ClaudeCode.ts" with the options '{"allowAmbientLogin": true, "command": ["bun", "$STUB", "claude says hello", "0", "tools"]}'
-    And the extra plugin "pi" from "$REPO/packages/plugin-harnesses/src/Pi.ts" with the options '{"allowAmbientLogin": true, "command": ["bun", "$STUBPI", "pi says hello", "0", "tools"]}'
+    And the extra plugin "claude" from "$REPO/plugins/harnesses/src/ClaudeCode.ts" with the options '{"allowAmbientLogin": true, "command": ["bun", "$STUB", "claude says hello", "0", "tools"]}'
+    And the extra plugin "pi" from "$REPO/plugins/harnesses/src/Pi.ts" with the options '{"allowAmbientLogin": true, "command": ["bun", "$STUBPI", "pi says hello", "0", "tools"]}'
     And a kernel booted from the standard plugins
 
   Scenario: a turn on pi runs the CLI, which calls its read tool and answers

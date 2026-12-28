@@ -1,6 +1,6 @@
 import { type AiCaller, type AiClient, AiCallerSchema } from "@agent-harness/core";
 import { AiToolErrorKind, aiToolError, type AiToolError } from "@agent-harness/agent";
-import type { AiMemorySearchInput, MemoryAnswer, MemoryLookup } from "@agent-harness/agent/tools/Memory";
+import type { AiMemorySearchInput, MemoryAnswer, MemoryLookup } from "@agent-harness/agent/Authoring";
 import { OWNER_ONLY } from "./Access";
 import type { IAccessPolicy } from "./Access";
 import { SessionError } from "./Errors";

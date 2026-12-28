@@ -5,10 +5,11 @@ import { ASK_USER_QUESTION, type AiAgent, type AgentAssignment, AiSkillSchema, t
 import { HARNESS_IDS, HARNESS_NAME, isResolvedModel, resolveAddress, type HarnessId } from "@agent-harness/core";
 import type { IAssignmentOptions, IKernel } from "@agent-harness/kernel";
 import type { HarnessModelList } from "@agent-harness/harnesses";
-import { registryCatalogue } from "@agent-harness/plugin-providers";
 import type { AgentForOptions, AgentMissing, IAgentCatalog, Session, SessionAgent } from "@agent-harness/sessions";
 import { SessionRefused } from "@agent-harness/sessions/services";
-import { isCouncilConversation } from "@agent-harness/plugin-council";
+import type { HostCouncil } from "./HostCouncil";
+import type { HostProviders } from "./HostProviders";
+import { hostProviders } from "./ProvidersBindings";
 import { resolvePersonality } from "./Personalities";
 
 type Root = IKernel["root"];
@@ -78,14 +79,14 @@ export function overlayOf(root: Root, binding: SessionAgent): AgentOverlay {
   };
 }
 
-export function boundAgentOverlay(root: Root): AgentOverlayFor {
+export function boundAgentOverlay(root: Root, council: HostCouncil): AgentOverlayFor {
   return async (session, options) => {
     const binding = options.binding;
     if (binding == null || agentRoleOf(binding.role) === null) return null;
     const overlay = overlayOf(root, binding);
     // isCouncilConversation is false for children (parentSessionId check): only the council parent skips personality.
-    const personality = options.personalityResolved || isCouncilConversation(session) ? null
-      : await resolvePersonality(root, session.ownerId, binding.agentId, binding.definitionSnapshot.definition);
+    const personality = options.personalityResolved || council.isConversation(session) ? null
+      : await resolvePersonality(root, council, session.ownerId, binding.agentId, binding.definitionSnapshot.definition);
     return personality === null ? overlay : { ...overlay, instructions: [overlay.instructions, personality.text].filter(Boolean).join("\n\n") };
   };
 }
@@ -138,8 +139,8 @@ export function catalogLeadOf(bound: AgentOverlay | null): CatalogLead & Assigna
   return { id: typeof snapshot.agent === "string" ? snapshot.agent : null, assignableAgents, delegates: assignableAgents };
 }
 
-const modelRefusal = (root: Root) => async (address: string): Promise<string | null> => {
-  const resolved = await resolveAddress(registryCatalogue(root), address);
+const modelRefusal = (root: Root, providers: HostProviders) => async (address: string): Promise<string | null> => {
+  const resolved = await resolveAddress(providers.catalogue(root), address);
   return isResolvedModel(resolved) ? null : `model: ${resolved.message}`;
 };
 
@@ -166,7 +167,7 @@ export function delegateSelection(harness: string, models: DelegateModels): NonN
   };
 }
 
-export function catalogAssignments(root: Root, placeholder: AiAgent, taken: ReadonlySet<string>, lead: CatalogLead | AssignableCatalogLead, maxRunning: number | undefined = undefined, optionsOf: (agentId: string) => IAssignmentOptions, grouped = true, selection = delegateSelection(HARNESS_NAME, async () => undefined)): AgentAssignment[] {
+export function catalogAssignments(root: Root, placeholder: AiAgent, taken: ReadonlySet<string>, lead: CatalogLead | AssignableCatalogLead, maxRunning: number | undefined = undefined, optionsOf: (agentId: string) => IAssignmentOptions, grouped = true, selection = delegateSelection(HARNESS_NAME, async () => undefined), providers: HostProviders = hostProviders): AgentAssignment[] {
   const catalog = hostAgentCatalog(root);
   const out: AgentAssignment[] = [];
   const allowed = new Set(("assignableAgents" in lead ? lead.assignableAgents : lead.delegates).map(canonicalAgentId));
@@ -182,7 +183,7 @@ export function catalogAssignments(root: Root, placeholder: AiAgent, taken: Read
       continue;
     }
     const definition = entry.definition as AgentDefinition;
-    out.push({ name, description: definition.description, agent: placeholder, agentId: id, grouped, background: true, ...(maxRunning === undefined ? {} : { maxRunning }), selection, validateModel: modelRefusal(root), ...optionsOf(id), ...(definition.instructions === undefined ? {} : { instructions: definition.instructions }) });
+    out.push({ name, description: definition.description, agent: placeholder, agentId: id, grouped, background: true, ...(maxRunning === undefined ? {} : { maxRunning }), selection, validateModel: modelRefusal(root, providers), ...optionsOf(id), ...(definition.instructions === undefined ? {} : { instructions: definition.instructions }) });
   }
   return out;
 }

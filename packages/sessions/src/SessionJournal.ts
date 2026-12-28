@@ -10,21 +10,21 @@ import {
   type AiOperationCompletedEvent,
   type IAiSteerDelivery,
 } from "@agent-harness/agent";
-import type { AiEventSink } from "@agent-harness/agent/events/Emitter";
+import type { AiEventSink } from "@agent-harness/agent/Authoring";
 import {
   type AiAskAnsweredEvent,
   type AiControlAppliedEvent,
   type AiMessageAppendedEvent,
   type AiModelGeneratedEvent,
   type AiModelRequestedEvent,
-} from "@agent-harness/agent/events/Kinds";
-import type { AiToolCall } from "@agent-harness/agent/tools/Call";
+} from "@agent-harness/agent/Authoring";
+import type { AiToolCall } from "@agent-harness/agent/Authoring";
 import { isFinishingNode, SessionActivity } from "@agent-harness/protocol";
 import { AsyncLock } from "@agent-harness/core/Async";
 import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
 import { assertNever, isOperationId, type AiMessage, type AiContextComponent } from "@agent-harness/core";
-import type { OperationAttempt, OperationRun } from "@agent-harness/core/operations/Run";
-import type { AiUsage } from "@agent-harness/core/generation/index";
+import type { OperationAttempt, OperationRun } from "@agent-harness/core/Authoring";
+import type { AiUsage } from "@agent-harness/core/Authoring";
 import { SessionConflict } from "./Errors";
 import { BATCH_FLUSH_MS, BATCH_MAX_EVENTS, BatchActionKind, type BatchAction, type BatchEvent, BatchEventKind, type BatchState, batchIdle, batchStep } from "./JournalBatch";
 import { type JournalRetryPolicy, journalRetryPolicy, nextBusyDelay } from "./JournalRetry";
@@ -252,7 +252,7 @@ export class SessionJournal implements IAiPricer {
             if (target) {
               const next = runtimeTransition(target, event.update, event.harnessSessionId, event.at.getTime());
               if (next) {
-                target.snapshot = { ...target.snapshot, runtimeContext: next.state };
+                target.snapshot = { ...target.snapshot, runtimeContext: next.state, ...(next.revised ? { separators: next.revised } : {}) };
                 if (event.harnessSessionId) target.runtimeSessionId = event.harnessSessionId;
                 if (next.separator) {
                   appendTurnSeparator(target, next.separator);
@@ -452,8 +452,57 @@ export class SessionJournal implements IAiPricer {
       case AiAgentEventKind.TurnEnded:
         next = SessionActivity.Background;
         break;
-      default:
+      // These events do not change the activity phase.
+      case AiAgentEventKind.RequestReceived:
+      case AiAgentEventKind.RequestRefused:
+      case AiAgentEventKind.TurnStarted:
+      case AiAgentEventKind.TurnSuspended:
+      case AiAgentEventKind.TurnResumed:
+      case AiAgentEventKind.ContextBuilding:
+      case AiAgentEventKind.ContextBuilt:
+      case AiAgentEventKind.SkillToolsChecked:
+      case AiAgentEventKind.ModelRequested:
+      case AiAgentEventKind.RuntimeUpdated:
+      case AiAgentEventKind.ModelDelta:
+      case AiAgentEventKind.ModelGenerated:
+      case AiAgentEventKind.ModelRetrying:
+      case AiAgentEventKind.ModelFailed:
+      case AiAgentEventKind.ModelCacheMissSuspected:
+      case AiAgentEventKind.MessageAppended:
+      case AiAgentEventKind.ToolCallsRequested:
+      case AiAgentEventKind.ToolApprovalRequested:
+      case AiAgentEventKind.ToolApprovalAccepted:
+      case AiAgentEventKind.ToolApprovalDenied:
+      case AiAgentEventKind.AskRequested:
+      case AiAgentEventKind.AskAnswered:
+      case AiAgentEventKind.AskDeclined:
+      case AiAgentEventKind.AskExpired:
+      case AiAgentEventKind.PermissionRequested:
+      case AiAgentEventKind.PermissionApproved:
+      case AiAgentEventKind.PermissionDenied:
+      case AiAgentEventKind.ToolStarted:
+      case AiAgentEventKind.ToolRepairRequested:
+      case AiAgentEventKind.ToolRepaired:
+      case AiAgentEventKind.ToolResult:
+      case AiAgentEventKind.ToolRedacted:
+      case AiAgentEventKind.ToolMockApplied:
+      case AiAgentEventKind.GraphExited:
+      case AiAgentEventKind.GraphBudgetChecked:
+      case AiAgentEventKind.OperationStarted:
+      case AiAgentEventKind.OperationCompleted:
+      case AiAgentEventKind.OperationFailed:
+      case AiAgentEventKind.OperationSkipped:
+      case AiAgentEventKind.ControlAccepted:
+      case AiAgentEventKind.ControlApplied:
+      case AiAgentEventKind.ControlRejected:
+      case AiAgentEventKind.JobStarted:
+      case AiAgentEventKind.JobSettled:
+      case AiAgentEventKind.HookStarted:
+      case AiAgentEventKind.HookCompleted:
+      case AiAgentEventKind.HookFailed:
         return;
+      default:
+        return assertNever(event, "activity event");
     }
     if ((this.turn.snapshot["activity"] ?? SessionActivity.Turn) === next) return;
     const snapshot = { ...this.turn.snapshot, activity: next };

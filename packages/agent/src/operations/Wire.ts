@@ -1,5 +1,5 @@
 import { OPERATIONS, type AspectId, type OperationId } from "@agent-harness/core";
-import type { OperationTrigger } from "@agent-harness/core/operations/Run";
+import type { OperationTrigger } from "@agent-harness/core/Authoring";
 import type { AiGraphStep } from "../engine/Step";
 import { aiTurnSpendOperationsTokens } from "../records/Context";
 import type { AiAgentContext } from "../records/Context";

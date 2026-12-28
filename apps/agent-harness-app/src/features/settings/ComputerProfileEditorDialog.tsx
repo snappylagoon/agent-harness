@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { isAgentError } from "@agent-harness/client-sdk";
 import { COMPUTER_PROFILE_LIMITS } from "@agent-harness/protocol/ComputerAutomation";
 
-import { ComputerAccessProfileMode } from "../../../../../packages/core/src/ComputerProfiles";
+import { ComputerAccessProfileMode } from "@agent-harness/core/ProfileContracts";
 import { messageOf } from "../../lib/Errors";
 import {
   ComputerProfileEditorKind, ComputerProfileEventKind, PreviewVerdict, canSave, draftErrors, emptyAllowListWarning, isOpen, nameClash, outdatedNotice, patternLines, patternRefusal, previewWindow,

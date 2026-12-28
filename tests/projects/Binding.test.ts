@@ -14,7 +14,7 @@ import type { IHost } from "@agent-harness/host";
 import { foldersNote, workspaceNote } from "@agent-harness/host/Workspace";
 import { ProjectBindings, projectHarnessCwd, projectNote, worktreeBranch } from "@agent-harness/host/ProjectBinding";
 import type { SessionBinding } from "@agent-harness/host/ProjectBinding";
-import { runGit } from "@agent-harness/plugin-projects";
+import { runGit } from "@agent-harness/project-git";
 
 import { FILES } from "../support/FileTools";
 

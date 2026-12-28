@@ -1,5 +1,5 @@
 
-import { type BeginPolicy, type RawConnection, busy, wrapBegin, wrapWriteCount } from "@agent-harness/storage/orm/mikro/Begin";
+import { type BeginPolicy, type RawConnection, busy, wrapBegin, wrapWriteCount } from "@agent-harness/storage/Adapter";
 import { AbstractSqlDriver, LibSqlConnection, MikroORM, NativeQueryBuilder, SqlitePlatform, isRaw, raw } from "@mikro-orm/libsql";
 import { CompiledQuery } from "kysely";
 

@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 import { AiAgentEventKind } from "../../events/Kinds";
-import { SKILLS_TOOL, skillExpanded } from "../../SkillsTool";
+import { SKILLS_TOOL } from "../../tools/BuiltinNames";
+import { skillExpanded } from "../../skills/Listing";
 import { AiToolCallState } from "../../tools/Call";
 import { HookCapability, HookGroup, HookStatus } from "../Descriptor";
 import type { HookEventDescriptor } from "../Descriptor";

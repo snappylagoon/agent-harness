@@ -1,5 +1,5 @@
-import { AiErrorCode, AiHoldAnswered, AiHoldBroke, AiHoldExpired, AiHoldStopped, assertNever } from "@agent-harness/core";
-import type { AiAnswer, AiApprovalDuration, AiHeld } from "@agent-harness/core";
+import { AiErrorCode, AiHoldAnswered, AiHoldBroke, AiHoldExpired, AiHoldStopped, assertNever } from "@agent-harness/core/Authoring";
+import type { AiAnswer, AiApprovalDuration, AiHeld } from "@agent-harness/core/Authoring";
 
 export const AiApprovalVerdictKind = {
   Approved: "approved",

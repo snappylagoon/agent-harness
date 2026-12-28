@@ -1,7 +1,7 @@
 
 import { z } from "zod";
-import { AiAgentEventKind, type AiAgentEvent, EVENT_CLASS } from "@agent-harness/agent/events/Kinds";
-import { AiCallerSchema } from "@agent-harness/core/Caller";
+import { AiAgentEventKind, type AiAgentEvent, EVENT_CLASS } from "@agent-harness/agent/Authoring";
+import { AiCallerSchema } from "@agent-harness/core/Authoring";
 import { MemoryChangeAction as MemoryChangeActions } from "./records/Memory";
 import { QueueEditOutcome } from "./records/QueueLease";
 import { TurnSeparatorSchema } from "./Separators";

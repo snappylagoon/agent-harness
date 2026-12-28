@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
+import { BUNDLED_MODULES } from "@agent-harness/api/Modules";
 import { SETTINGS_READ_TOOL, SETTINGS_WRITE_TOOL } from "@agent-harness/api/SettingsTools";
 
 import { quietChat } from "../host/QuietChat";
@@ -8,29 +9,33 @@ import { ANN, cleanup, startServer, type Running } from "./Support";
 let running: Running;
 let sessionId: string;
 
+const pluginRows = (agents: string) => [
+  { id: "clock", module: "@agent-harness/plugin-clock/System" },
+  { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: "libsql::memory:" } },
+  { id: "models", module: "@agent-harness/plugin-models/Inline" },
+  { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: ["hi"], cycle: true } },
+  { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
+  { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
+  { id: "data", module: "@agent-harness/plugin-data/Data", options: { apiAllow: ["council/rosters"] } },
+  { id: "council", module: "@agent-harness/plugin-council/Council" },
+  { id: "skills-internal", module: "@agent-harness/plugin-skills/Internal" },
+  { id: "agents-directory", module: "@agent-harness/plugin-agents/Directory", options: { user: agents, create: true, shipped: true } },
+] as never;
+
 beforeAll(async () => {
   const agents = `${(await import("node:os")).tmpdir().replaceAll("\\", "/")}/settings-tools-${crypto.randomUUID()}`;
-  running = await startServer({
-    plugins: [
-      { id: "clock", module: "@agent-harness/plugin-clock/System" },
-      { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: "libsql::memory:" } },
-      { id: "models", module: "@agent-harness/plugin-models/Inline" },
-      { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: ["hi"], cycle: true } },
-      { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
-      { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
-      { id: "data", module: "@agent-harness/plugin-data/Data", options: { apiAllow: ["council/rosters"] } },
-      { id: "council", module: "@agent-harness/plugin-council/Council" },
-      { id: "skills-internal", module: "@agent-harness/plugin-skills/Internal" },
-      { id: "agents-directory", module: "@agent-harness/plugin-agents/Directory", options: { user: agents, create: true, shipped: true } },
-    ] as never,
-  });
+  running = await startServer({ plugins: pluginRows(agents) });
   sessionId = (await running.host.createSession({ caller: ANN })).session.id;
 });
 afterAll(cleanup);
 
+async function useOn(server: Running, conversationId: string, tool: string, input: Record<string, unknown>, caller = ANN): Promise<string> {
+  const entry = server.host.kernel.root.tools.get(tool)!;
+  return String(await entry.handler(input, { signal: new AbortController().signal, extras: { caller, conversationId: conversationId.replaceAll("-", "") } }));
+}
+
 async function use(tool: string, input: Record<string, unknown>, caller = ANN): Promise<string> {
-  const entry = running.host.kernel.root.tools.get(tool)!;
-  return String(await entry.handler(input, { signal: new AbortController().signal, extras: { caller, conversationId: sessionId.replaceAll("-", "") } }));
+  return useOn(running, sessionId, tool, input, caller);
 }
 
 const write = (method: string, params: Record<string, unknown>) => use(SETTINGS_WRITE_TOOL, { method, params });
@@ -73,6 +78,18 @@ describe("the settings tools", () => {
     expect(await use(SETTINGS_READ_TOOL, { method: "plugin_data.get" })).toContain("plain-member");
     sessionId = chat;
   });
+
+  test("save this chat's Council members through the bundled modules", async () => {
+    const agents = `${(await import("node:os")).tmpdir().replaceAll("\\", "/")}/settings-tools-bundled-${crypto.randomUUID()}`;
+    const bundled = await startServer({ modules: BUNDLED_MODULES, plugins: pluginRows(agents) });
+    const member = { kind: "agent", agentId: "bundled-member" };
+    const roster = JSON.stringify({ members: [member], chair: member });
+    const chat = (await bundled.host.createSession({ caller: ANN })).session.id;
+    await expect(useOn(bundled, chat, SETTINGS_WRITE_TOOL, { method: "commands.run", params: { command: "council:configure", arguments: { roster } } })).rejects.toThrow("Open a Council session");
+    const council = (await bundled.host.createSession({ caller: ANN, sessionType: "council" })).session.id;
+    await useOn(bundled, council, SETTINGS_WRITE_TOOL, { method: "commands.run", params: { command: "council:configure", arguments: { roster } } });
+    expect(await useOn(bundled, council, SETTINGS_READ_TOOL, { method: "plugin_data.get" })).toContain("bundled-member");
+  }, 60_000);
 
   test.each(["assistant", "agha", "orchestrator"])("do not make an agent that takes the name %s", async (name) => {
     await expect(write("agents.save", { yaml: yaml().replace("dispatcher", name).replace("[assistant]", "[plain]") })).rejects.toThrow("is taken");

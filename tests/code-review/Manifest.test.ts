@@ -5,7 +5,7 @@ import {
   BlockingReason, CODE_REVIEW_PLUGIN, CommitStatusState, DEFAULT_REVIEW_DEPTH, FindingVerdict, GateEvent, GateState, ReviewCollection, ReviewDepth,
   findingsManifest, itemsManifest, reviewsManifest,
 } from "@agent-harness/plugin-code-review";
-import { gatesManifest } from "../../packages/plugin-code-review/src/Manifest";
+import { gatesManifest } from "@agent-harness/plugin-code-review/Manifest";
 
 
 const MANIFESTS = [

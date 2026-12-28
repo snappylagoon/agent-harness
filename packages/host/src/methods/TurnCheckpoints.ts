@@ -1,8 +1,8 @@
 
 import { basename } from "node:path";
 
-import { checkpointDiff, checkpointStats, listCheckpoints, parsePatch, removeCheckpoints, takeCheckpoint } from "@agent-harness/plugin-projects";
-import type { GitRunnerLike, ICheckpoint, ICheckpointFile } from "@agent-harness/plugin-projects";
+import { checkpointDiff, checkpointStats, listCheckpoints, parsePatch, removeCheckpoints, takeCheckpoint } from "@agent-harness/project-git";
+import type { GitRunnerLike, ICheckpoint, ICheckpointFile } from "@agent-harness/project-git";
 
 import { baseSnapshotId } from "../Snapshots";
 import type { SnapshotFileDiff, SnapshotFileStat, SnapshotStatus } from "../Snapshots";

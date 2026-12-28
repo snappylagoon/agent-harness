@@ -28,7 +28,7 @@ import { seedSession } from "../../../db/support";
 import { StepRegistry } from "../../Gherkin";
 import { FullLoopWorld, fullLoopSteps } from "../FullLoop/FullLoopSteps";
 
-const REPO_PLUGINS = resolve(import.meta.dir, "../../../../packages").replaceAll("\\", "/");
+const REPO_PLUGINS = resolve(import.meta.dir, "../../../../plugins").replaceAll("\\", "/");
 
 function storageUrl(dir: string): string {
   const url = process.env["STORAGE_URL"] ?? "";
@@ -82,10 +82,10 @@ export class MemoryWorld extends FullLoopWorld {
   override standardRows(): Record<string, unknown>[] {
     return super.standardRows().map((row) => {
       const module = String(row["module"]);
-      if (module.endsWith("plugin-storage/src/Storage.ts")) {
+      if (module.endsWith("plugins/storage/src/Storage.ts")) {
         return { ...row, options: { url: storageUrl(this.dir) } };
       }
-      if (module.endsWith("plugin-providers/src/Fake.ts")) {
+      if (module.endsWith("plugins/providers/src/Fake.ts")) {
         return { ...row, options: { ...(row["options"] as object), embedModel: "embed" } };
       }
       return row;
@@ -103,7 +103,7 @@ export class MemoryWorld extends FullLoopWorld {
     const model = this.embedder ?? "none";
     return {
       id: "embedding",
-      module: `${REPO_PLUGINS}/plugin-seams/src/Embedding.ts`,
+      module: `${REPO_PLUGINS}/seams/src/Embedding.ts`,
       options: { model },
     };
   }

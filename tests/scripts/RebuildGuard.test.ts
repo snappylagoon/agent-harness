@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import {
   FORCE_FLAG, GuardEventKind as E, GuardState as S, POLL_MS, RefusalReason, SCANNING, holdsTurns, parseGuardOptions, proceed, runGuard, stepGuard,
-} from "../../scripts/RebuildGuard";
-import type { GuardEvent, GuardPorts, GuardStatus, LiveTurn } from "../../scripts/RebuildGuard";
+} from "../../apps/agent-harness-app/scripts/RebuildGuard";
+import type { GuardEvent, GuardPorts, GuardStatus, LiveTurn } from "../../apps/agent-harness-app/scripts/RebuildGuard";
 
 const turn = (id: string): LiveTurn => ({ id, sessionId: `session-${id}-0000`, title: `Chat ${id}`, state: "running", harness: "claude", model: "opus", startedAt: 0 });
 const T = [turn("a")];
@@ -171,7 +171,7 @@ describe("reading the live turns", () => {
     const { mkdtempSync, rmSync } = await import("node:fs");
     const { tmpdir } = await import("node:os");
     const { join } = await import("node:path");
-    const { readLiveTurns } = await import("../../scripts/RebuildGuard");
+    const { readLiveTurns } = await import("../../apps/agent-harness-app/scripts/RebuildGuard");
     const dir = mkdtempSync(join(tmpdir(), "guard-turns-"));
     try {
       expect(readLiveTurns(dir, (file) => new Database(file, { readonly: true }))).toEqual([]);

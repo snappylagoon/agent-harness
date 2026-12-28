@@ -1,7 +1,7 @@
 import { resolveExecutable } from "./Executable";
 import { syncCall } from "@agent-harness/core/SyncCalls";
 export { resolveExecutable } from "./Executable";
-import { HarnessAvailability, HarnessId } from "@agent-harness/core";
+import { HarnessAvailability, HarnessId } from "@agent-harness/core/Authoring";
 import { cliRuntime } from "./CliRuntime";
 import { AvailabilityEventKind, INITIAL_AVAILABILITY, reduceAvailability, type HarnessAvailabilityState, type ProbeFinding } from "./Availability";
 import { descriptorOf, NewerVersionPolicy, type HarnessDescriptor } from "./Descriptors";

@@ -1,0 +1,20 @@
+{
+  "id": "computer-use-dictation",
+  "title": "Computer use dictation",
+  "description": "Routes speech to active computer-use sessions and stops actions immediately on spoken stop words.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "computer",
+  "experimental": true,
+  "capabilities": [
+    "events_publish"
+  ],
+  "entries": {
+    "Bridge": {
+      "name": "computer-use-dictation",
+      "capabilities": [
+        "events_publish"
+      ]
+    }
+  }
+}

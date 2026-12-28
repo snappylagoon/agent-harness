@@ -1,6 +1,6 @@
-import { BuiltinTool } from "../../../../../packages/agent/src/tools/BuiltinNames";
-import { isMcpNamespace } from "../../../../../packages/core/src/McpNames";
-import { ToolTopic, toolTopicOf } from "../../../../../packages/core/src/ToolGroups";
+import { BuiltinTool } from "@agent-harness/protocol/BuiltinTools";
+import { isMcpNamespace } from "@agent-harness/core/ToolContracts";
+import { ToolTopic, toolTopicOf } from "@agent-harness/core/ToolContracts";
 import type { ToolView } from "../../feed/Reducer";
 import { isAgentTool } from "../subagents/Rows";
 import { CANCELLED_DETAIL } from "./Adapter";

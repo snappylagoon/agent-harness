@@ -3,7 +3,7 @@ import { AiCallerKind, AiCallerSchema, PluginReactionActionKind, type PluginReac
 import type { AiCaller } from "@agent-harness/core";
 import { pluginDataEventType } from "@agent-harness/event-bus";
 import type { BusEvent } from "@agent-harness/event-bus";
-import { toChangeEvent } from "@agent-harness/plugin-data";
+import type { HostPluginData } from "./HostPluginData";
 import type { ReactionActionFn, ReactionActions } from "@agent-harness/plugin-data";
 import { TRUSTED_WAKE_METADATA } from "@agent-harness/sessions/services";
 import type { PluginEventRecord, PluginReactionRecord } from "@agent-harness/sessions";
@@ -42,7 +42,7 @@ function busEventOf(event: PluginEventRecord): BusEvent {
   return { seq: event.seq, id: event.id, type: pluginDataEventType(event.plugin, event.collection, event.op), source: REACTION_EVENT_SOURCE, subject: event.recordId, time: event.occurredAt.toISOString(), data: {} };
 }
 
-export function createPluginReactionActions(deps: PluginReactionActionDeps): ReactionActions {
+export function createPluginReactionActions(deps: PluginReactionActionDeps, data: HostPluginData): ReactionActions {
   const wakes = new Map<string, number[]>();
 
   const webhook: ReactionActionFn = async (reaction, event) => {
@@ -53,7 +53,7 @@ export function createPluginReactionActions(deps: PluginReactionActionDeps): Rea
       subscription: { id: reaction.id, url: action.url },
       secret,
       event: busEventOf(event),
-      payload: toChangeEvent(event),
+      payload: data.toChangeEvent(event),
       idempotencyKey: event.id,
       now: deps.now,
       fetch: deps.fetch,
@@ -68,7 +68,7 @@ export function createPluginReactionActions(deps: PluginReactionActionDeps): Rea
     try {
       const grant = await deps.getAutomationGrant({ caller, grantId: action.grant_id });
       if (grant.state.kind !== "approved") return { ok: false, error: `the automation grant is ${grant.state.kind}, not approved` };
-      await deps.startAutomationRun({ caller, sessionId: grant.sessionId, requestId: ctx.dedupeKey, grantId: action.grant_id, inputs: toChangeEvent(event) as unknown as Record<string, unknown> });
+      await deps.startAutomationRun({ caller, sessionId: grant.sessionId, requestId: ctx.dedupeKey, grantId: action.grant_id, inputs: data.toChangeEvent(event) as unknown as Record<string, unknown> });
       return { ok: true };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };

@@ -7,15 +7,7 @@ import { MikroComputerAutomation } from "./repositories/ComputerAutomation";
 import type { IEventLog } from "../../EventLog";
 import type { INotificationRepository } from "../../Notifications";
 import type { IWebhookStore } from "../../Webhooks";
-import type { ISessionApprovalAskRepository } from "@agent-harness/sessions/repositories/ApprovalAsks";
 import type { IApprovalClaimRepository } from "@agent-harness/sessions";
-import type {
-  IEmbeddingJobRepository,
-  ISessionTurnEdgeRepository,
-  ISessionVectorRepository,
-} from "@agent-harness/sessions/repositories/Embeddings";
-import type { ISessionEventRepository } from "@agent-harness/sessions/repositories/Events";
-import type { ISessionFeedbackRepository } from "@agent-harness/sessions/repositories/Feedback";
 import type {
   ISessionUnitOfWork,
   IDocumentVersionRepository,
@@ -41,21 +33,6 @@ import type {
   IPluginReactionRepository,
   ITimerRepository,
 } from "@agent-harness/sessions";
-import type { ISessionJobRepository } from "@agent-harness/sessions/repositories/Jobs";
-import type { ISessionMemoryRepository } from "@agent-harness/sessions/repositories/Memories";
-import type { ISessionMessageRepository } from "@agent-harness/sessions/repositories/Messages";
-import type { ISessionRequestRepository } from "@agent-harness/sessions/repositories/Requests";
-import type { ISessionTypeRepository } from "@agent-harness/sessions/repositories/SessionTypes";
-import type { ISessionRepository } from "@agent-harness/sessions/repositories/Sessions";
-import type { ISessionSearchRepository } from "@agent-harness/sessions/repositories/Search";
-import type { ISessionSummaryRepository } from "@agent-harness/sessions/repositories/Summaries";
-import type { ISessionTimelineRepository } from "@agent-harness/sessions/repositories/Timelines";
-import type { ISessionToolCallRepository } from "@agent-harness/sessions/repositories/ToolCalls";
-import type { ISessionTraceRepository } from "@agent-harness/sessions/repositories/Traces";
-import type { ISessionTurnRepository } from "@agent-harness/sessions/repositories/Turns";
-import type { ISessionOperationRunRepository } from "@agent-harness/sessions/repositories/OperationRuns";
-import type { ISessionUsageRepository } from "@agent-harness/sessions/repositories/Usage";
-import type { IVectorIndex } from "@agent-harness/sessions/repositories/VectorIndex";
 import { MikroApiTokens } from "./repositories/ApiTokens";
 import { MikroSelfEditJobs } from "./repositories/SelfEditJobs";
 import { MikroSessionApprovalAskRepository } from "./repositories/ApprovalAsks";
@@ -160,7 +137,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     return this.repository("computerAutomation", new MikroComputerAutomation(this.unit));
   }
 
-  get sessionTypes(): ISessionTypeRepository {
+  get sessionTypes(): ISessionUnitOfWork["sessionTypes"] {
     return this.repository("sessionTypes", new MikroSessionTypeRepository(this.unit));
   }
 
@@ -264,83 +241,83 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     return this.repository("webhooks", new MikroWebhookStore(this.unit));
   }
 
-  get sessions(): ISessionRepository {
+  get sessions(): ISessionUnitOfWork["sessions"] {
     return this.repository("sessions", new MikroSessionRepository(this.unit));
   }
 
-  get timelines(): ISessionTimelineRepository {
+  get timelines(): ISessionUnitOfWork["timelines"] {
     return this.repository("timelines", new MikroSessionTimelineRepository(this.unit));
   }
 
-  get turns(): ISessionTurnRepository {
+  get turns(): ISessionUnitOfWork["turns"] {
     return this.repository("turns", new MikroSessionTurnRepository(this.unit));
   }
 
-  get messages(): ISessionMessageRepository {
+  get messages(): ISessionUnitOfWork["messages"] {
     return this.repository("messages", new MikroSessionMessageRepository(this.unit));
   }
 
-  get toolCalls(): ISessionToolCallRepository {
+  get toolCalls(): ISessionUnitOfWork["toolCalls"] {
     return this.repository("toolCalls", new MikroSessionToolCallRepository(this.unit));
   }
 
-  get feedback(): ISessionFeedbackRepository {
+  get feedback(): ISessionUnitOfWork["feedback"] {
     return this.repository("feedback", new MikroSessionFeedbackRepository(this.unit));
   }
 
-  get events(): ISessionEventRepository {
+  get events(): ISessionUnitOfWork["events"] {
     return this.repository("events", new MikroSessionEventRepository(this.unit));
   }
 
-  get summaries(): ISessionSummaryRepository {
+  get summaries(): ISessionUnitOfWork["summaries"] {
     return this.repository("summaries", new MikroSessionSummaryRepository(this.unit));
   }
 
-  get memories(): ISessionMemoryRepository {
+  get memories(): ISessionUnitOfWork["memories"] {
     return this.repository("memories", new MikroSessionMemoryRepository(this.unit, this.vectorIndex));
   }
 
-  get edges(): ISessionTurnEdgeRepository {
+  get edges(): ISessionUnitOfWork["edges"] {
     return this.repository("edges", new MikroSessionTurnEdgeRepository(this.unit));
   }
 
-  get vectors(): ISessionVectorRepository {
+  get vectors(): ISessionUnitOfWork["vectors"] {
     return this.repository("vectors", this.pgvector?.vectors ?? new MikroSessionVectorRepository(this.unit));
   }
 
-  get vectorIndex(): IVectorIndex {
+  get vectorIndex(): ISessionUnitOfWork["vectorIndex"] {
     return this.repository("vectorIndex", this.pgvector ?? new MikroBruteForceVectorIndex(this.unit));
   }
 
-  get embeddingJobs(): IEmbeddingJobRepository {
+  get embeddingJobs(): ISessionUnitOfWork["embeddingJobs"] {
     return this.repository("embeddingJobs", new MikroEmbeddingJobRepository(this.unit));
   }
 
-  get search(): ISessionSearchRepository {
+  get search(): ISessionUnitOfWork["search"] {
     return this.repository("search", new MikroSessionSearchRepository(this.unit));
   }
 
-  get traces(): ISessionTraceRepository {
+  get traces(): ISessionUnitOfWork["traces"] {
     return this.repository("traces", new MikroSessionTraceRepository(this.unit));
   }
 
-  get usage(): ISessionUsageRepository {
+  get usage(): ISessionUnitOfWork["usage"] {
     return this.repository("usage", new MikroSessionUsageRepository(this.unit));
   }
 
-  get operationRuns(): ISessionOperationRunRepository {
+  get operationRuns(): ISessionUnitOfWork["operationRuns"] {
     return this.repository("operationRuns", new MikroSessionOperationRunRepository(this.unit));
   }
 
-  get requests(): ISessionRequestRepository {
+  get requests(): ISessionUnitOfWork["requests"] {
     return this.repository("requests", new MikroSessionRequestRepository(this.unit));
   }
 
-  get jobs(): ISessionJobRepository {
+  get jobs(): ISessionUnitOfWork["jobs"] {
     return this.repository("jobs", new MikroSessionJobRepository(this.unit));
   }
 
-  get approvalAsks(): ISessionApprovalAskRepository {
+  get approvalAsks(): ISessionUnitOfWork["approvalAsks"] {
     return this.repository("approvalAsks", new MikroSessionApprovalAskRepository(this.unit));
   }
 

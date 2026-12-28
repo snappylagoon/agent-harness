@@ -1,0 +1,15 @@
+{
+  "id": "projects",
+  "title": "Projects",
+  "description": "Detects project types: a git repository (coding) and any folder.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "other",
+  "experimental": false,
+  "capabilities": [],
+  "entries": {
+    "Detect": {
+      "name": "projects"
+    }
+  }
+}

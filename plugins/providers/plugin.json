@@ -1,0 +1,42 @@
+{
+  "id": "providers",
+  "title": "Model providers",
+  "description": "Connects Anthropic, Google, OpenAI, OpenRouter, Bedrock, Ollama and local models.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "models",
+  "experimental": false,
+  "capabilities": [],
+  "entries": {
+    "Anthropic": {
+      "name": "provider-anthropic"
+    },
+    "Bedrock": {
+      "name": "provider-bedrock"
+    },
+    "Fake": {
+      "name": "provider-fake"
+    },
+    "Google": {
+      "name": "provider-google"
+    },
+    "Local": {
+      "name": "provider-local"
+    },
+    "Ollama": {
+      "name": "provider-ollama"
+    },
+    "Openai": {
+      "name": "provider-openai"
+    },
+    "Openrouter": {
+      "name": "provider-openrouter"
+    },
+    "Stress": {
+      "name": "provider-stress"
+    },
+    "StressDoor": {
+      "name": "stress-door"
+    }
+  }
+}

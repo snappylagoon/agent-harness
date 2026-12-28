@@ -1,18 +1,13 @@
 
-import {
-  assertNever,
-  type AiCallError,
-  AiStopReason,
-  AiTurnSchema,
-  AiUsageSchema,
-  AiMessageSchema,
-  AiRole,
-  AiErrorCode,
-} from "@agent-harness/core";
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import { aiCallError } from "@agent-harness/core/generation/index";
-import type { AiContextMeasurement, AiReasoningDelta, AiTextDelta, AiToolUseStart, AiUsage } from "@agent-harness/core/generation/index";
-import type { AiContent, AiToolUse } from "@agent-harness/core/Messages";
+import { assertNever } from "@agent-harness/protocol/Never";
+import type { AiCallError } from "@agent-harness/core/Authoring";
+import { AiStopReason, AiTurnSchema, AiUsageSchema } from "@agent-harness/core/Authoring";
+import { AiMessageSchema, AiRole } from "@agent-harness/core/Authoring";
+import { AiErrorCode } from "@agent-harness/core/Authoring";
+import { AiCallErrorKind } from "@agent-harness/core/Authoring";
+import { aiCallError } from "@agent-harness/core/Authoring";
+import type { AiContextMeasurement, AiReasoningDelta, AiTextDelta, AiToolUseStart, AiUsage } from "@agent-harness/core/Authoring";
+import type { AiContent, AiToolUse } from "@agent-harness/core/Authoring";
 import { AiToolErrorKind, aiToolCompleted, aiToolFailed, aiToolError } from "../../tools/Contract";
 import { AiBudgetDimension } from "../../records/Context";
 import { AiCauseCode, turnCause } from "../../records/Cause";

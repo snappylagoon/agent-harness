@@ -1,7 +1,19 @@
+import { z } from "zod";
+
 import type { Init } from "./Init";
 
 
 export const EMBEDDING_MAX_ATTEMPTS = 5;
+
+export const MemoryEmbeddingSchema = z
+  .strictObject({
+    model: z.string().min(1),
+    dimensions: z.number().int().positive().optional(),
+    batch: z.number().int().min(1).max(256).default(32),
+    maxAttempts: z.number().int().min(1).max(EMBEDDING_MAX_ATTEMPTS).default(3),
+  })
+  .readonly();
+export type MemoryEmbedding = z.infer<typeof MemoryEmbeddingSchema>;
 
 export function embeddingAttemptLimit(maxAttempts: number): number {
   return Math.min(maxAttempts, EMBEDDING_MAX_ATTEMPTS);

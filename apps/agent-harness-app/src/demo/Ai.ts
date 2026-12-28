@@ -1,8 +1,8 @@
 import { AI_PREFIX, createAiClient } from "@agent-harness/client-sdk";
 import type { AiClient, FetchLike } from "@agent-harness/client-sdk";
 
-import { capabilities, kindByPath } from "../../../../packages/core/src/ai/Kinds";
-import { AiErrorCode } from "../../../../packages/core/src/ErrorCodes";
+import { capabilities, kindByPath } from "@agent-harness/core/ModelContracts";
+import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
 
 export type DemoAiModel = { readonly id: string; readonly name: string; readonly outputModalities: readonly string[] };

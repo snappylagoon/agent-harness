@@ -1,0 +1,58 @@
+{
+  "id": "tools",
+  "title": "Built-in tools",
+  "description": "Gives the model its core tools: files, issues, memory, runtime and delegation to other agents.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "other",
+  "experimental": false,
+  "capabilities": [
+    "contribute_tools"
+  ],
+  "entries": {
+    "Builtin": {
+      "name": "tools-builtin",
+      "capabilities": ["contribute_tools"]
+    },
+    "Assignments": {
+      "name": "tools-assignments",
+      "capabilities": ["contribute_tools"]
+    },
+    "AgentTalk": {
+      "name": "agent-talk",
+      "capabilities": ["contribute_tools"]
+    },
+    "Delegates": {
+      "name": "tools-delegates",
+      "capabilities": ["contribute_tools"]
+    },
+    "Files": {
+      "name": "tools-files",
+      "capabilities": ["contribute_tools"]
+    },
+    "Issues": {
+      "name": "tools-issues",
+      "capabilities": ["contribute_tools"]
+    },
+    "DelegateTalk": {
+      "name": "delegate-talk",
+      "capabilities": ["contribute_tools"]
+    },
+    "Local": {
+      "name": "tools-runtime",
+      "capabilities": ["contribute_tools"]
+    },
+    "Memory": {
+      "name": "tools-memory",
+      "capabilities": ["contribute_tools"]
+    },
+    "Timers": {
+      "name": "tools-timers",
+      "capabilities": ["contribute_tools"]
+    },
+    "Worktrees": {
+      "name": "tools-worktrees",
+      "capabilities": ["contribute_tools"]
+    }
+  }
+}

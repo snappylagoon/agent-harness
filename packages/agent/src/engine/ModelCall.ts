@@ -1,25 +1,12 @@
 
 import { requestShape } from "../records/RequestShape";
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import {
-  type AiCallError,
-  isAiCallError,
-  type AiTurn,
-  carriesStoredFile,
-  resolveStoredFiles,
-  roughContextComponents,
-  toChatRequest,
-  type AiSystemPart,
-  type IAiGenerator,
-  AiErrorCode,
-  AiCall,
-  type AiStreamEvent,
-} from "@agent-harness/core";
-import { acloseQuietly, aiCallError, aiMessagesAnswering, isAiTurn } from "@agent-harness/core/generation/index";
-import type { AiCallRetrying, AiCallStarted } from "@agent-harness/core/generation/index";
+import { AiCallErrorKind } from "@agent-harness/core/Authoring";
+import { type AiCallError, isAiCallError, type AiTurn, carriesStoredFile, resolveStoredFiles, roughContextComponents, toChatRequest, type AiSystemPart, type IAiGenerator, AiErrorCode, AiCall, type AiStreamEvent } from "@agent-harness/core/Authoring";
+import { acloseQuietly, aiCallError, aiMessagesAnswering, isAiTurn } from "@agent-harness/core/Authoring";
+import type { AiCallRetrying, AiCallStarted } from "@agent-harness/core/Authoring";
 
-import { AiReasoningDeltaSchema, AiTextDeltaSchema } from "@agent-harness/core/generation/Streaming";
-import { span } from "@agent-harness/core/Tracing";
+import { AiReasoningDeltaSchema, AiTextDeltaSchema } from "@agent-harness/core/Authoring";
+import { span } from "@agent-harness/core/Authoring";
 import {
   AiModelDeltaEvent,
   AiModelFailedEvent,

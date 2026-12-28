@@ -5,12 +5,10 @@ import { AiToolApproval } from "@agent-harness/agent";
 import type { AiToolContext } from "@agent-harness/agent";
 import { LEGACY_PROJECT_AGENT, canonicalAgentId, checkAgent, parseAgentYaml, sessionIdOfConversation, type AgentDefinition, type AiCaller } from "@agent-harness/core";
 import type { IHost } from "@agent-harness/host";
-import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_ID, COUNCIL_ROSTER_ID, CouncilCollection } from "@agent-harness/plugin-council";
-import { scrubPatterns } from "@agent-harness/plugin-secrets";
-import { runtimeToolEntry } from "@agent-harness/plugin-tools/Runtime";
 import { METHODS, Scope, type MethodDef } from "@agent-harness/protocol";
 
 import type { Dispatcher } from "./Dispatcher";
+import { pluginServiceBindings } from "./ServiceBindings";
 
 export const SETTINGS_READ_TOOL = "settings_read";
 export const SETTINGS_WRITE_TOOL = "settings_write";
@@ -127,7 +125,7 @@ const folderGuard: Guard = (params) => {
 
 const commandGuard: Guard = (params) => {
   only(params, ["session_id", "command", "arguments"]);
-  if (params["command"] !== COUNCIL_CONFIGURE_COMMAND) refuse(`The only command this tool runs is ${COUNCIL_CONFIGURE_COMMAND}.`);
+  if (params["command"] !== pluginServiceBindings.COUNCIL_CONFIGURE_COMMAND) refuse(`The only command this tool runs is ${pluginServiceBindings.COUNCIL_CONFIGURE_COMMAND}.`);
   return { ...params, confirmed: true };
 };
 
@@ -164,14 +162,20 @@ function caller(host: IHost, dispatch: Dispatcher, person: AiCaller): Call {
 }
 
 /** The roster of this chat's Council is the one record of plugin data the model may read. */
-function readParams(method: string, params: Params, sessionId: string): Params {
+function readParams(host: IHost, method: string, params: Params, sessionId: string): Params {
   if (method === "plugin_data.get") {
-    return { plugin: COUNCIL_ID, collection: CouncilCollection.Rosters, id: COUNCIL_ROSTER_ID, scope_kind: "session", scope_id: sessionId };
+    return {
+      plugin: host.council.id,
+      collection: pluginServiceBindings.CouncilCollection.Rosters,
+      id: pluginServiceBindings.COUNCIL_ROSTER_ID,
+      scope_kind: "session",
+      scope_id: sessionId,
+    };
   }
   return takesSession(method) ? { ...params, session_id: sessionId } : params;
 }
 
-const answerOf = (value: unknown): string => scrubPatterns(JSON.stringify(value, null, 2)).text;
+const answerOf = (host: IHost, value: unknown): string => host.secrets.scrub(JSON.stringify(value, null, 2)).text;
 
 const Input = z.object({
   method: z.string().optional().describe("The method to call. Left out, the answer lists the methods."),
@@ -188,12 +192,12 @@ export function settingsRuntime(host: IHost, dispatch: Dispatcher): LocalRuntime
     access: AiToolAccess.Read,
     run: async ({ method, describe, params }, context) => {
       const person = personOf(host, context);
-      if (method === undefined) return answerOf({ read: READS, write: Object.keys(WRITES) });
+      if (method === undefined) return answerOf(host, { read: READS, write: Object.keys(WRITES) });
       const writes = Object.hasOwn(WRITES, method);
       if (!writes && !(READS as readonly string[]).includes(method)) return refuse(`${method} is not a setting this tool can use.`);
-      if (describe) return answerOf(paramsSchemaOf(method));
+      if (describe) return answerOf(host, paramsSchemaOf(method));
       if (writes) return refuse(`${method} changes something: use ${SETTINGS_WRITE_TOOL}.`);
-      return answerOf(await caller(host, dispatch, person.caller)(method, readParams(method, params, person.sessionId)));
+      return answerOf(host, await caller(host, dispatch, person.caller)(method, readParams(host, method, params, person.sessionId)));
     },
   });
   runtime.tool({
@@ -214,7 +218,7 @@ export function settingsRuntime(host: IHost, dispatch: Dispatcher): LocalRuntime
       const result = await call(method, await guard(asked, call));
       // A command answers a failure inside a successful reply.
       if (isRecord(result) && result["ok"] === false) throw new AiToolFailure(AiToolErrorKind.Target, "command_failed", String(result["message"]));
-      return answerOf(result);
+      return answerOf(host, result);
     },
   });
   return runtime;
@@ -228,6 +232,6 @@ export async function registerSettingsTools(host: IHost, dispatch: Dispatcher): 
   const runtime = settingsRuntime(host, dispatch);
   const removers = (await runtime.tools({ every: true, names: new Set() }))
     .filter((spec) => !root.tools.has(spec.tool.name))
-    .map((spec) => root.tools.register(spec.tool.name, runtimeToolEntry(runtime, spec, spec.approval === AiToolApproval.Call ? { approval: AiToolApproval.Call } : {}), root));
+    .map((spec) => root.tools.register(spec.tool.name, pluginServiceBindings.runtimeToolEntry(runtime, spec, spec.approval === AiToolApproval.Call ? { approval: AiToolApproval.Call } : {}), root));
   return () => removers.forEach((remove) => remove());
 }

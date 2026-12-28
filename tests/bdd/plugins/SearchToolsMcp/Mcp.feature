@@ -5,6 +5,7 @@ Feature: The four search tools reach a CLI harness over the local MCP endpoint, 
 
   Background:
     Given the side call "memory.extract" runs on "extractor:scripted"
+    And the host acts in the tenant "main-$TENANT"
     And the agent may use only the tools "memory,session"
     And the chat sessions keep memory as:
       """

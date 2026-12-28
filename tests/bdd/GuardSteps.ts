@@ -5,6 +5,7 @@ import { join, relative } from "node:path";
 
 import { openStorage } from "@agent-harness/storage/Storage";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
+import { workspacePackages } from "../../scripts/EnsureWorkspace";
 import { provision } from "./storage/postgres";
 import { steps } from "./Steps";
 import { World } from "./World";
@@ -176,12 +177,10 @@ steps.step("bun test is scoped to our own tests folder", () => {
 });
 
 
-const PACKAGES = join(ROOT, "packages");
+const PACKAGE_SCOPE = `@${HARNESS_NAME}/`;
 
 function packageNames(): { readonly dir: string; readonly name: string }[] {
-  return readdirSync(PACKAGES)
-    .filter((dir) => statSync(join(PACKAGES, dir)).isDirectory())
-    .map((dir) => ({ dir, name: (JSON.parse(readFileSync(join(PACKAGES, dir, "package.json"), "utf8")) as { name: string }).name }));
+  return workspacePackages(ROOT).map((one) => ({ dir: one.dir, name: one.name }));
 }
 
 function isEntry(path: string, rows: ReadonlySet<string>): boolean {
@@ -200,13 +199,18 @@ steps.step("no package imports itself by its own name, but a plugin package may 
   );
   const offenders: string[] = [];
   for (const { dir, name } of packageNames()) {
-    const plugin = dir.startsWith("plugin-");
+    const logical = name.startsWith(PACKAGE_SCOPE) ? name.slice(PACKAGE_SCOPE.length) : name;
+    const plugin = logical.startsWith("plugin-");
     const escaped = name.replace(/[.*+?^${}()|[\]\\/@-]/g, "\\$&");
     const pattern = new RegExp(`(?:from\\s+|import\\s+|import\\(\\s*)["']${escaped}(/[^"']*)?["']`, "g");
-    for (const path of files(join(PACKAGES, dir, "src")).filter((file) => file.endsWith(".ts"))) {
+    const sourceDir = join(dir, "src");
+    if (!statSync(sourceDir, { throwIfNoEntry: false })?.isDirectory()) {
+      continue;
+    }
+    for (const path of files(sourceDir).filter((file) => file.endsWith(".ts"))) {
       for (const match of readFileSync(path, "utf8").matchAll(pattern)) {
         const where = `${relative(ROOT, path)} -> ${name}${match[1] ?? ""}`;
-        const target = match[1] === undefined ? undefined : join(PACKAGES, dir, "src", `${match[1].slice(1)}.ts`);
+        const target = match[1] === undefined ? undefined : join(dir, "src", `${match[1].slice(1)}.ts`);
         if (!plugin) {
           offenders.push(`${where} (only a plugin package may import itself, and only a helper)`);
         } else if (target === undefined || match[1] === "/index") {

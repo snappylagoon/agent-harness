@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AiRole, aiMessageText } from "@agent-harness/core";
+import { AiRole, aiMessageText } from "@agent-harness/core/Authoring";
 import { AiAgentEventKind } from "../../events/Kinds";
 import { HookCapability, HookGroup, HookStatus } from "../Descriptor";
 import type { HookEventDescriptor } from "../Descriptor";

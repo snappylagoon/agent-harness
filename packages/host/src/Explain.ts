@@ -1,10 +1,8 @@
 import { type AiCaller, DEFAULT_ASSIGNMENT_REVIEW, OPERATIONS, OPERATION_IDS, operationIdOf, type OperationId, type AiPrompt } from "@agent-harness/core";
-import { promptIdOf, type IPromptSource, AI_ROUTING_DEFAULTS } from "@agent-harness/agent";
-import { AI_APPROVAL_DEFAULTS, AI_RECOVERY_DEFAULTS, AI_WAIT_DEFAULTS } from "@agent-harness/agent/records/AgentConfig";
-import { AI_LOOP_BUDGET_DEFAULTS } from "@agent-harness/agent/records/Context";
+import { AI_APPROVAL_DEFAULTS, AI_RECOVERY_DEFAULTS, AI_ROUTING_DEFAULTS, AI_WAIT_DEFAULTS, AiLoopBudgetSchema, promptIdOf, type IPromptSource } from "@agent-harness/agent";
+import type { HostPrompts } from "./HostPrompts";
 import { DEFAULT_NOTES_ENABLED } from "./NoteName";
 import { SessionRefused } from "@agent-harness/sessions/services";
-import { builtinPrompt, isPromptOperation } from "@agent-harness/plugin-prompts";
 import {
   DEFAULT_COMMANDS_DISABLED,
   DEFAULT_COMMANDS_ENABLED,
@@ -17,7 +15,7 @@ import {
   DEFAULT_QUEUE_TTL_SECONDS,
   SessionConfigSchema,
 } from "@agent-harness/sessions";
-import { DEFAULT_OUTPUT_TOKENS, FILES_DEFAULTS, narrowedFiles } from "@agent-harness/sessions/SettingsLadder";
+import { DEFAULT_OUTPUT_TOKENS, FILES_DEFAULTS, narrowedFiles } from "@agent-harness/sessions";
 
 export { FILES_DEFAULTS };
 
@@ -128,7 +126,7 @@ export function codeDefaults(): ReadonlyMap<string, unknown> {
     flatten("agent.wait", AI_WAIT_DEFAULTS, out);
     flatten("agent.routing", AI_ROUTING_DEFAULTS, out);
     flatten("agent.generation.recovery", AI_RECOVERY_DEFAULTS, out);
-    flatten("agent.budget", AI_LOOP_BUDGET_DEFAULTS, out);
+    flatten("agent.budget", AiLoopBudgetSchema.parse({}), out);
     out.set("agent.generation.text.maxOutputTokens", DEFAULT_OUTPUT_TOKENS);
     for (const id of OPERATION_IDS) {
       const entry = OPERATIONS[id];
@@ -258,7 +256,7 @@ function narrowOffers(offered: readonly Offer[], narrow: (below: unknown, over: 
   });
 }
 
-export function explainSetting(asked: string, input: IExplainInput, scope: IExplainScope = {}): IExplained {
+export function explainSetting(asked: string, input: IExplainInput, scope: IExplainScope = {}, prompts: HostPrompts): IExplained {
   const key = spelledAsKey(asked, input);
   const offered: Omit<IOffered, "applied">[] = [];
   const hostKey = input.host[key];
@@ -275,7 +273,7 @@ export function explainSetting(asked: string, input: IExplainInput, scope: IExpl
       offered.push({ layer: "code", origin: "default in the source", value: code.get(key) });
     }
     if (prompt !== null) {
-      const built = isPromptOperation(prompt.id) ? builtinPrompt(prompt.id) : null;
+      const built = prompts.operations.isOperation(prompt.id) ? prompts.operations.builtin(prompt.id) : null;
       if (built !== null) {
         offered.push({ layer: "code", origin: `built-in ${prompt.id}`, value: built.template });
       }

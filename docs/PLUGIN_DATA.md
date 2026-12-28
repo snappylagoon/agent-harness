@@ -1,6 +1,6 @@
 # Plugin data
 
-Status: Partly built. Steps p0 to p5 exist: the pure module in `packages/core/src/plugin-data/`, the ledger and document tier storage, the in-process API `ctx.data` (`packages/plugin-data`), change events (p3), reactions (p3b, as host methods, and as REST routes: see "Reaction actions and host methods"), the SSE stream (p3c), the file scope (p5) and vectors (p4: see "Vectors"). The table tier, the manifest `data` declaration and the consent rule are built (step p6: see "Table tier", "Permissions", "Packaging" and "Example: notes-data"). Left open: see `specs/2026-12-17-plugin-data-plan.md`.
+Status: Partly built. Steps p0 to p5 exist: the pure module in `packages/core/src/plugin-data/`, the ledger and document tier storage, the in-process API `ctx.data` (`plugins/data`), change events (p3), reactions (p3b, as host methods, and as REST routes: see "Reaction actions and host methods"), the SSE stream (p3c), the file scope (p5) and vectors (p4: see "Vectors"). The table tier, the manifest `data` declaration and the consent rule are built (step p6: see "Table tier", "Permissions", "Packaging" and "Example: notes-data"). Left open: see `specs/2026-12-17-plugin-data-plan.md`.
 
 A plugin can keep durable state in collections. This page says what a collection manifest holds and which rules the host checks. Plugins are full trust. The collection API is not a sandbox.
 
@@ -81,7 +81,7 @@ A filter is plain JSON, so it can also travel over the wire. A leaf is `{ "field
 
 ## In-process API: ctx.data (step p2)
 
-The `data` plugin (`packages/plugin-data`, row `data` after `storage`) provides `ctx.data`. A plugin declares a collection with plain data and gets a handle. Use `dataOf(ctx)` from `@agent-harness/plugin-data`.
+The `data` plugin (`plugins/data`, row `data` after `storage`) provides `ctx.data`. A plugin declares a collection with plain data and gets a handle. Use `dataOf(ctx)` from `@agent-harness/plugin-data`.
 
 ```ts
 const notes = await dataOf(ctx).collection("my-plugin", { name: "note", scopes: ["user", "project"], schema_version: 1, schema: { type: "object" }, fields: { title: { type: "text" } } });
@@ -133,7 +133,7 @@ Every write of a record leaves one change event. The event is a row of `plugin_e
 
 ## Reactions (step p3b)
 
-Context: a user binds a change of a collection to an action. The dispatcher turns each matching change event into one delivery and runs it. The binding types, the filter evaluator and the delivery state machine are in `packages/core/src/plugin-data/Reactions.ts`. The dispatcher is `ReactionDispatcher` in `packages/plugin-data/src/Reactions.ts`.
+Context: a user binds a change of a collection to an action. The dispatcher turns each matching change event into one delivery and runs it. The binding types, the filter evaluator and the delivery state machine are in `packages/core/src/plugin-data/Reactions.ts`. The dispatcher is `ReactionDispatcher` in `plugins/data/src/Reactions.ts`.
 
 **Ports.** The dispatcher gets plain functions: the reaction repository, the event reads (`events`, `eventHead`), a clock, an optional `subscribe` for the wake, and one function per action kind (`automation`, `webhook`, `agent_wake`). The host supplies the real actions. The dispatcher never calls a plugin or an agent itself. It uses no global event emitter.
 
@@ -228,7 +228,7 @@ Plugin collections have a public API: fourteen fixed methods over REST and WebSo
 
 ### SDK: collection<T>()
 
-`sdk.pluginData.*` is generated from the catalogue like every other group (`sdk.pluginData.list({ plugin, collection, ... })`). `sdk.pluginData.collection<T>(plugin, name)` (`apps/agent-harness-client-sdk/src/PluginData.ts`) is a typed helper over those functions, with no transport of its own. It also has `putFile(id, field, bytes, { name, mediaType })`, `getFile(id, field, { range })` (a `FileDownload`), `deleteFile(id, field)` and `search({ mode, text, vector, limit })`. The CLI has `agha plugin-data file put|get|rm` and `agha plugin-data search`. `T` types `data`, which keeps its own key spelling.
+`sdk.pluginData.*` is generated from the catalogue like every other group (`sdk.pluginData.list({ plugin, collection, ... })`). `sdk.pluginData.collection<T>(plugin, name)` (`sdks/agent-harness-client-sdk/src/PluginData.ts`) is a typed helper over those functions, with no transport of its own. It also has `putFile(id, field, bytes, { name, mediaType })`, `getFile(id, field, { range })` (a `FileDownload`), `deleteFile(id, field)` and `search({ mode, text, vector, limit })`. The CLI has `agha plugin-data file put|get|rm` and `agha plugin-data search`. `T` types `data`, which keeps its own key spelling.
 
 | Call | Does |
 |---|---|
@@ -262,7 +262,7 @@ The public REST, SSE and WebSocket API (step p2b) is still proposed.
 
 ## Vectors
 
-A collection with a `vector` block gets a vector index over the text of one field. The `vector.field` is a declared field of type `vector`; its value is not stored in the document. `vector.from` names the field the text comes from. Code: `packages/plugin-data/src/VectorPort.ts`, `VectorDrain.ts`, `Hybrid.ts`; storage: `plugin_vectors` and `plugin_vector_states`.
+A collection with a `vector` block gets a vector index over the text of one field. The `vector.field` is a declared field of type `vector`; its value is not stored in the document. `vector.from` names the field the text comes from. Code: `plugins/data/src/VectorPort.ts`, `VectorDrain.ts`, `Hybrid.ts`; storage: `plugin_vectors` and `plugin_vector_states`.
 
 **Generations.** A generation is one build of the vectors with one model and one dimension. A change of the model or the dimension makes generation + 1. The old generation keeps serving searches while the new one is built. The reducer is `packages/core/src/plugin-data/VectorLifecycle.ts`.
 
@@ -306,20 +306,20 @@ Context: a collection with `tier: table` has its own SQL table. The manifest `fi
 
 - **Manifest `data` block.** `definePlugin` takes an optional plain-data field `data: { collections, files?, vectors? }`. It says what the plugin will use of `ctx.data`.
 - **Plugins manager.** The rows of `plugins.list` have an optional `data` field: the collections the plugin declared (`name`, `tier`, `scopes`, `api`) and the flags `files` and `vectors`. It never holds the options. The row has no `data` when the plugin declared nothing. The detail of a plugin in the Extensions tab of the app can show them.
-- **Ask once.** The rule is `needsAsk` in `packages/plugin-data/src/Consent.ts`. A person-initiated `create_collection`, `create_reaction` or `purge` asks the person once, through a `ConsentAsk` that the host gives to the data service (the ask machinery is `packages/core/src/ask`). An approval wider than `once` is remembered for that plugin and action.
+- **Ask once.** The rule is `needsAsk` in `plugins/data/src/Consent.ts`. A person-initiated `create_collection`, `create_reaction` or `purge` asks the person once, through a `ConsentAsk` that the host gives to the data service (the ask machinery is `packages/core/src/ask`). An approval wider than `once` is remembered for that plugin and action.
 - **Unattended never asks.** An agent woken by a reaction, or run unattended, never asks. The reaction binding fixes the tool set and the access level. A tool outside it is not offered.
 
 ## Packaging
 
 - The module `@agent-harness/plugin-data/Data` is in `BUNDLED_MODULES` (`apps/agent-harness-api/src/Modules.ts`). So is the example module.
 - Options are plain data (docs/BUNDLE_CONTRACT.md). The `data` row sets `maxRows`, `maxBytes`, `maxFileBytes`, `ratePerMinute` and `apiAllow`.
-- Each plugin has a row in `config/plugins.desktop.yaml`.
+- Each plugin has a row in `apps/agent-harness-api/resources/plugins.desktop.yaml`.
 - Only the libSQL driver is bundled in the packaged app. The PostgreSQL and SQLite drivers are not.
 - sqlite-vec is not part of this release. The brute-force and pgvector adapters exist, and a capability flag says what a driver has (see "Vectors").
 
 ## Example: notes-data
 
-The package `packages/plugin-notes-data` declares one collection `notes` through `ctx.data`. The manifest is the pure function `notesManifest(options)` in `Manifest.ts`:
+The package `plugins/notes-data` declares one collection `notes` through `ctx.data`. The manifest is the pure function `notesManifest(options)` in `Manifest.ts`:
 
 - `tier: document`, `scopes: ["user", "project"]`, `schema_version: 1`.
 - Fields: `title` (text, indexed), `body` (text), `attachment` (file), `body_vector` (vector).
@@ -329,7 +329,7 @@ The package `packages/plugin-notes-data` declares one collection `notes` through
 
 The plugin has `inject: ["data"]`. Its `apply` calls `dataOf(ctx).collection("notes-data", notesManifest(options))`. To call the collection, use the public API (`plugin_data.*`, the SDK `sdk.pluginData.collection<T>()` or `agha plugin-data`) with the key `notes-data/notes`.
 
-The plugin `capability-sample` (`packages/plugin-capability-sample`) is a second example: its collection `sample-notes` holds session-scope notes and one user-scope counter record, and an unmount sets the ledger state to `disabled` (docs/PLUGIN_CAPABILITIES.md, "Proof: the capability sample").
+The plugin `capability-sample` (`plugins/capability-sample`) is a second example: its collection `sample-notes` holds session-scope notes and one user-scope counter record, and an unmount sets the ledger state to `disabled` (docs/PLUGIN_CAPABILITIES.md, "Proof: the capability sample").
 
 ## Live proof
 
@@ -348,7 +348,7 @@ Status: written (step p7), not run yet. The orchestrator runs it after the merge
 
 **`--fake`.** No AWS, no browser, no cost. A real server on a free port, the scripted fake provider, a temp libSQL file. Embeddings: the model `fake:hash` of the fake provider (a deterministic hash of the words, 1024 dimensions, no network); the script prints which model it uses. The woken agent calls a tool `note_add` that the script registers (no agent tool for notes exists, and none is added). Exit 0 when every fact held.
 
-**Live.** It checks `aws sts get-caller-identity --profile root-dev` first. When that fails it exits 2 and tells you to run `aws sso login --profile root-dev` yourself (the script never does, and never uses another profile). Then it builds the host (`bun scripts/BuildSidecar.ts apps/agent-harness-api/src/Sidecar.ts <tmp>/host.exe --minify --worker packages/plugin-extractors/src/Worker.ts`, [DICTATION.md](DICTATION.md#live-proof)), starts it on a temp data folder with a free port and a launch token (`config/plugins.desktop.yaml`, model files of `config/profiles/pc-aws-sso`, `AGENT_HARNESS_AGENT_MODEL`), starts the dev server of the app on a free port, and drives a new Edge (`channel: msedge`, `playwright-core`), never the desktop app. Model: `bedrock-eu:eu.anthropic.claude-haiku-5-5` by default (`--model` to change). The woken agent makes one or two turns. Screenshots: one per step in `--shots` (default `work/plugin-data-live/shots`).
+**Live.** It checks `aws sts get-caller-identity --profile root-dev` first. When that fails it exits 2 and tells you to run `aws sso login --profile root-dev` yourself (the script never does, and never uses another profile). Then it builds the host (`bun scripts/BuildSidecar.ts apps/agent-harness-api/src/Sidecar.ts <tmp>/host.exe --minify --worker plugins/extractors/src/Worker.ts`, [DICTATION.md](DICTATION.md#live-proof)), starts it on a temp data folder with a free port and a launch token (`apps/agent-harness-api/resources/plugins.desktop.yaml`, model files of `config/profiles/pc-aws-sso`, `AGENT_HARNESS_AGENT_MODEL`), starts the dev server of the app on a free port, and drives a new Edge (`channel: msedge`, `playwright-core`), never the desktop app. Model: `bedrock-eu:eu.anthropic.claude-haiku-5-5` by default (`--model` to change). The woken agent makes one or two turns. Screenshots: one per step in `--shots` (default `work/plugin-data-live/shots`).
 
 **In the real app.** `tests/e2e/PluginData.webview2.ts` drives the managed desktop app through Windows UI Automation (`scripts/browser-live/Drive.ps1`, as `scripts/BrowserLive.ts` does) and reads its facts from the app's SQLite file, opened read only. Run it with `bun run app:desktop:local:build`, then (the person, never the spec) `aws sso login --profile root-dev`, then `bun scripts/RunWebview2.ts PluginData`. Off Windows, without the managed build or without a valid login it prints `PENDING` and exits 0. The shell refuses the CDP attach (the `WEBVIEW2_*` overrides) in every normal build, so no browser route into the app exists. The managed app also keeps its engine address and token private, and the shell of the agent has an environment without secrets, so neither the spec nor the agent can call the REST routes of the app. The spec therefore asserts only what the database shows: the catalogue serves the routes of plugin data, one real Haiku turn ran through the window, `notes-data/notes` is in `plugin_collections`, and the plugin data tables exist. The checks that need a route (a note over REST, `plugin_data.files.*`, `plugin_data.vector_search`, an `agent_wake` reaction with no `session_approval_asks` row) print `SKIP` with this reason. Steps 2 to 5 above prove them on a host of its own.
 

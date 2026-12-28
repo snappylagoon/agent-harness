@@ -1,0 +1,39 @@
+{
+  "name": "@agent-harness/plugin-script-tools",
+  "version": "0.1.0",
+  "description": "Script tools: tools the model writes as a script plus a manifest, kept in a user and a project folder",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./Execute": "./src/Execute.ts",
+    "./Exposure": "./src/Exposure.ts",
+    "./Gate": "./src/Gate.ts",
+    "./Lifecycle": "./src/Lifecycle.ts",
+    "./Manifest": "./src/Manifest.ts",
+    "./Scopes": "./src/Scopes.ts",
+    "./State": "./src/State.ts",
+    "./Store": "./src/Store.ts",
+    "./Tools": "./src/Tools.ts",
+    "./Trust": "./src/Trust.ts",
+    "./TurnToolsEntry": "./src/TurnToolsEntry.ts",
+    "./HostBindings": "./src/HostBindings.ts",
+    "./index": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "ajv": "^8.20.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "@agent-harness/plugin-sdk": "^0.1.0",
+    "@deepseek-ai/cordis": "~4.1.0"
+  }
+}

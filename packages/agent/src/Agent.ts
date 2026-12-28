@@ -1,7 +1,7 @@
 
 import type { z } from "zod";
 
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
+import { AiCallErrorKind } from "@agent-harness/core/Authoring";
 import {
   type AiCallError,
   defaultClient,
@@ -17,13 +17,14 @@ import {
   type AiMessage,
   AiErrorCode,
 } from "@agent-harness/core";
-import { aiCallError, textSelection } from "@agent-harness/core/generation/index";
+import { aiCallError, textSelection } from "@agent-harness/core/Authoring";
 import type { ModelInput } from "./records/ModelInput";
-import { span, traceId } from "@agent-harness/core/Tracing";
-import type { AiClassification, AiCommitSummary, AiDecision, AiFacts, AiSummary, AiTitle, AiTurnSummary } from "@agent-harness/core/operations/index";
-import type { AiOperationInput } from "@agent-harness/core/operations/Inputs";
+import { span, traceId } from "@agent-harness/core/Authoring";
+import type { AiClassification, AiCommitSummary, AiDecision, AiFacts, AiSummary, AiTitle, AiTurnSummary } from "@agent-harness/core/Authoring";
+import type { AiOperationInput } from "@agent-harness/core/Authoring";
 import type { AiSkill } from "./skills/Skill";
 import type { AiApprover } from "./tools/Approval";
+import { startServing } from "./tools/Serve";
 import { AgentAssignmentRuntime, checkAssignments, subagentDepthOf } from "./AgentAssignments";
 import type { IAgentAssignmentRunner, LegacyAssignmentRunner } from "./AgentAssignments";
 import { AiTurnJobs } from "./Jobs";
@@ -783,6 +784,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
         cancellation,
         steering,
         steerDelivery: options.steerDelivery ?? null,
+        serveTools: startServing,
         tools: this.tools,
         catalog: this.catalog,
         progressive: this.progressive,

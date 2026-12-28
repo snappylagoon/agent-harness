@@ -21,7 +21,7 @@ import {
   stepFor,
   type StressScript,
   type StressStep,
-} from "../../packages/plugin-providers/src/StressScript";
+} from "../../plugins/providers/src/StressScript";
 
 const kinds = (plan: ReturnType<typeof planStep>) => plan.map((e) => e.kind);
 const textOf = (plan: ReturnType<typeof planStep>, kind: string) => plan.filter((e) => e.kind === kind).map((e) => e.text ?? "").join("");

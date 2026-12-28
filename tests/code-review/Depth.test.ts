@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import {
   DEPTH_SETTINGS, GateRules, ReviewAngleId, ReviewTools, nextRoundAllowed, parseDepth, settingsFor, withinTokenCap,
-} from "../../packages/plugin-code-review/src/Depth";
-import { DEFAULT_REVIEW_DEPTH, ReviewDepth } from "../../packages/plugin-code-review/src/Names";
+} from "@agent-harness/plugin-code-review/Depth";
+import { DEFAULT_REVIEW_DEPTH, ReviewDepth } from "@agent-harness/plugin-code-review/Names";
 
 describe("settingsFor: the keep-list table", () => {
   const rows: readonly (readonly [ReviewDepth, number, number, boolean, ReviewTools, boolean, boolean, boolean, boolean, boolean, boolean | undefined, GateRules])[] = [

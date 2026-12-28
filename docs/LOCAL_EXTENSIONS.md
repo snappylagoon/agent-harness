@@ -43,7 +43,7 @@ This example uses the fake name `acme`.
 
 The preparation cache key includes a digest of the module files and of the profile `plugins.yaml`. An edit of either rebuilds the engine.
 
-The build copies `plugins.yaml` to `engine/profile_plugins.yaml`. `desktopRows` adds these rows after the shipped rows of `config/plugins.desktop.yaml`. A row id that a shipped row already uses is an error (`profile_plugin_duplicate`). It never replaces the shipped row silently.
+The build copies `plugins.yaml` to `engine/profile_plugins.yaml`. `desktopRows` adds these rows after the shipped rows of `apps/agent-harness-api/resources/plugins.desktop.yaml`. A row id that a shipped row already uses is an error (`profile_plugin_duplicate`). It never replaces the shipped row silently.
 
 ## Resolution
 

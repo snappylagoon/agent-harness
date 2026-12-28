@@ -19,7 +19,7 @@ The packaged desktop app runs the host from a bundle, not from the sources. Ther
 `bun run test:guards` runs `tests/guards/BundleGuards.test.ts`:
 
 - every `new Worker(` is in a file that imports `@agent-harness/core/Workers`;
-- no new `new URL("./x", import.meta.url)`, `import.meta.dir` or `__dirname` lookup in `packages/*/src` or `apps/*/src` (a ratchet: the recorded sites in `tests/guards/ratchet-exceptions.json`, `bundleUrlLookup` and `bundleDirLookup`, may only shrink);
+- no new `new URL("./x", import.meta.url)`, `import.meta.dir` or `__dirname` lookup in any workspace source (`packages/*/src`, `apps/*/src`, `sdks/*/src`, `plugins/*/src`, `tooling/*/src`) (a ratchet: the recorded sites in `tests/guards/ratchet-exceptions.json`, `bundleUrlLookup` and `bundleDirLookup`, may only shrink);
 - every registered worker's source exists, and every program build that runs `BuildSidecar.ts` passes `--registered-workers`;
 - every `Bun.spawn`, `spawn`, `execFile` in `packages/host/src` and `packages/agent/src` passes `windowsHide` (ratchet `spawnWindowsHide`).
 

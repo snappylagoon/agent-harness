@@ -70,3 +70,42 @@ export function invalid(schema: Record<string, unknown>, given: Readonly<Record<
 function errorName(error: unknown): string {
   return error instanceof Error ? error.constructor.name : typeof error;
 }
+
+export type ToolInputValidator = (schema: object) => (input: unknown) => string | undefined;
+
+/** A per-runtime tool input checker: draft-07 by default, all errors, cached per changed schema. */
+export function createToolInputValidator(): ToolInputValidator {
+  const ajv = new Ajv({ strict: false, allErrors: true });
+  const ajv2019 = new Ajv2019({ strict: false, allErrors: true });
+  const ajv2020 = new Ajv2020({ strict: false, allErrors: true });
+  const cache = new WeakMap<object, { readonly checker: Ajv | Ajv2019 | Ajv2020; readonly validate: ReturnType<Ajv["compile"]> }>();
+
+  const checkerFor = (schema: Record<string, unknown>): Ajv | Ajv2019 | Ajv2020 => {
+    const declared = typeof schema.$schema === "string" ? schema.$schema : "";
+    if (declared === "" || declared.includes("draft-07")) {
+      return ajv;
+    }
+    if (declared.includes("2019-09")) {
+      return ajv2019;
+    }
+    if (declared.includes("2020-12")) {
+      return ajv2020;
+    }
+    throw new BadSchema(`unsupported $schema '${declared}'`);
+  };
+
+  return (schema: object) => {
+    let known = cache.get(schema);
+    if (known === undefined) {
+      const checker = checkerFor(schema as Record<string, unknown>);
+      try {
+        known = { checker, validate: checker.compile(schema) };
+      } catch (error) {
+        throw new BadSchema(error instanceof Error ? error.message : String(error));
+      }
+      cache.set(schema, known);
+    }
+    const { checker, validate } = known;
+    return (input: unknown) => (validate(input) ? undefined : checker.errorsText(validate.errors, { dataVar: "input" }));
+  };
+}

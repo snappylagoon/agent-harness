@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { SessionTurnState } from "@agent-harness/sessions/records/index";
+import { isBuiltAgent } from "@agent-harness/sessions/Agents";
 import { executeTurn, startTurn } from "@agent-harness/sessions/services/SessionTurns";
 import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { ann, freshEnv } from "./ServicesCSupport";
@@ -9,15 +10,16 @@ import { ann, freshEnv } from "./ServicesCSupport";
 test("an earlier history is rebuilt with the session's chosen model", async () => {
   const { env, uow, session } = await freshEnv(new ScriptedGenerator(answer("one"), answer("two")));
   const asked: string[] = [];
-  const source = env.agents;
-  env.agents = {
+  const source = env.agents!;
+  (env as { agents: typeof source }).agents = {
     agentFor: async (...args) => {
-      const agent = await source.agentFor(...args);
+      const built = await source.agentFor(...args);
+      const agent = isBuiltAgent(built) ? built.agent : built;
       const contextFrom = agent.contextFrom.bind(agent);
       agent.contextFrom = (messages, options) => { asked.push(String(options?.model)); return contextFrom(messages, options); };
-      return agent;
+      return built;
     },
-  } as typeof source;
+  };
   session.labels = { model: "test:chosen" };
   await uow.sessions.save(session);
   await uow.commit();

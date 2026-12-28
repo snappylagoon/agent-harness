@@ -7,12 +7,12 @@ Feature: The grok harness over ACP
       """
       plugins:
         - id: own
-          module: ./packages/plugin-harnesses/src/AgentHarness.ts
+          module: ./plugins/harnesses/src/AgentHarness.ts
         - id: grok
-          module: ./packages/plugin-harnesses/src/Grok.ts
+          module: ./plugins/harnesses/src/Grok.ts
           options: { allowAmbientLogin: true, command: ["bun", "$STUB_GROK"] }
         - id: router
-          module: ./packages/plugin-harnesses/src/Router.ts
+          module: ./plugins/harnesses/src/Router.ts
       """
 
   Scenario: the plugin registers grok with honest capabilities
@@ -29,10 +29,10 @@ Feature: The grok harness over ACP
       """
       plugins:
         - id: grok
-          module: ./packages/plugin-harnesses/src/Grok.ts
+          module: ./plugins/harnesses/src/Grok.ts
           options: { allowAmbientLogin: true, command: ["bun", "$STUB_GROK", "tools", "the file was written"] }
         - id: router
-          module: ./packages/plugin-harnesses/src/Router.ts
+          module: ./plugins/harnesses/src/Router.ts
       """
     And the approver says "<approver>"
     When I ask through the router for "grok"
@@ -48,10 +48,10 @@ Feature: The grok harness over ACP
       """
       plugins:
         - id: grok
-          module: ./packages/plugin-harnesses/src/Grok.ts
+          module: ./plugins/harnesses/src/Grok.ts
           options: { allowAmbientLogin: true, command: ["bun", "$STUB_GROK", "hosted", "the file was written"] }
         - id: router
-          module: ./packages/plugin-harnesses/src/Router.ts
+          module: ./plugins/harnesses/src/Router.ts
       """
     And a progressive session with permission mode "<mode>" offering the hosted tool "bash"
     And the approver says "<approver>"
@@ -69,10 +69,10 @@ Feature: The grok harness over ACP
       """
       plugins:
         - id: grok
-          module: ./packages/plugin-harnesses/src/Grok.ts
+          module: ./plugins/harnesses/src/Grok.ts
           options: { allowAmbientLogin: true, command: ["bun", "$STUB_GROK", "slow"] }
         - id: router
-          module: ./packages/plugin-harnesses/src/Router.ts
+          module: ./plugins/harnesses/src/Router.ts
       """
     When I ask through the router for "grok" and cancel it once it speaks
     Then the turn ends "canceled" saying ""
@@ -82,10 +82,10 @@ Feature: The grok harness over ACP
       """
       plugins:
         - id: grok
-          module: ./packages/plugin-harnesses/src/Grok.ts
+          module: ./plugins/harnesses/src/Grok.ts
           options: { allowAmbientLogin: true, command: ["bun", "$STUB_GROK", "crash"] }
         - id: router
-          module: ./packages/plugin-harnesses/src/Router.ts
+          module: ./plugins/harnesses/src/Router.ts
       """
     When I ask through the router for "grok"
     Then the turn ends "failed" saying ""
@@ -100,10 +100,10 @@ Feature: The grok harness over ACP
       """
       plugins:
         - id: grok
-          module: ./packages/plugin-harnesses/src/Grok.ts
+          module: ./plugins/harnesses/src/Grok.ts
           options: { command: ["bun", "$STUB_GROK"] }
         - id: router
-          module: ./packages/plugin-harnesses/src/Router.ts
+          module: ./plugins/harnesses/src/Router.ts
       """
     When I ask through the router for "grok"
     Then routing fails saying "set allowAmbientLogin: true on its plugin row, or name an API key with apiKeySecret"

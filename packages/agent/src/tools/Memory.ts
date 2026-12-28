@@ -1,9 +1,9 @@
-import { yamlText } from "@agent-harness/core";
+import { yamlText } from "@agent-harness/core/Yaml";
 import { z } from "zod";
 
 import { TimedOut, withTimeout } from "@agent-harness/core/Async";
-import { MAX_TAGS, checkedTags } from "@agent-harness/core/MemoryTags";
-import type { AiCaller } from "@agent-harness/core/Caller";
+import { MAX_TAGS, checkedTags } from "@agent-harness/core/Authoring";
+import type { AiCaller } from "@agent-harness/core/Authoring";
 import { modelSchemaOf } from "./Ask";
 import {
   AiToolAccess,
@@ -21,8 +21,8 @@ import {
   type AiToolSpec,
   type IAiToolRuntime,
 } from "./Contract";
-import { validationMessage } from "./Local";
-import { SEARCH_MODES, SearchMode } from "@agent-harness/core/SearchMode";
+import { validationMessage } from "./Errors";
+import { SEARCH_MODES, SearchMode } from "@agent-harness/core/Authoring";
 
 export const MEMORY_TOOL = "memory";
 export const MemoryOp = { Search: "search", Read: "read" } as const;

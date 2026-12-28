@@ -21,8 +21,8 @@ import {
   stagePaths,
   syncWorkingTree,
   unstagePaths,
-} from "@agent-harness/plugin-projects";
-import type { GitRunnerLike } from "@agent-harness/plugin-projects";
+} from "@agent-harness/project-git";
+import type { GitRunnerLike } from "@agent-harness/project-git";
 
 const temp: string[] = [];
 afterEach(() => {

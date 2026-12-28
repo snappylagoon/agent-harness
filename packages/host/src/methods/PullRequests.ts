@@ -2,8 +2,8 @@ import { AiErrorCode } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
 import type { GitWorkingTreeChangedPayload } from "@agent-harness/event-bus";
-import { CachedChangeRequestProvider, ForgeCache, ForgeError, GhCliForgeAdapter, GitPriority, KeyKind, forgeKey, readRemotes, samePath } from "@agent-harness/plugin-projects";
-import type { ChangeRequestProvider, ForgeAdapter, IPr, IPrCheck, IPrThread, PrCurrent, PrDetail, PrMergeMethod, RepoRef } from "@agent-harness/plugin-projects";
+import { CachedChangeRequestProvider, ForgeCache, ForgeError, GhCliForgeAdapter, GitPriority, KeyKind, forgeKey, readRemotes, samePath } from "@agent-harness/project-git";
+import type { ChangeRequestProvider, ForgeAdapter, IPr, IPrCheck, IPrThread, PrCurrent, PrDetail, PrMergeMethod, RepoRef } from "@agent-harness/project-git";
 
 import type { IClock } from "../taskfolders";
 import { gitRefusal, isGitRefusal, refuseWhileTurnRuns, resolveGitTarget } from "./Branches";

@@ -1,10 +1,10 @@
 
-import { chunkText } from "@agent-harness/core/Chunking";
-import type { EmbedInput } from "@agent-harness/core/Client";
-import { EmbeddingSkipReason, aiFileWithBytes, embeddingInputsOf } from "@agent-harness/core/EmbeddingInputs";
-import type { SkippedPart } from "@agent-harness/core/EmbeddingInputs";
-import { AiFileMedium } from "@agent-harness/core/Media";
-import type { AiModelCapabilities } from "@agent-harness/core/models/Capabilities";
+import { chunkText } from "@agent-harness/core/Authoring";
+import type { EmbedInput } from "@agent-harness/core/Authoring";
+import { EmbeddingSkipReason, aiFileWithBytes, embeddingInputsOf } from "@agent-harness/core/Authoring";
+import type { SkippedPart } from "@agent-harness/core/Authoring";
+import { AiFileMedium } from "@agent-harness/core/Authoring";
+import type { AiModelCapabilities } from "@agent-harness/core/Authoring";
 import type { MemoryEmbedding } from "../MemoryQuery";
 import type { ClaimLease } from "../repositories/Embeddings";
 import { EmbeddingJobState, VectorModality, VectorOwnerKind, newSessionVector } from "../records";

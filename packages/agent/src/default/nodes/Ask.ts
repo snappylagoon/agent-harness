@@ -11,7 +11,7 @@ import {
   type AiExtension,
   type AiMessage,
 } from "@agent-harness/core";
-import { AiAnswerOutcome, hold } from "@agent-harness/core/ask/index";
+import { AiAnswerOutcome, hold } from "@agent-harness/core/Authoring";
 import { AiNotAnswerable, attributed } from "../../tools/Approval";
 import { ASK_USER_QUESTION, AiAskInputInvalid, askUserQuestion } from "../../tools/Ask";
 import { AiToolCallState, aiToolCallMoved } from "../../tools/Call";

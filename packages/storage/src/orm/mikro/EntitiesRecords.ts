@@ -4,7 +4,7 @@ import type { EntitySchema } from "@mikro-orm/core";
 
 import { AiMessageSchema } from "@agent-harness/core";
 import { newSessionMessageContext, newSessionPromptSnapshot, newSessionSummary, newSessionTurnSummary, newSessionTurnTrace } from "@agent-harness/sessions";
-import { AiToolCallSchema } from "@agent-harness/agent/tools/Call";
+import { AiToolCallSchema } from "@agent-harness/agent/Authoring";
 import { type RecordEntity, constraint, epoch, flag, integer, json, nullableText, reference, table, text, typedJson } from "./Columns";
 import { SessionEntity, SessionTimelineEntity, SessionTurnEntity } from "./EntitiesCore";
 

@@ -1,3 +1,4 @@
+import "@agent-harness/host/PluginBindings";
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,8 +21,11 @@ afterEach(async () => {
   kernel = undefined;
 });
 
+const rowPath = (file: string): string => file === "plugins.desktop.yaml"
+  ? join(import.meta.dir, "../../apps/agent-harness-api/resources/plugins.desktop.yaml")
+  : join(import.meta.dir, "../../config", file);
 const rowOf = (file: string): { id: string; module: string } => {
-  const rows = (Bun.YAML.parse(readFileSync(join(import.meta.dir, "../../config", file), "utf8")) as { plugins: { id: string; module: string }[] }).plugins;
+  const rows = (Bun.YAML.parse(readFileSync(rowPath(file), "utf8")) as { plugins: { id: string; module: string }[] }).plugins;
   return rows.find((row) => row.id === "browser-tools")!;
 };
 const mount = async (file: string): Promise<IKernel> => {

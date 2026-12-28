@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import { ProviderId } from "@agent-harness/core";
-import { GITHUB_CAPABILITIES } from "@agent-harness/plugin-projects/ProviderTypes";
-import { ProviderRegistry, cacheKey } from "@agent-harness/plugin-projects/ProviderRegistry";
+import { GITHUB_CAPABILITIES } from "@agent-harness/project-git/ProviderTypes";
+import { ProviderRegistry, cacheKey } from "@agent-harness/project-git/ProviderRegistry";
 import { PROVIDER_CAPABILITY_KEYS } from "@agent-harness/core";
-import { GhCliForgeAdapter } from "@agent-harness/plugin-projects/GhCliForgeAdapter";
+import { GhCliForgeAdapter } from "@agent-harness/project-git/GhCliForgeAdapter";
 
 import { FAKE_CAPABILITIES, FakeProvider } from "./helpers/FakeProvider";
 

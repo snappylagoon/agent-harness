@@ -1,4 +1,4 @@
-import { newId } from "@agent-harness/core/Ids";
+import { newId } from "@agent-harness/core/Authoring";
 import { DEFAULT_MEMORY_KINDS } from "./Settings";
 import type { Init } from "./Init";
 

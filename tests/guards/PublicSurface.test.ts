@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 
 import { ratchetProblems } from "./Ratchet";
-import { appNames, isHistorical, isPublic, packageFolders, readPackageJson, publicEntries, scanTracked } from "./Imports";
+import { appNames, isHistorical, isPublic, libraryRoots, packageDir, packageFolders, readPackageJson, publicEntries, scanTracked, workspaceOfFile } from "./Imports";
 import { ROOT } from "./SourceScan";
 import { rewrite } from "../../scripts/PublicImports";
 
@@ -26,8 +26,8 @@ describe("public entries", () => {
 
   test("deep imports between library packages only shrink, per pair of packages", () => {
     const found: Record<string, number> = {};
-    for (const ref of scanTracked(["packages"])) {
-      const from = /^packages\/([^/]+)\//.exec(ref.file)?.[1];
+    for (const ref of scanTracked(libraryRoots())) {
+      const from = workspaceOfFile(ref.file);
       if (from !== undefined && from !== ref.target.pkg && !isPublic(ref.target)) {
         const pair = `${from}->${ref.target.pkg}`;
         found[pair] = (found[pair] ?? 0) + 1;
@@ -43,7 +43,7 @@ describe("public entries", () => {
 
   test("a package never imports an app", () => {
     const names = appNames();
-    const offenders = scanTracked(["packages"]).filter((ref) => names.includes(ref.specifier.split("/").slice(0, 2).join("/"))).map((ref) => `${ref.file}: ${ref.specifier}`);
+    const offenders = scanTracked(libraryRoots()).filter((ref) => names.includes(ref.specifier.split("/").slice(0, 2).join("/"))).map((ref) => `${ref.file}: ${ref.specifier}`);
     expect(offenders).toEqual([]);
   }, SCAN_TIMEOUT_MS);
 });
@@ -51,9 +51,9 @@ describe("public entries", () => {
 describe("the codemod", () => {
   const cases: readonly (readonly [label: string, before: string, after: string])[] = [
     ["a public name moves to the entry", 'import { newId } from "@agent-harness/core/Ids";', 'import { newId } from "@agent-harness/core";'],
-    ["a type-only import stays type-only", 'import type { IClock } from "@agent-harness/core/Clock";', 'import type { IClock } from "@agent-harness/core";'],
+    ["a type-only import stays type-only", 'import type { IAiBinding } from "@agent-harness/core/Execution";', 'import type { IAiBinding } from "@agent-harness/core";'],
     ["a name the entry lacks stays on its path", 'import { newId, countingIds } from "@agent-harness/core/Ids";', 'import { newId } from "@agent-harness/core";\nimport { countingIds } from "@agent-harness/core/Ids";'],
-    ["two imports of one entry become one", 'import { newId } from "@agent-harness/core/Ids";\nimport { SystemClock } from "@agent-harness/core/Clock";', 'import { newId, SystemClock } from "@agent-harness/core";'],
+    ["two imports of one entry become one", 'import { newId } from "@agent-harness/core/Ids";\nimport { AiRole } from "@agent-harness/core/Messages";', 'import { newId, AiRole } from "@agent-harness/core";'],
   ];
   test.each(cases)("%s", (_label, before, after) => {
     expect(rewrite("examples/Sample.ts", `${before}\n`).text).toBe(`${after}\n`);
@@ -68,7 +68,7 @@ describe("the exports maps", () => {
       .map(([key]) => key);
     expect(unrestricted).toEqual([]);
     expect(exportsMap["."]).toBeDefined();
-    const missing = [...publicEntries(pkg)].filter((entry) => !existsSync(join(ROOT, "packages", pkg, exportsTarget(exportsMap, entry))));
+    const missing = [...publicEntries(pkg)].filter((entry) => !existsSync(join(packageDir(pkg), exportsTarget(exportsMap, entry))));
     expect(missing).toEqual([]);
   });
 
@@ -84,10 +84,10 @@ describe("the exports maps", () => {
 
 describe("a consumer outside the repository (no repo condition)", () => {
   const project = mkdtempSync(join(tmpdir(), "consumer-resolution-"));
-    for (const pkg of packages) {
+  for (const pkg of packages) {
     const name = readPackageJson(pkg).name;
     mkdirSync(dirname(join(project, "node_modules", name)), { recursive: true });
-    symlinkSync(join(ROOT, "packages", pkg), join(project, "node_modules", name), "junction");
+    symlinkSync(packageDir(pkg), join(project, "node_modules", name), "junction");
   }
   afterAll(() => rmSync(project, { recursive: true, force: true }));
 
@@ -96,7 +96,7 @@ describe("a consumer outside the repository (no repo condition)", () => {
     return Bun.spawnSync([process.execPath, ...flags, "probe.ts"], { cwd: project, stdout: "pipe", stderr: "pipe" });
   };
 
-  test.each(["core", "core/ModelSelection", "agent", "sessions/services", "plugin-clock/System"].map(scoped))(
+  test.each(["core", "core/ModelSelection", "agent", "agent/tools/Contract", "sessions/MemoryQuery", "sessions/SearchTools", "sessions/services", "plugin-clock/System"].map(scoped))(
     "imports the public entry %s",
     (specifier) => {
       const done = run(specifier);
@@ -136,7 +136,7 @@ describe("a consumer outside the repository (no repo condition)", () => {
     });
   }, SPAWN_TIMEOUT_MS);
 
-  test.each(["core/Ids", "agent/tools/Contract", "plugin-tools/Local2"].map(scoped))("cannot import the internal path %s", (specifier) => {
+  test.each(["core/Ids", "agent/tools/ApprovalVerdict", "plugin-tools/Local2"].map(scoped))("cannot import the internal path %s", (specifier) => {
     const done = run(specifier);
     expect(done.exitCode).not.toBe(0);
     expect(done.stderr.toString()).toContain("Cannot find module");
@@ -146,7 +146,8 @@ describe("a consumer outside the repository (no repo condition)", () => {
     const rows = ["plugin-clock/System", "plugin-providers/Fake", "plugin-tools/Builtin", "plugin-harnesses/Router"].map((path, index) => `{ id: "row${index}", module: "${scoped(path)}" }`);
     writeFileSync(
       join(project, "boot.ts"),
-      `import { bootHarness } from "${scoped("kernel")}";
+      `import "${scoped("host/PluginBindings")}";
+import { bootHarness } from "${scoped("kernel")}";
 const kernel = await bootHarness({ plugins: [${rows.join(", ")}] });
 console.log(kernel.snapshot().plugins.map((plugin) => plugin.status + ":" + plugin.via).join());
 await kernel.dispose();

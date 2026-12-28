@@ -6,6 +6,11 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
+    "./Authoring": "./src/Authoring.ts",
+    "./RepositoryContracts": "./src/RepositoryContracts.ts",
+    "./RepositoryRuntime": "./src/RepositoryRuntime.ts",
+    "./MemoryQuery": "./src/MemoryQuery.ts",
+    "./SearchTools": "./src/SearchTools.ts",
     "./services": "./src/Operations.ts",
     "./selfedit": "./src/selfedit/Prepare.ts",
     "./selfedit/Runs": "./src/selfedit/Runs.ts",
@@ -26,7 +31,8 @@
   "dependencies": {
     "@agent-harness/core": "workspace:*",
     "@agent-harness/agent": "workspace:*",
-    "@agent-harness/plugin-projects": "workspace:*",
+    "@agent-harness/project-git": "workspace:*",
+    "@agent-harness/protocol": "workspace:*",
     "zod": "^4.6.7",
     "ajv": "^8.20.0"
   },

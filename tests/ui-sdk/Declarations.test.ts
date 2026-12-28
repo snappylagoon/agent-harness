@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { UI_SDK_COMPONENTS } from "../../packages/ui-sdk/src/Components";
-import { uiSdkDeclarations } from "../../packages/ui-sdk/src/Declarations";
-import { UI_SDK_DECLARATION_FILE } from "../../packages/ui-sdk/src/Template";
+import { UI_SDK_COMPONENTS } from "@agent-harness/ui-sdk/Components";
+import { uiSdkDeclarations } from "@agent-harness/ui-sdk/Declarations";
+import { UI_SDK_DECLARATION_FILE } from "@agent-harness/ui-sdk/Template";
 
 describe("uiSdkDeclarations", () => {
   const text = uiSdkDeclarations();

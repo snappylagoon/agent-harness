@@ -1,15 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
 
 import { BUNDLED_MODULES } from "../../apps/agent-harness-api/src/Modules.ts";
 import { DESCRIPTION_MAX, idFromPackageName, loadPluginManifest, parsePluginManifest } from "@agent-harness/kernel";
+import { packageDir, pluginFolders } from "../guards/Imports";
+import { ROOT } from "../guards/SourceScan";
 
-const PACKAGES = join(import.meta.dir, "..", "..", "packages");
-const folders = readdirSync(PACKAGES).filter((name) => name.startsWith("plugin-"));
-const packageJson = (folder: string): { name: string; version: string } => JSON.parse(readFileSync(join(PACKAGES, folder, "package.json"), "utf8"));
+const folders = pluginFolders();
+const packageJson = (folder: string): { name: string; version: string } => JSON.parse(readFileSync(join(packageDir(folder), "package.json"), "utf8"));
 const manifestOf = (folder: string) => {
-  const loaded = loadPluginManifest(join(PACKAGES, folder));
+  const loaded = loadPluginManifest(packageDir(folder));
   if (!loaded.ok) throw new Error(`plugin ${folder} manifest did not load: ${loaded.errors.map((error) => error.message).join("; ")}`);
   return loaded;
 };
@@ -28,14 +29,24 @@ const SINGLE_PLUGIN_IDS: ReadonlyArray<readonly [string, string]> = [
 ];
 
 describe("bundled plugin manifests", () => {
-  test("the packages are found on disk", () => {
+  test("the plugin packages are found across the workspace roots", () => {
     expect(folders.length).toBe(33);
+  });
+
+  test("covers the relocated Clock and every legacy plugin without pinning their root", () => {
+    expect(folders).toContain("plugin-clock");
+    expect(relative(ROOT, packageDir("plugin-clock")).replaceAll("\\", "/")).toBe("plugins/clock");
+    const legacy = folders.filter((folder) => folder !== "plugin-clock");
+    expect(legacy).toHaveLength(32);
+    for (const folder of legacy) {
+      expect(existsSync(join(packageDir(folder), "package.json"))).toBe(true);
+    }
   });
 
   describe.each(folders)("%s", (folder) => {
     test("plugin.json exists and parses", () => {
-      expect(existsSync(join(PACKAGES, folder, "plugin.json"))).toBe(true);
-      const raw = JSON.parse(readFileSync(join(PACKAGES, folder, "plugin.json"), "utf8"));
+      expect(existsSync(join(packageDir(folder), "plugin.json"))).toBe(true);
+      const raw = JSON.parse(readFileSync(join(packageDir(folder), "plugin.json"), "utf8"));
       expect(parsePluginManifest(raw).ok).toBe(true);
     });
 
@@ -59,7 +70,7 @@ describe("bundled plugin manifests", () => {
   test.each(Object.keys(BUNDLED_MODULES).filter((specifier) => specifier.startsWith("@agent-harness/plugin-")))("%s has a manifest", (specifier) => {
     const folder = specifier.split("/")[1] as string;
     expect(folders).toContain(folder);
-    expect(existsSync(join(PACKAGES, folder, "plugin.json"))).toBe(true);
+    expect(existsSync(join(packageDir(folder), "plugin.json"))).toBe(true);
   });
 
   test.each(folders)("%s: capabilities are the union of its plugins", (folder) => {

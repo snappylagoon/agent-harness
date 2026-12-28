@@ -1,0 +1,33 @@
+{
+  "id": "ui",
+  "title": "UI entries",
+  "description": "Reads config/ui manifest files. Puts their entries in the slots of the desktop app.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "other",
+  "experimental": false,
+  "capabilities": [
+    "contribute_ui",
+    "contribute_tools"
+  ],
+  "entries": {
+    "Directory": {
+      "name": "ui-directory",
+      "capabilities": [
+        "contribute_ui"
+      ]
+    },
+    "Plugins": {
+      "name": "ui-plugins",
+      "capabilities": [
+        "contribute_ui"
+      ]
+    },
+    "Tools": {
+      "name": "ui-tools",
+      "capabilities": [
+        "contribute_tools"
+      ]
+    }
+  }
+}

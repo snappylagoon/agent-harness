@@ -4,7 +4,6 @@ import { AiErrorCode, IssueActorKind, SelfEditPhase, SelfEditChildState, type Ai
 import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
 import { canConfigureTypes, eligibleApprovers, loadSession, SessionAction, SessionNotFound, SessionConflict } from "@agent-harness/sessions/services";
 import { NotificationSessionKind } from "@agent-harness/protocol/NotificationKinds";
-import { isCouncilConversation } from "@agent-harness/plugin-council";
 import { canSessionDo, canViewSession } from "./SessionAccess";
 import { EventType } from "@agent-harness/event-bus";
 import type { ConsumerFactory } from "@agent-harness/event-bus";
@@ -203,7 +202,7 @@ export async function sessionContextOf(host: OpsHost, rows: readonly Notificatio
       const project = bound === null ? null : await env.uow.projects.get(session.tenant, bound.projectId);
       // Children resolve to SubAgent first; Council is the session-kind label of the council parent only.
       const kind = session.parentSessionId !== null ? NotificationSessionKind.SubAgent
-        : isCouncilConversation(session) ? NotificationSessionKind.Council
+        : host.council.isConversation(session) ? NotificationSessionKind.Council
         : project !== null ? NotificationSessionKind.Project
         : NotificationSessionKind.Chat;
       found.set(id, { title: session.title, kind, projectName: project?.name ?? null });

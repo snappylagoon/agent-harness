@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@agent-harness/client-sdk";
 import { newSessionProject, SessionTurnState } from "@agent-harness/sessions";
-import { trustedWorktreeGit } from "@agent-harness/plugin-projects";
+import { trustedWorktreeGit } from "@agent-harness/project-git";
 import { runSelfEditOwnedProcess, selfEditProcessIdentity } from "@agent-harness/sessions/selfedit/Process";
 import { publishSwapFile } from "../../scripts/selfedit/SwapFiles";
 import { canonicalSelfEditPath } from "../../scripts/selfedit/Lock";

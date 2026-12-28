@@ -1,5 +1,5 @@
 
-import type { AiAgentResponse } from "@agent-harness/agent/Response";
+import type { AiAgentResponse } from "@agent-harness/agent/Authoring";
 import type { SessionAgent, SessionConfig, SessionRuntime, SessionTurn } from "../records";
 
 export const TURN_LOST = "turn_lost";

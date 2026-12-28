@@ -1,4 +1,4 @@
-import type { AiMessage } from "@agent-harness/core/Messages";
+import type { AiMessage } from "@agent-harness/core/Authoring";
 import type { Visibility } from "../Access";
 import type { TurnEdgeKind } from "../records";
 

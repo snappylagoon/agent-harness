@@ -1,4 +1,4 @@
-import type { AiCheckpoint } from "@agent-harness/agent/records/Checkpoint";
+import type { AiCheckpoint } from "@agent-harness/agent/Authoring";
 import type { TurnMessages } from "./Hydrate";
 import type { SessionSummary } from "./records/Summary";
 

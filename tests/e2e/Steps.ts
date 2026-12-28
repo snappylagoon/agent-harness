@@ -56,7 +56,7 @@ function agentsWithFileTools(dataDir: string, tools: readonly string[]): void {
 function pluginsFor(run: Run, tools: readonly string[]): string {
   const parsed = Bun.YAML.parse(readFileSync(DESKTOP_PLUGINS, "utf8")) as { plugins: { id?: string; options?: Record<string, unknown> }[] };
   const builtin = parsed.plugins.find((row) => row.id === "builtin");
-  assert(builtin !== undefined, "config/plugins.desktop.yaml has no builtin row");
+  assert(builtin !== undefined, "apps/agent-harness-api/resources/plugins.desktop.yaml has no builtin row");
   builtin.options = { ...(builtin.options ?? {}), tools: [BuiltinTool.Bash, ...tools] };
   const path = join(run.root, "plugins.yaml");
   writeFileSync(path, Bun.YAML.stringify(parsed, null, 2));

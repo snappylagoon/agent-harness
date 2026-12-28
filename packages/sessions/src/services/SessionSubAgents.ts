@@ -1,12 +1,12 @@
 
-import type { AiAgent } from "@agent-harness/agent/Agent";
+import type { AiAgent } from "@agent-harness/agent/Authoring";
 import type { AgentRun, IAgentAssignmentRunner, LegacyAssignmentRunner } from "@agent-harness/agent";
 import { AiSlots, type AiSlot, AssignmentRefused, SUBAGENT_TREE_FULL_CODE, subagentSlotsOf, isTreeFull, logSubagentDone, logSubagentWait, maxLiveSubagentsPerTree, treeFullMessage, treeSlots } from "@agent-harness/agent";
 import { aiAgentResponseOutputText, type IAiToolRuntime, AiToolAccess } from "@agent-harness/agent";
-import { AiAgentConfigSchema, resolveApprovalSettings } from "@agent-harness/agent/records/AgentConfig";
-import type { AiApprover } from "@agent-harness/agent/tools/Approval";
+import { AiAgentConfigSchema, resolveApprovalSettings } from "@agent-harness/agent/Authoring";
+import type { AiApprover } from "@agent-harness/agent/Authoring";
 import { aiPermissionSettingsInherited, type AiPermissionSettings } from "@agent-harness/agent";
-import { type AiCaller, AiCallerSchema } from "@agent-harness/core/Caller";
+import { type AiCaller, AiCallerSchema } from "@agent-harness/core/Authoring";
 import { SessionAction, visibilityNothing } from "../Access";
 import { AgentRole, AiErrorCode, HARNESS_NAME, aiMessageText, subagentState } from "@agent-harness/core";
 import type { SubagentState, SubagentStateCause } from "@agent-harness/core";
@@ -16,7 +16,7 @@ import { emitAssignmentDelivery, emitSubagentStart } from "../Hooks";
 import { reasoningOf } from "../Separators";
 import { subAgentExecutionOf, subAgentRequestMetadata } from "../SubAgentExecution";
 import type { SubAgentExecutionDetails } from "@agent-harness/protocol";
-import { defaultClient } from "@agent-harness/core/bindings/Defaults";
+import { defaultClient } from "@agent-harness/core";
 import { CHILD_REASONING_OVERRIDE_LABEL, childReasoningSelection } from "./ChildReasoning";
 import { AiTurnOutcome, HookEvent } from "@agent-harness/agent";
 import { ASSIGNED_BY_CALL, DELEGATED_BY_CALL, type Session, type SessionConfig, type SessionTurnState, newSessionProject, newSessionSettings, newSessionType, referencePathsOf } from "../records";

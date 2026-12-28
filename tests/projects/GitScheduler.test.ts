@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { GIT_AGING_MS, GIT_BUDGETS, GitClass, GitPriority, GitQueueFull, GitScheduleAborted, GitScheduler, classifyGit } from "@agent-harness/plugin-projects";
-import type { IGitRequest } from "@agent-harness/plugin-projects";
+import { GIT_AGING_MS, GIT_BUDGETS, GitClass, GitPriority, GitQueueFull, GitScheduleAborted, GitScheduler, classifyGit } from "@agent-harness/project-git";
+import type { IGitRequest } from "@agent-harness/project-git";
 
 const read = (priority: GitPriority, cls: GitClass = GitClass.General): IGitRequest => ({ cls, priority, write: false });
 

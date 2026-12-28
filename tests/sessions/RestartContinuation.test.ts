@@ -12,7 +12,7 @@ import { ManualClock } from "@agent-harness/core/Clock";
 import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { sourceOf } from "./ServicesCSupport";
 import { fresh, seedSession, seedTurn, START } from "../db/support";
-import { claudeSessionExists, sessionFileUnder, withoutMissingResume } from "../../packages/plugin-harnesses/src/NativeSession";
+import { claudeSessionExists, sessionFileUnder, withoutMissingResume } from "../../plugins/harnesses/src/NativeSession";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

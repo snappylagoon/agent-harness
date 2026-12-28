@@ -578,12 +578,15 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
         });
         turn.decision = null;
         turn.askId = null;
-        turn.state = "running";
+        // A terminal cancellation wins over the late approval continuation.
+        if (!turn.canceled) {
+          turn.state = "running";
+        }
         publish(EventType.ApprovalSettled, turn.sessionId, { approval_id: askId, ask_id: askId, session_id: turn.sessionId, turn_id: turn.id, tool: turn.tool.name, decision: approved ? "approved" : "denied" });
-        publish(EventType.TurnStarted, turn.sessionId, { session_id: turn.sessionId, turn_id: turn.id, state: "running" });
         if (turn.canceled) {
           return;
         }
+        publish(EventType.TurnStarted, turn.sessionId, { session_id: turn.sessionId, turn_id: turn.id, state: "running" });
         emit(turn, "commit", FeedKind.turnResumed, { node: "tools", step: 1, waitedMs: 0, resolved: approved });
         if (!approved) {
           turn.tool.state = "denied";

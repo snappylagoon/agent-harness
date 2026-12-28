@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 
+import "../../packages/host/src/PluginBindings";
+
 import { AiCallerSchema } from "@agent-harness/core";
 import { CouncilRunner, MemberStatus, RunPhase } from "@agent-harness/plugin-council";
 import type { CouncilPort, CouncilSessionRoster, MemberOutcome } from "@agent-harness/plugin-council";

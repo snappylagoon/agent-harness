@@ -1,0 +1,37 @@
+{
+  "id": "skills",
+  "title": "Skills",
+  "description": "Loads skills and commands from folders. Lets the model author new skills and holds the internal skills.",
+  "version": "0.1.0",
+  "author": "Agent Harness",
+  "category": "other",
+  "experimental": false,
+  "capabilities": [
+    "contribute_tools",
+    "contribute_skills",
+    "contribute_commands"
+  ],
+  "entries": {
+    "Directory": {
+      "name": "skills-directory",
+      "capabilities": [
+        "contribute_skills"
+      ]
+    },
+    "Authored": {
+      "name": "skills-authored",
+      "capabilities": [
+        "contribute_tools",
+        "contribute_skills",
+        "contribute_commands"
+      ]
+    },
+    "Internal": {
+      "name": "skills-internal",
+      "capabilities": [
+        "contribute_skills",
+        "contribute_commands"
+      ]
+    }
+  }
+}

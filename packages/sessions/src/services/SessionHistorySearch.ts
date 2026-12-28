@@ -1,8 +1,8 @@
 
 import { z } from "zod";
 
-import type { AiCaller } from "@agent-harness/core/Caller";
-import { aiMessageText } from "@agent-harness/core/Messages";
+import type { AiCaller } from "@agent-harness/core/Authoring";
+import { aiMessageText } from "@agent-harness/core/Authoring";
 import { allowed, SessionAction, visibilityNothing } from "../Access";
 import { SessionForbidden, SessionRefused } from "../Errors";
 import type { MemoryEmbedding } from "../MemoryQuery";

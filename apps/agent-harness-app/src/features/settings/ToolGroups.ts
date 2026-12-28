@@ -1,5 +1,5 @@
 
-import { ToolGroupKind } from "../../../../../packages/core/src/ToolGroups";
+import { ToolGroupKind } from "@agent-harness/core/ToolContracts";
 
 import { formatTokens } from "../../lib/Format";
 

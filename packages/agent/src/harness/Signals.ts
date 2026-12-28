@@ -1,12 +1,15 @@
 
 import { z } from "zod";
 
-import { AiAnswerSchema, AiApprovalAskSchema, AiApprovalDurationSchema, AiQuestionAskSchema } from "@agent-harness/core/ask/index";
-import { type AiAnswer, type AiApprovalDuration, type AiCallError, AiTurnSchema, type AiTurn } from "@agent-harness/core";
-import type { AiApprovalAsk, AiQuestionAsk } from "@agent-harness/core/ask/index";
-import { AiCallErrorSchema } from "@agent-harness/core/Errors";
-import { AiContextMeasurementSchema, AiRuntimeUpdateSchema, AiDeltaSchema } from "@agent-harness/core/generation/index";
-import type { AiContextMeasurement, AiDelta } from "@agent-harness/core/generation/index";
+import { AiAnswerSchema, AiApprovalAskSchema, AiApprovalDurationSchema, AiQuestionAskSchema } from "@agent-harness/core/Authoring";
+import type { AiAnswer, AiApprovalDuration } from "@agent-harness/core/Authoring";
+import type { AiCallError } from "@agent-harness/core/Authoring";
+import { AiTurnSchema } from "@agent-harness/core/Authoring";
+import type { AiTurn } from "@agent-harness/core/Authoring";
+import type { AiApprovalAsk, AiQuestionAsk } from "@agent-harness/core/Authoring";
+import { AiCallErrorSchema } from "@agent-harness/core/Authoring";
+import { AiContextMeasurementSchema, AiRuntimeUpdateSchema, AiDeltaSchema } from "@agent-harness/core/Authoring";
+import type { AiContextMeasurement, AiDelta } from "@agent-harness/core/Authoring";
 import { AiToolCompletedSchema, AiToolFailedSchema } from "../tools/Contract";
 import type { AiToolCompleted, AiToolFailed } from "../tools/Contract";
 import { AiTurnCauseSchema } from "../records/Cause";

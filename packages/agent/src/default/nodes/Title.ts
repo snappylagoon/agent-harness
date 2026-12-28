@@ -1,7 +1,7 @@
 import { AiUsageSchema, AiRole, aiMessageModelText, aiMessageText, type AiMessage, OPERATIONS, shown } from "@agent-harness/core";
-import { OperationDecidedBy, OperationEventKind, OperationRunStatus, OperationTrigger, newRunId } from "@agent-harness/core/operations/Run";
-import type { AiTitle } from "@agent-harness/core/operations/Results";
-import { FIRST_SENTENCE, firstSentence } from "@agent-harness/core/operations/Title";
+import { OperationDecidedBy, OperationEventKind, OperationRunStatus, OperationTrigger, newRunId } from "@agent-harness/core/Authoring";
+import type { AiTitle } from "@agent-harness/core/Authoring";
+import { FIRST_SENTENCE, firstSentence } from "@agent-harness/core/Authoring";
 import { AiNode, AiNodeOutput } from "../../engine/Node";
 import type { AiNodeInput } from "../../engine/Node";
 import type { AiGraphStep } from "../../engine/Step";

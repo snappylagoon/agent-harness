@@ -14,7 +14,7 @@ import {
   parseWorktreeShare,
   readWorktreeShare,
   runGit,
-} from "@agent-harness/plugin-projects";
+} from "@agent-harness/project-git";
 
 const temp: string[] = [];
 const scratch = (): string => {

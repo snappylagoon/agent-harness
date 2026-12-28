@@ -117,7 +117,7 @@ classDiagram
 | Keys | `models`, `providers`, `harnesses`, `tools`, `skills`, `prompts` | `storage`, `clock`, and the session-side `embedding`, `access`, `screen`, `traceStore`, `tenant` (`plugin-seams`, `docs/HOST.md`) |
 | Provided by | the kernel, one per key, no row needed | exactly one plugin row |
 | Contributors | any number of plugins call `ctx.<key>.register(id, entry, ctx)` | none |
-| Swap | add or remove contributing rows | point the row at another module, e.g. `./packages/plugin-clock/src/Manual.ts` |
+| Swap | add or remove contributing rows | point the row at another module, e.g. `./plugins/clock/src/Manual.ts` |
 
 How a registry behaves (`packages/kernel/src/Registry.ts`):
 
@@ -259,7 +259,7 @@ export default definePlugin<{ prefix?: string }>({
 });
 ```
 
-Minimal seam provider, the real file `packages/plugin-clock/src/System.ts`:
+Minimal seam provider, the real file `plugins/clock/src/System.ts`:
 
 ```ts
 import { Service, definePlugin } from "@agent-harness/kernel";
@@ -283,7 +283,7 @@ To mount either one, add a row. `config/plugins.yaml` mounts the clock as:
 
 ```yaml
 - id: clock
-  module: ./packages/plugin-clock/src/System.ts
+  module: ./plugins/clock/src/System.ts
 ```
 
 Checklist:
@@ -304,7 +304,7 @@ and `plugin-trace`'s `Archive.ts` writes them to `<dir>/provenance/<turnId>.json
 ## 6. The layer rule and its exception for `plugin-*` self imports
 
 `docs/PACKAGES.md`, layer rule 1: a package imports only packages to its left in the dependency graph and never itself by
-package name. **Exception, for `packages/plugin-*` only:** a module may import a *helper* of the same package by package name.
+package name. **Exception, for plugin packages (`plugins/*`) only:** a module may import a *helper* of the same package by package name.
 Real cases: `Router.ts` imports `@agent-harness/plugin-harnesses/Errors`; `Builtin.ts`, `Delegates.ts`, `Local.ts` and `Memory.ts`
 import `@agent-harness/plugin-tools/Runtime`.
 

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createHost } from "@agent-harness/host";
 import { parsePluginCollection } from "@agent-harness/core";
 import { findingsManifest, itemsManifest, reviewsManifest, CODE_REVIEW_PLUGIN, GATE_STATUS_CONTEXT, REVIEW_TOOL } from "@agent-harness/plugin-code-review";
-import { gatesManifest } from "../../packages/plugin-code-review/src/Manifest";
+import { gatesManifest } from "@agent-harness/plugin-code-review/Manifest";
 import type { Context } from "@agent-harness/kernel";
 
 

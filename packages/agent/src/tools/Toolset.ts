@@ -1,5 +1,5 @@
-import type { AiCaller } from "@agent-harness/core/Caller";
-import type { AiTool } from "@agent-harness/core/ToolDefinition";
+import type { AiCaller } from "@agent-harness/core/Authoring";
+import type { AiTool } from "@agent-harness/core/Authoring";
 import {
   AiToolAccess,
   aiToolListLists,

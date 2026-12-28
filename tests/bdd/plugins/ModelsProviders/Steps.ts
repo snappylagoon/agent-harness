@@ -1,3 +1,4 @@
+import "@agent-harness/host/PluginBindings";
 import { expect } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,7 +15,10 @@ import { registryCatalogue, registryClient, resolveModel } from "@agent-harness/
 import { isResolvedModel, resolveAddress } from "@agent-harness/core/models/Catalogue";
 import { StepRegistry } from "../../Gherkin";
 
-const PLUGINS = resolve(import.meta.dir, "../../../../packages");
+const REPO = resolve(import.meta.dir, "../../../..");
+const PACKAGES = `${REPO}/packages`;
+const PLUGINS = `${REPO}/plugins`;
+const RELOCATED = new Set(["models", "providers", "harnesses"]);
 
 export class ModelsProvidersWorld {
   kernel: IKernel | undefined;
@@ -74,7 +78,12 @@ function options(world: ModelsProvidersWorld, text: string): Record<string, unkn
 }
 
 function moduleOf(module: string): string {
-  return module.startsWith("cordis:") ? module : `${PLUGINS}/plugin-${module.replace("/", "/src/")}.ts`.replaceAll("\\", "/");
+  if (module.startsWith("cordis:")) return module;
+  const slash = module.indexOf("/");
+  const id = slash < 0 ? module : module.slice(0, slash);
+  const rest = slash < 0 ? "index" : module.slice(slash + 1);
+  const base = RELOCATED.has(id) ? `${PLUGINS}/${id}/src` : `${PACKAGES}/plugin-${id}/src`;
+  return `${base}/${rest}.ts`.replaceAll("\\", "/");
 }
 
 function names(list: string): string[] {

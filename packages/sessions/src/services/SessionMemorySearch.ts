@@ -1,7 +1,7 @@
-import type { AiCaller } from "@agent-harness/core/Caller";
-import { AiEmbeddingPurpose } from "@agent-harness/core/generation/Settings";
-import { isAiCallError } from "@agent-harness/core/generation/Result";
-import type { AiCallError } from "@agent-harness/core/Errors";
+import type { AiCaller } from "@agent-harness/core/Authoring";
+import { AiEmbeddingPurpose } from "@agent-harness/core/Authoring";
+import { isAiCallError } from "@agent-harness/core/Authoring";
+import type { AiCallError } from "@agent-harness/core/Authoring";
 import { allowed, SessionAction } from "../Access";
 import { factPath, globRegExp } from "../search/Glob";
 import { compileGrep, DEFAULT_SCAN_BUDGET, grepScan } from "../search/Grep";

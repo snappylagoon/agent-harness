@@ -3,10 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "bun:test";
 
-import { ExitCode, LIVE_ENV, buildReport } from "../../scripts/Golden";
+import { ExitCode, LIVE_ENV, buildReport, selectSteps } from "../../scripts/Golden";
 import type { GoldenReport, ReportMeta, RunOutcome, StepRecord } from "../../scripts/Golden";
 import { calibrate, mergeReports, parseReportJson, readReport, renderCalibration, renderJson, renderMarkdown, writeReport } from "../../scripts/golden/Report";
-import { buildSteps, classifyGoldenFile, classifyLog, isolationEnv, parseBunCounts, parseCosts } from "../../scripts/golden/Steps";
+import { STATIC_COMMANDS, buildSteps, classifyGoldenFile, classifyLog, isolationEnv, parseBunCounts, parseCosts } from "../../scripts/golden/Steps";
 import type { GoldenFile } from "../../scripts/golden/Steps";
 import { ProcessRegistry } from "../../scripts/Golden";
 
@@ -237,6 +237,7 @@ describe("buildSteps", () => {
       "G00-unit:fast/static",
       "G00-bdd:fast/static",
       "G00-app:fast/static",
+      "G00-host-smoke:fast/static",
       "G00-golden:fast/static",
       "G30-Seams:fast/static",
       "G00-full:fast/full",
@@ -264,6 +265,37 @@ describe("buildSteps", () => {
   test("a live step shows LIVE=1 in its command and the live env is the shared constant", () => {
     expect(byId("G01")?.command).toContain("(LIVE=1)");
     expect(LIVE_ENV.LIVE).toBe("1");
+  });
+
+  test("the host smoke step is a separate isolated offline step for the scripted CLI and API cases", () => {
+    const smoke = byId("G00-host-smoke");
+    expect(smoke).toMatchObject({
+      tier: "fast",
+      lane: "static",
+      command: "bun test --timeout=60000 tests/golden/host/Cli.golden.test.ts tests/golden/host/Api.golden.test.ts",
+    });
+    expect(smoke?.covers).toBeUndefined();
+    expect(STATIC_COMMANDS.find((c) => c.id === "G00-host-smoke")?.isolated).toBe(true);
+  });
+
+  test("the G40/G41 live host selection and LIVE=1 commands are preserved", () => {
+    const hostFiles = {
+      golden: [
+        { path: "tests/golden/host/Cli.golden.test.ts", text: readFileSync(join(import.meta.dir, "..", "golden", "host", "Cli.golden.test.ts"), "utf8") },
+        { path: "tests/golden/host/Api.golden.test.ts", text: readFileSync(join(import.meta.dir, "..", "golden", "host", "Api.golden.test.ts"), "utf8") },
+      ],
+      helpers: [],
+    };
+    const steps = buildSteps({ args: { skipOllama: false }, registry: new ProcessRegistry(), root: ".", files: hostFiles });
+    const hostStep = (id: string) => steps.find((s) => s.id === id);
+    expect([hostStep("G40")?.tier, hostStep("G40")?.lane, hostStep("G40")?.covers]).toEqual(["live", "live", ["G40"]]);
+    expect(hostStep("G40")?.command).toContain("(LIVE=1)");
+    expect([hostStep("G41")?.tier, hostStep("G41")?.lane, hostStep("G41")?.covers]).toEqual(["live", "live", ["G41"]]);
+    expect(hostStep("G41")?.command).toContain("(LIVE=1)");
+    expect(selectSteps(steps, { tier: "all", only: ["G00-host-smoke"], skipLive: true }).map((s) => s.id)).toEqual(["G00-host-smoke"]);
+    expect(selectSteps(steps, { tier: "all", only: ["G40"], skipLive: false }).map((s) => s.id)).toEqual(["G40"]);
+    expect(selectSteps(steps, { tier: "all", only: ["G41"], skipLive: false }).map((s) => s.id)).toEqual(["G41"]);
+    expect(selectSteps(steps, { tier: "all", only: ["G40", "G41"], skipLive: false }).map((s) => s.id)).toEqual(["G40", "G41"]);
   });
 
   test("the live steps cover their golden ids for --only", () => {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { OPERATIONS } from "@agent-harness/core";
+import { OPERATIONS } from "@agent-harness/core/Authoring";
 import { HookCapability, HookGroup, HookStatus } from "../Descriptor";
 import type { HookEventDescriptor } from "../Descriptor";
 import { HookEvent } from "../Names";

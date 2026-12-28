@@ -114,9 +114,10 @@ export class EndToEndWorld {
   async boot(relative: string): Promise<void> {
     this.useModelFiles();
     const file = this.path(relative);
-    const rows = parsePluginsYaml(readFileSync(file, "utf8"), file).plugins;
+    const parsed = parsePluginsYaml(readFileSync(file, "utf8"), file);
     this.kernel = await bootHarness({
-      plugins: rows,
+      plugins: parsed.plugins,
+      allow: parsed.allow,
       ...(this.baseUrl === undefined ? {} : { baseUrl: this.baseUrl }),
       reload: {
         cacheDir: this.path("cache"),
@@ -442,9 +443,9 @@ steps.step("I wait {int} milliseconds", async (_world: EndToEndWorld, ms: number
 
 function rewritePluginsFile(world: EndToEndWorld, change: (rows: Record<string, unknown>[]) => Record<string, unknown>[]): void {
   const file = world.path("plugins.yaml");
-  const parsed = Bun.YAML.parse(readFileSync(file, "utf8")) as { plugins: Record<string, unknown>[] };
+  const parsed = Bun.YAML.parse(readFileSync(file, "utf8")) as { plugins: Record<string, unknown>[]; allow?: Record<string, unknown> };
   world.syncMark = world.configOutcomes.length;
-  writeFileSync(file, JSON.stringify({ plugins: change(parsed.plugins) }, null, 2));
+  writeFileSync(file, JSON.stringify({ plugins: change(parsed.plugins), ...(parsed.allow === undefined ? {} : { allow: parsed.allow }) }, null, 2));
 }
 
 steps.step("the plugins file drops the rows {string}", (world: EndToEndWorld, list: string) => {

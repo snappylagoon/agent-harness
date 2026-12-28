@@ -3,7 +3,7 @@ import {
   COMPUTER_PROFILE_LIMITS, ComputerProfilePatternProblem, ComputerRestrictionRule, computerRestrictionVerdict, parseComputerProfilePatterns,
 } from "@agent-harness/protocol/ComputerAutomation";
 
-import { ComputerAccessProfileMode, ComputerProfileErrorCode } from "../../../../../packages/core/src/ComputerProfiles";
+import { ComputerAccessProfileMode, ComputerProfileErrorCode } from "@agent-harness/core/ProfileContracts";
 
 export const ComputerProfileEditorKind = { Closed: "closed", New: "new", Editing: "editing", Outdated: "outdated", Saving: "saving", Failed: "failed" } as const;
 export type ComputerProfileEditorKind = (typeof ComputerProfileEditorKind)[keyof typeof ComputerProfileEditorKind];

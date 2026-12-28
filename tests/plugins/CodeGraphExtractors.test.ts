@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { EdgeKind, ParseStatus, SymbolKind } from "../../packages/plugin-code-graph/src/Names";
+import { EdgeKind, ParseStatus, SymbolKind } from "../../plugins/code-graph/src/Names";
 import {
   EXTRACTOR_VERSION,
   detectLanguage,
   extractFile,
-} from "../../packages/plugin-code-graph/src/extractors/Registry";
+} from "../../plugins/code-graph/src/extractors/Registry";
 import {
   computeRefBloom,
   isGeneratedPath,
@@ -12,7 +12,7 @@ import {
   splitIdentifierSegments,
   stripCommentsKeepLines,
   testRefBloom,
-} from "../../packages/plugin-code-graph/src/extractors/Surface";
+} from "../../plugins/code-graph/src/extractors/Surface";
 
 describe("Surface utilities", () => {
   test("splitIdentifierSegments handles camel, Pascal, acronym, snake, kebab, and digits", () => {

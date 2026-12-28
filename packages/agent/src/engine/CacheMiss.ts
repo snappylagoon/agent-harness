@@ -1,5 +1,5 @@
 
-import { AiRole } from "@agent-harness/core";
+import { AiRole } from "@agent-harness/core/Authoring";
 import type { ModelInput } from "../records/ModelInput";
 import { emitEvent } from "./Step";
 import type { AiGraphStep } from "./Step";

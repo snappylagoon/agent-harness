@@ -1,5 +1,4 @@
 
-import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { canAdminTenant } from "@agent-harness/sessions";
 import {
   getSessionType,
@@ -39,11 +38,11 @@ export function listSettingKeys(): SettingKeys {
 }
 
 export function isTenantAdmin(host: IHost, caller: AiCaller, tenant: string = host.tenant): boolean {
-  return canAdminTenant(liveAccess(host.kernel.root), caller, tenant);
+  return canAdminTenant(host.seams.access(host.kernel.root), caller, tenant);
 }
 
 export function isOperator(host: IHost, caller: AiCaller): boolean {
-  return liveAccess(host.kernel.root).canConfigureTypes?.(caller) ?? false;
+  return host.seams.access(host.kernel.root).canConfigureTypes?.(caller) ?? false;
 }
 
 export async function listTypes(host: IHost, input: ListSessionTypesInput): Promise<ListSessionTypesOutput> {

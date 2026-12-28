@@ -2,9 +2,8 @@
 import { AiErrorCode } from "@agent-harness/core";
 import type { VersionSource } from "@agent-harness/core";
 import type { IVersionRegistration } from "@agent-harness/kernel";
-import { uiHostFacts } from "@agent-harness/plugin-ui/Plugins";
-import { UI_PLUGINS_DIR_ENV, installPlugin, listPlugins, readPlugin, restoreSnapshot, setStatus, snapshotOf, validateFiles, validateFolder } from "@agent-harness/plugin-ui/Store";
 import type { IFolderCheck } from "@agent-harness/plugin-ui/Store";
+import type { HostUiPlugins } from "../HostUiPlugins";
 import { PluginOrigin, UiPluginStatus, uiPluginUnmetMessages } from "@agent-harness/protocol/wire";
 import type { UiPluginAcceptRisk, UiPluginIncompatible } from "@agent-harness/protocol/wire";
 import { SessionRefused } from "@agent-harness/sessions/services";
@@ -55,13 +54,13 @@ export type UiPluginListed = {
   readonly origin: PluginOrigin;
 };
 
-export const uiPluginVersionRegistration = (): IVersionRegistration => ({
+export const uiPluginVersionRegistration = (ui: HostUiPlugins): IVersionRegistration => ({
   applier: {
     async apply(_key, content): Promise<void> {
       if (content === null) {
         throw new Error("a plugin has no tombstone to restore");
       }
-      const result = restoreSnapshot(rootOf(), content, uiHostFacts());
+      const result = ui.restore(rootOf(ui), content, ui.facts());
       if (!result.ok) {
         throw new Error(result.problems.join("; "));
       }
@@ -71,10 +70,10 @@ export const uiPluginVersionRegistration = (): IVersionRegistration => ({
 
 export type UiPluginCaller = { readonly id?: string; readonly source: Extract<VersionSource, "app" | "api" | "cli"> };
 
-const rootOf = (): string => {
-  const given = process.env[UI_PLUGINS_DIR_ENV];
+const rootOf = (ui: HostUiPlugins): string => {
+  const given = process.env[ui.dirEnv];
   if (given === undefined || given === "") {
-    throw new SessionRefused("invalid_input", `this host has no UI plugins folder (set ${UI_PLUGINS_DIR_ENV})`);
+    throw new SessionRefused("invalid_input", `this host has no UI plugins folder (set ${ui.dirEnv})`);
   }
   return resolve(given);
 };
@@ -91,16 +90,16 @@ const hasModuleIn = (names: Iterable<string>): boolean => [...names].some((name)
 
 const textOf = (value: unknown, fallback: string): string => (typeof value === "string" ? value : fallback);
 
-export function listUiPlugins(): { readonly items: readonly UiPluginListed[] } {
-  const root = process.env[UI_PLUGINS_DIR_ENV];
+export function listUiPlugins(ui: HostUiPlugins): { readonly items: readonly UiPluginListed[] } {
+  const root = process.env[ui.dirEnv];
   if (root === undefined || root === "" || !existsSync(root)) {
     return { items: [] };
   }
   return {
-    items: listPlugins(resolve(root), uiHostFacts()).map((read) => {
+    items: ui.list(resolve(root), ui.facts()).map((read) => {
       let names: string[] = [];
       try {
-        names = Object.keys(snapshotOf(read.folder).files);
+        names = Object.keys(ui.snapshotOf(read.folder).files);
       } catch {
       }
       return {
@@ -118,10 +117,10 @@ export function listUiPlugins(): { readonly items: readonly UiPluginListed[] } {
   };
 }
 
-function checkOf(source: UiPluginSource): IFolderCheck {
-  const facts = uiHostFacts();
+function checkOf(source: UiPluginSource, ui: HostUiPlugins): IFolderCheck {
+  const facts = ui.facts();
   if ("path" in source) {
-    return validateFolder(resolve(source.path), facts);
+    return ui.validateFolder(resolve(source.path), facts);
   }
   let id = "plugin";
   try {
@@ -129,11 +128,11 @@ function checkOf(source: UiPluginSource): IFolderCheck {
     id = typeof parsed.id === "string" ? parsed.id : id;
   } catch {
   }
-  return validateFiles(source.files, { ...facts, folderName: id });
+  return ui.validateFiles(source.files, { ...facts, folderName: id });
 }
 
-export function validateUiPlugin(source: UiPluginSource): UiPluginValidated {
-  const check = checkOf(source);
+export function validateUiPlugin(source: UiPluginSource, ui: HostUiPlugins): UiPluginValidated {
+  const check = checkOf(source, ui);
   const messages = [...check.problems, ...(check.unmet === null ? [] : uiPluginUnmetMessages(check.unmet))];
   return {
     ok: check.ok,
@@ -150,7 +149,7 @@ async function recordOf(host: IHost, id: string, folder: string, caller: UiPlugi
   if (versions === null || !versions.enabled) {
     return undefined;
   }
-  const recorded = await versions.recordFull("ui_plugin", id, { ...snapshotOf(folder) }, { author: caller.id ?? null, source: caller.source, note, parentVersion: versions.latestOf("ui_plugin", id) });
+  const recorded = await versions.recordFull("ui_plugin", id, { ...host.uiPlugins.snapshotOf(folder) }, { author: caller.id ?? null, source: caller.source, note, parentVersion: versions.latestOf("ui_plugin", id) });
   return recorded.version ?? undefined;
 }
 
@@ -159,9 +158,9 @@ export async function installUiPlugin(
   input: UiPluginSource & { readonly status?: "preview" | "active"; readonly acceptRisk?: UiPluginAcceptRisk | undefined },
   caller: UiPluginCaller,
 ): Promise<UiPluginInstalled> {
-  const root = rootOf();
+  const root = rootOf(host.uiPlugins);
   const status = input.status ?? UiPluginStatus.Preview;
-  const done = installPlugin(root, "path" in input ? { folder: resolve(input.path) } : { files: input.files }, { status, acceptRisk: input.acceptRisk, host: uiHostFacts() });
+  const done = host.uiPlugins.install(root, "path" in input ? { folder: resolve(input.path) } : { files: input.files }, { status, acceptRisk: input.acceptRisk, host: host.uiPlugins.facts() });
   if (!done.ok) {
     return { application: "failed", problems: done.problems, ...(done.refusal === undefined ? {} : { refusal: done.refusal }) };
   }
@@ -177,7 +176,7 @@ export async function installUiPlugin(
 }
 
 export async function setUiPluginStatus(host: IHost, input: { readonly id: string; readonly status: UiPluginStatus }, caller: UiPluginCaller): Promise<UiPluginApplied> {
-  const root = rootOf();
+  const root = rootOf(host.uiPlugins);
   if (input.status === UiPluginStatus.Failed) {
     throw new SessionRefused("invalid_input", "`failed` is set by the host, not by a caller: use preview, active or disabled");
   }
@@ -185,19 +184,19 @@ export async function setUiPluginStatus(host: IHost, input: { readonly id: strin
     throw new SessionRefused("invalid_input", `no installed plugin "${input.id}"`);
   }
   if (input.status !== UiPluginStatus.Disabled) {
-    const read = readPlugin(root, input.id, uiHostFacts());
+    const read = host.uiPlugins.read(root, input.id, host.uiPlugins.facts());
     if (read.problems.length > 0) {
       return { application: "failed", problems: read.problems };
     }
   }
-  setStatus(root, input.id, input.status);
+  host.uiPlugins.setStatus(root, input.id, input.status);
   await recordOf(host, input.id, resolve(root, input.id), caller, `status ${input.status}`);
   await publishHostEvent(host, EventType.UiPluginChanged, input.id, { plugin_id: input.id, version: input.status });
   return { application: "applied" };
 }
 
 export async function removeUiPlugin(host: IHost, input: { readonly id: string }, caller: UiPluginCaller): Promise<UiPluginApplied & { readonly documentVersion?: number }> {
-  const root = rootOf();
+  const root = rootOf(host.uiPlugins);
   const folder = resolve(root, input.id);
   if (!existsSync(folder) || resolve(folder, "..") !== root) {
     throw new SessionRefused("invalid_input", `no installed plugin "${input.id}"`);

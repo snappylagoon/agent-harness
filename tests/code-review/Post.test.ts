@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { BlockingReason, CommitStatusState, FindingState, GateState, ReviewState } from "../../packages/plugin-code-review/src/Names";
+import { BlockingReason, CommitStatusState, FindingState, GateState, ReviewState } from "@agent-harness/plugin-code-review/Names";
 import {
   commitStatusPayload,
   idMarker,
@@ -17,7 +17,7 @@ import {
   type ExistingComment,
   type GateView,
   type PostFinding,
-} from "../../packages/plugin-code-review/src/Post";
+} from "@agent-harness/plugin-code-review/Post";
 
 const DIFF = "@@ -1,2 +1,4 @@\n a\n+b\n+c\n d\n";
 const diffs = { "a.ts": DIFF };

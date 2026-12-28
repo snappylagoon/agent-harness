@@ -1,3 +1,4 @@
+import "@agent-harness/host/PluginBindings";
 import { describe, expect, test } from "bun:test";
 
 import { AiToolInvocationSchema, aiToolListEverything } from "@agent-harness/agent/tools";

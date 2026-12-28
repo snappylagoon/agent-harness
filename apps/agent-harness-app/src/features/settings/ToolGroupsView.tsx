@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
-import { ToolGroupKind } from "../../../../../packages/core/src/ToolGroups";
+import { ToolGroupKind } from "@agent-harness/core/ToolContracts";
 import { ScrollPages } from "./ScrollPages";
 import { sectionLabel } from "./ToolGroups";
 import type { GroupedTool, ToolSection } from "./ToolGroups";

@@ -1,6 +1,6 @@
 
-import { ProjectRole } from "@agent-harness/core";
-import type { AiCaller } from "@agent-harness/core";
+import { ProjectRole } from "@agent-harness/core/Projects";
+import type { AiCaller } from "@agent-harness/core/Authoring";
 import type { Project } from "./records/Project";
 import type { ProjectPerson } from "./records/ProjectPerson";
 import type { Session } from "./records/Session";
@@ -174,6 +174,54 @@ export function allowed(
       return session !== null && policy.canRun(caller, session);
     case SessionAction.Admin:
       return session !== null && policy.canAdmin(caller, session);
+  }
+}
+
+export type SessionDecisionEnvironment = {
+  readonly access: IAccessPolicy;
+  readonly uow: {
+    readonly sessionProjects: { get(sessionId: string): Promise<{ readonly projectId: string } | null> };
+    readonly projects: { get(tenant: string, projectId: string): Promise<{ readonly id: string; readonly ownerId: string | null } | null> };
+    readonly projectPeople: { list(projectId: string): Promise<readonly { readonly person: string; readonly role: ProjectRole }[]> };
+  };
+};
+
+async function membershipOf(env: Pick<SessionDecisionEnvironment, "uow">, caller: AiCaller, session: Session): Promise<SessionMembership | null> {
+  const binding = await env.uow.sessionProjects.get(session.id);
+  if (binding === null) {
+    return null;
+  }
+  const project = await env.uow.projects.get(session.tenant, binding.projectId);
+  if (project === null) {
+    return null;
+  }
+  if (project.ownerId === caller.id) {
+    return { projectId: project.id, role: ProjectRole.Owner };
+  }
+  const people = await env.uow.projectPeople.list(project.id);
+  return { projectId: project.id, role: people.find((one) => one.person === caller.id)?.role ?? null };
+}
+
+/** Session authorization, including project membership when the policy asks for it. */
+export async function decideSession(env: SessionDecisionEnvironment, caller: AiCaller, session: Session, action: SessionAction): Promise<boolean> {
+  const policy = env.access;
+  const hasIn =
+    action === SessionAction.View
+      ? policy.canViewIn !== undefined
+      : action === SessionAction.Run
+        ? policy.canRunIn !== undefined
+        : policy.canAdminIn !== undefined;
+  if (!hasIn) {
+    return allowed(policy, caller, session, action);
+  }
+  const membership = await membershipOf(env, caller, session);
+  switch (action) {
+    case SessionAction.View:
+      return policy.canViewIn?.(caller, session, membership) ?? false;
+    case SessionAction.Run:
+      return policy.canRunIn?.(caller, session, membership) ?? false;
+    default:
+      return policy.canAdminIn?.(caller, session, membership) ?? false;
   }
 }
 

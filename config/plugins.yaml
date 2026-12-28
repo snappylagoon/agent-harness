@@ -16,16 +16,16 @@
 # providers register themselves and build nothing (no SDK, no network, no credentials) until a model is actually called.
 
 plugins:
-  # --- seams: exactly one provider each; swap by pointing the row at another module (./packages/plugin-clock/src/Manual.ts for tests) ---
+  # --- seams: exactly one provider each; swap by pointing the row at another module (./plugins/clock/src/Manual.ts for tests) ---
   - id: clock
-    module: ./packages/plugin-clock/src/System.ts
+    module: ./plugins/clock/src/System.ts
 
   # MikroORM over a libSQL file under ./data (examples/Kernel.ts creates the folder). Other URLs: sqlite:..., postgres://... (see docs/STORAGE.md)
   - id: storage
-    module: ./packages/plugin-storage/src/Storage.ts
+    module: ./plugins/storage/src/Storage.ts
     options: { url: "libsql:./data/agent.db" }
   - id: data
-    module: ./packages/plugin-data/src/Data.ts
+    module: ./plugins/data/src/Data.ts
     options: { maxRows: 100000, maxBytes: 104857600, ratePerMinute: 600, apiAllow: ["council/presets", "council/board-presets", "council/runs", "council/rosters", "personalities/prompts", "personalities/assignments"] }
   - id: council
     module: "@agent-harness/plugin-council/Council"
@@ -37,32 +37,32 @@ plugins:
   # mounted the narrow default applies (owner-only; free text dropped). `tenant` is the tenant of what names none; `traceStore`
   # (options: { directory }) keeps the full event log of turns.
   - id: embedding
-    module: ./packages/plugin-seams/src/Embedding.ts
+    module: ./plugins/seams/src/Embedding.ts
     options: { model: none }
   - id: tenant
-    module: ./packages/plugin-seams/src/Tenant.ts
+    module: ./plugins/seams/src/Tenant.ts
     options: { tenant: default }
 
   # --- models and providers ---
   # The model catalogue: config/model_labs.yaml (the model cards) and config/model_providers.yaml (who serves them) into `models`.
   # Edit either file while the kernel runs and the registry follows; a bad edit is ignored and the last good version keeps serving.
   # The files are found by AGENT_HARNESS_MODEL_LABS and AGENT_HARNESS_MODEL_PROVIDERS, then config/ under the working directory
-  # (docs/MODELS.md). A user layer (models.user.yaml, AGENT_HARNESS_MODELS_USER) is laid over them when that variable is set; `watch: true` follows the files without kernel.watch(). Swap this row for ./packages/plugin-models/src/Inline.ts (a catalogue given as options).
+  # (docs/MODELS.md). A user layer (models.user.yaml, AGENT_HARNESS_MODELS_USER) is laid over them when that variable is set; `watch: true` follows the files without kernel.watch(). Swap this row for ./plugins/models/src/Inline.ts (a catalogue given as options).
   - id: models
-    module: ./packages/plugin-models/src/Catalogue.ts
+    module: ./plugins/models/src/Catalogue.ts
 
   # DeepSeek direct and OpenRouter, using only the catalogued offerings above.
   - id: deepseek
-    module: ./packages/plugin-providers/src/Openai.ts
+    module: ./plugins/providers/src/Openai.ts
   - id: openrouter
-    module: ./packages/plugin-providers/src/Openrouter.ts
+    module: ./plugins/providers/src/Openrouter.ts
   # Local speech-to-text (provider local, the models of the speech catalogue): the engine is the host's; without it a call answers speech_not_available.
   - id: local
-    module: ./packages/plugin-providers/src/Local.ts
+    module: ./plugins/providers/src/Local.ts
 
   # A scripted provider for explicit tests and demos; disabled in the default deployment.
   - id: fake
-    module: ./packages/plugin-providers/src/Fake.ts
+    module: ./plugins/providers/src/Fake.ts
     enabled: false
     options: { replies: ["fake answer"] }
 
@@ -70,15 +70,15 @@ plugins:
   # CLI harnesses (and the model gateway codex runs through) are experimental and not mounted here: config/plugins.experimental.yaml
   # has their rows, docs/EXPERIMENTAL.md says why ---
   - id: own
-    module: ./packages/plugin-harnesses/src/AgentHarness.ts
+    module: ./plugins/harnesses/src/AgentHarness.ts
   - id: claude
-    module: ./packages/plugin-harnesses/src/ClaudeCode.ts
+    module: ./plugins/harnesses/src/ClaudeCode.ts
   - id: router
-    module: ./packages/plugin-harnesses/src/Router.ts
+    module: ./plugins/harnesses/src/Router.ts
 
   # --- project types (docs/PROJECTS.md): `coding` (a git repo) and `folder` (any folder), what a project's repos are detected as ---
   - id: projects
-    module: ./packages/plugin-projects/src/Detect.ts
+    module: ./plugins/projects/src/Detect.ts
 
   # --- tools and skills ---
   # bash (one shell command in the platform's shell: bash on Linux and macOS, PowerShell on Windows; each session works in its own folder,
@@ -86,26 +86,26 @@ plugins:
   # served only because `tools` lists it: the default set leaves it out). The file tools (file_read, file_write, move_file,
   # grep, glob) and http_get are still built: list them in `tools` to serve them. `root: .` instead would confine every session to one folder.
   - id: builtin
-    module: ./packages/plugin-tools/src/Builtin.ts
+    module: ./plugins/tools/src/Builtin.ts
     options: { workspaces: ./workspaces, tools: [current_time, bash, file_read, file_write] }
 
   # Every folder with a SKILL.md under this directory becomes a skill; adding, editing or removing one is followed live.
   - id: skills
-    module: ./packages/plugin-skills/src/Directory.ts
+    module: ./plugins/skills/src/Directory.ts
     options: { directory: config/skills }
 
   # Agents (docs/AGENTS.md): a definition of instructions, skills, MCP server names, tools, a model and limits, one *.agent.yaml file each. `shipped` carries the
   # examples of config/agents/ (a code reviewer, a researcher); the user's folder is AGENT_HARNESS_AGENTS_DIR (or `user:`), and `projects: [<folder>]` reads
   # <folder>/.agent-harness/agents, which shadows the user's. Edits are followed live and a bad file is refused, the last good version stays.
   - id: agents-directory
-    module: ./packages/plugin-agents/src/Directory.ts
+    module: ./plugins/agents/src/Directory.ts
     options: { shipped: true }
 
   # Every op_<aspect>_<operation>.md directly in this folder replaces that operation's built-in prompt (op_title_generate, op_summaries_session, op_summaries_turn, ...);
   # edits are followed live and a bad file is refused, the previous prompt stays (config/prompts/README.md). `prompts` gives
   # prompts inline, by prompt id, under the folder: the folder wins when both name one operation.
   - id: prompts
-    module: ./packages/plugin-prompts/src/Directory.ts
+    module: ./plugins/prompts/src/Directory.ts
     options:
       directory: config/prompts
       # prompts: { op_decide: "You answer one question with yes or no, and give a short reason." }
@@ -113,22 +113,22 @@ plugins:
   # Commands (docs/COMMANDS.md): what a person starts with /name in the chat. One row per domain of built-in commands: leave a row out to leave that
   # domain out. The model never calls a command.
   - id: commands-sessions
-    module: ./packages/plugin-commands/src/Sessions.ts   # /rename /archive /restore /delete /branch /label /regenerate /retry, and /new /edit /resume
+    module: ./plugins/commands/src/Sessions.ts   # /rename /archive /restore /delete /branch /label /regenerate /retry, and /new /edit /resume
   - id: commands-turns
-    module: ./packages/plugin-commands/src/Turns.ts   # /stop /steer /approve /deny /compact, and /queue /context /cost /usage
+    module: ./plugins/commands/src/Turns.ts   # /stop /steer /approve /deny /compact, and /queue /context /cost /usage
   - id: commands-memory
-    module: ./packages/plugin-commands/src/Memory.ts   # /remember /forget, and /memory /labels
+    module: ./plugins/commands/src/Memory.ts   # /remember /forget, and /memory /labels
   - id: commands-files
-    module: ./packages/plugin-commands/src/Files.ts   # /pwd, and /attach /files /workspace
+    module: ./plugins/commands/src/Files.ts   # /pwd, and /attach /files /workspace
   - id: commands-models
-    module: ./packages/plugin-commands/src/Models.ts   # /model /reasoning /limits /approvals, and /settings
+    module: ./plugins/commands/src/Models.ts   # /model /reasoning /limits /approvals, and /settings
   - id: commands-debug
-    module: ./packages/plugin-commands/src/Debug.ts   # /agents /skills /tools /plugins /trace /doctor /explain
+    module: ./plugins/commands/src/Debug.ts   # /agents /skills /tools /plugins /trace /doctor /explain
   - id: commands-client
-    module: ./packages/plugin-commands/src/Client.ts   # /help /theme /sidebar /version /search
+    module: ./plugins/commands/src/Client.ts   # /help /theme /sidebar /version /search
   # reusable user prompts (!name pills), one markdown file per prompt (config/user-prompts/README.md)
   - id: user-prompts-directory
-    module: ./packages/plugin-prompts/src/UserDirectory.ts
+    module: ./plugins/prompts/src/UserDirectory.ts
     options: { directory: config/user-prompts, workspace: false }
 
   # The search tools, registered once: memory with op search or read (the facts earlier sessions kept, docs/MEMORY.md),
@@ -137,14 +137,14 @@ plugins:
   # facts. The embedding is the `embedding` seam's (none: modes keyword, grep, glob; a model adds hybrid, semantic); the mode is
   # logged at startup. The plugin waits for that seam. Off until the tenant is yours.
   - id: memory
-    module: ./packages/plugin-tools/src/Memory.ts
+    module: ./plugins/tools/src/Memory.ts
     enabled: false
     options: { tenant: default, scope: {} }
 
   # Task Board core plugin (docs/ISSUES.md): owns the task board service, issue tools (issue_read, issue_write, issue_review),
   # the issue-first assignment gate and assignment options, review lifecycle, task skills, and board UI.
   - id: task-board
-    module: ./packages/plugin-task-board/src/TaskBoard.ts
+    module: ./plugins/task-board/src/TaskBoard.ts
     options: { tenant: default }
 
   # The four subagent talk tools, registered once: agent_message (a lead writes to one of its own subagents), agent_session (reads
@@ -152,15 +152,15 @@ plugins:
   # own subagents). The calling session and the caller come
   # from the call; text that crosses passes the secret scrubber. An agent lists the tools in tools.enabled to use them.
   - id: delegate-talk
-    module: ./packages/plugin-tools/src/AgentTalk.ts
+    module: ./plugins/tools/src/AgentTalk.ts
   - id: tools-worktrees
-    module: ./packages/plugin-tools/src/Worktrees.ts
+    module: ./plugins/tools/src/Worktrees.ts
 
   # The two file tools, registered once: attachment_list and attachment_read, over the files attached to the session a tool call runs in
   # (docs/FILES.md). They read the storage seam and the `files` seam at each call, and the caller of the call; with no file store
   # mounted a call is refused. Off until a file store is.
   - id: file-tools
-    module: ./packages/plugin-tools/src/Files.ts
+    module: ./plugins/tools/src/Files.ts
     enabled: false
 
   # The eight visible browser tools (docs/BROWSER.md), built on the browser automation port; with no native browser every call is refused with the reason.

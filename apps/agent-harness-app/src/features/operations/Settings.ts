@@ -1,4 +1,4 @@
-import { ENDPOINT_KINDS } from "../../../../../packages/core/src/operations/Names";
+import { ENDPOINT_KINDS } from "@agent-harness/core/OperationContracts";
 import { perTokenToPerMillion } from "../models/Price";
 import { findAspect, findOperation, sharedEndpoints } from "./Catalogue";
 import type { CatalogueAspect, OperationCatalogue } from "./Catalogue";

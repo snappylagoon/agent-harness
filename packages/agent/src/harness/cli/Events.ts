@@ -1,7 +1,7 @@
 
-import type { AiRuntimeUpdate, AiContextMeasurement, AiStopReason, AiUsage } from "@agent-harness/core/generation/index";
-import type { TextDeltaPhase } from "@agent-harness/core/TextDeltaPhase";
-import type { AiContent } from "@agent-harness/core/Messages";
+import type { AiRuntimeUpdate, AiContextMeasurement, AiStopReason, AiUsage } from "@agent-harness/core/Authoring";
+import type { TextDeltaPhase } from "@agent-harness/core/Authoring";
+import type { AiContent } from "@agent-harness/core/Authoring";
 
 export type AiCliInit = {
   readonly type: "init";

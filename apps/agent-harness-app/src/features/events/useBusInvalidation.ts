@@ -75,7 +75,12 @@ export function invalidatesOf(type: string, data?: unknown): readonly QueryKey[]
     const sessionId = data !== null && typeof data === "object" && "session_id" in data ? data.session_id : null;
     if (typeof sessionId !== "string" || sessionId.trim() === "") return exact;
     const scoped = [...keys.sessions.boundaryOf(sessionId), keys.sessions.turnChanges(sessionId), keys.sessions.branchChanges(sessionId)];
-    return exact.map((key) => scoped.find((candidate) => key.length === 2 && candidate[0] === key[0] && candidate[1] === key[1]) ?? key);
+    // The active feed reconciles the final row. An end event changes neither
+    // branch membership nor the timeline graph. Keep broad recovery for gaps.
+    const terminal = type === EventType.TurnEnded || type === EventType.TurnFailed || type === EventType.TurnCancelled;
+    const wanted = terminal ? exact.filter(key => key[0] !== keys.tree.all[0] &&
+      !(key[0] === "sessions" && (key[1] === "thread" || key[1] === "turns" || key[1] === "timelines"))) : exact;
+    return wanted.map((key) => scoped.find((candidate) => key.length === 2 && candidate[0] === key[0] && candidate[1] === key[1]) ?? key);
   }
   if (!type.startsWith(PLUGIN_DATA_EVENT_PREFIX)) return [];
   const segments = type.split(".");

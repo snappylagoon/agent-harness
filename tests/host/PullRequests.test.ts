@@ -14,8 +14,8 @@ import { forgeWatchOf } from "@agent-harness/host/methods/ForgeWatchService";
 import { FORGE_WATCH } from "@agent-harness/host/methods/ForgeWatcher";
 import type { IClock } from "@agent-harness/host/taskfolders";
 import { ProviderId } from "@agent-harness/core";
-import { ForgeError, ForgeErrorCode, GITHUB_CAPABILITIES, GitPriority } from "@agent-harness/plugin-projects";
-import type { ChangeRequestProvider, ForgeAdapter, IPostComment, IPr, RepoRef } from "@agent-harness/plugin-projects";
+import { ForgeError, ForgeErrorCode, GITHUB_CAPABILITIES, GitPriority } from "@agent-harness/project-git";
+import type { ChangeRequestProvider, ForgeAdapter, IPostComment, IPr, RepoRef } from "@agent-harness/project-git";
 
 setDefaultTimeout(60_000);
 

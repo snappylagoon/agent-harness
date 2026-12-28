@@ -33,7 +33,7 @@
         "./apps/agent-harness-app/src/*"
       ],
       "@agent-harness/client-sdk/*": [
-        "./apps/agent-harness-client-sdk/src/*"
+        "./sdks/agent-harness-client-sdk/src/*"
       ],
       "@agent-harness/agent/*": [
         "./packages/agent/src/*"
@@ -57,22 +57,22 @@
         "./packages/acp-agent/src/*"
       ],
       "@agent-harness/plugin-code-review/*": [
-        "./packages/plugin-code-review/src/*"
+        "./plugins/code-review/src/*"
       ],
       "@agent-harness/plugin-issue-gate/*": [
-        "./packages/plugin-issue-gate/src/*"
+        "./plugins/issue-gate/src/*"
       ],
       "@agent-harness/plugin-task-board/*": [
-        "./packages/plugin-task-board/src/*"
+        "./plugins/task-board/src/*"
       ],
       "@agent-harness/plugin-notes-data/*": [
-        "./packages/plugin-notes-data/src/*"
+        "./plugins/notes-data/src/*"
       ],
       "@agent-harness/plugin-agent/*": [
-        "./packages/plugin-agent/src/*"
+        "./plugins/agent/src/*"
       ],
       "@agent-harness/plugin-auth/*": [
-        "./packages/plugin-auth/src/*"
+        "./plugins/auth/src/*"
       ],
       "@agent-harness/protocol/*": [
         "./packages/protocol/src/*"
@@ -80,83 +80,92 @@
       "@agent-harness/openrouter/*": [
         "./packages/openrouter/src/*"
       ],
+      "@agent-harness/plugin-lint/*": [
+        "./tooling/plugin-lint/src/*"
+      ],
+      "@agent-harness/plugin-sdk/*": [
+        "./sdks/agent-harness-plugin-sdk/src/*"
+      ],
       "@agent-harness/plugin-clock/*": [
-        "./packages/plugin-clock/src/*"
+        "./plugins/clock/src/*"
       ],
       "@agent-harness/plugin-capability-sample/*": [
-        "./packages/plugin-capability-sample/src/*"
+        "./plugins/capability-sample/src/*"
       ],
       "@agent-harness/plugin-code-graph/*": [
-        "./packages/plugin-code-graph/src/*"
+        "./plugins/code-graph/src/*"
       ],
       "@agent-harness/plugin-computer-use-dictation/*": [
-        "./packages/plugin-computer-use-dictation/src/*"
+        "./plugins/computer-use-dictation/src/*"
       ],
       "@agent-harness/plugin-council/*": [
-        "./packages/plugin-council/src/*"
+        "./plugins/council/src/*"
       ],
       "@agent-harness/plugin-dictation/*": [
-        "./packages/plugin-dictation/src/*"
+        "./plugins/dictation/src/*"
       ],
       "@agent-harness/plugin-commands/*": [
-        "./packages/plugin-commands/src/*"
+        "./plugins/commands/src/*"
       ],
       "@agent-harness/plugin-extractors/*": [
-        "./packages/plugin-extractors/src/*"
+        "./plugins/extractors/src/*"
       ],
       "@agent-harness/plugin-harnesses/*": [
-        "./packages/plugin-harnesses/src/*"
+        "./plugins/harnesses/src/*"
       ],
       "@agent-harness/plugin-models/*": [
-        "./packages/plugin-models/src/*"
+        "./plugins/models/src/*"
       ],
       "@agent-harness/plugin-projects/*": [
-        "./packages/plugin-projects/src/*"
+        "./plugins/projects/src/*"
+      ],
+      "@agent-harness/project-git/*": [
+        "./packages/project-git/src/*"
       ],
       "@agent-harness/plugin-prompts/*": [
-        "./packages/plugin-prompts/src/*"
+        "./plugins/prompts/src/*"
       ],
       "@agent-harness/plugin-script-tools/*": [
-        "./packages/plugin-script-tools/src/*"
+        "./plugins/script-tools/src/*"
       ],
       "@agent-harness/plugin-browser-tools/*": [
-        "./packages/plugin-browser-tools/src/*"
+        "./plugins/browser-tools/src/*"
       ],
       "@agent-harness/plugin-computer-tools/*": [
-        "./packages/plugin-computer-tools/src/*"
+        "./plugins/computer-tools/src/*"
       ],
       "@agent-harness/plugin-mcp/*": [
-        "./packages/plugin-mcp/src/*"
+        "./plugins/mcp/src/*"
       ],
       "@agent-harness/plugin-marketplace/*": [
-        "./packages/plugin-marketplace/src/*"
+        "./plugins/marketplace/src/*"
       ],
       "@agent-harness/plugin-providers/*": [
-        "./packages/plugin-providers/src/*"
+        "./plugins/providers/src/*"
       ],
       "@agent-harness/plugin-seams/*": [
-        "./packages/plugin-seams/src/*"
+        "./plugins/seams/src/*"
       ],
       "@agent-harness/plugin-agents/*": [
-        "./packages/plugin-agents/src/*"
+        "./plugins/agents/src/*"
       ],
       "@agent-harness/ui-sdk/*": [
-        "./packages/ui-sdk/src/*"
+        "./sdks/agent-harness-ui-sdk/src/*"
       ],
       "@agent-harness/plugin-ui/*": [
-        "./packages/plugin-ui/src/*"
+        "./plugins/ui/src/*"
       ],
       "@agent-harness/plugin-skills/*": [
-        "./packages/plugin-skills/src/*"
+        "./plugins/skills/src/*"
       ],
       "@agent-harness/plugin-data/*": [
-        "./packages/plugin-data/src/*"
+        "./plugins/data/src/*"
       ],
       "@agent-harness/plugin-storage/*": [
-        "./packages/plugin-storage/src/*"
+        "./plugins/storage/src/*"
       ],
       "@agent-harness/plugin-secrets/*": [
-        "./packages/plugin-secrets/src/*"
+        "./plugins/secrets/src/*"
       ],
       "@agent-harness/event-bus/*": [
         "./packages/event-bus/src/*"
@@ -165,10 +174,10 @@
         "./packages/notifications/src/*"
       ],
       "@agent-harness/plugin-tools/*": [
-        "./packages/plugin-tools/src/*"
+        "./plugins/tools/src/*"
       ],
       "@agent-harness/plugin-trace/*": [
-        "./packages/plugin-trace/src/*"
+        "./plugins/trace/src/*"
       ],
       "@agent-harness/sessions/*": [
         "./packages/sessions/src/*"

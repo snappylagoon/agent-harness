@@ -7,6 +7,7 @@ export const GOLDEN_TITLES: Record<string, GoldenTitle> = {
   "G00-unit": { title: "Unit tests", description: "Every offline unit test passes with no network." },
   "G00-bdd": { title: "Behaviour scenarios", description: "Every offline BDD feature scenario passes." },
   "G00-app": { title: "App tests", description: "The desktop app tests pass." },
+  "G00-host-smoke": { title: "Host smoke tests", description: "Scripted loopback CLI and API smoke tests pass offline." },
   "G00-golden": { title: "Golden runner tests", description: "The golden helpers, manifests and runner tests pass offline." },
   "G00-full": { title: "Full offline run", description: "One serial bun test over the whole repository passes." },
   G01: { title: "Whole session life", description: "Every part of a session works together on Bedrock." },

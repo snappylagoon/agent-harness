@@ -18,8 +18,8 @@ import {
   stagePaths,
   syncWorkingTree,
   unstagePaths,
-} from "@agent-harness/plugin-projects";
-import type { GitRunnerLike, IWorkingTreeDiffFile, IWorkingTreeStatus } from "@agent-harness/plugin-projects";
+} from "@agent-harness/project-git";
+import type { GitRunnerLike, IWorkingTreeDiffFile, IWorkingTreeStatus } from "@agent-harness/project-git";
 
 import type { IHost } from "../Host";
 import { gitRefusal, isGitRefusal, refuseWhileTurnRuns, resolveGitTarget } from "./Branches";

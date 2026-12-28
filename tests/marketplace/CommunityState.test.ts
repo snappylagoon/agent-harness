@@ -1,7 +1,8 @@
+import "@agent-harness/host/PluginBindings";
 import { describe, expect, test } from "bun:test";
 
-import { CommunityAction, CommunityEvent, CommunityFlow, CommunityState, communityActions, initialCommunityState, reduceCommunity } from "../../packages/plugin-marketplace/src/CommunityState";
-import type { CommunityEventPayload, CommunityStateValue } from "../../packages/plugin-marketplace/src/CommunityState";
+import { CommunityAction, CommunityEvent, CommunityFlow, CommunityState, communityActions, initialCommunityState, reduceCommunity } from "@agent-harness/plugin-marketplace/CommunityState";
+import type { CommunityEventPayload, CommunityStateValue } from "@agent-harness/plugin-marketplace/CommunityState";
 
 const S = CommunityState;
 const E = CommunityEvent;

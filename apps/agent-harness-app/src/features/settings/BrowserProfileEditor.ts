@@ -5,7 +5,7 @@ import {
 
 import { automationOrigin } from "@agent-harness/protocol/AutomationExecution";
 
-import { BrowserAccessProfileMode, BrowserProfileErrorCode } from "../../../../../packages/core/src/BrowserProfiles";
+import { BrowserAccessProfileMode, BrowserProfileErrorCode } from "@agent-harness/core/ProfileContracts";
 
 export const BrowserProfileEditorKind = { Closed: "closed", New: "new", Editing: "editing", Outdated: "outdated", Saving: "saving", Failed: "failed" } as const;
 export type BrowserProfileEditorKind = (typeof BrowserProfileEditorKind)[keyof typeof BrowserProfileEditorKind];

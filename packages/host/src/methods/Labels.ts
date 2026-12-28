@@ -1,11 +1,10 @@
-import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { LabelService } from "@agent-harness/sessions/services";
 import type { LabelContext, LabelCreateInput, LabelUpdateInput, LabelAssignmentsInput, LabelAssignmentsSetInput, LabelCategoryIdentity, LabelCategoryCreateInput, LabelCategoryRenameInput } from "@agent-harness/sessions/services";
 import type { IHost } from "../Host";
 
-type LabelsHost = Pick<IHost, "kernel" | "tenant" | "withEnv">;
+type LabelsHost = Pick<IHost, "kernel" | "seams" | "tenant" | "withEnv">;
 function run<T>(host: LabelsHost, work: (service: LabelService) => Promise<T>): Promise<T> {
-  return host.withEnv(env => work(new LabelService({ uow: env.uow, tenant: host.tenant, access: liveAccess(host.kernel.root) })));
+  return host.withEnv(env => work(new LabelService({ uow: env.uow, tenant: host.tenant, access: host.seams.access(host.kernel.root) })));
 }
 export const hostListLabels = (host: LabelsHost, input: LabelContext) => run(host, service => service.list(input));
 export const hostCreateLabel = (host: LabelsHost, input: LabelCreateInput) => run(host, service => service.create(input));

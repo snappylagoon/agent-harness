@@ -3,21 +3,16 @@ import type { AiClient } from "@agent-harness/core";
 import type { Context } from "@agent-harness/kernel";
 import { liveClock } from "@agent-harness/kernel";
 import { hostAgentCatalog } from "./BoundAgent";
-import { registryPromptSource } from "@agent-harness/plugin-agent";
 import { CodexAppServerHarness, type CodexQuotaObserver } from "@agent-harness/harnesses";
 import type { HarnessRouter } from "@agent-harness/plugin-harnesses/Router";
-import { liveAccess } from "@agent-harness/plugin-seams/Access";
-import { liveEmbedding } from "@agent-harness/plugin-seams/Embedding";
-import { liveExtractors } from "@agent-harness/plugin-seams/Extractors";
-import { liveFiles } from "@agent-harness/plugin-seams/Files";
-import { liveRedactor, liveSecrets, scrubPatterns } from "@agent-harness/plugin-secrets";
-import { liveScreen } from "@agent-harness/plugin-seams/Screen";
-import { liveTrace } from "@agent-harness/plugin-seams/TraceStore";
 import type { IAgentSource, ICommandGate, ISessionUnitOfWork } from "@agent-harness/sessions";
-import type { ITurnFeed } from "@agent-harness/sessions/Feed";
-import type { MemoryEmbedding, SessionEnv } from "@agent-harness/sessions/services";
+import type { ITurnFeed } from "@agent-harness/sessions";
+import type { MemoryEmbedding, SessionEnv, TurnWakeups } from "@agent-harness/sessions/services";
 import type { MemorySearchHost } from "@agent-harness/sessions/MemoryQuery";
-import type { TurnWakeups } from "@agent-harness/sessions/Wakeups";
+import type { HostAgentRuntime } from "./HostAgentRuntime";
+import type { HostSeams } from "./HostSeams";
+import type { HostSecrets } from "./HostSecrets";
+import { selfEditCandidatePlugins } from "./selfedit/CandidatePlugins";
 
 export type EnvFixed = {
   readonly worker: string;
@@ -43,13 +38,15 @@ export type EnvFixed = {
   readonly client: AiClient;
   readonly openAssignmentUnit: () => ISessionUnitOfWork;
   readonly openUnitNow: () => (() => ISessionUnitOfWork) | null;
+  /** Narrow seam contract wired by the host composition root (SeamBindings). */
+  readonly seams: HostSeams;
+  /** Narrow secrets contract wired by the host composition root (SecretBindings). */
+  readonly secrets: HostSecrets;
+  /** Narrow agent runtime contract wired by the host composition root (AgentRuntimeBindings). */
+  readonly agentRuntime: HostAgentRuntime;
 };
 
 const identity = (text: string): string => text;
-
-function scrubbed(ctx: Context, text: string): string {
-  return liveRedactor(ctx)?.scrub(text) ?? text;
-}
 
 class MountedHarnesses extends AiHarnessRegistry {
   constructor(private readonly ctx: Context, private readonly codexQuotaObserver: CodexQuotaObserver | undefined) {
@@ -97,10 +94,13 @@ export function liveSessionEnv(
   overrides: Partial<SessionEnv> = {},
 ): SessionEnv {
   const clock = liveClock(ctx);
-  const embedding = liveEmbedding(ctx);
+  const { seams } = fixed;
+  const secretTools = fixed.secrets;
+  const scrubbed = (text: string): string => secretTools.redactor(ctx)?.scrub(text) ?? text;
+  const embedding = seams.embedding(ctx);
   const harnesses = new MountedHarnesses(ctx, fixed.codexQuotaObserver);
-  const access = liveAccess(ctx);
-  const prompts = registryPromptSource(ctx);
+  const access = seams.access(ctx);
+  const prompts = fixed.agentRuntime.promptSource(ctx);
   const env: SessionEnv = {
     uow,
     clock,
@@ -126,7 +126,8 @@ export function liveSessionEnv(
     taskFolders: fixed.taskFolders ?? null,
     workspaceProbe: fixed.workspaceProbe ?? null,
     worker: fixed.worker,
-    scrubText: (text: string) => scrubPatterns(scrubbed(ctx, text)).text,
+    selfEditCandidatePlugins,
+    scrubText: (text: string) => secretTools.scrub(scrubbed(text)).text,
     get assignmentLifecycle() {
       return ((ctx.get("taskBoard")?.assignment ?? ctx.get("taskBoard")?.delegation) as SessionEnv["assignmentLifecycle"]) ?? null;
     },
@@ -135,24 +136,24 @@ export function liveSessionEnv(
       return fixed.openUnitNow();
     },
     get trace() {
-      const trace = liveTrace(ctx);
-      return trace === null || liveRedactor(ctx) === null ? trace : { ...trace, redact: (line: string) => (trace.redact ?? identity)(scrubbed(ctx, line)) };
+      const trace = seams.trace(ctx);
+      return trace === null || secretTools.redactor(ctx) === null ? trace : { ...trace, redact: (line: string) => (trace.redact ?? identity)(scrubbed(line)) };
     },
     get secrets() {
-      return liveSecrets(ctx);
+      return secretTools.store(ctx);
     },
     get redactor() {
-      return liveRedactor(ctx);
+      return secretTools.redactor(ctx);
     },
     get files() {
-      return liveFiles(ctx);
+      return seams.files(ctx);
     },
     get extractors() {
-      return liveExtractors(ctx);
+      return seams.extractors(ctx);
     },
     get screen() {
-      const screen = liveScreen(ctx);
-      return screen === null || liveRedactor(ctx) === null ? screen : (text: string) => screen(scrubbed(ctx, text));
+      const screen = seams.screen(ctx);
+      return screen === null || secretTools.redactor(ctx) === null ? screen : (text: string) => screen(scrubbed(text));
     },
     get hooks() {
       return fixed.hooks;

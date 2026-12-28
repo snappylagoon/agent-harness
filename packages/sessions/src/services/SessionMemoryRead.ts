@@ -1,5 +1,5 @@
 
-import type { AiCaller } from "@agent-harness/core/Caller";
+import type { AiCaller } from "@agent-harness/core/Authoring";
 import { allowed, SessionAction } from "../Access";
 import { SessionForbidden, SessionNotFound } from "../Errors";
 import type { MemoryScope } from "../MemoryQuery";

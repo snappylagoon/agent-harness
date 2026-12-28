@@ -134,12 +134,16 @@ function Row({ item, steerable, queue, onEdit, place }: { item: QueueItem; steer
           {update !== null ? null : held ? (
             resolvable ? (
               <>
-                <Button type="button" variant="ghost" size="sm" aria-label="Dismiss uncertain message" disabled={off} onClick={() => void queue.dismiss(id, attemptId!)}>
-                  Dismiss
-                </Button>
-                <Button type="button" variant="ghost" size="sm" aria-label="Resend message" disabled={off} onClick={() => setConfirming(true)}>
-                  Resend
-                </Button>
+                <Tip label="Dismiss without resending">
+                  <Button type="button" variant="ghost" size="sm" aria-label="Dismiss uncertain message" disabled={off} onClick={() => void queue.dismiss(id, attemptId!)}>
+                    Dismiss
+                  </Button>
+                </Tip>
+                <Tip label="Review before resending">
+                  <Button type="button" variant="ghost" size="sm" aria-label="Resend message" disabled={off} onClick={() => setConfirming(true)}>
+                    Resend
+                  </Button>
+                </Tip>
               </>
             ) : null
           ) : (
@@ -159,8 +163,7 @@ function Row({ item, steerable, queue, onEdit, place }: { item: QueueItem; steer
               {steerable ? (
                 <Tip label="Steer: stop the running command and answer now">
                   <Button type="button" variant="ghost" size="xs" aria-label="Steer message" disabled={off} onClick={() => void queue.steer(id)}>
-                    <ArrowUpRightIcon data-icon="inline-start" />
-                    Steer
+                    <ArrowUpRightIcon /> Steer
                   </Button>
                 </Tip>
               ) : null}
@@ -176,19 +179,23 @@ function Row({ item, steerable, queue, onEdit, place }: { item: QueueItem; steer
       {confirming && resolvable ? (
         <div role="alertdialog" aria-label="Confirm resend" className="flex flex-wrap items-center gap-2">
           <p className="min-w-0 flex-1 text-xs text-muted-foreground">This message may already have been delivered. Resend it anyway?</p>
-          <Button type="button" variant="ghost" size="sm" onClick={() => setConfirming(false)}>
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              setConfirming(false);
-              void queue.resend(id, attemptId!);
-            }}
-          >
-            Resend anyway
-          </Button>
+          <Tip label="Cancel resend">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setConfirming(false)}>
+              Cancel
+            </Button>
+          </Tip>
+          <Tip label="Send this message again">
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setConfirming(false);
+                void queue.resend(id, attemptId!);
+              }}
+            >
+              Resend anyway
+            </Button>
+          </Tip>
         </div>
       ) : null}
       {item.failure === null ? null : (
@@ -220,7 +227,7 @@ export default function QueuePanel({ queue, onEdit, updates }: QueuePanelProps) 
   const [visible, setVisible] = useState(8);
   if (updates) {
     return (
-      <div className="flex max-h-80 flex-col gap-2 overflow-y-auto">
+      <div className="flex flex-col gap-2">
         <Group title="Internal updates" items={updates.slice(0, visible)} steerable={false} queue={queue} onEdit={onEdit} hideHeading />
         {updates.length > visible && (
           <Button type="button" variant="ghost" size="sm" onClick={() => setVisible(n => n + 8)}>Show more updates</Button>
@@ -229,7 +236,7 @@ export default function QueuePanel({ queue, onEdit, updates }: QueuePanelProps) 
     );
   }
   return (
-    <div className="flex max-h-80 flex-col gap-2 overflow-y-auto">
+    <div className="flex flex-col gap-2">
       <Group title="Steering (said right away)" items={queue.steering} steerable={false} queue={queue} onEdit={onEdit} />
       <Group title="Queued (next turns)" items={queue.queued} steerable queue={queue} onEdit={onEdit} />
     </div>

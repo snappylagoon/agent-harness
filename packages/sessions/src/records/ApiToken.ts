@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AiCallerKind } from "@agent-harness/core";
+import { AiCallerKind } from "@agent-harness/core/Authoring";
 import type { Init } from "./Init";
 
 export const ApiTokenSchema = z.object({

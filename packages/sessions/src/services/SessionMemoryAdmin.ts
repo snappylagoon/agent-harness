@@ -1,5 +1,5 @@
 
-import type { AiCaller } from "@agent-harness/core/Caller";
+import type { AiCaller } from "@agent-harness/core/Authoring";
 import { canAdminTenant } from "../Access";
 import { SessionForbidden, SessionNotFound, SessionRefused } from "../Errors";
 import type { MemoryPageCursor } from "../repositories/Memories";

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { AiCallerSchema, AiErrorCode, LineageKind, LineageOrigin, newId, parseAgentYaml } from "@agent-harness/core";
-import { runGit } from "@agent-harness/plugin-projects";
+import { runGit } from "@agent-harness/project-git";
 import { DEFAULT_PROJECT_AGENT, catalogDelegates, createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import { ProjectBindings, projectNote } from "@agent-harness/host/ProjectBinding";

@@ -1,7 +1,7 @@
 
 import { normalStatement, tagsMatch } from "@agent-harness/core";
 import { SessionRefused } from "@agent-harness/sessions/services";
-import type { MemoryBoundary } from "@agent-harness/sessions/MemoryBoundary";
+import type { ClaimLease, ISessionMemoryRepository, IVectorIndex, MemoryBoundary, MemoryPageCursor, MemorySearchPage, Neighbours } from "@agent-harness/sessions/RepositoryContracts";
 import {
   cosine,
   EMBEDDING_MAX_ATTEMPTS,
@@ -13,25 +13,21 @@ import {
   type SessionVector,
   sessionMemoryBare,
 } from "@agent-harness/sessions";
-import { rankChannels, SCAN_BOUND } from "@agent-harness/sessions/search/Rank";
 import {
   type MemoryAudience,
   type MemoryHit,
   type MemoryQuery,
+  SCAN_BOUND,
   jsPattern,
   memoryHit,
   memoryScopeEmpty,
   queryTerms,
 } from "@agent-harness/sessions/MemoryQuery";
-import type { ISessionMemoryRepository, MemoryPageCursor, MemorySearchPage, Neighbours } from "@agent-harness/sessions/repositories/Memories";
-import { statementHash } from "@agent-harness/sessions/MemoryTombstones";
+import { grepScan, rankChannels, statementHash } from "@agent-harness/sessions/RepositoryRuntime";
 import { EventType } from "@agent-harness/event-bus";
 import { emitEvent } from "./Emit";
 import { SessionMemoryChangeEntity, SessionMemoryEntity, SessionMemoryTombstoneEntity, SessionVectorEntity } from "../Entities";
 import type { MikroUnit, ReadOptions, Where } from "../Unit";
-import { grepScan } from "@agent-harness/sessions/search/Grep";
-import type { IVectorIndex } from "@agent-harness/sessions/repositories/VectorIndex";
-import type { ClaimLease } from "@agent-harness/sessions/repositories/Embeddings";
 import { dropOwners, takeClaims, unclaimed } from "./Embeddings";
 import { byIds, inList, select, without } from "./Support";
 

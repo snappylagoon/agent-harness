@@ -21,12 +21,13 @@ Feature: The kernel follows changes: registry hook, live seams, plugins file, re
       """
     And the file "plugins/Tools.ts" contains:
       """
-      import { definePlugin } from "$KERNEL";
+      import { definePlugin, PluginCapability } from "$KERNEL";
 
       const VERSION = "v1";
 
       export default definePlugin({
         name: "tools-greet",
+        capabilities: [PluginCapability.ContributeTools],
         inject: ["tools"],
         apply(ctx) {
           ctx.tools.register("greet", { handler: (input) => `hello ${String(input.name)} (${VERSION})` }, ctx);
@@ -56,12 +57,13 @@ Feature: The kernel follows changes: registry hook, live seams, plugins file, re
       """
     And the file "pkg/greet/src/Tools.ts" contains:
       """
-      import { definePlugin } from "$KERNEL";
+      import { definePlugin, PluginCapability } from "$KERNEL";
 
       const VERSION = "v1";
 
       export default definePlugin({
         name: "tools-greet",
+        capabilities: [PluginCapability.ContributeTools],
         inject: ["tools"],
         apply(ctx) {
           ctx.tools.register("greet", { handler: (input) => `hello ${String(input.name)} (${VERSION})` }, ctx);
@@ -90,13 +92,13 @@ Feature: The kernel follows changes: registry hook, live seams, plugins file, re
         - id: follower
           module: $WORK/plugins/Follower.ts
         - id: first
-          module: $REPO/packages/plugin-providers/src/Fake.ts
+          module: $REPO/plugins/providers/src/Fake.ts
           options: { id: first }
       """
     And a kernel booted from "plugins.yaml", watching its sources and the file
     Then the plugin "follower" is "active"
     And the follower saw "added first"
-    When the plugins file gains the row "second" from "$REPO/packages/plugin-providers/src/Fake.ts" with the options '{"id": "second"}'
+    When the plugins file gains the row "second" from "$REPO/plugins/providers/src/Fake.ts" with the options '{"id": "second"}'
     Then within 8 seconds the "providers" registry lists "first, second"
     And the follower saw "added second"
     When the plugins file drops the rows "second"
@@ -111,12 +113,14 @@ Feature: The kernel follows changes: registry hook, live seams, plugins file, re
   Scenario: a consumer that reads the clock through the seam follows a swap of the clock plugin, with no re-apply
     Given the file "plugins.yaml" contains:
       """
+      allow:
+        builtin: [contribute_tools]
       plugins:
         - id: clock
-          module: $REPO/packages/plugin-clock/src/Manual.ts
+          module: $REPO/plugins/clock/src/Manual.ts
           options: { start: "2031-05-06T07:08:09Z" }
         - id: builtin
-          module: $REPO/packages/plugin-tools/src/Builtin.ts
+          module: $REPO/plugins/tools/src/Builtin.ts
           options: { root: "$WORK", tools: ["current_time", "http_get", "file_read", "file_write"] }
       """
     And a kernel booted from "plugins.yaml", watching its sources and the file
@@ -133,15 +137,17 @@ Feature: The kernel follows changes: registry hook, live seams, plugins file, re
   Scenario: without a clock plugin the same tool reads the system time, and a clock that appears is followed
     Given the file "plugins.yaml" contains:
       """
+      allow:
+        builtin: [contribute_tools]
       plugins:
         - id: builtin
-          module: $REPO/packages/plugin-tools/src/Builtin.ts
+          module: $REPO/plugins/tools/src/Builtin.ts
           options: { root: "$WORK", tools: ["current_time", "http_get", "file_read", "file_write"] }
       """
     And a kernel booted from "plugins.yaml", watching its sources and the file
     When I call the tool "current_time" for the time
     Then the answer mentions "UTC"
-    When the plugins file gains the row "clock" from "$REPO/packages/plugin-clock/src/Manual.ts" with the options '{"start": "2050-06-07T08:09:10Z"}'
+    When the plugins file gains the row "clock" from "$REPO/plugins/clock/src/Manual.ts" with the options '{"start": "2050-06-07T08:09:10Z"}'
     Then within 8 seconds the plugins file is applied
     When I call the tool "current_time" for the time
     Then the answer mentions "2050-06-07T08:09:10"
@@ -149,6 +155,8 @@ Feature: The kernel follows changes: registry hook, live seams, plugins file, re
   Scenario: an invalid plugins file is refused as a whole, and the next good one is applied
     Given the file "plugins.yaml" contains:
       """
+      allow:
+        greet: [contribute_tools]
       plugins:
         - id: greet
           module: $WORK/plugins/Tools.ts
@@ -157,6 +165,8 @@ Feature: The kernel follows changes: registry hook, live seams, plugins file, re
     Then the "tools" registry lists "greet"
     When the plugins file is overwritten with:
       """
+      allow:
+        greet: [contribute_tools]
       plugins:
         - id: greet
           module: $WORK/plugins/Tools.ts
@@ -168,6 +178,8 @@ Feature: The kernel follows changes: registry hook, live seams, plugins file, re
     And the "tools" registry lists "greet"
     When the plugins file is overwritten with:
       """
+      allow:
+        greet: [contribute_tools]
       plugins:
         - id: greet
           module: $WORK/plugins/Tools.ts
@@ -181,6 +193,8 @@ Feature: The kernel follows changes: registry hook, live seams, plugins file, re
     Given the recycle is advised after 3 swaps
     And the file "plugins.yaml" contains:
       """
+      allow:
+        greet: [contribute_tools]
       plugins:
         - id: greet
           module: $WORK/plugins/Tools.ts

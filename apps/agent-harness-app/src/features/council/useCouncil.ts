@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { COUNCIL_ID, COUNCIL_ROSTER_ID, CouncilCollection, boardPresetSchema, presetSchema, readJoin, sessionRosterSchema } from "@agent-harness/plugin-council/Ui";
-import type { CouncilBoardPreset, CouncilRun, CouncilSessionRoster, Preset } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_ID, COUNCIL_ROSTER_ID, CouncilCollection, boardPresetSchema, presetSchema, readJoin, sessionRosterSchema } from "./CouncilBindings";
+import type { CouncilBoardPreset, CouncilRun, CouncilSessionRoster, Preset } from "./CouncilBindings";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { usePluginList } from "../chat/Menus";

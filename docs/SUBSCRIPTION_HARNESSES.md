@@ -76,7 +76,7 @@ The Settings page (`apps/agent-harness-app/src/features/settings/HarnessesTab.ts
 | A turn hangs | none | Cancel it. The host kills the whole process tree (`taskkill /T /F` on Windows), not only the leader. An ACP agent that does not confirm a cancel in time is killed too |
 | The turn fails before it starts: "no approver" | `cli_approval_unavailable` | The harness could write and nobody can answer approvals (a non-interactive caller). Run the session with someone to approve |
 | Sign in does nothing or is refused | `terminals_not_configured`, `session_forbidden` | The host was started without terminals, or the caller is not an operator |
-| `grok` or `antigravity` is not in the chooser | the plugin row is off | Set `enabled: true` on its row in `config/plugins.desktop.yaml`, or add the rows of `config/plugins.experimental.yaml` ([EXPERIMENTAL.md](EXPERIMENTAL.md)), with `allowAmbientLogin: true` |
+| `grok` or `antigravity` is not in the chooser | the plugin row is off | Set `enabled: true` on its row in `apps/agent-harness-api/resources/plugins.desktop.yaml`, or add the rows of `config/plugins.experimental.yaml` ([EXPERIMENTAL.md](EXPERIMENTAL.md)), with `allowAmbientLogin: true` |
 
 ## What is not verified
 
@@ -86,7 +86,7 @@ Codex account discovery and a normal managed engine session turn were verified o
 - `grok`: `tests/live/GrokLive.test.ts` (`AGH_LIVE_GROK=1`): the version, the `authenticate` method, the permission request, `session/load`.
 - `antigravity`: `tests/live/AntigravityLive.test.ts` (`AGH_LIVE_ANTIGRAVITY=1`): the version, the auth methods, the permission request, `session/load`, `--gemini-dir`.
 
-Known gap: the `claude_code` plugin row is in `config/plugins.yaml` but not in `BUNDLED_MODULES` or `config/plugins.desktop.yaml` today (HARNESSES.md, "Known limits").
+Known gap: the `claude_code` plugin row is in `config/plugins.yaml` but not in `BUNDLED_MODULES` or `apps/agent-harness-api/resources/plugins.desktop.yaml` today (HARNESSES.md, "Known limits").
 
 ## See also
 

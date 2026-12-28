@@ -30,7 +30,7 @@ test.each([
 
 test.each([EventType.ProjectCreated, EventType.ProjectUpdated, EventType.ProjectDeleted])("%s checks the project owner after tenant provenance", async type => {
   const project = newProject({ id: "project", ownerId: "ann", tenant: "default", name: "Synthetic", slug: "synthetic", rootPath: "/synthetic" });
-  const host = { tenant: "default", withEnv: async (run: (env: unknown) => unknown) => run({ access: OWNER_ONLY, uow: { projects: { get: async () => project }, projectPeople: { list: async () => [] } } }) } as unknown as OpsHost;
+  const host = { tenant: "default", kernel: { root: {} }, seams: { access: () => OWNER_ONLY }, withEnv: async (run: (env: unknown) => unknown) => run({ access: OWNER_ONLY, uow: { projects: { get: async () => project }, projectPeople: { list: async () => [] } } }) } as unknown as OpsHost;
   const fact = event(type, { project_id: project.id, tenant: project.tenant, owner_id: project.ownerId });
   expect(await mayReceive(host, { id: "ann" } as never, fact)).toBe(true);
   expect(await mayReceive(host, { id: "bob" } as never, fact)).toBe(false);
@@ -39,7 +39,7 @@ test.each([EventType.ProjectCreated, EventType.ProjectUpdated, EventType.Project
 
 test.each([EventType.TaskFolderCreated, EventType.TaskFolderRemoved, EventType.TaskFolderChanged, EventType.ProjectWorktreesChanged, EventType.ProjectBranchSwitched, EventType.GitWorkingTreeChanged])("%s checks project access by project_id after tenant provenance", async type => {
   const project = newProject({ id: "project", ownerId: "ann", tenant: "default", name: "Synthetic", slug: "synthetic", rootPath: "/synthetic" });
-  const host = { tenant: "default", withEnv: async (run: (env: unknown) => unknown) => run({ access: OWNER_ONLY, uow: { projects: { get: async () => project }, projectPeople: { list: async () => [] } } }) } as unknown as OpsHost;
+  const host = { tenant: "default", kernel: { root: {} }, seams: { access: () => OWNER_ONLY }, withEnv: async (run: (env: unknown) => unknown) => run({ access: OWNER_ONLY, uow: { projects: { get: async () => project }, projectPeople: { list: async () => [] } } }) } as unknown as OpsHost;
   const fact = event(type, { project_id: project.id, name: "t1", tenant: project.tenant });
   expect(await mayReceive(host, { id: "ann" } as never, fact)).toBe(true);
   expect(await mayReceive(host, { id: "bob" } as never, fact)).toBe(false);
@@ -49,7 +49,8 @@ test.each([EventType.TaskFolderCreated, EventType.TaskFolderRemoved, EventType.T
 const scopeHost = (viewer: string) => {
   const project = newProject({ id: "p1", ownerId: "ann", tenant: "default", name: "Synthetic", slug: "synthetic", rootPath: "/synthetic" });
   const session = { id: "s1", tenant: "default", ownerId: "ann" };
-  return { tenant: "default", withEnv: async (run: (env: unknown) => unknown) => run({ access: { ...OWNER_ONLY, canView: (c: { id: string }) => c.id === viewer }, uow: { projects: { get: async (_t: string, id: string) => (id === "p1" ? project : null) }, projectPeople: { list: async () => [] }, sessions: { get: async (id: string) => (id === "s1" ? session : null) }, sessionProjects: { get: async () => null } } }) } as unknown as OpsHost;
+  const access = { ...OWNER_ONLY, canView: (c: { id: string }) => c.id === viewer };
+  return { tenant: "default", kernel: { root: {} }, seams: { access: () => access }, withEnv: async (run: (env: unknown) => unknown) => run({ access, uow: { projects: { get: async (_t: string, id: string) => (id === "p1" ? project : null) }, projectPeople: { list: async () => [] }, sessions: { get: async (id: string) => (id === "s1" ? session : null) }, sessionProjects: { get: async () => null } } }) } as unknown as OpsHost;
 };
 test.each([
   ["user", "ann", "ann", true],
@@ -69,8 +70,7 @@ test.each([
 
 test.each(Object.values(EventType).filter(type => type !== EventType.SessionDeleted))("an event with no session or project is not delivered to a non-owner non-operator: %s", async type => {
   const policy = { ...OWNER_ONLY, canConfigureTypes: (caller: { id: string }) => caller.id === "ops" };
-  const root = { get: (key: string) => (key === "access" ? { policy } : undefined) };
-  const host = { tenant: "default", kernel: { root }, withEnv: async (run: (env: unknown) => unknown) => run({}) } as unknown as OpsHost;
+  const host = { tenant: "default", kernel: { root: {} }, seams: { access: () => policy }, withEnv: async (run: (env: unknown) => unknown) => run({}) } as unknown as OpsHost;
   const fact = event(type, { tenant: "default", owner_id: "ann" });
   const wide = DEPLOYMENT_WIDE.has(type);
   expect(await mayReceive(host, { id: "bob" } as never, fact)).toBe(wide);
@@ -89,8 +89,7 @@ test.each([
 ] as const)("notification events reach only their recipient: %s", async (_name, type, data, callerId, expected) => {
   const session = { id: "s1", ownerId: "ann", tenant: "default" };
   const policy = { ...OWNER_ONLY, canConfigureTypes: (caller: { id: string }) => caller.id === "ops" };
-  const root = { get: (key: string) => (key === "access" ? { policy } : undefined) };
   const env = { access: OWNER_ONLY, uow: { sessions: { get: async () => session }, sessionProjects: { get: async () => null } } };
-  const host = { tenant: "default", kernel: { root }, withEnv: async (run: (env: unknown) => unknown) => run(env) } as unknown as OpsHost;
+  const host = { tenant: "default", kernel: { root: {} }, seams: { access: () => policy }, withEnv: async (run: (env: unknown) => unknown) => run(env) } as unknown as OpsHost;
   expect(await mayReceive(host, { id: callerId } as never, event(type, { ...data, tenant: "default" }))).toBe(expected);
 });

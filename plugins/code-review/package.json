@@ -1,0 +1,40 @@
+{
+  "name": "@agent-harness/plugin-code-review",
+  "version": "0.1.0",
+  "description": "Code review plugin: reviews, files and findings as plugin data, state machines for a review, a file and a finding, and the tool `review`",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./Anchor": "./src/Anchor.ts",
+    "./CodeReview": "./src/CodeReview.ts",
+    "./Confirmed": "./src/Confirmed.ts",
+    "./Dedupe": "./src/Dedupe.ts",
+    "./Depth": "./src/Depth.ts",
+    "./Finding": "./src/Finding.ts",
+    "./Gate": "./src/Gate.ts",
+    "./index": "./src/index.ts",
+    "./Manifest": "./src/Manifest.ts",
+    "./Memory": "./src/Memory.ts",
+    "./Names": "./src/Names.ts",
+    "./Post": "./src/Post.ts",
+    "./Report": "./src/Report.ts",
+    "./Review": "./src/Review.ts",
+    "./Select": "./src/Select.ts",
+    "./Store": "./src/Store.ts",
+    "./Tool": "./src/Tool.ts",
+    "./Verify": "./src/Verify.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "@agent-harness/plugin-sdk": "^0.1.0",
+    "@deepseek-ai/cordis": "~4.1.0"
+  }
+}

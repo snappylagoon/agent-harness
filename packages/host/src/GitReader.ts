@@ -1,5 +1,5 @@
-import { GitPriority, GitError, readMarker, runGitAsync } from "@agent-harness/plugin-projects";
-import type { GitRunnerLike } from "@agent-harness/plugin-projects";
+import { GitPriority, GitError, readMarker, runGitAsync } from "@agent-harness/project-git";
+import type { GitRunnerLike } from "@agent-harness/project-git";
 
 export type GitRepoState = {
   readonly root: string;

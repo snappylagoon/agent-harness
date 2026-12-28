@@ -1,7 +1,7 @@
 
 import { randomBytes } from "node:crypto";
 
-import { shown } from "@agent-harness/core/Truncate";
+import { shown } from "@agent-harness/core/Authoring";
 
 import { AiJobState, DEFAULT_JOB_SECONDS, aiJobStateTerminal } from "./Jobs";
 import type { AiJobRecord, AiJobStart, IAiJobHost } from "./Jobs";

@@ -1,6 +1,6 @@
 
-import { hiddenIds, knownFacts } from "@agent-harness/agent/records/Messages";
-import { givenStatements } from "@agent-harness/agent/records/Recall";
+import { hiddenIds, knownFacts } from "@agent-harness/agent/Authoring";
+import { givenStatements } from "@agent-harness/agent/Authoring";
 import {
   aiAgentConfigOverriddenBy,
   AiAgentConfigSchema,
@@ -14,12 +14,12 @@ import {
   type AiAgentContext,
   type OperationsSettings,
 } from "@agent-harness/agent";
-import type { ExtractInput, TitleInput, TurnSummaryInput } from "@agent-harness/agent/operations/Chat";
-import { aiAgentContextSentMessages } from "@agent-harness/agent/records/Context";
+import type { ExtractInput, TitleInput, TurnSummaryInput } from "@agent-harness/agent/Authoring";
+import { aiAgentContextSentMessages } from "@agent-harness/agent/Authoring";
 import { type AiCaller, type IAiGenerator, aiMessageText, type AiMessage, OPERATIONS, shown } from "@agent-harness/core";
-import { OperationDecidedBy, OperationEventKind, OperationRunStatus, OperationSkipReason, OperationTrigger, newRunId } from "@agent-harness/core/operations/Run";
-import type { OperationAttempt, OperationRun } from "@agent-harness/core/operations/Run";
-import { FIRST_SENTENCE, firstSentence } from "@agent-harness/core/operations/Title";
+import { OperationDecidedBy, OperationEventKind, OperationRunStatus, OperationSkipReason, OperationTrigger, newRunId } from "@agent-harness/core/Authoring";
+import type { OperationAttempt, OperationRun } from "@agent-harness/core/Authoring";
+import { FIRST_SENTENCE, firstSentence } from "@agent-harness/core/Authoring";
 import { operationHistoryOf } from "../OperationRuns";
 import { hasFinalTitle, hasPlaceholderTitle } from "../AutomaticTitle";
 import type { SessionJournal } from "../SessionJournal";

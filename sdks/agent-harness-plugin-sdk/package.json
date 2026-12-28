@@ -1,0 +1,32 @@
+{
+  "name": "@agent-harness/plugin-sdk",
+  "version": "0.1.0",
+  "description": "The SDK of an engine plugin: the kernel surface and the clock seam a plugin imports to author a plugin.",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/agent": "workspace:*",
+    "@agent-harness/core": "workspace:*",
+    "@agent-harness/harnesses": "workspace:*",
+    "@agent-harness/kernel": "workspace:*",
+    "@agent-harness/project-git": "workspace:*",
+    "@agent-harness/protocol": "workspace:*",
+    "@agent-harness/script-runner": "workspace:*",
+    "@agent-harness/sessions": "workspace:*",
+    "@agent-harness/storage": "workspace:*",
+    "@agent-harness/ui-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,7 +1,7 @@
 import { watch as fsWatch } from "node:fs";
 
-import { GitPriority, normalizePath, runGitAsync, withPriority } from "@agent-harness/plugin-projects";
-import type { GitRunnerLike } from "@agent-harness/plugin-projects";
+import { GitPriority, normalizePath, runGitAsync, withPriority } from "@agent-harness/project-git";
+import type { GitRunnerLike } from "@agent-harness/project-git";
 import { TaskFolderPhase } from "@agent-harness/protocol";
 
 import { readRepoStatus, same, statusChanged, StatusFreshness } from "./TaskFolderStatus";

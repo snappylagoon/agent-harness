@@ -1,0 +1,9 @@
+{
+  "name": "hello-ui-composer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@agent-harness/ui-sdk": "0.1.0"
+  }
+}

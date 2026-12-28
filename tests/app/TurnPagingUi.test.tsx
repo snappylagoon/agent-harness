@@ -26,7 +26,7 @@ test("opening a work drawer of a partly read turn reads the older steps and stay
 
   const list = client.turns.messages.list.bind(client.turns.messages);
   const asked: unknown[] = [];
-  client.turns.messages.list = (params) => { asked.push(params.beforeSequence); if (asked.length > 20) process.exit(3); return list(params); };
+  client.turns.messages.list = (params) => { asked.push(params.limit); if (asked.length > 20) process.exit(3); return list(params); };
   const transcript = client.sessions.transcript.bind(client.sessions);
   client.sessions.transcript = (params) => transcript({ ...params, tail: 1 });
 
@@ -43,8 +43,41 @@ test("opening a work drawer of a partly read turn reads the older steps and stay
     await waitFor(() => expect(ui.container.textContent).toContain("write_note"), { timeout: 8000 });
     expect(ui.container.querySelector('[data-slot="work-drawer"]')?.getAttribute("data-open")).toBe("true");
     expect(ui.container.querySelector('[data-slot="earlier-steps"]')).toBeNull();
-    expect(asked).toHaveLength(1);
+    expect(asked).toEqual([10]);
   } finally {
+    ui.unmount();
+  }
+}, 30000);
+
+test("a followed reply stays visible while only the newest turn reconciles", async () => {
+  const { client } = createDemoBackend({ validate: true });
+  const { session } = await client.sessions.create({ title: "Reconcile a reply" });
+  const sessionId = session.id;
+  const { turn } = await client.turns.start({ sessionId, message: "please approve this" });
+  const transcript = client.sessions.transcript.bind(client.sessions);
+  const limits: (number | undefined)[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  client.sessions.transcript = async (params, options) => {
+    const page = await transcript(params, options);
+    if (params.sessionId === sessionId && page.items.at(-1)?.turn.state === "final_answer") {
+      limits.push(params.limit);
+      await gate;
+    }
+    return page;
+  };
+  window.location.hash = `#/sessions/${sessionId}`;
+  const ui = render(<App connection={{ mode: "demo", client, label: "Demo", dispose: () => client.close() }} />);
+  try {
+    const article = () => ui.container.querySelector(`article[data-turn="${turn!.id}"]`);
+    await waitFor(() => expect(article()?.textContent).toContain("Waiting for approval"), { timeout: 8000 });
+    const [waiting] = (await client.approvals.waiting({})).items;
+    await answerApproval(client, { sessionId, askId: waiting!.askId, approved: true, duration: "once" });
+    await waitFor(() => expect(limits.length).toBeGreaterThan(0), { timeout: 8000 });
+    await waitFor(() => expect(article()?.textContent).toContain("the note is saved"), { timeout: 8000 });
+    expect(limits.every(limit => limit === 1)).toBe(true);
+  } finally {
+    release();
     ui.unmount();
   }
 }, 30000);

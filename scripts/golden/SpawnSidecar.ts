@@ -105,6 +105,8 @@ export type SpawnSidecarOptions = {
   readonly env?: Readonly<Record<string, string>>;
   readonly agentModel?: string;
   readonly plugins?: string;
+  /** Plugin rows written to a generated plugins file inside the sidecar data folder when `plugins` is absent. */
+  readonly pluginsRows?: (dataDir: string) => readonly Record<string, unknown>[];
   readonly bedrock?: boolean;
   readonly trace?: boolean;
   readonly token?: string;
@@ -170,6 +172,9 @@ export async function spawnSidecar(options: SpawnSidecarOptions): Promise<Spawne
   if (plugins === undefined && options.bedrock === true) {
     plugins = join(dataDir, "plugins.json");
     writeFileSync(plugins, JSON.stringify({ plugins: bedrockRows(dataDir) }));
+  } else if (plugins === undefined && options.pluginsRows !== undefined) {
+    plugins = join(dataDir, "plugins.json");
+    writeFileSync(plugins, JSON.stringify({ plugins: options.pluginsRows(dataDir) }));
   }
   const argv = [
     ...(options.command ?? defaultCommand()),

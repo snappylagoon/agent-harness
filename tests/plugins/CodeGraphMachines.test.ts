@@ -4,25 +4,25 @@ import {
   mergeLineClusters,
   numberSourceLines,
   tierExploreBudget,
-} from "../../packages/plugin-code-graph/src/Budget";
+} from "../../plugins/code-graph/src/Budget";
 import {
   blankCommentsAndStringsPreserveOffsets,
   scanDynamicBoundaries,
-} from "../../packages/plugin-code-graph/src/DynamicBoundaries";
-import { classifyCallerCertainty } from "../../packages/plugin-code-graph/src/Epistemic";
+} from "../../plugins/code-graph/src/DynamicBoundaries";
+import { classifyCallerCertainty } from "../../plugins/code-graph/src/Epistemic";
 import {
   classifyFileFreshness,
   countLines,
   rangesTrustworthy,
   sha256Hex,
-} from "../../packages/plugin-code-graph/src/Freshness";
+} from "../../plugins/code-graph/src/Freshness";
 import {
   canServeGraph,
   currentSnapshot,
   isIndexBusy,
   newRepoIndex,
   reduceRepoIndex,
-} from "../../packages/plugin-code-graph/src/IndexState";
+} from "../../plugins/code-graph/src/IndexState";
 import {
   DynamicBoundaryForm,
   EpistemicTier,
@@ -32,12 +32,12 @@ import {
   MAX_UNCERTAINTY_NOTE_CHARS,
   RepoIndexEventKind,
   RepoIndexPhase,
-} from "../../packages/plugin-code-graph/src/Names";
+} from "../../plugins/code-graph/src/Names";
 import type {
   CallerCertaintyInput,
   ExploreFileCandidate,
   IndexSnapshot,
-} from "../../packages/plugin-code-graph/src/Types";
+} from "../../plugins/code-graph/src/Types";
 
 const SAMPLE_SNAPSHOT: IndexSnapshot = {
   checkoutId: "chk-1",

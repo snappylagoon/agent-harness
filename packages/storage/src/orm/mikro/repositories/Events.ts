@@ -1,4 +1,4 @@
-import type { ISessionEventRepository } from "@agent-harness/sessions/repositories/Events";
+import type { ISessionUnitOfWork } from "@agent-harness/sessions";
 import type { MikroUnit } from "../Unit";
 
 /**
@@ -9,6 +9,8 @@ import type { MikroUnit } from "../Unit";
  * arrival order, and one writer owns a turn. So "seq <= last_applied_seq" means "already applied".
  * A repeated seq inside one batch is caught by the journal's own `seen` set before it reaches here.
  */
+type ISessionEventRepository = ISessionUnitOfWork["events"];
+
 export class MikroSessionEventRepository implements ISessionEventRepository {
   constructor(private readonly unit: MikroUnit) {}
 

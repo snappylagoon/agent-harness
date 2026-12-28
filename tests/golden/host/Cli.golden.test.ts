@@ -18,6 +18,7 @@ import { describeFindings, verifyJournal } from "../support/JournalVerifier";
 import type { JournalHost } from "../support/JournalVerifier";
 import { defineManifest } from "../support/Manifest";
 import { BEDROCK_MODELS } from "../support/Settings";
+import { g40FakeEnv, g40FakeRows } from "./G40Fake";
 
 export const manifest = defineManifest({
   id: "G40",
@@ -36,7 +37,6 @@ const BIN = join(ROOT, "apps", `${HARNESS_NAME}-cli`, "src", "bin.ts");
 const CLI_TIMEOUT_MS = 60_000;
 const TEST_TIMEOUT_MS = 110_000;
 const CALLER = {} as AiCaller;
-const FAKE_OPERATIONS = /title\.generate|memory\.extract/;
 const live = new LiveHost(process.env).enabled();
 
 type Ran = { readonly code: number; readonly out: string; readonly err: string };
@@ -74,8 +74,19 @@ async function agha(args: readonly string[], target: Target): Promise<Ran> {
   return { code, out, err };
 }
 
+async function spawnCliSidecar(agentModel: string, env: Record<string, string> = {}): Promise<SpawnedSidecar> {
+  const liveRun = env["LIVE"] === "1";
+  return spawnSidecar({
+    id: "G40",
+    agentModel,
+    env: liveRun ? env : g40FakeEnv(env),
+    bedrock: liveRun,
+    ...(liveRun ? {} : { pluginsRows: g40FakeRows }),
+  });
+}
+
 async function host(agentModel: string, env: Record<string, string> = {}): Promise<{ sidecar: SpawnedSidecar; target: Target }> {
-  const sidecar = await spawnSidecar({ id: "G40", agentModel, env, bedrock: env["LIVE"] === "1" });
+  const sidecar = await spawnCliSidecar(agentModel, env);
   sidecars.push(sidecar);
   return { sidecar, target: { url: sidecar.url, tokenPath: tokenFile(sidecar.token) } };
 }
@@ -109,10 +120,9 @@ async function newSessionId(target: Target): Promise<string> {
   return (JSON.parse(created.out) as { session: { id: string } }).session.id;
 }
 
-async function expectCleanJournal(sidecar: SpawnedSidecar, sessionId: string, ignore?: RegExp): Promise<void> {
+async function expectCleanJournal(sidecar: SpawnedSidecar, sessionId: string): Promise<void> {
   const result = await verifyJournal({ host: journalHostOver(sidecar), caller: CALLER, sessionIds: [sessionId], manifest });
-  const findings = ignore === undefined ? result.findings : result.findings.filter((finding) => !ignore.test(finding.message));
-  expect(findings, describeFindings(findings)).toHaveLength(0);
+  expect(result.findings, describeFindings(result.findings)).toHaveLength(0);
 }
 
 async function runTurn(target: Target): Promise<string> {
@@ -127,7 +137,7 @@ describe(`${goldenLabel("G40")}: offline: the CLI against the sidecar with the f
   let sessionId = "";
 
   beforeAll(async () => {
-    const sidecar = await spawnSidecar({ id: "G40", agentModel: "fake:scripted" });
+    const sidecar = await spawnCliSidecar("fake:scripted");
     shared = { sidecar, target: { url: sidecar.url, tokenPath: tokenFile(sidecar.token) } };
     sessionId = await newSessionId(shared.target);
   }, TEST_TIMEOUT_MS);
@@ -158,7 +168,7 @@ describe(`${goldenLabel("G40")}: offline: one turn from the CLI`, () => {
   test("ends in a final answer and its journal has no findings", async () => {
     const { sidecar, target } = await host("fake:scripted");
     const sessionId = await runTurn(target);
-    await expectCleanJournal(sidecar, sessionId, FAKE_OPERATIONS);
+    await expectCleanJournal(sidecar, sessionId);
   }, TEST_TIMEOUT_MS);
 
   test("trace read --no-deltas prints the stored lines of the turn", async () => {

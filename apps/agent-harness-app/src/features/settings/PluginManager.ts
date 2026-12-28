@@ -1,5 +1,5 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
-import { PluginCapability } from "../../../../../packages/kernel/src/Capabilities";
+import { PluginCapability } from "@agent-harness/protocol/PluginCapabilities";
 import { matchesSearch } from "./Collection";
 
 

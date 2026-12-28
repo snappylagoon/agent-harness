@@ -1,0 +1,124 @@
+import { definePlugin, PluginCapability } from "@agent-harness/plugin-sdk";
+
+import { applyOps, CatalogueError, flatRows, readRows } from "./CatalogueEdit";
+import type { CatalogueKind, CatalogueOp } from "./CatalogueEdit";
+import { testConnection } from "./ConnectionTest";
+import type { ConnectionDeps } from "./ConnectionTest";
+
+
+export const MODEL_CATALOGUE_TOOL = "model_catalogue";
+export const MODEL_EDIT_TOOL = "model_edit";
+
+const KINDS: readonly CatalogueKind[] = ["lab", "model", "provider", "link"];
+const OPS = ["upsert", "unset", "hide", "reset"] as const;
+
+export type ModelToolsOptions = {
+  readonly connection?: ConnectionDeps;
+};
+
+const str = (input: Readonly<Record<string, unknown>>, key: string): string | undefined => (typeof input[key] === "string" && input[key] !== "" ? (input[key] as string) : undefined);
+
+function opsOf(input: Readonly<Record<string, unknown>>): CatalogueOp[] {
+  const raw = input["ops"];
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw new Error("give `ops`: a list of { kind, op, id, patch }");
+  }
+  return raw.map((entry, index): CatalogueOp => {
+    const item = entry as Record<string, unknown>;
+    const kind = item["kind"] as CatalogueKind;
+    const op = item["op"] as (typeof OPS)[number];
+    if (!KINDS.includes(kind) || !OPS.includes(op) || typeof item["id"] !== "string" || item["id"] === "") {
+      throw new Error(`ops[${index}] must have a kind (${KINDS.join(", ")}), an op (${OPS.join(", ")}) and an id`);
+    }
+    const patch = item["patch"];
+    if (patch !== undefined && (patch === null || typeof patch !== "object" || Array.isArray(patch))) {
+      throw new Error(`ops[${index}].patch must be a map`);
+    }
+    return { kind, op, id: item["id"], ...(patch === undefined ? {} : { patch: patch as Record<string, unknown> }) };
+  });
+}
+
+function refusal(error: unknown): never {
+  throw error instanceof CatalogueError ? new Error(`${error.code}: ${error.message}`) : error;
+}
+
+export default definePlugin<ModelToolsOptions>({
+  name: "models-tools",
+  inject: ["tools", "modelsFiles"],
+  capabilities: [PluginCapability.ContributeTools],
+  apply(ctx, options) {
+    ctx.tools.register(
+      MODEL_CATALOGUE_TOOL,
+      {
+        description:
+          "Read the model catalogue: its labs, models (cards), providers and links (a provider serving a model) with the merged fields, where each row comes from (shipped, user, patched), " +
+          "whether it is hidden or enabled, why it is refused, and for a link which layer each field comes from. Disabled and broken rows are listed. With `kind` and `id` it returns one row.",
+        access: "read",
+        inputSchema: {
+          type: "object",
+          properties: {
+            kind: { type: "string", enum: [...KINDS], description: "Only the rows of this kind." },
+            id: { type: "string", description: "Only this row (with `kind`): a lab id, `<lab>/<card id>`, a provider id, or `<provider id>:<wire id>`." },
+          },
+        },
+        handler: (input) => {
+          try {
+            const kind = str(input, "kind") as CatalogueKind | undefined;
+            if (kind !== undefined && !KINDS.includes(kind)) {
+              throw new Error(`kind must be one of ${KINDS.join(", ")}`);
+            }
+            return JSON.stringify(readRows(ctx.modelsFiles, { kind, id: str(input, "id") }), null, 2);
+          } catch (error) {
+            return refusal(error);
+          }
+        },
+      },
+      ctx,
+    );
+    ctx.tools.register(
+      MODEL_EDIT_TOOL,
+      {
+        description:
+          "Edit or test the model catalogue. `op` `edit` (default) changes the user layer: `ops` is a list of { kind: lab|model|provider|link, op: upsert|unset|hide|reset, id, patch }: `upsert` merges `patch` into the row " +
+          "(a field set to null clears the shipped value), `unset` clears the keys of `patch`, `hide` hides a shipped row (deletes one you added), `reset` drops your change of the row. " +
+          "All or none: a row the parser refuses writes nothing and the reason is the error. A key (an API key, a token) is refused: use `credential_ref: secret:env:NAME`. " +
+          "Read the rows first with `model_catalogue`. " +
+          "`op` `test` checks a provider's or a link's connection (give `provider`, an id, or `link`, `<provider id>:<wire id>`): is the endpoint reachable, do the credentials resolve, is the model installed (Ollama). It never calls a model and spends no tokens. A person approves every call.",
+        access: "write",
+        inputSchema: {
+          type: "object",
+          properties: {
+            op: { type: "string", enum: ["edit", "test"], description: "`edit` (default) applies `ops`; `test` checks a connection." },
+            provider: { type: "string", description: "For `test`: a provider id." },
+            link: { type: "string", description: "For `test`: a link, `<provider id>:<wire id>`." },
+            ops: {
+              type: "array",
+              description: "The edits, applied together.",
+              items: {
+                type: "object",
+                properties: {
+                  kind: { type: "string", enum: [...KINDS] },
+                  op: { type: "string", enum: [...OPS] },
+                  id: { type: "string", description: "A lab id, `<lab>/<card id>`, a provider id, or `<provider id>:<wire id>`." },
+                  patch: { type: "object", description: "The fields to set (upsert) or clear (unset), snake_case as in the model files." },
+                },
+                required: ["kind", "op", "id"],
+              },
+            },
+          },
+        },
+        handler: async (input) => {
+          try {
+            if (str(input, "op") === "test") {
+              return JSON.stringify(await testConnection(ctx.modelsFiles, { provider: str(input, "provider"), link: str(input, "link") }, options?.connection), null, 2);
+            }
+            return JSON.stringify(flatRows(applyOps(ctx.modelsFiles, opsOf(input))), null, 2);
+          } catch (error) {
+            return refusal(error);
+          }
+        },
+      },
+      ctx,
+    );
+  },
+});

@@ -1,3 +1,4 @@
+import "@agent-harness/host/PluginBindings";
 import * as auth from "@agent-harness/plugin-auth/Auth";
 import * as clock from "@agent-harness/plugin-clock/System";
 import * as clockManual from "@agent-harness/plugin-clock/Manual";

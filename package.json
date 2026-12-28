@@ -6,12 +6,15 @@
   "type": "module",
   "workspaces": [
     "packages/*",
-    "apps/*"
+    "apps/*",
+    "sdks/*",
+    "plugins/*",
+    "tooling/*"
   ],
   "private": true,
   "scripts": {
     "pretypecheck": "bun scripts/EnsureWorkspace.ts",
-    "typecheck": "tsc --noEmit && bun run --filter \"./packages/*\" typecheck && bun run --filter \"./apps/*\" typecheck",
+    "typecheck": "tsc --noEmit && bun scripts/TypecheckWorkspaces.ts",
     "test": "bun test --timeout=60000 --path-ignore-patterns=\"{tests/app/Ui.test.tsx,tests/app/AutomationUi.test.tsx,tests/app/AutomationHostUi.test.tsx,tests/bdd/Fake.bdd.test.ts}\" && bun test tests/bdd/Fake.bdd.test.ts && bun test tests/app/Ui.test.tsx && bun test tests/app/AutomationUi.test.tsx && bun test tests/app/AutomationHostUi.test.tsx",
     "test:webview2": "bun scripts/RunWebview2.ts",
     "test:browser-live": "bun scripts/BrowserLive.ts",
@@ -30,6 +33,15 @@
     "bdd:live": "LIVE=1 bun test tests/bdd/Live.bdd.test.ts",
     "check": "bun run typecheck && bun test",
     "test:dirs": "bun tests/bdd/RunByDirectory.ts",
+    "test:plugin-lint": "bun test tests/guards/EngineLint.test.ts tests/guards/PluginLintFixtures.test.ts tests/guards/PluginLintPolicy.test.ts tests/guards/LintManifest.test.ts tests/guards/Architecture.test.ts tests/guards/ArchitecturePublicEntry.test.ts tests/guards/ArchitectureDirection.test.ts tests/guards/ArchitectureRuntime.test.ts",
+    "lint:plugins": "bun tooling/plugin-lint/src/Cli.ts engine .",
+    "lint:architecture": "bun tooling/plugin-lint/src/Cli.ts architecture .",
+    "lint:architecture:strict": "bun tooling/plugin-lint/src/Cli.ts architecture . --strict",
+    "build:plugin-lint": "bun scripts/PluginLintRelease.ts",
+    "build:client-sdk": "bun scripts/ClientSdkRelease.ts",
+    "build:ui-sdk": "bun scripts/UiSdkRelease.ts",
+    "build:sdks": "bun scripts/SdkRelease.ts",
+    "build:plugin-sdk": "bun scripts/PluginSdkRelease.ts",
     "test:guards": "bun tests/bdd/RunGuards.ts",
     "lint:ui": "bun test tests/guards/SharedUiControls.test.ts",
     "icons:sync": "bun scripts/SyncAiIcons.ts",
@@ -139,7 +151,9 @@
     "@agent-harness/plugin-capability-sample": "workspace:*",
     "@agent-harness/plugin-tools": "workspace:*",
     "@agent-harness/plugin-trace": "workspace:*",
+    "@agent-harness/plugin-sdk": "workspace:*",
     "@agent-harness/openrouter": "workspace:*",
+    "@agent-harness/project-git": "workspace:*",
     "@agent-harness/protocol": "workspace:*",
     "zod": "^4.6.7",
     "ajv": "^8.20.0",
@@ -170,6 +184,7 @@
     "storage-mikro-postgres": "workspace:*",
     "storage-mikro-sqlite": "workspace:*",
     "typescript": "^7.0.2",
+    "@agent-harness/plugin-lint": "workspace:*",
     "typescript-ast": "npm:typescript@5.9.3"
   }
 }

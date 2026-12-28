@@ -1,8 +1,8 @@
-import { repr, assertNever, type AiCallError, AiFileSchema, AiToolSchema } from "@agent-harness/core";
-import { aiToolChoiceAny, aiToolChoiceNamed } from "@agent-harness/core/generation/Settings";
-import type { AiToolChoice } from "@agent-harness/core/generation/Settings";
-import type { AiContent } from "@agent-harness/core/Messages";
-import type { AiTool } from "@agent-harness/core/ToolDefinition";
+import { repr, assertNever, type AiCallError, AiFileSchema, AiToolSchema } from "@agent-harness/core/Authoring";
+import { aiToolChoiceAny, aiToolChoiceNamed } from "@agent-harness/core/Authoring";
+import type { AiToolChoice } from "@agent-harness/core/Authoring";
+import type { AiContent } from "@agent-harness/core/Authoring";
+import type { AiTool } from "@agent-harness/core/Authoring";
 import { GatewayRequestError, dataUri, failureClass, isRecord, schemaOf, str } from "../Codec";
 import type { GatewayFailure } from "../Codec";
 

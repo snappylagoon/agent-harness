@@ -13,14 +13,14 @@ import {
   type AiStreamEvent,
   AiFileSchema,
   AiCallErrorKind,
-} from "@agent-harness/core";
-import { isAiTurn } from "@agent-harness/core/generation/Result";
-import type { AiUsage } from "@agent-harness/core/generation/Result";
-import { aiToolChoiceAny, aiToolChoiceNamed } from "@agent-harness/core/generation/Settings";
-import type { AiToolChoice } from "@agent-harness/core/generation/Settings";
+} from "@agent-harness/core/Authoring";
+import { isAiTurn } from "@agent-harness/core/Authoring";
+import type { AiUsage } from "@agent-harness/core/Authoring";
+import { aiToolChoiceAny, aiToolChoiceNamed } from "@agent-harness/core/Authoring";
+import type { AiToolChoice } from "@agent-harness/core/Authoring";
 import { documentNameFrom } from "@agent-harness/core/BrowserInput";
-import type { AiContent } from "@agent-harness/core/Messages";
-import type { AiTool } from "@agent-harness/core/ToolDefinition";
+import type { AiContent } from "@agent-harness/core/Authoring";
+import type { AiTool } from "@agent-harness/core/Authoring";
 import { CONTEXT_CODES, GatewayRequestError, isRecord, sse, str } from "../Codec";
 import type { Block, EncodeOptions, GatewayFailure, GatewayRequest, IGatewayCodec } from "../Codec";
 

@@ -34,7 +34,8 @@ export const OPENAI = ConverterProtocol.OpenAi;
 export const OPENROUTER = ConverterProtocol.OpenRouter;
 export const ANTHROPIC_MESSAGES = ConverterProtocol.AnthropicMessages;
 export const GEMINI_GENERATE_CONTENT = ConverterProtocol.GeminiGenerateContent;
-export const TRANSCRIBE_CPP = "transcribe_cpp";
+import { TRANSCRIBE_CPP } from "./Names";
+export { TRANSCRIBE_CPP };
 
 export type BindingFactory = (provider: AiProvider, clock: Clock, deps?: BindingDeps) => IAiBinding;
 

@@ -1,4 +1,4 @@
-import { promptTokens as tokens } from "../../../../packages/core/src/TextTokens";
+import { promptTokens as tokens } from "@agent-harness/core/PromptTokens";
 import type { DemoTurn } from "./Backend";
 import { money } from "./Context";
 

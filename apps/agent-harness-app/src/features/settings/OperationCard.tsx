@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 
-import { OPERATIONS } from "../../../../../packages/core/src/operations/Names";
+import { OPERATIONS } from "@agent-harness/core/OperationContracts";
 import { operationLabel, sharedEndpoints } from "../operations/Catalogue";
 import type { CatalogueAspect, CatalogueOperation } from "../operations/Catalogue";
 import { OperationField, readField, setBudget, setEnabled } from "../operations/Settings";

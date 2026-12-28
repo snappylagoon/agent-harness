@@ -108,6 +108,10 @@ describe("demo backend", () => {
       }
     });
     expect(live).toMatchObject({ ended: true, state: "canceled" });
+    // The canceled decision resolves the held approval continuation (microtask):
+    // it must not overwrite the terminal state back to running.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect((await client.turns.get({ sessionId, turnId })).turn.state).toBe("canceled");
   });
 
   test("regenerate runs the turn again on a new timeline, edit replaces the message, branch copies the turns up to the answer", async () => {

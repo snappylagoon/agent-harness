@@ -1,5 +1,5 @@
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import type { AiCallError } from "@agent-harness/core/Errors";
+import { AiCallErrorKind } from "@agent-harness/core/Authoring";
+import type { AiCallError } from "@agent-harness/core/Authoring";
 import { AiSlots, hasFixedModelStreams, maxModelStreams, modelStreamSlots } from "./Slots";
 import type { AiSlot } from "./Slots";
 

@@ -1,9 +1,9 @@
 
-import { AiApprovalDuration, AiHoldAnswered, AiHoldBroke, AiHoldExpired, AiHoldStopped, hold } from "@agent-harness/core/ask/index";
-import type { AiAnswer, AiApprovalAsk, AiQuestionAsk } from "@agent-harness/core/ask/index";
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import { aiCallError } from "@agent-harness/core/generation/index";
-import { AiToolSchema } from "@agent-harness/core/ToolDefinition";
+import { AiApprovalDuration, AiHoldAnswered, AiHoldBroke, AiHoldExpired, AiHoldStopped, hold } from "@agent-harness/core/Authoring";
+import type { AiAnswer, AiApprovalAsk, AiQuestionAsk } from "@agent-harness/core/Authoring";
+import { AiCallErrorKind } from "@agent-harness/core/Authoring";
+import { aiCallError } from "@agent-harness/core/Authoring";
+import { AiToolSchema } from "@agent-harness/core/Authoring";
 import { AiNotAnswerable, askToolApproval, attributed, autoApproved } from "../tools/Approval";
 import {
   APPROVAL_NOT_APPROVED,
@@ -11,7 +11,9 @@ import {
   approvalDenialOf,
   approvalVerdictOfHeld,
 } from "../tools/ApprovalVerdict";
-import { AiErrorCode, CATALOG_TOOLS, assertNever } from "@agent-harness/core";
+import { AiErrorCode } from "@agent-harness/core/Authoring";
+import { CATALOG_TOOLS } from "@agent-harness/core/Authoring";
+import { assertNever } from "@agent-harness/protocol/Never";
 import { ASK_USER_QUESTION, AiAskInputInvalid, answerResult, askUserQuestion, expiredQuestionResult } from "../tools/Ask";
 import { AiToolCallSchema } from "../tools/Call";
 import { denied, refusal } from "../tools/Commands";

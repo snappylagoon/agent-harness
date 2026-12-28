@@ -6,6 +6,10 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
+    "./Authoring": "./src/Authoring.ts",
+    "./BindingComposition": "./src/BindingComposition.ts",
+    "./Clock": "./src/Clock.ts",
+    "./Yaml": "./src/Yaml.ts",
     "./operations/Options": "./src/operations/Options.ts",
     "./AssignmentReview": "./src/AssignmentReview.ts",
     "./Commands": "./src/Commands.ts",
@@ -35,6 +39,14 @@
     "./Counters": "./src/Counters.ts",
     "./Coalesce": "./src/Coalesce.ts",
     "./TaskFolderErrorReasons": "./src/TaskFolderErrorReasons.ts",
+    "./OperationContracts": "./src/OperationContracts.ts",
+    "./ProfileContracts": "./src/ProfileContracts.ts",
+    "./ToolContracts": "./src/ToolContracts.ts",
+    "./SkillContracts": "./src/SkillContracts.ts",
+    "./ModelContracts": "./src/ModelContracts.ts",
+    "./ConversationContracts": "./src/ConversationContracts.ts",
+    "./TextTokenContracts": "./src/TextTokenContracts.ts",
+    "./JsonContracts": "./src/JsonContracts.ts",
     "./*": {
       "repo": "./src/*.ts"
     }

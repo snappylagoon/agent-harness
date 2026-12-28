@@ -33,7 +33,7 @@ let pid = 0;
 const limit = setTimeout(() => { console.error(`STALE: spec plugin-data ran over ${LIMIT_MS / 60_000} minutes`); if (pid !== 0) killTree(pid); process.exit(1); }, LIMIT_MS);
 try {
   check("the catalogue serves the routes of plugin data", ROUTES.every((name) => restOf(name, { plugin: NOTES_PLUGIN, collection: NOTES_COLLECTION, id: "x", field: "attachment", session: "x" }) !== null), `missing: ${ROUTES.filter((name) => restOf(name) === null).join(", ")}`);
-  const app = await startManaged(exe, join(ROOT, "config/plugins.desktop.yaml"));
+  const app = await startManaged(exe, join(ROOT, "apps/agent-harness-api/resources/plugins.desktop.yaml"));
   pid = app.pid;
   await sleep(Number(process.env["AGH_UIA_SETTLE_S"] ?? "45") * 1000);
   const me = person(pid);

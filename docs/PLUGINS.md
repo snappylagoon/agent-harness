@@ -53,13 +53,13 @@ A plugin folder may hold a `plugin.json`. The kernel reads it with `loadPluginMa
 
 Without a `plugin.json`, the loader falls back to `package.json`. The `id` is the package `name` without the `@scope/` and `plugin-` prefixes. The title comes from the id. The description comes from `package.json`; the loader clips it to 120 characters with an ellipsis. The category is `other`. `manifestFolderOf(modulePath)` finds the package folder of a resolved source file. It stops at a `node_modules` folder.
 
-Every bundled `packages/plugin-*` folder holds a `plugin.json` with the `id`, `title`, `description`, `category`, `experimental` and `capabilities` that `plugins.list` shows. One file covers one package, even when the package holds several `definePlugin` names. `tests/kernel/BundledManifests.test.ts` checks them.
+Every bundled plugin folder (`plugins/<id>`) holds a `plugin.json` with the `id`, `title`, `description`, `category`, `experimental` and `capabilities` that `plugins.list` shows. One file covers one package, even when the package holds several `definePlugin` names. `tests/kernel/BundledManifests.test.ts` checks them.
 
 The kind of a plugin is `core` or `community`. The kernel derives it from the trust with `pluginKind(trust)`: `bundled` gives `core`, every other trust gives `community`. A plugin never sets its own trust or kind. At load, `checkManifestAgainstCode(manifest, { name, capabilities })` lists a mismatch between the manifest and the code: an id that differs from the `definePlugin` name, and capabilities that differ as sets.
 
 ## Core plugin folders emulate a repo
 
-Each core plugin lives in `packages/plugin-*`. The folder is shaped like the repo of a community plugin, so it can move to its own repo later with no change of layout.
+Each core plugin lives in `plugins/<id>`. The folder is shaped like the repo of a community plugin, so it can move to its own repo later with no change of layout.
 
 | Path | Purpose |
 |---|---|
@@ -68,12 +68,12 @@ Each core plugin lives in `packages/plugin-*`. The folder is shaped like the rep
 | `src/` | The sources. The entry is `src/index.ts`. |
 | `package.json` | The package name, version and exports. |
 
-A release is one folder: `plugin.json` (with `entry` set to `index.js`), the bundled entry `index.js`, and an optional `styles.css` (from the folder root or from `src/`). Packages `@agent-harness/*` stay external in the bundle.
+Each release folder contains `plugin.json` and may include `styles.css` from the folder root or `src/`. A single-entry release sets `entry` to `index.js`. A multi-entry release keeps the manifest’s `entries` and bundles each separately. For Clock, load `System.js` or `Manual.js`. Packages `@agent-harness/*` stay external in the bundle. Export keys that differ only by case (Task Board's `./Ui` and `./ui`) are written as distinct portable files (`Ui.export.js`, `ui.export-2.js`) instead of colliding on a case-insensitive filesystem; shared code between entries is written under `chunks/`.
 
 Build a release with the script:
 
 ```
-bun scripts/PluginRelease.ts packages/plugin-clock [--out <dir>] [--dry-run] [--timeout <seconds>]
+bun scripts/PluginRelease.ts plugins/clock [--out <dir>] [--dry-run] [--timeout <seconds>]
 ```
 
 | Flag | Meaning |
@@ -214,7 +214,7 @@ config edit that changes it) mounts it again.
 ```ts
 const kernel = await bootHarness({ plugins: loadPluginsConfig("config/plugins.yaml").plugins });
 kernel.root.tools.list();            // the root Cordis context
-await kernel.mount({ id: "x", module: "./packages/plugin-x/src/X.ts", options: {} });
+await kernel.mount({ id: "x", module: "./plugins/x/src/X.ts", options: {} });
 await kernel.replace("x", { options: { prefix: "b-" } });   // re-import and remount; dependents re-apply
 await kernel.unmount("x");
 await kernel.sync(rows);             // make the mounted set equal to these rows
@@ -278,7 +278,7 @@ kernel.unwatch();
 ```yaml
 plugins:
   - id: clock                      # unique, no colon or whitespace
-    module: ./plugins/clock.ts     # a package name or a path; default export (or `apply`) is the plugin
+    module: ./plugins/clock/src/System.ts  # a package name or a path; default export (or `apply`) is the plugin
     options: {}                    # handed to apply(ctx, options)
     enabled: true
 ```
@@ -294,6 +294,26 @@ calling `kernel.sync(rows)` creates new rows, removes missing ones (and what the
 edit of the file. The shipped file is a working offline default (clock, MikroORM storage over a libSQL file, model catalogue, Bedrock and Ollama
 providers that build nothing until called, the scripted provider disabled, the harnesses (our own loop and `claude_code`, which can reach any model through the local model gateway, `docs/MODEL_GATEWAY.md`, experimental; `pi` and `codex` are experimental and not mounted, `config/plugins.experimental.yaml`) and the router, built-in tools,
 a skills folder, and the `memory` row, off until its tenant is yours: the search tools `memory` and `session` (each with ops `search` and `read`), registered once, with the explicit option `embedding: none | "<provider:model>"`, see docs/MEMORY.md); `bun examples/Kernel.ts [file] [--no-watch]` boots it with watching on and logs every reload and sync.
+
+### Migrating copied Clock rows
+
+A plugins file copied before the Clock move may still name the old file rows, for example:
+
+```yaml
+  - id: clock
+    module: ./packages/plugin-clock/src/System.ts
+```
+
+A copied row may instead name the old `Manual.ts` source.
+
+The old `packages/plugin-clock` folder is gone. The kernel accepts a copied old relative row only as an explicit compatibility fallback when the original file is missing: it maps `<workspace>/packages/plugin-<id>/src/...` to `<workspace>/plugins/<id>/src/...`, anchored to the kernel base directory's workspace manifest (`package.json` declaring the official `packages/*` and `plugins/*` workspaces), and only when the destination package's `package.json` declares `@agent-harness/plugin-<id>` and the resolved file's real path stays inside that package's real `src` folder. It never falls back when the old file exists, for a missing target, wrong package identity or non-workspace anchor, or across a traversal or symlink escape; those rows still fail and need a manual update. The row keeps its original raw `module`, default user trust (kind `community`), grants and reloader behavior, watching the relocated source. Keep the row `id` (`clock`) so its grants, preferences and provenance stay attached.
+
+| Row style | Update `module` to | Resolution and trust |
+|---|---|---|
+| File row from the repository root | `./plugins/clock/src/System.ts` or `./plugins/clock/src/Manual.ts` | Relative to the kernel's base directory (`baseUrl`, by default the process working directory), not the plugins file's folder; use an absolute path or `file:` URL when the host starts elsewhere. By default a path row has user trust (kind `community`), mounted through the reloader and watched at that source file. |
+| Public package entry | `@agent-harness/plugin-clock/System` or `@agent-harness/plugin-clock/Manual` | Resolved by Bun from the kernel's base directory through the package's public `exports`; it needs the workspace/package installed and linked. By default it is treated as bundled trust (kind `core`) unless the host or row `source` sets trust, and has no source path in the row. |
+
+All 33 official plugins now live under `plugins/<id>`; any copied `packages/plugin-<id>` rows still need the explicit update above.
 
 ## The model plugins
 
@@ -324,7 +344,7 @@ The model files (`config/model_labs.yaml`, `config/model_providers.yaml`; docs/M
 
 ## A full agent loop, and the provenance of its calls
 
-`packages/plugin-agent` builds an agent from the registries alone (`registryAgent(root, spec)`): its model through `registryClient` (the
+`plugins/agent` builds an agent from the registries alone (`registryAgent(root, spec)`): its model through `registryClient` (the
 `models` and `providers` registries), its tools through `RegistryToolRuntime` (the `tools` registry, read at each listing and each
 call, so an unmounted tool is a tool error `unavailable` on the next call and an edited one runs its new code), its skills from
 `skills`, its loop from `harnesses` through the router. Build one agent per turn (a session's agent source does) to reach what is
@@ -337,8 +357,8 @@ The kernel provides one more service, `provenance`: `ctx.provenance.of(registry,
 registered it, the bundle hash it runs from, its swap count and its own `version`; `ctx.provenance.record({ kind, registry, id,
 turnId, ref })` does so *at the moment of a call* and announces `provenance/recorded` (with a `boot` id for the kernel boot).
 `registryAgent` records the harness at `request.received`, the model and its provider at `model.requested`, and the tool (or skill)
-at `tool.started`. The plugin `packages/plugin-trace/src/Archive.ts` appends each record to `<dir>/provenance/<turnId>.jsonl`, so the record
-outlives the kernel. `packages/plugin-trace/src/Builder.ts` builds a session's trace from stored data only; see docs/specs/SELF_EDITING_AND_TRACES.md.
+at `tool.started`. The plugin `plugins/trace/src/Archive.ts` appends each record to `<dir>/provenance/<turnId>.jsonl`, so the record
+outlives the kernel. `plugins/trace/src/Builder.ts` builds a session's trace from stored data only; see docs/specs/SELF_EDITING_AND_TRACES.md.
 
 ## The built-in tools and the working folder
 
@@ -350,7 +370,7 @@ The `tools-builtin` plugin (`@agent-harness/plugin-tools/Builtin`, `builtinTools
 
 **`grep` and `glob` tolerate foreign argument names.** A call that carries `recursive`, `r`, `include`, `exclude`, `type`, `n`, `i` or `files_with_matches` (`SEARCH_FOREIGN_INPUT` in `packages/agent/src/tools/FileSearch.ts`) is not refused: the names are dropped and the result starts with one line `ignored input: <names> (<reason>)`. Any other unknown name is still refused with `invalid_input`; the model-facing schema is unchanged.
 
-**The other built-in tools are selectable, not served.** The file tools and `http_get` are still built and tested; they are served only when the row's `tools` option lists them (`tools: [bash, file_read, grep]`), as is `current_time` (the names are `BuiltinTool` in `packages/agent/src/tools/BuiltinNames.ts`; `DEFAULT_BUILTIN_TOOLS` is `[bash]`, `FILE_TOOLS` the file tools). An agent that names one of them in `tools.enabled` needs a host whose row lists it.
+**The other built-in tools are selectable, not served.** The file tools and `http_get` are still built and tested; they are served only when the row's `tools` option lists them (`tools: [bash, file_read, grep]`), as is `current_time` (the names are `BuiltinTool` in `packages/protocol/src/BuiltinTools.ts`, re-exported by `packages/agent/src/tools/BuiltinNames.ts`; `DEFAULT_BUILTIN_TOOLS` is `[bash]`, `FILE_TOOLS` the file tools). An agent that names one of them in `tools.enabled` needs a host whose row lists it.
 
 | Selectable tool | Access | Asked about |
 |---|---|---|
@@ -381,11 +401,11 @@ The `tools-builtin` plugin (`@agent-harness/plugin-tools/Builtin`, `builtinTools
 
 **The candidate tools** (`CANDIDATE_TOOLS` in `BuiltinNames.ts`; `packages/agent/src/tools/Candidates.ts`; selectable by name, not served by default). A candidate is a second copy of this program started from a task checkout, so a session can run, look at and call what it changed without touching the running install. `candidate_start(worktree?, workdir?)` takes the checkout (default the working folder; the usual `workdir` rules apply, and it must be the root of a git work tree that has `apps/agent-harness-api/src/Sidecar.ts` and is not the checkout the host runs from: `not_a_worktree`, `not_a_checkout`, `live_install`). It makes a folder `agent-harness-candidate-<id>` under the OS temp folder (never the app data folder, never `./data`) with a data folder and the log `candidate.log`, picks a free port on 127.0.0.1, makes a launch token and a master key for it, and runs `bun apps/agent-harness-api/src/Sidecar.ts --data <data> --port <port> --exit-on-stdin-close --agent-model fake:scripted` in the worktree as a process of the registry above (the token, the key, the data folder and its own database url are in the process environment only). It waits (60 s) for the `listening` line in the log, then (60 s) for `GET /healthz`, and compares the `build_id` it reports (a `-dirty` suffix ignored) with `git rev-parse HEAD` of the worktree: `candidate_timeout` (the process is stopped, the log tail in the message), `candidate_exited` or `build_id_mismatch` stop it too. It answers `{id, pid, url, port, logFile, dataDir, buildId, worktree}`: the token is in no answer, log line or error. `candidate_status` shows the state, url, build id, whether `/healthz` answers now and the last log lines; `candidate_logs` answers what `log_read` answers for the candidate's log (same filters and `[next_offset: N]`); `candidate_stop` closes stdin, waits `grace_seconds` (default 10, at most 60), kills the tree and deletes the data folder (the log stays), and a second stop is harmless. `candidate_call(id, method, params)` sends one request with the candidate's token to the candidate's own URL only (never one the model names): `method` is a catalogue name (`sessions.create`), mapped to its verb and route through the `x-method` entries of the worktree's `packages/protocol/generated/openapi.json` (`unknown_method` when there is none); the params fill the `{path}` placeholders, the rest is the query of a GET or DELETE and the JSON body otherwise; it answers `HTTP <status>` and the JSON body, cut when long. A method that stops the server (`shutdown`) is refused (`use_candidate_stop`). A candidate belongs to the session that started it (another gets `not_found`) and is stopped when the session ends or the runtime closes. `candidate_view(id, app_url?, path?, mode, selector?, wait_ms?, width?, height?, save_to?)` (`packages/agent/src/tools/CandidateView.ts`) lets the agent see a UI change: it opens a page in a headless Edge or Chrome through `playwright-core` and answers a PNG path and size (`screenshot`, in the candidate's temp folder or `save_to` inside its worktree), the page text or the outerHTML of `selector` (`dom`, cut at 20000 characters) or the console messages and page errors of the load and `wait_ms` (`console`); `mode` may be a list. The candidate's sidecar serves the API only, so the agent serves the app itself (for example `process_start` of the app dev server in the worktree, pointed at the candidate url) and passes its address as `app_url`. Only the candidate's own url or an `http://127.0.0.1` or `http://localhost` `app_url` is opened (`url_not_local`); the handle follows the session rule of `candidate_call` (`not_found`); the token is in no url or answer. The browser is found through env `AGH_BROWSER` or the usual Edge and Chrome install paths and is never downloaded (`no_browser`); it is always closed, and a view ends within 60 s (`view_timeout`). A person approves each call.
 
-**Script tools (`script-tools`).** `@agent-harness/plugin-script-tools` gives the model `tool_read`, `tool_write` and `tool_run`, and offers each active script tool as `script___<name>` at every turn. It names its capabilities one by one (`contribute_tools`, `hooks_gate`, `turn_tools`; nothing is implicit) and is one row: the three tools, the gate hook `plugin:script-tools:script_tool_gate` (a forced ask for `create`, `update` and an untrusted run; an open breaker blocks) and a turn tools entry whose `list(query)` feeds `tools.list` and `skills.list`. The tools are offered only while the gate hook is registered. Options are plain data (`userDir`, `trustFile`, `dataDir`, `projectRoot`). It runs scripts through `@agent-harness/script-runner` and pairs with `skills-authored` through two optional services. It is in `BUNDLED_MODULES` and `config/plugins.desktop.yaml`. See [SCRIPT_TOOLS.md](SCRIPT_TOOLS.md).
+**Script tools (`script-tools`).** `@agent-harness/plugin-script-tools` gives the model `tool_read`, `tool_write` and `tool_run`, and offers each active script tool as `script___<name>` at every turn. It names its capabilities one by one (`contribute_tools`, `hooks_gate`, `turn_tools`; nothing is implicit) and is one row: the three tools, the gate hook `plugin:script-tools:script_tool_gate` (a forced ask for `create`, `update` and an untrusted run; an open breaker blocks) and a turn tools entry whose `list(query)` feeds `tools.list` and `skills.list`. The tools are offered only while the gate hook is registered. Options are plain data (`userDir`, `trustFile`, `dataDir`, `projectRoot`). It runs scripts through `@agent-harness/script-runner` and pairs with `skills-authored` through two optional services. It is in `BUNDLED_MODULES` and `apps/agent-harness-api/resources/plugins.desktop.yaml`. See [SCRIPT_TOOLS.md](SCRIPT_TOOLS.md).
 
 **Browser tools (`browser-tools`).** `@agent-harness/plugin-browser-tools` declares `turn_tools` and `browser_automation` explicitly (a bundled plugin with a `capabilities` field has exactly those), registers one turn-tools entry that builds the eight `browser_*` tools through `ctx.browserAutomation`, and lists them for `tools.list` (rows show `plugin: "browser-tools"`). The core copy was deleted: the plugin is the only source of the tools. The profile restriction is read lazily at the first action, because the factory limit is 2 s. A revoked grant is enforced at each call, and the host filters the plugged tools by the agent's `tools.enabled`. It never reaches the relay, the sessions journal or the bus; those stay in core. It is in `BUNDLED_MODULES` and in the three plugins files. See [BROWSER.md](BROWSER.md) ("Where the code lives") and [PLUGIN_CAPABILITIES.md](PLUGIN_CAPABILITIES.md).
 
-**Computer tools (`computer-tools`).** `@agent-harness/plugin-computer-tools` declares `turn_tools` and `computer_automation` explicitly, registers one turn-tools entry (`plugin:computer-tools:computer`) and builds the `computer_*` tools through `ctx.computerAutomation`. It declares no hooks. In slice c2 it offers four tools (`computer_apps`, `computer_attach`, `computer_snapshot`, `computer_close`); a port that is unavailable for the turn still lists them and refuses each call with the reason. It is in `BUNDLED_MODULES` and has a row in `plugins.yaml` and `plugins.desktop.yaml`, off by default (`enabled: false`); the consumer file has none. See [COMPUTER.md](COMPUTER.md) and [PLUGIN_CAPABILITIES.md](PLUGIN_CAPABILITIES.md).
+**Computer tools (`computer-tools`).** `@agent-harness/plugin-computer-tools` declares `turn_tools` and `computer_automation` explicitly, registers one turn-tools entry (`plugin:computer-tools:computer`) and builds the `computer_*` tools through `ctx.computerAutomation`. It declares no hooks. In slice c2 it offers four tools (`computer_apps`, `computer_attach`, `computer_snapshot`, `computer_close`); a port that is unavailable for the turn still lists them and refuses each call with the reason. It is in `BUNDLED_MODULES` and has a row in `plugins.yaml` and `apps/agent-harness-api/resources/plugins.desktop.yaml`, off by default (`enabled: false`); the consumer file has none. See [COMPUTER.md](COMPUTER.md) and [PLUGIN_CAPABILITIES.md](PLUGIN_CAPABILITIES.md).
 
 **The shell (`bash`).** One command in the **platform's shell**: `bash -c` (else `sh -c`) on Linux and macOS; on Windows the first of: the shell asked for (the row option `shell` or `AGENT_HARNESS_SHELL`, docs/CONFIGURATION.md), Git Bash (`bash.exe` of the Git install, `-c`; never the WSL launcher `System32\bash.exe`), `pwsh`, `powershell.exe -NoProfile -NonInteractive -Command`, `cmd.exe /d /s /c`. The lookup is done once per process and checked again only when the found executable is gone. The tool id stays `bash`; its description is built per host when the row is applied and names the real shell and the OS (`PowerShell 7 (\`pwsh\`) on Windows`), so the model writes the right dialect (`packages/agent/src/tools/Shell.ts`: `chooseShell`, `shellArgv`, `describeShell`, each testable with the platform and the installed shells injected). `command` runs with `workdir` as its cwd: the session's working folder by default, or a folder a person gave (Folders you add) or a repo of the session's project, by absolute path or relative to the working folder; anything else is refused `outside_root`, a file `not_a_folder`, a place of keys `secret_path`. stdin is closed, so a command that waits for input fails at once. The environment is the process's without secrets: no `AWS_*`, `AZURE_*`, `AGENT_HARNESS_*` (the master key included), `ANTHROPIC_*`, `OPENAI_*`, `GITHUB_*`, and nothing named `*_TOKEN`, `*_KEY`, `*_SECRET`, `*_PASSWORD` (`SECRET_ENV_NAMES` in `packages/agent/src/tools/ShellRules.ts`). The output (both streams, in arrival order) is kept to 30,000 bytes, the head and the tail with a `[N bytes cut]` marker between them, and the host's result screen (`redactToolResults`) then takes known secrets out of it. When the output is cut and the host has a tool output folder (the `toolOutputDir` host option, `<data>/tool-output` in the API server), the whole output is also written to `<folder>/<session id>/bash-<time>-<id>.txt`, byte for byte, outside every working folder, and the marker names it: `... [N bytes cut; full output in <path>] ...`, so the model reads the middle with `grep`, `sed -n` or `Get-Content` (the tool description says so only when the folder is set). A short output leaves no file; a timeout or a cancel keeps what was written. The file stops at 50 MB (`SPILL_MAX_BYTES`) and the marker then says it is incomplete. A session's folder is deleted with the session, and files older than 7 days at the start of the host (`packages/host/src/ToolOutput.ts`). `timeout_seconds` accepts integer seconds from 1 through 3600, defaulting to 120; oversized values are rejected as invalid input before execution; at the limit, or when the turn is cancelled, the whole process tree is killed (a process group on Unix, `taskkill /T /F` on Windows, only the pid this call started and what it started). The result is a first line `[exit 0 in 0.4 s]` (or `[timed out after ...]`, `[aborted after ...]`) and the output: a command that fails is a result the model reads, not a failed call. **A job longer than the limit** is started detached, its output in a file, and read later; the description gives the idiom of the real shell (`DETACHED_IDIOMS` in `Shell.ts`, one table by shell kind): `nohup <command> > <log> 2>&1 &` in bash, sh, Git Bash and WSL; `Start-Process -WindowStyle Hidden -FilePath cmd.exe -ArgumentList '/c <command> > <log> 2>&1'` in PowerShell (not `-RedirectStandardOutput`: measured, it hands the job this call's pipes and the call lasts as long as the job); `start /b <command> > <log> 2>&1` in cmd. A pipe held by a background child keeps a call open until the timeout. Measured on Windows PowerShell 5: that job outlives the shell when the call ends, and is killed by `taskkill /T` only if the call is still running (a timeout or cancel) when it starts. The turn's `maxSeconds` is wall-clock time between steps, so a long call is not cut by it but can overrun it.
 
@@ -423,24 +443,24 @@ Ambiguity is never `safe`. An ask is answered as for any tool (once, for the tur
 
 ## The issue tools: `issues`
 
-The `issues` plugin (`packages/plugin-tools/src/Issues.ts`, off by default) registers the three issue tools `issue_read`, `issue_write` and `issue_review` once (`docs/ISSUES.md`). Options: `tenant` (left out: the `tenant` seam's), `timeoutSeconds` (10) and `prefix`. It reads the `storage` seam and the `access` seam at each call. An agent uses the tools by listing them in `tools.enabled`.
+The `issues` plugin (`plugins/tools/src/Issues.ts`, off by default) registers the three issue tools `issue_read`, `issue_write` and `issue_review` once (`docs/ISSUES.md`). Options: `tenant` (left out: the `tenant` seam's), `timeoutSeconds` (10) and `prefix`. It reads the `storage` seam and the `access` seam at each call. An agent uses the tools by listing them in `tools.enabled`.
 
 ```yaml
   - id: issues
-    module: ./packages/plugin-tools/src/Issues.ts
+    module: ./plugins/tools/src/Issues.ts
     options: { tenant: default }
 ```
 
 ### The bundled plugin `issue-gate`
 
-`issue-gate` (`packages/plugin-issue-gate`, module `@agent-harness/plugin-issue-gate/IssueGate`) is the proof of `hooks_gate` with read-only host lookups (docs/PLUGIN_CAPABILITIES.md, "Proof: issue-gate"): a `pre_tool_use` gate on the catalog assignments that blocks an assignment whose `issue` is unknown or closed. It was a built-in hook of the host and is now an ordinary plugin hook; a host built without this row has no issue-first guard. The plugin also declares `delegate_options` and supplies the `issue` and `task_folder` arguments of the catalog assignments of a project chat (docs/PLUGIN_CAPABILITIES.md, "Delegate options (r1)"). With no `issue-gate` row the host has no such argument.
+`issue-gate` (`plugins/issue-gate`, module `@agent-harness/plugin-issue-gate/IssueGate`) is the proof of `hooks_gate` with read-only host lookups (docs/PLUGIN_CAPABILITIES.md, "Proof: issue-gate"): a `pre_tool_use` gate on the catalog assignments that blocks an assignment whose `issue` is unknown or closed. It was a built-in hook of the host and is now an ordinary plugin hook; a host built without this row has no issue-first guard. The plugin also declares `delegate_options` and supplies the `issue` and `task_folder` arguments of the catalog assignments of a project chat (docs/PLUGIN_CAPABILITIES.md, "Delegate options (r1)"). With no `issue-gate` row the host has no such argument.
 
 ```yaml
   - id: issue-gate
     module: "@agent-harness/plugin-issue-gate/IssueGate"
 ```
 
-The proof plugins `capability-sample` and `capability-sample-probe` (`packages/plugin-capability-sample`, rows `enabled: false`) show one plugin that uses the hooks, data, turn-tools and plugin-events seams with exact declared capabilities, and one that is refused what it did not declare (docs/PLUGIN_CAPABILITIES.md, "Proof: the capability sample").
+The proof plugins `capability-sample` and `capability-sample-probe` (`plugins/capability-sample`, rows `enabled: false`) show one plugin that uses the hooks, data, turn-tools and plugin-events seams with exact declared capabilities, and one that is refused what it did not declare (docs/PLUGIN_CAPABILITIES.md, "Proof: the capability sample").
 
 ## Known limits
 
@@ -465,7 +485,7 @@ The proof plugins `capability-sample` and `capability-sample-probe` (`packages/p
 
 ## The prompts plugin
 
-`packages/plugin-prompts/src/Directory.ts` (row `prompts` in `config/plugins.yaml`) puts the prompts of `config/prompts/<prompt id>.md`
+`plugins/prompts/src/Directory.ts` (row `prompts` in `config/plugins.yaml`) puts the prompts of `config/prompts/<prompt id>.md`
 into the `prompts` registry (`Registry<IPromptEntry>`, keyed by prompt id: `op_`, the aspect and the operation in snake_case, so `op_title_generate`,
 `op_summaries_session`, `op_summaries_session_update`, `op_summaries_turn`, `op_memory_extract`, `op_memory_recall`, `op_memory_resolve`,
 `op_decisions_classify`, `op_decisions_decide`, `op_catalogue_select`, and `op_decide`, which `permission.check` names as its prompt; the table is in docs/CONFIGURATION.md). A file whose name lacks the `op_` prefix is refused, naming the file it should be. The file format, the parameters of each
@@ -475,7 +495,7 @@ operation, and the refusal rules are in `config/prompts/README.md`; `config/prom
 - **Options:** `directory` (the folder; top level only, `README.md` skipped) and `prompts`, inline prompts by prompt id: text, or
   `{description, parameters, template}`. The inline prompts sit under the folder: when both name one operation, **the folder wins**.
 - **Live:** the plugin watches the folder while the kernel watches (`kernel.watch()`), or always with `watch: true` (the desktop app's engine never calls `kernel.watch()`, so its row says `watch: true`, as the commands and agents rows do); an edit, an addition or a removal reaches the next operation call with no restart. A write through `prompts.set` or `prompts.reset` also re-reads the folder at once (the `promptsFiles` service), without waiting for a watcher.
-- **The user's folder:** the host's `promptsDir` option (`AGENT_HARNESS_PROMPTS_DIR`, `--prompts`; the app sets it to `<app data>/prompts`) is the `directory` of every `plugin-prompts/Directory` row that names none, and the host makes the folder. `config/plugins.desktop.yaml` has such a row (`options: { watch: true }`).
+- **The user's folder:** the host's `promptsDir` option (`AGENT_HARNESS_PROMPTS_DIR`, `--prompts`; the app sets it to `<app data>/prompts`) is the `directory` of every `plugin-prompts/Directory` row that names none, and the host makes the folder. `apps/agent-harness-api/resources/plugins.desktop.yaml` has such a row (`options: { watch: true }`).
 - **Options** (continued): `watch` (follow the folder whether or not the kernel watches; default false). A
   file that does not parse, names an unknown operation or declares other parameters than the operation fills is refused
   (console, and the `prompts/refused` event with `{operation, source, message}`) and the previous prompt for that operation stays;
@@ -492,7 +512,7 @@ operation, and the refusal rules are in `config/prompts/README.md`; `config/prom
 
 ## Agents: the `agents` registry and `agents-directory`
 
-`agents-directory` (`@agent-harness/plugin-agents/Directory`, package `plugin-agents`) reads `*.agent.yaml` files (docs/AGENTS.md) into the `agents` registry. Options: `shipped` (the agents of `config/agents/`, embedded: `agha`), `user` (a folder; default `AGENT_HARNESS_AGENTS_DIR`), `projects` (project folders; the `.agent-harness/agents` of each is read), `bundles` (bundle name to folder; ids `<bundle>:<slug>`), `watch` (follow the folders though the kernel does not) and `create` (make the user folder). A file may use the keys `delegates`, `deny_commands` and `shell_profile` (docs/AGENTS.md). It is a directory plugin on `LastGoodSet`: a bad file is refused (`agents/refused`, naming the keys) and its last good version keeps serving; a name shadowed by a higher scope, or a file named for another slug, is `agents/warned`. The row is in `config/plugins.yaml`, `config/plugins.desktop.yaml` and `config/plugins.consumer.yaml`.
+`agents-directory` (`@agent-harness/plugin-agents/Directory`, package `plugin-agents`) reads `*.agent.yaml` files (docs/AGENTS.md) into the `agents` registry. Options: `shipped` (the agents of `config/agents/`, embedded: `agha`), `user` (a folder; default `AGENT_HARNESS_AGENTS_DIR`), `projects` (project folders; the `.agent-harness/agents` of each is read), `bundles` (bundle name to folder; ids `<bundle>:<slug>`), `watch` (follow the folders though the kernel does not) and `create` (make the user folder). A file may use the keys `delegates`, `deny_commands` and `shell_profile` (docs/AGENTS.md). It is a directory plugin on `LastGoodSet`: a bad file is refused (`agents/refused`, naming the keys) and its last good version keeps serving; a name shadowed by a higher scope, or a file named for another slug, is `agents/warned`. The row is in `config/plugins.yaml`, `apps/agent-harness-api/resources/plugins.desktop.yaml` and `config/plugins.consumer.yaml`.
 
 ## UI contributions: the `ui` registry and `ui-directory`
 
@@ -520,7 +540,7 @@ definePlugin({
 - **Served by `ui.contributions.list`** (`host.listUi(holds)`): the entries as written (keys verbatim), left out when `requires.contract` is above the host's `UI_CONTRACT` or `requires.scope` names a scope the token does not hold, with a `revision` (a hash of the served set), the `contract`, a `manifestVersion` (the shape of the result, 1), `owners` (`{ owner, rev }` per owner with served entries: `rev` is a hash of that owner's entries and moves only when they do) and `refusals` (`{ owner, path, message }` for every manifest file refused now; a fixed file leaves the list).
 - **`ui-directory`** (`@agent-harness/plugin-ui/Directory`, option `directory` or `directories`) reads the `*.json`, `*.yaml` and `*.yml` files of a folder (for example `config/ui/`): each file is one object or a list of objects, every one with an `id` and the fields of a manifest entry. A file is good or refused as a whole. While the kernel watches, an edit is applied in place, a file that no longer reads is refused (`ui/refused`, its last good entries stay), a deleted file's entries go, and an id used by two files belongs to the first by name. The owner is the row's id (for example `config-ui`). Options: `create` makes a missing folder (otherwise a configured missing folder is an error), `watch` follows the folder with the plugin's own debounced watcher even when the kernel does not watch (the desktop engine never does). With no `directory` the folder is read from the environment variable `AGENT_HARNESS_UI_DIR` (`UI_DIR_ENV`); with neither, the plugin mounts and reads nothing. The files refused now are kept in the registry (`ui.refusals()`, cleared when the plugin unmounts) and served in `refusals`; a change of that list emits `registry/changed` with kind `changed`. Mount it with `{ id: config-ui, module: "@agent-harness/plugin-ui/Directory", options: { directory: config/ui } }`.
 - **Origin and safe mode.** `ui-directory` registers its entries with `origin: "user"` (`IUiEntry.origin`), and with the environment variable `AGENT_HARNESS_SAFE_MODE=1` (`SAFE_MODE_ENV`) it and `ui-plugins` register nothing. `ui.contributions.list { safe: true }` serves only entries without that origin. Safe mode is no longer UI-plugins-only: with the same variable the kernel mounts bundled plugins only and refuses the rest with `capability_denied`. The operator methods `plugins.kill` (one plugin), `plugins.safe_mode.set` and `plugins.kill_all.set` (scope `config:admin`) sit beside `plugins.grants.approve|deny|revoke`; see [PLUGIN_CAPABILITIES.md](PLUGIN_CAPABILITIES.md), "Audit, safe mode and kill (w6)".
-- **`ui-plugins`** (`@agent-harness/plugin-ui/Plugins`, options `directory`, `create`, `watch`, `hostVersion`; the folder defaults to `AGENT_HARNESS_UI_PLUGINS_DIR`) reads one folder per plugin, written by the installer (`packages/plugin-ui/src/Store.ts`, docs/specs/UI_PLUGINS_PLAN.md 4.1, 6.4, 6.5):
+- **`ui-plugins`** (`@agent-harness/plugin-ui/Plugins`, options `directory`, `create`, `watch`, `hostVersion`; the folder defaults to `AGENT_HARNESS_UI_PLUGINS_DIR`) reads one folder per plugin, written by the installer (`plugins/ui/src/Store.ts`, docs/specs/UI_PLUGINS_PLAN.md 4.1, 6.4, 6.5):
 
   ```
   <root>/<plugin_id>/

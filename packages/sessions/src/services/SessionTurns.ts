@@ -1,8 +1,8 @@
 
-import type { AiAgentConfig } from "@agent-harness/agent/records/AgentConfig";
-import type { AiAgentResponse } from "@agent-harness/agent/Response";
-import type { AiCaller } from "@agent-harness/core/Caller";
-import type { AiMessage } from "@agent-harness/core/Messages";
+import type { AiAgentConfig } from "@agent-harness/agent/Authoring";
+import type { AiAgentResponse } from "@agent-harness/agent/Authoring";
+import type { AiCaller } from "@agent-harness/core/Authoring";
+import type { AiMessage } from "@agent-harness/core/Authoring";
 import { SessionAction } from "../Access";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
 import { ASSIGNED_BY_CALL, DELEGATED_BY_CALL, type Session, SessionState, type SessionTimeline, type SessionTurn } from "../records";

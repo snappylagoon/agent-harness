@@ -1,18 +1,18 @@
 
-import type { AiCaller } from "@agent-harness/core/Caller";
+import type { AiCaller } from "@agent-harness/core/Authoring";
 import { SessionAction } from "../Access";
 import { SessionNotFound, SessionRefused } from "../Errors";
 import { SessionEventKind } from "../Events";
 import { END, GAP, feedLineOf, marker, seqOf } from "../Feed";
 import type { FeedLine } from "../Feed";
-import { SessionTurnState, sessionTurnStateSuspended, sessionTurnStateTerminal } from "../records";
+import { SessionTurnState, sessionTurnStateSuspended, sessionTurnStateTerminal } from "../records/Turn";
 import { scrubDeep } from "../secrets/Scrub";
 import type { ISecretRedactor } from "../secrets/SecretStore";
 import { readTrace } from "../Trace";
 import { coalesceDeltas } from "./FeedCoalesce";
-import { loadSession } from "./Support";
+import { loadSession } from "./SessionAccess";
 import type { SessionEnv } from "./Support";
-import { AiAgentEventKind } from "@agent-harness/agent/events/Kinds";
+import { AiAgentEventKind } from "@agent-harness/agent/Authoring";
 
 export type FeedDetail = "summary" | "full";
 

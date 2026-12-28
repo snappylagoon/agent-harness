@@ -9,7 +9,9 @@ import {
   OPERATIONS,
   type OperationId,
   catalogSelect,
+  classify,
   commitSummary,
+  decide,
   factExtraction,
   memoryRecall,
   memoryResolve,
@@ -17,14 +19,13 @@ import {
   title,
   turnSummary,
 } from "@agent-harness/core";
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import { aiCallError } from "@agent-harness/core/generation/index";
-import { selectionKnobs } from "@agent-harness/core/generation/Selection";
-import type { AiTextSelection } from "@agent-harness/core/generation/Selection";
-import { classify, decide } from "@agent-harness/core/operations/index";
-import type { AiOperationInput } from "@agent-harness/core/operations/Inputs";
-import type { SelectableSkill, SelectableTool } from "@agent-harness/core/operations/Catalog";
-import type { KeptFact } from "@agent-harness/core/operations/Recall";
+import { AiCallErrorKind } from "@agent-harness/core/Authoring";
+import { aiCallError } from "@agent-harness/core/Authoring";
+import { selectionKnobs } from "@agent-harness/core/Authoring";
+import type { AiTextSelection } from "@agent-harness/core/Authoring";
+import type { AiOperationInput } from "@agent-harness/core/Authoring";
+import type { SelectableSkill, SelectableTool } from "@agent-harness/core/Authoring";
+import type { KeptFact } from "@agent-harness/core/Authoring";
 import type { ExecutorAnswer, ExecutorCall, ExecutorMap, IOperationExecutor } from "./Executor";
 import type { HistoryItem } from "./History";
 

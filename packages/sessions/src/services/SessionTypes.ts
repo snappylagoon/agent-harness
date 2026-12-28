@@ -1,5 +1,5 @@
 
-import type { AiCaller } from "@agent-harness/core/Caller";
+import type { AiCaller } from "@agent-harness/core/Authoring";
 import { SessionConflict, SessionNotFound } from "../Errors";
 import { newSessionType } from "../records";
 import type { SessionType } from "../records";

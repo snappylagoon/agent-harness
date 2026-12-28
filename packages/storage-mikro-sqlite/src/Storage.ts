@@ -2,8 +2,7 @@
 import { MikroORM } from "@mikro-orm/sqlite";
 
 import type { IStorage, StorageCapabilities, StorageOptions } from "@agent-harness/storage/Storage";
-import { type BusyContext, type RawConnection, SQLITE_READ_PRAGMAS, WAL_PRAGMAS, beginPolicy, wrapBegin } from "@agent-harness/storage/orm/mikro/Begin";
-import { ENTITY_SCHEMAS, MikroStorage } from "@agent-harness/storage/orm/mikro/Storage";
+import { type BusyContext, type RawConnection, ENTITY_SCHEMAS, MikroStorage, SQLITE_READ_PRAGMAS, WAL_PRAGMAS, beginPolicy, wrapBegin } from "@agent-harness/storage/Adapter";
 
 const beginHook = (options: StorageOptions, context?: BusyContext) => async (connection: unknown): Promise<void> => {
   wrapBegin(connection as RawConnection, beginPolicy(options, context));

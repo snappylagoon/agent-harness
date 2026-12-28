@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { PLUGIN_CHANGED_INVALIDATES, invalidatesOf } from "@agent-harness/app/features/events/useBusInvalidation";
 
-import { SampleEvent } from "../../packages/plugin-capability-sample/src/Names";
+import { SampleEvent } from "@agent-harness/plugin-capability-sample/Names";
 
 
 test.each([

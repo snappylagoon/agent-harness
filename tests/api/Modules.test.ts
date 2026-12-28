@@ -32,18 +32,23 @@ describe("the module map of a compiled program", () => {
     expect(seams.filter((name) => BUNDLED_MODULES[`@agent-harness/plugin-seams/${name}`] === undefined)).toEqual([]);
   });
 
-  test("holds every seam module the package ships, and the auth and secrets modules the host mounts by name (the regex above skips them)", () => {
-    const exportsOf = (pkg: string): string[] => Object.keys((JSON.parse(readFileSync(join(import.meta.dir, `../../packages/${pkg}/package.json`), "utf8")) as { exports: Record<string, unknown> }).exports);
-    const seamModules = exportsOf("plugin-seams").filter((key) => /^\.\/[A-Z]\w*$/.test(key)).map((key) => `@agent-harness/plugin-seams/${key.slice(2)}`);
-    expect(seamModules.length).toBeGreaterThan(5);
+  test("holds every mountable seam entry the shipped manifest declares, and the auth and secrets modules the host mounts by name", () => {
+    const seamRoot = join(import.meta.dir, "../../plugins/seams");
+    const seamPackage = JSON.parse(readFileSync(join(seamRoot, "package.json"), "utf8")) as { exports: Record<string, unknown> };
+    const seamManifest = JSON.parse(readFileSync(join(seamRoot, "plugin.json"), "utf8")) as { entries: Record<string, unknown> };
+    const mountable = Object.keys(seamManifest.entries);
+    const publicExports = Object.keys(seamPackage.exports).filter((key) => key.startsWith("./") && !key.includes("*")).map((key) => key.slice(2));
+    expect(mountable.length).toBeGreaterThan(5);
+    expect(mountable.filter((entry) => !publicExports.includes(entry))).toEqual([]);
+    const seamModules = mountable.map((entry) => `@agent-harness/plugin-seams/${entry}`);
     expect([...seamModules, "@agent-harness/plugin-auth/Auth", "@agent-harness/plugin-secrets"].filter((module) => BUNDLED_MODULES[module] === undefined)).toEqual([]);
     const host = readFileSync(join(import.meta.dir, "../../packages/host/src/Host.ts"), "utf8");
     expect(host).toContain('const AUTH_PLUGINS = "@agent-harness/plugin-auth";');
     expect([...host.matchAll(/this\.seam\("\w+", "(@[^"]+)"/g)].map((match) => match[1]!).filter((module) => BUNDLED_MODULES[module] === undefined)).toEqual([]);
   });
 
-  test("holds every module of config/plugins.desktop.yaml too (the desktop app's engine: the catalogue and Bedrock)", () => {
-    const desktop = (Bun.YAML.parse(readFileSync(join(import.meta.dir, "../../config/plugins.desktop.yaml"), "utf8")) as { plugins: Row[] }).plugins;
+  test("holds every module of apps/agent-harness-api/resources/plugins.desktop.yaml too (the desktop app's engine: the catalogue and Bedrock)", () => {
+    const desktop = (Bun.YAML.parse(readFileSync(join(import.meta.dir, "../../apps/agent-harness-api/resources/plugins.desktop.yaml"), "utf8")) as { plugins: Row[] }).plugins;
     expect(desktop.map((row) => row.module).filter((module) => BUNDLED_MODULES[module] === undefined)).toEqual([]);
   });
 
@@ -53,14 +58,14 @@ describe("the module map of a compiled program", () => {
     ["ui-tools", "@agent-harness/plugin-ui/Tools", undefined],
     ["script-tools", "@agent-harness/plugin-script-tools/Tools", { userDir: "./tools", trustFile: "./tool-trust.json", dataDir: "./tool-runs" }],
   ])("the desktop engine mounts the row %s", (id, module, options) => {
-    const desktop = (Bun.YAML.parse(readFileSync(join(import.meta.dir, "../../config/plugins.desktop.yaml"), "utf8")) as { plugins: (Row & { options?: unknown })[] }).plugins;
+    const desktop = (Bun.YAML.parse(readFileSync(join(import.meta.dir, "../../apps/agent-harness-api/resources/plugins.desktop.yaml"), "utf8")) as { plugins: (Row & { options?: unknown })[] }).plugins;
     const row = desktop.find((r) => r.id === id);
     expect(row?.module).toBe(module);
     expect(row?.options).toEqual(options);
   });
 
   test("the desktop engine mounts the MCP servers plugin, before the bundles that hand it their servers (without it the settings tab says MCP is not set up)", () => {
-    const desktop = (Bun.YAML.parse(readFileSync(join(import.meta.dir, "../../config/plugins.desktop.yaml"), "utf8")) as { plugins: Row[] }).plugins;
+    const desktop = (Bun.YAML.parse(readFileSync(join(import.meta.dir, "../../apps/agent-harness-api/resources/plugins.desktop.yaml"), "utf8")) as { plugins: Row[] }).plugins;
     const at = (module: string): number => desktop.findIndex((row) => row.module === module);
     expect(at("@agent-harness/plugin-mcp/Servers")).toBeGreaterThan(-1);
     expect(at("@agent-harness/plugin-mcp/Servers")).toBeLessThan(at("@agent-harness/plugin-marketplace/Bundles"));

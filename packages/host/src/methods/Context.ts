@@ -9,4 +9,4 @@ export type MethodsContext = {
   detach(name: HostLoop, work: () => Promise<unknown>): void;
 };
 
-export type OpsHost = Pick<IHost, "kernel" | "tenant" | "withEnv" | "withReadEnv" | "env" | "collectFiles" | "drain">;
+export type OpsHost = Pick<IHost, "kernel" | "seams" | "secrets" | "council" | "prompts" | "providers" | "modelCatalogue" | "uiPlugins" | "trace" | "pluginData" | "tenant" | "withEnv" | "withReadEnv" | "env" | "collectFiles" | "drain">;

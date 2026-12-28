@@ -1,6 +1,6 @@
 # Client SDK
 
-`@agent-harness/client-sdk` (`apps/agent-harness-client-sdk`) is the TypeScript client of the API. It has one type, `AgentClient`, with a typed function per protocol method, and two ways to make one: over the network (`createClient`) or over an injected function (`createLocalClient`). A second client, `createAiClient`, covers the model API (see "AI client"). The CLI and the desktop app are written against `AgentClient` and do not know which they have ([specs/SDK_CLI_API_UI_PLAN.md](specs/SDK_CLI_API_UI_PLAN.md), "The SDK").
+`@agent-harness/client-sdk` (`sdks/agent-harness-client-sdk`) is the TypeScript client of the API. It has one type, `AgentClient`, with a typed function per protocol method, and two ways to make one: over the network (`createClient`) or over an injected function (`createLocalClient`). A second client, `createAiClient`, covers the model API (see "AI client"). The CLI and the desktop app are written against `AgentClient` and do not know which they have ([specs/SDK_CLI_API_UI_PLAN.md](specs/SDK_CLI_API_UI_PLAN.md), "The SDK").
 
 It is **browser-safe**: it imports only its own files, `@agent-harness/protocol` (from the root entry), the types of `@agent-harness/openrouter` and `zod`, and uses no Node or Bun global (`tests/client-sdk/Guards.test.ts`). It needs a `fetch` and, for streams, a `WebSocket`; both default to the globals and can be passed in.
 
@@ -143,6 +143,25 @@ const sdk = createLocalClient(dispatch, { subscribe, caller });
 ## Test helpers
 
 `@agent-harness/client-sdk/testing` has `createFakeLocal(script, streams?, options?)`, an in-memory server for developing the CLI and the UI with no server or model: `script` maps a method to an answer in the SDK's camelCase (a value, a function of the params, or `fail(code, message, details)`), `streams` maps a subscription to its notifications (replayed after `after`), and an unscripted method answers `not_scripted`. It returns `{ client, dispatch, subscribe, calls }`; `validate: true` checks each answer against the result schema.
+
+## Release and installation
+
+`bun run build:sdks --out <dist-dir>` (or `bun run build:client-sdk`, `bun scripts/ClientSdkRelease.ts [out]`) writes the
+installable package to `dist/sdks/client-sdk` by default: explicit `exports` for `.` and `./testing` with `types` and
+`default`, `zod` as its only dependency, browser-safe ESM bundles (`index.js`, `testing/index.js`, `chunks/`) and complete
+declarations inlined under `_vendor/`. It carries no `@agent-harness/*` dependency, no `workspace:` range and no source
+wildcard. The same run writes `dist/manifests/compatibility.json` with the coordinated SDK version (`0.1.0`), the host
+contract (name, version, protocol range from `packages/protocol/src/wire/Version.ts`, UI contract) and this SDK's
+`compatibility.host.protocol`, dependency `zod`, exports, file sizes, SHA-256 hashes and aggregate `sha256:` integrity
+(docs/RELEASING.md, "SDK releases").
+
+Releasing is offline: it needs Bun and the checkout's installed dependencies (including `typescript` for the plugin SDK
+declarations and the UI SDK build CLI; never `bun x`, downloads or installs). A consumer installing the released folder needs
+Bun, `zod` and the folder; it resolves no workspace package and no TypeScript source path. Check the compatibility manifest
+before installing (coordinated version, host version and protocol range, `zod` range, per-file SHA-256 and aggregate
+integrity), and upgrade by rebuilding both sides together while the SDKs share one version (docs/RELEASING.md). A clean
+external consumer run of the released client SDK is still a pending gate, not claimed complete. The legacy
+`bun run build:plugin-sdk` writes only the plugin SDK (`dist/plugin-sdk`) and does not touch this release.
 
 ## Tests
 

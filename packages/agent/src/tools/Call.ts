@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import { JsonValueSchema } from "@agent-harness/core/Base";
-import { AiCallerSchema } from "@agent-harness/core/Caller";
-import { AiToolResultSchema, type AiToolResult } from "@agent-harness/core/Messages";
+import { JsonValueSchema } from "@agent-harness/core/Authoring";
+import { AiCallerSchema } from "@agent-harness/core/Authoring";
+import { AiToolResultSchema, type AiToolResult } from "@agent-harness/core/Authoring";
 import { AiToolErrorSchema, aiToolErrorForModel } from "./Contract";
 
 

@@ -2,8 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { addWorktree, invalidateTrustedConfig, prepareTrustedWorktreeGit, runGit, trustedWorktreeGit, TRUSTED_CONFIG_TTL_MS } from "@agent-harness/plugin-projects";
-import type { GitRunner } from "@agent-harness/plugin-projects";
+import { addWorktree, invalidateTrustedConfig, prepareTrustedWorktreeGit, runGit, trustedWorktreeGit, TRUSTED_CONFIG_TTL_MS } from "@agent-harness/project-git";
+import type { GitRunner } from "@agent-harness/project-git";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });

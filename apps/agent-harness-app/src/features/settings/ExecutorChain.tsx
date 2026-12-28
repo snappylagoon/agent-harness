@@ -16,7 +16,7 @@ import { useOfferings } from "../models/Offerings";
 import { Tip } from "../sidebar/Tip";
 import { entryOf } from "../chat/Models";
 import type { OfferingLike } from "../chat/Models";
-import { ENDPOINT_KINDS } from "../../../../../packages/core/src/operations/Names";
+import { ENDPOINT_KINDS } from "@agent-harness/core/OperationContracts";
 import {
   DECISION_JSON_MODES,
   DECISION_PRESET_LABEL,

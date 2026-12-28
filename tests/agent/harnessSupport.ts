@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { startServing } from "@agent-harness/agent/tools/Serve";
 
 import { AiCancellation } from "@agent-harness/agent/engine/Step";
 import type { IAiHarnessServices } from "@agent-harness/agent/harness/Services";
@@ -69,6 +70,7 @@ export async function servicesOf(
   });
   return {
     generator: {} as IAiGenerator,
+    serveTools: startServing,
     tools: runtime,
     toolset,
     approver,

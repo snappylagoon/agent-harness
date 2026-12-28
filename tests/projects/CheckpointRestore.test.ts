@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { restoreFromCheckpoint, runGit, takeCheckpoint } from "@agent-harness/plugin-projects";
+import { restoreFromCheckpoint, runGit, takeCheckpoint } from "@agent-harness/project-git";
 
 const temp: string[] = [];
 afterEach(() => {

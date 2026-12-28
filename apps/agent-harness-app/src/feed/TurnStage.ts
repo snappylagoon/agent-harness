@@ -1,6 +1,6 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
 
-import { AiTurnOutcome } from "../../../../packages/agent/src/records/Outcome";
+import { AiTurnOutcome } from "@agent-harness/protocol/TurnOutcome";
 
 
 type WireState = MethodResult<"sessions.transcript">["items"][number]["turn"]["state"];

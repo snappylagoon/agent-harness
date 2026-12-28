@@ -1,5 +1,5 @@
 
-import { newId } from "@agent-harness/core/Ids";
+import { newId } from "@agent-harness/core/Authoring";
 import type { MemoryEmbedding } from "../MemoryQuery";
 import type { ClaimLease } from "../repositories/Embeddings";
 import { VectorOwnerKind } from "../records";

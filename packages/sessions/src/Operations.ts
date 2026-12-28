@@ -15,6 +15,11 @@ export { snapshotSessionAgent } from "./services/SessionAgentBinding";
 export { executeTurn, startTurn } from "./services/SessionTurns";
 export { SessionAssignmentRunner, type TrustedAssignmentToolBoundary } from "./services/SessionSubAgents";
 export { searchSessionHistory } from "./services/SessionHistorySearch";
+export { recoverStaleTurns } from "./services/SessionRecovery";
+export { readSessionHistory } from "./services/SessionHistoryRead";
+export type { ReadSessionHistoryInput, ReadSessionHistoryResult } from "./services/SessionHistoryRead";
+export { seedSessionTypes } from "./services/SessionSeed";
+export { executeNextTurn } from "./services/SessionTurns";
 export { searchSessionMemory } from "./services/SessionMemory";
 export { collectFileBlobs, releaseFileBlobs, type CollectFileBlobsInput, type FileBlobReport } from "./services/SessionFileBlobs";
 export { attachFile, deleteSessionFile, getSessionFile, listSessionFiles, readSessionFile, type AttachFileInput, type ListSessionFilesInput, type ReadSessionFileInput, type ReadSessionFileOutput, type SessionFileInput } from "./services/SessionFiles";
@@ -100,5 +105,8 @@ export { RESERVED_CLIENT_METADATA, TRUSTED_ORIGIN } from "./records";
 
 export { SessionDelegateRunner, type TrustedDelegateToolBoundary } from "./services/SessionSubAgents";
 export * from "./services/AssignmentLifecycle";
+export { IssueService, type CreateIssueInput, type CreateMilestoneInput, type IssueServiceOptions, type IssueView, type ListIssuesInput, type MilestoneView, type UpdateIssueInput, type UpdateMilestoneInput } from "./services/Issues";
+export { assignmentBrief, assignmentResultNotes, childLabels, linkedTurnOf, reviewBrief, settleIssueFor, settleOf, startIssueFor, startReviewFor } from "./services/AssignmentIssues";
+export { RunKind, runKindOf } from "./services/ReviewRun";
 
 export { listSubagents, type ListSubagentsInput, type SubagentSession, type SubagentSessionSummary, type TrustedAssignmentBinding, type SessionAssignmentInput } from "./services/SessionSubAgents";

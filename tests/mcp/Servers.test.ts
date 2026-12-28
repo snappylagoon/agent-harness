@@ -1,3 +1,4 @@
+import "@agent-harness/host/PluginBindings";
 import { describe, expect, test } from "bun:test";
 
 import type { IToolEntry } from "@agent-harness/kernel";

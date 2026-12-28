@@ -4,47 +4,47 @@ plugins:
   # The model catalogue: config/model_labs.yaml (the model cards) and config/model_providers.yaml (the providers and their offerings)
   # into the `models` registry, one entry per enabled offering (id `<provider>:<wire id>`, with its key, lab, card and pricing).
   # The files are found by AGENT_HARNESS_MODEL_LABS and AGENT_HARNESS_MODEL_PROVIDERS, then config/ under the working directory.
-  # Swap it by pointing this row at ./packages/plugin-models/src/Inline.ts (a catalogue given as options, in the files' shapes).
+  # Swap it by pointing this row at ./plugins/models/src/Inline.ts (a catalogue given as options, in the files' shapes).
   - id: models
-    module: ./packages/plugin-models/src/Catalogue.ts
+    module: ./plugins/models/src/Catalogue.ts
     # options:                              # optional: the paths, when they are not the default
     #   labs: config/model_labs.yaml
     #   providers: config/model_providers.yaml
 
   # Match the shipped catalogue: DeepSeek direct and OpenRouter, with secret references in the provider rows.
   - id: deepseek
-    module: ./packages/plugin-providers/src/Openai.ts
+    module: ./plugins/providers/src/Openai.ts
   - id: openrouter
-    module: ./packages/plugin-providers/src/Openrouter.ts
+    module: ./plugins/providers/src/Openrouter.ts
   # Local speech-to-text (provider local, the models of the speech catalogue): the engine is the host's; without it a call answers speech_not_available.
   - id: local
-    module: ./packages/plugin-providers/src/Local.ts
+    module: ./plugins/providers/src/Local.ts
 
   # For tests and demos only: a scripted provider and its model `fake:scripted`; no network.
   - id: fake
-    module: ./packages/plugin-providers/src/Fake.ts
+    module: ./plugins/providers/src/Fake.ts
     enabled: false
     options:
       replies: ["fake answer"]
 
   # The session-side seams (docs/HOST.md). One provider each; the host options of createHost mount them from code instead.
   - id: embedding
-    module: ./packages/plugin-seams/src/Embedding.ts
+    module: ./plugins/seams/src/Embedding.ts
     options:
       model: none                           # semantic search needs an explicitly configured embedding provider
   - id: tenant
-    module: ./packages/plugin-seams/src/Tenant.ts
+    module: ./plugins/seams/src/Tenant.ts
     options: { tenant: default }
   # - id: trace                             # where the full event log of turns is kept; off: no trace
-  #   module: ./packages/plugin-seams/src/TraceStore.ts
+  #   module: ./plugins/seams/src/TraceStore.ts
   #   options: { directory: ./data/traces }
   # - id: files                             # where the bytes of attachments live; off: attachments are refused
-  #   module: ./packages/plugin-seams/src/Files.ts
+  #   module: ./plugins/seams/src/Files.ts
   #   options: { kind: local, directory: ./data/files }        # or { kind: memory }, or:
   #   # options: { kind: s3, bucket: my-bucket, endpoint: "https://minio.internal:9000", region: eu-west-1,
   #   #            accessKeyIdEnv: FILES_S3_KEY, secretAccessKeyEnv: FILES_S3_SECRET, prefix: attachments/ }   # env NAMES keep secrets out of this file
   # - id: extractors                       # turns attached documents (text, Word, PowerPoint, Excel, PDF) into text units that `session` (op search) and file_read find; off: files are stored and not ingested
-  #   module: ./packages/plugin-seams/src/Extractors.ts
+  #   module: ./plugins/seams/src/Extractors.ts
   #   options: { defaults: true, limits: { timeoutMs: 30000 } }   # or createHost({ extractors: true })
   # - id: secrets                          # how secret:env:NAME and secret:file:/path references are resolved, and the redactor that scrubs resolved values from the feed, the trace and tool results (docs/SECRETS.md)
   #   module: "@agent-harness/plugin-secrets"
@@ -54,7 +54,7 @@ plugins:
   # The prompts of the operations (op_title_generate, op_summaries_session, ...): config/prompts/op_<aspect>_<operation>.md replaces the built-in text, followed live.
   # Precedence: a session type's setting, then this, then the built-in. A bad file is refused and the previous prompt stays.
   - id: prompts
-    module: ./packages/plugin-prompts/src/Directory.ts
+    module: ./plugins/prompts/src/Directory.ts
     options:
       directory: config/prompts
       # prompts inline by prompt id, under the folder (a file for the same operation wins):
@@ -64,33 +64,33 @@ plugins:
   # Commands (docs/COMMANDS.md): what a person starts with /name in the chat. One row per domain of built-in commands: leave a row out to leave that
   # domain out. The model never calls a command.
   - id: commands-sessions
-    module: ./packages/plugin-commands/src/Sessions.ts   # /rename /archive /restore /delete /branch /label /regenerate /retry, and /new /edit /resume
+    module: ./plugins/commands/src/Sessions.ts   # /rename /archive /restore /delete /branch /label /regenerate /retry, and /new /edit /resume
   - id: commands-turns
-    module: ./packages/plugin-commands/src/Turns.ts   # /stop /steer /approve /deny /delegate, and /queue /context /cost /usage
+    module: ./plugins/commands/src/Turns.ts   # /stop /steer /approve /deny /delegate, and /queue /context /cost /usage
   - id: commands-memory
-    module: ./packages/plugin-commands/src/Memory.ts   # /remember /forget, and /memory /labels
+    module: ./plugins/commands/src/Memory.ts   # /remember /forget, and /memory /labels
   - id: commands-files
-    module: ./packages/plugin-commands/src/Files.ts   # /pwd, and /attach /files /workspace
+    module: ./plugins/commands/src/Files.ts   # /pwd, and /attach /files /workspace
   - id: commands-models
-    module: ./packages/plugin-commands/src/Models.ts   # /model /reasoning /limits /approvals, and /settings
+    module: ./plugins/commands/src/Models.ts   # /model /reasoning /limits /approvals, and /settings
   - id: commands-debug
-    module: ./packages/plugin-commands/src/Debug.ts   # /agents /skills /tools /plugins /trace /doctor /explain
+    module: ./plugins/commands/src/Debug.ts   # /agents /skills /tools /plugins /trace /doctor /explain
   - id: commands-client
-    module: ./packages/plugin-commands/src/Client.ts   # /help /theme /sidebar /version /search
+    module: ./plugins/commands/src/Client.ts   # /help /theme /sidebar /version /search
   # reusable user prompts (!name pills), one markdown file per prompt (config/user-prompts/README.md)
   - id: user-prompts-directory
-    module: ./packages/plugin-prompts/src/UserDirectory.ts
+    module: ./plugins/prompts/src/UserDirectory.ts
     options: { directory: config/user-prompts, workspace: false }
 
   # MCP servers (docs/MCP.md): tools from servers declared here, connected in Settings, or shipped by a bundle. Mount before `bundles`.
   # - id: mcp
-  #   module: ./packages/plugin-mcp/src/Servers.ts
+  #   module: ./plugins/mcp/src/Servers.ts
   #   options: { stateDir: ./data/mcp, servers: { docs: { url: "https://mcp.example.com/mcp", headers: { Authorization: "Bearer secret:env:DOCS_TOKEN" } } } }
 
   # plugin bundles and the marketplace that installs them (docs/MARKETPLACE.md): `/plugin:marketplace-add`, `/plugin:install` ... Off unless these rows are here.
   # - id: marketplace
-  #   module: ./packages/plugin-marketplace/src/Marketplace.ts
+  #   module: ./plugins/marketplace/src/Marketplace.ts
   #   options: { stateDir: ./data/plugins, project: . }
   # - id: bundles
-  #   module: ./packages/plugin-marketplace/src/Bundles.ts
+  #   module: ./plugins/marketplace/src/Bundles.ts
   #   options: { stateDir: ./data/plugins, project: . }

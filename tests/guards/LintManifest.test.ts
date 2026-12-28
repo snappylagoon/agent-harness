@@ -72,6 +72,14 @@ describe("lintManifest accepts a standalone extracted package", () => {
     expect(summary(lintManifest(write(clock()), "0.1.0", "0.1.0"))).toEqual([]);
   });
 
+  test("the same Clock package under plugins/clock keeps its package-derived identity", () => {
+    const files = Object.fromEntries(
+      Object.entries(clock()).map(([name, content]) => [`plugins/clock/${name}`, content]),
+    );
+    const diagnostics = lintManifest(join(write(files), "plugins/clock"), "0.1.0", "0.1.0");
+    expect(summary(diagnostics)).toEqual([]);
+  });
+
   test("a single-entry package whose entry file exists is clean", () => {
     const files = clock();
     setJson(files, "plugin.json", {

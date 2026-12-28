@@ -895,6 +895,76 @@ ${entrySource("fixture")}`;
   });
 });
 
+/** A temp workspace in the consolidated layout: `sdks/` holds the SDK, `plugins/clock` is the plugin. */
+function mixedLayoutFixture(
+  src: string,
+  options: {
+    readonly workspaces?: readonly string[];
+    readonly extraFiles?: Files;
+    readonly packageExtra?: Record<string, unknown>;
+  } = {},
+): { readonly plugin: string; readonly workspace: string } {
+  const workspaces = options.workspaces ?? ["apps/*", "packages/*", "sdks/*", "plugins/*", "tooling/*"];
+  const workspace = writeFixture({
+    ...(options.extraFiles ?? {}),
+    "package.json": json({ name: "fixture-workspace", private: true, workspaces: [...workspaces] }),
+    "sdks/agent-harness-plugin-sdk/package.json": packageJson("@agent-harness/plugin-sdk", {
+      version: SDK_VERSION,
+      exports: { ".": "./src/index.ts" },
+    }),
+    "sdks/agent-harness-plugin-sdk/src/index.ts": "export const definePlugin = (p: unknown) => p;\nexport const Service = class {};\n",
+    "sdks/agent-harness-plugin-sdk/src/private.ts": "export const secret = 1;\n",
+    "plugins/clock/package.json": packageJson("@agent-harness/plugin-clock", {
+      exports: { ".": "./src/index.ts", "./System": "./src/System.ts" },
+      peerDependencies: { "@agent-harness/plugin-sdk": `^${SDK_VERSION}` },
+      ...(options.packageExtra ?? {}),
+    }),
+    "plugins/clock/plugin.json": json({
+      id: "clock",
+      title: "Clock",
+      description: "Tells agents the time.",
+      version: "0.1.0",
+      category: "other",
+      experimental: false,
+      capabilities: [],
+      entries: { System: { name: "clock-system" } },
+    }),
+    "plugins/clock/src/index.ts": src,
+    "plugins/clock/src/System.ts": "export const clockSystem = true;\n",
+  });
+  return { plugin: join(workspace, "plugins", "clock"), workspace };
+}
+
+const MIXED_SIBLINGS: Files = {
+  "plugins/other/package.json": pluginPackageJson("@agent-harness/plugin-other"),
+  "plugins/other/src/index.ts": "export const other = true;\n",
+  "packages/core/package.json": packageJson("@agent-harness/core", { exports: { ".": "./src/index.ts" } }),
+  "packages/core/src/index.ts": "export const core = true;\n",
+};
+
+describe("lintPlugin in the consolidated layout", () => {
+  test("accepts the Clock plugin in plugins/ with the SDK in sdks/", () => {
+    const { plugin } = mixedLayoutFixture(entrySource("clock"));
+    expect(lintPlugin(plugin)).toEqual([]);
+    expect(lintManifest(plugin, HOST_VERSION, SDK_VERSION)).toEqual([]);
+  });
+
+  test("discovers plugins/ and sdks/ before the root workspaces list is updated", () => {
+    const { plugin } = mixedLayoutFixture(entrySource("clock"), { workspaces: ["apps/*", "packages/*"] });
+    expect(lintPlugin(plugin)).toEqual([]);
+  });
+
+  test.each([
+    ["a deep SDK subpath", 'import { secret } from "@agent-harness/plugin-sdk/private";\nexport default secret;\n', "@agent-harness/plugin-sdk/private", false],
+    ["another plugin implementation", 'import { other } from "@agent-harness/plugin-other";\nexport default other;\n', "@agent-harness/plugin-other", true],
+    ["an engine implementation package", 'import { core } from "@agent-harness/core";\nexport default core;\n', "@agent-harness/core", true],
+  ] as const)("refuses %s from a plugin in plugins/", (_label, src, specifier, siblings) => {
+    const { plugin } = mixedLayoutFixture(src, siblings ? { extraFiles: MIXED_SIBLINGS } : {});
+    const diagnostics = lintPlugin(plugin);
+    expect(diagnostics.some((d) => d.file === "src/index.ts" && d.specifier === specifier), JSON.stringify(diagnostics)).toBe(true);
+  });
+});
+
 
 type ManifestBadRow = { readonly name: string; readonly manifest: Record<string, unknown>; readonly packageExtra?: Record<string, unknown> };
 

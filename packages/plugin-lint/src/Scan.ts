@@ -13,8 +13,9 @@
  *
  * Resolution order for a bare specifier follows the consumer: tsconfig `paths`
  * aliases first (they mirror the repo `./*` export condition), then the
- * `node_modules` chain, then the workspace `packages/*` and `apps/*` mapping,
- * so the scanner works both with and without an installed tree.
+ * `node_modules` chain, then the workspace mapping over `apps/*`, `packages/*`,
+ * `sdks/*`, `plugins/*` and `tooling/*`, so the scanner works both with and
+ * without an installed tree and across mixed legacy/consolidated layouts.
  */
 
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync, type Dirent } from "node:fs";
@@ -22,6 +23,7 @@ import { dirname, extname, join, relative, resolve } from "node:path";
 import ts from "typescript-ast";
 
 import type { Finding, ResolutionOrigin } from "./Types";
+import { WORKSPACE_ROOTS, workspaceFolders } from "./Workspace";
 
 /** Source extensions the scanner reads; `.d.ts`, `.d.mts` and `.d.cts` end in one of these. */
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"]);
@@ -815,13 +817,18 @@ function workspaceRootOf(root: string): string | null {
   }
 }
 
-/** Map every workspace package `name` to its directory (from `workspaces` globs). */
+/** Map every workspace package `name` to its directory (from `workspaces` globs and the known layout roots). */
 function readWorkspacePackages(workspaceRoot: string): Map<string, string> {
   const map = new Map<string, string>();
   const root = JSON.parse(readFileSync(join(workspaceRoot, "package.json"), "utf8")) as PackageManifest;
   const patterns = Array.isArray(root.workspaces) ? root.workspaces.filter((entry): entry is string => typeof entry === "string") : [];
+  const standardRoots = new Set<string>(WORKSPACE_ROOTS);
   for (const pattern of patterns) {
-    const dir = join(workspaceRoot, pattern.replace(/\/\*$/, ""));
+    const trimmed = pattern.replace(/\/\*$/, "");
+    if (standardRoots.has(trimmed)) {
+      continue; // covered by workspaceFolders below, even before the root workspaces list is updated
+    }
+    const dir = join(workspaceRoot, trimmed);
     if (!isDirectory(dir)) {
       continue;
     }
@@ -848,6 +855,21 @@ function readWorkspacePackages(workspaceRoot: string): Map<string, string> {
       if (typeof name === "string" && name.length > 0) {
         map.set(name, resolve(dir, entry.name));
       }
+    }
+  }
+  for (const { path } of workspaceFolders(workspaceRoot)) {
+    const manifest = join(path, "package.json");
+    if (!isFile(manifest)) {
+      continue;
+    }
+    let name: unknown;
+    try {
+      name = (JSON.parse(readFileSync(manifest, "utf8")) as PackageManifest).name;
+    } catch {
+      continue; // a broken unrelated package manifest surfaces when it is actually imported
+    }
+    if (typeof name === "string" && name.length > 0) {
+      map.set(name, resolve(path));
     }
   }
   return map;

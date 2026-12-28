@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { baseline, changes, keyOf } from "../../packages/plugin-lint/src/Baseline";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
@@ -32,6 +32,20 @@ const plugin = (folder: string): WorkspacePackage => ({
   dir: `packages/${folder}`,
   folder,
   name: `@agent-harness/${folder}`,
+  role: "plugin",
+  manifest: {
+    exports: {
+      ".": "./src/index.ts",
+      "./Git": "./src/Git.ts",
+      "./*": { repo: "./src/*.ts" },
+    },
+  },
+});
+
+const pluginAt = (dir: string, folder: string, name = `@agent-harness/${folder}`): WorkspacePackage => ({
+  dir,
+  folder,
+  name,
   role: "plugin",
   manifest: {
     exports: {
@@ -79,9 +93,28 @@ describe("the engine-side role model", () => {
       ["apps/" + HARNESS_NAME + "-cli", "composition"],
       ["apps/" + HARNESS_NAME + "-api", "composition"],
       ["apps/" + HARNESS_NAME + "-client-sdk", "library"],
+      ["plugins/clock", "plugin"],
+      ["plugins/capability-sample", "plugin"],
+      ["sdks/agent-harness-plugin-sdk", "library"],
+      ["sdks/agent-harness-client-sdk", "library"],
+      ["sdks/agent-harness-ui-sdk", "library"],
+      ["tooling/plugin-lint", "library"],
     ];
     for (const [dir, role] of cases) {
       expect({ dir, found: roleOf(dir, folderOf(dir)) }).toEqual({ dir, found: role });
+    }
+  });
+
+  test("roleOf uses package identity without breaking library folders", () => {
+    const cases: readonly (readonly [dir: string, folder: string, name: string, role: ReturnType<typeof roleOf>])[] = [
+      ["packages/moved-clock", "moved-clock", "@agent-harness/plugin-clock", "plugin"],
+      ["packages/plugin-sdk", "plugin-sdk", "@agent-harness/plugin-sdk", "library"],
+      ["tooling/plugin-lint", "plugin-lint", "@agent-harness/plugin-lint", "library"],
+      ["sdks/agent-harness-plugin-sdk", "agent-harness-plugin-sdk", "@agent-harness/plugin-sdk", "library"],
+      ["plugins/plugin-sdk", "plugin-sdk", "@agent-harness/plugin-sdk", "library"],
+    ];
+    for (const [dir, folder, name, role] of cases) {
+      expect({ dir, found: roleOf(dir, folder, name) }).toEqual({ dir, found: role });
     }
   });
 
@@ -150,6 +183,37 @@ describe("the engine plugin-import policy", () => {
       form: "import",
     });
     expect(diagnostic!.fix.length).toBeGreaterThan(0);
+  });
+
+  test("classifies mixed-layout plugin imports by package identity", () => {
+    const clock = pluginAt("plugins/clock", "clock", "@agent-harness/plugin-clock");
+    const host = composition("packages/host", { dependencies: { "@agent-harness/plugin-clock": "workspace:*" } });
+    const undeclared = composition("apps/" + HARNESS_NAME + "-api");
+    const core = lib("packages/core");
+    const sdk = lib("sdks/agent-harness-plugin-sdk");
+    const tooling = lib("tooling/plugin-lint");
+    const folders = byFolder([clock, host, undeclared, core, sdk, tooling]);
+    const clockGit = join(ROOT, "plugins/clock/src/Git.ts");
+
+    const cases: readonly (readonly [label: string, from: WorkspacePackage, specifier: string, extra: Partial<Finding>, rules: string[]])[] = [
+      ["a composition root importing the declared public root", host, "@agent-harness/plugin-clock", { owner: "@agent-harness/plugin-clock" }, []],
+      ["a composition root importing a declared public subpath", host, "@agent-harness/plugin-clock/Git", { owner: "@agent-harness/plugin-clock" }, []],
+      ["a composition root importing a deep private subpath", host, "@agent-harness/plugin-clock/src/Git", { owner: "@agent-harness/plugin-clock" }, ["engine-composition-private-plugin"]],
+      ["a composition root relative-importing a plugins/ package", host, "../../plugins/clock/src/Git", { resolved: clockGit }, ["engine-composition-private-plugin"]],
+      ["an undeclared composition import of a plugins/ package", undeclared, "@agent-harness/plugin-clock/Git", { owner: "@agent-harness/plugin-clock" }, ["engine-composition-undeclared-plugin"]],
+      ["a library importing a plugins/ package", core, "@agent-harness/plugin-clock/Git", { owner: "@agent-harness/plugin-clock" }, ["engine-library-imports-plugin"]],
+      ["a library relative-importing a plugins/ package", core, "../../plugins/clock/src/Git", { resolved: clockGit }, ["engine-library-imports-plugin"]],
+      ["the SDK under sdks/ importing a plugins/ package", sdk, "@agent-harness/plugin-clock/Git", { owner: "@agent-harness/plugin-clock" }, ["engine-library-imports-plugin"]],
+      ["tooling/plugin-lint importing a plugins/ package", tooling, "@agent-harness/plugin-clock", { owner: "@agent-harness/plugin-clock" }, ["engine-library-imports-plugin"]],
+      ["a plugins/ package importing another plugin is not an engine violation", clock, "@agent-harness/plugin-data", { owner: "@agent-harness/plugin-data" }, []],
+    ];
+    for (const [label, from, specifier, extra, rules] of cases) {
+      const found = classifyFinding(ROOT, from, finding(specifier, extra), folders).map((d) => ({ rule: d.rule, owner: d.owner }));
+      expect({ label, found }).toEqual({
+        label,
+        found: rules.map((rule) => ({ rule, owner: "plugin-clock" })),
+      });
+    }
   });
 });
 
@@ -277,5 +341,93 @@ describe("the engine boundary without an installed plugin SDK package", () => {
     const diagnostics = inspectFixture({ hostVersion: "1.0.0", sdkVersion: "2.0.0", sdkPeer: "^2.0.0", minHostVersion: "2.0.0" });
     expect(diagnostics.some((d) => d.rule === "host-too-old" && d.specifier === "2.0.0")).toBe(true);
     expect(diagnostics.some((d) => d.rule === "sdk-peer-incompatible")).toBe(false);
+  });
+});
+
+const writeMixedLayoutFixture = (
+  workspaces: readonly string[] = ["apps/*", "packages/*", "sdks/*", "plugins/*", "tooling/*"],
+): string => {
+  const root = mkdtempSync(join(tmpdir(), "engine-lint-mixed-"));
+  const write = (rel: string, content: string): void => {
+    const file = join(root, rel);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, content);
+  };
+  const writeJson = (rel: string, value: unknown): void => write(rel, JSON.stringify(value));
+  writeJson("package.json", { name: "fixture-root", version: "1.0.0", private: true, workspaces });
+  writeJson("sdks/agent-harness-plugin-sdk/package.json", {
+    name: "@agent-harness/plugin-sdk",
+    version: "2.0.0",
+    exports: { ".": "./src/index.ts" },
+  });
+  write(
+    "sdks/agent-harness-plugin-sdk/src/index.ts",
+    'import { clockSystem } from "@agent-harness/plugin-clock/System";\nexport const definePlugin = <T>(p: T) => p;\nexport const sdkKnows = clockSystem;\n',
+  );
+  writeJson("plugins/clock/package.json", {
+    name: "@agent-harness/plugin-clock",
+    version: "0.1.0",
+    type: "module",
+    exports: { ".": "./src/index.ts", "./System": "./src/System.ts" },
+    peerDependencies: { "@agent-harness/plugin-sdk": "^2.0.0" },
+  });
+  writeJson("plugins/clock/plugin.json", {
+    id: "clock",
+    title: "Clock",
+    description: "Tells agents the time.",
+    version: "0.1.0",
+    category: "other",
+    experimental: false,
+    capabilities: [],
+    entries: { System: { name: "clock-system" } },
+  });
+  write(
+    "plugins/clock/src/index.ts",
+    'import { definePlugin } from "@agent-harness/plugin-sdk";\nexport default definePlugin({ name: "clock", capabilities: [], apply() {} });\n',
+  );
+  write("plugins/clock/src/System.ts", "export const clockSystem = true;\n");
+  writeJson("packages/host/package.json", {
+    name: "@agent-harness/host",
+    version: "0.1.0",
+    dependencies: { "@agent-harness/plugin-clock": "workspace:*" },
+  });
+  write(
+    "packages/host/src/index.ts",
+    'import { clockSystem } from "@agent-harness/plugin-clock/System";\nimport { clockSystem as deep } from "@agent-harness/plugin-clock/src/System";\nexport { clockSystem, deep };\n',
+  );
+  writeJson("packages/core/package.json", { name: "@agent-harness/core", version: "0.1.0" });
+  write(
+    "packages/core/src/index.ts",
+    'import { clockSystem } from "@agent-harness/plugin-clock/System";\nexport { clockSystem };\n',
+  );
+  writeJson("tooling/plugin-lint/package.json", { name: "@agent-harness/plugin-lint", version: "0.1.0" });
+  write(
+    "tooling/plugin-lint/src/index.ts",
+    'import { clockSystem } from "@agent-harness/plugin-clock";\nexport { clockSystem };\n',
+  );
+  return root;
+};
+
+describe("the engine boundary on a mixed legacy and consolidated layout", () => {
+  test.each([
+    ["full workspaces", ["apps/*", "packages/*", "sdks/*", "plugins/*", "tooling/*"]],
+    ["legacy workspaces before the root list is updated", ["apps/*", "packages/*"]],
+  ] as const)("discovers plugins/, sdks/ and tooling/ with %s", (_label, workspaces) => {
+    const root = writeMixedLayoutFixture(workspaces);
+    try {
+      const diagnostics = lintEngine(root);
+      expect(
+        diagnostics.map((d) => `${d.file}:${d.rule}:${d.specifier}:${d.owner}`).sort(),
+      ).toEqual([
+        "packages/core/src/index.ts:engine-library-imports-plugin:@agent-harness/plugin-clock/System:plugin-clock",
+        "packages/host/src/index.ts:engine-composition-private-plugin:@agent-harness/plugin-clock/src/System:plugin-clock",
+        "sdks/agent-harness-plugin-sdk/src/index.ts:engine-library-imports-plugin:@agent-harness/plugin-clock/System:plugin-clock",
+        "tooling/plugin-lint/src/index.ts:engine-library-imports-plugin:@agent-harness/plugin-clock:plugin-clock",
+      ].sort());
+      expect(diagnostics.some((d) => d.rule === "sdk-peer-incompatible")).toBe(false);
+      expect(diagnostics.some((d) => d.file.startsWith("plugins/clock/"))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

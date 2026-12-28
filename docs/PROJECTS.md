@@ -56,7 +56,7 @@ When git cannot answer, a real repo must still be a repo. `probeOrMarker(path)` 
 
 ## Project types
 
-`Detect` is the plugin `projects` (a row in `config/plugins.yaml`, `plugins.desktop.yaml` and `plugins.consumer.yaml`). It registers two entries in the kernel's `projectTypes` registry, and `detectProjectType` asks them in priority order:
+`Detect` is the plugin `projects` (a row in `config/plugins.yaml`, `apps/agent-harness-api/resources/plugins.desktop.yaml` and `config/plugins.consumer.yaml`). It registers two entries in the kernel's `projectTypes` registry, and `detectProjectType` asks them in priority order:
 
 | Id | Priority | Claims | Match |
 |---|---|---|---|

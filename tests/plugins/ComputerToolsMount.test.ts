@@ -22,8 +22,11 @@ afterEach(async () => {
   kernel = undefined;
 });
 
+const rowPath = (file: string): string => file === "plugins.desktop.yaml"
+  ? join(import.meta.dir, "../../apps/agent-harness-api/resources/plugins.desktop.yaml")
+  : join(import.meta.dir, "../../config", file);
 const rowOf = (file: string): { id: string; module: string; enabled?: boolean } => {
-  const rows = (Bun.YAML.parse(readFileSync(join(import.meta.dir, "../../config", file), "utf8")) as { plugins: { id: string; module: string; enabled?: boolean }[] }).plugins;
+  const rows = (Bun.YAML.parse(readFileSync(rowPath(file), "utf8")) as { plugins: { id: string; module: string; enabled?: boolean }[] }).plugins;
   return rows.find((row) => row.id === ComputerPlugin.Name)!;
 };
 const mount = async (file: string): Promise<IKernel> => {

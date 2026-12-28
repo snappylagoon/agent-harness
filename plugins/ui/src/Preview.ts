@@ -122,7 +122,7 @@ export async function startPreview(options: IPreviewOptions, deps: IPreviewDeps)
     const pluginsDir = join(tempDir, "ui-plugins");
     mkdirSync(dataDir, { recursive: true });
     cpSync(options.folder, join(pluginsDir, pluginId), { recursive: true });
-    const base = join(workspace, "config", "plugins.desktop.yaml");
+    const base = join(workspace, "apps", "agent-harness-api", "resources", "plugins.desktop.yaml");
     const pluginsFile = join(tempDir, "plugins.yaml");
     writeFileSync(pluginsFile, readFileSync(base, "utf8"));
     const token = `agha_launch_${randomBytes(24).toString("hex")}`;

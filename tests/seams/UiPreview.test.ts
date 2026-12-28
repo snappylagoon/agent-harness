@@ -10,8 +10,8 @@ import type { IPreviewDeps, IProcess, IProcessSpec } from "@agent-harness/plugin
 const made: string[] = [];
 const workspace = mkdtempSync(join(tmpdir(), "up-ws-"));
 made.push(workspace);
-mkdirSync(join(workspace, "config"), { recursive: true });
-writeFileSync(join(workspace, "config", "plugins.desktop.yaml"), "plugins: []\n");
+mkdirSync(join(workspace, "apps", "agent-harness-api", "resources"), { recursive: true });
+writeFileSync(join(workspace, "apps", "agent-harness-api", "resources", "plugins.desktop.yaml"), "plugins: []\n");
 const folder = join(workspace, "notes");
 mkdirSync(folder);
 writeFileSync(join(folder, "ui.plugin.json"), "{}");

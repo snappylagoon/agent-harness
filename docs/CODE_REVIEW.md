@@ -6,7 +6,7 @@ The plugin runs no git and calls no model. A reviewing agent reads the code with
 
 ## Data
 
-Four collections of the plugin `code-review`, table tier, scopes `session` and `project`, `api: read_write`. The `data` row of `config/plugins.desktop.yaml` lists them in `apiAllow`. An absent text is `""` and an absent number is `0`.
+Four collections of the plugin `code-review`, table tier, scopes `session` and `project`, `api: read_write`. The `data` row of `apps/agent-harness-api/resources/plugins.desktop.yaml` lists them in `apiAllow`. An absent text is `""` and an absent number is `0`.
 
 | Collection | Fields |
 |---|---|

@@ -73,7 +73,7 @@ function hostEnv(token: string, appOrigin: string): Record<string, string> {
   const env: Record<string, string> = {
     AGENT_HARNESS_DATA_DIR: data,
     AGENT_HARNESS_LAUNCH_TOKEN: token,
-    AGENT_HARNESS_PLUGINS: join(ROOT, "config", "plugins.desktop.yaml"),
+    AGENT_HARNESS_PLUGINS: join(ROOT, "apps", "agent-harness-api", "resources", "plugins.desktop.yaml"),
     AGENT_HARNESS_CORS_ORIGINS: appOrigin,
     AGENT_HARNESS_DEBUG_SCRIPT_TOOLS: "1",
   };

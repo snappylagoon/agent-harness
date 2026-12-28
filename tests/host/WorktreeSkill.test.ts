@@ -10,7 +10,7 @@ import { WORKTREE_READ, WORKTREE_WRITE, WorktreeReadOp } from "@agent-harness/se
 import { quietChat } from "./QuietChat";
 
 test("Agha loads the bundled desktop worktree tools when it loads the skill in a project", async () => {
-  const config = await Bun.file(new URL("../../config/plugins.desktop.yaml", import.meta.url)).text();
+  const config = await Bun.file(new URL("../../apps/agent-harness-api/resources/plugins.desktop.yaml", import.meta.url)).text();
   const { plugins } = Bun.YAML.parse(config) as { plugins: { id: string; module: string }[] };
   const worktrees = plugins.find(({ id }) => id === "tools-worktrees")!;
   const { modules } = bundledOptions();

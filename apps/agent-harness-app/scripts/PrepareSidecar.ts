@@ -24,7 +24,7 @@ if (process.platform === "win32") {
   process.exit(await managed.exited);
 }
 const entry = args.includes("--entry") ? args[args.indexOf("--entry") + 1]! : join(ROOT, "apps/agent-harness-api/src/Sidecar.ts");
-const plugins = join(ROOT, "config/plugins.desktop.yaml");
+const plugins = join(ROOT, "apps/agent-harness-api/resources/plugins.desktop.yaml");
 
 const copy = (from: string, to: string): void => {
   mkdirSync(dirname(to), { recursive: true });

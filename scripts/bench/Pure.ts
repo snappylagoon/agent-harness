@@ -2,7 +2,7 @@
 export type ArmId = "A0" | "A1";
 
 export const ARMS: Readonly<Record<ArmId, { readonly tools: readonly string[]; readonly note: string }>> = {
-  A0: { tools: ["bash", "file_read", "file_write"], note: "the shipped desktop tools (config/plugins.desktop.yaml)" },
+  A0: { tools: ["bash", "file_read", "file_write"], note: "the shipped desktop tools (apps/agent-harness-api/resources/plugins.desktop.yaml)" },
   A1: { tools: ["bash"], note: "bash only" },
 };
 

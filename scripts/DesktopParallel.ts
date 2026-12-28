@@ -93,7 +93,7 @@ export const SHOWN_ENV = ["AGENT_HARNESS_MODEL_PROFILE", "AGENT_HARNESS_DEV_AWS_
 export function resourceCopies(root: string): { from: string; to: string }[] {
   const res = join(root, "apps", "agent-harness-app", "src-tauri", "resources");
   return [
-    { from: join(root, "config", "plugins.desktop.yaml"), to: join(res, "plugins.yaml") },
+    { from: join(root, "apps", "agent-harness-api", "resources", "plugins.desktop.yaml"), to: join(res, "plugins.yaml") },
     { from: join(root, "config", "model_labs.yaml"), to: join(res, "model_labs.yaml") },
     { from: join(root, "config", "model_providers.yaml"), to: join(res, "model_providers.yaml") },
     { from: join(root, "config", "system_prompt.md"), to: join(res, "system_prompt.md") },

@@ -398,8 +398,8 @@ function copyResources(slot: string, profile: string): void {
     ["system_prompt.md", "system_prompt.md"],
     ["plugins.desktop.yaml", "plugins.yaml"],
   ] as const) {
-    const source = pick(from);
-    if (source === null) throw new Stop("install", `no source for ${from}`);
+    const source = from === "plugins.desktop.yaml" ? join(slot, "apps", "agent-harness-api", "resources", "plugins.desktop.yaml") : pick(from);
+    if (source === null || !existsSync(source)) throw new Stop("install", `no source for ${from}`);
     copyFileSync(source, join(resources, to));
   }
   const profilePlugins = join(slot, "local", "profiles", profile, "plugins.yaml");

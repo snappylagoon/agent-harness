@@ -54,7 +54,7 @@ An agent that builds a plugin does not guess names. Three things give it the con
 
 ## Mounting
 
-On the desktop (`config/plugins.desktop.yaml`): rows `ui-plugins` (`@agent-harness/plugin-ui/Plugins`, `create` and `watch`) and `ui-tools` (`@agent-harness/plugin-ui/Tools`), both in the sidecar's module map (`apps/agent-harness-api/src/Modules.ts`). Both read the folder from the option `directory` or the variable above. The authoring tools live in `plugin-ui` (not a package of their own). The shipped `builder` agent lists them in `tools.enabled`; the skill `agha-ui-plugin` (config/skills) tells the agent the flow.
+On the desktop (`apps/agent-harness-api/resources/plugins.desktop.yaml`): rows `ui-plugins` (`@agent-harness/plugin-ui/Plugins`, `create` and `watch`) and `ui-tools` (`@agent-harness/plugin-ui/Tools`), both in the sidecar's module map (`apps/agent-harness-api/src/Modules.ts`). Both read the folder from the option `directory` or the variable above. The authoring tools live in `plugin-ui` (not a package of their own). The shipped `builder` agent lists them in `tools.enabled`; the skill `agha-ui-plugin` (config/skills) tells the agent the flow.
 
 ## Safe mode, history and the other surfaces
 

@@ -20,7 +20,7 @@ Do not edit a plugins file. The running app does not reread it.
 | Route | Transport | Who |
 |---|---|---|
 | Settings > MCP servers > Add server, or `/mcp:connect <server> [url] [token_env]` | http | a person with `config:admin` |
-| `servers` option of the `mcp` row in `config/plugins.desktop.yaml` | http or command | the operator (rebuild and restart) |
+| `servers` option of the `mcp` row in `apps/agent-harness-api/resources/plugins.desktop.yaml` | http or command | the operator (rebuild and restart) |
 | A bundle's `.mcp.json` | as written | the bundle author (off until connected) |
 
 ## Secrets

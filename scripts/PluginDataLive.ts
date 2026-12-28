@@ -530,7 +530,7 @@ async function runLive(argv: { shots: string; model: string; uiPath: string | nu
         ...process.env,
         AGENT_HARNESS_DATA_DIR: data,
         AGENT_HARNESS_LAUNCH_TOKEN: token,
-        AGENT_HARNESS_PLUGINS: join(ROOT, "config/plugins.desktop.yaml"),
+        AGENT_HARNESS_PLUGINS: join(ROOT, "apps/agent-harness-api/resources/plugins.desktop.yaml"),
         AGENT_HARNESS_MODEL_LABS: join(profile, "model_labs.yaml"),
         AGENT_HARNESS_MODEL_PROVIDERS: join(profile, "model_providers.yaml"),
         AGENT_HARNESS_AGENT_MODEL: argv.model,

@@ -393,7 +393,7 @@ signals, and a `session/request_permission` is held for a person (`approvals: "h
   the version to record (the descriptor's is a placeholder), that `initialize` offers the auth method `cached_token`, that a write is asked
   with `session/request_permission` first, and that `session/load` resumes.
 
-The plugin is bundled (`BUNDLED_MODULES`) and has a row in `config/plugins.desktop.yaml`, off (`enabled: false`) because it is experimental and needs
+The plugin is bundled (`BUNDLED_MODULES`) and has a row in `apps/agent-harness-api/resources/plugins.desktop.yaml`, off (`enabled: false`) because it is experimental and needs
 the person's own `grok` install. Turn it on there, or add the row of `config/plugins.experimental.yaml` to your own file.
 
 ### Models per harness
@@ -441,7 +441,7 @@ It starts `agy acp` and speaks ACP to it (docs/ACP.md). The loop is Antigravity'
   real sign-in): the version to record (the descriptor's `0.1.0` is a placeholder), the `authMethods` ids, that a write is asked with
   `session/request_permission` first, whether `session/load` resumes, what `--gemini-dir` does exactly, and any version quirk.
 
-The plugin is bundled and has a row in `config/plugins.desktop.yaml`, off (`enabled: false`), like grok. Tests: `tests/bdd/plugins/Harnesses/Antigravity.feature`
+The plugin is bundled and has a row in `apps/agent-harness-api/resources/plugins.desktop.yaml`, off (`enabled: false`), like grok. Tests: `tests/bdd/plugins/Harnesses/Antigravity.feature`
 (a stub `agy`, `StubAgy.ts` over the shared `StubAcp.ts`), `tests/harnesses/AntigravityDialect.test.ts`. The shared client tests (`tests/harnesses/AcpClient.test.ts`) are the
 common contract suite; there is no separate per-harness contract suite.
 
@@ -455,7 +455,7 @@ There are two routes. Pick by what the CLI speaks.
 For either route, a **subscription harness** also needs these (the plan, "Parts"):
 
 1. A row in `HARNESS_DESCRIPTORS` (`availability/Descriptors.ts`) and the id in `HarnessId` (`core/src/Harnesses.ts`): executable, `.cmd` shims, version argv, minimum and recorded version, login argv, install hint, auth-status argv, docs link, models. The probe, `harnesses.status` and the Settings page read it; no literal lives elsewhere.
-2. The plugin in `BUNDLED_MODULES` (`apps/agent-harness-api/src/Modules.ts`) and a row in `config/plugins.desktop.yaml` (bundle-safety: a plugin missing there works in dev and fails in the packaged app), and a row in `config/plugins.experimental.yaml` while it is experimental.
+2. The plugin in `BUNDLED_MODULES` (`apps/agent-harness-api/src/Modules.ts`) and a row in `apps/agent-harness-api/resources/plugins.desktop.yaml` (bundle-safety: a plugin missing there works in dev and fails in the packaged app), and a row in `config/plugins.experimental.yaml` while it is experimental.
 3. Child process rules: `windowsHide`, a minimal allow-list env (never `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` unless an API-key route was chosen), captured stderr, `taskkill /T /F` on Windows, a key only by `secret:` reference and never in argv.
 4. Truthful `capabilities` (not `CLI_CAPABILITIES` by default), and the error `cli_approval_unavailable` when nobody can approve and the agent could write.
 5. Docs: a row in the comparison table above, in [EXPERIMENTAL.md](EXPERIMENTAL.md) and in [SUBSCRIPTION_HARNESSES.md](SUBSCRIPTION_HARNESSES.md); a pending live gate under `tests/live/` for a login no agent has.
@@ -506,7 +506,7 @@ All from code or `docs/MODEL_GATEWAY.md`.
 - **Gateway**: reasoning from a model is sent to Codex as a summary and dropped when Codex sends it back, so a model that needs
   its own reasoning replayed loses it on that route; `store`, `previous_response_id`, `background` and WebSocket transport
   are not served; some OpenAI error and Chat streaming shapes were not run against a real client (doc, "Not verified").
-- **Claude Code**: repository config is deliberately kept out (`--setting-sources user`): do not relax it. The run on a person's own login (ambient route) was run only against stubs here (`StubCli.ts`); a live run is a **pending** gate. The plugin is in `config/plugins.yaml` (row `claude`), but it is not in `BUNDLED_MODULES` or `config/plugins.desktop.yaml`, so the packaged desktop engine does not mount it today (a gap, to be fixed in `apps/agent-harness-api/src/Modules.ts`). Its input stays one-shot string stdin: the writable stream-json path is opt-in and gated on a trusted exact CLI version plus session mode evidence; production evidence is empty, so live steering is not enabled (see "Opt-in writable stdin").
+- **Claude Code**: repository config is deliberately kept out (`--setting-sources user`): do not relax it. The run on a person's own login (ambient route) was run only against stubs here (`StubCli.ts`); a live run is a **pending** gate. The plugin is in `config/plugins.yaml` (row `claude`), but it is not in `BUNDLED_MODULES` or `apps/agent-harness-api/resources/plugins.desktop.yaml`, so the packaged desktop engine does not mount it today (a gap, to be fixed in `apps/agent-harness-api/src/Modules.ts`). Its input stays one-shot string stdin: the writable stream-json path is opt-in and gated on a trusted exact CLI version plus session mode evidence; production evidence is empty, so live steering is not enabled (see "Opt-in writable stdin").
 - **Grok**: the version to record is a placeholder (`0.1.0`); the auth method (`cached_token`), the permission request, `session/load` and the model list are **UNCONFIRMED** until `tests/live/GrokLive.test.ts` runs with a real login. `grok` has no auth-status command known, so the probe cannot tell signed out from ready (a working version is `ready`). No client file or terminal methods in v1. The desktop row is off.
 - **Antigravity**: as Grok (`tests/live/AntigravityLive.test.ts`); no login command (it signs in on first run, so `harnesses.sign_in` answers `harness_no_login_command`); no API-key route; the version gate table is empty until a live run records a quirk; `--gemini-dir` is off by default and its exact effect is unconfirmed.
 - **ACP harnesses** (`grok`, `antigravity`): our model name is not forwarded (the agent picks its model); our tools are not served over MCP to them; a hung process is killed as a tree after a cancel timeout, and a stale `session/update` after close is dropped.

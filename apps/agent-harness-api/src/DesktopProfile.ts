@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import profileText from "../../../config/plugins.desktop.yaml" with { type: "text" };
+import profileText from "../resources/plugins.desktop.yaml" with { type: "text" };
 
 const FILES_MODULE = "@agent-harness/plugin-seams/Files";
 export const PROFILE_PLUGIN_DUPLICATE = "profile_plugin_duplicate";

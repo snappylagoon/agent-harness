@@ -50,7 +50,7 @@ approvals, jobs, sub-agent sessions and stale-turn recovery (kept by the consoli
 
 2. The CLI must be installed and its version recorded (docs/HARNESSES.md). A row is `allowAmbientLogin: false` unless you set it: the
    agent names the model the CLI runs on. (`claude_code` is the exception: naming it with no model is the own-login route, docs/HARNESSES.md.)
-   The packaged desktop app has `grok` and `antigravity` rows in `config/plugins.desktop.yaml`, both `enabled: false`: set `enabled: true` to offer one
+   The packaged desktop app has `grok` and `antigravity` rows in `apps/agent-harness-api/resources/plugins.desktop.yaml`, both `enabled: false`: set `enabled: true` to offer one
    (the modules are in `BUNDLED_MODULES`). Codex is bundled and enabled with `allowAmbientLogin: true`; Pi is not in the desktop file.
 3. `host.doctor()` now warns `plugin pi is experimental ...`. That is expected.
 

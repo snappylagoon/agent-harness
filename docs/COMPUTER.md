@@ -8,7 +8,7 @@ Computer use lets an agent look at and control one desktop window that the perso
 
 Computer use is off until all of these are true:
 
-- The plugin row `computer-tools` is `enabled: true`. It ships `enabled: false` in `config/plugins.yaml` and `config/plugins.desktop.yaml`, and it is not in the consumer config.
+- The plugin row `computer-tools` is `enabled: true`. It ships `enabled: false` in `config/plugins.yaml` and `apps/agent-harness-api/resources/plugins.desktop.yaml`, and it is not in the consumer config.
 - The person grants one window. The approved `computer_attach` call is the grant (see Consent).
 - The host runs on Windows and is not elevated, and the app has bound its native controller. `computer.status` and Settings > Computer name what is missing. The app binds the controller when the dock mounts and after each bus reconnect, in the window that owns the chats, with no action pending (`features/native/Halves.ts`). A failed bind retries after 1, 2, 4 and 8 s, then every 30 s, while the dock stays. When the dock goes or the app stops, the app unbinds its own controller instance only; the host offers no `computer_*` tool until then.
 
@@ -161,7 +161,7 @@ The gate fails closed: if reading the action input or running the rules throws, 
 - **A call.** The tool checks the generation, `prepare`s one action through the port, then `await`s its terminal view. The view (`src/View.ts`) holds ids, epochs, outcomes and refusal codes, and never the controller identity, the typed text, the process id or a private path. Every string read from the screen (window title, element name, role, value, process name) is fenced as `UNTRUSTED_SCREEN_CONTENT` with a nonce, after the port redacts the registered secrets.
 - **Port unavailable.** When the plugin has no port, the factory offers nothing. When the port is there but `begin` answers `{ unavailable: true, reason }` (`os`, `elevated_host`, `no_turn` or `no_controller`), the tools are still offered and every call is refused with a text that names the reason. Cleanup calls `cancelAll` of the generation.
 - **Limits.** A tool call times out after 40 s. The output ceiling is 90000 characters.
-- **Off by default.** The rows `computer-tools` in `config/plugins.yaml` and `config/plugins.desktop.yaml` are `enabled: false`. They are not in the consumer config. There is no `computer.enabled` setting: the row plus the person's grant is the switch.
+- **Off by default.** The rows `computer-tools` in `config/plugins.yaml` and `apps/agent-harness-api/resources/plugins.desktop.yaml` are `enabled: false`. They are not in the consumer config. There is no `computer.enabled` setting: the row plus the person's grant is the switch.
 - **The fake engine.** `tests/fixtures/computer-fake/Engine.ts` is an in-memory engine (window list, window tree, snapshot, close; one window at a time) and `fakeComputerPort` wraps it as an `IComputerAutomationPort`, so host tests can drive the plugin with no OS call.
 
 The Rust side of the engine is described under its own heading below.

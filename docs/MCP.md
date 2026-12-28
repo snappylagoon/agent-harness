@@ -32,7 +32,7 @@ Where a server comes from:
         allowInsecure: false
 ```
 
-The desktop app's engine mounts it (`config/plugins.desktop.yaml`, `stateDir: ./mcp` in the app data folder) with no server declared: a person adds them in Settings. Mount it **before** `bundles-directory`, so a bundle's servers have a manager to go to. A server has an id (lowercase words joined by single hyphens: its tools are `<id>___<tool>`), a transport, and these options: `enabled` (default true), `trustAnnotations` (default false), `loading` (`on_demand` by default), `timeoutSeconds`, `cwd` (a command's folder). `autoConnect: false` declares the servers and connects none.
+The desktop app's engine mounts it (`apps/agent-harness-api/resources/plugins.desktop.yaml`, `stateDir: ./mcp` in the app data folder) with no server declared: a person adds them in Settings. Mount it **before** `bundles-directory`, so a bundle's servers have a manager to go to. A server has an id (lowercase words joined by single hyphens: its tools are `<id>___<tool>`), a transport, and these options: `enabled` (default true), `trustAnnotations` (default false), `loading` (`on_demand` by default), `timeoutSeconds`, `cwd` (a command's folder). `autoConnect: false` declares the servers and connects none.
 
 ### Loading: `always` or `on_demand`
 

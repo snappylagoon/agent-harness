@@ -138,7 +138,7 @@ A tool is disabled by the marker file `.disabled` in its folder. The marker is n
 
 ## The plugin `script-tools` (step w2)
 
-`plugins/script-tools/src/Tools.ts`, mounted in `config/plugins.desktop.yaml` and `BUNDLED_MODULES` (the list did not change in the migration). The plugin names its capabilities one by one: `contribute_tools`, `hooks_gate` and `turn_tools`. Nothing is implicit. It injects `tools`, `hooks` and `turnTools`. It is one plugin and one row: the three tools, the gate hook and the turn tools entry belong to the same row. Options are plain data: `userDir`, `trustFile`, optional `dataDir` (default `tool-runs` beside the trust file), optional `projectRoot` and an injected `runner` for tests. The project root of a call is the working folder of its session (what a file tool reports as its `workspace`), unless `projectRoot` is set.
+`plugins/script-tools/src/Tools.ts`, mounted in `apps/agent-harness-api/resources/plugins.desktop.yaml` and `BUNDLED_MODULES` (the list did not change in the migration). The plugin names its capabilities one by one: `contribute_tools`, `hooks_gate` and `turn_tools`. Nothing is implicit. It injects `tools`, `hooks` and `turnTools`. It is one plugin and one row: the three tools, the gate hook and the turn tools entry belong to the same row. Options are plain data: `userDir`, `trustFile`, optional `dataDir` (default `tool-runs` beside the trust file), optional `projectRoot` and an injected `runner` for tests. The project root of a call is the working folder of its session (what a file tool reports as its `workspace`), unless `projectRoot` is set.
 
 ### The fixed tools
 

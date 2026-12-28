@@ -1,15 +1,16 @@
 # Plugin boundary checks
 
 `@agent-harness/plugin-lint` checks the boundary between the engine workspace
-(`packages/` and `apps/`) and the plugins. It reads source and manifests; it
+(every workspace root: `packages/`, `apps/`, `sdks/`, `plugins/`, `tooling/`) and the plugins. It reads source and manifests; it
 never executes plugin code. Linting provides no runtime isolation.
 
 ## Engine checkout
 
 Run `bun run lint:plugins` from the engine root. The script runs
-`bun packages/plugin-lint/src/Cli.ts engine .`. Engine mode:
+`bun tooling/plugin-lint/src/Cli.ts engine .`. Engine mode:
 
-- scans every workspace package and app (local files, including untracked
+- scans every package and app in the declared workspace roots (`packages/`,
+  `apps/`, `sdks/`, `plugins/`, `tooling/`; local files, including untracked
   sources; `node_modules` and generated output directories are skipped);
 - rejects plugin imports from engine libraries, including the SDK
   (`engine-library-imports-plugin`);
@@ -68,7 +69,7 @@ Run `bun run test:plugin-lint`. It runs four guard files:
 ## Standalone plugin check
 
 Build the bundled checker with `bun run build:plugin-lint`. It bundles
-`packages/plugin-lint/src/Cli.ts` to `dist/plugin-lint/index.js`, with a
+`tooling/plugin-lint/src/Cli.ts` to `dist/plugin-lint/index.js`, with a
 `package.json` whose `bin` points at it. Copy the bundle to the plugin's
 development environment alongside its packaged SDK and invoke it from the
 plugin root:

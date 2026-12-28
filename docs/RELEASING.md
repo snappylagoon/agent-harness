@@ -7,13 +7,13 @@ There is no registry and no build. A consumer imports the TypeScript source of t
 
 - Tags are `v0.x.y` while the exported surface may still move: `x` for a change that can break a consumer, `y` for everything else.
 - Tag the commit that passed CI (`bunx tsc --noEmit -p .` and `bun test`) on `main`: `git tag -a v0.2.0 -m "..."`, then `git push origin v0.2.0`.
-- The whole repository is one version: every package under `packages/` is released together.
+- The whole repository is one version: every workspace package across `packages/`, `apps/`, `sdks/`, `plugins/` and `tooling/` is released together.
 
 ## What breaks a consumer
 
 Any change to one of these needs the `x` bump and an entry under Changed or Removed in CHANGELOG.md:
 
-- a package's entry paths (the `exports` of a `packages/*/package.json`), and the names and signatures exported through them;
+- a workspace package's entry paths (the `exports` of its `package.json`), and the names and signatures exported through them;
 - wire names: tool names, tool arguments and enum values on the wire, event names, the plugin and registry ids a plugins file uses, the
   config keys and env vars (`AGENT_HARNESS_*`) and the shape of the model files and the plugins file;
 - table and column names (the schema, docs/STORAGE.md): a consumer's database has the old ones.

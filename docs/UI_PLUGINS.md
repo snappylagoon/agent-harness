@@ -32,7 +32,7 @@ There are two tools. Each takes an `op` and keeps the arguments of that op. `ui_
 
 | Tool and op | Access | What it does |
 |---|---|---|
-| `ui_plugin_write` op `scaffold` | write | Writes `<workspace>/<plugin_id>/`. Template `manifest` (default): a nav item panel and a Settings tab. Template `module`: the SDK's `templates/module` (`ui.plugin.json` for contract 5 with entry `<id>.panel`, `entry: module.js`, `requires.scope: []`; `package.json`; `src/index.tsx`). Refuses an existing folder and the live folder. A compiled sidecar has no source tree: `AGENT_HARNESS_UI_SDK_DIR` names the SDK folder it reads the template and `BuildCli.ts` from (the WebView2 specs set it to the checkout's `packages/ui-sdk`; shipping the SDK with the installer is open) |
+| `ui_plugin_write` op `scaffold` | write | Writes `<workspace>/<plugin_id>/`. Template `manifest` (default): a nav item panel and a Settings tab. Template `module`: the SDK's `templates/module` (`ui.plugin.json` for contract 5 with entry `<id>.panel`, `entry: module.js`, `requires.scope: []`; `package.json`; `src/index.tsx`). Refuses an existing folder and the live folder. A compiled sidecar has no source tree: `AGENT_HARNESS_UI_SDK_DIR` names the SDK folder it reads the template and `BuildCli.ts` from (the WebView2 specs resolve it from the workspace's `@agent-harness/ui-sdk` manifest, at `sdks/agent-harness-ui-sdk`; shipping the SDK with the installer is open) |
 | `ui_plugin_read` op `docs` | read | `{ topic }`: the contract, generated from the code that enforces it, see [Self-describing tools](#self-describing-tools). Topics: `slots`, `api`, `components`, `slot:<id>`, `example:<id>` (a template name or a slot id); an unknown topic answers with `available: ...` and the closest topic |
 | `ui_plugin_read` op `validate` | read | Runs the host's validator on a folder; each problem is its exact sentence. For a module (a `module` entry and a `src/index.tsx` or `src/index.ts`) it first builds `module.js` and `module.css` into the folder and typechecks the source, see [Building a module](#building-a-module) |
 | `ui_plugin_write` op `install` | write | Copies a validated folder into the live folder as `preview` or `active`, records a `ui_plugin` version, answers `{application, next_step, problems}` |
@@ -158,7 +158,7 @@ Pane replacement was added in contract 8. An `app.pane` entry may declare `repla
 
 ## The composer API (contract 6)
 
-`UI_CONTRACT = 6` (add-only: a manifest or entry at contract 5 or below stays valid). It adds two members to the object a module's factory receives (types: `UiComposerApi` and `UiChatApi` in `packages/ui-sdk/src/index.ts`; the shapes and rules: [specs/UI_SLOTS.md](specs/UI_SLOTS.md), "Contract 6").
+`UI_CONTRACT = 6` (add-only: a manifest or entry at contract 5 or below stays valid). It adds two members to the object a module's factory receives (types: `UiComposerApi` and `UiChatApi` in `sdks/agent-harness-ui-sdk/src/index.ts`; the shapes and rules: [specs/UI_SLOTS.md](specs/UI_SLOTS.md), "Contract 6").
 
 | Contract | What it added for modules |
 |---|---|

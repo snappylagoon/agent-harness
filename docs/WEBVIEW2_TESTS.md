@@ -47,13 +47,13 @@ bun install
 bun run app:desktop:local:build  # a debug --no-bundle build of apps/agent-harness-app/src-tauri (the UI Automation route)
 ```
 
-The UI Automation specs use `src-tauri/target/debug/agent-harness-app.exe`. The CDP specs would use `target/release` (the debug exe only when there is no release build, because the debug exe that `bun run app:desktop` leaves loads `http://localhost:1420`), but no normal build can be attached (see "Which build, which route"). The app starts the sidecar that sits next to it, so after a change of the engine (`packages/*`) build again; a change of the shipped agents (`config/agents`) needs nothing, the run copies them.
+The UI Automation specs use `src-tauri/target/debug/agent-harness-app.exe`. The CDP specs would use `target/release` (the debug exe only when there is no release build, because the debug exe that `bun run app:desktop` leaves loads `http://localhost:1420`), but no normal build can be attached (see "Which build, which route"). The app starts the sidecar that sits next to it, so after a change of the engine or SDK sources (`packages/*`, `apps/*`, `sdks/*`, `tooling/*`) build again; a change of the shipped agents (`config/agents`) needs nothing, the run copies them.
 
 ## Running the live specs
 
 The commands below describe the CDP specs; they are blocked today (see "Which build, which route"). The PluginData spec is run with `bun run test:webview2 PluginData` after `aws sso login` and the managed build.
 
-The app is launched with `AGENT_HARNESS_UI_SDK_DIR` set to the checkout's `packages/ui-sdk`, so the compiled sidecar can scaffold and build module plugins (docs/UI_PLUGINS.md).
+The app is launched with `AGENT_HARNESS_UI_SDK_DIR` set to the checkout's UI SDK package resolved by its `@agent-harness/ui-sdk` manifest (`sdks/agent-harness-ui-sdk`), so the compiled sidecar can scaffold and build module plugins (docs/UI_PLUGINS.md).
 
 The model comes from `AGH_E2E_MODEL`, a `<provider>:<offering>` address of `config/model_providers.yaml`. The credentials are the ambient environment of the terminal (for Bedrock: be logged in, and `AWS_PROFILE` / `AWS_*` are passed to the app as they are; nothing is written or printed). Without the variable a live spec prints `PENDING` and exits 0: it never falls back to a scripted model.
 

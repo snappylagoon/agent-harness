@@ -1,6 +1,8 @@
 # Packages
 
-The library is a Bun workspace of packages under `packages/`. There is no build step and no registry: each `package.json`
+The repository is a Bun workspace over `packages/*`, `apps/*`, `sdks/*`, `plugins/*` and `tooling/*`. Engine libraries and the
+official plugin packages live under `packages/` for now, composition roots under `apps/`, the public SDKs under `sdks/` and plugin
+lint under `tooling/`. There is no build step and no registry: each `package.json`
 `exports` points straight at TypeScript source, and consumers run on Bun. `tests/` (the BDD and unit suites),
 `examples/` and `config/` stay at the repository root and import the packages by name.
 
@@ -82,11 +84,22 @@ plugin-* and plugin-sdk  <-  host  (host composes the plugins and supplies their
 
 All 33 migrated plugin packages declare `@agent-harness/plugin-sdk` (`^0.1.0`) and Cordis (`~4.1.0`) as peers and import only the SDK root and package-local files; the host supplies their runtime values through the SDK host bindings. Nothing in the library imports a plugin package.
 
+## SDKs and tooling
+
+The public SDKs and the plugin lint checker live in their own workspace roots and keep their package names:
+
+| Package (`@agent-harness/...`) | Path | Holds |
+| --- | --- | --- |
+| `client-sdk` | `sdks/agent-harness-client-sdk` | the browser-safe client of the API ([CLIENT_SDK.md](CLIENT_SDK.md)) |
+| `plugin-sdk` | `sdks/agent-harness-plugin-sdk` | the plugin authoring API ([README](../sdks/agent-harness-plugin-sdk/README.md)) |
+| `ui-sdk` | `sdks/agent-harness-ui-sdk` | the browser UI contribution SDK ([UI_PLUGINS.md](UI_PLUGINS.md)) |
+| `plugin-lint` | `tooling/plugin-lint` | the plugin boundary checker ([README](../tooling/plugin-lint/README.md)) |
+
 Edges between engine libraries (an arrow reads "imports") - `agent -> core, protocol`; `harnesses -> acp, agent, core`; `sessions -> core, agent, project-git`; `storage -> agent, core, event-bus, sessions`; `kernel -> core, protocol`; `storage-mikro-* -> storage` - are declared as `workspace:*` in each package's `package.json`; plugin packages declare their SDK/Cordis peers instead. The graph is acyclic.
 
 ## Apps
 
-Deployables live under `apps/`, one folder each, in the same Bun workspace (`workspaces: ["packages/*", "apps/*"]`; `tsconfig.base.json` maps their names like a package's). An app is a **consumer** of the library: it imports a package, or another app, only through a public entry (a package's `exports` map without the `repo` condition), strictly from day one: the guard that counts deep imports between packages has no exceptions for `apps/` (`tests/guards/PublicSurface.test.ts`), and the literal and duplication guards scan `apps/*/src` too. A package never imports an app.
+Deployables live under `apps/`, one folder each, in the same Bun workspace (`workspaces: ["packages/*", "apps/*", "sdks/*", "plugins/*", "tooling/*"]`; `tsconfig.base.json` maps their names like a package's). An app is a **consumer** of the library: it imports a package, or another app, only through a public entry (a package's `exports` map without the `repo` condition), strictly from day one: the guard that counts deep imports between packages has no exceptions for `apps/` (`tests/guards/PublicSurface.test.ts`), and the literal and duplication guards scan every workspace's `src` too. A package never imports an app.
 
 | App (`@agent-harness/...`) | Holds | Imports |
 | --- | --- | --- |
@@ -172,8 +185,9 @@ cd C:/src/my-cli && bun install && bun src/main.ts && bunx tsc -p .
 
 **The consumer must install with the hoisted linker** (`[install] linker = "hoisted"` in its `bunfig.toml`, which the script writes). Bun's
 default for a project with workspaces is the isolated linker, and with workspaces that live in another checkout it writes the consumer's
-links into the checkout's own `packages/*/node_modules` (found by running it: the checkout's Postgres tests then loaded modules from the
-consumer's folder). Hoisted leaves the checkout untouched. If a checkout was hit, `rm -rf packages/*/node_modules && bun install` there.
+links into the checkout's own workspace package folders under `packages/*`, `apps/*`, `sdks/*`, `plugins/*` or `tooling/*` (found by
+running it: the checkout's Postgres tests then loaded modules from the consumer's folder). Hoisted leaves the checkout untouched. If a
+checkout was hit, `rm -rf packages/*/node_modules apps/*/node_modules sdks/*/node_modules plugins/*/node_modules tooling/*/node_modules && bun install` there.
 
 The manifest it writes is just (plus the zod and dev tooling entries):
 
@@ -185,8 +199,8 @@ The manifest it writes is just (plus the zod and dev tooling entries):
 ```
 
 List in `workspaces` the packages you use **and every sibling they depend on** (the script computes this closure; a missing one fails
-the install with `workspace:* failed to resolve`). A glob `".../packages/*"`, absolute or relative to the consumer, also works and
-installs every package's dependencies, drivers included. Add `@agent-harness/storage-mikro-sqlite` or `-postgres` to `--packages` to
+the install with `workspace:* failed to resolve`). A glob per workspace root (`".../packages/*"`, `".../sdks/*"`, `".../tooling/*"`, `".../apps/*"`), absolute or relative to the
+consumer, also works and installs every package's dependencies, drivers included. Add `@agent-harness/storage-mikro-sqlite` or `-postgres` to `--packages` to
 use those drivers (libSQL is the separate `storage-mikro-libsql` package, the default driver: list it too). The paths are machine specific, so the consumer's manifest is not portable between
 machines; regenerate it.
 
@@ -208,8 +222,8 @@ in the path: use `libsql:./data/app.db`, not `libsql:./app.db`.
 
 - `bun install` at the root links the workspace (`node_modules/@agent-harness/*`) and installs each package's own
   dependencies; no `--linker hoisted` is needed.
-- `bun run typecheck` checks the root project (`tests`, `plugins`, `examples`) and then each package (`tsc --noEmit` in each).
-  Every tsconfig extends `tsconfig.base.json`.
+- `bun run typecheck` checks the root project first, then runs the `typecheck` script of every workspace across the five roots,
+  one at a time (`scripts/TypecheckWorkspaces.ts`). Every tsconfig extends `tsconfig.base.json`.
 - `bun test` runs the suites in `tests/` (`bunfig.toml` sets `root = "tests"`).
 - A plugin row names a plugin by file (`./packages/plugin-tools/src/Builtin.ts`) or by package specifier
   (`@agent-harness/plugin-tools/Builtin`); both are bundled and hot reloaded (`docs/PLUGINS.md`).

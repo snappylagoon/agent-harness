@@ -1,6 +1,6 @@
 # Client SDK
 
-`@agent-harness/client-sdk` (`apps/agent-harness-client-sdk`) is the TypeScript client of the API. It has one type, `AgentClient`, with a typed function per protocol method, and two ways to make one: over the network (`createClient`) or over an injected function (`createLocalClient`). A second client, `createAiClient`, covers the model API (see "AI client"). The CLI and the desktop app are written against `AgentClient` and do not know which they have ([specs/SDK_CLI_API_UI_PLAN.md](specs/SDK_CLI_API_UI_PLAN.md), "The SDK").
+`@agent-harness/client-sdk` (`sdks/agent-harness-client-sdk`) is the TypeScript client of the API. It has one type, `AgentClient`, with a typed function per protocol method, and two ways to make one: over the network (`createClient`) or over an injected function (`createLocalClient`). A second client, `createAiClient`, covers the model API (see "AI client"). The CLI and the desktop app are written against `AgentClient` and do not know which they have ([specs/SDK_CLI_API_UI_PLAN.md](specs/SDK_CLI_API_UI_PLAN.md), "The SDK").
 
 It is **browser-safe**: it imports only its own files, `@agent-harness/protocol` (from the root entry), the types of `@agent-harness/openrouter` and `zod`, and uses no Node or Bun global (`tests/client-sdk/Guards.test.ts`). It needs a `fetch` and, for streams, a `WebSocket`; both default to the globals and can be passed in.
 

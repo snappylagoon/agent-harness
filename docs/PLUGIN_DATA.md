@@ -228,7 +228,7 @@ Plugin collections have a public API: fourteen fixed methods over REST and WebSo
 
 ### SDK: collection<T>()
 
-`sdk.pluginData.*` is generated from the catalogue like every other group (`sdk.pluginData.list({ plugin, collection, ... })`). `sdk.pluginData.collection<T>(plugin, name)` (`apps/agent-harness-client-sdk/src/PluginData.ts`) is a typed helper over those functions, with no transport of its own. It also has `putFile(id, field, bytes, { name, mediaType })`, `getFile(id, field, { range })` (a `FileDownload`), `deleteFile(id, field)` and `search({ mode, text, vector, limit })`. The CLI has `agha plugin-data file put|get|rm` and `agha plugin-data search`. `T` types `data`, which keeps its own key spelling.
+`sdk.pluginData.*` is generated from the catalogue like every other group (`sdk.pluginData.list({ plugin, collection, ... })`). `sdk.pluginData.collection<T>(plugin, name)` (`sdks/agent-harness-client-sdk/src/PluginData.ts`) is a typed helper over those functions, with no transport of its own. It also has `putFile(id, field, bytes, { name, mediaType })`, `getFile(id, field, { range })` (a `FileDownload`), `deleteFile(id, field)` and `search({ mode, text, vector, limit })`. The CLI has `agha plugin-data file put|get|rm` and `agha plugin-data search`. `T` types `data`, which keeps its own key spelling.
 
 | Call | Does |
 |---|---|

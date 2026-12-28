@@ -23,7 +23,7 @@ program in another repository) imports entries only. Every other file is interna
 | `@agent-harness/api` (an app, `apps/agent-harness-api`) | `.`, `./Serve` | the API server ([API_SERVER.md](API_SERVER.md)): `createDispatcher(host)` and its types, `HOST_BINDINGS` and `HOST_STREAMS`, `startApiServer`, `ApiError`, `describeError`, `scopeAllows`, `SERVER_VERSION`; `./Serve` is `serve(argv, env)`, what the program runs |
 | `@agent-harness/event-bus` | `.` | the event bus ([EVENT_BUS.md](EVENT_BUS.md)): `BusEvent`, `NewEvent`, `EventType`, `matchTopic`, `Bus`, `MemoryBus`, `runConsumer`, `ConsumerStore`; no dependency; nothing imports it yet |
 | `@agent-harness/openrouter` | `.` | the OpenRouter API shapes ([OPENROUTER_API.md](OPENROUTER_API.md)): the zod schemas generated from the vendored spec (`zChatRequest`, `zChatResult`, ... with their types by `z.input` and `z.infer`), the name map and the stream helpers; depends on `zod` only; browser-safe; no package imports it yet |
-| `@agent-harness/client-sdk` (an app, `apps/agent-harness-client-sdk`) | `.`, `./testing` | the browser-safe client ([CLIENT_SDK.md](CLIENT_SDK.md)): `createClient`, `createLocalClient`, `AgentClient`, `AgentError`, the stream types; `createFakeLocal` for tests and demos; re-exports `assertNever` and `ignoreUnknown` of the protocol (the app imports them here) |
+| `@agent-harness/client-sdk` (an SDK, `sdks/agent-harness-client-sdk`) | `.`, `./testing` | the browser-safe client ([CLIENT_SDK.md](CLIENT_SDK.md)): `createClient`, `createLocalClient`, `AgentClient`, `AgentError`, the stream types; `createFakeLocal` for tests and demos; re-exports `assertNever` and `ignoreUnknown` of the protocol (the app imports them here) |
 | `@agent-harness/cli` (an app, `apps/agent-harness-cli`) | `.` and the `agent-harness` / `agha` programs | the command line ([CLI.md](CLI.md)); the programs are the surface, the entry exports the command table |
 | `@agent-harness/host` | `.` | `createHost` (option `hooks`), the loops, the file and secret methods and the auth methods (`authenticate`, `createApiToken`, `listApiTokens`, `revokeApiToken`; types `ApiTokenActor`, `CreateApiTokenInput`, `CreatedApiToken`; the `audit` kind of `HostEvent`) ([HOST.md](HOST.md), [AUTH.md](AUTH.md)) |
 | `@agent-harness/plugin-auth` | `.`, `./Auth` | the token format and hash (`newApiToken`, `parseApiToken`, `hashTokenSecret`, `verifyTokenSecret`, `hashStaticToken`), the pepper (`pepperSourceOf`), the authenticators (`DatabaseAuthenticator`, `StaticAuthenticator`, `LaunchAuthenticator`), the chain `Auth`, `FailureCounter`, the audit kinds (`AuthAuditKind`), `AuthService`, `liveAuth`, and the plugin a plugins file names ([AUTH.md](AUTH.md)) |
@@ -36,8 +36,8 @@ Browser code imports `@agent-harness/core/ModelSelection` through its exact publ
 
 The session-owned automation catalogue adds `AutomationScript`, `AutomationManifest`, `AutomationScriptDocument`, `AutomationScriptSummary` and `IAutomationScriptRepository` to the sessions entry, and `createAutomationScript`, `updateAutomationScript`, `listAutomationScripts`, `getAutomationScript`, `deleteAutomationScript` with their input types to its existing `./services` entry. `IHost` exposes those five methods. Core re-exports `AUTOMATION_DOCUMENT_KIND`, `AUTOMATION_SOURCE_MAX_BYTES` and `AutomationScriptState` from the protocol's single definitions. The SDK derives `automation.scripts.*` and exports the document/summary types, `AUTOMATION_SOURCE_MAX_BYTES` and `CONFIG_DOCUMENT_KINDS`; see [PROTOCOL.md](PROTOCOL.md#automation-source-catalogue). No runtime executor is part of these browser-safe contracts.
 
-The exact list is the `exports` map of each `packages/<name>/package.json`; the names an entry exports are in its `src/index.ts` (or the
-file the path names). `config/plugins.consumer.yaml` shows a plugins file written with specifiers only.
+The exact list is the `exports` map of each workspace package's `package.json` (`packages/*`, `apps/*`, `sdks/*`, `plugins/*`,
+`tooling/*`); the names an entry exports are in its `src/index.ts` (or the file the path names). `config/plugins.consumer.yaml` shows a plugins file written with specifiers only.
 
 ## What resolves, and for whom
 
@@ -64,7 +64,7 @@ file the path names). `config/plugins.consumer.yaml` shows a plugins file writte
 
 ## Adding to the public API
 
-1. Export the name from the entry (`packages/<pkg>/src/index.ts`), or from the plugin file a path names.
+1. Export the name from the entry (the package's `src/index.ts`), or from the plugin file a path names.
 2. A new path (a plugin file a plugins file names, a barrel that must stay out of the root): add the exact key to `exports`, above `./*`.
 3. List it here if it is a new entry, and in `CHANGELOG.md` under **Added**.
 4. Never add `"./*": "./src/*.ts"` without the `repo` condition: `tests/guards/PublicSurface.test.ts` fails.
@@ -74,7 +74,7 @@ file the path names). `config/plugins.consumer.yaml` shows a plugins file writte
 - `examples/`, `docs/` code blocks, `README.md` and `config/` import entries only (fails on any internal import).
 - Deep imports between library packages are counted per pair of packages (`deepImport` in `tests/guards/ratchet-exceptions.json`) and may
   only shrink. Lower the number in the change that removes the imports. To retire a pair: widen the entry, then
-  `bun scripts/PublicImports.ts --write packages/<pkg>` (it rewrites an import where every name is exported by an entry and leaves the rest).
+  `bun scripts/PublicImports.ts --write <package folder>` (it rewrites an import where every name is exported by an entry and leaves the rest).
 - State machine ratchets (`sm:*` in the same JSON; `tests/guards/StateMachineGuards.test.ts`): a new type with two lifecycle booleans, a status beside two `| null` members, `loading` beside `failed`, an unclosed `switch` on `.kind` or the like in a void function or a loop, or a component with three nullable `useState` fails; fix it with one enum or union, one step function and an exhaustive `switch` ending in `assertNever` (`ignoreUnknown` to skip an unknown wire value on purpose), then lower the count. `bun scripts/StateMachineReport.ts` (optional) prints the counts per package. A second definition of `assertNever` fails the helper-duplication guard.
 - A pattern in an `exports` map is given to the `repo` condition only; a consumer-style project (no condition) imports the entries and cannot import an internal path.
 - `bun scripts/PublicImports.ts [--write] [paths]` is the codemod. Without `--write` it reports.

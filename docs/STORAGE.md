@@ -23,7 +23,7 @@ packages/storage/src/                      the contracts and what every driver r
   Json.ts                    the JSON codec the columns use (a Date and bytes survive)
   orm/mikro/                 the schema (Entities*.ts, Columns.ts, Types.ts), the repositories, Unit.ts, UnitOfWork.ts,
                              Storage.ts (MikroStorage, MikroHooks)
-packages/                    bun workspaces (root package.json "workspaces"), each with its own package.json and dependencies
+packages/                    one of the Bun workspace roots (root package.json "workspaces": packages/*, apps/*, sdks/*, plugins/*, tooling/*); each package has its own package.json and dependencies
   storage-mikro-libsql/      libSQL (@mikro-orm/libsql), the default. Storage.ts (open), Driver.ts (BEGIN IMMEDIATE hook, busy-replacement driver)
   storage-mikro-sqlite/      SQLite (@mikro-orm/sqlite, better-sqlite3). Only the driver (its BEGIN IMMEDIATE hook): the repositories are storage's
   storage-mikro-postgres/    PostgreSQL (@mikro-orm/postgresql, pg). The driver; dev: embedded-postgres (the test server)

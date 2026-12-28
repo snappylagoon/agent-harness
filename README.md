@@ -218,6 +218,10 @@ core ← agent (loop, tools, skills) ← { harnesses, sessions } ← storage ←
 kernel (independent)                  plugin-* mount each of the above
 ```
 
+The repository is a Bun workspace over `packages/*`, `apps/*`, `sdks/*`, `plugins/*` and `tooling/*`: engine libraries and the
+official plugin packages live under `packages/` for now, composition roots under `apps/`, the public SDKs (`client-sdk`, `plugin-sdk`,
+`ui-sdk`) under `sdks/`, and `plugin-lint` under `tooling/`.
+
 ## Testing
 
 Behaviour is tested as Gherkin features plus step files under `tests/bdd`; a few unit tests (`tests/core`, `tests/agent`, `tests/sessions`) keep the crucial rules of core, the agent and sessions. Both run with `bun test`. Live tests (Bedrock profile

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { parseCapability } from "../../kernel/src/Capabilities";
+import { parseCapability } from "../../../packages/kernel/src/Capabilities";
 import {
   MANIFEST_FILE,
   PACKAGE_FILE,
@@ -11,7 +11,7 @@ import {
   type ManifestError,
   type ManifestErrorCode,
   type PluginManifest,
-} from "../../kernel/src/Manifest";
+} from "../../../packages/kernel/src/Manifest";
 
 import type { Diagnostic } from "./Types";
 

@@ -11,6 +11,7 @@ import type { IAgentAssignmentRunner, LegacyAssignmentRunner } from "../AgentAss
 import type { AiToolAccess, IAiToolRuntime } from "../tools/Contract";
 import type { AiPermissionSettings } from "../tools/Permissions";
 import type { AiToolSet } from "../tools/Toolset";
+import type { AiServeTools } from "../tools/ServeContract";
 
 export interface IAiCancelView {
   readonly requested: string | null;
@@ -57,6 +58,8 @@ export interface IAiSteerDelivery {
 }
 
 export interface IAiHarnessServices {
+  /** Starts a host-owned tool endpoint for external harnesses that expose tools over MCP. */
+  readonly serveTools?: AiServeTools | null;
   readonly generator: IAiGenerator;
   readonly tools: IAiToolRuntime | null;
   readonly toolset: AiToolSet;

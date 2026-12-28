@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { startServing } from "@agent-harness/agent/tools/Serve";
 
 import { AiCliHost, AiHost, AiPermissionMode, AiToolAccess } from "@agent-harness/agent";
 import type { IAiHarnessServices } from "@agent-harness/agent";
@@ -217,6 +218,7 @@ describe("AiHost permission modes for external harness built-ins", () => {
     const base = makeStep(AiPermissionSettingsSchema.parse({ mode }) as never, approver);
     return {
       ...base,
+      serveTools: startServing,
       toolset: {
         specs: new Map([["bash", writeBash]]),
         enabled: { names: new Set(["bash"]), every: false },

@@ -7,30 +7,13 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 
 import type { AiTool } from "@agent-harness/core/ToolDefinition";
-import type { AiToolCompleted, AiToolFailed } from "./Contract";
 import { aiToolErrorForModel } from "./Contract";
 import { mcpToolName } from "@agent-harness/core/McpNames";
 
-export const ASK_TOOL_APPROVAL = "ask_tool_approval";
-
-export type AiToolApprovalRequest = {
-  readonly toolName: string;
-  readonly input: Readonly<Record<string, unknown>>;
-  readonly toolUseId: string;
-};
-
-export type AiToolApprovalVerdict = {
-  readonly allow: boolean;
-  readonly message?: string;
-};
-
-export type AiServedCall = (
-  tool: string,
-  args: Record<string, unknown>,
-  toolUseId: string | null,
-) => Promise<AiToolCompleted | AiToolFailed>;
-export type AiToolApprovalHandler = (request: AiToolApprovalRequest) => Promise<AiToolApprovalVerdict>;
-
+import { ASK_TOOL_APPROVAL } from "./ServeContract";
+import type { ServeOptions } from "./ServeContract";
+export { ASK_TOOL_APPROVAL } from "./ServeContract";
+export type { AiToolApprovalRequest, AiToolApprovalVerdict, AiServedCall, AiToolApprovalHandler, ServeOptions } from "./ServeContract";
 export class AiToolEndpoint {
   constructor(
     readonly name: string,
@@ -58,14 +41,6 @@ export class AiToolEndpoint {
     return { name: this.name, url: this.url };
   }
 }
-
-export type ServeOptions = {
-  readonly name: string;
-  readonly tools: readonly AiTool[];
-  readonly call: AiServedCall;
-  readonly toolApproval?: AiToolApprovalHandler;
-  readonly callIdKey?: string;
-};
 
 export class AiServedTools {
   constructor(

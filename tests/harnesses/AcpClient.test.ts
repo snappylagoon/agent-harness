@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { startServing } from "@agent-harness/agent/tools/Serve";
 import { AiMessageSchema } from "@agent-harness/core/Messages";
 import { AiRole, storedFileBytesPart, storedFileTextPart, type IAiFileResolver } from "@agent-harness/core";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
@@ -215,6 +216,7 @@ const stepOf = (approver: ((ask: unknown) => Promise<boolean>) | null): IAiHarne
     clock: { now: () => new Date() },
     cancellation: { requested: null, wait: () => new Promise<string>(() => undefined) },
     generator: {},
+    serveTools: startServing,
     tools: null,
   }) as unknown as IAiHarnessServices;
 

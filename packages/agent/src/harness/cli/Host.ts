@@ -5,8 +5,8 @@ import { join } from "node:path";
 
 import { CATALOG_TOOLS } from "@agent-harness/core/Authoring";
 import { AiToolAccess, AiToolSpecSchema } from "../../tools/Contract";
-import { ASK_TOOL_APPROVAL, startServing } from "../../tools/Serve";
-import type { AiServedTools } from "../../tools/Serve";
+import { ASK_TOOL_APPROVAL } from "../../tools/ServeContract";
+import type { AiServeTools, IAiServedTools } from "../../tools/ServeContract";
 import type { AiAgentContext } from "../../records/Context";
 import { SKILLS_TOOL } from "../../SkillsTool";
 import { AiHost, READ_ONLY_BUILTINS, failedEnd } from "../Host";
@@ -32,7 +32,7 @@ export type AiHostPlan = {
   readonly commandRules: readonly string[];
 };
 
-function tokenOf(served: AiServedTools): string {
+function tokenOf(served: IAiServedTools): string {
   const servers = served.endpoint.config.mcpServers;
   const first = Object.values(servers)[0];
   const header = first?.headers.Authorization ?? "";
@@ -42,7 +42,9 @@ function tokenOf(served: AiServedTools): string {
 export class AiCliHost extends AiHost {
   private readonly cli: IAiCliNaming;
 
-  private served: AiServedTools | null = null;
+  private readonly serveTools: AiServeTools | null;
+
+  private served: IAiServedTools | null = null;
 
   private directory: string | null = null;
 
@@ -77,6 +79,7 @@ export class AiCliHost extends AiHost {
       this.specs.set(relay.tool.name, relay);
     }
     this.cli = naming;
+    this.serveTools = step.serveTools ?? null;
   }
 
   get hasTools(): boolean {
@@ -88,7 +91,10 @@ export class AiCliHost extends AiHost {
   }
 
   async open(): Promise<AiHostPlan> {
-    this.served = await startServing({
+    if (this.serveTools === null) {
+      throw new Error("CLI tool serving requires the host serveTools callback");
+    }
+    this.served = await this.serveTools({
       name: this.cli.server,
       tools: [...this.offeredTools.values()].map((spec) => spec.tool),
       call: (tool, args, toolUseId) => this.call(tool, args, toolUseId),

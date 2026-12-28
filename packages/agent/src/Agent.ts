@@ -24,6 +24,7 @@ import type { AiClassification, AiCommitSummary, AiDecision, AiFacts, AiSummary,
 import type { AiOperationInput } from "@agent-harness/core/operations/Inputs";
 import type { AiSkill } from "./skills/Skill";
 import type { AiApprover } from "./tools/Approval";
+import { startServing } from "./tools/Serve";
 import { AgentAssignmentRuntime, checkAssignments, subagentDepthOf } from "./AgentAssignments";
 import type { IAgentAssignmentRunner, LegacyAssignmentRunner } from "./AgentAssignments";
 import { AiTurnJobs } from "./Jobs";
@@ -783,6 +784,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
         cancellation,
         steering,
         steerDelivery: options.steerDelivery ?? null,
+        serveTools: startServing,
         tools: this.tools,
         catalog: this.catalog,
         progressive: this.progressive,

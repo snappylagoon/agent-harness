@@ -20,6 +20,8 @@ const CONSUMERS = [
   { name: "models", source: "packages/plugin-models/src" },
   { name: "trace", source: "packages/plugin-trace/src" },
   { name: "harnesses", source: "packages/plugin-harnesses/src" },
+  { name: "code-graph", source: "packages/plugin-code-graph/src" },
+  { name: "issue-gate", source: "packages/plugin-issue-gate/src" },
 ] as const;
 
 export type SdkConsumerVerification = {

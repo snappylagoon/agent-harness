@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { builtinModules } from "node:module";
 import { dirname, join } from "node:path";
 
 import { declarationSpecifiers, sdkDeclarations, SDK_DECLARATION_FILE } from "../../scripts/PluginSdkDeclarations";
@@ -745,9 +746,71 @@ describe("the plugin SDK declarations", () => {
     }
   }, SPAWN_TIMEOUT_MS);
 
+  test("the released runtime imports only Cordis and Node builtins and exports the harness surface", async () => {
+    const out = mkdtempSync(join(tmpdir(), "plugin-sdk-release-imports-"));
+    try {
+      await runRelease(out, () => {});
+      mkdirSync(join(out, "node_modules", "@deepseek-ai"), { recursive: true });
+      symlinkSync(join(ROOT, "node_modules", "@deepseek-ai", "cordis"), join(out, "node_modules", "@deepseek-ai", "cordis"), process.platform === "win32" ? "junction" : "dir");
+      const text = readFileSync(join(out, "index.js"), "utf8");
+      const specifiers = [...text.matchAll(/(?:^|\n)\s*(?:import|export)\s+(?:[^;\n]*?\sfrom\s+)?["']([^"']+)["']/g)].map((match) => match[1]!);
+      const external = [...new Set(specifiers.filter((specifier) => !specifier.startsWith("node:") && !specifier.startsWith("bun:") && !builtinModules.includes(specifier)))].sort();
+      expect(external).toEqual([CORDIS]);
+      expect(text.split(/\r?\n/).filter((line) => /from\s+["']@agent-harness\//.test(line))).toEqual([]);
+      const probe = join(out, "probe.mjs");
+      const importPath = join(out, "index.js").replaceAll("\\", "/");
+      writeFileSync(
+        probe,
+        `const calls = [];\n` +
+          `const realSpawn = Bun.spawn, realSpawnSync = Bun.spawnSync;\n` +
+          `Bun.spawn = (...args) => { calls.push(String(args[0])); return realSpawn.apply(Bun, args); };\n` +
+          `Bun.spawnSync = (...args) => { calls.push(String(args[0])); return realSpawnSync.apply(Bun, args); };\n` +
+          `const mod = await import("${importPath}");\n` +
+          `console.log(JSON.stringify({ keys: Object.keys(mod).length, calls }));\n`,
+      );
+      const loaded = Bun.spawnSync([process.execPath, probe], { cwd: out, timeout: 30000, stdout: "pipe", stderr: "pipe" });
+      expect(loaded.stderr.toString()).toBe("");
+      const summary = JSON.parse(loaded.stdout.toString().trim()) as { keys: number; calls: string[] };
+      expect(summary.keys).toBeGreaterThan(0);
+      expect(summary.calls).toEqual([]);
+      const runtime = await import(join(out, "index.js"));
+      for (const name of [
+        "HarnessId",
+        "HarnessAvailability",
+        "HarnessProbe",
+        "AiHarnessRegistry",
+        "CliHarness",
+        "CLAUDE_CODE_CAPABILITIES",
+        "CLI_CAPABILITIES",
+        "CODEX_CAPABILITIES",
+        "ClaudeCodeBinding",
+        "CodexBinding",
+        "PiBinding",
+        "AcpHarness",
+        "ANTIGRAVITY_DIALECT",
+        "GROK_DIALECT",
+        "antigravityDialect",
+        "antigravityRuntime",
+        "codexRuntime",
+        "CodexAppServerHarness",
+        "CodexModelRouteKind",
+        "nativeCodexModelId",
+        "aiHarnessCapabilities",
+        "failedEnd",
+        "INTERNAL_HARNESS_NAME",
+        "INTERNAL_HARNESS_CAPABILITIES",
+        "envSecretResolver",
+      ]) {
+        expect(runtime[name], `the released runtime exports ${name}`).toBeDefined();
+      }
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  }, SPAWN_TIMEOUT_MS);
+
   test("typecheck the isolated Clock and Wave 2 consumer sources against the released declarations", async () => {
     const result = await verifySdkTypes();
-    expect(result.consumers.map((entry) => entry.name)).toEqual(["clock", "projects", "agents", "commands", "prompts", "skills", "auth", "secrets", "storage", "models", "trace", "harnesses"]);
+    expect(result.consumers.map((entry) => entry.name)).toEqual(["clock", "projects", "agents", "commands", "prompts", "skills", "auth", "secrets", "storage", "models", "trace", "harnesses", "code-graph", "issue-gate"]);
     for (const consumer of result.consumers) {
       expect(consumer.ok, `${consumer.name}: ${consumer.lines.join(" | ")}`).toBe(true);
     }

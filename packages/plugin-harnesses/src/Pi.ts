@@ -1,4 +1,4 @@
-import { CLI_CAPABILITIES, PiBinding } from "@agent-harness/harnesses";
+import { CLI_CAPABILITIES, PiBinding } from "@agent-harness/plugin-sdk";
 import { cliHarness } from "./Cli";
 import { harnessPlugin } from "./Support";
 

@@ -13,22 +13,19 @@
     "./Grok": "./src/Grok.ts",
     "./Pi": "./src/Pi.ts",
     "./Router": "./src/Router.ts",
-    "./Errors": "./src/Errors.ts",
-    "./*": {
-      "repo": "./src/*.ts"
-    }
+    "./Cli": "./src/Cli.ts",
+    "./Errors": "./src/Errors.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
-  "dependencies": {
-    "@agent-harness/agent": "workspace:*",
-    "@agent-harness/core": "workspace:*",
-    "@agent-harness/harnesses": "workspace:*",
-    "@agent-harness/kernel": "workspace:*"
-  },
   "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "@agent-harness/plugin-sdk": "^0.1.0",
+    "@deepseek-ai/cordis": "~4.1.0"
   }
 }

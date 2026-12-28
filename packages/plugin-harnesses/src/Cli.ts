@@ -1,7 +1,7 @@
-import { CliHarness } from "@agent-harness/agent/harness/cli/index";
-import type { CliHarnessOptions, IAiCliBinding } from "@agent-harness/agent/harness/cli/index";
-import { HarnessRouteError } from "@agent-harness/plugin-harnesses/Errors";
-import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
+import { CliHarness } from "@agent-harness/plugin-sdk";
+import type { CliHarnessOptions, IAiCliBinding } from "@agent-harness/plugin-sdk";
+import { HarnessRouteError } from "./Errors";
+import { AiErrorCode } from "@agent-harness/plugin-sdk";
 import type { IHarnessPluginOptions } from "./Support";
 
 export interface ICliHarnessExtras {

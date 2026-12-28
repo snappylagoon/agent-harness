@@ -1,7 +1,7 @@
-import { CODEX_CAPABILITIES, CodexAppServerHarness, CodexBinding } from "@agent-harness/harnesses";
+import { CODEX_CAPABILITIES, CodexAppServerHarness, CodexBinding } from "@agent-harness/plugin-sdk";
 import { cliHarnessConfig } from "./Cli";
 import { harnessPlugin } from "./Support";
-import { codexRuntime, CodexModelRouteKind, nativeCodexModelId, type CodexModelRoute } from "@agent-harness/harnesses";
+import { codexRuntime, CodexModelRouteKind, nativeCodexModelId, type CodexModelRoute } from "@agent-harness/plugin-sdk";
 
 export default harnessPlugin({
   name: new CodexBinding().name,

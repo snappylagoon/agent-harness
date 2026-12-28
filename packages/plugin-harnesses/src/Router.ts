@@ -1,8 +1,8 @@
-import { Service, definePlugin } from "@agent-harness/kernel";
-import type { Context, IHarnessEntry } from "@agent-harness/kernel";
+import { Service, definePlugin } from "@agent-harness/plugin-sdk";
+import type { Context, IHarnessEntry } from "@agent-harness/plugin-sdk";
 
-import { AiHarnessRegistry, aiHarnessCapabilities, type AiHarnessCapabilities, type IAiHarness } from "@agent-harness/agent";
-import { HarnessRouteError } from "@agent-harness/plugin-harnesses/Errors";
+import { AiHarnessRegistry, aiHarnessCapabilities, type AiHarnessCapabilities, type IAiHarness } from "@agent-harness/plugin-sdk";
+import { HarnessRouteError } from "./Errors";
 
 export { HarnessRouteError };
 

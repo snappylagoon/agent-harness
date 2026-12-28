@@ -1,4 +1,4 @@
-import { INTERNAL_HARNESS_CAPABILITIES, INTERNAL_HARNESS_NAME } from "@agent-harness/agent/harness/Internal";
+import { INTERNAL_HARNESS_CAPABILITIES, INTERNAL_HARNESS_NAME } from "@agent-harness/plugin-sdk";
 import { harnessPlugin } from "./Support";
 
 export default harnessPlugin({

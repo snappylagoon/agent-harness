@@ -6,5 +6,28 @@
   "author": "Agent Harness",
   "category": "other",
   "experimental": false,
-  "capabilities": []
+  "capabilities": [],
+  "entries": {
+    "AgentHarness": {
+      "name": "agent-harness"
+    },
+    "ClaudeCode": {
+      "name": "claude_code"
+    },
+    "Pi": {
+      "name": "pi"
+    },
+    "Codex": {
+      "name": "codex"
+    },
+    "Grok": {
+      "name": "grok"
+    },
+    "Antigravity": {
+      "name": "antigravity"
+    },
+    "Router": {
+      "name": "harness-router"
+    }
+  }
 }

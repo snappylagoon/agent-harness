@@ -1,9 +1,9 @@
-import { AcpHarness, GROK_DIALECT } from "@agent-harness/harnesses";
-import type { AcpHarnessOptions } from "@agent-harness/harnesses";
-import { envSecretResolver } from "@agent-harness/core";
-import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
-import { failedEnd, type IAiHarnessServices, type AiHarnessSignal, type AiAgentContext } from "@agent-harness/agent";
-import { HarnessRouteError } from "@agent-harness/plugin-harnesses/Errors";
+import { AcpHarness, GROK_DIALECT } from "@agent-harness/plugin-sdk";
+import type { AcpHarnessOptions } from "@agent-harness/plugin-sdk";
+import { envSecretResolver } from "@agent-harness/plugin-sdk";
+import { AiErrorCode } from "@agent-harness/plugin-sdk";
+import { failedEnd, type IAiHarnessServices, type AiHarnessSignal, type AiAgentContext } from "@agent-harness/plugin-sdk";
+import { HarnessRouteError } from "./Errors";
 import { harnessPlugin } from "./Support";
 import type { IHarnessPluginOptions } from "./Support";
 

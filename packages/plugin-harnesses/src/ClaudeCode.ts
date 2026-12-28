@@ -1,5 +1,4 @@
-import { CLAUDE_CODE_CAPABILITIES, HarnessProbe, ClaudeCodeBinding } from "@agent-harness/harnesses";
-import { HarnessAvailability, HarnessId } from "@agent-harness/core";
+import { CLAUDE_CODE_CAPABILITIES, ClaudeCodeBinding, HarnessAvailability, HarnessId, HarnessProbe } from "@agent-harness/plugin-sdk";
 import { cliHarness } from "./Cli";
 import { harnessPlugin } from "./Support";
 

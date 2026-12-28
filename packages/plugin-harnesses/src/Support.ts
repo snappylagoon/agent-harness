@@ -1,7 +1,7 @@
-import { definePlugin } from "@agent-harness/kernel";
-import type { Context, IHarnessEntry } from "@agent-harness/kernel";
+import { definePlugin } from "@agent-harness/plugin-sdk";
+import type { Context, IHarnessEntry } from "@agent-harness/plugin-sdk";
 
-import type { AiHarnessCapabilities, IAiHarness } from "@agent-harness/agent";
+import type { AiHarnessCapabilities, IAiHarness } from "@agent-harness/plugin-sdk";
 
 export interface IHarnessLifecycle {
   readonly id: string;

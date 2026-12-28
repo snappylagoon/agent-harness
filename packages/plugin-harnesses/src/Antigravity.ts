@@ -1,6 +1,6 @@
-import { AcpHarness, ANTIGRAVITY_DIALECT, antigravityDialect, antigravityRuntime } from "@agent-harness/harnesses";
-import type { AcpHarnessOptions } from "@agent-harness/harnesses";
-import { HarnessRouteError } from "@agent-harness/plugin-harnesses/Errors";
+import { AcpHarness, ANTIGRAVITY_DIALECT, antigravityDialect, antigravityRuntime } from "@agent-harness/plugin-sdk";
+import type { AcpHarnessOptions } from "@agent-harness/plugin-sdk";
+import { HarnessRouteError } from "./Errors";
 import { harnessPlugin } from "./Support";
 import type { IHarnessPluginOptions } from "./Support";
 

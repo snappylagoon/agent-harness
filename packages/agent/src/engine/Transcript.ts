@@ -1,6 +1,6 @@
 
-import { AiRole, aiMessageExtensions, aiMessageToolUses, aiMessageWithCaller, aiMessageWithId } from "@agent-harness/core/Messages";
-import type { AiMessage } from "@agent-harness/core/Messages";
+import { AiRole, aiMessageExtensions, aiMessageToolUses, aiMessageWithCaller, aiMessageWithId } from "@agent-harness/core/Authoring";
+import type { AiMessage } from "@agent-harness/core/Authoring";
 import {
   AiAgentCommandName,
   AiBoundary,

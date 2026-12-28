@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { posix } from "node:path";
 
-import { isAiCallError } from "@agent-harness/core/generation/index";
-import type { AiResolvedModel } from "@agent-harness/core/models/index";
+import { isAiCallError } from "@agent-harness/core/Authoring";
+import type { AiResolvedModel } from "@agent-harness/core/Authoring";
 import { aiSkillRender } from "../../skills/Skill";
 import type { AiSkill } from "../../skills/Skill";
 import { elapsedSeconds, hardSeconds } from "../../engine/Budget";

@@ -1,7 +1,7 @@
 
-import type { AiCaller } from "@agent-harness/core/Caller";
-import { AiRole, aiMessageFromText, aiMessageWithCaller } from "@agent-harness/core/Messages";
-import type { AiMessage } from "@agent-harness/core/Messages";
+import type { AiCaller } from "@agent-harness/core/Authoring";
+import { AiRole, aiMessageFromText, aiMessageWithCaller } from "@agent-harness/core/Authoring";
+import type { AiMessage } from "@agent-harness/core/Authoring";
 import { AiCancellation } from "./engine/Step";
 import { AiSteering, aiSteer } from "./engine/Steering";
 import type { AiEventSink } from "./events/Emitter";

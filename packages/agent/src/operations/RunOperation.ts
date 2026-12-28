@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
+import { AiCallErrorKind } from "@agent-harness/core/Authoring";
 import {
   type AiCallError,
   AiErrorCode,
@@ -12,8 +12,8 @@ import {
   type OperationId,
   OperationAttemptStatus,
 } from "@agent-harness/core";
-import { aiCallError } from "@agent-harness/core/generation/index";
-import type { AiUsage } from "@agent-harness/core/generation/index";
+import { aiCallError } from "@agent-harness/core/Authoring";
+import type { AiUsage } from "@agent-harness/core/Authoring";
 import {
   OperationDecidedBy,
   OperationEventKind,
@@ -25,7 +25,7 @@ import {
   operationPurpose,
   redactFeatures,
 } from "@agent-harness/core/operations/Run";
-import type { OperationAttempt, OperationRun, OperationTrigger, OperationUsage } from "@agent-harness/core/operations/Run";
+import type { OperationAttempt, OperationRun, OperationTrigger, OperationUsage } from "@agent-harness/core/Authoring";
 import { withSourcePrompt } from "../prompts/Source";
 import type { IPromptSource } from "../prompts/Source";
 import { executorModelFor, operationSettings } from "../records/Settings";

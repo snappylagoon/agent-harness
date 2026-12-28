@@ -13,8 +13,8 @@ import {
 } from "@agent-harness/core/Authoring";
 import { AiDispatchedRequestSchema } from "@agent-harness/core/generation/Result";
 import { AiStopReasonSchema } from "@agent-harness/core/generation/index";
-import type { AiUsage } from "@agent-harness/core/generation/index";
-import type { AiContent } from "@agent-harness/core/Messages";
+import type { AiUsage } from "@agent-harness/core/Authoring";
+import type { AiContent } from "@agent-harness/core/Authoring";
 import { CONTEXT_COMPACTED_EXTENSION, REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION, SUMMARY_FAILED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
 import { AiToolErrorSchema } from "../tools/Contract";
 import { AiDecimalSchema } from "./Money";

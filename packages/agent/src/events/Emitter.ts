@@ -1,7 +1,7 @@
 import type { z } from "zod";
 
 import { AsyncLock } from "@agent-harness/core/Async";
-import type { AiCaller } from "@agent-harness/core/Caller";
+import type { AiCaller } from "@agent-harness/core/Authoring";
 import type { IClock } from "@agent-harness/core/Clock";
 import {
   AI_AGENT_EVENT_KINDS,

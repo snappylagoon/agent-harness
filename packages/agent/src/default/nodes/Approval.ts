@@ -1,7 +1,7 @@
 
 import {
   hold,
-} from "@agent-harness/core/ask/index";
+} from "@agent-harness/core/Authoring";
 import {
   type AiAnswer,
   type AiApprovalDuration,
@@ -16,12 +16,12 @@ import {
   AiErrorCode,
   OperationAttemptStatus,
 } from "@agent-harness/core";
-import type { AiApprovalAsk, AiQuestionAsk } from "@agent-harness/core/ask/index";
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import { aiCallError } from "@agent-harness/core/generation/index";
+import type { AiApprovalAsk, AiQuestionAsk } from "@agent-harness/core/Authoring";
+import { AiCallErrorKind } from "@agent-harness/core/Authoring";
+import { aiCallError } from "@agent-harness/core/Authoring";
 import type { AiDecision } from "@agent-harness/core/operations/Results";
-import { OperationRunStatus, OperationTrigger } from "@agent-harness/core/operations/Run";
-import type { OperationAttempt } from "@agent-harness/core/operations/Run";
+import { OperationRunStatus, OperationTrigger } from "@agent-harness/core/Authoring";
+import type { OperationAttempt } from "@agent-harness/core/Authoring";
 import type { PermissionCheckInput } from "../../operations/Chat";
 import type { ExecutorMap, IOperationExecutor } from "../../operations/Executor";
 import type { HistoryItem, IOperationHistory } from "../../operations/History";

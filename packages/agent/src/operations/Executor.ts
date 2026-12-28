@@ -1,5 +1,5 @@
 import type { AiCallError, EndpointKind, OperationId, AiPrompt } from "@agent-harness/core";
-import type { AiUsage } from "@agent-harness/core/generation/index";
+import type { AiUsage } from "@agent-harness/core/Authoring";
 import type { ExecutorSettings } from "../records/Settings";
 import type { HistoryItem } from "./History";
 

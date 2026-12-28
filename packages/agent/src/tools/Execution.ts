@@ -1,6 +1,6 @@
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
-import { AiToolResultSchema } from "@agent-harness/core/Messages";
-import { span } from "@agent-harness/core/Tracing";
+import { AiToolResultSchema } from "@agent-harness/core/Authoring";
+import { span } from "@agent-harness/core/Authoring";
 import type { IAgentAssignmentRunner, LegacyAssignmentRunner } from "../AgentAssignments";
 import { AiToolCallState, aiToolCallErrorResult, aiToolCallMoved, type AiToolCall } from "./Call";
 import {

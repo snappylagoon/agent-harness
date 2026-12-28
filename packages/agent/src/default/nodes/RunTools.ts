@@ -1,7 +1,7 @@
 
 import { AiErrorCode, deferred } from "@agent-harness/core";
-import { AiMessageSchema, AiRole, AiToolResultSchema, aiMessageFromText } from "@agent-harness/core/Messages";
-import type { AiExtension, AiFile, AiMessage, AiToolResult } from "@agent-harness/core/Messages";
+import { AiMessageSchema, AiRole, AiToolResultSchema, aiMessageFromText } from "@agent-harness/core/Authoring";
+import type { AiExtension, AiFile, AiMessage, AiToolResult } from "@agent-harness/core/Authoring";
 import { AiAskInputInvalid, answerResult, askUserQuestion, expiredQuestionResult } from "../../tools/Ask";
 import { AiToolCallState, aiToolCallErrorResult, aiToolCallMoved, aiToolCallRepairRequest } from "../../tools/Call";
 import type { AiToolCall } from "../../tools/Call";

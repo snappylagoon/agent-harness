@@ -12,8 +12,8 @@ import {
   AiTurnSchema,
   AiUsageSchema,
 } from "@agent-harness/core/Authoring";
-import { AiCallErrorSchema } from "@agent-harness/core/Errors";
-import { AiRuntimeUpdateSchema, AiDeltaSchema, AiReasoningEffortSchema } from "@agent-harness/core/generation/index";
+import { AiCallErrorSchema } from "@agent-harness/core/Authoring";
+import { AiRuntimeUpdateSchema, AiDeltaSchema, AiReasoningEffortSchema } from "@agent-harness/core/Authoring";
 import { OperationAttemptSchema, OperationEventKind, OperationRunSchema } from "@agent-harness/core/operations/Run";
 import { AiMessageSource } from "@agent-harness/protocol/TranscriptMessages";
 import { AiToolCallSchema } from "../tools/Call";

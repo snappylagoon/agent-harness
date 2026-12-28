@@ -11,7 +11,7 @@ import {
   type AiExtension,
   type AiMessage,
 } from "@agent-harness/core/Authoring";
-import { CATALOG_TOOLS } from "@agent-harness/core/CatalogNames";
+import { CATALOG_TOOLS } from "@agent-harness/core/Authoring";
 import { SKILLS_TOOL } from "../tools/BuiltinNames";
 import { skillExpanded } from "../skills/Listing";
 import { STEP, hiddenIds } from "./Messages";

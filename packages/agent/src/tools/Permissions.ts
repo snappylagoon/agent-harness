@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { assertNever } from "@agent-harness/protocol/Never";
 import { repr, type AiCaller } from "@agent-harness/core/Authoring";
-import { sparseObject } from "@agent-harness/core/Base";
+import { sparseObject } from "@agent-harness/core/Authoring";
 import { autoApproved } from "./Approval";
 import { aiToolSpecNeedsApproval, type AiToolAccess, type AiToolSpec } from "./Contract";
 import { fnmatchCase } from "./Fnmatch";

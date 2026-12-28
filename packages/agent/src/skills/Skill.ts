@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import { JsonValueSchema } from "@agent-harness/core/Base";
+import { JsonValueSchema } from "@agent-harness/core/Authoring";
 import { AiPromptParameterSchema, AiPromptSchema, renderPrompt } from "@agent-harness/core/Prompt";
-import { AiToolSchema } from "@agent-harness/core/ToolDefinition";
+import { AiToolSchema } from "@agent-harness/core/Authoring";
 
 
 export const AiSkillSchema = z

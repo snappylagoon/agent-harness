@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import { AiAnswerSchema, AiApprovalAskSchema, AiQuestionAskSchema } from "@agent-harness/core/ask/index";
-import { AiCallerSchema } from "@agent-harness/core/Caller";
-import { AiMessageSchema } from "@agent-harness/core/Messages";
+import { AiAnswerSchema, AiApprovalAskSchema, AiQuestionAskSchema } from "@agent-harness/core/Authoring";
+import { AiCallerSchema } from "@agent-harness/core/Authoring";
+import { AiMessageSchema } from "@agent-harness/core/Authoring";
 import { AiToolCallSchema } from "../tools/Call";
 import { AiTurnSpendSchema } from "./Context";
 

@@ -19,7 +19,7 @@ import { adaptReasoningEffort, AI_REASONING_EFFORTS, aiReasoningEffortOf, LOCAL_
 import { AiTurnOutcome } from "./records/Outcome";
 import type { AiAgentResponse } from "./Response";
 import { aiAgentResponseOutputText } from "./Response";
-import type { AiCaller } from "@agent-harness/core/Caller";
+import type { AiCaller } from "@agent-harness/core/Authoring";
 import type { AiApprover } from "./tools/Approval";
 import {
   AiToolAccess,

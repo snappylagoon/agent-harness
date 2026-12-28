@@ -8,7 +8,7 @@ import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 
 import type { AiTool } from "@agent-harness/core/ToolDefinition";
 import { aiToolErrorForModel } from "./Contract";
-import { mcpToolName } from "@agent-harness/core/McpNames";
+import { mcpToolName } from "@agent-harness/core/Authoring";
 
 import { ASK_TOOL_APPROVAL } from "./ServeContract";
 import type { ServeOptions } from "./ServeContract";

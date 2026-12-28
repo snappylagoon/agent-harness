@@ -1,6 +1,6 @@
 
-import { AiRole, aiMessageText } from "@agent-harness/core/Messages";
-import type { AiMessage } from "@agent-harness/core/Messages";
+import { AiRole, aiMessageText } from "@agent-harness/core/Authoring";
+import type { AiMessage } from "@agent-harness/core/Authoring";
 import type { AiToolCall } from "../tools/Call";
 import type { AiBudgetRemaining } from "../events/Kinds";
 import { aiAgentContextCalls } from "../records/Context";

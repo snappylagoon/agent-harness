@@ -1,7 +1,7 @@
 
 import type { z } from "zod";
 
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
+import { AiCallErrorKind } from "@agent-harness/core/Authoring";
 import {
   type AiCallError,
   defaultClient,

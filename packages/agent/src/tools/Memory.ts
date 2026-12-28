@@ -2,8 +2,8 @@ import { yamlText } from "@agent-harness/core/Yaml";
 import { z } from "zod";
 
 import { TimedOut, withTimeout } from "@agent-harness/core/Async";
-import { MAX_TAGS, checkedTags } from "@agent-harness/core/MemoryTags";
-import type { AiCaller } from "@agent-harness/core/Caller";
+import { MAX_TAGS, checkedTags } from "@agent-harness/core/Authoring";
+import type { AiCaller } from "@agent-harness/core/Authoring";
 import { modelSchemaOf } from "./Ask";
 import {
   AiToolAccess,

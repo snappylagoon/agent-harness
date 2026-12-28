@@ -5,7 +5,7 @@ import type { AgentTerminalPort } from "@agent-harness/core";
 import { z } from "zod";
 
 import { systemClock, type IClock } from "@agent-harness/core/Clock";
-import { shown } from "@agent-harness/core/Truncate";
+import { shown } from "@agent-harness/core/Authoring";
 import { AiToolAccess, AiToolApproval, AiToolErrorKind } from "./Contract";
 import { registerFileRead, registerFileWrite } from "./FileTools";
 import { BuiltinTool, CANDIDATE_TOOLS, DEFAULT_BUILTIN_TOOLS, PROCESS_TOOLS, TERMINAL_TOOLS } from "./BuiltinNames";

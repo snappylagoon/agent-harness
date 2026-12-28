@@ -1,5 +1,5 @@
 
-import { AiAnswerInvalid, checkAnswer } from "@agent-harness/core/ask/index";
+import { AiAnswerInvalid, checkAnswer } from "@agent-harness/core/Authoring";
 import {
   type AiAnswer,
   type AiCaller,
@@ -11,9 +11,9 @@ import {
   aiMessageFromText,
   type AiMessage,
 } from "@agent-harness/core";
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import { aiCallError, aiMessagesOpenToolUseIds } from "@agent-harness/core/generation/index";
-import { aiMessageWithCaller, aiMessageWithId } from "@agent-harness/core/Messages";
+import { AiCallErrorKind } from "@agent-harness/core/Authoring";
+import { aiCallError, aiMessagesOpenToolUseIds } from "@agent-harness/core/Authoring";
+import { aiMessageWithCaller, aiMessageWithId } from "@agent-harness/core/Authoring";
 import { HOST_TOOL_GROUP } from "./Catalog";
 import { SKILLS_TOOL } from "./SkillsTool";
 import { BuiltinTool, FILE_TOOLS } from "./tools/BuiltinNames";

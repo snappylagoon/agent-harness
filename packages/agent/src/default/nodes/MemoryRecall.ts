@@ -1,6 +1,6 @@
 import { AiUsageSchema, aiMessageModelText, OPERATIONS, promptTokens } from "@agent-harness/core";
 import type { AiRecallChoice } from "@agent-harness/core/operations/Results";
-import { OperationRunStatus, OperationSkipReason, OperationTrigger } from "@agent-harness/core/operations/Run";
+import { OperationRunStatus, OperationSkipReason, OperationTrigger } from "@agent-harness/core/Authoring";
 import { AiNode, AiNodeOutput } from "../../engine/Node";
 import type { AiNodeInput } from "../../engine/Node";
 import type { AiGraphStep } from "../../engine/Step";

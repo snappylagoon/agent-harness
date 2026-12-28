@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-import { AiCallerSchema } from "@agent-harness/core/Caller";
-import { AiCallErrorSchema } from "@agent-harness/core/Errors";
-import { AiUsageSchema } from "@agent-harness/core/generation/index";
-import { AiMessageSchema, AiRole, aiMessageText } from "@agent-harness/core/Messages";
+import { AiCallerSchema } from "@agent-harness/core/Authoring";
+import { AiCallErrorSchema } from "@agent-harness/core/Authoring";
+import { AiUsageSchema } from "@agent-harness/core/Authoring";
+import { AiMessageSchema, AiRole, aiMessageText } from "@agent-harness/core/Authoring";
 import { AiAgentIdentitySchema } from "./AgentIdentity";
 import { AiTurnCauseSchema, safeCauseOfEnd } from "./records/Cause";
 import { AiAgentContextSchema, AiBudgetDimensionSchema, AiTurnSpendSchema } from "./records/Context";

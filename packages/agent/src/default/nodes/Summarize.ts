@@ -16,9 +16,9 @@ import {
   OPERATIONS,
   AiErrorCode,
 } from "@agent-harness/core";
-import type { AiTokenCounter } from "@agent-harness/core/Tokens";
-import { saidBlock } from "@agent-harness/core/operations/index";
-import { OperationRunStatus, OperationSkipReason, OperationTrigger } from "@agent-harness/core/operations/Run";
+import type { AiTokenCounter } from "@agent-harness/core/Authoring";
+import { saidBlock } from "@agent-harness/core/Authoring";
+import { OperationRunStatus, OperationSkipReason, OperationTrigger } from "@agent-harness/core/Authoring";
 import { AiNode, AiNodeOutput } from "../../engine/Node";
 import type { AiNodeInput } from "../../engine/Node";
 import type { AiGraphStep } from "../../engine/Step";

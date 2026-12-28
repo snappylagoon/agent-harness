@@ -17,9 +17,9 @@ import {
   title,
   turnSummary,
 } from "@agent-harness/core";
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import { aiCallError } from "@agent-harness/core/generation/index";
-import { selectionKnobs } from "@agent-harness/core/generation/Selection";
+import { AiCallErrorKind } from "@agent-harness/core/Authoring";
+import { aiCallError } from "@agent-harness/core/Authoring";
+import { selectionKnobs } from "@agent-harness/core/Authoring";
 import type { AiTextSelection } from "@agent-harness/core/generation/Selection";
 import { classify, decide } from "@agent-harness/core/operations/index";
 import type { AiOperationInput } from "@agent-harness/core/operations/Inputs";

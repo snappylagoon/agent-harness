@@ -1,6 +1,6 @@
 
 import { assertNever } from "@agent-harness/protocol/Never";
-import type { AiCaller } from "@agent-harness/core/Caller";
+import type { AiCaller } from "@agent-harness/core/Authoring";
 
 export const AiJobState = {
   Running: "running",

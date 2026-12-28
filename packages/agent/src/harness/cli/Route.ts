@@ -1,9 +1,9 @@
 
 import { z } from "zod";
 
-import type { AiCallError } from "@agent-harness/core/Errors";
-import type { IAiGenerator } from "@agent-harness/core/Execution";
-import type { AiResolvedModel } from "@agent-harness/core/models/index";
+import type { AiCallError } from "@agent-harness/core/Authoring";
+import type { IAiGenerator } from "@agent-harness/core/Authoring";
+import type { AiResolvedModel } from "@agent-harness/core/Authoring";
 
 export const AiHarnessProfileSchema = z
   .strictObject({

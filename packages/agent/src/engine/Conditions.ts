@@ -1,8 +1,8 @@
 
 import { withTimeout } from "@agent-harness/core/Async";
-import { repr } from "@agent-harness/core/Base";
-import { aiMessageExtensions, aiMessageToolUses } from "@agent-harness/core/Messages";
-import type { AiStopReason } from "@agent-harness/core/generation/index";
+import { repr } from "@agent-harness/core/Authoring";
+import { aiMessageExtensions, aiMessageToolUses } from "@agent-harness/core/Authoring";
+import type { AiStopReason } from "@agent-harness/core/Authoring";
 import { AiClassifiedExtension, AiDecidedExtension, titled } from "../records/Messages";
 import { exhaustedBy } from "./Budget";
 import type { AiMove } from "./Move";

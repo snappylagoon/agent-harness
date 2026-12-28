@@ -1,5 +1,5 @@
 
-import { AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
+import { AiRole, aiMessageFromText } from "@agent-harness/core/Authoring";
 import { aiJobStateTerminal } from "./tools/Jobs";
 import type { AiJobRecord, AiJobStart, IAiJobHost } from "./tools/Jobs";
 import { jobResultText } from "./tools/Jobs";

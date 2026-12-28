@@ -1,8 +1,8 @@
 
 import { requestShape } from "../../records/RequestShape";
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import { AiStopReason, aiCallError, isAiCallError, log } from "@agent-harness/core/generation/index";
-import { aiMessageSkills, aiMessageToolUses, aiMessageWithId } from "@agent-harness/core/Messages";
+import { AiCallErrorKind } from "@agent-harness/core/Authoring";
+import { AiStopReason, aiCallError, isAiCallError, log } from "@agent-harness/core/Authoring";
+import { aiMessageSkills, aiMessageToolUses, aiMessageWithId } from "@agent-harness/core/Authoring";
 import type { AiMessage } from "@agent-harness/core";
 import { WRAP_UP_TEXT, wrapUpReached } from "../../engine/Budget";
 import { announceCacheMiss } from "../../engine/CacheMiss";

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import { AiRole, AiMessageSchema } from "@agent-harness/core/Messages";
-import type { AiMessage } from "@agent-harness/core/Messages";
+import { AiRole, AiMessageSchema } from "@agent-harness/core/Authoring";
+import type { AiMessage } from "@agent-harness/core/Authoring";
 
 import { compactionsOf, summariesOf } from "./records/Messages";
 

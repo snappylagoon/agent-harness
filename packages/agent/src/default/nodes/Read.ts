@@ -1,6 +1,6 @@
 
-import { AiRole, aiMessageText } from "@agent-harness/core/Messages";
-import type { AiMessage } from "@agent-harness/core/Messages";
+import { AiRole, aiMessageText } from "@agent-harness/core/Authoring";
+import type { AiMessage } from "@agent-harness/core/Authoring";
 import { aiAgentContextSentMessages } from "../../records/Context";
 import type { AiAgentContext } from "../../records/Context";
 import { hiddenIds } from "../../records/Messages";

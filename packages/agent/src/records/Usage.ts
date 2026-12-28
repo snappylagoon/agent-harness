@@ -1,5 +1,5 @@
-import { AiUsageSchema } from "@agent-harness/core/generation/index";
-import type { AiUsage } from "@agent-harness/core/generation/index";
+import { AiUsageSchema } from "@agent-harness/core/Authoring";
+import type { AiUsage } from "@agent-harness/core/Authoring";
 
 export const ZERO_USAGE: AiUsage = AiUsageSchema.parse({ inputTokens: 0, outputTokens: 0 });
 

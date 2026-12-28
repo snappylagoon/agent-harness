@@ -1,5 +1,5 @@
 
-import { shown } from "@agent-harness/core/Truncate";
+import { shown } from "@agent-harness/core/Authoring";
 
 export const MAX_OUTPUT_CHARS = 100_000;
 

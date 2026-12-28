@@ -1,8 +1,8 @@
 
 import { type AiCaller, type AiCallError, ENDPOINT_KINDS, type OperationId, AiErrorCode, type AiPrompt } from "@agent-harness/core";
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import { aiCallError } from "@agent-harness/core/generation/index";
-import { selectionKnobs } from "@agent-harness/core/generation/Selection";
+import { AiCallErrorKind } from "@agent-harness/core/Authoring";
+import { aiCallError } from "@agent-harness/core/Authoring";
+import { selectionKnobs } from "@agent-harness/core/Authoring";
 import type { AiTextSelection } from "@agent-harness/core/generation/Selection";
 import type { AiGraphStep } from "../../engine/Step";
 import { withSourcePrompt } from "../../prompts/Source";

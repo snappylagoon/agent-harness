@@ -1,6 +1,6 @@
 import type { DecisionsRequest, DecisionsResult } from "@agent-harness/openrouter";
 
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
+import { AiCallErrorKind } from "@agent-harness/core/Authoring";
 import {
   type AiCallError,
   AiErrorCode,
@@ -21,8 +21,8 @@ import {
   conversationOf,
   type OperationId,
 } from "@agent-harness/core";
-import { aiCallError } from "@agent-harness/core/generation/index";
-import type { AiUsage } from "@agent-harness/core/generation/index";
+import { aiCallError } from "@agent-harness/core/Authoring";
+import type { AiUsage } from "@agent-harness/core/Authoring";
 import type { ExecutorAnswer, ExecutorCall, ExecutorMap, IOperationExecutor } from "./Executor";
 import { permissionQuestionText } from "./Chat";
 import { extractionExecutors } from "./Extractions";

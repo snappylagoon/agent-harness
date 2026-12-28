@@ -20,12 +20,12 @@ import {
   saidBlock,
 } from "@agent-harness/core/Authoring";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import { aiCallError, aiConversationIssue, aiMessagesCloseOpenToolCalls, aiMessagesOpenToolUseIds } from "@agent-harness/core/generation/index";
-import type { AiUsage } from "@agent-harness/core/generation/index";
-import { aiMessageWithId } from "@agent-harness/core/Messages";
-import { AiPromptError } from "@agent-harness/core/Prompt";
-import { type AiTokenCounter, toolDefinitionTokens } from "@agent-harness/core/Tokens";
+import { AiCallErrorKind } from "@agent-harness/core/Authoring";
+import { aiCallError, aiConversationIssue, aiMessagesCloseOpenToolCalls, aiMessagesOpenToolUseIds } from "@agent-harness/core/Authoring";
+import type { AiUsage } from "@agent-harness/core/Authoring";
+import { aiMessageWithId } from "@agent-harness/core/Authoring";
+import { AiPromptError } from "@agent-harness/core/Authoring";
+import { type AiTokenCounter, toolDefinitionTokens } from "@agent-harness/core/Authoring";
 import type { AiTool } from "@agent-harness/core/ToolDefinition";
 import { InstructionSourceKind } from "../hooks/events/InstructionsLoaded";
 import { aiSkillRender, aiSkillRendersWithoutInputs, AiSkillSchema } from "../skills/Skill";

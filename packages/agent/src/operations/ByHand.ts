@@ -10,7 +10,7 @@ import {
 } from "@agent-harness/core";
 import type { AiClassification, AiCommitSummary, AiDecision, AiFacts, AiSummary, AiTitle, AiTurnSummary } from "@agent-harness/core/operations/index";
 import type { AiOperationInput } from "@agent-harness/core/operations/Inputs";
-import { OperationTrigger } from "@agent-harness/core/operations/Run";
+import { OperationTrigger } from "@agent-harness/core/Authoring";
 import { isAgentContext, sentMessagesOf } from "../AgentSupport";
 import { compactContext } from "../default/nodes/Summarize";
 import type { CompactionOutcome } from "../default/nodes/Summarize";

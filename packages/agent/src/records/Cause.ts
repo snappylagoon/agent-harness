@@ -2,13 +2,13 @@ import { z } from "zod";
 
 import { assertNever } from "@agent-harness/protocol/Never";
 
-import { JsonValueSchema } from "@agent-harness/core/Base";
+import { JsonValueSchema } from "@agent-harness/core/Authoring";
 import type { JsonValue } from "@agent-harness/core/Base";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import type { AiCallError } from "@agent-harness/core/Errors";
-import { AiStopReason } from "@agent-harness/core/generation/index";
-import { AiRole } from "@agent-harness/core/Messages";
+import { AiCallErrorKind } from "@agent-harness/core/Authoring";
+import type { AiCallError } from "@agent-harness/core/Authoring";
+import { AiStopReason } from "@agent-harness/core/Authoring";
+import { AiRole } from "@agent-harness/core/Authoring";
 import { AiBudgetDimension, aiTurnSpendBudgetedTokens } from "./Context";
 import type { AiAgentContext } from "./Context";
 import { AiGeneratedExtension, latest } from "./Messages";

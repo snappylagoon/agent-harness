@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { AiUsageSchema } from "@agent-harness/core/generation/index";
+import { AiUsageSchema } from "@agent-harness/core/Authoring";
 import {
   AiRole,
   aiMessageExtensions,
@@ -8,9 +8,9 @@ import {
   aiMessageToolResults,
   aiMessageToolUses,
   defineExtension,
-} from "@agent-harness/core/Messages";
-import type { AiMessage } from "@agent-harness/core/Messages";
-import { promptTokens } from "@agent-harness/core/Tokens";
+} from "@agent-harness/core/Authoring";
+import type { AiMessage } from "@agent-harness/core/Authoring";
+import { promptTokens } from "@agent-harness/core/Authoring";
 import { MEMORY_LEAD, MEMORY_TOOL, MemoryOp, memoryOpOf, statementsIn } from "../tools/Memory";
 import { ZERO_USAGE } from "./Usage";
 

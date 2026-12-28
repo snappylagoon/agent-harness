@@ -1,7 +1,7 @@
 import { z } from "zod";
 
-import { dropNulls, sparseObject } from "@agent-harness/core/Base";
-import type { MergeRules } from "@agent-harness/core/Base";
+import { dropNulls, sparseObject } from "@agent-harness/core/Authoring";
+import type { MergeRules } from "@agent-harness/core/Authoring";
 import {
   AiResolvedTextSettingsSchema,
   QuestionKind,
@@ -19,9 +19,9 @@ import {
   type AiPrompt,
   type DecisionJsonMode,
 } from "@agent-harness/core/Authoring";
-import { AiTextGenerationSettingsObject } from "@agent-harness/core/generation/Settings";
-import type { AiResolvedTextSettings } from "@agent-harness/core/generation/Settings";
-import { AiPromptSchema } from "@agent-harness/core/Prompt";
+import { AiTextGenerationSettingsObject } from "@agent-harness/core/Authoring";
+import type { AiResolvedTextSettings } from "@agent-harness/core/Authoring";
+import { AiPromptSchema } from "@agent-harness/core/Authoring";
 
 
 export const INHERIT_MODEL = "inherit";

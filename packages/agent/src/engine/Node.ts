@@ -1,8 +1,8 @@
 
-import { repr } from "@agent-harness/core/Base";
-import type { AiCallError } from "@agent-harness/core/Errors";
-import { AiRole } from "@agent-harness/core/Messages";
-import type { AiMessage } from "@agent-harness/core/Messages";
+import { repr } from "@agent-harness/core/Authoring";
+import type { AiCallError } from "@agent-harness/core/Authoring";
+import { AiRole } from "@agent-harness/core/Authoring";
+import type { AiMessage } from "@agent-harness/core/Authoring";
 import { AiGraphEnteredEvent, AiGraphExitedEvent } from "../events/Kinds";
 import type { AiTurnCause } from "../records/Cause";
 import type { AiAgentContext } from "../records/Context";

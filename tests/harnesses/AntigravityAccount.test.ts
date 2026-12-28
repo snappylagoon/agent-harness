@@ -2,10 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   ANTIGRAVITY_DIALECT,
-  ANTIGRAVITY_RUNTIME_BUILD_ENV,
   AcpHarness,
-  antigravityBuildRuntime,
-  captureAntigravityRuntime,
   parseAntigravityAccountUsage,
   parseAntigravityModels,
 } from "@agent-harness/harnesses";
@@ -98,26 +95,6 @@ describe("parseAntigravityModels", () => {
       ["gemini-4-neon-high", 1048576, 65536],
       ["gemini-4-carbon-low", 1048576, 32768],
     ]);
-  });
-});
-
-describe("antigravityRuntime", () => {
-  test("captures non-secret environment references and prepends ~/.gemini/bin to PATH", () => {
-    const runtime = captureAntigravityRuntime({
-      HOME: "/home/alice",
-      USERPROFILE: "/home/alice",
-      GEMINI_API_KEY: "secret-should-not-pass",
-      OPENAI_API_KEY: "secret-should-not-pass",
-    });
-    expect(runtime.env.GEMINI_API_KEY).toBeUndefined();
-    expect(runtime.env.OPENAI_API_KEY).toBeUndefined();
-    expect(runtime.env.PATH).toContain(".gemini");
-  });
-
-  test("antigravityBuildRuntime rejects invalid serialized references", () => {
-    expect(() =>
-      antigravityBuildRuntime({ [ANTIGRAVITY_RUNTIME_BUILD_ENV]: JSON.stringify({ command: ["agy"], env: { GEMINI_API_KEY: "nope" } }) }),
-    ).toThrow("Invalid Antigravity runtime references");
   });
 });
 

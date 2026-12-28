@@ -4,7 +4,7 @@
 
 ## Windows local managed resources
 
-The engine bundle captures non-secret Codex installation and home references before build environment scrubbing (`codex/Runtime.ts`, `AGENT_HARNESS_CODEX_RUNTIME`). The managed child still launches with a cleared environment; only Codex's own probe, discovery, account turn and sign-in terminal receive its allow-listed runtime references. No token, API key or credential file is embedded. Prepare from the shell with the intended CLI and `CODEX_HOME`; rebuild after changing those references. See [SUBSCRIPTION_HARNESSES.md](SUBSCRIPTION_HARNESSES.md).
+The engine bundle does not capture any CLI location. Codex, Claude Code, Grok, Antigravity and Pi are found at run time (`availability/CliRuntime.ts`, [HARNESSES.md](HARNESSES.md)) from a rebuilt PATH, with an allow-listed environment: no token, API key or credential file is read or embedded, and an install after the build is seen. See [SUBSCRIPTION_HARNESSES.md](SUBSCRIPTION_HARNESSES.md).
 
 If Bun refuses the cache-directory rename with `EPERM`, preparation uses a bounded Windows PowerShell move after checking both paths remain under the managed resource root. An existing destination is refused.
 

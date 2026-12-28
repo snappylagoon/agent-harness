@@ -1,7 +1,6 @@
 import { CliHarness, type CliHarnessOptions } from "@agent-harness/agent/harness/cli/Harness";
-import { AiCallErrorKind, AiErrorCode, AiResolvedTextSettingsSchema, aiCallError, aiReasoningEffortToStandard } from "@agent-harness/core";
-import { adaptReasoningEffort } from "@agent-harness/core/ModelSelection";
 import { ClaudeCodeBinding } from "../bindings/ClaudeCode";
+import { applyTurnSettings, catalogueModelRefusal, isAppliedTurnSettings } from "../TurnSettings";
 
 /** A name the CLI takes by itself (`sonnet`, `claude-sonnet-5`, `opus[1m]`), not a catalogue address (`provider:model`). */
 const NATIVE_MODEL = /^[a-zA-Z0-9][\w./[\]-]{0,127}$/;
@@ -17,15 +16,12 @@ export class ClaudeCodeHarness extends CliHarness {
     if (this.address !== null) return null;
     delete this.options.model;
     delete this.options.effort;
-    if (NATIVE_MODEL.test(model)) this.options.model = model;
-    const result = AiResolvedTextSettingsSchema.safeParse({ modelId: model, maxOutputTokens: 8192, ...values });
-    if (!result.success) {
-      return aiCallError({ kind: AiCallErrorKind.Request, code: AiErrorCode.InvalidRequest, message: "Invalid Claude Code turn settings", retryable: false });
-    }
-    if (result.data.reasoning !== undefined) {
-      const effort = adaptReasoningEffort(result.data.reasoning, { supportedEfforts: EFFORTS });
-      if (effort !== undefined) this.options.effort = aiReasoningEffortToStandard(effort);
-    }
-    return result.data;
+    // An empty model is the CLI's own default. A name it cannot take (a catalogue address) is refused, not ignored.
+    if (model !== "" && !NATIVE_MODEL.test(model)) return catalogueModelRefusal("Claude Code", model);
+    const applied = applyTurnSettings({ label: "Claude Code", model: model === "" ? null : model, reportedModel: model === "" ? "claude-code" : model, values, efforts: { supportedEfforts: EFFORTS } });
+    if (!isAppliedTurnSettings(applied)) return applied;
+    if (applied.model !== null) this.options.model = applied.model;
+    if (applied.effort !== null) this.options.effort = applied.effort;
+    return applied.settings;
   }
 }

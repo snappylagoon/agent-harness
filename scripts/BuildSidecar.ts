@@ -4,8 +4,6 @@ import { WORKERS } from "../packages/core/src/Workers";
 import { gitBuildId, givenBuildId } from "../apps/agent-harness-api/src/Version";
 import { publishSwapFile, swapDigest } from "./selfedit/SwapFiles";
 import { SwapArtifactKind, scriptBundleManifestSchema } from "./selfedit/Artifacts";
-import { antigravityBuildRuntime } from "../packages/harnesses/src/acp/AntigravityRuntime";
-import { codexBuildRuntime } from "../packages/harnesses/src/codex/Runtime";
 import { writeGeneratedLocalModules } from "./LocalModules";
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -59,7 +57,7 @@ const bundle = (entrypoints: string[], entryName: string): Promise<Bun.BuildOutp
   ...(flag("--record-inputs") ? { metafile: true } : {}),
   minify: flag("--minify"),
   sourcemap: flag("--sourcemap") ? "inline" : "none",
-  define: { __ANTIGRAVITY_RUNTIME__: JSON.stringify(scripted ? antigravityBuildRuntime() : null), __CODEX_RUNTIME__: JSON.stringify(scripted ? codexBuildRuntime() : null), __BUILD_ID__: JSON.stringify(buildId), __DEV_PORT__: JSON.stringify(scripted && /^\d{1,5}$/.test(process.env["AGENT_HARNESS_DEV_PORT"] ?? "") ? process.env["AGENT_HARNESS_DEV_PORT"] : ""), __DEV_AWS__: JSON.stringify(scripted && (process.env["AGENT_HARNESS_DEV_AWS_PROFILE"] ?? "") !== "" ? `${process.env["AGENT_HARNESS_DEV_AWS_PROFILE"]}\n${process.env["USERPROFILE"] ?? ""}` : ""), __DEFAULT_AGENT_MODEL__: JSON.stringify(scripted && (process.env["AGENT_HARNESS_DEFAULT_AGENT_MODEL"] ?? "") !== "" ? process.env["AGENT_HARNESS_DEFAULT_AGENT_MODEL"] : ""), __OPERATION_MODELS__: JSON.stringify(scripted && (process.env["AGENT_HARNESS_OPERATION_MODELS"] ?? "") !== "" ? process.env["AGENT_HARNESS_OPERATION_MODELS"] : "") },
+  define: { __BUILD_ID__: JSON.stringify(buildId), __DEV_PORT__: JSON.stringify(scripted && /^\d{1,5}$/.test(process.env["AGENT_HARNESS_DEV_PORT"] ?? "") ? process.env["AGENT_HARNESS_DEV_PORT"] : ""), __DEV_AWS__: JSON.stringify(scripted && (process.env["AGENT_HARNESS_DEV_AWS_PROFILE"] ?? "") !== "" ? `${process.env["AGENT_HARNESS_DEV_AWS_PROFILE"]}\n${process.env["USERPROFILE"] ?? ""}` : ""), __DEFAULT_AGENT_MODEL__: JSON.stringify(scripted && (process.env["AGENT_HARNESS_DEFAULT_AGENT_MODEL"] ?? "") !== "" ? process.env["AGENT_HARNESS_DEFAULT_AGENT_MODEL"] : ""), __OPERATION_MODELS__: JSON.stringify(scripted && (process.env["AGENT_HARNESS_OPERATION_MODELS"] ?? "") !== "" ? process.env["AGENT_HARNESS_OPERATION_MODELS"] : "") },
   external: ["playwright-core"],
   plugins: [
     {

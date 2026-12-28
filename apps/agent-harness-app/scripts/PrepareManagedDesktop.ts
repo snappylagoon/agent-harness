@@ -7,9 +7,7 @@ import { stageActiveManagedGeneration } from "./ManagedActiveResources";
 import { ManagedPreparationCache, buildKey, fileDigest, treeDigest } from "./ManagedPreparationCache";
 import { gitBuildId } from "../../agent-harness-api/src/Version";
 import { ENGINE_WORKER_ENTRY, packageEngine, planEngine } from "../../../scripts/PackageEngine";
-import { antigravityBuildEnvironment } from "../../../packages/harnesses/src/acp/AntigravityRuntime";
 import { localDigest } from "../../../scripts/LocalModules";
-import { codexBuildEnvironment } from "../../../packages/harnesses/src/codex/Runtime";
 
 const root = resolve(import.meta.dir, "../../.."), native = join(root, "apps/agent-harness-app/src-tauri");
 if (process.platform !== "win32" || process.arch !== "x64" || process.argv.length !== 2) throw new Error("managed_desktop_preparation_refused");
@@ -56,7 +54,7 @@ const workspaceKey = buildKey([inventory, resolverFiles.map(path => {
   return [path, existsSync(file) ? hash(file) : null];
 })]);
 for (const [role, entry] of [["driver", "scripts/selfedit/DesktopControllerEntry.ts"], ["engine", "apps/agent-harness-api/src/ManagedDesktopEntry.ts"]] as const) {
-  const extraEnv = role === "engine" ? { ...(process.env[MODEL_PROFILE_ENV] ? { [MODEL_PROFILE_ENV]: process.env[MODEL_PROFILE_ENV] } : {}), ...devAwsEnv(process.env), ...devPortEnv(process.env), ...defaultAgentModelEnv(root, process.env), ...operationModelsEnv(root, process.env), ...codexBuildEnvironment(process.env), ...antigravityBuildEnvironment(process.env) } : {};
+  const extraEnv = role === "engine" ? { ...(process.env[MODEL_PROFILE_ENV] ? { [MODEL_PROFILE_ENV]: process.env[MODEL_PROFILE_ENV] } : {}), ...devAwsEnv(process.env), ...devPortEnv(process.env), ...defaultAgentModelEnv(root, process.env), ...operationModelsEnv(root, process.env) } : {};
   await cacheStep(role, [buildId, workspaceKey, process.execPath, runtimeDigest, entry, extraEnv, role === "engine" ? localDigest(root, process.env) : null], async output => {
     mkdirSync(join(output, role));
     await run(`bundle ${role}`, process.execPath, ["--no-install", "--no-env-file", join(root, "scripts/BuildSidecar.ts"), join(root, entry), join(output, role, `${role}.js`), "--script", "--minify", "--record-inputs", "--build-id", buildId, ...(role === "engine" ? ["--registered-workers"] : [])], undefined, extraEnv);

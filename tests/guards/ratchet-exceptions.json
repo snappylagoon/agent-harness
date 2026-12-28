@@ -129,7 +129,7 @@
   "sm:nullableUseState": {},
   "bundleUrlLookup": {
     "packages/core/src/models/File.ts": 1,
-    "packages/harnesses/src/bindings/ClaudeCode.ts": 1,
+    "packages/harnesses/src/claude/CommandsHook.ts": 1,
     "packages/harnesses/src/bindings/Pi.ts": 1,
     "packages/host/src/speech/ChildEngine.ts": 1
   },

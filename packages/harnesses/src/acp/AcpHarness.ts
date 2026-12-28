@@ -8,6 +8,7 @@ import {
   aiReasoningEffortToStandard,
 } from "@agent-harness/core";
 import { adaptReasoningEffort } from "@agent-harness/core/ModelSelection";
+import { applyTurnSettings, isAppliedTurnSettings } from "../TurnSettings";
 import {
   AiCliHost,
   AiTurnOutcome,
@@ -145,18 +146,10 @@ export class AcpHarness extends AiSignalHarness {
     const chosen = typeof model === "string" && model !== "" && !model.includes(":") ? model : this.config.model ?? null;
     this.selectedModel = chosen;
     this.selectedThoughtLevel = null;
-    const result = AiResolvedTextSettingsSchema.safeParse({ modelId: chosen ?? model, maxOutputTokens: 8192, ...values });
-    if (!result.success) {
-      return aiCallError({ kind: AiCallErrorKind.Request, code: AiErrorCode.InvalidRequest, message: `Invalid ${this.config.dialect.displayName} turn settings`, retryable: false });
-    }
-    if (result.data.reasoning !== undefined) {
-      const effort = adaptReasoningEffort(result.data.reasoning, { supportedEfforts: ["low", "medium", "high", "xhigh"] });
-      if (effort !== undefined) {
-        const standard = aiReasoningEffortToStandard(effort);
-        this.selectedThoughtLevel = standard === "max" ? "xhigh" : standard;
-      }
-    }
-    return result.data;
+    const applied = applyTurnSettings({ label: this.config.dialect.displayName, model: chosen, reportedModel: chosen ?? model, values, efforts: { supportedEfforts: ["low", "medium", "high", "xhigh"] } });
+    if (!isAppliedTurnSettings(applied)) return applied;
+    this.selectedThoughtLevel = applied.effort === "max" ? "xhigh" : applied.effort;
+    return applied.settings;
   }
 
   override stop(): void {

@@ -133,9 +133,10 @@ const readOverride = (value: Dict | undefined, aspect: string, operation: string
 };
 
 /** How the engine runs an aspect, or one operation of it when two tabs share the aspect: the switch, the executors, the budget and the options. Not the prompts: they have their own part. */
-export function OperationSettings({ aspect, only, value, onChange }: { aspect: CatalogueAspect; only?: string } & Edit) {
+export function OperationSettings({ aspect, only, also, value, onChange }: { aspect: CatalogueAspect; only?: string; also?: string } & Edit) {
   const [runs, setRuns] = useState(false);
   const single = only === undefined ? undefined : aspect.operations.find((one) => one.operation === only);
+  const second = also === undefined ? undefined : aspect.operations.find((one) => one.operation === also);
   const scope = { aspect: aspect.id };
   const shared = sharedEndpoints(aspect);
   const first = aspect.operations[0];
@@ -146,7 +147,10 @@ export function OperationSettings({ aspect, only, value, onChange }: { aspect: C
     <SettingsCategory title={title} description={single === undefined ? aspect.description : aspect.description}>
       <div data-slot="operation-card" data-aspect={aspect.id} {...(single === undefined ? {} : { "data-operation": single.id })} className="flex flex-col gap-3">
         {single !== undefined ? (
-          <OperationFields aspect={aspect} operation={single} value={value} onChange={onChange} />
+          <>
+            <OperationFields aspect={aspect} operation={single} value={value} onChange={onChange} />
+            {second === undefined ? null : <OperationOverride aspect={aspect} operation={second} value={value} onChange={onChange} />}
+          </>
         ) : (
           <>
             <ScopeFields
@@ -178,6 +182,6 @@ export function OperationSettings({ aspect, only, value, onChange }: { aspect: C
 }
 
 /** The prompts of an aspect, or of one operation of it. */
-export function OperationPromptSettings({ aspect, only, value, onChange }: { aspect: CatalogueAspect; only?: string } & Edit) {
-  return <OperationPrompts aspect={aspect} {...(only === undefined ? {} : { only })} value={value} onChange={onChange} />;
+export function OperationPromptSettings({ aspect, only, also, value, onChange }: { aspect: CatalogueAspect; only?: string; also?: string } & Edit) {
+  return <OperationPrompts aspect={aspect} {...(only === undefined ? {} : { only })} {...(also === undefined ? {} : { also })} value={value} onChange={onChange} />;
 }

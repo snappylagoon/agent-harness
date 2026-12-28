@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -325,6 +325,9 @@ export class ClaudeCodeBinding implements IAiCliBinding {
     if (options.model !== undefined && options.model !== null) {
       argv.push("--model", String(options.model));
     }
+    if (typeof options.effort === "string") {
+      argv.push("--effort", options.effort);
+    }
     return argv;
   }
 
@@ -386,7 +389,8 @@ export class ClaudeCodeBinding implements IAiCliBinding {
       argv.push("--allowedTools", plan.allowed.join(","));
     }
     if (plan.commandRules.length > 0) {
-      argv.push("--settings", commandRulesSettings(plan));
+      // A bundled engine does not ship the hook: without it the rules cannot be checked, so the shell goes.
+      argv.push(...(existsSync(COMMANDS_HOOK) ? ["--settings", commandRulesSettings(plan)] : ["--disallowedTools", "Bash"]));
     }
     return argv;
   }

@@ -9,6 +9,7 @@ import * as commandsModels from "@agent-harness/plugin-commands/Models";
 import * as commandsSessions from "@agent-harness/plugin-commands/Sessions";
 import * as commandsTurns from "@agent-harness/plugin-commands/Turns";
 import * as harnessOwn from "@agent-harness/plugin-harnesses/AgentHarness";
+import * as harnessClaudeCode from "@agent-harness/plugin-harnesses/ClaudeCode";
 import * as harnessCodex from "@agent-harness/plugin-harnesses/Codex";
 import * as harnessAntigravity from "@agent-harness/plugin-harnesses/Antigravity";
 import * as harnessGrok from "@agent-harness/plugin-harnesses/Grok";
@@ -96,6 +97,7 @@ export const BUNDLED_MODULES: Readonly<Record<string, object>> = {
   "@agent-harness/plugin-commands/Sessions": commandsSessions,
   "@agent-harness/plugin-commands/Turns": commandsTurns,
   "@agent-harness/plugin-harnesses/AgentHarness": harnessOwn,
+  "@agent-harness/plugin-harnesses/ClaudeCode": harnessClaudeCode,
   "@agent-harness/plugin-harnesses/Codex": harnessCodex,
   "@agent-harness/plugin-harnesses/Antigravity": harnessAntigravity,
   "@agent-harness/plugin-harnesses/Grok": harnessGrok,

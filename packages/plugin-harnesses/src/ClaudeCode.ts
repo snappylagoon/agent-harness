@@ -1,6 +1,6 @@
-import { CLAUDE_CODE_CAPABILITIES, HarnessProbe, ClaudeCodeBinding } from "@agent-harness/harnesses";
+import { CLAUDE_CODE_CAPABILITIES, HarnessProbe, ClaudeCodeBinding, ClaudeCodeHarness } from "@agent-harness/harnesses";
 import { HarnessAvailability, HarnessId } from "@agent-harness/core";
-import { cliHarness } from "./Cli";
+import { cliHarnessConfig } from "./Cli";
 import { harnessPlugin } from "./Support";
 
 const probe = new HarnessProbe();
@@ -21,9 +21,11 @@ export default harnessPlugin({
   name: new ClaudeCodeBinding().name,
   description: "the claude CLI as the loop, with our tools reached over MCP",
   capabilities: CLAUDE_CODE_CAPABILITIES,
-  build: (options, plugin) =>
-    cliHarness(new ClaudeCodeBinding(), options, plugin, {
+  build: (options, plugin) => {
+    const binding = new ClaudeCodeBinding();
+    return new ClaudeCodeHarness(cliHarnessConfig(binding, options, plugin, {
       ambientWhenNamed: true,
       ...(plugin.command === undefined ? { signedOut } : {}),
-    }),
+    }), binding);
+  },
 });

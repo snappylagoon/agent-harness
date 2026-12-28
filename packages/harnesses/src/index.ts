@@ -14,6 +14,7 @@ import { CodexBinding } from "./codex/Binding";
 
 export { discoverClaudeModels, parseClaudeModels } from "./claude/Models";
 export { claudeCliRuntime, type ClaudeCliRuntime } from "./claude/Runtime";
+export { ClaudeCodeHarness } from "./claude/Harness";
 export { discoverCodexModels, readCodexAccountUsage, parseCodexAccountUsage, probeCodexQuota, type CodexAccountUsage, type CodexQuotaObserver } from "./codex/Account";
 export { codexRuntime, type CodexRuntime } from "./codex/Runtime";
 export { readClaudeAccountUsage, parseClaudeAccountUsage, type ClaudeAccountUsage } from "./claude/Account";

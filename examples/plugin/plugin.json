@@ -1,0 +1,12 @@
+{
+  "id": "example",
+  "title": "Example",
+  "description": "A minimal external plugin that gates bash commands with a pre_tool_use hook.",
+  "version": "0.1.0",
+  "category": "other",
+  "experimental": false,
+  "capabilities": [
+    "hooks_gate"
+  ],
+  "entry": "src/index.ts"
+}

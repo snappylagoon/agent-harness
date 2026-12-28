@@ -6,86 +6,14 @@ import { aiSkillInvoke } from "./skills/Invoke";
 import type { AiSkill } from "./skills/Skill";
 import { AiToolAccess } from "./tools/Contract";
 import { LocalRuntime } from "./tools/Local";
-import { CATALOG_TOOLS } from "@agent-harness/core/CatalogNames";
-import { yamlScalar } from "@agent-harness/core/Yaml";
 import { skillToolsFor } from "./Catalog";
-import { SkillsTaken, listSkillsText, resourceCounts, skillFileText } from "./SkillResources";
+import { SkillsTaken, listSkillsText, skillFileText } from "./SkillResources";
 import { SKILLS_TOOL } from "./tools/BuiltinNames";
+import { SKILL_MISSING, SKILL_UNLOADABLE } from "./skills/Listing";
 
 export { SKILLS_TOOL };
 
-export const SKILL_MISSING = "No skill named ";
-
-export const SKILL_UNLOADABLE = "The skill '";
-
-export function skillExpanded(output: string): boolean {
-  return !output.startsWith(SKILL_MISSING) && !output.startsWith(SKILL_UNLOADABLE);
-}
-
-export function skillsByName(skills: readonly AiSkill[]): AiSkill[] {
-  return [...skills].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-}
-
-export function onDemand(skills: readonly AiSkill[]): AiSkill[] {
-  return skillsByName(skills.filter((s) => s.loading === "on_demand" && !s.disableModelInvocation));
-}
-
-/**
- * A skill that names tools in `hiddenWhenToolsLoaded` is a stand-in for them. Transition rule, evaluated again each time
- * the list is built:
- *   field empty or absent                  -> never hidden
- *   every named tool is loaded             -> hidden (left out of the on-demand listing and the catalogue check)
- *   at least one named tool is not loaded  -> present
- * A tool that loads later in the turn hides the skill on the next evaluation; a tool that is no longer loaded shows it again.
- * A hidden skill still loads by name through the skills tool.
- */
-export function skillHidden(skill: Pick<AiSkill, "hiddenWhenToolsLoaded">, loaded: ReadonlySet<string>): boolean {
-  return skill.hiddenWhenToolsLoaded.length > 0 && skill.hiddenWhenToolsLoaded.every((tool) => loaded.has(tool));
-}
-
-export function visibleSkills<T extends Pick<AiSkill, "hiddenWhenToolsLoaded">>(skills: readonly T[], loaded: ReadonlySet<string>): T[] {
-  return skills.filter((skill) => !skillHidden(skill, loaded));
-}
-
-export const SKILL_LISTING_LIMITS = { descriptionChars: 1536, totalChars: 8000 } as const;
-
-const fitted = (text: string, room: number): string => (text.length <= room ? text : `${text.slice(0, Math.max(0, room - 1)).trimEnd()}…`);
-
-export function skillSummary(skill: Pick<AiSkill, "description" | "whenToUse">): string {
-  const full = skill.whenToUse === null ? skill.description : `${skill.description} ${skill.whenToUse}`.trim();
-  return fitted(full.replace(/\s+/g, " "), SKILL_LISTING_LIMITS.descriptionChars);
-}
-
-export function availableSkills(skills: readonly AiSkill[]): string {
-  const lines: string[] = [];
-  let used = 0;
-  let omitted = 0;
-  for (const s of skillsByName(skills)) {
-    const description = skillSummary(s);
-    const counts = Object.entries(resourceCounts(s)).map(([kind, n]) => `${n} ${kind}`).join(", ");
-    const bare = `  - name: ${yamlScalar(s.name)}`;
-    const withText = [
-      bare,
-      ...(description === "" ? [] : [`    description: ${yamlScalar(description)}`]),
-      ...(counts === "" ? [] : [`    resources: ${yamlScalar(counts)}`]),
-    ].join("\n");
-    const entry = used + withText.length <= SKILL_LISTING_LIMITS.totalChars ? withText : bare;
-    if (used + entry.length > SKILL_LISTING_LIMITS.totalChars * 2) {
-      omitted += 1;
-      continue;
-    }
-    lines.push(entry);
-    used += entry.length;
-  }
-  const header = lines.length === 0 ? "available_skills: []" : `available_skills:\n${lines.join("\n")}`;
-  const more = omitted > 0
-    ? `\nmore: ${yamlScalar(`${omitted} more skills are not listed; call the \`${SKILLS_TOOL}\` tool with a name to load one.`)}`
-    : "";
-  return (
-    `${header}${more}\n\n` +
-    `Before following a skill, call the \`${SKILLS_TOOL}\` tool with its name to load its full instructions. A skill that is not listed is found with \`${SKILLS_TOOL}\` op \`list\`.`
-  );
-}
+export { SKILL_MISSING, SKILL_UNLOADABLE, skillExpanded, skillsByName, onDemand, skillHidden, visibleSkills, SKILL_LISTING_LIMITS, skillSummary, availableSkills } from "./skills/Listing";
 
 export function skillsRuntime(skills: readonly AiSkill[], taken: SkillsTaken = new SkillsTaken()): LocalRuntime {
   const byName = new Map(skills.map((s) => [s.name, s] as const));

@@ -30,7 +30,7 @@ import type { AiTool } from "@agent-harness/core/ToolDefinition";
 import { InstructionSourceKind } from "../hooks/events/InstructionsLoaded";
 import { aiSkillRender, aiSkillRendersWithoutInputs, AiSkillSchema } from "../skills/Skill";
 import type { AiToolCall } from "../tools/Call";
-import { availableSkills, onDemand, skillsByName, visibleSkills } from "../SkillsTool";
+import { availableSkills, onDemand, skillsByName, visibleSkills } from "../skills/Listing";
 import { callsOf } from "./Calls";
 import { withCatalog, withSkillsNote } from "./Catalog";
 import { cutToolResults, dedupeSkillParts } from "../engine/Shrink";

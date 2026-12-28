@@ -21,7 +21,7 @@ import {
   type AiToolSpec,
   type IAiToolRuntime,
 } from "./Contract";
-import { validationMessage } from "./Local";
+import { validationMessage } from "./Errors";
 import { SEARCH_MODES, SearchMode } from "@agent-harness/core/SearchMode";
 
 export const MEMORY_TOOL = "memory";

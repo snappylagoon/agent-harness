@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useImperativeHandle, useReducer, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent, ReactNode, Ref, RefObject, UIEvent, WheelEvent } from "react";
 
 import { MessageScroller, MessageScrollerButton, MessageScrollerProvider, MessageScrollerViewport, useMessageScroller, useMessageScrollerScrollable } from "@/components/ui/message-scroller";
@@ -12,7 +12,8 @@ import type { FollowEvent, FollowState } from "./ScrollFollow";
 
 
 type Props = {
-  readonly onEarlier?: (() => void) | undefined;
+  readonly onEarlier?: (() => Promise<boolean>) | undefined;
+  readonly firstTurnId?: string | undefined;
   readonly className?: string;
   readonly viewportClassName?: string;
   readonly viewportStyle?: CSSProperties;
@@ -29,6 +30,7 @@ type Props = {
 };
 
 export type TranscriptScrollerHandle = {
+  readonly showEarlier: () => void;
   readonly scrollToEnd: () => void;
   /** Animate to the end after a send, so the sent message rises to the top of the free area. At once under reduced motion. */
   readonly scrollToSent: () => void;
@@ -94,7 +96,7 @@ function ours(viewport: HTMLElement, top: number, pending: Pending): boolean {
   return top <= pending.settledTop + 1 || Math.abs(top - edge) <= 1;
 }
 
-export function TranscriptScroller({ onEarlier, className, viewportClassName, viewportStyle, buttonStyle, children, overlay, handle, sending, ready, arrived }: Props) {
+export function TranscriptScroller({ firstTurnId, onEarlier, className, viewportClassName, viewportStyle, buttonStyle, children, overlay, handle, sending, ready, arrived }: Props) {
   const [state, dispatch] = useReducer(reduceFollow, FOLLOWING);
   const [jump, setJump] = useState<ScrollJump | null>(null);
   const previousTop = useRef(0);
@@ -114,6 +116,36 @@ export function TranscriptScroller({ onEarlier, className, viewportClassName, vi
     dispatch(event);
     renderPin();
   }, []);
+
+  // Idle -> awaiting prepend -> idle after layout (or immediately on a failed read).
+  // Keep the same turn in view even if the user keeps scrolling during the read.
+  const prepend = useRef<{ firstTurnId: string | undefined; anchor: HTMLElement | null; offset: number; height: number; top: number } | null>(null);
+  const showEarlier = useCallback(() => {
+    const node = viewport.current;
+    if (!node || !onEarlier || prepend.current) return;
+    send({ type: FollowEventType.JumpedAway });
+    const anchor = node.querySelector<HTMLElement>("[data-turn]");
+    const top = node.scrollTop;
+    previousTop.current = top;
+    const pending = { firstTurnId, anchor, offset: anchor?.getBoundingClientRect().top ?? 0, height: node.scrollHeight, top };
+    prepend.current = pending;
+    void onEarlier().then(applied => {
+      if (!applied && prepend.current === pending) prepend.current = null;
+    });
+  }, [firstTurnId, onEarlier, send]);
+  useLayoutEffect(() => {
+    const pending = prepend.current;
+    const node = viewport.current;
+    if (!pending || !node || firstTurnId === pending.firstTurnId) return;
+    prepend.current = null;
+    const movement = previousTop.current - pending.top;
+    if (pending.anchor && node.contains(pending.anchor)) {
+      node.scrollTop += pending.anchor.getBoundingClientRect().top - pending.offset + movement;
+    } else {
+      node.scrollTop = previousTop.current + node.scrollHeight - pending.height;
+    }
+    previousTop.current = node.scrollTop;
+  }, [firstTurnId]);
 
   const stop = useCallback((): void => {
     token.current += 1;
@@ -174,10 +206,10 @@ export function TranscriptScroller({ onEarlier, className, viewportClassName, vi
     const box = event.target instanceof Element ? event.target.closest("[data-scrolling]") : null;
     if (box !== null && event.currentTarget.contains(box) && boxTakesWheel({ deltaY: event.deltaY, scrollTop: box.scrollTop, clientHeight: box.clientHeight, scrollHeight: box.scrollHeight })) return;
     const scrollable = scrollableOf(event.currentTarget);
-    if (event.deltaY < 0 && event.currentTarget.scrollTop <= 0) onEarlier?.();
+    if (event.deltaY < 0 && event.currentTarget.scrollHeight <= event.currentTarget.clientHeight) showEarlier();
     if (event.deltaY < 0 && scrollable) cancelByInput();
     send({ type: FollowEventType.Wheel, deltaY: event.deltaY, scrollable });
-  }, [cancelByInput, send, settle.input, onEarlier]);
+  }, [cancelByInput, send, settle.input, showEarlier]);
   const onKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
     settle.input();
     const pending = phase.current.kind === FollowKind.RevealRequired;
@@ -193,9 +225,11 @@ export function TranscriptScroller({ onEarlier, className, viewportClassName, vi
       if (ours(event.currentTarget, top, current)) return;
       finish(current.token);
     }
-    if (top < before && top <= 100 && !settle.hidden) onEarlier?.();
+    // Crossing the edge is a request. Further scroll events within it are not.
+    const edge = event.currentTarget.scrollHeight - event.currentTarget.clientHeight > 100 ? 100 : 0;
+    if (before > edge && top <= edge && !settle.hidden) showEarlier();
     send({ type: FollowEventType.Scrolled, previousTop: before, top, distance: distanceOf(event.currentTarget) });
-  }, [finish, send, onEarlier, settle.hidden]);
+  }, [finish, send, showEarlier, settle.hidden]);
   const onClickCapture = useCallback((event: MouseEvent<HTMLDivElement>) => {
     const target = event.target instanceof Element ? event.target : null;
     const trigger = target === null ? null : target.closest("[data-slot=work-drawer-trigger]");
@@ -250,6 +284,7 @@ export function TranscriptScroller({ onEarlier, className, viewportClassName, vi
   }, [viewportStyle?.paddingBottom]);
 
   useImperativeHandle(handle, () => ({
+    showEarlier,
     scrollToEnd: () => onPress(JumpDirection.End),
     scrollToSent: () => {
       settle.input();
@@ -257,7 +292,7 @@ export function TranscriptScroller({ onEarlier, className, viewportClassName, vi
       else onPress(JumpDirection.End);
     },
     cancel: cancelByInput,
-  }), [cancelByInput, onPress, scrollToEndNow, settle.input]);
+  }), [cancelByInput, onPress, scrollToEndNow, settle.input, showEarlier]);
 
   const revealMessage = useCallback((messageId: string): void => {
     const node = viewport.current;

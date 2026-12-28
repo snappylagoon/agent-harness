@@ -8,9 +8,9 @@ import { MessageScrollerContent } from "@agent-harness/app/components/ui/message
 releaseDom();
 afterEach(cleanup);
 
-async function mounted(top = 400, height = 1000, deferSmooth = false, onEarlier?: () => void) {
+async function mounted(top = 400, height = 1000, deferSmooth = false, onEarlier?: () => Promise<boolean>) {
   const layout = { top, height };
-  const content = (extra = false) => <TranscriptScroller onEarlier={onEarlier} buttonStyle={{ bottom: 120 }}><MessageScrollerContent><p data-testid="messages">Messages {extra ? "and a streaming reply" : ""}</p></MessageScrollerContent></TranscriptScroller>;
+  const content = (extra = false, firstTurnId = "initial") => <TranscriptScroller firstTurnId={firstTurnId} onEarlier={onEarlier} buttonStyle={{ bottom: 120 }}><MessageScrollerContent><p data-turn="initial" data-testid="messages">Messages {extra ? "and a streaming reply" : ""}</p></MessageScrollerContent></TranscriptScroller>;
   const view = render(content());
   const viewport = view.container.querySelector<HTMLElement>("[data-slot=message-scroller-viewport]")!;
   Object.defineProperties(viewport, {
@@ -39,13 +39,37 @@ async function mounted(top = 400, height = 1000, deferSmooth = false, onEarlier?
   return { view, viewport, layout, content, calls, finish, start: view.container.querySelector<HTMLButtonElement>("[data-slot=message-scroller-button][data-direction=start]")!, end: view.getByRole("button", { name: "Scroll to end" }) };
 }
 
-test("scrolling up near the transcript start requests older turns", async () => {
+test("one read per prepend preserves the old turn while streaming continues below", async () => {
   let reads = 0;
-  const ui = await mounted(400, 1000, false, () => reads++);
+  const ui = await mounted(400, 1000, false, async () => { reads++; return true; });
   ui.finish(180);
   ui.finish(60);
-  ui.finish(80);
+  ui.finish(0);
+  fireEvent.wheel(ui.viewport, { deltaY: -10 });
+  ui.view.rerender(ui.content(true));
+  const item = ui.view.getByTestId("messages");
+  const rect = item.getBoundingClientRect();
+  item.getBoundingClientRect = () => ({ ...rect, top: 500 - ui.layout.top });
+  ui.layout.height += 650;
+  ui.view.rerender(ui.content(true, "earlier"));
+  expect(ui.layout.top).toBe(500);
+  fireEvent.scroll(ui.viewport);
   expect(reads).toBe(1);
+  ui.finish(40);
+  expect(reads).toBe(2);
+});
+
+test("a failed page waits for a new crossing before retrying", async () => {
+  let reads = 0;
+  const ui = await mounted(400, 1000, false, async () => { reads++; return false; });
+  ui.finish(70);
+  await Promise.resolve();
+  ui.finish(0);
+  fireEvent.wheel(ui.viewport, { deltaY: -10 });
+  expect(reads).toBe(1);
+  ui.finish(150);
+  ui.finish(0);
+  expect(reads).toBe(2);
 });
 
 test("modal layout styles leave the transcript viewport's scrollable state alone", () => {

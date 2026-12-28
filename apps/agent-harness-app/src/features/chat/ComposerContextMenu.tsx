@@ -38,6 +38,7 @@ export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picke
   const modules = entries.filter((entry) => entry.panel !== undefined);
   const [selected, select] = useState<Contribution<typeof UiSlot.ChatComposerContextMenu> | null>(null);
   const active = selected !== null && modules.includes(selected) ? selected : undefined;
+  const [context, setContext] = useState<HTMLDivElement | null>(null);
   const held = heldOfMenu(menu);
   const holds = held !== null && ask !== null && ask.askId === held.askId;
   const card = (): ReactNode => {
@@ -69,9 +70,13 @@ export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picke
     </div>,
   }) : null;
   return (
-    <div data-slot="chat-composer-context-menu" data-menu={menu.kind} className="mb-2 flex flex-col gap-2 empty:hidden">
+    <div ref={setContext} data-slot="chat-composer-context-menu" data-menu={menu.kind} className="mb-2 flex flex-col gap-2 empty:hidden">
       {holds ? <div hidden={menu.kind === MenuKind.Picker}>{card()}</div> : null}
-      {queue == null ? null : <div hidden={showsPicker(menu)}>{queue}</div>}
+      {queue != null && !showsPicker(menu) && panel === undefined && modulePanel === null && (holds ? context : anchor) !== null ? (
+        <ComposerContextMenuPanel anchor={holds ? context : anchor} label="Message queue" bounded>
+          {queue}
+        </ComposerContextMenuPanel>
+      ) : null}
       {showsPicker(menu) ? picker : null}
       {panel === undefined ? null : renderPanel(panel)}
       {modulePanel}

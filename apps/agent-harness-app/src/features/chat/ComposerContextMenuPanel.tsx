@@ -4,9 +4,10 @@ import { Popover, PopoverContent } from "@/components/ui/popover";
 
 type PanelProps = Pick<ComponentProps<typeof PopoverContent>, "anchor" | "children" | "id" | "initialFocus" | "onMouseDown"> & {
   readonly label: string;
+  readonly bounded?: boolean;
 };
 
-export function ComposerContextMenuPanel({ label, initialFocus = false, ...props }: PanelProps) {
+export function ComposerContextMenuPanel({ label, initialFocus = false, bounded, ...props }: PanelProps) {
   return (
     <Popover open>
       <PopoverContent
@@ -18,7 +19,7 @@ export function ComposerContextMenuPanel({ label, initialFocus = false, ...props
         finalFocus={false}
         aria-label={label}
         data-slot="composer-context-menu-panel"
-        className="max-h-(--available-height) w-(--anchor-width) max-w-[calc(100vw-2rem)] gap-0 overflow-y-auto p-0"
+        className={`w-(--anchor-width) max-w-[calc(100vw-2rem)] gap-0 overflow-y-auto p-0 ${bounded ? "max-h-[min(var(--available-height),18rem)] overscroll-contain" : "max-h-(--available-height)"}`}
       />
     </Popover>
   );

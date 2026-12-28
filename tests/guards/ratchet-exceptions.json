@@ -64,8 +64,6 @@
     "host->storage": 1,
     "plugin-agent->agent": 8,
     "plugin-agent->core": 3,
-    "plugin-tools->agent": 5,
-    "plugin-tools->sessions": 4,
     "sessions->agent": 83,
     "sessions->core": 136,
     "storage->agent": 2,
@@ -138,9 +136,7 @@
   "pluginRelativeEscape": {},
   "pluginDeepImport": {
     "plugin-agent->agent": 8,
-    "plugin-agent->core": 3,
-    "plugin-tools->agent": 5,
-    "plugin-tools->sessions": 4
+    "plugin-agent->core": 3
   },
   "syncSpawn": {
     "apps/agent-harness-api/src/Version.ts": 1,

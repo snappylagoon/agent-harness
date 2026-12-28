@@ -1,6 +1,6 @@
 
 import { type Session, type SessionMoveKind, sessionSources, sessionTarget } from "@agent-harness/sessions";
-import type { ISessionRepository, SessionListQuery } from "@agent-harness/sessions/repositories/Sessions";
+import type { ISessionRepository, SessionListQuery } from "@agent-harness/sessions/RepositoryContracts";
 import { EventType } from "@agent-harness/event-bus";
 import { SessionEntity, SessionJobEntity, SessionTimelineEntity, SessionTimelineTurnEntity, SessionTurnEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";

@@ -10,14 +10,7 @@ import {
   type VectorModality,
   type VectorOwnerKind,
 } from "@agent-harness/sessions";
-import type {
-  ClaimLease,
-  IEmbeddingJobRepository,
-  ISessionTurnEdgeRepository,
-  ISessionVectorRepository,
-  SummarySource,
-  VectorScan,
-} from "@agent-harness/sessions/repositories/Embeddings";
+import type { ClaimLease, IEmbeddingJobRepository, ISessionTurnEdgeRepository, ISessionVectorRepository, SummarySource, VectorScan } from "@agent-harness/sessions/RepositoryContracts";
 import type { Visibility } from "@agent-harness/sessions/Authoring";
 import { EmbeddingClaimEntity, EmbeddingJobEntity, SessionTurnEdgeEntity, SessionVectorEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";

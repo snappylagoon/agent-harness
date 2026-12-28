@@ -1,6 +1,6 @@
 
 import { type SessionVector, type VectorOwnerKind, cosine } from "@agent-harness/sessions";
-import type { IVectorIndex, Nearest, NearestQuery } from "@agent-harness/sessions/repositories/VectorIndex";
+import type { IVectorIndex, Nearest, NearestQuery } from "@agent-harness/sessions/RepositoryContracts";
 import type { MikroUnit } from "../Unit";
 import { decodeVector, type VectorBytes } from "../VectorCodec";
 import { MikroSessionVectorRepository } from "./Embeddings";

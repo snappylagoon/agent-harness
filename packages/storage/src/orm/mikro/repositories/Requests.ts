@@ -13,7 +13,7 @@ import {
   TRUSTED_ORIGIN,
 } from "@agent-harness/sessions";
 import { TRUSTED_WAKE_METADATA } from "@agent-harness/sessions/services";
-import type { ISessionRequestRepository, QueuedAttemptQuery } from "@agent-harness/sessions/repositories/Requests";
+import type { ISessionRequestRepository, QueuedAttemptQuery } from "@agent-harness/sessions/RepositoryContracts";
 import { EventType } from "@agent-harness/event-bus";
 import { SessionRequestEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";

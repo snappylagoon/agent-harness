@@ -1,7 +1,7 @@
 
 import { raw } from "@mikro-orm/core";
 
-import { missingCause } from "@agent-harness/agent/records/Cause";
+import { missingCause } from "@agent-harness/agent/Authoring";
 import { decimalAdd } from "@agent-harness/agent";
 import {
   CANCELLABLE_TURN_STATES,
@@ -19,16 +19,8 @@ import {
   turnSources,
   turnTarget,
 } from "@agent-harness/sessions";
-import {
-  type ISessionTurnRepository,
-  type SessionUsage,
-  type TurnLiveness,
-  type UsageFilter,
-  type WorkingTurn,
-  UsageGroup,
-  type UsageRow,
-  sessionUsage,
-} from "@agent-harness/sessions/repositories/Turns";
+import { UsageGroup, sessionUsage } from "@agent-harness/sessions/repositories/Turns";
+import type { ISessionTurnRepository, SessionUsage, TurnLiveness, UsageFilter, UsageRow, WorkingTurn } from "@agent-harness/sessions/RepositoryContracts";
 import { causeColumns, fillMissingCause } from "@agent-harness/sessions/TurnCause";
 import { EventType, type EventTypeName } from "@agent-harness/event-bus";
 import { decodeJson } from "../../../Json";

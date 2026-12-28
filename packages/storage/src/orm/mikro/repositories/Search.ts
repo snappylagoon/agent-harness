@@ -8,7 +8,7 @@ import type {
   HistoryScan,
   HistorySummaryRow,
   ISessionSearchRepository,
-} from "@agent-harness/sessions/repositories/Search";
+} from "@agent-harness/sessions/RepositoryContracts";
 import { SessionMessageEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 import { allOf, inList, jsonKey, select, visibilityClause } from "./Support";

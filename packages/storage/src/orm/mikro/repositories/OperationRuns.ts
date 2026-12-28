@@ -11,7 +11,7 @@ import {
   OperationAttemptStatus,
 } from "@agent-harness/core";
 import type { SessionOperationAttempt, SessionOperationRun } from "@agent-harness/sessions";
-import type { ISessionOperationRunRepository, OperationRunQuery } from "@agent-harness/sessions/repositories/OperationRuns";
+import type { ISessionOperationRunRepository, OperationRunQuery } from "@agent-harness/sessions/RepositoryContracts";
 import { SessionOperationAttemptEntity, SessionOperationRunEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 

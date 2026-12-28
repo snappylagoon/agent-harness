@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./Authoring": "./src/Authoring.ts",
+    "./RepositoryContracts": "./src/RepositoryContracts.ts",
     "./MemoryQuery": "./src/MemoryQuery.ts",
     "./SearchTools": "./src/SearchTools.ts",
     "./services": "./src/Operations.ts",

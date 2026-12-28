@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { MODEL_PROFILE_ENV, defaultAgentModelEnv, operationModelsEnv, devAwsEnv, devPortEnv, modelSource, profilePluginsSource } from "./ModelSource";
 import { stageActiveManagedGeneration } from "./ManagedActiveResources";
 import { ManagedPreparationCache, buildKey, fileDigest, treeDigest } from "./ManagedPreparationCache";
+import { managedWorkspaceInventory, managedWorkspaceKey } from "./ManagedWorkspaceInventory";
 import { gitBuildId } from "../../agent-harness-api/src/Version";
 import { ENGINE_WORKER_ENTRY, packageEngine, planEngine } from "../../../scripts/PackageEngine";
 import { antigravityBuildEnvironment } from "../../../packages/harnesses/src/acp/AntigravityRuntime";
@@ -46,15 +47,8 @@ const cacheStep = async (name: string, key: unknown, build: (output: string) => 
   const result = await cache.stage(name, key, stage, build);
   progress(`${name}: ${result}`);
 };
-const workspacePaths = Bun.spawnSync(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
-  "apps", "packages", "scripts", "config", "patches", "bun.lock", "bunfig.toml", "package.json", "tsconfig.json"], { cwd: root, timeout: 10000 });
-if (workspacePaths.exitCode !== 0) throw new Error("managed_cache_workspace_unavailable");
-const inventory = [...new Set(workspacePaths.stdout.toString().split("\0").filter(Boolean))].sort();
-const resolverFiles = inventory.filter(path => /(?:^|\/)(?:package\.json|tsconfig[^/]*\.json|bunfig\.toml|bun\.lock|\.npmrc)$/.test(path));
-const workspaceKey = buildKey([inventory, resolverFiles.map(path => {
-  const file = join(root, path);
-  return [path, existsSync(file) ? hash(file) : null];
-})]);
+const inventory = managedWorkspaceInventory(root);
+const workspaceKey = managedWorkspaceKey(root, inventory);
 for (const [role, entry] of [["driver", "scripts/selfedit/DesktopControllerEntry.ts"], ["engine", "apps/agent-harness-api/src/ManagedDesktopEntry.ts"]] as const) {
   const extraEnv = role === "engine" ? { ...(process.env[MODEL_PROFILE_ENV] ? { [MODEL_PROFILE_ENV]: process.env[MODEL_PROFILE_ENV] } : {}), ...devAwsEnv(process.env), ...devPortEnv(process.env), ...defaultAgentModelEnv(root, process.env), ...operationModelsEnv(root, process.env), ...codexBuildEnvironment(process.env), ...antigravityBuildEnvironment(process.env) } : {};
   await cacheStep(role, [buildId, workspaceKey, process.execPath, runtimeDigest, entry, extraEnv, role === "engine" ? localDigest(root, process.env) : null], async output => {

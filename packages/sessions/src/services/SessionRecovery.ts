@@ -13,6 +13,7 @@ import {
 export type { RecoverRequestAttemptsInput, RecoverRequestAttemptsOutput } from "./RequestAttemptRecovery";
 export { recoverRequestAttempts } from "./RequestAttemptRecovery";
 import { logTurnEnd, writeCause } from "../TurnCause";
+import { continueCutShortTurn } from "./RestartContinuation";
 import { sweepPersisted } from "../TurnEvents";
 import { afterTurnEnded } from "./QueueDrain";
 import { writeTurnEdges } from "../TurnEdges";
@@ -28,6 +29,8 @@ export type RecoverStaleTurnsInput = {
   readonly idleForSeconds?: number;
   readonly limit?: number;
   readonly workerGone?: ((workerId: string) => boolean | Promise<boolean>) | null;
+  /** Continue a running turn whose worker is known to be gone (a restart), with a prompt saying it was cut short. */
+  readonly continueCutShort?: boolean;
 };
 
 export type TimeOutTurnInput = {
@@ -39,6 +42,8 @@ export type TimeOutTurnInput = {
 
 export type RecoverStaleTurnsOutput = {
   readonly recovered: readonly string[];
+  /** The turns started to continue recovered ones, by the turn they continue. */
+  readonly continued: Readonly<Record<string, string>>;
   readonly closedCalls: number;
   readonly lostJobs: readonly string[];
   readonly approvals: { readonly expired: readonly string[]; readonly canceled: readonly string[] };
@@ -58,6 +63,7 @@ export async function recoverStaleTurns(
   const idleForSeconds = input.idleForSeconds ?? 300;
   const now = env.clock.now();
   const recovered: string[] = [];
+  const continued: Record<string, string> = {};
   let closedCalls = 0;
   const gone = new Set<string>();
   const requestAttempts: { readonly recovered: string[]; readonly invalid: string[] } = { recovered: [], invalid: [] };
@@ -73,6 +79,8 @@ export async function recoverStaleTurns(
       continue;
     }
     const seenAt = turn.lastEventAt;
+    const before = { state: turn.state, cancelRequestedAt: turn.cancelRequestedAt };
+    const workerKnownGone = workerGone !== null && turn.claimedBy !== null && turn.claimedBy !== INLINE && (await workerGone(turn.claimedBy));
     const calls = await closeOpenCalls(env, turn);
     let cause;
     let to: SessionTurnState;
@@ -116,6 +124,10 @@ export async function recoverStaleTurns(
     const attempts = await recoverRequestAttempts(env, { sessionId: turn.sessionId, ownerGone: deadOwner });
     requestAttempts.recovered.push(...attempts.recovered);
     requestAttempts.invalid.push(...attempts.invalid);
+    if (input.continueCutShort === true && workerKnownGone && to === SessionTurnState.Failed) {
+      const next = await continueCutShortTurn(env, turn, before);
+      if (next !== null) continued[turn.id] = next;
+    }
   }
   try {
     const attempts = await reconcileQueuedRequestAttempts(env, {
@@ -146,7 +158,7 @@ export async function recoverStaleTurns(
     console.warn("the sweep of stored approvals failed", error);
     await env.uow.rollback();
   }
-  return { recovered, closedCalls, lostJobs, approvals, requestAttempts };
+  return { recovered, continued, closedCalls, lostJobs, approvals, requestAttempts };
 }
 
 async function closed(

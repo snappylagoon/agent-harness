@@ -405,7 +405,9 @@ export class ClaudeCodeBinding implements IAiCliBinding {
 
   prompt(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): string {
     const model = typeof options?.model === "string" ? options.model : null;
-    const text = conversationPrompt(context, limits ?? (model === null ? undefined : documentedHarnessModelLimits(model)));
+    // A resumed CLI session already holds the earlier conversation.
+    const resuming = typeof options?.resume === "string" && options.resume !== "";
+    const text = conversationPrompt(context, limits ?? (model === null ? undefined : documentedHarnessModelLimits(model)), { replayHistory: !resuming });
     const images = promptImages(context);
     if (!images.length || this.streamInput(options ?? {}) !== null) return text;
     // One user frame followed by EOF. This does not enable live steering.

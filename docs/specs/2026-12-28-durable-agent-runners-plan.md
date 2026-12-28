@@ -1,4 +1,4 @@
-Status: Proposed. Nothing built. Based on a source review on 2026-12-28; no restart experiment has been run yet. Revised the same day after a partial review of Orca and T3 Code.
+Status: Proposed. Step 2 (continue after restart, B) is built for a host started with `previousWorker`; see AGENT_SESSIONS.md. The rest is not built. Based on a source review on 2026-12-28; no restart experiment has been run yet. Revised the same day after a partial review of Orca and T3 Code.
 
 # Agents that keep working through a rebuild
 

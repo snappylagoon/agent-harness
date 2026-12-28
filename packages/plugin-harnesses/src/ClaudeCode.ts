@@ -1,6 +1,7 @@
 import { CLAUDE_CODE_CAPABILITIES, HarnessProbe, ClaudeCodeBinding, ClaudeCodeHarness } from "@agent-harness/harnesses";
 import { HarnessAvailability, HarnessId } from "@agent-harness/core";
 import { cliHarnessConfig } from "./Cli";
+import { claudeSessionExists, withoutMissingResume } from "./NativeSession";
 import { harnessPlugin } from "./Support";
 
 const probe = new HarnessProbe();
@@ -23,7 +24,7 @@ export default harnessPlugin({
   capabilities: CLAUDE_CODE_CAPABILITIES,
   build: (options, plugin) => {
     const binding = new ClaudeCodeBinding();
-    return new ClaudeCodeHarness(cliHarnessConfig(binding, options, plugin, {
+    return new ClaudeCodeHarness(cliHarnessConfig(binding, { ...withoutMissingResume(options, (id) => claudeSessionExists(id)), persist: true }, plugin, {
       ambientWhenNamed: true,
       ...(plugin.command === undefined ? { signedOut } : {}),
     }), binding);

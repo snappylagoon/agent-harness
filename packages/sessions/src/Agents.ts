@@ -41,6 +41,8 @@ export type AgentForOptions = {
   readonly runtime: SessionRuntime | null;
   readonly commit: AiEventSink;
   readonly binding?: SessionAgent | null;
+  /** A restart continuation: the CLI session of the cut-short turn and the harness that owns it. */
+  readonly resume?: { readonly harness: string; readonly sessionId: string };
 };
 
 export interface IAgentSource {

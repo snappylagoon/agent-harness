@@ -12,6 +12,7 @@ import type { AiAgentContext, AiPendingToolAuthorization } from "@agent-harness/
 import { aiHarnessCapabilities } from "@agent-harness/agent/harness/Port";
 import { aiHarnessEnd } from "@agent-harness/agent/harness/Signals";
 import { isBuiltAgent } from "@agent-harness/sessions/Agents";
+import { selfEditCandidatePlugins } from "@agent-harness/host/selfedit/Runtime";
 import { createSessionEnv } from "@agent-harness/sessions/services/Support";
 import { SelfEditRuns } from "@agent-harness/sessions/selfedit/Runs";
 import { SelfEditBindings, selfEditParentRef } from "@agent-harness/sessions/selfedit/Bindings";
@@ -43,7 +44,7 @@ test.each(["full_access", "missing_redactor", "failed_redactor", "foreign_delega
   const permissions = (mode === "manual_declined" || mode === "approval_cancelled" || mode === "retained_manual" || mode === "policy_reopen_missing" || mode === "policy_reopen_resealed") ? { mode: AiPermissionMode.Manual } : { mode: AiPermissionMode.Bypass, ...((mode === "command_denied" || mode === "retained_denial") ? { denyCommands: ["bun*"] } : {}) };
   let gateAsks = 0;
   const approver: AiApprover = async ask => { const command = ask.context["input"]; const gate = typeof command === "object" && command !== null && "command" in command && String(command.command).startsWith("bun "); if (gate) gateAsks++; if (gate && mode === "approval_cancelled") return new Promise<boolean>(() => {}); return !gate; };
-  const env = createSessionEnv({ uow: unit, clock, agents: sourceOf(new ScriptedGenerator(answer("unused")), { settings: { permissions }, approver }), heartbeatSeconds: 0 });
+  const env = createSessionEnv({ uow: unit, clock, agents: sourceOf(new ScriptedGenerator(answer("unused")), { settings: { permissions }, approver }), heartbeatSeconds: 0, selfEditCandidatePlugins });
   const w = await world({ parentRef: jobId => selfEditParentRef(jobId, 1), parent: permissions, parentTurnPermissions: mode === "turn_command_denied" ? { denyCommands: ["bun*"] } : undefined, leak: mode === "canary_quarantined", longRunning: mode === "committed_cancel", foundation: { ...seeded, uow: unit, clock, env } });
   const receipt = await w.runs.prepare(w.job, w.capture), sourceHead = runGit(["rev-parse", "HEAD"], w.base);
   progress("prepared-owned-workspace");

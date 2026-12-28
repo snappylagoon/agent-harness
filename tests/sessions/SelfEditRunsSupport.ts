@@ -7,6 +7,7 @@ import type { AiPermissionSettings } from "@agent-harness/agent";
 import { SelfEditParentMetadata, SelfEditParentPolicyState, SelfEditChildState, SelfEditEventKind, SelfEditExecutionMode, SelfEditCommandPurpose, SelfEditPhase, newId } from "@agent-harness/core";
 import type { SelfEditJob } from "@agent-harness/core";
 import { trustedWorktreeGit } from "@agent-harness/project-git";
+import { selfEditCandidatePlugins } from "@agent-harness/host/selfedit/Runtime";
 import { SecretRedactor } from "@agent-harness/plugin-secrets";
 import { SelfEditPreparationAdapter } from "@agent-harness/sessions/selfedit";
 import { SelfEditRuns, SelfEditRunRole } from "@agent-harness/sessions/selfedit/Runs";
@@ -49,7 +50,7 @@ export async function world(options: { foundation?: Awaited<ReturnType<typeof fr
   runGit(["add", "."], base); runGit(["commit", "-qm", "fixture"], base);
   writeFileSync(join(base, ".env"), `BUILD_CREDENTIAL=${CANARY}\nUNPERMITTED=synthetic_unpermitted_757\nAGENT_HARNESS_STORAGE_URL=libsql:live-user.db\nAGENT_HARNESS_PROVIDER=live\n`);
   const w = options.foundation ?? await freshEnv(new ScriptedGenerator(answer("lead")), { settings: { permissions: options.parent ?? full } });
-  const env = { ...w.env, redactor: new SecretRedactor() };
+  const env = { ...w.env, redactor: new SecretRedactor(), selfEditCandidatePlugins };
   const projects = new ProjectService({ uow: w.uow, clock: w.clock, base: join(root, "projects"), tenant: "default", access: env.access });
   const { project } = await projects.create(ann, { name: "Synthetic", repos: [base] });
   await w.uow.sessionProjects.bind(newSessionProject({ sessionId: w.session.id, projectId: project.id }));

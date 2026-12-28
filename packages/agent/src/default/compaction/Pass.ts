@@ -12,7 +12,6 @@ import {
   aiMessageExtensions,
 } from "@agent-harness/core";
 import { OperationSkipReason, OperationTrigger } from "@agent-harness/core/Authoring";
-import { TRIGGER_MODE } from "@agent-harness/core/operations/Options";
 import { KEEP_CHARS } from "../../engine/Shrink";
 import { AiOperationStartedEvent } from "../../events/Kinds";
 import type { AiEmitter } from "../../events/Emitter";
@@ -40,7 +39,7 @@ import {
 import type { AiContextCompacted } from "../../records/Messages";
 import { operationSettings } from "../../records/Settings";
 import { DEFAULT_CONTEXT_TOKENS } from "../Defaults";
-import { CompactTriggerMode, MAX_KEPT_TRIGGER_SHARE, compactionLimits } from "./Budget";
+import { MAX_KEPT_TRIGGER_SHARE, compactionLimitsOf } from "./Budget";
 import type { CompactionLimits } from "./Budget";
 import type { IAiCompactionHost, StoredTurnSummary } from "./Host";
 import { COMPACT_IDLE, CompactEventKind, CompactFailureReason, CompactStateKind, isCompactFinal, reduceCompact } from "./Machine";
@@ -67,7 +66,20 @@ export type CompactionIo = {
   readonly now?: () => Date;
 };
 
+/**
+ * History that is sent to an external harness: its own limits, and only what is said of each message. Recent content
+ * takes what the block and the rest of the prompt leave. Tool results are not sent, so none is cut.
+ */
+export type CompactionReplay = {
+  readonly limits: CompactionLimits;
+  /** The size of the whole prompt that this context gives. */
+  sizeOf(context: AiAgentContext): number;
+  recentTokens(blockTokens: number): number;
+  recentCounter(messages: readonly AiMessage[]): number;
+};
+
 export type CompactionOptions = {
+  readonly replay?: CompactionReplay;
   /** `/compact`: compact now, whatever the size, and keep only the newest item. */
   readonly manual?: boolean;
   readonly instructions?: string | null;
@@ -100,15 +112,7 @@ export async function limitsOf(context: AiAgentContext, generator: IAiGenerator)
   const input = isAiCallError(found) ? undefined : found.input;
   const declared = [input?.maxTokens, input?.maxPromptTokens].filter((value): value is number => value !== undefined && value !== null);
   const window = declared.length === 0 ? DEFAULT_CONTEXT_TOKENS : Math.min(...declared);
-  const tokens = options.trigger_tokens ?? null;
-  const limits = compactionLimits({
-    window,
-    reply: context.settings.maxOutputTokens,
-    trigger_mode: options.trigger_mode === TRIGGER_MODE.EveryTokens && tokens !== null ? CompactTriggerMode.EveryTokens : CompactTriggerMode.Window,
-    trigger_ratio: options.trigger_ratio ?? 0.95,
-    trigger_tokens: tokens,
-  });
-  return { ...limits, window };
+  return { ...compactionLimitsOf(options, window, context.settings.maxOutputTokens), window };
 }
 
 /** The kept sizes, scaled down together when the trigger is too small for them. */
@@ -302,7 +306,8 @@ function newestResults(context: AiAgentContext, over: number, most: number): Shr
 export async function compactionPass(context: AiAgentContext, io: CompactionIo, options: CompactionOptions = {}): Promise<CompactionPass> {
   const manual = options.manual === true;
   const settings = operationSettings(context.settings.operations, COMPACT).options;
-  const limits = await limitsOf(context, io.generator);
+  const replay = options.replay;
+  const limits = replay?.limits ?? (await limitsOf(context, io.generator));
   const appended: AiMessage[] = [];
   let working = context;
   const append = (message: AiMessage): void => {
@@ -311,13 +316,14 @@ export async function compactionPass(context: AiAgentContext, io: CompactionIo, 
   };
 
   // By hand, sizes before and after are compared and shown, so both are counted the same way.
-  const sizeOf = manual ? aiAgentContextCountedTokens : aiAgentContextEstimatedTokens;
+  const sizeOf = replay === undefined ? (manual ? aiAgentContextCountedTokens : aiAgentContextEstimatedTokens) : (of: AiAgentContext) => replay.sizeOf(of);
   const before = sizeOf(context);
   if (manual || before > limits.trigger) {
     const bound = storedBlock(working);
     if (bound !== null) {
-      const after = aiAgentContextEstimatedTokens(aiAgentContextAppended(working, stepMessage([bound.record])));
-      append(stepMessage([AiContextCompactedSchema.parse({ ...bound.record, tokensAfter: after })], { id: io.ids() }));
+      const applied = aiAgentContextAppended(working, stepMessage([bound.record]));
+      const sizes = { tokensBefore: replay === undefined ? bound.record.tokensBefore : before, tokensAfter: (replay === undefined ? aiAgentContextEstimatedTokens : sizeOf)(applied) };
+      append(stepMessage([AiContextCompactedSchema.parse({ ...bound.record, ...sizes })], { id: io.ids() }));
     }
   }
 
@@ -515,7 +521,8 @@ export async function compactionPass(context: AiAgentContext, io: CompactionIo, 
           summaries,
           compactedThrough: history.compactedThrough,
           // By hand only the newest item stays.
-          recentTokens: manual ? 0 : sizes.recent,
+          recentTokens: manual ? 0 : (replay?.recentTokens(sizes.block) ?? sizes.recent),
+          ...(replay === undefined ? {} : { recentCounter: (messages: readonly AiMessage[]) => replay.recentCounter(messages) }),
           longTurnTokens: settings.long_turn_tokens ?? 8_000,
         });
         dispatch({ kind: plan.oldTurns.length === 0 ? CompactEventKind.NothingOld : CompactEventKind.PlanReady });
@@ -557,7 +564,7 @@ export async function compactionPass(context: AiAgentContext, io: CompactionIo, 
         break;
       }
       case CompactStateKind.Pruning: {
-        if (!manual) {
+        if (!manual && replay === undefined) {
           const old = oldResults(withCandidate());
           shrunk.ids.push(...old.ids);
           const still = aiAgentContextEstimatedTokens(withCandidate()) - limits.trigger;
@@ -582,7 +589,7 @@ export async function compactionPass(context: AiAgentContext, io: CompactionIo, 
   switch (final.kind) {
     case CompactStateKind.NotNeeded:
     case CompactStateKind.Cancelled:
-      return { state: final, messages: appended, made: null, tokensBefore: before, tokensAfter: aiAgentContextEstimatedTokens(working) };
+      return { state: final, messages: appended, made: null, tokensBefore: before, tokensAfter: (replay === undefined ? aiAgentContextEstimatedTokens : sizeOf)(working) };
     case CompactStateKind.Compacted:
     case CompactStateKind.Short:
     case CompactStateKind.Failed: {

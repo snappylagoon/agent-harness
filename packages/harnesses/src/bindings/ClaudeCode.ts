@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { IAiCliBinding } from "@agent-harness/agent/Authoring";
 import type { AiCliEvent } from "@agent-harness/agent/Authoring";
 import type { AiHostPlan } from "@agent-harness/agent/Authoring";
-import { AiPermissionMode, AiShellProfile, AiToolAccess, aiPermissionSettingsEffectiveMode, conversationPrompt, promptImages, type IAiHarnessServices, type AiAgentContext, type CliReplayLimits } from "@agent-harness/agent/Authoring";
+import { AiPermissionMode, AiShellProfile, AiToolAccess, aiPermissionSettingsEffectiveMode, conversationPrompt, promptImages, type IAiHarnessServices, type AiAgentContext, type CliReplayLimits, type CliReplayRequest } from "@agent-harness/agent/Authoring";
 import type { AiCliLaunch, AiCliRefusal, IAiCliModelEndpoint } from "@agent-harness/agent/Authoring";
 import { BEDROCK_CONVERSE, OLLAMA, newId, type IAiGenerator, AiStopReason, AiUsageSchema } from "@agent-harness/core/Authoring";
 import type { AiUsage } from "@agent-harness/core/Authoring";
@@ -404,11 +404,16 @@ export class ClaudeCodeBinding implements IAiCliBinding {
     return [];
   }
 
-  prompt(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): string {
-    const model = typeof options?.model === "string" ? options.model : null;
+  replayRequest(_context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): CliReplayRequest | null {
     // A resumed CLI session already holds the earlier conversation.
-    const resuming = typeof options?.resume === "string" && options.resume !== "";
-    const text = conversationPrompt(context, limits ?? (model === null ? undefined : documentedHarnessModelLimits(model)), { replayHistory: !resuming });
+    if (typeof options?.resume === "string" && options.resume !== "") return null;
+    const model = typeof options?.model === "string" ? options.model : null;
+    return { limits: limits ?? (model === null ? undefined : documentedHarnessModelLimits(model)) };
+  }
+
+  prompt(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): string {
+    const replay = this.replayRequest(context, limits, options);
+    const text = conversationPrompt(context, replay?.limits, { replayHistory: replay !== null });
     const images = promptImages(context);
     if (!images.length || options?.liveInput === true || this.streamInput(options ?? {}) !== null) return text;
     // One user frame followed by EOF. This does not enable live steering.

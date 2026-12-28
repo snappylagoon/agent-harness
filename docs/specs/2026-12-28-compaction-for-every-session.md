@@ -1,4 +1,4 @@
-Status: Approved for build (2026-12-28; nothing built yet). Code read at dev `03fa797`.
+Status: Approved for build (2026-12-28). Steps 1 to 7 are on dev; steps 8 and 9 (memories after every turn, history replayed to an external harness) are built on branch `compaction-b`. How it works: [COMPACTION.md](../COMPACTION.md). The text below is the plan; its code read is at dev `03fa797`.
 
 # Compaction and turn summaries for every session
 

@@ -12,6 +12,10 @@ import type { AiToolAccess, IAiToolRuntime } from "../tools/Contract";
 import type { AiPermissionSettings } from "../tools/Permissions";
 import type { AiToolSet } from "../tools/Toolset";
 import type { AiServeTools } from "../tools/ServeContract";
+import type { IAiCompactionHost } from "../default/compaction/Host";
+import type { AiEmitter } from "../events/Emitter";
+import type { TurnHooks } from "../hooks/TurnHooks";
+import type { IPromptSource } from "../prompts/Source";
 
 export interface IAiCancelView {
   readonly requested: string | null;
@@ -79,6 +83,12 @@ export interface IAiHarnessServices {
   readonly jobs?: IAiJobHost | null;
   readonly assignments?: IAgentAssignmentRunner | null;
   readonly delegates?: LegacyAssignmentRunner | null;
+  /** For the compaction of replayed history (cli/Replay.ts). Absent `emit`: replay drops what does not fit. */
+  readonly compaction?: IAiCompactionHost | null;
+  readonly emit?: AiEmitter;
+  readonly hooks?: TurnHooks;
+  readonly prompts?: IPromptSource | null;
+  readonly redact?: ((text: string) => string) | null;
   /** Resolves stored file references for a prompt that carries them (a CLI harness prompt inlines the text files). */
   readonly files?: IAiFileResolver | null;
 }

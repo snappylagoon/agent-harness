@@ -35,6 +35,7 @@ import {
   type AiHarnessEnd,
   type AiHarnessSignal,
   type AiAgentContext,
+  compactedForReplay,
   conversationPrompt,
   continuedConversationPrompt,
 } from "@agent-harness/agent/Authoring";
@@ -259,7 +260,8 @@ export class AcpHarness extends AiSignalHarness {
       }
       const supportsImages = opened.agent.agentCapabilities?.promptCapabilities?.image === true;
       const resolved = await promptContextResolved(context, step.files, supportsImages);
-      const text = opened.resumed ? continuedConversationPrompt(resolved) : conversationPrompt(resolved, limits);
+      const replayed = yield* compactedForReplay(resolved, step, opened.resumed ? null : { limits });
+      const text = opened.resumed ? continuedConversationPrompt(replayed) : conversationPrompt(replayed, limits);
       const pending: AiSteer[] = [];
       const active = client;
       let next = { text, images: supportsImages ? promptImages(resolved) : [] };

@@ -1,4 +1,4 @@
-import { definePlugin } from "@agent-harness/kernel";
+import { definePlugin } from "@agent-harness/plugin-sdk";
 
 import { DataService } from "./DataService";
 import type { IDataOptions } from "./DataService";

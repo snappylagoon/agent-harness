@@ -1,24 +1,19 @@
-import {
-  AiErrorCode,
-  PluginDataVectorEventKind as E,
+import { AiErrorCode } from "@agent-harness/plugin-sdk";
+import type {
   PluginDataVectorState as S,
-  servingGeneration,
-  transitionVector,
-  vectorSpecChanged,
-} from "@agent-harness/core";
-import type { PluginDataVectorEvent, PluginDataVectorLifecycle, PluginDataVectorMetric, PluginDataVectorSpec } from "@agent-harness/core";
-import {
-  newPluginVector,
-  newPluginVectorState,
-  type PluginRecord,
-  type PluginVectorCapabilities,
-  type PluginVectorStateRecord,
-  type PluginDataKey,
-  type ISessionUnitOfWork,
-  type PluginDataCollectionKey,
-} from "@agent-harness/sessions";
-import { SessionConflict } from "@agent-harness/sessions/services";
-
+  PluginDataVectorEvent,
+  PluginDataVectorLifecycle,
+  PluginDataVectorMetric,
+  PluginDataVectorSpec,
+  PluginRecord,
+  PluginVectorCapabilities,
+  PluginVectorStateRecord,
+  PluginDataKey,
+  ISessionUnitOfWork,
+  PluginDataCollectionKey,
+  SessionConflict,
+} from "@agent-harness/plugin-sdk";
+import { dataBindings } from "./HostBindings";
 import { rrf, textScore, wordsOf } from "./Hybrid";
 import type { PluginScope } from "./PluginCollection";
 
@@ -85,36 +80,36 @@ export type VectorPortDeps = {
 export const VECTOR_SCAN_LIMIT = 5000;
 export const TEXT_SCAN_LIMIT = 2000;
 
-const invalid = (message: string, detail: Readonly<Record<string, unknown>> = {}): SessionConflict => new SessionConflict(AiErrorCode.InvalidInput, message, detail);
+const invalid = (message: string, detail: Readonly<Record<string, unknown>> = {}): SessionConflict => new (dataBindings().SessionConflict)(AiErrorCode.InvalidInput, message, detail);
 
 export function vectorLifecycleOf(record: PluginVectorStateRecord): PluginDataVectorLifecycle {
   const active = record.activeGeneration;
   const building = record.buildingGeneration;
   switch (record.state) {
-    case S.Backfilling:
-      return { state: S.Backfilling, generation: building ?? 1 };
-    case S.Ready:
-      return { state: S.Ready, generation: active ?? 1 };
-    case S.Migrating:
-      return { state: S.Migrating, serving_generation: active ?? 0, building_generation: building ?? 1 };
-    case S.Failed:
-      return { state: S.Failed, reason: record.reason ?? "", serving_generation: active, failed_generation: building ?? 0 };
+    case dataBindings().PluginDataVectorState.Backfilling:
+      return { state: dataBindings().PluginDataVectorState.Backfilling, generation: building ?? 1 };
+    case dataBindings().PluginDataVectorState.Ready:
+      return { state: dataBindings().PluginDataVectorState.Ready, generation: active ?? 1 };
+    case dataBindings().PluginDataVectorState.Migrating:
+      return { state: dataBindings().PluginDataVectorState.Migrating, serving_generation: active ?? 0, building_generation: building ?? 1 };
+    case dataBindings().PluginDataVectorState.Failed:
+      return { state: dataBindings().PluginDataVectorState.Failed, reason: record.reason ?? "", serving_generation: active, failed_generation: building ?? 0 };
     default:
-      return { state: S.Empty };
+      return { state: dataBindings().PluginDataVectorState.Empty };
   }
 }
 
 function generationsOf(l: PluginDataVectorLifecycle): { activeGeneration: number | null; buildingGeneration: number | null; reason: string | null } {
   switch (l.state) {
-    case S.Empty:
+    case dataBindings().PluginDataVectorState.Empty:
       return { activeGeneration: null, buildingGeneration: null, reason: null };
-    case S.Backfilling:
+    case dataBindings().PluginDataVectorState.Backfilling:
       return { activeGeneration: null, buildingGeneration: l.generation, reason: null };
-    case S.Ready:
+    case dataBindings().PluginDataVectorState.Ready:
       return { activeGeneration: l.generation, buildingGeneration: null, reason: null };
-    case S.Migrating:
+    case dataBindings().PluginDataVectorState.Migrating:
       return { activeGeneration: l.serving_generation, buildingGeneration: l.building_generation, reason: null };
-    case S.Failed:
+    case dataBindings().PluginDataVectorState.Failed:
       return { activeGeneration: l.serving_generation, buildingGeneration: l.failed_generation, reason: l.reason };
     default: {
       const never: never = l;
@@ -176,13 +171,13 @@ export class PluginVectorPort implements VectorPort {
   async ensure(spec: VectorSpec): Promise<VectorStatus> {
     return await this.unit(undefined, async (uow) => {
       const stored = await uow.pluginVectors.getState(this.key);
-      const base = stored ?? newPluginVectorState({ ...this.key, model: spec.model, dimension: spec.dimension, metric: spec.metric });
+      const base = stored ?? dataBindings().newPluginVectorState({ ...this.key, model: spec.model, dimension: spec.dimension, metric: spec.metric });
       let lifecycle = vectorLifecycleOf(base);
-      if (stored === null || lifecycle.state === S.Empty) {
-        lifecycle = transitionVector(lifecycle, { kind: E.BackfillStarted, generation: 1 }).state;
-      } else if (vectorSpecChanged(base, spec)) {
+      if (stored === null || lifecycle.state === dataBindings().PluginDataVectorState.Empty) {
+        lifecycle = dataBindings().transitionVector(lifecycle, { kind: dataBindings().PluginDataVectorEventKind.BackfillStarted, generation: 1 }).state;
+      } else if (dataBindings().vectorSpecChanged(base, spec)) {
         const known = Math.max(base.activeGeneration ?? 0, base.buildingGeneration ?? 0);
-        lifecycle = transitionVector(lifecycle, { kind: E.ModelChanged, generation: known + 1 }).state;
+        lifecycle = dataBindings().transitionVector(lifecycle, { kind: dataBindings().PluginDataVectorEventKind.ModelChanged, generation: known + 1 }).state;
         const dropped = base.buildingGeneration;
         if (dropped !== null) {
           await uow.pluginVectors.deleteGeneration(this.key, dropped);
@@ -215,7 +210,7 @@ export class PluginVectorPort implements VectorPort {
       if (stored === null) {
         return null;
       }
-      const next = transitionVector(vectorLifecycleOf(stored), event);
+      const next = dataBindings().transitionVector(vectorLifecycleOf(stored), event);
       return next.applied ? statusOf(await this.save(u, stored, next.state, stored)) : statusOf(stored);
     });
   }
@@ -224,7 +219,7 @@ export class PluginVectorPort implements VectorPort {
     let retired: number | null = null;
     const status = await this.unit(undefined, async (uow) => {
       const stored = await uow.pluginVectors.getState(this.key);
-      if (stored === null || (stored.state !== S.Backfilling && stored.state !== S.Migrating)) {
+      if (stored === null || (stored.state !== dataBindings().PluginDataVectorState.Backfilling && stored.state !== dataBindings().PluginDataVectorState.Migrating)) {
         return stored === null ? null : statusOf(stored);
       }
       const left = await uow.pluginVectors.listUnembedded(this.key, { model: queueModelOf(stored), limit: 1 });
@@ -232,9 +227,9 @@ export class PluginVectorPort implements VectorPort {
         return statusOf(stored);
       }
       const building = stored.buildingGeneration as number;
-      const event: PluginDataVectorEvent = stored.state === S.Backfilling ? { kind: E.BackfillCompleted, generation: building } : { kind: E.SwapDone, generation: building };
-      const next = transitionVector(vectorLifecycleOf(stored), event);
-      if (next.applied && stored.state === S.Migrating) {
+      const event: PluginDataVectorEvent = stored.state === dataBindings().PluginDataVectorState.Backfilling ? { kind: dataBindings().PluginDataVectorEventKind.BackfillCompleted, generation: building } : { kind: dataBindings().PluginDataVectorEventKind.SwapDone, generation: building };
+      const next = dataBindings().transitionVector(vectorLifecycleOf(stored), event);
+      if (next.applied && stored.state === dataBindings().PluginDataVectorState.Migrating) {
         retired = stored.activeGeneration;
       }
       return statusOf(next.applied ? await this.save(uow, stored, next.state, stored) : stored);
@@ -242,15 +237,15 @@ export class PluginVectorPort implements VectorPort {
     if (retired !== null) {
       await this.unit(undefined, async (uow) => await uow.pluginVectors.deleteGeneration(this.key, retired as number));
     }
-    return status?.state === S.Ready ? "ready" : "pending";
+    return status?.state === dataBindings().PluginDataVectorState.Ready ? "ready" : "pending";
   }
 
   async fail(generation: number, reason: string): Promise<void> {
-    await this.apply({ kind: E.Failed, generation, reason });
+    await this.apply({ kind: dataBindings().PluginDataVectorEventKind.Failed, generation, reason });
   }
 
   async retry(): Promise<void> {
-    await this.apply({ kind: E.Retry });
+    await this.apply({ kind: dataBindings().PluginDataVectorEventKind.Retry });
   }
 
   async purge(uow: ISessionUnitOfWork): Promise<void> {
@@ -261,7 +256,7 @@ export class PluginVectorPort implements VectorPort {
     for (let generation = 1; generation <= Math.max(stored.activeGeneration ?? 0, stored.buildingGeneration ?? 0); generation += 1) {
       await uow.pluginVectors.deleteGeneration(this.key, generation);
     }
-    await uow.pluginVectors.putState({ ...stored, state: S.Empty, activeGeneration: null, buildingGeneration: null, reason: null });
+    await uow.pluginVectors.putState({ ...stored, state: dataBindings().PluginDataVectorState.Empty, activeGeneration: null, buildingGeneration: null, reason: null });
   }
 
   async upsert(recordId: string, scope: PluginScope, input: readonly number[] | string, uow?: ISessionUnitOfWork): Promise<void> {
@@ -278,7 +273,7 @@ export class PluginVectorPort implements VectorPort {
 
   async write(uow: ISessionUnitOfWork, state: PluginVectorStateRecord, generation: number, recordId: string, scope: PluginScope, vector: readonly number[]): Promise<void> {
     await uow.pluginVectors.put(
-      newPluginVector({
+      dataBindings().newPluginVector({
         ...this.key,
         scopeKind: scope.kind,
         scopeId: scope.id,
@@ -326,7 +321,7 @@ export class PluginVectorPort implements VectorPort {
     const vector = wantVector ? (query.vector ?? (await this.embedOne(query.text as string))) : undefined;
     return await this.unit(undefined, async (uow) => {
       const state = await uow.pluginVectors.getState(this.key);
-      const generation = state === null ? null : servingGeneration(vectorLifecycleOf(state));
+      const generation = state === null ? null : dataBindings().servingGeneration(vectorLifecycleOf(state));
       const lists: VectorHit[][] = [];
       let truncated = false;
       let scanned = 0;
@@ -348,7 +343,7 @@ export class PluginVectorPort implements VectorPort {
         lists.push(await this.textHits(uow, query.text as string, query.scopes, k * query.scopes.length));
       }
       const hits = shadow(query.scopes, query.mode === VectorQueryMode.Hybrid ? fuse(lists) : (lists[0] ?? [])).slice(0, k);
-      return { hits, truncated, scanned, generation, state: state?.state ?? S.Empty };
+      return { hits, truncated, scanned, generation, state: state?.state ?? dataBindings().PluginDataVectorState.Empty };
     });
   }
 

@@ -6,23 +6,30 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
+    "./Budget": "./src/Budget.ts",
+    "./Consent": "./src/Consent.ts",
     "./Data": "./src/Data.ts",
-    "./*": {
-      "repo": "./src/*.ts"
-    }
+    "./DataService": "./src/DataService.ts",
+    "./HostBindings": "./src/HostBindings.ts",
+    "./Hybrid": "./src/Hybrid.ts",
+    "./index": "./src/index.ts",
+    "./ModelEmbedder": "./src/ModelEmbedder.ts",
+    "./PluginCollection": "./src/PluginCollection.ts",
+    "./PluginFiles": "./src/PluginFiles.ts",
+    "./Reactions": "./src/Reactions.ts",
+    "./VectorDrain": "./src/VectorDrain.ts",
+    "./VectorPort": "./src/VectorPort.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
-  "dependencies": {
-    "@agent-harness/core": "workspace:*",
-    "@agent-harness/kernel": "workspace:*",
-    "@agent-harness/sessions": "workspace:*",
-    "@agent-harness/plugin-providers": "workspace:*",
-    "@agent-harness/plugin-storage": "workspace:*"
-  },
   "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "@agent-harness/plugin-sdk": "^0.1.0",
+    "@deepseek-ai/cordis": "~4.1.0"
   }
 }

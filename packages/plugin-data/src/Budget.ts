@@ -1,5 +1,6 @@
-import { AiErrorCode } from "@agent-harness/core";
-import { SessionConflict } from "@agent-harness/sessions/services";
+import { AiErrorCode } from "@agent-harness/plugin-sdk";
+import type { SessionConflict } from "@agent-harness/plugin-sdk";
+import { dataBindings } from "./HostBindings";
 
 export type BudgetLimits = { readonly maxRows?: number; readonly maxBytes?: number };
 
@@ -63,5 +64,5 @@ export class WriteRate {
 }
 
 export function quotaError(plugin: string, collection: string, refusal: BudgetRefusal): SessionConflict {
-  return new SessionConflict(AiErrorCode.PluginDataQuota, `${plugin}/${collection}: the ${refusal.what} limit of ${refusal.limit} is reached`, { ...refusal });
+  return new (dataBindings().SessionConflict)(AiErrorCode.PluginDataQuota, `${plugin}/${collection}: the ${refusal.what} limit of ${refusal.limit} is reached`, { ...refusal });
 }

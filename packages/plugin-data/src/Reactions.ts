@@ -1,23 +1,15 @@
-import {
-  AiErrorCode,
-  PluginReactionDeliveryEventKind,
-  PluginReactionDeliveryState,
-  canReact,
-  evaluateReactionFilter,
-  newId as defaultNewId,
-  nextDepth,
-  reduceDelivery,
-} from "@agent-harness/core";
-import type { PluginReactionAction, PluginReactionDelivery } from "@agent-harness/core";
-import {
-  newPluginReactionDelivery,
-  type PluginEventRecord,
-  type PluginReactionDeliveryRecord,
-  type PluginReactionRecord,
-  type IPluginDataRepository,
-  type PluginWriteMeta,
-  type IPluginReactionRepository,
-} from "@agent-harness/sessions";
+import { AiErrorCode } from "@agent-harness/plugin-sdk";
+import type {
+  PluginReactionAction,
+  PluginReactionDelivery,
+  PluginEventRecord,
+  PluginReactionDeliveryRecord,
+  PluginReactionRecord,
+  IPluginDataRepository,
+  PluginWriteMeta,
+  IPluginReactionRepository,
+} from "@agent-harness/plugin-sdk";
+import { dataBindings } from "./HostBindings";
 import { toChangeEvent } from "./PluginCollection";
 
 export type ReactionContext = {
@@ -50,8 +42,8 @@ export const REACTION_SWEEP_INTERVAL_MS = 30_000;
 const DEFAULT_PASS_TIMEOUT_MS = 20_000;
 const DEFAULT_PAGE_SIZE = 100;
 
-export function reactionWriteMeta(event: Pick<PluginEventRecord, "depth" | "correlationId" | "id">, reactionId: string, newId: () => string = defaultNewId): PluginWriteMeta & { readonly depth: number; readonly correlationId: string } {
-  return { causedBy: { kind: "reaction", id: reactionId }, correlationId: event.correlationId ?? event.id ?? newId(), depth: nextDepth(event) };
+export function reactionWriteMeta(event: Pick<PluginEventRecord, "depth" | "correlationId" | "id">, reactionId: string, newId: () => string = dataBindings().newId): PluginWriteMeta & { readonly depth: number; readonly correlationId: string } {
+  return { causedBy: { kind: "reaction", id: reactionId }, correlationId: event.correlationId ?? event.id ?? newId(), depth: dataBindings().nextDepth(event) };
 }
 
 const toDelivery = (record: PluginReactionDeliveryRecord): PluginReactionDelivery => ({
@@ -147,7 +139,7 @@ export class ReactionDispatcher {
       for (const event of page) {
         if (this.matches(reaction, event)) {
           await this.options.reactions.enqueueDelivery(
-            newPluginReactionDelivery({ reactionId: reaction.id, eventId: event.id, eventSeq: event.seq, nextAttemptAt: this.now() }),
+            dataBindings().newPluginReactionDelivery({ reactionId: reaction.id, eventId: event.id, eventSeq: event.seq, nextAttemptAt: this.now() }),
           );
         }
         cursor = event.seq;
@@ -161,11 +153,11 @@ export class ReactionDispatcher {
     if (!reaction.ops.includes(event.op)) return false;
     if (reaction.scopeKind !== null && reaction.scopeKind !== event.scopeKind) return false;
     if (reaction.scopeId !== null && reaction.scopeId !== event.scopeId) return false;
-    if (!canReact(event)) {
+    if (!dataBindings().canReact(event)) {
       this.log(`reaction ${reaction.id}: event ${event.id} is at depth ${event.depth}; skipped (loop guard)`);
       return false;
     }
-    return evaluateReactionFilter(reaction.filter, toChangeEvent(event));
+    return dataBindings().evaluateReactionFilter(reaction.filter, toChangeEvent(event));
   }
 
   private async deliverDue(): Promise<void> {
@@ -190,9 +182,9 @@ export class ReactionDispatcher {
       }
     }
     const now = this.now().getTime();
-    const next = reduceDelivery(
+    const next = dataBindings().reduceDelivery(
       toDelivery(record),
-      result.ok ? { kind: PluginReactionDeliveryEventKind.AttemptSucceeded } : { kind: PluginReactionDeliveryEventKind.AttemptFailed, error: result.error, now },
+      result.ok ? { kind: dataBindings().PluginReactionDeliveryEventKind.AttemptSucceeded } : { kind: dataBindings().PluginReactionDeliveryEventKind.AttemptFailed, error: result.error, now },
       policy,
     );
     const retryAfter = !result.ok && result.retryAfterMs !== undefined && next.next_attempt_at !== null ? Math.max(next.next_attempt_at, now + result.retryAfterMs) : next.next_attempt_at;
@@ -216,15 +208,15 @@ export class ReactionDispatcher {
   }
 
   async retry(reactionId: string, eventId: string): Promise<boolean> {
-    const record = (await this.options.reactions.listDeliveries(reactionId, PluginReactionDeliveryState.Dead)).find((item: PluginReactionDeliveryRecord) => item.eventId === eventId);
+    const record = (await this.options.reactions.listDeliveries(reactionId, dataBindings().PluginReactionDeliveryState.Dead)).find((item: PluginReactionDeliveryRecord) => item.eventId === eventId);
     const reaction = await this.options.reactions.getReaction(this.options.tenant, reactionId);
     if (record === undefined || reaction === null) return false;
-    const next = reduceDelivery(toDelivery(record), { kind: PluginReactionDeliveryEventKind.RetryRequested, now: this.now().getTime() }, { max_attempts: reaction.maxAttempts, backoff_seconds: reaction.backoffSeconds });
+    const next = dataBindings().reduceDelivery(toDelivery(record), { kind: dataBindings().PluginReactionDeliveryEventKind.RetryRequested, now: this.now().getTime() }, { max_attempts: reaction.maxAttempts, backoff_seconds: reaction.backoffSeconds });
     await this.options.reactions.saveDelivery({ ...record, state: next.state, attempts: next.attempts, nextAttemptAt: next.next_attempt_at === null ? null : new Date(next.next_attempt_at) });
     return true;
   }
 
   listFailures(reactionId: string): Promise<readonly PluginReactionDeliveryRecord[]> {
-    return this.options.reactions.listDeliveries(reactionId, PluginReactionDeliveryState.Dead);
+    return this.options.reactions.listDeliveries(reactionId, dataBindings().PluginReactionDeliveryState.Dead);
   }
 }

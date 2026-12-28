@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
-
-import { AiErrorCode, PluginDataVectorState as S } from "@agent-harness/core";
-import type { PluginRecord, ISessionUnitOfWork } from "@agent-harness/sessions";
-
+import { AiErrorCode } from "@agent-harness/plugin-sdk";
+import type { PluginDataVectorState as S, PluginRecord, ISessionUnitOfWork } from "@agent-harness/plugin-sdk";
+import { dataBindings } from "./HostBindings";
 import { PluginVectorPort, queueModelOf, sourceTextOf } from "./VectorPort";
 import type { TextEmbedder } from "./VectorPort";
 
@@ -42,7 +41,7 @@ export class VectorDrain {
     const key = { tenant: this.deps.tenant(), plugin: this.deps.plugin, collection: this.deps.collection };
     const embedder = this.deps.embedder();
     const status = await this.port.status();
-    if (embedder === null || status === null || (status.state !== S.Backfilling && status.state !== S.Migrating && status.state !== S.Ready)) {
+    if (embedder === null || status === null || (status.state !== dataBindings().PluginDataVectorState.Backfilling && status.state !== dataBindings().PluginDataVectorState.Migrating && status.state !== dataBindings().PluginDataVectorState.Ready)) {
       return { embedded: 0, failed: 0, state: status?.state ?? null, ready: false };
     }
     const queue = queueModelOf(status);
@@ -102,13 +101,13 @@ export class VectorDrain {
     if (problem.text !== null) {
       const now = await this.port.status();
       await this.port.fail(now?.buildingGeneration ?? now?.activeGeneration ?? 1, problem.text);
-      return { embedded, failed, state: S.Failed, ready: false };
+      return { embedded, failed, state: dataBindings().PluginDataVectorState.Failed, ready: false };
     }
     if (rows.length === 0 && claimed.length > 0) {
       const now = await this.port.status();
       if (now?.buildingGeneration !== null && now !== null) {
         await this.port.fail(now.buildingGeneration, "the model failed on every queued row: retry to try again");
-        return { embedded, failed, state: S.Failed, ready: false };
+        return { embedded, failed, state: dataBindings().PluginDataVectorState.Failed, ready: false };
       }
     }
     const done = await this.port.finish();

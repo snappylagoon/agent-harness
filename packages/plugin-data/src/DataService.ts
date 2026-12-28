@@ -1,29 +1,18 @@
 import { createHash } from "node:crypto";
-
-import {
-  AiApprovalDuration,
-  AiErrorCode,
-  PluginDataEventKind as E,
-  PluginDataState as S,
+import { AiErrorCode, Service, liveClock } from "@agent-harness/plugin-sdk";
+import type {
   PluginDataApi,
-  PluginDataTier,
-  createSchemaValidator,
-  parsePluginCollection,
-  transitionCollection,
-} from "@agent-harness/core";
-import type { PluginCollectionManifest, PluginDataLifecycle, PluginDataLifecycleEvent } from "@agent-harness/core";
-import { Service, liveClock } from "@agent-harness/kernel";
-import type { Context, IDataService } from "@agent-harness/kernel";
-import {
-  newPluginCollection,
-  newPluginMigration,
-  type PluginCollectionRecord,
-  type ISessionUnitOfWork,
-  type IFileStore,
-} from "@agent-harness/sessions";
-import { SessionConflict, type MemoryEmbedding } from "@agent-harness/sessions/services";
-import { storageOf } from "@agent-harness/plugin-storage/Storage";
-
+  PluginCollectionManifest,
+  PluginDataLifecycle,
+  PluginDataLifecycleEvent,
+  Context,
+  IDataService,
+  PluginCollectionRecord,
+  ISessionUnitOfWork,
+  IFileStore,
+  MemoryEmbedding,
+} from "@agent-harness/plugin-sdk";
+import { dataBindings, storageOf } from "./HostBindings";
 import { WriteRate, effectiveLimits } from "./Budget";
 import type { BudgetLimits } from "./Budget";
 import { PluginCollection } from "./PluginCollection";
@@ -72,25 +61,25 @@ export function manifestChecksum(manifest: PluginCollectionManifest): string {
 function lifecycleOf(record: PluginCollectionRecord): PluginDataLifecycle {
   const version = record.schemaVersion;
   switch (record.state) {
-    case S.Active:
-      return { state: S.Active, version };
-    case S.Disabled:
-      return { state: S.Disabled, version };
-    case S.Removing:
-      return { state: S.Removing, version };
-    case S.Removed:
-      return { state: S.Removed };
-    case S.Failed:
-      return { state: S.Failed, reason: "a failed declaration", serving_version: version, failed_version: version };
+    case dataBindings().PluginDataState.Active:
+      return { state: dataBindings().PluginDataState.Active, version };
+    case dataBindings().PluginDataState.Disabled:
+      return { state: dataBindings().PluginDataState.Disabled, version };
+    case dataBindings().PluginDataState.Removing:
+      return { state: dataBindings().PluginDataState.Removing, version };
+    case dataBindings().PluginDataState.Removed:
+      return { state: dataBindings().PluginDataState.Removed };
+    case dataBindings().PluginDataState.Failed:
+      return { state: dataBindings().PluginDataState.Failed, reason: "a failed declaration", serving_version: version, failed_version: version };
     default:
-      return { state: S.Declared, version };
+      return { state: dataBindings().PluginDataState.Declared, version };
   }
 }
 
 function step(state: PluginDataLifecycle, event: PluginDataLifecycleEvent): PluginDataLifecycle {
-  const next = transitionCollection(state, event);
+  const next = dataBindings().transitionCollection(state, event);
   if (!next.applied) {
-    throw new SessionConflict(AiErrorCode.InvalidInput, `the collection is ${state.state}: ${event.kind} is not possible`, { state: state.state, event: event.kind });
+    throw new (dataBindings().SessionConflict)(AiErrorCode.InvalidInput, `the collection is ${state.state}: ${event.kind} is not possible`, { state: state.state, event: event.kind });
   }
   return next.state;
 }
@@ -98,7 +87,7 @@ function step(state: PluginDataLifecycle, event: PluginDataLifecycleEvent): Plug
 const stateName = (state: PluginDataLifecycle): string => state.state;
 
 export class DataService extends Service implements IDataService {
-  private readonly validator = createSchemaValidator();
+  private readonly validator = dataBindings().createSchemaValidator();
   private readonly rate: WriteRate;
   private readonly defaults: BudgetLimits;
   private readonly files: FileRuntime;
@@ -168,14 +157,14 @@ export class DataService extends Service implements IDataService {
   }
 
   async collection(plugin: string, raw: unknown): Promise<PluginCollection> {
-    const parsed = parsePluginCollection(raw, plugin);
+    const parsed = dataBindings().parsePluginCollection(raw, plugin);
     if (!parsed.ok) {
       const text = parsed.errors.map((e) => `${e.path === "" ? "(manifest)" : e.path}: ${e.message}`).join("; ");
-      throw new SessionConflict(AiErrorCode.InvalidInput, `invalid collection manifest: ${text}`, { errors: parsed.errors });
+      throw new (dataBindings().SessionConflict)(AiErrorCode.InvalidInput, `invalid collection manifest: ${text}`, { errors: parsed.errors });
     }
     const manifest = parsed.manifest;
-    if (manifest.tier === PluginDataTier.Table && manifest.vector !== undefined) {
-      throw new SessionConflict(AiErrorCode.InvalidInput, "a vector field is not served on the table tier yet: declare the document tier", { tier: manifest.tier });
+    if (manifest.tier === dataBindings().PluginDataTier.Table && manifest.vector !== undefined) {
+      throw new (dataBindings().SessionConflict)(AiErrorCode.InvalidInput, "a vector field is not served on the table tier yet: declare the document tier", { tier: manifest.tier });
     }
     if (!(await this.stored(plugin, manifest.name))) {
       await this.consentTo(plugin, "create_collection", manifest.name);
@@ -210,7 +199,7 @@ export class DataService extends Service implements IDataService {
   apiLevel(plugin: string, collection: string): PluginDataApi {
     const handle = this.live.get(`${plugin}/${collection}`);
     const allowed = this.apiAllow.has("*") || this.apiAllow.has(`${plugin}/${collection}`);
-    return handle === undefined || !allowed ? PluginDataApi.None : handle.manifest.api;
+    return handle === undefined || !allowed ? dataBindings().PluginDataApi.None : handle.manifest.api;
   }
 
   private summary(handle: PluginCollection): PluginCollectionSummary {
@@ -223,7 +212,7 @@ export class DataService extends Service implements IDataService {
       schemaVersion: manifest.schema_version,
       api: manifest.api,
       apiLevel: this.apiLevel(handle.plugin, manifest.name),
-      access: manifest.api === PluginDataApi.ReadWrite ? "write" : "read",
+      access: manifest.api === dataBindings().PluginDataApi.ReadWrite ? "write" : "read",
     };
   }
 
@@ -253,9 +242,9 @@ export class DataService extends Service implements IDataService {
     }
     const duration = await this.consent({ plugin, action, collection });
     if (duration === null) {
-      throw new SessionConflict(AiErrorCode.ApprovalDenied, `${action} was not allowed for ${plugin}`, { plugin, action });
+      throw new (dataBindings().SessionConflict)(AiErrorCode.ApprovalDenied, `${action} was not allowed for ${plugin}`, { plugin, action });
     }
-    if (duration !== AiApprovalDuration.Once) {
+    if (duration !== dataBindings().AiApprovalDuration.Once) {
       this.granted.add(key);
     }
   }
@@ -289,36 +278,36 @@ export class DataService extends Service implements IDataService {
     try {
       const stored = await uow.pluginData.getCollection(tenant, plugin, manifest.name);
       if (stored !== null && stored.schemaVersion > manifest.schema_version) {
-        throw new SessionConflict(AiErrorCode.InvalidInput, `the stored schema version ${stored.schemaVersion} is newer than ${manifest.schema_version}`, {
+        throw new (dataBindings().SessionConflict)(AiErrorCode.InvalidInput, `the stored schema version ${stored.schemaVersion} is newer than ${manifest.schema_version}`, {
           stored: stored.schemaVersion,
         });
       }
-      let state: PluginDataLifecycle = stored === null ? { state: S.Declared, version: 0 } : lifecycleOf(stored);
-      if (state.state === S.Removed) {
-        state = step(state, { kind: E.Declare, version: manifest.schema_version });
+      let state: PluginDataLifecycle = stored === null ? { state: dataBindings().PluginDataState.Declared, version: 0 } : lifecycleOf(stored);
+      if (state.state === dataBindings().PluginDataState.Removed) {
+        state = step(state, { kind: dataBindings().PluginDataEventKind.Declare, version: manifest.schema_version });
       }
-      if (state.state === S.Disabled) {
-        state = step(state, { kind: E.Enable });
+      if (state.state === dataBindings().PluginDataState.Disabled) {
+        state = step(state, { kind: dataBindings().PluginDataEventKind.Enable });
       }
       const base = { tenant, plugin, name: manifest.name, tier: manifest.tier, checksum };
-      state = step(state, { kind: E.MigrationStarted, to_version: manifest.schema_version });
+      state = step(state, { kind: dataBindings().PluginDataEventKind.MigrationStarted, to_version: manifest.schema_version });
       const serving = stored?.schemaVersion ?? 0;
       try {
-        if (stored?.tier === PluginDataTier.Table && manifest.tier !== PluginDataTier.Table) {
-          throw new SessionConflict(AiErrorCode.InvalidInput, "a table collection cannot move back to the document tier", { tier: manifest.tier });
+        if (stored?.tier === dataBindings().PluginDataTier.Table && manifest.tier !== dataBindings().PluginDataTier.Table) {
+          throw new (dataBindings().SessionConflict)(AiErrorCode.InvalidInput, "a table collection cannot move back to the document tier", { tier: manifest.tier });
         }
-        await uow.pluginData.recordMigration(newPluginMigration({ tenant, plugin, collection: manifest.name, version: manifest.schema_version, checksum }));
-        if (manifest.tier === PluginDataTier.Table) {
+        await uow.pluginData.recordMigration(dataBindings().newPluginMigration({ tenant, plugin, collection: manifest.name, version: manifest.schema_version, checksum }));
+        if (manifest.tier === dataBindings().PluginDataTier.Table) {
           await this.migrateTable(uow, plugin, manifest, stored, serving);
         }
       } catch (error) {
         await uow.rollback();
         const reason = error instanceof Error ? error.message : String(error);
-        const failed = step(state, { kind: E.MigrationFailed, version: manifest.schema_version, reason });
+        const failed = step(state, { kind: dataBindings().PluginDataEventKind.MigrationFailed, version: manifest.schema_version, reason });
         const again = await this.open();
         try {
           await again.pluginData.putCollection(
-            newPluginCollection({ ...base, schemaVersion: serving, state: stateName(failed), checksum: stored?.checksum ?? checksum }),
+            dataBindings().newPluginCollection({ ...base, schemaVersion: serving, state: stateName(failed), checksum: stored?.checksum ?? checksum }),
           );
           await again.commit();
         } finally {
@@ -326,8 +315,8 @@ export class DataService extends Service implements IDataService {
         }
         throw error;
       }
-      state = step(state, { kind: E.MigrationSucceeded, version: manifest.schema_version });
-      await uow.pluginData.putCollection(newPluginCollection({ ...base, schemaVersion: manifest.schema_version, state: stateName(state) }));
+      state = step(state, { kind: dataBindings().PluginDataEventKind.MigrationSucceeded, version: manifest.schema_version });
+      await uow.pluginData.putCollection(dataBindings().newPluginCollection({ ...base, schemaVersion: manifest.schema_version, state: stateName(state) }));
       await uow.commit();
     } catch (error) {
       await uow.rollback();
@@ -338,21 +327,21 @@ export class DataService extends Service implements IDataService {
   }
 
   private async migrateTable(uow: ISessionUnitOfWork, plugin: string, manifest: PluginCollectionManifest, stored: PluginCollectionRecord | null, serving: number): Promise<void> {
-    const fresh = stored === null || stored.tier !== PluginDataTier.Table || stored.state === S.Removed;
+    const fresh = stored === null || stored.tier !== dataBindings().PluginDataTier.Table || stored.state === dataBindings().PluginDataState.Removed;
     if (!fresh && serving >= manifest.schema_version) {
       return;
     }
     const table = uow.pluginTable({ plugin, manifest });
     const steps = (manifest.migrations ?? []).filter((m) => m.version > serving && m.version <= manifest.schema_version);
     await table.migrate(steps);
-    if (stored !== null && stored.tier === PluginDataTier.Document && stored.state !== S.Removed) {
+    if (stored !== null && stored.tier === dataBindings().PluginDataTier.Document && stored.state !== dataBindings().PluginDataState.Removed) {
       await table.adopt(await uow.pluginData.takeRecords({ tenant: this.tenant, plugin, collection: manifest.name }));
     }
   }
 
   async disable(plugin: string, collection: string): Promise<void> {
     this.live.delete(`${plugin}/${collection}`);
-    await this.moveState(plugin, collection, (state) => step(state, { kind: E.Disable }));
+    await this.moveState(plugin, collection, (state) => step(state, { kind: dataBindings().PluginDataEventKind.Disable }));
   }
 
   async purge(plugin: string, collection: string): Promise<number> {
@@ -363,22 +352,22 @@ export class DataService extends Service implements IDataService {
     const uow = await this.open();
     try {
       const stored = await uow.pluginData.getCollection(tenant, plugin, collection);
-      if (stored === null || stored.state === S.Removed) {
+      if (stored === null || stored.state === dataBindings().PluginDataState.Removed) {
         return 0;
       }
-      const removing = step(lifecycleOf(stored), { kind: E.RemoveRequested });
+      const removing = step(lifecycleOf(stored), { kind: dataBindings().PluginDataEventKind.RemoveRequested });
       await uow.pluginData.putCollection({ ...stored, state: stateName(removing) });
       for (const sha256 of await uow.pluginData.referencedHashes({ tenant, plugin, collection })) {
         this.files.drop({ tenant, plugin, collection }, sha256);
       }
       removed = await uow.pluginData.purge({ tenant, plugin, collection });
-      if (stored.tier === PluginDataTier.Table) {
+      if (stored.tier === dataBindings().PluginDataTier.Table) {
         const table = uow.pluginTable({ plugin, manifest: { name: collection } as PluginCollectionManifest });
         removed = await table.purge({ tenant, plugin, collection });
         await table.dropTable();
       }
       await new PluginVectorPort({ plugin, collection, from: "", open: () => this.open(), tenant: () => tenant, embedder: () => null }).purge(uow);
-      const done = step(removing, { kind: E.RemoveCompleted });
+      const done = step(removing, { kind: dataBindings().PluginDataEventKind.RemoveCompleted });
       await uow.pluginData.putCollection({ ...stored, state: stateName(done) });
       await uow.commit();
       return removed;

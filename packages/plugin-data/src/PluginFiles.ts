@@ -1,21 +1,16 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-
-import { AiErrorCode } from "@agent-harness/core";
-import type { PluginCollectionManifest } from "@agent-harness/core";
-import {
-  newPluginFile,
-  type PluginFileRecord,
-  type IPluginDataRepository,
-  type PluginDataKey,
-  type ISessionUnitOfWork,
-  type PluginDataCollectionKey,
-  DEFAULT_FILE_MAX_BYTES,
-  FileStoreError,
-  blobKey,
-  type IFileStore,
-} from "@agent-harness/sessions";
-import { SessionConflict } from "@agent-harness/sessions/services";
-
+import { AiErrorCode } from "@agent-harness/plugin-sdk";
+import type {
+  PluginCollectionManifest,
+  PluginFileRecord,
+  IPluginDataRepository,
+  PluginDataKey,
+  ISessionUnitOfWork,
+  PluginDataCollectionKey,
+  IFileStore,
+  SessionConflict,
+} from "@agent-harness/plugin-sdk";
+import { dataBindings } from "./HostBindings";
 import { quotaError } from "./Budget";
 
 type Scope = { readonly kind: string; readonly id: string };
@@ -51,7 +46,7 @@ export type PluginFilePresign = { readonly url: string | null; readonly token: s
 const DEFAULT_PRESIGN_SECONDS = 300;
 
 const invalid = (message: string, detail: Readonly<Record<string, unknown>> = {}, code: string = AiErrorCode.InvalidInput): SessionConflict =>
-  new SessionConflict(code, message, detail);
+  new (dataBindings().SessionConflict)(code, message, detail);
 
 export const scopedTenant = (tenant: string, plugin: string, collection: string): string => `${tenant}~${plugin}~${collection}`;
 
@@ -178,7 +173,7 @@ export class PluginFiles {
     }
     const store = this.store();
     const bucket = `${key.tenant}|${key.plugin}|${key.collection}`;
-    const reserve = known ?? (Number.isFinite(cap) ? cap : DEFAULT_FILE_MAX_BYTES);
+    const reserve = known ?? (Number.isFinite(cap) ? cap : dataBindings().DEFAULT_FILE_MAX_BYTES);
     runtime.reserved.set(bucket, (runtime.reserved.get(bucket) ?? 0) + reserve);
     try {
       await this.host.run(async (uow) => {
@@ -202,12 +197,12 @@ export class PluginFiles {
           ...(Number.isFinite(cap) ? { maxBytes: cap } : {}),
         });
       } catch (error) {
-        if (error instanceof FileStoreError) {
+        if (error instanceof dataBindings().FileStoreError) {
           throw invalid(`the file was refused: ${error.message}`, { reason: error.code }, error.code === "too_large" ? AiErrorCode.FileTooLarge : AiErrorCode.InvalidInput);
         }
         throw error;
       }
-      const row = newPluginFile({
+      const row = dataBindings().newPluginFile({
         ...key,
         recordId,
         field,
@@ -258,7 +253,7 @@ export class PluginFiles {
       return null;
     }
     const tenant = this.tenant();
-    const stream = await this.store().get(tenant, blobKey(tenant, meta.sha256));
+    const stream = await this.store().get(tenant, dataBindings().blobKey(tenant, meta.sha256));
     return stream === null ? null : { meta, stream };
   }
 
@@ -291,7 +286,7 @@ export class PluginFiles {
     }
     const seconds = Math.max(0.001, options.expiresSeconds ?? DEFAULT_PRESIGN_SECONDS);
     const tenant = this.tenant();
-    const url = await this.store().presign(tenant, blobKey(tenant, meta.sha256), { expiresSeconds: Math.max(1, Math.ceil(seconds)) });
+    const url = await this.store().presign(tenant, dataBindings().blobKey(tenant, meta.sha256), { expiresSeconds: Math.max(1, Math.ceil(seconds)) });
     const expiresAt = this.host.runtime.now() + seconds * 1000;
     const token = this.host.runtime.sign(
       { tenant: this.host.tenant(), plugin: this.host.plugin, collection: this.collection, recordId, field, sha256: meta.sha256, scope },
@@ -328,7 +323,7 @@ export async function sweepFiles(
       continue;
     }
     const tenant = scopedTenant(candidate.tenant, candidate.plugin, candidate.collection);
-    if (await store.delete(tenant, blobKey(tenant, candidate.sha256))) {
+    if (await store.delete(tenant, dataBindings().blobKey(tenant, candidate.sha256))) {
       removed += 1;
     }
   }

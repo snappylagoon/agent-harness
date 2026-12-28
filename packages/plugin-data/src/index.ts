@@ -17,3 +17,5 @@ export { modelEmbedder } from "./ModelEmbedder";
 export { rrf, textScore, wordsOf } from "./Hybrid";
 export { REACTION_SWEEP_INTERVAL_MS, ReactionDispatcher, reactionWriteMeta } from "./Reactions";
 export type { ReactionActionFn, ReactionActionResult, ReactionActions, ReactionContext, ReactionDispatcherOptions, ReactionWake } from "./Reactions";
+export { configureDataBindings } from "./HostBindings";
+export type { DataBindings, DataStorage } from "./HostBindings";

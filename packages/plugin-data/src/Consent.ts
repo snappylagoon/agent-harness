@@ -1,4 +1,4 @@
-import { AiApprovalDuration } from "@agent-harness/core";
+import type { AiApprovalDuration } from "@agent-harness/plugin-sdk";
 
 export type ConsentAction = "create_collection" | "create_reaction" | "purge";
 export type ConsentInitiator = "person" | "unattended";

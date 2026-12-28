@@ -1,15 +1,18 @@
-import { AiErrorCode, PluginDataTier, newId, parsePluginFilter, parsePluginOrder } from "@agent-harness/core";
-import type { PluginChangeEvent, PluginCollectionManifest, PluginDataFilterError, SchemaValidator } from "@agent-harness/core";
+import { AiErrorCode } from "@agent-harness/plugin-sdk";
 import type {
+  PluginChangeEvent,
+  PluginCollectionManifest,
+  PluginDataFilterError,
+  SchemaValidator,
   PluginEventRecord,
   PluginRecord,
   IPluginDataRepository,
   PluginDataKey,
   ISessionUnitOfWork,
   PluginWriteMeta,
-} from "@agent-harness/sessions";
-import { SessionConflict } from "@agent-harness/sessions/services";
-
+  SessionConflict,
+} from "@agent-harness/plugin-sdk";
+import { dataBindings } from "./HostBindings";
 import { checkSize, quotaError, recordBytes } from "./Budget";
 import type { BudgetLimits, BudgetRefusal, WriteRate } from "./Budget";
 import { PluginFiles } from "./PluginFiles";
@@ -94,7 +97,7 @@ export type PluginSearchOptions = {
 };
 
 const invalid = (message: string, detail: Readonly<Record<string, unknown>> = {}): SessionConflict =>
-  new SessionConflict(AiErrorCode.InvalidInput, message, detail);
+  new (dataBindings().SessionConflict)(AiErrorCode.InvalidInput, message, detail);
 
 const paths = (errors: readonly PluginDataFilterError[]): string => errors.map((e) => `${e.path === "" ? "(root)" : e.path}: ${e.message}`).join("; ");
 
@@ -119,7 +122,7 @@ export class PluginCollection {
   }
 
   private repo(uow: ISessionUnitOfWork): Pick<IPluginDataRepository, "get" | "query" | "count" | "usage" | "create" | "update" | "upsert" | "delete"> {
-    return this.manifest.tier === PluginDataTier.Table ? uow.pluginTable({ plugin: this.plugin, manifest: this.manifest }) : uow.pluginData;
+    return this.manifest.tier === dataBindings().PluginDataTier.Table ? uow.pluginTable({ plugin: this.plugin, manifest: this.manifest }) : uow.pluginData;
   }
 
   get name(): string {
@@ -141,8 +144,8 @@ export class PluginCollection {
 
   async list(options: PluginListOptions): Promise<PluginListPage> {
     const keys = this.keys(options.scopes);
-    const filter = options.filter === undefined ? undefined : this.parsed(parsePluginFilter(options.filter, this.manifest));
-    const order = options.order === undefined ? undefined : this.parsed(parsePluginOrder(options.order, this.manifest));
+    const filter = options.filter === undefined ? undefined : this.parsed(dataBindings().parsePluginFilter(options.filter, this.manifest));
+    const order = options.order === undefined ? undefined : this.parsed(dataBindings().parsePluginOrder(options.order, this.manifest));
     const limit = Math.min(Math.max(1, Math.floor(options.limit ?? 50)), PLUGIN_DATA_LIST_MAX);
     return await this.run(
       async (uow) =>
@@ -187,7 +190,7 @@ export class PluginCollection {
 
   async count(scopes: readonly PluginScope[], filter?: unknown): Promise<number> {
     const keys = this.keys(scopes);
-    const parsed = filter === undefined ? undefined : this.parsed(parsePluginFilter(filter, this.manifest));
+    const parsed = filter === undefined ? undefined : this.parsed(dataBindings().parsePluginFilter(filter, this.manifest));
     return await this.run(async (uow) => await this.repo(uow).count(keys, parsed));
   }
 
@@ -345,16 +348,16 @@ export class PluginCollection {
     const key = this.key(op.scope);
     switch (op.op) {
       case "create": {
-        const row = await this.repo(uow).create(key, op.id ?? newId(), op.data, meta);
+        const row = await this.repo(uow).create(key, op.id ?? dataBindings().newId(), op.data, meta);
         if (row === null) {
-          throw new SessionConflict(AiErrorCode.VersionConflict, `the id ${JSON.stringify(op.id)} already exists`, { id: op.id });
+          throw new (dataBindings().SessionConflict)(AiErrorCode.VersionConflict, `the id ${JSON.stringify(op.id)} already exists`, { id: op.id });
         }
         return row;
       }
       case "update": {
         const stored = await this.repo(uow).get(key, op.id);
         if (stored === null) {
-          throw new SessionConflict(AiErrorCode.VersionConflict, `no live record ${JSON.stringify(op.id)}`, { id: op.id });
+          throw new (dataBindings().SessionConflict)(AiErrorCode.VersionConflict, `no live record ${JSON.stringify(op.id)}`, { id: op.id });
         }
         const data = op.merge === true ? { ...stored.data, ...op.data } : op.data;
         if (op.merge === true) {
@@ -363,7 +366,7 @@ export class PluginCollection {
         const expected = op.expectedVersion ?? stored.version;
         const row = await this.repo(uow).update(key, op.id, data, expected, meta);
         if (row === null) {
-          throw new SessionConflict(AiErrorCode.VersionConflict, `the record ${JSON.stringify(op.id)} changed: its version is not ${expected}`, {
+          throw new (dataBindings().SessionConflict)(AiErrorCode.VersionConflict, `the record ${JSON.stringify(op.id)} changed: its version is not ${expected}`, {
             id: op.id,
             expectedVersion: expected,
             version: stored.version,
@@ -374,7 +377,7 @@ export class PluginCollection {
       case "upsert": {
         const row = await this.repo(uow).upsert(key, op.id, op.data, meta);
         if (row === null) {
-          throw new SessionConflict(AiErrorCode.VersionConflict, `another writer won the record ${JSON.stringify(op.id)}`, { id: op.id });
+          throw new (dataBindings().SessionConflict)(AiErrorCode.VersionConflict, `another writer won the record ${JSON.stringify(op.id)}`, { id: op.id });
         }
         return row;
       }

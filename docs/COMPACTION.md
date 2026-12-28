@@ -32,6 +32,13 @@ the model has none).
 The input size is the provider's last count plus a local count of what was added. After a compaction record it is a local count
 of the whole input. The hard limit is the window less the reply and the reserve.
 
+A local count is scaled by the **token factor** (`aiAgentContextTokenFactor`, `records/Context.ts`): how many tokens the
+provider reported for one locally counted token. The local tokenizer (`o200k_base`) is not the one of every model: Claude
+Haiku 5.5 counted 1.6 times (prose) to 2.8 times (word lists) more. The factor comes from the newest two calls with nothing
+compacted between them, so the fixed overhead of a request cancels. Without such a pair it comes from one call of at least
+2,000 local tokens. It is between 1 and 3, and 1 before the provider reported anything. All sizes of this page are provider
+tokens.
+
 ## What one pass does
 
 The states are in `compaction/Machine.ts`.
@@ -42,9 +49,13 @@ The states are in `compaction/Machine.ts`.
    is small: `recent_tokens` and `block_max_tokens` together take at most 75% of the trigger.
 3. **Turn summaries.** Each old turn over `long_turn_tokens` gets one, at most 4 calls at a time. Each one is stored at once.
    A turn that has a summary is not summarised again. A running turn that is compacted again sends its stored summary and only
-   the new steps.
+   the new steps. The call reads each tool result up to the model's input limit in characters, shared by all results, from
+   2,000 to 16,000 characters each. A memory that names no source message gets one correction and is then dropped; the
+   summary is kept.
 4. **The block.** `compactBlock` reads the previous block and, for each old turn, its first message, its summary and its last
    message. The active memories of those turns are copied into the block as data. A failed call gets one second attempt.
+   The user messages kept word for word take at most a third of `block_max_tokens`, newest first. Each is kept once. The
+   request of the running turn is not kept: it is in the input already.
 5. **Prune.** When the result is still over the trigger, old tool results are cut. Then the newest tool result is cut, when it
    alone is too large. Only what is sent changes.
 

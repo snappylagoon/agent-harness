@@ -68,7 +68,7 @@ async function records(run: Run, session: Session, expect: Partial<Expect>): Pro
   run.log(`records: ${found.turns} turns (${found.longTurnIds.length} long), ${found.compactions} compactions, ${found.blocks} blocks, ${found.turnSummaries.length} turn summaries`);
   const made = recordChecks(found, {
     compacts: true,
-    turnSummaryCalls: run.meter.count(Operation.TurnSummary),
+    summarized: [...run.meter.summarized.values()],
     compactionCalls: run.meter.count(Operation.Compaction),
     ...expect,
   });
@@ -78,9 +78,9 @@ async function records(run: Run, session: Session, expect: Partial<Expect>): Pro
 }
 
 /** Enough turns to pass either trigger: two codes early, then filler. */
-async function history(run: Run, session: Session, tag: string, turns = 6): Promise<Map<string, string>> {
+async function history(run: Run, session: Session, tag: string, turns = 6, tokens = 1200): Promise<Map<string, string>> {
   const ids = Array.from({ length: turns * 2 }, (_, at) => at + 1);
-  const codes = seed(run, ids, 1200, { 1: "ORCHID", 3: "BASALT" });
+  const codes = seed(run, ids, tokens, { 1: "ORCHID", 3: "BASALT" });
   for (let at = 0; at < turns; at += 1) {
     ended(run, await say(run, session, read([ids[at * 2]!, ids[at * 2 + 1]!], `${tag}-${at + 1}`)));
   }
@@ -130,7 +130,7 @@ export const SCENARIOS: readonly Scenario[] = [
     run: async (run) => {
       const session = await run.world.newSession();
       const codes = seed(run, TEN, 1500, { 2: "ORCHID" });
-      ended(run, await say(run, session, `Ask the researcher to read records ${TEN.join(", ")} and report every access code. Then reply DONE with the codes. [task:delegate]`));
+      ended(run, await say(run, session, `Ask the researcher to read records ${TEN.join(", ")} and report every access code with the name of its project. Then reply DONE with the codes and their projects. [task:delegate]`));
       run.check("the delegate read the records", TEN.every((id) => run.world.toolCalls.some((one) => one.agent === "researcher" && one.id === id)), `${run.world.toolCalls.length} tool calls`);
       await remembers(run, session, codes, "delegate");
       const own = await delegateCompactions(run.world.env, session.sessionId);
@@ -200,8 +200,11 @@ export const SCENARIOS: readonly Scenario[] = [
     run: async (run) => {
       const session = await run.world.newSession();
       let reached = 0;
-      run.meter.injection = { operation: Operation.TurnSummary, kind: "fail", onReached: () => (reached += 1) };
-      const codes = await history(run, session, "badsum");
+      // Only turns with no code fail: a turn with no summary reaches the block by its first and last message alone,
+      // so a code in its tool results would be lost by design.
+      run.meter.injection = { operation: Operation.TurnSummary, kind: "fail", when: (text) => !text.includes("IMPORTANT: The access code"), onReached: () => (reached += 1) };
+      // Each turn is over long_turn_tokens by the local count too, so turn summaries are asked for offline as well.
+      const codes = await history(run, session, "badsum", 6, 1600);
       await remembers(run, session, codes, "badsum");
       run.recordCheck("the failure was injected into a turn summary", reached > 0, `${reached} calls`);
       await records(run, session, { injected: Operation.TurnSummary });

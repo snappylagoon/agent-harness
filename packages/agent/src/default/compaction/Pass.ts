@@ -23,7 +23,7 @@ import type { StandaloneRun } from "../../operations/Standalone";
 import { summarizeTurn } from "../../operations/TurnSummaryCall";
 import type { IPromptSource } from "../../prompts/Source";
 import { KEPT_LEAD, SUMMARY_LEAD } from "../../records/Checkpoint";
-import { aiAgentContextAppended, aiAgentContextCountedTokens, aiAgentContextEstimatedTokens, aiAgentContextSentMessages, aiAgentContextSummaries, aiTurnSpendOperationsTokens } from "../../records/Context";
+import { aiAgentContextAppended, aiAgentContextCountedTokens, aiAgentContextEstimatedTokens, aiAgentContextSentMessages, aiAgentContextSummaries, aiAgentContextTokenFactor, aiTurnSpendOperationsTokens } from "../../records/Context";
 import type { AiAgentContext } from "../../records/Context";
 import {
   AiContextCompactedSchema,
@@ -283,16 +283,16 @@ function oldResults(context: AiAgentContext): Shrunk {
   return { ids, keep: {} };
 }
 
-function newestResults(context: AiAgentContext, over: number, most: number): Shrunk {
+function newestResults(context: AiAgentContext, over: number, most: number, factor: number): Shrunk {
   const newest = aiAgentContextSentMessages(context).findLast((message) => message.role === AiRole.TOOL);
   const results = (newest?.content ?? []).flatMap((part) => (part.kind === "tool_result" && part.output.length > 2 * KEEP_CHARS ? [part] : []));
   const total = results.reduce((sum, part) => sum + part.output.length, 0);
   if (newest === undefined || total === 0) {
     return { ids: [], keep: {} };
   }
-  const tokens = Math.max(1, roughTokenCounter([newest]));
-  // A little more than the excess, for the cut notice. And no more than recent content may take: the local count of
-  // a result can be far under the provider's, so a result cut only to the line could still not fit.
+  const tokens = Math.max(1, Math.ceil(roughTokenCounter([newest]) * factor));
+  // A little more than the excess, for the cut notice. And no more than recent content may take: a count of one
+  // result can still be under the provider's, so a result cut only to the line could not fit.
   const share = Math.max(0, Math.min(tokens - over - 200, most)) / tokens;
   return {
     ids: results.map((part) => part.toolUseId),
@@ -345,6 +345,9 @@ export async function compactionPass(context: AiAgentContext, io: CompactionIo, 
   };
   dispatch({ kind: CompactEventKind.Measured, tokens, pruned: false });
 
+  // The sizes are provider tokens, as the window is. Local counts are scaled to them.
+  const factor = aiAgentContextTokenFactor(context);
+  const counted = (messages: readonly AiMessage[]): number => Math.ceil(roughTokenCounter(messages) * factor);
   const sizes = keptSizes(limits.trigger, settings.recent_tokens ?? 8_000, settings.block_max_tokens ?? 4_000);
   let history: History | null = null;
   let plan: CompactionPlan | null = null;
@@ -432,6 +435,7 @@ export async function compactionPass(context: AiAgentContext, io: CompactionIo, 
         }),
         memories,
         instructions: options.instructions ?? null,
+        inView: planned.currentRequest?.id ? [planned.currentRequest.id] : [],
       },
       { blockMaxTokens: sizes.block },
       run(),
@@ -525,6 +529,7 @@ export async function compactionPass(context: AiAgentContext, io: CompactionIo, 
           recentTokens: manual ? 0 : (replay?.recentTokens(sizes.block) ?? sizes.recent),
           ...(replay === undefined ? {} : { recentCounter: (messages: readonly AiMessage[]) => replay.recentCounter(messages) }),
           longTurnTokens: settings.long_turn_tokens ?? 8_000,
+          counter: counted,
         });
         dispatch({ kind: plan.oldTurns.length === 0 ? CompactEventKind.NothingOld : CompactEventKind.PlanReady });
         break;
@@ -570,7 +575,7 @@ export async function compactionPass(context: AiAgentContext, io: CompactionIo, 
           shrunk.ids.push(...old.ids);
           const still = aiAgentContextEstimatedTokens(withCandidate()) - limits.trigger;
           if (still > 0) {
-            const newest = newestResults(withCandidate(), still, sizes.recent);
+            const newest = newestResults(withCandidate(), still, sizes.recent, factor);
             shrunk.ids.push(...newest.ids);
             Object.assign(shrunk.keep, newest.keep);
           }

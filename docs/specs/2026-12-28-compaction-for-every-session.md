@@ -100,6 +100,7 @@ Rules:
 - For each old turn: the first and last message.
 - For each old long turn: also its summary.
 - The active memories of the compacted turns. The code copies them as data, newest first, up to a size limit. A model does not rewrite them.
+- The user messages kept word for word: each once, newest first, at most a third of `block_max_tokens`. Never the running request, which stays in view.
 
 After compaction the model sees: system prompt, compact block, recent content (kept by size), current request.
 

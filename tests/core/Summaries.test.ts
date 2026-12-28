@@ -107,8 +107,8 @@ describe("the prompts", () => {
   test("the new summary prompts no longer take a word count", () => {
     expect(SUMMARIZE_PROMPT.template).not.toContain("$max_words");
     expect(TURN_SUMMARY_PROMPT.template).not.toContain("$max_words");
-    expect(SUMMARIZE_PROMPT.description).toStartWith("v5");
-    expect(TURN_SUMMARY_PROMPT.description).toStartWith("v4");
+    expect(SUMMARIZE_PROMPT.description).toStartWith("v6");
+    expect(TURN_SUMMARY_PROMPT.description).toStartWith("v5");
   });
 
   const ceilings: readonly (readonly [string, string, number])[] = [
@@ -143,8 +143,9 @@ describe("the prompts", () => {
     expect(SUMMARIZE_PROMPT.template).toContain("`summary` is Markdown");
     expect(SUMMARIZE_PROMPT.template).toContain("between quotation marks");
     expect(SUMMARIZE_PROMPT.template).toContain("Ids only, user messages only");
-    expect(SUMMARIZE_PROMPT.template).toContain("output not available");
-    expect(TURN_SUMMARY_PROMPT.template).toContain("output not available");
+    // Only the cut rest is unknown: the shown part of a cut result is copied.
+    expect(SUMMARIZE_PROMPT.template).toContain("The part shown is real");
+    expect(TURN_SUMMARY_PROMPT.template).toContain("copy the shown values");
   });
 
   test("both summary prompts say what the cut marker means", () => {

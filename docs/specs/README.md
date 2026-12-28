@@ -10,6 +10,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 | [Agent Harness SDK and Plugin Architecture Consolidation](2026-12-28-sdk-plugin-consolidation.md) | Approved plan, implementation in progress |
 | [Adaptive agent admission](2026-12-27-adaptive-admission.md) | First implementation and benchmark results |
 | [Nine-subagent slowdown and approval expiry](2026-12-26-nine-subagent-approvals.md) | Implemented 2026-12-27. Two parents with nine children each verified in Edge. Latency follow-up remains. |
+| [Compaction quality: lost facts, token counts, repeated summaries](reports/2026-12-28-compaction-quality.md) | Measured live on Haiku 5.5: `window` 101/13 to 113/1, `every_tokens` 111/3 to 114/0. |
 | [Assignment terminology: config, scripts and current docs](reports/2026-12-26-assignment-config-rename.md) | Partial implementation, 2026-12-26: focused checks and integration mappings; live wording benchmark unavailable, guarded texts and hashes unchanged. |
 | [Steering across all harnesses](2026-12-26-harness-steering.md) | Implemented with live steering checks for Codex and Antigravity. Claude Code and Pi retain next-turn delivery. |
 | [Per-child harness selection](reports/2026-12-26-child-harness.md) | Scripted launch validation baseline. |

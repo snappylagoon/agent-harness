@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
+import { AiMessageSchema, AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
 import type { AiMessage } from "@agent-harness/core/Messages";
 import { summarizeTurn } from "@agent-harness/agent/operations/TurnSummaryCall";
 import type { StandaloneRun } from "@agent-harness/agent/operations/Standalone";
@@ -40,6 +40,18 @@ describe("summarizeTurn", () => {
     expect(sent(client).user).toContain("<known>");
   });
 
+  test("a tool result is read past the standard cut when the model's window has room", async () => {
+    const client = new ScriptedGenerator(reply({ summary: "Read it." }));
+    const output = `${"filler ".repeat(600)}The code is AB-1234.`;
+    const messages: readonly AiMessage[] = [
+      MESSAGES[0]!,
+      AiMessageSchema.parse({ id: "c1", role: "assistant", content: [{ kind: "tool_use", toolUseId: "t1", name: "read", input: {} }] }),
+      AiMessageSchema.parse({ id: "r1", role: "tool", content: [{ kind: "tool_result", toolUseId: "t1", output }] }),
+    ];
+    await summarizeTurn({ messages }, run(client));
+    expect(sent(client).user).toContain("AB-1234");
+  });
+
   test.each([
     ["memory off", undefined, undefined],
     ["the after-turn job still runs", MEMORY_ON, false],
@@ -58,11 +70,11 @@ describe("summarizeTurn", () => {
     expect(sent(client).system).toContain("record of the earlier steps");
   });
 
-  test("a memory from a message that is not in the input is refused, then fails the call", async () => {
+  test("a memory from a message that is not in the input is refused once, then dropped and the summary kept", async () => {
     const client = new ScriptedGenerator(reply({ summary: "x", memories: [fact("A.", "zz")] }));
     const result = await summarizeTurn({ messages: MESSAGES }, run(client, { operations: MEMORY_ON }));
     expect(client.calls).toBe(2);
-    expect(result).toMatchObject({ ok: false, reason: "failed" });
+    expect(result).toMatchObject({ ok: true, value: { text: "x", memories: [] } });
   });
 
   test.each([

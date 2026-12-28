@@ -1,3 +1,5 @@
+import { appendFileSync } from "node:fs";
+
 import { AiErrorCode } from "@agent-harness/core";
 import { AiCallErrorKind } from "@agent-harness/core/Errors";
 import type { AiCallError } from "@agent-harness/core/Errors";
@@ -20,6 +22,8 @@ export type Injection = {
   /** fail: the call returns an error. hang: the call waits `ms` (so a cancel lands in it), then goes on. */
   readonly kind: "fail" | "hang";
   readonly ms?: number;
+  /** Only the calls whose request text passes; every call of the operation without it. */
+  readonly when?: (text: string) => boolean;
   readonly onReached?: () => void;
 };
 
@@ -37,6 +41,8 @@ export function textOfContent(content: unknown): string {
 export class Meter {
   readonly calls: Call[] = [];
   readonly violations: string[] = [];
+  /** The message ids each turn summary read, by its first request: a correction or a retry of it is the same entry. */
+  readonly summarized = new Map<string, readonly string[]>();
   injection: Injection | null = null;
   capped = 0;
   private opened = 0;
@@ -45,6 +51,8 @@ export class Meter {
     private readonly maxCalls: number,
     private readonly budget: CallBudget,
     private readonly log: (line: string) => void,
+    /** A JSON lines file that takes the request and the reply of each call, to find the cause of a failure. */
+    private readonly dump: string | null = null,
   ) {}
 
   count(operation: Operation): number {
@@ -76,7 +84,7 @@ export class Meter {
       },
       generate: async (request: ChatRequest, options?: ChatCallOptions): Promise<AiTurn | AiCallError> => {
         const open = await this.open(request);
-        return "request" in open ? this.close(open.operation, await inner.generate(open.request, options)) : open;
+        return "request" in open ? this.close(open.operation, open.request, await inner.generate(open.request, options)) : open;
       },
       stream: (request: ChatRequest, options?: ChatCallOptions): AsyncIterable<AiStreamEvent> => this.streamed(inner, request, options),
     };
@@ -98,7 +106,7 @@ export class Meter {
       return;
     }
     for await (const event of inner.stream(open.request, options)) {
-      yield isAiCallError(event) || ("usage" in event && "stopReason" in event) ? this.close(open.operation, event as AiTurn | AiCallError) : event;
+      yield isAiCallError(event) || ("usage" in event && "stopReason" in event) ? this.close(open.operation, open.request, event as AiTurn | AiCallError) : event;
     }
   }
 
@@ -115,7 +123,8 @@ export class Meter {
     this.opened += 1;
     this.budget.left -= 1;
     const injection = this.injection;
-    if (injection !== null && injection.operation === operation) {
+    const asks = (): string => request.messages.map((message) => textOfContent(message.content)).join(" ");
+    if (injection !== null && injection.operation === operation && (injection.when?.(asks()) ?? true)) {
       this.log(`inject ${injection.kind} into a ${operation} call`);
       injection.onReached?.();
       if (injection.kind === "fail") {
@@ -133,7 +142,11 @@ export class Meter {
     return { operation, request: clamped };
   }
 
-  private close(operation: Operation, result: AiTurn | AiCallError): AiTurn | AiCallError {
+  private close(operation: Operation, request: ChatRequest, result: AiTurn | AiCallError): AiTurn | AiCallError {
+    if (this.dump !== null) {
+      appendFileSync(this.dump, `${JSON.stringify({ call: this.calls.length + 1, operation, request: request.messages, reply: result })}
+`);
+    }
     if (isAiCallError(result)) {
       this.calls.push({ operation, input: 0, output: 0 });
       this.log(`call ${this.calls.length} ${operation} error: ${result.code}: ${result.message.slice(0, 200)}`);
@@ -141,6 +154,11 @@ export class Meter {
     }
     const { inputTokens, cacheReadTokens, cacheWriteTokens, outputTokens } = result.usage;
     const input = inputTokens + cacheReadTokens + cacheWriteTokens;
+    if (operation === Operation.TurnSummary) {
+      const read = textOfContent(request.messages.find((message) => message.role === "user")?.content);
+      const conversation = /<conversation>\n([\s\S]*)<\/conversation>/.exec(read)?.[1] ?? "";
+      this.summarized.set(read, [...conversation.matchAll(/^\[([^\]\n]+)\] /gm)].map((match) => match[1]!));
+    }
     this.calls.push({ operation, input, output: outputTokens });
     this.log(`call ${this.calls.length} ${operation} in=${input} out=${outputTokens}`);
     if (input > WINDOW_TOKENS) {

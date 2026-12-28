@@ -55,6 +55,22 @@ describe("compactBlock", () => {
     expect(input(client)).not.toContain("fact");
   });
 
+  test("a message is kept once, never the running request, and the newest ones up to a third of the block", async () => {
+    const client = new ScriptedGenerator(answer(JSON.stringify({ summary: "block", left_out: "", keep_messages: ["u1", "u2"] })));
+    const long = { id: "old", text: "rule ".repeat(400) };
+    const result = await compactBlock(
+      {
+        previous: { body: "old block", kept: [long, { id: "u1", text: "ask 1" }, { id: "u1", text: "ask 1" }] },
+        turns: [turn(1), turn(2)],
+        memories: [],
+        inView: ["u2"],
+      },
+      { ...LIMITS, keptMaxTokens: 100 },
+      run(client),
+    );
+    expect(result.ok && result.value.kept).toEqual([{ id: "u1", text: "ask 1" }]);
+  });
+
   test("input too large for the model is split, and each later call takes the block so far", async () => {
     const client = new ScriptedGenerator(reply("first"), reply("second"), reply("third"), reply("fourth"));
     const turns = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ messages: [said(`u${n}`, "word ".repeat(3_000)), heard(`a${n}`, "ok")], summary: null }));

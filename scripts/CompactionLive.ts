@@ -3,13 +3,14 @@
  * declared 16k window. Real Haiku accepts more, so this script fails every call that reports more input than that.
  *
  *   bun run test:compaction-live [--offline] [--mode=window|every_tokens] [--only=a,b] [--model=<provider:offering>]
- *                                [--max-calls=60] [--max-total-calls=400] [--turn-timeout=180]
+ *                                [--max-calls=60] [--max-total-calls=400] [--turn-timeout=180] [--dump=<folder>]
  *
+ * --dump writes every model request and reply to <folder>/<scenario>.jsonl.
  * --offline runs the same scenarios on a scripted model: no AWS, no cost.
  * What the new compaction can change is in scripts/compaction-live/Integration.ts.
  * Exit code: 0 all passed, 1 a check failed, 2 the run could not start. PENDING checks do not fail the run.
  */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -36,6 +37,10 @@ const only = flag("only")?.split(",");
 const model = offline ? "test:scripted" : (flag("model") ?? DEFAULT_MODEL);
 const maxCalls = Number(flag("max-calls") ?? 60);
 const turnSeconds = Number(flag("turn-timeout") ?? 180);
+const dumpFolder = flag("dump");
+if (dumpFolder !== undefined) {
+  mkdirSync(dumpFolder, { recursive: true });
+}
 const budget = { left: Number(flag("max-total-calls") ?? 400) };
 const unknown = (only ?? []).filter((name) => !SCENARIOS.some((scenario) => scenario.name === name));
 if (mode === undefined || unknown.length > 0) {
@@ -107,7 +112,7 @@ const totals = { input: 0, output: 0 };
 
 for (const scenario of SCENARIOS.filter((one) => only === undefined || only.includes(one.name))) {
   const tagged = (line: string): void => log(`${scenario.name}: ${line}`);
-  const meter = new Meter(maxCalls, budget, tagged);
+  const meter = new Meter(maxCalls, budget, tagged, dumpFolder === undefined ? null : join(dumpFolder, `${scenario.name}.jsonl`));
   const add = (name: string, status: Result["status"], detail: string): void => {
     results.push({ scenario: scenario.name, name, status, detail });
     tagged(`${status} ${name}${detail === "" ? "" : ` (${detail})`}`);

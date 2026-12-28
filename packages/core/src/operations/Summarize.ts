@@ -87,7 +87,9 @@ export async function summarize(
   const who = callerOf([input], options.caller);
   const answered = await structured(address, `${previousBlock}<conversation>\n${read}\n</conversation>`, SummaryShape, {
     system,
-    defaults: { maxOutputTokens: outputTokensFor(target) },
+    // The cap follows the most the summary may be, not the aim: a provider that counts more tokens than the local
+    // count still ends its reply, and a long reply is then shortened by the size check.
+    defaults: { maxOutputTokens: outputTokensFor(Math.max(target, options.budget?.max ?? 0)) },
     shownRequired: ["keep_messages"],
     unescape: ["summary"],
     client: options.client,

@@ -22,7 +22,8 @@
     "@agent-harness/protocol": "workspace:*",
     "@agent-harness/script-runner": "workspace:*",
     "@agent-harness/sessions": "workspace:*",
-    "@agent-harness/storage": "workspace:*"
+    "@agent-harness/storage": "workspace:*",
+    "@agent-harness/ui-sdk": "workspace:*"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

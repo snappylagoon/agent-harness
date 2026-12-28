@@ -3,12 +3,15 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { bootHarness } from "@agent-harness/kernel";
 
 import { runRelease as releaseSdk } from "../../scripts/PluginSdkRelease";
 import { cli } from "./Support";
 
 const REPO = resolve(import.meta.dir, "..", "..");
+const SCOPE = `@${HARNESS_NAME}`;
+const PLUGIN_SDK = `${SCOPE}/plugin-sdk`;
 const extraTemps: string[] = [];
 let work = "";
 
@@ -284,13 +287,13 @@ describe("offline scaffold end-to-end against the released SDK", () => {
       }
     }
     const target = await scaffold("sdk-plugin");
-    link(sdkDir, join(target, "node_modules", "@agent-harness", "plugin-sdk"));
+    link(sdkDir, join(target, "node_modules", SCOPE, "plugin-sdk"));
     const cleaned = join(work, "sdk-cleaned.txt");
     writeFileSync(
       join(target, "src", "index.ts"),
       [
         'import { writeFileSync } from "node:fs";',
-        'import { definePlugin } from "@agent-harness/plugin-sdk";',
+        `import { definePlugin } from ${JSON.stringify(PLUGIN_SDK)};`,
         `const cleaned = ${JSON.stringify(cleaned)};`,
         'export default definePlugin({ name: "sdk-plugin", capabilities: [], apply(ctx) {',
         '  ctx.effect(() => () => writeFileSync(cleaned, "cleaned"));',
@@ -304,7 +307,7 @@ describe("offline scaffold end-to-end against the released SDK", () => {
     expect(built.code, built.err || built.out).toBe(0);
     const releaseDir = join(target, "dist", "plugins", "sdk-plugin");
     const releaseEntry = join(releaseDir, "index.js");
-    expect(readFileSync(releaseEntry, "utf8")).toContain("@agent-harness/plugin-sdk");
+    expect(readFileSync(releaseEntry, "utf8")).toContain(PLUGIN_SDK);
     const tested = await cli(["plugin", "test", target, "--json"]);
     expect(tested.code, tested.err || tested.out).toBe(0);
     expect(tested.json()).toMatchObject({ ok: true, id: "sdk-plugin", status: "active", disposed: true });

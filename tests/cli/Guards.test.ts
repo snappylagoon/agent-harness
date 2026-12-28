@@ -39,9 +39,17 @@ describe("what the CLI imports", () => {
     expect(sources.filter((file) => imports(file).some((s) => UI_AUTHORING.test(s)))).toEqual(["commands/Ui.ts"]);
   });
 
-  test("the core is imported by the `--local` caller only (the issue and project commands take their enums from the protocol)", () => {
-    const core = scoped("core");
+  test("the core root is imported by the `--local` caller only (the issue and project commands take their enums from the protocol)", () => {
+    const core = scoped("core", "$");
     expect(sources.filter((file) => imports(file).some((s) => core.test(s)))).toEqual(["Connect.ts"]);
+  });
+
+  test("the core Async helper is imported by commands/Plugin.ts only, and no other core subpath is imported", () => {
+    const coreAsync = scoped("core/Async", "$");
+    expect(sources.filter((file) => imports(file).some((s) => coreAsync.test(s)))).toEqual(["commands/Plugin.ts"]);
+    const core = scoped("core");
+    const allowed = new RegExp(`^@${HARNESS_NAME}/core(?:/Async)?$`);
+    expect(sources.flatMap((file) => imports(file).filter((s) => core.test(s) && !allowed.test(s)).map((s) => `${file}: ${s}`))).toEqual([]);
   });
 
   test("the SDK's testing entry is for tests: no production file imports it", () => {

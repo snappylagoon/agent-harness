@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSy
 import type { FSWatcher } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
+import { withTimeout } from "@agent-harness/core/Async";
 import { lintManifest, lintPlugin } from "@agent-harness/plugin-lint";
 import type { Diagnostic } from "@agent-harness/plugin-lint";
 
@@ -241,22 +242,6 @@ function publishStagedRelease(staged: string, releaseDir: string, out: string, i
         rmSync(backupParent, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
       } catch {
       }
-    }
-  }
-}
-
-async function withTimeout<T>(work: Promise<T>, seconds: number, label: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      work,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`STALE: ${label} after ${seconds}s`)), seconds * 1000);
-      }),
-    ]);
-  } finally {
-    if (timer !== undefined) {
-      clearTimeout(timer);
     }
   }
 }
@@ -531,14 +516,15 @@ const build: Command = {
       createdDirs = ensureDirectory(out);
       staging = mkdtempSync(join(out, ".agh-plugin-build-"));
       await withTimeout(
-        runRelease({ folder, out: staging, dryRun: false, timeoutSeconds }, (line) => {
-          const match = HASH_LINE.exec(line);
-          if (match !== null) {
-            files.push({ name: match[2]!, sha256: match[1]! });
-          }
-        }),
         timeoutSeconds,
-        "plugin build",
+        () =>
+          runRelease({ folder, out: staging, dryRun: false, timeoutSeconds }, (line) => {
+            const match = HASH_LINE.exec(line);
+            if (match !== null) {
+              files.push({ name: match[2]!, sha256: match[1]! });
+            }
+          }),
+        () => new Error(`STALE: plugin build after ${timeoutSeconds}s`),
       );
       const staged = join(staging, plan.id);
       if (!existsSync(staged) || !statSync(staged).isDirectory()) {

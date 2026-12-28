@@ -359,7 +359,7 @@ export interface SecretRow {
   readonly lastUsedAt: Date | null;
 }
 
-export type SecretMeta = Readonly<Pick<SecretRow, "ciphertext" | "nonce">>;
+export type SecretMeta = Readonly<Omit<SecretRow, "ciphertext" | "nonce">>;
 
 export interface SecretKeyRow {
   readonly tenant: string;
@@ -403,6 +403,51 @@ export interface ApiToken {
 
 export type ApiTokenInfo = Readonly<Omit<ApiToken, "secretHash">>;
 
+export interface IApiTokens {
+  create(token: ApiToken): Promise<void>;
+  getForAuth(id: string): Promise<ApiToken | null>;
+  list(tenant: string, options?: { readonly callerId?: string }): Promise<ApiTokenInfo[]>;
+  touch(id: string, at: Date): Promise<void>;
+  revoke(id: string, at: Date): Promise<boolean>;
+}
+
+export interface SecretKey {
+  readonly tenant: string;
+  readonly scope: SecretScope;
+  readonly ownerId: string;
+  readonly name: string;
+}
+
+export interface SecretValuePatch {
+  readonly name?: string;
+  readonly ciphertext: string;
+  readonly nonce: string;
+  readonly keyVersion: number;
+  readonly createdBy?: string;
+  readonly rotatedAt?: Date | null;
+}
+
+export interface ISecrets {
+  add(row: SecretRow): Promise<void>;
+  getForUse(key: SecretKey): Promise<SecretRow | null>;
+  find(key: SecretKey): Promise<SecretMeta | null>;
+  list(tenant: string, scope: SecretScope, ownerId: string): Promise<SecretMeta[]>;
+  listByTenant(tenant: string): Promise<SecretMeta[]>;
+  replace(tenant: string, id: string, patch: SecretValuePatch): Promise<boolean>;
+  delete(key: SecretKey): Promise<boolean>;
+  touch(tenant: string, id: string, at: Date): Promise<void>;
+}
+
+export interface ISecretKeys {
+  ensure(row: SecretKeyRow): Promise<SecretKeyRow>;
+  get(tenant: string, keyVersion: number): Promise<SecretKeyRow | null>;
+  current(tenant: string): Promise<SecretKeyRow | null>;
+  list(tenant: string): Promise<SecretKeyRow[]>;
+  listAll(): Promise<SecretKeyRow[]>;
+  rewrap(tenant: string, keyVersion: number, wrappedKey: string, nonce: string): Promise<void>;
+  retire(tenant: string, keyVersion: number, at: Date): Promise<void>;
+}
+
 export declare function newApiTokenRecord(
   init: Pick<ApiToken, "id" | "tenant" | "callerId" | "callerKind" | "name" | "secretHash" | "scopes" | "createdBy"> &
     Partial<Omit<ApiToken, "id" | "tenant" | "callerId" | "callerKind" | "name" | "secretHash" | "scopes" | "createdBy">>,
@@ -431,7 +476,13 @@ export declare function canAdminTenant(
 
 export interface SessionEnv {
   readonly uow: ISessionUnitOfWork;
+  readonly clock: IClock;
+  readonly access: IAccessPolicy;
   readonly [key: string]: unknown;
+}
+
+export interface IAccessPolicy {
+  readonly visibility(caller: AiCaller): { readonly everything: boolean; readonly tenant: string | null };
 }
 
 export type StorageCapabilities = {
@@ -457,7 +508,9 @@ export type StorageOptions = {
 export type ReadUnitMode = "snapshot" | "autocommit";
 
 export interface ISessionUnitOfWork extends AsyncDisposable {
-  readonly apiTokens?: unknown;
+  readonly apiTokens: IApiTokens;
+  readonly secrets: ISecrets;
+  readonly secretKeys: ISecretKeys;
   afterCommit?(fn: () => void): void;
   commit(): Promise<void>;
   outside<T>(fn: () => Promise<T>): Promise<T>;
@@ -514,6 +567,9 @@ declare module "${CORDIS}" {
     readonly userPrompts: Registry<IUserPromptEntry>;
     readonly projectTypes: Registry<IProjectTypeEntry>;
     readonly userPromptsWorkspace: IUserPromptsWorkspaceService;
+    readonly storage: IStorageService;
+    readonly auth: IAuthService;
+    readonly secrets: ISecretsService;
   }
 }
 
@@ -764,8 +820,215 @@ export type OperationPromptId =
 export declare const OPERATION_PROMPT_IDS: readonly OperationPromptId[];
 
 export declare const AiErrorCode: {
+  readonly DatabaseBusy: "database_busy";
+  readonly SelfEditInvalid: "self_edit_invalid";
+  readonly SelfEditNotFound: "self_edit_not_found";
+  readonly SelfEditConflict: "self_edit_conflict";
+  readonly ChecksumMismatch: "checksum_mismatch";
+  readonly CursorExpired: "cursor_expired";
+  readonly ReactionNotFound: "reaction_not_found";
+  readonly ReactionInvalid: "reaction_invalid";
+  readonly ReactionDepthExceeded: "reaction_depth_exceeded";
+  readonly AutomationScriptNotFound: "automation_script_not_found";
+  readonly AutomationResourceNotFound: "automation_resource_not_found";
+  readonly BrowserResourceNotFound: "browser_resource_not_found";
+  readonly AutomationAuthorizationRequired: "automation_authorization_required";
+  readonly LabelConflict: "label_conflict";
+  readonly LabelNotFound: "label_not_found";
+  readonly InvalidInput: "invalid_input";
+  readonly AgentUnresolved: "agent_unresolved";
+  readonly ApprovalClaimed: "approval_claimed";
+  readonly ApprovalDenied: "approval_denied";
+  readonly ApprovalTimeout: "approval_timeout";
+  readonly ApproverFailed: "approver_failed";
+  readonly AskFailed: "ask_failed";
+  readonly AuthInvalid: "auth_invalid";
+  readonly AuthNotConfigured: "auth_not_configured";
+  readonly AuthRequired: "auth_required";
+  readonly BadSecretReference: "bad_secret_reference";
+  readonly BudgetSpent: "budget_spent";
+  readonly Canceled: "canceled";
+  readonly CapabilityDenied: "capability_denied";
+  readonly CatalogueUnavailable: "catalogue_unavailable";
+  readonly CliApiError: "cli_api_error";
+  readonly CliApprovalUnavailable: "cli_approval_unavailable";
+  readonly CliNotFound: "cli_not_found";
+  readonly CliExitCode: "cli_exit_code";
+  readonly CliNoResult: "cli_no_result";
+  readonly CliSignedOut: "cli_signed_out";
+  readonly CliRouteUnresolvable: "cli_route_unresolvable";
+  readonly CliRouteUnsupported: "cli_route_unsupported";
+  readonly Closed: "closed";
+  readonly ContentFilter: "content_filter";
+  readonly ContextOverflow: "context_overflow";
+  readonly ContextWindowExceeded: "context_window_exceeded";
+  readonly DeferralUnavailable: "deferral_unavailable";
+  readonly DailySpendReached: "daily_spend_reached";
+  readonly DeniedByRule: "denied_by_rule";
+  readonly EmbeddingCount: "embedding_count";
+  readonly ExecutorLost: "executor_lost";
+  readonly BinaryFile: "binary_file";
+  readonly Failed: "failed";
+  readonly FakeDown: "fake_down";
+  readonly FileLimitReached: "file_limit_reached";
+  readonly FileNotFound: "file_not_found";
+  readonly FilesNotConfigured: "files_not_configured";
+  readonly FileTooLarge: "file_too_large";
+  readonly FileUnsupported: "file_unsupported";
+  readonly ForbiddenScope: "forbidden_scope";
+  readonly GatewaySignInRequired: "gateway_sign_in_required";
+  readonly PathNotGranted: "path_not_granted";
+  readonly GenerationNotFound: "generation_not_found";
+  readonly KindNotImplemented: "kind_not_implemented";
+  readonly HarnessCannotSuspend: "harness_cannot_suspend";
+  readonly HarnessEndedSilently: "harness_ended_silently";
+  readonly HookBlocked: "hook_blocked";
+  readonly HostDisposed: "host_disposed";
+  readonly ShuttingDown: "shutting_down";
+  readonly HttpError: "http_error";
+  readonly IncompleteBlock: "incomplete_block";
+  readonly IncompleteStream: "incomplete_stream";
+  readonly IncompleteToolUse: "incomplete_tool_use";
+  readonly InconsistentResponse: "inconsistent_response";
+  readonly InconsistentStream: "inconsistent_stream";
+  readonly InvalidContext: "invalid_context";
+  readonly InvalidOutput: "invalid_output";
+  readonly InvalidRequest: "invalid_request";
+  readonly MalformedFrame: "malformed_frame";
+  readonly MalformedResponse: "malformed_response";
+  readonly MalformedToolInput: "malformed_tool_input";
+  readonly MissingUsage: "missing_usage";
+  readonly ModelNotPulled: "model_not_pulled";
+  readonly ModelNotAllowed: "model_not_allowed";
+  readonly NoRoute: "no_route";
+  readonly NoSession: "no_session";
+  readonly NotAnswerable: "not_answerable";
+  readonly NotApproved: "not_approved";
+  readonly NotAsked: "not_asked";
+  readonly NotGranted: "not_granted";
+  readonly NothingToRead: "nothing_to_read";
+  readonly NothingToSummarize: "nothing_to_summarize";
+  readonly OutputTruncated: "output_truncated";
+  readonly OutputLimitExceeded: "output_limit_exceeded";
+  readonly PlaintextSecretRefused: "plaintext_secret_refused";
+  readonly PluginDisabled: "plugin_disabled";
+  readonly PluginDataQuota: "plugin_data_quota";
+  readonly PluginDataNotFound: "plugin_data_not_found";
+  readonly VectorDimensionMismatch: "vector_dimension_mismatch";
+  readonly UnknownEmbeddingModel: "unknown_embedding_model";
+  readonly EmbeddingDimensionsTooLarge: "embedding_dimensions_too_large";
+  readonly EmbeddingProbeFailed: "embedding_probe_failed";
+  readonly ProjectConflict: "project_conflict";
+  readonly ProjectForbidden: "project_forbidden";
+  readonly CommunityRestricted: "community_restricted";
+  readonly ProjectNotFound: "project_not_found";
+  readonly ProjectPathInvalid: "project_path_invalid";
+  readonly ProjectUrlInvalid: "project_url_invalid";
+  readonly ProjectCloneFailed: "project_clone_failed";
+  readonly ProjectRepoDirty: "project_repo_dirty";
+  readonly ProjectOwnerRequired: "project_owner_required";
+  readonly ProjectRepoDuplicate: "project_repo_duplicate";
+  readonly ProjectRepoNotFound: "project_repo_not_found";
+  readonly PromptSnapshotNotFound: "prompt_snapshot_not_found";
+  readonly ProjectSlugTaken: "project_slug_taken";
+  readonly IssueConflict: "issue_conflict";
+  readonly IssueInvalid: "issue_invalid";
+  readonly TerminalNotFound: "terminal_not_found";
+  readonly TerminalNotShared: "terminal_not_shared";
+  readonly TerminalCwdInvalid: "terminal_cwd_invalid";
+  readonly TerminalShellNotFound: "terminal_shell_not_found";
+  readonly TerminalLimitReached: "terminal_limit_reached";
+  readonly TerminalInputTooLarge: "terminal_input_too_large";
+  readonly TerminalsNotConfigured: "terminals_not_configured";
+  readonly HarnessNotSignedOut: "harness_not_signed_out";
+  readonly HarnessNoLoginCommand: "harness_no_login_command";
+  readonly HarnessNotInstallable: "harness_not_installable";
+  readonly HarnessNoInstallCommand: "harness_no_install_command";
+  readonly SpeechNotAvailable: "speech_not_available";
+  readonly SpeechConsentRequired: "speech_consent_required";
+  readonly SpeechModelMissing: "speech_model_missing";
+  readonly SpeechEngineFailed: "speech_engine_failed";
+  readonly SpeechSessionBusy: "speech_session_busy";
+  readonly SpeechSessionNotFound: "speech_session_not_found";
+  readonly SpeechBackpressure: "speech_backpressure";
+  readonly SpeechDownloadFailed: "speech_download_failed";
+  readonly UnsupportedAudioFormat: "unsupported_audio_format";
+  readonly IssueNotFound: "issue_not_found";
+  readonly IssueTransitionInvalid: "issue_transition_invalid";
+  readonly IssueReviewRequired: "issue_review_required";
+  readonly IssueReviewRefused: "issue_review_refused";
+  readonly WebhookNotFound: "webhook_not_found";
+  readonly InboundHookNotFound: "inbound_hook_not_found";
+  readonly InboundHookExists: "inbound_hook_exists";
+  readonly InboundHookInvalid: "inbound_hook_invalid";
+  readonly WebhookUrlInvalid: "webhook_url_invalid";
+  readonly SubagentNotYours: "subagent_not_yours";
+  readonly SubagentNotFound: "subagent_not_found";
+  readonly SubagentStoppedByPerson: "subagent_stopped_by_person";
+  readonly NotASubagent: "not_a_subagent";
+  readonly SubagentCapReached: "subagent_cap_reached";
+  readonly SubagentTreeFull: "subagent_tree_full";
+  readonly DelegateNotYours: "delegate_not_yours";
+  readonly DelegateNotFound: "delegate_not_found";
+  readonly DelegateStoppedByPerson: "delegate_stopped_by_person";
+  readonly NotADelegate: "not_a_delegate";
+  readonly DelegateCapReached: "delegate_cap_reached";
+  readonly DelegateTreeFull: "delegate_tree_full";
+  readonly WorkspaceNameInvalid: "workspace_name_invalid";
+  readonly PathTooLong: "path_too_long";
+  readonly BaseMissing: "base_missing";
+  readonly WorktreeDirty: "worktree_dirty";
+  readonly WorktreeHookRefused: "worktree_hook_refused";
+  readonly WorktreeInUse: "worktree_in_use";
+  readonly TaskFolderMissing: "task_folder_missing";
+  readonly TaskFolderWriterBusy: "task_folder_writer_busy";
+  readonly TaskFolderRequired: "task_folder_required";
+  readonly BranchNotFound: "branch_not_found";
+  readonly BranchCheckedOutElsewhere: "branch_checked_out_elsewhere";
+  readonly WorkingTreeDirty: "working_tree_dirty";
+  readonly SwitchBusy: "switch_busy";
+  readonly TurnInProgress: "turn_in_progress";
+  readonly NothingToCommit: "nothing_to_commit";
+  readonly GitFailed: "git_failed";
+  readonly NoModelConfigured: "no_model_configured";
+  readonly WorktreeNotFound: "worktree_not_found";
+  readonly WorktreeUnmerged: "worktree_unmerged";
+  readonly WorktreeAtRisk: "worktree_at_risk";
+  readonly ProtectedPath: "protected_path";
+  readonly QuestionExpired: "question_expired";
+  readonly RateLimited: "rate_limited";
+  readonly RoutingFailed: "routing_failed";
+  readonly SecretNotFound: "secret_not_found";
+  readonly SecretStoreUnavailable: "secret_store_unavailable";
+  readonly StreamError: "stream_error";
+  readonly StreamIncomplete: "stream_incomplete";
+  readonly StreamOutOfOrder: "stream_out_of_order";
+  readonly TimedOut: "timed_out";
+  readonly Timeout: "timeout";
+  readonly TokenAdminRequired: "token_admin_required";
+  readonly TokenExpired: "token_expired";
+  readonly TokenNotFound: "token_not_found";
+  readonly TokenRevoked: "token_revoked";
+  readonly ToolCallAsText: "tool_call_as_text";
+  readonly ToolsUnavailable: "tools_unavailable";
+  readonly UnknownTool: "unknown_tool";
+  readonly Unreachable: "unreachable";
+  readonly UnresolvableSettings: "unresolvable_settings";
+  readonly UnsentMessage: "unsent_message";
+  readonly UnsupportedContent: "unsupported_content";
+  readonly TurnChangesConflict: "turn_changes_conflict";
+  readonly PresenceClientBound: "presence_client_bound";
+  readonly UnsupportedKind: "unsupported_kind";
+  readonly UnsupportedModel: "unsupported_model";
+  readonly UnsupportedSetting: "unsupported_setting";
+  readonly UnsupportedSource: "unsupported_source";
+  readonly UnsupportedValue: "unsupported_value";
+  readonly VersionConflict: "version_conflict";
+  readonly VersionContentTooLarge: "version_content_too_large";
+  readonly VersionKindUnsupported: "version_kind_unsupported";
+  readonly VersionNotFound: "version_not_found";
   readonly VersionRecordFailed: "version_record_failed";
-  readonly [name: string]: string;
+  readonly VersionsNotConfigured: "versions_not_configured";
 };
 export type AiErrorCode = (typeof AiErrorCode)[keyof typeof AiErrorCode];
 

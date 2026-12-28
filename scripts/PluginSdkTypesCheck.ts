@@ -14,6 +14,9 @@ const CONSUMERS = [
   { name: "commands", source: "packages/plugin-commands/src" },
   { name: "prompts", source: "packages/plugin-prompts/src" },
   { name: "skills", source: "packages/plugin-skills/src" },
+  { name: "auth", source: "packages/plugin-auth/src" },
+  { name: "secrets", source: "packages/plugin-secrets/src" },
+  { name: "storage", source: "packages/plugin-storage/src" },
 ] as const;
 
 export type SdkConsumerVerification = {
@@ -70,11 +73,13 @@ async function checkTypes(consumer: string): Promise<SdkTypeVerification> {
 
   const cordisPeer = resolve("node_modules", CORDIS);
   const fflate = resolve("node_modules", "fflate");
+  const zod = resolve("node_modules", "zod");
   const typesBun = resolve("node_modules", "@types", "bun");
   const typesNode = resolve("node_modules", "@types", "node");
   const missing = [
     ["Cordis peer", cordisPeer],
     ["fflate dependency", fflate],
+    ["zod dependency", zod],
     ["@types/bun", typesBun],
     ["@types/node", typesNode],
   ].find(([, path]) => !existsSync(path));
@@ -90,6 +95,7 @@ async function checkTypes(consumer: string): Promise<SdkTypeVerification> {
   const nodeModules = join(consumer, "node_modules");
   linkDirectory(cordisPeer, join(nodeModules, CORDIS));
   linkDirectory(fflate, join(nodeModules, "fflate"));
+  linkDirectory(zod, join(nodeModules, "zod"));
   linkDirectory(typesBun, join(nodeModules, "@types", "bun"));
   const bunTypes = join(dirname(dirname(realpathSync(typesBun))), "bun-types");
   if (existsSync(bunTypes)) linkDirectory(bunTypes, join(nodeModules, "bun-types"));

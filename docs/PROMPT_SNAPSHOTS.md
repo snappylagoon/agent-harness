@@ -47,7 +47,7 @@ A snapshot that another session still uses stays. The usage ledger tables keep t
 ## Read
 
 - `getPromptSnapshot({ caller, sessionId, digest })` returns `{ digest, systemParts, tools, createdAt }` of the snapshot of the session's tenant. A digest with no snapshot gives `prompt_snapshot_not_found` (`AiErrorCode.PromptSnapshotNotFound`).
-- `inspectSession({ caller, sessionId, timelineId? })` returns the session, its turns (oldest first) and, per turn, the steps in order: usage, cost, `components`, `promptDigest` (null for a step recorded before snapshots) and `calls`. Totals are given by model and by tool.
+- `inspectSession({ caller, sessionId, timelineId? })` returns the session, its turns (oldest first) and, per turn, its cost by category and its steps (the turn's own model calls) in order: usage, cost, `components`, `promptDigest` (null for a step recorded before snapshots) and `calls`. `otherCalls` lists the calls the turn caused beside its steps (compaction, summaries, memory, embeddings, title and the rest). Totals are given by model (every call) and by tool.
 - `calls` come from the stored messages, not from the trace blob, so they exist when no trace store is configured. Each call is a `tool_use` part of the step's assistant message, matched by id to its `tool_result`: `toolName`, `argumentBytes` (the size of the JSON arguments), `outcome` (`ok`, `error` or `no_result`) and the message times (`startedAt` is the assistant message time, `endedAt` the result message time; null when the row has none).
 - Both read through `withReadEnv`.
 

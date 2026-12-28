@@ -136,3 +136,27 @@ test("a stored snapshot returns its system parts and tools", async () => {
   expect(snapshot.systemParts.map((part) => part.text)).toEqual(["Be brief."]);
   expect(snapshot.tools.map((tool) => tool.name)).toEqual(["current_time"]);
 });
+
+test("the calls a turn caused are listed by it, grouped embeddings included, and every total agrees", async () => {
+  const host = await open();
+  const sessionId = await twoTurns(host);
+  const turnId = (await host.listTurns({ caller: ann, sessionId })).timeline.id;
+  await host.withEnv(async (env) => {
+    const turn = (await env.uow.turns.onTimeline(turnId))[0]!;
+    const row = (await env.uow.usage.callsOfTurns([turn.id]))[0]!;
+    for (const [messageId, purpose, costUsd] of [["mem", "memory.extract", "0.5"], ["e1", "embedding_message", "0.25"], ["e2", "embedding_message", null]] as const) {
+      await env.uow.usage.record({ ...row, messageId, purpose, model: "side", costUsd, priced: costUsd !== null }, []);
+    }
+    await env.uow.commit();
+  });
+  const inspected = await host.inspectSession({ caller: ann, sessionId });
+  const turn = inspected.turns[0]!;
+  expect(turn.steps).toHaveLength(2);
+  expect(turn.otherCalls.map((call) => [call.category, call.calls, call.unpricedCalls, call.costUsd]).sort()).toEqual([
+    ["embeddings", 2, 1, "0.25"],
+    ["memory", 1, 0, "0.5"],
+  ]);
+  const chat = await host.turnCalls({ caller: ann, sessionId, turnId: turn.id });
+  expect([turn.totalCostUsd, turn.unpricedCalls, turn.breakdown]).toEqual([chat.totalCostUsd, chat.unpricedCalls, chat.breakdown]);
+  expect(inspected.totals.byModel.find((one) => one.model === "side")).toMatchObject({ steps: 3, costUsd: "0.75", unpricedSteps: 1 });
+});

@@ -19,7 +19,7 @@ export const SESSION_INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> 
   [EventType.TurnCancelRequested]: BOUNDARY,
   [EventType.TurnSteered]: BOUNDARY,
   // A background call was added to an ended turn: its total and its breakdown changed.
-  [EventType.TurnUsageChanged]: [keys.usage.all],
+  [EventType.TurnUsageChanged]: [keys.usage.all, keys.sessions.inspectAll],
   [EventType.TurnQueueChanged]: QUEUE_CHANGED,
   [EventType.TurnChangesRecorded]: CHANGES_RECORDED,
   [EventType.JobStarted]: ASSIGNMENT,

@@ -81,6 +81,7 @@ export const keys = {
     turns: (sessionId: string, timelineId: string) => ["sessions", "turns", sessionId, timelineId] as const,
     queue: (sessionId: string) => ["sessions", "queue", sessionId] as const,
     context: (sessionId: string, timelineId: string | null) => ["sessions", "context", sessionId, timelineId] as const,
+    inspectAll: ["sessions", "inspect"] as const,
     inspect: (sessionId: string, timelineId: string | null) => ["sessions", "inspect", sessionId, timelineId] as const,
     promptSnapshot: (sessionId: string, digest: string) => ["sessions", "prompt_snapshot", sessionId, digest] as const,
     boundary: [["sessions", "thread"], ["sessions", "transcript"], ["sessions", "timelines"], ["sessions", "turns"], ["sessions", "queue"], ["sessions", "get"], ["sessions", "context"], ["sessions", "inspect"], ["sessions", "list"]] as const,

@@ -3,6 +3,7 @@ import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 import type { WireTurnState } from "@agent-harness/client-sdk";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
+import { OPERATIONS } from "@agent-harness/core/OperationContracts";
 import { EMBEDDING_MAX_DIMENSIONS, EmbeddingSetStatus } from "@agent-harness/protocol/EmbeddingChange";
 
 import type { DemoTurn } from "./Backend";
@@ -16,6 +17,22 @@ import { DEMO_PROMPT_ID } from "../lib/Wire";
 
 
 /** The one embedding model of the demo: `models.list` offers it with the `embeddings` output. */
+/** The calls a demo turn causes beside its own: a free local memory model and embedder. */
+function demoOtherCalls(turnId: string, endedAt: string) {
+  const after = new Date(Date.parse(endedAt) + 2000).toISOString();
+  return [
+    { messageId: `${turnId}-memory`, purpose: OPERATIONS["memory.extract"].id, category: "memory" as const, part: null, model: "local", inputTokens: 120, at: after, latencyMs: 400 },
+    { messageId: `${turnId}-embed`, purpose: "embedding_message", category: "embeddings" as const, part: "messages" as const, model: "embed", inputTokens: 30, at: after, latencyMs: null },
+  ];
+}
+
+function demoFreeLines(turnId: string, endedAt: string) {
+  return demoOtherCalls(turnId, endedAt).map((call) => {
+    const line = { calls: 1, unpricedCalls: 0, inputTokens: call.inputTokens, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: "0" };
+    return { category: call.category, ...line, parts: call.part === null ? [] : [{ part: call.part, ...line }] };
+  });
+}
+
 export const demoWorkspacePath = (sessionId: string): string => String.raw`C:\Demo\Agent Harness` + "\\" + sessionId;
 
 export const DEMO_EMBEDDING_ADDRESS = "demo:embed";
@@ -334,6 +351,9 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
       return { timelineId, source: "last_request", turnId: last.id, messageId: last.answerMessageId, model: "demo:fast", totalTokens: DEMO_INPUT_TOKENS, reported: true, estimatedTokens: estimated, outputTokens: DEMO_OUTPUT_TOKENS, inputCostUsd: demoInputCost, outputCostUsd: demoOutputCost, components: [...components].sort((x, y) => y.tokens - x.tokens), windowTokens: null, route: null, harnessSessionId: null, notRecorded: [], byKind, byServer };
     },
     "sessions.inspect": (params) => {
+      const freeCall = (messageId: string, purpose: string, model: string, inputTokens: number, at: string, latencyMs: number | null) => ({
+        messageId, purpose, model, provider: "demo", calls: 1, unpricedCalls: 0, inputTokens, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0, costUsd: "0", at, latencyMs,
+      });
       const session = context.sessionOf(params.sessionId);
       const timelineId = params.timelineId ?? session.activeTimelineId;
       const turns = context.timelineTurns(session.id, timelineId).filter((turn) => turn.ended);
@@ -348,6 +368,7 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
           step: 1,
           messageId: turn.answerMessageId ?? `${turn.id}-call`,
           purpose: "turn",
+          at: iso(0.3),
           model: "demo:fast",
           provider: "demo",
           stopReason: turn.tool === null ? "end_turn" : "tool_use",
@@ -368,6 +389,7 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
           ...first,
           step: 2,
           messageId: `${turn.id}-call-2`,
+          at: iso(0.9),
           stopReason: "end_turn",
           latencyMs: Math.round(span * 0.2),
           ...demoCache(Math.max(turn.depth, 2)),
@@ -375,7 +397,13 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
           calls: [{ toolName: "write_note", startedAt: iso(0.85), endedAt: iso(0.95), outcome: "ok" as const, argumentBytes: DEMO_THIRD_CALL_BYTES }],
         };
         const stepsOfTurn = turn.tool === null ? [first] : [first, second];
+        const otherCalls = demoOtherCalls(turn.id, at).map((call) => ({ ...freeCall(call.messageId, call.purpose, call.model, call.inputTokens, call.at, call.latencyMs), category: call.category, part: call.part }));
+        const line = { calls: stepsOfTurn.length, unpricedCalls: 0, inputTokens: stepsOfTurn.length * DEMO_INPUT_TOKENS, outputTokens: stepsOfTurn.length * DEMO_OUTPUT_TOKENS, cacheReadTokens: stepsOfTurn.reduce((total, step) => total + step.cacheReadTokens, 0), cacheWriteTokens: stepsOfTurn.reduce((total, step) => total + step.cacheWriteTokens, 0), costUsd: money(stepsOfTurn.length * DEMO_CALL_COST) };
         return {
+          totalCostUsd: line.costUsd,
+          unpricedCalls: 0,
+          breakdown: [{ category: "model" as const, ...line, parts: [] }, ...demoFreeLines(turn.id, at)],
+          otherCalls,
           id: turn.id,
           state: turn.state,
           model: "demo:fast",
@@ -388,6 +416,11 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
         };
       });
       const steps = inspected.flatMap((turn) => turn.steps);
+      const freeModels = new Map<string, { steps: number; inputTokens: number }>();
+      for (const call of inspected.flatMap((turn) => turn.otherCalls)) {
+        const row = freeModels.get(call.model) ?? { steps: 0, inputTokens: 0 };
+        freeModels.set(call.model, { steps: row.steps + 1, inputTokens: row.inputTokens + call.inputTokens });
+      }
       const tools = new Map<string, { calls: number; argumentBytes: number }>();
       for (const call of steps.flatMap((step) => step.calls)) {
         const row = tools.get(call.toolName) ?? { calls: 0, argumentBytes: 0 };
@@ -401,7 +434,7 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
           byModel:
             steps.length === 0
               ? []
-              : [{ model: "demo:fast", steps: steps.length, inputTokens: steps.length * DEMO_INPUT_TOKENS, cacheReadTokens: steps.reduce((total, step) => total + step.cacheReadTokens, 0), cacheWriteTokens: steps.reduce((total, step) => total + step.cacheWriteTokens, 0), outputTokens: steps.length * DEMO_OUTPUT_TOKENS, costUsd: money(steps.length * DEMO_CALL_COST), unpricedSteps: 0 }],
+              : [{ model: "demo:fast", steps: steps.length, inputTokens: steps.length * DEMO_INPUT_TOKENS, cacheReadTokens: steps.reduce((total, step) => total + step.cacheReadTokens, 0), cacheWriteTokens: steps.reduce((total, step) => total + step.cacheWriteTokens, 0), outputTokens: steps.length * DEMO_OUTPUT_TOKENS, costUsd: money(steps.length * DEMO_CALL_COST), unpricedSteps: 0 }, ...[...freeModels].map(([model, row]) => ({ model, ...row, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0, costUsd: "0", unpricedSteps: 0 }))],
           byTool: [...tools].map(([toolName, row]) => ({ toolName, calls: row.calls, errors: 0, argumentBytes: row.argumentBytes })),
         },
       };
@@ -453,7 +486,7 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
         turnId: turn.id,
         totalCostUsd: money(DEMO_CALL_COST),
         unpricedCalls: 0,
-        breakdown: [{ category: "model" as const, ...line, parts: [] }],
+        breakdown: [{ category: "model" as const, ...line, parts: [] }, ...demoFreeLines(turn.id, turn.endedAt ?? turn.createdAt)],
         items: [
           {
             category: "model" as const,

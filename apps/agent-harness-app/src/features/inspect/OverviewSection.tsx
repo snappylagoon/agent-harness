@@ -34,7 +34,7 @@ export function OverviewSection({ inspect }: { readonly inspect: InspectResult }
             <TableHeader>
               <TableRow>
                 <TableHead>Model</TableHead>
-                <TableHead className={cell}>Steps</TableHead>
+                <TableHead className={cell}>Calls</TableHead>
                 <TableHead className={cell}>In</TableHead>
                 <TableHead className={cell}>Cache read</TableHead>
                 <TableHead className={cell}>Cache write</TableHead>

@@ -59,6 +59,10 @@ Tenant level (no turn): file text, a search made outside a turn (not recorded at
 - The agent loop's own budget is not changed.
 - The self-edit cost proof ignores unpriced embedding rows. Any other unpriced row still refuses it.
 
+## Inspect
+
+`sessions.inspect` gives each turn the total and category lines of `turns.calls` (one function, `turnCostBreakdown`). Its `steps` are the turn's own model calls; every other ledger row is in `otherCalls`, with the embeddings of one source and model as one row. The per-model table counts both. The trace explorer screen (`screens/traces`) is unchanged: it shows the stored turn total, with no category lines.
+
 ## Old data
 
 Rows already stored with a turn id appear in the breakdown. Embedding rows written before this under no session have no owner and cannot be attributed. A turn's stored total is not rewritten until a new row reaches it.

@@ -1,10 +1,11 @@
 import { AiAgentEventKind } from "@agent-harness/agent";
-import { AiErrorCode, sumUsd } from "@agent-harness/core";
+import { AiErrorCode, sumUsd, UsageCategory, usageSourceOf, type EmbeddingPart } from "@agent-harness/core";
 import type { AiCaller, AiMessage } from "@agent-harness/core";
 import { SessionAction } from "../Access";
 import { SessionNotFound } from "../Errors";
 import type { SessionContextComponent, SessionMessage, SessionMessageContext, SessionMessageUsage, SessionPromptSnapshot, SessionTurn } from "../records";
 import { readTrace } from "../Trace";
+import { turnCostBreakdown, type TurnCostBreakdown } from "../TurnCostBreakdown";
 import { loadSession, timelineOf } from "./Support";
 import type { SessionEnv } from "./Support";
 
@@ -33,6 +34,8 @@ export type InspectStep = {
   readonly step: number;
   readonly messageId: string;
   readonly purpose: string;
+  /** When the call was recorded. */
+  readonly at: Date;
   readonly model: string;
   readonly provider: string | null;
   readonly stopReason: string | null;
@@ -47,12 +50,34 @@ export type InspectStep = {
   readonly calls: readonly InspectCall[];
 };
 
-export type InspectTurn = InspectSpan & InspectTurnFacts & {
+/** A call the turn caused beside its own steps. The embeddings of one source and model are one row. */
+export type InspectOtherCall = {
+  readonly messageId: string;
+  readonly purpose: string;
+  readonly category: UsageCategory;
+  readonly part: EmbeddingPart | null;
+  readonly model: string;
+  readonly provider: string | null;
+  readonly calls: number;
+  readonly unpricedCalls: number;
+  readonly inputTokens: number;
+  readonly cacheReadTokens: number;
+  readonly cacheWriteTokens: number;
+  readonly outputTokens: number;
+  /** The sum of the priced calls; null when none has a price. */
+  readonly costUsd: string | null;
+  readonly at: Date;
+  /** Null for a grouped row and for a call whose duration was not recorded. */
+  readonly latencyMs: number | null;
+};
+
+export type InspectTurn = InspectSpan & InspectTurnFacts & TurnCostBreakdown & {
   readonly id: string;
   readonly state: string;
   readonly durationMs: number;
   readonly tokens: number;
   readonly steps: readonly InspectStep[];
+  readonly otherCalls: readonly InspectOtherCall[];
 };
 
 export type InspectModelTotal = {
@@ -195,22 +220,55 @@ function costOf(values: readonly (string | null)[]): string | null {
   return values.some((value) => value === null) ? null : sumUsd(values as string[]);
 }
 
+function otherCallsOf(rows: readonly SessionMessageUsage[]): InspectOtherCall[] {
+  const groups = new Map<string, SessionMessageUsage[]>();
+  for (const row of rows) {
+    const { category, part } = usageSourceOf(row.purpose);
+    if (category === UsageCategory.Model) continue;
+    const key = category === UsageCategory.Embeddings ? [part, row.provider, row.model].join("|") : row.messageId;
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  return [...groups.values()].map((members) => {
+    const first = members[0]!;
+    const sum = (pick: (row: SessionMessageUsage) => number): number => members.reduce((total, row) => total + pick(row), 0);
+    const costs = members.flatMap((row) => (row.costUsd === null ? [] : [row.costUsd]));
+    return {
+      messageId: first.messageId,
+      purpose: first.purpose,
+      ...usageSourceOf(first.purpose),
+      model: first.model,
+      provider: first.provider,
+      calls: members.length,
+      unpricedCalls: members.filter((row) => !row.priced).length,
+      inputTokens: sum((row) => row.inputTokens),
+      cacheReadTokens: sum((row) => row.cacheReadTokens),
+      cacheWriteTokens: sum((row) => row.cacheWriteTokens),
+      outputTokens: sum((row) => row.outputTokens),
+      costUsd: costs.length === 0 ? null : sumUsd(costs),
+      at: first.at,
+      latencyMs: members.length === 1 ? first.latencyMs : null,
+    };
+  });
+}
+
 function totalsOf(turns: readonly InspectTurn[]): InspectSessionOutput["totals"] {
   const models = new Map<string, { steps: number; input: number; read: number; write: number; output: number; costs: string[]; unpriced: number }>();
   const tools = new Map<string, { calls: number; errors: number; bytes: number }>();
-  for (const step of turns.flatMap((turn) => turn.steps)) {
-    const row = models.get(step.model) ?? { steps: 0, input: 0, read: 0, write: 0, output: 0, costs: [], unpriced: 0 };
-    row.steps += 1;
-    row.input += step.inputTokens;
-    row.read += step.cacheReadTokens;
-    row.write += step.cacheWriteTokens;
-    row.output += step.outputTokens;
-    if (step.costUsd === null) {
-      row.unpriced += 1;
-    } else {
-      row.costs.push(step.costUsd);
-    }
-    models.set(step.model, row);
+  const steps = turns.flatMap((turn) => turn.steps);
+  // Every call of every turn, so the models add up to the turns' totals.
+  const billed = [...steps.map((step) => ({ ...step, calls: 1, unpricedCalls: step.costUsd === null ? 1 : 0 })), ...turns.flatMap((turn) => turn.otherCalls)];
+  for (const call of billed) {
+    const row = models.get(call.model) ?? { steps: 0, input: 0, read: 0, write: 0, output: 0, costs: [], unpriced: 0 };
+    row.steps += call.calls;
+    row.input += call.inputTokens;
+    row.read += call.cacheReadTokens;
+    row.write += call.cacheWriteTokens;
+    row.output += call.outputTokens;
+    row.unpriced += call.unpricedCalls;
+    if (call.costUsd !== null) row.costs.push(call.costUsd);
+    models.set(call.model, row);
+  }
+  for (const step of steps) {
     for (const call of step.calls) {
       const tool = tools.get(call.toolName) ?? { calls: 0, errors: 0, bytes: 0 };
       tool.calls += 1;
@@ -256,9 +314,9 @@ export async function inspectSession(env: SessionEnv, input: InspectSessionInput
     const results = resultsOf(rows);
     const timings = timingsByTurn.get(turn.id) ?? new Map<string, ToolTiming>();
     const byId = new Map(rows.map((row) => [row.id, row]));
-    const steps = calls
-      .filter((usage) => usage.turnId === turn.id)
-      .sort(byTime)
+    const ledger = calls.filter((usage) => usage.turnId === turn.id).sort(byTime);
+    const steps = ledger
+      .filter((usage) => usageSourceOf(usage.purpose).category === UsageCategory.Model)
       .map((usage): InspectStep => {
         const context = contexts.get(usage.messageId);
         const stored = byId.get(usage.messageId);
@@ -266,6 +324,7 @@ export async function inspectSession(env: SessionEnv, input: InspectSessionInput
           step: usage.step,
           messageId: usage.messageId,
           purpose: usage.purpose,
+          at: usage.at,
           model: usage.model,
           provider: usage.provider,
           stopReason: usage.stopReason,
@@ -289,7 +348,9 @@ export async function inspectSession(env: SessionEnv, input: InspectSessionInput
       durationMs: turn.durationMs,
       tokens: turn.inputTokens + turn.outputTokens + turn.cacheReadTokens + turn.cacheWriteTokens,
       costUsd: turn.costUsd,
+      ...turnCostBreakdown(ledger),
       steps,
+      otherCalls: otherCallsOf(ledger),
     };
   });
   const lastModel = [...inspected].reverse().find((turn) => turn.model !== null)?.model ?? null;

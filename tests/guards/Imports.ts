@@ -90,6 +90,25 @@ export function packageFolders(root: string = ROOT): string[] {
     .sort();
 }
 
+/** Top-level workspace roots that hold library packages (everything except `apps/`), derived from workspace identity. */
+export function libraryRoots(root: string = ROOT): string[] {
+  const roots = new Set<string>();
+  for (const one of guardWorkspaces(root)) {
+    if (one.relative.startsWith("apps/")) continue;
+    const [top] = one.relative.split("/");
+    if (top !== undefined && top !== "") {
+      roots.add(top);
+    }
+  }
+  return [...roots].sort();
+}
+
+/** Logical workspace name owning a repo-relative source file, independent of the root it lives under. */
+export function workspaceOfFile(file: string, root: string = ROOT): string | undefined {
+  const normalized = file.replaceAll("\\", "/");
+  return guardWorkspaces(root).find((one) => normalized === one.relative || normalized.startsWith(`${one.relative}/`))?.logical;
+}
+
 /** The SDK packages that are shaped like a plugin (a `plugin-` folder) but are not plugins: a plugin imports them, never the reverse. */
 const SDK_PACKAGES: ReadonlySet<string> = new Set(["plugin-sdk", "plugin-lint"]);
 

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { appFolders, appNames, entryNames, packageDir, packageFolders, pluginFolders, publicEntries, readPackageJson } from "./Imports";
+import { appFolders, appNames, entryNames, libraryRoots, packageDir, packageFolders, pluginFolders, publicEntries, readPackageJson, workspaceOfFile } from "./Imports";
 import { sourceFiles } from "./SourceScan";
 
 const dirs: string[] = [];
@@ -62,6 +62,11 @@ describe("guard workspace helpers cover all five workspace roots", () => {
     expect([...publicEntries("plugin-clock", root)].sort()).toEqual(["", "System"]);
     expect([...entryNames("plugin-clock", "", root)]).toEqual(["clockValue"]);
     expect([...entryNames("plugin-clock", "System", root)]).toEqual(["systemClock"]);
+    expect(libraryRoots(root)).toEqual(["packages", "plugins", "sdks", "tooling"]);
+    expect(workspaceOfFile("plugins/clock/src/index.ts", root)).toBe("plugin-clock");
+    expect(workspaceOfFile("sdks/agent-harness-plugin-sdk/src/index.ts", root)).toBe("plugin-sdk");
+    expect(workspaceOfFile("apps/agent-harness-app/src/App.ts", root)).toBe("app");
+    expect(workspaceOfFile("README.md", root)).toBeUndefined();
   });
 
   test("sourceFiles scans every workspace root with real paths and keeps the existing exclusions and comment blanking", () => {
@@ -92,6 +97,8 @@ describe("guard workspace helpers cover all five workspace roots", () => {
   test("the repository keeps its existing logical names", () => {
     expect(packageFolders()).toContain("plugin-clock");
     expect(packageFolders()).not.toContain("clock");
+    expect(packageFolders()).toEqual(expect.arrayContaining(["client-sdk", "plugin-lint", "plugin-sdk", "ui-sdk"]));
+    expect(libraryRoots()).toEqual(expect.arrayContaining(["packages", "sdks", "tooling"]));
     expect(pluginFolders()).toHaveLength(33);
     expect(pluginFolders()).toContain("plugin-clock");
     expect(appFolders()).toContain("agent-harness-app");

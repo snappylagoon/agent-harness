@@ -1,10 +1,10 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { expect, test } from "bun:test";
 
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
-import { appFolders } from "./Imports";
+import { appFolders, packageDir } from "./Imports";
 import { ROOT } from "./SourceScan";
 
 
@@ -29,7 +29,13 @@ function resolveSpecifier(from: string, specifier: string): string | null {
   } else {
     const match = PACKAGE_IMPORT.exec(specifier);
     if (match !== null) {
-      base = join(ROOT, "packages", match[1]!, "src", match[2] ?? "index");
+      let dir: string;
+      try {
+        dir = packageDir(match[1]!);
+      } catch {
+        return null;
+      }
+      base = join(dir, "src", match[2] ?? "index");
     }
   }
   if (base === null) {
@@ -82,6 +88,11 @@ test("nothing the app imports reaches a node: or bun: module at run time", () =>
   expect(offenders).toEqual([]);
 }, 90_000);
 
+test("the import walk follows relocated SDK sources through package identity", () => {
+  const files = new Set(reachedOnce().map(({ file }) => relative(ROOT, file).replaceAll("\\", "/")));
+  expect([...files].some((file) => file.startsWith("sdks/agent-harness-client-sdk/"))).toBe(true);
+}, 90_000);
+
 const BROWSER_CONDITIONS = ["browser", "import", "default"];
 
 /** Bun and tsc resolve a package through the "repo" condition; Vite does not, so the browser may only use paths that resolve without it. */
@@ -104,8 +115,13 @@ test("a package path the app reaches resolves in the browser build, not only thr
   const manifests = new Map<string, Readonly<Record<string, unknown>> | undefined>();
   const exportsOf = (pkg: string): Readonly<Record<string, unknown>> | undefined => {
     if (!manifests.has(pkg)) {
-      const path = join(ROOT, "packages", pkg, "package.json");
-      manifests.set(pkg, existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as { exports?: Record<string, unknown> }).exports : undefined);
+      let path: string | null = null;
+      try {
+        path = join(packageDir(pkg), "package.json");
+      } catch {
+        path = null;
+      }
+      manifests.set(pkg, path !== null && existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as { exports?: Record<string, unknown> }).exports : undefined);
     }
     return manifests.get(pkg);
   };
@@ -113,7 +129,13 @@ test("a package path the app reaches resolves in the browser build, not only thr
   for (const { file, specifier, chain } of reachedOnce()) {
     const match = PACKAGE_IMPORT.exec(specifier);
     if (match !== null && !browserResolves(exportsOf(match[1]!), match[2] ?? "")) {
-      offenders.add(`${specifier} is not an export the browser build can use (add it to packages/${match[1]}/package.json exports): imported by ${file.slice(ROOT.length + 1).replaceAll("\\", "/")}; chain ${chain}`);
+      let manifestPath: string;
+      try {
+        manifestPath = relative(ROOT, join(packageDir(match[1]!), "package.json")).replaceAll("\\", "/");
+      } catch {
+        manifestPath = `packages/${match[1]}/package.json`;
+      }
+      offenders.add(`${specifier} is not an export the browser build can use (add it to ${manifestPath} exports): imported by ${file.slice(ROOT.length + 1).replaceAll("\\", "/")}; chain ${chain}`);
     }
   }
   expect([...offenders].sort()).toEqual([]);

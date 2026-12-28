@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 
 import { ratchetProblems } from "./Ratchet";
-import { appNames, isHistorical, isPublic, packageFolders, readPackageJson, publicEntries, scanTracked } from "./Imports";
+import { appNames, isHistorical, isPublic, libraryRoots, packageDir, packageFolders, readPackageJson, publicEntries, scanTracked, workspaceOfFile } from "./Imports";
 import { ROOT } from "./SourceScan";
 import { rewrite } from "../../scripts/PublicImports";
 
@@ -26,8 +26,8 @@ describe("public entries", () => {
 
   test("deep imports between library packages only shrink, per pair of packages", () => {
     const found: Record<string, number> = {};
-    for (const ref of scanTracked(["packages"])) {
-      const from = /^packages\/([^/]+)\//.exec(ref.file)?.[1];
+    for (const ref of scanTracked(libraryRoots())) {
+      const from = workspaceOfFile(ref.file);
       if (from !== undefined && from !== ref.target.pkg && !isPublic(ref.target)) {
         const pair = `${from}->${ref.target.pkg}`;
         found[pair] = (found[pair] ?? 0) + 1;
@@ -43,7 +43,7 @@ describe("public entries", () => {
 
   test("a package never imports an app", () => {
     const names = appNames();
-    const offenders = scanTracked(["packages"]).filter((ref) => names.includes(ref.specifier.split("/").slice(0, 2).join("/"))).map((ref) => `${ref.file}: ${ref.specifier}`);
+    const offenders = scanTracked(libraryRoots()).filter((ref) => names.includes(ref.specifier.split("/").slice(0, 2).join("/"))).map((ref) => `${ref.file}: ${ref.specifier}`);
     expect(offenders).toEqual([]);
   }, SCAN_TIMEOUT_MS);
 });
@@ -68,7 +68,7 @@ describe("the exports maps", () => {
       .map(([key]) => key);
     expect(unrestricted).toEqual([]);
     expect(exportsMap["."]).toBeDefined();
-    const missing = [...publicEntries(pkg)].filter((entry) => !existsSync(join(ROOT, "packages", pkg, exportsTarget(exportsMap, entry))));
+    const missing = [...publicEntries(pkg)].filter((entry) => !existsSync(join(packageDir(pkg), exportsTarget(exportsMap, entry))));
     expect(missing).toEqual([]);
   });
 
@@ -84,10 +84,10 @@ describe("the exports maps", () => {
 
 describe("a consumer outside the repository (no repo condition)", () => {
   const project = mkdtempSync(join(tmpdir(), "consumer-resolution-"));
-    for (const pkg of packages) {
+  for (const pkg of packages) {
     const name = readPackageJson(pkg).name;
     mkdirSync(dirname(join(project, "node_modules", name)), { recursive: true });
-    symlinkSync(join(ROOT, "packages", pkg), join(project, "node_modules", name), "junction");
+    symlinkSync(packageDir(pkg), join(project, "node_modules", name), "junction");
   }
   afterAll(() => rmSync(project, { recursive: true, force: true }));
 

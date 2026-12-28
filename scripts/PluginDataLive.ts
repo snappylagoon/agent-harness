@@ -514,7 +514,7 @@ async function runLive(argv: { shots: string; model: string; uiPath: string | nu
   let browser: { close(): Promise<void> } | null = null;
   try {
     const host = join(temp, process.platform === "win32" ? "host.exe" : "host");
-    const built = await step("build the host", 300_000, async () => await exec(["bun", "scripts/BuildSidecar.ts", "apps/agent-harness-api/src/Sidecar.ts", host, "--minify", "--worker", "plugins/extractors/src/Worker.ts"], 290_000, { AGENT_HARNESS_DEV_AWS_PROFILE: PROFILE }));
+    const built = await step("build the host", 300_000, async () => await exec(["bun", "scripts/BuildSidecar.ts", "apps/agent-harness-api/src/Sidecar.ts", host, "--minify", "--registered-workers"], 290_000, { AGENT_HARNESS_DEV_AWS_PROFILE: PROFILE }));
     if (built.code !== 0) throw new Error(`the host build failed: ${built.out.slice(-400)}`);
     const apiPort = await freePort();
     const appPort = await freePort();

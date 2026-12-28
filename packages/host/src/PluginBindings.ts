@@ -29,7 +29,7 @@ import { uiBindings, marketplaceBindings, councilBindings, taskBoardBindings } f
 const hostSourceModule = (packageName: string, file: string): (() => string | undefined) => () => {
   let root: string;
   try {
-    root = Bun.resolveSync(packageName, import.meta.dir);
+    root = Bun.resolveSync(packageName, process.cwd());
   } catch (error) {
     if ((error as { code?: unknown }).code === "ERR_MODULE_NOT_FOUND") {
       return undefined;

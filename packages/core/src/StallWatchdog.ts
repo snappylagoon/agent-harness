@@ -1,6 +1,6 @@
 import { HostLogKind, HostLogLevel, HostLogThresholdMs, hostLog } from "./HostLog";
 import { recentSlowSyncCalls, runningSyncCall } from "./SyncCalls";
-import { WorkerId, WorkerMissingError, workerUrl } from "./Workers";
+import { WorkerId, WorkerMissingError, workerUrl } from "@agent-harness/core/Workers";
 
 export const STALL_WATCHDOG_ENV = "AGENT_HARNESS_STALL_WATCHDOG";
 

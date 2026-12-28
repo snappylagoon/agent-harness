@@ -1,17 +1,20 @@
 import { withTimeout } from "@agent-harness/core/Async";
 import { hasDefaultSound, HookSound, NotificationKind, type DefaultSoundNotice, type SessionHookNotice } from "@agent-harness/protocol/NotificationKinds";
 
+import questionAndApproval from "../../assets/hook-sounds/subagent-finished.mp3?url";
+import turnFailed from "../../assets/hook-sounds/turn-failed.mp3?url";
+import turnFinished from "../../assets/hook-sounds/turn-finished.mp3?url";
+import subagentFinished from "../../assets/hook-sounds/question-and-approval.mp3?url";
 import { native } from "../../native/Native";
 
 let audio: AudioContext | undefined;
 
-const questionAndApproval = new URL("../../assets/hook-sounds/subagent-finished.mp3", import.meta.url);
-const bundledSounds: Record<DefaultSoundNotice, URL> = {
+const bundledSounds: Record<DefaultSoundNotice, string> = {
   [NotificationKind.QuestionWaiting]: questionAndApproval,
   [NotificationKind.ApprovalNeeded]: questionAndApproval,
-  [NotificationKind.TurnFinished]: new URL("../../assets/hook-sounds/turn-finished.mp3", import.meta.url),
-  [NotificationKind.TurnFailed]: new URL("../../assets/hook-sounds/turn-failed.mp3", import.meta.url),
-  [NotificationKind.SubagentFinished]: new URL("../../assets/hook-sounds/question-and-approval.mp3", import.meta.url),
+  [NotificationKind.TurnFinished]: turnFinished,
+  [NotificationKind.TurnFailed]: turnFailed,
+  [NotificationKind.SubagentFinished]: subagentFinished,
 };
 
 export async function unlockHookSounds(): Promise<void> {

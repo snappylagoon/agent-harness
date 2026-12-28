@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { EngineBackend, EngineOp, LineSplitter, encodeLine, pcmFromB64 } from "./EngineProtocol";
 import type { EngineReply, EngineRequest } from "./EngineProtocol";
@@ -29,8 +29,9 @@ const WARM_UP_SAMPLES = 8000;
 async function handle(request: EngineRequest): Promise<EngineReply> {
   switch (request.op) {
     case EngineOp.Load: {
-      const resources = join(import.meta.dir, "native");
-      if (process.platform === "win32" && existsSync(join(resources, "koffi", `${process.platform}_${process.arch}`, "koffi.node"))) {
+      const library = process.env["TRANSCRIBE_LIBRARY"];
+      const resources = library === undefined || library === "" ? undefined : dirname(library);
+      if (process.platform === "win32" && resources !== undefined && existsSync(join(resources, "koffi", `${process.platform}_${process.arch}`, "koffi.node"))) {
         (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath = resources;
       }
       engine = (await import(request.modulePath ?? "transcribe-cpp")) as Engine;

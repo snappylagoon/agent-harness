@@ -3,9 +3,20 @@ import { join, resolve } from "node:path";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import ts from "typescript-ast";
 import { sdkDeclarations } from "./PluginSdkDeclarations";
-import { resolveSdkRoot } from "./PluginSdkPaths";
+import { resolveSdkRoot, resolveWorkspacePackageRoot } from "./PluginSdkPaths";
 
 const ROOT = resolve(import.meta.dir, "..");
+export const WAVE7_PACKAGES = ["capability-sample", "notes-data", "code-review"] as const;
+
+/** Resolve one Wave 7 plugin source, preferring an explicitly installed package before the workspace identity. */
+export function resolveWave7PluginSource(name: string, dependencies = resolve("node_modules"), root = ROOT): string {
+  const packageName = "@agent-harness/plugin-" + name;
+  const installed = resolve(dependencies, packageName, "src");
+  if (existsSync(installed)) return installed;
+  const workspace = resolveWorkspacePackageRoot(packageName, root);
+  if (!workspace.ok) throw new Error(workspace.problems.join("; "));
+  return join(workspace.dir, "src");
+}
 
 /** Compile the Wave 7 consumer sources against the standalone declarations. */
 export function verifyWave7(dependencies = resolve("node_modules")): readonly ts.Diagnostic[] {
@@ -16,9 +27,8 @@ export function verifyWave7(dependencies = resolve("node_modules")): readonly ts
   const dir = join(sdkRoot, ".wave7-check");
   const sdk = resolve(dir, "index.d.ts");
   const sources = new Map<string, string>([[sdk, declarations]]);
-  for (const name of ["capability-sample", "notes-data", "code-review"]) {
-    const installed = resolve(dependencies, "@agent-harness/plugin-" + name, "src");
-    const sourceDir = existsSync(installed) ? installed : resolve("packages/plugin-" + name, "src");
+  for (const name of WAVE7_PACKAGES) {
+    const sourceDir = resolveWave7PluginSource(name, dependencies);
     const visit = (folder: string, relative = ""): void => {
       for (const entry of readdirSync(folder, { withFileTypes: true })) {
         const path = join(folder, entry.name), target = join(relative, entry.name);

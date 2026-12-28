@@ -3,11 +3,21 @@ import { join, resolve } from "node:path";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import ts from "typescript-ast";
 import { sdkDeclarations } from "./PluginSdkDeclarations";
-import { resolveSdkRoot } from "./PluginSdkPaths";
+import { resolveSdkRoot, resolveWorkspacePackageRoot } from "./PluginSdkPaths";
 
 const ROOT = resolve(import.meta.dir, "..");
 
 export const WAVE8_PACKAGES = ["browser-tools", "computer-tools", "dictation", "computer-use-dictation"] as const;
+
+/** Resolve one Wave 8 plugin source, preferring an explicitly installed package before the workspace identity. */
+export function resolveWave8PluginSource(name: string, engine = process.cwd()): string {
+  const packageName = "@agent-harness/plugin-" + name;
+  const installed = resolve(engine, "node_modules", packageName, "src");
+  if (existsSync(installed)) return installed;
+  const workspace = resolveWorkspacePackageRoot(packageName, engine);
+  if (!workspace.ok) throw new Error(workspace.problems.join("; "));
+  return join(workspace.dir, "src");
+}
 
 /** Read engine source without executing a plugin or touching its host devices. */
 export function verifyWave8(dependencies = resolve("node_modules"), engine = process.cwd()): readonly ts.Diagnostic[] {
@@ -19,9 +29,7 @@ export function verifyWave8(dependencies = resolve("node_modules"), engine = pro
   const sdk = resolve(dir, "index.d.ts");
   const sources = new Map<string, string>([[sdk, declarations]]);
   for (const name of WAVE8_PACKAGES) {
-    const installed = resolve(engine, "node_modules/@agent-harness/plugin-" + name, "src");
-    const packaged = resolve(engine, "packages/plugin-" + name, "src");
-    const sourceDir = existsSync(installed) ? installed : packaged;
+    const sourceDir = resolveWave8PluginSource(name, engine);
     const visit = (folder: string, relative = ""): void => {
       for (const entry of readdirSync(folder, { withFileTypes: true })) {
         const path = join(folder, entry.name), target = join(relative, entry.name);

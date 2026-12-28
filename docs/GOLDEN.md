@@ -10,13 +10,15 @@ The gate is green when every step has one green result on the same commit. A re-
 
 | Tier | Steps | What it needs |
 |---|---|---|
-| fast (offline) | G00: `test:guards`, `docs:check`, `typecheck`, `test:unit`, `bdd`, `app:test`, then one full `bun run test` (Ui.test.tsx in its own process) | nothing, free |
+| fast (offline) | G00: `test:guards`, `docs:check`, `typecheck`, `test:unit`, `bdd`, `app:test`, `G00-host-smoke`, then one full `bun run test` (Ui.test.tsx in its own process) | nothing, free |
 | live | the golden tests under `tests/golden` (operations G02 to G08, embeddings G09a to G09c, files G10 to G13, harness G20, G20b, G21 to G23 and G26, MCP and skills G30 and the flagship G01, host G40, G41, G64 and G65, projects G60a to G60c, notes G61, orchestrator issues G62, read-only agents G63) on Bedrock | SSO login, `LIVE=1`, `AWS_PROFILE=root-dev`, `AWS_REGION=eu-west-1` (the runner sets them) |
 | app | G50 (compiled sidecar smoke) and G51 (clean `app:desktop` start, [scripts/golden/DesktopCheck.ts](../scripts/golden/DesktopCheck.ts)) | `cargo`, tauri, a free dev port. G68 (stress smoke, [tests/golden/host/Stress.golden.test.ts](../tests/golden/host/Stress.golden.test.ts)) also runs here: it needs no SSO and no cargo, takes about 3 minutes, never runs in the fast tier, and is advisory (reported, does not block) until a calibration run exists |
 
 Pending gate (not a golden step): `tests/e2e/ComposerPills.webview2.ts` proves the composer pills and skill loading on a real desktop with a live model. The golden runner finds only `tests/golden`, so it does not run it; a person runs it from the main session with the live tier's login and variables plus `AGH_E2E_MODEL` (see [WEBVIEW2_TESTS.md](WEBVIEW2_TESTS.md)).
 
 G68 runs the stress runner twice against the real host with the mock model (2 sessions, then 8 sessions with 6 `typist` and 2 `fanout`, 60 seconds each). It fails only on a stale run, no completed turn, a host that is not stopped, a lock left behind, or a budget row of level `fail`. Budget rows of level `warn` only print to the log (see [STRESS.md](STRESS.md)). G66 and G67 were taken, so the design name G66 became G68.
+
+`G00-host-smoke` runs the scripted loopback CLI and API smoke cases of `tests/golden/host/Cli.golden.test.ts` and `Api.golden.test.ts` in the fast tier with `LIVE=0` and isolated temp directories under `work/`; the live G40/G41 steps keep their Bedrock selection and AWS preflight.
 
 A failed fast tier stops the live and app tiers. The app tier needs no SSO and runs even when a live step failed. Live test files load and report as skipped when `LIVE` is unset. G25 (versions) is not scheduled: it is added with the versions feature.
 
@@ -113,6 +115,7 @@ Title and one-line description of every golden id, from [tests/golden/support/Ti
 | G00-unit | Unit tests | Every offline unit test passes with no network. |
 | G00-bdd | Behaviour scenarios | Every offline BDD feature scenario passes. |
 | G00-app | App tests | The desktop app tests pass. |
+| G00-host-smoke | Host smoke tests | Scripted loopback CLI and API smoke tests pass offline. |
 | G00-golden | Golden runner tests | The golden helpers, manifests and runner tests pass offline. |
 | G00-full | Full offline run | One serial bun test over the whole repository passes. |
 | G01 | Whole session life | Every part of a session works together on Bedrock. |

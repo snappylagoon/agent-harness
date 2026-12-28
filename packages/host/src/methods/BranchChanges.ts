@@ -2,8 +2,8 @@
 import { basename } from "node:path";
 
 import type { AiCaller } from "@agent-harness/core";
-import { branchDiff, branchFileDiff, parsePatch, GitPriority, runGitAsync, withPriority } from "@agent-harness/plugin-projects";
-import type { BranchFileStatus, BranchLineCounts, GitRunnerLike } from "@agent-harness/plugin-projects";
+import { branchDiff, branchFileDiff, parsePatch, GitPriority, runGitAsync, withPriority } from "@agent-harness/project-git";
+import type { BranchFileStatus, BranchLineCounts, GitRunnerLike } from "@agent-harness/project-git";
 import { SessionAction, loadSession } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";

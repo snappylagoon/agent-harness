@@ -6,9 +6,9 @@ import { dirname, join, parse, resolve, sep } from "node:path";
 import { holdsSecrets } from "@agent-harness/agent";
 import { AsyncLock } from "@agent-harness/core/Async";
 import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
-import { runGitAsync } from "@agent-harness/plugin-projects";
-import { GitLane } from "@agent-harness/plugin-projects/GitAsync";
-import type { GitRunnerLike } from "@agent-harness/plugin-projects";
+import { runGitAsync } from "@agent-harness/project-git";
+import { GitLane } from "@agent-harness/project-git/GitAsync";
+import type { GitRunnerLike } from "@agent-harness/project-git";
 
 
 export const SnapshotOff = {

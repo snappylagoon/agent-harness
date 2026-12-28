@@ -5,7 +5,7 @@ import { AiTurnOutcome, BuiltinTool, aiAgentResponseOutputText } from "@agent-ha
 import type { AiPermissionSettings, AiToolAccess } from "@agent-harness/agent";
 import { SelfEditChildState, SelfEditEventKind, SelfEditExecutionMode, SelfEditPhase, newId } from "@agent-harness/core";
 import type { AiCaller, SelfEditChildBinding, SelfEditEvent, SelfEditJob, SelfEditWorkspace, SelfEditTrialWorkspace } from "@agent-harness/core";
-import { normalizePath, trustedWorktreeGit } from "@agent-harness/plugin-projects";
+import { normalizePath, trustedWorktreeGit } from "@agent-harness/project-git";
 import { SelfEditJobsService } from "../services/SelfEditJobs";
 import { IssueService, childLabels, assignmentBrief, assignmentResultNotes, settleIssueFor, settleOf, startIssueFor } from "../services";
 import { assignmentLifecycleOf } from "../services/AssignmentLifecycle";
@@ -15,7 +15,7 @@ import type { SubAgentTurns } from "../services/SessionSubAgents";
 import type { SessionEnv } from "../services/Support";
 import type { CapturedPreparation, SelfEditPreparationAdapter, SelfEditPreparationReceipt } from "./Prepare";
 import { SelfEditCredentials } from "./Credentials";
-import { SelfEditExecution, SelfEditRunRole, type SelfEditOperationOwner, type SelfEditCredentialPort } from "./Execution";
+import { SelfEditExecution, SelfEditRunRole, requireSelfEditCandidatePlugins, type SelfEditOperationOwner, type SelfEditCredentialPort } from "./Execution";
 import type { SelfEditProcessIdentity } from "./NativeProcess";
 import { noLinks } from "./SecretFiles";
 import type { SelfEditRead } from "./ReadOwner";
@@ -150,7 +150,7 @@ export class SelfEditRuns {
         await this.ports.preparation.cleanup(input.capture, input.receipt);
       }
       if (!credentials.safe(JSON.stringify(job.authorization.commands))) throw new Error("Command argv contains sensitive material");
-      execution = new SelfEditExecution({ owner: this.ports.processIdentity, jobId: job.jobId, attempt: job.attempt, receipt: executionReceipt, role: input.role, commands: job.authorization.commands, credentials, credentialNames: input.role === SelfEditRunRole.Builder ? input.credentialNames : {}, signal: controller.signal, validate, quarantine: abort });
+      execution = new SelfEditExecution({ owner: this.ports.processIdentity, jobId: job.jobId, attempt: job.attempt, receipt: executionReceipt, role: input.role, commands: job.authorization.commands, candidatePlugins: requireSelfEditCandidatePlugins(this.env), credentials, credentialNames: input.role === SelfEditRunRole.Builder ? input.credentialNames : {}, signal: controller.signal, validate, quarantine: abort });
       const runtime = execution;
       const scopedLifecycle: AssignmentLifecycle | null | undefined = assignmentLifecycleOf(this.env) ?? {
         async prepare(prep) {

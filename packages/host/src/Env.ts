@@ -18,6 +18,7 @@ import type { ITurnFeed } from "@agent-harness/sessions/Feed";
 import type { MemoryEmbedding, SessionEnv } from "@agent-harness/sessions/services";
 import type { MemorySearchHost } from "@agent-harness/sessions/MemoryQuery";
 import type { TurnWakeups } from "@agent-harness/sessions/Wakeups";
+import { selfEditCandidatePlugins } from "./selfedit/CandidatePlugins";
 
 export type EnvFixed = {
   readonly worker: string;
@@ -126,6 +127,7 @@ export function liveSessionEnv(
     taskFolders: fixed.taskFolders ?? null,
     workspaceProbe: fixed.workspaceProbe ?? null,
     worker: fixed.worker,
+    selfEditCandidatePlugins,
     scrubText: (text: string) => scrubPatterns(scrubbed(ctx, text)).text,
     get assignmentLifecycle() {
       return ((ctx.get("taskBoard")?.assignment ?? ctx.get("taskBoard")?.delegation) as SessionEnv["assignmentLifecycle"]) ?? null;

@@ -1,7 +1,7 @@
 import { HARNESS_NAME, ProjectRepoKind } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { MemberIsolation, type CouncilInvocation } from "@agent-harness/plugin-council";
-import { GitPriority, runGitAsync } from "@agent-harness/plugin-projects";
+import { GitPriority, runGitAsync } from "@agent-harness/project-git";
 import { workspaceFolderName } from "@agent-harness/sessions/services";
 
 import type { SessionEnv } from "@agent-harness/sessions/services";

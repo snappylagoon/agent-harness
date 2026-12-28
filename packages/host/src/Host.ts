@@ -3,9 +3,9 @@ import type { LabelContext, LabelCreateInput, LabelUpdateInput, LabelAssignments
 import type { Milestone } from "@agent-harness/sessions";
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { runGitAsync, samePath } from "@agent-harness/plugin-projects";
-import type { GitRunnerLike } from "@agent-harness/plugin-projects";
-import type { CommentPage, IPr, IPrCheck, IPrThread, IssueDetail, PrCurrent, PrDetail } from "@agent-harness/plugin-projects";
+import { runGitAsync, samePath } from "@agent-harness/project-git";
+import type { GitRunnerLike } from "@agent-harness/project-git";
+import type { CommentPage, IPr, IPrCheck, IPrThread, IssueDetail, PrCurrent, PrDetail } from "@agent-harness/project-git";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { hostname } from "node:os";
 import { createManagedExecutor } from "@agent-harness/playwright-runner";

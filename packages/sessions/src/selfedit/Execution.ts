@@ -37,6 +37,19 @@ function implicitDotenv(rootPath: string): boolean {
   return readdirSync(rootPath).some(name => /^\.env(?:$|\.(?:local|development|production|test)(?:\.|$))/.test(process.platform === "win32" ? name.toLowerCase() : name));
 }
 
+export interface SelfEditCandidatePlugin {
+  readonly id: string;
+  readonly module: string;
+  readonly options: Readonly<Record<string, unknown>>;
+}
+export type SelfEditCandidatePlugins = (storagePath: string) => readonly SelfEditCandidatePlugin[];
+
+/** Resolves the host-injected candidate plugin rows for an isolated self-edit child runtime. */
+export function requireSelfEditCandidatePlugins(source: { readonly selfEditCandidatePlugins?: SelfEditCandidatePlugins | undefined }): SelfEditCandidatePlugins {
+  if (source.selfEditCandidatePlugins === undefined) throw new Error("The host runtime did not inject self-edit candidate plugin configuration");
+  return source.selfEditCandidatePlugins;
+}
+
 export interface SelfEditExecutionOptions {
   readonly jobId: string;
   readonly attempt: number;
@@ -44,6 +57,7 @@ export interface SelfEditExecutionOptions {
   readonly receipt: Pick<SelfEditPreparationReceipt, "rootPath" | "execution">;
   readonly role: SelfEditRunRole;
   readonly commands: readonly SelfEditCommandScope[];
+  readonly candidatePlugins: SelfEditCandidatePlugins;
   readonly credentials: SelfEditCredentialPort;
   readonly credentialNames: Readonly<Record<string, readonly string[]>>;
   readonly signal: AbortSignal;
@@ -77,10 +91,7 @@ export class SelfEditExecution implements IAiToolRuntime {
     if (options.role === SelfEditRunRole.Builder && implicitDotenv(options.receipt.rootPath)) throw new Error("Implicit dotenv input must be removed before child launch");
     this.files = builtinTools(options.receipt.rootPath, { tools: [BuiltinTool.FileRead, BuiltinTool.FileWrite, BuiltinTool.Bash] });
     this.pluginsPath = join(dirname(options.receipt.execution.storagePath), "candidate-plugins.json");
-    this.pluginsText = JSON.stringify({ plugins: [
-      { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: `libsql:${options.receipt.execution.storagePath}`, allowDowngrade: false } },
-      { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: {} },
-    ] });
+    this.pluginsText = JSON.stringify({ plugins: options.candidatePlugins(options.receipt.execution.storagePath) });
     if (options.role === SelfEditRunRole.Reviewer) return;
     if (existsSync(this.pluginsPath)) { noLinks(this.pluginsPath); if (readFileSync(this.pluginsPath, "utf8") !== this.pluginsText) throw new Error("Candidate configuration changed"); }
     else writeFileSync(this.pluginsPath, this.pluginsText, { flag: "wx", mode: 0o600 });

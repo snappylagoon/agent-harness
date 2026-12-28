@@ -4,6 +4,8 @@ import type { IStorage, StoredBus } from "@agent-harness/storage";
 import { createHost } from "../Host";
 import type { HostOptions, IHost } from "../Host";
 import { PLUGIN_OVERRIDES_ENV } from "../methods/PluginOverrides";
+import { SELF_EDIT_STORAGE_MODULE } from "./CandidatePlugins";
+export { SELF_EDIT_PROVIDER_MODULE, SELF_EDIT_STORAGE_MODULE, selfEditCandidatePlugins } from "./CandidatePlugins";
 
 export type SelfEditRuntimeOptions = Omit<HostOptions, "kernel" | "plugins" | "modules" | "previousWorker" | "loops"> & {
   readonly plugins: readonly IPluginRowInput[];
@@ -24,7 +26,7 @@ export async function createSelfEditRuntime(input: SelfEditRuntimeOptions): Prom
   try { options = { ...structuredClone(captured), modules: Object.freeze({ ...modules }) }; }
   catch { throw new Error("self_edit_runtime_configuration_not_serializable"); }
   if (input.pluginOverrides || process.env[PLUGIN_OVERRIDES_ENV]) throw new Error("self_edit_runtime_requires_resolved_plugins");
-  const storageRows = options.plugins.filter(row => row.module === "@agent-harness/plugin-storage/Storage" && row.enabled !== false);
+  const storageRows = options.plugins.filter(row => row.module === SELF_EDIT_STORAGE_MODULE && row.enabled !== false);
   const url = storageRows.length === 1 ? storageRows[0]!.options?.["url"] : undefined;
   if (typeof url !== "string" || !/^(?:libsql|sqlite|file):.+/.test(url)) throw new Error("self_edit_runtime_storage_scope_invalid");
   if (!Object.hasOwn(options.modules, PACKAGES[databaseOf(url)]!)) throw new Error("self_edit_runtime_driver_not_installed");

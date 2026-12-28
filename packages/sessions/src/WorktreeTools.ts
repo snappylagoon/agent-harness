@@ -6,8 +6,8 @@ import { AiErrorCode, LineageKind, LineageOrigin, sessionIdOfConversation } from
 import type { AiCaller } from "@agent-harness/core";
 import { AiToolAccess, AiToolErrorKind, aiToolError } from "@agent-harness/agent";
 import type { AiToolError, AiToolSpec, IAiToolRuntime } from "@agent-harness/agent";
-import { GitError, GitErrorCode, KeyedLock } from "@agent-harness/plugin-projects";
-import type { GitRunnerLike } from "@agent-harness/plugin-projects";
+import { GitError, GitErrorCode, KeyedLock } from "@agent-harness/project-git";
+import type { GitRunnerLike } from "@agent-harness/project-git";
 import { OWNER_ONLY } from "./Access";
 import type { IAccessPolicy } from "./Access";
 import { SessionError, SessionNotFound, SessionRefused } from "./Errors";

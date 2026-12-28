@@ -35,8 +35,8 @@ import {
   unlinkFolder,
   worktreeStatus,
   worktreesByBranch,
-} from "@agent-harness/plugin-projects";
-import type { BranchDeleteOutcome, GitRunner, GitRunnerLike, IWorktreeScan } from "@agent-harness/plugin-projects";
+} from "@agent-harness/project-git";
+import type { BranchDeleteOutcome, GitRunner, GitRunnerLike, IWorktreeScan } from "@agent-harness/project-git";
 
 import { ProjectAction } from "../Access";
 import type { IAccessPolicy } from "../Access";

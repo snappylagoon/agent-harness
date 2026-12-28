@@ -7,13 +7,13 @@ import type { AiAgentContext, AiPendingToolAuthorization } from "@agent-harness/
 import type { AiAgent } from "@agent-harness/agent";
 import { AiErrorCode, SelfEditChildState, SelfEditExecutionMode, SelfEditPhase, SelfEditEventKind, SelfEditParentPolicyState, newId } from "@agent-harness/core";
 import type { AiCaller, SelfEditChildBinding, SelfEditCommandScope, SelfEditJob, SelfEditState, SelfEditWorkspace } from "@agent-harness/core";
-import { normalizePath, trustedWorktreeGit } from "@agent-harness/plugin-projects";
+import { normalizePath, trustedWorktreeGit } from "@agent-harness/project-git";
 import { HELD_TURN_STATES, sessionTurnStateTerminal } from "../records/Turn";
 import type { SessionEnv } from "../services/Support";
 import { SelfEditJobsService } from "../services/SelfEditJobs";
 import { requestCancel } from "../services/SessionCancel";
 import { SelfEditCredentials } from "./Credentials";
-import { SelfEditExecution, SelfEditRunRole } from "./Execution";
+import { SelfEditExecution, SelfEditRunRole, requireSelfEditCandidatePlugins } from "./Execution";
 import type { SelfEditGateReceipt, SelfEditOperationOwner } from "./Execution";
 import { observeSelfEditOperation } from "./NativeProcess";
 import type { SelfEditProcessIdentity } from "./NativeProcess";
@@ -216,7 +216,7 @@ export class SelfEditBindings {
       const storage = resolve(dirname(context.rootPath), "storage");
       if (!existsSync(storage)) mkdirSync(storage, { mode: 0o700 });
       noLinks(storage); await trustedSecretFiles.restrictDirectory(storage); await validate();
-      execution = new SelfEditExecution({ jobId: context.job.jobId, attempt: context.job.attempt, owner: this.input.processIdentity, receipt: { rootPath: context.rootPath, execution: { ...this.input.receipt.execution, storagePath: join(storage, "candidate.db") } }, role: SelfEditRunRole.Builder, commands: context.job.authorization.commands, credentials: this.credentialsOwner, credentialNames: this.input.credentialNames, signal: controller.signal, validate, quarantine: abort });
+      execution = new SelfEditExecution({ jobId: context.job.jobId, attempt: context.job.attempt, owner: this.input.processIdentity, receipt: { rootPath: context.rootPath, execution: { ...this.input.receipt.execution, storagePath: join(storage, "candidate.db") } }, role: SelfEditRunRole.Builder, commands: context.job.authorization.commands, candidatePlugins: requireSelfEditCandidatePlugins(this.input.env), credentials: this.credentialsOwner, credentialNames: this.input.credentialNames, signal: controller.signal, validate, quarantine: abort });
       this.executions.set(execution, join(storage, "operations")); execution.bind(parent.sessionId);
       const receipt = await execution.runGate(command, { authorize: async () => {
         await validate();

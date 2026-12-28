@@ -1,5 +1,5 @@
 import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
-import { workspaceHead } from "@agent-harness/plugin-projects";
+import { workspaceHead } from "@agent-harness/project-git";
 import type { ISessionUnitOfWork, IWorkspaceProbe } from "@agent-harness/sessions";
 
 export function workspaceProbe(

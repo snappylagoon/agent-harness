@@ -1,6 +1,6 @@
 import { EventType } from "@agent-harness/event-bus";
 import type { Bus } from "@agent-harness/event-bus";
-import { WorktreeScanner } from "@agent-harness/plugin-projects";
+import { WorktreeScanner } from "@agent-harness/project-git";
 
 import { systemClock, WorktreeAdminWatcher } from "../taskfolders";
 import type { IClock, IWorktreeAdminWatcherOptions } from "../taskfolders";

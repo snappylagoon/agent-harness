@@ -1,8 +1,8 @@
 
 import { resolve } from "node:path";
 
-import { listWorktrees, sanitizeBranchName } from "@agent-harness/plugin-projects";
-import type { GitRunnerLike } from "@agent-harness/plugin-projects";
+import { listWorktrees, sanitizeBranchName } from "@agent-harness/project-git";
+import type { GitRunnerLike } from "@agent-harness/project-git";
 
 const same = (a: string, b: string): boolean => resolve(a).replace(/\\/g, "/").toLowerCase() === resolve(b).replace(/\\/g, "/").toLowerCase();
 

@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 
-import { normalizePath, worktreeAdminDirs, worktreeFingerprint } from "@agent-harness/plugin-projects";
+import { normalizePath, worktreeAdminDirs, worktreeFingerprint } from "@agent-harness/project-git";
 
 import { fsDirWatch, systemClock } from "./TaskFolderStatusWatcher";
 import type { DirWatch, IClock } from "./TaskFolderStatusWatcher";

@@ -2,9 +2,9 @@ import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readF
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-import { listWorktreesSync, normalizePath, trustedWorktreeGit } from "@agent-harness/plugin-projects";
-import type { GitRunner } from "@agent-harness/plugin-projects";
-export { trustedWorktreeGit } from "@agent-harness/plugin-projects";
+import { listWorktreesSync, normalizePath, trustedWorktreeGit } from "@agent-harness/project-git";
+import type { GitRunner } from "@agent-harness/project-git";
+export { trustedWorktreeGit } from "@agent-harness/project-git";
 import { SelfEditExecutionMode, SelfEditPhase, SelfEditParentPolicyState } from "@agent-harness/core";
 import type { SelfEditJob } from "@agent-harness/core";
 

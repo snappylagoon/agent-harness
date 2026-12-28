@@ -3,8 +3,8 @@ import { basename } from "node:path";
 
 import { AiErrorCode } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { restoreFromCheckpoint } from "@agent-harness/plugin-projects";
-import type { GitRunnerLike } from "@agent-harness/plugin-projects";
+import { restoreFromCheckpoint } from "@agent-harness/project-git";
+import type { GitRunnerLike } from "@agent-harness/project-git";
 import { sessionTurnStateTerminal } from "@agent-harness/sessions";
 import { SessionConflict, SessionNotFound } from "@agent-harness/sessions/services";
 

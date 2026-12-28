@@ -27,6 +27,7 @@ import type {
   SessionTimeline,
 } from "../records";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
+import type { SelfEditCandidatePlugins } from "../selfedit/Execution";
 import type { TraceSettings } from "../Trace";
 import type { TurnWakeups } from "../Wakeups";
 import type { FactsJobInput } from "./SessionFactsJob";
@@ -77,6 +78,8 @@ export type SessionEnv = {
   readonly startTitle?: ((input: TitleJobInput) => void) | undefined;
   readonly commands: ICommandGate | null;
   readonly worker: string;
+  /** Set by the host runtime: candidate plugin rows injected into isolated self-edit child processes. */
+  readonly selfEditCandidatePlugins?: SelfEditCandidatePlugins | undefined;
   /** Dedicated child transaction owner, also on drivers with serialized leases. */
   readonly openAssignmentUnit?: () => ISessionUnitOfWork;
   readonly openUnit: (() => ISessionUnitOfWork) | null;

@@ -1,3 +1,5 @@
+import { HarnessId } from "@agent-harness/core/Harnesses";
+import { descriptorOf } from "../availability/Descriptors";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,12 +14,11 @@ import type { AiResolvedModel } from "@agent-harness/core/Authoring";
 import { AGHA_MCP_SERVER, mcpToolName, ownMcpTool } from "@agent-harness/core/Authoring";
 import { documentedHarnessModelLimits } from "../availability/KnownModelLimits";
 import { startModelGateway } from "../model-gateway";
-import { CODEX_RECORDED_AGAINST, CodexApprovalPolicy, CodexSandbox, CodexTool, CodexModelRouteKind, nativeCodexModelId, type CodexModelRoute } from "./Protocol";
+import { CodexApprovalPolicy, CodexSandbox, CodexTool, CodexModelRouteKind, nativeCodexModelId, type CodexModelRoute } from "./Protocol";
 import { CodexReader } from "./Reader";
 
 
 export const NAME = "codex";
-export const RECORDED_AGAINST: readonly string[] = CODEX_RECORDED_AGAINST;
 
 export const TOKEN_ENV = "AGHA_GATEWAY_TOKEN";
 const MCP_TOKEN_ENV = "AGHA_MCP_TOKEN";
@@ -93,7 +94,7 @@ export class CodexBinding implements IAiCliBinding {
   readonly name = NAME;
   readonly maxInputCharacters = CODEX_INPUT_CHARACTERS;
   readonly executable = "codex";
-  readonly recordedAgainst = RECORDED_AGAINST;
+  readonly minimumVersion = descriptorOf(HarnessId.Codex).minimumVersion;
   readonly versionArgv: readonly string[] = ["--version"];
   readonly versionEnv: Readonly<Record<string, string>> = {};
   readonly callIdKey = "codex/itemId";

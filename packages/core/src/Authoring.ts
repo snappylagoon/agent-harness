@@ -177,6 +177,7 @@ export { AGHA_MCP_SERVER, isMcpNamespace, mcpToolName, ownMcpTool } from "./McpN
 // implementations and their status probes.
 export { HarnessId, HarnessAvailability, HARNESS_STEER_MODES, PI_HARNESS_ID, SteerMode } from "./Harnesses";
 export { CODEX_INPUT_CHARACTERS } from "./Harnesses";
+export { compareVersions, parseVersion, type ParsedVersion } from "./Versions";
 export { HARNESS_NAME } from "./Identity";
 export { aiReasoningEffortFromStandard, aiReasoningEffortToStandard, AI_REASONING_EFFORTS, AiReasoningEffort, AiReasoningEffortSchema } from "./generation/Settings";
 export { resolvedAddress } from "./models/Cards";

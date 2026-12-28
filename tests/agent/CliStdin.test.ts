@@ -487,7 +487,8 @@ describe("CliHarness opt-in writable stdin", () => {
     const binding: IAiCliBinding = {
       name: "fixture",
       executable: "unused",
-      recordedAgainst: [],
+      minimumVersion: null,
+      imageInput: "none",
       versionArgv: null,
       versionEnv: {},
       server: "fixture",

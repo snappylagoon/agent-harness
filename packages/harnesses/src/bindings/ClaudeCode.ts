@@ -1,3 +1,5 @@
+import { HarnessId } from "@agent-harness/core/Harnesses";
+import { descriptorOf } from "../availability/Descriptors";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -20,7 +22,6 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
 
 export const NAME = "claude_code";
-export const RECORDED_AGAINST: readonly string[] = ["2.1."];
 
 const NOISE_SYSTEM: ReadonlySet<string> = new Set(["hook_started", "hook_response", "thinking_tokens"]);
 const RESULT_KINDS: Readonly<Record<string, string>> = {
@@ -244,7 +245,7 @@ export class ClaudeCodeBinding implements IAiCliBinding {
   readonly name = NAME;
   readonly executable = "claude";
   readonly runtime = () => claudeCliRuntime();
-  readonly recordedAgainst = RECORDED_AGAINST;
+  readonly minimumVersion = descriptorOf(HarnessId.ClaudeCode).minimumVersion;
   readonly callIdKey = "claudecode/toolUseId";
   readonly codingTools: readonly string[] = ["Bash", "Read", "Edit", "Write", "Glob", "Grep", "NotebookEdit", "TodoWrite", "Skill"];
   readonly skillsBuiltin = "Skill";

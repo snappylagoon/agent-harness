@@ -1,3 +1,5 @@
+import { compareVersions } from "@agent-harness/core/Authoring";
+import { CliImageInput } from "./Attachments";
 
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -32,9 +34,11 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 export interface IAiCliBinding extends IAiCliNaming {
   readonly name: string;
   readonly executable: string;
-  readonly recordedAgainst: readonly string[];
+  /** The oldest CLI version that works; every newer one runs. `null`: no floor. */
+  readonly minimumVersion: string | null;
   readonly maxInputCharacters?: number;
-  readonly imageInput?: "native" | "file";
+  /** Every binding says how its CLI takes images (cli/Attachments.ts). */
+  readonly imageInput: CliImageInput;
   readonly versionArgv: readonly string[] | null;
   readonly versionEnv: Readonly<Record<string, string>>;
 
@@ -90,6 +94,13 @@ export type CliHarnessOptions = {
   readonly stateDir?: string | null;
   readonly preflight?: (() => Promise<{ readonly code: string; readonly message: string } | null>) | null;
 };
+
+/** Why a CLI version is too old to run, or null. A version that cannot be read is too old only when there is a floor. */
+export function olderThanMinimum(name: string, version: string, minimum: string | null): string | null {
+  if (minimum === null) return null;
+  const order = compareVersions(version, minimum);
+  return order !== null && order >= 0 ? null : `${name} ${version || "?"} is older than the minimum ${minimum}: update the CLI`;
+}
 
 function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.map((t) => String(t)) : [];
@@ -293,9 +304,8 @@ export class CliHarness extends AiSignalHarness {
     if (!read) {
       return `${this.name}'s version could not be read (no answer in 20 s, twice)`;
     }
-    if (!this.binding.recordedAgainst.some((prefix) => version.startsWith(prefix))) {
-      return `${this.name} ${version || "?"} was not recorded against: ${this.binding.recordedAgainst.join(", ")}`;
-    }
+    const older = olderThanMinimum(this.name, version, this.binding.minimumVersion);
+    if (older !== null) return older;
     this.versionChecked = true;
     return null;
   }
@@ -371,7 +381,7 @@ export class CliHarness extends AiSignalHarness {
     try {
       const env = { ...baseEnv, ...this.binding.hostEnv(plan) };
       const options = this.stateDir !== null ? { ...this.options, persist: true } : this.options;
-      const resolved = await promptContextResolved(context, step.files, this.binding.imageInput !== undefined);
+      const resolved = await promptContextResolved(context, step.files, this.binding.imageInput !== CliImageInput.None);
       const argv = [
         ...command,
         ...this.binding.argv(resolved, step, options),
@@ -386,7 +396,7 @@ export class CliHarness extends AiSignalHarness {
       });
       this.unrecognised = [];
       const limits = launch === null ? undefined : { contextTokens: launch.contextTokens, maxPromptTokens: launch.maxPromptTokens };
-      if (this.binding.imageInput === "file") {
+      if (this.binding.imageInput === CliImageInput.File) {
         for (const part of resolved.turn.messages[0]?.content ?? []) {
           if (part.kind !== "file" || part.source.kind !== "bytes") continue;
           const extension = /^image\/(png|jpeg|webp|gif)$/.exec(part.mediaType)?.[1];
@@ -442,11 +452,9 @@ export class CliHarness extends AiSignalHarness {
             if (!checked && normaliser.version !== null) {
               checked = true;
               const seen = normaliser.version;
-              if (!this.binding.recordedAgainst.some((prefix) => seen.startsWith(prefix))) {
-                yield failedEnd(
-                  "cli_version_unsupported",
-                  `${this.name} ${seen} was not recorded against: ${this.binding.recordedAgainst.join(", ")}`,
-                );
+              const older = olderThanMinimum(this.name, seen, this.binding.minimumVersion);
+              if (older !== null) {
+                yield failedEnd("cli_version_unsupported", older);
                 return;
               }
             }

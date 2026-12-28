@@ -2,6 +2,7 @@
 import { AiMessageSchema, OPERATIONS, AiRole, type AiMessage, type AiText } from "@agent-harness/core/Authoring";
 import { aiIsNotePart, aiMessageSentText, aiMessageText } from "@agent-harness/core/Authoring";
 import { carriesStoredFile, resolveStoredFiles, STORED_FILE_TEXT_CAPABILITIES } from "@agent-harness/core/Authoring";
+import { announceAttachments, isCliImage } from "./Attachments";
 import type { AiStoredFileRef, IAiFileResolver } from "@agent-harness/core/Authoring";
 import { isAiCallError } from "@agent-harness/core/Authoring";
 import { multimodalInTextOut } from "@agent-harness/core/Authoring";
@@ -95,7 +96,7 @@ const imageCapabilities = multimodalInTextOut({
 
 export function promptImages(context: AiAgentContext) {
   return (context.turn.messages?.[0]?.content ?? []).flatMap(part =>
-    part.kind === "file" && part.source.kind === "bytes" && part.mediaType.startsWith("image/")
+    part.kind === "file" && part.source.kind === "bytes" && isCliImage(part)
       ? [{ mimeType: part.mediaType, data: Buffer.from(part.source.data).toString("base64") }]
       : []);
 }
@@ -111,6 +112,14 @@ export async function promptContextResolved(
   context: AiAgentContext,
   files: IAiFileResolver | null | undefined,
   images = false,
+): Promise<AiAgentContext> {
+  return announceAttachments(await resolvedStoredContext(context, files, images), images);
+}
+
+async function resolvedStoredContext(
+  context: AiAgentContext,
+  files: IAiFileResolver | null | undefined,
+  images: boolean,
 ): Promise<AiAgentContext> {
   if (files === null || files === undefined || !carriesStoredFile(context.messages)) {
     return context;

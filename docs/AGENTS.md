@@ -155,7 +155,7 @@ Every user and project agent has a history in the store (`document_versions`, do
 - **No store.** A host with no history (`versions: false`) saves and deletes as before with `version` null, and `versions.*` answers `versions_not_configured` (503).
 - **Turns and sessions are unaffected.** A turn and `session_agents.definition_snapshot` carry their own full copy of the definition; pruning the history only affects the number.
 
-Code: `packages/host/src/methods/Agents.ts` (the save, delete, import and the applier), `packages/host/src/methods/Versions.ts` (the `versions` seam over the store and the `versions.*` methods), `packages/plugin-agents/src/Directory.ts` (the file-reload hook). Tests: `tests/host/Versions.test.ts`, `tests/agents/History.test.ts`.
+Code: `packages/host/src/methods/Agents.ts` (the save, delete, import and the applier), `packages/host/src/methods/Versions.ts` (the `versions` seam over the store and the `versions.*` methods), `plugins/agents/src/Directory.ts` (the file-reload hook). Tests: `tests/host/Versions.test.ts`, `tests/agents/History.test.ts`.
 
 ## The Agents tab of the app
 
@@ -214,7 +214,7 @@ Host: `getSessionAgent`, `bindSessionAgent`, `unbindSessionAgent`, `listSessionA
 **A turn.** `boundAgentSource` (`packages/host/src/Host.ts`, what the host uses for its `agent` option) is `registryAgentSource` with an overlay of the session's active binding; with none the overlay is null and nothing changes. The overlay lays over the host's agent, not instead of it:
 
 - **instructions**: the system prompt, the host agent's own instructions, the agent's, then the session's `instructions.text` (only for a bound session);
-- **skills**: a `skills` list selects registry skills by name (`skillNames` of `registrySkills`, `packages/plugin-agent/src/Host.ts`); an inline skill is added; with no `skills` key every skill stays. A name the registry no longer has refuses the turn (`agent_unresolved`), so a skill folder that was refused cannot silently drop a skill;
+- **skills**: a `skills` list selects registry skills by name (`skillNames` of `registrySkills`, `plugins/agent/src/Host.ts`); an inline skill is added; with no `skills` key every skill stays. A name the registry no longer has refuses the turn (`agent_unresolved`), so a skill folder that was refused cannot silently drop a skill;
 - **MCP servers**: a `mcp` list keeps the tools (`<server>___<tool>`) of those servers and drops the tools of the others, computed at each turn;
 - **the turn** records `agentRevision` and the snapshot as `turn.snapshot.definition`, and `agent_revision` next to `type_settings_version`;
 - **the settings ladder** gets a layer between the type's and the session's (docs/CONFIGURATION.md): `model`, `reasoning`, `limits` (`agent.budget`), `approvals.autoApprove` and `tools.enabled`. A key wider than the type is left out at each turn (`narrowedAgentLayer`, `agentLayerWidenings` in `SettingsGuard.ts`). `tools.access` is checked at bind only and is not applied by the loop yet. `sessions.settings.get` shows the layer as source `agent`.

@@ -78,11 +78,11 @@ word may be quoted (`"two words"`), and a quote only starts a word, so an apostr
 the rest of the line (`/rename My new title`). Numbers, booleans (`true`, `yes`, `on`, `1`) and enums are checked; every problem is listed with the usage hint
 (`<file> [note]`). A prompt command that declares nothing takes free text for `$ARGUMENTS`; an action or client command that declares nothing takes none.
 
-**Templates** (`packages/plugin-prompts/src/UserTemplate.ts`). `$ARGUMENTS` is the text after the prompt mention as typed, `$1` to `$9` its words (unquoted), `$name` a declared argument (empty when
+**Templates** (`plugins/prompts/src/UserTemplate.ts`). `$ARGUMENTS` is the text after the prompt mention as typed, `$1` to `$9` its words (unquoted), `$name` a declared argument (empty when
 it was left out), `$$` a dollar sign. One pass: what a value holds is never expanded again, so an argument cannot smuggle a placeholder in. A `$word` that
 is no argument stays as written.
 
-**Names and collisions.** A name is lower case letters, digits, `-` and `_`, joined by `:` for a namespace. When two commands have one name, a built-in wins over a plugin command (`standing: colliding`). For User Prompts (`packages/plugin-prompts/src/UserResolve.ts`), an `override: true` file (never one of a working folder) wins first, then shipped examples, then plugins/bundles, then the user's files, then a working folder.
+**Names and collisions.** A name is lower case letters, digits, `-` and `_`, joined by `:` for a namespace. When two commands have one name, a built-in wins over a plugin command (`standing: colliding`). For User Prompts (`plugins/prompts/src/UserResolve.ts`), an `override: true` file (never one of a working folder) wins first, then shipped examples, then plugins/bundles, then the user's files, then a working folder.
 
 ## User Prompt files
 

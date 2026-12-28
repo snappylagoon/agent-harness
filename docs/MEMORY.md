@@ -299,7 +299,7 @@ options are data, so it mounts from `config/plugins.yaml`):
 
 ```yaml
 - id: embedding                                                      # the one home of the model (plugin-seams)
-  module: ./packages/plugin-seams/src/Embedding.ts
+  module: ./plugins/seams/src/Embedding.ts
   options: { model: "bedrock-eu:amazon.titan-embed-text-v2:0" }     # none (the default), or a model; dimensions and batch beside it
 - id: memory
   module: ./plugins/tools/src/Memory.ts

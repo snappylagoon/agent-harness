@@ -344,7 +344,7 @@ The model files (`config/model_labs.yaml`, `config/model_providers.yaml`; docs/M
 
 ## A full agent loop, and the provenance of its calls
 
-`packages/plugin-agent` builds an agent from the registries alone (`registryAgent(root, spec)`): its model through `registryClient` (the
+`plugins/agent` builds an agent from the registries alone (`registryAgent(root, spec)`): its model through `registryClient` (the
 `models` and `providers` registries), its tools through `RegistryToolRuntime` (the `tools` registry, read at each listing and each
 call, so an unmounted tool is a tool error `unavailable` on the next call and an edited one runs its new code), its skills from
 `skills`, its loop from `harnesses` through the router. Build one agent per turn (a session's agent source does) to reach what is
@@ -357,8 +357,8 @@ The kernel provides one more service, `provenance`: `ctx.provenance.of(registry,
 registered it, the bundle hash it runs from, its swap count and its own `version`; `ctx.provenance.record({ kind, registry, id,
 turnId, ref })` does so *at the moment of a call* and announces `provenance/recorded` (with a `boot` id for the kernel boot).
 `registryAgent` records the harness at `request.received`, the model and its provider at `model.requested`, and the tool (or skill)
-at `tool.started`. The plugin `packages/plugin-trace/src/Archive.ts` appends each record to `<dir>/provenance/<turnId>.jsonl`, so the record
-outlives the kernel. `packages/plugin-trace/src/Builder.ts` builds a session's trace from stored data only; see docs/specs/SELF_EDITING_AND_TRACES.md.
+at `tool.started`. The plugin `plugins/trace/src/Archive.ts` appends each record to `<dir>/provenance/<turnId>.jsonl`, so the record
+outlives the kernel. `plugins/trace/src/Builder.ts` builds a session's trace from stored data only; see docs/specs/SELF_EDITING_AND_TRACES.md.
 
 ## The built-in tools and the working folder
 
@@ -485,7 +485,7 @@ The proof plugins `capability-sample` and `capability-sample-probe` (`plugins/ca
 
 ## The prompts plugin
 
-`packages/plugin-prompts/src/Directory.ts` (row `prompts` in `config/plugins.yaml`) puts the prompts of `config/prompts/<prompt id>.md`
+`plugins/prompts/src/Directory.ts` (row `prompts` in `config/plugins.yaml`) puts the prompts of `config/prompts/<prompt id>.md`
 into the `prompts` registry (`Registry<IPromptEntry>`, keyed by prompt id: `op_`, the aspect and the operation in snake_case, so `op_title_generate`,
 `op_summaries_session`, `op_summaries_session_update`, `op_summaries_turn`, `op_memory_extract`, `op_memory_recall`, `op_memory_resolve`,
 `op_decisions_classify`, `op_decisions_decide`, `op_catalogue_select`, and `op_decide`, which `permission.check` names as its prompt; the table is in docs/CONFIGURATION.md). A file whose name lacks the `op_` prefix is refused, naming the file it should be. The file format, the parameters of each

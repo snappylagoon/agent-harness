@@ -27,7 +27,7 @@ Labels: `page 12`, `slide 3: Title`, `sheet Budget`, `section Introduction`, `te
 
 ```yaml
 - id: extractors
-  module: ./packages/plugin-seams/src/Extractors.ts
+  module: ./plugins/seams/src/Extractors.ts
   options: { defaults: true, limits: { timeoutMs: 20000 } }   # defaults: the shipped set; limits: any of IFileLimits
 ```
 

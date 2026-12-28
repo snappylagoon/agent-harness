@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
 import {
   EXTERNAL_SDK_KINDS,
@@ -16,11 +17,21 @@ import {
 } from "../../scripts/VerifyExternalSdks";
 
 const REPO = resolve(import.meta.dir, "../..");
+const WORK_ROOT = join(REPO, "work");
+const SCOPE = `@${HARNESS_NAME}/`;
 const tempRoots: string[] = [];
 
 afterEach(() => {
   for (const root of tempRoots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
+
+/** Create every synthetic fixture under the ignored work/ folder inside this worktree. */
+function tempDir(prefix: string): string {
+  mkdirSync(WORK_ROOT, { recursive: true });
+  const root = mkdtempSync(join(WORK_ROOT, prefix));
+  tempRoots.push(root);
+  return root;
+}
 
 function sha256(bytes: Uint8Array | string): string {
   return createHash("sha256").update(bytes).digest("hex");
@@ -67,8 +78,7 @@ function refreshManifestFile(manifestFile: string, packageDir: string, kind: Ext
 }
 
 function makeRelease(): { readonly root: string; readonly manifestFile: string } {
-  const root = mkdtempSync(join(tmpdir(), "verify-external-sdks-fixture-"));
-  tempRoots.push(root);
+  const root = tempDir("verify-external-sdks-fixture-");
   const manifestFile = join(root, "manifests", "compatibility.json");
   const sdks: Record<string, unknown> = {};
   for (const kind of EXTERNAL_SDK_KINDS) {
@@ -93,7 +103,7 @@ function makeRelease(): { readonly root: string; readonly manifestFile: string }
       peerDependencies,
       compatibility: {
         host: {
-          name: "agent-harness",
+          name: HARNESS_NAME,
           version: "0.1.0",
           ...(kind === "client-sdk" ? { protocol: { current: 1, min: 1, max: 1 } } : {}),
           ...(kind === "ui-sdk" ? { uiContract: 9 } : {}),
@@ -106,10 +116,10 @@ function makeRelease(): { readonly root: string; readonly manifestFile: string }
   }
   writeJson(manifestFile, {
     schemaVersion: 1,
-    name: "agent-harness",
+    name: HARNESS_NAME,
     version: "0.1.0",
     generatedBy: "scripts/SdkRelease.ts",
-    host: { name: "agent-harness", version: "0.1.0", protocol: { current: 1, min: 1, max: 1 }, uiContract: 9 },
+    host: { name: HARNESS_NAME, version: "0.1.0", protocol: { current: 1, min: 1, max: 1 }, uiContract: 9 },
     sdks,
   });
   return { root, manifestFile };
@@ -186,12 +196,12 @@ describe("external SDK release output inspection", () => {
   test("rejects a browser-unsafe client bundle and an undeclared workspace import even with fresh hashes", () => {
     const { root, manifestFile } = makeRelease();
     const packageDir = join(root, "sdks", "client-sdk");
-    writeFileSync(join(packageDir, "index.js"), 'import { x } from "@agent-harness/protocol";\nexport const sdk = "bun: " + (typeof Bun !== "undefined");\n');
+    writeFileSync(join(packageDir, "index.js"), `import { x } from "${SCOPE}protocol";\nexport const sdk = "bun: " + (typeof Bun !== "undefined");\n`);
     refreshManifestFile(manifestFile, packageDir, "client-sdk");
     const inspection = inspectReleaseOutput(root);
     expect(inspection.ok).toBe(false);
     expect(inspection.failures.some((line) => line.includes("content:client-sdk"))).toBe(true);
-    expect(inspection.failures.some((line) => line.includes("undeclared module specifier @agent-harness/protocol"))).toBe(true);
+    expect(inspection.failures.some((line) => line.includes(`undeclared module specifier ${SCOPE}protocol`))).toBe(true);
   });
 
   test("rejects a manifest host contract that does not match the package entry", () => {
@@ -269,11 +279,14 @@ describe.skipIf(!suppliedPresent)("clean external verification against the suppl
       ]);
       expect(report.examples.client).toBe("verified");
       expect(report.examples.uiPlugin).toBe("verified");
-      expect(["verified", "absent"]).toContain(report.examples.plugin);
+      expect(report.examples.plugin).toBe("verified");
       const checks = new Map(report.checks.map((check) => [check.id, check]));
+      expect(checks.get("stage:location")?.ok).toBe(true);
+      expect(checks.get("stage:fallback-barrier")?.ok).toBe(true);
       for (const kind of EXTERNAL_SDK_KINDS) {
         expect(checks.get(`resolve:${kind}:public`)?.ok).toBe(true);
         expect(checks.get(`resolve:${kind}:no-workspace`)?.ok).toBe(true);
+        expect(checks.get(`resolve:${kind}:no-workspace`)?.detail).toContain("fallback barrier");
         expect(checks.get(`stage:${kind}:node-modules`)?.ok).toBe(true);
         expect(checks.get(`stage:${kind}:sdk-copy`)?.ok).toBe(true);
       }
@@ -286,11 +299,10 @@ describe.skipIf(!suppliedPresent)("clean external verification against the suppl
       expect(checks.get("example:client:run")?.ok).toBe(true);
       expect(checks.get("example:ui-plugin:build")?.ok).toBe(true);
       expect(checks.get("example:ui-plugin:run")?.ok).toBe(true);
-      if (existsSync(join(REPO, "examples", "plugin"))) {
-        expect(checks.get("example:plugin:types")?.ok).toBe(true);
-      } else {
-        expect(checks.get("example:plugin:present")?.ok).toBe(true);
-      }
+      expect(checks.get("example:plugin:manifest")?.ok).toBe(true);
+      expect(checks.get("example:plugin:public-imports")?.ok).toBe(true);
+      expect(checks.get("example:plugin:types")?.ok).toBe(true);
+      expect(checks.get("example:plugin:test")?.ok).toBe(true);
       const clientStaged = report.staged["client-sdk"];
       expect(clientStaged?.thirdParty["zod"]?.version).toBe("4.6.7");
       expect(Object.keys(clientStaged?.thirdParty ?? {})).toEqual(["zod"]);
@@ -300,7 +312,32 @@ describe.skipIf(!suppliedPresent)("clean external verification against the suppl
       for (const name of ["@deepseek-ai/cordis", "@modelcontextprotocol/sdk", "@types/react", "zod"]) {
         expect(pluginStaged?.thirdParty[name]).toBeDefined();
       }
-      expect(Object.values(report.staged).every((entry) => entry.thirdParty["@agent-harness/core"] === undefined)).toBe(true);
+      expect(Object.values(report.staged).every((entry) => entry.thirdParty[`${SCOPE}core`] === undefined)).toBe(true);
+    },
+    180_000,
+  );
+
+  test(
+    "fails verification when the required examples/plugin example is missing",
+    async () => {
+      const examplesRoot = tempDir("verify-external-sdks-examples-");
+      for (const name of ["client", "ui-plugin"]) {
+        cpSync(join(REPO, "examples", name), join(examplesRoot, name), {
+          recursive: true,
+          filter: (source) => !/(?:^|[\\/])(?:node_modules|dist)(?:[\\/]|$)/.test(source),
+        });
+      }
+      const lines: string[] = [];
+      const report = await verifyExternalSdks({ out: supplied, examplesRoot, log: (line) => lines.push(line) });
+      expect(report.ok).toBe(false);
+      expect(report.summary.failed).toBe(1);
+      expect(report.examples.plugin).toBe("missing");
+      expect(report.examples.client).toBe("verified");
+      expect(report.examples.uiPlugin).toBe("verified");
+      const checks = new Map(report.checks.map((check) => [check.id, check]));
+      expect(checks.get("example:plugin:present")?.ok).toBe(false);
+      expect(checks.get("example:plugin:present")?.detail).toContain("examples/plugin is required");
+      expect(report.failures.some((line) => line.startsWith("example:plugin:present:"))).toBe(true);
     },
     180_000,
   );

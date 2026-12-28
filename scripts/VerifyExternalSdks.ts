@@ -2,7 +2,6 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { builtinModules } from "node:module";
-import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import ts from "typescript-ast";
 
@@ -1241,6 +1240,59 @@ function symlinksIn(dir: string): string[] {
   return found.sort();
 }
 
+/** Package names visible from ancestor node_modules directories; shadowing them stops implicit fallback. */
+function ancestorNodeModulePackages(stageRoot: string): string[] {
+  const names = new Set<string>();
+  let dir = resolve(stageRoot);
+  for (;;) {
+    const nodeModules = join(dir, "node_modules");
+    if (existsSync(nodeModules)) {
+      try {
+        for (const entry of readdirSync(nodeModules, { withFileTypes: true })) {
+          if (entry.name.startsWith(".")) continue;
+          const full = join(nodeModules, entry.name);
+          try {
+            if (!statSync(full).isDirectory()) continue;
+          } catch {
+            continue;
+          }
+          if (entry.name.startsWith("@")) {
+            for (const child of readdirSync(full, { withFileTypes: true })) {
+              if (child.name.startsWith(".")) continue;
+              const childFull = join(full, child.name);
+              if (existsSync(join(childFull, "package.json"))) names.add(`${entry.name}/${child.name}`);
+            }
+          } else if (existsSync(join(full, "package.json"))) {
+            names.add(entry.name);
+          }
+        }
+      } catch {
+        // An unreadable ancestor node_modules cannot provide fallback packages.
+      }
+    }
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return [...names].sort();
+}
+
+/**
+ * Put export-less shadow packages at the stage's node_modules. A fixture that
+ * lacks a package name available in an ancestor node_modules then fails to
+ * resolve instead of silently falling back to the repository workspace.
+ */
+function writeFallbackBarrier(stageRoot: string, names: readonly string[]): void {
+  for (const name of names) {
+    writeText(join(stageRoot, "node_modules", ...name.split("/"), "package.json"), `${JSON.stringify({
+      name,
+      version: "0.0.0",
+      type: "module",
+      exports: {},
+    }, null, 2)}\n`);
+  }
+}
+
 type FixtureProject = {
   readonly kind: ExternalSdkKind;
   readonly dir: string;
@@ -1248,6 +1300,7 @@ type FixtureProject = {
   readonly sdkVersion: string;
   readonly releaseDependencies: Readonly<Record<string, string>>;
   readonly releasePeers: Readonly<Record<string, string>>;
+  readonly blockedResolution: readonly string[];
 };
 
 function stageOneSdk(
@@ -1256,6 +1309,7 @@ function stageOneSdk(
   kind: ExternalSdkKind,
   packageManifest: PackageManifest,
   stageRoot: string,
+  barrierNames: readonly string[],
   timeoutMs: number,
   rb: CheckSink,
 ): { readonly project: FixtureProject | null; readonly staged: StagedSdk | null } {
@@ -1267,11 +1321,15 @@ function stageOneSdk(
   const declared = { ...dependencies, ...peers };
   const fixtureDir = join(stageRoot, kind);
   mkdirSync(fixtureDir, { recursive: true });
-  const outside = !isWithin(fixtureDir, root);
+  // Stop Bun and TypeScript from inheriting the repository tsconfig path mappings
+  // when the fixture lives in the worktree's ignored work/ folder.
+  writeText(join(fixtureDir, "tsconfig.json"), `${JSON.stringify({ compilerOptions: { paths: {} } }, null, 2)}\n`);
+  const insideStage = isWithin(fixtureDir, stageRoot) && resolve(fixtureDir) !== resolve(stageRoot);
   const releasePkg = readJsonFile(join(releaseOut, "sdks", kind, "package.json"), "release package.json");
   const releaseHasWorkspaces = releasePkg.ok && Object.hasOwn(releasePkg.value, "workspaces");
-  rb.push(`stage:${kind}:outside-root`, outside, `fixture ${displayPath(stageRoot, fixtureDir)} is outside the repository root (${root})`);
-  if (!outside) return { project: null, staged: null };
+  rb.push(`stage:${kind}:fixture`, insideStage, `${displayPath(root, fixtureDir)} is a fixture under the ignored work stage`);
+  if (!insideStage) return { project: null, staged: null };
+  rb.push(`stage:${kind}:tsconfig`, true, "fixture tsconfig.json has empty paths so Bun and tsc cannot inherit repository path mappings");
 
   const releasePackageDir = join(releaseOut, "sdks", kind);
   const sdkDir = join(fixtureDir, "node_modules", "@agent-harness", kind);
@@ -1349,7 +1407,8 @@ function stageOneSdk(
     thirdParty,
     missingOptional: closure.missingOptional,
   };
-  return { project: { kind, dir: fixtureDir, sdkDir, sdkVersion: version, releaseDependencies: dependencies, releasePeers: peers }, staged: closure.ok && copyProblems.length === 0 ? staged : null };
+  const blockedResolution = barrierNames.filter((name) => !installed.includes(name)).sort();
+  return { project: { kind, dir: fixtureDir, sdkDir, sdkVersion: version, releaseDependencies: dependencies, releasePeers: peers, blockedResolution }, staged: closure.ok && copyProblems.length === 0 ? staged : null };
 }
 
 function publicSpecifiers(kind: ExternalSdkKind, packageManifest: PackageManifest): string[] {
@@ -1360,13 +1419,14 @@ function publicSpecifiers(kind: ExternalSdkKind, packageManifest: PackageManifes
 function verifyResolution(project: FixtureProject, packageManifest: PackageManifest, timeoutMs: number, rb: CheckSink): void {
   const name = EXTERNAL_SDK_NAMES[project.kind];
   const specs = publicSpecifiers(project.kind, packageManifest);
-  const forbidden = [
+  const forbidden = [...new Set([
+    ...project.blockedResolution,
     ...EXTERNAL_SDK_KINDS.filter((kind) => kind !== project.kind).map((kind) => EXTERNAL_SDK_NAMES[kind]),
     "@agent-harness/core",
     "@agent-harness/protocol",
     "@agent-harness/host",
     "@agent-harness/kernel",
-  ];
+  ])].sort();
   const probeFile = join(project.dir, "resolve-probe.mjs");
   writeText(probeFile, resolutionProbeSource(specs, forbidden));
   const result = runBun(project.dir, ["resolve-probe.mjs"], timeoutMs);
@@ -1394,7 +1454,7 @@ function verifyResolution(project: FixtureProject, packageManifest: PackageManif
   }
   rb.push(`resolve:${project.kind}:public`, resolvedProblems.length === 0, resolvedProblems.length === 0 ? `${specs.join(", ")} resolve only inside fixture node_modules/@agent-harness/${project.kind}` : resolvedProblems.join("; "));
   const leaked = forbidden.filter((specifier) => report.forbidden[specifier] !== null && report.forbidden[specifier] !== undefined);
-  rb.push(`resolve:${project.kind}:no-workspace`, leaked.length === 0, leaked.length === 0 ? `other workspace packages unresolved (${forbidden.length} checked)` : `unexpected resolution: ${leaked.map((specifier) => `${specifier} -> ${report.forbidden[specifier]}`).join("; ")}`);
+  rb.push(`resolve:${project.kind}:no-workspace`, leaked.length === 0, leaked.length === 0 ? `undeclared workspace/root packages unresolved through the fallback barrier (${forbidden.length} checked)` : `unexpected resolution: ${leaked.map((specifier) => `${specifier} -> ${report.forbidden[specifier]}`).join("; ")}`);
   void name;
 }
 
@@ -1558,9 +1618,11 @@ function verifyPluginSdk(
   rb.push("runtime:plugin-sdk", runtimeOk, runtimeOk ? "public runtime values (clocks, AiRole, PluginCapability, secrets, schema, error, yaml, Cordis factories) work under Bun" : outputSummary(ran));
 
   const exampleDir = join(examplesRoot, "plugin");
-  if (!existsSync(exampleDir)) {
-    rb.push("example:plugin:present", true, "examples/plugin is not present yet (concurrent work); plugin SDK verified through its own public type and runtime probes");
-    return "absent";
+  const requiredFiles = ["package.json", join("src", "index.ts")];
+  const missingRequired = requiredFiles.filter((file) => !existsSync(join(exampleDir, file)));
+  if (missingRequired.length > 0) {
+    rb.push("example:plugin:present", false, `examples/plugin is required (missing ${missingRequired.map((file) => posix(file)).join(", ")} in ${exampleDir})`);
+    return "missing";
   }
   const declared = copyExampleTree(exampleDir, project.dir);
   const manifestPath = join(project.dir, "package.json");
@@ -1789,8 +1851,9 @@ export async function verifyExternalSdks(options: ExternalVerifyOptions = {}): P
   }
   const manifest = inspection.manifest;
   const manifestVersion = typeof manifest?.version === "string" ? manifest.version : "";
-  const examples = { client: "missing", uiPlugin: "missing", plugin: "absent" };
-  const stageParent = options.stageParent === undefined ? tmpdir() : resolve(options.stageParent);
+  const examples = { client: "missing", uiPlugin: "missing", plugin: "missing" };
+  const workRoot = join(root, "work");
+  const stageParent = options.stageParent === undefined ? workRoot : resolve(options.stageParent);
   let stageRoot = "";
   let stageRetained = false;
   const staged: Partial<Record<ExternalSdkKind, StagedSdk>> = {};
@@ -1804,15 +1867,23 @@ export async function verifyExternalSdks(options: ExternalVerifyOptions = {}): P
   }
 
   try {
+    mkdirSync(stageParent, { recursive: true });
     stageRoot = mkdtempSync(join(stageParent, "ah-external-sdks-"));
-    const stageOutside = !isWithin(stageRoot, root);
-    sink.push("stage:outside-repository", stageOutside, stageOutside ? `${displayPath(stageParent, stageRoot)} is outside the repository (${root})` : `temporary stage ${stageRoot} is inside the repository; implicit workspace resolution is possible`);
-    if (!stageOutside) throw new Error("stage folder is inside the repository");
+    const insideIgnoredWork = isWithin(stageRoot, workRoot) && resolve(stageRoot) !== resolve(workRoot);
+    const outsideRepository = !isWithin(stageRoot, root);
+    const allowedLocation = insideIgnoredWork || outsideRepository;
+    sink.push("stage:location", allowedLocation, allowedLocation ? `${displayPath(root, stageRoot)} is in the ignored work/ stage area or outside the repository` : `refusing stage ${stageRoot}: inside the repository but outside ignored work/`);
+    if (!allowedLocation) throw new Error("stage folder is inside the repository outside ignored work/");
+
+    const barrierNames = ancestorNodeModulePackages(stageRoot);
+    writeFallbackBarrier(stageRoot, barrierNames);
+    const shadowedWorkspace = barrierNames.filter((name) => name.startsWith("@agent-harness/")).length;
+    sink.push("stage:fallback-barrier", barrierNames.length > 0 && shadowedWorkspace > 0, `shadowed ${barrierNames.length} ancestor node_modules package names (${shadowedWorkspace} workspace names) at stage node_modules so missing fixture packages cannot fall back to the repository`);
 
     const projects: Partial<Record<ExternalSdkKind, FixtureProject>> = {};
     for (const kind of EXTERNAL_SDK_KINDS) {
       const packageManifest = inspection.packages[kind]!;
-      const one = stageOneSdk(root, out, kind, packageManifest, stageRoot, timeoutMs, sink);
+      const one = stageOneSdk(root, out, kind, packageManifest, stageRoot, barrierNames, timeoutMs, sink);
       if (one.project !== null) projects[kind] = one.project;
       if (one.staged !== null) staged[kind] = one.staged;
     }

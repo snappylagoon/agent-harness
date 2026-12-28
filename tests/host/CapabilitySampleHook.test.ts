@@ -211,10 +211,6 @@ describe("capability sample: the data state", () => {
     const first = await world([SAMPLE_ROW], SAMPLE_GRANT, "restart");
     await out(first.dispatcher, TOKEN);
     await untilHits(first.kernel, 1);
-    await first.kernel.unmount(SamplePlugin.Name);
-    for (let i = 0; i < 100 && (await ledgerState(first.kernel)) !== "disabled"; i += 1) {
-      await Bun.sleep(50);
-    }
     await first.done();
     const second = await world([SAMPLE_ROW], SAMPLE_GRANT, "restart");
     expect(await hitsOf(second.kernel)).toBe(1);

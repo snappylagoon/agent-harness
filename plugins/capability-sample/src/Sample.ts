@@ -166,7 +166,7 @@ export default definePlugin({
         unsubscribe?.();
       } catch {
       }
-      void data.disable(SamplePlugin.Name, SampleIds.Collection).catch(() => undefined);
+      return data.disable(SamplePlugin.Name, SampleIds.Collection).catch(() => undefined);
     });
   },
 });

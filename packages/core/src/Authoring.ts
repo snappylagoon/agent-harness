@@ -171,7 +171,8 @@ export { CODEX_INPUT_CHARACTERS } from "./Harnesses";
 export { HARNESS_NAME } from "./Identity";
 export { aiReasoningEffortFromStandard, aiReasoningEffortToStandard, AI_REASONING_EFFORTS, AiReasoningEffort, AiReasoningEffortSchema } from "./generation/Settings";
 export { resolvedAddress } from "./models/Cards";
-export { shown } from "./Truncate";
+export { shown, cutWithin } from "./Truncate";
+export { newShortId, sessionIdOfConversation } from "./Ids";
 export { textDeltaPhaseOf } from "./TextDeltaPhase";
 export type { TextDeltaPhase } from "./TextDeltaPhase";
 

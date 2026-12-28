@@ -49,5 +49,6 @@ export type {
 } from "./Entries";
 
 export { liveClock, modulesOf } from "./Live";
+export { registerTurnTools } from "./TurnTools";
 export { ModelsRegistry, ProvidersRegistry } from "./Services";
 export type { IProvenanceRecord } from "./Provenance";

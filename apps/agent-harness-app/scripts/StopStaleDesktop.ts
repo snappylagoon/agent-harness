@@ -411,4 +411,3 @@ export function stopInstanceProcesses(record: { readonly pid: number; readonly d
     failed: remaining.map((one) => ({ process: one, why: reasons.get(one.id) ?? "process remained after bounded shutdown" })),
   };
 }
-

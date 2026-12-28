@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { packageRootNamed, publicPackageEntry, scan } from "./Scan";
+import { packageRootNamed, publicPackageEntry, resolvePackageRootFrom, scan } from "./Scan";
 import type { Diagnostic, Finding } from "./Types";
 
 /**
@@ -171,17 +171,21 @@ function isInsideRoot(root: string, target: string): boolean {
   return realTarget === realRoot || realTarget.startsWith(`${realRoot}/`);
 }
 
-/** Whether the finding is the public root entry of the real `@agent-harness/plugin-sdk` package it resolved into. */
-function isPublicSdkEntry(finding: Finding): boolean {
-  if (finding.resolved === undefined || finding.owner !== SDK_PACKAGE) {
-    return false;
+/**
+ * The real public root entry of the SDK a plugin may import: resolved from the
+ * plugin root by node_modules/workspace lookup alone, so a tsconfig alias
+ * cannot substitute another same-named SDK. A vendored SDK inside the plugin
+ * folder is the fallback when no canonical package is installed.
+ */
+function sdkPublicEntry(root: string, finding: Finding, canonical: string | undefined): string | undefined {
+  if (canonical !== undefined) {
+    return publicPackageEntry(canonical);
   }
-  const packageRoot = packageRootNamed(finding.resolved, SDK_PACKAGE);
-  if (packageRoot === undefined) {
-    return false;
+  if (finding.resolved === undefined || !isInsideRoot(root, finding.resolved)) {
+    return undefined;
   }
-  const entry = publicPackageEntry(packageRoot);
-  return entry !== undefined && normalizedPath(entry) === normalizedPath(finding.resolved);
+  const vendored = packageRootNamed(finding.resolved, SDK_PACKAGE);
+  return vendored === undefined ? undefined : publicPackageEntry(vendored);
 }
 
 function diagnostic(rule: Rule, finding: Finding, owner: string, fix: string): Diagnostic {
@@ -214,14 +218,22 @@ function classify(
   }
 
   // The SDK boundary comes first: only the declared bare public root of the
-  // real SDK package is allowed when it resolves outside the plugin folder.
+  // canonical SDK package (or a vendored copy inside the plugin) is allowed.
   // Deep subpaths, wrong owners and private targets stay violations.
   if (finding.owner === SDK_PACKAGE && (specifier === SDK_PACKAGE || specifier.startsWith(`${SDK_PACKAGE}/`))) {
     if (specifier !== SDK_PACKAGE) {
       return diagnostic(RULES.privateSubpath, finding, finding.owner, `import the SDK through its public entry ${SDK_PACKAGE} only`);
     }
-    if (finding.resolved !== undefined && !isInsideRoot(root, finding.resolved) && !isPublicSdkEntry(finding)) {
-      return diagnostic(RULES.importOutsideRoot, finding, finding.owner, "keep every import inside the package folder; use a declared dependency instead of reaching sibling source");
+    const canonical = resolvePackageRootFrom(root, SDK_PACKAGE);
+    const entry = sdkPublicEntry(root, finding, canonical);
+    if (finding.resolved !== undefined) {
+      if (entry === undefined || normalizedPath(entry) !== normalizedPath(finding.resolved)) {
+        return isInsideRoot(root, finding.resolved)
+          ? diagnostic(RULES.privateSubpath, finding, finding.owner, `import the SDK through its public entry ${SDK_PACKAGE} only`)
+          : diagnostic(RULES.importOutsideRoot, finding, finding.owner, "keep every import inside the package folder; use a declared dependency instead of reaching sibling source");
+      }
+    } else if (canonical !== undefined) {
+      return diagnostic(RULES.importUnresolved, finding, SDK_PACKAGE, "the SDK package has no public root entry here; fix its exports or the import");
     }
     if (!pkg.peerDependencies[SDK_PACKAGE] && !isDevFile(finding.file)) {
       return diagnostic(RULES.undeclaredImport, finding, SDK_PACKAGE, "declare the SDK as a peer dependency");

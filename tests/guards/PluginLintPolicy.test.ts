@@ -39,6 +39,9 @@ const finding = (overrides: Partial<Finding> & { specifier: string }): Finding =
 describe("the plugin lint import policy", () => {
   const root = mkdtempSync(join(tmpdir(), "plugin-lint-policy-"));
   afterAll(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "src", "vendor", "plugin-sdk"), { recursive: true });
+  writeFileSync(join(root, "src", "vendor", "plugin-sdk", "package.json"), JSON.stringify({ name: SDK_PACKAGE, exports: { ".": "./index.js" } }));
+  writeFileSync(join(root, "src", "vendor", "plugin-sdk", "index.js"), "export {};\n");
   const inside = (name: string): string => join(root, "src", name);
   const outside = (name: string): string => join(root, "..", name);
 
@@ -63,7 +66,7 @@ describe("the plugin lint import policy", () => {
     { label: "an SDK specifier resolved to another engine owner", finding: { specifier: SDK_PACKAGE, owner: "@agent-harness/core" }, rule: RULES.importEngine, owner: "@agent-harness/core" },
     { label: "an SDK specifier resolved into another owner's sibling source", finding: { specifier: SDK_PACKAGE, owner: "@agent-harness/core", resolved: outside("core-src-index.ts") }, rule: RULES.importOutsideRoot, owner: "@agent-harness/core" },
     { label: "its own package by name", finding: { specifier: "@agent-harness/plugin-clock", owner: "@agent-harness/plugin-clock" }, rule: RULES.importSelf, owner: "@agent-harness/plugin-clock" },
-    { label: "an undeclared SDK", finding: { specifier: SDK_PACKAGE, owner: SDK_PACKAGE, resolved: inside("index.js") }, pkg: { peerDependencies: {} }, rule: RULES.undeclaredImport, owner: SDK_PACKAGE },
+    { label: "an undeclared SDK", finding: { specifier: SDK_PACKAGE, owner: SDK_PACKAGE, resolved: inside("vendor/plugin-sdk/index.js") }, pkg: { peerDependencies: {} }, rule: RULES.undeclaredImport, owner: SDK_PACKAGE },
     { label: "an undeclared third-party package", finding: { specifier: "left-pad", owner: "left-pad" }, rule: RULES.undeclaredImport, owner: "left-pad" },
     { label: "a dev-only package from production code", finding: { specifier: "vitest", owner: "vitest" }, pkg: { devDependencies: { vitest: "^1.0.0" } }, rule: RULES.devOnlyImport, owner: "vitest" },
     { label: "a relative escape", finding: { specifier: "../../core/src/X", resolved: outside("core-src-X.ts") }, rule: RULES.importOutsideRoot, owner: "" },

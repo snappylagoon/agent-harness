@@ -316,13 +316,20 @@ describe("lintPlugin", () => {
   /** A temp Bun workspace with a real packages/plugin-sdk package beside packages/plugin-fixture. */
   function workspaceFixture(
     src: string,
-    options: { readonly peer?: boolean; readonly link?: boolean } = {},
+    options: {
+      readonly peer?: boolean;
+      readonly link?: boolean;
+      readonly sdkPackage?: Record<string, unknown>;
+      readonly extraFiles?: Files;
+    } = {},
   ): { readonly plugin: string; readonly sdk: string } {
     const workspace = writeFixture({
+      ...(options.extraFiles ?? {}),
       "package.json": json({ name: "fixture-workspace", private: true, workspaces: ["packages/*"] }),
-      "packages/plugin-sdk/package.json": packageJson("@agent-harness/plugin-sdk", {
-        exports: { ".": "./src/index.ts", "./*": { repo: "./src/*.ts" } },
-      }),
+      "packages/plugin-sdk/package.json": packageJson(
+        "@agent-harness/plugin-sdk",
+        options.sdkPackage ?? { exports: { ".": "./src/index.ts", "./*": { repo: "./src/*.ts" } } },
+      ),
       "packages/plugin-sdk/src/index.ts": "export const definePlugin = (p: unknown) => p;\nexport const Service = class {};\n",
       "packages/plugin-sdk/src/private.ts": "export const secret = 1;\n",
       "packages/plugin-fixture/package.json": packageJson(FIXTURE_PACKAGE, {
@@ -394,6 +401,65 @@ describe("lintPlugin", () => {
     const { plugin } = workspaceFixture('import { definePlugin } from "../../plugin-sdk/src/index";\nexport default definePlugin({});\n');
     const diagnostics = lintPlugin(plugin);
     expect(diagnostics.some((d) => d.file === "src/index.ts"), JSON.stringify(diagnostics)).toBe(true);
+  });
+
+  test("accepts a legitimately vendored SDK inside the plugin folder", () => {
+    const root = writeFixture({
+      "package.json": pluginPackageJson(FIXTURE_PACKAGE, {
+        devDependencies: { "@agent-harness/plugin-sdk": "file:./vendor/plugin-sdk" },
+      }),
+      "plugin.json": manifestJson(),
+      "vendor/plugin-sdk/package.json": packageJson("@agent-harness/plugin-sdk", { exports: { ".": "./index.js" } }),
+      "vendor/plugin-sdk/index.js": "export const definePlugin = (p) => p;\nexport const Service = class {};\n",
+      "src/index.ts": entrySource("fixture"),
+    });
+    mkdirSync(join(root, "node_modules", "@agent-harness"), { recursive: true });
+    symlinkSync(
+      join(root, "vendor", "plugin-sdk"),
+      join(root, "node_modules", "@agent-harness", "plugin-sdk"),
+      process.platform === "win32" ? "junction" : "dir",
+    );
+    expect(lintPlugin(root)).toEqual([]);
+  });
+
+  test("rejects an alias to a private file of a vendored SDK", () => {
+    const root = writeFixture({
+      "package.json": pluginPackageJson(FIXTURE_PACKAGE, {
+        devDependencies: { "@agent-harness/plugin-sdk": "file:./vendor/plugin-sdk" },
+      }),
+      "plugin.json": manifestJson(),
+      "vendor/plugin-sdk/package.json": packageJson("@agent-harness/plugin-sdk", { exports: { ".": "./index.js" } }),
+      "vendor/plugin-sdk/index.js": "export const definePlugin = (p) => p;\n",
+      "vendor/plugin-sdk/private.js": "export const secret = 1;\n",
+      "src/index.ts": entrySource("fixture"),
+      "tsconfig.json": json({ compilerOptions: { baseUrl: ".", paths: { "@agent-harness/plugin-sdk": ["./vendor/plugin-sdk/private.js"] } } }),
+    });
+    const diagnostics = lintPlugin(root);
+    expect(diagnostics.some((d) => d.file === "src/index.ts" && d.specifier === "@agent-harness/plugin-sdk"), JSON.stringify(diagnostics)).toBe(true);
+  });
+
+  test("rejects an alias to a different same-named SDK while the canonical SDK is present", () => {
+    const { plugin } = workspaceFixture(entrySource("fixture"), {
+      extraFiles: {
+        "other-sdk/package.json": packageJson("@agent-harness/plugin-sdk", { exports: { ".": "./src/index.ts" } }),
+        "other-sdk/src/index.ts": "export const fake = 1;\n",
+      },
+    });
+    writeFileSync(
+      join(plugin, "tsconfig.json"),
+      json({ compilerOptions: { baseUrl: ".", paths: { "@agent-harness/plugin-sdk": ["../../other-sdk/src/index.ts"] } } }),
+    );
+    const diagnostics = lintPlugin(plugin);
+    expect(diagnostics.some((d) => d.file === "src/index.ts" && d.specifier === "@agent-harness/plugin-sdk"), JSON.stringify(diagnostics)).toBe(true);
+  });
+
+  test("rejects an SDK root import denied by the package exports map", () => {
+    const { plugin } = workspaceFixture(entrySource("fixture"), {
+      sdkPackage: { exports: { "./Other": "./src/Other.ts" }, main: "./src/index.ts" },
+      extraFiles: { "packages/plugin-sdk/src/Other.ts": "export const other = 1;\n" },
+    });
+    const diagnostics = lintPlugin(plugin);
+    expect(diagnostics.some((d) => d.file === "src/index.ts" && d.specifier === "@agent-harness/plugin-sdk"), JSON.stringify(diagnostics)).toBe(true);
   });
 });
 

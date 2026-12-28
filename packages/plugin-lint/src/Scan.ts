@@ -398,15 +398,31 @@ export function publicPackageEntry(packageRoot: string): string | undefined {
   const real = realpathSync(packageRoot);
   const manifest = JSON.parse(readFileSync(join(real, "package.json"), "utf8")) as PackageManifest;
   const target = resolveExports(manifest.exports, "");
-  let resolved = realOf(target === null ? null : resolveFile(join(real, target)));
-  if (resolved === undefined) {
-    resolved = realOf(resolveFile(join(real, "")));
+  if (manifest.exports !== undefined && manifest.exports !== null) {
+    // An exports map is authoritative: a missing "." denies the package root.
+    const exported = target === null ? undefined : realOf(resolveFile(join(real, target)));
+    return exported === undefined ? undefined : toForward(exported);
   }
+  let resolved = realOf(resolveFile(join(real, "")));
   if (resolved === undefined) {
     const entry = typeof manifest.main === "string" ? manifest.main : typeof manifest.types === "string" ? manifest.types : null;
     resolved = entry === null ? undefined : realOf(resolveFile(join(real, entry)));
   }
   return resolved === undefined ? undefined : toForward(resolved);
+}
+
+/** The real package root found from `fromDir` through the node_modules chain or the workspace map, ignoring tsconfig aliases. */
+export function resolvePackageRootFrom(fromDir: string, name: string): string | undefined {
+  const installed = findPackageDir(name, fromDir);
+  if (installed !== null) {
+    return toForward(installed);
+  }
+  const workspaceRoot = workspaceRootOf(fromDir);
+  if (workspaceRoot === null) {
+    return undefined;
+  }
+  const workspace = readWorkspacePackages(workspaceRoot).get(name);
+  return workspace === undefined ? undefined : toForward(realpathSync(workspace));
 }
 
 /** The real root of the nearest package declaring `name`, else undefined. */

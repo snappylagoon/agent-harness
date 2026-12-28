@@ -443,9 +443,9 @@ steps.step("I wait {int} milliseconds", async (_world: EndToEndWorld, ms: number
 
 function rewritePluginsFile(world: EndToEndWorld, change: (rows: Record<string, unknown>[]) => Record<string, unknown>[]): void {
   const file = world.path("plugins.yaml");
-  const parsed = Bun.YAML.parse(readFileSync(file, "utf8")) as { plugins: Record<string, unknown>[] };
+  const parsed = Bun.YAML.parse(readFileSync(file, "utf8")) as { plugins: Record<string, unknown>[]; allow?: Record<string, unknown> };
   world.syncMark = world.configOutcomes.length;
-  writeFileSync(file, JSON.stringify({ plugins: change(parsed.plugins) }, null, 2));
+  writeFileSync(file, JSON.stringify({ plugins: change(parsed.plugins), ...(parsed.allow === undefined ? {} : { allow: parsed.allow }) }, null, 2));
 }
 
 steps.step("the plugins file drops the rows {string}", (world: EndToEndWorld, list: string) => {

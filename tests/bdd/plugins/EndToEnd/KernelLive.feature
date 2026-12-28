@@ -21,12 +21,13 @@ Feature: The kernel follows changes: registry hook, live seams, plugins file, re
       """
     And the file "plugins/Tools.ts" contains:
       """
-      import { definePlugin } from "$KERNEL";
+      import { definePlugin, PluginCapability } from "$KERNEL";
 
       const VERSION = "v1";
 
       export default definePlugin({
         name: "tools-greet",
+        capabilities: [PluginCapability.ContributeTools],
         inject: ["tools"],
         apply(ctx) {
           ctx.tools.register("greet", { handler: (input) => `hello ${String(input.name)} (${VERSION})` }, ctx);
@@ -56,12 +57,13 @@ Feature: The kernel follows changes: registry hook, live seams, plugins file, re
       """
     And the file "pkg/greet/src/Tools.ts" contains:
       """
-      import { definePlugin } from "$KERNEL";
+      import { definePlugin, PluginCapability } from "$KERNEL";
 
       const VERSION = "v1";
 
       export default definePlugin({
         name: "tools-greet",
+        capabilities: [PluginCapability.ContributeTools],
         inject: ["tools"],
         apply(ctx) {
           ctx.tools.register("greet", { handler: (input) => `hello ${String(input.name)} (${VERSION})` }, ctx);
@@ -111,6 +113,8 @@ Feature: The kernel follows changes: registry hook, live seams, plugins file, re
   Scenario: a consumer that reads the clock through the seam follows a swap of the clock plugin, with no re-apply
     Given the file "plugins.yaml" contains:
       """
+      allow:
+        builtin: [contribute_tools]
       plugins:
         - id: clock
           module: $REPO/packages/plugin-clock/src/Manual.ts
@@ -133,6 +137,8 @@ Feature: The kernel follows changes: registry hook, live seams, plugins file, re
   Scenario: without a clock plugin the same tool reads the system time, and a clock that appears is followed
     Given the file "plugins.yaml" contains:
       """
+      allow:
+        builtin: [contribute_tools]
       plugins:
         - id: builtin
           module: $REPO/packages/plugin-tools/src/Builtin.ts
@@ -149,6 +155,8 @@ Feature: The kernel follows changes: registry hook, live seams, plugins file, re
   Scenario: an invalid plugins file is refused as a whole, and the next good one is applied
     Given the file "plugins.yaml" contains:
       """
+      allow:
+        greet: [contribute_tools]
       plugins:
         - id: greet
           module: $WORK/plugins/Tools.ts
@@ -157,6 +165,8 @@ Feature: The kernel follows changes: registry hook, live seams, plugins file, re
     Then the "tools" registry lists "greet"
     When the plugins file is overwritten with:
       """
+      allow:
+        greet: [contribute_tools]
       plugins:
         - id: greet
           module: $WORK/plugins/Tools.ts
@@ -168,6 +178,8 @@ Feature: The kernel follows changes: registry hook, live seams, plugins file, re
     And the "tools" registry lists "greet"
     When the plugins file is overwritten with:
       """
+      allow:
+        greet: [contribute_tools]
       plugins:
         - id: greet
           module: $WORK/plugins/Tools.ts
@@ -181,6 +193,8 @@ Feature: The kernel follows changes: registry hook, live seams, plugins file, re
     Given the recycle is advised after 3 swaps
     And the file "plugins.yaml" contains:
       """
+      allow:
+        greet: [contribute_tools]
       plugins:
         - id: greet
           module: $WORK/plugins/Tools.ts

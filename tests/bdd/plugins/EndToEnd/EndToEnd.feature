@@ -73,12 +73,13 @@ Feature: A deployment of plugins, edited live
       """
     And the file "plugins/Tools.ts" contains:
       """
-      import { definePlugin } from "$KERNEL";
+      import { definePlugin, PluginCapability } from "$KERNEL";
 
       const VERSION = "v1";
 
       export default definePlugin({
         name: "tools-greet",
+        capabilities: [PluginCapability.ContributeTools],
         inject: ["tools"],
         apply(ctx) {
           ctx.tools.register(
@@ -99,6 +100,10 @@ Feature: A deployment of plugins, edited live
       """
     And the file "plugins.yaml" contains:
       """
+      allow:
+        builtin: [contribute_tools]
+        greet: [contribute_tools]
+        skills: [contribute_skills]
       plugins:
         - id: clock
           module: $REPO/packages/plugin-clock/src/Manual.ts
@@ -256,10 +261,11 @@ Feature: A deployment of plugins, edited live
     Then the answer is "hello Ada (v1)"
     When the file "plugins/Tools.ts" is overwritten with:
       """
-      import { definePlugin } from "$KERNEL";
+      import { definePlugin, PluginCapability } from "$KERNEL";
 
       export default definePlugin({
         name: "tools-greet",
+        capabilities: [PluginCapability.ContributeTools],
         inject: ["tools"],
         apply(ctx) {
           ctx.tools.register("greet", { handler: () => "never" }, ctx);
@@ -274,10 +280,11 @@ Feature: A deployment of plugins, edited live
     Then the answer is "hello Ada (v1)"
     When the file "plugins/Tools.ts" is overwritten with:
       """
-      import { definePlugin } from "$KERNEL";
+      import { definePlugin, PluginCapability } from "$KERNEL";
 
       export default definePlugin({
         name: "tools-greet",
+        capabilities: [PluginCapability.ContributeTools],
         inject: ["tools"],
         apply(ctx) {
           ctx.tools.register("greet", { handler: (input) => `hello again ${String(input.name)}` }, ctx);

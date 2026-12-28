@@ -25,10 +25,14 @@ Run `bun run lint:plugins` from the engine root. The script runs
 ### Legacy baseline
 
 Engine mode compares its diagnostics with
-`tests/guards/plugin-lint-baseline.json`. The intentional initial baseline has
-915 rows:
+`tests/guards/plugin-lint-baseline.json`. The current baseline is empty
+(`[]`): no legacy diagnostics are allowed, and every engine, plugin or manifest
+violation fails the run.
 
-| Side | Rows | Rules |
+The historical initial baseline had 915 rows before the legacy violations were
+removed. Those rows are history, not current allowances:
+
+| Side | Historical rows | Rules |
 | --- | --- | --- |
 | engine | 55 | `engine-library-imports-plugin` 13, `engine-composition-undeclared-plugin` 42 |
 | plugin | 860 | `plugin-import-outside-root` 664, `workspace-protocol` 116, `plugin-config-escape` 33, `plugin-repo-only-export` 32, `plugin-import-self` 13, `manifest-invalid` 1, `cordis-dependency` 1 |

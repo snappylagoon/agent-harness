@@ -95,9 +95,9 @@ describe("the engine-side role model", () => {
       ["apps/" + HARNESS_NAME + "-client-sdk", "library"],
       ["plugins/clock", "plugin"],
       ["plugins/capability-sample", "plugin"],
-      ["sdks/agent-harness-plugin-sdk", "library"],
-      ["sdks/agent-harness-client-sdk", "library"],
-      ["sdks/agent-harness-ui-sdk", "library"],
+      [`sdks/${HARNESS_NAME}-plugin-sdk`, "library"],
+      [`sdks/${HARNESS_NAME}-client-sdk`, "library"],
+      [`sdks/${HARNESS_NAME}-ui-sdk`, "library"],
       ["tooling/plugin-lint", "library"],
     ];
     for (const [dir, role] of cases) {
@@ -110,7 +110,7 @@ describe("the engine-side role model", () => {
       ["packages/moved-clock", "moved-clock", "@agent-harness/plugin-clock", "plugin"],
       ["packages/plugin-sdk", "plugin-sdk", "@agent-harness/plugin-sdk", "library"],
       ["tooling/plugin-lint", "plugin-lint", "@agent-harness/plugin-lint", "library"],
-      ["sdks/agent-harness-plugin-sdk", "agent-harness-plugin-sdk", "@agent-harness/plugin-sdk", "library"],
+      [`sdks/${HARNESS_NAME}-plugin-sdk`, `${HARNESS_NAME}-plugin-sdk`, "@agent-harness/plugin-sdk", "library"],
       ["plugins/plugin-sdk", "plugin-sdk", "@agent-harness/plugin-sdk", "library"],
     ];
     for (const [dir, folder, name, role] of cases) {
@@ -190,7 +190,7 @@ describe("the engine plugin-import policy", () => {
     const host = composition("packages/host", { dependencies: { "@agent-harness/plugin-clock": "workspace:*" } });
     const undeclared = composition("apps/" + HARNESS_NAME + "-api");
     const core = lib("packages/core");
-    const sdk = lib("sdks/agent-harness-plugin-sdk");
+    const sdk = lib(`sdks/${HARNESS_NAME}-plugin-sdk`);
     const tooling = lib("tooling/plugin-lint");
     const folders = byWorkspace([clock, host, undeclared, core, sdk, tooling]);
     const clockGit = join(ROOT, "plugins/clock/src/Git.ts");
@@ -355,13 +355,13 @@ const writeMixedLayoutFixture = (
   };
   const writeJson = (rel: string, value: unknown): void => write(rel, JSON.stringify(value));
   writeJson("package.json", { name: "fixture-root", version: "1.0.0", private: true, workspaces });
-  writeJson("sdks/agent-harness-plugin-sdk/package.json", {
+  writeJson(`sdks/${HARNESS_NAME}-plugin-sdk/package.json`, {
     name: "@agent-harness/plugin-sdk",
     version: "2.0.0",
     exports: { ".": "./src/index.ts" },
   });
   write(
-    "sdks/agent-harness-plugin-sdk/src/index.ts",
+    `sdks/${HARNESS_NAME}-plugin-sdk/src/index.ts`,
     'import { clockSystem } from "@agent-harness/plugin-clock/System";\nexport const definePlugin = <T>(p: T) => p;\nexport const sdkKnows = clockSystem;\n',
   );
   writeJson("plugins/clock/package.json", {
@@ -421,7 +421,7 @@ describe("the engine boundary on a mixed legacy and consolidated layout", () => 
       ).toEqual([
         "packages/core/src/index.ts:engine-library-imports-plugin:@agent-harness/plugin-clock/System:plugin-clock",
         "packages/host/src/index.ts:engine-composition-private-plugin:@agent-harness/plugin-clock/src/System:plugin-clock",
-        "sdks/agent-harness-plugin-sdk/src/index.ts:engine-library-imports-plugin:@agent-harness/plugin-clock/System:plugin-clock",
+        `sdks/${HARNESS_NAME}-plugin-sdk/src/index.ts:engine-library-imports-plugin:@agent-harness/plugin-clock/System:plugin-clock`,
         "tooling/plugin-lint/src/index.ts:engine-library-imports-plugin:@agent-harness/plugin-clock:plugin-clock",
       ].sort());
       expect(diagnostics.some((d) => d.rule === "sdk-peer-incompatible")).toBe(false);
@@ -468,7 +468,7 @@ describe("the engine package identity collisions", () => {
     for (const [order, lookup] of lookupOrders) {
       for (const [label, from, specifier, extra, rules] of cases) {
         const found = classifyFinding(ROOT, from, finding(specifier, extra), lookup).map((d) => `${d.rule}:${d.owner}`);
-        expect({ order, label, found }).toEqual({ order, label, found: rules });
+        expect({ order, label, found }).toEqual({ order, label, found: [...rules] });
       }
     }
   });

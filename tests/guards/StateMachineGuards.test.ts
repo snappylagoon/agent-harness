@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { ratchetProblems } from "./Ratchet";
-import { findHits, scanProduction, type Rule } from "./StateMachine";
+import { findHits, productionSources, scanProduction, type Rule } from "./StateMachine";
 
 
 const RECORDED: readonly Rule[] = ["lifecycleFlags", "statusNullable", "loadingFailed", "unclosedSwitch", "nullableUseState"];
@@ -15,6 +15,11 @@ describe("state machine guards only shrink", () => {
 const rulesOf = (code: string, file = "Sample.ts"): Rule[] => findHits(file, code).map((hit) => hit.rule);
 
 describe("state machine guards: the rules themselves", () => {
+  test("the production scan covers all five workspace roots", () => {
+    const roots = [...new Set(productionSources().map(({ path }) => path.split("/")[0]))].sort();
+    expect(roots).toEqual(["apps", "packages", "plugins", "sdks", "tooling"]);
+  });
+
   const cases: readonly (readonly [label: string, code: string, rules: readonly Rule[]])[] = [
     ["two lifecycle booleans in a type", "type S = { started: boolean; stopped: boolean };", ["lifecycleFlags"]],
     ["lifecycle booleans in a class", "class C { private started = false; private disposed = false; }", ["lifecycleFlags"]],

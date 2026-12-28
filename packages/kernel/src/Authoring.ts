@@ -50,5 +50,24 @@ export type {
 
 export { liveClock, modulesOf } from "./Live";
 export { registerTurnTools } from "./TurnTools";
-export { ModelsRegistry, ProvidersRegistry } from "./Services";
+export { ComputerUnavailableReason, ModelsRegistry, ProvidersRegistry } from "./Services";
+export type {
+  ComputerUnavailableReasonName,
+  IBrowserActionView,
+  IBrowserAutomationPort,
+  IBrowserCall,
+  IBrowserCaptureView,
+  IBrowserGeneration,
+  IBrowserReceipt,
+  IComputerActionView,
+  IComputerAutomationPort,
+  IComputerCall,
+  IComputerCaptureView,
+  IComputerGeneration,
+  IComputerReceipt,
+  IComputerUseService,
+  IDictationPort,
+  IDictationService,
+  IDictationUtterance,
+} from "./Services";
 export type { IProvenanceRecord } from "./Provenance";

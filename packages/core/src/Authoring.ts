@@ -96,7 +96,7 @@ export type { AspectId, EndpointKind, OperationId, OperationNameOf, OperationOpt
 export { ContextKind } from "./ContextComposition";
 export type { AiSystemPart } from "./ContextComposition";
 export { AiPromptError } from "./Prompt";
-export { SKILL_TURN_TOOLS } from "./ComputerTools";
+export { COMPUTER_TOOL_NAMES, SKILL_TURN_TOOLS } from "./ComputerTools";
 export { dropNulls, JsonValueSchema, repr, sparseObject } from "./Base";
 export type { MergeRules } from "./Base";
 export { newId } from "./Ids";

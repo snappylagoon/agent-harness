@@ -58,6 +58,21 @@ supplies the real setters once through `configureHostLimits({ setDefaultRunningD
 setMaxModelStreams })`; before that the released setters throw. Every released copy keeps
 its own bindings and never maintains a second limit state.
 
+## Wave 5 Data and Tools contracts
+
+The SDK also publishes type-only Wave 5 contracts for the Data and Tools plugins:
+the data manifests, lifecycles, vectors, filters, reactions, records and
+repository ports, the tool invocation/spec/outcome contracts, and the
+`DataHostBindings`, `ToolsHostBindings` and `PluginServiceBindings` interfaces.
+They are erased from the runtime bundle: importing the SDK still constructs no
+services, repositories, schemas, tool runtimes or factories. The host injects
+the real values and factories through `configureDataBindings` and
+`configureToolBindings`; the SDK keeps those implementations out of its runtime.
+Missing type-only leaves are exposed through the narrow `agent/Authoring` and
+`sessions/Authoring` entries, with no new runtime exports. The emitted
+declarations inline the engine contracts and refer to the public `zod` type peers
+for schema inference.
+
 ## Release
 
 `bun scripts/PluginSdkRelease.ts` (or `runRelease` in `scripts/PluginSdkRelease.ts`) writes one folder:
@@ -65,11 +80,11 @@ its own bindings and never maintains a second limit state.
 | Path | Purpose |
 |---|---|
 | `index.js` | The bundled entry. Cordis stays external; the kernel surface and clock seam are inlined. |
-| `index.d.ts` | The self-contained declarations. Only `@deepseek-ai/cordis` is imported; the kernel and core shapes are inlined so the consumer never resolves the private engine packages. |
+| `index.d.ts` | The self-contained declarations. Only the public `@deepseek-ai/cordis` runtime peer and the public `zod` type peers are imported; the kernel and core shapes are inlined so the consumer never resolves the private engine packages. |
 | `package.json` | `exports["."]` resolves `types` to `index.d.ts` and `default` to `index.js`. Cordis is a peer dependency. |
 
 ## Rules
 
 - Import only through the public entry (`.`).
 - Do not bundle `@deepseek-ai/cordis`: the host owns the one Cordis runtime.
-- The declarations must stay self-contained: re-export `Service` and `Context` from Cordis, and inline every other public shape. `tests/guards/PluginSdk.test.ts` enforces this and typechecks the official Clock, Wave 2/3 and Wave 4 consumer sources against the released declarations.
+- The declarations must stay self-contained: re-export `Service` and `Context` from Cordis, retain public Zod type peers, and inline every other public shape. `tests/guards/PluginSdk.test.ts` enforces this and typechecks the official Clock, Wave 2/3/4 and Wave 5 consumer sources against the released declarations.

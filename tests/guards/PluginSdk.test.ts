@@ -28,6 +28,8 @@ type HostLimitSdk = {
 const linkCordis = (out: string): void => {
   mkdirSync(join(out, "node_modules", "@deepseek-ai"), { recursive: true });
   symlinkSync(join(ROOT, "node_modules", "@deepseek-ai", "cordis"), join(out, "node_modules", "@deepseek-ai", "cordis"), process.platform === "win32" ? "junction" : "dir");
+  const zod = join(ROOT, "node_modules", "zod");
+  if (existsSync(zod)) symlinkSync(zod, join(out, "node_modules", "zod"), process.platform === "win32" ? "junction" : "dir");
 };
 
 describe("the plugin SDK", () => {
@@ -682,6 +684,13 @@ console.log(FileExtractionCode,FileExtractionError,FileExtractors,DEFAULT_FILE_L
     expect(text).not.toContain('from "@agent-harness/');
   }, SPAWN_TIMEOUT_MS);
 
+  test("Wave 5 authoring contracts are type-only and add no runtime dependency", () => {
+    const source = readFileSync(join(ROOT, "packages/plugin-sdk/src/Wave5.ts"), "utf8");
+    expect(new Bun.Transpiler({ loader: "ts" }).transformSync(source).trim()).toBe("");
+    expect(source).not.toContain('from "@agent-harness/plugin-');
+    expect(source).not.toContain('import("@agent-harness/plugin-');
+  });
+
 });
 
 describe("the plugin SDK declarations", () => {
@@ -691,9 +700,9 @@ describe("the plugin SDK declarations", () => {
     expect(new Bun.Transpiler({ loader: "ts" }).transformSync(text)).toEqual(expect.any(String));
 
     const specifiers = declarationSpecifiers(text);
-    // Self-contained: never an engine/private package, only the shared Cordis peer.
+    // Self-contained: never an engine/private package, only the shared Cordis and public Zod type peers.
     expect(specifiers.filter((spec) => spec.startsWith("@agent-harness/"))).toEqual([]);
-    expect(specifiers).toEqual([CORDIS, CORDIS]);
+    expect(specifiers).toEqual(["zod", "zod/v4/core", CORDIS, CORDIS]);
   });
 
   test("declare the public surface: types and default-exportable values", () => {
@@ -1043,6 +1052,125 @@ describe("the plugin SDK declarations", () => {
       "configureHostLimits",
       "setDefaultRunningDelegates",
       "setMaxModelStreams",
+      "AgentAssignment",
+      "AgentAssignmentHost",
+      "AgentTerminalPort",
+      "AiApprovalDuration",
+      "AiToolAccess",
+      "AiToolApproval",
+      "AiToolCompleted",
+      "AiToolContext",
+      "AiToolDeclaration",
+      "AiToolDeferred",
+      "AiToolError",
+      "AiToolErrorKind",
+      "AiToolFailed",
+      "AiToolFunction",
+      "AiToolInvocation",
+      "AiToolInvocationInput",
+      "AiToolList",
+      "AiToolOptions",
+      "AiToolOutcome",
+      "AiToolProvenance",
+      "AiToolSpec",
+      "AiUnaskedCall",
+      "AssignmentTalkToolsInit",
+      "BuiltinTool",
+      "DataHostBindings",
+      "EmbeddingCounts",
+      "EmbeddingProfile",
+      "FileStoreError",
+      "FileToolsInit",
+      "IAiToolRuntime",
+      "IDataService",
+      "IDataUnitOfWork",
+      "IPluginDataDeclaration",
+      "IPluginDataRepository",
+      "IPluginReactionRepository",
+      "IPluginTableRepository",
+      "IPluginVectorRepository",
+      "IssueToolsInit",
+      "LookupUnit",
+      "MemoryAccessSpec",
+      "MemoryScope",
+      "PluginChangeEvent",
+      "PluginCollectionManifest",
+      "PluginCollectionRecord",
+      "PluginDataApi",
+      "PluginDataCollectionKey",
+      "PluginDataEventKind",
+      "PluginDataField",
+      "PluginDataFieldType",
+      "PluginDataFile",
+      "PluginDataFilter",
+      "PluginDataFilterError",
+      "PluginDataFilterLeaf",
+      "PluginDataFilterOp",
+      "PluginDataFilterParse",
+      "PluginDataKey",
+      "PluginDataLifecycle",
+      "PluginDataLifecycleEvent",
+      "PluginDataLimits",
+      "PluginDataManifestError",
+      "PluginDataOrder",
+      "PluginDataOrderDirection",
+      "PluginDataPage",
+      "PluginDataParseResult",
+      "PluginDataQuery",
+      "PluginDataRecordError",
+      "PluginDataScalar",
+      "PluginDataScope",
+      "PluginDataState",
+      "PluginDataTier",
+      "PluginDataTransition",
+      "PluginDataValidation",
+      "PluginDataVector",
+      "PluginDataVectorEvent",
+      "PluginDataVectorEventKind",
+      "PluginDataVectorLifecycle",
+      "PluginDataVectorMetric",
+      "PluginDataVectorSpec",
+      "PluginDataVectorState",
+      "PluginDataVectorTransition",
+      "PluginEventRecord",
+      "PluginFileRecord",
+      "PluginMigrationRecord",
+      "PluginReactionAction",
+      "PluginReactionBinding",
+      "PluginReactionDelivery",
+      "PluginReactionDeliveryEvent",
+      "PluginReactionDeliveryEventKind",
+      "PluginReactionDeliveryRecord",
+      "PluginReactionDeliveryState",
+      "PluginReactionFilter",
+      "PluginReactionInput",
+      "PluginReactionPolicy",
+      "PluginReactionRecord",
+      "PluginReactionRetry",
+      "PluginRecord",
+      "PluginServiceBindings",
+      "PluginTableSpec",
+      "PluginUnembedded",
+      "PluginVectorCapabilities",
+      "PluginVectorHit",
+      "PluginVectorNearest",
+      "PluginVectorQuery",
+      "PluginVectorRecord",
+      "PluginVectorScope",
+      "PluginVectorStateRecord",
+      "PluginWriteMeta",
+      "ProcessListener",
+      "SchemaValidator",
+      "SearchToolsInit",
+      "SessionConflict",
+      "ShellKind",
+      "ShellSpec",
+      "TaskCheckout",
+      "TimerToolsInit",
+      "ToolCallContext",
+      "ToolsHostBindings",
+      "WorkspaceFolder",
+      "WorktreeToolsInit",
     ]) {
       expect(text).toContain(name);
     }
@@ -1106,7 +1234,113 @@ describe("the plugin SDK declarations", () => {
     expect(text).toContain("export type AiClient = ProviderSdkTypes.");
     expect(text).toContain("export declare class ModelsRegistry");
     expect(text).toContain("export declare class ProvidersRegistry");
+    expect(text).toContain("export type DataHostBindings = Wave5SdkTypes.");
+    expect(text).toContain("export type ToolsHostBindings = Wave5SdkTypes.");
+    expect(text).toContain("export type PluginServiceBindings = Wave5SdkTypes.");
+    expect(text).toContain("export type IDataUnitOfWork = Wave5SdkTypes.");
+    expect(text).toContain("export type IPluginDataDeclaration = Wave5SdkTypes.");
+    expect(text).toContain("readonly data: IDataService;");
+    expect(text).toContain("readonly clock: IClockService;");
+    expect(text).toContain('import type * as Zod from "zod";');
+    expect(text).toContain('import type * as ZodCore from "zod/v4/core";');
   });
+
+  test("emitted declarations strictly type the Wave 5 Data and Tools contracts", async () => {
+    const out = mkdtempSync(join(tmpdir(), "plugin-sdk-wave5-types-"));
+    try {
+      await runRelease(out, () => {});
+      linkCordis(out);
+      const file = join(out, "consumer.ts");
+      writeFileSync(file, `import type {
+  IDataUnitOfWork, PluginCollectionManifest, PluginDataLifecycle,
+  PluginDataLifecycleEvent, PluginDataVectorMetric, PluginDataFilter,
+  PluginDataKey, DataHostBindings, ToolsHostBindings, IPluginReactionRepository,
+  IAiToolRuntime, AiToolInvocation, AiToolOutcome, AiToolSpec, PluginMigrationRecord,
+} from "./index";
+import { z } from "zod";
+import { definePlugin } from "./index";
+declare const data: DataHostBindings;
+declare const tools: ToolsHostBindings;
+declare const uow: IDataUnitOfWork;
+declare const reactions: IPluginReactionRepository;
+definePlugin({ name: "data-consumer", inject: ["data"], data: { collections: ["notes"], vectors: true }, apply(ctx) { void ctx.data.collection("fixture", {}); } });
+declare const fullUnit: import("./index").ISessionUnitOfWork;
+fullUnit.pluginData.count([]);
+// @ts-expect-error data repositories on the shared unit retain their methods
+fullUnit.pluginVectors.invented();
+const key: PluginDataKey = { tenant: "tenant", plugin: "fixture", collection: "notes", scopeKind: "user", scopeId: "person" };
+uow.pluginData.update(key, "id", { text: "hello" }, 1);
+// @ts-expect-error optimistic versions remain numeric
+uow.pluginData.update(key, "id", {}, "stale");
+// @ts-expect-error repositories expose their real methods
+uow.pluginVectors.nonexistent();
+const metric: PluginDataVectorMetric = "cosine";
+// @ts-expect-error vector metric remains a closed union
+const badMetric: PluginDataVectorMetric = "invented";
+const filter: PluginDataFilter = { field: "text", op: "prefix", type: "text", value: "hi" };
+// @ts-expect-error filter operators remain closed
+const badFilter: PluginDataFilter = { field: "text", op: "invented", type: "text" };
+const lifecycle: PluginDataLifecycle = { state: "removed" };
+// @ts-expect-error active collections carry a serving version
+const badLifecycle: PluginDataLifecycle = { state: "active" };
+declare const event: PluginDataLifecycleEvent;
+data.transitionCollection(lifecycle, event);
+// @ts-expect-error invalid lifecycle event kind
+data.transitionCollection(lifecycle, { kind: "invented" });
+declare const manifest: PluginCollectionManifest;
+data.createSchemaValidator().validateRecord("fixture", manifest, {});
+const parsed = data.parsePluginCollection({}, "fixture");
+if (parsed.ok) { const version: number = parsed.manifest.schema_version; }
+const declaration = tools.tool({ name: "echo", input: z.object({ count: z.number() }), run: input => {
+  const count: number = input.count;
+  // @ts-expect-error schema inference preserves numeric fields
+  const text: string = input.count;
+  return count;
+} });
+tools.localRuntime(declaration);
+new data.SessionConflict("invalid_input", "fixture");
+const runtime: IAiToolRuntime = tools.builtinTools(".", { tools: ["bash"] });
+// @ts-expect-error builtin identifiers remain closed
+tools.builtinTools(".", { tools: ["invented"] });
+declare const spec: AiToolSpec;
+const seconds: number = spec.timeoutSeconds;
+declare const invocation: AiToolInvocation;
+runtime.invoke(invocation).then(outcome => {
+  if (outcome.kind === "completed") { const output: string = outcome.output; }
+  if (outcome.kind === "failed") { const retry: boolean = outcome.error.retryable; }
+  if (outcome.kind === "deferred") { const deadline: Date = outcome.deadline; }
+});
+// @ts-expect-error completed tool output remains text
+const badOutcome: AiToolOutcome = { kind: "completed", output: 42, provenance: null, files: [] };
+// @ts-expect-error invocation inputs remain structured
+runtime.invoke("invented");
+declare const migration: PluginMigrationRecord;
+const migrationVersion: number = migration.version;
+void migrationVersion;
+// @ts-expect-error reaction repository keeps its current method arities
+reactions.listDeliveries("id", "invented");
+`);
+      const program = ts.createProgram([file], {
+        noEmit: true,
+        strict: true,
+        skipLibCheck: false,
+        target: ts.ScriptTarget.ESNext,
+        module: ts.ModuleKind.Preserve,
+        moduleResolution: ts.ModuleResolutionKind.Bundler,
+        types: ["bun"],
+        typeRoots: [join(ROOT, "node_modules/@types")],
+      });
+      const diagnostics = ts.getPreEmitDiagnostics(program);
+      const output = ts.formatDiagnosticsWithColorAndContext(diagnostics, {
+        getCurrentDirectory: () => ROOT,
+        getCanonicalFileName: file => file,
+        getNewLine: () => String.fromCharCode(10),
+      });
+      expect(diagnostics, output).toHaveLength(0);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  }, 120_000);
 
   test("emitted declarations strictly type HostLimitBindings and reject invalid callbacks", async () => {
     const out = mkdtempSync(join(tmpdir(), "plugin-sdk-host-limits-types-"));
@@ -1283,9 +1517,9 @@ setMaxModelStreams("3");
     }
   }, SPAWN_TIMEOUT_MS);
 
-  test("typecheck the isolated Clock, Wave 2/3 and Wave 4 consumer sources against the released declarations", async () => {
+  test("typecheck the isolated Clock, Wave 2/3/4 and Wave 5 consumer sources against the released declarations", async () => {
     const result = await verifySdkTypes();
-    expect(result.consumers.map((entry) => entry.name)).toEqual(["clock", "projects", "agents", "commands", "prompts", "skills", "auth", "secrets", "storage", "models", "trace", "harnesses", "code-graph", "issue-gate", "extractors", "providers", "seams"]);
+    expect(result.consumers.map((entry) => entry.name)).toEqual(["clock", "projects", "agents", "commands", "prompts", "skills", "auth", "secrets", "storage", "models", "trace", "harnesses", "code-graph", "issue-gate", "extractors", "providers", "seams", "data", "tools"]);
     for (const consumer of result.consumers) {
       expect(consumer.ok, `${consumer.name}: ${consumer.lines.join(" | ")}`).toBe(true);
     }

@@ -151,3 +151,6 @@ export type { CodexModelRoute, CodexRuntime } from "@agent-harness/harnesses/Har
 // Wave 4 engine primitives (no plugin implementations or worker boot).
 export * from "./Wave4";
 export * from "./Providers";
+
+// Wave 5 Data and Tools contracts erase at runtime; host factories stay host-owned.
+export type * from "./Wave5";

@@ -25,6 +25,8 @@ const CONSUMERS = [
   { name: "extractors", source: "packages/plugin-extractors/src" },
   { name: "providers", source: "packages/plugin-providers/src" },
   { name: "seams", source: "packages/plugin-seams/src" },
+  { name: "data", source: "packages/plugin-data/src" },
+  { name: "tools", source: "packages/plugin-tools/src" },
 ] as const;
 
 export type SdkConsumerVerification = {

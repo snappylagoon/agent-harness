@@ -4,6 +4,7 @@ import ts from "typescript-ast";
 
 import { providerDeclarations } from "../packages/plugin-sdk/ProviderDeclarations";
 import { WAVE4_DECLARATIONS } from "../packages/plugin-sdk/Wave4Declarations";
+import { wave5Declarations } from "../packages/plugin-sdk/Wave5Declarations";
 
 // Read enum literals without executing the engine barrels and their host adapters.
 function enumLiterals(file: string, name: string): Readonly<Record<string, string>> {
@@ -68,7 +69,8 @@ export type ${name} = (typeof ${name})[keyof typeof ${name}];
  */
 export function sdkDeclarations(): string {
   const wave4 = `${wave4EnumDeclarations()}${WAVE4_DECLARATIONS}${providerDeclarations()}`;
-  return `${HEADER}import type { Context, Service } from "${CORDIS}";
+  const wave5 = wave5Declarations();
+  return `${HEADER}${wave5}import type { Context, Service } from "${CORDIS}";
 
 export { Service, Context } from "${CORDIS}";
 
@@ -564,7 +566,7 @@ export type StorageOptions = {
 
 export type ReadUnitMode = "snapshot" | "autocommit";
 
-export interface ISessionUnitOfWork extends AsyncDisposable {
+export interface ISessionUnitOfWork extends IDataUnitOfWork {
   readonly apiTokens: IApiTokens;
   readonly secrets: ISecrets;
   readonly secretKeys: ISecretKeys;
@@ -639,6 +641,8 @@ declare module "${CORDIS}" {
     readonly tenant: ITenantService;
     readonly harnesses: Registry<IHarnessEntry>;
     readonly storage: IStorageService;
+    readonly data: IDataService;
+    readonly clock: IClockService;
     readonly auth: IAuthService;
     readonly provenance: IProvenanceService;
     readonly secrets: ISecretsService;
@@ -646,12 +650,6 @@ declare module "${CORDIS}" {
 }
 
 type ServiceKey = (keyof Context & string) | "hooks" | "assignableAgents";
-
-interface IPluginDataDeclaration {
-  readonly collections: readonly string[];
-  readonly files?: boolean | { readonly maxBytes?: number };
-  readonly vectors?: boolean;
-}
 
 interface IPluginDefinition<TOptions> {
   readonly name: string;

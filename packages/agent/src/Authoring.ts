@@ -48,3 +48,25 @@ export type { AiHarnessEnd, AiHarnessSignal } from "./harness/Signals";
 export { AiTurnOutcome } from "./records/Outcome";
 export { AiBudgetDimension } from "./records/Context";
 export type { AiAgentContext } from "./records/Context";
+
+// Wave 5 type-only tool authoring leaves; runtime exports stay unchanged.
+export type {
+  AiToolApproval,
+  AiToolCompleted,
+  AiToolDeferred,
+  AiToolError,
+  AiToolErrorKind,
+  AiToolFailed,
+  AiToolInvocation,
+  AiToolInvocationInput,
+  AiToolInvocationSchema,
+  AiToolList,
+  AiToolOutcome,
+  AiToolProvenance,
+  AiToolSpec,
+  AiUnaskedCall,
+  IAiToolRuntime,
+  aiToolListEverything,
+  aiToolListOf,
+} from "./tools/Contract";
+export type { AiToolContext, AiToolDeclaration, AiToolFunction, AiToolOptions } from "./tools/Local";

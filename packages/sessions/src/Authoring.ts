@@ -50,3 +50,7 @@ export { LocalFileStore } from "./files/Local";
 export { MemoryFileStore } from "./files/Memory";
 export { S3FileStore } from "./files/S3";
 export { LocalTraceStore } from "./Trace";
+
+// Wave 5 type-only memory/search leaves; runtime exports stay unchanged.
+export type { MemoryAccessSpec, MemoryScope, MemoryScopeSchema, MemoryAccessSpecSchema } from "./MemoryQuery";
+export type { SearchToolsInit, searchTools } from "./SearchTools";

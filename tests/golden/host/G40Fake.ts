@@ -1,14 +1,15 @@
 import { consumerRows } from "@agent-harness/api/ConsumerPlugins";
 import { OPERATION_MODELS_ENV } from "@agent-harness/app-scripts/ModelSource";
+import { OPERATIONS } from "@agent-harness/core/operations/Names";
 
 const SELECTION_REPLY = JSON.stringify({ skills: [], tools: [], reason: "No extra tools or skills are needed." });
 const TITLE_REPLY = JSON.stringify({ title: "Hello" });
 const FACTS_REPLY = JSON.stringify({ facts: [] });
 
 export const G40_OPERATION_MODELS = {
-  "catalogue.select": "golden-select:scripted",
-  "title.generate": "golden-title:scripted",
-  "memory.extract": "golden-facts:scripted",
+  [OPERATIONS["catalogue.select"].id]: "golden-select:scripted",
+  [OPERATIONS["title.generate"].id]: "golden-title:scripted",
+  [OPERATIONS["memory.extract"].id]: "golden-facts:scripted",
 } as const;
 
 function fakeRow(rowId: string, providerId: string, replies: readonly string[]): Record<string, unknown> {

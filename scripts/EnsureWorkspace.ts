@@ -10,18 +10,26 @@ export type WorkspacePackage = { readonly name: string; readonly dir: string };
 export function workspacePackages(root: string = ROOT): WorkspacePackage[] {
   const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { workspaces?: readonly string[] };
   const found: WorkspacePackage[] = [];
+  const seen = new Set<string>();
   for (const pattern of manifest.workspaces ?? []) {
-    const parent = join(root, pattern.slice(0, -2));
-    if (!pattern.endsWith("/*") || !existsSync(parent)) {
+    if (!pattern.endsWith("/*")) {
       continue;
     }
-    for (const entry of readdirSync(parent, { withFileTypes: true })) {
-      const file = join(parent, entry.name, "package.json");
-      if (entry.isDirectory() && existsSync(file)) {
-        const name = (JSON.parse(readFileSync(file, "utf8")) as { name?: unknown }).name;
-        if (typeof name === "string") {
-          found.push({ name, dir: join(parent, entry.name) });
-        }
+    const parent = join(root, pattern.slice(0, -2));
+    if (!existsSync(parent)) {
+      continue;
+    }
+    const entries = readdirSync(parent, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const entry of entries) {
+      const dir = join(parent, entry.name);
+      const file = join(dir, "package.json");
+      if (seen.has(dir) || !entry.isDirectory() || !existsSync(file)) {
+        continue;
+      }
+      const name = (JSON.parse(readFileSync(file, "utf8")) as { name?: unknown }).name;
+      if (typeof name === "string") {
+        seen.add(dir);
+        found.push({ name, dir });
       }
     }
   }

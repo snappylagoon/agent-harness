@@ -51,9 +51,9 @@ describe("public entries", () => {
 describe("the codemod", () => {
   const cases: readonly (readonly [label: string, before: string, after: string])[] = [
     ["a public name moves to the entry", 'import { newId } from "@agent-harness/core/Ids";', 'import { newId } from "@agent-harness/core";'],
-    ["a type-only import stays type-only", 'import type { IClock } from "@agent-harness/core/Clock";', 'import type { IClock } from "@agent-harness/core";'],
+    ["a type-only import stays type-only", 'import type { IAiBinding } from "@agent-harness/core/Execution";', 'import type { IAiBinding } from "@agent-harness/core";'],
     ["a name the entry lacks stays on its path", 'import { newId, countingIds } from "@agent-harness/core/Ids";', 'import { newId } from "@agent-harness/core";\nimport { countingIds } from "@agent-harness/core/Ids";'],
-    ["two imports of one entry become one", 'import { newId } from "@agent-harness/core/Ids";\nimport { SystemClock } from "@agent-harness/core/Clock";', 'import { newId, SystemClock } from "@agent-harness/core";'],
+    ["two imports of one entry become one", 'import { newId } from "@agent-harness/core/Ids";\nimport { AiRole } from "@agent-harness/core/Messages";', 'import { newId, AiRole } from "@agent-harness/core";'],
   ];
   test.each(cases)("%s", (_label, before, after) => {
     expect(rewrite("examples/Sample.ts", `${before}\n`).text).toBe(`${after}\n`);
@@ -146,7 +146,8 @@ describe("a consumer outside the repository (no repo condition)", () => {
     const rows = ["plugin-clock/System", "plugin-providers/Fake", "plugin-tools/Builtin", "plugin-harnesses/Router"].map((path, index) => `{ id: "row${index}", module: "${scoped(path)}" }`);
     writeFileSync(
       join(project, "boot.ts"),
-      `import { bootHarness } from "${scoped("kernel")}";
+      `import "${scoped("host/PluginBindings")}";
+import { bootHarness } from "${scoped("kernel")}";
 const kernel = await bootHarness({ plugins: [${rows.join(", ")}] });
 console.log(kernel.snapshot().plugins.map((plugin) => plugin.status + ":" + plugin.via).join());
 await kernel.dispose();

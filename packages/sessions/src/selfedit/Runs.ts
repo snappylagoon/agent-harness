@@ -150,7 +150,7 @@ export class SelfEditRuns {
         await this.ports.preparation.cleanup(input.capture, input.receipt);
       }
       if (!credentials.safe(JSON.stringify(job.authorization.commands))) throw new Error("Command argv contains sensitive material");
-      execution = new SelfEditExecution({ owner: this.ports.processIdentity, jobId: job.jobId, attempt: job.attempt, receipt: executionReceipt, role: input.role, commands: job.authorization.commands, candidatePlugins: requireSelfEditCandidatePlugins(this.env), credentials, credentialNames: input.role === SelfEditRunRole.Builder ? input.credentialNames : {}, signal: controller.signal, validate, quarantine: abort });
+      execution = new SelfEditExecution({ owner: this.ports.processIdentity, jobId: job.jobId, attempt: job.attempt, receipt: executionReceipt, role: input.role, commands: job.authorization.commands, candidatePlugins: builder ? requireSelfEditCandidatePlugins(this.env) : undefined, credentials, credentialNames: input.role === SelfEditRunRole.Builder ? input.credentialNames : {}, signal: controller.signal, validate, quarantine: abort });
       const runtime = execution;
       const scopedLifecycle: AssignmentLifecycle | null | undefined = assignmentLifecycleOf(this.env) ?? {
         async prepare(prep) {

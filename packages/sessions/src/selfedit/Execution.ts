@@ -57,7 +57,7 @@ export interface SelfEditExecutionOptions {
   readonly receipt: Pick<SelfEditPreparationReceipt, "rootPath" | "execution">;
   readonly role: SelfEditRunRole;
   readonly commands: readonly SelfEditCommandScope[];
-  readonly candidatePlugins: SelfEditCandidatePlugins;
+  readonly candidatePlugins?: SelfEditCandidatePlugins | undefined;
   readonly credentials: SelfEditCredentialPort;
   readonly credentialNames: Readonly<Record<string, readonly string[]>>;
   readonly signal: AbortSignal;
@@ -91,8 +91,12 @@ export class SelfEditExecution implements IAiToolRuntime {
     if (options.role === SelfEditRunRole.Builder && implicitDotenv(options.receipt.rootPath)) throw new Error("Implicit dotenv input must be removed before child launch");
     this.files = builtinTools(options.receipt.rootPath, { tools: [BuiltinTool.FileRead, BuiltinTool.FileWrite, BuiltinTool.Bash] });
     this.pluginsPath = join(dirname(options.receipt.execution.storagePath), "candidate-plugins.json");
+    if (options.role === SelfEditRunRole.Reviewer) {
+      this.pluginsText = "";
+      return;
+    }
+    if (options.candidatePlugins === undefined) throw new Error("The host runtime did not inject self-edit candidate plugin configuration");
     this.pluginsText = JSON.stringify({ plugins: options.candidatePlugins(options.receipt.execution.storagePath) });
-    if (options.role === SelfEditRunRole.Reviewer) return;
     if (existsSync(this.pluginsPath)) { noLinks(this.pluginsPath); if (readFileSync(this.pluginsPath, "utf8") !== this.pluginsText) throw new Error("Candidate configuration changed"); }
     else writeFileSync(this.pluginsPath, this.pluginsText, { flag: "wx", mode: 0o600 });
   }

@@ -1,5 +1,6 @@
 import { MAX_WEBGL_CONTEXTS } from "./Constants";
 import type { TerminalSink } from "./TerminalStream";
+import { TERMINAL_THEMES } from "./TerminalTheme";
 
 
 export type WindowsPty = { readonly backend: "conpty"; readonly buildNumber: number };
@@ -80,7 +81,8 @@ export const createXtermHandle: TermFactory = async ({ windowsPty }) => {
     mount(element) {
       const retheme = (): void => {
         const style = getComputedStyle(element);
-        term.options.theme = { background: style.backgroundColor, foreground: style.color, cursor: style.color };
+        const palette = document.documentElement.classList.contains("dark") ? TERMINAL_THEMES.dark : TERMINAL_THEMES.light;
+        term.options.theme = { ...palette, background: style.backgroundColor };
         const scrollbarSize = parseFloat(style.getPropertyValue("--scrollbar-size"));
         if (Number.isFinite(scrollbarSize) && scrollbarSize > 0) {
           term.options.overviewRuler = { ...term.options.overviewRuler, width: scrollbarSize };

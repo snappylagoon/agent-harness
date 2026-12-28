@@ -35,5 +35,5 @@ export function InlineTerminal({ terminalId, label, onEnd }: { readonly terminal
       handle?.dispose();
     };
   }, [client, terminalId]);
-  return <div ref={mount} role="group" aria-label={label} data-slot="inline-terminal" className="mx-3 mb-2 h-56 overflow-hidden rounded-md border p-1" />;
+  return <div ref={mount} role="group" aria-label={label} data-slot="inline-terminal" className="mx-3 mb-2 h-56 overflow-hidden rounded-md border bg-(--code-block-background) p-1" />;
 }

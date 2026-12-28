@@ -177,8 +177,8 @@ export function TerminalPane({ paneId, scope, terminal }: { paneId: PaneId; scop
       {terminalId === undefined ? null : <TerminalHeader terminalId={terminalId} />}
       {
 }
-      <div aria-label="Terminal" data-slot="terminal-screen" className="relative min-h-0 flex-1 overflow-clip bg-background text-foreground">
-        <div ref={mountRef} className="absolute inset-1 overflow-clip bg-background text-foreground [--vscode-scrollbar-shadow:var(--border)]" />
+      <div aria-label="Terminal" data-slot="terminal-screen" className="relative min-h-0 flex-1 overflow-clip bg-(--code-block-background)">
+        <div ref={mountRef} className="absolute inset-1 overflow-clip bg-(--code-block-background) [--vscode-scrollbar-shadow:var(--border)]" />
       </div>
       {phase.name === "ended" ? (
         <div role="status" data-slot="terminal-ended" className="flex h-(--chrome-height) shrink-0 items-center gap-3 overflow-x-auto [scrollbar-width:none] border-t bg-muted px-3 text-sm">

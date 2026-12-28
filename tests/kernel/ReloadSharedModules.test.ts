@@ -10,6 +10,15 @@ import { Reloader, buildPlugin, configureSharedModules } from "@agent-harness/ke
 const project = mkdtempSync(join(tmpdir(), "reload-shared-modules-"));
 const cacheDir = join(project, "cache");
 
+type SharedFixture = { readonly shared: string; readonly helper: string };
+
+function fixtureOf(value: unknown): SharedFixture | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  if (!("shared" in value) || typeof value.shared !== "string") return undefined;
+  if (!("helper" in value) || typeof value.helper !== "string") return undefined;
+  return { shared: value.shared, helper: value.helper };
+}
+
 beforeEach(() => configureSharedModules([]));
 afterAll(() => rmSync(project, { recursive: true, force: true }));
 
@@ -52,23 +61,24 @@ describe("a bundled plugin's relative imports", () => {
     const ctx = new Context();
     const reloader = new Reloader(ctx, { cacheDir: join(project, "reload-cache"), debounceMs: 20 });
     try {
+      const fixture = (): SharedFixture | undefined => fixtureOf(Reflect.get(globalThis, key));
       const added = await reloader.add({ id: "probe", entry });
       expect(added.status).toBe("applied");
-      expect((globalThis as Record<string, unknown>)[key]).toEqual({ shared: "host", helper: "one" });
+      expect(fixture()).toEqual({ shared: "host", helper: "one" });
       reloader.watch();
       writeFileSync(helper, 'export const value = "two";\n');
       const until = Date.now() + 3000;
-      while ((globalThis as Record<string, Record<string, unknown>>)[key]?.helper !== "two") {
+      while (fixture()?.helper !== "two") {
         if (Date.now() > until) {
-          throw new Error(`the helper edit was not watched: ${JSON.stringify((globalThis as Record<string, unknown>)[key])}`);
+          throw new Error(`the helper edit was not watched: ${JSON.stringify(fixture())}`);
         }
         await new Promise((done) => setTimeout(done, 20));
       }
-      expect((globalThis as Record<string, unknown>)[key]).toEqual({ shared: "host", helper: "two" });
+      expect(fixture()).toEqual({ shared: "host", helper: "two" });
     } finally {
       await reloader.dispose();
       await ctx.fiber.dispose();
-      delete (globalThis as Record<string, unknown>)[key];
+      Reflect.deleteProperty(globalThis, key);
     }
   }, 10_000);
 

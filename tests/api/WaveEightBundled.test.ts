@@ -50,7 +50,7 @@ async function boot(rows: IBootConfig["plugins"] = [], extra: Pick<IBootConfig, 
 }
 
 const granted = (bundleHash: string): GrantState => ({ status: GrantStatus.Granted, bundleHash, grantedBy: "wave8", grantedAt: 1, expiresAt: null, requestId: "wave8" });
-const grantState = (status: GrantStatus.Denied | GrantStatus.Revoked | GrantStatus.Expired, bundleHash: string): GrantState => ({ status, bundleHash, at: 1 });
+const grantState = (status: typeof GrantStatus.Denied | typeof GrantStatus.Revoked | typeof GrantStatus.Expired, bundleHash: string): GrantState => ({ status, bundleHash, at: 1 });
 
 afterEach(async () => {
   for (const kernel of kernels.splice(0)) await kernel.dispose();

@@ -135,3 +135,15 @@ export type { IModelEntry, IProvenanceRecord } from "@agent-harness/kernel/Autho
 export { AiAgentEventKind, AiContextCompactedExtension, AiMemoryRecalledExtension } from "@agent-harness/agent/Authoring";
 export { SessionEventKind, describeSeparator, loadSession, streamTurnTrace } from "@agent-harness/sessions/Authoring";
 export type { Session, SessionEnv, SessionMessageContext, SessionMessageUsage, SessionTurn, TurnSeparator } from "@agent-harness/sessions/Authoring";
+
+// Harnesses: bindings, capabilities, probes, dialects and the ACP runtime.
+export { HarnessAvailability, HarnessId, envSecretResolver } from "@agent-harness/core/Authoring";
+export type { IHarnessEntry } from "@agent-harness/kernel/Authoring";
+export { AiHarnessRegistry, CliHarness, INTERNAL_HARNESS_CAPABILITIES, INTERNAL_HARNESS_NAME, aiHarnessCapabilities, failedEnd } from "@agent-harness/agent/Authoring";
+export type { AiAgentContext, AiHarnessCapabilities, AiHarnessSignal, CliHarnessOptions, IAiCliBinding, IAiHarness, IAiHarnessServices } from "@agent-harness/agent/Authoring";
+export { ANTIGRAVITY_DIALECT, AcpHarness, GROK_DIALECT, antigravityDialect, antigravityRuntime } from "@agent-harness/harnesses/HarnessAcp";
+export type { AcpDialect, AcpHarnessOptions, AntigravityRuntime } from "@agent-harness/harnesses/HarnessAcp";
+export { HarnessProbe } from "@agent-harness/harnesses/HarnessAvailability";
+export type { HarnessProbeOptions } from "@agent-harness/harnesses/HarnessAvailability";
+export { CLAUDE_CODE_CAPABILITIES, CLI_CAPABILITIES, CODEX_CAPABILITIES, ClaudeCodeBinding, CodexAppServerHarness, CodexBinding, CodexModelRouteKind, PiBinding, codexRuntime, nativeCodexModelId } from "@agent-harness/harnesses/HarnessBindings";
+export type { CodexModelRoute, CodexRuntime } from "@agent-harness/harnesses/HarnessBindings";

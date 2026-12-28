@@ -560,7 +560,7 @@ export interface Registry<T> {
   has(id: string): boolean;
   require(id: string): T;
   list(): readonly IRegistryRow<T>[];
-  ids(): readonly string[];
+  ids(): string[];
   readonly revision: number;
 }
 
@@ -578,6 +578,7 @@ declare module "${CORDIS}" {
     readonly projectTypes: Registry<IProjectTypeEntry>;
     readonly userPromptsWorkspace: IUserPromptsWorkspaceService;
     readonly models: Registry<IModelEntry>;
+    readonly harnesses: Registry<IHarnessEntry>;
     readonly storage: IStorageService;
     readonly auth: IAuthService;
     readonly provenance: IProvenanceService;
@@ -1744,6 +1745,308 @@ export declare const AiContextCompactedExtension: {
   readonly schema: IZodParse<AiContextCompacted>;
   readonly is: (part: TraceContent) => part is AiContextCompacted;
 };
+
+// ---------------------------------------------------------------------------
+// Harnesses: bindings, capabilities, probes, dialects and the ACP runtime.
+// ---------------------------------------------------------------------------
+
+export interface IHarnessEntry<THarness = unknown> extends IEntry {
+  readonly capabilities?: Readonly<Record<string, unknown>>;
+  factory(options?: Readonly<Record<string, unknown>>): THarness | null | Promise<THarness | null>;
+}
+
+export declare const HarnessId: {
+  readonly ClaudeCode: "claude_code";
+  readonly Codex: "codex";
+  readonly Grok: "grok";
+  readonly Antigravity: "antigravity";
+};
+export type HarnessId = (typeof HarnessId)[keyof typeof HarnessId];
+
+export declare const HarnessAvailability: {
+  readonly Missing: "missing";
+  readonly Outdated: "outdated";
+  readonly SignedOut: "signed_out";
+  readonly Ready: "ready";
+  readonly UnsupportedVersion: "unsupported_version";
+};
+export type HarnessAvailability = (typeof HarnessAvailability)[keyof typeof HarnessAvailability];
+
+export type HarnessAvailabilityState =
+  | { readonly kind: "unprobed"; readonly probeId: number }
+  | { readonly kind: "missing"; readonly probeId: number; readonly installHint: string }
+  | { readonly kind: "outdated"; readonly probeId: number; readonly found: string; readonly minimum: string }
+  | { readonly kind: "unsupported_version"; readonly probeId: number; readonly found: string; readonly recorded: string }
+  | { readonly kind: "signed_out"; readonly probeId: number; readonly version: string }
+  | { readonly kind: "ready"; readonly probeId: number; readonly version: string };
+
+export type SecretResolver = (ref: string) => Promise<string>;
+export declare const envSecretResolver: SecretResolver;
+
+export type AiHarnessCapabilities = {
+  readonly graph: boolean;
+  readonly graphEvents: boolean;
+  readonly approvals: "hold" | "none";
+  readonly suspend: boolean;
+  readonly needs: ReadonlySet<string>;
+};
+export declare function aiHarnessCapabilities(fields?: Partial<AiHarnessCapabilities>): AiHarnessCapabilities;
+
+export type AiBudgetDimension = "steps" | "tokens" | "cost" | "seconds";
+export type AiHarnessOutcome = "completed" | "exhausted" | "failed" | "canceled";
+export type AiCallError = {
+  readonly kind: "transport" | "throttle" | "request" | "content_filter" | "canceled";
+  readonly code: string;
+  readonly message: string;
+  readonly retryable: boolean;
+  readonly partial: unknown | null;
+  readonly status?: number;
+  readonly errorType?: string;
+};
+
+export interface AiAgentContext {
+  readonly system: unknown | null;
+  readonly messages: readonly unknown[];
+  readonly tools: readonly unknown[];
+  readonly settings: unknown;
+  readonly conversationId: string | null;
+  readonly skills: readonly unknown[];
+  readonly availableSummaries: readonly unknown[];
+  readonly turn: unknown;
+  readonly budget: unknown;
+}
+
+export interface IAiHarnessServices {
+  readonly generator: unknown;
+  readonly tools: unknown | null;
+  readonly toolset: unknown;
+  readonly approver: unknown | null;
+  readonly askTimeout: number | null;
+  readonly approvalTimeout: number | null;
+  readonly ids: unknown;
+  readonly caller: unknown | null;
+  readonly autoApprove: unknown | null;
+  readonly permissions: unknown | null;
+  readonly cancellation: { readonly requested: string | null; wait(): Promise<string> };
+  readonly clock: IClockService;
+}
+
+export type AiHarnessEnd = {
+  readonly signal: "harness_end";
+  readonly status: AiHarnessOutcome;
+  readonly error: AiCallError | null;
+  readonly reason: string | null;
+  readonly exhaustedBy: AiBudgetDimension | null;
+  readonly cause: unknown | null;
+};
+
+export type AiHarnessSignal =
+  | { readonly signal: "model_started"; readonly messageId: string; readonly address: string }
+  | { readonly signal: "model_delta"; readonly messageId: string; readonly delta: unknown }
+  | { readonly signal: "model_finished"; readonly generation: unknown; readonly context: unknown | null }
+  | { readonly signal: "model_failure"; readonly error: AiCallError }
+  | { readonly signal: "approval_asked"; readonly ask: unknown; readonly deadline: Date | null; readonly toolUseId: string | null }
+  | { readonly signal: "approval_decided"; readonly ask: unknown; readonly approved: boolean; readonly by: string; readonly reason: string; readonly duration: unknown; readonly toolUseId: string | null; readonly automatic: boolean }
+  | { readonly signal: "question_asked"; readonly toolUseId: string; readonly ask: unknown; readonly deadline: Date | null }
+  | { readonly signal: "question_answered"; readonly toolUseId: string; readonly ask: unknown; readonly answer: unknown }
+  | { readonly signal: "question_expired"; readonly toolUseId: string; readonly ask: unknown; readonly seconds: number }
+  | { readonly signal: "tool_started"; readonly toolUseId: string }
+  | { readonly signal: "tool_ended"; readonly toolUseId: string; readonly outcome: unknown }
+  | { readonly signal: "session_titled"; readonly title: string }
+  | { readonly signal: "harness_reported"; readonly sessionId: string | null; readonly version: string | null; readonly models: readonly string[]; readonly route: string | null; readonly turns: number | null; readonly costUsd: number | null }
+  | AiHarnessEnd;
+
+export interface IAiHarness {
+  readonly name: string;
+  readonly capabilities: AiHarnessCapabilities;
+  textSettings?(model: string, values: Readonly<Record<string, unknown>>): Promise<unknown>;
+  run(context: AiAgentContext, step: unknown, options: { readonly closer: unknown }): Promise<unknown>;
+}
+
+export type AiHarnessFactory = (options: Readonly<Record<string, unknown>>) => IAiHarness | null;
+export type AiHarnessEntry = {
+  readonly name: string;
+  readonly description: string;
+  readonly capabilities: AiHarnessCapabilities;
+  readonly build: AiHarnessFactory;
+};
+export declare class AiHarnessRegistry {
+  constructor(...entries: readonly AiHarnessEntry[]);
+  static default(): AiHarnessRegistry;
+  register(entry: AiHarnessEntry): this;
+  get(name: string): AiHarnessEntry | null;
+  names(): string[];
+  has(name: string): boolean;
+  build(name: string, options?: Readonly<Record<string, unknown>>): IAiHarness | null;
+}
+
+export declare function failedEnd(code: string, message: string): AiHarnessEnd;
+
+export declare const CLAUDE_CODE_CAPABILITIES: AiHarnessCapabilities;
+export declare const CLI_CAPABILITIES: AiHarnessCapabilities;
+export declare const CODEX_CAPABILITIES: AiHarnessCapabilities;
+export declare const INTERNAL_HARNESS_NAME: string;
+export declare const INTERNAL_HARNESS_CAPABILITIES: AiHarnessCapabilities;
+
+export interface IAiCliBinding {
+  readonly name: string;
+  readonly executable: string;
+  readonly recordedAgainst: readonly string[];
+  readonly maxInputCharacters?: number;
+  readonly imageInput?: "native" | "file";
+  readonly versionArgv: readonly string[] | null;
+  readonly versionEnv: Readonly<Record<string, string>>;
+  readonly server: string;
+  readonly callIdKey: string;
+  readonly skillsBuiltin?: string | null;
+}
+export declare class ClaudeCodeBinding implements IAiCliBinding {
+  readonly name: string;
+  readonly executable: string;
+  readonly recordedAgainst: readonly string[];
+  readonly maxInputCharacters?: number;
+  readonly imageInput: "native";
+  readonly versionArgv: readonly string[] | null;
+  readonly versionEnv: Readonly<Record<string, string>>;
+  readonly server: string;
+  readonly callIdKey: string;
+  readonly skillsBuiltin: string;
+  readonly codingTools: readonly string[];
+  constructor(server?: string, streamInputTrust?: unknown);
+}
+export declare class CodexBinding implements IAiCliBinding {
+  readonly name: string;
+  readonly executable: string;
+  readonly recordedAgainst: readonly string[];
+  readonly maxInputCharacters: number;
+  readonly imageInput: "native";
+  readonly versionArgv: readonly string[] | null;
+  readonly versionEnv: Readonly<Record<string, string>>;
+  readonly server: string;
+  readonly callIdKey: string;
+  readonly skillsBuiltin?: string | null;
+  readonly codingTools: readonly string[];
+  constructor(server?: string);
+}
+export declare class PiBinding implements IAiCliBinding {
+  readonly name: string;
+  readonly executable: string;
+  readonly recordedAgainst: readonly string[];
+  readonly maxInputCharacters?: number;
+  readonly imageInput: "file";
+  readonly versionArgv: readonly string[] | null;
+  readonly versionEnv: Readonly<Record<string, string>>;
+  readonly server: string;
+  readonly callIdKey: string;
+  readonly skillsBuiltin?: string | null;
+  readonly codingTools: readonly string[];
+  constructor(server?: string);
+}
+
+export interface HarnessProbeOptions {
+  readonly path?: string;
+  readonly timeoutMs?: number;
+  readonly resolve?: unknown;
+  readonly spawn?: unknown;
+}
+export declare class HarnessProbe {
+  constructor(options?: HarnessProbeOptions);
+  state(id: HarnessId): HarnessAvailabilityState;
+  probe(id: HarnessId, options?: HarnessProbeOptions): Promise<HarnessAvailabilityState>;
+}
+
+export declare const CodexModelRouteKind: {
+  readonly Gateway: "gateway";
+  readonly Account: "account";
+};
+export type CodexModelRouteKind = (typeof CodexModelRouteKind)[keyof typeof CodexModelRouteKind];
+export type CodexModelRoute =
+  | { readonly kind: "gateway"; readonly address: string | null }
+  | { readonly kind: "account"; readonly modelId: string | null };
+export declare const nativeCodexModelId: (value: unknown) => string | null;
+
+export interface AcpInitializeParams {
+  readonly protocolVersion: number;
+  readonly clientCapabilities?: {
+    readonly fs?: { readonly readTextFile?: boolean; readonly writeTextFile?: boolean };
+    readonly terminal?: boolean;
+    readonly auth?: { readonly terminal?: boolean };
+  };
+  readonly clientInfo?: { readonly name: string; readonly version: string; readonly title?: string | null };
+}
+export interface AcpInitializeResult {
+  readonly protocolVersion: number;
+  readonly agentCapabilities?: Readonly<Record<string, unknown>>;
+  readonly agentInfo?: { readonly name: string; readonly version: string; readonly title?: string | null };
+  readonly authMethods?: readonly { readonly id: string; readonly name: string; readonly description?: string | null; readonly type?: string }[];
+}
+export interface AcpDialect {
+  readonly harness: HarnessId;
+  readonly displayName: string;
+  readonly executable: string;
+  readonly argv: readonly string[];
+  readonly authenticateMethodId: string | null;
+  readonly apiKeyEnv: string | null;
+  initializeParams(): AcpInitializeParams;
+  env(source: Readonly<Record<string, string | undefined>>, apiKey?: string | null): Record<string, string>;
+  versionGate(initialized: AcpInitializeResult): string | null;
+}
+export declare const ANTIGRAVITY_DIALECT: AcpDialect;
+export declare const GROK_DIALECT: AcpDialect;
+export declare function antigravityDialect(geminiDir?: string | null): AcpDialect;
+export type AntigravityRuntime = { readonly command: readonly string[] | null; readonly env: Readonly<Record<string, string>> };
+export declare function antigravityRuntime(): AntigravityRuntime;
+export type CodexRuntime = { readonly command: readonly string[] | null; readonly env: Readonly<Record<string, string>> };
+export declare function codexRuntime(): CodexRuntime;
+export type AcpHarnessOptions = {
+  readonly dialect: AcpDialect;
+  readonly cwd: string;
+  readonly command?: readonly string[] | null;
+  readonly env?: Readonly<Record<string, string>> | null;
+  readonly apiKey?: string | null;
+  readonly processEnv?: Readonly<Record<string, string | undefined>>;
+  readonly options?: Readonly<Record<string, unknown>> | null;
+  readonly cancelTimeoutMs?: number;
+  readonly model?: string | null;
+  readonly nativeModel?: boolean;
+  readonly clientFactory?: (options: unknown) => unknown;
+};
+export declare class AcpHarness implements IAiHarness {
+  readonly name: string;
+  readonly capabilities: AiHarnessCapabilities;
+  constructor(options: AcpHarnessOptions);
+  signals(context: AiAgentContext, step: IAiHarnessServices): AsyncGenerator<AiHarnessSignal, void, undefined>;
+  stop(): void;
+  held(): number;
+  run(context: AiAgentContext, step: unknown, options: { readonly closer: unknown }): Promise<unknown>;
+}
+export type AiHarnessProfile = {
+  readonly name: string;
+  readonly harness: string;
+  readonly model: string;
+};
+export type CliHarnessOptions = {
+  readonly cwd: string;
+  readonly command?: readonly string[] | null;
+  readonly env?: Readonly<Record<string, string>> | null;
+  readonly options?: Readonly<Record<string, unknown>> | null;
+  readonly deadline?: number | null;
+  readonly profile?: AiHarnessProfile | null;
+  readonly model?: string | null;
+  readonly stateDir?: string | null;
+  readonly preflight?: (() => Promise<{ readonly code: string; readonly message: string } | null>) | null;
+};
+export declare class CliHarness implements IAiHarness {
+  readonly name: string;
+  readonly capabilities: AiHarnessCapabilities;
+  constructor(binding: IAiCliBinding, options: CliHarnessOptions);
+  signals(context: AiAgentContext, step: IAiHarnessServices): AsyncGenerator<AiHarnessSignal, void, undefined>;
+  run(context: AiAgentContext, step: unknown, options: { readonly closer: unknown }): Promise<unknown>;
+}
+export declare class CodexAppServerHarness extends CliHarness {
+  readonly capabilities: AiHarnessCapabilities;
+  constructor(config: CliHarnessOptions, binding?: CodexBinding);
+}
 
 // ---------------------------------------------------------------------------
 // Leaf helpers.

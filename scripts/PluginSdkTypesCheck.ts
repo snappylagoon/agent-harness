@@ -19,6 +19,7 @@ const CONSUMERS = [
   { name: "storage", source: "packages/plugin-storage/src" },
   { name: "models", source: "packages/plugin-models/src" },
   { name: "trace", source: "packages/plugin-trace/src" },
+  { name: "harnesses", source: "packages/plugin-harnesses/src" },
 ] as const;
 
 export type SdkConsumerVerification = {

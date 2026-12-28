@@ -40,16 +40,27 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
     // IHookLookups and every Wave 2 entry type) are erased, so they are not
     // runtime keys. A const that is also a type appears here as its value.
     expect(JSON.parse(done.stdout)).toEqual([
+      "ANTIGRAVITY_DIALECT",
+      "AcpHarness",
       "AgentScope",
       "AiAgentEventKind",
       "AiCallerKind",
       "AiCallerSchema",
       "AiContextCompactedExtension",
       "AiErrorCode",
+      "AiHarnessRegistry",
       "AiMemoryRecalledExtension",
       "AiPromptSchema",
       "AiSkillSchema",
       "BEDROCK_CONVERSE",
+      "CLAUDE_CODE_CAPABILITIES",
+      "CLI_CAPABILITIES",
+      "CODEX_CAPABILITIES",
+      "ClaudeCodeBinding",
+      "CliHarness",
+      "CodexAppServerHarness",
+      "CodexBinding",
+      "CodexModelRouteKind",
       "CommandAccess",
       "CommandArgumentType",
       "CommandKind",
@@ -59,7 +70,13 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "DEFAULT_PROJECT_AGENT",
       "EXTERNAL_SKILL_ORIGINS",
       "FLAT_LISTS",
+      "GROK_DIALECT",
+      "HarnessAvailability",
+      "HarnessId",
+      "HarnessProbe",
       "HookDecisionKind",
+      "INTERNAL_HARNESS_CAPABILITIES",
+      "INTERNAL_HARNESS_NAME",
       "ISSUE_WRITE",
       "IssueState",
       "LastGoodPhase",
@@ -71,6 +88,7 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "OLLAMA",
       "OPERATIONS",
       "OPERATION_PROMPT_IDS",
+      "PiBinding",
       "PluginCapability",
       "ProjectRepoKind",
       "Prompts",
@@ -91,17 +109,23 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "USER_PROMPT_NAME",
       "UserPromptOrigin",
       "agentToYaml",
+      "aiHarnessCapabilities",
       "aiMessageExtensions",
       "aiSkillInvoke",
       "aiSkillRender",
+      "antigravityDialect",
+      "antigravityRuntime",
       "assertNever",
       "cacheHitRate",
       "canAdminTenant",
       "checkAgent",
+      "codexRuntime",
       "commandNameMatchesAny",
       "definePlugin",
       "describeSeparator",
       "enabledProviderModels",
+      "envSecretResolver",
+      "failedEnd",
       "fnmatchCase",
       "holdsSecrets",
       "isSecretRef",
@@ -111,6 +135,7 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "mergeUserLayer",
       "modelFilePaths",
       "modulesOf",
+      "nativeCodexModelId",
       "newApiTokenRecord",
       "newSecretKeyRow",
       "newSecretRow",
@@ -250,6 +275,30 @@ console.log(same ? "same" : "different");
     expect(done.stdout.trim()).toBe("same");
   }, SPAWN_TIMEOUT_MS);
 
+  test("re-exports harness authoring values unchanged", () => {
+    const done = run(`
+import {
+  ANTIGRAVITY_DIALECT, AcpHarness, AiHarnessRegistry, CLAUDE_CODE_CAPABILITIES, CLI_CAPABILITIES, CODEX_CAPABILITIES,
+  ClaudeCodeBinding, CliHarness, CodexAppServerHarness, CodexBinding, CodexModelRouteKind, GROK_DIALECT,
+  HarnessAvailability, HarnessId, HarnessProbe, INTERNAL_HARNESS_CAPABILITIES, INTERNAL_HARNESS_NAME, PiBinding,
+  aiHarnessCapabilities, antigravityDialect, antigravityRuntime, codexRuntime, envSecretResolver, failedEnd, nativeCodexModelId,
+} from "${scoped("plugin-sdk")}";
+import { envSecretResolver as SrcEnvSecretResolver, HarnessAvailability as SrcHarnessAvailability, HarnessId as SrcHarnessId } from "@agent-harness/core/Authoring";
+import {
+  AiHarnessRegistry as SrcAiHarnessRegistry, CliHarness as SrcCliHarness,
+  INTERNAL_HARNESS_CAPABILITIES as SrcInternalHarnessCapabilities, INTERNAL_HARNESS_NAME as SrcInternalHarnessName,
+  aiHarnessCapabilities as SrcAiHarnessCapabilities, failedEnd as SrcFailedEnd,
+} from "@agent-harness/agent/Authoring";
+import { ANTIGRAVITY_DIALECT as SrcAntigravityDialect, AcpHarness as SrcAcpHarness, GROK_DIALECT as SrcGrokDialect, antigravityDialect as SrcAntigravityDialectOf, antigravityRuntime as SrcAntigravityRuntime } from "@agent-harness/harnesses/HarnessAcp";
+import { HarnessProbe as SrcHarnessProbe } from "@agent-harness/harnesses/HarnessAvailability";
+import { CLAUDE_CODE_CAPABILITIES as SrcClaudeCapabilities, CLI_CAPABILITIES as SrcCliCapabilities, CODEX_CAPABILITIES as SrcCodexCapabilities, ClaudeCodeBinding as SrcClaudeCodeBinding, CodexAppServerHarness as SrcCodexAppServerHarness, CodexBinding as SrcCodexBinding, CodexModelRouteKind as SrcCodexModelRouteKind, PiBinding as SrcPiBinding, codexRuntime as SrcCodexRuntime, nativeCodexModelId as SrcNativeCodexModelId } from "@agent-harness/harnesses/HarnessBindings";
+const same = ANTIGRAVITY_DIALECT === SrcAntigravityDialect && AcpHarness === SrcAcpHarness && AiHarnessRegistry === SrcAiHarnessRegistry && CLAUDE_CODE_CAPABILITIES === SrcClaudeCapabilities && CLI_CAPABILITIES === SrcCliCapabilities && CODEX_CAPABILITIES === SrcCodexCapabilities && ClaudeCodeBinding === SrcClaudeCodeBinding && CliHarness === SrcCliHarness && CodexAppServerHarness === SrcCodexAppServerHarness && CodexBinding === SrcCodexBinding && CodexModelRouteKind === SrcCodexModelRouteKind && GROK_DIALECT === SrcGrokDialect && HarnessAvailability === SrcHarnessAvailability && HarnessId === SrcHarnessId && HarnessProbe === SrcHarnessProbe && INTERNAL_HARNESS_CAPABILITIES === SrcInternalHarnessCapabilities && INTERNAL_HARNESS_NAME === SrcInternalHarnessName && PiBinding === SrcPiBinding && aiHarnessCapabilities === SrcAiHarnessCapabilities && antigravityDialect === SrcAntigravityDialectOf && antigravityRuntime === SrcAntigravityRuntime && codexRuntime === SrcCodexRuntime && envSecretResolver === SrcEnvSecretResolver && failedEnd === SrcFailedEnd && nativeCodexModelId === SrcNativeCodexModelId;
+console.log(same ? "same" : "different");
+`);
+    expect(done.stderr).toBe("");
+    expect(done.stdout.trim()).toBe("same");
+  }, SPAWN_TIMEOUT_MS);
+
   test("bundles the SDK with Cordis external, not duplicated", async () => {
     const probe = join(project, "closure.ts");
     writeFileSync(
@@ -332,6 +381,47 @@ console.log(same ? "same" : "different");
       expect(text).toContain(name);
     }
     for (const heavy of ["@aws-sdk", "bedrock-runtime", "@mikro-orm", "MikroORM", "packages/storage/src/orm", "playwright-core", "playwrightDriver", "packages/kernel/src/Boot.ts", "bootHarness", "loadPluginsConfig"]) {
+      expect(text).not.toContain(heavy);
+    }
+    expect(text).not.toContain('from "@agent-harness/');
+  }, SPAWN_TIMEOUT_MS);
+
+  test("inlines harness helpers with Cordis as the only external and no heavy host runtimes", async () => {
+    const probe = join(project, "closure-harnesses.ts");
+    writeFileSync(
+      probe,
+      `import { ANTIGRAVITY_DIALECT, AcpHarness, AiAgentEventKind, AiHarnessRegistry, CLAUDE_CODE_CAPABILITIES, CLI_CAPABILITIES, CODEX_CAPABILITIES, ClaudeCodeBinding, CliHarness, CodexAppServerHarness, CodexBinding, CodexModelRouteKind, GROK_DIALECT, HarnessAvailability, HarnessId, HarnessProbe, INTERNAL_HARNESS_CAPABILITIES, INTERNAL_HARNESS_NAME, PiBinding, aiHarnessCapabilities, antigravityDialect, antigravityRuntime, codexRuntime, envSecretResolver, failedEnd, nativeCodexModelId } from "${scoped("plugin-sdk")}";\nconsole.log(ANTIGRAVITY_DIALECT, AcpHarness, AiAgentEventKind, AiHarnessRegistry, CLAUDE_CODE_CAPABILITIES, CLI_CAPABILITIES, CODEX_CAPABILITIES, ClaudeCodeBinding, CliHarness, CodexAppServerHarness, CodexBinding, CodexModelRouteKind, GROK_DIALECT, HarnessAvailability, HarnessId, HarnessProbe, INTERNAL_HARNESS_CAPABILITIES, INTERNAL_HARNESS_NAME, PiBinding, aiHarnessCapabilities, antigravityDialect, antigravityRuntime, codexRuntime, envSecretResolver, failedEnd, nativeCodexModelId);\n`,
+    );
+    const bundle = await Bun.build({
+      entrypoints: [probe],
+      target: "bun",
+      format: "esm",
+      external: ["@deepseek-ai/cordis"],
+    });
+    expect(bundle.success).toBe(true);
+    const text = await bundle.outputs[0]!.text();
+    expect(text).toContain("@deepseek-ai/cordis");
+    for (const name of [
+      "HarnessId",
+      "HarnessAvailability",
+      "HarnessProbe",
+      "AiHarnessRegistry",
+      "CLAUDE_CODE_CAPABILITIES",
+      "CLI_CAPABILITIES",
+      "CODEX_CAPABILITIES",
+      "ClaudeCodeBinding",
+      "CodexBinding",
+      "PiBinding",
+      "AcpHarness",
+      "ANTIGRAVITY_DIALECT",
+      "GROK_DIALECT",
+      "CodexAppServerHarness",
+      "codexRuntime",
+      "failedEnd",
+    ]) {
+      expect(text).toContain(name);
+    }
+    for (const heavy of ["@aws-sdk", "bedrock-runtime", "@mikro-orm", "MikroORM", "packages/storage/src/orm", "playwright-core", "playwrightDriver", "node_modules/electron", "from \"electron\"", "packages/kernel/src/Boot.ts", "bootHarness", "loadPluginsConfig"]) {
       expect(text).not.toContain(heavy);
     }
     expect(text).not.toContain('from "@agent-harness/');
@@ -541,6 +631,57 @@ describe("the plugin SDK declarations", () => {
       "AiContextCompacted",
       "AiMemoryRecalledExtension",
       "AiContextCompactedExtension",
+      // Harnesses authoring surface (types and runtime values).
+      "IHarnessEntry",
+      "HarnessId",
+      "HarnessAvailability",
+      "HarnessAvailabilityState",
+      "SecretResolver",
+      "envSecretResolver",
+      "AiHarnessCapabilities",
+      "aiHarnessCapabilities",
+      "AiBudgetDimension",
+      "AiHarnessOutcome",
+      "AiCallError",
+      "AiAgentContext",
+      "IAiHarnessServices",
+      "AiHarnessEnd",
+      "AiHarnessSignal",
+      "IAiHarness",
+      "AiHarnessFactory",
+      "AiHarnessEntry",
+      "AiHarnessRegistry",
+      "failedEnd",
+      "CLAUDE_CODE_CAPABILITIES",
+      "CLI_CAPABILITIES",
+      "CODEX_CAPABILITIES",
+      "INTERNAL_HARNESS_NAME",
+      "INTERNAL_HARNESS_CAPABILITIES",
+      "IAiCliBinding",
+      "ClaudeCodeBinding",
+      "CodexBinding",
+      "PiBinding",
+      "HarnessProbe",
+      "HarnessProbeOptions",
+      "CodexModelRouteKind",
+      "CodexModelRoute",
+      "nativeCodexModelId",
+      "AcpInitializeParams",
+      "AcpInitializeResult",
+      "AcpDialect",
+      "ANTIGRAVITY_DIALECT",
+      "GROK_DIALECT",
+      "antigravityDialect",
+      "AntigravityRuntime",
+      "antigravityRuntime",
+      "CodexRuntime",
+      "codexRuntime",
+      "AcpHarnessOptions",
+      "AcpHarness",
+      "AiHarnessProfile",
+      "CliHarnessOptions",
+      "CliHarness",
+      "CodexAppServerHarness",
     ]) {
       expect(text).toContain(name);
     }
@@ -606,7 +747,7 @@ describe("the plugin SDK declarations", () => {
 
   test("typecheck the isolated Clock and Wave 2 consumer sources against the released declarations", async () => {
     const result = await verifySdkTypes();
-    expect(result.consumers.map((entry) => entry.name)).toEqual(["clock", "projects", "agents", "commands", "prompts", "skills", "auth", "secrets", "storage", "models", "trace"]);
+    expect(result.consumers.map((entry) => entry.name)).toEqual(["clock", "projects", "agents", "commands", "prompts", "skills", "auth", "secrets", "storage", "models", "trace", "harnesses"]);
     for (const consumer of result.consumers) {
       expect(consumer.ok, `${consumer.name}: ${consumer.lines.join(" | ")}`).toBe(true);
     }

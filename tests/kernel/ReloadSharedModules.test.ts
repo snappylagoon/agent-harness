@@ -10,13 +10,8 @@ import { Reloader, buildPlugin, configureSharedModules } from "@agent-harness/ke
 const project = mkdtempSync(join(tmpdir(), "reload-shared-modules-"));
 const cacheDir = join(project, "cache");
 
-type SharedFixture = { readonly shared: string; readonly helper: string };
-
-function fixtureOf(value: unknown): SharedFixture | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  if (!("shared" in value) || typeof value.shared !== "string") return undefined;
-  if (!("helper" in value) || typeof value.helper !== "string") return undefined;
-  return { shared: value.shared, helper: value.helper };
+function helperOf(value: unknown): unknown {
+  return typeof value === "object" && value !== null && "helper" in value ? value.helper : undefined;
 }
 
 beforeEach(() => configureSharedModules([]));
@@ -61,16 +56,18 @@ describe("a bundled plugin's relative imports", () => {
     const ctx = new Context();
     const reloader = new Reloader(ctx, { cacheDir: join(project, "reload-cache"), debounceMs: 20 });
     try {
-      const fixture = (): SharedFixture | undefined => fixtureOf(Reflect.get(globalThis, key));
+      const fixture = (): unknown => Reflect.get(globalThis, key);
       const added = await reloader.add({ id: "probe", entry });
       expect(added.status).toBe("applied");
       expect(fixture()).toEqual({ shared: "host", helper: "one" });
       reloader.watch();
       writeFileSync(helper, 'export const value = "two";\n');
       const until = Date.now() + 3000;
-      while (fixture()?.helper !== "two") {
+      for (;;) {
+        const current = fixture();
+        if (helperOf(current) === "two") break;
         if (Date.now() > until) {
-          throw new Error(`the helper edit was not watched: ${JSON.stringify(fixture())}`);
+          throw new Error(`the helper edit was not watched: ${JSON.stringify(current)}`);
         }
         await new Promise((done) => setTimeout(done, 20));
       }

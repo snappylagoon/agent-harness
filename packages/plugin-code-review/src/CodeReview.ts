@@ -1,6 +1,6 @@
-import { definePlugin, PluginCapability } from "@agent-harness/kernel";
-import type { Context } from "@agent-harness/kernel";
-import { dataOf } from "@agent-harness/plugin-data";
+import { definePlugin, PluginCapability } from "@agent-harness/plugin-sdk";
+import type { Context } from "@agent-harness/plugin-sdk";
+import { dataOf } from "@agent-harness/plugin-sdk";
 
 import { findingsManifest, gatesManifest, itemsManifest, reviewsManifest } from "./Manifest";
 import { CODE_REVIEW_PLUGIN, REVIEW_TOOL, ReviewCollection } from "./Names";

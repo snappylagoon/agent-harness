@@ -1,4 +1,4 @@
-import { assertNever } from "@agent-harness/core";
+import { assertNever } from "@agent-harness/plugin-sdk";
 
 import { BlockingReason, CommitStatusState, FailureClass, FindingCategory, FindingSeverity, FindingState, FindingVerdict, GateEvent, GateState, ReviewDepth, ReviewState, SEVERITY_ORDER } from "./Names";
 import { globToRegExp } from "./Select";

@@ -1,4 +1,4 @@
-import { assertNever } from "@agent-harness/core";
+import { assertNever } from "@agent-harness/plugin-sdk";
 
 import { FailureClass, FindingState, ItemState, ReviewState } from "./Names";
 

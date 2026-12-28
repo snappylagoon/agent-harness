@@ -1,4 +1,4 @@
-import { shown } from "@agent-harness/core";
+import { shown } from "@agent-harness/plugin-sdk";
 
 import { snippetLines } from "./Anchor";
 import { FindingSeverity, FindingVerdict } from "./Names";

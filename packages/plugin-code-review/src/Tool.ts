@@ -1,5 +1,5 @@
-import type { IToolCall, IToolEntry } from "@agent-harness/kernel";
-import type { PluginScope } from "@agent-harness/plugin-data";
+import type { IToolCall, IToolEntry } from "@agent-harness/plugin-sdk";
+import type { PluginScope } from "@agent-harness/plugin-sdk";
 
 import { DEFAULT_MAX_DIFF_BYTES } from "./Select";
 import { CiStatus } from "./Gate";

@@ -1,4 +1,4 @@
-import { assertNever, shown } from "@agent-harness/core";
+import { assertNever, shown } from "@agent-harness/plugin-sdk";
 
 import { duplicateOf, sameFinding } from "./Dedupe";
 import type { Comparable } from "./Dedupe";

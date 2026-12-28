@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
-import { AiErrorCode, newShortId, sessionIdOfConversation } from "@agent-harness/core";
-import type { PluginCollection, PluginScope } from "@agent-harness/plugin-data";
+import { AiErrorCode, newShortId, sessionIdOfConversation } from "@agent-harness/plugin-sdk";
+import type { PluginCollection, PluginScope } from "@agent-harness/plugin-sdk";
 
 import { resolveLines } from "./Anchor";
 import { confirmedBlock, reachedCap } from "./Confirmed";

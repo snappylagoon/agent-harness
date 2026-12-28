@@ -1,6 +1,6 @@
 export { default as codeReview } from "./CodeReview";
 export type { ICodeReviewOptions } from "./CodeReview";
-export * from "./Names";
+export { CODE_REVIEW_PLUGIN, ReviewCollection, ReviewState, ItemState, FailureClass, FindingState, FindingCategory, FindingSeverity, SEVERITY_ORDER, ReviewMode, FileStatus, ExcludeReason, ReviewOp, REVIEW_TOOL, DoneState, CONFIRMED_CAP, ReviewDepth, DEFAULT_REVIEW_DEPTH, FindingVerdict, GateState, GateEvent, BlockingReason, CommitStatusState } from "./Names";
 export { NEW_REVIEW, FINDING_TRANSITIONS, ItemEventKind, ReviewEventKind, FindingEventKind, findingStep, itemStep, reviewStep, terminalOf, isFinalReview, eventForTriage } from "./Review";
 export type { FindingMachine, ItemEvent, ItemMachine, ItemTally, ReviewEvent, ReviewMachine, Step } from "./Review";
 export { selectFile, globToRegExp, DEFAULT_EXTENSIONS, DEFAULT_MAX_DIFF_BYTES } from "./Select";

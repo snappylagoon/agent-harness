@@ -8,5 +8,13 @@
   "experimental": false,
   "capabilities": [
     "contribute_tools"
-  ]
+  ],
+  "entries": {
+    "CodeReview": {
+      "name": "code-review",
+      "capabilities": [
+        "contribute_tools"
+      ]
+    }
+  }
 }

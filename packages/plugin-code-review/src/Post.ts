@@ -1,4 +1,4 @@
-import { assertNever, cutWithin } from "@agent-harness/core";
+import { assertNever, cutWithin } from "@agent-harness/plugin-sdk";
 import { HunkLineType, parseHunks } from "./Anchor";
 import { renderReport, type ReportFinding, type ReportItem } from "./Report";
 import { BlockingReason, CommitStatusState, FindingState, GateState, SEVERITY_ORDER } from "./Names";

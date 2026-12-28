@@ -1,4 +1,5 @@
-import { dirname } from "node:path";
+import { existsSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { setDefaultRunningDelegates, setMaxModelStreams } from "@agent-harness/agent/Authoring";
 import { bindingFor, defaultProviders, DESCRIBERS } from "@agent-harness/core/BindingComposition";
 import { configureSharedModules } from "@agent-harness/kernel";
@@ -14,8 +15,19 @@ import { configureHostLimits } from "@agent-harness/plugin-sdk";
 import { configureToolBindings } from "@agent-harness/plugin-tools";
 import { dataBindings, toolBindings } from "./WaveFiveBindings";
 
-const hostBindingModule = (packageName: string): string =>
-  Bun.resolveSync("./HostBindings", dirname(Bun.resolveSync(packageName, import.meta.dir)));
+const hostBindingModule = (packageName: string): (() => string | undefined) => () => {
+  let root: string;
+  try {
+    root = Bun.resolveSync(packageName, import.meta.dir);
+  } catch (error) {
+    if ((error as { code?: unknown }).code === "ERR_MODULE_NOT_FOUND") {
+      return undefined;
+    }
+    throw error;
+  }
+  const source = join(dirname(root), "HostBindings.ts");
+  return existsSync(source) ? source : undefined;
+};
 
 configureSharedModules([
   hostBindingModule("@agent-harness/plugin-providers"),

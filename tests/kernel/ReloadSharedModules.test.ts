@@ -71,4 +71,24 @@ describe("a bundled plugin's relative imports", () => {
       delete (globalThis as Record<string, unknown>)[key];
     }
   }, 10_000);
+
+  test("resolves configured shared module sources lazily and skips hosts without source", async () => {
+    const dir = join(project, "lazy");
+    mkdirSync(dir, { recursive: true });
+    const shared = join(dir, "Shared.ts");
+    const entry = join(dir, "Entry.ts");
+    writeFileSync(shared, 'let value = "unconfigured";\nexport function configure(next: string) { value = next; }\nexport function read() { return value; }\n');
+    writeFileSync(entry, 'import { read } from "./Shared";\nexport const seen = read();\nexport default { name: "lazy", apply() {} };\n');
+    const host = (await import(pathToFileURL(shared).href)) as { configure(next: string): void };
+    host.configure("host");
+    let lookups = 0;
+    configureSharedModules([() => { lookups += 1; return shared; }]);
+    expect(lookups).toBe(0);
+    const sharedBundle = await buildPlugin({ id: "lazy", entry, cacheDir, external: [] });
+    expect(lookups).toBeGreaterThan(0);
+    expect(sharedBundle.exports.seen).toBe("host");
+    configureSharedModules([() => undefined]);
+    const bundled = await buildPlugin({ id: "lazy-missing", entry, cacheDir, external: [] });
+    expect(bundled.exports.seen).toBe("unconfigured");
+  });
 });

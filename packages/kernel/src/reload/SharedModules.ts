@@ -1,19 +1,33 @@
 import { resolve } from "node:path";
 
-let shared: readonly string[] = [];
+export type SharedModule = string | (() => string | undefined);
 
-/** Explicit host singleton modules whose loaded identity bundled plugins must share. */
-export function configureSharedModules(modules: readonly string[]): void {
-  const normalized: string[] = [];
-  for (const module of modules) {
-    if (typeof module !== "string" || module.trim() === "") {
-      throw new TypeError("shared host modules must be non-empty file paths");
-    }
-    normalized.push(resolve(module));
+let shared: readonly SharedModule[] = [];
+
+function modulePath(value: string): string {
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new TypeError("shared host modules must be non-empty file paths");
   }
-  shared = Object.freeze([...new Set(normalized)]);
+  return resolve(value);
 }
 
+/** Explicit host singleton modules whose loaded identity bundled plugins must share. */
+export function configureSharedModules(modules: readonly SharedModule[]): void {
+  const entries: SharedModule[] = [];
+  for (const module of modules) {
+    entries.push(typeof module === "function" ? module : modulePath(module));
+  }
+  shared = Object.freeze(entries);
+}
+
+/** Resolve configured singleton modules lazily, so bundled hosts without sources stay inert. */
 export function configuredSharedModules(): readonly string[] {
-  return shared;
+  const paths: string[] = [];
+  for (const entry of shared) {
+    const value = typeof entry === "function" ? entry() : entry;
+    if (value !== undefined) {
+      paths.push(modulePath(value));
+    }
+  }
+  return [...new Set(paths)];
 }

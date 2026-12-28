@@ -1,6 +1,6 @@
-import { HookDecisionKind } from "@agent-harness/agent";
-import { ISSUE_WRITE, IssueState } from "@agent-harness/core";
-import type { IHookLookups } from "@agent-harness/kernel";
+import { HookDecisionKind } from "@agent-harness/plugin-sdk";
+import { ISSUE_WRITE, IssueState } from "@agent-harness/plugin-sdk";
+import type { IHookLookups } from "@agent-harness/plugin-sdk";
 
 
 export const ISSUE_GATE_HOOK_ID = "issue_before_delegation";

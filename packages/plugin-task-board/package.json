@@ -13,29 +13,28 @@
     "./Ui": "./src/Ui.ts",
     "./ui": "./src/ui/TaskBoardPane.tsx",
     "./Pane": "./src/Pane.tsx",
-    "./*": {
-      "repo": "./src/*.ts"
-    }
+    "./AgentExtensions": "./src/AgentExtensions.ts",
+    "./Assignment": "./src/Assignment.ts",
+    "./Delegation": "./src/Delegation.ts",
+    "./index": "./src/index.ts",
+    "./HostBindings": "./src/HostBindings.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@agent-harness/agent": "workspace:*",
-    "@agent-harness/core": "workspace:*",
-    "@agent-harness/kernel": "workspace:*",
-    "@agent-harness/plugin-seams": "workspace:*",
-    "@agent-harness/plugin-secrets": "workspace:*",
-    "@agent-harness/plugin-tools": "workspace:*",
-    "@agent-harness/sessions": "workspace:*",
-    "@agent-harness/ui-sdk": "workspace:*",
-    "@deepseek-ai/cordis": "^4.1.0",
-    "react": "^19.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
     "@types/bun": "^1.4.5",
     "@types/react": "^19.3.0",
+    "react": "19.3.1",
     "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "@agent-harness/plugin-sdk": "^0.1.0",
+    "@deepseek-ai/cordis": "~4.1.0",
+    "react": "^19.3.1"
   }
 }

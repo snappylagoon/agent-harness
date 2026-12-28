@@ -1,13 +1,10 @@
 import { z } from "zod";
 
-import { PluginCapability, definePlugin, registerAssignmentOptions, registerHook } from "@agent-harness/kernel";
-import type { Context } from "@agent-harness/kernel";
-import { liveAccess } from "@agent-harness/plugin-seams/Access";
-import { liveTenant } from "@agent-harness/plugin-seams/Tenant";
-import { scrubPatterns } from "@agent-harness/plugin-secrets";
-import { registerRuntime } from "@agent-harness/plugin-tools/Runtime";
-import { issueTools, reviewRequiredFor } from "@agent-harness/sessions";
-import type { ISessionUnitOfWork, LookupUnit } from "@agent-harness/sessions";
+import { PluginCapability, definePlugin, registerAssignmentOptions, registerHook } from "@agent-harness/plugin-sdk";
+import type { Context } from "@agent-harness/plugin-sdk";
+import { liveAccess, liveTenant, reviewRequiredFor, getTaskBoardBindings } from "./HostBindings";
+import { scrubPatterns, registerRuntime, issueTools } from "./HostBindings";
+import type { ISessionUnitOfWork, LookupUnit } from "@agent-harness/plugin-sdk";
 
 import { registerTaskBoardAgentExtensions } from "./AgentExtensions";
 import { ISSUE_GATE_ASSIGNMENT_OPTIONS_ID, ISSUE_GATE_HOOK_ID, ISSUE_GATE_MATCHER, issueGateDecision } from "./Gate";
@@ -45,6 +42,7 @@ export default definePlugin<TaskBoardOptions>({
     PluginCapability.AssignmentOptions,
   ],
   async apply(ctx, options) {
+    getTaskBoardBindings();
     const given = TaskBoardOptionsSchema.parse(options ?? {});
     const rowId = (ctx.fiber as { entry?: { id: string } }).entry?.id ?? "task-board";
     const lifecycle = ctx.root.get("pluginLifecycle");
@@ -109,7 +107,7 @@ export default definePlugin<TaskBoardOptions>({
 
     mountNewSurfaces();
     if (lifecycle !== undefined) {
-      const offDrain = lifecycle.onDrain(rowId, (draining) => {
+      const offDrain = lifecycle.onDrain(rowId, (draining: boolean) => {
         if (draining) {
           unmountNewSurfaces();
         } else {

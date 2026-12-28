@@ -1,16 +1,21 @@
 import { z } from "zod";
-import { BuiltinTool, SKILLS_TOOL } from "@agent-harness/agent/tools/BuiltinNames";
-import { ContextReferenceKind } from "@agent-harness/core/ContextReferenceKind";
-import { HARNESS_IDS } from "@agent-harness/core/Harnesses";
-import { ISSUE_READ } from "@agent-harness/core/Issues";
-import { AI_REASONING_EFFORTS, aiReasoningEffortOf } from "@agent-harness/core/ModelSelection";
-import type { AiReasoningEffort } from "@agent-harness/core/ModelSelection";
-import { HARNESS_NAME } from "@agent-harness/core/Identity";
-import { DEFAULT_PROJECT_AGENT, canonicalAgentId } from "@agent-harness/protocol/wire";
+import { getCouncilUiBindings } from "./UiBindings";
+import type { CouncilUiBindings } from "./UiBindings";
+import { DEFAULT_PROJECT_AGENT } from "./BrowserContracts";
+import type { AiReasoningEffort } from "@agent-harness/plugin-sdk";
 import { PERSONALITY_SEEDS, type PersonalitySnapshot } from "./Personalities";
 
 // The efforts the engine knows, as a schema made here: the model-selection entry stays free of zod for the browser.
-const AiReasoningEffortSchema = z.custom<AiReasoningEffort>((value) => aiReasoningEffortOf(value) !== undefined, { message: `Expected one of: ${AI_REASONING_EFFORTS.join(", ")}` });
+function hostSchema<T extends z.ZodType>(make: (bindings: Readonly<CouncilUiBindings>) => T) {
+  return z.unknown().transform((value, context): z.output<T> => {
+    const parsed = make(getCouncilUiBindings()).safeParse(value);
+    if (parsed.success) return parsed.data;
+    for (const issue of parsed.error.issues) context.addIssue({ ...issue });
+    return z.NEVER;
+  });
+}
+const AiReasoningEffortSchema = hostSchema(({ aiReasoningEffortOf, AI_REASONING_EFFORTS }) =>
+  z.custom<AiReasoningEffort>((value) => aiReasoningEffortOf(value) !== undefined, { message: `Expected one of: ${AI_REASONING_EFFORTS.join(", ")}` }));
 
 export const COUNCIL_ID = "council";
 export const COUNCIL_REPLY_COMMAND = "council:reply";
@@ -33,7 +38,10 @@ export const WRAP_UP_SECONDS_RANGE = { min: 10, max: 3600 } as const;
 export const COUNCIL_BOARD_MAX_MEMBERS = 6;
 export const COUNCIL_SKILL_LIMIT = 16;
 /** The tools a read-only member keeps. A writable member has the full Assistant tool set. */
-export const COUNCIL_READ_TOOLS = [BuiltinTool.FileRead, BuiltinTool.Glob, BuiltinTool.Grep, SKILLS_TOOL, ISSUE_READ] as const;
+function readTools() {
+  const { BuiltinTool, SKILLS_TOOL, ISSUE_READ } = getCouncilUiBindings();
+  return [BuiltinTool.FileRead, BuiltinTool.Glob, BuiltinTool.Grep, SKILLS_TOOL, ISSUE_READ] as const;
+}
 
 export const MemberKind = { Model: "model", Agent: "agent" } as const;
 
@@ -49,7 +57,7 @@ const isolationSchema = z.enum([MemberIsolation.Worktree, MemberIsolation.Shared
 const configuration = {
   role,
   personality: address.nullable().optional(),
-  harness: z.enum([HARNESS_NAME, ...HARNESS_IDS]).optional(),
+  harness: hostSchema(({ HARNESS_NAME, HARNESS_IDS }) => z.enum([HARNESS_NAME, ...HARNESS_IDS])).optional(),
   reasoning: AiReasoningEffortSchema.optional(),
   systemPrompt,
   skills,
@@ -60,7 +68,7 @@ const configuration = {
   /** Overrides the roster-level isolation for this member. */
   isolation: isolationSchema.optional(),
 };
-const agentOf = (model: z.ZodString) => z.strictObject({ kind: z.literal(MemberKind.Agent), agentId: address.transform(canonicalAgentId), model: model.optional(), ...configuration });
+const agentOf = (model: z.ZodString) => z.strictObject({ kind: z.literal(MemberKind.Agent), agentId: address.transform(id => getCouncilUiBindings().canonicalAgentId(id)), model: model.optional(), ...configuration });
 const memberOf = (model: z.ZodString) => z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal(MemberKind.Model), model, ...configuration }),
   agentOf(model),
@@ -97,7 +105,7 @@ export const sessionRosterSchema = z.strictObject({
 });
 export type CouncilSessionRoster = z.infer<typeof sessionRosterSchema>;
 export const referenceSchema = z.strictObject({
-  kind: z.enum([ContextReferenceKind.Skill, ContextReferenceKind.File, ContextReferenceKind.Folder]),
+  kind: hostSchema(({ ContextReferenceKind }) => z.enum([ContextReferenceKind.Skill, ContextReferenceKind.File, ContextReferenceKind.Folder])),
   id: z.string().min(1).max(4096),
   label: z.string().max(4096).optional(),
 });
@@ -139,8 +147,8 @@ export function memberIsolation(member: { readonly isolation?: MemberIsolation }
 }
 
 /** The tool set of a member: the read tools when read only, otherwise null (the full Assistant tool set). */
-export function councilMemberTools(readOnly: boolean): readonly (typeof COUNCIL_READ_TOOLS)[number][] | null {
-  return readOnly ? COUNCIL_READ_TOOLS : null;
+export function councilMemberTools(readOnly: boolean): readonly ReturnType<typeof readTools>[number][] | null {
+  return readOnly ? readTools() : null;
 }
 
 /** A native harness runs its own tools, so Read only cannot restrict it. */
@@ -149,7 +157,7 @@ export function readOnlyUnenforced(member: Member): boolean {
 }
 
 export function usesNativeHarness(member: Member): boolean {
-  return member.harness !== undefined && member.harness !== HARNESS_NAME;
+  return member.harness !== undefined && member.harness !== getCouncilUiBindings().HARNESS_NAME;
 }
 
 export function builtInPreset(id: string, model: string): Preset | undefined {

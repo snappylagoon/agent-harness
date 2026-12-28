@@ -1,9 +1,8 @@
-import type { AiCaller } from "@agent-harness/core";
-import { AiAnswerSchema, checkAnswer, deferred, newId } from "@agent-harness/core";
-import type { AiQuestionAsk } from "@agent-harness/core";
-import type { Deferred } from "@agent-harness/core/Async";
-import { answerResult } from "@agent-harness/agent";
-import type { PluginCollection, PluginScope } from "@agent-harness/plugin-data";
+import type { AiCaller } from "@agent-harness/plugin-sdk";
+import { getCouncilBindings } from "./HostBindings";
+import type { AiQuestionAsk } from "@agent-harness/plugin-sdk";
+import type { Deferred } from "@agent-harness/plugin-sdk";
+import type { PluginCollection, PluginScope } from "@agent-harness/plugin-sdk";
 
 import { builtInPreset, COUNCIL_CONTEXT_LIMIT, DEFAULT_WRAP_UP_SECONDS, COUNCIL_QUESTION_LIMIT, COUNCIL_ROSTER_ID, COUNCIL_SESSION_TYPE, DEFAULT_PRESET, MemberKind, memberIsolation, memberReadOnly, sessionRosterSchema, usesNativeHarness } from "./Config";
 import type { CouncilReference, CouncilSessionRoster, Member } from "./Config";
@@ -134,7 +133,7 @@ export class CouncilRunner {
       const wrapUpSeconds = roster.wrapUpSeconds ?? base.wrapUpSeconds ?? DEFAULT_WRAP_UP_SECONDS;
       const readOnly = roster.readOnly ?? false;
       const run: StoredRun = {
-        id: newId(),
+        id: getCouncilBindings().newId(),
         turnId: input.turnId,
         phase: RunPhase.FanningOut,
         members: members.map((_, index) => ({ index, status: MemberStatus.Pending })),
@@ -153,7 +152,7 @@ export class CouncilRunner {
       };
       const scope = sessionScope(input.sessionId);
       const row = await this.runs.create({ ...run }, { scope, id: run.id });
-      const active: ActiveRun = { run, version: row.version, scope, controller: new AbortController(), transitions: Promise.resolve(), ended: deferred<StoredRun>(), turnDone: deferred<void>(), wrapUp: undefined };
+      const active: ActiveRun = { run, version: row.version, scope, controller: new AbortController(), transitions: Promise.resolve(), ended: getCouncilBindings().deferred<StoredRun>(), turnDone: getCouncilBindings().deferred<void>(), wrapUp: undefined };
       this.launch(port, active, release, () => this.fanOut(port, active));
       return active;
     } catch (error) {
@@ -239,8 +238,8 @@ export class CouncilRunner {
         if (!reply) return null;
         result = reply;
       } else {
-        const answer = checkAnswer(question.form, AiAnswerSchema.parse({ askId: question.form.id, at: new Date(), replies }));
-        result = answerResult(question.form, answer);
+        const answer = getCouncilBindings().checkAnswer(question.form, getCouncilBindings().AiAnswerSchema.parse({ askId: question.form.id, at: new Date(), replies }));
+        result = getCouncilBindings().answerResult(question.form, answer);
         history = answer.replies.map((item) => {
           const field = question.form?.questions.find(({ id }) => id === item.questionId);
           const selections = item.chosen.map((id) => field?.options.find((option) => option.id === id)?.title ?? id);
@@ -257,8 +256,8 @@ export class CouncilRunner {
   private async ask(active: ActiveRun, memberIndex: number, form: AiQuestionAsk, model: string | null, afterTurnId: string | null, signal: AbortSignal): Promise<string> {
     signal.throwIfAborted();
     const text = [form.title, form.description, ...form.questions.flatMap((field) => [field.title, field.description])].filter(Boolean).join("\n\n");
-    const question: CouncilQuestion = { id: newId(), memberIndex, text, form, model, afterTurnId, askedAt: Date.now(), status: CouncilQuestionStatus.Pending };
-    const waiting = deferred<string>();
+    const question: CouncilQuestion = { id: getCouncilBindings().newId(), memberIndex, text, form, model, afterTurnId, askedAt: Date.now(), status: CouncilQuestionStatus.Pending };
+    const waiting = getCouncilBindings().deferred<string>();
     this.replies.set(question.id, waiting.resolve);
     try {
       const saved = await this.update(active, (run) => {
@@ -284,7 +283,7 @@ export class CouncilRunner {
     const signal = controller.signal;
     const prompt = JSON.stringify({ question: focus, ...(brief.context === "" ? {} : { context: brief.context }) });
     const sessionIds: (string | undefined)[] = preset.members.map(() => undefined);
-    const created = preset.members.map(() => deferred<void>());
+    const created = preset.members.map(() => getCouncilBindings().deferred<void>());
     const invoked = preset.members.map(async (member, index) => {
       let result: Settled;
       try {

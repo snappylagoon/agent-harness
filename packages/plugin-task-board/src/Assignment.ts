@@ -1,20 +1,7 @@
-import { IssueLinkRole } from "@agent-harness/core";
-import type { Issue, IssueLink } from "@agent-harness/sessions";
-import {
-  IssueService,
-  RunKind,
-  childLabels,
-  assignmentBrief,
-  assignmentResultNotes,
-  linkedTurnOf,
-  reviewBrief,
-  runKindOf,
-  settleIssueFor,
-  settleOf,
-  startIssueFor,
-  startReviewFor,
-} from "@agent-harness/sessions/services";
-import type { DelegatePrepareInput, AssignmentPreparedRun, IDelegateLifecycle } from "@agent-harness/sessions/services";
+import { getTaskBoardBindings } from "./HostBindings";
+import type { Issue, IssueLink } from "@agent-harness/plugin-sdk";
+import type { IssueService } from "@agent-harness/plugin-sdk";
+import type { DelegatePrepareInput, AssignmentPreparedRun, IDelegateLifecycle } from "@agent-harness/plugin-sdk";
 
 export interface ITaskBoardAssignmentTracker {
   acquireRun?(): () => void;
@@ -23,6 +10,7 @@ export interface ITaskBoardAssignmentTracker {
 export function createTaskBoardAssignment(tracker: ITaskBoardAssignmentTracker = {}): IDelegateLifecycle {
   return {
     async prepare(input: DelegatePrepareInput): Promise<AssignmentPreparedRun | null> {
+      const { IssueService, IssueLinkRole, RunKind, childLabels, assignmentBrief, linkedTurnOf, reviewBrief, runKindOf, settleIssueFor, settleOf, startIssueFor, startReviewFor } = getTaskBoardBindings();
       const subagent = input.agentName ?? input.delegate;
       const scoped = input.scopedIssueId !== undefined;
       if (input.issueNumber === undefined) {
@@ -108,7 +96,7 @@ export function createTaskBoardAssignment(tracker: ITaskBoardAssignmentTracker =
     },
 
     async resultNotes(uow, job) {
-      return await assignmentResultNotes(uow, job);
+      return await getTaskBoardBindings().assignmentResultNotes(uow, job);
     },
   };
 }

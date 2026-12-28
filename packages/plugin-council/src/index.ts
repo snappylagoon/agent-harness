@@ -5,3 +5,6 @@ export { CouncilRunner } from "./Runner";
 export { CouncilConversation } from "./Conversation";
 export { RunEventKind, stepJoin } from "./Run";
 export type { MemberOutcome, RunEvent, Settled } from "./Run";
+
+export { configureCouncilBindings } from "./HostBindings";
+export type { CouncilHostBindings } from "@agent-harness/plugin-sdk";

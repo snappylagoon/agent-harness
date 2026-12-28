@@ -1,12 +1,13 @@
 import { createElement } from "react";
 import type { ComponentType } from "react";
-import { defineUiModule } from "@agent-harness/ui-sdk";
-import type { UiPluginApi } from "@agent-harness/ui-sdk";
+import type { UiPluginApi, TaskBoardHostBindings } from "@agent-harness/plugin-sdk";
+
+type UiModuleFactory = ReturnType<TaskBoardHostBindings["defineUiModule"]>;
 
 export type TaskBoardProps = { readonly api: UiPluginApi; readonly projectId: string };
 
-export default function createTaskBoardPane(Board: ComponentType<TaskBoardProps>) {
-  return defineUiModule((api) => createElement(TaskBoardPane, { api, Board }));
+export default function createTaskBoardPane(Board: ComponentType<TaskBoardProps>): UiModuleFactory {
+  return (api) => createElement(TaskBoardPane, { api, Board });
 }
 
 function TaskBoardPane({ api, Board }: { api: UiPluginApi; Board: ComponentType<TaskBoardProps> }) {

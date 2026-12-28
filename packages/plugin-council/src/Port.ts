@@ -1,5 +1,5 @@
-import type { AiCaller } from "@agent-harness/core";
-import type { AiQuestionAsk } from "@agent-harness/core";
+import type { AiCaller } from "@agent-harness/plugin-sdk";
+import type { AiQuestionAsk } from "@agent-harness/plugin-sdk";
 
 import type { CouncilReference, Member, MemberIsolation } from "./Config";
 import type { Reply } from "./Run";

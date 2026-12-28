@@ -1,5 +1,5 @@
-import { Service } from "@agent-harness/kernel";
-import type { Context } from "@agent-harness/kernel";
+import { Service } from "@agent-harness/plugin-sdk";
+import type { Context } from "@agent-harness/plugin-sdk";
 import type { CouncilRunner } from "./Runner";
 
 declare module "@deepseek-ai/cordis" {

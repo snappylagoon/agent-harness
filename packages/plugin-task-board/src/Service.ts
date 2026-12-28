@@ -1,12 +1,10 @@
-import { Service } from "@agent-harness/kernel";
-import type { Context, ITaskBoardService } from "@agent-harness/kernel";
-import type { AiCaller } from "@agent-harness/core";
-import { liveAccess } from "@agent-harness/plugin-seams/Access";
-import { liveTenant } from "@agent-harness/plugin-seams/Tenant";
-import { reviewRequiredFor } from "@agent-harness/sessions";
-import type { ISessionUnitOfWork, IssueEvent, IssueLink, Milestone } from "@agent-harness/sessions";
-import { IssueService } from "@agent-harness/sessions/services";
-import type { AssignmentLifecycle, IDelegateLifecycle, IssueServiceOptions, CreateIssueInput, CreateMilestoneInput, IssueView, ListIssuesInput, MilestoneView, UpdateIssueInput, UpdateMilestoneInput } from "@agent-harness/sessions/services";
+import { Service } from "@agent-harness/plugin-sdk";
+import type { Context, ITaskBoardService } from "@agent-harness/plugin-sdk";
+import type { AiCaller } from "@agent-harness/plugin-sdk";
+import { liveAccess, liveTenant, reviewRequiredFor, getTaskBoardBindings } from "./HostBindings";
+import type { ISessionUnitOfWork, IssueEvent, IssueLink, Milestone } from "@agent-harness/plugin-sdk";
+import type { IssueService } from "@agent-harness/plugin-sdk";
+import type { AssignmentLifecycle, IDelegateLifecycle, IssueServiceOptions, CreateIssueInput, CreateMilestoneInput, IssueView, ListIssuesInput, MilestoneView, UpdateIssueInput, UpdateMilestoneInput } from "@agent-harness/plugin-sdk";
 import { createTaskBoardAssignment } from "./Assignment";
 import type { ITaskBoardAssignmentTracker } from "./Assignment";
 
@@ -32,6 +30,7 @@ export class TaskBoardService extends Service implements ITaskBoardService {
   }
 
   forUnit(uow: ISessionUnitOfWork, options?: { readonly tenant?: string; readonly clock?: IssueServiceOptions["clock"] }): IssueService {
+    const { IssueService } = getTaskBoardBindings();
     return new IssueService({
       uow,
       access: liveAccess(this.ctx),

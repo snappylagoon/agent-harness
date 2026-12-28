@@ -12,5 +12,17 @@
     "contribute_ui",
     "hooks_gate",
     "assignment_options"
-  ]
+  ],
+  "entries": {
+    "TaskBoard": {
+      "name": "task-board",
+      "capabilities": [
+        "contribute_tools",
+        "contribute_skills",
+        "contribute_ui",
+        "hooks_gate",
+        "assignment_options"
+      ]
+    }
+  }
 }

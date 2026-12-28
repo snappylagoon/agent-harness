@@ -1,7 +1,7 @@
-import { AiCallerSchema } from "@agent-harness/core";
-import { definePlugin, PluginCapability } from "@agent-harness/kernel";
-import type { Context, ICommandContext, ICommandEntry } from "@agent-harness/kernel";
-import { dataOf } from "@agent-harness/plugin-data";
+import { AiCallerSchema } from "@agent-harness/plugin-sdk";
+import { definePlugin, PluginCapability } from "@agent-harness/plugin-sdk";
+import type { Context, ICommandContext, ICommandEntry } from "@agent-harness/plugin-sdk";
+import { dataOf } from "@agent-harness/plugin-sdk";
 
 import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_ID, COUNCIL_REPLY_COMMAND, CouncilCollection, sessionRosterSchema } from "./Config";
 import { CouncilConversation } from "./Conversation";
@@ -93,7 +93,7 @@ export default definePlugin({
       for (const dispose of current) dispose();
     };
     mount();
-    const off = lifecycle?.onDrain(id, (draining) => { if (draining) unmount(); else mount(); });
+    const off = lifecycle?.onDrain(id, (draining: boolean) => { if (draining) unmount(); else mount(); });
     ctx.effect(() => () => { off?.(); unmount(); });
   },
 });

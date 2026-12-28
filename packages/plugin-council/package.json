@@ -7,19 +7,22 @@
   "exports": {
     ".": "./src/index.ts",
     "./Council": "./src/Council.ts",
-    "./Ui": "./src/Ui.ts"
+    "./Ui": "./src/Ui.ts",
+    "./HostBindings": "./src/HostBindings.ts"
   },
-  "scripts": { "typecheck": "tsc --noEmit" },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
   "dependencies": {
-    "@agent-harness/agent": "workspace:*",
-    "@agent-harness/core": "workspace:*",
-    "@agent-harness/kernel": "workspace:*",
-    "@agent-harness/plugin-data": "workspace:*",
-    "@agent-harness/protocol": "workspace:*",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "@agent-harness/plugin-sdk": "^0.1.0",
+    "@deepseek-ai/cordis": "~4.1.0"
   }
 }

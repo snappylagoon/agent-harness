@@ -6,5 +6,19 @@
   "author": "Agent Harness",
   "category": "review",
   "experimental": false,
-  "capabilities": ["contribute_commands", "invoke_models", "spawn_subagents"]
+  "capabilities": [
+    "contribute_commands",
+    "invoke_models",
+    "spawn_subagents"
+  ],
+  "entries": {
+    "Council": {
+      "name": "council",
+      "capabilities": [
+        "contribute_commands",
+        "invoke_models",
+        "spawn_subagents"
+      ]
+    }
+  }
 }

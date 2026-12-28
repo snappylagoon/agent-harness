@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import type { Context } from "@agent-harness/kernel";
-import { UI_CONTRACT } from "@agent-harness/kernel";
+import type { Context } from "@agent-harness/plugin-sdk";
+import { getTaskBoardBindings } from "./HostBindings";
 
 export const TASK_BOARD_UI_PLUGIN_ID = "task-board";
 export const TASK_BOARD_UI_ENTRY_ID = "tasks";
@@ -11,6 +11,7 @@ export const TASK_BOARD_UI_MODULE_HASH = createHash("sha256").update("task-board
 const requiredScopes = ["issues:read", "issues:write", "sessions:read"] as const;
 
 export function registerTaskBoardUi(ctx: Context): () => void {
+  const { UI_CONTRACT } = getTaskBoardBindings();
   return ctx.ui.register(
     TASK_BOARD_UI_ENTRY_ID,
     {

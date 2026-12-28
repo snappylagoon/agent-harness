@@ -1,4 +1,4 @@
-import type { AiQuestionAsk } from "@agent-harness/core";
+import type { AiQuestionAsk } from "@agent-harness/plugin-sdk";
 import { DEFAULT_WRAP_UP_SECONDS } from "./Config";
 import type { Member, Preset } from "./Config";
 

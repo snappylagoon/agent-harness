@@ -1,7 +1,9 @@
-import { ISSUE_READ, ISSUE_REVIEW, ISSUE_WRITE } from "@agent-harness/core";
-import type { Context } from "@agent-harness/kernel";
+import { ISSUE_WRITE } from "@agent-harness/plugin-sdk";
+import { getTaskBoardBindings } from "./HostBindings";
+import type { Context } from "@agent-harness/plugin-sdk";
 
 export function registerTaskBoardAgentExtensions(ctx: Context): () => void {
+  const { ISSUE_READ, ISSUE_REVIEW } = getTaskBoardBindings();
   const extensions = ctx.root.get("agentExtensions");
   if (extensions === undefined) {
     return () => undefined;

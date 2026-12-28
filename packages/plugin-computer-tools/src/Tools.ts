@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { ComputerUnavailableReason, Service, definePlugin, registerTurnTools } from "@agent-harness/kernel";
-import type { Context, IComputerAutomationPort, IComputerGeneration, IComputerUseService, TurnToolRow, TurnToolsQuery } from "@agent-harness/kernel";
-import { HostedTool, AiToolFiles, AiToolSpecSchema, AiToolErrorKind, aiToolError, modelSchemaOf, AiToolUnion } from "@agent-harness/agent";
-import { AiErrorCode, AiFileSchema, ComputerActionKind, ComputerGrantMode, COMPUTER_CONTROLLER_LIMITS } from "@agent-harness/core";
+import { ComputerUnavailableReason, Service, definePlugin, registerTurnTools } from "@agent-harness/plugin-sdk";
+import type { Context, IComputerAutomationPort, IComputerGeneration, IComputerUseService, TurnToolRow, TurnToolsQuery } from "@agent-harness/plugin-sdk";
+import { HostedTool, AiToolFiles, AiToolSpecSchema, AiToolErrorKind, aiToolError, modelSchemaOf, AiToolUnion } from "@agent-harness/plugin-sdk";
+import { AiErrorCode, AiFileSchema, ComputerActionKind, ComputerGrantMode, COMPUTER_CONTROLLER_LIMITS } from "@agent-harness/plugin-sdk";
 import { computerToolDescriptions } from "./Descriptions";
 import { COMPUTER_CAPABILITIES, ComputerLimit, ComputerPlugin, ComputerRule, ComputerTool } from "./Names";
 import type { SecretRedactor } from "./Fence";

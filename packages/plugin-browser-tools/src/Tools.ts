@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { definePlugin, PluginCapability, registerTurnTools } from "@agent-harness/kernel";
-import type { IBrowserActionView, IBrowserGeneration } from "@agent-harness/kernel";
-import { HostedTool, AiToolSpecSchema, AiToolErrorKind, aiToolError, modelSchemaOf, AiToolUnion } from "@agent-harness/agent";
-import { AiErrorCode } from "@agent-harness/core";
+import { definePlugin, PluginCapability, registerTurnTools } from "@agent-harness/plugin-sdk";
+import type { IBrowserActionView, IBrowserGeneration } from "@agent-harness/plugin-sdk";
+import { HostedTool, AiToolSpecSchema, AiToolErrorKind, aiToolError, modelSchemaOf, AiToolUnion } from "@agent-harness/plugin-sdk";
+import { AiErrorCode } from "@agent-harness/plugin-sdk";
 import { fencePageResult, stableNonce } from "./Fence";
 import type { SecretRedactor } from "./Fence";
 

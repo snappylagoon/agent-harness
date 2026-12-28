@@ -9,5 +9,14 @@
   "capabilities": [
     "turn_tools",
     "computer_automation"
-  ]
+  ],
+  "entries": {
+    "Tools": {
+      "name": "computer-tools",
+      "capabilities": [
+        "turn_tools",
+        "computer_automation"
+      ]
+    }
+  }
 }

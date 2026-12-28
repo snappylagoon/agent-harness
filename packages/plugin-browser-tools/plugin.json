@@ -9,5 +9,14 @@
   "capabilities": [
     "turn_tools",
     "browser_automation"
-  ]
+  ],
+  "entries": {
+    "Tools": {
+      "name": "browser-tools",
+      "capabilities": [
+        "turn_tools",
+        "browser_automation"
+      ]
+    }
+  }
 }

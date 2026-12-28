@@ -1,5 +1,5 @@
-import { COMPUTER_TOOL_NAMES } from "@agent-harness/core";
-import { PluginCapability } from "@agent-harness/kernel";
+import { COMPUTER_TOOL_NAMES } from "@agent-harness/plugin-sdk";
+import { PluginCapability } from "@agent-harness/plugin-sdk";
 
 
 export const ComputerPlugin = {

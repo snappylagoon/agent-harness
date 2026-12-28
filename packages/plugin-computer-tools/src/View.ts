@@ -1,4 +1,4 @@
-import type { IComputerActionView } from "@agent-harness/kernel";
+import type { IComputerActionView } from "@agent-harness/plugin-sdk";
 import { fenceScreenResult, stableNonce } from "./Fence";
 import type { SecretRedactor } from "./Fence";
 

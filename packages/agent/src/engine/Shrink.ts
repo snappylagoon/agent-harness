@@ -5,8 +5,9 @@ import {
   promptTokens,
   roughTokenCounter,
   type AiMessage,
+  type AiToolResult,
 } from "@agent-harness/core/Authoring";
-import type { AiToolResult } from "@agent-harness/core/Messages";
+import { wellFormedPrefix } from "@agent-harness/core/Truncate";
 
 export const FILL = 0.8;
 export const KEEP_CHARS = 2_000;
@@ -21,31 +22,28 @@ export function level(sizes: readonly number[], need: number): number {
   return 0;
 }
 
-function cut(output: string, cap: number): { text: string; removed: number } {
-  let left = Math.floor(cap / 2);
-  let right = output.length - (cap - left);
-  if (left > 0 && /[\uD800-\uDBFF]/.test(output[left - 1]!)) left--;
+/** Cut to a head and a tail on whole code points; writes the removed code units to `measure.removed` when given. */
+export function cutText(output: string, cap: number, measure?: { removed: number }): string {
+  const left = wellFormedPrefix(output, Math.floor(cap / 2));
+  let right = output.length - (cap - Math.floor(cap / 2));
   if (right < output.length && /[\uDC00-\uDFFF]/.test(output[right]!)) right++;
-  const removed = right - left;
-  const text = `${output.slice(0, left)}\n\n[... ${removed} of ${output.length} characters cut here to fit the model's context window ...]\n\n${output.slice(right)}`;
-  return { text, removed };
-}
-
-export function cutText(output: string, cap: number): string {
-  return cut(output, cap).text;
+  const removed = right - left.length;
+  if (measure !== undefined) measure.removed = removed;
+  return `${left}\n\n[... ${removed} of ${output.length} characters cut here to fit the model's context window ...]\n\n${output.slice(right)}`;
 }
 
 // Retain both ends of a result and charge the omission notice to its budget.
 function fitToolOutput(output: string, budget: number): { text: string; removed: number } {
+  const measure = { removed: 0 };
   let low = 0;
   let high = output.length;
-  let best = cut(output, 0);
+  let best = { text: cutText(output, 0, measure), removed: measure.removed };
   while (low + 1 < high) {
     const mid = Math.floor((low + high) / 2);
-    const option = cut(output, mid);
-    if (promptTokens(option.text) > budget) high = mid;
+    const text = cutText(output, mid, measure);
+    if (promptTokens(text) > budget) high = mid;
     else {
-      best = option;
+      best = { text, removed: measure.removed };
       low = mid;
     }
   }

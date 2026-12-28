@@ -99,8 +99,10 @@
       "dependencies": {
         "@agent-harness/agent": "workspace:*",
         "@agent-harness/core": "workspace:*",
+        "@agent-harness/event-bus": "workspace:*",
         "@agent-harness/host": "workspace:*",
         "@agent-harness/kernel": "workspace:*",
+        "@agent-harness/notifications": "workspace:*",
         "@agent-harness/openrouter": "workspace:*",
         "@agent-harness/plugin-agents": "workspace:*",
         "@agent-harness/plugin-auth": "workspace:*",

@@ -76,7 +76,7 @@ kernel                (imports only `protocol/Never` and, for the `ui` registry'
 protocol              (no sibling dependencies; zod only, browser-safe: no node: module, no other package)
 openrouter            (leaf like protocol: no sibling dependencies; zod only, browser-safe; `core` imports it)
 event-bus             (leaf: no sibling dependencies, no third party; storage and notifications import it)
-notifications         (imports agent, event-bus and the storage port types; nothing imports it yet)
+notifications         (imports agent, event-bus and the storage port types; used by host and API)
 
 plugin-* (all 33 migrated plugin packages)  ->  plugin-sdk
 plugin-sdk -> agent, core, harnesses, kernel, project-git, protocol, script-runner, sessions, storage
@@ -111,7 +111,7 @@ Deployables live under `apps/`, one folder each, in the same Bun workspace (`wor
 | App (`@agent-harness/...`) | Holds | Imports |
 | --- | --- | --- |
 | `app` (`apps/agent-harness-app`) | the desktop app: a Tauri v2 shell (`src-tauri`, not compiled yet) around a React UI written on the client SDK only, with a demo mode on the SDK's fake (docs/APP.md) | `client-sdk` (root and `testing` entries), `api` and `harnesses` for desktop builds |
-| `api` (`apps/agent-harness-api`) | the API server: the REST routes and the WebSocket generated from the protocol catalogue, auth at the door, `createDispatcher(host)`, the `agent-harness-api` program (docs/API_SERVER.md) | `protocol`, `host`, `core`, `sessions` (`services`) |
+| `api` (`apps/agent-harness-api`) | the API server: the REST routes and the WebSocket generated from the protocol catalogue, auth at the door, `createDispatcher(host)`, the `agent-harness-api` program (docs/API_SERVER.md) | `protocol`, `host`, `core`, `event-bus`, `notifications`, `sessions` (`services`) |
 | `cli` (`apps/agent-harness-cli`) | the command line: the `agent-harness` and `agha` program over the client SDK, `serve` and `--local` through the API app (docs/CLI.md) | `client-sdk`, `protocol`; `api`, `host`, `core` (only `serve` and `--local`) |
 
 ### Why `agent` also holds `tools` and `skills`

@@ -60,7 +60,7 @@ export type Follower = {
   /** The stored turn is still the one to draw: the replay has not reached it yet. */
   readonly holding: boolean;
   readonly error: string | null;
-  follow(turnId: string, userText: string, onEnded?: (turn: LiveTurn) => void, onFailed?: () => void, onContextChanged?: () => void, timelineId?: string | null, baseline?: StoredBaseline): void;
+  follow(turnId: string, userText: string, onEnded?: (turn: LiveTurn) => void, onFailed?: () => void, onContextChanged?: (turnId: string, event: FeedLine["e"]) => void, timelineId?: string | null, baseline?: StoredBaseline): void;
   clear(turnId: string): void;
 };
 
@@ -90,6 +90,7 @@ function createFollowState() {
 }
 
 const IMMEDIATE_FLUSH_KINDS = new Set<unknown>([
+  FeedKind.runtimeUpdated,
   FeedKind.turnEnded,
   FeedKind.turnPersisted,
   FeedKind.turnSuspended,
@@ -124,7 +125,7 @@ export function useFollow(client: AgentClient, sessionId: string, visible = true
   }, [dispatch, store, stop]);
 
   const follow = useCallback(
-    (turnId: string, userText: string, onEnded?: (turn: LiveTurn) => void, onFailed?: () => void, onContextChanged?: () => void, timelineId: string | null = null, baseline?: StoredBaseline) => {
+    (turnId: string, userText: string, onEnded?: (turn: LiveTurn) => void, onFailed?: () => void, onContextChanged?: (turnId: string, event: FeedLine["e"]) => void, timelineId: string | null = null, baseline?: StoredBaseline) => {
       stop.current?.();
       const cache = snapshotsOf(client);
       const key = JSON.stringify([sessionId, turnId]);
@@ -132,7 +133,8 @@ export function useFollow(client: AgentClient, sessionId: string, visible = true
       cache.delete(key);
       dispatch({ type: "begin", turnId, timelineId, userText, baseline, resume });
       const stream = client.turns.follow({ sessionId, turnId, ...(resume ? { after: String(resume.lastSeq) } : {}) });
-      let contextChanged = false;
+      let contextEvent: FeedLine["e"] | undefined;
+      let contextSeq = Math.max(resume?.lastSeq ?? 0, baseline?.cursor ?? 0);
       let stopped = false;
       let queued: FeedLine[] = [];
       let frame: FrameHandle | undefined;
@@ -143,9 +145,9 @@ export function useFollow(client: AgentClient, sessionId: string, visible = true
         const lines = queued;
         queued = [];
         dispatch({ type: "lines", turnId, lines });
-        if (contextChanged) {
-          contextChanged = false;
-          onContextChanged?.();
+        if (contextEvent) {
+          onContextChanged?.(turnId, contextEvent);
+          contextEvent = undefined;
         }
       };
       stop.current = () => {
@@ -183,8 +185,11 @@ export function useFollow(client: AgentClient, sessionId: string, visible = true
               await new Promise(resolve => setTimeout(resolve, 0));
               if (stopped) return;
             }
-            if (!replaying && (kind === FeedKind.runtimeUpdated || kind === FeedKind.modelGenerated || kind === FeedKind.turnSeparator)) {
-              contextChanged = true;
+            if (typeof seq !== "number" || seq > contextSeq) {
+              if (typeof seq === "number") contextSeq = seq;
+              if (kind === FeedKind.runtimeUpdated || kind === FeedKind.modelGenerated || kind === FeedKind.turnSeparator) {
+                contextEvent = feed.e;
+              }
             }
             if (kind === FeedKind.feedEnd && !ended) {
               ended = true;

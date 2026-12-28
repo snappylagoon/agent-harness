@@ -16,6 +16,8 @@ measurement. Otherwise the published model limit below applies. The measurement 
 When Codex, Grok or Antigravity supplies only aggregate billing, the meter marks the prompt size as an estimate
 based on the recorded components. The billing totals remain unchanged.
 
+Codex live context uses the latest request total (`last.totalTokens`) and the effective `modelContextWindow`. A `contextCompaction` item starts a live progress row. While it runs, a new size with unchanged cumulative spend measures the compacted context. A billed summarization request cannot supply that size. The next reported usage can fill a missing result after completion. The session journal stores both counts on one divider.
+
 The optional `harnesses.models` limit metadata carries context, maximum prompt and maximum output independently.
 Each value names the installed model, source field, discovery source, retrieval time and installed-model scope
 (plus harness version when available). Invalid values or a different identity are discarded. The shipped descriptor

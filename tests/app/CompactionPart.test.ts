@@ -198,3 +198,13 @@ describe("a settled turn keeps the work sections between its compactions", () =>
     expect(view.parts.flatMap((part) => (part.kind === "compaction" && part.status === "done" && part.separator?.kind === "compacted" ? [part.separator.revision] : []))).toEqual([null, 2]);
   });
 });
+
+test("native compaction progress becomes one separator with the first post-compaction size", () => {
+  let state = feed(emptyLiveTurn("hi", "t1"), 1, { kind: "runtime.updated", update: { kind: "compacting" } });
+  expect(state.parts).toMatchObject([{ kind: "compaction", status: PartStatus.Running }]);
+  state = feed(state, 2, { kind: "turn.separator", separator: { ...compacted, placement: "during", summaryId: null, tokensAfter: null } });
+  state = feed(state, 3, { kind: "runtime.updated", update: { kind: "compacted" } });
+  for (const used of [79630, 80449]) state = feed(state, used, { kind: "runtime.updated", update: { kind: "usage", used } });
+  expect(state.parts).toMatchObject([{ status: PartStatus.Done, separator: { tokensBefore: 367100, tokensAfter: 79630 } }]);
+  expect(state.loopActivity).toBeNull();
+});

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { contextWindowOfSession, harnessContextWindowOf, harnessModelFor, runtimeContextWindowOf, shownContextWindow } from "@agent-harness/app/features/chat/ContextWindow";
+import { createQueryClient, keys } from "@agent-harness/app/client/Query";
+import { syncLiveContext, liveContext, contextWindowOfSession, harnessContextWindowOf, harnessModelFor, runtimeContextWindowOf, shownContextWindow } from "@agent-harness/app/features/chat/ContextWindow";
 import type { HarnessWindowList, HarnessWindowModel } from "@agent-harness/app/features/chat/ContextWindow";
 import type { HarnessLimitMetadata } from "@agent-harness/app/features/models/Limits";
 
@@ -92,4 +93,34 @@ describe("contextWindowOfSession", () => {
   test("a harness model without published limits stays unknown", () => {
     expect(contextWindowOfSession({ model: "sonnet", harness: "claude_code", offering: undefined, harnessModels: [] })).toBeNull();
   });
+});
+
+test.each([
+  ["turn", "thread", 79630],
+  ["old", "thread", null],
+  ["turn", "child", null],
+] as const)("live usage for %s / %s updates only its own context", (turnId, harnessSessionId, expected) => {
+  const prior = { turnId: "turn", harnessSessionId: "thread", runtime: { status: "pending", reasoning: "medium" }, windowTokens: 258400 };
+  const event = { kind: "runtime.updated", harnessSessionId, update: { kind: "usage", used: 79630, window: null } };
+  const next = liveContext(prior as never, turnId, event as never);
+  if (expected === null) expect(next).toBeNull();
+  else expect(next).toMatchObject({ totalTokens: expected, windowTokens: 258400, runtime: { status: "reported" } });
+});
+
+test("a live reading supersedes an older request on the composer and inspector keys", async () => {
+  const queries = createQueryClient();
+  const prior = { turnId: "t", harnessSessionId: "codex", runtime: { status: "reported", reasoning: null }, totalTokens: 10 };
+  const composer = keys.sessions.context("s", "timeline");
+  const inspector = keys.sessions.context("s", null);
+  const other = keys.sessions.context("other", null);
+  for (const key of [composer, inspector, other]) queries.setQueryData(key, prior);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const slow = queries.fetchQuery({ queryKey: composer, staleTime: 0, queryFn: async () => { await gate; return prior; } }).catch(() => undefined);
+  syncLiveContext(queries, "s", "t", { kind: "runtime.updated", harnessSessionId: "codex", update: { kind: "usage", used: 20, window: 100 } } as never);
+  release();
+  await slow;
+  for (const key of [composer, inspector]) expect(queries.getQueryData(key)).toMatchObject({ totalTokens: 20, windowTokens: 100 });
+  expect(queries.getQueryData(other)).toEqual(prior);
+  queries.clear();
 });

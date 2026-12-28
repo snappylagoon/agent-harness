@@ -529,6 +529,22 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
       return withTool({ ...state, phase: LiveTurnPhase.Working, loopActivity: null }, asDict(event["call"]), "running", { status: "running" });
     case FeedKind.toolResult:
       return withTool(state, asDict(event["call"]), "succeeded");
+    case FeedKind.runtimeUpdated: {
+      const update = asDict(event["update"]);
+      if (update.kind === "compacting") {
+        if (compactionAt(state.parts, part => part.status === PartStatus.Running) >= 0) return state;
+        return { ...state, loopActivity: TURN_STATUS_COPY.compactingContext, parts: [...state.parts, running(null)] };
+      }
+      if (update.kind === "compacted") return { ...state, loopActivity: null };
+      const used = update.used;
+      if (update.kind !== "usage" || typeof used !== "number" || used <= 0) return state;
+      const at = compactionAt(state.parts, part => part.status === PartStatus.Done && part.separator !== undefined);
+      const part = state.parts[at];
+      if (part?.kind !== "compaction" || part.status !== PartStatus.Done || part.separator?.placement !== "during" ||
+          part.separator.tokensAfter !== null || part.separator.summaryId !== null) return state;
+      const separator = { ...part.separator, tokensAfter: used };
+      return { ...state, parts: turnCompaction(state.parts, at, () => done(part.node, separator)) };
+    }
     case FeedKind.operationStarted: {
       const operation = asString(event["operation"]);
       const activity = LOOP_OPERATION_ACTIVITY[operation] ?? null;

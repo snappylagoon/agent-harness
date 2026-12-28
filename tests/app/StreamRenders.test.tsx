@@ -155,3 +155,34 @@ test("the composer is not rendered again for each delta of an answer", async () 
   lines = composer;
   expect(lines).toBeLessThanOrEqual(12);
 }, 40000);
+
+test("the composer and transcript follow Codex usage and compaction before the turn ends", async () => {
+  const { client } = createDemoBackend({ validate: false });
+  const { session } = await client.sessions.create({ title: "Context stream" });
+  const sessionId = session.id;
+  const { turn } = await client.turns.start({ sessionId, message: "please approve this" });
+  await waitFor(async () => expect((await client.turns.get({ sessionId, turnId: turn!.id })).turn.state).toBe("awaiting_approval"));
+  const baseline = await client.sessions.context.measure({ sessionId });
+  client.sessions.context.measure = async () => ({
+    ...baseline, source: "last_request", turnId: turn!.id, harnessSessionId: "main", route: null,
+    reported: false, runtime: { status: "pending", reasoning: "medium" }, totalTokens: 0, windowTokens: 258400,
+  });
+  const feed = controlledFeed();
+  client.turns.follow = (() => feed.stream) as unknown as typeof client.turns.follow;
+  window.location.hash = `#/sessions/${sessionId}`;
+  render(<App connection={{ mode: "demo", client, label: "test", dispose: () => client.close() }} />);
+  const label = () => document.querySelector('[data-slot="context-ring"]')?.closest("button")?.getAttribute("aria-label");
+  await waitFor(() => expect(label()).toContain("Waiting"), { timeout: 8000 });
+  const runtime = (seq: number, update: object) => line(seq, FeedKind.runtimeUpdated, { turnId: turn!.id, harnessSessionId: "main", update });
+  feed.push(runtime(100, { kind: "usage", used: 259269, window: 258400 }));
+  await waitFor(() => expect(label()).toContain("100%"));
+  feed.push(runtime(101, { kind: "compacting" }));
+  await waitFor(() => expect(document.body.textContent).toContain("Compacting context"));
+  feed.push(line(102, FeedKind.turnSeparator, { turnId: turn!.id, separator: {
+    kind: "compacted", placement: "during", summaryId: null, tokensBefore: 259269, tokensAfter: 79630,
+  } }), runtime(103, { kind: "compacted", before: 259269, after: 79630 }));
+  await waitFor(() => {
+    expect(label()).toContain("31%");
+    expect(document.body.textContent).toContain("259.3k \u2192 79.6k tokens");
+  });
+}, 25000);

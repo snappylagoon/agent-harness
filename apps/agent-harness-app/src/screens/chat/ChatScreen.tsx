@@ -25,7 +25,7 @@ import type { TranscriptScrollerHandle } from "../../features/chat/TranscriptScr
 import { MessageRail } from "../../features/chat/MessageRailView";
 import { railMarkOf, railMarksOf } from "../../features/chat/MessageRail";
 import { useSubagentsOfRoot } from "../../features/subagents/useSubagents";
-import { emptyLiveTurn, type LiveTurn } from "../../feed/Reducer";
+import { emptyLiveTurn, type LiveTurn, type FeedLine } from "../../feed/Reducer";
 import { useClient } from "../../client/ClientProvider";
 import { isLoaded, loadState } from "../../client/LoadState";
 import { keys } from "../../client/Query";
@@ -40,7 +40,7 @@ import { Overlay, OverlayEventType, reduceOverlay } from "./Overlay";
 import { ChatAside } from "./ChatAside";
 import { ThreadNotice } from "./ThreadNotice";
 import { useAnswer } from "../../features/approvals/Approvals";
-import { contextWindowOfSession } from "../../features/chat/ContextWindow";
+import { contextWindowOfSession, syncLiveContext } from "../../features/chat/ContextWindow";
 import { StableComposerSlot } from "../../features/surfaces/StableComposerSlot";
 import { boxKey, boxSendStore } from "../../modules/ComposerApi";
 import { runSend, startRequest, steerFallbackNotice, steerRequest } from "../../features/chat/SendSteps";
@@ -220,8 +220,8 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
     }
   };
 
-  const refreshContext = (): void => {
-    void queries.invalidateQueries({ queryKey: ["sessions", "context", sessionId] });
+  const refreshContext = (turnId: string, event: FeedLine["e"]): void => {
+    syncLiveContext(queries, sessionId, turnId, event);
   };
 
   const watch = (turnId: string, userText: string, timelineId: string | null = null): void => {

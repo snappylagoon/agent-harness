@@ -125,6 +125,10 @@ describe("host-authored updates in the Queued Messages card", () => {
     expect(within(ui.menu).queryByRole("region", { name: "Steering (said right away)" })).toBeNull();
     const queued = await waitFor(() => within(ui.menu).getByRole("region", { name: "Queued (next turns)" }));
     const updates: HTMLElement = await waitFor(() => body().getByRole("region", { name: "Internal updates" }));
+    const panel = updates.closest("[data-slot=composer-context-menu-panel]");
+    expect(panel?.contains(queued)).toBe(true);
+    expect(panel?.className).toContain("max-h-[min(var(--available-height),18rem)]");
+    expect(panel?.querySelectorAll(".overflow-y-auto")).toHaveLength(0);
     expect(within(queued).getByText("person one")).toBeTruthy();
     expect(queued.textContent).toContain(ui.pasted);
 

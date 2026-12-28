@@ -482,8 +482,10 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
   const windowSize = widened.sessionId === sessionId ? widened.size : TRANSCRIPT_WINDOW;
   const hidden = hiddenTurns(views.length, windowSize);
   const older = useOlderTurns(client, sessionId, timelineId, threadKey, transcript.data);
-  const showEarlier = async (): Promise<void> => {
-    if (hidden > 0 || await older.load()) setWidened({ sessionId, size: widenedWindow(windowSize) });
+  const showEarlier = async (): Promise<boolean> => {
+    if (hidden === 0 && !await older.load()) return false;
+    setWidened({ sessionId, size: widenedWindow(windowSize) });
+    return true;
   };
   const readyScrolls = useMemo(() => {
     if (pendingScrolls.length === 0) return [];
@@ -620,14 +622,14 @@ function StoredChatView({ sessionId, visible = true, embedded = false, workspace
       <div className="flex min-h-0 flex-1">
         { }
         <div className="chat-transcript-column relative flex min-w-0 flex-1 flex-col">
-        <TranscriptScroller onEarlier={hidden > 0 || older.more ? showEarlier : undefined} sending={readyScrolls.length > 0} handle={scroller} ready={isLoaded(transcriptState)} arrived={isLoaded(transcriptState)} className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} liveMark={liveView === null ? null : railMarkOf(presented(liveView), railAgentRefs)} inset={dock.height} messageIdOf={slotKey} onReveal={revealTurn} />}>
+        <TranscriptScroller firstTurnId={views[hidden]?.turnId} onEarlier={hidden > 0 || older.more ? showEarlier : undefined} sending={readyScrolls.length > 0} handle={scroller} ready={isLoaded(transcriptState)} arrived={isLoaded(transcriptState)} className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }} overlay={<MessageRail marks={railMarks} liveMark={liveView === null ? null : railMarkOf(presented(liveView), railAgentRefs)} inset={dock.height} messageIdOf={slotKey} onReveal={revealTurn} />}>
               <MessageScrollerContent>
                 <ThreadNotice mode={mode} message={transcript.error === null ? "" : messageOf(transcript.error)} onRetry={() => void transcript.refetch()} />
                 <Slot slot={UiSlot.ChatThreadBefore} ctx={slotContext} />
                 {views.length === 0 && isLoaded(transcriptState) ? <Suggestions disabled={send.isPending} onPick={(text) => send.mutate({ text, files: [] })} /> : null}
                 {views.length === 0 && isLoaded(transcriptState) ? <Slot slot={UiSlot.ChatThreadEmpty} ctx={slotContext} /> : null}
                 {hidden === 0 && !older.more ? null : (
-                  <Button type="button" variant="ghost" size="sm" className="self-center" data-slot="show-earlier-turns" disabled={hidden === 0 && older.loading} onClick={showEarlier}>
+                  <Button type="button" variant="ghost" size="sm" className="self-center" data-slot="show-earlier-turns" disabled={hidden === 0 && older.loading} onClick={() => scroller.current?.showEarlier()}>
                     {hidden === 0 && older.loading ? "Loading earlier turns…" : `Show earlier turns${hidden > 0 ? ` (${hidden}${older.more ? "+" : ""})` : ""}`}
                   </Button>
                 )}

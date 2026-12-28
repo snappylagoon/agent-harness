@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Item } from "@/components/ui/item";
+import { TooltipGroup } from "../sidebar/Tip";
 import { panelNote } from "./QueueMachines";
 import { queueTimingNote, resultsOnly } from "./QueueUpdates";
 import type { UseQueue } from "./useQueue";
@@ -15,27 +16,23 @@ export type QueueMenuProps = {
   readonly queue: UseQueue;
   readonly running: boolean;
   readonly onEdit: (requestId: string) => void;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
 };
 
 export function QueueMenu(props: QueueMenuProps) {
   const { queue } = props;
   if (queue.total === 0) return null;
   return (
-    <div className="flex min-w-0 flex-col gap-2">
-      {queue.depth > 0 && <QueueCard {...props} />}
-      {queue.updates?.length > 0 && <UpdateCard {...props} />}
-    </div>
+    <TooltipGroup>
+      <div className="min-w-0 divide-y p-1">
+        {queue.depth > 0 && <QueueCard {...props} />}
+        {queue.updates?.length > 0 && <QueueCard {...props} updates={queue.updates} />}
+      </div>
+    </TooltipGroup>
   );
 }
 
-function UpdateCard(props: QueueMenuProps) {
-  const [open, setOpen] = useState(props.queue.updates.length <= 8);
-  return <QueueCard {...props} open={open} onOpenChange={setOpen} updates={props.queue.updates} />;
-}
-
-function QueueCard({ queue, running, onEdit, open, onOpenChange, updates }: QueueMenuProps & { updates?: UseQueue["updates"] }) {
+function QueueCard({ queue, running, onEdit, updates }: QueueMenuProps & { updates?: UseQueue["updates"] }) {
+  const [open, onOpenChange] = useState(!updates || updates.length <= 8);
   const results = updates && resultsOnly(updates);
   const title = updates ? (results ? "Agent results" : "Internal updates") : "Queued Messages";
   const label = updates ? title : "Queued messages";
@@ -47,7 +44,7 @@ function QueueCard({ queue, running, onEdit, open, onOpenChange, updates }: Queu
     : queueTimingNote(queue, running);
   return (
     <Collapsible open={open} onOpenChange={onOpenChange}>
-      <Item variant="outline" className="flex-col flex-nowrap items-stretch gap-1 rounded-(--composer-radius) bg-muted/40" render={<section aria-label={label} data-slot="queue-card" />}>
+      <Item className="flex-col flex-nowrap items-stretch gap-1 rounded-none p-2" render={<section aria-label={label} data-slot="queue-card" />}>
         <div className="flex min-w-0 items-center gap-2">
           <h3 className="shrink-0 text-sm font-medium">{title}</h3>
           <Badge variant="secondary" aria-live="polite">{count}</Badge>

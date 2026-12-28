@@ -240,7 +240,7 @@ export function axeTests(): void {
     });
 
     test.each([
-      ["the inline queue card", false],
+      ["the floating queue menu", false],
       ["the composer editing a queued message", true],
     ])("%s has no violation", async (_name, editing) => {
       const world = await seeded();

@@ -119,7 +119,7 @@ async function openQueue(ui: Awaited<ReturnType<typeof openComposer>>, ...texts:
     await ui.client.turns.start({ sessionId: ui.sessionId, message: text });
   }
   await ui.queries.invalidateQueries();
-  const chip = await waitFor(() => ui.form.getByRole("button", { name: `Queued messages (${texts.length})` }));
+  const chip = await waitFor(() => within(document.body).getByRole("button", { name: `Queued messages (${texts.length})` }));
   if (chip.getAttribute("aria-expanded") === "false") fireEvent.click(chip);
   const menu = await waitFor(() => within(document.body).getByRole("region", { name: "Queued messages" }));
   await waitFor(() => within(menu).getByText(texts[0]!));

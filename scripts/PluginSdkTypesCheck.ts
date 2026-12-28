@@ -34,6 +34,13 @@ const CONSUMERS = [
   { name: "marketplace", source: "packages/plugin-marketplace/src" },
   { name: "council", source: "packages/plugin-council/src" },
   { name: "task-board", source: "packages/plugin-task-board/src" },
+  { name: "browser-tools", source: "packages/plugin-browser-tools/src" },
+  { name: "capability-sample", source: "packages/plugin-capability-sample/src" },
+  { name: "code-review", source: "packages/plugin-code-review/src" },
+  { name: "computer-tools", source: "packages/plugin-computer-tools/src" },
+  { name: "computer-use-dictation", source: "packages/plugin-computer-use-dictation/src" },
+  { name: "dictation", source: "packages/plugin-dictation/src" },
+  { name: "notes-data", source: "packages/plugin-notes-data/src" },
 ] as const;
 
 export type SdkConsumerVerification = {

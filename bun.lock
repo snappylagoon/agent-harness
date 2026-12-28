@@ -487,6 +487,7 @@
         "@agent-harness/agent": "workspace:*",
         "@agent-harness/core": "workspace:*",
         "@agent-harness/project-git": "workspace:*",
+        "@agent-harness/protocol": "workspace:*",
         "ajv": "^8.20.0",
         "zod": "^4.6.7",
       },

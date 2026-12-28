@@ -1,9 +1,7 @@
 
 import { AiErrorCode } from "@agent-harness/core";
 import type { IKernel, IPluginRowInput } from "@agent-harness/kernel";
-import { PluginTrust, RowSource } from "@agent-harness/kernel";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { PluginStatus, PluginTrust, RowSource } from "@agent-harness/kernel";
 import {
   CommunityEvent,
   CommunityFlow,
@@ -66,25 +64,12 @@ export type CommunityHost = {
   readonly hostVersion?: string;
 };
 
-/** The shipping host version: the root package version, overridable by AGENT_HARNESS_VERSION. */
-export function runtimeHostVersion(): string | undefined {
+const FALLBACK_HOST_VERSION = "0.1.0";
+
+/** Host version for min_host_version checks: the AGENT_HARNESS_VERSION override or the shipping host version (bundle-safe, like the UI plugin). */
+export function runtimeHostVersion(): string {
   const given = process.env["AGENT_HARNESS_VERSION"];
-  if (given !== undefined && given.trim() !== "") {
-    return given.trim();
-  }
-  for (const candidate of [join(import.meta.dir, "..", "package.json"), join(import.meta.dir, "..", "..", "package.json")]) {
-    if (!existsSync(candidate)) {
-      continue;
-    }
-    try {
-      const version = (JSON.parse(readFileSync(candidate, "utf8")) as { version?: unknown }).version;
-      if (typeof version === "string" && version.length > 0) {
-        return version;
-      }
-    } catch {
-    }
-  }
-  return undefined;
+  return given !== undefined && given.trim() !== "" ? given.trim() : FALLBACK_HOST_VERSION;
 }
 
 const refusal = (code: string, message: string, detail: Record<string, unknown> = {}): MarketplaceRefused => new MarketplaceRefused(code, message, detail);
@@ -171,41 +156,82 @@ export async function syncCommunity(host: CommunityHost, remount: readonly strin
 }
 
 const mountedPlugin = (host: CommunityHost, id: string) => host.kernel.snapshot().plugins.find((plugin) => plugin.id === id);
+const mountedMarketplacePlugin = (host: CommunityHost, id: string) => {
+  const plugin = mountedPlugin(host, id);
+  return plugin !== undefined && plugin.trust === PluginTrust.Marketplace ? plugin : undefined;
+};
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+type ReplaceOutcome = { readonly ok: true } | { readonly ok: false; readonly error: string };
 
 /**
- * Replace a mounted community plugin and only keep the replacement when its new module is active.
- * On failure the previous module is remounted; the caller restores the old install record and cache.
+ * Replace a mounted marketplace-owned community plugin and only keep the replacement when the new
+ * module is actually active. On failure the previous install (bytes and record) is rolled back
+ * before the previous module is restored; a failed restore is part of the reported error.
  */
-async function replaceCommunityPlugin(host: CommunityHost, id: string, nextEntry: string, previousEntry: string): Promise<{ readonly ok: true } | { readonly ok: false; readonly error: string }> {
-  const before = mountedPlugin(host, id);
+async function replaceCommunityPlugin(host: CommunityHost, id: string, nextEntry: string, previousEntry: string, rollback?: () => void): Promise<ReplaceOutcome> {
+  const before = mountedMarketplacePlugin(host, id);
   if (before === undefined) {
     return { ok: true };
   }
+  let failure: string | undefined;
   try {
     await host.kernel.replace(id, { module: nextEntry });
   } catch (error) {
-    await restorePrevious(host, id, previousEntry);
-    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    failure = messageOf(error);
   }
-  const after = mountedPlugin(host, id);
-  if (after !== undefined && after.status === before.status) {
-    return { ok: true };
+  if (failure === undefined) {
+    const after = mountedPlugin(host, id);
+    if (after !== undefined && after.trust === PluginTrust.Marketplace && after.status === PluginStatus.Active) {
+      return { ok: true };
+    }
+    failure = after === undefined
+      ? `the replacement of "${id}" is not mounted`
+      : after.trust !== PluginTrust.Marketplace
+        ? `the replacement of "${id}" is no longer owned by the marketplace (${after.trust})`
+        : after.error ?? `the replacement of "${id}" is ${after.status}, not active`;
   }
-  const detail = after?.error ?? "the replacement plugin did not become active";
-  await restorePrevious(host, id, previousEntry);
-  return { ok: false, error: detail };
+  let rollbackFailure: string | undefined;
+  if (rollback !== undefined) {
+    try {
+      rollback();
+    } catch (error) {
+      rollbackFailure = messageOf(error);
+    }
+  }
+  const restored = await restorePrevious(host, id, previousEntry);
+  const notes = [
+    ...(rollbackFailure === undefined ? [] : [`restoring the previous install failed: ${rollbackFailure}`]),
+    ...(restored.ok ? [] : [`restoring the previous plugin "${id}" failed: ${restored.error}`]),
+  ];
+  return { ok: false, error: notes.length === 0 ? failure : `${failure}; ${notes.join("; ")}` };
 }
 
-async function restorePrevious(host: CommunityHost, id: string, previousEntry: string): Promise<void> {
+async function restorePrevious(host: CommunityHost, id: string, previousEntry: string): Promise<ReplaceOutcome> {
+  if (previousEntry === "") {
+    return { ok: false, error: "its previous entry path is unknown" };
+  }
+  const present = mountedPlugin(host, id);
+  if (present !== undefined && present.trust !== PluginTrust.Marketplace) {
+    return { ok: false, error: `"${id}" is now owned by ${present.trust}, not by the marketplace` };
+  }
   try {
-    const present = mountedPlugin(host, id);
     if (present === undefined) {
       await host.kernel.mount({ id, module: previousEntry, source: RowSource.Marketplace, options: {}, enabled: true });
     } else {
       await host.kernel.replace(id, { module: previousEntry });
     }
-  } catch {
+  } catch (error) {
+    return { ok: false, error: messageOf(error) };
   }
+  const now = mountedMarketplacePlugin(host, id);
+  if (now === undefined) {
+    return { ok: false, error: `"${id}" is not mounted as a marketplace plugin` };
+  }
+  if (now.status !== PluginStatus.Active) {
+    return { ok: false, error: now.error ?? `it is ${now.status}, not active` };
+  }
+  return { ok: true };
 }
 
 
@@ -387,11 +413,10 @@ async function settle(host: CommunityHost, store: MarketplaceStore, id: string, 
   if (flow === CommunityFlow.Update) {
     const replaced = previous === undefined
       ? { ok: true as const }
-      : await replaceCommunityPlugin(host, id, outcome.entry, previous.entry ?? "");
+      : await replaceCommunityPlugin(host, id, outcome.entry, previous.entry ?? "", outcome.rollback);
     if (!replaced.ok) {
-      outcome.rollback?.();
       keep(host, id, reduceCommunity(started, { event: CommunityEvent.Fail, reason: replaced.error }));
-      throw refusal("marketplace_update_failed", `${id} ${outcome.inspected.version} could not replace ${previous?.version ?? "the installed version"}: ${replaced.error}`, { id });
+      throw refusal("marketplace_update_failed", `${id} ${outcome.inspected.version} could not replace ${previous?.version ?? "the installed version"}: ${replaced.error}`, { id, error: replaced.error });
     }
     if (previous === undefined) {
       await syncCommunity(host, [id]);

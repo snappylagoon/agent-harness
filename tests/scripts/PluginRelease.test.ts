@@ -332,3 +332,30 @@ describe("Council packaged release", () => {
     expect(kernel.root.get("councilConversation")).toBeUndefined();
   }, 30_000);
 });
+
+describe("case-distinct plugin exports", () => {
+  it("keeps ./Ui, ./ui and ./Pane as distinct portable files and preserves React as a host peer", async () => {
+    const release = await releasePlugin(join(REPO, "plugins/task-board"));
+    const plan = releaseLayout(join(REPO, "plugins/task-board"));
+    const entries = new Map(plan.entries.map((entry) => [entry.key, entry]));
+    expect(entries.get("Ui")).toMatchObject({ source: "./src/Ui.ts", outFile: "Ui.export.js" });
+    expect(entries.get("ui")).toMatchObject({ source: "./src/ui/TaskBoardPane.tsx", outFile: "ui.export-2.js" });
+    expect(entries.get("Pane")).toMatchObject({ source: "./src/Pane.tsx", outFile: "Pane.js" });
+    expect(entries.get("Ui")!.outFile).not.toBe(entries.get("ui")!.outFile);
+    expect(readdirSync(release).sort()).toEqual(["AgentExtensions.js", "Assignment.js", "Delegation.js", "Gate.js", "HostBindings.js", "Pane.js", "Service.js", "Skills.js", "TaskBoard.js", "Ui.export.js", "chunks", "index.js", "plugin.json", "ui.export-2.js"]);
+    const taskBoard = await import(pathToFileURL(join(release, entries.get("TaskBoard")!.outFile)).href) as { default?: { name?: string } };
+    expect(taskBoard.default?.name).toBe("task-board");
+    const ui = await import(pathToFileURL(join(release, entries.get("Ui")!.outFile)).href) as Record<string, unknown>;
+    expect(typeof ui.registerTaskBoardUi).toBe("function");
+    const pane = await import(pathToFileURL(join(release, entries.get("ui")!.outFile)).href) as Record<string, unknown>;
+    const paneAlias = await import(pathToFileURL(join(release, entries.get("Pane")!.outFile)).href) as Record<string, unknown>;
+    expect(typeof pane.default).toBe("function");
+    expect(paneAlias.default).toBe(pane.default);
+    const paneText = [...moduleGraph(release, entries.get("ui")!.outFile).values()].join(String.fromCharCode(10));
+    expect(paneText).toContain("from \"react\"");
+    expect(paneText).not.toContain("node_modules/.bun/react");
+    const uiText = [...moduleGraph(release, entries.get("Ui")!.outFile).values()].join(String.fromCharCode(10));
+    expect(uiText).not.toContain("createElement");
+    expect(plan.manifest.entries?.TaskBoard?.name).toBe("task-board");
+  });
+});

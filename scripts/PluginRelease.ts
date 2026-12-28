@@ -141,34 +141,64 @@ function releaseEntries(
   exports: Readonly<Record<string, unknown>>,
   rootSource: string,
 ): ReleaseEntry[] {
-  const result: ReleaseEntry[] = [];
-  const byOut = new Map<string, ReleaseEntry>();
-  const add = (entry: ReleaseEntry): void => {
-    const id = entry.outFile.toLowerCase();
-    const seen = byOut.get(id);
-    if (seen !== undefined) {
-      if (seen.key === entry.key) return;
-      if (resolve(folder, seen.source) === resolve(folder, entry.source)) return;
-      throw new Error(`release file "${entry.outFile}" collides between entries "${seen.key}" and "${entry.key}"`);
-    }
-    if (id === RELEASE_ENTRY.toLowerCase()) {
-      if (resolve(folder, entry.source) === resolve(folder, rootSource)) return;
-      throw new Error(`release file "${entry.outFile}" collides with the root release entry`);
-    }
-    byOut.set(id, entry);
-    result.push(entry);
-  };
+  const nameOf = (key: string): string => key.replaceAll("/", "-");
+  const slotOf = (key: string): "manifest" | "package" =>
+    Object.hasOwn(manifest.entries ?? {}, key) ? "manifest" : "package";
+  const requested = new Map<string, ReleaseEntry>();
   for (const key of Object.keys(manifest.entries ?? {})) {
-    add(resolveReleaseEntry(folder, key, `${key}.js`, exports, "manifest entry"));
+    requested.set(key, resolveReleaseEntry(folder, key, `${nameOf(key)}.js`, exports, "manifest entry"));
   }
   for (const exportKey of Object.keys(exports)) {
     if (exportKey === "." || exportKey.includes("*") || !exportKey.startsWith("./")) {
       continue;
     }
     const key = exportKey.slice(2);
-    add(resolveReleaseEntry(folder, key, `${key.replaceAll("/", "-")}.js`, exports, "package entry"));
+    if (!requested.has(key)) requested.set(key, resolveReleaseEntry(folder, key, `${nameOf(key)}.js`, exports, "package entry"));
   }
-  return result;
+  const rootExact = resolve(folder, rootSource);
+  const isRootExport = (entry: ReleaseEntry): boolean =>
+    resolve(folder, entry.source) === rootExact && slotOf(entry.key) === "package" && entry.key === "index";
+
+  // Collisions count distinct files only when their published names fold together.
+  // The source path itself is compared exactly, so case-sensitive file systems keep distinct sources.
+  const exact = [...requested.values()];
+  const colliding = new Set<string>();
+  for (const entry of exact) {
+    if (isRootExport(entry)) continue;
+    const group = exact.filter((other) =>
+      other !== entry
+      && other.outFile.toLowerCase() === entry.outFile.toLowerCase()
+      && resolve(folder, other.source) !== resolve(folder, entry.source));
+    if (group.length > 0) {
+      colliding.add(entry.key);
+      for (const other of group) colliding.add(other.key);
+    }
+  }
+  // Reserve every regular name (and the root entry) before generating a suffix.
+  const taken = new Set<string>([RELEASE_ENTRY.toLowerCase()]);
+  const chosen = new Map<string, string>();
+  for (const entry of exact) {
+    if (isRootExport(entry)) continue;
+    if (!colliding.has(entry.key)) taken.add(entry.outFile.toLowerCase());
+  }
+  for (const entry of exact) {
+    if (isRootExport(entry)) continue;
+    if (!colliding.has(entry.key)) {
+      chosen.set(entry.key, entry.outFile);
+      continue;
+    }
+    const base = nameOf(entry.key);
+    const qualifier = slotOf(entry.key) === "package" ? "export" : "entry";
+    let outFile = `${base}.${qualifier}.js`;
+    let suffix = 1;
+    while (taken.has(outFile.toLowerCase())) {
+      suffix += 1;
+      outFile = `${base}.${qualifier}-${suffix}.js`;
+    }
+    taken.add(outFile.toLowerCase());
+    chosen.set(entry.key, outFile);
+  }
+  return exact.flatMap((entry) => (isRootExport(entry) ? [] : [{ ...entry, outFile: chosen.get(entry.key) ?? entry.outFile }]));
 }
 
 export function releaseLayout(folder: string): ReleasePlan {
@@ -231,7 +261,7 @@ async function bundleEntries(entries: readonly { readonly target: string; readon
       entrypoints,
       outdir: buildDir,
       target: "bun",
-      external: ["@agent-harness/*"],
+      external: ["@agent-harness/*", "react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime"],
       format: "esm",
       splitting: entrypoints.length > 1,
       naming: { entry: "[name].[ext]", chunk: "chunks/[name]-[hash].[ext]" },

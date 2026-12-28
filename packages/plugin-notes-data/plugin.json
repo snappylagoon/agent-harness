@@ -6,5 +6,11 @@
   "author": "Agent Harness",
   "category": "data",
   "experimental": false,
-  "capabilities": []
+  "capabilities": [],
+  "entries": {
+    "Notes": {
+      "name": "notes-data",
+      "capabilities": []
+    }
+  }
 }

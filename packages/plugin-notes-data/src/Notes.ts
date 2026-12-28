@@ -1,6 +1,5 @@
-import { definePlugin } from "@agent-harness/kernel";
-import { dataOf } from "@agent-harness/plugin-data";
-import type { Context } from "@agent-harness/kernel";
+import { dataOf, definePlugin } from "@agent-harness/plugin-sdk";
+import type { Context } from "@agent-harness/plugin-sdk";
 
 import { NOTES_PLUGIN, notesManifest } from "./Manifest";
 import type { INotesOptions } from "./Manifest";

@@ -372,17 +372,22 @@ export function aiAgentContextEstimatedTokens(
     }
   }
   if (base === null) {
-    const sent = withRecall(context, aiAgentContextSentMessages(context));
-    // Include the same rendered skills, system message and tool definitions
-    // as a cold request. Once the provider reports usage it already includes them.
-    const system = renderedSystem(context, aiAgentContextSystemParts(context));
-    return counter(system === null ? sent : [system, ...sent]) + toolDefinitionTokens(context.tools);
+    return aiAgentContextCountedTokens(context, counter);
   }
   const hidden = hiddenIds(context.messages);
   return (
     base +
     counter(context.messages.slice(after).filter((m) => m.role.sent && !(m.id !== null && hidden.has(m.id))))
   );
+}
+
+/** The input counted here alone, with nothing of what the provider reported: two such counts compare. */
+export function aiAgentContextCountedTokens(context: AiAgentContext, counter: AiTokenCounter = roughTokenCounter): number {
+  const sent = withRecall(context, aiAgentContextSentMessages(context));
+  // Include the same rendered skills, system message and tool definitions
+  // as a cold request. Once the provider reports usage it already includes them.
+  const system = renderedSystem(context, aiAgentContextSystemParts(context));
+  return counter(system === null ? sent : [system, ...sent]) + toolDefinitionTokens(context.tools);
 }
 
 /**

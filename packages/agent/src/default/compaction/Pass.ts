@@ -23,7 +23,7 @@ import type { StandaloneRun } from "../../operations/Standalone";
 import { summarizeTurn } from "../../operations/TurnSummaryCall";
 import type { IPromptSource } from "../../prompts/Source";
 import { KEPT_LEAD, SUMMARY_LEAD } from "../../records/Checkpoint";
-import { aiAgentContextAppended, aiAgentContextEstimatedTokens, aiAgentContextSentMessages, aiAgentContextSummaries, aiTurnSpendOperationsTokens } from "../../records/Context";
+import { aiAgentContextAppended, aiAgentContextCountedTokens, aiAgentContextEstimatedTokens, aiAgentContextSentMessages, aiAgentContextSummaries, aiTurnSpendOperationsTokens } from "../../records/Context";
 import type { AiAgentContext } from "../../records/Context";
 import {
   AiContextCompactedSchema,
@@ -309,7 +309,9 @@ export async function compactionPass(context: AiAgentContext, io: CompactionIo, 
     working = aiAgentContextAppended(working, message);
   };
 
-  const before = aiAgentContextEstimatedTokens(context);
+  // By hand, sizes before and after are compared and shown, so both are counted the same way.
+  const sizeOf = manual ? aiAgentContextCountedTokens : aiAgentContextEstimatedTokens;
+  const before = sizeOf(context);
   if (manual || before > limits.trigger) {
     const bound = storedBlock(working);
     if (bound !== null) {
@@ -318,7 +320,7 @@ export async function compactionPass(context: AiAgentContext, io: CompactionIo, 
     }
   }
 
-  const tokens = aiAgentContextEstimatedTokens(working);
+  const tokens = sizeOf(working);
   let state: CompactState = reduceCompact(COMPACT_IDLE, {
     kind: CompactEventKind.CheckRequested,
     // By hand, the block only has to be smaller than what it replaces.
@@ -549,7 +551,7 @@ export async function compactionPass(context: AiAgentContext, io: CompactionIo, 
         break;
       case CompactStateKind.Verifying: {
         // With nothing changed the count stands: a record alone would switch it from the provider's count to the rough one.
-        after = made === null && shrunk.ids.length === 0 ? tokens : aiAgentContextEstimatedTokens(withCandidate());
+        after = made === null && shrunk.ids.length === 0 ? tokens : sizeOf(withCandidate());
         dispatch({ kind: CompactEventKind.Measured, tokens: after, pruned: state.pruned });
         break;
       }

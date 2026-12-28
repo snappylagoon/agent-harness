@@ -203,7 +203,7 @@ describe("packaged bindings", () => {
       import(pathToFileURL(join(roots[name]!, file)).href) as Promise<Record<string, any>>;
 
     const agent = await load("agent", "index.js");
-    expect(agent.compactedLoop()).toBeDefined();
+    expect(agent.registryAgent).toBeDefined();
 
     const council = await load("council", "HostBindings.js");
     expect(council.getCouncilBindings().BuiltinTool).toBe(councilBindings.BuiltinTool);

@@ -2,7 +2,7 @@
 import { AiErrorCode, CommandErrorCode, InspectErrorCode, SCRIPT_TOOL_PREFIX, SKILL_TURN_TOOLS, SkillReferenceSource, DEFAULT_TOKEN_COUNT_METHOD, type TokenCountMethod, assertNever, countTexts } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { SkillOrigin } from "@agent-harness/core/SkillOrigin";
-import { CommandKind, CommandRequires, PluginCategory, PluginStatus, loadPluginManifest, manifestFolderOf, pluginKind } from "@agent-harness/kernel";
+import { CommandKind, CommandRequires, PluginCategory, PluginStatus, legacyPluginSource, loadPluginManifest, manifestFolderOf, pluginKind } from "@agent-harness/kernel";
 import type { PluginKind } from "@agent-harness/kernel";
 import type { CommandValues, ICommandArgument, ISkillEntry, IVersionApplier, PluginTrust, RegistryKey, TurnToolRow, TurnToolsQuery } from "@agent-harness/kernel";
 import type { IPluginCapabilityRow } from "../PluginGrants";
@@ -888,7 +888,8 @@ function manifestFactsOf(id: string, module: string): ManifestFacts {
   let facts = fallback;
   try {
     if (!module.startsWith("cordis:")) {
-      const path = module.startsWith("file:") ? fileURLToPath(module) : isAbsolute(module) || module.startsWith(".") ? resolve(module) : Bun.resolveSync(module, process.cwd());
+      const resolved = module.startsWith("file:") ? fileURLToPath(module) : isAbsolute(module) || module.startsWith(".") ? resolve(module) : Bun.resolveSync(module, process.cwd());
+      const path = legacyPluginSource(resolved, process.cwd()) ?? resolved;
       const folder = manifestFolderOf(path);
       const loaded = folder === undefined ? undefined : loadPluginManifest(folder);
       if (loaded?.ok === true) {

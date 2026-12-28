@@ -17,6 +17,7 @@ import { REGISTRY_CAPABILITY, capabilityDenied, declaredWires, legacyCapabilitie
 import type { IDeclaring, IGrantSource, IGuardOptions } from "./CapabilityCtx";
 import { loadPluginsConfig, parsePluginsConfig } from "./Config";
 import type { IPluginRow, IPluginRowInput } from "./Config";
+import { legacyPluginSource } from "./LegacySource";
 import {
   KernelDisposedError,
   KernelEventKind,
@@ -386,7 +387,7 @@ class Kernel implements IKernel {
         return candidate;
       }
     }
-    return undefined;
+    return legacyPluginSource(path, this.baseDir);
   }
 
   private isFileRow(module: string): boolean {

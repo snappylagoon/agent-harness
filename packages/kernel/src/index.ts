@@ -99,6 +99,7 @@ export type {
   ITraceStoreService,
 } from "./Entries";
 export { MissingExportError, bootHarness, modulesOf } from "./Boot";
+export { legacyPluginSource } from "./LegacySource";
 export type {
   IBootConfig,
   IKernel,

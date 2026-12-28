@@ -306,7 +306,7 @@ A plugins file copied before the Clock move may still name the old file rows, fo
 
 A copied row may instead name the old `Manual.ts` source.
 
-The old `packages/plugin-clock` folder no longer exists. There is **no compatibility fallback or silent redirect** for copied rows: each fails as a missing module until its `module` is updated. Keep the row `id` (`clock`) so its grants, preferences and provenance stay attached.
+The old `packages/plugin-clock` folder is gone. The kernel accepts a copied old relative row only as an explicit compatibility fallback when the original file is missing: it maps `<workspace>/packages/plugin-<id>/src/...` to `<workspace>/plugins/<id>/src/...`, anchored to the kernel base directory's workspace manifest (`package.json` declaring the official `packages/*` and `plugins/*` workspaces), and only when the destination package's `package.json` declares `@agent-harness/plugin-<id>` and the resolved file's real path stays inside that package's real `src` folder. It never falls back when the old file exists, for a missing target, wrong package identity or non-workspace anchor, or across a traversal or symlink escape; those rows still fail and need a manual update. The row keeps its original raw `module`, default user trust (kind `community`), grants and reloader behavior, watching the relocated source. Keep the row `id` (`clock`) so its grants, preferences and provenance stay attached.
 
 | Row style | Update `module` to | Resolution and trust |
 |---|---|---|

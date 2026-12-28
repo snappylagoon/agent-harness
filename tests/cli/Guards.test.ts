@@ -18,10 +18,11 @@ const PUBLIC = scoped("client-sdk|protocol", "$");
 const ACP = scoped("acp|acp-agent", "$");
 const UI_AUTHORING = scoped("plugin-ui", "(/Check|/Scaffold)?$");
 const PLUGIN_AUTHORING = scoped("plugin-lint", "$");
+const KERNEL = scoped("kernel", "$");
 
 describe("what the CLI imports", () => {
   test("only the SDK, the protocol, node and its own files, apart from the server-side entry points", () => {
-    const offenders = sources.flatMap((file) => imports(file).filter((s) => !/^(\.|node:)/.test(s) && !PUBLIC.test(s) && !SERVER_SIDE.test(s) && !ACP.test(s) && !UI_AUTHORING.test(s) && !PLUGIN_AUTHORING.test(s)).map((s) => `${file}: ${s}`));
+    const offenders = sources.flatMap((file) => imports(file).filter((s) => !/^(\.|node:)/.test(s) && !PUBLIC.test(s) && !SERVER_SIDE.test(s) && !ACP.test(s) && !UI_AUTHORING.test(s) && !PLUGIN_AUTHORING.test(s) && !KERNEL.test(s)).map((s) => `${file}: ${s}`));
     expect(offenders).toEqual([]);
   });
 
@@ -45,5 +46,13 @@ describe("what the CLI imports", () => {
 
   test("the SDK's testing entry is for tests: no production file imports it", () => {
     expect(sources.filter((file) => imports(file).some((s) => s.endsWith("/testing")))).toEqual([]);
+  });
+
+  test("the plugin lint root is imported by commands/Plugin.ts only, not its subpaths", () => {
+    expect(sources.filter((file) => imports(file).some((s) => PLUGIN_AUTHORING.test(s)))).toEqual(["commands/Plugin.ts"]);
+  });
+
+  test("the kernel root is imported by the disposable plugin runtime helper only, not its subpaths", () => {
+    expect(sources.filter((file) => imports(file).some((s) => KERNEL.test(s)))).toEqual(["commands/PluginRuntime.ts"]);
   });
 });

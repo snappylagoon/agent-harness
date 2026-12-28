@@ -1,5 +1,5 @@
-import { GrantStatus, bootHarness } from "../../../../packages/kernel/src/index";
-import type { IKernel } from "../../../../packages/kernel/src/index";
+import { GrantStatus, bootHarness, canonicalCapability, formatCapability, parseCapability } from "@agent-harness/kernel";
+import type { IKernel } from "@agent-harness/kernel";
 
-export { GrantStatus, bootHarness };
+export { GrantStatus, bootHarness, canonicalCapability, formatCapability, parseCapability };
 export type { IKernel };

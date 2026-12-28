@@ -1,4 +1,5 @@
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, watch, writeFileSync } from "node:fs";
+import type { FSWatcher } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { lintManifest, lintPlugin } from "@agent-harness/plugin-lint";
@@ -12,7 +13,7 @@ import { renderPairs } from "../Format";
 import { VERSION } from "../Version";
 import { releaseLayout, runRelease } from "./PluginPackaging";
 import type { ReleasePlan } from "./PluginPackaging";
-import { GrantStatus, bootHarness } from "./PluginRuntime";
+import { GrantStatus, bootHarness, canonicalCapability, formatCapability, parseCapability } from "./PluginRuntime";
 import type { IKernel } from "./PluginRuntime";
 
 const PLUGIN_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -395,6 +396,74 @@ function releasePlanOf(folder: string): ReleasePlan {
   }
 }
 
+const GRANT_FLAG = flag("grant", "list", "Consent once to a capability this plugin declares for this disposable run (repeatable; default closed)", { value: "<capability>" });
+
+function capabilityWire(wire: string): string | undefined {
+  const parsed = parseCapability(wire);
+  if (!parsed.ok) {
+    return undefined;
+  }
+  return formatCapability({ ...parsed, name: canonicalCapability(parsed.name) });
+}
+
+function declaredCapabilitiesOf(plan: ReleasePlan): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (const wire of plan.manifest.capabilities) {
+    const canonical = capabilityWire(wire);
+    if (canonical !== undefined) {
+      out.add(canonical);
+    }
+  }
+  return out;
+}
+
+function consentGrants(ctx: Context, plan: ReleasePlan): ReadonlySet<string> {
+  const declared = declaredCapabilitiesOf(plan);
+  const consented = new Set<string>();
+  for (const raw of ctx.flags.list("grant")) {
+    const canonical = capabilityWire(raw);
+    if (canonical === undefined) {
+      throw new UsageError(`--grant "${raw}" is not a valid capability; see the plugin capability names`);
+    }
+    if (!declared.has(canonical)) {
+      throw new UsageError(`--grant "${raw}" is not declared by plugin "${plan.id}" in plugin.json; only a capability the plugin declares can be granted`);
+    }
+    consented.add(canonical);
+  }
+  return consented;
+}
+
+function disposableGrants(planId: string, declared: ReadonlySet<string>, consented: ReadonlySet<string>, purpose: "test" | "dev") {
+  const grantedAt = Date.now();
+  return {
+    get(owner: string, bundleHash: string, capability: string) {
+      if (owner !== planId) {
+        return null;
+      }
+      const canonical = capabilityWire(capability);
+      if (canonical === undefined || !declared.has(canonical) || !consented.has(canonical)) {
+        return null;
+      }
+      return {
+        status: GrantStatus.Granted,
+        bundleHash,
+        grantedBy: `cli:plugin-${purpose}`,
+        grantedAt,
+        expiresAt: null,
+        requestId: capability,
+      };
+    },
+  };
+}
+
+function pluginEntryOf(folder: string, plan: ReleasePlan): { readonly entryFile: string; readonly entry: string } {
+  const entryFile = resolve(folder, plan.entrySource);
+  if (!existsSync(entryFile) || !statSync(entryFile).isFile()) {
+    throw new UsageError(`the entry "${plan.entrySource}" of ${folder} is not a file`);
+  }
+  return { entryFile, entry: relative(folder, entryFile).replaceAll("\\", "/") };
+}
+
 function timeoutSecondsOf(ctx: Context): number {
   const value = ctx.flags.number("timeout") ?? 120;
   if (!Number.isFinite(value) || value <= 0) {
@@ -506,19 +575,36 @@ type TestResult = {
   readonly entry: string;
   readonly status: string;
   readonly provides: readonly string[];
+  readonly grants: readonly string[];
   readonly disposed: boolean;
   readonly error?: string;
 };
 
+function testResultText(result: TestResult): string {
+  return [
+    renderPairs([
+      ["ok", result.ok],
+      ["id", result.id],
+      ["folder", result.folder],
+      ["entry", result.entry],
+      ["status", result.status],
+      ["provides", result.provides.join(", ") || "none"],
+      ["grants", result.grants.join(", ") || "none"],
+      ["disposed", result.disposed],
+    ]),
+    ...(result.error === undefined ? [] : [`error: ${result.error}`]),
+  ].join("\n");
+}
+
 const testCommand: Command = {
   path: ["plugin", "test"],
-  summary: "Validate a plugin, then mount it in a disposable kernel and dispose it cleanly",
+  summary: "Validate a plugin, then mount it in a disposable kernel and dispose it cleanly (runs local code; capabilities default closed)",
   usage: "[<folder>]",
   min: 0,
   max: 1,
   client: false,
-  flags: [...VERSION_FLAGS],
-  examples: ["agha plugin test", "agha plugin test ./my-plugin"],
+  flags: [...VERSION_FLAGS, GRANT_FLAG],
+  examples: ["agha plugin test", "agha plugin test ./my-plugin", "agha plugin test ./my-plugin --grant contribute_tools"],
   async run(ctx) {
     const folder = existingFolder(ctx.args[0] ?? ".");
     const validation = validateFolder(folder, ctx.flags.string("host-version") ?? VERSION, ctx.flags.string("sdk-version") ?? VERSION);
@@ -527,11 +613,9 @@ const testCommand: Command = {
       return EXIT.failure;
     }
     const plan = releasePlanOf(folder);
-    const entryFile = resolve(folder, plan.entrySource);
-    if (!existsSync(entryFile) || !statSync(entryFile).isFile()) {
-      throw new UsageError(`the entry "${plan.entrySource}" of ${folder} is not a file`);
-    }
-    const entry = relative(folder, entryFile).replaceAll("\\", "/");
+    const declared = declaredCapabilitiesOf(plan);
+    const consented = consentGrants(ctx, plan);
+    const { entryFile, entry } = pluginEntryOf(folder, plan);
     let kernel: IKernel | undefined;
     let status = "failed";
     let provides: string[] = [];
@@ -543,16 +627,7 @@ const testCommand: Command = {
           kernel = await bootHarness({
             safeMode: false,
             plugins: [{ id: plan.id, module: entryFile }],
-            grants: {
-              get: (_owner, bundleHash, capability) => ({
-                status: GrantStatus.Granted,
-                bundleHash,
-                grantedBy: "agha plugin test",
-                grantedAt: 1,
-                expiresAt: null,
-                requestId: capability,
-              }),
-            },
+            grants: disposableGrants(plan.id, declared, consented, "test"),
           });
           const row = kernel.snapshot().plugins.find((plugin) => plugin.id === plan.id);
           if (row === undefined) {
@@ -591,25 +666,240 @@ const testCommand: Command = {
       entry,
       status,
       provides,
+      grants: [...consented].sort(),
       disposed,
       ...(errorText === undefined ? {} : { error: safeText(errorText, 240) }),
     };
-    ctx.print(result, () =>
-      [
-        renderPairs([
-          ["ok", ok],
-          ["id", plan.id],
-          ["folder", folder],
-          ["entry", entry],
-          ["status", status],
-          ["provides", provides.join(", ") || "none"],
-          ["disposed", disposed],
-        ]),
-        ...(errorText === undefined ? [] : [`error: ${safeText(errorText, 240)}`]),
-      ].join("\n"),
-    );
+    ctx.print(result, () => testResultText(result));
     return ok ? EXIT.ok : EXIT.failure;
   },
 };
 
-export const PLUGIN_WORKFLOW_COMMANDS: readonly Command[] = [create, validate, build, testCommand];
+const DEV_DEBOUNCE_MS = 150;
+
+function isIgnoredPluginDevPath(filename: string | null | undefined): boolean {
+  if (filename === null || filename === undefined || filename === "") {
+    return false;
+  }
+  const parts = filename.replaceAll("\\", "/").replace(/^\.\//, "").split("/").filter((part) => part !== "");
+  if (parts.length === 0) {
+    return false;
+  }
+  const ignored = new Set(["node_modules", ".git", "dist", "build", "out", "coverage", ".next", ".turbo", ".cache"]);
+  return parts.some((part) => ignored.has(part) || part.startsWith(".agh-"));
+}
+
+type DevEvent =
+  | { readonly time: string; readonly kind: "started"; readonly id: string; readonly status: string; readonly provides: readonly string[]; readonly grants: readonly string[] }
+  | { readonly time: string; readonly kind: "reloaded"; readonly id: string; readonly status: "applied" | "unchanged"; readonly swaps: number; readonly ms: number }
+  | { readonly time: string; readonly kind: "rolled-back" | "failed"; readonly id: string; readonly error: string }
+  | { readonly time: string; readonly kind: "refused"; readonly id: string; readonly diagnostics: readonly Diagnostic[] };
+
+function devTime(): string {
+  return new Date().toISOString().slice(11, 19);
+}
+
+function devHuman(event: DevEvent): string {
+  switch (event.kind) {
+    case "started":
+      return `[${event.time}] started ${event.id} (${event.status})`;
+    case "reloaded":
+      return `[${event.time}] reloaded ${event.id} (${event.status}, ${event.swaps} swaps)`;
+    case "rolled-back":
+      return `[${event.time}] reload rolled back ${event.id}: ${event.error}`;
+    case "failed":
+      return `[${event.time}] reload failed ${event.id}: ${event.error}`;
+    case "refused":
+      return `[${event.time}] refused ${event.id}: ${event.diagnostics.length} ${event.diagnostics.length === 1 ? "finding" : "findings"}`;
+  }
+}
+
+const devCommand: Command = {
+  path: ["plugin", "dev"],
+  summary: "Watch a plugin and reload it in a disposable kernel (runs local code; capabilities default closed; Ctrl+C stops)",
+  usage: "[<folder>]",
+  min: 0,
+  max: 1,
+  client: false,
+  flags: [...VERSION_FLAGS, GRANT_FLAG],
+  examples: ["agha plugin dev", "agha plugin dev ./my-plugin --grant contribute_tools"],
+  async run(ctx) {
+    const folder = existingFolder(ctx.args[0] ?? ".");
+    const hostVersion = ctx.flags.string("host-version") ?? VERSION;
+    const sdkVersion = ctx.flags.string("sdk-version") ?? VERSION;
+    const validation = validateFolder(folder, hostVersion, sdkVersion);
+    if (!validation.ok) {
+      ctx.print(validation, () => validationText(validation));
+      return EXIT.failure;
+    }
+    const plan = releasePlanOf(folder);
+    const declared = declaredCapabilitiesOf(plan);
+    const consented = consentGrants(ctx, plan);
+    const grants = [...consented].sort();
+    const { entryFile, entry } = pluginEntryOf(folder, plan);
+    let kernel: IKernel;
+    try {
+      kernel = await withoutProcessOutput(() =>
+        bootHarness({
+          safeMode: false,
+          plugins: [{ id: plan.id, module: entryFile }],
+          grants: disposableGrants(plan.id, declared, consented, "dev"),
+        }),
+      );
+    } catch (error) {
+      const result: TestResult = {
+        ok: false,
+        folder,
+        id: plan.id,
+        entry,
+        status: "failed",
+        provides: [],
+        grants,
+        disposed: true,
+        error: safeText(error instanceof Error ? error.message : String(error), 240),
+      };
+      ctx.print(result, () => testResultText(result));
+      return EXIT.failure;
+    }
+    const initial = kernel.snapshot().plugins.find((plugin) => plugin.id === plan.id);
+    const initialStatus = initial?.status ?? "failed";
+    const initialError = initial?.error;
+    if (initialStatus !== "active" || initialError !== undefined) {
+      let disposed = true;
+      try {
+        await withoutProcessOutput(() => kernel.dispose());
+        disposed = kernel.snapshot().plugins.length === 0;
+      } catch {
+        disposed = false;
+      }
+      const result: TestResult = {
+        ok: false,
+        folder,
+        id: plan.id,
+        entry,
+        status: initialStatus,
+        provides: [...(initial?.provides ?? [])],
+        grants,
+        disposed,
+        ...(initialError === undefined ? {} : { error: safeText(initialError, 240) }),
+      };
+      ctx.print(result, () => testResultText(result));
+      return EXIT.failure;
+    }
+    const emit = (event: DevEvent): void => {
+      ctx.io.stdout(`${ctx.json ? JSON.stringify(event) : devHuman(event)}\n`);
+    };
+    emit({ time: devTime(), kind: "started", id: plan.id, status: initialStatus, provides: [...(initial?.provides ?? [])], grants });
+    const watchers: FSWatcher[] = [];
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    type DrainState = { readonly phase: "idle" } | { readonly phase: "draining"; readonly next: string | null };
+    let state: DrainState = { phase: "idle" };
+    const reloadOnce = async (): Promise<void> => {
+      if (ctx.io.signal?.aborted === true) {
+        return;
+      }
+      const current = validateFolder(folder, hostVersion, sdkVersion);
+      if (!current.ok) {
+        emit({ time: devTime(), kind: "refused", id: plan.id, diagnostics: current.diagnostics });
+        return;
+      }
+      let result;
+      try {
+        result = await withoutProcessOutput(() => kernel.reload(plan.id));
+      } catch (error) {
+        emit({ time: devTime(), kind: "failed", id: plan.id, error: safeText(error instanceof Error ? error.message : String(error), 240) });
+        return;
+      }
+      if (result.status === "applied" || result.status === "unchanged") {
+        emit({ time: devTime(), kind: "reloaded", id: plan.id, status: result.status, swaps: result.swaps, ms: result.ms });
+      } else {
+        emit({
+          time: devTime(),
+          kind: result.status === "rolled-back" ? "rolled-back" : "failed",
+          id: plan.id,
+          error: safeText(result.error ?? result.status, 240),
+        });
+      }
+    };
+    const drain = async (first: string): Promise<void> => {
+      if (state.phase === "draining") {
+        state = { phase: "draining", next: first };
+        return;
+      }
+      state = { phase: "draining", next: first };
+      try {
+        while (state.phase === "draining" && state.next !== null && ctx.io.signal?.aborted !== true) {
+          state = { phase: "draining", next: null };
+          await reloadOnce();
+        }
+      } finally {
+        state = { phase: "idle" };
+      }
+    };
+    const schedule = (filename: string | null | undefined): void => {
+      if (isIgnoredPluginDevPath(filename)) {
+        return;
+      }
+      clearTimeout(timer);
+      timer = setTimeout(() => void drain(filename ?? ""), DEV_DEBOUNCE_MS);
+    };
+    const addWatcher = (target: string, prefix = ""): void => {
+      if (!existsSync(target)) {
+        return;
+      }
+      const onEvent = (_event: string, filename: string | Buffer | null): void => {
+        const name = typeof filename === "string" && filename !== "" ? `${prefix}${filename.replaceAll("\\", "/")}` : `${prefix}.`;
+        schedule(name);
+      };
+      try {
+        if (statSync(target).isDirectory()) {
+          watchers.push(watch(target, { recursive: true }, onEvent));
+        } else {
+          watchers.push(watch(target, (_event, filename) => schedule(`${prefix}${typeof filename === "string" && filename !== "" ? filename.replaceAll("\\", "/") : basename(target)}`)));
+        }
+      } catch {
+        try {
+          watchers.push(watch(target, onEvent));
+        } catch {
+        }
+      }
+    };
+    try {
+      try {
+        watchers.push(watch(folder, { recursive: true }, (_event, filename) => schedule(typeof filename === "string" && filename !== "" ? filename.replaceAll("\\", "/") : ".")));
+      } catch {
+        addWatcher(join(folder, "plugin.json"), "plugin.json");
+        addWatcher(join(folder, "package.json"), "package.json");
+        if (existsSync(join(folder, "src"))) {
+          addWatcher(join(folder, "src"), "src/");
+        } else {
+          addWatcher(folder);
+        }
+      }
+      await new Promise<void>((done) => {
+        const signal = ctx.io.signal;
+        if (signal === undefined) {
+          return;
+        }
+        if (signal.aborted) {
+          done();
+        } else {
+          signal.addEventListener("abort", () => done(), { once: true });
+        }
+      });
+      return EXIT.interrupted;
+    } finally {
+      clearTimeout(timer);
+      for (const watcher of watchers.splice(0)) {
+        watcher.close();
+      }
+      try {
+        await withoutProcessOutput(() => kernel.dispose());
+      } catch (error) {
+        ctx.note(`plugin dev cleanup: ${safeText(error instanceof Error ? error.message : String(error), 160)}`);
+      }
+    }
+  },
+};
+
+export const PLUGIN_WORKFLOW_COMMANDS: readonly Command[] = [create, validate, build, testCommand, devCommand];

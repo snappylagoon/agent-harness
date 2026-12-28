@@ -152,6 +152,7 @@ describe("plugin test", () => {
       entry: "src/index.ts",
       status: "active",
       provides: [],
+      grants: [],
       disposed: true,
     });
     expect(readFileSync(applied, "utf8")).toBe("applied");
@@ -214,6 +215,60 @@ describe("plugin test", () => {
     expect(answer.error.length).toBeLessThanOrEqual(240);
     expect(answer.error).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/);
     expect(readFileSync(cleaned, "utf8")).toBe("cleaned");
+  });
+});
+
+describe("plugin test capability consent", () => {
+  async function capable(name: string, marker?: string): Promise<string> {
+    const target = await scaffold(name);
+    editJson(join(target, "plugin.json"), (manifest) => void (manifest["capabilities"] = ["contribute_tools"]));
+    writeFileSync(
+      join(target, "src", "index.ts"),
+      [
+        ...(marker === undefined ? [] : ['import { writeFileSync } from "node:fs";', `const marker = ${JSON.stringify(marker)};`]),
+        "export default {",
+        `  name: ${JSON.stringify(name)},`,
+        '  inject: ["tools"],',
+        '  capabilities: ["contribute_tools"],',
+        "  apply(ctx) {",
+        ...(marker === undefined ? [] : ['    writeFileSync(marker, "applied");']),
+        '    ctx.tools.register("cap-tool", { name: "cap-tool" }, ctx);',
+        "  },",
+        "};",
+        "",
+      ].join("\n"),
+    );
+    return target;
+  }
+
+  test("default closed: an unconsented declared capability is refused and nothing is persisted", async () => {
+    const target = await capable("capable");
+    const run = await cli(["plugin", "test", target, "--json"]);
+    expect(run.code).toBe(1);
+    const answer = run.json() as { ok: boolean; status: string; grants: string[]; disposed: boolean; error: string };
+    expect(answer).toMatchObject({ ok: false, status: "failed", grants: [], disposed: true });
+    expect(answer.error).toContain('no grant for capability "contribute_tools"');
+    expect(existsSync(join(target, "dist"))).toBe(false);
+  });
+
+  test("--grant consents once to a declared capability for this disposable run only", async () => {
+    const target = await capable("capable");
+    const run = await cli(["plugin", "test", target, "--grant", "contribute_tools", "--json"]);
+    expect(run.code, run.err || run.out).toBe(0);
+    expect(run.json()).toMatchObject({ ok: true, status: "active", grants: ["contribute_tools"], disposed: true });
+    expect(readdirSync(target).sort()).toEqual(["package.json", "plugin.json", "src", "tsconfig.json"]);
+  });
+
+  test.each([
+    { label: "a capability the plugin does not declare", grant: "contribute_skills", message: "not declared by plugin" },
+    { label: "an unknown capability", grant: "nope", message: "not a valid capability" },
+  ])("--grant refuses $label before executing the plugin", async ({ grant, message }) => {
+    const marker = join(work, `not-${grant}.txt`);
+    const target = await capable("capable", marker);
+    const run = await cli(["plugin", "test", target, "--grant", grant]);
+    expect(run.code).toBe(2);
+    expect(run.err).toContain(message);
+    expect(existsSync(marker)).toBe(false);
   });
 });
 

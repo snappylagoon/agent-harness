@@ -15,7 +15,7 @@ import {
 } from "@agent-harness/acp";
 import { AGHA_MCP_SERVER, AiErrorCode, AiStopReason, type AiContextMeasurement, type AiUsage } from "@agent-harness/core/Authoring";
 import { AiApprovalDuration, AiCallErrorKind } from "@agent-harness/core/Authoring";
-import { aiCallError } from "@agent-harness/core/generation/index";
+import { aiCallError } from "@agent-harness/core/Authoring";
 import {
   aiHarnessEnd,
   aiSessionTitled,

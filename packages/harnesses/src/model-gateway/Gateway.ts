@@ -11,10 +11,10 @@ import {
   type ChatRequest,
   type AiStreamEvent,
 } from "@agent-harness/core/Authoring";
-import { aiConversationIssue } from "@agent-harness/core/generation/Transcript";
-import { aiMessageCachePoints } from "@agent-harness/core/Messages";
+import { aiConversationIssue } from "@agent-harness/core/Authoring";
+import { aiMessageCachePoints } from "@agent-harness/core/Authoring";
 import { AiParameter, supports } from "@agent-harness/core/models/Capabilities";
-import type { AiModelCapabilities } from "@agent-harness/core/models/Capabilities";
+import type { AiModelCapabilities } from "@agent-harness/core/Authoring";
 import { GatewayRequestError, withContent } from "./Codec";
 import type { EncodeOptions, GatewayRequest, IGatewayCodec } from "./Codec";
 import { anthropicCodec, openAiChatCodec, openAiResponsesCodec } from "./codecs";

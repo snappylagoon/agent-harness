@@ -1,7 +1,7 @@
 import { type AiCallError, assertNever, AiStopReason, isAiCallError, type AiTurn, AiRole, type AiStreamEvent } from "@agent-harness/core/Authoring";
-import { isAiTurn } from "@agent-harness/core/generation/Result";
-import type { AiUsage } from "@agent-harness/core/generation/Result";
-import type { AiContent } from "@agent-harness/core/Messages";
+import { isAiTurn } from "@agent-harness/core/Authoring";
+import type { AiUsage } from "@agent-harness/core/Authoring";
+import type { AiContent } from "@agent-harness/core/Authoring";
 import type { AiTool } from "@agent-harness/core/ToolDefinition";
 import { Conversation, GatewayRequestError, argumentsOf, isRecord, promptTokens, sseData, str } from "../Codec";
 import type { EncodeOptions, GatewayFailure, GatewayRequest, IGatewayCodec } from "../Codec";

@@ -8,13 +8,13 @@ import type { AiHostPlan } from "@agent-harness/agent/Authoring";
 import { AiPermissionMode, AiShellProfile, AiToolAccess, aiPermissionSettingsEffectiveMode, conversationPrompt, promptImages, type IAiHarnessServices, type AiAgentContext, type CliReplayLimits } from "@agent-harness/agent/Authoring";
 import type { AiCliLaunch, AiCliRefusal, IAiCliModelEndpoint } from "@agent-harness/agent/Authoring";
 import { BEDROCK_CONVERSE, OLLAMA, newId, type IAiGenerator, AiStopReason, AiUsageSchema } from "@agent-harness/core/Authoring";
-import type { AiUsage } from "@agent-harness/core/generation/Result";
+import type { AiUsage } from "@agent-harness/core/Authoring";
 import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness/core/Messages";
-import type { AiContent } from "@agent-harness/core/Messages";
-import type { AiResolvedModel } from "@agent-harness/core/models/Catalogue";
+import type { AiContent } from "@agent-harness/core/Authoring";
+import type { AiResolvedModel } from "@agent-harness/core/Authoring";
 import { startModelGateway } from "../model-gateway";
 import { documentedHarnessModelLimits } from "../availability/KnownModelLimits";
-import { AGHA_MCP_SERVER, mcpToolName, ownMcpTool } from "@agent-harness/core/McpNames";
+import { AGHA_MCP_SERVER, mcpToolName, ownMcpTool } from "@agent-harness/core/Authoring";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
 

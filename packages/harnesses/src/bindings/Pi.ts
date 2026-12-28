@@ -8,10 +8,10 @@ import type { AiHostPlan } from "@agent-harness/agent/Authoring";
 import { conversationPrompt, type IAiHarnessServices, type AiAgentContext, type CliReplayLimits } from "@agent-harness/agent/Authoring";
 import type { AiCliLaunch, AiCliRefusal } from "@agent-harness/agent/Authoring";
 import { AGHA_MCP_SERVER, BEDROCK_CONVERSE, OLLAMA, AiStopReason, AiUsageSchema } from "@agent-harness/core/Authoring";
-import type { AiUsage } from "@agent-harness/core/generation/Result";
+import type { AiUsage } from "@agent-harness/core/Authoring";
 import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness/core/Messages";
-import type { AiContent } from "@agent-harness/core/Messages";
-import type { AiResolvedModel } from "@agent-harness/core/models/Catalogue";
+import type { AiContent } from "@agent-harness/core/Authoring";
+import type { AiResolvedModel } from "@agent-harness/core/Authoring";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
 

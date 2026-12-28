@@ -9,6 +9,7 @@
     "./HarnessAcp": "./src/HarnessAcp.ts",
     "./HarnessAvailability": "./src/HarnessAvailability.ts",
     "./HarnessBindings": "./src/HarnessBindings.ts",
+    "./BuildEnvironment": "./src/BuildEnvironment.ts",
     "./*": {
       "repo": "./src/*.ts"
     }

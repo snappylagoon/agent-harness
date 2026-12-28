@@ -8,9 +8,9 @@ import {
   type AiMessage,
   type AiStreamEvent,
 } from "@agent-harness/core/Authoring";
-import { isAiTurn } from "@agent-harness/core/generation/Result";
-import type { AiUsage } from "@agent-harness/core/generation/Result";
-import type { AiContent } from "@agent-harness/core/Messages";
+import { isAiTurn } from "@agent-harness/core/Authoring";
+import type { AiUsage } from "@agent-harness/core/Authoring";
+import type { AiContent } from "@agent-harness/core/Authoring";
 import type { AiTool } from "@agent-harness/core/ToolDefinition";
 
 

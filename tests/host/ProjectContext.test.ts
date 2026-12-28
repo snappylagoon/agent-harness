@@ -148,7 +148,7 @@ describe("host integration for project context and folder skills", () => {
       .join("\n\n");
     expect(systemTexts).toContain("PROJECT_RULE_MARKER: follow strict naming.");
     expect(systemTexts).toContain("CLAUDE_RULE_MARKER: keep slices vertical.");
-    expect(systemTexts).toContain("<name>orca-cli</name>");
-    expect(systemTexts).toContain("<name>wait-what</name>");
+    expect(systemTexts).toContain("available_skills:\n  - name: orca-cli");
+    expect(systemTexts).toContain("  - name: wait-what");
   });
 });

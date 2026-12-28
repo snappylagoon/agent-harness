@@ -1,5 +1,5 @@
-import { Service, definePlugin } from "@agent-harness/kernel";
-import type { Context, IProvenanceRecord } from "@agent-harness/kernel";
+import { Service, definePlugin } from "@agent-harness/plugin-sdk";
+import type { Context, IProvenanceRecord } from "@agent-harness/plugin-sdk";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";

@@ -6,5 +6,10 @@
   "author": "Agent Harness",
   "category": "data",
   "experimental": false,
-  "capabilities": []
+  "capabilities": [],
+  "entries": {
+    "Archive": {
+      "name": "trace-archive"
+    }
+  }
 }

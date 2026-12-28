@@ -12,6 +12,7 @@ import type { AsyncQueue } from "@agent-harness/agent/harness/Queue";
 import { approvalReplyOf, approvalRequestOf } from "./Approvals";
 import { CodexBinding, codexPermissionsFor } from "./Binding";
 import { codexQuotaIdentity, discoverCodexModels, hasChatGptAccount, parseCodexAccountUsage, type CodexAccountUsage, type CodexQuotaObserver } from "./Account";
+import { applyTurnSettings, isAppliedTurnSettings } from "../TurnSettings";
 import { CodexModelRouteKind, nativeCodexModelId, type CodexModelRoute } from "./Protocol";
 import { AiResolvedTextSettingsSchema, aiCallError, AiCallErrorKind, AiErrorCode, aiReasoningEffortToStandard } from "@agent-harness/core";
 import { adaptReasoningEffort } from "@agent-harness/core/ModelSelection";
@@ -90,17 +91,13 @@ export class CodexAppServerHarness extends CliHarness {
     const route = this.options.codexRoute as CodexModelRoute | undefined;
     if (route?.kind !== CodexModelRouteKind.Account) return null;
     this.accountModel = nativeCodexModelId(model) ?? route.modelId;
-    const result = AiResolvedTextSettingsSchema.safeParse({ modelId: this.accountModel ?? model, maxOutputTokens: 8192, ...values });
     this.accountEffort = null;
-    if (!result.success) return aiCallError({ kind: AiCallErrorKind.Request, code: AiErrorCode.InvalidRequest, message: "Invalid Codex account turn settings", retryable: false });
-    if (result.data.reasoning !== undefined) {
-      const models = await discoverCodexModels({ command: this.command, env: this.env });
-      const capabilities = models.find(item => item.id === this.accountModel)?.reasoning;
-      const effort = adaptReasoningEffort(result.data.reasoning, capabilities ?? {});
-      if (effort === undefined) return aiCallError({ kind: AiCallErrorKind.Request, code: AiErrorCode.InvalidRequest, message: "The selected Codex model does not advertise support for this reasoning choice", retryable: false });
-      this.accountEffort = aiReasoningEffortToStandard(effort);
-    }
-    return result.data;
+    const wanted = values.reasoning !== undefined;
+    const models = wanted ? await discoverCodexModels({ command: this.command, env: this.env }) : [];
+    const applied = applyTurnSettings({ label: "Codex", model: this.accountModel, reportedModel: this.accountModel ?? model, values, efforts: models.find(item => item.id === this.accountModel)?.reasoning ?? {}, strictEffort: true });
+    if (!isAppliedTurnSettings(applied)) return applied;
+    this.accountEffort = applied.effort;
+    return applied.settings;
   }
 
   protected override builtinsFor(step: IAiHarnessServices): string[] {

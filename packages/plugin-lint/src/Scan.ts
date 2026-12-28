@@ -470,11 +470,8 @@ function bareImportParts(specifier: string): { readonly name: string; readonly s
   let subpath: string;
   if (specifier.startsWith("@")) {
     const second = first < 0 ? -1 : specifier.indexOf("/", first + 1);
-    if (second < 0) {
-      return null;
-    }
-    name = specifier.slice(0, second);
-    subpath = specifier.slice(second + 1);
+    name = second < 0 ? specifier : specifier.slice(0, second);
+    subpath = second < 0 ? "" : specifier.slice(second + 1);
   } else {
     name = first < 0 ? specifier : specifier.slice(0, first);
     subpath = first < 0 ? "" : specifier.slice(first + 1);

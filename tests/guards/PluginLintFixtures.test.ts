@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { scan } from "@agent-harness/plugin-lint/Scan";
+import { resolveInstalledThirdParty, scan } from "@agent-harness/plugin-lint/Scan";
 import { lintPlugin } from "@agent-harness/plugin-lint/Plugin";
 import { lintManifest } from "@agent-harness/plugin-lint/Manifest";
 import type { Diagnostic, Finding } from "@agent-harness/plugin-lint/Types";
@@ -807,6 +807,87 @@ ${entrySource("fixture")}`;
 export type Used = Value;
 ${entrySource("fixture")}`;
       expect(lintPlugin(installed(src, { files, packageExtra: declared }))).toEqual([]);
+    });
+
+    describe("scoped package names and ranges", () => {
+      const SCOPED = "@scope/installed";
+      const SCOPED_VERSION = "3.1181.0";
+
+      const scopedInstalled = (
+        version: string,
+        declaredRange: string | undefined,
+        exportsMap?: Record<string, unknown>,
+      ): InstalledFixture => {
+        const store = `node_modules/.bun/@scope+installed@${version}/node_modules/@scope/installed`;
+        return {
+          ...(declaredRange === undefined ? {} : { packageExtra: { dependencies: { [SCOPED]: declaredRange } } }),
+          files: {
+            [`${store}/package.json`]: packageJson(SCOPED, {
+              version,
+              ...(exportsMap === undefined ? { main: "./dist-cjs/index.js" } : { exports: exportsMap }),
+            }),
+            [`${store}/dist-cjs/index.js`]: "export const value = 1;\n",
+            [`${store}/public.js`]: "export const value = 2;\n",
+          },
+          link: (plugin, workspace) => {
+            mkdirSync(join(plugin, "node_modules", "@scope"), { recursive: true });
+            symlinkSync(
+              join(workspace, store),
+              join(plugin, "node_modules", "@scope", "installed"),
+              process.platform === "win32" ? "junction" : "dir",
+            );
+          },
+        };
+      };
+
+      test("accepts a declared scoped runtime dependency through the Bun store public main", () => {
+        const root = installed(source(SCOPED), scopedInstalled(SCOPED_VERSION, SCOPED_VERSION));
+        const proof = resolveInstalledThirdParty(root, SCOPED);
+        expect(proof).toMatchObject({
+          kind: "installed",
+          name: SCOPED,
+          version: SCOPED_VERSION,
+        });
+        expect(proof.kind === "installed" ? proof.target : undefined).toContain(
+          `node_modules/@scope/installed/dist-cjs/index.js`,
+        );
+        const reference = scan(root).find((f) => f.specifier === SCOPED);
+        expect(reference?.origin).toBe("node_modules");
+        expect(reference?.resolved).toContain(
+          `node_modules/.bun/@scope+installed@${SCOPED_VERSION}/node_modules/@scope/installed/dist-cjs/index.js`,
+        );
+        expect(lintPlugin(root)).toEqual([]);
+      });
+
+      test("accepts an exported public subpath of a declared scoped dependency", () => {
+        const options = scopedInstalled(SCOPED_VERSION, `^${SCOPED_VERSION}`, {
+          ".": "./dist-cjs/index.js",
+          "./public": "./public.js",
+        });
+        expect(lintPlugin(installed(source(`${SCOPED}/public`), options))).toEqual([]);
+      });
+
+      test.each([
+        [
+          "an undeclared scoped dependency",
+          SCOPED,
+          scopedInstalled(SCOPED_VERSION, undefined),
+        ],
+        [
+          "a scoped dependency outside the declared range",
+          SCOPED,
+          scopedInstalled("3.1182.0", SCOPED_VERSION),
+        ],
+        [
+          "a private subpath of a scoped dependency",
+          `${SCOPED}/private`,
+          scopedInstalled(SCOPED_VERSION, SCOPED_VERSION, { ".": "./dist-cjs/index.js" }),
+        ],
+      ] as const)("rejects %s", (_name, specifier, options) => {
+        const diagnostics = lintPlugin(installed(source(specifier), options));
+        expect(diagnostics.length, "expected at least one diagnostic").toBeGreaterThan(0);
+        expect(diagnostics.some((d) => d.specifier === specifier), `no diagnostic for ${specifier} in ${JSON.stringify(diagnostics)}`).toBe(true);
+      });
     });
   });
 });

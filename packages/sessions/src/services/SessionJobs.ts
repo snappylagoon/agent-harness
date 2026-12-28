@@ -1,7 +1,7 @@
 
 import { AiAgentConfigSchema, HookEvent } from "@agent-harness/agent";
-import type { AiCaller } from "@agent-harness/core/Caller";
-import { AiCallerSchema } from "@agent-harness/core/Caller";
+import type { AiCaller } from "@agent-harness/core/Authoring";
+import { AiCallerSchema } from "@agent-harness/core/Authoring";
 import { AiMessageSchema, AiRole, TurnTrigger, aiMessageFromText, aiMessageText } from "@agent-harness/core";
 import {
   AiJobState,

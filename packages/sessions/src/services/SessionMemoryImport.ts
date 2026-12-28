@@ -1,4 +1,4 @@
-import type { AiCaller } from "@agent-harness/core/Caller";
+import type { AiCaller } from "@agent-harness/core/Authoring";
 import { SessionAction } from "../Access";
 import { effectiveAgentRef } from "../EffectiveAgent";
 import { SessionRefused } from "../Errors";

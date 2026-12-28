@@ -1,10 +1,10 @@
 
-import { newId } from "@agent-harness/core/Ids";
+import { newId } from "@agent-harness/core/Authoring";
 import type { EmbedInput } from "@agent-harness/core/Client";
 import { AiEmbeddingPurpose } from "@agent-harness/core/generation/Settings";
-import { isAiCallError } from "@agent-harness/core/generation/Result";
-import type { AiUsage } from "@agent-harness/core/generation/Result";
-import type { AiModelCapabilities } from "@agent-harness/core/models/Capabilities";
+import { isAiCallError } from "@agent-harness/core/Authoring";
+import type { AiUsage } from "@agent-harness/core/Authoring";
+import type { AiModelCapabilities } from "@agent-harness/core/Authoring";
 import type { MemoryEmbedding } from "../MemoryQuery";
 import { EmbeddingJobState, VectorOwnerKind } from "../records";
 import { billed, offeringPricesOf, recordUsage } from "../Usage";

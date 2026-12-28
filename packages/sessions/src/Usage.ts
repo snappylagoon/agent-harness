@@ -1,6 +1,6 @@
-import type { AiContextMeasurement, AiUsage } from "@agent-harness/core/generation/index";
+import type { AiContextMeasurement, AiUsage } from "@agent-harness/core/Authoring";
 import { HarnessId, type AiCallError, isResolvedModel, apportion, type AiContextComponent, type AiPricing } from "@agent-harness/core";
-import type { AiResolvedModel } from "@agent-harness/core/models/Catalogue";
+import type { AiResolvedModel } from "@agent-harness/core/Authoring";
 import { priceUsage as priceCatalogueUsage } from "@agent-harness/core/models/Pricing";
 import { decimalAdd, decimalShares } from "@agent-harness/agent";
 import { TOKEN, TOKEN_KINDS, TURN_REST, newSessionMessageContext, newSessionMessageUsage, newSessionUsageItem } from "./records/Usage";

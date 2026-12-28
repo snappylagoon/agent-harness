@@ -1,5 +1,5 @@
 
-import type { AiCaller } from "@agent-harness/core/Caller";
+import type { AiCaller } from "@agent-harness/core/Authoring";
 import { SessionAction } from "../Access";
 import type { SessionSummary } from "../records";
 import { loadSession, timelineOf } from "./Support";

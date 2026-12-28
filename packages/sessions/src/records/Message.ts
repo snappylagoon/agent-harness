@@ -1,5 +1,5 @@
-import type { AiMessage } from "@agent-harness/core/Messages";
-import "@agent-harness/agent/records/Messages";
+import type { AiMessage } from "@agent-harness/core/Authoring";
+import "@agent-harness/agent/Authoring";
 
 export type SessionMessage = {
   turnId: string;

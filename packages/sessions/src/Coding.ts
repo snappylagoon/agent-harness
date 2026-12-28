@@ -3,7 +3,7 @@ import Ajv2020 from "ajv/dist/2020";
 import { z } from "zod";
 import { HarnessId } from "@agent-harness/core";
 import { normalTags, repoTag } from "@agent-harness/core/MemoryTags";
-import { INTERNAL_HARNESS_NAME } from "@agent-harness/agent/harness/Internal";
+import { INTERNAL_HARNESS_NAME } from "@agent-harness/agent/Authoring";
 
 export const CODING_VERSION = 1;
 export const MAX_FETCH_REFS = 5;

@@ -1,5 +1,5 @@
 
-import { OperationEventKind } from "@agent-harness/core/operations/Run";
+import { OperationEventKind } from "@agent-harness/core/Authoring";
 import {
   newId,
   type IAiGenerator,

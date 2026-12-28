@@ -1,6 +1,6 @@
 
 import type { IOperationHistory, HistoryItem } from "@agent-harness/agent";
-import type { AiUsage } from "@agent-harness/core/generation/index";
+import type { AiUsage } from "@agent-harness/core/Authoring";
 import { OPERATIONS, type OperationId } from "@agent-harness/core";
 import { DEFAULT_OPERATION_RETENTION_DAYS, OperationDecidedBy, OperationRunStatus, OperationTrigger, newRunId, operationPurpose } from "@agent-harness/core/operations/Run";
 import type { OperationAttempt, OperationRun, OperationUsage } from "@agent-harness/core/operations/Run";

@@ -1,5 +1,5 @@
 import type { OperationId, AgreementReport, CalibrationBin, LatencyAndCost } from "@agent-harness/core";
-import type { OperationRunStatus } from "@agent-harness/core/operations/Run";
+import type { OperationRunStatus } from "@agent-harness/core/Authoring";
 import type { SessionOperationAttempt, SessionOperationRun } from "../records";
 
 export type OperationRunQuery = {

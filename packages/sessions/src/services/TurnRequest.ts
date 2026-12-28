@@ -1,8 +1,8 @@
 
 import { type AiAgentConfig, AiAgentConfigSchema } from "@agent-harness/agent/records/AgentConfig";
-import { type AiCaller, AiCallerSchema } from "@agent-harness/core/Caller";
+import { type AiCaller, AiCallerSchema } from "@agent-harness/core/Authoring";
 import { jsonCopy } from "@agent-harness/core/JsonCopy";
-import { type AiMessage, AiMessageSchema } from "@agent-harness/core/Messages";
+import { type AiMessage, AiMessageSchema } from "@agent-harness/core/Authoring";
 import { workspaceTags } from "../Coding";
 import { type AgentSpec, AgentSpecSchema, agentSpecDump } from "../Spec";
 

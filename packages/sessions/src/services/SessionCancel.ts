@@ -1,6 +1,6 @@
 
 import { AiCauseCode, type AiTurnCause, missingCause, safeCause, turnCause } from "@agent-harness/agent/records/Cause";
-import type { AiCaller } from "@agent-harness/core/Caller";
+import type { AiCaller } from "@agent-harness/core/Authoring";
 import { SessionAction } from "../Access";
 import { SessionNotFound } from "../Errors";
 import { emitTurnNotification } from "../Hooks";

@@ -3,9 +3,9 @@ import { isDeepStrictEqual } from "node:util";
 
 import { aiSuspensionAsked, AiExpiredSchema, AiSuspensionSchema } from "@agent-harness/agent/records/Suspension";
 import type { AiExpired, AiResolution } from "@agent-harness/agent/records/Suspension";
-import type { AiCaller } from "@agent-harness/core/Caller";
+import type { AiCaller } from "@agent-harness/core/Authoring";
 import { AiAnswerInvalid, checkAnswer } from "@agent-harness/core/ask/Answers";
-import type { AiAnswer } from "@agent-harness/core/ask/Answers";
+import type { AiAnswer } from "@agent-harness/core/Authoring";
 import { SessionAction } from "../Access";
 import { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused } from "../Errors";
 import { SessionMoveKind, SessionState, SessionTurnState, sessionTurnResuming, sessionTurnStateSuspended, sessionTurnStateTerminal } from "../records";

@@ -1,9 +1,9 @@
 
 import type { AiAgentConfig } from "@agent-harness/agent/records/AgentConfig";
 import { type AiRedirect } from "@agent-harness/agent/records/Suspension";
-import type { AiCaller } from "@agent-harness/core/Caller";
+import type { AiCaller } from "@agent-harness/core/Authoring";
 import { CONTEXT_REFERENCE_KINDS, ContextReferenceKind } from "@agent-harness/core";
-import { newId } from "@agent-harness/core/Ids";
+import { newId } from "@agent-harness/core/Authoring";
 import { jsonCopy } from "@agent-harness/core/JsonCopy";
 import { type AiContextReference, type AiMessage, AiRole, aiMessageFromText, aiMessageText, aiMessageWithCaller, aiMessageWithId, aiMessageWithReferences } from "@agent-harness/core/Messages";
 import { SessionAction } from "../Access";

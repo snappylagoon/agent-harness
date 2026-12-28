@@ -1,7 +1,7 @@
 
-import { type AiAnswer, AiAnswerSchema } from "@agent-harness/core/ask/Answers";
+import { type AiAnswer, AiAnswerSchema } from "@agent-harness/core/Authoring";
 import { AiAnswerOutcome, type AiApprovalDuration, type AiReplyInput } from "@agent-harness/core/ask/index";
-import type { AiCaller } from "@agent-harness/core/Caller";
+import type { AiCaller } from "@agent-harness/core/Authoring";
 import { jsonCopy } from "@agent-harness/core/JsonCopy";
 import { AiRole, aiMessageFromText, aiMessageWithCaller } from "@agent-harness/core/Messages";
 import { SessionAction } from "../Access";

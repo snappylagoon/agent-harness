@@ -1,6 +1,6 @@
 import { assertNever } from "@agent-harness/core";
-import type { AiMessage } from "@agent-harness/core/Messages";
-import { newId } from "@agent-harness/core/Ids";
+import type { AiMessage } from "@agent-harness/core/Authoring";
+import { newId } from "@agent-harness/core/Authoring";
 import type { Init } from "./Init";
 
 export const SessionRequestKind = {

@@ -10,7 +10,7 @@ import {
   type AiOperationCompletedEvent,
   type IAiSteerDelivery,
 } from "@agent-harness/agent";
-import type { AiEventSink } from "@agent-harness/agent/events/Emitter";
+import type { AiEventSink } from "@agent-harness/agent/Authoring";
 import {
   type AiAskAnsweredEvent,
   type AiControlAppliedEvent,
@@ -24,7 +24,7 @@ import { AsyncLock } from "@agent-harness/core/Async";
 import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
 import { assertNever, isOperationId, type AiMessage, type AiContextComponent } from "@agent-harness/core";
 import type { OperationAttempt, OperationRun } from "@agent-harness/core/operations/Run";
-import type { AiUsage } from "@agent-harness/core/generation/index";
+import type { AiUsage } from "@agent-harness/core/Authoring";
 import { SessionConflict } from "./Errors";
 import { BATCH_FLUSH_MS, BATCH_MAX_EVENTS, BatchActionKind, type BatchAction, type BatchEvent, BatchEventKind, type BatchState, batchIdle, batchStep } from "./JournalBatch";
 import { type JournalRetryPolicy, journalRetryPolicy, nextBusyDelay } from "./JournalRetry";

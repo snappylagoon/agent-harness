@@ -1,4 +1,4 @@
-import { newId } from "@agent-harness/core/Ids";
+import { newId } from "@agent-harness/core/Authoring";
 import { AgentRole } from "@agent-harness/core";
 import type { AgentDefinition } from "@agent-harness/core";
 import type { Init } from "./Init";

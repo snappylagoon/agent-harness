@@ -1,6 +1,6 @@
 import { assertNever } from "@agent-harness/protocol/Never";
-import { AiTurnOutcome } from "@agent-harness/agent/records/Outcome";
-import { newId } from "@agent-harness/core/Ids";
+import { AiTurnOutcome } from "@agent-harness/agent/Authoring";
+import { newId } from "@agent-harness/core/Authoring";
 import type { Init } from "./Init";
 import { DEFAULT_TENANT } from "./Session";
 

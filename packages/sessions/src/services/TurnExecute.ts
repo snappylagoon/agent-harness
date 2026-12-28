@@ -2,13 +2,13 @@
 import { messageInputTokens } from "@agent-harness/core/PromptTokens";
 import { resultBudget } from "./ResultBudget";
 import { AiAgentEventKind, AiMessageSource, type AiAgent, type AiAgentConfig, aiMessageWithTurnNote, operationSettings, type AiAgentResponse, type AiAgentRun } from "@agent-harness/agent";
-import type { AiAgentContext } from "@agent-harness/agent/records/Context";
+import type { AiAgentContext } from "@agent-harness/agent/Authoring";
 import { availableCheckpoints } from "../CheckpointHydrate";
 import { AiMessageAppendedEventSchema, type AiAgentEvent } from "@agent-harness/agent/events/Kinds";
 import type { IAgentAssignmentRunner } from "@agent-harness/agent";
 import type { AiRecall } from "@agent-harness/agent/records/Recall";
 import { budgeted } from "@agent-harness/agent/records/Recall";
-import type { AiApprover } from "@agent-harness/agent/tools/Approval";
+import type { AiApprover } from "@agent-harness/agent/Authoring";
 import { aiPermissionSettingsNarrowed, type AiPermissionSettings } from "@agent-harness/agent";
 import { type AiCaller, AiRole, aiMessageFromText, MEMORY_TIMING, OPERATIONS, TurnTrigger, clockTimeZone, isAiCallError, type AiMessage } from "@agent-harness/core";
 import { aiMessageWithCaller, aiMessageWithId } from "@agent-harness/core/Messages";

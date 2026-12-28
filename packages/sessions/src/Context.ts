@@ -1,6 +1,6 @@
 
 import type { AiMessage, OPERATIONS, OperationOptions } from "@agent-harness/core";
-import { messageInputTokens } from "@agent-harness/core/Tokens";
+import { messageInputTokens } from "@agent-harness/core/PromptTokens";
 import type { TurnMessages } from "./Hydrate";
 import { HistoryStrategy } from "./records/Settings";
 

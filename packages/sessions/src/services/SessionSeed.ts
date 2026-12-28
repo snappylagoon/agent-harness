@@ -1,7 +1,7 @@
 
 import { isDeepStrictEqual } from "node:util";
 
-import type { AiCaller } from "@agent-harness/core/Caller";
+import type { AiCaller } from "@agent-harness/core/Authoring";
 import type { SessionTypeSettings } from "../records";
 import { SESSION_TYPES } from "../Seed";
 import type { SessionTypeDefinition } from "../Seed";

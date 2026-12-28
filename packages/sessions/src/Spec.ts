@@ -11,7 +11,7 @@ import {
   ScreenedRuntime,
   type IAiRedactor,
 } from "@agent-harness/agent";
-import type { AiEventSink } from "@agent-harness/agent/events/Emitter";
+import type { AiEventSink } from "@agent-harness/agent/Authoring";
 import type { IAiMemoryStore } from "@agent-harness/core/Memory";
 import { AiToolAccessSchema } from "@agent-harness/agent/tools/Contract";
 import { MemoryTool } from "@agent-harness/agent/tools/Memory";

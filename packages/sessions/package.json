@@ -30,6 +30,7 @@
     "@agent-harness/core": "workspace:*",
     "@agent-harness/agent": "workspace:*",
     "@agent-harness/project-git": "workspace:*",
+    "@agent-harness/protocol": "workspace:*",
     "zod": "^4.6.7",
     "ajv": "^8.20.0"
   },

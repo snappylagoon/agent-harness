@@ -1,9 +1,9 @@
 
 import { AiAgentConfigSchema } from "@agent-harness/agent/records/AgentConfig";
 import { aiMessageSentText, assertNever, TurnTrigger } from "@agent-harness/core";
-import { type AiCaller, AiCallerKind } from "@agent-harness/core/Caller";
-import { newId } from "@agent-harness/core/Ids";
-import { type AiMessage, AiMessageSchema, AiRole } from "@agent-harness/core/Messages";
+import { type AiCaller, AiCallerKind } from "@agent-harness/core/Authoring";
+import { newId } from "@agent-harness/core/Authoring";
+import { type AiMessage, AiMessageSchema, AiRole } from "@agent-harness/core/Authoring";
 import { SessionRefused } from "../Errors";
 import {
   DEFAULT_QUEUE_COALESCE,

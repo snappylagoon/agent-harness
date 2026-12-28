@@ -1,6 +1,6 @@
 
 import type { AiAgentRun } from "@agent-harness/agent/Run";
-import { type AiCaller, type AiCallerKind } from "@agent-harness/core/Caller";
+import { type AiCaller, type AiCallerKind } from "@agent-harness/core/Authoring";
 import { type SessionRequest, SessionRequestDisposition, requestInterrupts } from "../records/Request";
 
 export interface ISessionRun {

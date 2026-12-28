@@ -8,14 +8,14 @@ import {
   aiAgentConfigOverriddenBy,
   type AiAgentConfig,
 } from "@agent-harness/agent";
-import type { AiEventSink } from "@agent-harness/agent/events/Emitter";
+import type { AiEventSink } from "@agent-harness/agent/Authoring";
 import { builtAgent } from "./Agents";
 import type { AgentForOptions, BuiltAgent, IAgentSource } from "./Agents";
 import { graphKind } from "./graphs";
 import type { Session } from "./records/Session";
 import type { SessionConfig } from "./records/Settings";
 import { cappedOutput } from "./SettingsLadder";
-import { INTERNAL_HARNESS_NAME } from "@agent-harness/agent/harness/Internal";
+import { INTERNAL_HARNESS_NAME } from "@agent-harness/agent/Authoring";
 
 
 export const INTERNAL = INTERNAL_HARNESS_NAME;

@@ -1,5 +1,5 @@
 
-import type { AiCaller } from "@agent-harness/core/Caller";
+import type { AiCaller } from "@agent-harness/core/Authoring";
 import { SessionAction } from "../Access";
 import { SessionNotFound, SessionRefused } from "../Errors";
 import type { SessionTurnTrace } from "../records";

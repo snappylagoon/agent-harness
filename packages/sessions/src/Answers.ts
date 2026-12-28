@@ -1,6 +1,6 @@
 
-import { type AiAnswer, AiAnswerSchema } from "@agent-harness/core/ask/Answers";
-import type { AiApprovalAsk, AiQuestionAsk } from "@agent-harness/core/ask/Asks";
+import { type AiAnswer, AiAnswerSchema } from "@agent-harness/core/Authoring";
+import type { AiApprovalAsk, AiQuestionAsk } from "@agent-harness/core/Authoring";
 import type { SessionRequest } from "./records/Request";
 
 type Waiting = {

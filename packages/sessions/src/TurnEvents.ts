@@ -1,4 +1,4 @@
-import type { AiCaller } from "@agent-harness/core/Caller";
+import type { AiCaller } from "@agent-harness/core/Authoring";
 import {
   RequestAppliedEventSchema,
   RequestQueuedEventSchema,

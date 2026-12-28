@@ -19,7 +19,7 @@ import { aiAgentContextSentMessages } from "@agent-harness/agent/records/Context
 import { type AiCaller, type IAiGenerator, aiMessageText, type AiMessage, OPERATIONS, shown } from "@agent-harness/core";
 import { OperationDecidedBy, OperationEventKind, OperationRunStatus, OperationSkipReason, OperationTrigger, newRunId } from "@agent-harness/core/operations/Run";
 import type { OperationAttempt, OperationRun } from "@agent-harness/core/operations/Run";
-import { FIRST_SENTENCE, firstSentence } from "@agent-harness/core/operations/Title";
+import { FIRST_SENTENCE, firstSentence } from "@agent-harness/core/Authoring";
 import { operationHistoryOf } from "../OperationRuns";
 import { hasFinalTitle, hasPlaceholderTitle } from "../AutomaticTitle";
 import type { SessionJournal } from "../SessionJournal";

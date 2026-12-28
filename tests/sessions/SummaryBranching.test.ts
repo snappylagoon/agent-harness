@@ -68,3 +68,22 @@ describe("branching from a message copies the checkpoints it fully covers", () =
     }
   });
 });
+
+describe("branching from a message copies the turn summary rows", () => {
+  test("to the new turn ids, with the same memories", async () => {
+    const w = await world();
+    await w.uow.summaries.putTurnSummary({
+      turnId: w.turns[0]!.id,
+      timelineId: w.timeline.id,
+      sessionId: w.session.id,
+      tenant: w.session.tenant,
+      summary: { content: "gist", producedBy: "test" },
+      extraction: { through: { kind: "turn" }, memoryIds: ["m1"] },
+    });
+    const branched = await branchAt(w, 1);
+    const [first, second] = await w.uow.turns.onTimeline(branched.timeline.id);
+    expect(await w.uow.summaries.turnSummariesFor([first!.id, second!.id])).toMatchObject([
+      { turnId: first!.id, sessionId: branched.session.id, content: "gist", extracted: { kind: "turn" }, memoryIds: ["m1"] },
+    ]);
+  });
+});

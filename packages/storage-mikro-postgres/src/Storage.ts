@@ -3,7 +3,7 @@ import { MikroORM } from "@mikro-orm/postgresql";
 import type { MikroORM as SqlMikroORM } from "@mikro-orm/sql";
 
 import type { IStorage, StorageCapabilities, StorageOptions } from "@agent-harness/storage";
-import { ENTITY_SCHEMAS, MikroStorage, installPgvector, installPluginVectorsPgvector, missingHotIndexes } from "@agent-harness/storage/Adapter";
+import { ENTITY_SCHEMAS, MikroStorage, installPgvector, installPluginVectorsPgvector, migrateTurnSummariesPostgres, missingHotIndexes } from "@agent-harness/storage/Adapter";
 import { listenForEvents } from "./Listen";
 
 const CAPABILITIES: StorageCapabilities = {
@@ -20,12 +20,16 @@ async function createSchema(mikro: SqlMikroORM, options: StorageOptions): Promis
   const have = new Set((await mikro.em.getConnection().execute<{ name: string }[]>(tables, [schema])).map((row) => row.name));
   const indexes = "select indexname as name from pg_indexes where schemaname = coalesce(?::text, current_schema())";
   const missingIndexes = (rows: { name: string }[]) => missingHotIndexes(new Set(rows.map(({ name }) => name)), schema);
-  if (wanted.every((name) => have.has(name)) &&
+  // The turn summary index stands for the whole version 3 change: PostgreSQL stores no schema version.
+  const current = (rows: { name: string }[]) => rows.some(({ name }) => name === "uq_session_turn_summaries_turn");
+  const stored = await mikro.em.getConnection().execute<{ name: string }[]>(indexes, [schema]);
+  if (wanted.every((name) => have.has(name)) && current(stored) &&
       missingIndexes(await mikro.em.getConnection().execute<{ name: string }[]>(indexes, [schema])).length === 0) {
     return;
   }
   await mikro.em.fork().transactional(async (em) => {
     await em.execute("select pg_advisory_xact_lock(hashtextextended(?::text, 7))", [`storage-schema:${schema ?? ""}`]);
+    await migrateTurnSummariesPostgres({ execute: async (statement) => await em.execute(statement) }, schema);
     const rows = await em.execute<{ name: string }[]>(tables, [schema]);
     const present = new Set(rows.map((row) => row.name));
     const missing = wanted.filter((name) => !present.has(name));

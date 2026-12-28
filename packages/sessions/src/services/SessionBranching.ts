@@ -11,6 +11,8 @@ import {
   newSessionSummary,
   newSessionTimeline,
   sessionTurnStateTerminal,
+  VectorOwnerKind,
+  newEmbeddingJob,
 } from "../records";
 import { endsOfTurn, writeTurnEdges } from "../TurnEdges";
 import { FileCopies } from "./SessionFileBranch";
@@ -157,10 +159,29 @@ export async function branchFromMessage(env: SessionEnv, input: BranchFromMessag
     copiedIds.set(original.id, copy.id);
     parent = copy.id;
   }
+  await copyTurnSummaries(env, branch, root.id, copiedIds);
   await copyCheckpoints(env, { sessionId: source.id, timelineId: timeline.id }, { sessionId: branch.id, timelineId: root.id }, copiedIds);
   branch.activeTimelineId = root.id;
   await uow.sessions.save(branch);
   return { session: branch, timeline: root, copiedTurns: turns.length };
+}
+
+/** Copies the turn summary rows to the copied turns. Message ids are kept by the copy, and the memories stay the same. */
+async function copyTurnSummaries(env: SessionEnv, branch: Session, timelineId: string, copiedIds: ReadonlyMap<string, string>): Promise<void> {
+  const model = sessionEmbeddingOf(env)?.model ?? null;
+  for (const one of await env.uow.summaries.turnSummariesFor([...copiedIds.keys()])) {
+    const { row, summaryStored } = await env.uow.summaries.putTurnSummary({
+      turnId: copiedIds.get(one.turnId)!,
+      timelineId,
+      sessionId: branch.id,
+      tenant: branch.tenant,
+      ...(one.content === "" ? {} : { summary: one }),
+      ...(one.extracted === null ? {} : { extraction: { through: one.extracted, memoryIds: one.memoryIds } }),
+    });
+    if (summaryStored && model !== null) {
+      await env.uow.embeddingJobs.enqueue(newEmbeddingJob({ ownerKind: VectorOwnerKind.TurnSummary, ownerId: row.id, tenant: branch.tenant, model }));
+    }
+  }
 }
 
 /**

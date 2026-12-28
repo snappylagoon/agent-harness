@@ -106,7 +106,7 @@ for (const [name, turns] of Object.entries(sessionsData)) {
     }
     if (one.summary) {
       const summary = newSessionTurnSummary({ turnId: turn.id, timelineId: timeline.id, sessionId: session.id, tenant, content: one.summary, producedBy: "live" });
-      await uow.summaries.addTurnSummary(summary);
+      await uow.summaries.putTurnSummary({ ...summary, summary: summary });
       await uow.embeddingJobs.enqueue(newEmbeddingJob({ ownerKind: VectorOwnerKind.TurnSummary, ownerId: summary.id, tenant, model }));
     }
     turnIds.push({ turnId: turn.id });

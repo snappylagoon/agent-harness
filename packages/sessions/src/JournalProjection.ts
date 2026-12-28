@@ -17,7 +17,7 @@ import { MemoryChangeAction, type SessionMemory, newSessionMemory, newSessionMem
 import { MemoryLabelOrigin, MemoryLabelPurpose, newSessionMemoryLabel } from "./records/MemoryLabel";
 import { MemoryLabelsMode } from "./records/Settings";
 import { memoryLabelsOf, registerMemoryLabel } from "./services/SessionMemoryLabels";
-import { SummaryTrigger, newSessionSummary, newSessionTurnSummary } from "./records/Summary";
+import { SummaryTrigger, newSessionSummary } from "./records/Summary";
 import { SeparatorKind, type TurnSeparator, appendTurnSeparator } from "./Separators";
 import { VectorOwnerKind, newEmbeddingJob } from "./records/Embedding";
 import type { SessionTurn } from "./records/Turn";
@@ -218,7 +218,8 @@ async function turnSummary(
   made: { readonly text: string; readonly address: string; readonly usage: Spent },
   timelineId: string,
 ): Promise<ProjectedRefs> {
-  if ((await scope.uow.summaries.turnSummary(scope.turnId, timelineId)) !== null) {
+  const [held] = await scope.uow.summaries.turnSummariesFor([scope.turnId]);
+  if (held !== undefined && held.content !== "" && held.throughMessageId === null) {
     return {};
   }
   const content = redactedText(made.text, scope.screen);
@@ -226,17 +227,16 @@ async function turnSummary(
     console.warn(`the summary of turn ${scope.turnId} is not kept: the host's screen failed on it`);
     return {};
   }
-  const kept = newSessionTurnSummary({
+  const { row: kept, summaryStored } = await scope.uow.summaries.putTurnSummary({
     turnId: scope.turnId,
     timelineId,
     sessionId: scope.sessionId,
     tenant: scope.tenant,
-    content,
-    producedBy: made.address,
-    tokenCount: made.usage.outputTokens,
-    replacedTokenCount: made.usage.inputTokens,
+    summary: { content, producedBy: made.address, tokenCount: made.usage.outputTokens, replacedTokenCount: made.usage.inputTokens },
   });
-  await scope.uow.summaries.addTurnSummary(kept);
+  if (!summaryStored) {
+    return {};
+  }
   if (scope.embeddingModel !== null) {
     await scope.uow.embeddingJobs.enqueue(
       newEmbeddingJob({ ownerKind: VectorOwnerKind.TurnSummary, ownerId: kept.id, tenant: scope.tenant, model: scope.embeddingModel }),

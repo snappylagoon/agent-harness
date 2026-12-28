@@ -12,7 +12,6 @@ import type { MemoryEmbedding, MemorySearchResult } from "@agent-harness/session
 import {
   edgeOwnerId,
   newSessionMemory,
-  newSessionTurnSummary,
   newSessionTimeline,
   newSessionType,
   newSessionTypeSettings,
@@ -212,19 +211,20 @@ steps.step(
   },
 );
 
-steps.step("the summary of turn {int} of {string} says {string}", async (world: SearchQueryWorld, position: number, name: string, content: string) => {
-  const seeded = world.seeded(name);
-  await world.uow.summaries.addTurnSummary(
-    newSessionTurnSummary({
-      turnId: world.turnOf(name, position).id,
-      timelineId: seeded.timeline.id,
-      sessionId: seeded.session.id,
-      tenant: seeded.session.tenant,
-      content,
-      producedBy: "heuristic",
-    }),
-  );
+async function writeSummary(world: SearchQueryWorld, turnId: string, timelineId: string, name: string, content: string): Promise<void> {
+  const { session } = world.seeded(name);
+  await world.uow.summaries.putTurnSummary({
+    turnId,
+    timelineId,
+    sessionId: session.id,
+    tenant: session.tenant,
+    summary: { content, producedBy: "heuristic" },
+  });
   await world.uow.commit();
+}
+
+steps.step("the summary of turn {int} of {string} says {string}", async (world: SearchQueryWorld, position: number, name: string, content: string) => {
+  await writeSummary(world, world.turnOf(name, position).id, world.seeded(name).timeline.id, name, content);
 });
 
 steps.step(
@@ -235,17 +235,13 @@ steps.step(
       seeded.other = newSessionTimeline({ sessionId: seeded.session.id });
       await world.uow.timelines.add(seeded.other);
     }
-    await world.uow.summaries.addTurnSummary(
-      newSessionTurnSummary({
-        turnId: world.turnOf(name, position).id,
-        timelineId: seeded.other.id,
-        sessionId: seeded.session.id,
-        tenant: seeded.session.tenant,
-        content,
-        producedBy: "heuristic",
-      }),
-    );
-    await world.uow.commit();
+    // A turn that only the other timeline holds, in the place of turn `position`.
+    const turn = await seedTurn(world.uow, seeded.session, seeded.other, position, {
+      tenant: seeded.session.tenant,
+      state: SessionTurnState.FinalAnswer,
+      startedAt: world.turnOf(name, position).startedAt,
+    });
+    await writeSummary(world, turn.id, seeded.other.id, name, content);
   },
 );
 
@@ -294,7 +290,7 @@ steps.step(
 
 steps.step("the summary of turn {int} of {string} has a vector of {string}", async (world: SearchQueryWorld, position: number, name: string, text: string) => {
   const seeded = world.seeded(name);
-  const summary = await world.uow.summaries.turnSummary(world.turnOf(name, position).id, seeded.timeline.id);
+  const [summary] = await world.uow.summaries.turnSummariesFor([world.turnOf(name, position).id]);
   await world.uow.vectors.write(
     newSessionVector({
       ownerKind: VectorOwnerKind.TurnSummary,

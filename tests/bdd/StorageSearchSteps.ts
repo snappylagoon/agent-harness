@@ -140,7 +140,7 @@ steps.step("a summary of the turn is written", async (world: World) => {
       content: "the user asked, the agent answered",
       producedBy: "heuristic",
     });
-    await uow.summaries.addTurnSummary(summary);
+    await uow.summaries.putTurnSummary({ ...summary, summary: summary });
     stateOf(world).summaryId = summary.id;
   });
 });
@@ -148,7 +148,7 @@ steps.step("a summary of the turn is written", async (world: World) => {
 steps.step("the second connection reads the summary of the turn with its tenant and its session", async (world: World) => {
   const store = storeOf(world);
   const uow = await store.second!.unitOfWork();
-  const found = await uow.summaries.turnSummary(store.turn!.id, store.session!.activeTimelineId!);
+  const found = (await uow.summaries.turnSummariesFor([store.turn!.id]))[0] ?? null;
   await uow.commit();
   expect(found).not.toBeNull();
   expect(found!.id).toBe(stateOf(world).summaryId!);
@@ -432,7 +432,7 @@ steps.step("a turn with two messages, a summary and a fact, each embedded and qu
   await writeTurn(store, ["m-1", "m-2"]);
   await inUnit(store, async (uow) => {
     const summary = newSessionTurnSummary({ ...turnOf(store), timelineId: store.session!.activeTimelineId!, content: "a summary", producedBy: "heuristic" });
-    await uow.summaries.addTurnSummary(summary);
+    await uow.summaries.putTurnSummary({ ...summary, summary: summary });
     const fact = factOf(store);
     await uow.memories.add(fact);
     state.summaryId = summary.id;

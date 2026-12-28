@@ -318,8 +318,7 @@ steps.step("a warning says the summary of the turn is not kept", (world: World) 
 steps.step("the summary of the turn on its timeline is the text of {int} characters, whole", async (world: World, length: number) => {
   const store = storeOf(world);
   const found = await inUnit(store, async (uow) => {
-    const session = (await uow.sessions.get(store.session!.id))!;
-    return await uow.summaries.turnSummary(store.turn!.id, session.activeTimelineId!);
+    return (await uow.summaries.turnSummariesFor([store.turn!.id]))[0] ?? null;
   });
   expect(found, "the turn has no summary on its timeline").not.toBeNull();
   expect(found!.content.length).toBe(length);
@@ -359,8 +358,7 @@ steps.step("a failure detail with free text and no screen drops the text as befo
 steps.step("the summary of the turn on its timeline reads {string}", async (world: World, text: string) => {
   const store = storeOf(world);
   const found = await inUnit(store, async (uow) => {
-    const session = (await uow.sessions.get(store.session!.id))!;
-    return await uow.summaries.turnSummary(store.turn!.id, session.activeTimelineId!);
+    return (await uow.summaries.turnSummariesFor([store.turn!.id]))[0] ?? null;
   });
   expect(found, "the turn has no summary on its timeline").not.toBeNull();
   expect(found!.content).toBe(text);
@@ -403,8 +401,7 @@ steps.step("a summary of the turn is already stored on its timeline", async (wor
   const store = storeOf(world);
   await inUnit(store, async (uow) => {
     const session = (await uow.sessions.get(store.session!.id))!;
-    await uow.summaries.addTurnSummary(
-      newSessionTurnSummary({ turnId: store.turn!.id, timelineId: session.activeTimelineId!, sessionId: session.id, tenant: session.tenant, content: "the first", producedBy: "heuristic" }),
-    );
+    const made = newSessionTurnSummary({ turnId: store.turn!.id, timelineId: session.activeTimelineId!, sessionId: session.id, tenant: session.tenant, content: "the first", producedBy: "heuristic" });
+    await uow.summaries.putTurnSummary({ ...made, summary: made });
   });
 });

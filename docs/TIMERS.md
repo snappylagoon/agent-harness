@@ -43,7 +43,7 @@ Also built: the protocol methods and REST routes (`timers.create`, `list`, `get`
 
 ## The `timer` agent tool
 
-The plugin `tools-timers` (`packages/plugin-tools/src/Timers.ts`, module `@agent-harness/plugin-tools/Timers`, tool code in `packages/sessions/src/TimerTools.ts`) gives the agent one tool, `timer`, with `op` `create`, `list` or `cancel`. It works on the timers of the chat the call runs in. Mount it with a plugins row (`{ id: "timers", module: "@agent-harness/plugin-tools/Timers" }`); it reads the `storage` seam. The tool is a write tool, so the person approves each call, and that approval is the one for the tools and the access of every firing (`create` answers with `approved`).
+The plugin `tools-timers` (`plugins/tools/src/Timers.ts`, module `@agent-harness/plugin-tools/Timers`, tool code in `packages/sessions/src/TimerTools.ts`) gives the agent one tool, `timer`, with `op` `create`, `list` or `cancel`. It works on the timers of the chat the call runs in. Mount it with a plugins row (`{ id: "timers", module: "@agent-harness/plugin-tools/Timers" }`); it reads the `storage` seam. The tool is a write tool, so the person approves each call, and that approval is the one for the tools and the access of every firing (`create` answers with `approved`).
 
 Not enforced: that the `tools` of a timer are a subset of the tools of the caller. A tool does not see the turn's tool list, so the person's approval of the call is the gate.
 

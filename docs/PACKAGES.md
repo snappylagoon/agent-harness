@@ -225,7 +225,7 @@ in the path: use `libsql:./data/app.db`, not `libsql:./app.db`.
 - `bun run typecheck` checks the root project first, then runs the `typecheck` script of every workspace across the five roots,
   one at a time (`scripts/TypecheckWorkspaces.ts`). Every tsconfig extends `tsconfig.base.json`.
 - `bun test` runs the suites in `tests/` (`bunfig.toml` sets `root = "tests"`).
-- A plugin row names a plugin by file (`./packages/plugin-tools/src/Builtin.ts`) or by package specifier
+- A plugin row names a plugin by file (`./plugins/tools/src/Builtin.ts`) or by package specifier
   (`@agent-harness/plugin-tools/Builtin`); both are bundled and hot reloaded (`docs/PLUGINS.md`).
 - Hot-reloaded plugins `require` the host's own instance of every `@agent-harness/*` package (the kernel's default
   `external`, which covers the `plugin-*` packages), so class identity holds across the plugin boundary, between plugins included.

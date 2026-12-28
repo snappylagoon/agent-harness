@@ -294,7 +294,7 @@ Per agent: `memoryAccess { scope, search, recall }` and the models of the
 **File units in session search.** `session` op `search` searches a third source, `file_units` (the pages, slides and sheets of files attached to sessions, docs/FILES.md), with the turn edges and summaries; `sources` picks the dimensions (all three by default). A hit of `kind: "file_unit"` has `session_id`, `file_id`, `unit_index`, `file_name`, `unit_label` (`page 12`, `slide 3: Title`) and no `turn_id` or `position`; its snippet starts with the file and the unit ("report.pdf, page 12: ..."); its `path` (for `glob`) is `sessions/<session_id>/files/<file_id>/<unit_index>`. All five modes work, the unit's vectors are ranked with the same per-model relevance floors, and the session visibility join, the tenant bound, the filters (session types, labels, the time the file was attached; `edge` and `timeline` do not apply), `exclude_session_ids` and the `truncated`/`bound` report are those of the other sources. `session` op `read` reads a file's units with the scope `file_units` (alone, with `file_id`, `from_unit`, `to_unit`, `limit` units a page, `max_chars` and `cursor`).
 
 The search tools (`memory` and `session`, each with ops `search` and `read`; the second is in
-[AGENT_SESSIONS.md](AGENT_SESSIONS.md)) are registered **once** by a plugin row (`tools-memory`, `packages/plugin-tools/src/Memory.ts`;
+[AGENT_SESSIONS.md](AGENT_SESSIONS.md)) are registered **once** by a plugin row (`tools-memory`, `plugins/tools/src/Memory.ts`;
 options are data, so it mounts from `config/plugins.yaml`):
 
 ```yaml
@@ -302,7 +302,7 @@ options are data, so it mounts from `config/plugins.yaml`):
   module: ./packages/plugin-seams/src/Embedding.ts
   options: { model: "bedrock-eu:amazon.titan-embed-text-v2:0" }     # none (the default), or a model; dimensions and batch beside it
 - id: memory
-  module: ./packages/plugin-tools/src/Memory.ts
+  module: ./plugins/tools/src/Memory.ts
   options:
     tenant: acme                                                    # whose facts it reads; left out: the `tenant` seam's
     scope: { agentRefs: [support-bot] }                             # the most the agent may see

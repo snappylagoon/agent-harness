@@ -1,6 +1,6 @@
 # Code review
 
-The plugin `code-review` (`packages/plugin-code-review`, module `@agent-harness/plugin-code-review/CodeReview`) keeps the record of a code review: the review, its files and its findings. It is the state side of a review the way [Open Code Review](specs/2026-12-17-open-code-review-investigation.md) does it. The plan and the open steps are in [the plan](specs/2026-12-17-code-review-plugin-plan.md). The merge gate, the depths and the memory across pushes come from [the keep list](specs/2026-12-17-pr-review-merge-gate-keep-list.md).
+The plugin `code-review` (`plugins/code-review`, module `@agent-harness/plugin-code-review/CodeReview`) keeps the record of a code review: the review, its files and its findings. It is the state side of a review the way [Open Code Review](specs/2026-12-17-open-code-review-investigation.md) does it. The plan and the open steps are in [the plan](specs/2026-12-17-code-review-plugin-plan.md). The merge gate, the depths and the memory across pushes come from [the keep list](specs/2026-12-17-pr-review-merge-gate-keep-list.md).
 
 The plugin runs no git and calls no model. A reviewing agent reads the code with its own tools (`bash`, `file_read`, `grep`) and uses the tool `review` to start a review, file findings and settle each file. A person or CI reads the same data through the public API.
 
@@ -17,7 +17,7 @@ Four collections of the plugin `code-review`, table tier, scopes `session` and `
 
 A review made in a chat is in the scope `session` with the chat's id. A review made with `project_id` is in the scope `project`. Every write leaves a change event (`plugin.code-review.findings.create`), so a reaction on `findings` can post a comment or wake an agent (docs/PLUGIN_DATA.md, "Reactions").
 
-Names: `ReviewState`, `ItemState`, `FindingState`, `FailureClass`, `FindingCategory`, `FindingSeverity` in `packages/plugin-code-review/src/Names.ts`. Import them; do not write the strings.
+Names: `ReviewState`, `ItemState`, `FindingState`, `FailureClass`, `FindingCategory`, `FindingSeverity` in `plugins/code-review/src/Names.ts`. Import them; do not write the strings.
 
 ## State machines
 

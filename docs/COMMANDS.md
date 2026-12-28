@@ -51,7 +51,7 @@ the plugins row, module and version that provides it. The id is the name a perso
 
 ## Resolution is a state machine
 
-`resolveCommand` (`packages/plugin-commands/src/Resolve.ts`) is pure: from the catalogue, the policy of the session, what the caller may do and the
+`resolveCommand` (`plugins/commands/src/Resolve.ts`) is pure: from the catalogue, the policy of the session, what the caller may do and the
 arguments it returns one `Resolution`, a discriminated union (`ResolutionKind`). It moves through fixed steps and stops at the first that refuses:
 
 ```
@@ -73,7 +73,7 @@ The host carries the result out with one exhaustive `switch` (`assertNever` from
 `details.problems`) and `command_needs_confirmation`; a resolved command is sent, run or handed back. The same resolver serves `commands.run`, `commands.list`
 and the message gate.
 
-**Arguments** (`packages/plugin-commands/src/Arguments.ts`). Positional words fill the declared arguments in order; `name=value` fills one by name (the value may be quoted); a
+**Arguments** (`plugins/commands/src/Arguments.ts`). Positional words fill the declared arguments in order; `name=value` fills one by name (the value may be quoted); a
 word may be quoted (`"two words"`), and a quote only starts a word, so an apostrophe inside stays text. The last declared argument, when it is a string, takes
 the rest of the line (`/rename My new title`). Numbers, booleans (`true`, `yes`, `on`, `1`) and enums are checked; every problem is listed with the usage hint
 (`<file> [note]`). A prompt command that declares nothing takes free text for `$ARGUMENTS`; an action or client command that declares nothing takes none.
@@ -118,7 +118,7 @@ The three that run the engine on demand (`/compact`, `/export`, `/rename` with n
 
 ### What a client command asks of the app
 
-`client_action` is one of these (`ClientAction`, `packages/plugin-commands/src/ClientActions.ts`); `arguments` carries the parsed values.
+`client_action` is one of these (`ClientAction`, `plugins/commands/src/ClientActions.ts`); `arguments` carries the parsed values.
 
 | `client_action` | Commands | The app |
 |---|---|---|

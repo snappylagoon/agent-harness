@@ -70,7 +70,7 @@ The host's `extractors` option takes `true`, a `FileExtractors`, or the options 
 ## Building
 
 ```
-bun scripts/BuildSidecar.ts <entry.ts> <out> --minify --worker packages/plugin-extractors/src/Worker.ts
+bun scripts/BuildSidecar.ts <entry.ts> <out> --minify --worker plugins/extractors/src/Worker.ts
 ```
 
 Flags: `--minify` (3 MB smaller, starts a little faster), `--sourcemap` (inline, +5 MB), `--registered-workers` (ship every worker of the registry, `WORKERS` in `packages/core/src/Workers.ts`: the extractor and the grep worker; every program build passes it), `--worker <file>` (one more extra entry, repeatable), `--target bun-<os>-<arch>` (default: this machine). The script is a script and not the bare CLI because libSQL needs a build plugin: the `libsql` package loads its native addon with a computed `require`, so the plugin rewrites that one line to a literal path and the bundler embeds the `.node` file. The script also names every entry flat, so the worker lands beside the main entry and `new URL("./Worker.ts", import.meta.url)` finds it (the file name is the worker's own).

@@ -443,24 +443,24 @@ Ambiguity is never `safe`. An ask is answered as for any tool (once, for the tur
 
 ## The issue tools: `issues`
 
-The `issues` plugin (`packages/plugin-tools/src/Issues.ts`, off by default) registers the three issue tools `issue_read`, `issue_write` and `issue_review` once (`docs/ISSUES.md`). Options: `tenant` (left out: the `tenant` seam's), `timeoutSeconds` (10) and `prefix`. It reads the `storage` seam and the `access` seam at each call. An agent uses the tools by listing them in `tools.enabled`.
+The `issues` plugin (`plugins/tools/src/Issues.ts`, off by default) registers the three issue tools `issue_read`, `issue_write` and `issue_review` once (`docs/ISSUES.md`). Options: `tenant` (left out: the `tenant` seam's), `timeoutSeconds` (10) and `prefix`. It reads the `storage` seam and the `access` seam at each call. An agent uses the tools by listing them in `tools.enabled`.
 
 ```yaml
   - id: issues
-    module: ./packages/plugin-tools/src/Issues.ts
+    module: ./plugins/tools/src/Issues.ts
     options: { tenant: default }
 ```
 
 ### The bundled plugin `issue-gate`
 
-`issue-gate` (`packages/plugin-issue-gate`, module `@agent-harness/plugin-issue-gate/IssueGate`) is the proof of `hooks_gate` with read-only host lookups (docs/PLUGIN_CAPABILITIES.md, "Proof: issue-gate"): a `pre_tool_use` gate on the catalog assignments that blocks an assignment whose `issue` is unknown or closed. It was a built-in hook of the host and is now an ordinary plugin hook; a host built without this row has no issue-first guard. The plugin also declares `delegate_options` and supplies the `issue` and `task_folder` arguments of the catalog assignments of a project chat (docs/PLUGIN_CAPABILITIES.md, "Delegate options (r1)"). With no `issue-gate` row the host has no such argument.
+`issue-gate` (`plugins/issue-gate`, module `@agent-harness/plugin-issue-gate/IssueGate`) is the proof of `hooks_gate` with read-only host lookups (docs/PLUGIN_CAPABILITIES.md, "Proof: issue-gate"): a `pre_tool_use` gate on the catalog assignments that blocks an assignment whose `issue` is unknown or closed. It was a built-in hook of the host and is now an ordinary plugin hook; a host built without this row has no issue-first guard. The plugin also declares `delegate_options` and supplies the `issue` and `task_folder` arguments of the catalog assignments of a project chat (docs/PLUGIN_CAPABILITIES.md, "Delegate options (r1)"). With no `issue-gate` row the host has no such argument.
 
 ```yaml
   - id: issue-gate
     module: "@agent-harness/plugin-issue-gate/IssueGate"
 ```
 
-The proof plugins `capability-sample` and `capability-sample-probe` (`packages/plugin-capability-sample`, rows `enabled: false`) show one plugin that uses the hooks, data, turn-tools and plugin-events seams with exact declared capabilities, and one that is refused what it did not declare (docs/PLUGIN_CAPABILITIES.md, "Proof: the capability sample").
+The proof plugins `capability-sample` and `capability-sample-probe` (`plugins/capability-sample`, rows `enabled: false`) show one plugin that uses the hooks, data, turn-tools and plugin-events seams with exact declared capabilities, and one that is refused what it did not declare (docs/PLUGIN_CAPABILITIES.md, "Proof: the capability sample").
 
 ## Known limits
 

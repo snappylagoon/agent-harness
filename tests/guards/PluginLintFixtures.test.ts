@@ -519,6 +519,16 @@ describe("lintPlugin", () => {
           },
         },
       },
+      {
+        name: "a legal wildcard declaration matching an installed version",
+        options: {
+          packageExtra: { dependencies: { [THIRD_PARTY]: "*" } },
+          files: {
+            "node_modules/third-party/package.json": packageJson(THIRD_PARTY, { version: "2.0.0", exports: { ".": "./index.js" } }),
+            "node_modules/third-party/index.js": "export const value = 1;\n",
+          },
+        },
+      },
     ];
 
     test.each(good)("accepts $name", ({ options }) => {
@@ -633,7 +643,7 @@ describe("lintPlugin", () => {
         },
       },
       {
-        name: "a declared dependency whose import condition target is missing",
+        name: "an import-first dependency export whose import condition target is missing",
         src: source(),
         specifier: THIRD_PARTY,
         options: {
@@ -641,7 +651,7 @@ describe("lintPlugin", () => {
           files: {
             "node_modules/third-party/package.json": packageJson(THIRD_PARTY, {
               version: "1.0.0",
-              exports: { ".": { default: "./index.js", import: "./missing.js" } },
+              exports: { ".": { import: "./missing.js", default: "./index.js" } },
             }),
             "node_modules/third-party/index.js": "export const value = 1;\n",
           },
@@ -706,18 +716,6 @@ ${entrySource("fixture")}`,
 void value;
 export const helper = value;
 `,
-          },
-        },
-      },
-      {
-        name: "a wildcard declaration with an unrelated installed version",
-        src: source(),
-        specifier: THIRD_PARTY,
-        options: {
-          packageExtra: { dependencies: { [THIRD_PARTY]: "*" } },
-          files: {
-            "node_modules/third-party/package.json": packageJson(THIRD_PARTY, { version: "2.0.0", exports: { ".": "./index.js" } }),
-            "node_modules/third-party/index.js": "export const value = 1;\n",
           },
         },
       },

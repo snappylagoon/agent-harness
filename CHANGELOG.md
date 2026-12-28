@@ -8,6 +8,7 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 ## [Unreleased]
 
 - Added Agent entries `./HostTools`, `./HostMcp` and `./SessionText`. Storage drivers can use `@agent-harness/storage/Adapter` and import repository types from `@agent-harness/sessions/RepositoryContracts`.
+- Added eight browser-safe Core contract entries, `@agent-harness/sessions/RepositoryRuntime` for storage adapters and `@agent-harness/harnesses/BuildEnvironment` for desktop builds.
 - Added browser-safe `@agent-harness/protocol` entries for `BuiltinTools`, `PluginCapabilities` and `TurnOutcome`. Existing Agent and Kernel imports still resolve to the same values. Kernel now exposes `./Capabilities` and `./Manifest` separately. The CLI and release script share `@agent-harness/plugin-lint/PluginRelease`.
 
 - Added the **`agent_stop`** agent tool (core, sessions, host, app): a lead stops one of its own delegates by job id or session id. Its current turn is canceled, its queued messages are dropped and a running background job ends `canceled` with the reason `its lead stopped it with agent_stop` instead of the person's `canceled by <caller>`; the delegate keeps its session, so `agent_message` can resume it. `agent_message` now refuses only a delegate a person stopped (a cancel action of a person on its last turn, or a job canceled with the person's wording). `cancelJob` takes an optional `reason`; the Agents tool topic and the `agha-orchestrator` skill list `agent_stop`. See docs/JOBS_AND_SUBAGENT_SESSIONS.md.

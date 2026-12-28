@@ -150,9 +150,11 @@
       "version": "0.1.0",
       "dependencies": {
         "@agent-harness/agent": "workspace:*",
+        "@agent-harness/api": "workspace:*",
         "@agent-harness/client-sdk": "workspace:*",
         "@agent-harness/core": "workspace:*",
         "@agent-harness/event-bus": "workspace:*",
+        "@agent-harness/harnesses": "workspace:*",
         "@agent-harness/i18n": "workspace:*",
         "@agent-harness/plugin-council": "workspace:*",
         "@agent-harness/plugin-task-board": "workspace:*",
@@ -1069,6 +1071,7 @@
         "@agent-harness/script-runner": "workspace:*",
         "@agent-harness/sessions": "workspace:*",
         "@agent-harness/storage": "workspace:*",
+        "@agent-harness/ui-sdk": "workspace:*",
       },
       "devDependencies": {
         "@types/bun": "^1.4.5",

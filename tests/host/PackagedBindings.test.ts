@@ -119,7 +119,7 @@ describe("packaged bindings", () => {
 
   test("a same-name fixture in the launch folder cannot shadow source host bindings or break shared identity", async () => {
     const launch = temp("council-shadow-launch-");
-    const shadow = join(launch, "node_modules", "@agent-harness", "plugin-council");
+    const shadow = join(launch, "node_modules", `@${HARNESS_NAME}`, "plugin-council");
     mkdirSync(join(shadow, "src"), { recursive: true });
     writeFileSync(join(shadow, "package.json"), JSON.stringify({
       name: "@agent-harness/plugin-council",

@@ -4,6 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
+
 import {
   LINT_ENTRY,
   LINT_NAME,
@@ -166,7 +168,7 @@ describe("bundled linter parser", () => {
 
   test("the CLI command graph bundles typescript-ast and validates a plugin from isolated JS", async () => {
     const plugin = isolatedPluginFixture();
-    const bundle = await bundled(join(ROOT, "apps", "agent-harness-cli", "src", "bin.ts"), ["playwright-core"]);
+    const bundle = await bundled(join(ROOT, "apps", `${HARNESS_NAME}-cli`, "src", "bin.ts"), ["playwright-core"]);
     expect(bundle.inputs).toContain(PARSER_FILE);
     const run = spawnSync(process.execPath, [bundle.js, "plugin", "validate", plugin, "--host-version", "0.1.0", "--sdk-version", "0.1.0"], {
       cwd: bundle.dir,

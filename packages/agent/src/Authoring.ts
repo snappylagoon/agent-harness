@@ -57,7 +57,7 @@ export { AiCauseCode, VOCABULARY, exceptionCause, missingCause, safeCause, turnC
 export type { AiTurnCause } from "./records/Cause";
 export { AiExpiredSchema, AiSuspensionSchema, aiSuspensionAsked } from "./records/Suspension";
 export type { AiExpired, AiRedirect, AiResolution, AiSuspension } from "./records/Suspension";
-export { AiToolCallState, aiToolCallMoved, aiToolCallStateTerminal } from "./tools/Call";
+export { AiToolCallSchema, AiToolCallState, aiToolCallMoved, aiToolCallStateTerminal } from "./tools/Call";
 export type { AiToolCall } from "./tools/Call";
 export { MEMORY_TOOL, MemoryOp, MemoryTool, modeSchema } from "./tools/Memory";
 export type { AiMemorySearchInput, MemoryAnswer, MemoryLookup } from "./tools/Memory";

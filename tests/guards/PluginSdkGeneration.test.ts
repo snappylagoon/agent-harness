@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import ts from "typescript-ast";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { declarationSpecifiers, sdkDeclarations } from "../../scripts/PluginSdkDeclarations";
+import { resolveSdkRoot } from "../../scripts/PluginSdkPaths";
 
 describe("SDK declaration generation", () => {
   test("shares one program across waves and caches the completed default output", () => {
@@ -140,7 +141,7 @@ const badServices: IAiHarnessServices = { ...services, generator: {} };
 });
 
 function strictConsumer(name: string, consumer: string): void {
-  const dir = resolve(import.meta.dir, "../../packages/plugin-sdk/." + name + "-check");
+  const dir = join(resolveSdkRoot("plugin"), "." + name + "-check");
   const sources = new Map([
     [resolve(dir, "index.d.ts"), sdkDeclarations()],
     [resolve(dir, "consumer.ts"), consumer],

@@ -1,13 +1,15 @@
 import { expect, test } from "bun:test";
-import { resolve } from "node:path";
-import { configurePluginDataAccess, dataOf } from "../../packages/plugin-sdk/src/PluginDataAccess";
+import { join, resolve } from "node:path";
+import { configurePluginDataAccess, dataOf } from "@agent-harness/plugin-sdk/PluginDataAccess";
 import { registerTurnTools } from "../../packages/kernel/src/TurnTools";
-import type { PluginDataAccess } from "../../packages/plugin-sdk/src/Wave7";
+import type { PluginDataAccess } from "@agent-harness/plugin-sdk/Wave7";
 import type { Context } from "@deepseek-ai/cordis";
 import { sdkBuildInputProblems } from "../../scripts/PluginSdkIsolation";
+import { resolveSdkRoot } from "../../scripts/PluginSdkPaths";
 
 // Package cwd avoids the unrelated repository database preload.
 process.chdir(resolve(import.meta.dir, "../.."));
+const PLUGIN_DATA_ACCESS_ENTRY = join(resolveSdkRoot("plugin"), "src", "PluginDataAccess.ts");
 test("data access fails closed until bootstrap and preserves the host result and refusal", () => {
   const ctx = {} as Context;
   expect(() => dataOf(ctx)).toThrow("not configured");
@@ -55,7 +57,7 @@ test.each(["packages/plugin-data/src/DataService.ts", "packages/plugin-capabilit
 test("the data seam bundles without a plugin or host runtime", async () => {
   const inputs: string[] = [];
   const result = await Bun.build({
-    entrypoints: [resolve("packages/plugin-sdk/src/PluginDataAccess.ts")], target: "bun", format: "esm",
+    entrypoints: [PLUGIN_DATA_ACCESS_ENTRY], target: "bun", format: "esm",
     plugins: [{ name: "wave7-data-inputs", setup(build) {
       build.onLoad({ filter: /./ }, args => { inputs.push(args.path); return undefined; });
     } }],

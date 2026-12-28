@@ -1,16 +1,18 @@
 import { expect, test } from "bun:test";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { readFileSync } from "node:fs";
 import { wave9HostImports, verifyWave9ContractSyntax, WAVE9_HOST, WAVE9_PACKAGES } from "../../scripts/PluginSdkWave9Inventory";
+import { resolveSdkRoot } from "../../scripts/PluginSdkPaths";
 
 process.chdir(resolve(import.meta.dir, "../.."));
-const source = readFileSync("packages/plugin-sdk/src/Wave9.ts", "utf8");
+const SDK_ROOT = resolveSdkRoot("plugin");
+const source = readFileSync(join(SDK_ROOT, "src", "Wave9.ts"), "utf8");
 const hostSource = readFileSync(WAVE9_HOST, "utf8");
 
 test("Wave 9 contracts erase and stay absent from SDK runtime exports", () => {
   const transpiler = new Bun.Transpiler({ loader: "ts" });
   expect(transpiler.transformSync(source).trim()).toBe("");
-  const runtime = transpiler.transformSync(readFileSync("packages/plugin-sdk/src/index.ts", "utf8"));
+  const runtime = transpiler.transformSync(readFileSync(join(SDK_ROOT, "src", "index.ts"), "utf8"));
   for (const name of ["Wave9", ...Object.values(WAVE9_PACKAGES)]) expect(runtime).not.toContain(name);
   expect(() => verifyWave9ContractSyntax(source)).not.toThrow();
 });

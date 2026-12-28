@@ -8,9 +8,10 @@ import { pathToFileURL } from "node:url";
 import ts from "typescript-ast";
 
 import * as hostSlots from "../../packages/agent/src/Slots";
-import type { HostLimitBindings } from "../../packages/plugin-sdk/src/HostLimits";
-import * as sourceProviders from "../../packages/plugin-sdk/src/Providers";
+import type { HostLimitBindings } from "@agent-harness/plugin-sdk/HostLimits";
+import * as sourceProviders from "@agent-harness/plugin-sdk/Providers";
 import { declarationSpecifiers, sdkDeclarations, SDK_DECLARATION_FILE } from "../../scripts/PluginSdkDeclarations";
+import { resolveSdkRoot, resolveWorkspacePackageRoot } from "../../scripts/PluginSdkPaths";
 import { CORDIS, runRelease, sdkBuildInputProblemsFromMetafile } from "../../scripts/PluginSdkRelease";
 import { verifySdkTypes } from "../../scripts/PluginSdkTypesCheck";
 
@@ -19,6 +20,7 @@ import { ROOT } from "./SourceScan";
 
 const scoped = (rest: string): string => `@agent-harness/${rest}`;
 const SPAWN_TIMEOUT_MS = 60_000;
+const SDK_ROOT = resolveSdkRoot("plugin", ROOT);
 
 type HostLimitSdk = {
   configureHostLimits(bindings: HostLimitBindings): void;
@@ -44,8 +46,12 @@ describe("the plugin SDK", () => {
   const project = mkdtempSync(join(tmpdir(), "plugin-sdk-consumer-"));
   for (const pkg of packageFolders()) {
     const name = readPackageJson(pkg).name;
+    const resolved = resolveWorkspacePackageRoot(name, ROOT);
+    if (!resolved.ok) {
+      throw new Error(resolved.problems.join("; "));
+    }
     mkdirSync(dirname(join(project, "node_modules", name)), { recursive: true });
-    symlinkSync(join(ROOT, "packages", pkg), join(project, "node_modules", name), "junction");
+    symlinkSync(resolved.dir, join(project, "node_modules", name), "junction");
   }
   afterAll(() => rmSync(project, { recursive: true, force: true }));
 
@@ -714,7 +720,7 @@ console.log(FileExtractionCode,FileExtractionError,FileExtractors,DEFAULT_FILE_L
   }, SPAWN_TIMEOUT_MS);
 
   test("Wave 5 authoring contracts are type-only and add no runtime dependency", () => {
-    const source = readFileSync(join(ROOT, "packages/plugin-sdk/src/Wave5.ts"), "utf8");
+    const source = readFileSync(join(SDK_ROOT, "src", "Wave5.ts"), "utf8");
     expect(new Bun.Transpiler({ loader: "ts" }).transformSync(source).trim()).toBe("");
     expect(source).not.toContain('from "@agent-harness/plugin-');
     expect(source).not.toContain('import("@agent-harness/plugin-');
@@ -745,10 +751,10 @@ console.log(FileExtractionCode,FileExtractionError,FileExtractors,DEFAULT_FILE_L
   }, SPAWN_TIMEOUT_MS);
 
   test("Wave 6 authoring contracts are type-only and add no runtime dependency", () => {
-    const source = readFileSync(join(ROOT, "packages/plugin-sdk/src/Wave6.ts"), "utf8");
+    const source = readFileSync(join(SDK_ROOT, "src", "Wave6.ts"), "utf8");
     expect(new Bun.Transpiler({ loader: "ts" }).transformSync(source).trim()).toBe("");
     expect(source).not.toContain("@agent-harness/plugin-");
-    expect(readFileSync(join(ROOT, "packages/plugin-sdk/src/index.ts"), "utf8")).toContain('export type * from "./Wave6"');
+    expect(readFileSync(join(SDK_ROOT, "src", "index.ts"), "utf8")).toContain('export type * from "./Wave6"');
   });
 
 });

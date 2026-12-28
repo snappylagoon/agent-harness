@@ -1,9 +1,11 @@
 import { expect, test } from "bun:test";
-import { resolve } from "node:path";
-import * as host from "../../packages/plugin-sdk/src/Wave8Host";
+import { join, resolve } from "node:path";
+import * as host from "@agent-harness/plugin-sdk/Wave8Host";
 import { sdkBuildInputProblems } from "../../scripts/PluginSdkIsolation";
+import { resolveSdkRoot } from "../../scripts/PluginSdkPaths";
 
 process.chdir(resolve(import.meta.dir, "../.."));
+const WAVE8_HOST_SOURCE = join(resolveSdkRoot("plugin"), "src", "Wave8Host.ts");
 
 test("host tool constructors fail closed before bootstrap and retain supplied identity", () => {
   expect(() => new host.AiToolUnion([])).toThrow("not configured");
@@ -74,13 +76,13 @@ test.each(["browser-tools", "computer-tools", "dictation", "computer-use-dictati
 test("host bridge bundles with no runtime imports", async () => {
   const inputs: string[] = [];
   const result = await Bun.build({
-    entrypoints: [resolve("packages/plugin-sdk/src/Wave8Host.ts")], target: "bun", format: "esm",
+    entrypoints: [WAVE8_HOST_SOURCE], target: "bun", format: "esm",
     plugins: [{ name: "wave8-host-inputs", setup(build) {
       build.onLoad({ filter: /./ }, args => { inputs.push(args.path); return undefined; });
     } }],
   });
   expect(result.success, result.logs.map(log => log.message).join("\n")).toBe(true);
-  expect(inputs).toEqual([resolve("packages/plugin-sdk/src/Wave8Host.ts")]);
+  expect(inputs).toEqual([WAVE8_HOST_SOURCE]);
   expect(sdkBuildInputProblems(inputs)).toEqual([]);
 });
 

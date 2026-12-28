@@ -92,7 +92,12 @@ describe("resolving a held queue delivery", () => {
     expect(within(ui.row).queryByRole("button", { name: "Steer message" })).toBeNull();
     expect(within(ui.row).queryByRole("button", { name: "Edit message" })).toBeNull();
     const listed = (await ui.client.turns.queue.list({ sessionId: ui.sessionId })).items[0]!;
-    expect(listed.delivery).toEqual({ state: "uncertain", attemptId: ui.held.request.delivery?.attemptId, cause: "ambiguous_write" });
+    const delivery = ui.held.request["delivery"];
+    const attemptId =
+      typeof delivery === "object" && delivery !== null && "attemptId" in delivery && typeof delivery.attemptId === "string"
+        ? delivery.attemptId
+        : undefined;
+    expect(listed.delivery).toEqual({ state: "uncertain", attemptId, cause: "ambiguous_write" });
     expect(JSON.stringify(listed)).not.toContain("internal-owner");
 
     fireEvent.click(within(ui.row).getByRole("button", { name: "Dismiss uncertain message" }));

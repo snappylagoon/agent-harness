@@ -17,10 +17,11 @@ const SERVER_SIDE = scoped("api|host|core");
 const PUBLIC = scoped("client-sdk|protocol", "$");
 const ACP = scoped("acp|acp-agent", "$");
 const UI_AUTHORING = scoped("plugin-ui", "(/Check|/Scaffold)?$");
+const PLUGIN_AUTHORING = scoped("plugin-lint", "$");
 
 describe("what the CLI imports", () => {
   test("only the SDK, the protocol, node and its own files, apart from the server-side entry points", () => {
-    const offenders = sources.flatMap((file) => imports(file).filter((s) => !/^(\.|node:)/.test(s) && !PUBLIC.test(s) && !SERVER_SIDE.test(s) && !ACP.test(s) && !UI_AUTHORING.test(s)).map((s) => `${file}: ${s}`));
+    const offenders = sources.flatMap((file) => imports(file).filter((s) => !/^(\.|node:)/.test(s) && !PUBLIC.test(s) && !SERVER_SIDE.test(s) && !ACP.test(s) && !UI_AUTHORING.test(s) && !PLUGIN_AUTHORING.test(s)).map((s) => `${file}: ${s}`));
     expect(offenders).toEqual([]);
   });
 

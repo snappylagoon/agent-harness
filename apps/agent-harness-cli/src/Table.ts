@@ -15,6 +15,7 @@ import { MCP_COMMANDS } from "./commands/Mcp";
 import { MCP_VERSION_COMMANDS } from "./commands/Versions";
 import { MODEL_COMMANDS } from "./commands/Models";
 import { PLUGIN_COMMANDS } from "./commands/Plugins";
+import { PLUGIN_WORKFLOW_COMMANDS } from "./commands/Plugin";
 import { PLUGIN_DATA_COMMANDS } from "./commands/PluginData";
 import { UI_COMMANDS } from "./commands/Ui";
 import { PROMPT_COMMANDS } from "./commands/Prompts";
@@ -71,6 +72,7 @@ export const COMMANDS: readonly Command[] = [
   ...MCP_VERSION_COMMANDS,
   ...MODEL_COMMANDS,
   ...PLUGIN_COMMANDS,
+  ...PLUGIN_WORKFLOW_COMMANDS,
   ...PLUGIN_DATA_COMMANDS,
   ...PROMPT_COMMANDS,
   ...USER_PROMPT_COMMANDS,

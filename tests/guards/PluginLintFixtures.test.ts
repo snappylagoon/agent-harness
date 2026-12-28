@@ -336,6 +336,7 @@ describe("lintPlugin", () => {
       "packages/plugin-fixture/package.json": packageJson(FIXTURE_PACKAGE, {
         exports: { ".": "./src/index.ts", "./*": "./src/*.ts" },
         ...(options.peer === false ? {} : { peerDependencies: { "@agent-harness/plugin-sdk": SDK_VERSION } }),
+        ...(options.packageExtra ?? {}),
       }),
       "packages/plugin-fixture/plugin.json": manifestJson(),
       "packages/plugin-fixture/src/index.ts": src,
@@ -467,6 +468,7 @@ describe("lintPlugin", () => {
     const THIRD_PARTY = "third-party";
     const THIRD_PARTY_PACKAGE: Files = {
       "node_modules/third-party/package.json": packageJson(THIRD_PARTY, {
+        version: "1.0.0",
         exports: { ".": "./index.js", "./public": "./public.js" },
       }),
       "node_modules/third-party/index.js": "export const value = 1;\n",
@@ -475,7 +477,7 @@ describe("lintPlugin", () => {
     };
     const THIRD_PARTY_STORE = "node_modules/.bun/third-party@1.0.0/node_modules/third-party";
     const THIRD_PARTY_STORE_PACKAGE: Files = {
-      [`${THIRD_PARTY_STORE}/package.json`]: packageJson(THIRD_PARTY, { exports: { ".": "./index.js" } }),
+      [`${THIRD_PARTY_STORE}/package.json`]: packageJson(THIRD_PARTY, { version: "1.0.0", exports: { ".": "./index.js" } }),
       [`${THIRD_PARTY_STORE}/index.js`]: "export const value = 1;\n",
     };
     const declared = { dependencies: { [THIRD_PARTY]: "^1.0.0" } };
@@ -553,7 +555,7 @@ describe("lintPlugin", () => {
         options: {
           packageExtra: declared,
           files: {
-            "node_modules/third-party/package.json": packageJson(THIRD_PARTY, { exports: { "./public": "./public.js" } }),
+            "node_modules/third-party/package.json": packageJson(THIRD_PARTY, { version: "1.0.0", exports: { "./public": "./public.js" } }),
             "node_modules/third-party/index.js": "export const value = 1;\n",
             "node_modules/third-party/public.js": "export const value = 2;\n",
           },
@@ -567,7 +569,7 @@ describe("lintPlugin", () => {
           packageExtra: declared,
           files: {
             ...THIRD_PARTY_PACKAGE,
-            "other-third-party/package.json": packageJson(THIRD_PARTY, { exports: { ".": "./src/index.ts" } }),
+            "other-third-party/package.json": packageJson(THIRD_PARTY, { version: "1.0.0", exports: { ".": "./src/index.ts" } }),
             "other-third-party/src/index.ts": "export const value = 99;\n",
             "packages/plugin-fixture/tsconfig.json": json({
               compilerOptions: { baseUrl: ".", paths: { "third-party": ["../../other-third-party/src/index.ts"] } },
@@ -582,7 +584,7 @@ describe("lintPlugin", () => {
         options: {
           packageExtra: declared,
           files: {
-            "sibling/package.json": packageJson(THIRD_PARTY, { exports: { ".": "./src/index.ts" } }),
+            "sibling/package.json": packageJson(THIRD_PARTY, { version: "1.0.0", exports: { ".": "./src/index.ts" } }),
             "sibling/src/index.ts": "export const value = 7;\n",
           },
           link: (plugin, workspace) => {

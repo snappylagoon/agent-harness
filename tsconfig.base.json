@@ -99,7 +99,7 @@
         "./packages/plugin-computer-use-dictation/src/*"
       ],
       "@agent-harness/plugin-council/*": [
-        "./packages/plugin-council/src/*"
+        "./plugins/council/src/*"
       ],
       "@agent-harness/plugin-dictation/*": [
         "./packages/plugin-dictation/src/*"

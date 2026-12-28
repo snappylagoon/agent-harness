@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { AiCallerSchema } from "@agent-harness/core";
 import { CouncilRunner, RunPhase } from "@agent-harness/plugin-council";
 import type { CouncilInvocation, CouncilPort, CouncilSessionRoster } from "@agent-harness/plugin-council";
-import { MemberIsolation, MemberKind, memberIsolation, presetSchema, rosterSchema, sessionRosterSchema } from "../../packages/plugin-council/src/Config";
-import type { Member } from "../../packages/plugin-council/src/Config";
+import { MemberIsolation, MemberKind, memberIsolation, presetSchema, rosterSchema, sessionRosterSchema } from "../../plugins/council/src/Config";
+import type { Member } from "../../plugins/council/src/Config";
 
 const model = { kind: MemberKind.Model, model: "m" } as const;
 const agent = { kind: MemberKind.Agent, agentId: "a" } as const;

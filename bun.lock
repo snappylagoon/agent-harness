@@ -590,22 +590,6 @@
         "@deepseek-ai/cordis": "~4.1.0",
       },
     },
-    "packages/plugin-council": {
-      "name": "@agent-harness/plugin-council",
-      "version": "0.1.0",
-      "dependencies": {
-        "zod": "^4.6.7",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "4.1.0",
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-      "peerDependencies": {
-        "@agent-harness/plugin-sdk": "^0.1.0",
-        "@deepseek-ai/cordis": "~4.1.0",
-      },
-    },
     "packages/plugin-data": {
       "name": "@agent-harness/plugin-data",
       "version": "0.1.0",
@@ -1039,6 +1023,22 @@
         "@deepseek-ai/cordis": "^4.1.0",
       },
     },
+    "plugins/council": {
+      "name": "@agent-harness/plugin-council",
+      "version": "0.1.0",
+      "dependencies": {
+        "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@deepseek-ai/cordis": "4.1.0",
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "~4.1.0",
+      },
+    },
     "sdks/agent-harness-client-sdk": {
       "name": "@agent-harness/client-sdk",
       "version": "0.1.0",
@@ -1149,7 +1149,7 @@
 
     "@agent-harness/plugin-computer-use-dictation": ["@agent-harness/plugin-computer-use-dictation@workspace:packages/plugin-computer-use-dictation"],
 
-    "@agent-harness/plugin-council": ["@agent-harness/plugin-council@workspace:packages/plugin-council"],
+    "@agent-harness/plugin-council": ["@agent-harness/plugin-council@workspace:plugins/council"],
 
     "@agent-harness/plugin-data": ["@agent-harness/plugin-data@workspace:packages/plugin-data"],
 

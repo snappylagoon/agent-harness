@@ -26,8 +26,10 @@ export const SECRET_ENV_NAMES: readonly RegExp[] = [
   /^SSH_AUTH_SOCK$/i,
 ];
 
+export const GREP_PROGRAMS: ReadonlySet<string> = new Set(["grep", "egrep", "fgrep"]);
+
 export const SAFE_PROGRAMS: ReadonlySet<string> = new Set([
-  "ls", "dir", "cat", "type", "head", "tail", "wc", "pwd", "cd", "echo", "rg", "grep", "egrep", "fgrep", "sort", "uniq", "cut", "diff", "stat", "file", "du", "df",
+  "ls", "dir", "cat", "type", "head", "tail", "wc", "pwd", "cd", "echo", "rg", ...GREP_PROGRAMS, "sort", "uniq", "cut", "diff", "stat", "file", "du", "df",
   "tree", "basename", "dirname", "realpath", "which", "where", "whoami", "hostname", "uname", "date", "true", "false", "findstr", "more",
   "get-childitem", "gci", "get-content", "gc", "get-location", "gl", "select-string", "sls", "get-item", "gi", "test-path", "write-output", "write-host", "measure-object",
   "get-date", "get-command", "get-process", "resolve-path", "split-path", "join-path", "get-filehash",

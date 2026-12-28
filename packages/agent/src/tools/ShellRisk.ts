@@ -9,6 +9,7 @@ import {
   GIT_READ_SUBCOMMANDS,
   GIT_RISKY_ARGS,
   GIT_RISKY_SUBCOMMANDS,
+  GREP_PROGRAMS,
   PACKAGE_MANAGERS,
   PACKAGE_RISKY_VERBS,
   PIPE_SINKS,
@@ -91,7 +92,7 @@ function pathArguments(name: string, args: readonly string[]): readonly string[]
     }
     return paths;
   }
-  if (name !== "grep" && name !== "egrep" && name !== "fgrep") {
+  if (!GREP_PROGRAMS.has(name)) {
     return args;
   }
   const paths: string[] = [];

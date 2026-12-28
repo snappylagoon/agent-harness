@@ -8,22 +8,27 @@ import { ROOT } from "./SourceScan";
 
 
 const SOURCES = [...new Bun.Glob("packages/plugin-computer-tools/src/**/*.ts").scanSync({ cwd: ROOT })].map((path) => path.replaceAll("\\", "/")).sort();
-const ALLOWED = new Set(["agent", "core", "kernel"]);
-const NEVER = ["sessions", "storage", "event-bus", "host", "api", "supervisor", "plugin"];
+/** The one harness contract a plugin may reach: the plugin SDK root, never an engine package or an SDK subpath. */
+const SDK_ROOT = "@agent-harness/plugin-sdk";
+const harnessOffenders = (file: string, text: string): string[] =>
+  scanText(file, text).filter((ref) => ref.specifier !== SDK_ROOT).map((ref) => `${file}: ${ref.specifier}`);
 
 test("the plugin has sources", () => {
   expect(SOURCES.length).toBeGreaterThan(0);
 });
 
-test("the plugin imports only agent, core and kernel of the repository, and no never-list package", () => {
-  const offenders: string[] = [];
-  for (const file of SOURCES) {
-    for (const ref of scanText(file, readFileSync(`${ROOT}/${file}`, "utf8"))) {
-      const pkg = ref.target.pkg;
-      if (NEVER.some((name) => pkg === name || pkg.startsWith(`${name}-`)) || !ALLOWED.has(pkg)) offenders.push(`${file}: ${ref.specifier}`);
-    }
-  }
-  expect(offenders).toEqual([]);
+test("the plugin imports only the public plugin SDK root, never an engine package or an SDK subpath", () => {
+  expect(SOURCES.flatMap((file) => harnessOffenders(file, readFileSync(`${ROOT}/${file}`, "utf8")))).toEqual([]);
+});
+
+test.each([
+  ['import { x } from "@agent-harness/plugin-sdk";', 0],
+  ['import { x } from "@agent-harness/plugin-sdk/Tools";', 1],
+  ['import { x } from "@agent-harness/kernel";', 1],
+  ['import { x } from "@agent-harness/plugin-tools";', 1],
+  ['import "storage-mikro-libsql";', 1],
+] as const)("harness import policy for %s", (text, offenders) => {
+  expect(harnessOffenders("fixture.ts", text)).toHaveLength(offenders);
 });
 
 test("the capability string is spelled only in the kernel", () => {

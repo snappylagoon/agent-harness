@@ -89,8 +89,8 @@ plugins:
 
   # plugin bundles and the marketplace that installs them (docs/MARKETPLACE.md): `/plugin:marketplace-add`, `/plugin:install` ... Off unless these rows are here.
   # - id: marketplace
-  #   module: ./packages/plugin-marketplace/src/Marketplace.ts
+  #   module: ./plugins/marketplace/src/Marketplace.ts
   #   options: { stateDir: ./data/plugins, project: . }
   # - id: bundles
-  #   module: ./packages/plugin-marketplace/src/Bundles.ts
+  #   module: ./plugins/marketplace/src/Bundles.ts
   #   options: { stateDir: ./data/plugins, project: . }

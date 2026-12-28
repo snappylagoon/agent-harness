@@ -1,6 +1,6 @@
-# @agent-harness/plugin-ui
+# @agent-harness/plugin-marketplace
 
-Loads the `config/ui/` manifest files that put entries in the desktop app slots. It also gives the UI tools.
+Reads plugin bundles (skills and commands in one folder) and runs a marketplace that installs them.
 
 This folder is shaped like a plugin repo. It can move to its own repo later. The plan is in `docs/specs/2026-12-18-core-community-plugins-plan.md`.
 
@@ -8,9 +8,8 @@ This folder is shaped like a plugin repo. It can move to its own repo later. The
 
 The code declares these plugins. See `src/` for the exact definitions.
 
-- `ui-directory`: injects `ui`; capability `contribute_ui`.
-- `ui-plugins`: no declared capability.
-- `ui-tools`: injects `tools`; capability `contribute_tools`.
+- `bundles-directory`: injects `commands`; capability `contribute_commands`.
+- `marketplace`: injects `skills`, `commands` and `agents`; capabilities `contribute_skills`, `contribute_commands` and `contribute_agents`.
 
 ## Layout
 
@@ -32,7 +31,7 @@ A release is one folder:
 ## Build a release
 
 ```
-bun scripts/PluginRelease.ts packages/plugin-ui [--dry-run]
+bun scripts/PluginRelease.ts plugins/marketplace [--dry-run]
 ```
 
 The release goes to `dist/plugins/<id>/`. Use `--out <dir>` to change the base folder. `--dry-run` lists the files with no build and no write. The script prints one `sha256` line per file.

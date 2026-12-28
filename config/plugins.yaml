@@ -144,7 +144,7 @@ plugins:
   # Task Board core plugin (docs/ISSUES.md): owns the task board service, issue tools (issue_read, issue_write, issue_review),
   # the issue-first assignment gate and assignment options, review lifecycle, task skills, and board UI.
   - id: task-board
-    module: ./packages/plugin-task-board/src/TaskBoard.ts
+    module: ./plugins/task-board/src/TaskBoard.ts
     options: { tenant: default }
 
   # The four subagent talk tools, registered once: agent_message (a lead writes to one of its own subagents), agent_session (reads

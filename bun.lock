@@ -451,55 +451,6 @@
         "@agent-harness/script-runner": "workspace:*",
       },
     },
-    "packages/plugin-marketplace": {
-      "name": "@agent-harness/plugin-marketplace",
-      "version": "0.1.0",
-      "dependencies": {
-        "fflate": "0.8.2",
-        "zod": "^4.6.7",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "4.1.0",
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-      "peerDependencies": {
-        "@agent-harness/plugin-sdk": "^0.1.0",
-        "@deepseek-ai/cordis": "~4.1.0",
-      },
-    },
-    "packages/plugin-task-board": {
-      "name": "@agent-harness/plugin-task-board",
-      "version": "0.1.0",
-      "dependencies": {
-        "zod": "^4.6.7",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "4.1.0",
-        "@types/bun": "^1.4.5",
-        "@types/react": "^19.3.0",
-        "react": "19.3.1",
-        "typescript": "^7.0.2",
-      },
-      "peerDependencies": {
-        "@agent-harness/plugin-sdk": "^0.1.0",
-        "@deepseek-ai/cordis": "~4.1.0",
-        "react": "^19.3.1",
-      },
-    },
-    "packages/plugin-ui": {
-      "name": "@agent-harness/plugin-ui",
-      "version": "0.1.0",
-      "devDependencies": {
-        "@deepseek-ai/cordis": "4.1.0",
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-      "peerDependencies": {
-        "@agent-harness/plugin-sdk": "^0.1.0",
-        "@deepseek-ai/cordis": "~4.1.0",
-      },
-    },
     "packages/project-git": {
       "name": "@agent-harness/project-git",
       "version": "0.1.0",
@@ -848,6 +799,23 @@
         "@deepseek-ai/cordis": "^4.1.0",
       },
     },
+    "plugins/marketplace": {
+      "name": "@agent-harness/plugin-marketplace",
+      "version": "0.1.0",
+      "dependencies": {
+        "fflate": "0.8.2",
+        "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@deepseek-ai/cordis": "4.1.0",
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "~4.1.0",
+      },
+    },
     "plugins/mcp": {
       "name": "@agent-harness/plugin-mcp",
       "version": "0.1.0",
@@ -1007,6 +975,25 @@
         "@deepseek-ai/cordis": "^4.1.0",
       },
     },
+    "plugins/task-board": {
+      "name": "@agent-harness/plugin-task-board",
+      "version": "0.1.0",
+      "dependencies": {
+        "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@deepseek-ai/cordis": "4.1.0",
+        "@types/bun": "^1.4.5",
+        "@types/react": "^19.3.0",
+        "react": "19.3.1",
+        "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "~4.1.0",
+        "react": "^19.3.1",
+      },
+    },
     "plugins/tools": {
       "name": "@agent-harness/plugin-tools",
       "version": "0.1.0",
@@ -1037,6 +1024,19 @@
       "peerDependencies": {
         "@agent-harness/plugin-sdk": "^0.1.0",
         "@deepseek-ai/cordis": "^4.1.0",
+      },
+    },
+    "plugins/ui": {
+      "name": "@agent-harness/plugin-ui",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@deepseek-ai/cordis": "4.1.0",
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "~4.1.0",
       },
     },
     "sdks/agent-harness-client-sdk": {
@@ -1163,7 +1163,7 @@
 
     "@agent-harness/plugin-lint": ["@agent-harness/plugin-lint@workspace:tooling/plugin-lint"],
 
-    "@agent-harness/plugin-marketplace": ["@agent-harness/plugin-marketplace@workspace:packages/plugin-marketplace"],
+    "@agent-harness/plugin-marketplace": ["@agent-harness/plugin-marketplace@workspace:plugins/marketplace"],
 
     "@agent-harness/plugin-mcp": ["@agent-harness/plugin-mcp@workspace:plugins/mcp"],
 
@@ -1189,13 +1189,13 @@
 
     "@agent-harness/plugin-storage": ["@agent-harness/plugin-storage@workspace:plugins/storage"],
 
-    "@agent-harness/plugin-task-board": ["@agent-harness/plugin-task-board@workspace:packages/plugin-task-board"],
+    "@agent-harness/plugin-task-board": ["@agent-harness/plugin-task-board@workspace:plugins/task-board"],
 
     "@agent-harness/plugin-tools": ["@agent-harness/plugin-tools@workspace:plugins/tools"],
 
     "@agent-harness/plugin-trace": ["@agent-harness/plugin-trace@workspace:plugins/trace"],
 
-    "@agent-harness/plugin-ui": ["@agent-harness/plugin-ui@workspace:packages/plugin-ui"],
+    "@agent-harness/plugin-ui": ["@agent-harness/plugin-ui@workspace:plugins/ui"],
 
     "@agent-harness/project-git": ["@agent-harness/project-git@workspace:packages/project-git"],
 

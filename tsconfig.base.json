@@ -63,7 +63,7 @@
         "./plugins/issue-gate/src/*"
       ],
       "@agent-harness/plugin-task-board/*": [
-        "./packages/plugin-task-board/src/*"
+        "./plugins/task-board/src/*"
       ],
       "@agent-harness/plugin-notes-data/*": [
         "./plugins/notes-data/src/*"
@@ -138,7 +138,7 @@
         "./plugins/mcp/src/*"
       ],
       "@agent-harness/plugin-marketplace/*": [
-        "./packages/plugin-marketplace/src/*"
+        "./plugins/marketplace/src/*"
       ],
       "@agent-harness/plugin-providers/*": [
         "./plugins/providers/src/*"
@@ -153,7 +153,7 @@
         "./sdks/agent-harness-ui-sdk/src/*"
       ],
       "@agent-harness/plugin-ui/*": [
-        "./packages/plugin-ui/src/*"
+        "./plugins/ui/src/*"
       ],
       "@agent-harness/plugin-skills/*": [
         "./plugins/skills/src/*"

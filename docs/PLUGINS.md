@@ -68,12 +68,12 @@ Each core plugin lives in `packages/plugin-*`. The folder is shaped like the rep
 | `src/` | The sources. The entry is `src/index.ts`. |
 | `package.json` | The package name, version and exports. |
 
-A release is one folder: `plugin.json` (with `entry` set to `index.js`), the bundled entry `index.js`, and an optional `styles.css` (from the folder root or from `src/`). Packages `@agent-harness/*` stay external in the bundle.
+Each release folder contains `plugin.json` and may include `styles.css` from the folder root or `src/`. A single-entry release sets `entry` to `index.js`. A multi-entry release keeps the manifest’s `entries` and bundles each separately. For Clock, load `System.js` or `Manual.js`. Packages `@agent-harness/*` stay external in the bundle.
 
 Build a release with the script:
 
 ```
-bun scripts/PluginRelease.ts packages/plugin-clock [--out <dir>] [--dry-run] [--timeout <seconds>]
+bun scripts/PluginRelease.ts plugins/clock [--out <dir>] [--dry-run] [--timeout <seconds>]
 ```
 
 | Flag | Meaning |

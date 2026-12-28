@@ -60,3 +60,6 @@ export type {
   UiToolRunResult,
   UiToolRunner,
 } from "./Check";
+
+export { configureUiBindings } from "./HostBindings";
+export type { UiHostBindings } from "./HostBindings";

@@ -1,11 +1,11 @@
-import { AgentScope, parseAgentYaml } from "@agent-harness/core";
-import type { AgentParsed } from "@agent-harness/core";
-import { UserPromptOrigin } from "@agent-harness/kernel";
-import type { IUserPromptEntry } from "@agent-harness/kernel";
-import { AGENT_FILE_SUFFIX } from "@agent-harness/plugin-agents";
-import { UserPromptRefused, parseUserPromptFile, userPromptPaths } from "@agent-harness/plugin-prompts";
-import { readSkillFolder, skillFolders } from "@agent-harness/plugin-skills";
-import type { AiSkill } from "@agent-harness/agent";
+import { AgentScope, parseAgentYaml } from "@agent-harness/plugin-sdk";
+import type { AgentParsed } from "@agent-harness/plugin-sdk";
+import { UserPromptOrigin } from "@agent-harness/plugin-sdk";
+import type { IUserPromptEntry } from "@agent-harness/plugin-sdk";
+import { getMarketplaceBindings } from "./HostBindings";
+import { parseUserPromptFile, userPromptPaths } from "./HostBindings";
+import { readSkillFolder, skillFolders } from "./HostBindings";
+import type { AiSkill } from "@agent-harness/plugin-sdk";
 import { existsSync, lstatSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
@@ -108,20 +108,20 @@ export interface IBundleAgent {
 function agentsOf(bundle: string, targets: readonly string[], warnings: IBundleWarning[]): IBundleAgent[] {
   const files: string[] = [];
   const notAgent = (path: string): void => {
-    warnings.push({ path, message: `${path}: not loaded: an agent here is a ${AGENT_FILE_SUFFIX} file (docs/AGENTS.md)` });
+    warnings.push({ path, message: `${path}: not loaded: an agent here is a ${getMarketplaceBindings().AGENT_FILE_SUFFIX} file (docs/AGENTS.md)` });
   };
   for (const target of targets) {
     if (!existsSync(target)) {
       warnings.push({ path: target, message: `${target}: the agents path is not in the bundle` });
     } else if (statSync(target).isDirectory()) {
       for (const name of readdirSync(target).sort()) {
-        if (name.endsWith(AGENT_FILE_SUFFIX)) {
+        if (name.endsWith(getMarketplaceBindings().AGENT_FILE_SUFFIX)) {
           files.push(join(target, name));
         } else if (statSync(join(target, name)).isFile()) {
           notAgent(join(target, name));
         }
       }
-    } else if (target.endsWith(AGENT_FILE_SUFFIX)) {
+    } else if (target.endsWith(getMarketplaceBindings().AGENT_FILE_SUFFIX)) {
       files.push(target);
     } else {
       notAgent(target);
@@ -240,7 +240,7 @@ export function readBundle(folder: string): IBundle {
         const file = parseUserPromptFile(readFileSync(found.path, "utf8"), found.path, found.namespace, found.base, UserPromptOrigin.Plugin);
         prompts.push({ name: `${manifest.name}:${file.name}`, entry: file.entry });
       } catch (error) {
-        warnings.push({ path: found.path, message: error instanceof UserPromptRefused ? error.message : `${found.path}: ${error instanceof Error ? error.message : String(error)}` });
+        warnings.push({ path: found.path, message: error instanceof getMarketplaceBindings().UserPromptRefused ? error.message : `${found.path}: ${error instanceof Error ? error.message : String(error)}` });
       }
     }
   }

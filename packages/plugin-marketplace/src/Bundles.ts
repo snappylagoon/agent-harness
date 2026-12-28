@@ -1,9 +1,9 @@
-import { AgentScope } from "@agent-harness/core";
-import { definePlugin, watchFiles, PluginCapability } from "@agent-harness/kernel";
-import { agentEntryOf } from "@agent-harness/plugin-agents";
-import { bundleServerSpec } from "@agent-harness/plugin-mcp";
-import { registerSkill, skillShell } from "@agent-harness/plugin-skills";
-import type { IDynamicContext } from "@agent-harness/plugin-skills";
+import { AgentScope } from "@agent-harness/plugin-sdk";
+import { definePlugin, watchFiles, PluginCapability } from "@agent-harness/plugin-sdk";
+import { agentEntryOf } from "./HostBindings";
+import { bundleServerSpec } from "./HostBindings";
+import { registerSkill, skillShell } from "./HostBindings";
+import type { IDynamicContext } from "@agent-harness/plugin-sdk";
 import { existsSync, statSync } from "node:fs";
 
 import { BundleRefused, bundleFolders, readBundle } from "./Bundle";

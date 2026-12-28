@@ -1,8 +1,8 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
-import { newId } from "@agent-harness/core";
-import { AGENT_FILE_SUFFIX } from "@agent-harness/plugin-agents";
+import { newId } from "./HostBindings";
+import { getMarketplaceBindings } from "./HostBindings";
 import { BUNDLE_MANIFESTS, BUNDLE_NAME, bundleContents, manifestOf } from "./Bundle";
 import type { IBundleContents } from "./Bundle";
 import { CATALOGUE_FILES, MarketplaceError, MarketplaceErrorCode, safeKey, writeJson } from "./Store";
@@ -83,7 +83,7 @@ function skillFoldersUnder(root: string, depth = 0): string[] {
 
 function agentFoldersUnder(root: string, depth = 0): string[] {
   const own = readdirSync(root, { withFileTypes: true });
-  const here = own.some((entry) => entry.isFile() && entry.name.endsWith(AGENT_FILE_SUFFIX)) ? [root] : [];
+  const here = own.some((entry) => entry.isFile() && entry.name.endsWith(getMarketplaceBindings().AGENT_FILE_SUFFIX)) ? [root] : [];
   return depth >= SKILL_DEPTH
     ? here
     : [...here, ...own.filter((entry) => entry.isDirectory() && entry.name !== ".git" && entry.name !== "node_modules").sort((a, b) => a.name.localeCompare(b.name)).flatMap((entry) => agentFoldersUnder(join(root, entry.name), depth + 1))];
@@ -209,7 +209,7 @@ export class SkillImports {
       const agentFolders = skillFolders.length === 0 ? agentFoldersUnder(src) : [];
       if (skillFolders.length === 0 && agentFolders.length === 0) {
         const hint = CATALOGUE_FILES.some((file) => existsSync(join(src, file))) ? ": it is a marketplace, add it as one" : "";
-        throw new MarketplaceError(MarketplaceErrorCode.Invalid, `${source} has no SKILL.md and no ${AGENT_FILE_SUFFIX} file within ${SKILL_DEPTH} folders: it is not a skill repository${hint}`);
+        throw new MarketplaceError(MarketplaceErrorCode.Invalid, `${source} has no SKILL.md and no ${getMarketplaceBindings().AGENT_FILE_SUFFIX} file within ${SKILL_DEPTH} folders: it is not a skill repository${hint}`);
       }
       const holders = [...new Set(skillFolders.map((folder) => (folder === src ? src : dirname(folder))))].map((folder) => relative(dir, folder).split(sep).join("/"));
       const agents = agentFolders.map((folder) => relative(dir, folder).split(sep).join("/"));

@@ -1,12 +1,12 @@
+import { getUiBindings } from "./HostBindings";
 import { spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { UI_CONTRACT } from "@agent-harness/kernel";
-import { UI_PLUGIN_MANIFEST_FILE, uiPluginUnmetMessages } from "@agent-harness/protocol/wire";
-import type { UiPluginIncompatible, UiPluginValidateResult } from "@agent-harness/protocol/wire";
-import { resolveUiBunExecutable } from "@agent-harness/ui-sdk/BuildCli";
-import { UI_MODULE_PROBLEM_PREFIX, UI_MODULE_SOURCE_ENTRIES, uiModuleBuildCli } from "@agent-harness/ui-sdk/Template";
+import { uiPluginUnmetMessages } from "./HostBindings";
+import type { UiPluginIncompatible, UiPluginValidateResult } from "@agent-harness/plugin-sdk";
+import { resolveUiBunExecutable } from "./HostBindings";
+import { uiModuleBuildCli } from "./HostBindings";
 
 import { moduleFilesOf, validateFolder } from "./Store";
 import type { IHostFacts } from "./Store";
@@ -57,7 +57,7 @@ const FALLBACK_HOST_VERSION = "0.1.0";
 const NO_BUN = "a module is built with Bun and `bun` is not on the PATH: install Bun in the workspace, then call ui_plugin_read op validate again";
 
 export const defaultUiHostFacts = (hostVersion?: string): IHostFacts => ({
-  hostContract: UI_CONTRACT,
+  hostContract: getUiBindings().UI_CONTRACT,
   hostVersion: hostVersion ?? process.env["AGENT_HARNESS_VERSION"] ?? FALLBACK_HOST_VERSION,
 });
 
@@ -71,7 +71,7 @@ export const uiPluginEntriesSummary = (manifest: Readonly<Record<string, unknown
 
 export function findUiModuleSource(folder: string): string | undefined {
   const root = resolve(folder);
-  return UI_MODULE_SOURCE_ENTRIES.find((file) => existsSync(join(root, file)));
+  return getUiBindings().UI_MODULE_SOURCE_ENTRIES.find((file) => existsSync(join(root, file)));
 }
 
 export interface IRunUiModuleBuildOptions {
@@ -95,8 +95,8 @@ export async function buildUiPluginModule(folder: string, options: IRunUiModuleB
   }
   const lines = run.output
     .split(/\r?\n/)
-    .filter((line) => line.startsWith(UI_MODULE_PROBLEM_PREFIX))
-    .map((line) => line.slice(UI_MODULE_PROBLEM_PREFIX.length));
+    .filter((line) => line.startsWith(getUiBindings().UI_MODULE_PROBLEM_PREFIX))
+    .map((line) => line.slice(getUiBindings().UI_MODULE_PROBLEM_PREFIX.length));
   return run.code === 0 || lines.length > 0 ? lines : [`the module build failed (exit ${run.code}): ${run.output.trim().slice(0, 500)}`];
 }
 
@@ -143,7 +143,7 @@ function findingPathOf(folder: string, message: string, sourceFile: string | und
   if (!existsSync(folder) || !statSync(folder).isDirectory()) {
     return ".";
   }
-  return UI_PLUGIN_MANIFEST_FILE;
+  return getUiBindings().UI_PLUGIN_MANIFEST_FILE;
 }
 
 export async function buildAndCheckUiPluginFolder(folder: string, options: ICheckUiPluginOptions = {}): Promise<ICheckUiPluginResult> {
@@ -156,7 +156,7 @@ export async function buildAndCheckUiPluginFolder(folder: string, options: IChec
   const shouldBuild =
     options.build !== false &&
     source !== undefined &&
-    (check.manifest === undefined ? existsSync(join(root, UI_PLUGIN_MANIFEST_FILE)) : moduleFilesOf(check.manifest).length > 0);
+    (check.manifest === undefined ? existsSync(join(root, getUiBindings().UI_PLUGIN_MANIFEST_FILE)) : moduleFilesOf(check.manifest).length > 0);
   if (shouldBuild && check.manifest !== undefined && moduleFilesOf(check.manifest).length > 0) {
     built = true;
     buildProblems.push(...(await buildUiPluginModule(root, options)));
@@ -186,7 +186,7 @@ export async function buildAndCheckUiPluginFolder(folder: string, options: IChec
 export async function ensureUiPluginModuleBuilt(folder: string, options: IRunUiModuleBuildOptions = {}): Promise<{ readonly built: boolean; readonly problems: readonly string[] }> {
   const root = resolve(folder);
   const source = findUiModuleSource(root);
-  if (source === undefined || !existsSync(join(root, UI_PLUGIN_MANIFEST_FILE))) {
+  if (source === undefined || !existsSync(join(root, getUiBindings().UI_PLUGIN_MANIFEST_FILE))) {
     return { built: false, problems: [] };
   }
   const check = validateFolder(root, defaultUiHostFacts());

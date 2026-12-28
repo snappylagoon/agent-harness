@@ -1,9 +1,9 @@
+import { getUiBindings } from "./HostBindings";
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
-import { UI_PLUGIN_MANIFEST_FILE } from "@agent-harness/protocol/wire";
-import { uiSdkDeclarations } from "@agent-harness/ui-sdk/Declarations";
-import { UI_SDK_DECLARATION_FILE, uiComposerTemplateDir, uiModuleTemplateDir } from "@agent-harness/ui-sdk/Template";
+import { uiSdkDeclarations } from "./HostBindings";
+import { uiComposerTemplateDir, uiModuleTemplateDir } from "./HostBindings";
 
 import { UI_DOC_TEMPLATES, uiScaffoldContract } from "./Docs";
 import { UI_PLUGINS_DIR_ENV } from "./Store";
@@ -13,7 +13,7 @@ export type UiScaffoldTemplate = (typeof UI_DOC_TEMPLATES)[number];
 export const UI_SCAFFOLD_TEMPLATES: readonly UiScaffoldTemplate[] = UI_DOC_TEMPLATES;
 export const UI_PLUGIN_ID_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
 export const UI_PLUGIN_ID_MAX = 60;
-export const UI_SCAFFOLD_CONTEXT_NOTE = `${UI_SDK_DECLARATION_FILE} (the SDK types) and CONTRACT.md (the slot's contract) are read only: read them, do not edit them`;
+export { UI_SCAFFOLD_CONTEXT_NOTE } from "./HostBindings";
 
 const json = (value: unknown): string => JSON.stringify(value, null, 2);
 
@@ -67,7 +67,7 @@ export function scaffoldManifest(id: string, name: string): Record<string, unkno
 
 export function writeModuleScaffold(target: string, id: string, name: string, templateDir: string = uiModuleTemplateDir()): void {
   cpSync(templateDir, target, { recursive: true });
-  const manifestPath = join(target, UI_PLUGIN_MANIFEST_FILE);
+  const manifestPath = join(target, getUiBindings().UI_PLUGIN_MANIFEST_FILE);
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as Record<string, unknown>;
   const entries = (manifest["entries"] as Record<string, unknown>[]).map((entry) => ({ ...entry, id: `${id}.panel`, title: name }));
   writeFileSync(manifestPath, `${json({ ...manifest, id, name, entries })}\n`);
@@ -77,7 +77,7 @@ export function writeModuleScaffold(target: string, id: string, name: string, te
 }
 
 export function writeScaffoldContext(target: string, template: string): void {
-  writeFileSync(join(target, UI_SDK_DECLARATION_FILE), uiSdkDeclarations());
+  writeFileSync(join(target, getUiBindings().UI_SDK_DECLARATION_FILE), uiSdkDeclarations());
   writeFileSync(join(target, "CONTRACT.md"), uiScaffoldContract(template));
 }
 
@@ -177,7 +177,7 @@ export function scaffoldUiPlugin(input: IScaffoldUiPluginInput): IScaffoldUiPlug
       writeModuleScaffold(staging, id, name, templateRaw === "composer" ? uiComposerTemplateDir() : uiModuleTemplateDir());
       writeScaffoldContext(staging, templateRaw);
     } else {
-      writeFileSync(join(staging, UI_PLUGIN_MANIFEST_FILE), `${json(scaffoldManifest(id, name))}\n`);
+      writeFileSync(join(staging, getUiBindings().UI_PLUGIN_MANIFEST_FILE), `${json(scaffoldManifest(id, name))}\n`);
       writeFileSync(join(staging, "CHANGELOG.md"), scaffoldChangelog(name));
       writeScaffoldContext(staging, templateRaw);
     }

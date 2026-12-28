@@ -1,7 +1,7 @@
-import { CommandAccess, CommandArgumentType, CommandKind, CommandOrigin, CommandRequires, definePlugin, PluginCapability } from "@agent-harness/kernel";
-import type { ICommandArgument, ICommandContext, ICommandEntry, ICommandOutcome } from "@agent-harness/kernel";
-import { Service } from "@deepseek-ai/cordis";
-import type { Context } from "@deepseek-ai/cordis";
+import { CommandAccess, CommandArgumentType, CommandKind, CommandOrigin, CommandRequires, definePlugin, PluginCapability } from "@agent-harness/plugin-sdk";
+import type { ICommandArgument, ICommandContext, ICommandEntry, ICommandOutcome } from "@agent-harness/plugin-sdk";
+import { Service } from "@agent-harness/plugin-sdk";
+import type { Context } from "@agent-harness/plugin-sdk";
 
 import { MarketplaceAdmin } from "./Admin";
 import { MarketplaceError, MarketplaceErrorCode, MarketplaceStore, Scope } from "./Store";

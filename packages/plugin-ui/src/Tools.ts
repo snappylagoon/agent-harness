@@ -1,9 +1,8 @@
+import { getUiBindings } from "./HostBindings";
 import { isAbsolute, join, resolve } from "node:path";
 
-import { UI_CONTRACT, definePlugin, PluginCapability } from "@agent-harness/kernel";
-import { PluginOrigin, UI_PLUGIN_MANIFEST_FILE, UI_PLUGIN_READ_OPS, UI_PLUGIN_TOOLS, UI_PLUGIN_WRITE_OPS, UiPluginReadOp, UiPluginStatus, UiPluginWriteOp } from "@agent-harness/protocol/wire";
-import type { UiPluginAcceptRisk, UiPluginInstallResult, UiPluginListItem, UiPluginValidateResult } from "@agent-harness/protocol/wire";
-import { UI_SDK_DECLARATION_FILE } from "@agent-harness/ui-sdk/Template";
+import { definePlugin, PluginCapability } from "@agent-harness/plugin-sdk";
+import type { UiPluginAcceptRisk, UiPluginInstallResult, UiPluginListItem, UiPluginValidateResult } from "@agent-harness/plugin-sdk";
 
 import { buildAndCheckUiPluginFolder, spawnRunner, uiPluginEntriesSummary } from "./Check";
 import type { IUiToolRun, UiToolRunResult, UiToolRunner } from "./Check";
@@ -63,7 +62,7 @@ export default definePlugin<IUiToolsOptions>({
       }
       return resolve(given);
     };
-    const host: IHostFacts = { hostContract: UI_CONTRACT, hostVersion: options.hostVersion ?? process.env["AGENT_HARNESS_VERSION"] ?? FALLBACK_HOST_VERSION };
+    const host: IHostFacts = { hostContract: getUiBindings().UI_CONTRACT, hostVersion: options.hostVersion ?? process.env["AGENT_HARNESS_VERSION"] ?? FALLBACK_HOST_VERSION };
     const runner = options.runner ?? spawnRunner;
     const folderArg = (input: Input, key: string): string => {
       const folder = str(input, key);
@@ -105,9 +104,9 @@ export default definePlugin<IUiToolsOptions>({
         liveDirectoryMessage: () => "the workspace is the live plugins folder (or holds it): work in a scratch folder and install from there",
       });
       if (made.template === "module" || made.template === "composer") {
-        return `created ${made.folder}: ${UI_PLUGIN_MANIFEST_FILE}, package.json, src/index.tsx, CHANGELOG.md, ${UI_SDK_DECLARATION_FILE} and CONTRACT.md (${UI_SCAFFOLD_CONTEXT_NOTE}). Edit src/index.tsx, then call ${UI_PLUGIN_TOOLS.read} op validate with folder "${made.folder}": it builds module.js and typechecks.`;
+        return `created ${made.folder}: ${getUiBindings().UI_PLUGIN_MANIFEST_FILE}, package.json, src/index.tsx, CHANGELOG.md, ${getUiBindings().UI_SDK_DECLARATION_FILE} and CONTRACT.md (${UI_SCAFFOLD_CONTEXT_NOTE}). Edit src/index.tsx, then call ${getUiBindings().UI_PLUGIN_TOOLS.read} op validate with folder "${made.folder}": it builds module.js and typechecks.`;
       }
-      return `created ${made.folder}: ${UI_PLUGIN_MANIFEST_FILE}, CHANGELOG.md, ${UI_SDK_DECLARATION_FILE} and CONTRACT.md (${UI_SCAFFOLD_CONTEXT_NOTE}). Edit the manifest, then call ${UI_PLUGIN_TOOLS.read} op validate with folder "${made.folder}".`;
+      return `created ${made.folder}: ${getUiBindings().UI_PLUGIN_MANIFEST_FILE}, CHANGELOG.md, ${getUiBindings().UI_SDK_DECLARATION_FILE} and CONTRACT.md (${UI_SCAFFOLD_CONTEXT_NOTE}). Edit the manifest, then call ${getUiBindings().UI_PLUGIN_TOOLS.read} op validate with folder "${made.folder}".`;
     };
 
     const docsOp = async (input: Input): Promise<string> => uiPluginDocs(str(input, "topic"));
@@ -134,12 +133,12 @@ export default definePlugin<IUiToolsOptions>({
     const installOp = async (input: Input, call: Call): Promise<string> => {
       const root = live();
       const folder = folderArg(input, "folder");
-      const status = str(input, "status") || UiPluginStatus.Preview;
-      if (status !== UiPluginStatus.Preview && status !== UiPluginStatus.Active) {
+      const status = str(input, "status") || getUiBindings().UiPluginStatus.Preview;
+      if (status !== getUiBindings().UiPluginStatus.Preview && status !== getUiBindings().UiPluginStatus.Active) {
         throw new Error(`status is preview or active, not "${status}"`);
       }
       const failed = (problems: readonly string[], extra: Partial<UiPluginInstallResult> = {}): string =>
-        json({ application: "failed", next_step: `fix the problems, call ${UI_PLUGIN_TOOLS.read} op validate, then install again`, problems, ...extra });
+        json({ application: "failed", next_step: `fix the problems, call ${getUiBindings().UI_PLUGIN_TOOLS.read} op validate, then install again`, problems, ...extra });
       if (isPathInside(root, folder)) {
         return failed(["install from your own workspace folder, not from the live plugins folder"]);
       }
@@ -163,9 +162,9 @@ export default definePlugin<IUiToolsOptions>({
         return failed(read.problems, { plugin: result.id, version: result.version });
       }
       const next =
-        status === UiPluginStatus.Preview
-          ? `the app updates by itself; ask the person to look at the preview; when they approve, call ${UI_PLUGIN_TOOLS.write} op install again with status active`
-          : `the app updates by itself; to turn it off call ${UI_PLUGIN_TOOLS.write} op disable`;
+        status === getUiBindings().UiPluginStatus.Preview
+          ? `the app updates by itself; ask the person to look at the preview; when they approve, call ${getUiBindings().UI_PLUGIN_TOOLS.write} op install again with status active`
+          : `the app updates by itself; to turn it off call ${getUiBindings().UI_PLUGIN_TOOLS.write} op disable`;
       const answer: UiPluginInstallResult = { application: "applied", next_step: next, plugin: result.id, version: result.version, ...(documentVersion === undefined ? {} : { document_version: documentVersion }) };
       return json(answer);
     };
@@ -180,7 +179,7 @@ export default definePlugin<IUiToolsOptions>({
         refusals: read.problems.map((message) => ({ path: read.folder, message })),
         entries: uiPluginEntriesSummary(read.manifest),
         has_module: read.manifest !== undefined && read.manifest !== null && moduleFilesOf(read.manifest).length > 0,
-        origin: PluginOrigin.User,
+        origin: getUiBindings().PluginOrigin.User,
       }));
       return json({ items });
     };
@@ -188,7 +187,7 @@ export default definePlugin<IUiToolsOptions>({
     const disableOp = async (input: Input): Promise<string> => {
       const id = str(input, "id");
       try {
-        setStatus(live(), id, UiPluginStatus.Disabled);
+        setStatus(live(), id, getUiBindings().UiPluginStatus.Disabled);
       } catch (error) {
         return json({ application: "failed", problems: [reason(error)] });
       }
@@ -229,7 +228,7 @@ export default definePlugin<IUiToolsOptions>({
     };
 
     ctx.tools.register(
-      UI_PLUGIN_TOOLS.read,
+      getUiBindings().UI_PLUGIN_TOOLS.read,
       {
         description:
           "Read about UI plugins. `op`: `docs` (the contract, generated from the code that enforces it; call it before guessing a slot, kind, field, component or SDK member; topics `slots`, `api`, `components`, `slot:<id>`, `example:<id>`; an unknown topic answers with `available: ...`), " +
@@ -238,19 +237,19 @@ export default definePlugin<IUiToolsOptions>({
         inputSchema: {
           type: "object",
           properties: {
-            op: { type: "string", enum: UI_PLUGIN_READ_OPS },
+            op: { type: "string", enum: getUiBindings().UI_PLUGIN_READ_OPS },
             topic: { type: "string", description: `op docs. One of: ${uiPluginDocTopics().slice(0, 3).join(", ")}, slot:<id>, example:<id>. Empty lists them.` },
             folder: { type: "string", description: "op validate. Absolute path of the plugin folder." },
           },
           required: ["op"],
         },
-        handler: dispatch(UI_PLUGIN_TOOLS.read, { [UiPluginReadOp.Docs]: docsOp, [UiPluginReadOp.List]: listOp, [UiPluginReadOp.Validate]: validateOp }),
+        handler: dispatch(getUiBindings().UI_PLUGIN_TOOLS.read, { [getUiBindings().UiPluginReadOp.Docs]: docsOp, [getUiBindings().UiPluginReadOp.List]: listOp, [getUiBindings().UiPluginReadOp.Validate]: validateOp }),
       },
       ctx,
     );
 
     ctx.tools.register(
-      UI_PLUGIN_TOOLS.write,
+      getUiBindings().UI_PLUGIN_TOOLS.write,
       {
         description:
           "Change UI plugins. A person approves every call. `op`: `scaffold` (start a plugin in `workspace`: ui.plugin.json, CHANGELOG.md and the read-only sdk.d.ts and CONTRACT.md; `workspace` is a folder of yours, never the live plugins folder; refuses a folder that exists), " +
@@ -261,7 +260,7 @@ export default definePlugin<IUiToolsOptions>({
         inputSchema: {
           type: "object",
           properties: {
-            op: { type: "string", enum: UI_PLUGIN_WRITE_OPS },
+            op: { type: "string", enum: getUiBindings().UI_PLUGIN_WRITE_OPS },
             plugin_id: { type: "string", description: "op scaffold. Lowercase letters, digits, `-` and `_`; the folder name and the prefix of every entry id." },
             name: { type: "string", description: "op scaffold. The name the person sees." },
             template: { type: "string", enum: SCAFFOLD_TEMPLATE_ENUM, description: "op scaffold. `manifest` (default): data only, no code. `module`: a code module (src/index.tsx, built to module.js by ui_plugin_read op validate). `composer`: a working minimal replacement of the chat composer (slot chat.composer, contract 6, on api.composer)." },
@@ -281,12 +280,12 @@ export default definePlugin<IUiToolsOptions>({
           },
           required: ["op"],
         },
-        handler: dispatch(UI_PLUGIN_TOOLS.write, {
-          [UiPluginWriteOp.Scaffold]: scaffoldOp,
-          [UiPluginWriteOp.Install]: installOp,
-          [UiPluginWriteOp.Disable]: disableOp,
-          [UiPluginWriteOp.Restore]: restoreOp,
-          [UiPluginWriteOp.Preview]: previewOp,
+        handler: dispatch(getUiBindings().UI_PLUGIN_TOOLS.write, {
+          [getUiBindings().UiPluginWriteOp.Scaffold]: scaffoldOp,
+          [getUiBindings().UiPluginWriteOp.Install]: installOp,
+          [getUiBindings().UiPluginWriteOp.Disable]: disableOp,
+          [getUiBindings().UiPluginWriteOp.Restore]: restoreOp,
+          [getUiBindings().UiPluginWriteOp.Preview]: previewOp,
         }),
       },
       ctx,

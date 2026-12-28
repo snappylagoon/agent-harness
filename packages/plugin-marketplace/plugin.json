@@ -7,8 +7,25 @@
   "category": "integration",
   "experimental": false,
   "capabilities": [
+    "contribute_commands",
     "contribute_skills",
     "contribute_prompts",
     "contribute_agents"
-  ]
+  ],
+  "entries": {
+    "Bundles": {
+      "name": "bundles-directory",
+      "capabilities": [
+        "contribute_skills",
+        "contribute_prompts",
+        "contribute_agents"
+      ]
+    },
+    "Marketplace": {
+      "name": "marketplace",
+      "capabilities": [
+        "contribute_commands"
+      ]
+    }
+  }
 }

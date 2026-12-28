@@ -2,8 +2,9 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, r
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 
-import { HARNESS_NAME } from "@agent-harness/core";
-import { GitError, runGitAsync } from "@agent-harness/project-git";
+import { getMarketplaceBindings } from "./HostBindings";
+export { PROJECT_STATE_FOLDER } from "./HostBindings";
+import { GitError, runGitAsync } from "@agent-harness/plugin-sdk";
 
 import { bundleContents, manifestOf, readManifest } from "./Bundle";
 import type { IBundleContents } from "./Bundle";
@@ -39,7 +40,7 @@ export class MarketplaceError extends Error {
 export const Scope = { User: "user", Project: "project", Local: "local" } as const;
 export type Scope = (typeof Scope)[keyof typeof Scope];
 
-export const PROJECT_STATE_FOLDER = `.${HARNESS_NAME}`;
+const projectStateFolder = (): string => '.' + getMarketplaceBindings().HARNESS_NAME;
 
 const SCOPES_BY_PRECEDENCE: readonly Scope[] = [Scope.Local, Scope.Project, Scope.User];
 
@@ -258,7 +259,7 @@ export class MarketplaceStore {
     if (this.options.project === undefined || this.options.project === null) {
       throw new MarketplaceError(MarketplaceErrorCode.Invalid, `the ${scope} scope needs a project: none is set`);
     }
-    return join(this.options.project, PROJECT_STATE_FOLDER, scope === Scope.Project ? "plugins.json" : "plugins.local.json");
+    return join(this.options.project, projectStateFolder(), scope === Scope.Project ? "plugins.json" : "plugins.local.json");
   }
 
   private installedIn(scope: Scope): InstalledFile {
@@ -643,11 +644,12 @@ function installedList(stateDir: string, scope: Scope, state: InstalledFile): II
 }
 
 export function enabledBundleFolders(stateDir: string, project: string | null): string[] {
+  getMarketplaceBindings();
   const decided = new Map<string, IInstalled>();
   for (const scope of SCOPES_BY_PRECEDENCE) {
     let state: InstalledFile;
     try {
-      const path = scope === Scope.User ? join(stateDir, "installed.json") : project === null ? null : join(project, PROJECT_STATE_FOLDER, scope === Scope.Project ? "plugins.json" : "plugins.local.json");
+      const path = scope === Scope.User ? join(stateDir, "installed.json") : project === null ? null : join(project, projectStateFolder(), scope === Scope.Project ? "plugins.json" : "plugins.local.json");
       if (path === null) {
         continue;
       }

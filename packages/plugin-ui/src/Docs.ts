@@ -1,19 +1,11 @@
+import { getUiBindings } from "./HostBindings";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import {
-  UI_BADGE_METHODS,
-  UI_COMPOSER_PANEL_SINCE,
-  UI_PROTECTED_BUILTINS,
-  UI_SLOT_IDS,
-  UiKind,
-  UiSlotId,
-  uiAvailable,
-  uiSlotCatalog,
-} from "@agent-harness/protocol/wire";
-import type { UiSlotCatalogRow } from "@agent-harness/protocol/wire";
-import { uiSdkTypeSources } from "@agent-harness/ui-sdk/Declarations";
-import { uiComposerTemplateDir, uiModuleTemplateDir } from "@agent-harness/ui-sdk/Template";
+import { uiAvailable, uiSlotCatalog } from "./HostBindings";
+import type { UiSlotCatalogRow } from "@agent-harness/plugin-sdk";
+import { uiSdkTypeSources } from "./HostBindings";
+import { uiComposerTemplateDir, uiModuleTemplateDir } from "./HostBindings";
 
 
 export const UI_DOC_TEMPLATES = ["manifest", "module", "composer"] as const;
@@ -24,14 +16,14 @@ const NO_MODULE_NOTE = "A module reads the host through `api` (type `UiPluginApi
 export function uiTemplateSlot(template: string): string {
   const dir = templateDir(template);
   if (dir === undefined) {
-    return UiSlotId.AppNavItem;
+    return getUiBindings().UiSlotId.AppNavItem;
   }
   const manifest = JSON.parse(readFileSync(join(dir, "ui.plugin.json"), "utf8")) as { entries: { slot: string }[] };
-  return manifest.entries[0]?.slot ?? UiSlotId.AppNavItem;
+  return manifest.entries[0]?.slot ?? getUiBindings().UiSlotId.AppNavItem;
 }
 
 function templateFor(slot: string): string {
-  return UI_DOC_TEMPLATES.find((template) => template !== "manifest" && uiTemplateSlot(template) === slot) ?? (slot === UiSlotId.AppNavItem ? "manifest" : "module");
+  return UI_DOC_TEMPLATES.find((template) => template !== "manifest" && uiTemplateSlot(template) === slot) ?? (slot === getUiBindings().UiSlotId.AppNavItem ? "manifest" : "module");
 }
 
 const row = (cells: readonly string[]): string => `| ${cells.join(" | ")} |`;
@@ -54,25 +46,25 @@ function apiText(): string {
 }
 
 export function uiMinimalEntry(slot: UiSlotCatalogRow, id = "my_plugin", prefer?: string): Record<string, unknown> {
-  const kind = prefer !== undefined && slot.kinds.includes(prefer) ? prefer : (slot.kinds[0] ?? UiKind.Panel);
+  const kind = prefer !== undefined && slot.kinds.includes(prefer) ? prefer : (slot.kinds[0] ?? getUiBindings().UiKind.Panel);
   const common = { id: `${id}.${kind}`, slot: slot.id, order: 900, kind };
-  const blocks = [{ kind: UiKind.Markdown, text: "Hello" }];
+  const blocks = [{ kind: getUiBindings().UiKind.Markdown, text: "Hello" }];
   switch (kind) {
-    case UiKind.Link:
+    case getUiBindings().UiKind.Link:
       return { ...common, label: "Hello", route: "/" };
-    case UiKind.Button:
+    case getUiBindings().UiKind.Button:
       return { ...common, label: "Hello", action: { type: "navigate", to: "/" } };
-    case UiKind.Badge:
-      return { ...common, label: "Plugins", source: { method: UI_BADGE_METHODS[0] }, reduce: "count" };
-    case UiKind.Command:
+    case getUiBindings().UiKind.Badge:
+      return { ...common, label: "Plugins", source: { method: getUiBindings().UI_BADGE_METHODS[0] }, reduce: "count" };
+    case getUiBindings().UiKind.Command:
       return { ...common, title: "Hello", action: { type: "navigate", to: "/" } };
-    case UiKind.KeyValue:
+    case getUiBindings().UiKind.KeyValue:
       return { ...common, rows: [{ label: "Plugin", value: id }] };
-    case UiKind.Table:
+    case getUiBindings().UiKind.Table:
       return { ...common, columns: ["Name"], rows: [["one"]] };
-    case UiKind.Markdown:
+    case getUiBindings().UiKind.Markdown:
       return { ...common, text: "Hello" };
-    case UiKind.Module:
+    case getUiBindings().UiKind.Module:
       return { ...common, title: "Hello", entry: "module.js" };
     default:
       return { ...common, title: "Hello", blocks };
@@ -81,8 +73,8 @@ export function uiMinimalEntry(slot: UiSlotCatalogRow, id = "my_plugin", prefer?
 
 function exampleManifest(slot: UiSlotCatalogRow, prefer?: string): string {
   const minimal = uiMinimalEntry(slot, "my_plugin", prefer);
-  const contract = minimal.kind === UiKind.Module ? Math.max(slot.since, slot.id === UiSlotId.ChatComposerContextMenu ? UI_COMPOSER_PANEL_SINCE : 5) : slot.since;
-  const entry = { ...minimal, ...(slot.id === UiSlotId.TurnPartTool ? { key: "bash" } : {}), ...(contract > 1 ? { requires: { contract, scope: [] } } : {}) };
+  const contract = minimal.kind === getUiBindings().UiKind.Module ? Math.max(slot.since, slot.id === getUiBindings().UiSlotId.ChatComposerContextMenu ? getUiBindings().UI_COMPOSER_PANEL_SINCE : 5) : slot.since;
+  const entry = { ...minimal, ...(slot.id === getUiBindings().UiSlotId.TurnPartTool ? { key: "bash" } : {}), ...(contract > 1 ? { requires: { contract, scope: [] } } : {}) };
   return json({ id: "my_plugin", name: "My plugin", version: "0.1.0", contract, manifestVersion: 1, source: "workspace", entries: [entry] });
 }
 
@@ -96,32 +88,32 @@ function slotRow(slot: string): UiSlotCatalogRow | undefined {
 export function uiPluginContractMarkdown(slot: string, template: string = templateFor(slot)): string {
   const found = slotRow(slot);
   if (found === undefined) {
-    return `# Unknown slot "${slot}"\n\n${uiAvailable(slot, UI_SLOT_IDS)}`;
+    return `# Unknown slot "${slot}"\n\n${uiAvailable(slot, getUiBindings().UI_SLOT_IDS)}`;
   }
-  const isModule = template !== "manifest" && found.kinds.includes(UiKind.Module);
-  const composerPanel = found.id === UiSlotId.ChatComposerContextMenu;
+  const isModule = template !== "manifest" && found.kinds.includes(getUiBindings().UiKind.Module);
+  const composerPanel = found.id === getUiBindings().UiSlotId.ChatComposerContextMenu;
   const lines = [
     `# Contract of the slot ${code(found.id)}`,
     "",
     `- Manifest contract: ${found.since} or later (set ${code("contract")} and ${code("requires.contract")} to at least ${String(found.since)}).`,
-    ...(composerPanel ? [`- Composer panel modules require contract ${UI_COMPOSER_PANEL_SINCE}. The app opens the module in the shared panel when someone selects its title. The module can use ${code("api.composer")} for the current draft. In a new chat its ${code("sessionId")} is null.`] : []),
+    ...(composerPanel ? [`- Composer panel modules require contract ${getUiBindings().UI_COMPOSER_PANEL_SINCE}. The app opens the module in the shared panel when someone selects its title. The module can use ${code("api.composer")} for the current draft. In a new chat its ${code("sessionId")} is null.`] : []),
     `- Kinds the slot takes: ${found.kinds.join(", ")}.`,
     `- Cardinality: ${found.cardinality}${found.cardinality === "one" ? " (one entry per cell; a second at the same order is refused)" : " (entries are sorted by order)"}. Scope: ${found.scope}.`,
     `- Context a ${code("when")} condition may test: ${found.context.join(", ")}.`,
     `- Bindings: ${found.bindings.length === 0 ? "none" : found.bindings.map((name) => code(`\${${name}}`)).join(", ")}.`,
     `- Replaceable built-ins: ${found.replaceable ? `yes, with ${code("replaces")}: "app/<id>" (never one of the protected surfaces)` : "no"}.`,
-    `- Protected surfaces (no entry may replace or hide them, in any slot): ${UI_PROTECTED_BUILTINS.map(code).join(", ")}.`,
+    `- Protected surfaces (no entry may replace or hide them, in any slot): ${getUiBindings().UI_PROTECTED_BUILTINS.map(code).join(", ")}.`,
     `- Scaffold template: ${code(template)} (${code(`ui_plugin_write { op: "scaffold", template: "${template}" }`)}).`,
     "",
     "## Props",
     "",
     isModule
-      ? `A module exports ${code("defineUiModule((api) => Component)")}. ${NO_MODULE_NOTE}${found.id === UiSlotId.ChatComposer ? " In this slot `api.composer` holds the draft, `send`, `stop`, `busy`, `model` and attachments." : ""} The types are in ${code("sdk.d.ts")}.`
+      ? `A module exports ${code("defineUiModule((api) => Component)")}. ${NO_MODULE_NOTE}${found.id === getUiBindings().UiSlotId.ChatComposer ? " In this slot `api.composer` holds the draft, `send`, `stop`, `busy`, `model` and attachments." : ""} The types are in ${code("sdk.d.ts")}.`
       : "A manifest entry is data only: no props, no code. The fields of each kind are listed by the validator when one is wrong.",
     "",
     "## A worked example",
     "",
-    fence("json", exampleManifest(found, isModule ? UiKind.Module : undefined)),
+    fence("json", exampleManifest(found, isModule ? getUiBindings().UiKind.Module : undefined)),
   ];
   if (template !== "manifest") {
     lines.push("", `The module source is ${code("src/index.tsx")}; the scaffold wrote a working one.`);
@@ -146,7 +138,7 @@ function templateExample(template: string): string {
 }
 
 export function uiPluginDocTopics(): string[] {
-  return ["slots", "api", "components", ...UI_SLOT_IDS.map((id) => `slot:${id}`), ...UI_DOC_TEMPLATES.map((name) => `example:${name}`), ...UI_SLOT_IDS.map((id) => `example:${id}`)];
+  return ["slots", "api", "components", ...getUiBindings().UI_SLOT_IDS.map((id) => `slot:${id}`), ...UI_DOC_TEMPLATES.map((name) => `example:${name}`), ...getUiBindings().UI_SLOT_IDS.map((id) => `example:${id}`)];
 }
 
 export function uiPluginDocs(topic: string): string {

@@ -1,14 +1,8 @@
-import { SAFE_MODE_ENV } from "@agent-harness/kernel";
-import type { Context } from "@agent-harness/kernel";
-import {
-  UI_PLUGIN_MANIFEST_FILE,
-  UiPluginStatus,
-  acceptsRisk,
-  uiPluginStructureProblems,
-  uiPluginUnmet,
-  uiPluginUnmetMessages,
-} from "@agent-harness/protocol/wire";
-import type { UiPluginAcceptRisk, UiPluginIncompatible, UiPluginUnmet } from "@agent-harness/protocol/wire";
+import type { UiHostBindings, UiPluginStatus } from "@agent-harness/plugin-sdk";
+import { getUiBindings } from "./HostBindings";
+import type { Context } from "@agent-harness/plugin-sdk";
+import { acceptsRisk, uiPluginStructureProblems, uiPluginUnmet, uiPluginUnmetMessages } from "./HostBindings";
+import type { UiPluginAcceptRisk, UiPluginIncompatible, UiPluginUnmet } from "@agent-harness/plugin-sdk";
 import { createHash, randomBytes } from "node:crypto";
 import { type FSWatcher, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,10 +10,10 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 
 
 export const UI_PLUGINS_DIR_ENV = "AGENT_HARNESS_UI_PLUGINS_DIR";
-export { SAFE_MODE_ENV };
+export { SAFE_MODE_ENV } from "./HostBindings";
 export const STATUS_FILE = ".status";
 
-export const safeMode = (): boolean => process.env[SAFE_MODE_ENV] === "1";
+export const safeMode = (): boolean => process.env[getUiBindings().SAFE_MODE_ENV] === "1";
 
 export const PLUGIN_LIMITS = { files: 200, fileBytes: 1_000_000, totalBytes: 5_000_000 } as const;
 
@@ -65,14 +59,14 @@ export interface IStatusFile {
 export function readStatus(folder: string): IStatusFile {
   try {
     const parsed = JSON.parse(readFileSync(join(folder, STATUS_FILE), "utf8")) as { status?: string; accepted_risk?: UiPluginAcceptRisk; last_error?: string | null };
-    const known = Object.values(UiPluginStatus) as string[];
+    const known = Object.values(getUiBindings().UiPluginStatus) as string[];
     return {
-      status: known.includes(parsed.status ?? "") ? (parsed.status as UiPluginStatus) : UiPluginStatus.Failed,
+      status: known.includes(parsed.status ?? "") ? (parsed.status as UiPluginStatus) : getUiBindings().UiPluginStatus.Failed,
       ...(parsed.accepted_risk === undefined ? {} : { acceptedRisk: parsed.accepted_risk }),
       lastError: parsed.last_error ?? null,
     };
   } catch {
-    return { status: UiPluginStatus.Active, lastError: null };
+    return { status: getUiBindings().UiPluginStatus.Active, lastError: null };
   }
 }
 
@@ -83,7 +77,7 @@ function writeStatus(folder: string, file: IStatusFile): void {
 
 export function setStatus(root: string, id: string, status: UiPluginStatus, lastError: string | null = null): void {
   const folder = join(resolve(root), id);
-  if (!existsSync(join(folder, UI_PLUGIN_MANIFEST_FILE))) {
+  if (!existsSync(join(folder, getUiBindings().UI_PLUGIN_MANIFEST_FILE))) {
     throw new Error(`no installed plugin "${id}"`);
   }
   writeStatus(folder, { ...readStatus(folder), status, lastError });
@@ -124,7 +118,7 @@ export function integrityOf(files: Readonly<Record<string, string>>): string {
   const hash = createHash("sha256");
   for (const name of Object.keys(files).sort()) {
     let text = files[name] ?? "";
-    if (name === UI_PLUGIN_MANIFEST_FILE) {
+    if (name === getUiBindings().UI_PLUGIN_MANIFEST_FILE) {
       try {
         const { integrity: _ignored, ...rest } = JSON.parse(text) as Record<string, unknown>;
         text = JSON.stringify(rest);
@@ -137,15 +131,15 @@ export function integrityOf(files: Readonly<Record<string, string>>): string {
 }
 
 const parseManifest = (files: Readonly<Record<string, string>>): { manifest?: Record<string, unknown>; problem?: string } => {
-  const text = files[UI_PLUGIN_MANIFEST_FILE];
+  const text = files[getUiBindings().UI_PLUGIN_MANIFEST_FILE];
   if (text === undefined) {
-    return { problem: `the folder has no ${UI_PLUGIN_MANIFEST_FILE}` };
+    return { problem: `the folder has no ${getUiBindings().UI_PLUGIN_MANIFEST_FILE}` };
   }
   try {
     const parsed: unknown = JSON.parse(text);
-    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? { manifest: parsed as Record<string, unknown> } : { problem: `${UI_PLUGIN_MANIFEST_FILE} is not an object` };
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? { manifest: parsed as Record<string, unknown> } : { problem: `${getUiBindings().UI_PLUGIN_MANIFEST_FILE} is not an object` };
   } catch (error) {
-    return { problem: `${UI_PLUGIN_MANIFEST_FILE} is not valid JSON: ${reason(error)}` };
+    return { problem: `${getUiBindings().UI_PLUGIN_MANIFEST_FILE} is not valid JSON: ${reason(error)}` };
   }
 };
 
@@ -258,7 +252,7 @@ export function readPlugin(root: string, id: string, host: IHostFacts): IPluginR
   const version = check.manifest?.["version"];
   const covered = check.unmet !== null && typeof version === "string" && acceptsRisk(accepted, id, version, host.hostVersion);
   const left = covered ? check.problems : problems;
-  return { id, folder, status: left.length > 0 && status.status !== UiPluginStatus.Disabled ? UiPluginStatus.Failed : status.status, lastError: left.length > 0 ? left.join("; ") : (status.lastError ?? null), ...(check.manifest === undefined ? {} : { manifest: check.manifest }), problems: left };
+  return { id, folder, status: left.length > 0 && status.status !== getUiBindings().UiPluginStatus.Disabled ? getUiBindings().UiPluginStatus.Failed : status.status, lastError: left.length > 0 ? left.join("; ") : (status.lastError ?? null), ...(check.manifest === undefined ? {} : { manifest: check.manifest }), problems: left };
 }
 
 export function listPlugins(root: string, host: IHostFacts): IPluginRead[] {
@@ -275,7 +269,7 @@ export function listPlugins(root: string, host: IHostFacts): IPluginRead[] {
 export type InstallSource = { readonly folder: string } | { readonly files: Readonly<Record<string, string>> };
 
 export interface IInstallOptions {
-  readonly status: typeof UiPluginStatus.Preview | typeof UiPluginStatus.Active;
+  readonly status: UiHostBindings["UiPluginStatus"]["Preview"] | UiHostBindings["UiPluginStatus"]["Active"];
   readonly acceptRisk?: UiPluginAcceptRisk | undefined;
   readonly host: IHostFacts;
 }
@@ -319,8 +313,8 @@ export function installPlugin(root: string, source: InstallSource, options: IIns
     const staged = join(scratch, id);
     mkdirSync(staged, { recursive: true });
     const { integrity: _old, ...manifest } = check.manifest;
-    const withoutIntegrity = { ...files, [UI_PLUGIN_MANIFEST_FILE]: `${JSON.stringify(manifest, null, 2)}\n` };
-    const sealed = { ...withoutIntegrity, [UI_PLUGIN_MANIFEST_FILE]: `${JSON.stringify({ ...manifest, integrity: integrityOf(withoutIntegrity) }, null, 2)}\n` };
+    const withoutIntegrity = { ...files, [getUiBindings().UI_PLUGIN_MANIFEST_FILE]: `${JSON.stringify(manifest, null, 2)}\n` };
+    const sealed = { ...withoutIntegrity, [getUiBindings().UI_PLUGIN_MANIFEST_FILE]: `${JSON.stringify({ ...manifest, integrity: integrityOf(withoutIntegrity) }, null, 2)}\n` };
     writeFiles(staged, sealed);
     writeStatus(staged, { status: options.status, ...(acceptedRisk === undefined ? {} : { acceptedRisk }), lastError: null });
     const again = validateFolder(staged, { ...options.host, folderName: id, integrity: true });
@@ -375,7 +369,7 @@ export function snapshotOf(folder: string): IPluginSnapshot {
     throw new Error(problem ?? "no manifest");
   }
   const { integrity: _sealed, ...manifest } = sealed;
-  const files = { ...read, [UI_PLUGIN_MANIFEST_FILE]: `${JSON.stringify(manifest, null, 2)}\n` };
+  const files = { ...read, [getUiBindings().UI_PLUGIN_MANIFEST_FILE]: `${JSON.stringify(manifest, null, 2)}\n` };
   const file = readStatus(folder);
   return { manifest, files, status: file.status, ...(file.acceptedRisk === undefined ? {} : { accepted_risk: file.acceptedRisk }) };
 }
@@ -388,7 +382,7 @@ const asSnapshot = (content: Readonly<Record<string, unknown>>): IPluginSnapshot
   return content as unknown as IPluginSnapshot;
 };
 
-export function restoreSnapshot(root: string, content: Readonly<Record<string, unknown>>, host: IHostFacts, status: typeof UiPluginStatus.Preview | typeof UiPluginStatus.Active = UiPluginStatus.Active): InstallResult {
+export function restoreSnapshot(root: string, content: Readonly<Record<string, unknown>>, host: IHostFacts, status: UiHostBindings["UiPluginStatus"]["Preview"] | UiHostBindings["UiPluginStatus"]["Active"] = getUiBindings().UiPluginStatus.Active): InstallResult {
   const snapshot = asSnapshot(content);
   return installPlugin(root, { files: snapshot.files }, { status, acceptRisk: snapshot.accepted_risk, host });
 }

@@ -8,27 +8,30 @@
     ".": "./src/index.ts",
     "./Bundles": "./src/Bundles.ts",
     "./Marketplace": "./src/Marketplace.ts",
-    "./*": {
-      "repo": "./src/*.ts"
-    }
+    "./Admin": "./src/Admin.ts",
+    "./Bundle": "./src/Bundle.ts",
+    "./CommunityState": "./src/CommunityState.ts",
+    "./Engine": "./src/Engine.ts",
+    "./Imports": "./src/Imports.ts",
+    "./index": "./src/index.ts",
+    "./Store": "./src/Store.ts",
+    "./Zip": "./src/Zip.ts",
+    "./HostBindings": "./src/HostBindings.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@agent-harness/agent": "workspace:*",
-    "@agent-harness/core": "workspace:*",
-    "@agent-harness/kernel": "workspace:*",
-    "@agent-harness/plugin-agents": "workspace:*",
-    "@agent-harness/plugin-mcp": "workspace:*",
-    "@agent-harness/project-git": "workspace:*",
-    "@agent-harness/plugin-prompts": "workspace:*",
-    "@agent-harness/plugin-skills": "workspace:*",
     "fflate": "0.8.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "@agent-harness/plugin-sdk": "^0.1.0",
+    "@deepseek-ai/cordis": "~4.1.0"
   }
 }

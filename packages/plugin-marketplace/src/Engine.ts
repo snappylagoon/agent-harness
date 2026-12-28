@@ -3,8 +3,10 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import { join, resolve } from "node:path";
 import { z } from "zod";
 
-import { MANIFEST_FILE, PluginCategory, parsePluginManifest } from "@agent-harness/kernel";
-import type { PluginManifest } from "@agent-harness/kernel";
+import type { PluginCategory } from "@agent-harness/plugin-sdk";
+import { getMarketplaceBindings } from "./HostBindings";
+import { parsePluginManifest } from "./HostBindings";
+import type { PluginManifest } from "@agent-harness/plugin-sdk";
 
 import { COMMUNITY_CATALOGUE_FILE, MarketplaceError, MarketplaceErrorCode, Scope, safeKey } from "./Store";
 import type { IInstalled, MarketplaceStore } from "./Store";
@@ -73,7 +75,9 @@ const RepoText = z
   .regex(/^(?:github:)?[\w.-]+\/[\w.-]+$/)
   .transform((text) => (text.startsWith("github:") ? text : `github:${text}`));
 
-const CommunityEntry = z.object({
+function communityCatalogue() {
+  const { PluginCategory } = getMarketplaceBindings();
+  const CommunityEntry = z.object({
   id: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "a lowercase id of words joined by hyphens"),
   title: z.string().min(1),
   author: z.string().default(""),
@@ -82,7 +86,8 @@ const CommunityEntry = z.object({
   category: z.enum(Object.values(PluginCategory) as [PluginCategory, ...PluginCategory[]]).default(PluginCategory.Other),
 });
 
-const CommunityCatalogue = z.union([z.array(CommunityEntry), z.object({ plugins: z.array(CommunityEntry) })]);
+  return z.union([z.array(CommunityEntry), z.object({ plugins: z.array(CommunityEntry) })]);
+}
 
 export function parseCommunityCatalogue(text: string): readonly ICommunityEntry[] {
   let json: unknown;
@@ -91,7 +96,7 @@ export function parseCommunityCatalogue(text: string): readonly ICommunityEntry[
   } catch (error) {
     throw new MarketplaceError(MarketplaceErrorCode.Invalid, `${COMMUNITY_CATALOGUE_FILE} is not valid JSON: ${error instanceof Error ? error.message : String(error)}`);
   }
-  const made = CommunityCatalogue.safeParse(json);
+  const made = communityCatalogue().safeParse(json);
   if (!made.success) {
     throw new MarketplaceError(MarketplaceErrorCode.Invalid, `${COMMUNITY_CATALOGUE_FILE}: ${made.error.issues.map((issue) => `${issue.path.join(".") || "catalogue"}: ${issue.message}`).join("; ")}`);
   }
@@ -176,6 +181,7 @@ export class EngineInstaller implements IEngineInstaller {
   }
 
   private async fetchRelease(repo: string, version?: string, expectedId?: string): Promise<IFetchedRelease> {
+    const { MANIFEST_FILE } = getMarketplaceBindings();
     const slug = slugOf(repo);
     this.store.allowed(`github:${slug}`);
     const release = await this.release(slug, version);
@@ -239,6 +245,7 @@ export class EngineInstaller implements IEngineInstaller {
   }
 
   async install(repo: string, options: IEngineInstallOptions = {}): Promise<EngineOutcome> {
+    const { MANIFEST_FILE } = getMarketplaceBindings();
     const fetched = await this.fetchRelease(repo, options.version, options.expectedId);
     const { inspected } = fetched;
     if (options.expectedSha256 !== undefined && options.expectedSha256 !== inspected.sha256) {

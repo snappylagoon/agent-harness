@@ -1,3 +1,5 @@
+export { configureMarketplaceBindings } from "./HostBindings";
+export type { MarketplaceHostBindings } from "@agent-harness/plugin-sdk";
 export { default as bundlesDirectory } from "./Bundles";
 export type { IBundlesOptions } from "./Bundles";
 export { default as marketplace, MarketplaceService } from "./Marketplace";

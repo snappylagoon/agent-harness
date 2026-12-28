@@ -1,5 +1,5 @@
-import { LastGoodPhase, LastGoodSet, definePlugin, watchFiles, PluginCapability } from "@agent-harness/kernel";
-import { uiEntryProblems } from "@agent-harness/protocol/wire";
+import { LastGoodPhase, LastGoodSet, definePlugin, watchFiles, PluginCapability } from "@agent-harness/plugin-sdk";
+import { uiEntryProblems } from "./HostBindings";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
 

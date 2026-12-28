@@ -1,3 +1,4 @@
+import { getUiBindings } from "./HostBindings";
 import { spawn as nodeSpawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -5,8 +6,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 
-import { UI_PLUGIN_MANIFEST_FILE, UI_PLUGIN_TOOLS, UiPluginWriteOp } from "@agent-harness/protocol/wire";
-import type { UiPluginPreviewResult } from "@agent-harness/protocol/wire";
+import type { UiPluginPreviewResult } from "@agent-harness/plugin-sdk";
 
 import { UI_PLUGINS_DIR_ENV } from "./Store";
 
@@ -115,8 +115,8 @@ export async function startPreview(options: IPreviewOptions, deps: IPreviewDeps)
   try {
     const workspace = resolve(options.workspace);
     const pluginId = basename(resolve(options.folder));
-    if (!existsSync(join(options.folder, UI_PLUGIN_MANIFEST_FILE))) {
-      throw new Error(`${options.folder} has no ${UI_PLUGIN_MANIFEST_FILE}: \`folder\` is the plugin folder`);
+    if (!existsSync(join(options.folder, getUiBindings().UI_PLUGIN_MANIFEST_FILE))) {
+      throw new Error(`${options.folder} has no ${getUiBindings().UI_PLUGIN_MANIFEST_FILE}: \`folder\` is the plugin folder`);
     }
     const dataDir = join(tempDir, "data");
     const pluginsDir = join(tempDir, "ui-plugins");
@@ -167,7 +167,7 @@ export async function startPreview(options: IPreviewOptions, deps: IPreviewDeps)
       port,
       log_paths: [viteLog, engineLog],
       processes: started.map((one) => one.name),
-      next_step: `Open the url in a browser. ${NOT_A_MODULE_NOTE} Stop it with ${UI_PLUGIN_TOOLS.write} op "${UiPluginWriteOp.Preview}" action "stop".`,
+      next_step: `Open the url in a browser. ${NOT_A_MODULE_NOTE} Stop it with ${getUiBindings().UI_PLUGIN_TOOLS.write} op "${getUiBindings().UiPluginWriteOp.Preview}" action "stop".`,
     };
     const preview: IRunningPreview = { id, result, processes: started, tempDir };
     running.set(id, preview);

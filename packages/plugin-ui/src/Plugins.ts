@@ -1,5 +1,6 @@
-import { LastGoodPhase, LastGoodSet, UI_CONTRACT, definePlugin, watchFiles, PluginCapability } from "@agent-harness/kernel";
-import { UiPluginStatus } from "@agent-harness/protocol/wire";
+import type { UiPluginStatus } from "@agent-harness/plugin-sdk";
+import { getUiBindings } from "./HostBindings";
+import { LastGoodPhase, LastGoodSet, definePlugin, watchFiles, PluginCapability } from "@agent-harness/plugin-sdk";
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -16,7 +17,7 @@ export interface IUiPluginsOptions {
 
 const FALLBACK_HOST_VERSION = "0.1.0";
 
-export const uiHostFacts = (version?: string): IHostFacts => ({ hostContract: UI_CONTRACT, hostVersion: version ?? process.env["AGENT_HARNESS_VERSION"] ?? FALLBACK_HOST_VERSION });
+export const uiHostFacts = (version?: string): IHostFacts => ({ hostContract: getUiBindings().UI_CONTRACT, hostVersion: version ?? process.env["AGENT_HARNESS_VERSION"] ?? FALLBACK_HOST_VERSION });
 
 interface ILoaded {
   readonly status: UiPluginStatus;
@@ -77,7 +78,7 @@ export default definePlugin<IUiPluginsOptions>({
       const good = new Map<string, ILoaded>();
       const refused = new Map<string, IRefusal>();
       for (const read of listPlugins(root, host)) {
-        if (read.problems.length > 0 && read.status !== UiPluginStatus.Disabled) {
+        if (read.problems.length > 0 && read.status !== getUiBindings().UiPluginStatus.Disabled) {
           refused.set(read.id, { path: read.folder, message: `plugin "${read.id}": ${read.problems.join("; ")}` });
         } else if (read.manifest !== undefined) {
           good.set(read.id, loadedOf(read));
@@ -95,7 +96,7 @@ export default definePlugin<IUiPluginsOptions>({
           continue;
         }
         const removers: (() => void)[] = [];
-        if (value.status === UiPluginStatus.Active || value.status === UiPluginStatus.Preview) {
+        if (value.status === getUiBindings().UiPluginStatus.Active || value.status === getUiBindings().UiPluginStatus.Preview) {
           const status = value.status;
           for (const entry of value.entries) {
             try {
@@ -112,7 +113,7 @@ export default definePlugin<IUiPluginsOptions>({
     try {
       ctx.get("versions")?.register("ui_plugin", {
         applier: {
-          async apply(_key, content): Promise<void> {
+          async apply(_key: string, content: Readonly<Record<string, unknown>> | null): Promise<void> {
             if (content === null) {
               throw new Error("a plugin has no tombstone to restore");
             }

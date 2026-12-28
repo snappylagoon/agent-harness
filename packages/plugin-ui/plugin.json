@@ -9,5 +9,25 @@
   "capabilities": [
     "contribute_ui",
     "contribute_tools"
-  ]
+  ],
+  "entries": {
+    "Directory": {
+      "name": "ui-directory",
+      "capabilities": [
+        "contribute_ui"
+      ]
+    },
+    "Plugins": {
+      "name": "ui-plugins",
+      "capabilities": [
+        "contribute_ui"
+      ]
+    },
+    "Tools": {
+      "name": "ui-tools",
+      "capabilities": [
+        "contribute_tools"
+      ]
+    }
+  }
 }

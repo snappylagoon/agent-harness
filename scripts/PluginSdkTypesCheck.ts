@@ -22,6 +22,9 @@ const CONSUMERS = [
   { name: "harnesses", source: "packages/plugin-harnesses/src" },
   { name: "code-graph", source: "packages/plugin-code-graph/src" },
   { name: "issue-gate", source: "packages/plugin-issue-gate/src" },
+  { name: "extractors", source: "packages/plugin-extractors/src" },
+  { name: "providers", source: "packages/plugin-providers/src" },
+  { name: "seams", source: "packages/plugin-seams/src" },
 ] as const;
 
 export type SdkConsumerVerification = {
@@ -87,19 +90,24 @@ async function checkTypes(consumer: string): Promise<SdkTypeVerification> {
   const cordisPeer = resolve("node_modules", CORDIS);
   const fflate = resolve("node_modules", "fflate");
   const zod = resolve("node_modules", "zod");
+  const extractorModules = resolve("packages/plugin-extractors/node_modules");
+  const unpdf = existsSync(resolve(extractorModules, "unpdf")) ? resolve(extractorModules, "unpdf") : installedModule("unpdf");
+  const fastXmlParser = existsSync(resolve(extractorModules, "fast-xml-parser")) ? resolve(extractorModules, "fast-xml-parser") : installedModule("fast-xml-parser");
   const modelsPackage = JSON.parse(readFileSync("packages/plugin-models/package.json", "utf8")) as { dependencies?: Record<string, string> };
   const bedrockVersion = modelsPackage.dependencies?.["@aws-sdk/client-bedrock-runtime"]?.replace(/^[^0-9]*/, "");
   const bedrock = installedModule("@aws-sdk/client-bedrock-runtime", bedrockVersion);
   const typesBun = resolve("node_modules", "@types", "bun");
   const typesNode = resolve("node_modules", "@types", "node");
-  const missing = [
+  const missing = ([
     ["Cordis peer", cordisPeer],
     ["fflate dependency", fflate],
     ["zod dependency", zod],
+    ["unpdf dependency", unpdf],
+    ["fast-xml-parser dependency", fastXmlParser],
     ["AWS Bedrock Runtime dependency", bedrock],
     ["@types/bun", typesBun],
     ["@types/node", typesNode],
-  ].find(([, path]) => !existsSync(path));
+  ] as readonly (readonly [string, string])[]).find(([, path]) => !existsSync(path));
   if (missing !== undefined) {
     log(`missing host dependency ${missing[0]} at ${missing[1]}; install dependencies before this check`);
     return { ok: false, lines, cordisPeer, sdkDir: "", consumers: [] };
@@ -113,6 +121,8 @@ async function checkTypes(consumer: string): Promise<SdkTypeVerification> {
   linkDirectory(cordisPeer, join(nodeModules, CORDIS));
   linkDirectory(fflate, join(nodeModules, "fflate"));
   linkDirectory(zod, join(nodeModules, "zod"));
+  linkDirectory(unpdf, join(nodeModules, "unpdf"));
+  linkDirectory(fastXmlParser, join(nodeModules, "fast-xml-parser"));
   linkDirectory(bedrock, join(nodeModules, "@aws-sdk", "client-bedrock-runtime"));
   linkDirectory(typesBun, join(nodeModules, "@types", "bun"));
   const bunTypes = join(dirname(dirname(realpathSync(typesBun))), "bun-types");

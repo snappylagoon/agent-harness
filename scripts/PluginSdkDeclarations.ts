@@ -1,9 +1,57 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import ts from "typescript-ast";
+
+import { providerDeclarations } from "../packages/plugin-sdk/ProviderDeclarations";
+import { WAVE4_DECLARATIONS } from "../packages/plugin-sdk/Wave4Declarations";
+
+// Read enum literals without executing the engine barrels and their host adapters.
+function enumLiterals(file: string, name: string): Readonly<Record<string, string>> {
+  const source = ts.createSourceFile(file, readFileSync(resolve(import.meta.dir, "..", file), "utf8"), ts.ScriptTarget.Latest, true);
+  for (const statement of source.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const declaration of statement.declarationList.declarations) {
+      if (!ts.isIdentifier(declaration.name) || declaration.name.text !== name) continue;
+      let value = declaration.initializer;
+      if (value !== undefined && ts.isAsExpression(value)) value = value.expression;
+      if (value === undefined || !ts.isObjectLiteralExpression(value)) break;
+      const entries: [string, string][] = [];
+      for (const property of value.properties) {
+        if (!ts.isPropertyAssignment(property) || !(ts.isIdentifier(property.name) || ts.isStringLiteral(property.name))) throw new Error(name + " must be a string table");
+        const initial = property.initializer;
+        if (!ts.isStringLiteral(initial)) throw new Error(name + " has an unsupported enum value");
+        entries.push([property.name.text, initial.text]);
+      }
+      return Object.fromEntries(entries);
+    }
+  }
+  throw new Error("missing literal enum " + name + " in " + file);
+}
+
 /** The single Cordis runtime the host owns; the SDK stays a peer of it. */
 export const CORDIS = "@deepseek-ai/cordis";
 
 export const SDK_DECLARATION_FILE = "index.d.ts";
 
 const HEADER = "// Generated from @agent-harness/plugin-sdk; read only, do not edit.\n";
+
+const WAVE4_ENUMS = [
+  ["packages/core/src/generation/Result.ts", "AiStopReason"],
+  ["packages/core/src/converters/Converter.ts", "ChatFinishReason"],
+  ["packages/core/src/converters/Converter.ts", "ReasoningDetailType"],
+  ["packages/core/src/Media.ts", "AiFileMedium"],
+  ["packages/core/src/models/Cards.ts", "AiModelSource"],
+] as const;
+
+function wave4EnumDeclarations(): string {
+  return WAVE4_ENUMS.map(([file, name]) => {
+    const values = enumLiterals(file, name);
+    const fields = Object.entries(values).map(([key, value]) => "readonly " + key + ": " + JSON.stringify(value) + ";").join(" ");
+    return `export declare const ${name}: { ${fields} };
+export type ${name} = (typeof ${name})[keyof typeof ${name}];
+`;
+  }).join("");
+}
 
 /**
  * The self-contained public declarations of the plugin SDK.
@@ -19,9 +67,18 @@ const HEADER = "// Generated from @agent-harness/plugin-sdk; read only, do not e
  * one Cordis runtime the host owns (the package declares Cordis as a peer).
  */
 export function sdkDeclarations(): string {
-  return `${HEADER}import type { Context } from "${CORDIS}";
+  const wave4 = `${wave4EnumDeclarations()}${WAVE4_DECLARATIONS}${providerDeclarations()}`;
+  return `${HEADER}import type { Context, Service } from "${CORDIS}";
 
 export { Service, Context } from "${CORDIS}";
+
+export interface HostLimitBindings {
+  readonly setDefaultRunningDelegates: typeof setDefaultRunningDelegates;
+  readonly setMaxModelStreams: typeof setMaxModelStreams;
+}
+export declare function configureHostLimits(bindings: HostLimitBindings): void;
+
+${wave4}
 
 // ---------------------------------------------------------------------------
 // Kernel entries: the registry rows a plugin authors and the services it injects.
@@ -243,6 +300,10 @@ export interface IAuthService {
 export interface ISecretsService {
   readonly schemes: readonly string[];
   readonly store: object;
+}
+
+export interface ITenantService {
+  readonly tenant: string;
 }
 
 export declare function liveClock(ctx: Context): IClockService;
@@ -469,7 +530,7 @@ export declare class SessionRefused extends Error {
 }
 
 export declare function canAdminTenant(
-  policy: { readonly visibility(caller: AiCaller): { readonly everything: boolean; readonly tenant: string | null } },
+  policy: { visibility(caller: AiCaller): { readonly everything: boolean; readonly tenant: string | null } },
   caller: AiCaller,
   tenant: string,
 ): boolean;
@@ -479,10 +540,6 @@ export interface SessionEnv {
   readonly clock: IClock;
   readonly access: IAccessPolicy;
   readonly [key: string]: unknown;
-}
-
-export interface IAccessPolicy {
-  readonly visibility(caller: AiCaller): { readonly everything: boolean; readonly tenant: string | null };
 }
 
 export type StorageCapabilities = {
@@ -578,6 +635,8 @@ declare module "${CORDIS}" {
     readonly projectTypes: Registry<IProjectTypeEntry>;
     readonly userPromptsWorkspace: IUserPromptsWorkspaceService;
     readonly models: Registry<IModelEntry>;
+    readonly providers: Registry<IProviderEntry>;
+    readonly tenant: ITenantService;
     readonly harnesses: Registry<IHarnessEntry>;
     readonly storage: IStorageService;
     readonly auth: IAuthService;
@@ -1312,6 +1371,10 @@ export interface IModelEntry extends IEntry {
   readonly capabilities?: Readonly<Record<string, unknown>>;
 }
 
+export interface IProviderEntry<TClient = unknown> extends IEntry {
+  factory(options?: Readonly<Record<string, unknown>>): TClient | Promise<TClient>;
+}
+
 export interface IProvenanceRecord {
   readonly registry: string;
   readonly id: string;
@@ -1339,83 +1402,6 @@ export declare const ModelCatalogueErrorCode: {
 };
 export type ModelCatalogueErrorCode = (typeof ModelCatalogueErrorCode)[keyof typeof ModelCatalogueErrorCode];
 
-export interface AiModelSettings {
-  readonly [key: string]: unknown;
-}
-export interface AiLab {
-  readonly id: string;
-  readonly name: string;
-}
-export interface AiLabModel {
-  readonly id: string;
-  readonly name: string;
-  readonly settings: AiModelSettings;
-  readonly labId: string;
-  readonly description?: string;
-  readonly expiresOn?: string;
-  readonly knowledgeCutoff?: string;
-  readonly tokenizer?: string;
-  readonly instructType?: string;
-  readonly isModerated?: boolean;
-  readonly pricing?: AiPricing;
-}
-export interface AiProvider {
-  readonly id: string;
-  readonly protocol: string;
-  readonly connection: Readonly<Record<string, unknown>>;
-  readonly credentialRef?: string;
-  readonly modelSource: "catalogued" | "discovered";
-  readonly modelDefaults: AiModelSettings;
-  readonly enabled: boolean;
-}
-export interface AiProviderModel {
-  readonly id: string;
-  readonly name?: string;
-  readonly settings: AiModelSettings;
-  readonly providerId: string;
-  readonly labModelId?: string;
-  readonly enabled: boolean;
-  readonly maxPromptTokens?: number;
-  readonly quantization?: string;
-  readonly serviceTier?: string;
-  readonly supportsImplicitCaching?: boolean;
-  readonly discount?: number;
-  readonly providerName?: string;
-  readonly tag?: string;
-  readonly key?: string;
-  readonly pricing?: AiPricing;
-}
-export interface AiPricingOverride {
-  readonly minPromptTokens?: number;
-  readonly utcStart?: number;
-  readonly utcEnd?: number;
-  readonly utcDays?: readonly string[];
-  readonly prompt?: string;
-  readonly completion?: string;
-  readonly audio?: string;
-  readonly inputAudioCache?: string;
-  readonly inputCacheRead?: string;
-  readonly inputCacheWrite?: string;
-  readonly inputCacheWrite1h?: string;
-}
-export interface AiPricing {
-  readonly prompt?: string;
-  readonly completion?: string;
-  readonly request?: string;
-  readonly image?: string;
-  readonly imageToken?: string;
-  readonly imageOutput?: string;
-  readonly audio?: string;
-  readonly audioOutput?: string;
-  readonly inputAudioCache?: string;
-  readonly inputCacheRead?: string;
-  readonly inputCacheWrite?: string;
-  readonly inputCacheWrite1h?: string;
-  readonly internalReasoning?: string;
-  readonly webSearch?: string;
-  readonly overrides: readonly AiPricingOverride[];
-  readonly discount?: number;
-}
 export interface ModelFilePaths {
   readonly labs: string | null;
   readonly providers: string | null;
@@ -1443,17 +1429,6 @@ export interface UserFields {
   readonly link?: ReadonlySet<string>;
 }
 export type CatalogueLayer = "model" | "provider_default" | "link" | "user";
-export interface AiResolvedModel {
-  readonly provider: AiProvider;
-  readonly model: AiProviderModel;
-  readonly capabilities: Readonly<Record<string, unknown>>;
-  readonly defaults: Readonly<Record<string, unknown>>;
-  readonly expiresOn?: string;
-  readonly deprecated: boolean;
-  readonly pricing?: AiPricing;
-  readonly discount?: number;
-  readonly sources?: Record<string, CatalogueLayer>;
-}
 export interface ModelFiles {
   readonly labsPath: string | null;
   readonly providersPath: string | null;
@@ -1545,11 +1520,6 @@ export type AiExtension = {
   readonly type: string;
 };
 export type TraceContent = AiExtension | { readonly kind: "text" | "reasoning" | "tool_use" | "tool_result" | "file" | "embedding" | "cache_point" };
-export interface AiMessage {
-  readonly id: string | null;
-  readonly content: readonly TraceContent[];
-}
-
 export type SessionMessage = {
   readonly turnId: string;
   readonly id: string;
@@ -1794,16 +1764,6 @@ export declare function aiHarnessCapabilities(fields?: Partial<AiHarnessCapabili
 
 export type AiBudgetDimension = "steps" | "tokens" | "cost" | "seconds";
 export type AiHarnessOutcome = "completed" | "exhausted" | "failed" | "canceled";
-export type AiCallError = {
-  readonly kind: "transport" | "throttle" | "request" | "content_filter" | "canceled";
-  readonly code: string;
-  readonly message: string;
-  readonly retryable: boolean;
-  readonly partial: unknown | null;
-  readonly status?: number;
-  readonly errorType?: string;
-};
-
 export interface AiAgentContext {
   readonly system: unknown | null;
   readonly messages: readonly unknown[];

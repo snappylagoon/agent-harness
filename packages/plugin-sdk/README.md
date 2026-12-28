@@ -26,6 +26,37 @@ typechecks against the same `Context` the host provides.
 |---|---|
 | `package.json` | The package name, version and exports. |
 | `src/index.ts` | The entry: the re-exports. |
+| `src/Wave4.ts` | Extractor protocol, provider/seam vocabulary and host seams from the narrow Authoring entries. |
+| `src/Providers.ts` | Provider-free client/contract entry and the host-limit setter exports. |
+| `src/HostLimits.ts` | Host-injected limit binders (`configureHostLimits`); fails closed before bootstrap. |
+| `Wave4Declarations.ts` | Self-contained Wave 4 declarations appended to the released declarations. |
+| `ProviderDeclarations.ts` | Provider contract declarations derived from the engine types without executing them. |
+
+## Wave 4 extractor, provider and seam surface
+
+The SDK also publishes the Wave 4 engine primitives from the public Authoring entries:
+the extractor protocol (`FileExtractionCode`, `FileExtractionError`, `FileExtractors`,
+`DEFAULT_FILE_LIMITS`, `bareMediaType`, `registerWorkerExtractors`, `workerExtractorFor`,
+`asExtractionError`, `startExtractWorker` and the extractor types), the provider-free
+client and wire contracts (`AiClient`, `InMemoryCatalogue`, `AiTurnSchema`, model
+settings/capability helpers, protocol constants and the provider/seam types), and the
+host seam contracts (`OwnerOnly`, `canConfigureTypes`, `projectAllowed`,
+`MemoryEmbeddingSchema`, `LocalFileStore`, `MemoryFileStore`, `S3FileStore`,
+`LocalTraceStore` and the service interfaces). The released declarations augment
+`Context` with all seam services (`access`, `embedding`, `screen`, `traceStore`, `files`,
+`extractors`, `tenant` and `localTranscriber`).
+
+Worker startup is opt-in: importing the SDK installs no message handler and starts no
+worker. A packaged worker entry calls `registerWorkerExtractors` followed by
+`startExtractWorker` explicitly. Plugin implementations are never imported by the SDK;
+the release keeps Cordis as its only non-builtin external and contains no AWS, ORM,
+Boot or browser runtime.
+
+`setDefaultRunningDelegates` and `setMaxModelStreams` keep the engine setter identities in
+plain development. A released SDK bundle has its own module identity, so the host
+supplies the real setters once through `configureHostLimits({ setDefaultRunningDelegates,
+setMaxModelStreams })`; before that the released setters throw. Every released copy keeps
+its own bindings and never maintains a second limit state.
 
 ## Release
 
@@ -41,4 +72,4 @@ typechecks against the same `Context` the host provides.
 
 - Import only through the public entry (`.`).
 - Do not bundle `@deepseek-ai/cordis`: the host owns the one Cordis runtime.
-- The declarations must stay self-contained: re-export `Service` and `Context` from Cordis, and inline every other public shape. `tests/guards/PluginSdk.test.ts` enforces this and typechecks the official Clock source against the released declarations.
+- The declarations must stay self-contained: re-export `Service` and `Context` from Cordis, and inline every other public shape. `tests/guards/PluginSdk.test.ts` enforces this and typechecks the official Clock, Wave 2/3 and Wave 4 consumer sources against the released declarations.

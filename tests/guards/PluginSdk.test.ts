@@ -1,9 +1,14 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { builtinModules } from "node:module";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
+import ts from "typescript-ast";
 
+import * as hostSlots from "../../packages/agent/src/Slots";
+import type { HostLimitBindings } from "../../packages/plugin-sdk/src/HostLimits";
+import * as sourceProviders from "../../packages/plugin-sdk/src/Providers";
 import { declarationSpecifiers, sdkDeclarations, SDK_DECLARATION_FILE } from "../../scripts/PluginSdkDeclarations";
 import { CORDIS, runRelease } from "../../scripts/PluginSdkRelease";
 import { verifySdkTypes } from "../../scripts/PluginSdkTypesCheck";
@@ -13,6 +18,17 @@ import { ROOT } from "./SourceScan";
 
 const scoped = (rest: string): string => `@agent-harness/${rest}`;
 const SPAWN_TIMEOUT_MS = 60_000;
+
+type HostLimitSdk = {
+  configureHostLimits(bindings: HostLimitBindings): void;
+  setDefaultRunningDelegates(limit: number | undefined): void;
+  setMaxModelStreams(limit: number | undefined): void;
+};
+
+const linkCordis = (out: string): void => {
+  mkdirSync(join(out, "node_modules", "@deepseek-ai"), { recursive: true });
+  symlinkSync(join(ROOT, "node_modules", "@deepseek-ai", "cordis"), join(out, "node_modules", "@deepseek-ai", "cordis"), process.platform === "win32" ? "junction" : "dir");
+};
 
 describe("the plugin SDK", () => {
   // A consumer outside the repository (no `repo` condition) links the packages and
@@ -41,22 +57,38 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
     // IHookLookups and every Wave 2 entry type) are erased, so they are not
     // runtime keys. A const that is also a type appears here as its value.
     expect(JSON.parse(done.stdout)).toEqual([
+      "AGENT_START",
+      "AGENT_START_MAX",
+      "ANTHROPIC_MESSAGES",
       "ANTIGRAVITY_DIALECT",
+      "ASK_USER_QUESTION",
       "AcpHarness",
       "AgentScope",
       "AiAgentEventKind",
+      "AiCallErrorKind",
       "AiCallerKind",
       "AiCallerSchema",
+      "AiClient",
       "AiContextCompactedExtension",
       "AiErrorCode",
+      "AiFileMedium",
       "AiHarnessRegistry",
       "AiMemoryRecalledExtension",
+      "AiModelSource",
       "AiPromptSchema",
+      "AiProviderModelSchema",
+      "AiProviderSchema",
+      "AiRole",
       "AiSkillSchema",
+      "AiStopReason",
+      "AiTurnSchema",
+      "AnthropicAuth",
       "BEDROCK_CONVERSE",
+      "BINDING_SHAPE_CHAT",
       "CLAUDE_CODE_CAPABILITIES",
       "CLI_CAPABILITIES",
       "CODEX_CAPABILITIES",
+      "ChatFinishReason",
       "ClaudeCodeBinding",
       "CliHarness",
       "CodexAppServerHarness",
@@ -68,9 +100,15 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "CommandOrigin",
       "CommandRequires",
       "Context",
+      "DEFAULT_FILE_LIMITS",
       "DEFAULT_PROJECT_AGENT",
+      "EMPTY_MODEL_FILES",
       "EXTERNAL_SKILL_ORIGINS",
       "FLAT_LISTS",
+      "FileExtractionCode",
+      "FileExtractionError",
+      "FileExtractors",
+      "GEMINI_GENERATE_CONTENT",
       "GROK_DIALECT",
       "HarnessAvailability",
       "HarnessId",
@@ -79,20 +117,34 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "INTERNAL_HARNESS_CAPABILITIES",
       "INTERNAL_HARNESS_NAME",
       "ISSUE_WRITE",
+      "InMemoryCatalogue",
       "IssueState",
       "LastGoodPhase",
       "LastGoodSet",
+      "LocalFileStore",
+      "LocalTraceStore",
       "MODEL_LABS_FILE",
       "MODEL_PROVIDERS_FILE",
       "ManualClock",
+      "MemoryEmbeddingSchema",
+      "MemoryFileStore",
       "ModelCatalogueErrorCode",
+      "ModelsRegistry",
       "OLLAMA",
+      "OPENAI",
+      "OPENAI_BASE_URL",
+      "OPENROUTER",
       "OPERATIONS",
       "OPERATION_PROMPT_IDS",
+      "OpenAiDialect",
+      "OwnerOnly",
       "PiBinding",
       "PluginCapability",
       "ProjectRepoKind",
       "Prompts",
+      "ProvidersRegistry",
+      "ReasoningDetailType",
+      "S3FileStore",
       "SEARCH_SKIPPED",
       "SecretError",
       "SecretScope",
@@ -107,21 +159,27 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "SkillReferenceStatus",
       "SystemClock",
       "TEST_CHAT_MESSAGES_COMMAND",
+      "TRANSCRIBE_CPP",
       "USER_PROMPT_NAME",
       "UserPromptOrigin",
       "agentToYaml",
+      "aiCallError",
       "aiHarnessCapabilities",
       "aiMessageExtensions",
       "aiSkillInvoke",
       "aiSkillRender",
       "antigravityDialect",
       "antigravityRuntime",
+      "asExtractionError",
       "assertNever",
+      "bareMediaType",
       "cacheHitRate",
       "canAdminTenant",
+      "canConfigureTypes",
       "checkAgent",
       "codexRuntime",
       "commandNameMatchesAny",
+      "configureHostLimits",
       "definePlugin",
       "describeSeparator",
       "enabledProviderModels",
@@ -135,7 +193,10 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "mergePricing",
       "mergeUserLayer",
       "modelFilePaths",
+      "modelSettingsOf",
       "modulesOf",
+      "multimodalInEmbeddingOut",
+      "multimodalInTextOut",
       "nativeCodexModelId",
       "newApiTokenRecord",
       "newSecretKeyRow",
@@ -143,25 +204,34 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "normalise",
       "openStorage",
       "parseAgentYaml",
+      "parseAnthropicModels",
       "parseModelFiles",
       "parseRemoteUrl",
       "parseSecretRef",
       "probeGitAsync",
+      "projectAllowed",
       "providerModelAddress",
       "readModelFiles",
       "readRemotes",
       "registerAssignmentOptions",
       "registerHook",
+      "registerWorkerExtractors",
       "resolve",
       "runGitAsync",
+      "setDefaultRunningDelegates",
+      "setMaxModelStreams",
       "skillArgumentWords",
+      "startExtractWorker",
       "streamTurnTrace",
       "strictCapabilities",
       "sumUsd",
       "syncCall",
+      "textInEmbeddingOut",
+      "textInTextOut",
       "userRowsOf",
       "watchFiles",
       "withLocalSpeech",
+      "workerExtractorFor",
       "yamlText",
     ]);
   }, SPAWN_TIMEOUT_MS);
@@ -427,6 +497,191 @@ console.log(same ? "same" : "different");
     }
     expect(text).not.toContain('from "@agent-harness/');
   }, SPAWN_TIMEOUT_MS);
+
+  test("source entry preserves the host limit setter identities", () => {
+    expect(sourceProviders.setDefaultRunningDelegates).toBe(hostSlots.setDefaultRunningDelegates);
+    expect(sourceProviders.setMaxModelStreams).toBe(hostSlots.setMaxModelStreams);
+  });
+
+  test("re-exports Wave 4 extractor, provider, seam and limit values unchanged", () => {
+    const done = run(`
+import {
+  FileExtractionCode, FileExtractionError, FileExtractors, DEFAULT_FILE_LIMITS, bareMediaType,
+  registerWorkerExtractors, workerExtractorFor, asExtractionError, startExtractWorker,
+  OwnerOnly, canConfigureTypes, projectAllowed, MemoryEmbeddingSchema,
+  LocalFileStore, MemoryFileStore, S3FileStore, LocalTraceStore,
+  AiCallErrorKind, aiCallError, AnthropicAuth, parseAnthropicModels, OpenAiDialect,
+  AGENT_START, AGENT_START_MAX, AiRole, AiStopReason, BINDING_SHAPE_CHAT,
+  ChatFinishReason, ReasoningDetailType, AiFileMedium, AiModelSource,
+  AiProviderSchema, AiProviderModelSchema, EMPTY_MODEL_FILES,
+  AiClient, InMemoryCatalogue, AiTurnSchema, modelSettingsOf,
+  multimodalInEmbeddingOut, multimodalInTextOut, textInEmbeddingOut, textInTextOut,
+  OPENAI_BASE_URL, TRANSCRIBE_CPP, OPENAI, OPENROUTER, ANTHROPIC_MESSAGES, GEMINI_GENERATE_CONTENT,
+  ASK_USER_QUESTION, setDefaultRunningDelegates, setMaxModelStreams, ModelsRegistry, ProvidersRegistry,
+} from "${scoped("plugin-sdk")}";
+import * as Sessions from "@agent-harness/sessions/Authoring";
+import * as Core from "@agent-harness/core/Authoring";
+import * as Agent from "@agent-harness/agent/Authoring";
+import * as Kernel from "@agent-harness/kernel/Authoring";
+const pairs: readonly (readonly [unknown, unknown])[] = [
+  [FileExtractionCode, Sessions.FileExtractionCode], [FileExtractionError, Sessions.FileExtractionError],
+  [FileExtractors, Sessions.FileExtractors], [DEFAULT_FILE_LIMITS, Sessions.DEFAULT_FILE_LIMITS],
+  [bareMediaType, Sessions.bareMediaType], [registerWorkerExtractors, Sessions.registerWorkerExtractors],
+  [workerExtractorFor, Sessions.workerExtractorFor], [asExtractionError, Sessions.asExtractionError],
+  [startExtractWorker, Sessions.startExtractWorker], [OwnerOnly, Sessions.OwnerOnly],
+  [canConfigureTypes, Sessions.canConfigureTypes], [projectAllowed, Sessions.projectAllowed],
+  [MemoryEmbeddingSchema, Sessions.MemoryEmbeddingSchema], [LocalFileStore, Sessions.LocalFileStore],
+  [MemoryFileStore, Sessions.MemoryFileStore], [S3FileStore, Sessions.S3FileStore],
+  [LocalTraceStore, Sessions.LocalTraceStore],
+  [AiCallErrorKind, Core.AiCallErrorKind], [aiCallError, Core.aiCallError],
+  [AnthropicAuth, Core.AnthropicAuth], [parseAnthropicModels, Core.parseAnthropicModels],
+  [OpenAiDialect, Core.OpenAiDialect], [AGENT_START, Core.AGENT_START], [AGENT_START_MAX, Core.AGENT_START_MAX],
+  [AiRole, Core.AiRole], [AiStopReason, Core.AiStopReason], [BINDING_SHAPE_CHAT, Core.BINDING_SHAPE_CHAT],
+  [ChatFinishReason, Core.ChatFinishReason], [ReasoningDetailType, Core.ReasoningDetailType],
+  [AiFileMedium, Core.AiFileMedium], [AiModelSource, Core.AiModelSource],
+  [AiProviderSchema, Core.AiProviderSchema], [AiProviderModelSchema, Core.AiProviderModelSchema],
+  [EMPTY_MODEL_FILES, Core.EMPTY_MODEL_FILES],
+  [AiClient, Core.AiClient], [InMemoryCatalogue, Core.InMemoryCatalogue], [AiTurnSchema, Core.AiTurnSchema],
+  [modelSettingsOf, Core.modelSettingsOf], [multimodalInEmbeddingOut, Core.multimodalInEmbeddingOut],
+  [multimodalInTextOut, Core.multimodalInTextOut], [textInEmbeddingOut, Core.textInEmbeddingOut],
+  [textInTextOut, Core.textInTextOut], [OPENAI_BASE_URL, Core.OPENAI_BASE_URL],
+  [TRANSCRIBE_CPP, Core.TRANSCRIBE_CPP], [OPENAI, Core.OPENAI], [OPENROUTER, Core.OPENROUTER],
+  [ANTHROPIC_MESSAGES, Core.ANTHROPIC_MESSAGES], [GEMINI_GENERATE_CONTENT, Core.GEMINI_GENERATE_CONTENT],
+  [ASK_USER_QUESTION, Agent.ASK_USER_QUESTION],
+  [setDefaultRunningDelegates, Agent.setDefaultRunningDelegates], [setMaxModelStreams, Agent.setMaxModelStreams],
+  [ModelsRegistry, Kernel.ModelsRegistry], [ProvidersRegistry, Kernel.ProvidersRegistry],
+];
+const different = pairs.flatMap((pair, index) => pair[0] === pair[1] ? [] : [index]);
+console.log(JSON.stringify(different));
+`);
+    expect(done.stderr).toBe("");
+    expect(done.stdout.trim()).toBe("[]");
+  }, SPAWN_TIMEOUT_MS);
+
+  test("released host limits fail closed before bootstrap and publish only a complete validated pair", async () => {
+    const out = mkdtempSync(join(tmpdir(), "plugin-sdk-host-limits-"));
+    try {
+      await runRelease(out, () => {});
+      linkCordis(out);
+      const sdk = await import(pathToFileURL(join(out, "index.js")).href) as HostLimitSdk;
+      const keys = ["setDefaultRunningDelegates", "setMaxModelStreams"] as const;
+      for (const key of keys) expect(() => sdk[key](1)).toThrow("not configured");
+      expect(() => sdk.configureHostLimits({} as never)).toThrow(TypeError);
+      for (const key of keys) expect(() => sdk[key](1)).toThrow("not configured");
+      const calls: string[] = [];
+      const prior: HostLimitBindings = {
+        setDefaultRunningDelegates: value => { calls.push("delegates:" + value); },
+        setMaxModelStreams: value => { calls.push("streams:" + value); },
+      };
+      sdk.configureHostLimits(prior);
+      const replacement: HostLimitBindings = {
+        setDefaultRunningDelegates: () => { calls.push("replacement delegates"); },
+        setMaxModelStreams: () => { calls.push("replacement streams"); },
+      };
+      for (const key of keys) {
+        for (const invalid of [undefined, null, {}, 1, "setter"]) {
+          expect(() => sdk.configureHostLimits({ ...replacement, [key]: invalid } as never)).toThrow(TypeError);
+          sdk.setDefaultRunningDelegates(2);
+          sdk.setMaxModelStreams(3);
+          expect(calls.splice(0)).toEqual(["delegates:2", "streams:3"]);
+        }
+        const failure = new Error("getter failed");
+        const next = Object.defineProperty({ ...replacement }, key, { get() { throw failure; } });
+        expect(() => sdk.configureHostLimits(next)).toThrow(failure);
+        sdk.setDefaultRunningDelegates(2);
+        sdk.setMaxModelStreams(3);
+        expect(calls.splice(0)).toEqual(["delegates:2", "streams:3"]);
+      }
+      const reads = { setDefaultRunningDelegates: 0, setMaxModelStreams: 0 };
+      const input = Object.fromEntries(keys.map(key => [key, undefined])) as Record<string, unknown>;
+      for (const key of keys) Object.defineProperty(input, key, {
+        get() { reads[key]++; return reads[key] === 1 ? prior[key] : undefined; },
+      });
+      sdk.configureHostLimits(input as unknown as HostLimitBindings);
+      expect(reads).toEqual({ setDefaultRunningDelegates: 1, setMaxModelStreams: 1 });
+      expect(calls).toEqual([]);
+      sdk.configureHostLimits(prior);
+      sdk.setMaxModelStreams(7);
+      expect(calls).toEqual(["streams:7"]);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  }, SPAWN_TIMEOUT_MS);
+
+  test("released host limits change host-owned state and independent copies keep bindings local", async () => {
+    const out = mkdtempSync(join(tmpdir(), "plugin-sdk-host-limits-host-"));
+    try {
+      await runRelease(out, () => {});
+      linkCordis(out);
+      copyFileSync(join(out, "index.js"), join(out, "independent.js"));
+      const sdk = await import(pathToFileURL(join(out, "index.js")).href) as HostLimitSdk;
+      const independent = await import(pathToFileURL(join(out, "independent.js")).href) as HostLimitSdk;
+      const keys = ["setDefaultRunningDelegates", "setMaxModelStreams"] as const;
+      const before = [hostSlots.maxModelStreams(), hostSlots.defaultRunningDelegates()] as const;
+      sdk.configureHostLimits({
+        setDefaultRunningDelegates: hostSlots.setDefaultRunningDelegates,
+        setMaxModelStreams: hostSlots.setMaxModelStreams,
+      });
+      try {
+        sdk.setMaxModelStreams(before[0] + 1);
+        sdk.setDefaultRunningDelegates(before[1] + 1);
+        expect(hostSlots.maxModelStreams()).toBe(before[0] + 1);
+        expect(hostSlots.defaultRunningDelegates()).toBe(before[1] + 1);
+        sdk.setMaxModelStreams(undefined);
+        sdk.setDefaultRunningDelegates(undefined);
+        expect(hostSlots.maxModelStreams()).toBe(hostSlots.DEFAULT_MAX_MODEL_STREAMS);
+        expect(hostSlots.defaultRunningDelegates()).toBe(hostSlots.DEFAULT_MAX_RUNNING_DELEGATES);
+      } finally {
+        hostSlots.setMaxModelStreams(before[0]);
+        hostSlots.setDefaultRunningDelegates(before[1]);
+      }
+      expect(hostSlots.maxModelStreams()).toBe(before[0]);
+      expect(hostSlots.defaultRunningDelegates()).toBe(before[1]);
+      for (const key of keys) expect(() => independent[key](1)).toThrow("not configured");
+      const calls: number[] = [];
+      const bindings: HostLimitBindings = {
+        setMaxModelStreams: value => { calls.push(value ?? 0); },
+        setDefaultRunningDelegates: () => {},
+      };
+      independent.configureHostLimits(bindings);
+      independent.setMaxModelStreams(8);
+      const sdkCalls: number[] = [];
+      sdk.configureHostLimits({ ...bindings, setMaxModelStreams: value => { sdkCalls.push(value ?? 0); } });
+      sdk.setMaxModelStreams(9);
+      independent.setMaxModelStreams(10);
+      expect(calls).toEqual([8, 10]);
+      expect(sdkCalls).toEqual([9]);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  }, SPAWN_TIMEOUT_MS);
+
+  test("inlines Wave 4 primitives with Cordis external, without plugins, heavy host runtimes or worker boot", async () => {
+    const probe = join(project, "closure-wave4-primitives.ts");
+    writeFileSync(
+      probe,
+      `import { FileExtractionCode,FileExtractionError,FileExtractors,DEFAULT_FILE_LIMITS,bareMediaType,registerWorkerExtractors,workerExtractorFor,asExtractionError,startExtractWorker,OwnerOnly,canConfigureTypes,projectAllowed,MemoryEmbeddingSchema,LocalFileStore,MemoryFileStore,S3FileStore,LocalTraceStore,AiCallErrorKind,aiCallError,AnthropicAuth,parseAnthropicModels,OpenAiDialect,AGENT_START,AGENT_START_MAX,AiRole,AiStopReason,BINDING_SHAPE_CHAT,ChatFinishReason,ReasoningDetailType,AiFileMedium,AiModelSource,AiProviderSchema,AiProviderModelSchema,EMPTY_MODEL_FILES,AiClient,InMemoryCatalogue,AiTurnSchema,modelSettingsOf,multimodalInEmbeddingOut,multimodalInTextOut,textInEmbeddingOut,textInTextOut,OPENAI_BASE_URL,TRANSCRIBE_CPP,OPENAI,OPENROUTER,ANTHROPIC_MESSAGES,GEMINI_GENERATE_CONTENT,ASK_USER_QUESTION,setDefaultRunningDelegates,setMaxModelStreams,ModelsRegistry,ProvidersRegistry,configureHostLimits } from "${scoped("plugin-sdk")}";
+console.log(FileExtractionCode,FileExtractionError,FileExtractors,DEFAULT_FILE_LIMITS,bareMediaType,registerWorkerExtractors,workerExtractorFor,asExtractionError,startExtractWorker,OwnerOnly,canConfigureTypes,projectAllowed,MemoryEmbeddingSchema,LocalFileStore,MemoryFileStore,S3FileStore,LocalTraceStore,AiCallErrorKind,aiCallError,AnthropicAuth,parseAnthropicModels,OpenAiDialect,AGENT_START,AGENT_START_MAX,AiRole,AiStopReason,BINDING_SHAPE_CHAT,ChatFinishReason,ReasoningDetailType,AiFileMedium,AiModelSource,AiProviderSchema,AiProviderModelSchema,EMPTY_MODEL_FILES,AiClient,InMemoryCatalogue,AiTurnSchema,modelSettingsOf,multimodalInEmbeddingOut,multimodalInTextOut,textInEmbeddingOut,textInTextOut,OPENAI_BASE_URL,TRANSCRIBE_CPP,OPENAI,OPENROUTER,ANTHROPIC_MESSAGES,GEMINI_GENERATE_CONTENT,ASK_USER_QUESTION,setDefaultRunningDelegates,setMaxModelStreams,ModelsRegistry,ProvidersRegistry,configureHostLimits);
+`,
+    );
+    const bundle = await Bun.build({
+      entrypoints: [probe],
+      target: "bun",
+      format: "esm",
+      external: ["@deepseek-ai/cordis"],
+    });
+    expect(bundle.success).toBe(true);
+    const text = await bundle.outputs[0]!.text();
+    expect(text).toContain("@deepseek-ai/cordis");
+    for (const name of ["FileExtractionCode", "FileExtractionError", "FileExtractors", "startExtractWorker", "LocalFileStore", "LocalTraceStore", "AiCallErrorKind", "AnthropicAuth", "AiRole", "AiProviderSchema", "EMPTY_MODEL_FILES", "AiClient", "InMemoryCatalogue", "ModelsRegistry", "ProvidersRegistry", "configureHostLimits"]) {
+      expect(text).toContain(name);
+    }
+    for (const heavy of ['@aws-sdk','bedrock-runtime','@mikro-orm','MikroORM','packages/storage/src/orm','playwright-core','playwrightDriver','node_modules/electron','from "electron"','packages/kernel/src/Boot.ts','bootHarness','loadPluginsConfig']) {
+      expect(text).not.toContain(heavy);
+    }
+    expect(text).not.toContain('from "@agent-harness/');
+  }, SPAWN_TIMEOUT_MS);
+
 });
 
 describe("the plugin SDK declarations", () => {
@@ -683,6 +938,111 @@ describe("the plugin SDK declarations", () => {
       "CliHarnessOptions",
       "CliHarness",
       "CodexAppServerHarness",
+      "FileUnitKind",
+      "FileLimitName",
+      "IFileUnit",
+      "IExtraction",
+      "IFileInput",
+      "IFileLimits",
+      "IFileExtractorsOptions",
+      "IFileExtractor",
+      "IExtractorWorkerSpec",
+      "FileExtractionCode",
+      "FileExtractionError",
+      "FileExtractors",
+      "DEFAULT_FILE_LIMITS",
+      "bareMediaType",
+      "registerWorkerExtractors",
+      "workerExtractorFor",
+      "asExtractionError",
+      "startExtractWorker",
+      "IEmbeddingService",
+      "IAccessService",
+      "IScreenService",
+      "ITraceStoreService",
+      "IFilesService",
+      "IExtractorsService",
+      "ITenantService",
+      "IProviderEntry",
+      "LocalTranscriber",
+      "LocalAvailability",
+      "LocalTranscribeOptions",
+      "AiCallErrorKind",
+      "aiCallError",
+      "AnthropicAuth",
+      "parseAnthropicModels",
+      "DiscoveredAnthropicModel",
+      "DiscoveredModelCache",
+      "OpenAiDialect",
+      "AGENT_START",
+      "AGENT_START_MAX",
+      "IAccessPolicy",
+      "OwnerOnly",
+      "canConfigureTypes",
+      "projectAllowed",
+      "Visibility",
+      "ProjectAction",
+      "SessionMembership",
+      "Project",
+      "MemoryEmbedding",
+      "MemoryEmbeddingSchema",
+      "IFileStore",
+      "IFileRange",
+      "IFilePutInput",
+      "IStoredBlob",
+      "LocalFileStoreOptions",
+      "S3FileStoreOptions",
+      "MemoryFileStore",
+      "LocalFileStore",
+      "S3FileStore",
+      "ITraceStore",
+      "TraceSettings",
+      "LocalTraceStore",
+      "AiRole",
+      "AiStopReason",
+      "BINDING_SHAPE_CHAT",
+      "ChatFinishReason",
+      "ReasoningDetailType",
+      "AiFileMedium",
+      "AiModelSource",
+      "AiProviderSchema",
+      "AiProviderModelSchema",
+      "EMPTY_MODEL_FILES",
+      "AiClient",
+      "InMemoryCatalogue",
+      "AiTurnSchema",
+      "modelSettingsOf",
+      "multimodalInEmbeddingOut",
+      "multimodalInTextOut",
+      "textInEmbeddingOut",
+      "textInTextOut",
+      "OPENAI_BASE_URL",
+      "TRANSCRIBE_CPP",
+      "OPENAI",
+      "OPENROUTER",
+      "ANTHROPIC_MESSAGES",
+      "GEMINI_GENERATE_CONTENT",
+      "BindingDeps",
+      "IAiBinding",
+      "ChatRoute",
+      "ChatStreamItem",
+      "EmbedRequest",
+      "ChatRequest",
+      "ChatResult",
+      "ChatStreamChunk",
+      "AiTurn",
+      "Describe",
+      "Discover",
+      "IAiCatalogue",
+      "MetadataRefresh",
+      "ModelMetadataDiscovery",
+      "ASK_USER_QUESTION",
+      "ModelsRegistry",
+      "ProvidersRegistry",
+      "HostLimitBindings",
+      "configureHostLimits",
+      "setDefaultRunningDelegates",
+      "setMaxModelStreams",
     ]) {
       expect(text).toContain(name);
     }
@@ -731,7 +1091,65 @@ describe("the plugin SDK declarations", () => {
     expect(text).toContain("export declare function streamTurnTrace");
     expect(text).toContain("export declare const AiAgentEventKind");
     expect(text).toContain("AiMemoryRecalledExtension");
+    expect(text).toContain("readonly providers: Registry<IProviderEntry>");
+    expect(text).toContain("readonly tenant: ITenantService");
+    expect(text).toContain("readonly extractors: IExtractorsService");
+    expect(text).toContain("readonly access: IAccessService");
+    expect(text).toContain("readonly localTranscriber: LocalTranscriber");
+    expect(text).toContain("export interface HostLimitBindings");
+    expect(text).toContain("export declare function configureHostLimits(bindings: HostLimitBindings): void");
+    expect(text).toContain("export declare function startExtractWorker(): void");
+    expect(text).toContain("export declare class FileExtractors");
+    expect(text).toContain("export declare class LocalFileStore");
+    expect(text).toContain("export declare class S3FileStore");
+    expect(text).toContain("export declare class LocalTraceStore");
+    expect(text).toContain("export type AiClient = ProviderSdkTypes.");
+    expect(text).toContain("export declare class ModelsRegistry");
+    expect(text).toContain("export declare class ProvidersRegistry");
   });
+
+  test("emitted declarations strictly type HostLimitBindings and reject invalid callbacks", async () => {
+    const out = mkdtempSync(join(tmpdir(), "plugin-sdk-host-limits-types-"));
+    try {
+      await runRelease(out, () => {});
+      linkCordis(out);
+      const file = join(out, "consumer.ts");
+      writeFileSync(file, `import { configureHostLimits, setDefaultRunningDelegates, setMaxModelStreams } from "./index";
+import type { HostLimitBindings } from "./index";
+const bindings: HostLimitBindings = { setDefaultRunningDelegates, setMaxModelStreams };
+configureHostLimits(bindings);
+setMaxModelStreams(undefined);
+setDefaultRunningDelegates(3);
+// @ts-expect-error both setters must be configured together
+configureHostLimits({ setMaxModelStreams });
+// @ts-expect-error setter must be callable
+configureHostLimits({ ...bindings, setMaxModelStreams: 1 });
+// @ts-expect-error setters retain numeric limit input
+configureHostLimits({ ...bindings, setDefaultRunningDelegates: (limit: string) => {} });
+// @ts-expect-error existing public API still rejects nonnumeric limits
+setMaxModelStreams("3");
+`);
+      const program = ts.createProgram([file], {
+        noEmit: true,
+        strict: true,
+        skipLibCheck: false,
+        target: ts.ScriptTarget.ESNext,
+        module: ts.ModuleKind.Preserve,
+        moduleResolution: ts.ModuleResolutionKind.Bundler,
+        types: ["bun"],
+        typeRoots: [join(ROOT, "node_modules/@types")],
+      });
+      const diagnostics = ts.getPreEmitDiagnostics(program);
+      const output = ts.formatDiagnosticsWithColorAndContext(diagnostics, {
+        getCurrentDirectory: () => ROOT,
+        getCanonicalFileName: file => file,
+        getNewLine: () => String.fromCharCode(10),
+      });
+      expect(diagnostics, output).toHaveLength(0);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  }, SPAWN_TIMEOUT_MS);
 
   test("release writes declarations and a types + default exports map", async () => {
     const out = mkdtempSync(join(tmpdir(), "plugin-sdk-release-"));
@@ -765,14 +1183,17 @@ describe("the plugin SDK declarations", () => {
           `const realSpawn = Bun.spawn, realSpawnSync = Bun.spawnSync;\n` +
           `Bun.spawn = (...args) => { calls.push(String(args[0])); return realSpawn.apply(Bun, args); };\n` +
           `Bun.spawnSync = (...args) => { calls.push(String(args[0])); return realSpawnSync.apply(Bun, args); };\n` +
+          `const before = globalThis.onmessage;
+` +
           `const mod = await import("${importPath}");\n` +
-          `console.log(JSON.stringify({ keys: Object.keys(mod).length, calls }));\n`,
+          `console.log(JSON.stringify({ keys: Object.keys(mod).length, calls, workerHandlerChanged: before !== globalThis.onmessage }));\n`,
       );
       const loaded = Bun.spawnSync([process.execPath, probe], { cwd: out, timeout: 30000, stdout: "pipe", stderr: "pipe" });
       expect(loaded.stderr.toString()).toBe("");
-      const summary = JSON.parse(loaded.stdout.toString().trim()) as { keys: number; calls: string[] };
+      const summary = JSON.parse(loaded.stdout.toString().trim()) as { keys: number; calls: string[]; workerHandlerChanged: boolean };
       expect(summary.keys).toBeGreaterThan(0);
       expect(summary.calls).toEqual([]);
+      expect(summary.workerHandlerChanged).toBe(false);
       const runtime = await import(join(out, "index.js"));
       for (const name of [
         "HarnessId",
@@ -800,6 +1221,60 @@ describe("the plugin SDK declarations", () => {
         "INTERNAL_HARNESS_NAME",
         "INTERNAL_HARNESS_CAPABILITIES",
         "envSecretResolver",
+        "FileExtractionCode",
+        "FileExtractionError",
+        "FileExtractors",
+        "DEFAULT_FILE_LIMITS",
+        "bareMediaType",
+        "registerWorkerExtractors",
+        "workerExtractorFor",
+        "asExtractionError",
+        "startExtractWorker",
+        "OwnerOnly",
+        "canConfigureTypes",
+        "projectAllowed",
+        "MemoryEmbeddingSchema",
+        "LocalFileStore",
+        "MemoryFileStore",
+        "S3FileStore",
+        "LocalTraceStore",
+        "AiCallErrorKind",
+        "aiCallError",
+        "AnthropicAuth",
+        "parseAnthropicModels",
+        "OpenAiDialect",
+        "AGENT_START",
+        "AGENT_START_MAX",
+        "AiRole",
+        "AiStopReason",
+        "BINDING_SHAPE_CHAT",
+        "ChatFinishReason",
+        "ReasoningDetailType",
+        "AiFileMedium",
+        "AiModelSource",
+        "AiProviderSchema",
+        "AiProviderModelSchema",
+        "EMPTY_MODEL_FILES",
+        "AiClient",
+        "InMemoryCatalogue",
+        "AiTurnSchema",
+        "modelSettingsOf",
+        "multimodalInEmbeddingOut",
+        "multimodalInTextOut",
+        "textInEmbeddingOut",
+        "textInTextOut",
+        "OPENAI_BASE_URL",
+        "TRANSCRIBE_CPP",
+        "OPENAI",
+        "OPENROUTER",
+        "ANTHROPIC_MESSAGES",
+        "GEMINI_GENERATE_CONTENT",
+        "ASK_USER_QUESTION",
+        "setDefaultRunningDelegates",
+        "setMaxModelStreams",
+        "ModelsRegistry",
+        "ProvidersRegistry",
+        "configureHostLimits",
       ]) {
         expect(runtime[name], `the released runtime exports ${name}`).toBeDefined();
       }
@@ -808,9 +1283,9 @@ describe("the plugin SDK declarations", () => {
     }
   }, SPAWN_TIMEOUT_MS);
 
-  test("typecheck the isolated Clock and Wave 2 consumer sources against the released declarations", async () => {
+  test("typecheck the isolated Clock, Wave 2/3 and Wave 4 consumer sources against the released declarations", async () => {
     const result = await verifySdkTypes();
-    expect(result.consumers.map((entry) => entry.name)).toEqual(["clock", "projects", "agents", "commands", "prompts", "skills", "auth", "secrets", "storage", "models", "trace", "harnesses", "code-graph", "issue-gate"]);
+    expect(result.consumers.map((entry) => entry.name)).toEqual(["clock", "projects", "agents", "commands", "prompts", "skills", "auth", "secrets", "storage", "models", "trace", "harnesses", "code-graph", "issue-gate", "extractors", "providers", "seams"]);
     for (const consumer of result.consumers) {
       expect(consumer.ok, `${consumer.name}: ${consumer.lines.join(" | ")}`).toBe(true);
     }

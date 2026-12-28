@@ -147,3 +147,7 @@ export { HarnessProbe } from "@agent-harness/harnesses/HarnessAvailability";
 export type { HarnessProbeOptions } from "@agent-harness/harnesses/HarnessAvailability";
 export { CLAUDE_CODE_CAPABILITIES, CLI_CAPABILITIES, CODEX_CAPABILITIES, ClaudeCodeBinding, CodexAppServerHarness, CodexBinding, CodexModelRouteKind, PiBinding, codexRuntime, nativeCodexModelId } from "@agent-harness/harnesses/HarnessBindings";
 export type { CodexModelRoute, CodexRuntime } from "@agent-harness/harnesses/HarnessBindings";
+
+// Wave 4 engine primitives (no plugin implementations or worker boot).
+export * from "./Wave4";
+export * from "./Providers";

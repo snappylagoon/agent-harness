@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { MANAGED_WORKSPACE_INVENTORY_PATHS, managedWorkspaceInventory, managedWorkspaceKey } from "@agent-harness/app-scripts/ManagedWorkspaceInventory";
 
 const ROOT = join(import.meta.dir, "..", "..");
@@ -39,9 +40,9 @@ describe("the managed desktop workspace inventory", () => {
     const inventory = managedWorkspaceInventory(ROOT);
     expect(inventory).toContain("tsconfig.base.json");
     expect(inventory).toEqual(expect.arrayContaining([
-      "sdks/agent-harness-client-sdk/package.json",
-      "sdks/agent-harness-plugin-sdk/package.json",
-      "sdks/agent-harness-ui-sdk/package.json",
+      `sdks/${HARNESS_NAME}-client-sdk/package.json`,
+      `sdks/${HARNESS_NAME}-plugin-sdk/package.json`,
+      `sdks/${HARNESS_NAME}-ui-sdk/package.json`,
       "tooling/plugin-lint/package.json",
     ]));
   });

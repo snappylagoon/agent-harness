@@ -4,6 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
+
 import { UI_CONTRACT } from "../../packages/protocol/src/wire/Ui";
 import { PROTOCOL_MAX_VERSION, PROTOCOL_MIN_VERSION, PROTOCOL_VERSION } from "../../packages/protocol/src/wire/Version";
 import {
@@ -47,7 +49,7 @@ function fixtureRoot(spec: FixtureSpec = {}): string {
   const root = mkdtempSync(join(tmpdir(), "sdk-release-"));
   roots.push(root);
   writeFileSync(join(root, "package.json"), JSON.stringify({
-    name: spec.hostName ?? "agent-harness",
+    name: spec.hostName ?? HARNESS_NAME,
     version: spec.hostVersion ?? "0.1.0",
     private: true,
     workspaces: ["sdks/*", "packages/*"],
@@ -128,7 +130,7 @@ describe("aggregate SDK release", () => {
     expect(manifest.schemaVersion).toBe(COMPATIBILITY_SCHEMA_VERSION);
     expect(manifest.version).toBe("0.1.0");
     expect(manifest.generatedBy).toBe("scripts/SdkRelease.ts");
-    expect(manifest.host).toEqual({ name: "agent-harness", version: "0.1.0", protocol: { current: 1, min: 1, max: 1 }, uiContract: 9 });
+    expect(manifest.host).toEqual({ name: HARNESS_NAME, version: "0.1.0", protocol: { current: 1, min: 1, max: 1 }, uiContract: 9 });
     expect(Object.keys(manifest.sdks)).toEqual([...SDK_RELEASE_KINDS]);
     for (const kind of SDK_RELEASE_KINDS) {
       const sdk = manifest.sdks[kind];
@@ -139,7 +141,7 @@ describe("aggregate SDK release", () => {
       expect(sdk.peerDependencies).toEqual(DEFAULT_PEERS[kind]);
       expect(sdk.dependencies).toEqual({});
       expect(sdk.compatibility.peers).toEqual(DEFAULT_PEERS[kind]);
-      expect(sdk.compatibility.host.name).toBe("agent-harness");
+      expect(sdk.compatibility.host.name).toBe(HARNESS_NAME);
       expect(sdk.compatibility.host.version).toBe("0.1.0");
       expect(Object.keys(sdk.files)).toEqual(["index.d.ts", "index.js", "package.json"]);
       for (const [name, file] of Object.entries(sdk.files)) {

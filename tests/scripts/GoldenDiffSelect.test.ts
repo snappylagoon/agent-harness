@@ -108,9 +108,9 @@ const PLUGIN_IDS = [
 ] as const;
 
 const RELOCATIONS: [from: string, to: string][] = [
-  ["apps/agent-harness-client-sdk", "sdks/agent-harness-client-sdk"],
-  ["packages/plugin-sdk", "sdks/agent-harness-plugin-sdk"],
-  ["packages/ui-sdk", "sdks/agent-harness-ui-sdk"],
+  [`apps/${HARNESS_NAME}-client-sdk`, `sdks/${HARNESS_NAME}-client-sdk`],
+  ["packages/plugin-sdk", `sdks/${HARNESS_NAME}-plugin-sdk`],
+  ["packages/ui-sdk", `sdks/${HARNESS_NAME}-ui-sdk`],
   ["packages/plugin-lint", "tooling/plugin-lint"],
   ...PLUGIN_IDS.map((id): [string, string] => [`packages/plugin-${id}`, `plugins/${id}`]),
 ];
@@ -128,9 +128,9 @@ const MOVED_RULES: [oldPath: string, newPath: string, ids: string[]][] = [
   ["packages/plugin-tools/src/index.ts", "plugins/tools/src/index.ts", ["G10", "G26", "G64", "G65"]],
   ["packages/plugin-script-tools/src/index.ts", "plugins/script-tools/src/index.ts", ["G00-unit", "G50"]],
   ["packages/plugin-issue-gate/src/index.ts", "plugins/issue-gate/src/index.ts", ["G00-unit", "G62"]],
-  ["packages/ui-sdk/src/index.tsx", "sdks/agent-harness-ui-sdk/src/index.tsx", ["G00-app", "G00-typecheck"]],
+  ["packages/ui-sdk/src/index.tsx", `sdks/${HARNESS_NAME}-ui-sdk/src/index.tsx`, ["G00-app", "G00-typecheck"]],
   ["packages/plugin-ui/src/index.tsx", "plugins/ui/src/index.tsx", ["G00-app", "G00-typecheck"]],
-  ["apps/agent-harness-client-sdk/src/index.ts", "sdks/agent-harness-client-sdk/src/index.ts", ["G00-typecheck", "G41"]],
+  [`apps/${HARNESS_NAME}-client-sdk/src/index.ts`, `sdks/${HARNESS_NAME}-client-sdk/src/index.ts`, ["G00-typecheck", "G41"]],
 ];
 
 describe("the planned workspace relocations", () => {
@@ -145,7 +145,7 @@ describe("the planned workspace relocations", () => {
 
   test("an unmapped relocated path still falls back to the fixed selection", () => {
     const unmapped = [
-      ["packages/plugin-sdk", "sdks/agent-harness-plugin-sdk"],
+      ["packages/plugin-sdk", `sdks/${HARNESS_NAME}-plugin-sdk`],
       ["packages/plugin-lint", "tooling/plugin-lint"],
       ["packages/plugin-clock", "plugins/clock"],
       ["packages/plugin-providers", "plugins/providers"],

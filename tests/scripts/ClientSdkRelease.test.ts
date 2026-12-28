@@ -4,6 +4,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
+
 import {
   CLIENT_SDK_NAME,
   CLIENT_SDK_OUT,
@@ -20,6 +22,7 @@ const SDK_ROOT = clientSdkRoot(REPO);
 const TSC_BIN = join(REPO, "node_modules", "typescript", "bin", "tsc");
 const RELEASE_TIMEOUT_MS = 180_000;
 const CONSUMER_TIMEOUT_MS = 60_000;
+const PACKAGE_SCOPE = `@${HARNESS_NAME}`;
 
 const temps: string[] = [];
 afterAll(() => {
@@ -71,7 +74,7 @@ function linkDirectory(target: string, destination: string): void {
 function makeConsumer(out: string): string {
   const consumer = tempDir("client-sdk-consumer-");
   writeFileSync(join(consumer, "package.json"), `${JSON.stringify({ name: "client-sdk-consumer", private: true, type: "module" }, null, 2)}\n`);
-  cpSync(out, join(consumer, "node_modules", "@agent-harness", "client-sdk"), { recursive: true });
+  cpSync(out, join(consumer, "node_modules", PACKAGE_SCOPE, "client-sdk"), { recursive: true });
   linkDirectory(installedPackage("zod"), join(consumer, "node_modules", "zod"));
   return consumer;
 }
@@ -189,7 +192,7 @@ describe("the released client SDK package", () => {
       expect(text).not.toMatch(/\bBun\s*\.|\bprocess\s*\.\s*env\b|\brequire\s*\(/);
       expect(text).not.toMatch(/\bReact\b|react-dom|jsx-runtime/);
       expect(text).not.toMatch(/@deepseek-ai\/cordis|packages\/(?:host|core|api|kernel|storage|agent|sessions|harnesses)\//);
-      expect(text).not.toMatch(/\bfrom\s*["']@agent-harness\//);
+      expect(text).not.toMatch(new RegExp(`\\bfrom\\s*["']@${HARNESS_NAME}/`));
       expect(text).not.toMatch(/\bfrom\s*["'](?:node:|bun:|react)/);
     }
   }, RELEASE_TIMEOUT_MS);
@@ -225,9 +228,9 @@ describe("the released client SDK package", () => {
       expect(`${done.stdout ?? ""}${done.stderr ?? ""}`).toBe("");
       expect(done.status).toBe(0);
     }
-    expect(readdirSync(join(consumer, "node_modules", "@agent-harness"))).toEqual(["client-sdk"]);
-    expect(existsSync(join(consumer, "node_modules", "@agent-harness", "protocol"))).toBe(false);
-    expect(existsSync(join(consumer, "node_modules", "@agent-harness", "openrouter"))).toBe(false);
+    expect(readdirSync(join(consumer, "node_modules", PACKAGE_SCOPE))).toEqual(["client-sdk"]);
+    expect(existsSync(join(consumer, "node_modules", PACKAGE_SCOPE, "protocol"))).toBe(false);
+    expect(existsSync(join(consumer, "node_modules", PACKAGE_SCOPE, "openrouter"))).toBe(false);
   }, RELEASE_TIMEOUT_MS);
 
   test("isolated consumer runtime keeps remote, local and testing clients without workspace fallback", async () => {
@@ -241,7 +244,7 @@ describe("the released client SDK package", () => {
     expect(done.stderr ?? "").toBe("");
     expect(done.status).toBe(0);
     expect((done.stdout ?? "").trim()).toBe("RUNTIME_OK c");
-    expect(readdirSync(join(consumer, "node_modules", "@agent-harness"))).toEqual(["client-sdk"]);
+    expect(readdirSync(join(consumer, "node_modules", PACKAGE_SCOPE))).toEqual(["client-sdk"]);
   }, RELEASE_TIMEOUT_MS);
 
   test("replaces a previous release so stale artifacts do not survive", async () => {
@@ -258,7 +261,7 @@ describe("the released client SDK package", () => {
 
   test("the build isolation check rejects engine inputs and undeclared externals", () => {
     const allowed = clientSdkBuildProblems({
-      inputs: { "sdks/agent-harness-client-sdk/src/index.ts": {} },
+      inputs: { [`sdks/${HARNESS_NAME}-client-sdk/src/index.ts`]: {} },
       outputs: { "./index.js": { imports: [{ path: "zod", external: true }, { path: "./chunks/a.js", external: false }] } },
     }, ["zod"]);
     expect(allowed).toEqual([]);

@@ -5,6 +5,7 @@ import { builtinModules } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { UI_SDK_COMPONENTS } from "@agent-harness/ui-sdk/Components";
 import { uiSdkDeclarations } from "@agent-harness/ui-sdk/Declarations";
 
@@ -18,6 +19,7 @@ const TIMEOUT_MS = 60_000;
 mkdirSync(WORK_ROOT, { recursive: true });
 
 const NODE_BUILTINS = new Set([...builtinModules, ...builtinModules.map((name) => `node:${name}`), "bun"]);
+const PACKAGE_SCOPE = `@${HARNESS_NAME}`;
 
 const EXPORTS: Readonly<Record<string, string>> = {
   ".": "index",
@@ -90,7 +92,7 @@ function makeFixture(options: { readonly typescript?: boolean } = {}): string {
   mkdirSync(join(fixture, "tmp"), { recursive: true });
   mkdirSync(join(fixture, "home"), { recursive: true });
   const nodeModules = join(fixture, "node_modules");
-  cpSync(releaseDir, join(nodeModules, "@agent-harness", "ui-sdk"), { recursive: true });
+  cpSync(releaseDir, join(nodeModules, PACKAGE_SCOPE, "ui-sdk"), { recursive: true });
   const packages = options.typescript === false ? ["react", "@types/react", "csstype"] : ["react", "@types/react", "csstype", "typescript"];
   for (const name of packages) {
     linkDirectory(installedPackage(name), join(nodeModules, ...name.split("/")));
@@ -239,7 +241,7 @@ describe("the released UI SDK package", () => {
     expect(indexText).toContain("__AGENT_HARNESS_UI__");
 
     const fixture = makeFixture();
-    const sdkDir = join(fixture, "node_modules", "@agent-harness", "ui-sdk");
+    const sdkDir = join(fixture, "node_modules", PACKAGE_SCOPE, "ui-sdk");
     const withoutHost = join(fixture, "probe-without-host.ts");
     writeFileSync(
       withoutHost,
@@ -307,7 +309,7 @@ console.log(JSON.stringify({ identity: built.button === hostButton, factory: typ
 
   test("every entry resolves from an isolated install and its declarations typecheck completely", () => {
     const fixture = makeFixture();
-    const sdkDir = join(fixture, "node_modules", "@agent-harness", "ui-sdk");
+    const sdkDir = join(fixture, "node_modules", PACKAGE_SCOPE, "ui-sdk");
     const probe = join(fixture, "probe-exports.ts");
     writeFileSync(
       probe,
@@ -443,7 +445,7 @@ export const used = [api, attachment, host, factory, rootFactory, component, bui
 
   test("templates build and typecheck offline with the released Bun build CLI and host React identity", () => {
     const fixture = makeFixture();
-    const sdkDir = join(fixture, "node_modules", "@agent-harness", "ui-sdk");
+    const sdkDir = join(fixture, "node_modules", PACKAGE_SCOPE, "ui-sdk");
     const env = offlineEnv(fixture);
     expect(existsSync(join(fixture, "node_modules", ".bin"))).toBe(false);
 
@@ -542,7 +544,7 @@ console.log(JSON.stringify({ hookCalls, button: findHost(tree, hostButton), text
 
   test("the released build CLI fails clearly when the local TypeScript compiler is missing", () => {
     const fixture = makeFixture({ typescript: false });
-    const sdkDir = join(fixture, "node_modules", "@agent-harness", "ui-sdk");
+    const sdkDir = join(fixture, "node_modules", PACKAGE_SCOPE, "ui-sdk");
     expect(existsSync(join(fixture, "node_modules", ".bin"))).toBe(false);
     expect(existsSync(join(fixture, "node_modules", "typescript"))).toBe(false);
     const folder = join(fixture, "plugins", "module");

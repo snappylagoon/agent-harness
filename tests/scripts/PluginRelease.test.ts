@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { EntrySelectionCode, GrantStatus, PluginTrust, bootHarness, loadPluginManifest, selectPluginEntry } from "@agent-harness/kernel";
 import { councilBindings } from "@agent-harness/host/WaveNineBindings";
 
@@ -312,8 +313,8 @@ describe("Council packaged release", () => {
         host: { councilPort: { prepare: async () => ({ sessionType: "council" }) } },
       } as never;
       const roster = JSON.stringify({
-        members: [{ kind: "agent", agentId: "a", harness: "agent-harness" }],
-        chair: { kind: "agent", agentId: "chair", harness: "agent-harness" },
+        members: [{ kind: "agent", agentId: "a", harness: HARNESS_NAME }],
+        chair: { kind: "agent", agentId: "chair", harness: HARNESS_NAME },
       });
       expect(await handler({ roster }, context)).toEqual({
         ok: false,

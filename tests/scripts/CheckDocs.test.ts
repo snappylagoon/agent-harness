@@ -3,6 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
+
 import { checkDocs } from "../../scripts/CheckDocs";
 
 const dirs: string[] = [];
@@ -27,9 +29,9 @@ function fixture(): string {
   const packages: readonly (readonly [dir: string, name: string, files: readonly string[]])[] = [
     ["packages/core", "@agent-harness/core", ["src/index.ts", "src/ErrorCodes.ts"]],
     ["apps/agent-harness-app", "@agent-harness/app", ["src/App.ts"]],
-    ["sdks/agent-harness-plugin-sdk", "@agent-harness/plugin-sdk", ["src/index.ts", "README.md"]],
-    ["sdks/agent-harness-ui-sdk", "@agent-harness/ui-sdk", ["src/Template.ts"]],
-    ["sdks/agent-harness-client-sdk", "@agent-harness/client-sdk", ["src/testing/index.ts"]],
+    [`sdks/${HARNESS_NAME}-plugin-sdk`, "@agent-harness/plugin-sdk", ["src/index.ts", "README.md"]],
+    [`sdks/${HARNESS_NAME}-ui-sdk`, "@agent-harness/ui-sdk", ["src/Template.ts"]],
+    [`sdks/${HARNESS_NAME}-client-sdk`, "@agent-harness/client-sdk", ["src/testing/index.ts"]],
     ["plugins/clock", "@agent-harness/plugin-clock", ["src/System.ts"]],
     ["packages/agent", "@agent-harness/agent", ["src/index.ts", "src/Agent.ts"]],
     ["plugins/agent", "@agent-harness/plugin-agent", ["src/index.ts", "src/PluginOnly.ts"]],
@@ -51,17 +53,17 @@ describe("CheckDocs workspace path discovery", () => {
       "# Guide",
       "",
       "Explicit paths: `packages/core/src/ErrorCodes.ts`, `apps/agent-harness-app/src/App.ts`,",
-      "`sdks/agent-harness-plugin-sdk/src/index.ts`, `sdks/agent-harness-ui-sdk/src/Template.ts`,",
-      "`sdks/agent-harness-client-sdk/src/testing/index.ts`, `tooling/plugin-lint/src/Engine.ts`,",
+      `\`sdks/${HARNESS_NAME}-plugin-sdk/src/index.ts\`, \`sdks/${HARNESS_NAME}-ui-sdk/src/Template.ts\`, `,
+      `\`sdks/${HARNESS_NAME}-client-sdk/src/testing/index.ts\`, \`tooling/plugin-lint/src/Engine.ts\`, `,
       "`plugins/clock/src/System.ts`.",
       "",
       "Logical short names: `core/src/ErrorCodes.ts`, `core/ErrorCodes.ts`, `plugin-sdk/src/index.ts`,",
       "`ui-sdk/Template.ts`, `client-sdk/testing/index.ts`, `plugin-lint/src/Engine.ts`,",
       "`plugin-clock/src/System.ts`.",
       "",
-      "Folder aliases: `agent-harness-plugin-sdk/src/index.ts`, `agent-harness-client-sdk/src/testing/index.ts`.",
+      `Folder aliases: \`${HARNESS_NAME}-plugin-sdk/src/index.ts\`, \`${HARNESS_NAME}-client-sdk/src/testing/index.ts\`.`,
       "",
-      "Relative link: [SDK](../sdks/agent-harness-plugin-sdk/README.md).",
+      `Relative link: [SDK](../sdks/${HARNESS_NAME}-plugin-sdk/README.md).`,
       "",
     ].join("\n"));
 
@@ -73,7 +75,7 @@ describe("CheckDocs workspace path discovery", () => {
     const missing = [
       "packages/core/src/missing.ts",
       "apps/agent-harness-app/src/missing.ts",
-      "sdks/agent-harness-plugin-sdk/src/missing.ts",
+      `sdks/${HARNESS_NAME}-plugin-sdk/src/missing.ts`,
       "plugins/clock/src/missing.ts",
       "tooling/plugin-lint/src/missing.ts",
       "core/src/missing.ts",

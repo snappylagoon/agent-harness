@@ -1,4 +1,4 @@
-import { ForgeId } from "@agent-harness/core";
+import { ForgeId } from "@agent-harness/core/Projects";
 
 import { runGitAsync } from "./GitAsync";
 import type { GitRunnerLike } from "./GitAsync";

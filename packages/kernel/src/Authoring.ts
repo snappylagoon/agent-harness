@@ -6,3 +6,31 @@ export { registerHook } from "./Hooks";
 export type { IClockService, IToolCall, IToolEntry } from "./Entries";
 export type { IHookLookups } from "./HookLookups";
 export type { IPlugin } from "./Plugin";
+export { LastGoodPhase, LastGoodSet } from "./LastGood";
+export { watchFiles } from "./Watch";
+export {
+  CommandAccess,
+  CommandArgumentType,
+  CommandKind,
+  CommandOrigin,
+  CommandRequires,
+  UserPromptOrigin,
+} from "./Entries";
+export type {
+  CommandValues,
+  IAgentEntry,
+  IAgentRequires,
+  ICommandArgument,
+  ICommandContext,
+  ICommandEntry,
+  ICommandOutcome,
+  IEntry,
+  IPromptEntry,
+  IPromptParameter,
+  IProjectTypeEntry,
+  IProjectTypeMatch,
+  ISkillEntry,
+  IUserPromptEntry,
+  IUserPromptsWorkspaceService,
+  IWorkspaceUserPrompt,
+} from "./Entries";

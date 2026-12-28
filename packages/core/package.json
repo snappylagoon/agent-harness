@@ -6,6 +6,7 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
+    "./Authoring": "./src/Authoring.ts",
     "./Clock": "./src/Clock.ts",
     "./Yaml": "./src/Yaml.ts",
     "./operations/Options": "./src/operations/Options.ts",

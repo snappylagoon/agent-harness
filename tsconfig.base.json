@@ -57,10 +57,10 @@
         "./packages/acp-agent/src/*"
       ],
       "@agent-harness/plugin-code-review/*": [
-        "./packages/plugin-code-review/src/*"
+        "./plugins/code-review/src/*"
       ],
       "@agent-harness/plugin-issue-gate/*": [
-        "./packages/plugin-issue-gate/src/*"
+        "./plugins/issue-gate/src/*"
       ],
       "@agent-harness/plugin-task-board/*": [
         "./packages/plugin-task-board/src/*"
@@ -90,10 +90,10 @@
         "./plugins/clock/src/*"
       ],
       "@agent-harness/plugin-capability-sample/*": [
-        "./packages/plugin-capability-sample/src/*"
+        "./plugins/capability-sample/src/*"
       ],
       "@agent-harness/plugin-code-graph/*": [
-        "./packages/plugin-code-graph/src/*"
+        "./plugins/code-graph/src/*"
       ],
       "@agent-harness/plugin-computer-use-dictation/*": [
         "./packages/plugin-computer-use-dictation/src/*"
@@ -105,10 +105,10 @@
         "./packages/plugin-dictation/src/*"
       ],
       "@agent-harness/plugin-commands/*": [
-        "./packages/plugin-commands/src/*"
+        "./plugins/commands/src/*"
       ],
       "@agent-harness/plugin-extractors/*": [
-        "./packages/plugin-extractors/src/*"
+        "./plugins/extractors/src/*"
       ],
       "@agent-harness/plugin-harnesses/*": [
         "./packages/plugin-harnesses/src/*"
@@ -126,7 +126,7 @@
         "./packages/plugin-prompts/src/*"
       ],
       "@agent-harness/plugin-script-tools/*": [
-        "./packages/plugin-script-tools/src/*"
+        "./plugins/script-tools/src/*"
       ],
       "@agent-harness/plugin-browser-tools/*": [
         "./packages/plugin-browser-tools/src/*"
@@ -135,7 +135,7 @@
         "./packages/plugin-computer-tools/src/*"
       ],
       "@agent-harness/plugin-mcp/*": [
-        "./packages/plugin-mcp/src/*"
+        "./plugins/mcp/src/*"
       ],
       "@agent-harness/plugin-marketplace/*": [
         "./packages/plugin-marketplace/src/*"
@@ -156,7 +156,7 @@
         "./packages/plugin-ui/src/*"
       ],
       "@agent-harness/plugin-skills/*": [
-        "./packages/plugin-skills/src/*"
+        "./plugins/skills/src/*"
       ],
       "@agent-harness/plugin-data/*": [
         "./packages/plugin-data/src/*"
@@ -174,7 +174,7 @@
         "./packages/notifications/src/*"
       ],
       "@agent-harness/plugin-tools/*": [
-        "./packages/plugin-tools/src/*"
+        "./plugins/tools/src/*"
       ],
       "@agent-harness/plugin-trace/*": [
         "./packages/plugin-trace/src/*"

@@ -1,6 +1,6 @@
-# @agent-harness/plugin-skills
+# @agent-harness/plugin-extractors
 
-Loads skills from directories, authors new skills and holds the internal skills.
+Reads text from files (text, Word, PowerPoint, Excel, PDF) behind the `IFileExtractor` port.
 
 This folder is shaped like a plugin repo. It can move to its own repo later. The plan is in `docs/specs/2026-12-18-core-community-plugins-plan.md`.
 
@@ -8,9 +8,7 @@ This folder is shaped like a plugin repo. It can move to its own repo later. The
 
 The code declares these plugins. See `src/` for the exact definitions.
 
-- `skills-directory`: injects `skills` and `commands`; capabilities `contribute_skills` and `contribute_commands`.
-- `skills-authored`: injects `tools`, `skills` and `commands`; capabilities `contribute_tools`, `contribute_skills` and `contribute_commands`.
-- `skills-internal`: no declared capability.
+- No plugin of its own. The `extractors` seam plugin lives in `plugin-seams`.
 
 ## Layout
 
@@ -32,7 +30,7 @@ A release is one folder:
 ## Build a release
 
 ```
-bun scripts/PluginRelease.ts packages/plugin-skills [--dry-run]
+bun scripts/PluginRelease.ts plugins/extractors [--dry-run]
 ```
 
 The release goes to `dist/plugins/<id>/`. Use `--out <dir>` to change the base folder. `--dry-run` lists the files with no build and no write. The script prints one `sha256` line per file.

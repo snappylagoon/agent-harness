@@ -21,7 +21,7 @@ This folder is shaped like a plugin repo so it can move to its own repository la
 ## Build a release
 
 ```bash
-bun scripts/PluginRelease.ts packages/plugin-code-graph [--dry-run]
+bun scripts/PluginRelease.ts plugins/code-graph [--dry-run]
 ```
 
 ## Rules

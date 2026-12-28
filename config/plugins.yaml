@@ -86,12 +86,12 @@ plugins:
   # served only because `tools` lists it: the default set leaves it out). The file tools (file_read, file_write, move_file,
   # grep, glob) and http_get are still built: list them in `tools` to serve them. `root: .` instead would confine every session to one folder.
   - id: builtin
-    module: ./packages/plugin-tools/src/Builtin.ts
+    module: ./plugins/tools/src/Builtin.ts
     options: { workspaces: ./workspaces, tools: [current_time, bash, file_read, file_write] }
 
   # Every folder with a SKILL.md under this directory becomes a skill; adding, editing or removing one is followed live.
   - id: skills
-    module: ./packages/plugin-skills/src/Directory.ts
+    module: ./plugins/skills/src/Directory.ts
     options: { directory: config/skills }
 
   # Agents (docs/AGENTS.md): a definition of instructions, skills, MCP server names, tools, a model and limits, one *.agent.yaml file each. `shipped` carries the
@@ -113,19 +113,19 @@ plugins:
   # Commands (docs/COMMANDS.md): what a person starts with /name in the chat. One row per domain of built-in commands: leave a row out to leave that
   # domain out. The model never calls a command.
   - id: commands-sessions
-    module: ./packages/plugin-commands/src/Sessions.ts   # /rename /archive /restore /delete /branch /label /regenerate /retry, and /new /edit /resume
+    module: ./plugins/commands/src/Sessions.ts   # /rename /archive /restore /delete /branch /label /regenerate /retry, and /new /edit /resume
   - id: commands-turns
-    module: ./packages/plugin-commands/src/Turns.ts   # /stop /steer /approve /deny /compact, and /queue /context /cost /usage
+    module: ./plugins/commands/src/Turns.ts   # /stop /steer /approve /deny /compact, and /queue /context /cost /usage
   - id: commands-memory
-    module: ./packages/plugin-commands/src/Memory.ts   # /remember /forget, and /memory /labels
+    module: ./plugins/commands/src/Memory.ts   # /remember /forget, and /memory /labels
   - id: commands-files
-    module: ./packages/plugin-commands/src/Files.ts   # /pwd, and /attach /files /workspace
+    module: ./plugins/commands/src/Files.ts   # /pwd, and /attach /files /workspace
   - id: commands-models
-    module: ./packages/plugin-commands/src/Models.ts   # /model /reasoning /limits /approvals, and /settings
+    module: ./plugins/commands/src/Models.ts   # /model /reasoning /limits /approvals, and /settings
   - id: commands-debug
-    module: ./packages/plugin-commands/src/Debug.ts   # /agents /skills /tools /plugins /trace /doctor /explain
+    module: ./plugins/commands/src/Debug.ts   # /agents /skills /tools /plugins /trace /doctor /explain
   - id: commands-client
-    module: ./packages/plugin-commands/src/Client.ts   # /help /theme /sidebar /version /search
+    module: ./plugins/commands/src/Client.ts   # /help /theme /sidebar /version /search
   # reusable user prompts (!name pills), one markdown file per prompt (config/user-prompts/README.md)
   - id: user-prompts-directory
     module: ./packages/plugin-prompts/src/UserDirectory.ts
@@ -137,7 +137,7 @@ plugins:
   # facts. The embedding is the `embedding` seam's (none: modes keyword, grep, glob; a model adds hybrid, semantic); the mode is
   # logged at startup. The plugin waits for that seam. Off until the tenant is yours.
   - id: memory
-    module: ./packages/plugin-tools/src/Memory.ts
+    module: ./plugins/tools/src/Memory.ts
     enabled: false
     options: { tenant: default, scope: {} }
 
@@ -152,15 +152,15 @@ plugins:
   # own subagents). The calling session and the caller come
   # from the call; text that crosses passes the secret scrubber. An agent lists the tools in tools.enabled to use them.
   - id: delegate-talk
-    module: ./packages/plugin-tools/src/AgentTalk.ts
+    module: ./plugins/tools/src/AgentTalk.ts
   - id: tools-worktrees
-    module: ./packages/plugin-tools/src/Worktrees.ts
+    module: ./plugins/tools/src/Worktrees.ts
 
   # The two file tools, registered once: attachment_list and attachment_read, over the files attached to the session a tool call runs in
   # (docs/FILES.md). They read the storage seam and the `files` seam at each call, and the caller of the call; with no file store
   # mounted a call is refused. Off until a file store is.
   - id: file-tools
-    module: ./packages/plugin-tools/src/Files.ts
+    module: ./plugins/tools/src/Files.ts
     enabled: false
 
   # The eight visible browser tools (docs/BROWSER.md), built on the browser automation port; with no native browser every call is refused with the reason.

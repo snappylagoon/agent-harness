@@ -1,6 +1,6 @@
-# @agent-harness/plugin-issue-gate
+# @agent-harness/plugin-tools
 
-Blocks a delegation whose issue is missing, unknown or closed. It uses a `pre_tool_use` gate hook.
+Holds the tool plugins: built-in, files, issues, local, memory, runtime and delegates.
 
 This folder is shaped like a plugin repo. It can move to its own repo later. The plan is in `docs/specs/2026-12-18-core-community-plugins-plan.md`.
 
@@ -8,7 +8,7 @@ This folder is shaped like a plugin repo. It can move to its own repo later. The
 
 The code declares these plugins. See `src/` for the exact definitions.
 
-- `issue-gate`: injects `hooks` and `delegates`; capabilities `hooks_gate` and `delegate_options`.
+- `tools-builtin`, `tools-files`, `tools-issues`, `tools-memory`, `tools-timers`, `tools-runtime`, `tools-delegates`, `delegate-talk`: inject `tools` (some also `embedding`); capability `contribute_tools`.
 
 ## Layout
 
@@ -30,7 +30,7 @@ A release is one folder:
 ## Build a release
 
 ```
-bun scripts/PluginRelease.ts packages/plugin-issue-gate [--dry-run]
+bun scripts/PluginRelease.ts plugins/tools [--dry-run]
 ```
 
 The release goes to `dist/plugins/<id>/`. Use `--out <dir>` to change the base folder. `--dry-run` lists the files with no build and no write. The script prints one `sha256` line per file.

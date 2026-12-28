@@ -1,6 +1,6 @@
-# @agent-harness/plugin-script-tools
+# @agent-harness/plugin-commands
 
-Runs tools that the model writes as a script plus a manifest. They live in a user folder and a project folder.
+Holds the commands directory plugin, the built-in domain command plugins and the pure resolver of `/name`.
 
 This folder is shaped like a plugin repo. It can move to its own repo later. The plan is in `docs/specs/2026-12-18-core-community-plugins-plan.md`.
 
@@ -8,7 +8,7 @@ This folder is shaped like a plugin repo. It can move to its own repo later. The
 
 The code declares these plugins. See `src/` for the exact definitions.
 
-- `script-tools`: injects `tools`, `hooks` and `turnTools`; capabilities `contribute_tools`, `hooks_gate` and `turn_tools`.
+- `commands-directory` and `commands-examples`: inject `commands`; capability `contribute_commands`.
 
 ## Layout
 
@@ -30,7 +30,7 @@ A release is one folder:
 ## Build a release
 
 ```
-bun scripts/PluginRelease.ts packages/plugin-script-tools [--dry-run]
+bun scripts/PluginRelease.ts plugins/commands [--dry-run]
 ```
 
 The release goes to `dist/plugins/<id>/`. Use `--out <dir>` to change the base folder. `--dry-run` lists the files with no build and no write. The script prints one `sha256` line per file.

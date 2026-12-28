@@ -1,6 +1,6 @@
-# @agent-harness/plugin-extractors
+# @agent-harness/plugin-capability-sample
 
-Reads text from files (text, Word, PowerPoint, Excel, PDF) behind the `IFileExtractor` port.
+Shows how a plugin uses a gate hook, a per-turn tool, plugin events and plugin data together. Copy it to start a new plugin.
 
 This folder is shaped like a plugin repo. It can move to its own repo later. The plan is in `docs/specs/2026-12-18-core-community-plugins-plan.md`.
 
@@ -8,7 +8,7 @@ This folder is shaped like a plugin repo. It can move to its own repo later. The
 
 The code declares these plugins. See `src/` for the exact definitions.
 
-- No plugin of its own. The `extractors` seam plugin lives in `plugin-seams`.
+- `capability-sample` and its probe: inject `hooks`, `turnTools` and `data`; capabilities come from `SAMPLE_CAPABILITIES` and `PROBE_CAPABILITIES` in `src/Names.ts`.
 
 ## Layout
 
@@ -30,7 +30,7 @@ A release is one folder:
 ## Build a release
 
 ```
-bun scripts/PluginRelease.ts packages/plugin-extractors [--dry-run]
+bun scripts/PluginRelease.ts plugins/capability-sample [--dry-run]
 ```
 
 The release goes to `dist/plugins/<id>/`. Use `--out <dir>` to change the base folder. `--dry-run` lists the files with no build and no write. The script prints one `sha256` line per file.

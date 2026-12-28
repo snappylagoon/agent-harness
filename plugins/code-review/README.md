@@ -1,6 +1,6 @@
-# @agent-harness/plugin-mcp
+# @agent-harness/plugin-code-review
 
-Connects MCP servers from config, from run-time adds and from bundles. It lists them and registers their tools.
+Stores reviews, files and findings as plugin data. It holds the state machines of a review, a file and a finding, and the tool `review`.
 
 This folder is shaped like a plugin repo. It can move to its own repo later. The plan is in `docs/specs/2026-12-18-core-community-plugins-plan.md`.
 
@@ -8,7 +8,7 @@ This folder is shaped like a plugin repo. It can move to its own repo later. The
 
 The code declares these plugins. See `src/` for the exact definitions.
 
-- `mcp-servers`: injects `tools` and `commands`; capabilities `contribute_tools` and `contribute_commands`.
+- `code-review`: injects `data`, `tools` and `agents`; capabilities `contribute_tools` and `contribute_agents`.
 
 ## Layout
 
@@ -30,7 +30,7 @@ A release is one folder:
 ## Build a release
 
 ```
-bun scripts/PluginRelease.ts packages/plugin-mcp [--dry-run]
+bun scripts/PluginRelease.ts plugins/code-review [--dry-run]
 ```
 
 The release goes to `dist/plugins/<id>/`. Use `--out <dir>` to change the base folder. `--dry-run` lists the files with no build and no write. The script prints one `sha256` line per file.

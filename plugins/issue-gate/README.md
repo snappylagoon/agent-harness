@@ -1,6 +1,6 @@
-# @agent-harness/plugin-commands
+# @agent-harness/plugin-issue-gate
 
-Holds the commands directory plugin, the built-in domain command plugins and the pure resolver of `/name`.
+Blocks a delegation whose issue is missing, unknown or closed. It uses a `pre_tool_use` gate hook.
 
 This folder is shaped like a plugin repo. It can move to its own repo later. The plan is in `docs/specs/2026-12-18-core-community-plugins-plan.md`.
 
@@ -8,7 +8,7 @@ This folder is shaped like a plugin repo. It can move to its own repo later. The
 
 The code declares these plugins. See `src/` for the exact definitions.
 
-- `commands-directory` and `commands-examples`: inject `commands`; capability `contribute_commands`.
+- `issue-gate`: injects `hooks` and `delegates`; capabilities `hooks_gate` and `delegate_options`.
 
 ## Layout
 
@@ -30,7 +30,7 @@ A release is one folder:
 ## Build a release
 
 ```
-bun scripts/PluginRelease.ts packages/plugin-commands [--dry-run]
+bun scripts/PluginRelease.ts plugins/issue-gate [--dry-run]
 ```
 
 The release goes to `dist/plugins/<id>/`. Use `--out <dir>` to change the base folder. `--dry-run` lists the files with no build and no write. The script prints one `sha256` line per file.

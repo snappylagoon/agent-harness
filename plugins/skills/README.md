@@ -1,6 +1,6 @@
-# @agent-harness/plugin-capability-sample
+# @agent-harness/plugin-skills
 
-Shows how a plugin uses a gate hook, a per-turn tool, plugin events and plugin data together. Copy it to start a new plugin.
+Loads skills from directories, authors new skills and holds the internal skills.
 
 This folder is shaped like a plugin repo. It can move to its own repo later. The plan is in `docs/specs/2026-12-18-core-community-plugins-plan.md`.
 
@@ -8,7 +8,9 @@ This folder is shaped like a plugin repo. It can move to its own repo later. The
 
 The code declares these plugins. See `src/` for the exact definitions.
 
-- `capability-sample` and its probe: inject `hooks`, `turnTools` and `data`; capabilities come from `SAMPLE_CAPABILITIES` and `PROBE_CAPABILITIES` in `src/Names.ts`.
+- `skills-directory`: injects `skills` and `commands`; capabilities `contribute_skills` and `contribute_commands`.
+- `skills-authored`: injects `tools`, `skills` and `commands`; capabilities `contribute_tools`, `contribute_skills` and `contribute_commands`.
+- `skills-internal`: no declared capability.
 
 ## Layout
 
@@ -30,7 +32,7 @@ A release is one folder:
 ## Build a release
 
 ```
-bun scripts/PluginRelease.ts packages/plugin-capability-sample [--dry-run]
+bun scripts/PluginRelease.ts plugins/skills [--dry-run]
 ```
 
 The release goes to `dist/plugins/<id>/`. Use `--out <dir>` to change the base folder. `--dry-run` lists the files with no build and no write. The script prints one `sha256` line per file.

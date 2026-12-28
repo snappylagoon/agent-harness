@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { relative, resolve } from "node:path";
 import ts from "typescript-ast";
 
 // Derive the provider contracts from the real engine types. Zod inference is
@@ -7,7 +7,21 @@ import ts from "typescript-ast";
 let cached: string | undefined;
 export function providerDeclarations(givenProgram?: ts.Program): string {
   if (givenProgram === undefined && cached !== undefined) return cached;
-  const root = resolve(import.meta.dir, "../..");
+  const sdkDir = resolve(import.meta.dir);
+  const root = resolve(sdkDir, "../..");
+  const sdkDirPosix = sdkDir.replaceAll("\\", "/");
+  const sdkRelative = relative(root, sdkDir).replaceAll("\\", "/");
+  const within = (path: string, dir: string): boolean => {
+    const compare = (value: string): string => process.platform === "win32" ? value.toLowerCase() : value;
+    const actual = compare(path), expected = compare(dir);
+    return actual === expected || actual.startsWith(`${expected}/`);
+  };
+  const workspaceSource = (file: string): boolean => {
+    const normalized = file.replaceAll("\\", "/");
+    if (normalized.includes("/packages/") || normalized.startsWith("packages/")) return true;
+    if (within(normalized, sdkRelative)) return true;
+    return within(resolve(root, file).replaceAll("\\", "/"), sdkDirPosix);
+  };
   const files = {
     authoring: "packages/core/src/Authoring.ts",
     cards: "packages/core/src/models/Cards.ts",
@@ -43,7 +57,7 @@ export function providerDeclarations(givenProgram?: ts.Program): string {
     return name;
   };
   const localize = (text: string): string => text.replace(/(?:typeof )?import\("([^"]+)"\)\.([A-Za-z_$][\w$]*)/g, (whole, file: string, name: string) => {
-    if (!file.replaceAll("\\", "/").includes("/packages/") && !file.startsWith("packages/")) throw new Error(`external provider SDK declaration: ${whole}`);
+    if (!workspaceSource(file)) throw new Error(`external provider SDK declaration: ${whole}`);
     const local = enqueue(lookup(file, name));
     return whole.startsWith("typeof ") ? `typeof ${local}` : local;
   });
@@ -63,7 +77,7 @@ export function providerDeclarations(givenProgram?: ts.Program): string {
         if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName)) {
           const symbol = checker.resolveName(node.typeName.text, context, ts.SymbolFlags.Type, false);
           const declaration = symbol?.declarations?.[0];
-          if (symbol && declaration && (ts.isTypeAliasDeclaration(declaration) || ts.isInterfaceDeclaration(declaration) || ts.isClassDeclaration(declaration)) && declaration.getSourceFile().fileName.replaceAll("\\", "/").includes("/packages/")) {
+          if (symbol && declaration && (ts.isTypeAliasDeclaration(declaration) || ts.isInterfaceDeclaration(declaration) || ts.isClassDeclaration(declaration)) && workspaceSource(declaration.getSourceFile().fileName)) {
             edits.push({ start: node.typeName.getStart(parsed) - 16, end: node.typeName.end - 16, name: enqueue(symbol) });
           }
         }

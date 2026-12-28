@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { relative, resolve } from "node:path";
 import ts from "typescript-ast";
 
 // Derive data/tool contracts from the real engine types. Zod inference is
@@ -7,9 +7,23 @@ import ts from "typescript-ast";
 let cached: string | undefined;
 export function wave5Declarations(givenProgram?: ts.Program): string {
   if (givenProgram === undefined && cached !== undefined) return cached;
-  const root = resolve(import.meta.dir, "../..");
+  const sdkDir = resolve(import.meta.dir);
+  const root = resolve(sdkDir, "../..");
+  const sdkDirPosix = sdkDir.replaceAll("\\", "/");
+  const sdkRelative = relative(root, sdkDir).replaceAll("\\", "/");
+  const within = (path: string, dir: string): boolean => {
+    const compare = (value: string): string => process.platform === "win32" ? value.toLowerCase() : value;
+    const actual = compare(path), expected = compare(dir);
+    return actual === expected || actual.startsWith(`${expected}/`);
+  };
+  const workspaceSource = (file: string): boolean => {
+    const normalized = file.replaceAll("\\", "/");
+    if (normalized.includes("/packages/") || normalized.startsWith("packages/")) return true;
+    if (within(normalized, sdkRelative)) return true;
+    return within(resolve(root, file).replaceAll("\\", "/"), sdkDirPosix);
+  };
   const files = {
-    authoring: "packages/plugin-sdk/src/Wave5.ts",
+    authoring: relative(root, resolve(sdkDir, "src/Wave5.ts")).replaceAll("\\", "/"),
   };
   const program = givenProgram ?? ts.createProgram(Object.values(files).map(file => resolve(root, file)), {
     target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.Preserve,
@@ -72,7 +86,7 @@ export function wave5Declarations(givenProgram?: ts.Program): string {
     return name;
   };
   const localize = (text: string): string => text.replace(/(?:typeof )?import\("([^"]+)"\)\.([A-Za-z_$][\w$]*)/g, (whole, file: string, name: string) => {
-    if (!file.replaceAll("\\", "/").includes("/packages/") && !file.replaceAll("\\", "/").includes("/zod/") && !file.startsWith("packages/")) throw new Error(`external Wave 5 SDK declaration: ${whole}`);
+    if (!workspaceSource(file) && !file.replaceAll("\\", "/").includes("/zod/")) throw new Error(`external Wave 5 SDK declaration: ${whole}`);
     const local = enqueue(lookup(file, name));
     return whole.startsWith("typeof ") ? `typeof ${local}` : local;
   });
@@ -91,7 +105,7 @@ export function wave5Declarations(givenProgram?: ts.Program): string {
         if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName)) {
           const symbol = checker.resolveName(node.typeName.text, context, ts.SymbolFlags.Type, false);
           const declaration = symbol?.declarations?.[0];
-          if (symbol && declaration && (ts.isTypeAliasDeclaration(declaration) || ts.isInterfaceDeclaration(declaration) || ts.isClassDeclaration(declaration)) && declaration.getSourceFile().fileName.replaceAll("\\", "/").includes("/packages/")) {
+          if (symbol && declaration && (ts.isTypeAliasDeclaration(declaration) || ts.isInterfaceDeclaration(declaration) || ts.isClassDeclaration(declaration)) && workspaceSource(declaration.getSourceFile().fileName)) {
             edits.push({ start: node.typeName.getStart(parsed) - 16, end: node.typeName.end - 16, name: enqueue(symbol) });
           }
         }
@@ -143,7 +157,7 @@ export function wave5Declarations(givenProgram?: ts.Program): string {
           const symbol = checker.getSymbolAtLocation(entity);
           const target = symbol && unalias(symbol);
           const file = target?.declarations?.[0]?.getSourceFile().fileName.replaceAll("\\", "/");
-          if (target && file && (file.includes("/packages/") || file.includes("/zod/"))) {
+          if (target && file && (workspaceSource(file) || file.includes("/zod/"))) {
             // Type parameters belong to their containing declaration, not the graph.
             if (!(target.flags & ts.SymbolFlags.TypeParameter)) {
               const local = ts.factory.createIdentifier(enqueue(target));
@@ -156,7 +170,7 @@ export function wave5Declarations(givenProgram?: ts.Program): string {
           const symbol = checker.getSymbolAtLocation(current.expression);
           const target = symbol && unalias(symbol);
           const file = target?.declarations?.[0]?.getSourceFile().fileName.replaceAll("\\", "/");
-          if (target && file && (file.includes("/packages/") || file.includes("/zod/"))) {
+          if (target && file && (workspaceSource(file) || file.includes("/zod/"))) {
             return ts.factory.updateExpressionWithTypeArguments(current, ts.factory.createIdentifier(enqueue(target)), ts.visitNodes(current.typeArguments, visit) as ts.NodeArray<ts.TypeNode> | undefined);
           }
         }
@@ -164,7 +178,7 @@ export function wave5Declarations(givenProgram?: ts.Program): string {
           const symbol = checker.getSymbolAtLocation(current.expression);
           const target = symbol && unalias(symbol);
           const file = target?.declarations?.[0]?.getSourceFile().fileName.replaceAll("\\", "/");
-          if (target && file && (file.includes("/packages/") || file.includes("/zod/"))) return ts.factory.createComputedPropertyName(ts.factory.createIdentifier(enqueue(target)));
+          if (target && file && (workspaceSource(file) || file.includes("/zod/"))) return ts.factory.createComputedPropertyName(ts.factory.createIdentifier(enqueue(target)));
         }
         if (ts.isImportTypeNode(current) && current.qualifier && ts.isLiteralTypeNode(current.argument) && ts.isStringLiteral(current.argument.literal)) {
           const module = current.argument.literal.text;

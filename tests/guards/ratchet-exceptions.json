@@ -64,8 +64,6 @@
     "host->storage": 1,
     "plugin-agent->agent": 10,
     "plugin-agent->core": 3,
-    "plugin-providers->core": 12,
-    "plugin-seams->sessions": 6,
     "plugin-tools->agent": 5,
     "plugin-tools->plugin-providers": 1,
     "plugin-tools->sessions": 4,
@@ -142,8 +140,6 @@
   "pluginDeepImport": {
     "plugin-agent->agent": 10,
     "plugin-agent->core": 3,
-    "plugin-providers->core": 12,
-    "plugin-seams->sessions": 6,
     "plugin-tools->agent": 5,
     "plugin-tools->plugin-providers": 1,
     "plugin-tools->sessions": 4

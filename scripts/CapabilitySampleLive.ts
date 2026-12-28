@@ -8,8 +8,8 @@ import { PluginCapability, PluginTrust, definePlugin } from "@agent-harness/kern
 import type { Context } from "@agent-harness/kernel";
 import { dataOf } from "@agent-harness/plugin-data";
 
-import { sampleNotesManifest } from "../packages/plugin-capability-sample/src/Manifest";
-import { PROBE_CAPABILITIES, SAMPLE_CAPABILITIES, SampleEvent, SampleIds, SamplePlugin, SampleSecret } from "../packages/plugin-capability-sample/src/Names";
+import { sampleNotesManifest } from "../plugins/capability-sample/src/Manifest";
+import { PROBE_CAPABILITIES, SAMPLE_CAPABILITIES, SampleEvent, SampleIds, SamplePlugin, SampleSecret } from "../plugins/capability-sample/src/Names";
 import { Facts, call, log, restOf, step, summary } from "./PluginDataLive";
 import type { Fact, Wire } from "./PluginDataLive";
 
@@ -76,8 +76,8 @@ export async function runFake(): Promise<{ ok: boolean; facts: Fact[] }> {
       { id: "capability-sample-echo", module: HELD_ECHO },
     ] as never;
   const modules = async (): Promise<Record<string, object>> => ({
-    [HELD_SAMPLE]: (await import("../packages/plugin-capability-sample/src/Sample")) as object,
-    [HELD_PROBE]: (await import("../packages/plugin-capability-sample/src/Probe")) as object,
+    [HELD_SAMPLE]: (await import("../plugins/capability-sample/src/Sample")) as object,
+    [HELD_PROBE]: (await import("../plugins/capability-sample/src/Probe")) as object,
     [HELD_ECHO]: { default: echo },
   });
   let current = "start";

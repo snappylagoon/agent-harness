@@ -13,7 +13,7 @@ export type WorkerEntry = {
 };
 
 export const WORKERS: readonly WorkerEntry[] = [
-  { id: WorkerId.Extractor, source: "packages/plugin-extractors/src/Worker.ts", bundled: "Worker", sibling: "ExtractWorker.ts" },
+  { id: WorkerId.Extractor, source: "plugins/extractors/src/Worker.ts", bundled: "Worker", sibling: "ExtractWorker.ts" },
   { id: WorkerId.Grep, source: "packages/sessions/src/search/GrepWorker.ts", bundled: "GrepWorker", sibling: "GrepWorker.ts" },
   { id: WorkerId.StallWatchdog, source: "packages/core/src/StallWatchdogWorker.ts", bundled: "StallWatchdogWorker", sibling: "StallWatchdogWorker.ts" },
 ];

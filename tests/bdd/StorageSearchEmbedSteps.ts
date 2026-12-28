@@ -57,7 +57,7 @@ steps.step("a summary of {string} is written and read back as an embedding owner
       content,
       producedBy: "heuristic",
     });
-    await uow.summaries.addTurnSummary(summary);
+    await uow.summaries.putTurnSummary({ ...summary, summary: summary });
     stateOf(world).summaryId = summary.id;
   });
   const found = await inUnit(store, async (uow) => await uow.embeddingJobs.summarySources([stateOf(world).summaryId!, "no-such-summary"]));

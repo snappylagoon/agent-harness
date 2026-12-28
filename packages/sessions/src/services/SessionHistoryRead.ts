@@ -319,11 +319,12 @@ export async function readSessionHistory(env: SessionEnv, input: ReadSessionHist
   }
   const rest = cursor === null ? chosen : chosen.filter((turn) => before({ position: turn.depth, id: turn.id }, cursor) > 0);
 
-  const summaries = new Map<string, SessionTurnSummary[]>();
+  const summaries = new Map<string, SessionTurnSummary>();
   if (scopes.has(ReadScope.TurnSummaries) && rest.length > 0) {
-    const kept = await env.uow.summaries.turnSummariesOf(session.id, timeline === "active" ? session.activeTimelineId : null);
-    for (const summary of kept) {
-      summaries.set(summary.turnId, [...(summaries.get(summary.turnId) ?? []), summary]);
+    for (const summary of await env.uow.summaries.turnSummariesFor(rest.map((turn) => turn.id))) {
+      if (summary.content !== "") {
+        summaries.set(summary.turnId, summary);
+      }
     }
   }
 
@@ -337,7 +338,7 @@ export async function readSessionHistory(env: SessionEnv, input: ReadSessionHist
       break;
     }
     const room = new Room(maxChars);
-    const read = await readTurn(env, turn, scopes, timeline, summaries.get(turn.id) ?? [], room);
+    const read = await readTurn(env, turn, scopes, timeline, summaries.get(turn.id) ?? null, room);
     const size = maxChars - room.left;
     if (out.length > 0 && used + size > maxChars) {
       next = encodeCursor({ position: (rest[index - 1] as SessionTurn).depth, id: (rest[index - 1] as SessionTurn).id });
@@ -439,7 +440,7 @@ async function readTurn(
   turn: SessionTurn,
   scopes: ReadonlySet<ReadScope>,
   timeline: "active" | "all",
-  summaries: readonly SessionTurnSummary[],
+  summary: SessionTurnSummary | null,
   room: Room,
 ): Promise<ReadTurn> {
   let truncated = false;
@@ -457,16 +458,14 @@ async function readTurn(
     }
     read.edges = edges;
   }
-  if (scopes.has(ReadScope.TurnSummaries) && summaries.length > 0) {
-    const shown = summaries.map((summary): ReadSummary => {
-      const taken = room.take(summary.content);
-      truncated ||= taken.cut;
-      return { timelineId: summary.timelineId, text: taken.text, truncated: taken.cut };
-    });
+  if (scopes.has(ReadScope.TurnSummaries) && summary !== null) {
+    const taken = room.take(summary.content);
+    truncated ||= taken.cut;
+    const shown: ReadSummary = { timelineId: summary.timelineId, text: taken.text, truncated: taken.cut };
     if (timeline === "active") {
-      read.summary = shown[0] as ReadSummary;
+      read.summary = shown;
     } else {
-      read.summaries = shown;
+      read.summaries = [shown];
     }
   }
   if (scopes.has(ReadScope.TurnFull)) {

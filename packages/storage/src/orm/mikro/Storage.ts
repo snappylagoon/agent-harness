@@ -12,7 +12,7 @@ import type { IStorage, StorageCapabilities, StorageOptions } from "../../Storag
 import { busy } from "./Begin";
 import { ENTITIES } from "./Entities";
 import { ensureOpenTurnIndex, missingHotIndexes } from "./Indexes";
-import { migrateAppliedSeq } from "./Migrations";
+import { migrateAppliedSeq, migrateTurnSummaries, migrateTurnSummariesPostgres } from "./Migrations";
 import { SCHEMA_VERSION, SchemaTooNewError, addColumnStatements, parseSchemaPlan, readSchemaVersion, writeSchemaVersion } from "./SchemaVersion";
 import type { SchemaChangePlan } from "./SchemaVersion";
 import { ConnectionTransactions, MikroUnit } from "./Unit";
@@ -23,7 +23,7 @@ import { migrateIssueLabels } from "./repositories/Labels";
 import { MikroSessionUnitOfWork } from "./UnitOfWork";
 
 export const ENTITY_SCHEMAS = ENTITIES as EntitySchema<any>[];
-export { missingHotIndexes };
+export { missingHotIndexes, migrateTurnSummariesPostgres };
 
 export type MikroHooks = {
   readonly reader?: MikroORM;
@@ -86,6 +86,9 @@ export class MikroStorage implements IStorage {
     const stored = versioned ? await readSchemaVersion(connection) : null;
     if (stored !== null && stored > SCHEMA_VERSION && this.options.allowDowngrade !== true) {
       throw new SchemaTooNewError(stored, SCHEMA_VERSION);
+    }
+    if (versioned) {
+      await migrateTurnSummaries(connection);
     }
     await this.makeTables();
     if (versioned) {

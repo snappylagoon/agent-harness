@@ -50,7 +50,7 @@ export function edgeFilters(unit: MikroUnit, scan: HistoryCandidates): Sql[] {
 }
 
 export function summaryFilters(unit: MikroUnit, scan: HistoryCandidates): Sql[] {
-  return [...(scan.timeline === "active" ? [{ text: "u.timeline_id = s.active_timeline_id", params: [] }] : []), ...filtersOf(unit, scan)];
+  return [{ text: "u.content <> ''", params: [] }, ...(scan.timeline === "active" ? [ON_ACTIVE_TIMELINE] : []), ...filtersOf(unit, scan)];
 }
 
 export function fileUnitFilters(unit: MikroUnit, scan: HistoryCandidates): Sql[] {

@@ -298,7 +298,7 @@ describe("turn summaries and facts together after the turn", () => {
     expect(out.turn.state).toBe(SessionTurnState.FinalAnswer);
     expect(starts).toHaveLength(1);
     expect(await made.uow.memories.ofSession(seeded.session.id)).toEqual([]);
-    expect(await made.uow.summaries.turnSummary(out.turn.id, seeded.timeline.id)).toBeNull();
+    expect((await made.uow.summaries.turnSummariesFor([out.turn.id]))[0] ?? null).toBeNull();
 
     const jobs = new FactsJobs();
     jobs.dispatch(seeded.session.id, out.turn.id, TurnSaved);
@@ -317,7 +317,7 @@ describe("turn summaries and facts together after the turn", () => {
     expect(model.peakInFlight).toBe(2);
     expect(model.openDuringCalls).toEqual([0, 0]);
     expect((await made.uow.memories.ofSession(seeded.session.id)).map((fact) => fact.statement)).toEqual(["Ann deploys on Fridays"]);
-    expect((await made.uow.summaries.turnSummary(out.turn.id, seeded.timeline.id))?.content).toBe("Ann noted that deploys happen on Fridays.");
+    expect(((await made.uow.summaries.turnSummariesFor([out.turn.id]))[0] ?? null)?.content).toBe("Ann noted that deploys happen on Fridays.");
   });
 
   test("reads go through the read unit, and the store is one write unit with one commit for every run", async () => {

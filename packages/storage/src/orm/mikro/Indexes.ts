@@ -19,6 +19,7 @@ const HOT_INDEXES = [
   { name: "ix_events_time", table: "events", columns: "time, seq" },
   { name: "ix_session_turn_edges_tenant", table: "session_turn_edges", columns: "tenant, turn_id, edge" },
   { name: "ix_session_turns_session_state", table: "session_turns", columns: "session_id, state" },
+  { name: "ix_session_memories_source_turn", table: "session_memories", columns: "session_id, source_turn_id" },
   { name: "ix_session_turns_origin", table: "session_turns", columns: "origin_turn_id", where: "origin_turn_id is not null" },
 ] as const;
 

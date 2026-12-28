@@ -152,7 +152,7 @@ steps.step("the last turn of the session {string} has a summary of {int} words",
     producedBy: "test",
   });
   const uow = world.sessionEnv.uow;
-  await uow.summaries.addTurnSummary(summary);
+  await uow.summaries.putTurnSummary({ ...summary, summary: summary });
   await uow.embeddingJobs.enqueue(newEmbeddingJob({ ownerKind: VectorOwnerKind.TurnSummary, ownerId: summary.id, tenant: one.tenant, model: world.embedder! }));
   await uow.commit();
   turn.summaryId = summary.id;

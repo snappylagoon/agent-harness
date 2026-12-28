@@ -71,7 +71,7 @@ export const SessionTurnSummaryEntity: EntitySchema<any> = table(
   "session_turn_summaries",
   {
     id: text("id", { primary: true }),
-    turnId: reference(() => SessionTurnEntity, "turn_id"),
+    turnId: reference(() => SessionTurnEntity, "turn_id", { index: false }),
     timelineId: reference(() => SessionTimelineEntity, "timeline_id"),
     sessionId: reference(() => SessionEntity, "session_id"),
     tenant: text("tenant"),
@@ -79,14 +79,16 @@ export const SessionTurnSummaryEntity: EntitySchema<any> = table(
     tokenCount: integer("token_count"),
     replacedTokenCount: integer("replaced_token_count"),
     producedBy: text("produced_by"),
+    throughMessageId: nullableText("through_message_id"),
+    extracted: json("extracted", { nullable: true }),
+    memoryIds: json("memory_ids", { nullable: true }),
     createdAt: epoch("created_at"),
   },
   {
     indexes: [
-      { name: "ix_session_turn_summaries_turn_id", properties: ["turnId"] },
       { name: "ix_session_turn_summaries_session", properties: ["tenant", "sessionId"] },
     ],
-    uniques: [{ name: "uq_session_turn_summaries_turn_timeline", properties: ["turnId", "timelineId"] }],
+    uniques: [{ name: "uq_session_turn_summaries_turn", properties: ["turnId"] }],
   },
 );
 
@@ -107,6 +109,7 @@ export const SessionSummaryEntity: EntitySchema<any> = table(
     coveredTurnIds: json("covered_turn_ids", { nullable: true }),
     kept: json("kept", { nullable: true }),
     skills: json("skills", { nullable: true }),
+    throughMessageId: nullableText("through_message_id"),
     producedBy: text("produced_by"),
     createdAt: epoch("created_at"),
   },

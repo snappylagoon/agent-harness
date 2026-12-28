@@ -1,4 +1,4 @@
-import type { SessionSummary, SessionTurnSummary } from "../records";
+import type { SessionSummary, SessionTurnSummary, TurnSummaryWrite } from "../records";
 
 export interface ISessionSummaryRepository {
   add(summary: SessionSummary): Promise<void>;
@@ -10,11 +10,16 @@ export interface ISessionSummaryRepository {
   /** The checkpoints of the timeline whose covered turns all lie in `turnIds`, newest revision first. */
   coveringTurns(sessionId: string, timelineId: string, turnIds: readonly string[]): Promise<readonly SessionSummary[]>;
 
-  addTurnSummary(summary: SessionTurnSummary): Promise<void>;
+  /** The blocks of any timeline of the session whose covered turns all lie in `turnIds`, newest first. */
+  coveringTurnsOfSession(sessionId: string, turnIds: readonly string[]): Promise<readonly SessionSummary[]>;
 
-  turnSummary(turnId: string, timelineId: string): Promise<SessionTurnSummary | null>;
+  /** Makes or moves forward the row of a turn. `summaryStored` is true when the summary text changed. */
+  putTurnSummary(write: TurnSummaryWrite): Promise<{ readonly row: SessionTurnSummary; readonly summaryStored: boolean }>;
 
-  turnSummariesOf(sessionId: string, timelineId?: string | null): Promise<readonly SessionTurnSummary[]>;
+  /** The rows of these turns (at most one each), in one read. A row may have empty `content`. */
+  turnSummariesFor(turnIds: readonly string[]): Promise<readonly SessionTurnSummary[]>;
+
+  turnSummariesOf(sessionId: string): Promise<readonly SessionTurnSummary[]>;
 
   removeTurnSummaries(turnId: string): Promise<number>;
 }

@@ -506,7 +506,7 @@ export class MikroEmbeddingJobRepository implements IEmbeddingJobRepository {
     for (const ids of chunks(summaryIds)) {
       const rows = await select<{ id: string; tenant: string; session_id: string; content: string }>(
         this.unit,
-        `select id, tenant, session_id, content from session_turn_summaries where id in (${ids.map(() => "?").join(", ")})`,
+        `select id, tenant, session_id, content from session_turn_summaries where content <> '' and id in (${ids.map(() => "?").join(", ")})`,
         ids,
       );
       found.push(...rows.map((row) => ({ id: row.id, tenant: row.tenant, sessionId: row.session_id, content: row.content })));

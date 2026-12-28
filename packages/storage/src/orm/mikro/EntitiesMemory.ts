@@ -5,6 +5,7 @@ import { newSessionMemory, newSessionMemoryChange, newSessionMemoryLabel, newSes
 import { type RecordEntity, epoch, flag, json, nullableText, partialUnique, reference, table, text } from "./Columns";
 import { SessionEntity, SessionTimelineEntity, SessionTurnEntity } from "./EntitiesCore";
 import { TagsJson } from "./Types";
+import { hotIndexesFor } from "./Indexes";
 
 export const SessionMemoryEntity: EntitySchema<any> = table(
   "SessionMemory",
@@ -34,6 +35,7 @@ export const SessionMemoryEntity: EntitySchema<any> = table(
   {
     indexes: [
       { name: "ix_session_memories_session_id", properties: ["sessionId"] },
+      ...hotIndexesFor("session_memories"),
       { name: "ix_session_memories_tenant_agent", properties: ["tenant", "agentRef", "createdAt"] },
       { name: "ix_session_memories_tenant_type", properties: ["tenant", "sessionType", "createdAt"] },
       { name: "ix_session_memories_tenant_team", properties: ["tenant", "teamRef", "createdAt"] },

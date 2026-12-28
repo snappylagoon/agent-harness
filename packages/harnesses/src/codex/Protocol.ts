@@ -1,4 +1,4 @@
-import { HARNESS_NAME } from "@agent-harness/core";
+import { HARNESS_NAME } from "@agent-harness/core/Authoring";
 
 export const CodexMethod = {
   Initialize: "initialize",

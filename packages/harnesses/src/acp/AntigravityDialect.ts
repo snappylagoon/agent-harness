@@ -1,4 +1,4 @@
-import { HarnessId } from "@agent-harness/core";
+import { HarnessId } from "@agent-harness/core/Authoring";
 import { compareVersions } from "../availability/Versions";
 import { descriptorOf } from "../availability/Descriptors";
 import { acpChildEnvironment, agentInitializeParams, type AcpDialect } from "./Dialect";

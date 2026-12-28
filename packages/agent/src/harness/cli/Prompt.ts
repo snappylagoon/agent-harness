@@ -1,25 +1,14 @@
 
-import {
-  AiMessageSchema,
-  OPERATIONS,
-  AiRole,
-  aiIsNotePart,
-  aiMessageSentText,
-  aiMessageText,
-  carriesStoredFile,
-  isAiCallError,
-  resolveStoredFiles,
-  STORED_FILE_TEXT_CAPABILITIES,
-  type AiMessage,
-  type AiStoredFileRef,
-  type AiText,
-  type IAiFileResolver,
-} from "@agent-harness/core";
-import { multimodalInTextOut } from "@agent-harness/core/models/Capabilities";
-import { AiFileMedium } from "@agent-harness/core/Media";
+import { AiMessageSchema, OPERATIONS, AiRole, type AiMessage, type AiText } from "@agent-harness/core/Authoring";
+import { aiIsNotePart, aiMessageSentText, aiMessageText } from "@agent-harness/core/Authoring";
+import { carriesStoredFile, resolveStoredFiles, STORED_FILE_TEXT_CAPABILITIES } from "@agent-harness/core/Authoring";
+import type { AiStoredFileRef, IAiFileResolver } from "@agent-harness/core/Authoring";
+import { isAiCallError } from "@agent-harness/core/Authoring";
+import { multimodalInTextOut } from "@agent-harness/core/Authoring";
+import { AiFileMedium } from "@agent-harness/core/Authoring";
 import type { AiAgentContext } from "../../records/Context";
 import type { IAiHarnessServices } from "../Services";
-import { promptTokens } from "@agent-harness/core/Tokens";
+import { promptTokens } from "@agent-harness/core/Authoring";
 import { operationSettings } from "../../records/Settings";
 import { compactionBudget, OVER_RATIO } from "../../default/Defaults";
 import { aiAgentContextSentMessages } from "../../records/Context";

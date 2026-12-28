@@ -1,4 +1,4 @@
-import { HarnessAvailability } from "@agent-harness/core";
+import { HarnessAvailability } from "@agent-harness/core/Authoring";
 
 export const UNPROBED = "unprobed" as const;
 

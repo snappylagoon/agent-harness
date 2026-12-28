@@ -1,4 +1,4 @@
-import { type AiCallError, assertNever, AiStopReason, isAiCallError, type AiTurn, AiRole, type AiStreamEvent } from "@agent-harness/core";
+import { type AiCallError, assertNever, AiStopReason, isAiCallError, type AiTurn, AiRole, type AiStreamEvent } from "@agent-harness/core/Authoring";
 import { isAiTurn } from "@agent-harness/core/generation/Result";
 import type { AiUsage } from "@agent-harness/core/generation/Result";
 import type { AiContent } from "@agent-harness/core/Messages";

@@ -2,12 +2,12 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { AiPermissionMode, RUNTIME, cliEnvironment, conversationPrompt, type IAiHarnessServices, type AiAgentContext, type CliReplayLimits } from "@agent-harness/agent";
-import type { AiCliEvent } from "@agent-harness/agent/harness/cli/Events";
-import type { IAiCliBinding } from "@agent-harness/agent/harness/cli/Harness";
-import type { AiHostPlan } from "@agent-harness/agent/harness/cli/Host";
-import type { AiCliLaunch, AiCliRefusal, IAiCliModelEndpoint } from "@agent-harness/agent/harness/cli/Route";
-import { CODEX_INPUT_CHARACTERS, type IAiGenerator, resolvedAddress } from "@agent-harness/core";
+import { AiPermissionMode, RUNTIME, cliEnvironment, conversationPrompt, type IAiHarnessServices, type AiAgentContext, type CliReplayLimits } from "@agent-harness/agent/Authoring";
+import type { AiCliEvent } from "@agent-harness/agent/Authoring";
+import type { IAiCliBinding } from "@agent-harness/agent/Authoring";
+import type { AiHostPlan } from "@agent-harness/agent/Authoring";
+import type { AiCliLaunch, AiCliRefusal, IAiCliModelEndpoint } from "@agent-harness/agent/Authoring";
+import { CODEX_INPUT_CHARACTERS, type IAiGenerator, resolvedAddress } from "@agent-harness/core/Authoring";
 import type { AiResolvedModel } from "@agent-harness/core/models/Catalogue";
 import { AGHA_MCP_SERVER, mcpToolName, ownMcpTool } from "@agent-harness/core/McpNames";
 import { documentedHarnessModelLimits } from "../availability/KnownModelLimits";

@@ -1,10 +1,10 @@
 
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import { type AiCallError, isAiCallError, type AiTurn, AiMessageSchema, AiRole, type AiMessage } from "@agent-harness/core";
-import { isAiTurn, log } from "@agent-harness/core/generation/index";
-import { AiReasoningEffort } from "@agent-harness/core/generation/Settings";
-import type { AiResolvedTextSettings } from "@agent-harness/core/generation/Settings";
-import type { AiModelCapabilities } from "@agent-harness/core/models/Capabilities";
+import { AiCallErrorKind } from "@agent-harness/core/Authoring";
+import { type AiCallError, isAiCallError, type AiTurn, AiMessageSchema, AiRole, type AiMessage } from "@agent-harness/core/Authoring";
+import { isAiTurn, log } from "@agent-harness/core/Authoring";
+import { AiReasoningEffort } from "@agent-harness/core/Authoring";
+import type { AiResolvedTextSettings } from "@agent-harness/core/Authoring";
+import type { AiModelCapabilities } from "@agent-harness/core/Authoring";
 import { AiToolErrorKind, AiToolErrorSchema } from "../tools/Contract";
 import { ModelInputSchema } from "../records/ModelInput";
 import type { ModelInput } from "../records/ModelInput";
@@ -13,7 +13,7 @@ import type { AiResolvedRecoverySettings } from "../records/AgentConfig";
 import { aiAgentContextCalls } from "../records/Context";
 import type { AiAgentContext } from "../records/Context";
 import { AiToolErroredSchema, stepMessage } from "../records/Messages";
-import { messageInputTokens, toolDefinitionTokens } from "@agent-harness/core/Tokens";
+import { messageInputTokens, toolDefinitionTokens } from "@agent-harness/core/Authoring";
 import { FILL, KEEP_CHARS, shrinkToolResults } from "./Shrink";
 import { requestShape } from "../records/RequestShape";
 import { callModel } from "./ModelCall";

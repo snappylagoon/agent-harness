@@ -6,7 +6,7 @@ import {
   HarnessId,
   aiCallError,
   aiReasoningEffortToStandard,
-} from "@agent-harness/core";
+} from "@agent-harness/core/Authoring";
 import { adaptReasoningEffort } from "@agent-harness/core/ModelSelection";
 import {
   AiCliHost,
@@ -34,7 +34,7 @@ import {
   type AiAgentContext,
   conversationPrompt,
   continuedConversationPrompt,
-} from "@agent-harness/agent";
+} from "@agent-harness/agent/Authoring";
 import {
   AcpSessionUpdateKind,
   AcpStopReason,

@@ -1,5 +1,5 @@
 
-import { aiMessageText } from "@agent-harness/core";
+import { aiMessageText } from "@agent-harness/core/Authoring";
 import type { AiBudgetRemaining } from "../events/Kinds";
 import { decimalAdd } from "../records/Money";
 import type { AiDecimal } from "../records/Money";

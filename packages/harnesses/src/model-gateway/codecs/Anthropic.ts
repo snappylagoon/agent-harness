@@ -13,7 +13,7 @@ import {
   type AiStreamEvent,
   AiFileSchema,
   AiCallErrorKind,
-} from "@agent-harness/core";
+} from "@agent-harness/core/Authoring";
 import { isAiTurn } from "@agent-harness/core/generation/Result";
 import type { AiUsage } from "@agent-harness/core/generation/Result";
 import { aiToolChoiceAny, aiToolChoiceNamed } from "@agent-harness/core/generation/Settings";

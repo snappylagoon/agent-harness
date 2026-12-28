@@ -1,4 +1,4 @@
-import { repr, assertNever, type AiCallError, AiFileSchema, AiToolSchema } from "@agent-harness/core";
+import { repr, assertNever, type AiCallError, AiFileSchema, AiToolSchema } from "@agent-harness/core/Authoring";
 import { aiToolChoiceAny, aiToolChoiceNamed } from "@agent-harness/core/generation/Settings";
 import type { AiToolChoice } from "@agent-harness/core/generation/Settings";
 import type { AiContent } from "@agent-harness/core/Messages";

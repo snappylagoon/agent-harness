@@ -23,7 +23,7 @@ import {
   AcpSessionUpdateKind,
   type AcpSessionUpdate,
 } from "@agent-harness/acp";
-import { AiErrorCode, AiUsageSchema, type AiUsage } from "@agent-harness/core";
+import { AiErrorCode, AiUsageSchema, type AiUsage } from "@agent-harness/core/Authoring";
 import { spawnAcpProcess, type AcpProcess } from "./AcpProcess";
 import {
   AcpEffectKind,

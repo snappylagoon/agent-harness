@@ -1,9 +1,9 @@
 
-import type { AiCaller } from "@agent-harness/core/Caller";
-import type { Clock } from "@agent-harness/core/Clock";
-import type { IAiFileResolver } from "@agent-harness/core";
-import type { IAiGenerator } from "@agent-harness/core/Execution";
-import type { IdFactory } from "@agent-harness/core/Ids";
+import type { AiCaller } from "@agent-harness/core/Authoring";
+import type { Clock } from "@agent-harness/core/Authoring";
+import type { IAiFileResolver } from "@agent-harness/core/Authoring";
+import type { IAiGenerator } from "@agent-harness/core/Authoring";
+import type { IdFactory } from "@agent-harness/core/Authoring";
 import type { AiSteer, AiSteering } from "../engine/Steering";
 import type { AiApprover } from "../tools/Approval";
 import type { IAiJobHost } from "../tools/Jobs";

@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { CATALOG_TOOLS } from "@agent-harness/core";
+import { CATALOG_TOOLS } from "@agent-harness/core/Authoring";
 import { AiToolAccess, AiToolSpecSchema } from "../../tools/Contract";
 import { ASK_TOOL_APPROVAL, startServing } from "../../tools/Serve";
 import type { AiServedTools } from "../../tools/Serve";

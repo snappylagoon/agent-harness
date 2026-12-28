@@ -1,6 +1,6 @@
-import type { AiCliEvent } from "@agent-harness/agent/harness/cli/Events";
-import { AiStopReason, AiUsageSchema, shown, textDeltaPhaseOf } from "@agent-harness/core";
-import type { TextDeltaPhase } from "@agent-harness/core";
+import type { AiCliEvent } from "@agent-harness/agent/Authoring";
+import { AiStopReason, AiUsageSchema, shown, textDeltaPhaseOf } from "@agent-harness/core/Authoring";
+import type { TextDeltaPhase } from "@agent-harness/core/Authoring";
 import type { AiContextMeasurement, AiUsage } from "@agent-harness/core/generation/Result";
 import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness/core/Messages";
 import { AGHA_MCP_SERVER, mcpToolName } from "@agent-harness/core/McpNames";

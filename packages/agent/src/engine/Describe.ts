@@ -1,6 +1,6 @@
 
-import { repr } from "@agent-harness/core/Base";
-import { assertNever } from "@agent-harness/core";
+import { repr } from "@agent-harness/core/Authoring";
+import { assertNever } from "@agent-harness/protocol/Never";
 import { AiEdgeKind } from "./Graph";
 import type { AiEdge, AiGraph } from "./Graph";
 import { AiNode } from "./Node";

@@ -10,7 +10,7 @@ import {
   type AiMessage,
   type ChatRequest,
   type AiStreamEvent,
-} from "@agent-harness/core";
+} from "@agent-harness/core/Authoring";
 import { aiConversationIssue } from "@agent-harness/core/generation/Transcript";
 import { aiMessageCachePoints } from "@agent-harness/core/Messages";
 import { AiParameter, supports } from "@agent-harness/core/models/Capabilities";

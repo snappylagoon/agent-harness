@@ -1,4 +1,4 @@
-import { HarnessId } from "@agent-harness/core";
+import { HarnessId } from "@agent-harness/core/Authoring";
 
 import { harnessModelLimits } from "./KnownModelLimits";
 

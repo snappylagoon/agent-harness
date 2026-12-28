@@ -89,3 +89,82 @@ export { promptTokens } from "./TextTokens";
 export { roughTokenCounter } from "./Tokens";
 export type { AiCallError } from "./Errors";
 export { saidBlock } from "./operations/Inputs";
+
+// Agent harness authoring leaves: the harness contracts and the core values
+// the harness loop and the CLI harnesses use. Each name is re-exported from
+// its leaf so this entry stays free of the core barrel.
+export {
+  AiApprovalDuration,
+  AiApprovalKind,
+  aiApprovalDuration,
+} from "./ask/Asks";
+export type { AiAnswer } from "./ask/Answers";
+export { AiAnswerOutcomeSchema } from "./ask/Answers";
+export { AiAnswerOutcome } from "./ask/Answers";
+export { AiAskUnanswered, AiHoldAnswered, AiHoldBroke, AiHoldExpired, AiHoldStopped, hold } from "./ask/Hold";
+export type { AiHeld } from "./ask/Hold";
+export { AiCall, acloseQuietly, log } from "./generation/Call";
+export type { AiCallRetrying, AiCallStarted } from "./generation/Call";
+export { AiCallErrorKind, AiCallErrorSchema } from "./Errors";
+export { AiRuntimeUpdateSchema, AiStopReason, aiCallError, isAiCallError, isAiTurn } from "./generation/Result";
+export type { AiContextMeasurement, AiUsage } from "./generation/Result";
+export {
+  AI_CACHE_TTLS,
+  AiCacheTtl,
+  aiIsNotePart,
+  aiMessageModelText,
+  aiMessageSentText,
+  aiMessageText,
+  aiMessageWithId,
+  type AiContent,
+  type AiText,
+  type AiToolResult,
+  type AiToolUse,
+} from "./Messages";
+export { roughContextComponents } from "./ContextComposition";
+export {
+  carriesStoredFile,
+  resolveStoredFiles,
+  STORED_FILE_TEXT_CAPABILITIES,
+} from "./FileResolver";
+export type { AiStoredFileRef, IAiFileResolver } from "./FileResolver";
+export { roughContextShares } from "./Tokens";
+export { AI_TEXT_KNOBS } from "./generation/Settings";
+export { AiTextSelectionSchema, selectionKnobs } from "./generation/Selection";
+export { toChatRequest } from "./converters/Chat";
+export { AiDeltaSchema } from "./generation/Streaming";
+export type { AiDelta, AiReasoningDelta, AiStreamEvent, AiTextDelta, AiToolUseStart } from "./generation/Streaming";
+export { aiToolChoiceAny, aiToolChoiceNamed } from "./generation/Settings";
+export type { AiToolChoice } from "./generation/Settings";
+export { OperationDecidedBy, OperationEventKind, OperationRunStatus, OperationTrigger, newRunId } from "./operations/Run";
+export { FIRST_SENTENCE, firstSentence } from "./operations/Text";
+export { AiFileMedium } from "./Media";
+export { CATALOG_TOOLS } from "./CatalogNames";
+export { AiErrorCode } from "./ErrorCodes";
+export { assertNever } from "@agent-harness/protocol/Never";
+export type { IAiGenerator } from "./Execution";
+export type { IdFactory } from "./Ids";
+export type { Clock } from "./Clock";
+export type { AiResolvedModel } from "./models/Cards";
+export { aiConversationIssue, aiMessagesAnswering, aiMessagesOpenToolUseIds } from "./generation/Transcript";
+export { AGHA_MCP_SERVER, isMcpNamespace, mcpToolName, ownMcpTool } from "./McpNames";
+
+// Harness availability, reasoning and display helpers used by the harness
+// implementations and their status probes.
+export { HarnessId, HarnessAvailability } from "./Harnesses";
+export { CODEX_INPUT_CHARACTERS } from "./Harnesses";
+export { HARNESS_NAME } from "./Identity";
+export { aiReasoningEffortFromStandard, aiReasoningEffortToStandard, AI_REASONING_EFFORTS, AiReasoningEffort, AiReasoningEffortSchema } from "./generation/Settings";
+export { resolvedAddress } from "./models/Cards";
+export { shown } from "./Truncate";
+export { textDeltaPhaseOf } from "./TextDeltaPhase";
+export type { TextDeltaPhase } from "./TextDeltaPhase";
+
+// Remaining core values the harness loop reads; all from their narrow leaves.
+export { merged } from "./Base";
+export { AiCachePointSchema, aiMessageCachePoints } from "./Messages";
+export type { AiApprovalAsk, AiQuestionAsk } from "./ask/Asks";
+export type { AiModelCapabilities } from "./models/Capabilities";
+export { messageInputTokens, toolDefinitionTokens } from "./Tokens";
+export { AiReasoningDeltaSchema, AiTextDeltaSchema } from "./generation/Streaming";
+export { span } from "./Tracing";

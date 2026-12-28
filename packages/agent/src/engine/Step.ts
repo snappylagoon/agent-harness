@@ -9,9 +9,9 @@ import {
   type IdFactory,
   type AiAnswer,
   AiCall,
-} from "@agent-harness/core";
+} from "@agent-harness/core/Authoring";
 import { AiTurnOutcome } from "../records/Outcome";
-import type { AiUsage } from "@agent-harness/core/generation/index";
+import type { AiUsage } from "@agent-harness/core/Authoring";
 import type { AiApprover } from "../tools/Approval";
 import type { AiToolAccess, IAiToolRuntime } from "../tools/Contract";
 import type { IAiJobHost } from "../tools/Jobs";

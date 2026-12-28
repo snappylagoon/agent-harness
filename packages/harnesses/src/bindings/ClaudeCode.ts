@@ -2,12 +2,12 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { IAiCliBinding } from "@agent-harness/agent/harness/cli/Harness";
-import type { AiCliEvent } from "@agent-harness/agent/harness/cli/Events";
-import type { AiHostPlan } from "@agent-harness/agent/harness/cli/Host";
-import { AiPermissionMode, AiShellProfile, AiToolAccess, aiPermissionSettingsEffectiveMode, conversationPrompt, promptImages, type IAiHarnessServices, type AiAgentContext, type CliReplayLimits } from "@agent-harness/agent";
-import type { AiCliLaunch, AiCliRefusal, IAiCliModelEndpoint } from "@agent-harness/agent/harness/cli/Route";
-import { BEDROCK_CONVERSE, OLLAMA, newId, type IAiGenerator, AiStopReason, AiUsageSchema } from "@agent-harness/core";
+import type { IAiCliBinding } from "@agent-harness/agent/Authoring";
+import type { AiCliEvent } from "@agent-harness/agent/Authoring";
+import type { AiHostPlan } from "@agent-harness/agent/Authoring";
+import { AiPermissionMode, AiShellProfile, AiToolAccess, aiPermissionSettingsEffectiveMode, conversationPrompt, promptImages, type IAiHarnessServices, type AiAgentContext, type CliReplayLimits } from "@agent-harness/agent/Authoring";
+import type { AiCliLaunch, AiCliRefusal, IAiCliModelEndpoint } from "@agent-harness/agent/Authoring";
+import { BEDROCK_CONVERSE, OLLAMA, newId, type IAiGenerator, AiStopReason, AiUsageSchema } from "@agent-harness/core/Authoring";
 import type { AiUsage } from "@agent-harness/core/generation/Result";
 import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness/core/Messages";
 import type { AiContent } from "@agent-harness/core/Messages";

@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { acpDuplexFromNodeStreams, nextAcpDepthEnv, type AcpDuplex } from "@agent-harness/acp";
-import { launchable } from "@agent-harness/agent";
+import { launchable } from "@agent-harness/agent/Authoring";
 
 const REAP_MS = 10_000;
 const STDERR_LIMIT = 16_000;

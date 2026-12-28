@@ -10,3 +10,39 @@ export type { ISkillWriterService, SkillWriterScope } from "./skills/SkillWriter
 export { AiContextCompactedExtension } from "./records/Messages";
 export { AiMemoryRecalledExtension } from "./records/Recall";
 export { AiAgentEventKind } from "./events/Kinds";
+
+// Agent harness authoring contracts: the harness loop, the CLI harness and the
+// registry. Each name is re-exported from the harness leaf that owns it.
+export { aiHarnessCapabilities, AiSignalHarness } from "./harness/Port";
+export type { AiHarnessCapabilities, IAiHarness, IAiSuspendingHarness } from "./harness/Port";
+export { AiHarnessRegistry, AiNamedHarness, namedEntry } from "./harness/Registry";
+export type { AiHarnessEntry, AiHarnessFactory } from "./harness/Registry";
+export { INTERNAL_HARNESS_CAPABILITIES, INTERNAL_HARNESS_NAME, InternalHarness } from "./harness/Internal";
+export { AiSteerDeliveryUncertainty } from "./harness/Services";
+export type { IAiCancelView, IAiHarnessServices, IAiSteerDelivery, IAiSteerDeliveryAttempt } from "./harness/Services";
+export { failedEnd } from "./harness/Host";
+export type { IAiCallsKnown, IAiToolNaming } from "./harness/Host";
+export { CliHarness } from "./harness/cli/Harness";
+export type { CliHarnessOptions, IAiCliBinding } from "./harness/cli/Harness";
+export { AiCliHost } from "./harness/cli/Host";
+export type { AiHostPlan, IAiCliNaming } from "./harness/cli/Host";
+export { conversationPrompt, promptImages, nativeSteer, promptContextResolved, continuedConversationPrompt, steerPrompt, continuedConversationPromptResolved, conversationPromptResolved } from "./harness/cli/Prompt";
+export type { CliReplayLimits } from "./harness/cli/Prompt";
+export { RUNTIME, AMBIENT_LOGIN, cliEnvironment } from "./harness/cli/Environment";
+export { launchable } from "./harness/cli/WindowsShim";
+export { aiCliExit, stopProcess } from "./harness/cli/Process";
+export { Normaliser } from "./harness/cli/Normaliser";
+export { AiCliLaunchSchema, AiCliRefusalSchema, AiHarnessProfileSchema } from "./harness/cli/Route";
+export type { AiCliLaunch, AiCliRefusal, AiHarnessProfile, IAiCliModelEndpoint } from "./harness/cli/Route";
+export type { AiCliEvent } from "./harness/cli/Events";
+export { AsyncQueue } from "./harness/Queue";
+export { classifyCommand } from "./tools/ShellRisk";
+export type { AiSteer } from "./engine/Steering";
+export { AiPermissionMode, AiShellProfile, aiPermissionSettingsEffectiveMode, commandLinesOf } from "./tools/Permissions";
+export { AiToolAccess } from "./tools/Contract";
+export type { AiToolApprovalRequest, AiToolApprovalVerdict } from "./tools/Serve";
+export { aiHarnessEnd, aiSessionTitled, aiToolStarted, aiHarnessReported, aiToolEnded, aiApprovalAsked, aiApprovalDecided, aiQuestionAsked, aiQuestionAnswered, aiQuestionExpired } from "./harness/Signals";
+export type { AiHarnessEnd, AiHarnessSignal } from "./harness/Signals";
+export { AiTurnOutcome } from "./records/Outcome";
+export { AiBudgetDimension } from "./records/Context";
+export type { AiAgentContext } from "./records/Context";

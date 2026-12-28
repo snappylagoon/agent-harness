@@ -1,6 +1,6 @@
 
-import { AiCallerKind } from "@agent-harness/core";
-import type { AiMessage } from "@agent-harness/core/Messages";
+import { AiCallerKind } from "@agent-harness/core/Authoring";
+import type { AiMessage } from "@agent-harness/core/Authoring";
 import { AiAgentCommandName } from "../events/Kinds";
 
 export type AiSteer = {

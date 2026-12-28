@@ -1,5 +1,5 @@
-import { assertNever } from "@agent-harness/core";
-import type { AiCallError } from "@agent-harness/core";
+import { assertNever } from "@agent-harness/protocol/Never";
+import type { AiCallError } from "@agent-harness/core/Authoring";
 import type { AiTurnCause } from "./Cause";
 import { missingCause } from "./Cause";
 import { AiBudgetDimension } from "./Context";

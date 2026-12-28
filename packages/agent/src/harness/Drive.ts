@@ -1,25 +1,20 @@
 
-import {
-  AiApprovalDuration,
-  type AiCallError,
-  isAiCallError,
-  AiMessageSchema,
-  AiRole,
-  AiUsageSchema,
-  OPERATIONS,
-  aiMessageModelText,
-  promptTokens,
-  assertNever,
-  roughContextComponents,
-  AiErrorCode,
-} from "@agent-harness/core";
-import { AiAnswerOutcome, AiApprovalKind, aiApprovalDuration } from "@agent-harness/core/ask/index";
-import { AiCallErrorKind } from "@agent-harness/core/Errors";
-import { aiCallError, aiMessagesOpenToolUseIds } from "@agent-harness/core/generation/index";
-import { aiMessageWithId } from "@agent-harness/core/Messages";
-import type { AiToolResult } from "@agent-harness/core/Messages";
-import { OperationDecidedBy, OperationEventKind, OperationRunStatus, OperationTrigger, newRunId } from "@agent-harness/core/operations/Run";
-import { FIRST_SENTENCE, firstSentence } from "@agent-harness/core/operations/Title";
+import { AiApprovalDuration } from "@agent-harness/core/Authoring";
+import type { AiCallError } from "@agent-harness/core/Authoring";
+import { AiUsageSchema, isAiCallError } from "@agent-harness/core/Authoring";
+import { AiMessageSchema, AiRole, aiMessageModelText } from "@agent-harness/core/Authoring";
+import { OPERATIONS } from "@agent-harness/core/Authoring";
+import { promptTokens } from "@agent-harness/core/Authoring";
+import { assertNever } from "@agent-harness/protocol/Never";
+import { roughContextComponents } from "@agent-harness/core/Authoring";
+import { AiErrorCode } from "@agent-harness/core/Authoring";
+import { AiAnswerOutcome, AiApprovalKind, aiApprovalDuration } from "@agent-harness/core/Authoring";
+import { AiCallErrorKind } from "@agent-harness/core/Authoring";
+import { aiCallError, aiMessagesOpenToolUseIds } from "@agent-harness/core/Authoring";
+import { aiMessageWithId } from "@agent-harness/core/Authoring";
+import type { AiToolResult } from "@agent-harness/core/Authoring";
+import { OperationDecidedBy, OperationEventKind, OperationRunStatus, OperationTrigger, newRunId } from "@agent-harness/core/Authoring";
+import { FIRST_SENTENCE, firstSentence } from "@agent-harness/core/Authoring";
 import { AiToolCallState, aiToolCallErrorResult, aiToolCallMoved } from "../tools/Call";
 import type { AiToolCall } from "../tools/Call";
 import { AiToolAccess, aiToolErrorForModel } from "../tools/Contract";

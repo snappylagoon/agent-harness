@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 
-import { launchable } from "@agent-harness/agent";
+import { launchable } from "@agent-harness/agent/Authoring";
 import { HarnessId } from "@agent-harness/core/Harnesses";
 import { descriptorOf } from "../availability/Descriptors";
 import { resolveExecutable } from "../availability/Executable";

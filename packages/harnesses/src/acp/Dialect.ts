@@ -1,6 +1,6 @@
 import { ACP_PROTOCOL_VERSION, type AcpInitializeParams, type AcpInitializeResult } from "@agent-harness/acp";
-import { HarnessId } from "@agent-harness/core";
-import { RUNTIME, cliEnvironment } from "@agent-harness/agent";
+import { HarnessId } from "@agent-harness/core/Authoring";
+import { RUNTIME, cliEnvironment } from "@agent-harness/agent/Authoring";
 import { descriptorOf } from "../availability/Descriptors";
 
 export const AcpEnvName = {

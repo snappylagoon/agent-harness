@@ -1,5 +1,5 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, posix } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { isAbsolute, join, posix, relative } from "node:path";
 
 import { EdgeKind, EdgeProvenance, SymbolKind } from "../Names";
 import type {
@@ -26,6 +26,8 @@ export interface ResolvedCheckoutGraph {
 
 const MODULE_LOCAL_ID = "<module>";
 const MAX_BARREL_HOPS = 3;
+const LEGACY_WORKSPACE_ROOTS: readonly string[] = ["packages", "apps"];
+const DECLARED_WORKSPACE_ROOTS: ReadonlySet<string> = new Set(["apps", "packages", "sdks", "plugins", "tooling"]);
 
 const RESOLUTION_SUFFIXES: readonly string[] = [
   "",
@@ -72,25 +74,117 @@ export function splitNameSegments(name: string): readonly string[] {
   return [...out];
 }
 
+function realpathOrNull(path: string): string | null {
+  try {
+    return realpathSync(path);
+  } catch {
+    return null;
+  }
+}
+
+function isInsideProject(rootReal: string, candidate: string): boolean {
+  const candidateReal = realpathOrNull(candidate);
+  if (candidateReal === null) {
+    return false;
+  }
+  const rel = relative(rootReal, candidateReal);
+  return rel === "" || (rel !== ".." && !rel.startsWith("../") && !rel.startsWith("..\\") && !isAbsolute(rel));
+}
+
+function readWorkspacePatterns(rootPath: string, rootReal: string): readonly string[] | null {
+  const manifestPath = join(rootPath, "package.json");
+  if (!isInsideProject(rootReal, manifestPath)) {
+    return null;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(manifestPath, "utf8"));
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null) {
+    return null;
+  }
+  const workspaces = (parsed as { readonly workspaces?: unknown }).workspaces;
+  const packages = Array.isArray(workspaces)
+    ? workspaces
+    : typeof workspaces === "object" && workspaces !== null
+      ? (workspaces as { readonly packages?: unknown }).packages
+      : undefined;
+  if (!Array.isArray(packages)) {
+    return null;
+  }
+  return packages.filter((entry): entry is string => typeof entry === "string");
+}
+
+function workspaceRootFromPattern(pattern: string): string | null {
+  const normalized = pattern.trim().replaceAll("\\", "/").replace(/^\.\/+/, "").replace(/\/+$/, "");
+  if (!normalized.endsWith("/*")) {
+    return null;
+  }
+  const segments = normalized.slice(0, -2).split("/");
+  if (segments.length !== 1) {
+    return null;
+  }
+  const root = segments[0]!;
+  return DECLARED_WORKSPACE_ROOTS.has(root) ? root : null;
+}
+
+function projectWorkspaceRoots(rootPath: string, rootReal: string): readonly string[] {
+  const patterns = readWorkspacePatterns(rootPath, rootReal);
+  if (patterns === null) {
+    return LEGACY_WORKSPACE_ROOTS;
+  }
+  const roots: string[] = [];
+  const seen = new Set<string>();
+  for (const pattern of patterns) {
+    const root = workspaceRootFromPattern(pattern);
+    if (root !== null && !seen.has(root)) {
+      seen.add(root);
+      roots.push(root);
+    }
+  }
+  return roots.length > 0 ? roots : LEGACY_WORKSPACE_ROOTS;
+}
+
+function projectRelative(value: string): string | null {
+  if (/^[A-Za-z]:/.test(value)) {
+    return null;
+  }
+  const normalized = posix.normalize(value.replaceAll("\\", "/"));
+  if (normalized === "" || normalized === "." || normalized === ".." || normalized.startsWith("../") || posix.isAbsolute(normalized)) {
+    return null;
+  }
+  return normalized;
+}
+
 export function discoverWorkspacePackages(rootPath: string): ReadonlyMap<string, string> {
   const result = new Map<string, string>();
-  for (const bucket of ["packages", "apps"]) {
+  const rootReal = realpathOrNull(rootPath);
+  if (rootReal === null) {
+    return result;
+  }
+  const scanned = new Set<string>();
+  for (const bucket of projectWorkspaceRoots(rootPath, rootReal)) {
     const bucketDir = join(rootPath, bucket);
-    if (!existsSync(bucketDir)) {
+    if (scanned.has(bucket) || !existsSync(bucketDir) || !isInsideProject(rootReal, bucketDir)) {
       continue;
     }
+    scanned.add(bucket);
     let entries;
     try {
       entries = readdirSync(bucketDir, { withFileTypes: true });
     } catch {
       continue;
     }
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     for (const entry of entries) {
       if (!entry.isDirectory()) {
         continue;
       }
-      const pkgJsonPath = join(bucketDir, entry.name, "package.json");
-      if (!existsSync(pkgJsonPath)) {
+      const pkgDir = join(bucketDir, entry.name);
+      const pkgJsonPath = join(pkgDir, "package.json");
+      if (!isInsideProject(rootReal, pkgDir) || !isInsideProject(rootReal, pkgJsonPath) || !existsSync(pkgJsonPath)) {
         continue;
       }
       try {
@@ -102,9 +196,9 @@ export function discoverWorkspacePackages(rootPath: string): ReadonlyMap<string,
         if (typeof parsed.name !== "string" || parsed.name.trim() === "") {
           continue;
         }
-        const pkgRelDir = `${bucket}/${entry.name}`;
+        const pkgRelDir = posix.normalize(`${bucket}/${entry.name}`);
         const pkgName = parsed.name.trim();
-        const rootEntry = pickPackageEntry(rootPath, pkgRelDir, parsed);
+        const rootEntry = pickPackageEntry(rootPath, rootReal, pkgRelDir, parsed);
         if (rootEntry !== null) {
           result.set(pkgName, rootEntry);
         }
@@ -116,8 +210,10 @@ export function discoverWorkspacePackages(rootPath: string): ReadonlyMap<string,
             const target = extractExportTarget(expVal);
             if (target !== null) {
               const subName = `${pkgName}/${expKey.replace(/^\.\//, "")}`;
-              const subRel = posix.normalize(`${pkgRelDir}/${target.replace(/^\.\//, "")}`);
-              result.set(subName, subRel);
+              const subRel = projectRelative(`${pkgRelDir}/${target.replace(/^\.\//, "")}`);
+              if (subRel !== null) {
+                result.set(subName, subRel);
+              }
             }
           }
         }
@@ -146,6 +242,7 @@ function extractExportTarget(value: unknown): string | null {
 
 function pickPackageEntry(
   rootPath: string,
+  rootReal: string,
   pkgRelDir: string,
   parsed: { readonly exports?: unknown; readonly main?: unknown },
 ): string | null {
@@ -164,8 +261,8 @@ function pickPackageEntry(
   candidates.push("./src/index.ts", "./src/index.tsx", "./index.ts", "./src/index.js", "./index.js");
 
   for (const cand of candidates) {
-    const norm = posix.normalize(`${pkgRelDir}/${cand.replace(/^\.\//, "")}`);
-    if (existsSync(join(rootPath, norm))) {
+    const norm = projectRelative(`${pkgRelDir}/${cand.replace(/^\.\//, "")}`);
+    if (norm !== null && isInsideProject(rootReal, join(rootPath, norm))) {
       return norm;
     }
   }

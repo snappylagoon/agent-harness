@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { holdsSecrets, SEARCH_SKIPPED } from "@agent-harness/agent";
+import { holdsSecrets, SEARCH_SKIPPED } from "@agent-harness/plugin-sdk";
 import { EdgeKind, EdgeProvenance, SymbolKind } from "../Names";
 import type { CheckoutFileRow, RgResidualHit, SymbolEdgeRow, SymbolNodeRow } from "../Types";
 import type { IGraphQueryReader } from "./Rwr";

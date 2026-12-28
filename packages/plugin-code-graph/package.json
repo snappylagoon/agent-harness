@@ -6,17 +6,17 @@
   "description": "Read-only code navigation graph: bun:sqlite WAL+FTS5 store, worktree-shared parses, RWR explore spines, and impact analysis.",
   "exports": {
     ".": "./src/index.ts",
-    "./CodeGraph": "./src/CodeGraph.ts",
-    "./*": {
-      "repo": "./src/*.ts"
-    }
+    "./CodeGraph": "./src/CodeGraph.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
-  "dependencies": {
-    "@agent-harness/agent": "workspace:*",
-    "@agent-harness/core": "workspace:*",
-    "@agent-harness/kernel": "workspace:*"
+  "peerDependencies": {
+    "@agent-harness/plugin-sdk": "^0.1.0",
+    "@deepseek-ai/cordis": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
   }
 }

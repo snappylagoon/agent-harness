@@ -1,4 +1,4 @@
-import { assertNever, yamlText } from "@agent-harness/core";
+import { assertNever, yamlText } from "@agent-harness/plugin-sdk";
 import { mergeLineClusters, numberSourceLines } from "./Budget";
 import type { BlastRadiusEntry, BlastRadiusResult, SpineHop } from "./graph/FlowAndImpact";
 import { FileFreshnessKind, MAX_EXPLORE_OUTPUT_CHARS } from "./Names";

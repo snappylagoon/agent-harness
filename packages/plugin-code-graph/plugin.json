@@ -8,5 +8,8 @@
   "experimental": false,
   "capabilities": [
     "contribute_tools"
-  ]
+  ],
+  "entries": {
+    "CodeGraph": { "name": "code-graph", "capabilities": ["contribute_tools"] }
+  }
 }

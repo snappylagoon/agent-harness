@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { holdsSecrets } from "@agent-harness/agent";
-import { assertNever } from "@agent-harness/core";
+import { assertNever, holdsSecrets } from "@agent-harness/plugin-sdk";
 import { FileFreshnessKind } from "./Names";
 import type { FileFreshness } from "./Types";
 

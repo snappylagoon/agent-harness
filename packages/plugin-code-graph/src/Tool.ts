@@ -1,7 +1,6 @@
 import { isAbsolute, posix, relative, resolve } from "node:path";
 
-import { holdsSecrets } from "@agent-harness/agent";
-import type { IToolCall, IToolEntry } from "@agent-harness/kernel";
+import { holdsSecrets, type IToolCall, type IToolEntry } from "@agent-harness/plugin-sdk";
 
 import type { CodeGraphService, RepoTarget } from "./CodeGraphService";
 import { formatGuidanceOutput } from "./Formatter";

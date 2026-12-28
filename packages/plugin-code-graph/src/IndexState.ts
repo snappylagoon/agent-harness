@@ -1,4 +1,4 @@
-import { assertNever } from "@agent-harness/core";
+import { assertNever } from "@agent-harness/plugin-sdk";
 import { RepoIndexEventKind, RepoIndexPhase } from "./Names";
 import type { IndexSnapshot, RepoIndexEvent, RepoIndexState, StepResult } from "./Types";
 

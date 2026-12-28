@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { assertNever } from "@agent-harness/core";
+import { assertNever } from "@agent-harness/plugin-sdk";
 import type { ExtractedImport, ExtractedSymbol } from "../Types";
 
 export type CommentStyle = "c" | "hash" | "sql";

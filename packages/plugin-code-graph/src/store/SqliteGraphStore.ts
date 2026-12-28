@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join, posix, relative, resolve } from "node:path";
 
-import { holdsSecrets, SEARCH_SKIPPED } from "@agent-harness/agent";
+import { holdsSecrets, SEARCH_SKIPPED } from "@agent-harness/plugin-sdk";
 
 import {
   DEFAULT_MAX_FILE_BYTES,

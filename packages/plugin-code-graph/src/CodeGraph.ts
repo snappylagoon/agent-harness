@@ -1,7 +1,7 @@
 import { realpathSync, statSync } from "node:fs";
 import { basename, parse as parsePath, resolve } from "node:path";
 
-import { definePlugin, PluginCapability, type Context, type IPlugin } from "@agent-harness/kernel";
+import { definePlugin, PluginCapability, type Context, type IPlugin } from "@agent-harness/plugin-sdk";
 
 import { CodeGraphService, type RepoTarget } from "./CodeGraphService";
 import { CODE_GRAPH_PLUGIN, CODE_GRAPH_TOOL } from "./Names";

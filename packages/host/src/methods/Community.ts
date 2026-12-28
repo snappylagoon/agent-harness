@@ -2,6 +2,8 @@
 import { AiErrorCode } from "@agent-harness/core";
 import type { IKernel, IPluginRowInput } from "@agent-harness/kernel";
 import { PluginTrust, RowSource } from "@agent-harness/kernel";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   CommunityEvent,
   CommunityFlow,
@@ -60,7 +62,30 @@ export type CommunityHost = {
   readonly kernel: IKernel;
   readonly community: CommunityRuntime;
   readonly pluginAudit: PluginAudit;
+  /** The host version checked against a plugin artifact's min_host_version before activation. */
+  readonly hostVersion?: string;
 };
+
+/** The shipping host version: the root package version, overridable by AGENT_HARNESS_VERSION. */
+export function runtimeHostVersion(): string | undefined {
+  const given = process.env["AGENT_HARNESS_VERSION"];
+  if (given !== undefined && given.trim() !== "") {
+    return given.trim();
+  }
+  for (const candidate of [join(import.meta.dir, "..", "package.json"), join(import.meta.dir, "..", "..", "package.json")]) {
+    if (!existsSync(candidate)) {
+      continue;
+    }
+    try {
+      const version = (JSON.parse(readFileSync(candidate, "utf8")) as { version?: unknown }).version;
+      if (typeof version === "string" && version.length > 0) {
+        return version;
+      }
+    } catch {
+    }
+  }
+  return undefined;
+}
 
 const refusal = (code: string, message: string, detail: Record<string, unknown> = {}): MarketplaceRefused => new MarketplaceRefused(code, message, detail);
 
@@ -142,6 +167,44 @@ export async function syncCommunity(host: CommunityHost, remount: readonly strin
     } else if (!wanted && present !== undefined) {
       await host.kernel.unmount(id);
     }
+  }
+}
+
+const mountedPlugin = (host: CommunityHost, id: string) => host.kernel.snapshot().plugins.find((plugin) => plugin.id === id);
+
+/**
+ * Replace a mounted community plugin and only keep the replacement when its new module is active.
+ * On failure the previous module is remounted; the caller restores the old install record and cache.
+ */
+async function replaceCommunityPlugin(host: CommunityHost, id: string, nextEntry: string, previousEntry: string): Promise<{ readonly ok: true } | { readonly ok: false; readonly error: string }> {
+  const before = mountedPlugin(host, id);
+  if (before === undefined) {
+    return { ok: true };
+  }
+  try {
+    await host.kernel.replace(id, { module: nextEntry });
+  } catch (error) {
+    await restorePrevious(host, id, previousEntry);
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+  const after = mountedPlugin(host, id);
+  if (after !== undefined && after.status === before.status) {
+    return { ok: true };
+  }
+  const detail = after?.error ?? "the replacement plugin did not become active";
+  await restorePrevious(host, id, previousEntry);
+  return { ok: false, error: detail };
+}
+
+async function restorePrevious(host: CommunityHost, id: string, previousEntry: string): Promise<void> {
+  try {
+    const present = mountedPlugin(host, id);
+    if (present === undefined) {
+      await host.kernel.mount({ id, module: previousEntry, source: RowSource.Marketplace, options: {}, enabled: true });
+    } else {
+      await host.kernel.replace(id, { module: previousEntry });
+    }
+  } catch {
   }
 }
 
@@ -312,7 +375,7 @@ function requireFreeId(host: CommunityHost, id: string): void {
   }
 }
 
-async function settle(host: CommunityHost, store: MarketplaceStore, id: string, started: CommunityStateValue, flow: CommunityFlow, outcome: EngineOutcome): Promise<ICommunityDone> {
+async function settle(host: CommunityHost, store: MarketplaceStore, id: string, started: CommunityStateValue, flow: CommunityFlow, outcome: EngineOutcome, previous?: IInstalled): Promise<ICommunityDone> {
   if (outcome.status === EngineStatus.NeedsApproval) {
     const back = keep(host, id, run(started, CommunityEvent.Downloaded, CommunityEvent.Declined));
     return doneOf(id, back, `${id} ${outcome.inspected.version} needs your approval`, false, needsTrustOf(outcome.inspected, outcome.change));
@@ -321,14 +384,27 @@ async function settle(host: CommunityHost, store: MarketplaceStore, id: string, 
     host.community.states.delete(id);
     return doneOf(id, stateOf(host, store, id), `${id} is up to date`, false);
   }
-  const now = keep(host, id, run(started, CommunityEvent.Downloaded, CommunityEvent.Approved));
   if (flow === CommunityFlow.Update) {
-    await syncCommunity(host, [id]);
+    const replaced = previous === undefined
+      ? { ok: true as const }
+      : await replaceCommunityPlugin(host, id, outcome.entry, previous.entry ?? "");
+    if (!replaced.ok) {
+      outcome.rollback?.();
+      keep(host, id, reduceCommunity(started, { event: CommunityEvent.Fail, reason: replaced.error }));
+      throw refusal("marketplace_update_failed", `${id} ${outcome.inspected.version} could not replace ${previous?.version ?? "the installed version"}: ${replaced.error}`, { id });
+    }
+    if (previous === undefined) {
+      await syncCommunity(host, [id]);
+    }
+    installerOf(store).commit(id);
+  } else if (installerOf(store).listEngine().some((one) => one.spec === communitySpec(id))) {
+    installerOf(store).commit(id);
   }
+  const now = keep(host, id, run(started, CommunityEvent.Downloaded, CommunityEvent.Approved));
   return doneOf(id, now, `${flow === CommunityFlow.Update ? "Updated" : "Installed"} ${id} ${outcome.inspected.version}`, true);
 }
 
-async function download(host: CommunityHost, store: MarketplaceStore, id: string, started: CommunityStateValue, flow: CommunityFlow, work: () => Promise<EngineOutcome>): Promise<ICommunityDone> {
+async function download(host: CommunityHost, store: MarketplaceStore, id: string, started: CommunityStateValue, flow: CommunityFlow, work: () => Promise<EngineOutcome>, previous?: IInstalled): Promise<ICommunityDone> {
   keep(host, id, started);
   let outcome: EngineOutcome;
   try {
@@ -337,7 +413,12 @@ async function download(host: CommunityHost, store: MarketplaceStore, id: string
     keep(host, id, reduceCommunity(started, { event: CommunityEvent.Fail, reason: error instanceof Error ? error.message : String(error) }));
     return spellRefusal(error);
   }
-  return await settle(host, store, id, started, flow, outcome);
+  try {
+    return await settle(host, store, id, started, flow, outcome, previous);
+  } catch (error) {
+    keep(host, id, reduceCommunity(started, { event: CommunityEvent.Fail, reason: error instanceof Error ? error.message : String(error) }));
+    return spellRefusal(error);
+  }
 }
 
 const begin = (held: CommunityStateValue, event: Plain): CommunityStateValue => (held.state === CommunityState.Failed ? reduceCommunity(held, { event: CommunityEvent.Retry }) : reduceCommunity(held, { event }));
@@ -353,8 +434,9 @@ export async function installCommunity(host: CommunityHost, input: { readonly id
     return doneOf(input.id, current, `${input.id} is ${current.state}: nothing to install`, false);
   }
   const installer = installerOf(store);
+  const hostVersion = host.hostVersion ?? runtimeHostVersion();
   return await download(host, store, input.id, started, CommunityFlow.Install, () =>
-    installer.install(entry.repo, { expectedId: input.id, ...(input.version === undefined ? {} : { version: input.version }), ...(input.sha256 === undefined ? {} : { expectedSha256: input.sha256 }), ...(input.trusted === true ? { trusted: true } : {}) }),
+    installer.install(entry.repo, { expectedId: input.id, ...(input.version === undefined ? {} : { version: input.version }), ...(input.sha256 === undefined ? {} : { expectedSha256: input.sha256 }), ...(input.trusted === true ? { trusted: true } : {}), ...(hostVersion === undefined ? {} : { hostVersion }) }),
   );
 }
 
@@ -392,8 +474,9 @@ export async function addCommunityUrl(host: CommunityHost, input: { readonly url
   if (started.state !== CommunityState.Downloading || started.flow !== CommunityFlow.Install) {
     return doneOf(id, current, `${id} is ${current.state}: nothing to install`, false);
   }
+  const hostVersion = host.hostVersion ?? runtimeHostVersion();
   return await download(host, store, id, started, CommunityFlow.Install, () =>
-    installer.install(repo, { expectedId: id, ...(input.version === undefined ? {} : { version: input.version }), ...(input.sha256 === undefined ? {} : { expectedSha256: input.sha256 }), ...(input.trusted === true ? { trusted: true } : {}) }),
+    installer.install(repo, { expectedId: id, ...(input.version === undefined ? {} : { version: input.version }), ...(input.sha256 === undefined ? {} : { expectedSha256: input.sha256 }), ...(input.trusted === true ? { trusted: true } : {}), ...(hostVersion === undefined ? {} : { hostVersion }) }),
   );
 }
 
@@ -431,7 +514,9 @@ export async function updateCommunity(host: CommunityHost, input: { readonly id:
     return doneOf(input.id, current, `${input.id} has no update to install`, false);
   }
   const installer = installerOf(store);
-  return await download(host, store, input.id, started, CommunityFlow.Update, () => installer.update(input.id, input.trusted === true ? { trusted: true } : {}));
+  const previous = recordOf(store, input.id);
+  const hostVersion = host.hostVersion ?? runtimeHostVersion();
+  return await download(host, store, input.id, started, CommunityFlow.Update, () => installer.update(input.id, { ...(input.trusted === true ? { trusted: true } : {}), ...(hostVersion === undefined ? {} : { hostVersion }) }), previous);
 }
 
 export async function uninstallCommunity(host: CommunityHost, input: { readonly id: string }): Promise<ICommunityDone> {

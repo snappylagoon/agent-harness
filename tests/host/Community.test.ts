@@ -36,12 +36,13 @@ const code = (tag: string): string => `export default { name: "clock", apply() {
 interface IRelease {
   readonly capabilities?: readonly string[];
   readonly source?: string;
+  readonly minHostVersion?: string;
 }
 
 function releases(table: Record<string, IRelease>, latest: { tag: string }): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [tag, release] of Object.entries(table)) {
-    const manifest = { id: "clock", title: "Clock", description: "Shows the time", version: tag, entry: "index.js", repo: REPO, capabilities: release.capabilities ?? ["turn_tools"] };
+    const manifest = { id: "clock", title: "Clock", description: "Shows the time", version: tag, entry: "index.js", repo: REPO, capabilities: release.capabilities ?? ["turn_tools"], ...(release.minHostVersion === undefined ? {} : { min_host_version: release.minHostVersion }) };
     const answerOf = { tag_name: tag, assets: ["plugin.json", "index.js"].map((name) => ({ name, browser_download_url: `https://dl/${tag}/${name}` })) };
     out[`${API}/tags/${tag}`] = JSON.stringify(answerOf);
     out[`https://dl/${tag}/plugin.json`] = JSON.stringify(manifest);
@@ -228,6 +229,38 @@ describe("update", () => {
     const host = await open(w);
     await installed(host);
     expect(await host.communityUpdate({ id: "clock", trusted: true })).toMatchObject({ state: "enabled", changed: false });
+  });
+
+  test("a replacement that fails at activation keeps the previous cache, record, enabled state and live plugin", async () => {
+    const w = world();
+    const host = await open(w);
+    await installed(host);
+    const before = clock(host);
+    expect(before).toMatchObject({ status: "active", trust: "marketplace" });
+    const previousEntry = before!.module;
+    const readVersion = () => (JSON.parse(readFileSync(join(w.stateDir, "installed.json"), "utf8")) as { plugins: Record<string, { version: string; enabled: boolean; entry: string }> }).plugins["clock@community"]!;
+    expect(readVersion()).toMatchObject({ version: "v1", enabled: true, entry: previousEntry });
+
+    // v2 loads but throws during apply: the kernel's replacement must not stay active.
+    w.table["v2"] = { source: 'export default { name: "clock", apply() { throw new Error("v2 boom"); } };\n' };
+    w.latest.tag = "v2";
+    expect(await codeOf(() => host.communityUpdate({ id: "clock", trusted: true }))).toBe("marketplace_update_failed");
+    expect(readVersion()).toMatchObject({ version: "v1", enabled: true, entry: previousEntry });
+    expect(readFileSync(previousEntry, "utf8")).toContain('"v1"');
+    expect(existsSync(join(w.stateDir, "cache", "engine", "clock", "v2"))).toBe(false);
+    expect(clock(host)).toMatchObject({ status: "active", trust: "marketplace", module: previousEntry });
+    expect((clock(host) as { error?: string } | undefined)?.error).toBeUndefined();
+  });
+
+  test("a manifest min_host_version the host cannot meet is refused before any change", async () => {
+    const w = world();
+    w.table["bad"] = { source: 'export default { name: "clock", apply() {} };\n', minHostVersion: "99.0.0" };
+    w.latest.tag = "bad";
+    const host = await open(w);
+    await allow(host);
+    expect(await codeOf(() => host.communityInstall({ id: "clock", trusted: true }))).toBe("marketplace_invalid");
+    expect((await host.communityCatalogueList({})).items[0]).toMatchObject({ installed: false, state: "failed" });
+    expect(existsSync(join(w.stateDir, "cache", "engine", "clock", "bad"))).toBe(false);
   });
 });
 

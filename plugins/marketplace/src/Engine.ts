@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
 
 import type { PluginCategory } from "@agent-harness/plugin-sdk";
@@ -31,6 +31,8 @@ export interface IEngineInspected {
   readonly entry: string;
   readonly sha256: string;
   readonly files: readonly string[];
+  /** The manifest's declared minimum host version, when present. */
+  readonly minHostVersion?: string;
 }
 
 export interface IEngineChange {
@@ -39,7 +41,14 @@ export interface IEngineChange {
 }
 
 export type EngineOutcome =
-  | { readonly status: typeof EngineStatus.Installed; readonly inspected: IEngineInspected; readonly installPath: string; readonly entry: string }
+  | {
+      readonly status: typeof EngineStatus.Installed;
+      readonly inspected: IEngineInspected;
+      readonly installPath: string;
+      readonly entry: string;
+      /** Restores the prior install (cache, record, enabled and entry) if the caller cannot activate the replacement. */
+      readonly rollback?: () => void;
+    }
   | { readonly status: typeof EngineStatus.NeedsApproval; readonly inspected: IEngineInspected; readonly change: IEngineChange }
   | { readonly status: typeof EngineStatus.UpToDate; readonly inspected: IEngineInspected };
 
@@ -48,13 +57,17 @@ export interface IEngineInstallOptions {
   readonly trusted?: boolean;
   readonly expectedSha256?: string;
   readonly expectedId?: string;
+  /** Host version used to enforce min_host_version before anything is activated. */
+  readonly hostVersion?: string;
 }
 
 export interface IEngineInstaller {
   inspect(repo: string, version?: string, expectedId?: string): Promise<IEngineInspected>;
   install(repo: string, options?: IEngineInstallOptions): Promise<EngineOutcome>;
   checkUpdate(id: string): Promise<{ readonly inspected: IEngineInspected; readonly updateAvailable: boolean }>;
-  update(id: string, options?: { readonly trusted?: boolean }): Promise<EngineOutcome>;
+  update(id: string, options?: { readonly trusted?: boolean; readonly hostVersion?: string }): Promise<EngineOutcome>;
+  /** Discard the previous version folders kept for rollback after activation succeeded. */
+  commit(id: string): void;
   uninstall(id: string): void;
   listEngine(): readonly IInstalled[];
   catalogue(source: string): Promise<readonly ICommunityEntry[]>;
@@ -124,6 +137,31 @@ function slugOf(repo: string): string {
     throw new MarketplaceError(MarketplaceErrorCode.Invalid, `"${repo}" is not github:owner/repo`);
   }
   return slug;
+}
+
+/** Semver triple comparison matching the kernel's public host-version contract (major.minor[.patch]). */
+function versionTriple(text: string): readonly [number, number, number] | null {
+  const match = /^(\d+)\.(\d+)(?:\.(\d+))?$/.exec(text);
+  if (match === null) {
+    return null;
+  }
+  const parts: [number, number, number] = [Number(match[1]), Number(match[2]), Number(match[3] ?? 0)];
+  return parts.every(Number.isSafeInteger) ? parts : null;
+}
+
+function hostVersionAtLeast(hostVersion: string, minimum: string): boolean {
+  const host = versionTriple(hostVersion);
+  const min = versionTriple(minimum);
+  if (host === null || min === null) {
+    return false;
+  }
+  for (let index = 0; index < 3; index++) {
+    const delta = (host[index] ?? 0) - (min[index] ?? 0);
+    if (delta !== 0) {
+      return delta > 0;
+    }
+  }
+  return true;
 }
 
 interface IReleaseAsset {
@@ -232,6 +270,7 @@ export class EngineInstaller implements IEngineInstaller {
         entry: manifest.entry,
         sha256: sha256Of(entryBytes),
         files: [MANIFEST_FILE, manifest.entry],
+        ...(manifest.minHostVersion === undefined ? {} : { minHostVersion: manifest.minHostVersion }),
       },
     };
   }
@@ -244,10 +283,42 @@ export class EngineInstaller implements IEngineInstaller {
     return this.store.listEngine().find((one) => one.spec === communitySpec(id));
   }
 
+  /** Refuse an artifact that declares a host requirement this host cannot meet. */
+  private hostCompatible(hostVersion: string | undefined, inspected: IEngineInspected): void {
+    if (inspected.minHostVersion === undefined) {
+      return;
+    }
+    if (hostVersion === undefined || hostVersion.length === 0) {
+      throw new MarketplaceError(MarketplaceErrorCode.Invalid, `${inspected.id} ${inspected.version} needs host ${inspected.minHostVersion} or newer, but the host version is unknown`, {
+        id: inspected.id,
+        minHostVersion: inspected.minHostVersion,
+      });
+    }
+    if (!hostVersionAtLeast(hostVersion, inspected.minHostVersion)) {
+      throw new MarketplaceError(MarketplaceErrorCode.Invalid, `${inspected.id} ${inspected.version} needs host ${inspected.minHostVersion} or newer, but the host is ${hostVersion}`, {
+        id: inspected.id,
+        hostVersion,
+        minHostVersion: inspected.minHostVersion,
+      });
+    }
+  }
+
+  private recordOf(inspected: IEngineInspected, entry: string, enabled: boolean | undefined): Parameters<MarketplaceStore["recordEngine"]>[1] {
+    return {
+      version: inspected.version,
+      source: inspected.repo,
+      entry,
+      assetSha256: inspected.sha256,
+      approvedCapabilities: inspected.capabilities,
+      ...(enabled === undefined ? {} : { enabled }),
+    };
+  }
+
   async install(repo: string, options: IEngineInstallOptions = {}): Promise<EngineOutcome> {
     const { MANIFEST_FILE } = getMarketplaceBindings();
     const fetched = await this.fetchRelease(repo, options.version, options.expectedId);
     const { inspected } = fetched;
+    this.hostCompatible(options.hostVersion, inspected);
     if (options.expectedSha256 !== undefined && options.expectedSha256 !== inspected.sha256) {
       throw new MarketplaceError(MarketplaceErrorCode.HashMismatch, `${inspected.id} ${inspected.version}: the entry file is ${inspected.sha256}, not the pinned ${options.expectedSha256}`, {
         id: inspected.id,
@@ -270,34 +341,76 @@ export class EngineInstaller implements IEngineInstaller {
     const staging = `${folder}.tmp-${process.pid}`;
     rmSync(staging, { recursive: true, force: true });
     mkdirSync(staging, { recursive: true });
+    const snapshot = before === undefined ? null : this.store.snapshotEngine(communitySpec(inspected.id));
+    const previousFolder = before?.installPath;
+    const sameFolder = previousFolder === folder;
+    // A same-path replacement (same version rebuilt with a new hash) must keep the old bytes aside until activated.
+    const held = sameFolder && existsSync(folder) ? mkdtempSync(join(dirname(folder), "backup-")) : undefined;
+    const heldPath = held === undefined ? undefined : join(held, "previous");
+    const discardHeld = (): void => {
+      if (held !== undefined) {
+        rmSync(held, { recursive: true, force: true });
+      }
+    };
+    const restore = (): void => {
+      if (sameFolder) {
+        rmSync(folder, { recursive: true, force: true });
+        if (heldPath !== undefined && existsSync(heldPath)) {
+          mkdirSync(resolve(folder, ".."), { recursive: true });
+          renameSync(heldPath, folder);
+        }
+        discardHeld();
+      } else if (before !== undefined) {
+        // Different version: remove the replacement's folder, keeping the previous version's cache untouched.
+        rmSync(folder, { recursive: true, force: true });
+      }
+      if (snapshot !== null) {
+        this.store.restoreEngine(communitySpec(inspected.id), snapshot);
+      }
+    };
     try {
       writeFileSync(join(staging, MANIFEST_FILE), fetched.manifestBytes);
       writeFileSync(join(staging, inspected.entry), fetched.entryBytes);
+      if (sameFolder && heldPath !== undefined) {
+        renameSync(folder, heldPath);
+      }
       rmSync(folder, { recursive: true, force: true });
+      mkdirSync(resolve(folder, ".."), { recursive: true });
       renameSync(staging, folder);
+      const entry = join(folder, inspected.entry);
+      this.store.recordEngine(communitySpec(inspected.id), this.recordOf(inspected, entry, before?.enabled));
     } catch (error) {
       rmSync(staging, { recursive: true, force: true });
+      restore();
       throw error;
     }
-    const entry = join(folder, inspected.entry);
-    this.store.recordEngine(communitySpec(inspected.id), {
-      version: inspected.version,
-      source: inspected.repo,
-      entry,
-      assetSha256: inspected.sha256,
-      approvedCapabilities: inspected.capabilities,
-    });
-    this.collectOld(inspected.id, safeKey(inspected.version));
-    return { status: EngineStatus.Installed, inspected, installPath: folder, entry };
+    const rollback = before === undefined
+      ? undefined
+      : (): void => {
+          restore();
+        };
+    return {
+      status: EngineStatus.Installed,
+      inspected,
+      installPath: folder,
+      entry: join(folder, inspected.entry),
+      ...(rollback === undefined ? {} : { rollback: () => rollback() }),
+    };
   }
 
-  private collectOld(id: string, keep: string): void {
+  /** Remove the previous version folders once a replacement is confirmed active (they were kept for rollback). */
+  commit(id: string): void {
     const root = join(this.store.engineCache, safeKey(id));
     if (!existsSync(root)) {
       return;
     }
+    const held = this.installedOf(id);
+    const keep = held === undefined ? undefined : safeKey(held.version);
     for (const name of readdirSync(root)) {
-      if (name !== keep && statSync(join(root, name)).isDirectory()) {
+      if (name === keep) {
+        continue;
+      }
+      if (name.startsWith("backup-") || statSync(join(root, name)).isDirectory()) {
         rmSync(join(root, name), { recursive: true, force: true });
       }
     }
@@ -325,9 +438,9 @@ export class EngineInstaller implements IEngineInstaller {
     return held.source;
   }
 
-  async update(id: string, options: { readonly trusted?: boolean } = {}): Promise<EngineOutcome> {
+  async update(id: string, options: { readonly trusted?: boolean; readonly hostVersion?: string } = {}): Promise<EngineOutcome> {
     const held = this.requireInstalled(id);
-    return this.install(this.repoOf(held), { expectedId: id, ...(options.trusted === undefined ? {} : { trusted: options.trusted }) });
+    return this.install(this.repoOf(held), { expectedId: id, ...(options.trusted === undefined ? {} : { trusted: options.trusted }), ...(options.hostVersion === undefined ? {} : { hostVersion: options.hostVersion }) });
   }
 
   uninstall(id: string): void {

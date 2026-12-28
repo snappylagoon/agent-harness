@@ -164,6 +164,48 @@ describe("engine installer: update", () => {
     expect(store.listEngine()).toEqual([]);
     expect(existsSync(join(stateDir, "cache", "engine", "clock"))).toBe(false);
   });
+
+  test("is incompatible with a manifest min_host_version the host does not meet, and changes nothing", async () => {
+    const v1 = table({ v1: { manifest: { id: "clock", title: "Clock", description: "Shows the time", version: "v1", entry: "index.js", repo: REPO, capabilities: ["turn_tools"], min_host_version: "2.0.0" } } }, "v1");
+    const { engine, store, stateDir } = setup(v1);
+    expect(await code(engine.install(REPO, { trusted: true, hostVersion: "1.9.0" }))).toBe(MarketplaceErrorCode.Invalid);
+    expect(store.listEngine()).toEqual([]);
+    expect(existsSync(join(stateDir, "cache", "engine"))).toBe(false);
+    expect(await code(engine.install(REPO, { trusted: true }))).toBe(MarketplaceErrorCode.Invalid);
+    expect(store.listEngine()).toEqual([]);
+    expect((await engine.install(REPO, { trusted: true, hostVersion: "2.0.0" })).status).toBe(EngineStatus.Installed);
+  });
+
+  test("an update rollback restores the previous cache, record, enabled state and same-version payload", async () => {
+    const answers = table({ v1: {} }, "v1");
+    const { engine: installer, store, stateDir } = setup(answers);
+    await installer.install(REPO, { trusted: true });
+    store.setEnabled(communitySpec("clock"), true);
+    const oldEntry = store.listEngine()[0]!.entry!;
+    expect(readFileSync(oldEntry, "utf8")).toContain("v1");
+
+    Object.assign(answers, table({ v2: { entry: 'export default "v2";' } }, "v2"));
+    const next = await installer.update("clock", { trusted: true });
+    expect(next.status).toBe(EngineStatus.Installed);
+    if (next.status !== EngineStatus.Installed) throw new Error("expected installed");
+    expect(next.rollback).toBeDefined();
+    expect(readFileSync(next.entry, "utf8")).toContain("v2");
+    expect(store.listEngine()[0]).toMatchObject({ version: "v2", enabled: true });
+
+    next.rollback!();
+    expect(store.listEngine()[0]).toMatchObject({ version: "v1", enabled: true, assetSha256: sha('export default "v1";') });
+    expect(readFileSync(oldEntry, "utf8")).toContain("v1");
+    expect(existsSync(join(stateDir, "cache", "engine", "clock", "v2"))).toBe(false);
+
+    // Same-version replacement (hash changed) also rolls back to the prior bytes.
+    Object.assign(answers, table({ v1: { entry: 'export default "v1-fixed";' } }, "v1"));
+    const same = await installer.update("clock", { trusted: true });
+    if (same.status !== EngineStatus.Installed) throw new Error("expected installed");
+    expect(same.rollback).toBeDefined();
+    same.rollback!();
+    expect(readFileSync(oldEntry, "utf8")).toContain('"v1"');
+    expect(store.listEngine()[0]).toMatchObject({ version: "v1", enabled: true, assetSha256: sha('export default "v1";') });
+  });
 });
 
 describe("engine installer: refusals", () => {

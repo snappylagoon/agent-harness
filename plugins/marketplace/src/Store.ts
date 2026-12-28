@@ -244,6 +244,25 @@ export class MarketplaceStore {
     this.changed();
   }
 
+  /** A copy of one installed engine record, for restoring it when replacement fails. */
+  snapshotEngine(spec: string): InstalledFile["plugins"][string] | null {
+    const state = this.installedIn(Scope.User);
+    const held = state.plugins[spec];
+    return held === undefined ? null : { ...held, approvedCapabilities: held.approvedCapabilities === undefined ? undefined : [...held.approvedCapabilities] };
+  }
+
+  /** Put a previously snapshotted engine record back, or remove it when there was none. */
+  restoreEngine(spec: string, snapshot: InstalledFile["plugins"][string] | null): void {
+    const state = this.installedIn(Scope.User);
+    if (snapshot === null) {
+      delete state.plugins[spec];
+    } else {
+      state.plugins[spec] = snapshot;
+    }
+    writeJson(this.statePath(Scope.User), state);
+    this.changed();
+  }
+
   listEngine(): readonly IInstalled[] {
     return this.listInstalled().filter((one) => one.type === "engine");
   }

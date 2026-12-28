@@ -154,7 +154,7 @@ The gate fails closed: if reading the action input or running the rules throws, 
 
 ## The plugin (c2)
 
-`packages/plugin-computer-tools` (module `@agent-harness/plugin-computer-tools/Tools`) is the tool half, copied from the browser tools plugin. Its only route to the host is `ctx.computerAutomation`. The plugin declares no hooks; the action gate runs inside the port.
+`plugins/computer-tools` (module `@agent-harness/plugin-computer-tools/Tools`) is the tool half, copied from the browser tools plugin. Its only route to the host is `ctx.computerAutomation`. The plugin declares no hooks; the action gate runs inside the port.
 
 - **Names.** `src/Names.ts` is the one home of its strings: the plugin name `computer-tools`, the turn-tools id `computer`, the tool names (taken from `COMPUTER_TOOL_NAMES` in core), the capability list and the fence label `UNTRUSTED_SCREEN_CONTENT`. The capability string itself is spelled only in `packages/kernel/src/Capabilities.ts`.
 - **Tools offered.** Eight: `computer_apps`, `computer_attach`, `computer_snapshot`, `computer_click`, `computer_type`, `computer_key`, `computer_screenshot` and `computer_close`. `computer_screenshot` is a `read` tool (`computerToolAccess`). The descriptions in `src/Descriptions.ts` are provisional guarded texts: they still need a benchmark report and a row in `tests/guards/evidence-gate.json`. The new text of `computer_screenshot` needs a benchmark report and a row in the evidence gate. A words test keeps the described names equal to `COMPUTER_TOOL_NAMES` (all eight). Inputs are strict snake_case objects (`window_id`, `mode`, `target_id`, `expected_target_epoch`).
@@ -344,7 +344,7 @@ Errors: `computer_profile_not_found` (404), `computer_profile_name_taken` (409),
 | Wire contract, methods | `packages/protocol/src/ComputerAutomation.ts`, `packages/protocol/src/methods/Computer.ts` |
 | State machine and services | `packages/sessions/src/computer/State.ts`, `packages/sessions/src/services/` |
 | Host port, relay, gate, decider | `packages/host/src/computer/{Port,Relay,Gate,Decider}.ts` |
-| Tool plugin | `packages/plugin-computer-tools` |
+| Tool plugin | `plugins/computer-tools` |
 | Native engine | `apps/agent-harness-app/src-tauri/src/computer` |
 | App features | `apps/agent-harness-app/src/features/computer` |
 | Fake engine | `tests/fixtures/computer-fake` |

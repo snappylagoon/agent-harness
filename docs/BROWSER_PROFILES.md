@@ -62,7 +62,7 @@ With no profile a public site is open to any public site, as before.
 
 ### Refusal
 
-The refusal code is `profile_refused` (`BrowserRefusalCode.ProfileRefused`, wire snake_case). Its text names the profile and the rule that matched (a deny pattern, or no allow pattern matched), never the whole list. It tells the person to change or detach the profile in Settings, never a route around it. `browserRefusalText` (`packages/plugin-browser-tools/src/Tools.ts`) picks that hint before the consent hints.
+The refusal code is `profile_refused` (`BrowserRefusalCode.ProfileRefused`, wire snake_case). Its text names the profile and the rule that matched (a deny pattern, or no allow pattern matched), never the whole list. It tells the person to change or detach the profile in Settings, never a route around it. `browserRefusalText` (`plugins/browser-tools/src/Tools.ts`) picks that hint before the consent hints.
 
 ### Host-set restriction
 

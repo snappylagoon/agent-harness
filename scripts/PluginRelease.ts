@@ -1,7 +1,8 @@
 
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, relative, resolve } from "node:path";
 
 import { MANIFEST_FILE, loadPluginManifest, type PluginManifest } from "@agent-harness/kernel";
 
@@ -113,31 +114,61 @@ export function releaseManifest(folder: string): PluginManifest {
   return { ...loaded.manifest, entry: RELEASE_ENTRY };
 }
 
-function releaseEntries(folder: string, manifest: PluginManifest, exports: Readonly<Record<string, unknown>>): ReleaseEntry[] {
-  const entries = manifest.entries;
-  if (entries === undefined || Object.keys(entries).length === 0) {
-    return [];
+function resolveReleaseEntry(
+  folder: string,
+  key: string,
+  outFile: string,
+  exports: Readonly<Record<string, unknown>>,
+  label: string,
+): ReleaseEntry {
+  const exportKey = `./${key}`;
+  if (!Object.hasOwn(exports, exportKey)) {
+    throw new Error(`${label} "${key}" needs a package export "${exportKey}"`);
   }
-  const seen = new Set<string>([RELEASE_ENTRY.toLowerCase()]);
-  return Object.keys(entries).map((key) => {
-    const exportKey = `./${key}`;
-    if (!Object.hasOwn(exports, exportKey)) {
-      throw new Error(`manifest entry "${key}" needs a package export "${exportKey}"`);
+  const source = exportSource(folder, exports[exportKey]);
+  if (source === undefined) {
+    throw new Error(`${label} "${key}" export "${exportKey}" has no source target`);
+  }
+  if (!existsSync(resolve(folder, source))) {
+    throw new Error(`${label} "${key}" source "${source}" does not exist`);
+  }
+  return { key, source, outFile };
+}
+
+function releaseEntries(
+  folder: string,
+  manifest: PluginManifest,
+  exports: Readonly<Record<string, unknown>>,
+  rootSource: string,
+): ReleaseEntry[] {
+  const result: ReleaseEntry[] = [];
+  const byOut = new Map<string, ReleaseEntry>();
+  const add = (entry: ReleaseEntry): void => {
+    const id = entry.outFile.toLowerCase();
+    const seen = byOut.get(id);
+    if (seen !== undefined) {
+      if (seen.key === entry.key) return;
+      if (resolve(folder, seen.source) === resolve(folder, entry.source)) return;
+      throw new Error(`release file "${entry.outFile}" collides between entries "${seen.key}" and "${entry.key}"`);
     }
-    const source = exportSource(folder, exports[exportKey]);
-    if (source === undefined) {
-      throw new Error(`manifest entry "${key}" export "${exportKey}" has no source target`);
+    if (id === RELEASE_ENTRY.toLowerCase()) {
+      if (resolve(folder, entry.source) === resolve(folder, rootSource)) return;
+      throw new Error(`release file "${entry.outFile}" collides with the root release entry`);
     }
-    if (!existsSync(resolve(folder, source))) {
-      throw new Error(`manifest entry "${key}" source "${source}" does not exist`);
+    byOut.set(id, entry);
+    result.push(entry);
+  };
+  for (const key of Object.keys(manifest.entries ?? {})) {
+    add(resolveReleaseEntry(folder, key, `${key}.js`, exports, "manifest entry"));
+  }
+  for (const exportKey of Object.keys(exports)) {
+    if (exportKey === "." || exportKey.includes("*") || !exportKey.startsWith("./")) {
+      continue;
     }
-    const outFile = `${key}.js`;
-    if (seen.has(outFile.toLowerCase())) {
-      throw new Error(`manifest entry "${key}" release file "${outFile}" collides with another artifact`);
-    }
-    seen.add(outFile.toLowerCase());
-    return { key, source, outFile };
-  });
+    const key = exportKey.slice(2);
+    add(resolveReleaseEntry(folder, key, `${key.replaceAll("/", "-")}.js`, exports, "package entry"));
+  }
+  return result;
 }
 
 export function releaseLayout(folder: string): ReleasePlan {
@@ -148,7 +179,7 @@ export function releaseLayout(folder: string): ReleasePlan {
   const exports = packageExports(folder);
   const entrySource = loaded.manifest.entry ?? exportSource(folder, exports["."]) ?? FALLBACK_ENTRY;
   const manifest = releaseManifest(folder);
-  const entries = releaseEntries(folder, manifest, exports);
+  const entries = releaseEntries(folder, manifest, exports, entrySource);
   const manifestSource = join(folder, MANIFEST_FILE);
   const styles = stylesOf(folder);
   const assets: ReleaseAsset[] = [
@@ -177,12 +208,54 @@ export function manifestText(manifest: PluginManifest): string {
   return `${JSON.stringify(wire, null, 2)}\n`;
 }
 
-async function bundleEntry(entry: string): Promise<string> {
-  const result = await Bun.build({ entrypoints: [entry], target: "bun", external: ["@agent-harness/*"], format: "esm" });
-  if (!result.success || result.outputs.length === 0) {
-    throw new Error(`bundle of ${entry} failed: ${result.logs.map((log) => log.message).join("; ")}`);
+async function bundleEntries(entries: readonly { readonly target: string; readonly source: string }[]): Promise<ReadonlyMap<string, string>> {
+  if (entries.length === 0) return new Map();
+  const buildDir = mkdtempSync(join(tmpdir(), "plugin-release-build-"));
+  try {
+    const byBase = new Map<string, { source: string; targets: string[] }>();
+    for (const entry of entries) {
+      const source = resolve(entry.source);
+      const base = basename(source).replace(/\.[^.]+$/, "");
+      const existing = byBase.get(base);
+      if (existing !== undefined && existing.source !== source) {
+        throw new Error(`release entries share source basename "${base}": "${existing.source}" and "${source}"`);
+      }
+      if (existing !== undefined) {
+        if (!existing.targets.includes(entry.target)) existing.targets.push(entry.target);
+      } else {
+        byBase.set(base, { source, targets: [entry.target] });
+      }
+    }
+    const entrypoints = [...new Set([...byBase.values()].map((entry) => entry.source))];
+    const result = await Bun.build({
+      entrypoints,
+      outdir: buildDir,
+      target: "bun",
+      external: ["@agent-harness/*"],
+      format: "esm",
+      splitting: entrypoints.length > 1,
+      naming: { entry: "[name].[ext]", chunk: "chunks/[name]-[hash].[ext]" },
+    });
+    if (!result.success || result.outputs.length === 0) {
+      throw new Error(`bundle of ${entries.map((entry) => relative(process.cwd(), entry.source) || ".").join(", ")} failed: ${result.logs.map((log) => log.message).join("; ")}`);
+    }
+    const outputs = new Map<string, string>();
+    for (const output of result.outputs) {
+      const rel = relative(buildDir, output.path).replaceAll("\\", "/");
+      const text = await output.text();
+      if (output.kind === "entry-point") {
+        const base = rel.replace(/^.*\//, "").replace(/\.[^.]+$/, "");
+        const entry = byBase.get(base);
+        if (entry === undefined) throw new Error(`bundle produced an unexpected entry point ${rel}`);
+        for (const target of entry.targets) outputs.set(target, text);
+      } else {
+        outputs.set(rel, text);
+      }
+    }
+    return outputs;
+  } finally {
+    rmSync(buildDir, { recursive: true, force: true });
   }
-  return await result.outputs[0]!.text();
 }
 
 export async function runRelease(options: ReleaseOptions, log: (line: string) => void = console.log): Promise<void> {
@@ -204,18 +277,31 @@ export async function runRelease(options: ReleaseOptions, log: (line: string) =>
     return;
   }
 
+  const entryAssets = plan.assets.filter((asset) => asset.kind === "entry");
+  const bundled = await bundleEntries(entryAssets.map((asset) => ({ target: asset.target, source: asset.source! })));
   mkdirSync(releaseDir, { recursive: true });
   for (const asset of plan.assets) {
     const target = join(releaseDir, asset.target);
     stamp(`write ${asset.target}`);
     if (asset.kind === "entry") {
-      writeFileSync(target, await bundleEntry(asset.source!));
+      const text = bundled.get(asset.target);
+      if (text === undefined) throw new Error(`bundle produced no output for ${asset.target}`);
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, text);
     } else if (asset.kind === "manifest") {
       writeFileSync(target, manifestText(plan.manifest));
     } else {
       copyFileSync(asset.source!, target);
     }
     log(`${hashFile(target)}  ${asset.target}`);
+  }
+  for (const [name, text] of bundled) {
+    if (entryAssets.some((asset) => asset.target === name)) continue;
+    stamp(`write ${name}`);
+    const target = join(releaseDir, name);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, text);
+    log(`${hashFile(target)}  ${name}`);
   }
   stamp("done");
 }

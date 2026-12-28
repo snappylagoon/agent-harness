@@ -1,15 +1,17 @@
 import { afterAll, describe, expect, it } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { EntrySelectionCode, bootHarness, loadPluginManifest, selectPluginEntry } from "@agent-harness/kernel";
+import { EntrySelectionCode, GrantStatus, PluginTrust, bootHarness, loadPluginManifest, selectPluginEntry } from "@agent-harness/kernel";
+import { councilBindings } from "@agent-harness/host/WaveNineBindings";
 
 import { hashBytes, hashFile, parseArgs, releaseAssets, releaseLayout, runRelease } from "../../scripts/PluginRelease";
 
 const REPO = resolve(import.meta.dir, "../..");
 const CLOCK = join(REPO, "plugins/clock");
+const COUNCIL = join(REPO, "plugins/council");
 const temps: string[] = [];
 afterAll(() => {
   for (const dir of temps) {
@@ -21,12 +23,38 @@ function link(target: string, destination: string): void {
   symlinkSync(target, destination, process.platform === "win32" ? "junction" : "dir");
 }
 
-async function releaseClock(): Promise<string> {
-  const out = mkdtempSync(join(tmpdir(), "plugin-release-clock-"));
+async function releasePlugin(folder: string): Promise<string> {
+  const out = mkdtempSync(join(tmpdir(), "plugin-release-"));
   temps.push(out);
-  await runRelease({ folder: CLOCK, out, dryRun: false, timeoutSeconds: 30 }, () => {});
+  await runRelease({ folder, out, dryRun: false, timeoutSeconds: 30 }, () => {});
   link(join(REPO, "node_modules"), join(out, "node_modules"));
-  return join(out, "clock");
+  const loaded = loadPluginManifest(folder);
+  if (!loaded.ok) throw new Error(loaded.errors.map((error) => error.message).join("; "));
+  return join(out, loaded.manifest.id);
+}
+
+function moduleGraph(release: string, entry: string): ReadonlyMap<string, string> {
+  const seen = new Map<string, string>();
+  const pending = [entry];
+  while (pending.length > 0) {
+    const rel = pending.pop()!;
+    if (seen.has(rel)) continue;
+    const file = join(release, rel);
+    if (!existsSync(file)) throw new Error(`missing release module ${rel}`);
+    const text = readFileSync(file, "utf8");
+    seen.set(rel, text);
+    for (const match of text.matchAll(/(?:from|import)\s*["']([^"']+)["']/g)) {
+      const specifier = match[1]!;
+      if (specifier.startsWith("./") || specifier.startsWith("../")) {
+        pending.push(posix.normalize(posix.join(posix.dirname(rel), specifier)));
+      }
+    }
+  }
+  return seen;
+}
+
+async function releaseClock(): Promise<string> {
+  return releasePlugin(CLOCK);
 }
 
 type Shape = { readonly manifest: boolean; readonly styles: "none" | "root" | "src" };
@@ -113,7 +141,7 @@ describe("running", () => {
 describe("multi-entry releases", () => {
   it("builds each manifest entry and preserves named exports", async () => {
     const release = await releaseClock();
-    expect(readdirSync(release).sort()).toEqual(["Manual.js", "System.js", "index.js", "plugin.json"]);
+    expect(readdirSync(release).sort()).toEqual(["Manual.js", "System.js", "chunks", "index.js", "plugin.json"]);
     const loaded = loadPluginManifest(release);
     expect(loaded.ok).toBe(true);
     if (!loaded.ok) throw new Error(loaded.errors.map((error) => error.message).join("; "));
@@ -210,4 +238,97 @@ describe("multi-entry releases", () => {
     expect(kernel.snapshot().plugins).toEqual([]);
     expect((kernel.root as unknown as { clock?: unknown }).clock).toBeUndefined();
   });
+});
+
+describe("Council packaged release", () => {
+  it("releases server, browser and host-binding entries with browser isolation", async () => {
+    const release = await releasePlugin(COUNCIL);
+    expect(readdirSync(release).sort()).toEqual(["Council.js", "HostBindings.js", "Ui.js", "chunks", "index.js", "plugin.json"]);
+    const loaded = loadPluginManifest(release);
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) throw new Error(loaded.errors.map((error) => error.message).join("; "));
+    expect(loaded.manifest.entry).toBeUndefined();
+    expect(Object.keys(loaded.manifest.entries ?? {})).toEqual(["Council"]);
+    expect(selectPluginEntry(loaded.manifest, "Council", "0.1.0")).toEqual({
+      ok: true,
+      name: "council",
+      capabilities: ["contribute_commands", "invoke_models", "spawn_subagents"],
+    });
+    const ui = await import(pathToFileURL(join(release, "Ui.js")).href) as Record<string, unknown>;
+    expect(typeof ui.configureCouncilUiBindings).toBe("function");
+    expect(typeof ui.builtInPreset).toBe("function");
+    const graph = moduleGraph(release, "Ui.js");
+    expect(graph.has("Council.js")).toBe(false);
+    expect(graph.has("HostBindings.js")).toBe(false);
+    for (const [file, text] of graph) {
+      expect(text, file).not.toContain("@agent-harness/plugin-sdk");
+      expect(text, file).not.toContain("councilConversation");
+      expect(text, file).not.toContain("getCouncilBindings");
+      expect(text, file).not.toContain("councilHostBindingNames");
+      expect(text, file).not.toContain("configureCouncilBindings(");
+      expect(text, file).not.toMatch(/from\s+["'](?:node:|bun:)/);
+    }
+  });
+
+  it("binds the released module to host services, dispatches commands, reloads and disposes", async () => {
+    await import("@agent-harness/host/PluginBindings");
+    const release = await releasePlugin(COUNCIL);
+    const bindings = await import(pathToFileURL(join(release, "HostBindings.js")).href) as {
+      configureCouncilBindings(value: unknown): void;
+      getCouncilBindings(): Record<string, unknown>;
+    };
+    expect(() => bindings.getCouncilBindings()).toThrow("configureCouncilBindings must be called");
+    const cache = mkdtempSync(join(tmpdir(), "council-release-loader-"));
+    temps.push(cache);
+    const kernel = await bootHarness({
+      plugins: [
+        { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: "libsql::memory:" } },
+        { id: "data", module: "@agent-harness/plugin-data/Data", options: { gcIntervalSeconds: 0 } },
+        { id: "council", module: join(release, "Council.js"), options: {} },
+      ],
+      grants: {
+        get: (_owner, bundleHash, capability) => ({
+          status: GrantStatus.Granted,
+          bundleHash,
+          grantedBy: "test",
+          grantedAt: 1,
+          expiresAt: null,
+          requestId: capability,
+        }),
+      },
+      reload: { cacheDir: cache, shared: [release] },
+    });
+    try {
+      expect(kernel.snapshot().plugins.map((plugin) => [plugin.id, plugin.status])).toEqual([
+        ["storage", "active"],
+        ["data", "active"],
+        ["council", "active"],
+      ]);
+      expect(kernel.snapshot().plugins.find((plugin) => plugin.id === "council")?.trust).toBe(PluginTrust.User);
+      const handler = kernel.root.commands.require("council:configure").handler!;
+      const context = {
+        sessionId: "s1",
+        caller: { id: "user" },
+        host: { councilPort: { prepare: async () => ({ sessionType: "council" }) } },
+      } as never;
+      const roster = JSON.stringify({
+        members: [{ kind: "agent", agentId: "a", harness: "agent-harness" }],
+        chair: { kind: "agent", agentId: "chair", harness: "agent-harness" },
+      });
+      expect(await handler({ roster }, context)).toEqual({
+        ok: false,
+        message: "council: configureCouncilUiBindings or configureCouncilBindings must be called before using UI helpers",
+      });
+      bindings.configureCouncilBindings(councilBindings);
+      expect(bindings.getCouncilBindings().BuiltinTool).toBe(councilBindings.BuiltinTool);
+      expect(await handler({ roster }, context)).toEqual({ ok: true, message: "Council roster saved", effects: [] });
+      expect((await kernel.reload("council")).status).toBe("unchanged");
+      expect(kernel.snapshot().plugins.find((plugin) => plugin.id === "council")?.status).toBe("active");
+      expect(kernel.root.get("councilConversation")).toBeDefined();
+    } finally {
+      await kernel.dispose();
+    }
+    expect(kernel.snapshot().plugins).toEqual([]);
+    expect(kernel.root.get("councilConversation")).toBeUndefined();
+  }, 30_000);
 });

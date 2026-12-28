@@ -1,3 +1,4 @@
+import "./PluginBindings";
 import { hostListLabels, hostCreateLabel, hostUpdateLabel, hostDeleteLabel, hostListLabelAssignments, hostSetLabelAssignments, hostCreateLabelCategory, hostRenameLabelCategory, hostDeleteLabelCategory } from "./methods/Labels";
 import type { LabelContext, LabelCreateInput, LabelUpdateInput, LabelAssignmentsInput, LabelAssignmentsSetInput, LabelCategoryIdentity, LabelCategoryCreateInput, LabelCategoryRenameInput } from "@agent-harness/sessions/services";
 import type { Milestone } from "@agent-harness/sessions";

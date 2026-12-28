@@ -1,0 +1,17 @@
+import { setDefaultRunningDelegates, setMaxModelStreams } from "@agent-harness/agent/Authoring";
+import { bindingFor, defaultProviders, DESCRIBERS } from "@agent-harness/core/bindings/index";
+import { constantTimeEqual, parseApiToken, refusal } from "@agent-harness/plugin-auth";
+import { defaultExtractors } from "@agent-harness/plugin-extractors";
+import { modelAddress, modelEntry } from "@agent-harness/plugin-models/Entry";
+import { locateModelFiles, readFiles } from "@agent-harness/plugin-models/Files";
+import { configureProviderBindings } from "@agent-harness/plugin-providers";
+import { configureSeamBindings } from "@agent-harness/plugin-seams";
+import { envOnlyStore, liveRedactor, liveSecrets, secretRef } from "@agent-harness/plugin-secrets";
+import { configureHostLimits } from "@agent-harness/plugin-sdk";
+
+configureHostLimits({ setDefaultRunningDelegates, setMaxModelStreams });
+configureProviderBindings({
+  constantTimeEqual, parseApiToken, refusal, modelAddress, modelEntry,
+  locateModelFiles, readFiles, bindingFor, defaultProviders, DESCRIBERS,
+});
+configureSeamBindings({ defaultExtractors, envOnlyStore, liveSecrets, liveRedactor, secretRef });

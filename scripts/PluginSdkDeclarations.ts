@@ -81,7 +81,8 @@ export function sdkDeclarations(program?: ts.Program, log: (step: string) => voi
       "packages/core/src/Authoring.ts", "packages/core/src/models/Cards.ts",
       "packages/agent/src/Authoring.ts", "packages/plugin-sdk/src/Wave5.ts",
       "packages/plugin-sdk/src/Wave6.ts", "packages/plugin-sdk/src/Wave7.ts",
-      "packages/plugin-sdk/src/Wave8.ts",
+      "packages/plugin-sdk/src/Wave8.ts", "packages/plugin-sdk/src/Wave9.ts",
+      "packages/storage/src/Storage.ts",
     ].map(file => resolve(root, file)), {
       target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.Preserve,
       moduleResolution: ts.ModuleResolutionKind.Bundler, strict: true,
@@ -116,6 +117,7 @@ export interface IEntry {
 }
 
 export type GitRunnerLike = (args: readonly string[], cwd?: string) => string | Promise<string>;
+export declare class GitError extends Error { readonly args: readonly string[]; readonly timedOut: boolean; readonly code: string; }
 export declare function runGitAsync(args: readonly string[], cwd?: string, options?: {timeoutMs?: number}): Promise<string>;
 export type ProbeResult =
   | { readonly kind: "repo"; readonly root: string; readonly branch: string | null; readonly defaultBranch: string | null; readonly linkedWorktree: boolean; readonly mainCheckout: string | null }
@@ -769,7 +771,7 @@ export interface AgentInlineSkill {
 export type AgentSkillEntry = string | { readonly name: string; readonly hash?: string } | AgentInlineSkill;
 
 export interface AgentTools {
-  readonly enabled?: readonly string[];
+  readonly enabled?: string[];
   readonly access?: AgentAccess;
 }
 
@@ -796,15 +798,15 @@ export type AgentDefinition = {
   readonly personality?: string;
   readonly model?: string;
   readonly reasoning?: AiReasoningEffort;
-  readonly skills?: readonly AgentSkillEntry[];
+  readonly skills?: AgentSkillEntry[];
   readonly bootstrap_skill?: string;
-  readonly mcp?: readonly string[];
+  readonly mcp?: string[];
   readonly tools?: AgentTools;
   readonly limits?: AgentLimits;
   readonly approvals?: AgentApprovals;
-  readonly assignableAgents?: readonly string[];
-  readonly delegates?: readonly string[];
-  readonly deny_commands?: readonly string[];
+  readonly assignableAgents?: string[];
+  readonly delegates?: string[];
+  readonly deny_commands?: string[];
   readonly shell_profile?: "default" | "read_only";
   readonly browser_profile?: string;
   readonly computer_profile?: string;

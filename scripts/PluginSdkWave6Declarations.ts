@@ -14,6 +14,7 @@ export function wave6Declarations(givenProgram?: ts.Program): string {
     authoring: "packages/plugin-sdk/src/Wave6.ts",
     consumers: "packages/plugin-sdk/src/Wave7.ts",
     bridges: "packages/plugin-sdk/src/Wave8.ts",
+    finalPlugins: "packages/plugin-sdk/src/Wave9.ts",
     storage: "packages/storage/src/Storage.ts",
   };
   const program = givenProgram ?? ts.createProgram(Object.values(files).map(file => resolve(root, file)), {
@@ -45,7 +46,7 @@ export function wave6Declarations(givenProgram?: ts.Program): string {
       if (target.flags & ts.SymbolFlags.NamespaceModule) collectPeer(target, prefix + "." + exported.name, seen);
     }
   };
-  for (const [specifier, prefix] of [["zod", "Zod"], ["zod/v4/core", "ZodCore"]] as const) {
+  for (const [specifier, prefix] of [["zod", "Zod"], ["zod/v4/core", "ZodCore"], ["react", "React"]] as const) {
     const path = ts.resolveModuleName(specifier, resolve(root, files.authoring), program.getCompilerOptions(), ts.sys).resolvedModule?.resolvedFileName;
     const source = path && program.getSourceFile(path);
     const module = source && checker.getSymbolAtLocation(source);
@@ -247,7 +248,7 @@ export function wave6Declarations(givenProgram?: ts.Program): string {
   exports.push("export interface ISessionUnitOfWork { readonly sessionProjects: " + projects + "; }");
   // Consumer helpers and bridge contracts share the localization graph so
   // schema/service identities survive without private imports in the release.
-  for (const consumerFile of [files.consumers, files.bridges]) {
+  for (const consumerFile of [files.consumers, files.bridges, files.finalPlugins]) {
     const consumers = program.getSourceFile(resolve(root, consumerFile));
     if (!consumers) throw new Error("missing consumer authoring source: " + consumerFile);
     const consumerErrors = [...program.getSyntacticDiagnostics(consumers), ...program.getSemanticDiagnostics(consumers)];
@@ -258,7 +259,7 @@ export function wave6Declarations(givenProgram?: ts.Program): string {
         typeExport(consumerFile, exported.name);
         exportedTypes.add(exported.name);
       }
-      if (symbol.flags & ts.SymbolFlags.Value) exports.push("export declare const " + exported.name + ": typeof Wave6SdkTypes." + enqueue(symbol) + ";");
+      if (consumerFile !== files.finalPlugins && symbol.flags & ts.SymbolFlags.Value) exports.push("export declare const " + exported.name + ": typeof Wave6SdkTypes." + enqueue(symbol) + ";");
     }
   }
   for (const [service, contract] of [
@@ -310,6 +311,7 @@ export function wave6Declarations(givenProgram?: ts.Program): string {
     }
   }
   const text = `import type { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
+import type * as React from "react";
 declare namespace Wave6SdkTypes {\n${declarations.join("\n")}\n}\n${exports.map(qualify).join("\n")}\n`;
   if (new RegExp(`import\\(|@${HARNESS_NAME}/|[A-Z]:[/]`).test(text)) throw new Error("private Wave 6 SDK declaration escaped localization");
   if (givenProgram === undefined) cached = text;

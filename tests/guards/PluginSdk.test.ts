@@ -763,7 +763,7 @@ describe("the plugin SDK declarations", () => {
     const specifiers = declarationSpecifiers(text);
     // Self-contained: never an engine/private package, only the shared Cordis and public Zod type peers.
     expect(specifiers.filter((spec) => spec.startsWith("@agent-harness/"))).toEqual([]);
-    expect(specifiers).toEqual(["zod", "zod/v4/core", "@modelcontextprotocol/sdk/client/index.js", CORDIS, CORDIS]);
+    expect(specifiers).toEqual(["zod", "zod/v4/core", "@modelcontextprotocol/sdk/client/index.js", "react", CORDIS, CORDIS]);
   }, 180_000);
 
   test("declare the public surface: types and default-exportable values", () => {
@@ -1455,14 +1455,27 @@ reactions.listDeliveries("id", "invented");
     const out = mkdtempSync(join(tmpdir(), "plugin-sdk-release-peers-"));
     try {
       await runRelease(out, () => {});
-      const manifest = JSON.parse(readFileSync(join(out, "package.json"), "utf8")) as { peerDependencies?: Record<string, string> };
+      const manifest = JSON.parse(readFileSync(join(out, "package.json"), "utf8")) as { peerDependencies?: Record<string, string>; dependencies?: Record<string, string> };
       const peers = manifest.peerDependencies ?? {};
+      const dependencies = manifest.dependencies ?? {};
       const declaration = readFileSync(join(out, SDK_DECLARATION_FILE), "utf8");
       const external = declarationSpecifiers(declaration).filter(spec => !spec.startsWith("node:") && !spec.startsWith("bun:"));
       const packages = [...new Set(external.map(spec => spec.startsWith("@") ? spec.split("/").slice(0, 2).join("/") : spec.split("/")[0]!))].sort();
-      expect(packages).toEqual(["@deepseek-ai/cordis", "@modelcontextprotocol/sdk", "zod"]);
-      for (const pkg of packages) expect(peers[pkg], `release metadata declares ${pkg}`).toBeDefined();
+      expect(packages).toEqual(["@deepseek-ai/cordis", "@modelcontextprotocol/sdk", "react", "zod"]);
       for (const pkg of packages) {
+        const declared = pkg === "react" ? dependencies["@types/react"] : peers[pkg];
+        expect(declared, `release metadata declares ${pkg}`).toBeDefined();
+      }
+      for (const pkg of packages) {
+        if (pkg === "react") {
+          const target = join(ROOT, "node_modules", "@types", "react");
+          expect(existsSync(target), "installed @types/react").toBe(true);
+          mkdirSync(join(out, "node_modules", "@types"), { recursive: true });
+          symlinkSync(target, join(out, "node_modules", "@types", "react"), process.platform === "win32" ? "junction" : "dir");
+          const runtime = join(ROOT, "node_modules", "react");
+          if (existsSync(runtime)) symlinkSync(runtime, join(out, "node_modules", "react"), process.platform === "win32" ? "junction" : "dir");
+          continue;
+        }
         const target = join(ROOT, "node_modules", ...pkg.split("/"));
         expect(existsSync(target), `installed peer ${pkg}`).toBe(true);
         mkdirSync(dirname(join(out, "node_modules", pkg)), { recursive: true });
@@ -1789,7 +1802,7 @@ setMaxModelStreams("3");
 
   test("typecheck the isolated Clock, Wave 2/3/4/5 and Wave 6 consumer sources against the released declarations", async () => {
     const result = await verifySdkTypes();
-    expect(result.consumers.map((entry) => entry.name)).toEqual(["clock", "projects", "agents", "commands", "prompts", "skills", "auth", "secrets", "storage", "models", "trace", "harnesses", "code-graph", "issue-gate", "extractors", "providers", "seams", "data", "tools", "agent", "mcp", "script-tools"]);
+    expect(result.consumers.map((entry) => entry.name)).toEqual(["clock", "projects", "agents", "commands", "prompts", "skills", "auth", "secrets", "storage", "models", "trace", "harnesses", "code-graph", "issue-gate", "extractors", "providers", "seams", "data", "tools", "agent", "mcp", "script-tools", "ui", "marketplace", "council", "task-board"]);
     for (const consumer of result.consumers) {
       expect(consumer.ok, `${consumer.name}: ${consumer.lines.join(" | ")}`).toBe(true);
     }

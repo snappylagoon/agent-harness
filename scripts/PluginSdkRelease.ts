@@ -38,6 +38,7 @@ export function sdkPackageManifest(): string {
     // runtime, so both a type-checking and a runtime consumer read the package
     // through its single public entry.
     exports: { ".": { types: `./${SDK_DECLARATION_FILE}`, default: "./index.js" } },
+    dependencies: { "@types/react": "19.3.3" },
     peerDependencies: { [CORDIS]: "^4.1.0", zod: "^4.6.7", "@modelcontextprotocol/sdk": "^1.32.2" },
   }, null, 2)}\n`;
 }

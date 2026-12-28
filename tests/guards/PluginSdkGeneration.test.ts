@@ -15,7 +15,7 @@ describe("SDK declaration generation", () => {
     expect(steps).toHaveLength(5);
     expect(declarationSpecifiers(text)).toEqual([
       "zod", "zod/v4/core", "@modelcontextprotocol/sdk/client/index.js",
-      "@deepseek-ai/cordis", "@deepseek-ai/cordis",
+      "react", "@deepseek-ai/cordis", "@deepseek-ai/cordis",
     ]);
     expect(text).not.toContain('import(');
   }, 180_000);
@@ -107,6 +107,26 @@ const badServices: IAiHarnessServices = { ...services, generator: {} };
 `);
   }, 60_000);
 
+  test("emitted Wave 9 UI registry and session project contracts compile strictly", () => {
+    console.log("compile isolated Wave 9 consumer with strict library checking and negative cases");
+    strictConsumer("wave9", [
+      "import type { Context, ISessionUnitOfWork } from \"./index\";",
+      "declare const ctx: Context;",
+      "declare const uow: ISessionUnitOfWork;",
+      "const project: Promise<unknown> = uow.sessionProjects.get(\"session\");",
+      "ctx.ui.setRefusals(ctx, [{ path: \"plugin/manifest.json\", message: \"missing entry\" }]);",
+      "// @ts-expect-error session project lookup requires a session id",
+      "uow.sessionProjects.get();",
+      "// @ts-expect-error session project lookup returns a promise",
+      "const wrongProject: number = uow.sessionProjects.get(\"session\");",
+      "// @ts-expect-error refusal path must be a string",
+      "ctx.ui.setRefusals(ctx, [{ path: 42, message: \"missing\" }]);",
+      "// @ts-expect-error refusal message must be a string",
+      "ctx.ui.setRefusals(ctx, [{ path: \"p\", message: 42 }]);",
+      "// @ts-expect-error refusal list is required",
+      "ctx.ui.setRefusals(ctx, 42);",
+    ].join("\n"));
+  }, 60_000);
 });
 
 function strictConsumer(name: string, consumer: string): void {

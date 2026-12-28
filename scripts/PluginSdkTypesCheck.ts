@@ -30,6 +30,10 @@ const CONSUMERS = [
   { name: "agent", source: "packages/plugin-agent/src" },
   { name: "mcp", source: "packages/plugin-mcp/src" },
   { name: "script-tools", source: "packages/plugin-script-tools/src" },
+  { name: "ui", source: "packages/plugin-ui/src" },
+  { name: "marketplace", source: "packages/plugin-marketplace/src" },
+  { name: "council", source: "packages/plugin-council/src" },
+  { name: "task-board", source: "packages/plugin-task-board/src" },
 ] as const;
 
 export type SdkConsumerVerification = {
@@ -105,6 +109,8 @@ async function checkTypes(consumer: string): Promise<SdkTypeVerification> {
   const bedrock = installedModule("@aws-sdk/client-bedrock-runtime", bedrockVersion);
   const typesBun = resolve("node_modules", "@types", "bun");
   const typesNode = resolve("node_modules", "@types", "node");
+  const typesReact = resolve("node_modules", "@types", "react");
+  const react = resolve("node_modules", "react");
   const missing = ([
     ["Cordis peer", cordisPeer],
     ["fflate dependency", fflate],
@@ -116,6 +122,8 @@ async function checkTypes(consumer: string): Promise<SdkTypeVerification> {
     ["AWS Bedrock Runtime dependency", bedrock],
     ["@types/bun", typesBun],
     ["@types/node", typesNode],
+    ["@types/react", typesReact],
+    ["react", react],
   ] as readonly (readonly [string, string])[]).find(([, path]) => !existsSync(path));
   if (missing !== undefined) {
     log(`missing host dependency ${missing[0]} at ${missing[1]}; install dependencies before this check`);
@@ -141,6 +149,8 @@ async function checkTypes(consumer: string): Promise<SdkTypeVerification> {
   linkDirectory(typesNode, join(nodeModules, "@types", "node"));
   const undiciTypes = join(dirname(dirname(realpathSync(typesNode))), "undici-types");
   if (existsSync(undiciTypes)) linkDirectory(undiciTypes, join(nodeModules, "undici-types"));
+  linkDirectory(typesReact, join(nodeModules, "@types", "react"));
+  linkDirectory(react, join(nodeModules, "react"));
 
   const sdkDir = join(nodeModules, SDK_NAME);
   await runRelease(sdkDir, log);

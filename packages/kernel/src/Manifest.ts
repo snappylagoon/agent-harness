@@ -19,6 +19,12 @@ export const MANIFEST_FILE = "plugin.json";
 export const PACKAGE_FILE = "package.json";
 export const DESCRIPTION_MAX = 120;
 
+export type PluginEntry = {
+  readonly name: string;
+  readonly capabilities: readonly string[];
+  readonly minHostVersion?: string;
+};
+
 export type PluginManifest = {
   readonly id: string;
   readonly title: string;
@@ -32,6 +38,7 @@ export type PluginManifest = {
   readonly experimental: boolean;
   readonly capabilities: readonly string[];
   readonly entry?: string;
+  readonly entries?: Readonly<Record<string, PluginEntry>>;
 };
 
 export const ManifestErrorCode = {
@@ -43,6 +50,7 @@ export const ManifestErrorCode = {
   BadCategory: "bad_category",
   BadCapability: "bad_capability",
   BadRepo: "bad_repo",
+  BadEntry: "bad_entry",
   UnknownField: "unknown_field",
   BadJson: "bad_json",
   Unreadable: "unreadable",
@@ -68,11 +76,65 @@ const KNOWN_FIELDS: ReadonlySet<string> = new Set([
   "experimental",
   "capabilities",
   "entry",
+  "entries",
 ]);
 const REQUIRED_FIELDS = ["id", "title", "description", "version"] as const;
 const OPTIONAL_STRINGS = ["min_host_version", "author", "repo", "homepage", "entry"] as const;
+const ENTRY_FIELDS: ReadonlySet<string> = new Set(["name", "capabilities", "min_host_version"]);
 
 const err = (code: ManifestErrorCode, path: string, message: string): ManifestError => ({ code, path, message });
+
+function parseEntry(key: string, raw: unknown, errors: ManifestError[]): PluginEntry | undefined {
+  const path = `entries.${key}`;
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    errors.push(err(ManifestErrorCode.BadEntry, path, `the entry "${key}" must be an object`));
+    return undefined;
+  }
+  const obj = raw as Record<string, unknown>;
+  for (const field of Object.keys(obj)) {
+    if (!ENTRY_FIELDS.has(field)) {
+      errors.push(err(ManifestErrorCode.UnknownField, `${path}.${field}`, `unknown field "${field}"`));
+    }
+  }
+  const name = obj["name"];
+  if (name === undefined) {
+    errors.push(err(ManifestErrorCode.MissingField, `${path}.name`, '"name" is required'));
+  } else if (typeof name !== "string" || name.length === 0) {
+    errors.push(err(ManifestErrorCode.WrongType, `${path}.name`, '"name" must be a non-empty string'));
+  } else if (!/^[a-z0-9][a-zA-Z0-9]*(?:[-_][a-z0-9]+)*$/.test(name)) {
+    errors.push(err(ManifestErrorCode.BadId, `${path}.name`, "use lower camel case or lowercase words separated by hyphens or underscores"));
+  }
+  const minHostVersion = obj["min_host_version"];
+  if (minHostVersion !== undefined && (typeof minHostVersion !== "string" || minHostVersion.length === 0)) {
+    errors.push(err(ManifestErrorCode.WrongType, `${path}.min_host_version`, '"min_host_version" must be a non-empty string'));
+  }
+  const capabilities: string[] = [];
+  const rawCapabilities = obj["capabilities"];
+  if (rawCapabilities !== undefined) {
+    if (!Array.isArray(rawCapabilities)) {
+      errors.push(err(ManifestErrorCode.WrongType, `${path}.capabilities`, '"capabilities" must be an array of strings'));
+    } else {
+      rawCapabilities.forEach((entry: unknown, index) => {
+        const capPath = `${path}.capabilities[${index}]`;
+        if (typeof entry !== "string") {
+          errors.push(err(ManifestErrorCode.WrongType, capPath, "a capability must be a string"));
+          return;
+        }
+        const parsed = parseCapability(entry);
+        if (!parsed.ok) {
+          errors.push(err(ManifestErrorCode.BadCapability, capPath, parsed.reason));
+          return;
+        }
+        capabilities.push(entry);
+      });
+    }
+  }
+  return {
+    name: name as string,
+    capabilities,
+    ...(minHostVersion === undefined ? {} : { minHostVersion: minHostVersion as string }),
+  };
+}
 
 export function parsePluginManifest(raw: unknown): ManifestParse {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
@@ -153,6 +215,23 @@ export function parsePluginManifest(raw: unknown): ManifestParse {
       });
     }
   }
+  const entries: Record<string, PluginEntry> = {};
+  if (obj.entries !== undefined) {
+    if (typeof obj.entries !== "object" || obj.entries === null || Array.isArray(obj.entries)) {
+      errors.push(err(ManifestErrorCode.BadEntry, "entries", '"entries" must be an object of entries'));
+    } else {
+      for (const [key, value] of Object.entries(obj.entries)) {
+        if (!/^[A-Za-z][A-Za-z0-9_-]*$/.test(key)) {
+          errors.push(err(ManifestErrorCode.BadEntry, "entries", "invalid entry name"));
+          continue;
+        }
+        const entry = parseEntry(key, value, errors);
+        if (entry !== undefined) {
+          entries[key] = entry;
+        }
+      }
+    }
+  }
   if (errors.length > 0) {
     return { ok: false, errors };
   }
@@ -171,6 +250,7 @@ export function parsePluginManifest(raw: unknown): ManifestParse {
       experimental,
       capabilities,
       ...(strings.entry === undefined ? {} : { entry: strings.entry }),
+      ...(Object.keys(entries).length === 0 ? {} : { entries }),
     },
   };
 }
@@ -291,4 +371,67 @@ export function checkManifestAgainstCode(manifest: PluginManifest, code: { reado
     out.push({ code: ManifestMismatchCode.CapabilitiesMismatch, missing, extra });
   }
   return out;
+}
+
+type VersionTriple = readonly [major: number, minor: number, patch: number];
+
+function parseVersionTriple(text: string): VersionTriple | null {
+  const match = /^(\d+)\.(\d+)(?:\.(\d+))?$/.exec(text);
+  if (match === null) {
+    return null;
+  }
+  const parts: VersionTriple = [Number(match[1]), Number(match[2]), Number(match[3] ?? 0)];
+  return parts.every(Number.isSafeInteger) ? parts : null;
+}
+
+function compareVersionTriples(a: VersionTriple, b: VersionTriple): number {
+  for (let index = 0; index < 3; index++) {
+    const delta = (a[index] ?? 0) - (b[index] ?? 0);
+    if (delta !== 0) {
+      return delta;
+    }
+  }
+  return 0;
+}
+
+export function hostVersionSatisfies(hostVersion: string, minHostVersion: string): boolean {
+  const host = parseVersionTriple(hostVersion);
+  const min = parseVersionTriple(minHostVersion);
+  if (host === null || min === null) {
+    return false;
+  }
+  return compareVersionTriples(host, min) >= 0;
+}
+
+export const EntrySelectionCode = { UnknownEntry: "unknown_entry", HostTooOld: "host_too_old" } as const;
+export type EntrySelectionCode = (typeof EntrySelectionCode)[keyof typeof EntrySelectionCode];
+
+export type EntrySelection =
+  | { readonly ok: true; readonly name: string; readonly capabilities: readonly string[]; readonly minHostVersion?: string }
+  | { readonly ok: false; readonly code: EntrySelectionCode; readonly message: string };
+
+export function selectPluginEntry(manifest: PluginManifest, entry: string, hostVersion: string): EntrySelection {
+  const selected: PluginEntry | undefined =
+    manifest.entries === undefined
+      ? entry === manifest.id
+        ? { name: manifest.id, capabilities: manifest.capabilities, ...(manifest.minHostVersion === undefined ? {} : { minHostVersion: manifest.minHostVersion }) }
+        : undefined
+      : Object.hasOwn(manifest.entries, entry) ? manifest.entries[entry] : undefined;
+  if (selected === undefined) {
+    return { ok: false, code: EntrySelectionCode.UnknownEntry, message: `the plugin has no entry named "${entry}"` };
+  }
+  let minimum = manifest.minHostVersion;
+  for (const required of new Set([minimum, selected.minHostVersion])) {
+    if (required === undefined) continue;
+    if (hostVersionSatisfies(hostVersion, required)) {
+      if (!minimum || hostVersionSatisfies(required, minimum)) minimum = required;
+      continue;
+    }
+    return {
+      ok: false,
+      code: EntrySelectionCode.HostTooOld,
+      message: `the entry "${entry}" needs host ${required} or newer, but the host is ${hostVersion}`,
+    };
+  }
+  return { ok: true, name: selected.name, capabilities: selected.capabilities, ...(minimum === undefined ? {} : { minHostVersion: minimum }) };
 }

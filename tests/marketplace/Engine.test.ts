@@ -1,11 +1,12 @@
+import "@agent-harness/host/PluginBindings";
 import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { EngineInstaller, EngineStatus, communitySpec, parseCommunityCatalogue } from "../../packages/plugin-marketplace/src/Engine";
-import { MarketplaceErrorCode, MarketplaceStore } from "../../packages/plugin-marketplace/src/Store";
-import type { FetchLike } from "../../packages/plugin-marketplace/src/Store";
+import { EngineInstaller, EngineStatus, communitySpec, parseCommunityCatalogue } from "@agent-harness/plugin-marketplace/Engine";
+import { MarketplaceErrorCode, MarketplaceStore } from "@agent-harness/plugin-marketplace/Store";
+import type { FetchLike } from "@agent-harness/plugin-marketplace/Store";
 import { cleanTemp, put, temp } from "./Support";
 
 afterEach(cleanTemp);

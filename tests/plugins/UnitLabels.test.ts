@@ -14,7 +14,7 @@ const OWNERS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ["plugins/tools/src/Memory.ts", ["memory.open"]],
   ["plugins/tools/src/Timers.ts", ["timers.open"]],
   ["plugins/tools/src/Worktrees.ts", ["worktrees.open"]],
-  ["packages/plugin-task-board/src/TaskBoard.ts", ["task_board.open"]],
+  ["plugins/task-board/src/TaskBoard.ts", ["task_board.open"]],
   ["plugins/data/src/DataService.ts", ["data.service"]],
 ];
 

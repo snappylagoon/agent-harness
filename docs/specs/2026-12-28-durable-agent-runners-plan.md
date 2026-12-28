@@ -91,6 +91,10 @@ Paths are under `references/`. Neither review was exhaustive: Orca's reattach an
 
 Invariants: one engine attaches at a time; output carries a sequence and is applied once; recovery never closes a turn whose relay is alive; an approval is never granted because the engine is away; a tool call that was running when the engine stopped is reported as interrupted, never repeated.
 
+## Spike results
+
+A detached child does not escape the engine's job. Step 5 needs `BREAKAWAY_OK` on that job and a launcher that starts the relay with `CREATE_BREAKAWAY_FROM_JOB` and exits. A held tool call worked, within the MCP client's 60 s default timeout. See the report.
+
 ## Steps
 
 Each is a vertical slice with its own tests.

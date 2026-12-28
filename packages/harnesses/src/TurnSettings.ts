@@ -1,5 +1,6 @@
 import { AiCallErrorKind, AiErrorCode, AiResolvedTextSettingsSchema, aiCallError, aiReasoningEffortToStandard, type AiCallError, type AiResolvedTextSettings } from "@agent-harness/core";
 import { adaptReasoningEffort, type ReasoningChoicesInput } from "@agent-harness/core/ModelSelection";
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
 export type TurnSettingsInput = {
   /** The CLI's name for the harness, for messages. */
@@ -36,5 +37,5 @@ export const isAppliedTurnSettings = (value: AppliedTurnSettings | AiCallError):
 
 /** A catalogue address (`provider:model`) names a model the CLI does not have; say so instead of running its default. */
 export function catalogueModelRefusal(label: string, model: string): AiCallError {
-  return refuse(`${label} runs its own models, not the catalogue model '${model}': choose one of its models in the model picker, or run this on the built-in loop (agent-harness)`);
+  return refuse(`${label} runs its own models, not the catalogue model '${model}': choose one of its models in the model picker, or run this on the built-in loop (${HARNESS_NAME})`);
 }

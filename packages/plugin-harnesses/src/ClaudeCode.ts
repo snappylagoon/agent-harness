@@ -4,6 +4,9 @@ import { cliHarnessConfig } from "./Cli";
 import { claudeSessionExists, withoutMissingResume } from "./NativeSession";
 import { harnessPlugin } from "./Support";
 
+/** The CLI keeps its session, so a turn a restart cut short can be resumed. */
+const persisted = (options: Readonly<Record<string, unknown>>) => ({ ...options, options: { persist: true, ...(options.options as object | undefined) } });
+
 const probe = new HarnessProbe();
 
 const PROBE_TTL_MS = 30_000;
@@ -24,7 +27,7 @@ export default harnessPlugin({
   capabilities: CLAUDE_CODE_CAPABILITIES,
   build: (options, plugin) => {
     const binding = new ClaudeCodeBinding();
-    return new ClaudeCodeHarness(cliHarnessConfig(binding, { ...withoutMissingResume(options, (id) => claudeSessionExists(id)), persist: true }, plugin, {
+    return new ClaudeCodeHarness(cliHarnessConfig(binding, persisted(withoutMissingResume(options, (id) => claudeSessionExists(id))), plugin, {
       ambientWhenNamed: true,
       ...(plugin.command === undefined ? { signedOut } : {}),
     }), binding);

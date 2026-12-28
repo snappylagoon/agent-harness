@@ -52,6 +52,7 @@
         "@agent-harness/plugin-tools": "workspace:*",
         "@agent-harness/plugin-trace": "workspace:*",
         "@agent-harness/plugin-ui": "workspace:*",
+        "@agent-harness/project-git": "workspace:*",
         "@agent-harness/protocol": "workspace:*",
         "@agent-harness/script-runner": "workspace:*",
         "@agent-harness/sessions": "workspace:*",
@@ -358,7 +359,6 @@
         "@agent-harness/plugin-marketplace": "workspace:*",
         "@agent-harness/plugin-mcp": "workspace:*",
         "@agent-harness/plugin-models": "workspace:*",
-        "@agent-harness/plugin-projects": "workspace:*",
         "@agent-harness/plugin-prompts": "workspace:*",
         "@agent-harness/plugin-providers": "workspace:*",
         "@agent-harness/plugin-seams": "workspace:*",
@@ -368,6 +368,7 @@
         "@agent-harness/plugin-tools": "workspace:*",
         "@agent-harness/plugin-trace": "workspace:*",
         "@agent-harness/plugin-ui": "workspace:*",
+        "@agent-harness/project-git": "workspace:*",
         "@agent-harness/protocol": "workspace:*",
         "@agent-harness/sessions": "workspace:*",
         "@agent-harness/storage": "workspace:*",
@@ -703,9 +704,9 @@
         "@agent-harness/kernel": "workspace:*",
         "@agent-harness/plugin-agents": "workspace:*",
         "@agent-harness/plugin-mcp": "workspace:*",
-        "@agent-harness/plugin-projects": "workspace:*",
         "@agent-harness/plugin-prompts": "workspace:*",
         "@agent-harness/plugin-skills": "workspace:*",
+        "@agent-harness/project-git": "workspace:*",
         "fflate": "0.8.2",
         "zod": "^4.6.7",
       },
@@ -761,6 +762,7 @@
       "dependencies": {
         "@agent-harness/core": "workspace:*",
         "@agent-harness/kernel": "workspace:*",
+        "@agent-harness/project-git": "workspace:*",
       },
       "devDependencies": {
         "@types/bun": "^1.4.5",
@@ -934,6 +936,18 @@
         "typescript": "^7.0.2",
       },
     },
+    "packages/project-git": {
+      "name": "@agent-harness/project-git",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agent-harness/core": "workspace:*",
+        "@agent-harness/kernel": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+    },
     "packages/protocol": {
       "name": "@agent-harness/protocol",
       "version": "0.1.0",
@@ -955,7 +969,7 @@
       "dependencies": {
         "@agent-harness/agent": "workspace:*",
         "@agent-harness/core": "workspace:*",
-        "@agent-harness/plugin-projects": "workspace:*",
+        "@agent-harness/project-git": "workspace:*",
         "ajv": "^8.20.0",
         "zod": "^4.6.7",
       },
@@ -1145,6 +1159,8 @@
     "@agent-harness/plugin-trace": ["@agent-harness/plugin-trace@workspace:packages/plugin-trace"],
 
     "@agent-harness/plugin-ui": ["@agent-harness/plugin-ui@workspace:packages/plugin-ui"],
+
+    "@agent-harness/project-git": ["@agent-harness/project-git@workspace:packages/project-git"],
 
     "@agent-harness/protocol": ["@agent-harness/protocol@workspace:packages/protocol"],
 

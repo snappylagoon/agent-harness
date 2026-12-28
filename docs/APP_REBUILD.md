@@ -8,7 +8,7 @@ The app starts the runner with full plain Win32 paths (stripping any Windows `\\
 
 1. Open the palette (Ctrl+K), pick **Rebuild the app**, pick a model profile (**Default** is the profile the build uses with none set), press **Rebuild**.
 2. The dialog shows the step (1 to 4 of 4: the clean folder, the profile hook, the dependencies, the build) and the end of the build log. **Cancel the rebuild** stops it; the running app is never touched by a build.
-3. When the build is ready, the dialog says so and shows how many chats have a turn that did not end (working, or waiting for the person). **Swap now** closes the app and opens the new build (about 40 seconds). Those turns are stopped; the recovery sweep of the new host closes them at its start.
+3. When the build is ready, the dialog says so and shows how many chats have a turn that did not end (working, or waiting for the person). With none, **Swap now** closes the app and opens the new build (about 40 seconds). With some, **Swap when they end** waits for them (up to 30 minutes, then the app is kept and the rebuild fails at `wait`), and **Stop them and swap** stops them at once; the recovery sweep of the new host then closes them at its start. See "Running turns" below.
 4. The new app says "Rebuilt: now running `<commit>`" once.
 
 ## How it works
@@ -47,6 +47,25 @@ A failed or canceled build leaves the running app alone. A failure in the swap l
 The launcher checks the exclusive deployment lock even if the desktop has retired its registration. For a live owner, it checks the exact deployment and source paths, helper generation, parent process, executable and Windows process creation time. It stops the verified desktop first so WebView2 can release the profile. It gives the managed owner four seconds to exit before stopping its remaining process tree. This interrupts active work in that instance. The launcher waits for both the deployment lock and the WebView2 profile lock to be released. WebView2 can remain busy after the engine exits. The launcher reports progress every ten seconds and stops after 90 seconds if WebView2 still owns its lock. A matching registration alone cannot authorize another window to use the old engine. The launcher backs up the old deployment before clearing an exited owner's registration. If ownership or shutdown cannot be confirmed, the launch stops without opening a different profile.
 
 **One runner at a time.** `<data>/rebuild/lock` names the runner's process; a lock whose status is older than 30 seconds is taken over. A second start answers `rebuild_running`.
+
+## Running turns
+
+A relaunch stops the app, its engine and the CLIs under it, so a running turn is lost. Step 1 of [the durable runners plan](specs/2026-12-28-durable-agent-runners-plan.md) puts a guard in front of every stop (`apps/agent-harness-app/scripts/RebuildGuard.ts`; the table of states is at the top of the file; tests `tests/scripts/RebuildGuard.test.ts`). It reads the turns that are `running`, `awaiting_tool` or `awaiting_approval` from `<data>/agent.db` (read-only), counts them only while an app, engine or sidecar of this checkout is alive (a row left by a crash is not a running turn), lists them (title, state, harness, model, age) and then:
+
+| Situation | Result |
+|---|---|
+| No running turn | goes on |
+| Turns, `--force-stop-turns` or `AGENT_HARNESS_FORCE_STOP_TURNS=1` | lists them, then stops |
+| Turns, a terminal | asks: wait, stop anyway, or cancel (the default) |
+| Turns, `--wait-for-turns[=minutes]` or `AGENT_HARNESS_WAIT_FOR_TURNS` | waits (default 30 minutes); if they do not end, nothing is stopped and the run fails |
+| Turns, no terminal (CI, a pipe, the in-app rebuild) | does not hang and does not stop anything: exit code 4 with a message that names `--force-stop-turns` |
+| The turns cannot be read (the file is locked, the schema differs) | treated as unknown, never as none: the same ask, refusal or force |
+
+It applies to `app:prepare:desktop` (so `app:desktop`, `:watch` and `:build`, through their `pre` script), the `StopStaleDesktop.ts` command and, before the swap of the managed launcher, `awaitDesktopLaunch` (`app:desktop:local:run`). `bun run` gives a `pre` script no arguments, so pass the force or wait through the environment: `AGENT_HARNESS_FORCE_STOP_TURNS=1 bun run app:desktop`. `--registration` never stops anything and skips the guard.
+
+**In-app rebuild.** The runner has no terminal, so it runs the guard itself before `stop`: the state stays `ready_to_swap` while it waits (the dialog still offers **Cancel the rebuild**). **Stop them and swap** writes `force` into the `go` file (`app_rebuild_swap` with `force: true`); a plain go waits. A cancel ends the wait as canceled. After its own decision the runner passes `--force-stop-turns` to the stop script and sets `AGENT_HARNESS_FORCE_STOP_TURNS=1` for the run step, so the later scripts do not ask again.
+
+**What this does not do.** A guard only stops a rebuild that would lose work; it does not keep the work alive. The turn list is read from the database, so a turn of another data folder (`app:desktop:parallel` instances, other profiles) is not seen when the app was started with a different `AGENT_HARNESS_DATA_DIR` than the one the script resolves. The tree kill (`taskkill /T /F`) and the job object with kill-on-close are unchanged: a turn survives a rebuild only after the relay of the plan (steps 4 and 5). The unused `DesktopOnly` plan stays unwired: killing only the desktop shell would leave the engine and its job, and a shell restart that keeps the engine needs the owner and reconnect work above.
 
 ## The per-machine hook
 

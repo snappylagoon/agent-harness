@@ -7,7 +7,6 @@ import { stageActiveManagedGeneration } from "./ManagedActiveResources";
 import { ManagedPreparationCache, buildKey, fileDigest, treeDigest } from "./ManagedPreparationCache";
 import { managedWorkspaceInventory, managedWorkspaceKey } from "./ManagedWorkspaceInventory";
 import { gitBuildId } from "@agent-harness/api";
-import { antigravityBuildEnvironment, codexBuildEnvironment } from "@agent-harness/harnesses/BuildEnvironment";
 import { localDigest } from "./LocalModules";
 
 const root = resolve(import.meta.dir, "../../.."), native = join(root, "apps/agent-harness-app/src-tauri");
@@ -59,7 +58,7 @@ const cacheStep = async (name: string, key: unknown, build: (output: string) => 
 const inventory = managedWorkspaceInventory(root);
 const workspaceKey = managedWorkspaceKey(root, inventory);
 for (const [role, entry] of [["driver", "scripts/selfedit/DesktopControllerEntry.ts"], ["engine", "apps/agent-harness-api/src/ManagedDesktopEntry.ts"]] as const) {
-  const extraEnv = role === "engine" ? { ...(process.env[MODEL_PROFILE_ENV] ? { [MODEL_PROFILE_ENV]: process.env[MODEL_PROFILE_ENV] } : {}), ...devAwsEnv(process.env), ...devPortEnv(process.env), ...defaultAgentModelEnv(root, process.env), ...operationModelsEnv(root, process.env), ...codexBuildEnvironment(process.env), ...antigravityBuildEnvironment(process.env) } : {};
+  const extraEnv = role === "engine" ? { ...(process.env[MODEL_PROFILE_ENV] ? { [MODEL_PROFILE_ENV]: process.env[MODEL_PROFILE_ENV] } : {}), ...devAwsEnv(process.env), ...devPortEnv(process.env), ...defaultAgentModelEnv(root, process.env), ...operationModelsEnv(root, process.env) } : {};
   await cacheStep(role, [buildId, workspaceKey, process.execPath, runtimeDigest, entry, extraEnv, role === "engine" ? localDigest(root, process.env) : null], async output => {
     mkdirSync(join(output, role));
     await run(`bundle ${role}`, process.execPath, ["--no-install", "--no-env-file", join(root, "scripts/BuildSidecar.ts"), join(root, entry), join(output, role, `${role}.js`), "--script", "--minify", "--record-inputs", "--build-id", buildId, ...(role === "engine" ? ["--registered-workers"] : [])], undefined, extraEnv);

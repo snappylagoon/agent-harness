@@ -37,6 +37,8 @@ export interface IToolCall {
 export interface IToolEntry extends IEntry {
   readonly access?: "read" | "write";
   readonly approval?: "call";
+  /** Time limit of one call in seconds. Unset: the agent default applies. */
+  readonly timeoutSeconds?: number;
   readonly inputSchema?: Readonly<Record<string, unknown>>;
   readonly outputSchema?: Readonly<Record<string, unknown>>;
   readonly workspace?: (where: { readonly conversationId: string | null }) => string;

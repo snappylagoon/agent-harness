@@ -13,6 +13,9 @@ export const TRUSTED_METADATA = {
   OriginTurnId: "origin_turn_id",
   OriginCallId: "origin_call_id",
   ContinuesTurnId: "continues_turn_id",
+  /** The CLI's own session id that a restart continuation resumes, and the harness that owns it. */
+  ResumeSessionId: "resume_session_id",
+  ResumeHarness: "resume_harness",
 } as const;
 
 /** Metadata keys a client may never set on turns.start or turns.steer. */
@@ -23,6 +26,8 @@ export const RESERVED_CLIENT_METADATA: readonly string[] = [
   TRUSTED_METADATA.OriginTurnId,
   TRUSTED_METADATA.OriginCallId,
   TRUSTED_METADATA.ContinuesTurnId,
+  TRUSTED_METADATA.ResumeSessionId,
+  TRUSTED_METADATA.ResumeHarness,
 ];
 
 type ResultKind = typeof RequestOriginKind.AssignmentResult | typeof RequestOriginKind.BackgroundResult;

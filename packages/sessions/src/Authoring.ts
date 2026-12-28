@@ -10,6 +10,7 @@ export type { SessionMessageContext, SessionMessageUsage } from "./records/Usage
 export type { TurnSeparator } from "./Separators";
 export type { Session } from "./records/Session";
 export type { SessionTurn } from "./records/Turn";
+export { SessionTurnState } from "./records/Turn";
 export type { SessionEnv } from "./services/Support";
 
 // Wave 4: extractor protocol, seam contracts and host-injectable access/embedding/trace primitives.

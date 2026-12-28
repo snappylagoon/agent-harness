@@ -62,6 +62,10 @@ plugins:
     module: "@agent-harness/plugin-harnesses/AgentHarness"
   - id: router
     module: "@agent-harness/plugin-harnesses/Router"
+  # claude on the person's own install and login (`claude auth login`), so the session picks among the CLI's own models.
+  - id: claude
+    module: "@agent-harness/plugin-harnesses/ClaudeCode"
+    options: { allowAmbientLogin: true }
   - id: codex
     module: "@agent-harness/plugin-harnesses/Codex"
     options: { allowAmbientLogin: true }

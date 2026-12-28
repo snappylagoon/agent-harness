@@ -30,7 +30,7 @@ export const CallerKind = z.enum(["user", "service"]);
 export const SessionState = z.enum(["active", "suspended", "closed"]);
 export const BranchReason = z.enum(["root", "regenerate", "edit"]);
 export const TURN_STATES = ["pending", "running", "awaiting_approval", "awaiting_input", "awaiting_tool", "final_answer", "exhausted", "failed", "canceled", "timed_out"] as const;
-export const TURN_TRIGGERS = ["job_result"] as const;
+export const TURN_TRIGGERS = ["job_result", "restart_continuation"] as const;
 export const TurnState = z.enum(TURN_STATES);
 export const TERMINAL_TURN_STATES = ["final_answer", "exhausted", "failed", "canceled", "timed_out"] as const;
 export const ToolCallState = z.enum(["pending", "awaiting_reply", "replied", "running", "succeeded", "failed", "denied", "canceled"]);
@@ -179,7 +179,7 @@ export const Turn = z.object({
   parent_turn_id: Id.nullable(),
   origin_turn_id: Id.nullable(),
   continues_turn_id: Id.nullable(),
-  trigger: z.enum(TURN_TRIGGERS).nullable().meta({ description: "What started the turn when it was not a person's message: `job_result` (an assignment result delivered into the conversation); null for a person's" }),
+  trigger: z.enum(TURN_TRIGGERS).nullable().meta({ description: "What started the turn when it was not a person's message: `job_result` (an assignment result delivered into the conversation), `restart_continuation` (the turn that continues one a restart cut short); null for a person's" }),
   job_id: nstr.meta({ description: "The job whose result started the turn (the first one when several results were batched into it); null unless `trigger` is set" }),
   agent_revision: nstr,
   external_ref: nstr,

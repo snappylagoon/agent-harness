@@ -275,3 +275,5 @@ A spec starts with a `Status:` line (proposed, decided, built, superseded) and t
 - [Plugin isolation: worker (spec)](2026-12-18-plugin-worker-isolation-spec.md) - spec only: `isolation: process|worker` on a plugins-file row, the RPC ctx, the worker lifecycle, the WORKERS row, refusal now and the acceptance proof (plan step w9).
 - [Settings tools: built, not benchmarked](reports/2026-12-23-settings-tools-built-not-benchmarked.md) - the model-facing text of the settings tools and their skill; no live run.
 - [Orchestrator ramp](reports/2026-12-24-orchestrator-ramp.md) - one orchestrator with N sub-agents, N+1 until the host breaks: the definition, the target, the baseline (B0 = 3), eight rounds of fixes and the final result (B >= 12 median; lag target met, wall target not met).
+
+- [Agents that keep working through a rebuild](2026-12-28-durable-agent-runners-plan.md) - issues found and continue after restart, then a relay that keeps CLIs alive (informed by Orca and T3 Code); proposed, nothing built.

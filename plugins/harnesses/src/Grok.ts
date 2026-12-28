@@ -1,4 +1,4 @@
-import { AcpHarness, GROK_DIALECT } from "@agent-harness/plugin-sdk";
+import { AcpHarness, CliName, GROK_DIALECT, cliRuntime } from "@agent-harness/plugin-sdk";
 import type { AcpHarnessOptions } from "@agent-harness/plugin-sdk";
 import { envSecretResolver } from "@agent-harness/plugin-sdk";
 import { AiErrorCode } from "@agent-harness/plugin-sdk";
@@ -51,10 +51,14 @@ export function grokHarness(options: Readonly<Record<string, unknown>>, plugin: 
       `the harness "${GROK_DIALECT.harness}" would use the grok CLI's own login: set allowAmbientLogin: true on its plugin row, or name an API key with apiKeySecret (a secret: reference)`,
     );
   }
+  // The desktop engine has no PATH: find grok at run time and give it a PATH (the dialect still filters the environment).
+  const runtime = cliRuntime(CliName.Grok);
+  const command = plugin.command ?? runtime.command;
   const config: Mutable<AcpHarnessOptions> = {
     dialect: GROK_DIALECT,
     cwd: String(options.cwd ?? "."),
-    ...(plugin.command === undefined ? {} : { command: plugin.command }),
+    ...(command === null ? {} : { command }),
+    processEnv: { ...process.env, ...runtime.env },
     ...(options.resume ? { options: { resume: options.resume } } : {}),
   };
   const reference = plugin.apiKeySecret;

@@ -237,7 +237,7 @@ function WorkingSpinner({ view, harnessName }: { readonly view: TurnView; readon
   return (
     <div data-slot="turn-spinner-row" className="flex items-center gap-2 text-sm text-muted-foreground">
       <span role="status" aria-label={status.aria} data-slot="turn-spinner" className={cn("inline-flex", tone)}>
-        <DotMatrix key={tone} aria-hidden="true" className="motion-reduce:invisible" pattern="wave" lattice="square" look={{ grid: 3 }} size={16} />
+        <DotMatrix key={tone} aria-hidden="true" className="motion-reduce:invisible" pattern="helix" lattice="square" look={{ grid: 3 }} size={16} />
       </span>
       <span aria-hidden="true">{status.label}</span>
     </div>

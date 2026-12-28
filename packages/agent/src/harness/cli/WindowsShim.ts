@@ -4,6 +4,9 @@ import { dirname, resolve } from "node:path";
 
 const SHIM_TARGET = /"%_prog%"\s+"%dp0%\\([^"]+)"\s+%\*/i;
 
+/** A shim that starts a native program itself, as the npm one of Claude Code does. */
+const SHIM_PROGRAM = /^"%dp0%\\([^"%\r\n]+\.exe)"\s+%\*/im;
+
 export type AiLaunch = { readonly command: string; readonly args: readonly string[] };
 
 export function launchable(command: string, args: readonly string[], platform: string = process.platform): AiLaunch {
@@ -11,6 +14,10 @@ export function launchable(command: string, args: readonly string[], platform: s
     return { command, args };
   }
   const text = readFileSync(command, "utf8");
+  const program = SHIM_PROGRAM.exec(text)?.[1];
+  if (program !== undefined) {
+    return { command: resolve(dirname(command), program), args };
+  }
   const target = SHIM_TARGET.exec(text);
   if (target === null || target[1] === undefined) {
     throw new Error(

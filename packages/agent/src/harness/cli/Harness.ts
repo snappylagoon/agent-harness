@@ -68,6 +68,9 @@ export interface IAiCliBinding extends IAiCliNaming {
   parse(line: string): AiCliEvent[];
 
   environment?(): Record<string, string>;
+
+  /** Where the CLI is and the environment it is found in, for a host whose own environment has no PATH. */
+  runtime?(): { readonly command: readonly string[] | null; readonly env: Readonly<Record<string, string>> };
 }
 
 /** The per-invocation handle shared between the pump and the event loop for opt-in writable stdin. */
@@ -146,7 +149,7 @@ export class CliHarness extends AiSignalHarness {
     this.command = config.command !== undefined && config.command !== null ? [...config.command] : null;
     this.address = profile !== null ? profile.model : model;
     this.baseEnv = config.env !== undefined && config.env !== null ? { ...config.env } : null;
-    this.env = this.baseEnv ?? binding.environment?.() ?? cliEnvironment(null, { names: AMBIENT_LOGIN });
+    this.env = this.baseEnv ?? binding.environment?.() ?? cliEnvironment(null, { names: AMBIENT_LOGIN, source: binding.runtime?.().env });
     this.options = { ...config.options };
     const startedIn = this.options.resumeCwd;
     delete this.options.resumeCwd;
@@ -198,7 +201,7 @@ export class CliHarness extends AiSignalHarness {
       );
       return;
     }
-    const command = this.command ?? resolveExecutable(this.binding.executable);
+    const command = this.command ?? this.binding.runtime?.().command ?? resolveExecutable(this.binding.executable);
     if (command === null) {
       yield failedEnd("cli_not_found", `\`${this.binding.executable}\` is not installed here`);
       return;
@@ -325,7 +328,7 @@ export class CliHarness extends AiSignalHarness {
   ): AsyncGenerator<AiHarnessSignal, void, undefined> {
     let env: Record<string, string> = this.env;
     if (launch !== null) {
-      const base = this.baseEnv ?? cliEnvironment(null, { names: [...RUNTIME, ...CREDENTIAL_CHAIN] });
+      const base = this.baseEnv ?? cliEnvironment(null, { names: [...RUNTIME, ...CREDENTIAL_CHAIN], source: { ...process.env, ...this.binding.runtime?.().env } });
       env = { ...base, ...launch.env };
     }
     let modelEndpoint: IAiCliModelEndpoint | null = null;

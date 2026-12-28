@@ -57,6 +57,13 @@ function descriptorModels(rows: readonly HarnessModelRow[], harnessVersion: stri
   });
 }
 
+/** Anthropic's own installer: it needs no Node. On Windows it names PowerShell, so the line runs from any shell. */
+export function claudeInstallArgv(platform: NodeJS.Platform = process.platform): readonly string[] {
+  return platform === "win32"
+    ? ["powershell", "-NoProfile", "-Command", '"irm https://claude.ai/install.ps1 | iex"']
+    : ["curl", "-fsSL", "https://claude.ai/install.sh", "|", "bash"];
+}
+
 /** One row per harness: everything the probe and the Settings page know about a vendor CLI. No literal of it lives elsewhere. */
 export interface HarnessDescriptor {
   readonly id: HarnessId;
@@ -75,6 +82,8 @@ export interface HarnessDescriptor {
   readonly loginArgv: readonly string[];
   /** Run in a terminal by the Install button; empty when installed via a web installer/docs instead of a CLI command. */
   readonly installArgv: readonly string[];
+  /** Run instead of `installArgv` when the installed version is too old. */
+  readonly updateArgv?: readonly string[];
   readonly installHint: string;
   /** `null` means no status command is known: the probe cannot tell, and treats a working version as `ready`. */
   readonly authStatusArgv: readonly string[] | null;
@@ -95,8 +104,9 @@ export const HARNESS_DESCRIPTORS: readonly HarnessDescriptor[] = [
     recordedVersion: "2.1.263",
     newerVersion: NewerVersionPolicy.Allowed,
     loginArgv: ["auth", "login"],
-    installArgv: ["npm", "install", "-g", "@anthropic-ai/claude-code"],
-    installHint: "npm install -g @anthropic-ai/claude-code",
+    installArgv: claudeInstallArgv(),
+    updateArgv: ["claude", "update"],
+    installHint: claudeInstallArgv().join(" "),
     authStatusArgv: ["auth", "status"],
     docsUrl: "https://code.claude.com/docs",
     // Limit metadata only. Discovery decides which identities are selectable.

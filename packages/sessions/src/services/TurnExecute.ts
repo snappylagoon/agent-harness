@@ -32,7 +32,7 @@ import { turnServices } from "../TurnServices";
 import { SkillLoadedEventSchema, TurnSeparatorEventSchema } from "../Events";
 import { recallCandidates, recallPolicy } from "../Recall";
 import type { Session, SessionTimeline, SessionTurn, SessionTurnTrace } from "../records";
-import { SessionTurnState, newSessionTurnTrace, sessionTurnResuming } from "../records";
+import { SessionTurnState, TRUSTED_METADATA, newSessionTurnTrace, sessionTurnResuming } from "../records";
 import { SubAgentExecutionMetadata } from "@agent-harness/protocol";
 import { type TurnSeparator, type WorkspaceFolderFact, branchedFromOf, factsOfLast, reasoningOf, separatorsFor, workspaceOfTurn } from "../Separators";
 import { withoutMemory } from "../SettingsLadder";
@@ -65,6 +65,12 @@ async function probeFolders(env: SessionEnv, sessionId: string): Promise<readonl
     hostLog(HostLogLevel.Warn, HostLogKind.WorkspaceProbe, { sessionId, error: error instanceof Error ? error.message : String(error) });
     return null;
   }
+}
+
+function resumeOption(metadata: Readonly<Record<string, string>>): { readonly resume?: { readonly harness: string; readonly sessionId: string } } {
+  const sessionId = metadata[TRUSTED_METADATA.ResumeSessionId];
+  const harness = metadata[TRUSTED_METADATA.ResumeHarness];
+  return sessionId && harness ? { resume: { harness, sessionId } } : {};
 }
 
 function wakeOption(metadata: Readonly<Record<string, string>>): { readonly wake?: TrustedWake } {
@@ -234,6 +240,7 @@ export async function* executeClaimed(
       runtime,
       binding,
       ...wakeOption(request.metadata),
+      ...resumeOption(request.metadata),
       services: services.services,
       commit: withReading(async (event) => {
         if (!wasRecordedEarly(event)) await sourceJournal.commit(event);
@@ -387,7 +394,7 @@ export async function* executeClaimed(
     } else {
       let context: AiAgentContext | null = null;
       if (history.length > 0) {
-        const rebuilt = await made.contextFrom(history, { conversationId: sessionId.replaceAll("-", "") });
+        const rebuilt = await made.contextFrom(history, { model: effective.generation?.text?.model ?? null, conversationId: sessionId.replaceAll("-", "") });
         if (isAiCallError(rebuilt)) {
           throw new SessionRefused("history_unusable", `the stored history cannot be continued: ${rebuilt.message}`);
         }

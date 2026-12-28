@@ -137,6 +137,8 @@ export interface IRegistryAgentSpec {
   readonly bootstrapSkill?: string;
   readonly workspace?: string | null;
   readonly harnessCwd?: string | null;
+  /** The harness's own session to continue (a restart continuation). A harness that cannot resume starts fresh. */
+  readonly harnessResume?: string | null;
   readonly approver?: AiApprover | null;
   readonly assignments?: readonly AgentAssignment[];
   /** @deprecated Use assignments. */
@@ -154,7 +156,7 @@ export async function registryAgent(ctx: Context, spec: IRegistryAgentSpec): Pro
   const harnessId = spec.harness ?? INTERNAL_HARNESS_NAME;
   const cwd = spec.harnessCwd ?? spec.workspace ?? process.cwd();
   const harnessRouter = ctx.get("harnessRouter") as HarnessRouter;
-  const harness = await harnessRouter.harnessFor(harnessId, { cwd, model: spec.model });
+  const harness = await harnessRouter.harnessFor(harnessId, { cwd, model: spec.model, ...(spec.harnessResume ? { resume: spec.harnessResume } : {}) });
   const assignments = spec.assignments ?? spec.delegates ?? [];
   let graph: AiGraph | null = null;
   if (harness === null && spec.compaction !== false) {

@@ -15,6 +15,10 @@ import type { AiResolvedModel } from "@agent-harness/core/Authoring";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
 
+import { CliName, cliRuntime, whichIn } from "../availability/CliRuntime";
+
+const piRuntime = () => cliRuntime(CliName.Pi);
+
 export const NAME = "pi";
 export const RECORDED_AGAINST: readonly string[] = ["0.73.", "1.3."];
 export const OLLAMA_URL = "http://localhost:11434";
@@ -44,9 +48,9 @@ const STOP: Readonly<Record<string, AiStopReason>> = {
 
 const NEEDS: Readonly<Record<string, readonly string[]>> = { grep: ["rg"], find: ["fd", "fdfind"] };
 
-function installed(tool: string): boolean {
+function installed(tool: string, path: string): boolean {
   const names = NEEDS[tool];
-  return names === undefined || names.some((name) => Bun.which(name) !== null);
+  return names === undefined || whichIn(names, path) !== null;
 }
 
 type Row = Record<string, unknown>;
@@ -67,6 +71,7 @@ export class PiBinding implements IAiCliBinding {
   readonly imageInput = "file" as const;
   readonly name = NAME;
   readonly executable = "pi";
+  readonly runtime = () => piRuntime();
   readonly recordedAgainst = RECORDED_AGAINST;
   readonly versionArgv: readonly string[] = ["--version"];
   readonly versionEnv: Readonly<Record<string, string>> = { PI_OFFLINE: "1", PI_TELEMETRY: "0" };
@@ -107,7 +112,7 @@ export class PiBinding implements IAiCliBinding {
   hostArgv(plan: AiHostPlan): string[] {
     const adapter = join(plan.directory, basename(ADAPTER));
     writeFileSync(adapter, readFileSync(ADAPTER, "utf-8"), "utf-8");
-    const tools = plan.tools.filter(installed);
+    const tools = plan.tools.filter((tool) => installed(tool, piRuntime().env.PATH ?? ""));
     return tools.length > 0 ? ["-e", adapter, "--tools", tools.join(",")] : ["-e", adapter, "--no-tools"];
   }
 

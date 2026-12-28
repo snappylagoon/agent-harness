@@ -2,8 +2,7 @@ import { resolveExecutable } from "./Executable";
 import { syncCall } from "@agent-harness/core/SyncCalls";
 export { resolveExecutable } from "./Executable";
 import { HarnessAvailability, HarnessId } from "@agent-harness/core/Authoring";
-import { antigravityRuntime } from "../acp/AntigravityRuntime";
-import { codexRuntime } from "../codex/Runtime";
+import { cliRuntime } from "./CliRuntime";
 import { AvailabilityEventKind, INITIAL_AVAILABILITY, reduceAvailability, type HarnessAvailabilityState, type ProbeFinding } from "./Availability";
 import { descriptorOf, NewerVersionPolicy, type HarnessDescriptor } from "./Descriptors";
 import { compareVersions, parseVersion } from "./Versions";
@@ -31,6 +30,8 @@ export interface HarnessProbeOptions {
   readonly timeoutMs?: number;
   readonly resolve?: ProbeResolve;
   readonly spawn?: ProbeSpawn;
+  /** The environment the CLI is looked for in, instead of the process's (tests). */
+  readonly source?: Readonly<Record<string, string | undefined>>;
 }
 
 const ENV_ALLOW = ["path", "systemroot", "windir", "comspec", "pathext", "temp", "tmp", "tmpdir", "home", "userprofile", "appdata", "localappdata", "homedrive", "homepath", "lang"];
@@ -127,22 +128,13 @@ export class HarnessProbe {
     const pathEnv = options.path ?? process.env.PATH ?? process.env.Path ?? "";
     const missing: ProbeFinding = { kind: HarnessAvailability.Missing, installHint: descriptor.installHint };
     const exe = (options.resolve ?? resolveExecutable)(descriptor, pathEnv);
-    const runtime = options.path === undefined && options.resolve === undefined
-      ? descriptor.id === HarnessId.Codex
-        ? codexRuntime()
-        : descriptor.id === HarnessId.Antigravity
-          ? antigravityRuntime()
-          : null
-      : null;
+    const runtime = options.path === undefined && options.resolve === undefined ? cliRuntime(descriptor.id, options.source === undefined ? {} : { source: options.source }) : null;
     const command = runtime === null ? (exe === null ? null : [exe]) : runtime.command;
     if (command === null) {
       return missing;
     }
     const spawn = options.spawn ?? bunSpawn;
     const spawnOptions: SpawnOptions = { env: runtime === null ? minimalEnv(process.env, pathEnv) : { ...runtime.env }, timeoutMs: options.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS };
-    if (descriptor.id === HarnessId.ClaudeCode && process.env.CLAUDE_CONFIG_DIR) {
-      spawnOptions.env.CLAUDE_CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR;
-    }
     const versionRun = await spawn([...command, ...descriptor.versionArgv], spawnOptions);
     if (versionRun.timedOut || versionRun.exitCode !== 0) {
       return missing;

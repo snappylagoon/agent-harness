@@ -1,10 +1,21 @@
-import { checkLocalDesktopRegistration, stopStaleDesktop } from "../apps/agent-harness-app/scripts/StopStaleDesktop";
+import { appData, checkLocalDesktopRegistration, guardTurns, stopStaleDesktop } from "../apps/agent-harness-app/scripts/StopStaleDesktop";
+import { REFUSED_EXIT_CODE, proceed } from "../apps/agent-harness-app/scripts/RebuildGuard";
 
 export * from "../apps/agent-harness-app/scripts/StopStaleDesktop";
 
 if (import.meta.main) {
   try {
     const registrationOnly = process.argv.includes("--registration");
+    if (!registrationOnly && process.platform === "win32") {
+      const data = appData();
+      if (data !== null) {
+        const guard = await guardTurns(data);
+        if (!proceed(guard)) {
+          process.exitCode = REFUSED_EXIT_CODE;
+          process.exit(REFUSED_EXIT_CODE);
+        }
+      }
+    }
     checkLocalDesktopRegistration();
     if (registrationOnly) process.exit(process.exitCode ?? 0);
     const { stopped, failed } = stopStaleDesktop();

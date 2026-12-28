@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const WorkerId = { Extractor: "extractor", Grep: "grep", StallWatchdog: "stall_watchdog" } as const;
+export const WorkerId = { Extractor: "extractor", Grep: "grep", StallWatchdog: "stall_watchdog", CommandsHook: "commands_hook" } as const;
 export type WorkerId = (typeof WorkerId)[keyof typeof WorkerId];
 
 export type WorkerEntry = {
@@ -16,6 +16,8 @@ export const WORKERS: readonly WorkerEntry[] = [
   { id: WorkerId.Extractor, source: "plugins/extractors/src/Worker.ts", bundled: "Worker", sibling: "ExtractWorker.ts" },
   { id: WorkerId.Grep, source: "packages/sessions/src/search/GrepWorker.ts", bundled: "GrepWorker", sibling: "GrepWorker.ts" },
   { id: WorkerId.StallWatchdog, source: "packages/core/src/StallWatchdogWorker.ts", bundled: "StallWatchdogWorker", sibling: "StallWatchdogWorker.ts" },
+  /** Not a Worker: a program Claude Code starts as a PreToolUse hook (`bun CommandsHook.js <rules>`). Shipped beside the engine like a worker. */
+  { id: WorkerId.CommandsHook, source: "packages/agent/src/tools/CommandsHook.ts", bundled: "CommandsHook", sibling: "CommandsHook.ts" },
 ];
 
 export const workerEnvName = (id: WorkerId): string => `AGENT_HARNESS_WORKER_${id.toUpperCase()}`;

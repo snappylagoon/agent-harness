@@ -1,6 +1,5 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import type { IAiCliBinding } from "@agent-harness/agent/Authoring";
 import type { AiCliEvent } from "@agent-harness/agent/Authoring";
@@ -12,6 +11,8 @@ import type { AiUsage } from "@agent-harness/core/Authoring";
 import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness/core/Authoring";
 import type { AiContent } from "@agent-harness/core/Authoring";
 import type { AiResolvedModel } from "@agent-harness/core/Authoring";
+import { claudeCliRuntime } from "../claude/Runtime";
+import { CommandsHookState, locateCommandsHook } from "../claude/CommandsHook";
 import { startModelGateway } from "../model-gateway";
 import { documentedHarnessModelLimits } from "../availability/KnownModelLimits";
 import { AGHA_MCP_SERVER, mcpToolName, ownMcpTool } from "@agent-harness/core/Authoring";
@@ -185,8 +186,6 @@ export function claudeUserMessageFrame(
   return identity.mode === ClaudeSessionMode.Ephemeral ? frame : { ...frame, session_id: identity.sessionId };
 }
 
-const COMMANDS_HOOK = fileURLToPath(new URL("../../tools/CommandsHook.ts", import.meta.url));
-
 type Row = Record<string, unknown>;
 
 function isRow(value: unknown): value is Row {
@@ -209,10 +208,10 @@ function quoted(path: string): string {
   return `"${path.replaceAll("\\", "/").replaceAll('"', "")}"`;
 }
 
-function commandRulesSettings(plan: AiHostPlan): string {
+function commandRulesSettings(plan: AiHostPlan, hookPath: string): string {
   const rules = join(plan.directory, "command-rules.json");
   writeFileSync(rules, JSON.stringify([...plan.commandRules]), "utf-8");
-  const hook = `${quoted(process.execPath)} ${quoted(COMMANDS_HOOK)} ${quoted(rules)}`;
+  const hook = `${quoted(process.execPath)} --no-env-file ${quoted(hookPath)} ${quoted(rules)}`;
   const settings = join(plan.directory, "command-rules-settings.json");
   writeFileSync(
     settings,
@@ -244,6 +243,7 @@ export class ClaudeCodeBinding implements IAiCliBinding {
   readonly imageInput = "native" as const;
   readonly name = NAME;
   readonly executable = "claude";
+  readonly runtime = () => claudeCliRuntime();
   readonly recordedAgainst = RECORDED_AGAINST;
   readonly callIdKey = "claudecode/toolUseId";
   readonly codingTools: readonly string[] = ["Bash", "Read", "Edit", "Write", "Glob", "Grep", "NotebookEdit", "TodoWrite", "Skill"];
@@ -323,6 +323,9 @@ export class ClaudeCodeBinding implements IAiCliBinding {
     if (options.model !== undefined && options.model !== null) {
       argv.push("--model", String(options.model));
     }
+    if (typeof options.effort === "string") {
+      argv.push("--effort", options.effort);
+    }
     return argv;
   }
 
@@ -384,7 +387,9 @@ export class ClaudeCodeBinding implements IAiCliBinding {
       argv.push("--allowedTools", plan.allowed.join(","));
     }
     if (plan.commandRules.length > 0) {
-      argv.push("--settings", commandRulesSettings(plan));
+      // The hook is shipped beside a script bundle. Where it cannot run (a compiled executable) the rules cannot be checked, so the shell goes.
+      const hook = locateCommandsHook();
+      argv.push(...(hook.state === CommandsHookState.Ready ? ["--settings", commandRulesSettings(plan, hook.path)] : ["--disallowedTools", "Bash"]));
     }
     return argv;
   }
@@ -399,7 +404,9 @@ export class ClaudeCodeBinding implements IAiCliBinding {
 
   prompt(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): string {
     const model = typeof options?.model === "string" ? options.model : null;
-    const text = conversationPrompt(context, limits ?? (model === null ? undefined : documentedHarnessModelLimits(model)));
+    // A resumed CLI session already holds the earlier conversation.
+    const resuming = typeof options?.resume === "string" && options.resume !== "";
+    const text = conversationPrompt(context, limits ?? (model === null ? undefined : documentedHarnessModelLimits(model)), { replayHistory: !resuming });
     const images = promptImages(context);
     if (!images.length || this.streamInput(options ?? {}) !== null) return text;
     // One user frame followed by EOF. This does not enable live steering.

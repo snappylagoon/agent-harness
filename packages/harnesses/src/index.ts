@@ -13,6 +13,8 @@ import { CODEX_CAPABILITIES, CodexAppServerHarness } from "./codex/AppServerHarn
 import { CodexBinding } from "./codex/Binding";
 
 export { discoverClaudeModels, parseClaudeModels } from "./claude/Models";
+export { claudeCliRuntime, type ClaudeCliRuntime } from "./claude/Runtime";
+export { ClaudeCodeHarness } from "./claude/Harness";
 export { discoverCodexModels, readCodexAccountUsage, parseCodexAccountUsage, probeCodexQuota, type CodexAccountUsage, type CodexQuotaObserver } from "./codex/Account";
 export { codexRuntime, type CodexRuntime } from "./codex/Runtime";
 export { readClaudeAccountUsage, parseClaudeAccountUsage, type ClaudeAccountUsage } from "./claude/Account";
@@ -20,7 +22,8 @@ export { codexPermissionsFor } from "./codex/Binding";
 export { claudePermissionMode } from "./bindings/ClaudeCode";
 export { CodexApprovalPolicy, CodexModelRouteKind, CodexSandbox, nativeCodexModelId, type CodexModelRoute } from "./codex/Protocol";
 export { discoverAntigravityModels, parseAntigravityAccountUsage, parseAntigravityModels, readAntigravityAccountUsage, type AntigravityAccountUsage } from "./acp/AntigravityAccount";
-export { ANTIGRAVITY_RUNTIME_BUILD_ENV, antigravityRuntime, captureAntigravityRuntime, antigravityBuildRuntime, antigravityBuildEnvironment, type AntigravityRuntime } from "./acp/AntigravityRuntime";
+export { antigravityRuntime, type AntigravityRuntime } from "./acp/AntigravityRuntime";
+export { CliName, cliRuntime, whichIn, type CliRuntime, type CliRuntimeOptions } from "./availability/CliRuntime";
 
 
 export { ClaudeCodeBinding, CodexBinding, PiBinding } from "./bindings";

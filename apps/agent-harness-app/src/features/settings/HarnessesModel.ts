@@ -77,39 +77,45 @@ export function actionText(action: HarnessAction): string | null {
   }
 }
 
-export const SignInPhase = { Idle: "idle", Opening: "opening", Waiting: "waiting", Failed: "failed" } as const;
+export const SignInPhase = { Idle: "idle", Opening: "opening", Waiting: "waiting", Finished: "finished", Failed: "failed" } as const;
 export type SignInPhase = (typeof SignInPhase)[keyof typeof SignInPhase];
 
 export type SignInState =
   | { readonly phase: typeof SignInPhase.Idle }
   | { readonly phase: typeof SignInPhase.Opening }
   | { readonly phase: typeof SignInPhase.Waiting; readonly terminalId: string }
+  | { readonly phase: typeof SignInPhase.Finished; readonly terminalId: string }
   | { readonly phase: typeof SignInPhase.Failed; readonly message: string };
 
-export const SignInEventKind = { Click: "click", Opened: "opened", Failed: "failed", AvailabilityChanged: "availability_changed", Dismissed: "dismissed" } as const;
+export const SignInEventKind = { Click: "click", Opened: "opened", Failed: "failed", Exited: "exited", AvailabilityChanged: "availability_changed", Dismissed: "dismissed" } as const;
 export type SignInEventKind = (typeof SignInEventKind)[keyof typeof SignInEventKind];
 
 export type SignInEvent =
   | { readonly kind: typeof SignInEventKind.Click }
   | { readonly kind: typeof SignInEventKind.Opened; readonly terminalId: string }
   | { readonly kind: typeof SignInEventKind.Failed; readonly message: string }
+  | { readonly kind: typeof SignInEventKind.Exited }
   | { readonly kind: typeof SignInEventKind.AvailabilityChanged }
   | { readonly kind: typeof SignInEventKind.Dismissed };
 
 export const SIGN_IN_IDLE: SignInState = { phase: SignInPhase.Idle };
 
+export const canStartTerminal = (state: SignInState): boolean => state.phase === SignInPhase.Idle || state.phase === SignInPhase.Finished || state.phase === SignInPhase.Failed;
+
 export function signInReducer(state: SignInState, event: SignInEvent): SignInState {
   switch (event.kind) {
     case SignInEventKind.Click:
-      return state.phase === SignInPhase.Idle || state.phase === SignInPhase.Failed ? { phase: SignInPhase.Opening } : state;
+      return canStartTerminal(state) ? { phase: SignInPhase.Opening } : state;
+    case SignInEventKind.Exited:
+      return state.phase === SignInPhase.Waiting ? { phase: SignInPhase.Finished, terminalId: state.terminalId } : state;
     case SignInEventKind.Opened:
       return state.phase === SignInPhase.Opening ? { phase: SignInPhase.Waiting, terminalId: event.terminalId } : state;
     case SignInEventKind.Failed:
       return state.phase === SignInPhase.Opening ? { phase: SignInPhase.Failed, message: event.message } : state;
     case SignInEventKind.AvailabilityChanged:
-      return state.phase === SignInPhase.Opening || state.phase === SignInPhase.Waiting ? SIGN_IN_IDLE : state;
+      return state.phase === SignInPhase.Opening || state.phase === SignInPhase.Waiting || state.phase === SignInPhase.Finished ? SIGN_IN_IDLE : state;
     case SignInEventKind.Dismissed:
-      return state.phase === SignInPhase.Waiting || state.phase === SignInPhase.Failed ? SIGN_IN_IDLE : state;
+      return state.phase === SignInPhase.Waiting || state.phase === SignInPhase.Finished || state.phase === SignInPhase.Failed ? SIGN_IN_IDLE : state;
   }
 }
 
@@ -122,11 +128,11 @@ export function signInButton(state: SignInState): { readonly label: string; read
   }
 }
 
-export function installButton(state: SignInState): { readonly label: string; readonly disabled: boolean } {
+export function installButton(state: SignInState, update = false): { readonly label: string; readonly disabled: boolean } {
   switch (state.phase) {
     case SignInPhase.Opening: return { label: "Opening...", disabled: true };
-    case SignInPhase.Waiting: return { label: "Installing...", disabled: true };
+    case SignInPhase.Waiting: return { label: update ? "Updating..." : "Installing...", disabled: true };
     case SignInPhase.Failed: return { label: "Try again", disabled: false };
-    default: return { label: "Install", disabled: false };
+    default: return { label: update ? "Update" : "Install", disabled: false };
   }
 }

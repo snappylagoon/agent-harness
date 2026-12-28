@@ -1220,6 +1220,10 @@ const yieldBetweenBuildSteps = (): Promise<void> => new Promise((done) => setImm
 const folderSkillsOfScan = memoByScan((scan) => scan.skills.map((item) => AiSkillSchema.parse({ ...item.skill, loading: "on_demand" })));
 const systemInfoCached = createTtlValue(readSystemInfo);
 
+function sameHarness(a: string, b: string): boolean {
+  return a.replaceAll("-", "_") === b.replaceAll("-", "_");
+}
+
 export function registryAgentSource(
   root: IKernel["root"],
   agent: HostAgent,
@@ -1354,6 +1358,7 @@ export function registryAgentSource(
         ...(baseSkills.length > 0 && folder === null ? { skills: baseSkills } : {}),
         ...(folder === null ? {} : { skills: [...baseSkills, workspaceSkill(folder, project !== null, shell)], workspace: folder }),
         ...(harnessCwd === null ? {} : { harnessCwd }),
+        ...(options.resume !== undefined && harness !== undefined && sameHarness(harness, options.resume.harness) ? { harnessResume: options.resume.sessionId } : {}),
         ...(notes.length === 0 ? {} : { note: notes }),
         settings: withLayerPermissions(withTypeLimits(options.wake === undefined ? agent.settings : aiAgentConfigOverriddenBy(AiAgentConfigSchema.parse(agent.settings ?? {}), AiAgentConfigSchema.parse({ approvals: { autoApprove: options.wake.access } })), effectiveConfig), effectiveConfig),
         ...(graph === null ? {} : { graph }),
@@ -2312,7 +2317,7 @@ class Host implements IHost {
     }
     const previous = this.options.previousWorker;
     if (previous !== undefined) {
-      await this.withEnv((env) => recoverStaleTurns(env, { idleForSeconds: 0, workerGone: (workerId) => workerId === previous })).catch((error: unknown) =>
+      await this.withEnv((env) => recoverStaleTurns(env, { idleForSeconds: 0, workerGone: (workerId) => workerId === previous, continueCutShort: true })).catch((error: unknown) =>
         console.warn("the recovery sweep for the previous worker failed", error),
       );
     }
@@ -2321,7 +2326,8 @@ class Host implements IHost {
       const subAgentTtl = loops.recovery?.subAgentTtlSeconds ?? DEFAULT_SUBAGENT_TTL_SECONDS;
       const local = localWorkerGone(this.worker);
       const workerGone = async (workerId: string): Promise<boolean> => workerId === previous || local(workerId) || (given !== null && (await given(workerId)));
-      await this.withEnv((env) => recoverStaleTurns(env, { idleForSeconds: idle, workerGone })).catch((error: unknown) =>
+      // At start only, a turn whose own-host process is provably dead (or the previous worker) is continued; a turn closed for being quiet is not.
+      await this.withEnv((env) => recoverStaleTurns(env, { idleForSeconds: idle, workerGone, continueCutShort: true, continueWorkerGone: (workerId) => workerId === previous || local(workerId) })).catch((error: unknown) =>
         console.warn("the recovery sweep at start failed", error),
       );
       this.runner.start({

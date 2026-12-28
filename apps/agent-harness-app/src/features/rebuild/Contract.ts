@@ -14,8 +14,8 @@ export type NativeRebuild = {
   status(): Promise<RebuildReply>;
   /** `""` is the default profile. */
   start(profile: string): Promise<void>;
-  /** The person's go for the swap. */
-  swap(): Promise<void>;
+  /** The person's go for the swap. The runner waits for running agent turns to end; `force` stops them instead. */
+  swap(force?: boolean): Promise<void>;
   cancel(): Promise<void>;
   /** Forget a finished run. */
   ack(): Promise<void>;

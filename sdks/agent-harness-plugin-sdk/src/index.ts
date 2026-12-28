@@ -146,8 +146,8 @@ export { ANTIGRAVITY_DIALECT, AcpHarness, GROK_DIALECT, antigravityDialect, anti
 export type { AcpDialect, AcpHarnessOptions, AntigravityRuntime } from "@agent-harness/harnesses/HarnessAcp";
 export { HarnessProbe } from "@agent-harness/harnesses/HarnessAvailability";
 export type { HarnessProbeOptions } from "@agent-harness/harnesses/HarnessAvailability";
-export { CLAUDE_CODE_CAPABILITIES, CLI_CAPABILITIES, CODEX_CAPABILITIES, ClaudeCodeBinding, CodexAppServerHarness, CodexBinding, CodexModelRouteKind, PiBinding, codexRuntime, nativeCodexModelId } from "@agent-harness/harnesses/HarnessBindings";
-export type { CodexModelRoute, CodexRuntime } from "@agent-harness/harnesses/HarnessBindings";
+export { CLAUDE_CODE_CAPABILITIES, CLI_CAPABILITIES, CODEX_CAPABILITIES, ClaudeCodeBinding, ClaudeCodeHarness, CliName, cliRuntime, CodexAppServerHarness, CodexBinding, CodexModelRouteKind, PiBinding, codexRuntime, nativeCodexModelId } from "@agent-harness/harnesses/HarnessBindings";
+export type { CliRuntime, CodexModelRoute, CodexRuntime } from "@agent-harness/harnesses/HarnessBindings";
 
 // Wave 4 engine primitives (no plugin implementations or worker boot).
 export * from "./Wave4";

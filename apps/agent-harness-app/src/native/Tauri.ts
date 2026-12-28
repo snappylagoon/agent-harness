@@ -38,7 +38,7 @@ export async function startSidecarConnection(progress: ConnectProgress): Promise
       info: () => invoke("app_rebuild_info"),
       status: () => invoke("app_rebuild_status"),
       start: (profile) => invoke("app_rebuild_start", { profile }),
-      swap: () => invoke("app_rebuild_swap"),
+      swap: (force) => invoke("app_rebuild_swap", { force: force === true }),
       cancel: () => invoke("app_rebuild_cancel"),
       ack: () => invoke("app_rebuild_ack"),
     },

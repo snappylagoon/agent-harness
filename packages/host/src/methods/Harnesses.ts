@@ -1,7 +1,8 @@
 import { AiErrorCode, HarnessAvailability, HarnessId, TerminalShellKind, TerminalStatus, TerminalWaitReason, TerminalWaitUntil, type AiCaller } from "@agent-harness/core";
-import { antigravityRuntime, codexRuntime, discoverAntigravityModels, discoverClaudeModels, discoverCodexModels } from "@agent-harness/harnesses";
-import { AvailabilityEventKind, HARNESS_DESCRIPTORS, HarnessModelCache, HarnessProbe, UNPROBED, availabilityFlags, descriptorOf, type HarnessAvailabilityState, type HarnessModelDiscover, type HarnessModelList } from "@agent-harness/harnesses";
+import { antigravityRuntime, claudeCliRuntime, codexRuntime, discoverAntigravityModels, discoverClaudeModels, discoverCodexModels } from "@agent-harness/harnesses";
+import { AvailabilityEventKind, HARNESS_DESCRIPTORS, HarnessModelCache, HarnessProbe, UNPROBED, availabilityFlags, descriptorOf, type HarnessAvailabilityState, type HarnessDescriptor, type HarnessModelDiscover, type HarnessModelList } from "@agent-harness/harnesses";
 
+import { processWindowsEnvironment } from "@agent-harness/agent";
 import { TerminalError } from "../terminals/Errors";
 import { pickShell } from "../terminals/Shells";
 import { admit, hostCreateTerminal, type CreateTerminalInput, type TerminalsState } from "./Terminals";
@@ -42,6 +43,23 @@ export type HarnessStatusView = {
   readonly probeId: number;
   readonly probedAt?: string;
 };
+
+function installArgvOf(descriptor: HarnessDescriptor, state: HarnessAvailabilityState): readonly string[] {
+  return state.kind === HarnessAvailability.Outdated ? (descriptor.updateArgv ?? descriptor.installArgv) : descriptor.installArgv;
+}
+
+/** What a sign-in or install terminal of a harness adds to its environment, so the CLI is found. */
+function terminalRuntimeEnv(id: HarnessId): Readonly<Record<string, string>> | undefined {
+  switch (id) {
+    case HarnessId.Codex: return codexRuntime().env;
+    case HarnessId.Antigravity: return antigravityRuntime().env;
+    case HarnessId.ClaudeCode: {
+      const key = Object.keys(processWindowsEnvironment()).find((name) => name.toLowerCase() === "path") ?? "PATH";
+      return { [key]: claudeCliRuntime().env.PATH ?? "" };
+    }
+    default: return undefined;
+  }
+}
 
 export class HarnessesState {
   readonly #options: HarnessesOptions;
@@ -214,8 +232,8 @@ export class HarnessesState {
       version: "version" in state ? state.version : "found" in state ? state.found : null,
       minimumVersion: descriptor.minimumVersion,
       recordedVersion: descriptor.recordedVersion,
-      installHint: descriptor.installHint,
-      installCommand: descriptor.installArgv.join(" "),
+      installHint: state.kind === HarnessAvailability.Outdated && descriptor.updateArgv !== undefined ? descriptor.updateArgv.join(" ") : descriptor.installHint,
+      installCommand: installArgvOf(descriptor, state).join(" "),
       loginCommand: [descriptor.executable, ...descriptor.loginArgv].join(" "),
       docsUrl: descriptor.docsUrl,
       canStart: flags.canStart,
@@ -259,12 +277,7 @@ export async function hostHarnessesSignIn(host: Parameters<typeof hostCreateTerm
   if (state.kind !== HarnessAvailability.SignedOut) {
     throw new TerminalError(AiErrorCode.HarnessNotSignedOut, `${descriptor.displayName} is ${state.kind === UNPROBED ? "not probed" : state.kind}: sign in is for a signed out harness`, { harness_id: input.harnessId, state: state.kind });
   }
-  const runtimeEnv =
-    input.harnessId === HarnessId.Codex
-      ? codexRuntime().env
-      : input.harnessId === HarnessId.Antigravity
-        ? antigravityRuntime().env
-        : undefined;
+  const runtimeEnv = terminalRuntimeEnv(input.harnessId);
   const create: CreateTerminalInput = { caller: input.caller, cols: input.cols ?? SIGN_IN_COLS, rows: input.rows ?? SIGN_IN_ROWS, title: `${descriptor.displayName} sign in`, ...(runtimeEnv === undefined ? {} : { runtimeEnv }) };
   const terminal = await hostCreateTerminal(host, ready, create);
   const shell = pickShell(await ready.shells(), terminal.shell);
@@ -282,7 +295,7 @@ export async function hostHarnessesInstall(host: Parameters<typeof hostCreateTer
   if (descriptor.installArgv.length === 0) {
     throw new TerminalError(AiErrorCode.HarnessNoInstallCommand, `${descriptor.displayName} has no CLI install command: follow its install guide`, { harness_id: input.harnessId });
   }
-  const command = descriptor.installArgv.join(" ");
+  let command = descriptor.installArgv.join(" ");
   const open = harnesses.installTerminal(input.harnessId);
   if (open !== undefined) {
     try {
@@ -296,12 +309,8 @@ export async function hostHarnessesInstall(host: Parameters<typeof hostCreateTer
   if (!availabilityFlags(state).canInstall) {
     throw new TerminalError(AiErrorCode.HarnessNotInstallable, `${descriptor.displayName} is ${state.kind === UNPROBED ? "not probed" : state.kind}: install is for a missing or outdated harness`, { harness_id: input.harnessId, state: state.kind });
   }
-  const runtimeEnv =
-    input.harnessId === HarnessId.Codex
-      ? codexRuntime().env
-      : input.harnessId === HarnessId.Antigravity
-        ? antigravityRuntime().env
-        : undefined;
+  command = installArgvOf(descriptor, state).join(" ");
+  const runtimeEnv = terminalRuntimeEnv(input.harnessId);
   const create: CreateTerminalInput = { caller: input.caller, cols: input.cols ?? SIGN_IN_COLS, rows: input.rows ?? SIGN_IN_ROWS, title: `Install ${descriptor.displayName}`, ...(runtimeEnv === undefined ? {} : { runtimeEnv }) };
   const terminal = await hostCreateTerminal(host, ready, create);
   const shell = pickShell(await ready.shells(), terminal.shell);

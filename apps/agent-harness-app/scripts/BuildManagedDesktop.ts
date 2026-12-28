@@ -3,12 +3,11 @@ import { refreshDesktopShortcut } from "./DesktopShortcut";
 import { dirname,join,resolve,delimiter } from "node:path";
 import { homedir } from "node:os";
 import { runManagedBuildStage } from "./BuildStage";
-import { antigravityBuildEnvironment, codexBuildEnvironment } from "@agent-harness/harnesses/BuildEnvironment";
 
 if (process.platform!=="win32"||process.argv.length!==2) throw new Error("managed_desktop_build_refused");
 const app=resolve(import.meta.dir,".."),root=resolve(app,"../.."),started=Date.now();
 const sysRoot=process.env.SystemRoot??"C:/Windows",sysDrive=process.env.SystemDrive??(/^[A-Za-z]:/.exec(sysRoot)?.[0]??"C:");
-const env={...codexBuildEnvironment(process.env),...antigravityBuildEnvironment(process.env),SystemRoot:sysRoot,SystemDrive:sysDrive,ProgramData:process.env.ProgramData??`${sysDrive}/ProgramData`,ProgramFiles:process.env.ProgramFiles??`${sysDrive}/Program Files`,"ProgramFiles(x86)":process.env["ProgramFiles(x86)"]??`${sysDrive}/Program Files (x86)`,USERPROFILE:process.env.USERPROFILE??homedir(),...(process.env.TEMP?{TEMP:process.env.TEMP}:{}),...(process.env.TMP?{TMP:process.env.TMP}:{}),PATH:[dirname(process.execPath),join(homedir(),".cargo/bin"),`${sysDrive}/Windows/system32`,`${sysDrive}/Program Files/Git/cmd`].join(delimiter),PATHEXT:".COM;.EXE;.BAT;.CMD",CARGO_HOME:join(homedir(),".cargo"),RUSTUP_HOME:join(homedir(),".rustup"),...Object.fromEntries(["AGENT_HARNESS_MODEL_LABS","AGENT_HARNESS_MODEL_PROVIDERS","AGENT_HARNESS_DEV_AWS_PROFILE","AGENT_HARNESS_MODEL_PROFILE"].flatMap(name=>process.env[name]?[[name,process.env[name]]]:[]))};
+const env={SystemRoot:sysRoot,SystemDrive:sysDrive,ProgramData:process.env.ProgramData??`${sysDrive}/ProgramData`,ProgramFiles:process.env.ProgramFiles??`${sysDrive}/Program Files`,"ProgramFiles(x86)":process.env["ProgramFiles(x86)"]??`${sysDrive}/Program Files (x86)`,USERPROFILE:process.env.USERPROFILE??homedir(),...(process.env.TEMP?{TEMP:process.env.TEMP}:{}),...(process.env.TMP?{TMP:process.env.TMP}:{}),PATH:[dirname(process.execPath),join(homedir(),".cargo/bin"),`${sysDrive}/Windows/system32`,`${sysDrive}/Program Files/Git/cmd`].join(delimiter),PATHEXT:".COM;.EXE;.BAT;.CMD",CARGO_HOME:join(homedir(),".cargo"),RUSTUP_HOME:join(homedir(),".rustup"),...Object.fromEntries(["AGENT_HARNESS_MODEL_LABS","AGENT_HARNESS_MODEL_PROVIDERS","AGENT_HARNESS_DEV_AWS_PROFILE","AGENT_HARNESS_MODEL_PROFILE"].flatMap(name=>process.env[name]?[[name,process.env[name]]]:[]))};
 // Fail closed if Windows cannot report the running generation paths.
 try {
   const scan = Bun.spawnSync([join(sysRoot, "System32/WindowsPowerShell/v1.0/powershell.exe"),

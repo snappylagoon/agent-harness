@@ -20,8 +20,12 @@ import { fileURLToPath } from "node:url";
 import { PROFILE_PATTERN, RebuildEventKind, RebuildPhase, RebuildState, IDLE, parseStatus, slotFor, stepRebuild } from "../src/features/rebuild/State";
 import type { RebuildEvent, RebuildStatus } from "../src/features/rebuild/State";
 import { buildEnv, hookOf, launchEnv, plainWindowsPath, slotsOf } from "../src/features/rebuild/Plan";
+import { GuardState, nativeGuardPorts, proceed, runGuard } from "./RebuildGuard";
+import { listRunning, staleOf } from "./StopStaleDesktop";
 
 export const GO_FILE = "go";
+/** What the go file says when the person chose to stop the running turns; an empty file waits for them to end. */
+export const FORCE_GO = "force";
 export const CANCEL_FILE = "cancel";
 export const LOCK_FILE = "lock";
 export const STATUS_FILE = "status.json";
@@ -31,6 +35,7 @@ export const BEAT_MS = 5_000;
 export const WAIT_FOR_GO_MS = 30 * 60_000;
 export const BUILD_MS = 40 * 60_000;
 export const SWAP_MS = 5 * 60_000;
+export const WAIT_FOR_TURNS_MS = 30 * 60_000;
 
 const MACHINE_ENV_KEY = "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment";
 const USER_ENV_KEY = "HKCU\\Environment";
@@ -311,12 +316,22 @@ async function main(argv: readonly string[]): Promise<number> {
       await Bun.sleep(500);
     }
     check("wait");
+    // The running turns decide whether the app may be stopped (apps/agent-harness-app/scripts/RebuildGuard.ts). The state stays ready_to_swap while they
+    // are waited for, so the dialog still offers Cancel and "stop them now". Non-interactive: a refusal ends the rebuild, never a hang.
+    const goes = (): string => (readText(file(GO_FILE)) ?? "").trim();
+    const guard = await runGuard(
+      { force: goes() === FORCE_GO, waitMs: WAIT_FOR_TURNS_MS, interactive: false },
+      { ...(await nativeGuardPorts(data, () => staleOf(listRunning(), root))), log, canceled, forced: () => goes() === FORCE_GO },
+    );
+    if (guard.state === GuardState.Canceled) throw new Stop("wait", "canceled", true);
+    if (!proceed(guard)) throw new Stop("wait", "agent turns are still running; the app was not stopped. Swap again when they end, or choose to stop them");
     apply({ kind: RebuildEventKind.Go, now: Date.now() });
 
     log("swap: stopping the running app");
-    await run("stop", [bun, join(root, "scripts", "StopStaleDesktop.ts")], root, env, 2 * 60_000);
-    log("swap: starting the new build");
-    await run("run", [bun, "run", "app:desktop:local:run"], slot, { ...launchEnv(env, process.env), AGENT_HARNESS_DATA_DIR: data }, SWAP_MS);
+    // The guard above has decided; the stop script must not ask again (it would refuse here, with no one to ask).
+    await run("stop", [bun, join(root, "scripts", "StopStaleDesktop.ts"), "--force-stop-turns"], root, env, 2 * 60_000);
+    log("swap: starting the new build"); // the guard has decided already, so the launcher does not ask again
+    await run("run", [bun, "run", "app:desktop:local:run"], slot, { ...launchEnv(env, process.env), AGENT_HARNESS_DATA_DIR: data, AGENT_HARNESS_FORCE_STOP_TURNS: "1" }, SWAP_MS);
     // A canceled or failed swap must leave the main checkout pointing at the last working build.
     try {
       refreshDesktopShortcut(main, slot);

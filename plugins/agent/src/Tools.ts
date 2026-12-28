@@ -51,6 +51,7 @@ export class RegistryToolRuntime implements IAiToolRuntime {
           }),
           access,
           approval: approvalFor(access, entry.approval ?? null),
+          ...(entry.timeoutSeconds === undefined ? {} : { timeoutSeconds: entry.timeoutSeconds }),
           source: this.name,
         }),
       );

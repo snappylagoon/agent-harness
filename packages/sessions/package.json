@@ -6,6 +6,7 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
+    "./Authoring": "./src/Authoring.ts",
     "./services": "./src/Operations.ts",
     "./selfedit": "./src/selfedit/Prepare.ts",
     "./selfedit/Runs": "./src/selfedit/Runs.ts",

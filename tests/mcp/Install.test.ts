@@ -1,3 +1,4 @@
+import "@agent-harness/host/PluginBindings";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

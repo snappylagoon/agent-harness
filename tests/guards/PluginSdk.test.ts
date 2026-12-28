@@ -1839,9 +1839,14 @@ setMaxModelStreams("3");
     }
   }, SPAWN_TIMEOUT_MS);
 
-  test("typecheck the isolated Clock, Wave 2/3/4/5 and Wave 6 consumer sources against the released declarations", async () => {
+  test("typecheck the isolated 33 official plugin consumer sources against the released declarations", async () => {
     const result = await verifySdkTypes();
-    expect(result.consumers.map((entry) => entry.name)).toEqual(["clock", "projects", "agents", "commands", "prompts", "skills", "auth", "secrets", "storage", "models", "trace", "harnesses", "code-graph", "issue-gate", "extractors", "providers", "seams", "data", "tools", "agent", "mcp", "script-tools", "ui", "marketplace", "council", "task-board"]);
+    expect(result.consumers.map((entry) => entry.name)).toEqual([
+      "clock", "projects", "agents", "commands", "prompts", "skills", "auth", "secrets", "storage", "models", "trace",
+      "harnesses", "code-graph", "issue-gate", "extractors", "providers", "seams", "data", "tools", "agent", "mcp",
+      "script-tools", "ui", "marketplace", "council", "task-board", "browser-tools", "capability-sample", "code-review",
+      "computer-tools", "computer-use-dictation", "dictation", "notes-data",
+    ]);
     for (const consumer of result.consumers) {
       expect(consumer.ok, `${consumer.name}: ${consumer.lines.join(" | ")}`).toBe(true);
     }

@@ -9,7 +9,7 @@ import { ROOT } from "./SourceScan";
 const SKILLS_CONFIG = join(ROOT, "config/skills");
 const SKILLS_PACKAGE = join(packageDir("plugin-skills"), "src", "internal");
 const AGENTS_CONFIG = join(ROOT, "config/agents");
-const AGENTS_PACKAGE = join(ROOT, "packages/plugin-agents/src");
+const AGENTS_PACKAGE = join(packageDir("plugin-agents"), "src");
 
 const isShippedSkill = (name: string): boolean => name === "agha" || name.startsWith("agha-") || name === "browser-requests" || name === "computer-use";
 

@@ -12,7 +12,7 @@ producers that write installable package folders with JavaScript and declaration
 | Package (`@agent-harness/...`) | Holds | Depends on (siblings) |
 | --- | --- | --- |
 | `core` | ids, messages, the model client and its bindings (Bedrock, ...), the model catalogue and its two files (`models/File.ts`), pricing (`models/Pricing.ts`), tracing, `operations/` (classify, summarize, ...), `Identity.ts` (`HARNESS_NAME`, the one place the project name is spelled) | `protocol` (only the `Never` entry: `assertNever`, `ignoreUnknown`), `openrouter` (the chat wire shapes the provider converters in `converters/` target) |
-| `agent` | the agent and its turn engine (`Agent`, `Run`, `Turn`, `engine/`, `default/`, `events/`, `records/`, `harness/`), the tool layer (`tools/`: contracts, router, MCP, sandbox) and `skills/` | `core`, `protocol` |
+| `agent` | the agent and its turn engine (`Agent`, `Run`, `Turn`, `engine/`, `default/`, `events/`, `records/`, `harness/`), the tool layer (`tools/`: contracts, router, MCP, sandbox) and `skills/` | `core`, `openrouter`, `protocol` |
 | `harnesses` | the Claude Code, Pi and Codex CLI bindings and the local model gateway (Anthropic, OpenAI Chat and OpenAI Responses codecs; `docs/MODEL_GATEWAY.md`). **Experimental:** the gateway and the Pi and Codex bindings ([EXPERIMENTAL.md](EXPERIMENTAL.md)) | `acp`, `agent`, `core` |
 | `sessions` | session services, records, the ports (repositories, `ISessionUnitOfWork`) and the session graphs; storage-agnostic | `core`, `agent`, `project-git` |
 | `storage` | storage contracts (`IStorage`, `openStorage`, capabilities, `Json`) and the MikroORM entities, repositories and dialect helpers every driver reuses (`orm/mikro`); no database driver | `agent`, `core`, `event-bus`, `sessions` |

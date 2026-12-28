@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { ChevronDownIcon, FileTextIcon } from "lucide-react";
-import { COUNCIL_CONTEXT_LIMIT } from "@agent-harness/plugin-council/Ui";
+import { COUNCIL_CONTEXT_LIMIT } from "./CouncilBindings";
 
 import { FadeText } from "@/components/ui/fade-text";
 import { Button } from "@/components/ui/button";

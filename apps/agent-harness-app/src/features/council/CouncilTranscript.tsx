@@ -1,5 +1,5 @@
 import { Fragment, useMemo } from "react";
-import { CouncilQuestionStatus, RunPhase, type CouncilQuestion, type CouncilRun } from "@agent-harness/plugin-council/Ui";
+import { CouncilQuestionStatus, RunPhase, type CouncilQuestion, type CouncilRun } from "./CouncilBindings";
 import { MessageScrollerItem } from "@/components/ui/message-scroller";
 import { questionAskOf } from "../chat/ComposerContextMenuAsk";
 import { CouncilQuestionRow, CouncilStart } from "./CouncilRun";

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { UsersIcon } from "lucide-react";
-import { MemberKind, MemberStatus } from "@agent-harness/plugin-council/Ui";
-import type { CouncilRun } from "@agent-harness/plugin-council/Ui";
+import { MemberKind, MemberStatus } from "./CouncilBindings";
+import type { CouncilRun } from "./CouncilBindings";
 
 import { Button } from "@/components/ui/button";
 import { FadeScroll } from "@/components/ui/fade-scroll";

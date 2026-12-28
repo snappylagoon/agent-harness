@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { CouncilQuestionStatus, JoinIsolation, MemberKind, MemberStatus, RunPhase } from "@agent-harness/plugin-council/Ui";
-import type { CouncilQuestion, CouncilRun, Reply } from "@agent-harness/plugin-council/Ui";
+import { CouncilQuestionStatus, JoinIsolation, MemberKind, MemberStatus, RunPhase } from "./CouncilBindings";
+import type { CouncilQuestion, CouncilRun, Reply } from "./CouncilBindings";
 import { UsersIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";

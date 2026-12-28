@@ -108,7 +108,7 @@ export { newId } from "./Ids";
 export { promptTokens } from "./TextTokens";
 export { roughTokenCounter } from "./Tokens";
 export type { AiCallError } from "./Errors";
-export { messagesOf, saidBlock, transcript } from "./operations/Inputs";
+export { TOOL_RESULT_CHARS, messagesOf, saidBlock, transcript } from "./operations/Inputs";
 export { COMPACTION_BUDGET, outputTokensFor } from "./operations/Budget";
 export { SUMMARIZE_PROMPT } from "./operations/Prompts";
 export type { FactRuleOptions } from "./operations/Facts";

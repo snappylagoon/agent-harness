@@ -63,12 +63,16 @@ export type CompactionRequest = {
   /** The active memories of all turns the new block covers, the turns of the previous block too. */
   readonly memories: readonly CompactionMemory[];
   readonly instructions?: string | null;
+  /** Messages the model input holds beside the block (the running request): they are not kept a second time. */
+  readonly inView?: readonly string[];
 };
 
 export type CompactionLimits = {
   readonly blockMaxTokens: number;
   /** Default: a quarter of the block. */
   readonly memoryMaxTokens?: number;
+  /** The most the messages kept word for word take. Default: a third of the block. */
+  readonly keptMaxTokens?: number;
   /** Default: the input limit of the compaction model. */
   readonly maxInputTokens?: number;
 };
@@ -102,6 +106,25 @@ function pickedMemories(memories: readonly CompactionMemory[], limit: number): {
     lines.push(line);
   }
   return { memories: picked, lines };
+}
+
+/** Each kept message once, the newest first until they fill `limit`. The newest alone over it is cut to fit. */
+function keptWithin(kept: readonly KeptMessage[], limit: number): KeptMessage[] {
+  const once = [...new Map(kept.map((one) => [one.id, one])).values()];
+  const picked: KeptMessage[] = [];
+  let spent = 0;
+  for (const one of once.toReversed()) {
+    const tokens = promptTokens(one.text);
+    if (spent + tokens > limit) {
+      if (picked.length === 0) {
+        picked.push({ id: one.id, text: shown(one.text, Math.floor((one.text.length * limit) / tokens)) });
+      }
+      break;
+    }
+    spent += tokens;
+    picked.push(one);
+  }
+  return picked.reverse();
 }
 
 function withShortParts(message: AiMessage, chars: number): AiMessage {
@@ -182,7 +205,10 @@ export async function compactBlock(
   const waiting = turns.map((messages) => numbered.slice(offset, (offset += messages.length)));
 
   let body = (request.previous?.body ?? "").trim();
-  let kept: readonly KeptMessage[] = request.previous?.kept ?? [];
+  const inView = new Set(request.inView ?? []);
+  const keptLimit = limits.keptMaxTokens ?? Math.floor(limits.blockMaxTokens / 3);
+  const bounded = (all: readonly KeptMessage[]): KeptMessage[] => keptWithin(all.filter((one) => !inView.has(one.id)), keptLimit);
+  let kept: readonly KeptMessage[] = bounded(request.previous?.kept ?? []);
   let summaryText = body;
   let usage: AiUsage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, units: [] };
   let spent = 0;
@@ -195,17 +221,24 @@ export async function compactBlock(
   const keep = (request.instructions ?? "").trim();
 
   while (waiting.length > 0) {
-    const carried = kept.map((one) => aiMessageFromText(AiRole.USER, shown(one.text, partChars), { id: one.id }));
     const fresh = [...(waiting.shift() as AiMessage[])];
-    while (waiting.length > 0 && promptTokens(transcript([...carried, ...fresh, ...(waiting[0] as AiMessage[])])) <= available) {
+    // A kept message that this call reads again is not carried beside itself.
+    const carriedNow = (): AiMessage[] => {
+      const read = new Set(fresh.map((message) => message.id));
+      return kept.filter((one) => !read.has(one.id)).map((one) => aiMessageFromText(AiRole.USER, shown(one.text, partChars), { id: one.id }));
+    };
+    while (waiting.length > 0 && promptTokens(transcript([...carriedNow(), ...fresh, ...(waiting[0] as AiMessage[])])) <= available) {
       fresh.push(...(waiting.shift() as AiMessage[]));
     }
+    const carried = carriedNow();
     const given: SessionSummaryInput = {
       input: fresh,
       extra: {
         keepRecent: 0,
         previousSummary: summaryText === "" ? null : summaryText,
         carried,
+        // The turns are already cut to their parts here.
+        toolResultChars: partChars,
         budget: { ...COMPACTION_BUDGET, min: Math.min(COMPACTION_BUDGET.min, target), max: target },
         ...(keep === "" ? {} : { keep }),
       },
@@ -217,7 +250,7 @@ export async function compactBlock(
     }
     const made = result.value;
     const byId = new Map([...carried, ...fresh].map((message) => [message.id as string, message]));
-    kept = made.keepMessages.map((keptId) => ({ id: keptId, text: shown(aiMessageModelText(byId.get(keptId) as AiMessage), partChars) }));
+    kept = bounded(made.keepMessages.map((keptId) => ({ id: keptId, text: shown(aiMessageModelText(byId.get(keptId) as AiMessage), partChars) })));
     summaryText = made.leftOut ? `${made.text}\n\nLeft out: ${made.leftOut}` : made.text;
     usage = added(usage, made.usage);
     spent = usage.inputTokens + usage.outputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;

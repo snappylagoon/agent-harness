@@ -16,6 +16,7 @@ import { AiTurnSummarySchema } from "./Results";
 import type { AiTurnSummary } from "./Results";
 import { callerOf, readingOf, refused } from "./Support";
 import { AiErrorCode } from "../ErrorCodes";
+import { promptTokens } from "../Tokens";
 
 
 type TurnAnswer = { summary: string; memories?: FactItem[] };
@@ -54,11 +55,15 @@ export async function turnSummary(
   const previousBlock = previous
     ? `<previous_summary>\n${neutral(options.redact ? options.redact(previous) : previous)}\n</previous_summary>\n\n`
     : "";
-  const budget = targetFor(`${previousBlock}${read}`, options, TURN_SUMMARY_BUDGET);
+  const budget = targetFor(read, options, TURN_SUMMARY_BUDGET);
   if (typeof budget === "string") {
     return refused(AiErrorCode.InvalidRequest, budget);
   }
-  const target = budget.target;
+  // An update carries the whole record so far: its size is on top of the share of the new steps.
+  const target =
+    previous && options.targetTokens === undefined
+      ? Math.min(options.budget?.max ?? TURN_SUMMARY_BUDGET.max, budget.target + promptTokens(previous))
+      : budget.target;
   const summarySystem = systemOf(options.prompt, TURN_SUMMARY_PROMPT, {
     target_tokens: String(target),
     guidance: options.guidance ? ` ${options.guidance}` : "",
@@ -92,7 +97,9 @@ export async function turnSummary(
       if (!text) {
         return "the summary is empty";
       }
-      return rules?.problem(found.memories ?? []) ?? oversizeProblem(text, target, final);
+      // A bad memory earns one correction. It never costs the summary: the last reply loses that memory only.
+      const memory = final ? null : rules?.problem(found.memories ?? []);
+      return memory ?? oversizeProblem(text, target, final);
     },
     caller: who,
     stop: options.stop,
@@ -106,7 +113,7 @@ export async function turnSummary(
     text,
     targetTokens: target,
     ...measured(text, target),
-    ...(rules === null ? {} : { memories: rules.keep(answered.value.memories ?? []) }),
+    ...(rules === null ? {} : { memories: rules.keep((answered.value.memories ?? []).filter((item) => rules.problem([item]) === null)) }),
     usage: answered.usage,
     address: answered.address,
     caller: who,

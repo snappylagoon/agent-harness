@@ -351,10 +351,67 @@ function appliedCheckpoints(
   return found;
 }
 
+/** A factor outside this range is noise (a fixed overhead over a small input), not the tokenizer. */
+const MAX_TOKEN_FACTOR = 3;
+/** The local tokens a sample needs: under this the overhead of the request hides the tokenizer. */
+const DELTA_SAMPLE_TOKENS = 500;
+const TOTAL_SAMPLE_TOKENS = 2_000;
+
+type UsageSample = { readonly input: number; /** The index of the reply: the call read the messages before it. */ readonly reply: number };
+
+/**
+ * How many tokens the provider counts for one locally counted token, at least 1. Taken from the newest two calls
+ * with nothing compacted between them, so the fixed overhead of a request cancels; else from the newest call alone.
+ */
+export function aiAgentContextTokenFactor(context: AiAgentContext, counter: AiTokenCounter = roughTokenCounter): number {
+  const segments: UsageSample[][] = [[]];
+  let reply = -1;
+  for (const [index, message] of context.messages.entries()) {
+    if (message.role === AiRole.ASSISTANT) {
+      reply = index;
+    }
+    if (message.role !== STEP) {
+      continue;
+    }
+    if (aiMessageExtensions(message, AiSummarizedExtension).length > 0 || aiMessageExtensions(message, AiContextCompactedExtension).length > 0) {
+      segments.push([]);
+    }
+    for (const { usage } of aiMessageExtensions(message, AiGeneratedExtension)) {
+      const input = usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
+      if (input > 0 && reply >= 0) {
+        segments.at(-1)!.push({ input, reply });
+      }
+    }
+  }
+  const localOf = (sample: UsageSample): number => aiAgentContextCountedTokens({ ...context, messages: context.messages.slice(0, sample.reply) }, counter);
+  const bounded = (factor: number): number => Math.min(MAX_TOKEN_FACTOR, Math.max(1, factor));
+  for (const samples of segments.toReversed()) {
+    const [first, last] = [samples[0], samples.at(-1)];
+    if (first === undefined || last === undefined || first === last) {
+      continue;
+    }
+    const local = localOf(last) - localOf(first);
+    if (local >= DELTA_SAMPLE_TOKENS) {
+      return bounded((last.input - first.input) / local);
+    }
+  }
+  const newest = segments.flat().at(-1);
+  if (newest === undefined) {
+    return 1;
+  }
+  const local = localOf(newest);
+  return local >= TOTAL_SAMPLE_TOKENS ? bounded(newest.input / local) : 1;
+}
+
+/**
+ * The input of the next call, in provider tokens: the last reported usage plus the local count of what came after it,
+ * or the local count of the whole input after a compaction. Local counts are scaled by the factor the provider showed.
+ */
 export function aiAgentContextEstimatedTokens(
   context: AiAgentContext,
   counter: AiTokenCounter = roughTokenCounter,
 ): number {
+  const scaled = (local: number): number => Math.ceil(local * aiAgentContextTokenFactor(context, counter));
   let base: number | null = null;
   let after = 0;
   for (const [index, message] of context.messages.entries()) {
@@ -372,13 +429,11 @@ export function aiAgentContextEstimatedTokens(
     }
   }
   if (base === null) {
-    return aiAgentContextCountedTokens(context, counter);
+    return scaled(aiAgentContextCountedTokens(context, counter));
   }
   const hidden = hiddenIds(context.messages);
-  return (
-    base +
-    counter(context.messages.slice(after).filter((m) => m.role.sent && !(m.id !== null && hidden.has(m.id))))
-  );
+  const added = context.messages.slice(after).filter((m) => m.role.sent && !(m.id !== null && hidden.has(m.id)));
+  return base + (added.length === 0 ? 0 : scaled(counter(added)));
 }
 
 /** The input counted here alone, with nothing of what the provider reported: two such counts compare. */

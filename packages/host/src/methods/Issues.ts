@@ -1,6 +1,5 @@
 import { AiErrorCode } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import type { IssueEvent, ISessionUnitOfWork, Milestone } from "@agent-harness/sessions";
 import { IssueService, SessionRefused } from "@agent-harness/sessions/services";
 import type { CreateIssueInput, CreateMilestoneInput, IssueView, ListIssuesInput, MilestoneView, UpdateIssueInput, UpdateMilestoneInput } from "@agent-harness/sessions/services";
@@ -8,7 +7,7 @@ import type { CreateIssueInput, CreateMilestoneInput, IssueView, ListIssuesInput
 import type { IHost } from "../Host";
 
 
-type IssuesHost = Pick<IHost, "kernel" | "tenant" | "withEnv">;
+type IssuesHost = Pick<IHost, "kernel" | "seams" | "tenant" | "withEnv">;
 
 export type CallerInput = { readonly caller: AiCaller };
 
@@ -35,7 +34,7 @@ function resolveRunner(host: IssuesHost): TaskBoardRunner {
   if (hasPluginRow) {
     throw new SessionRefused(AiErrorCode.PluginDisabled, "Task Board plugin is disabled");
   }
-  const fallback = (uow: ISessionUnitOfWork) => new IssueService({ uow, access: liveAccess(host.kernel.root), tenant: host.tenant });
+  const fallback = (uow: ISessionUnitOfWork) => new IssueService({ uow, access: host.seams.access(host.kernel.root), tenant: host.tenant });
   return {
     create: (uow, caller, input) => fallback(uow).create(caller, input),
     get: (uow, caller, issueId) => fallback(uow).get(caller, issueId),

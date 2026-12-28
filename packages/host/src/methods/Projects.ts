@@ -3,7 +3,6 @@ import { dirname, join, resolve } from "node:path";
 import { AiErrorCode, PROJECTS_ENV } from "@agent-harness/core";
 import type { AiCaller, ProjectRole } from "@agent-harness/core";
 import { Coalescer } from "@agent-harness/core/Coalesce";
-import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { liveRedactor, scrubPatterns } from "@agent-harness/plugin-secrets";
 import type { ProjectContextKind } from "@agent-harness/protocol/ProjectContextKind";
 import { EventType } from "@agent-harness/event-bus";
@@ -22,7 +21,7 @@ import { worktreeWatchOf } from "./ProjectWorktreeWatch";
 import type { WorkspaceStatusView } from "./ProjectWorkspaceStatus";
 
 
-type ProjectsHost = Pick<IHost, "kernel" | "tenant" | "withEnv" | "withReadEnv" | "workspaceFoldersFile" | "projectsBase" | "projectsGit" | "bus" | "listProjectWorkspaces" | "listProjectExternalWorktrees">;
+type ProjectsHost = Pick<IHost, "kernel" | "seams" | "tenant" | "withEnv" | "withReadEnv" | "workspaceFoldersFile" | "projectsBase" | "projectsGit" | "bus" | "listProjectWorkspaces" | "listProjectExternalWorktrees">;
 
 export function projectsBaseOf(option: string | undefined, env: NodeJS.ProcessEnv = process.env): string {
   const named = option ?? (env[PROJECTS_ENV] === "" ? undefined : env[PROJECTS_ENV]);
@@ -44,7 +43,7 @@ function approvalsOf(host: ProjectsHost): ISetupApprovalStore {
 }
 
 function projectServiceOf(host: ProjectsHost, env: { readonly uow: ISessionUnitOfWork }): ProjectService {
-  return new ProjectService({ uow: env.uow, access: liveAccess(host.kernel.root), tenant: host.tenant, base: host.projectsBase, runGit: host.projectsGit });
+  return new ProjectService({ uow: env.uow, access: host.seams.access(host.kernel.root), tenant: host.tenant, base: host.projectsBase, runGit: host.projectsGit });
 }
 
 async function run<T>(host: ProjectsHost, work: (service: ProjectService) => Promise<T>): Promise<T> {
@@ -170,7 +169,7 @@ async function runWorkspaces<T>(host: ProjectsHost, work: (service: ProjectWorks
 
 function workspaceServiceOf(host: ProjectsHost, env: { readonly uow: ISessionUnitOfWork; readonly hooks: ProjectWorkspaceServiceOptions["hooks"] }): ProjectWorkspaceService {
   const git = host.projectsGit;
-  const access = liveAccess(host.kernel.root);
+  const access = host.seams.access(host.kernel.root);
   const projects = new ProjectService({ uow: env.uow, access, tenant: host.tenant, base: host.projectsBase, runGit: git });
   const publish: TaskFolderPublish = (kind, data) => publishHostEvent(host, TASK_FOLDER_EVENT[kind], data.project_id, { ...data });
   return new ProjectWorkspaceService({ uow: env.uow, access, tenant: host.tenant, projects, hooks: env.hooks, approvals: approvalsOf(host), publish, scanner: worktreeWatchOf(host).scanner, runGit: git });

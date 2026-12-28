@@ -50,15 +50,11 @@ import { councilTurnWorkflow } from "./CouncilTurns";
 import { AccountUsageState } from "./methods/AccountUsage";
 import type { AccountUsageRow } from "@agent-harness/protocol";
 import type { AccessOptions } from "@agent-harness/plugin-seams/Access";
-import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { ProjectTeam } from "@agent-harness/sessions/services";
 import { ProjectRoleIndex } from "./methods/SessionAccess";
 import type { IMarketplaceDone, IMarketplaceInspected, IMarketplaceListed, IMarketplaceUploaded, MarketplaceKind, Scope } from "@agent-harness/plugin-marketplace";
-import { liveEmbedding } from "@agent-harness/plugin-seams/Embedding";
 import type { EmbeddingOptions } from "@agent-harness/plugin-seams/Embedding";
-import { liveExtractors } from "@agent-harness/plugin-seams/Extractors";
 import type { ExtractorsService } from "@agent-harness/plugin-seams/Extractors";
-import { liveFiles } from "@agent-harness/plugin-seams/Files";
 import type { FilesPluginOptions, FilesService } from "@agent-harness/plugin-seams/Files";
 import { forwardRegistryChanges } from "./ConfigHooks";
 import { HarnessesState, hostHarnessesInstall, hostHarnessesModels, hostHarnessesSignIn, hostHarnessesStatus } from "./methods/Harnesses";
@@ -446,6 +442,8 @@ import { branchFromMessageOf, getPromptSnapshotOf, inspectSessionOf, getSessionO
 import type { HostStartAnswerAgainOutput, HostStartEditInput, HostStartRegenerateInput } from "./methods/Sessions";
 import type { IDoctorInput, IDoctorSecrets, IHostReport } from "./Doctor";
 import { liveSessionEnv } from "./Env";
+import type { HostSeams } from "./HostSeams";
+import { hostSeams } from "./SeamBindings";
 import { diffSettings, getSettingsView, listSettingsVersions, restoreSettings, updateSettings } from "./methods/SessionSettings";
 import type { SessionSettingsView } from "./methods/SessionSettings";
 import { explainSetting } from "./Explain";
@@ -675,6 +673,8 @@ export interface IHost {
   readBrowserCapture(input: { caller: AiCaller; captureId: string }): ReturnType<typeof automationCatalogue.readBrowserCapture>;
   promoteBrowserCapture(input: { caller: AiCaller; captureId: string }): ReturnType<typeof automationCatalogue.promoteBrowserCapture>;
   readonly kernel: IKernel;
+  /** Narrow seam contract wired once at host composition. */
+  readonly seams: HostSeams;
   readonly worker: string;
   readonly tenant: string;
   readonly client: AiClient;
@@ -1450,6 +1450,7 @@ function applyLaunchLimits(limits: HostLaunchLimits): void {
 }
 
 class Host implements IHost {
+  readonly seams: HostSeams = hostSeams;
   get councilPort(): CouncilPort {
     return councilPort(this, this.options.agent?.model);
   }
@@ -1844,6 +1845,7 @@ class Host implements IHost {
       client: this.client,
       openAssignmentUnit: () => lazyUnit(storage().unitOfWork("host.assignment")),
       openUnitNow: () => (storage().capabilities.concurrentUnits ? () => lazyUnit(storage().unitOfWork("host.open_unit_now")) : null),
+      seams: this.seams,
     };
   }
 
@@ -2082,7 +2084,7 @@ class Host implements IHost {
   }
 
   async collectFiles(limit: number = DEFAULT_FILES_BATCH): Promise<FileBlobReport | null> {
-    return liveFiles(this.kernel.root) === null ? null : await this.withEnv((env) => collectFileBlobs(env, { limit }));
+    return this.seams.files(this.kernel.root) === null ? null : await this.withEnv((env) => collectFileBlobs(env, { limit }));
   }
 
   private authService(): AuthService | null {
@@ -2111,7 +2113,7 @@ class Host implements IHost {
     if (service === null || !service.hasDatabase) {
       throw new AuthError(AiErrorCode.AuthNotConfigured, "the host has no database authenticator: API tokens cannot be made");
     }
-    if (!canAdminTenant(liveAccess(this.kernel.root), actor.caller, actor.tenant)) {
+    if (!canAdminTenant(this.seams.access(this.kernel.root), actor.caller, actor.tenant)) {
       throw new AuthError(AiErrorCode.TokenAdminRequired, "only an administrator of the tenant may manage its API tokens");
     }
     return service;
@@ -2167,12 +2169,12 @@ class Host implements IHost {
   }
 
   embedding(): MemoryEmbedding | null {
-    return liveEmbedding(this.kernel.root)();
+    return this.seams.embedding(this.kernel.root)();
   }
 
   async drain(): Promise<BackgroundDrain | null> {
     const model = this.embedding();
-    if (model === null && liveExtractors(this.kernel.root) === null) {
+    if (model === null && this.seams.extractors(this.kernel.root) === null) {
       return null;
     }
     const pass = this.withEnv((env) => drainBackground(env, model), {}, EMBEDDING_DRAIN_LABEL);
@@ -2198,7 +2200,7 @@ class Host implements IHost {
 
   private startEmbeddingLoop(): void {
     const loops = this.options.loops ?? {};
-    if ((this.phase !== "starting" && this.phase !== "started") || this.runner.has(HostLoop.Embedding) || loops.embedding === false || (this.embedding() === null && liveExtractors(this.kernel.root) === null)) {
+    if ((this.phase !== "starting" && this.phase !== "started") || this.runner.has(HostLoop.Embedding) || loops.embedding === false || (this.embedding() === null && this.seams.extractors(this.kernel.root) === null)) {
       return;
     }
     this.runner.start({ name: HostLoop.Embedding, everySeconds: loops.embedding?.everySeconds ?? 30, minNudgeSeconds: EMBEDDING_MIN_NUDGE_SECONDS, tick: () => this.drain() });
@@ -2228,7 +2230,7 @@ class Host implements IHost {
     await this.openAutomation();
     await this.openCouncilMembers();
     this.startEmbeddingLoop();
-    if (loops.files !== false && liveFiles(this.kernel.root) !== null) {
+    if (loops.files !== false && this.seams.files(this.kernel.root) !== null) {
       const batch = loops.files?.batch ?? DEFAULT_FILES_BATCH;
       this.runner.start({ name: HostLoop.Files, everySeconds: loops.files?.everySeconds ?? DEFAULT_FILES_SECONDS, tick: () => this.collectFiles(batch) });
       this.running.push(HostLoop.Files);
@@ -2343,9 +2345,9 @@ class Host implements IHost {
       worker: this.worker,
       storage: storage.kind,
       concurrentUnits: storage.capabilities.concurrentUnits,
-      embedding: liveEmbedding(this.kernel.root)()?.model ?? "none",
+      embedding: this.seams.embedding(this.kernel.root)()?.model ?? "none",
       tenant: this.tenant,
-      files: liveFiles(this.kernel.root)?.kind ?? "none",
+      files: this.seams.files(this.kernel.root)?.kind ?? "none",
       extractors: (this.kernel.root.get("extractors") as ExtractorsService | undefined)?.kind ?? "none",
       auth: this.authenticatorNames(),
       seams: Object.fromEntries(SEAM_KEYS.map((key) => [key, services[key] ?? "default"])),
@@ -2365,7 +2367,7 @@ class Host implements IHost {
     };
     const storage = this.kernel.root.get("storage") === undefined ? null : this.storage;
     return {
-      embedding: { value: liveEmbedding(this.kernel.root)()?.model ?? "none", ...layerOf("embedding") },
+      embedding: { value: this.seams.embedding(this.kernel.root)()?.model ?? "none", ...layerOf("embedding") },
       tenant: { value: this.tenant, ...layerOf("tenant") },
       secrets: { value: liveSecrets(this.kernel.root)?.schemes().join(", ") ?? "none", ...layerOf("secrets") },
       storage: { value: storage?.kind ?? null, ...layerOf("storage") },
@@ -2419,7 +2421,7 @@ class Host implements IHost {
   }
 
   private filesFact(): { readonly kind: string; readonly missingEnv: readonly string[] } | null {
-    const store = liveFiles(this.kernel.root);
+    const store = this.seams.files(this.kernel.root);
     const service = this.kernel.root.get("files") as FilesService | undefined;
     return store === null ? null : { kind: store.kind, missingEnv: service?.missingEnv ?? [] };
   }

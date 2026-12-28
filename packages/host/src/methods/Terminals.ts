@@ -50,11 +50,11 @@ export function workspacesBaseOf(option: string | undefined): string {
   return resolve(option ?? (process.env[WORKSPACES_ENV] === undefined || process.env[WORKSPACES_ENV] === "" ? join(homedir(), "Documents", "Agent Harness") : (process.env[WORKSPACES_ENV] as string)));
 }
 
-type TerminalsHost = Pick<IHost, "kernel" | "getSession" | "getProject" | "sessionWorkspace" | "getSessionProject" | "sessionReach">;
+type TerminalsHost = Pick<IHost, "kernel" | "seams" | "getSession" | "getProject" | "sessionWorkspace" | "getSessionProject" | "sessionReach">;
 
 export type CallerInput = { readonly caller: AiCaller };
 
-export function admit(host: Pick<IHost, "kernel">, state: TerminalsState | null, caller: AiCaller): TerminalsState {
+export function admit(host: Pick<IHost, "kernel" | "seams">, state: TerminalsState | null, caller: AiCaller): TerminalsState {
   if (state === null) {
     throw new TerminalError(AiErrorCode.TerminalsNotConfigured, "this host does not run terminals: turn terminals.enabled on");
   }
@@ -126,43 +126,43 @@ export async function hostCreateTerminal(host: TerminalsHost, state: TerminalsSt
   });
 }
 
-export function hostUpdateTerminal(host: Pick<IHost, "kernel">, state: TerminalsState | null, input: CallerInput & { readonly id: string; readonly shared?: boolean | undefined; readonly title?: string | undefined }): TerminalView {
+export function hostUpdateTerminal(host: Pick<IHost, "kernel" | "seams">, state: TerminalsState | null, input: CallerInput & { readonly id: string; readonly shared?: boolean | undefined; readonly title?: string | undefined }): TerminalView {
   return admit(host, state, input.caller).registry.update(input.id, { shared: input.shared, title: input.title });
 }
 
-export function hostListTerminals(host: Pick<IHost, "kernel">, state: TerminalsState | null, input: CallerInput & { readonly sessionId?: string; readonly projectId?: string; readonly status?: TerminalStatus }): TerminalView[] {
+export function hostListTerminals(host: Pick<IHost, "kernel" | "seams">, state: TerminalsState | null, input: CallerInput & { readonly sessionId?: string; readonly projectId?: string; readonly status?: TerminalStatus }): TerminalView[] {
   return admit(host, state, input.caller).registry.list({ ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }), ...(input.projectId === undefined ? {} : { projectId: input.projectId }), ...(input.status === undefined ? {} : { status: input.status }) });
 }
 
-export function hostGetTerminal(host: Pick<IHost, "kernel">, state: TerminalsState | null, input: CallerInput & { readonly id: string }): TerminalView {
+export function hostGetTerminal(host: Pick<IHost, "kernel" | "seams">, state: TerminalsState | null, input: CallerInput & { readonly id: string }): TerminalView {
   return admit(host, state, input.caller).registry.get(input.id);
 }
 
-export async function hostCloseTerminal(host: Pick<IHost, "kernel">, state: TerminalsState | null, input: CallerInput & { readonly id: string }): Promise<{ readonly closed: boolean }> {
+export async function hostCloseTerminal(host: Pick<IHost, "kernel" | "seams">, state: TerminalsState | null, input: CallerInput & { readonly id: string }): Promise<{ readonly closed: boolean }> {
   await admit(host, state, input.caller).registry.close(input.id);
   return { closed: true };
 }
 
 export function hostResizeTerminal(
-  host: Pick<IHost, "kernel">,
+  host: Pick<IHost, "kernel" | "seams">,
   state: TerminalsState | null,
   input: CallerInput & { readonly id: string; readonly cols: number; readonly rows: number; readonly intent?: TerminalIntent },
 ): { readonly cols: number; readonly rows: number; readonly owner: boolean } {
   return admit(host, state, input.caller).registry.resize(input.id, input.caller.id, input.cols, input.rows, input.intent ?? TerminalIntent.Update);
 }
 
-export function hostTerminalInput(host: Pick<IHost, "kernel">, state: TerminalsState | null, input: CallerInput & { readonly id: string; readonly dataB64: string }): { readonly bytes: number } {
+export function hostTerminalInput(host: Pick<IHost, "kernel" | "seams">, state: TerminalsState | null, input: CallerInput & { readonly id: string; readonly dataB64: string }): { readonly bytes: number } {
   const ready = admit(host, state, input.caller);
   return { bytes: ready.registry.input(input.id, new Uint8Array(Buffer.from(input.dataB64, "base64"))) };
 }
 
-export function hostAckTerminal(host: Pick<IHost, "kernel">, state: TerminalsState | null, input: CallerInput & { readonly id: string; readonly chars: number }): Record<string, never> {
+export function hostAckTerminal(host: Pick<IHost, "kernel" | "seams">, state: TerminalsState | null, input: CallerInput & { readonly id: string; readonly chars: number }): Record<string, never> {
   admit(host, state, input.caller).registry.ack(input.id, input.chars);
   return {};
 }
 
 export function hostAttachTerminal(
-  host: Pick<IHost, "kernel">,
+  host: Pick<IHost, "kernel" | "seams">,
   state: TerminalsState | null,
   input: CallerInput & { readonly id: string; readonly after?: number; readonly restore?: TerminalRestore; readonly signal?: AbortSignal },
 ): AsyncGenerator<TerminalStreamItem, void, undefined> {
@@ -172,7 +172,7 @@ export function hostAttachTerminal(
 }
 
 export function hostWatchTerminals(
-  host: Pick<IHost, "kernel">,
+  host: Pick<IHost, "kernel" | "seams">,
   state: TerminalsState | null,
   input: CallerInput & { readonly sessionId?: string; readonly after?: number; readonly signal?: AbortSignal },
 ): AsyncGenerator<TerminalChangeItem, void, undefined> {
@@ -184,7 +184,7 @@ export function hostWatchTerminals(
   });
 }
 
-export function hostTerminalShells(host: Pick<IHost, "kernel">, state: TerminalsState | null, input: CallerInput): Promise<readonly DetectedShell[]> {
+export function hostTerminalShells(host: Pick<IHost, "kernel" | "seams">, state: TerminalsState | null, input: CallerInput): Promise<readonly DetectedShell[]> {
   return admit(host, state, input.caller).shells();
 }
 

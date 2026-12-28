@@ -1,18 +1,17 @@
 
 import type { AiCaller } from "@agent-harness/core";
 import { AiErrorCode } from "@agent-harness/core";
-import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import type { BackgroundDrain, FileBlobReport } from "@agent-harness/sessions/services";
 import { SessionForbidden, SessionRefused, canConfigureTypes } from "@agent-harness/sessions/services";
 import type { OpsHost } from "./Context";
 
 const MAX_COLLECT = 1000;
 
-export function isOperator(host: Pick<OpsHost, "kernel">, caller: AiCaller): boolean {
-  return canConfigureTypes(liveAccess(host.kernel.root), caller);
+export function isOperator(host: Pick<OpsHost, "kernel" | "seams">, caller: AiCaller): boolean {
+  return canConfigureTypes(host.seams.access(host.kernel.root), caller);
 }
 
-function requireOperator(host: Pick<OpsHost, "kernel">, caller: AiCaller): void {
+function requireOperator(host: Pick<OpsHost, "kernel" | "seams">, caller: AiCaller): void {
   if (!isOperator(host, caller)) {
     throw new SessionForbidden("session_forbidden", "this action is for an operator of the host");
   }

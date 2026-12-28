@@ -6,18 +6,13 @@ import { hostAgentCatalog } from "./BoundAgent";
 import { registryPromptSource } from "@agent-harness/plugin-agent";
 import { CodexAppServerHarness, type CodexQuotaObserver } from "@agent-harness/harnesses";
 import type { HarnessRouter } from "@agent-harness/plugin-harnesses/Router";
-import { liveAccess } from "@agent-harness/plugin-seams/Access";
-import { liveEmbedding } from "@agent-harness/plugin-seams/Embedding";
-import { liveExtractors } from "@agent-harness/plugin-seams/Extractors";
-import { liveFiles } from "@agent-harness/plugin-seams/Files";
 import { liveRedactor, liveSecrets, scrubPatterns } from "@agent-harness/plugin-secrets";
-import { liveScreen } from "@agent-harness/plugin-seams/Screen";
-import { liveTrace } from "@agent-harness/plugin-seams/TraceStore";
 import type { IAgentSource, ICommandGate, ISessionUnitOfWork } from "@agent-harness/sessions";
 import type { ITurnFeed } from "@agent-harness/sessions/Feed";
 import type { MemoryEmbedding, SessionEnv } from "@agent-harness/sessions/services";
 import type { MemorySearchHost } from "@agent-harness/sessions/MemoryQuery";
 import type { TurnWakeups } from "@agent-harness/sessions/Wakeups";
+import type { HostSeams } from "./HostSeams";
 import { selfEditCandidatePlugins } from "./selfedit/CandidatePlugins";
 
 export type EnvFixed = {
@@ -44,6 +39,8 @@ export type EnvFixed = {
   readonly client: AiClient;
   readonly openAssignmentUnit: () => ISessionUnitOfWork;
   readonly openUnitNow: () => (() => ISessionUnitOfWork) | null;
+  /** Narrow seam contract wired by the host composition root (SeamBindings). */
+  readonly seams: HostSeams;
 };
 
 const identity = (text: string): string => text;
@@ -98,9 +95,10 @@ export function liveSessionEnv(
   overrides: Partial<SessionEnv> = {},
 ): SessionEnv {
   const clock = liveClock(ctx);
-  const embedding = liveEmbedding(ctx);
+  const { seams } = fixed;
+  const embedding = seams.embedding(ctx);
   const harnesses = new MountedHarnesses(ctx, fixed.codexQuotaObserver);
-  const access = liveAccess(ctx);
+  const access = seams.access(ctx);
   const prompts = registryPromptSource(ctx);
   const env: SessionEnv = {
     uow,
@@ -137,7 +135,7 @@ export function liveSessionEnv(
       return fixed.openUnitNow();
     },
     get trace() {
-      const trace = liveTrace(ctx);
+      const trace = seams.trace(ctx);
       return trace === null || liveRedactor(ctx) === null ? trace : { ...trace, redact: (line: string) => (trace.redact ?? identity)(scrubbed(ctx, line)) };
     },
     get secrets() {
@@ -147,13 +145,13 @@ export function liveSessionEnv(
       return liveRedactor(ctx);
     },
     get files() {
-      return liveFiles(ctx);
+      return seams.files(ctx);
     },
     get extractors() {
-      return liveExtractors(ctx);
+      return seams.extractors(ctx);
     },
     get screen() {
-      const screen = liveScreen(ctx);
+      const screen = seams.screen(ctx);
       return screen === null || liveRedactor(ctx) === null ? screen : (text: string) => screen(scrubbed(ctx, text));
     },
     get hooks() {

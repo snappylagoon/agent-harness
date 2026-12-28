@@ -13,7 +13,6 @@ import type { ICommandPolicy, ICommandRow, ICommandSource, Resolution } from "@a
 import { aiSkillInvoke, skillSummary } from "@agent-harness/agent";
 import { aiSkillRender } from "@agent-harness/agent/skills";
 import type { AiSkill } from "@agent-harness/agent";
-import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { countBroken, resolveSkillReferences } from "@agent-harness/plugin-skills";
 import type { IReferenceServer, IRegistryTool, ISkillReferenceScope, ISkillReferences } from "@agent-harness/plugin-skills";
 import { SKILL_NAME_RULE, renameSkillFolder, writeSkillFolder } from "@agent-harness/plugin-skills/Authored";

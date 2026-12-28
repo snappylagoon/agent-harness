@@ -1,13 +1,12 @@
 import type { AiCaller } from "@agent-harness/core";
 import type { CreateSelfEditInput } from "@agent-harness/core";
 import { selfEditSourceMerged, type SelfEditJob } from "@agent-harness/core";
-import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { SelfEditJobsService, type SelfEditCommandInput } from "@agent-harness/sessions/services";
 import type { IHost } from "../Host";
-type SelfEditHost = Pick<IHost, "kernel" | "tenant" | "withEnv">;
+type SelfEditHost = Pick<IHost, "kernel" | "seams" | "tenant" | "withEnv">;
 export type SelfEditCallerInput = { readonly caller: AiCaller };
 async function run(host: SelfEditHost, work: (service: SelfEditJobsService) => Promise<SelfEditJob>): Promise<SelfEditJob> {
-  return host.withEnv(env => work(new SelfEditJobsService({ uow: env.uow, tenant: host.tenant, access: liveAccess(host.kernel.root), ...(env.redactor === null ? {} : { redactor: env.redactor }) })));
+  return host.withEnv(env => work(new SelfEditJobsService({ uow: env.uow, tenant: host.tenant, access: host.seams.access(host.kernel.root), ...(env.redactor === null ? {} : { redactor: env.redactor }) })));
 }
 export function hostCreateSelfEditJob(host: SelfEditHost, input: SelfEditCallerInput & CreateSelfEditInput): Promise<SelfEditJob> {
   const { caller, ...request } = input;

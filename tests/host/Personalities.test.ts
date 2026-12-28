@@ -83,7 +83,7 @@ test.each(["single", "batch"])("built-in prompt deletion is refused through %s w
 
 test("global prompt edits respect the configuration policy", async () => {
   const root = host.kernel.root;
-  const fakeHost = { kernel: { root: { get: (name: string) => name === "access" ? { policy: { canConfigureTypes: () => false } } : root.get(name as never) } }, tenant: host.tenant, withEnv: host.withEnv.bind(host) } as unknown as typeof host;
+  const fakeHost = { kernel: { root }, seams: { access: () => ({ canConfigureTypes: () => false }) }, tenant: host.tenant, withEnv: host.withEnv.bind(host) } as unknown as typeof host;
   await expect(hostPluginDataUpdate(fakeHost, { caller, plugin: PERSONALITIES_ID, collection: PersonalityCollection.Prompts, id: "analyst", data: { name: "Analyst", text: "Denied." } })).rejects.toThrow("may not write");
 });
 

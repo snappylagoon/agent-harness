@@ -13,6 +13,7 @@ import type { AgentClient } from "@agent-harness/client-sdk";
 import { AiCallerSchema } from "@agent-harness/core";
 import { ASPECT_IDS } from "@agent-harness/core/operations/Names";
 import { SessionEventKind } from "@agent-harness/sessions/Events";
+import { SessionTurnState } from "@agent-harness/sessions/records/Turn";
 import { META_PATH } from "@agent-harness/protocol";
 
 import { LIVE_ENV, LiveHost, unallowed } from "../../../scripts/Golden";
@@ -183,7 +184,7 @@ describe(`${goldenLabel("G41")}: turns against the scripted model`, () => {
         const kinds = kindsOf(run);
         expect(kinds).toContain(AiAgentEventKind.ModelGenerated);
         expect(kinds).toContain(SessionEventKind.TurnPersisted);
-        expect(run.events.find((event) => event.kind === AiAgentEventKind.TurnEnded)?.state).toBe(AiTurnOutcome.Completed);
+        expect(run.events.find((event) => event.kind === AiAgentEventKind.TurnEnded)?.state).toBe(SessionTurnState.FinalAnswer);
       } finally {
         await client.close();
       }
@@ -254,7 +255,7 @@ describe(`${goldenLabel("G41")}: against a real model (LIVE=1)`, () => {
       try {
         const run = await runTurnOverWs(client, "Reply with one short sentence.");
         expect(kindsOf(run)).toContain(AiAgentEventKind.ModelRequested);
-        expect(run.events.find((event) => event.kind === AiAgentEventKind.TurnEnded)?.state).toBe(AiTurnOutcome.Completed);
+        expect(run.events.find((event) => event.kind === AiAgentEventKind.TurnEnded)?.state).toBe(SessionTurnState.FinalAnswer);
         await verify(client, [run.sessionId]);
       } finally {
         await client.close();

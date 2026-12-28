@@ -10,7 +10,10 @@ const run = async (lifecycle: (uuid: string) => readonly string[]) => {
   const written: string[] = [];
   const input = { frames: [], handle: { write: async (frame: string) => void written.push(frame), end: async () => undefined } };
   const context = { messages: [], turn: { messages: [] } };
-  const live = claudeLiveSteer(context as never, { steering, files: null } as never, input as never);
+  const cancellation = { requested: null, wait: () => new Promise<void>(() => undefined) };
+  const live = claudeLiveSteer(context as never, { steering, files: null, cancellation } as never, input as never);
+  // The CLI's first output line shows its input is open.
+  live.read("{}");
   steering.submit(aiSteer(AiAgentCommandName.Inject, aiMessageFromText(AiRole.USER, "also this", { id: "m1" })));
   for (let i = 0; i < 100 && written.length === 0; i += 1) await Bun.sleep(5);
   for (const line of lifecycle(JSON.parse(written[0] ?? "{}").uuid)) live.read(line);

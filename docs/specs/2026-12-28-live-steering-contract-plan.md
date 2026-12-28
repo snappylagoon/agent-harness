@@ -1,4 +1,4 @@
-Status: Proposed. Nothing built. From a source review on 2026-12-28 of the Codex, Claude Code and ACP steering code, and Pi's RPC documentation.
+Status: Built except Pi (2026-12-28): `agent/src/harness/Steer.ts` and `HARNESS_STEER_MODES`; see HARNESSES.md, "Steering". Not built: Pi's port, the "Interrupt and send" label, removal of Claude Code's unused evidence gate. Claude Code has no time limit on purpose: it reports `started` only after the running tool or answer. The issues below describe the code before.
 
 # One shape for live steering across harnesses
 

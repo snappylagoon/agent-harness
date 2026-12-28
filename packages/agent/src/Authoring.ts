@@ -26,6 +26,8 @@ export { INTERNAL_HARNESS_CAPABILITIES, INTERNAL_HARNESS_NAME, InternalHarness }
 export { AiSteerDeliveryUncertainty } from "./harness/Services";
 export type { IAiCancelView, IAiHarnessServices, IAiSteerDelivery, IAiSteerDeliveryAttempt } from "./harness/Services";
 export { failedEnd } from "./harness/Host";
+export { SteerSentKind, claimSteer, coordinateSteers } from "./harness/Steer";
+export type { ISteerPort, SteerClaim, SteerInput, SteerSent } from "./harness/Steer";
 export type { IAiCallsKnown, IAiToolNaming } from "./harness/Host";
 export { CliHarness } from "./harness/cli/Harness";
 export type { AiCliPumpInput, CliHarnessOptions, IAiCliBinding } from "./harness/cli/Harness";

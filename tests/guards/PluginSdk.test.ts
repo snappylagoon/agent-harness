@@ -41,6 +41,8 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
     // runtime keys. A const that is also a type appears here as its value.
     expect(JSON.parse(done.stdout)).toEqual([
       "AgentScope",
+      "AiCallerKind",
+      "AiCallerSchema",
       "AiErrorCode",
       "AiPromptSchema",
       "AiSkillSchema",
@@ -64,8 +66,13 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "ProjectRepoKind",
       "Prompts",
       "SEARCH_SKIPPED",
+      "SecretError",
+      "SecretScope",
       "Service",
       "SessionActionErrorCode",
+      "SessionForbidden",
+      "SessionNotFound",
+      "SessionRefused",
       "SkillOrigin",
       "SkillReferenceSource",
       "SkillReferenceStatus",
@@ -77,13 +84,22 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "aiSkillInvoke",
       "aiSkillRender",
       "assertNever",
+      "canAdminTenant",
       "checkAgent",
       "commandNameMatchesAny",
       "definePlugin",
       "fnmatchCase",
       "holdsSecrets",
+      "isSecretRef",
+      "liveClock",
+      "modulesOf",
+      "newApiTokenRecord",
+      "newSecretKeyRow",
+      "newSecretRow",
+      "openStorage",
       "parseAgentYaml",
       "parseRemoteUrl",
+      "parseSecretRef",
       "probeGitAsync",
       "readRemotes",
       "registerAssignmentOptions",
@@ -154,6 +170,25 @@ const same =
   commandNameMatchesAny === SrcCommandNameMatchesAny && syncCall === SrcSyncCall &&
   SkillOrigin === SrcSkillOrigin && EXTERNAL_SKILL_ORIGINS === SrcExternalSkillOrigins &&
   AiSkillSchema === SrcAiSkillSchema && aiSkillRender === SrcAiSkillRender;
+console.log(same ? "same" : "different");
+`);
+    expect(done.stderr).toBe("");
+    expect(done.stdout.trim()).toBe("same");
+  }, SPAWN_TIMEOUT_MS);
+
+  test("re-exports Wave 3 auth, secret and storage values unchanged", () => {
+    const done = run(`
+import {
+  AiCallerKind, AiCallerSchema, SecretError, parseSecretRef, isSecretRef, SecretScope,
+  newSecretRow, newSecretKeyRow, newApiTokenRecord, canAdminTenant, SessionForbidden,
+  SessionNotFound, SessionRefused, openStorage, liveClock, modulesOf,
+} from "${scoped("plugin-sdk")}";
+import { AiCallerKind as SrcCallerKind, AiCallerSchema as SrcCallerSchema } from "@agent-harness/core/Authoring";
+import { SecretError as SrcSecretError, parseSecretRef as SrcParseSecretRef, isSecretRef as SrcIsSecretRef } from "@agent-harness/sessions/secrets/SecretStore";
+import { SecretScope as SrcSecretScope, newSecretRow as SrcNewSecretRow, newSecretKeyRow as SrcNewSecretKeyRow, newApiTokenRecord as SrcNewApiTokenRecord, canAdminTenant as SrcCanAdminTenant, SessionForbidden as SrcSessionForbidden, SessionNotFound as SrcSessionNotFound, SessionRefused as SrcSessionRefused } from "@agent-harness/sessions/Authoring";
+import { openStorage as SrcOpenStorage } from "@agent-harness/storage/Storage";
+import { liveClock as SrcLiveClock, modulesOf as SrcModulesOf } from "@agent-harness/kernel/Authoring";
+const same = AiCallerKind === SrcCallerKind && AiCallerSchema === SrcCallerSchema && SecretError === SrcSecretError && parseSecretRef === SrcParseSecretRef && isSecretRef === SrcIsSecretRef && SecretScope === SrcSecretScope && newSecretRow === SrcNewSecretRow && newSecretKeyRow === SrcNewSecretKeyRow && newApiTokenRecord === SrcNewApiTokenRecord && canAdminTenant === SrcCanAdminTenant && SessionForbidden === SrcSessionForbidden && SessionNotFound === SrcSessionNotFound && SessionRefused === SrcSessionRefused && openStorage === SrcOpenStorage && liveClock === SrcLiveClock && modulesOf === SrcModulesOf;
 console.log(same ? "same" : "different");
 `);
     expect(done.stderr).toBe("");
@@ -304,6 +339,47 @@ describe("the plugin SDK declarations", () => {
       "ICommandEntry",
       "ICommandContext",
       "ICommandOutcome",
+      "IClock",
+      "IAuthService",
+      "ISecretsService",
+      "IStorageService",
+      "IAuth",
+      "IAuthCredential",
+      "IAuthRefusal",
+      "IAuthResult",
+      "IAuthenticator",
+      "ITokenLimits",
+      "AuthRefusalCode",
+      "AuthScope",
+      "ISecretProvider",
+      "ISecretRedactor",
+      "ISecretRef",
+      "ISecretScope",
+      "ISecretStore",
+      "SecretError",
+      "SecretErrorCode",
+      "SecretScope",
+      "SecretRow",
+      "SecretMeta",
+      "SecretKeyRow",
+      "newSecretRow",
+      "newSecretKeyRow",
+      "newApiTokenRecord",
+      "ApiToken",
+      "ApiTokenInfo",
+      "SessionForbidden",
+      "SessionNotFound",
+      "SessionRefused",
+      "SessionEnv",
+      "ISessionUnitOfWork",
+      "StorageCapabilities",
+      "StorageOptions",
+      "IStorage",
+      "openStorage",
+      "liveClock",
+      "modulesOf",
+      "AiCallerKind",
+      "AiCallerSchema",
     ]) {
       expect(text).toContain(name);
     }
@@ -338,6 +414,12 @@ describe("the plugin SDK declarations", () => {
     expect(text).toContain("systemOf(chosenPrompt");
     expect(text).toContain("export declare function parseAgentYaml");
     expect(text).toContain("export declare function aiSkillInvoke");
+    expect(text).toContain("export interface IAuthCredential");
+    expect(text).toContain("export declare class SecretError");
+    expect(text).toContain("export interface IStorage");
+    expect(text).toContain("export declare function openStorage");
+    expect(text).toContain("export declare function liveClock");
+    expect(text).toContain("AiCallerKind");
   });
 
   test("release writes declarations and a types + default exports map", async () => {

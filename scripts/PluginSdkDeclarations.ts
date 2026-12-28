@@ -221,6 +221,263 @@ export interface IUserPromptsWorkspaceService {
   read(workspace: string): { readonly prompts: readonly IWorkspaceUserPrompt[]; readonly refused: readonly string[] };
 }
 
+export interface IClock {
+  now(): Date;
+  sleep(seconds: number): Promise<void>;
+  readonly timeZone?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Wave 3 infrastructure seams: auth, secrets and storage.
+// ---------------------------------------------------------------------------
+
+export interface IStorageService {
+  readonly kind: string;
+}
+
+export interface IAuthService {
+  readonly authenticators: readonly string[];
+  readonly auth: object;
+}
+
+export interface ISecretsService {
+  readonly schemes: readonly string[];
+  readonly store: object;
+}
+
+export declare function liveClock(ctx: Context): IClockService;
+export declare function modulesOf(ctx: Context): Readonly<Record<string, object>>;
+
+export declare const AiCallerKind: {
+  readonly User: "user";
+  readonly Service: "service";
+};
+export type AiCallerKind = (typeof AiCallerKind)[keyof typeof AiCallerKind];
+export declare const AiCallerSchema: IZodParse<AiCaller>;
+
+export interface IAuthCredential {
+  readonly kind: "bearer";
+  readonly token: string;
+  readonly source?: string | null;
+}
+
+export type AuthScope = string;
+
+export interface ITokenLimits {
+  readonly requestsPerMinute: number | null;
+  readonly maxOutputTokens: number | null;
+  readonly allowedModels: readonly string[] | null;
+  readonly dailyUsd: number | null;
+}
+
+export interface IAuthResult {
+  readonly ok: true;
+  readonly caller: AiCaller;
+  readonly tenant: string;
+  readonly scopes: readonly string[];
+  readonly tokenId: string | null;
+  readonly limits?: ITokenLimits;
+  readonly by: string;
+}
+
+export type AuthRefusalCode = "auth_invalid" | "token_expired" | "token_revoked";
+
+export interface IAuthRefusal {
+  readonly ok: false;
+  readonly code: AuthRefusalCode;
+  readonly message: string;
+}
+
+export interface IAuthenticator {
+  readonly name: string;
+  recognises(credential: IAuthCredential): boolean;
+  authenticate(credential: IAuthCredential): Promise<IAuthResult | IAuthRefusal>;
+}
+
+export interface IAuth {
+  authenticate(credential: IAuthCredential): Promise<IAuthResult | IAuthRefusal>;
+  authenticators(): readonly string[];
+}
+
+export interface ISecretRef {
+  readonly raw: string;
+  readonly scheme: string;
+  readonly path: string;
+}
+
+export declare function parseSecretRef(value: string): ISecretRef | null;
+export declare function isSecretRef(value: string): boolean;
+
+export interface ISecretScope {
+  readonly tenant: string;
+  readonly callerId?: string | null;
+}
+
+export interface ISecretProvider {
+  readonly scheme: string;
+  resolve(ref: ISecretRef, scope: ISecretScope): Promise<string | null>;
+}
+
+export interface ISecretStore {
+  resolve(ref: string | ISecretRef, scope: ISecretScope): Promise<string>;
+  tryResolve(ref: string | ISecretRef, scope: ISecretScope): Promise<string | null>;
+  schemes(): readonly string[];
+}
+
+export interface ISecretRedactor {
+  register(name: string, value: string): boolean;
+  scrub(text: string): string;
+}
+
+export type SecretErrorCode =
+  | "secret_not_found"
+  | "secret_store_unavailable"
+  | "bad_secret_reference"
+  | "plaintext_secret_refused"
+  | "gateway_sign_in_required";
+
+export declare class SecretError extends Error {
+  readonly code: SecretErrorCode;
+  constructor(code: SecretErrorCode, message: string);
+}
+
+export declare const SecretScope: { readonly Tenant: "tenant"; readonly User: "user" };
+export type SecretScope = (typeof SecretScope)[keyof typeof SecretScope];
+
+export interface SecretRow {
+  readonly id: string;
+  readonly tenant: string;
+  readonly scope: SecretScope;
+  readonly ownerId: string;
+  readonly name: string;
+  readonly ciphertext: string;
+  readonly nonce: string;
+  readonly keyVersion: number;
+  readonly createdBy: string;
+  readonly createdAt: Date | null;
+  readonly rotatedAt: Date | null;
+  readonly lastUsedAt: Date | null;
+}
+
+export type SecretMeta = Readonly<Pick<SecretRow, "ciphertext" | "nonce">>;
+
+export interface SecretKeyRow {
+  readonly tenant: string;
+  readonly keyVersion: number;
+  readonly wrappedKey: string;
+  readonly nonce: string;
+  readonly createdAt: Date | null;
+  readonly retiredAt: Date | null;
+}
+
+type SecretInit<T, K extends keyof T> = Pick<T, K> & Partial<Omit<T, K>>;
+
+export declare function newSecretRow(
+  init: SecretInit<SecretRow, "tenant" | "scope" | "ownerId" | "name" | "ciphertext" | "nonce" | "keyVersion" | "createdBy">,
+): SecretRow;
+
+export declare function newSecretKeyRow(
+  init: SecretInit<SecretKeyRow, "tenant" | "keyVersion" | "wrappedKey" | "nonce">,
+): SecretKeyRow;
+
+export interface ApiToken {
+  readonly id: string;
+  readonly tenant: string;
+  readonly callerId: string;
+  readonly callerKind: AiCallerKind;
+  readonly callerName: string | null;
+  readonly name: string;
+  readonly secretHash: string;
+  readonly pepperVersion: number;
+  readonly scopes: readonly string[];
+  readonly createdBy: string;
+  readonly createdAt: Date | null;
+  readonly lastUsedAt: Date | null;
+  readonly expiresAt: Date | null;
+  readonly revokedAt: Date | null;
+  readonly requestsPerMinute: number | null;
+  readonly maxOutputTokens: number | null;
+  readonly allowedModels: readonly string[] | null;
+  readonly dailyUsd: number | null;
+}
+
+export type ApiTokenInfo = Readonly<Omit<ApiToken, "secretHash">>;
+
+export declare function newApiTokenRecord(
+  init: Pick<ApiToken, "id" | "tenant" | "callerId" | "callerKind" | "name" | "secretHash" | "scopes" | "createdBy"> &
+    Partial<Omit<ApiToken, "id" | "tenant" | "callerId" | "callerKind" | "name" | "secretHash" | "scopes" | "createdBy">>,
+): ApiToken;
+
+export declare class SessionForbidden extends Error {
+  readonly code: string;
+  constructor(code: string, message: string, detail?: Readonly<Record<string, unknown>> | null);
+}
+
+export declare class SessionNotFound extends Error {
+  readonly code: string;
+  constructor(code: string, message: string);
+}
+
+export declare class SessionRefused extends Error {
+  readonly code: string;
+  constructor(code: string, message: string);
+}
+
+export declare function canAdminTenant(
+  policy: { readonly visibility(caller: AiCaller): { readonly everything: boolean; readonly tenant: string | null } },
+  caller: AiCaller,
+  tenant: string,
+): boolean;
+
+export interface SessionEnv {
+  readonly uow: ISessionUnitOfWork;
+  readonly [key: string]: unknown;
+}
+
+export type StorageCapabilities = {
+  readonly rowLocks: boolean;
+  readonly skipLocked: boolean;
+  readonly concurrentUnits: boolean;
+  readonly multiProcess: boolean;
+};
+
+export type StorageOptions = {
+  readonly clock?: IClock;
+  readonly allowDowngrade?: boolean;
+  readonly busyMs?: number;
+  readonly immediate?: boolean;
+  readonly modules?: Readonly<Record<string, object>>;
+  readonly poolSize?: number;
+  readonly warn?: (message: string) => void;
+  readonly schema?: string;
+  readonly vectorIndex?: "brute_force" | "pgvector";
+  readonly pgvectorDimensions?: readonly number[];
+};
+
+export type ReadUnitMode = "snapshot" | "autocommit";
+
+export interface ISessionUnitOfWork extends AsyncDisposable {
+  readonly apiTokens?: unknown;
+  afterCommit?(fn: () => void): void;
+  commit(): Promise<void>;
+  outside<T>(fn: () => Promise<T>): Promise<T>;
+  rollback(): Promise<void>;
+  readonly [repository: string]: unknown;
+}
+
+export interface IStorage extends AsyncDisposable {
+  readonly orm: string;
+  readonly database: string;
+  readonly capabilities: StorageCapabilities;
+  createSchema(): Promise<void>;
+  unitOfWork(label?: string): Promise<ISessionUnitOfWork>;
+  readOnlyUnit?(label?: string, mode?: ReadUnitMode): Promise<ISessionUnitOfWork>;
+  eventWake?(onWake: () => void, onState?: (listening: boolean) => void): Promise<() => void>;
+  close(): Promise<void>;
+}
+
+export declare function openStorage(url?: string, options?: StorageOptions): Promise<IStorage>;
+
 export interface IClockService {
   now(): Date;
   sleep(seconds: number): Promise<void>;
@@ -798,12 +1055,6 @@ export declare const HookDecisionKind: {
   readonly Defer: "defer";
 };
 export type HookDecisionKind = (typeof HookDecisionKind)[keyof typeof HookDecisionKind];
-
-interface IClock {
-  now(): Date;
-  sleep(seconds: number): Promise<void>;
-  readonly timeZone?: string;
-}
 
 export declare class SystemClock implements IClock {
   now(): Date;

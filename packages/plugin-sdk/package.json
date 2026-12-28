@@ -18,7 +18,9 @@
     "@agent-harness/core": "workspace:*",
     "@agent-harness/kernel": "workspace:*",
     "@agent-harness/project-git": "workspace:*",
-    "@agent-harness/protocol": "workspace:*"
+    "@agent-harness/protocol": "workspace:*",
+    "@agent-harness/sessions": "workspace:*",
+    "@agent-harness/storage": "workspace:*"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

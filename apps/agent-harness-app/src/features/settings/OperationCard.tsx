@@ -53,13 +53,11 @@ function OptionRow({ field, scope, value, onChange, defaults }: Edit & { field: 
   );
 }
 
-/** Compaction holds no model, prompt or budget of its own (Summaries holds them): its card lists the options the Compaction view does not already have as rows. */
-export const COMPACTION_CARD_OPTIONS: ReadonlySet<string> = new Set(["strategy", "window_tokens"]);
-/** The Compaction card has no run history and no prompt of its own. */
+/** Compaction's switch and options are rows of the Compaction section, so its card holds the model and the token limit, and no run history. */
 export const isCompaction = (aspect: CatalogueAspect): boolean => aspect.id === OPERATIONS["compaction.context"].aspect;
 
 type FieldsProps = Edit & {
-  optionsOnly?: ReadonlySet<string>;
+  noSwitch?: boolean;
   scope: OperationScope;
   allowed: readonly string[];
   implemented: readonly string[];
@@ -70,15 +68,14 @@ type FieldsProps = Edit & {
   prefix: string;
 };
 
-function ScopeFields({ scope, value, onChange, allowed, implemented, defaults, optionsSchema, optionDefaults, enabledByDefault, prefix, optionsOnly }: FieldsProps) {
+function ScopeFields({ scope, value, onChange, allowed, implemented, defaults, optionsSchema, optionDefaults, enabledByDefault, prefix, noSwitch = false }: FieldsProps) {
   const enabled = readField(value, scope, OperationField.Enabled);
   const budget = readField(value, scope, OperationField.Budget);
   const tokens = isDict(budget) && typeof budget["max_tokens"] === "number" ? budget["max_tokens"] : undefined;
-  const fields = optionFieldsOf(optionsSchema).filter((field) => optionsOnly === undefined || optionsOnly.has(field.path[0] ?? ""));
+  const fields = optionFieldsOf(optionsSchema);
   return (
     <SettingsGroup label={`${prefix} settings`}>
-      {optionsOnly !== undefined ? <p className="text-sm text-muted-foreground">Model, prompt and limit: see Summaries.</p> : null}
-      {optionsOnly !== undefined ? null : <SettingsRow
+      {noSwitch ? null : <SettingsRow
         label="Enabled"
         description={`Default: ${enabledByDefault ? "on" : "off"}`}
         {...(enabled === undefined ? {} : { source: <Button type="button" variant="link" size="xs" className="h-auto w-fit p-0" onClick={() => onChange(setEnabled(value, scope, undefined))}>Reset</Button> })}
@@ -86,10 +83,10 @@ function ScopeFields({ scope, value, onChange, allowed, implemented, defaults, o
         <Switch aria-label={`${prefix} enabled`} checked={typeof enabled === "boolean" ? enabled : enabledByDefault} onCheckedChange={(checked) => onChange(setEnabled(value, scope, checked))} />
         {enabled === undefined || enabled === enabledByDefault ? <DefaultMark /> : null}
       </SettingsRow>}
-      {optionsOnly !== undefined ? null : <SettingsRow label="Models" description="Tried top to bottom." below={<ExecutorChain scope={scope} value={value} onChange={onChange} allowed={allowed} implemented={implemented} defaults={defaults} />} />}
-      {optionsOnly !== undefined ? null : <SettingsRow label="Token limit" description="Most tokens one run may use.">
+      <SettingsRow label="Models" description="Tried top to bottom." below={<ExecutorChain scope={scope} value={value} onChange={onChange} allowed={allowed} implemented={implemented} defaults={defaults} />} />
+      <SettingsRow label="Token limit" description="Most tokens one run may use.">
         <NumberBox label={`${prefix} token budget`} value={tokens} integer min={1} placeholder="Session limit" onChange={(next) => onChange(setBudget(value, scope, next))} />
-      </SettingsRow>}
+      </SettingsRow>
       {fields.map((field) => (
         <OptionRow key={pathKey(field.path)} field={field} scope={scope} value={value} onChange={onChange} defaults={optionDefaults} />
       ))}
@@ -108,8 +105,9 @@ function OperationFields({ aspect, operation, value, onChange }: Edit & { aspect
       allowed={operation.endpoints}
       implemented={operation.implementedEndpoints}
       defaults={operation.defaultExecutors}
-      optionsSchema={operation.inheritsAspectOptions ? {} : (operation.optionsSchema as Dict)}
-      {...(isCompaction(aspect) ? { optionsOnly: COMPACTION_CARD_OPTIONS } : {})}
+      // A turn summary has no timing to choose: it runs when compaction starts.
+      optionsSchema={operation.inheritsAspectOptions || operation.id === OPERATIONS["summaries.turn"].id ? {} : (operation.optionsSchema as Dict)}
+      noSwitch={isCompaction(aspect)}
       optionDefaults={operation.optionDefaults as Dict}
       enabledByDefault={operation.enabledByDefault}
       prefix={operationLabel(operation)}

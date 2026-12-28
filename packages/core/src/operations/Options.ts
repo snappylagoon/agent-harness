@@ -35,6 +35,11 @@ export const APPLY_CHECKPOINTS = {
 export type ApplyCheckpoints = (typeof APPLY_CHECKPOINTS)[keyof typeof APPLY_CHECKPOINTS];
 export const ApplyCheckpointsSchema = z.enum(APPLY_CHECKPOINTS);
 
+/** What starts a compaction: a share of the model's window, or a fixed number of input tokens. */
+export const TRIGGER_MODE = { Window: "window", EveryTokens: "every_tokens" } as const;
+export type TriggerMode = (typeof TRIGGER_MODE)[keyof typeof TRIGGER_MODE];
+export const TriggerModeSchema = z.enum(TRIGGER_MODE);
+
 const RegistryLabelSchema = z.strictObject({ name: z.string().min(1), description: z.string() }).readonly();
 
 export const DEFAULT_MEMORY_KINDS: readonly string[] = ["fact", "preference", "decision", "procedure"];
@@ -78,6 +83,12 @@ export const GuidanceOptionsSchema = sparseObject({
 }).readonly();
 
 export const CompactionOptionsSchema = sparseObject({
+  trigger_mode: TriggerModeSchema.describe("What starts a compaction: window (a share of the model's input limit) or every_tokens (a fixed input size).").optional(),
+  trigger_ratio: z.number().min(0.3).max(0.95).describe("Share of the model's input limit for the window mode (0.3 to 0.95).").optional(),
+  trigger_tokens: z.number().int().min(1).describe("Input tokens for the every_tokens mode. Required with that mode.").optional(),
+  recent_tokens: z.number().int().min(1).describe("Recent content kept as it is, by size.").optional(),
+  long_turn_tokens: z.number().int().min(1).describe("A turn over this size is a long turn: it gets a turn summary.").optional(),
+  block_max_tokens: z.number().int().min(1).describe("Largest compact block.").optional(),
   strategy: HistoryStrategySchema.describe("How earlier conversation history is trimmed: summarize compacts older turns into a summary; window drops turns outside a token window.").optional(),
   window_tokens: z.number().int().min(1).describe("Maximum history tokens kept when strategy is window.").optional(),
   summarize_over_tokens: z.number().int().min(1).describe("Optional fixed token cap in addition to the active model's context window ratio. Blank follows the model's context window.").optional(),
@@ -86,7 +97,17 @@ export const CompactionOptionsSchema = sparseObject({
   keep_recent_batches: z.number().int().min(1).describe("Recent tool-call batches kept verbatim when compacting inside a single long turn.").optional(),
   apply_checkpoints: ApplyCheckpointsSchema.describe("When a stored checkpoint replaces the turns it covers: on_threshold only once the history is over the size threshold; on_cadence as soon as a checkpoint is ready, at the next turn start. Default on_threshold.").optional(),
   prune_tool_outputs: z.boolean().describe("Cut tool results older than the recent batches, and drop repeated skill payloads, before a summary is made. Default off.").optional(),
-}).readonly();
+})
+  .superRefine((options, ctx) => {
+    if (options.trigger_mode !== TRIGGER_MODE.EveryTokens) return;
+    const { trigger_tokens: trigger, recent_tokens: recent, block_max_tokens: block } = options;
+    if (trigger === undefined) {
+      ctx.addIssue({ code: "custom", path: ["trigger_tokens"], message: `trigger_tokens is required when trigger_mode is ${TRIGGER_MODE.EveryTokens}` });
+    } else if (recent !== undefined && block !== undefined && recent + block >= trigger) {
+      ctx.addIssue({ code: "custom", path: ["trigger_tokens"], message: "recent_tokens plus block_max_tokens leaves no free space below trigger_tokens" });
+    }
+  })
+  .readonly();
 
 export const SessionSummaryOptionsSchema = sparseObject({
   every_turns: z.number().int().min(1).describe("Store a background checkpoint summary once this many turns are not yet covered by one. Blank: not by turn count.").optional(),

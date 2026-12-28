@@ -1,7 +1,7 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
 
 import { AssignmentReviewMode } from "@agent-harness/core/AssignmentReview";
-import { APPLY_CHECKPOINTS } from "@agent-harness/core/operations/Options";
+import { OPERATIONS } from "@agent-harness/core/OperationContracts";
 import { show } from "../../lib/Json";
 
 
@@ -39,35 +39,29 @@ export const MEMORY_LABELS_PATH = "operations.memory.options.labels.mode";
 export const MEMORY_ENABLED_PATH = "operations.memory.enabled";
 export const AUTO_RENAME_PATH = "operations.title.enabled";
 export const SUMMARIES_ENABLED_PATH = "operations.summaries.enabled";
-export const COMPACTION_ENABLED_PATH = "operations.summaries.operations.session.enabled";
+export const COMPACTION_ENABLED_PATH = "operations.compaction.enabled";
 export const COMPACTION_OPTIONS_PATH = "operations.compaction.options";
-export const COMPACTION_OVER_TOKENS_PATH = `${COMPACTION_OPTIONS_PATH}.summarize_over_tokens`;
-export const COMPACTION_KEEP_BATCHES_PATH = `${COMPACTION_OPTIONS_PATH}.keep_recent_batches`;
-export const COMPACTION_OVER_RATIO_PATH = `${COMPACTION_OPTIONS_PATH}.over_ratio`;
-export const COMPACTION_KEEP_TURNS_PATH = `${COMPACTION_OPTIONS_PATH}.keep_recent_turns`;
-export const COMPACTION_APPLY_CHECKPOINTS_PATH = `${COMPACTION_OPTIONS_PATH}.apply_checkpoints`;
+export const COMPACTION_MODE_PATH = `${COMPACTION_OPTIONS_PATH}.trigger_mode`;
+export const COMPACTION_RATIO_PATH = `${COMPACTION_OPTIONS_PATH}.trigger_ratio`;
+export const COMPACTION_TOKENS_PATH = `${COMPACTION_OPTIONS_PATH}.trigger_tokens`;
+export const COMPACTION_RECENT_PATH = `${COMPACTION_OPTIONS_PATH}.recent_tokens`;
+export const COMPACTION_LONG_TURN_PATH = `${COMPACTION_OPTIONS_PATH}.long_turn_tokens`;
+export const COMPACTION_BLOCK_PATH = `${COMPACTION_OPTIONS_PATH}.block_max_tokens`;
 export const TURN_SUMMARY_ENABLED_PATH = "operations.summaries.operations.turn.enabled";
 
-export const DEFAULT_COMPACTION_OVER_RATIO = 0.7;
-export const DEFAULT_COMPACTION_APPLY_CHECKPOINTS = APPLY_CHECKPOINTS.OnThreshold;
-export const DEFAULT_COMPACTION_KEEP_TURNS = 2;
-export const DEFAULT_COMPACTION_KEEP_BATCHES = 3;
+export const COMPACTION_DEFAULTS = OPERATIONS["compaction.context"].optionDefaults;
 
-/** A compaction option as stored: under compaction, or, in older settings, under the session summary (the aspect options, then the session override). The new key wins. */
+/** A compaction option as stored. The operation's own value wins over the aspect's, as at run time. */
 export function compactionOptionOf(config: Record<string, unknown> | null | undefined, field: string): unknown {
-  const operations = record(record(config)["operations"]);
-  const summaries = record(operations["summaries"]);
-  const own = record(record(record(operations["compaction"])["operations"])["context"]);
-  const candidates = [record(operations["compaction"])["options"], own["options"], summaries["options"], record(record(summaries["operations"])["session"])["options"]];
-  return candidates.map((options) => record(options)[field]).find((value) => value !== undefined && value !== null);
+  const compaction = record(record(record(config)["operations"])["compaction"]);
+  const own = record(record(compaction["operations"])["context"]);
+  return [own["options"], compaction["options"]].map((options) => record(options)[field]).find((value) => value !== undefined && value !== null);
 }
 
-/** Compaction is its own switch: the summaries master switch can turn it off, but its own value decides when the master is on or unset. */
+/** Compaction is on unless its own switch turns it off. */
 export function compactionEnabledOf(config: Record<string, unknown> | null | undefined): boolean {
-  const summaries = record(record(record(config)["operations"])["summaries"]);
-  if (summaries["enabled"] === false) return false;
-  const own = record(record(summaries["operations"])["session"])["enabled"];
-  return typeof own === "boolean" ? own : summaries["enabled"] === true;
+  const compaction = record(record(record(config)["operations"])["compaction"]);
+  return compaction["enabled"] !== false && record(record(compaction["operations"])["context"])["enabled"] !== false;
 }
 
 export const ASSIGNMENT_REVIEW_PATH = "assignment.review";

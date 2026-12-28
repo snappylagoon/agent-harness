@@ -15,6 +15,7 @@ import {
   CompactionOptionsSchema,
   SessionSummaryOptionsSchema,
   TitleOptionsSchema,
+  TRIGGER_MODE,
   TurnSummaryOptionsSchema,
   CommitSummaryOptionsSchema,
 } from "./Options";
@@ -161,10 +162,20 @@ const ENTRIES = [
     prompt: "op_summaries_session",
     endpoints: [Chat],
     defaults: {},
-    enabled: false,
+    enabled: true,
     inherits: true,
     options: CompactionOptionsSchema,
-    optionDefaults: { over_ratio: 0.7, keep_recent_turns: 2, keep_recent_batches: 3 },
+    optionDefaults: {
+      trigger_mode: TRIGGER_MODE.Window,
+      trigger_ratio: 0.95,
+      recent_tokens: 8_000,
+      long_turn_tokens: 8_000,
+      block_max_tokens: 4_000,
+      // Read by the compaction graph until it moves to the options above.
+      over_ratio: 0.7,
+      keep_recent_turns: 2,
+      keep_recent_batches: 3,
+    },
   }),
   entry({
     aspect: "summaries",

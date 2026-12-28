@@ -1,5 +1,5 @@
 import { AGENT_LIST, AGENT_START, APPLY_CHECKPOINTS, AiToolSchema, MCP_LOADING, McpErrorCode, REDACTED, SCRIPT_TOOL_NAMES, SCRIPT_TOOL_PREFIX, scrubMcpEnvValue, scrubMcpHeaders, scrubText, scrubUrl } from "@agent-harness/core";
-import { AiAgent, AiAgentConfigSchema, AiOwnTools, AiToolAccess, AiToolErrorKind, AiToolFailure, AiToolSpecSchema, AiToolUnion, HookEvent, HookKind, HostedTool, LocalRuntime, McpRuntime, SCRIPT_TOOL_TRUST, ScreenedRuntime, TOOL_NAME_SEPARATOR, aiToolError, aiToolListEverything, mcpHttp, mcpStdio, operationSettings } from "@agent-harness/agent";
+import { AiAgent, AiAgentConfigSchema, createToolInputValidator, AiOwnTools, AiToolAccess, AiToolErrorKind, AiToolFailure, AiToolSpecSchema, AiToolUnion, HookEvent, HookKind, HostedTool, LocalRuntime, McpRuntime, SCRIPT_TOOL_TRUST, ScreenedRuntime, TOOL_NAME_SEPARATOR, aiToolError, aiToolListEverything, mcpHttp, mcpStdio, operationSettings } from "@agent-harness/agent";
 import { defaultGraph } from "@agent-harness/agent/default/graphs/index";
 import { KEEP_RECENT_BATCHES, KEEP_RECENT_TURNS, OVER_RATIO } from "@agent-harness/agent/default/Defaults";
 import { Compact, GENERATE } from "@agent-harness/agent/default/nodes/index";
@@ -15,6 +15,7 @@ import type { AgentHostBindings, McpHostBindings, ScriptToolsHostBindings } from
 export const agentBindings = {
   AiAgent,
   AiAgentConfigSchema,
+  createToolInputValidator,
   operationSettings,
   ScreenedRuntime,
   defaultGraph,

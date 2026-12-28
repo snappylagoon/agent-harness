@@ -315,6 +315,8 @@ export type { BrowserDriver } from "./tools/CandidateView";
 export { MAIN_CHECKOUT_IN_TASK, bashUnasked, spillFolderOf } from "./tools/Bash";
 export type { BashSession } from "./tools/Bash";
 export { BASH_INSIDE_FOLDER, writesInsideFolder } from "./tools/ShellWrites";
+export { createToolInputValidator } from "./tools/InputCheck";
+export type { ToolInputValidator } from "./tools/InputCheck";
 export type { TaskCheckout } from "./tools/Bash";
 export { classifyCommand, namesSecretPath } from "./tools/ShellRisk";
 export type { ShellRisk, ShellVerdict } from "./tools/ShellRisk";

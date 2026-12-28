@@ -8,6 +8,7 @@ export const agentHostBindingNames = [
   "SKILLS_TOOL", "AiToolUnion", "registryClient", "resolveModel", "AiToolSchema",
   "AiToolAccess", "AiToolErrorKind", "AiToolSpecSchema", "aiToolCompleted",
   "aiToolFailed", "aiToolFailedWith", "aiToolListLists", "approvalFor", "ToolCallFailed",
+  "createToolInputValidator",
 ] as const satisfies readonly (keyof AgentHostBindings)[];
 // Make additions to the SDK contract an explicit integration decision.
 type MissingBinding = Exclude<keyof AgentHostBindings, typeof agentHostBindingNames[number]>;

@@ -1,8 +1,4 @@
 import type { Context, IToolEntry, AiToolAccess, AiToolInvocation, AiToolList, AiToolOutcome, AiToolSpec, AiUnaskedCall, IAiToolRuntime } from "@agent-harness/plugin-sdk";
-import Ajv from "ajv";
-import type { ValidateFunction } from "ajv";
-import Ajv2019 from "ajv/dist/2019";
-import Ajv2020 from "ajv/dist/2020";
 import { getAgentBindings } from "./HostBindings";
 
 const EMPTY_SCHEMA = { type: "object", properties: {}, additionalProperties: true };
@@ -24,25 +20,7 @@ class BadToolSchema extends Error {}
 export class RegistryToolRuntime implements IAiToolRuntime {
   readonly name = "registry";
 
-  private readonly validators = new Map<string, { readonly schema: unknown; readonly validate: ValidateFunction }>();
-
-  private readonly ajv = new Ajv({ strict: false, allErrors: true });
-  private readonly ajv2019 = new Ajv2019({ strict: false, allErrors: true });
-  private readonly ajv2020 = new Ajv2020({ strict: false, allErrors: true });
-
-  private checkerFor(schema: Record<string, unknown>): Ajv | Ajv2019 | Ajv2020 {
-    const declared = typeof schema["$schema"] === "string" ? schema["$schema"] : "";
-    if (declared === "" || declared.includes("draft-07")) {
-      return this.ajv;
-    }
-    if (declared.includes("2019-09")) {
-      return this.ajv2019;
-    }
-    if (declared.includes("2020-12")) {
-      return this.ajv2020;
-    }
-    throw new BadToolSchema(`unsupported $schema '${declared}'`);
-  }
+  private inputValidator: ((schema: object) => (input: unknown) => string | undefined) | undefined;
 
   constructor(
     private readonly ctx: Context,
@@ -80,22 +58,16 @@ export class RegistryToolRuntime implements IAiToolRuntime {
     return specs;
   }
 
-  private checked(id: string, entry: IToolEntry, input: Record<string, unknown>): string | null {
-    const schema = entry.inputSchema ?? EMPTY_SCHEMA;
-    const checker = this.checkerFor(schema as Record<string, unknown>);
-    let known = this.validators.get(id);
-    if (known === undefined || known.schema !== schema) {
-      try {
-        known = { schema, validate: checker.compile(schema as object) };
-      } catch (error) {
-        throw new BadToolSchema(error instanceof Error ? error.message : String(error));
-      }
-      this.validators.set(id, known);
+  private checked(entry: IToolEntry, input: Record<string, unknown>): string | null {
+    const schema = (entry.inputSchema ?? EMPTY_SCHEMA) as object;
+    const validateSchema = this.inputValidator ?? (this.inputValidator = getAgentBindings().createToolInputValidator());
+    let validate: (input: unknown) => string | undefined;
+    try {
+      validate = validateSchema(schema);
+    } catch (error) {
+      throw new BadToolSchema(error instanceof Error ? error.message : String(error));
     }
-    if (known.validate(input)) {
-      return null;
-    }
-    return checker.errorsText(known.validate.errors, { dataVar: "input" });
+    return validate(input) ?? null;
   }
 
   unasked(call: AiUnaskedCall): boolean {
@@ -117,7 +89,7 @@ export class RegistryToolRuntime implements IAiToolRuntime {
     }
     let wrong: string | null;
     try {
-      wrong = this.checked(call.tool, entry, call.input);
+      wrong = this.checked(entry, call.input);
     } catch (error) {
       if (error instanceof BadToolSchema) {
         return aiToolFailedWith(AiToolErrorKind.Target, "bad_schema", `the schema of '${call.tool}' cannot be used: ${error.message}`);

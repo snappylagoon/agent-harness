@@ -1,0 +1,68 @@
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+
+import { CORDIS, SDK_DECLARATION_FILE, sdkDeclarations } from "./PluginSdkDeclarations";
+
+export { CORDIS } from "./PluginSdkDeclarations";
+
+export const SDK_ENTRY = "packages/plugin-sdk/src/index.ts";
+export const SDK_OUT = "dist/plugin-sdk";
+export const SDK_NAME = "@agent-harness/plugin-sdk";
+
+export async function bundleSdk(): Promise<string> {
+  const result = await Bun.build({
+    entrypoints: [resolve(SDK_ENTRY)],
+    target: "bun",
+    format: "esm",
+    // The host owns the one Cordis runtime: keep it external so the SDK never
+    // ships a second copy. Everything else (kernel's definePlugin, core's clock)
+    // is inlined, so the artifact is one file a consumer can link without the
+    // `repo` condition and without resolving the private workspace packages.
+    external: [CORDIS],
+  });
+  if (!result.success || result.outputs.length === 0) {
+    throw new Error(`bundle of ${SDK_ENTRY} failed: ${result.logs.map((log) => log.message).join("; ")}`);
+  }
+  return await result.outputs[0]!.text();
+}
+
+export function sdkPackageManifest(): string {
+  return `${JSON.stringify({
+    name: SDK_NAME,
+    version: JSON.parse(readFileSync("packages/plugin-sdk/package.json", "utf8")).version,
+    type: "module",
+    // `types` resolves the self-contained declarations, `default` the bundled
+    // runtime, so both a type-checking and a runtime consumer read the package
+    // through its single public entry.
+    exports: { ".": { types: `./${SDK_DECLARATION_FILE}`, default: "./index.js" } },
+    peerDependencies: { [CORDIS]: "^4.1.0" },
+  }, null, 2)}\n`;
+}
+
+export async function runRelease(out: string, log: (line: string) => void = console.log): Promise<void> {
+  const started = Date.now();
+  const stamp = (step: string): void => log(`[${((Date.now() - started) / 1000).toFixed(1)}s] ${step}`);
+  stamp(`bundle ${SDK_ENTRY}`);
+  const text = await bundleSdk();
+  const dir = resolve(out);
+  mkdirSync(dir, { recursive: true });
+  stamp(`write index.js`);
+  writeFileSync(join(dir, "index.js"), text);
+  stamp(`write ${SDK_DECLARATION_FILE}`);
+  writeFileSync(join(dir, SDK_DECLARATION_FILE), sdkDeclarations());
+  stamp(`write package.json`);
+  writeFileSync(join(dir, "package.json"), sdkPackageManifest());
+  stamp(`done -> ${relative(process.cwd(), dir) || "."}`);
+}
+
+async function main(): Promise<void> {
+  const out = process.argv[2] ?? SDK_OUT;
+  await runRelease(out);
+}
+
+if (import.meta.main) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  });
+}

@@ -1,0 +1,13 @@
+export { Service, Context, definePlugin } from "@agent-harness/kernel/Authoring";
+export { PluginCapability } from "@agent-harness/kernel/Authoring";
+export { registerAssignmentOptions } from "@agent-harness/kernel/Authoring";
+export { registerHook } from "@agent-harness/kernel/Authoring";
+export type { IClockService, IToolCall, IToolEntry } from "@agent-harness/kernel/Authoring";
+export type { IHookLookups } from "@agent-harness/kernel/Authoring";
+export type { IPlugin } from "@agent-harness/kernel/Authoring";
+export { SystemClock, ManualClock } from "@agent-harness/core/Clock";
+export { ISSUE_WRITE, IssueState } from "@agent-harness/core/Issues";
+export { yamlText } from "@agent-harness/core/Yaml";
+export { assertNever } from "@agent-harness/protocol/Never";
+export { holdsSecrets, SEARCH_SKIPPED } from "@agent-harness/agent/Authoring";
+export { HookDecisionKind } from "@agent-harness/agent/Authoring";

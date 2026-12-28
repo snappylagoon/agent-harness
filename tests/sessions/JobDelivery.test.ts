@@ -102,7 +102,7 @@ describe("a delivery that made a pending turn tells the host to run it", () => {
   test.each([
     [HarnessId.Antigravity, SessionJobDelivery.Steered],
     [HarnessId.Codex, SessionJobDelivery.Steered],
-    [HarnessId.ClaudeCode, SessionJobDelivery.NewTurn],
+    ["pi", SessionJobDelivery.NewTurn],
   ] as const)("a busy %s parent drains a result left unread when it finishes", async (harness, delivery) => {
     const world = await jobWorld("noted");
     const origin = await runningTurn(world);

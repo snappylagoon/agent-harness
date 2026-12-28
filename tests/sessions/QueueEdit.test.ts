@@ -40,7 +40,7 @@ async function busy() {
 }
 type World = Awaited<ReturnType<typeof busy>>;
 
-test.each([OWN_LOOP, HarnessId.Codex, HarnessId.Antigravity, HarnessId.Grok])("promotes a queued message for %s", async harness => {
+test.each([OWN_LOOP, HarnessId.Codex, HarnessId.ClaudeCode, HarnessId.Antigravity, HarnessId.Grok])("promotes a queued message for %s", async harness => {
   const w = await busy();
   const turn = (await w.uow.turns.get(w.turnId))!;
   turn.harness = harness;
@@ -64,7 +64,7 @@ describe("steering capability: one decision across every harness", () => {
     [HarnessId.Grok, HarnessId.Grok],
   ];
   const deferred: readonly (readonly [string, string, SteerDeferral])[] = [
-    ["Claude Code", HarnessId.ClaudeCode, SteerDeferral.Unverified],
+    ["Pi", "pi", SteerDeferral.Unverified],
     ["Pi", PI_HARNESS, SteerDeferral.Unverified],
     ["an unknown harness", "mystery", SteerDeferral.Unknown],
   ];
@@ -76,21 +76,21 @@ describe("steering capability: one decision across every harness", () => {
   });
   test("a request without a coding agent defaults to the built-in loop", () => {
     expect(steerCapability(null)).toEqual({ kind: SteerDelivery.Live, harness: OWN_LOOP });
-    expect(steerCapability({ agent: { harness: HarnessId.ClaudeCode } })).toEqual({ kind: SteerDelivery.Live, harness: OWN_LOOP });
+    expect(steerCapability({ agent: { harness: "pi" } })).toEqual({ kind: SteerDelivery.Live, harness: OWN_LOOP });
     expect(steerCapability(coding())).toEqual({ kind: SteerDelivery.Live, harness: OWN_LOOP });
   });
   const resolved: readonly (readonly [string, string, string, SteerCapability])[] = [
     [
       "resolved live over requested Claude Code",
-      HarnessId.ClaudeCode,
+      "pi",
       HarnessId.Codex,
       { kind: SteerDelivery.Live, harness: HarnessId.Codex },
     ],
     [
       "resolved Claude Code over requested live",
       HarnessId.Codex,
-      HarnessId.ClaudeCode,
-      { kind: SteerDelivery.NextTurn, harness: HarnessId.ClaudeCode, reason: SteerDeferral.Unverified },
+      "pi",
+      { kind: SteerDelivery.NextTurn, harness: "pi", reason: SteerDeferral.Unverified },
     ],
     [
       "resolved Pi over requested Grok",
@@ -111,9 +111,9 @@ describe("steering capability: one decision across every harness", () => {
 });
 
 describe("direct steer and promotion share the capability decision", () => {
-  const live = [OWN_LOOP, HarnessId.Codex, HarnessId.Antigravity, HarnessId.Grok];
+  const live = [OWN_LOOP, HarnessId.Codex, HarnessId.ClaudeCode, HarnessId.Antigravity, HarnessId.Grok];
   const deferred: readonly (readonly [string, string])[] = [
-    ["Claude Code", HarnessId.ClaudeCode],
+    ["Pi", "pi"],
     ["Pi", PI_HARNESS],
     ["an unknown harness", "mystery"],
   ];
@@ -168,8 +168,8 @@ describe("direct steer and promotion share the capability decision", () => {
   });
 
   const mismatched: readonly (readonly [string, string, string, boolean])[] = [
-    ["resolved Codex over requested Claude Code", HarnessId.ClaudeCode, HarnessId.Codex, true],
-    ["resolved Claude Code over requested Codex", HarnessId.Codex, HarnessId.ClaudeCode, false],
+    ["resolved Codex over requested Pi", "pi", HarnessId.Codex, true],
+    ["resolved Pi over requested Codex", HarnessId.Codex, "pi", false],
   ];
   test.each(mismatched)("promotion with %s follows the resolved harness", async (_name, requested, resolved, accepted) => {
     const w = await busy();

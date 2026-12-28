@@ -338,7 +338,7 @@ describe("every host delivery carries its typed origin", () => {
 
     const queued = await jobWorld("noted");
     const turn = await runningTurn(queued);
-    turn.harness = HarnessId.ClaudeCode;
+    turn.harness = "pi";
     await queued.uow.turns.save(turn);
     await queued.uow.commit();
     const job2 = await closedJob(queued, turn, { tool: "agent_start", childSessionId: child.session.id });

@@ -288,11 +288,12 @@ export class ClaudeCodeBinding implements IAiCliBinding {
     const mode = step.permissions ? aiPermissionSettingsEffectiveMode(step.permissions) : AiPermissionMode.Manual;
     const readOnly = step.toolAccess === AiToolAccess.Read || step.permissions?.shellProfile === AiShellProfile.ReadOnly;
     const streaming = this.streamInput(options);
+    const live = options.liveInput === true;
     const argv = [
       "-p",
-      ...(streaming === null && !context.turn.messages?.[0]?.content.some(part => part.kind === "file" && part.source.kind === "bytes" && part.mediaType.startsWith("image/"))
+      ...(!live && streaming === null && !context.turn.messages?.[0]?.content.some(part => part.kind === "file" && part.source.kind === "bytes" && part.mediaType.startsWith("image/"))
         ? []
-        : ["--input-format", "stream-json", ...(streaming?.replay ? ["--replay-user-messages"] : [])]),
+        : ["--input-format", "stream-json", ...(live || streaming?.replay ? ["--replay-user-messages"] : [])]),
       "--output-format",
       "stream-json",
       "--verbose",
@@ -408,7 +409,7 @@ export class ClaudeCodeBinding implements IAiCliBinding {
     const resuming = typeof options?.resume === "string" && options.resume !== "";
     const text = conversationPrompt(context, limits ?? (model === null ? undefined : documentedHarnessModelLimits(model)), { replayHistory: !resuming });
     const images = promptImages(context);
-    if (!images.length || this.streamInput(options ?? {}) !== null) return text;
+    if (!images.length || options?.liveInput === true || this.streamInput(options ?? {}) !== null) return text;
     // One user frame followed by EOF. This does not enable live steering.
     const identity = claudeSessionIdentity(options ?? {}) ?? { mode: ClaudeSessionMode.Ephemeral };
     return JSON.stringify(claudeUserMessageFrame(text, identity, undefined, images)) + "\n";
@@ -420,6 +421,9 @@ export class ClaudeCodeBinding implements IAiCliBinding {
     prompt: string,
     options: Readonly<Record<string, unknown>>,
   ): readonly string[] | null {
+    if (options.liveInput === true) {
+      return [JSON.stringify(claudeUserMessageFrame(prompt, { mode: ClaudeSessionMode.Ephemeral }, undefined, promptImages(context)))];
+    }
     const streaming = this.streamInput(options);
     return streaming === null ? null : [JSON.stringify(claudeUserMessageFrame(prompt, streaming.identity, undefined, promptImages(context)))];
   }
@@ -450,6 +454,7 @@ export class ClaudeCodeBinding implements IAiCliBinding {
       case "result":
         return this.result(row);
       case "rate_limit_event":
+      case "command_lifecycle":
         return [];
       default:
         return [{ type: "unrecognised", line, why: `unknown type '${row.type}'` }];
@@ -485,7 +490,7 @@ export class ClaudeCodeBinding implements IAiCliBinding {
           version: typeof row.claude_code_version === "string" ? row.claude_code_version : null,
           permissionMode: typeof row.permissionMode === "string" ? row.permissionMode : null,
         },
-        ...claudeRuntime(row),
+        ...claudeRuntime(row).map((event) => (event.type === "runtime" && event.update.kind === "settings" ? { ...event, update: { ...event.update, resolved: true } } : event)),
       ];
     }
     if (typeof subtype === "string" && NOISE_SYSTEM.has(subtype)) {

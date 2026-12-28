@@ -223,7 +223,7 @@ const STEER_DELIVERY: ReadonlyMap<string, SteerDelivery> = new Map<string, Steer
   [HarnessId.Codex, SteerDelivery.Live],
   [HarnessId.Antigravity, SteerDelivery.Live],
   [HarnessId.Grok, SteerDelivery.Live],
-  [HarnessId.ClaudeCode, SteerDelivery.NextTurn],
+  [HarnessId.ClaudeCode, SteerDelivery.Live],
   [PI_HARNESS, SteerDelivery.NextTurn],
 ]);
 

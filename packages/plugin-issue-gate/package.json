@@ -6,18 +6,14 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
-    "./IssueGate": "./src/IssueGate.ts",
-    "./*": {
-      "repo": "./src/*.ts"
-    }
+    "./IssueGate": "./src/IssueGate.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
-  "dependencies": {
-    "@agent-harness/agent": "workspace:*",
-    "@agent-harness/core": "workspace:*",
-    "@agent-harness/kernel": "workspace:*"
+  "peerDependencies": {
+    "@agent-harness/plugin-sdk": "^0.1.0",
+    "@deepseek-ai/cordis": "^4.1.0"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

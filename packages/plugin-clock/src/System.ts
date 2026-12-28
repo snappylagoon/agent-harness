@@ -1,7 +1,5 @@
-import { Service, definePlugin } from "@agent-harness/kernel";
-import type { Context, IClockService } from "@agent-harness/kernel";
-
-import { SystemClock } from "@agent-harness/core/Clock";
+import { Service, definePlugin, SystemClock } from "@agent-harness/plugin-sdk";
+import type { Context, IClockService } from "@agent-harness/plugin-sdk";
 
 export class SystemClockService extends Service implements IClockService {
   private readonly clock = new SystemClock();

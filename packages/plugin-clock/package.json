@@ -7,17 +7,14 @@
   "exports": {
     ".": "./src/index.ts",
     "./System": "./src/System.ts",
-    "./Manual": "./src/Manual.ts",
-    "./*": {
-      "repo": "./src/*.ts"
-    }
+    "./Manual": "./src/Manual.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
-  "dependencies": {
-    "@agent-harness/core": "workspace:*",
-    "@agent-harness/kernel": "workspace:*"
+  "peerDependencies": {
+    "@agent-harness/plugin-sdk": "^0.1.0",
+    "@deepseek-ai/cordis": "^4.1.0"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

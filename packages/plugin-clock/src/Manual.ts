@@ -1,7 +1,5 @@
-import { Service, definePlugin } from "@agent-harness/kernel";
-import type { Context, IClockService } from "@agent-harness/kernel";
-
-import { ManualClock } from "@agent-harness/core/Clock";
+import { Service, definePlugin, ManualClock } from "@agent-harness/plugin-sdk";
+import type { Context, IClockService } from "@agent-harness/plugin-sdk";
 
 export interface IManualClockOptions {
   readonly start?: string;

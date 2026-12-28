@@ -9,5 +9,14 @@
   "capabilities": [
     "hooks_gate",
     "assignment_options"
-  ]
+  ],
+  "entries": {
+    "IssueGate": {
+      "name": "issue-gate",
+      "capabilities": [
+        "hooks_gate",
+        "assignment_options"
+      ]
+    }
+  }
 }

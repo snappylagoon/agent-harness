@@ -6,5 +6,9 @@
   "author": "Agent Harness",
   "category": "other",
   "experimental": false,
-  "capabilities": []
+  "capabilities": [],
+  "entries": {
+    "System": { "name": "clock-system" },
+    "Manual": { "name": "clock-manual" }
+  }
 }

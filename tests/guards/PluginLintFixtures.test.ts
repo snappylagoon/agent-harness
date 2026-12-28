@@ -5,8 +5,7 @@
 // diagnostics, never by a rule id (the engine owns the policy ids).
 
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
@@ -15,6 +14,8 @@ import { lintPlugin } from "@agent-harness/plugin-lint/Plugin";
 import { lintManifest } from "@agent-harness/plugin-lint/Manifest";
 import { ENGINE_SCOPE, SDK_PACKAGE } from "@agent-harness/plugin-lint/Names";
 import type { Diagnostic, Finding } from "@agent-harness/plugin-lint/Types";
+
+import { pluginLintTempDir } from "./PluginLintTemp";
 
 
 type Files = Record<string, string>;
@@ -33,7 +34,7 @@ afterAll(() => {
 });
 
 function writeFixture(files: Files): string {
-  const root = mkdtempSync(join(tmpdir(), "plugin-lint-"));
+  const root = pluginLintTempDir("plugin-lint-");
   created.push(root);
   for (const [rel, content] of Object.entries(files)) {
     const full = join(root, rel);

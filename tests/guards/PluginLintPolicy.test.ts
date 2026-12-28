@@ -1,6 +1,5 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import {
@@ -15,6 +14,8 @@ import {
 } from "@agent-harness/plugin-lint/Plugin";
 import type { PluginPackageInfo } from "@agent-harness/plugin-lint/Plugin";
 import type { Finding } from "@agent-harness/plugin-lint/Types";
+
+import { pluginLintTempDir } from "./PluginLintTemp";
 
 
 const pkgInfo = (overrides: Partial<PluginPackageInfo> = {}): PluginPackageInfo => ({
@@ -37,7 +38,7 @@ const finding = (overrides: Partial<Finding> & { specifier: string }): Finding =
 });
 
 describe("the plugin lint import policy", () => {
-  const root = mkdtempSync(join(tmpdir(), "plugin-lint-policy-"));
+  const root = pluginLintTempDir("plugin-lint-policy-");
   afterAll(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, "src", "vendor", "plugin-sdk"), { recursive: true });
   writeFileSync(join(root, "src", "vendor", "plugin-sdk", "package.json"), JSON.stringify({ name: SDK_PACKAGE, exports: { ".": "./index.js" } }));
@@ -119,7 +120,7 @@ afterEach(() => {
 });
 
 function tempPlugin(files: Record<string, string>): string {
-  const root = mkdtempSync(join(tmpdir(), "plugin-lint-"));
+  const root = pluginLintTempDir("plugin-lint-");
   dirs.push(root);
   for (const [path, content] of Object.entries(files)) {
     const full = join(root, ...path.split("/"));

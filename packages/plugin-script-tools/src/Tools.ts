@@ -1,10 +1,10 @@
 import { dirname, join, resolve } from "node:path";
 
-import { SCRIPT_TOOL_NAMES, SCRIPT_TOOL_PREFIX } from "@agent-harness/core";
-import { HookDecisionKind, HookEvent, HookKind, SCRIPT_TOOL_TRUST } from "@agent-harness/agent";
-import type { IScriptToolsService, ISkillWriterService, ScriptToolTrust } from "@agent-harness/agent";
-import { definePlugin, PluginCapability, registerHook, registerTurnTools } from "@agent-harness/kernel";
-import { Service } from "@deepseek-ai/cordis";
+import { getScriptToolsBindings } from "./HostBindings";
+import { HookDecisionKind } from "@agent-harness/plugin-sdk";
+import type { IScriptToolsService, ISkillWriterService, ScriptToolTrust } from "@agent-harness/plugin-sdk";
+import { definePlugin, PluginCapability, registerHook } from "@agent-harness/plugin-sdk";
+import { Service } from "@agent-harness/plugin-sdk";
 
 import { SCRIPT_TOOL_GATE_MATCHER, scriptToolDecision } from "./Gate";
 import { MAX_EXPOSED_NAME } from "./Exposure";
@@ -18,7 +18,7 @@ import { createTool, deleteTool, relinkTool, updateTool } from "./Store";
 import type { IToolInput } from "./Store";
 import { lifecycleOf, setDisabled } from "./State";
 import { ToolTrust, TrustVerdict } from "./Trust";
-import type { IToolCall } from "@agent-harness/kernel";
+import type { IToolCall } from "@agent-harness/plugin-sdk";
 
 
 declare module "@deepseek-ai/cordis" {
@@ -85,6 +85,7 @@ export default definePlugin<IScriptToolsOptions>({
   inject: ["tools", "hooks", "turnTools"],
   capabilities: [PluginCapability.ContributeTools, PluginCapability.HooksGate, PluginCapability.TurnTools],
   apply(ctx, options) {
+    const { SCRIPT_TOOL_NAMES, SCRIPT_TOOL_PREFIX, SCRIPT_TOOL_TRUST, HookEvent, HookKind, registerTurnTools } = getScriptToolsBindings();
     const userDir = resolve(options.userDir);
     const trust = new ToolTrust(options.trustFile);
     const dataDir = resolve(options.dataDir ?? join(dirname(resolve(options.trustFile)), "tool-runs"));

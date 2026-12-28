@@ -2,8 +2,8 @@ import { join } from "node:path";
 
 import Ajv from "ajv";
 import type { ValidateFunction } from "ajv";
-import { run as runScript } from "@agent-harness/script-runner";
-import type { RunRequest, RunResult } from "@agent-harness/script-runner";
+import { runScript } from "./HostBindings";
+import type { RunRequest, RunResult } from "@agent-harness/plugin-sdk";
 
 import { ToolEventKind, isRunnable, reduceTool } from "./Lifecycle";
 import { verifyHash } from "./Manifest";

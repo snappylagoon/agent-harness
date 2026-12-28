@@ -1,6 +1,6 @@
-import { AiOwnTools, AiToolAccess, AiToolErrorKind, AiToolSpecSchema, AiToolUnion, HostedTool, aiToolError } from "@agent-harness/agent";
-import type { IAiToolRuntime } from "@agent-harness/agent";
-import { SCRIPT_TOOL_PREFIX } from "@agent-harness/core";
+import { getScriptToolsBindings, MAX_EXPOSED_NAME } from "./HostBindings";
+import type { IAiToolRuntime } from "@agent-harness/plugin-sdk";
+export { MAX_EXPOSED_NAME } from "./HostBindings";
 
 import { executeTool } from "./Execute";
 import type { IExecuteDeps } from "./Execute";
@@ -9,7 +9,6 @@ import type { IToolListing } from "./Scopes";
 import { lifecycleOf } from "./State";
 
 
-export const MAX_EXPOSED_NAME = 64 - SCRIPT_TOOL_PREFIX.length;
 
 export interface IExposureWhere {
   readonly projectRoot: string | null;
@@ -17,6 +16,7 @@ export interface IExposureWhere {
 }
 
 export function buildScriptTurnTools(listing: IToolListing, deps: IExecuteDeps, where: IExposureWhere): IAiToolRuntime | undefined {
+  const { AiOwnTools, AiToolAccess, AiToolErrorKind, AiToolSpecSchema, AiToolUnion, HostedTool, aiToolError, SCRIPT_TOOL_PREFIX } = getScriptToolsBindings();
   const tools: IAiToolRuntime[] = [];
   for (const entry of listing.tools) {
     if (entry.tool === null || !isOffered(lifecycleOf(entry)) || entry.name.length > MAX_EXPOSED_NAME) {

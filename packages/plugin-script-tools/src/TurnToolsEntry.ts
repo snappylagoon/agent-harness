@@ -1,6 +1,6 @@
-import type { ScriptToolListing } from "@agent-harness/agent";
-import { SCRIPT_TOOL_PREFIX } from "@agent-harness/core";
-import type { TurnToolRow, TurnToolsQuery, TurnToolsResult } from "@agent-harness/kernel";
+import type { ScriptToolListing } from "@agent-harness/plugin-sdk";
+import { getScriptToolsBindings } from "./HostBindings";
+import type { TurnToolRow, TurnToolsQuery, TurnToolsResult } from "@agent-harness/plugin-sdk";
 
 import { buildScriptTurnTools } from "./Exposure";
 import type { IExecuteDeps } from "./Execute";
@@ -39,7 +39,10 @@ export function listedToolsOf(roots: IToolRoots): ScriptToolListing[] {
   );
 }
 
-const rowsOf = (roots: IToolRoots): TurnToolRow[] => listedToolsOf(roots).map((one) => ({ ...one, name: `${SCRIPT_TOOL_PREFIX}${one.name}` }));
+const rowsOf = (roots: IToolRoots): TurnToolRow[] => {
+  const { SCRIPT_TOOL_PREFIX } = getScriptToolsBindings();
+  return listedToolsOf(roots).map((one) => ({ ...one, name: `${SCRIPT_TOOL_PREFIX}${one.name}` }));
+};
 
 export function scriptTurnToolsList(own: Pick<IScriptTurnToolsDeps, "rootsOf">): (query: TurnToolsQuery) => readonly TurnToolRow[] {
   return (query) => {

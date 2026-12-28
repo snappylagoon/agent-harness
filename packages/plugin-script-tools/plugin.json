@@ -10,5 +10,15 @@
     "contribute_tools",
     "hooks_gate",
     "turn_tools"
-  ]
+  ],
+  "entries": {
+    "Tools": {
+      "name": "script-tools",
+      "capabilities": [
+        "contribute_tools",
+        "hooks_gate",
+        "turn_tools"
+      ]
+    }
+  }
 }

@@ -25,7 +25,7 @@ import { dataBindings, toolBindings } from "./WaveFiveBindings";
 import { agentBindings, mcpBindings, scriptToolsBindings } from "./WaveSixBindings";
 import { uiBindings, marketplaceBindings, councilBindings, taskBoardBindings } from "./WaveNineBindings";
 
-const hostBindingModule = (packageName: string): (() => string | undefined) => () => {
+const hostSourceModule = (packageName: string, file: string): (() => string | undefined) => () => {
   let root: string;
   try {
     root = Bun.resolveSync(packageName, import.meta.dir);
@@ -35,9 +35,11 @@ const hostBindingModule = (packageName: string): (() => string | undefined) => (
     }
     throw error;
   }
-  const source = join(dirname(root), "HostBindings.ts");
+  const source = join(dirname(root), file);
   return existsSync(source) ? source : undefined;
 };
+
+const hostBindingModule = (packageName: string): (() => string | undefined) => hostSourceModule(packageName, "HostBindings.ts");
 
 configureSharedModules([
   hostBindingModule("@agent-harness/plugin-providers"),
@@ -50,6 +52,7 @@ configureSharedModules([
   hostBindingModule("@agent-harness/plugin-ui"),
   hostBindingModule("@agent-harness/plugin-marketplace"),
   hostBindingModule("@agent-harness/plugin-council"),
+  hostSourceModule("@agent-harness/plugin-council", "UiBindings.ts"),
   hostBindingModule("@agent-harness/plugin-task-board"),
 ]);
 configureHostLimits({ setDefaultRunningDelegates, setMaxModelStreams });

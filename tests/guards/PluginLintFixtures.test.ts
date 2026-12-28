@@ -321,8 +321,9 @@ describe("lintPlugin", () => {
       readonly link?: boolean;
       readonly sdkPackage?: Record<string, unknown>;
       readonly extraFiles?: Files;
+      readonly packageExtra?: Record<string, unknown>;
     } = {},
-  ): { readonly plugin: string; readonly sdk: string } {
+  ): { readonly plugin: string; readonly sdk: string; readonly workspace: string } {
     const workspace = writeFixture({
       ...(options.extraFiles ?? {}),
       "package.json": json({ name: "fixture-workspace", private: true, workspaces: ["packages/*"] }),
@@ -345,7 +346,7 @@ describe("lintPlugin", () => {
       mkdirSync(join(plugin, "node_modules", "@agent-harness"), { recursive: true });
       symlinkSync(sdk, join(plugin, "node_modules", "@agent-harness", "plugin-sdk"), process.platform === "win32" ? "junction" : "dir");
     }
-    return { plugin, sdk };
+    return { plugin, sdk, workspace };
   }
 
   test("accepts the public SDK peer from the workspace package", () => {
@@ -460,6 +461,147 @@ describe("lintPlugin", () => {
     });
     const diagnostics = lintPlugin(plugin);
     expect(diagnostics.some((d) => d.file === "src/index.ts" && d.specifier === "@agent-harness/plugin-sdk"), JSON.stringify(diagnostics)).toBe(true);
+  });
+
+  describe("installed third-party imports outside the plugin folder", () => {
+    const THIRD_PARTY = "third-party";
+    const THIRD_PARTY_PACKAGE: Files = {
+      "node_modules/third-party/package.json": packageJson(THIRD_PARTY, {
+        exports: { ".": "./index.js", "./public": "./public.js" },
+      }),
+      "node_modules/third-party/index.js": "export const value = 1;\n",
+      "node_modules/third-party/public.js": "export const value = 2;\n",
+      "node_modules/third-party/private.js": "export const secret = 3;\n",
+    };
+    const THIRD_PARTY_STORE = "node_modules/.bun/third-party@1.0.0/node_modules/third-party";
+    const THIRD_PARTY_STORE_PACKAGE: Files = {
+      [`${THIRD_PARTY_STORE}/package.json`]: packageJson(THIRD_PARTY, { exports: { ".": "./index.js" } }),
+      [`${THIRD_PARTY_STORE}/index.js`]: "export const value = 1;\n",
+    };
+    const declared = { dependencies: { [THIRD_PARTY]: "^1.0.0" } };
+    const source = (specifier = THIRD_PARTY): string =>
+      `import { value } from "${specifier}";\nvoid value;\n${entrySource("fixture")}`;
+
+    type InstalledFixture = {
+      readonly packageExtra?: Record<string, unknown>;
+      readonly files?: Files;
+      readonly link?: (plugin: string, workspace: string) => void;
+    };
+
+    const installed = (src: string, options: InstalledFixture = {}): string => {
+      const { plugin, workspace } = workspaceFixture(src, {
+        extraFiles: options.files ?? THIRD_PARTY_PACKAGE,
+        ...(options.packageExtra === undefined ? {} : { packageExtra: options.packageExtra }),
+      });
+      options.link?.(plugin, workspace);
+      return plugin;
+    };
+
+    const good: readonly { readonly name: string; readonly options: InstalledFixture }[] = [
+      {
+        name: "a declared runtime dependency in an ancestor node_modules",
+        options: { packageExtra: declared },
+      },
+      {
+        name: "a declared runtime dependency through a Bun store link",
+        options: {
+          packageExtra: declared,
+          files: THIRD_PARTY_STORE_PACKAGE,
+          link: (plugin, workspace) => {
+            mkdirSync(join(plugin, "node_modules"), { recursive: true });
+            symlinkSync(
+              join(workspace, THIRD_PARTY_STORE),
+              join(plugin, "node_modules", THIRD_PARTY),
+              process.platform === "win32" ? "junction" : "dir",
+            );
+          },
+        },
+      },
+    ];
+
+    test.each(good)("accepts $name", ({ options }) => {
+      expect(lintPlugin(installed(source(), options))).toEqual([]);
+    });
+
+    const bad: readonly {
+      readonly name: string;
+      readonly src: string;
+      readonly specifier: string;
+      readonly options?: InstalledFixture;
+    }[] = [
+      {
+        name: "a production import of a dev-only installed dependency",
+        src: source(),
+        specifier: THIRD_PARTY,
+        options: { packageExtra: { devDependencies: { [THIRD_PARTY]: "1.0.0" } } },
+      },
+      {
+        name: "an undeclared installed dependency",
+        src: source(),
+        specifier: THIRD_PARTY,
+      },
+      {
+        name: "a private file of a declared runtime dependency",
+        src: source(`${THIRD_PARTY}/private`),
+        specifier: `${THIRD_PARTY}/private`,
+        options: { packageExtra: declared },
+      },
+      {
+        name: "a root import denied by the dependency exports map",
+        src: source(),
+        specifier: THIRD_PARTY,
+        options: {
+          packageExtra: declared,
+          files: {
+            "node_modules/third-party/package.json": packageJson(THIRD_PARTY, { exports: { "./public": "./public.js" } }),
+            "node_modules/third-party/index.js": "export const value = 1;\n",
+            "node_modules/third-party/public.js": "export const value = 2;\n",
+          },
+        },
+      },
+      {
+        name: "a same-named third-party impostor through a tsconfig alias",
+        src: source(),
+        specifier: THIRD_PARTY,
+        options: {
+          packageExtra: declared,
+          files: {
+            ...THIRD_PARTY_PACKAGE,
+            "other-third-party/package.json": packageJson(THIRD_PARTY, { exports: { ".": "./src/index.ts" } }),
+            "other-third-party/src/index.ts": "export const value = 99;\n",
+            "packages/plugin-fixture/tsconfig.json": json({
+              compilerOptions: { baseUrl: ".", paths: { "third-party": ["../../other-third-party/src/index.ts"] } },
+            }),
+          },
+        },
+      },
+      {
+        name: "a symlink to a sibling source package",
+        src: source(),
+        specifier: THIRD_PARTY,
+        options: {
+          packageExtra: declared,
+          files: {
+            "sibling/package.json": packageJson(THIRD_PARTY, { exports: { ".": "./src/index.ts" } }),
+            "sibling/src/index.ts": "export const value = 7;\n",
+          },
+          link: (plugin, workspace) => {
+            mkdirSync(join(plugin, "node_modules"), { recursive: true });
+            symlinkSync(
+              join(workspace, "sibling"),
+              join(plugin, "node_modules", THIRD_PARTY),
+              process.platform === "win32" ? "junction" : "dir",
+            );
+          },
+        },
+      },
+    ];
+
+    test.each(bad)("rejects $name", ({ src, specifier, options }) => {
+      const diagnostics = lintPlugin(installed(src, options));
+      expect(diagnostics.length, "expected at least one diagnostic").toBeGreaterThan(0);
+      expect(diagnostics.some((d) => d.specifier === specifier), `no diagnostic for ${specifier} in ${JSON.stringify(diagnostics)}`).toBe(true);
+    });
   });
 });
 

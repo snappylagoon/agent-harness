@@ -1,6 +1,6 @@
-# @agent-harness/plugin-seams
+# @agent-harness/plugin-prompts
 
-Holds the session-side seams: embedding, access, screen, local transcriber, trace store, tenant, files and extractors.
+Loads `config/prompts` into the `prompts` registry. It also gives the prompt tools.
 
 This folder is shaped like a plugin repo. It can move to its own repo later. The plan is in `docs/specs/2026-12-18-core-community-plugins-plan.md`.
 
@@ -8,7 +8,8 @@ This folder is shaped like a plugin repo. It can move to its own repo later. The
 
 The code declares these plugins. See `src/` for the exact definitions.
 
-- `access`, `embedding`, `extractors`, `files`, `localTranscriber`, `screen`, `tenant`, `traceStore`: each provides its seam; no declared capability.
+- `prompts-directory`: injects `prompts`; capability `contribute_prompts`.
+- `prompts-tools`: injects `tools`, `prompts` and `promptsFiles`; capability `contribute_tools`.
 
 ## Layout
 
@@ -30,7 +31,7 @@ A release is one folder:
 ## Build a release
 
 ```
-bun scripts/PluginRelease.ts packages/plugin-seams [--dry-run]
+bun scripts/PluginRelease.ts plugins/prompts [--dry-run]
 ```
 
 The release goes to `dist/plugins/<id>/`. Use `--out <dir>` to change the base folder. `--dry-run` lists the files with no build and no write. The script prints one `sha256` line per file.

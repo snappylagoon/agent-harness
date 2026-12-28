@@ -69,7 +69,7 @@
         "./plugins/notes-data/src/*"
       ],
       "@agent-harness/plugin-agent/*": [
-        "./packages/plugin-agent/src/*"
+        "./plugins/agent/src/*"
       ],
       "@agent-harness/plugin-auth/*": [
         "./plugins/auth/src/*"
@@ -117,13 +117,13 @@
         "./plugins/models/src/*"
       ],
       "@agent-harness/plugin-projects/*": [
-        "./packages/plugin-projects/src/*"
+        "./plugins/projects/src/*"
       ],
       "@agent-harness/project-git/*": [
         "./packages/project-git/src/*"
       ],
       "@agent-harness/plugin-prompts/*": [
-        "./packages/plugin-prompts/src/*"
+        "./plugins/prompts/src/*"
       ],
       "@agent-harness/plugin-script-tools/*": [
         "./plugins/script-tools/src/*"
@@ -144,10 +144,10 @@
         "./plugins/providers/src/*"
       ],
       "@agent-harness/plugin-seams/*": [
-        "./packages/plugin-seams/src/*"
+        "./plugins/seams/src/*"
       ],
       "@agent-harness/plugin-agents/*": [
-        "./packages/plugin-agents/src/*"
+        "./plugins/agents/src/*"
       ],
       "@agent-harness/ui-sdk/*": [
         "./sdks/agent-harness-ui-sdk/src/*"
@@ -177,7 +177,7 @@
         "./plugins/tools/src/*"
       ],
       "@agent-harness/plugin-trace/*": [
-        "./packages/plugin-trace/src/*"
+        "./plugins/trace/src/*"
       ],
       "@agent-harness/sessions/*": [
         "./packages/sessions/src/*"

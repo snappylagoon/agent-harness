@@ -29,22 +29,22 @@ plugins:
 
   # The session-side seams (docs/HOST.md). One provider each; the host options of createHost mount them from code instead.
   - id: embedding
-    module: ./packages/plugin-seams/src/Embedding.ts
+    module: ./plugins/seams/src/Embedding.ts
     options:
       model: none                           # semantic search needs an explicitly configured embedding provider
   - id: tenant
-    module: ./packages/plugin-seams/src/Tenant.ts
+    module: ./plugins/seams/src/Tenant.ts
     options: { tenant: default }
   # - id: trace                             # where the full event log of turns is kept; off: no trace
-  #   module: ./packages/plugin-seams/src/TraceStore.ts
+  #   module: ./plugins/seams/src/TraceStore.ts
   #   options: { directory: ./data/traces }
   # - id: files                             # where the bytes of attachments live; off: attachments are refused
-  #   module: ./packages/plugin-seams/src/Files.ts
+  #   module: ./plugins/seams/src/Files.ts
   #   options: { kind: local, directory: ./data/files }        # or { kind: memory }, or:
   #   # options: { kind: s3, bucket: my-bucket, endpoint: "https://minio.internal:9000", region: eu-west-1,
   #   #            accessKeyIdEnv: FILES_S3_KEY, secretAccessKeyEnv: FILES_S3_SECRET, prefix: attachments/ }   # env NAMES keep secrets out of this file
   # - id: extractors                       # turns attached documents (text, Word, PowerPoint, Excel, PDF) into text units that `session` (op search) and file_read find; off: files are stored and not ingested
-  #   module: ./packages/plugin-seams/src/Extractors.ts
+  #   module: ./plugins/seams/src/Extractors.ts
   #   options: { defaults: true, limits: { timeoutMs: 30000 } }   # or createHost({ extractors: true })
   # - id: secrets                          # how secret:env:NAME and secret:file:/path references are resolved, and the redactor that scrubs resolved values from the feed, the trace and tool results (docs/SECRETS.md)
   #   module: "@agent-harness/plugin-secrets"
@@ -54,7 +54,7 @@ plugins:
   # The prompts of the operations (op_title_generate, op_summaries_session, ...): config/prompts/op_<aspect>_<operation>.md replaces the built-in text, followed live.
   # Precedence: a session type's setting, then this, then the built-in. A bad file is refused and the previous prompt stays.
   - id: prompts
-    module: ./packages/plugin-prompts/src/Directory.ts
+    module: ./plugins/prompts/src/Directory.ts
     options:
       directory: config/prompts
       # prompts inline by prompt id, under the folder (a file for the same operation wins):
@@ -79,7 +79,7 @@ plugins:
     module: ./plugins/commands/src/Client.ts   # /help /theme /sidebar /version /search
   # reusable user prompts (!name pills), one markdown file per prompt (config/user-prompts/README.md)
   - id: user-prompts-directory
-    module: ./packages/plugin-prompts/src/UserDirectory.ts
+    module: ./plugins/prompts/src/UserDirectory.ts
     options: { directory: config/user-prompts, workspace: false }
 
   # MCP servers (docs/MCP.md): tools from servers declared here, connected in Settings, or shipped by a bundle. Mount before `bundles`.

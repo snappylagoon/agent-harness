@@ -1,6 +1,6 @@
-# @agent-harness/plugin-agent
+# @agent-harness/plugin-seams
 
-Hosts the agent loop, built from registries. Its plugin `compaction` is declared here.
+Holds the session-side seams: embedding, access, screen, local transcriber, trace store, tenant, files and extractors.
 
 This folder is shaped like a plugin repo. It can move to its own repo later. The plan is in `docs/specs/2026-12-18-core-community-plugins-plan.md`.
 
@@ -8,7 +8,7 @@ This folder is shaped like a plugin repo. It can move to its own repo later. The
 
 The code declares these plugins. See `src/` for the exact definitions.
 
-- `compaction`: no declared capability.
+- `access`, `embedding`, `extractors`, `files`, `localTranscriber`, `screen`, `tenant`, `traceStore`: each provides its seam; no declared capability.
 
 ## Layout
 
@@ -30,7 +30,7 @@ A release is one folder:
 ## Build a release
 
 ```
-bun scripts/PluginRelease.ts packages/plugin-agent [--dry-run]
+bun scripts/PluginRelease.ts plugins/seams [--dry-run]
 ```
 
 The release goes to `dist/plugins/<id>/`. Use `--out <dir>` to change the base folder. `--dry-run` lists the files with no build and no write. The script prints one `sha256` line per file.

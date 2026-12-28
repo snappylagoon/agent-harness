@@ -1,6 +1,6 @@
-# @agent-harness/plugin-prompts
+# @agent-harness/plugin-agents
 
-Loads `config/prompts` into the `prompts` registry. It also gives the prompt tools.
+Holds the agents catalogue: shipped, user, project and bundle agent definitions go into the `agents` registry. It also holds the write helper of `agents.save`.
 
 This folder is shaped like a plugin repo. It can move to its own repo later. The plan is in `docs/specs/2026-12-18-core-community-plugins-plan.md`.
 
@@ -8,8 +8,7 @@ This folder is shaped like a plugin repo. It can move to its own repo later. The
 
 The code declares these plugins. See `src/` for the exact definitions.
 
-- `prompts-directory`: injects `prompts`; capability `contribute_prompts`.
-- `prompts-tools`: injects `tools`, `prompts` and `promptsFiles`; capability `contribute_tools`.
+- `agents-directory`: injects `agents`; capability `contribute_agents`.
 
 ## Layout
 
@@ -31,7 +30,7 @@ A release is one folder:
 ## Build a release
 
 ```
-bun scripts/PluginRelease.ts packages/plugin-prompts [--dry-run]
+bun scripts/PluginRelease.ts plugins/agents [--dry-run]
 ```
 
 The release goes to `dist/plugins/<id>/`. Use `--out <dir>` to change the base folder. `--dry-run` lists the files with no build and no write. The script prints one `sha256` line per file.

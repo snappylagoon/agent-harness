@@ -37,10 +37,10 @@ plugins:
   # mounted the narrow default applies (owner-only; free text dropped). `tenant` is the tenant of what names none; `traceStore`
   # (options: { directory }) keeps the full event log of turns.
   - id: embedding
-    module: ./packages/plugin-seams/src/Embedding.ts
+    module: ./plugins/seams/src/Embedding.ts
     options: { model: none }
   - id: tenant
-    module: ./packages/plugin-seams/src/Tenant.ts
+    module: ./plugins/seams/src/Tenant.ts
     options: { tenant: default }
 
   # --- models and providers ---
@@ -78,7 +78,7 @@ plugins:
 
   # --- project types (docs/PROJECTS.md): `coding` (a git repo) and `folder` (any folder), what a project's repos are detected as ---
   - id: projects
-    module: ./packages/plugin-projects/src/Detect.ts
+    module: ./plugins/projects/src/Detect.ts
 
   # --- tools and skills ---
   # bash (one shell command in the platform's shell: bash on Linux and macOS, PowerShell on Windows; each session works in its own folder,
@@ -98,14 +98,14 @@ plugins:
   # examples of config/agents/ (a code reviewer, a researcher); the user's folder is AGENT_HARNESS_AGENTS_DIR (or `user:`), and `projects: [<folder>]` reads
   # <folder>/.agent-harness/agents, which shadows the user's. Edits are followed live and a bad file is refused, the last good version stays.
   - id: agents-directory
-    module: ./packages/plugin-agents/src/Directory.ts
+    module: ./plugins/agents/src/Directory.ts
     options: { shipped: true }
 
   # Every op_<aspect>_<operation>.md directly in this folder replaces that operation's built-in prompt (op_title_generate, op_summaries_session, op_summaries_turn, ...);
   # edits are followed live and a bad file is refused, the previous prompt stays (config/prompts/README.md). `prompts` gives
   # prompts inline, by prompt id, under the folder: the folder wins when both name one operation.
   - id: prompts
-    module: ./packages/plugin-prompts/src/Directory.ts
+    module: ./plugins/prompts/src/Directory.ts
     options:
       directory: config/prompts
       # prompts: { op_decide: "You answer one question with yes or no, and give a short reason." }
@@ -128,7 +128,7 @@ plugins:
     module: ./plugins/commands/src/Client.ts   # /help /theme /sidebar /version /search
   # reusable user prompts (!name pills), one markdown file per prompt (config/user-prompts/README.md)
   - id: user-prompts-directory
-    module: ./packages/plugin-prompts/src/UserDirectory.ts
+    module: ./plugins/prompts/src/UserDirectory.ts
     options: { directory: config/user-prompts, workspace: false }
 
   # The search tools, registered once: memory with op search or read (the facts earlier sessions kept, docs/MEMORY.md),

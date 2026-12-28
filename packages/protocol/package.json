@@ -28,6 +28,9 @@
     "./TaskFolderPhase": "./src/TaskFolderPhase.ts",
     "./EmbeddingChange": "./src/EmbeddingChange.ts",
     "./TextSourceKind": "./src/TextSourceKind.ts",
+    "./BuiltinTools": "./src/BuiltinTools.ts",
+    "./PluginCapabilities": "./src/PluginCapabilities.ts",
+    "./TurnOutcome": "./src/TurnOutcome.ts",
     "./TranscriptMessages": "./src/TranscriptMessages.ts",
     "./TaskFolderErrorReason": "./src/TaskFolderErrorReason.ts",
     "./*": {

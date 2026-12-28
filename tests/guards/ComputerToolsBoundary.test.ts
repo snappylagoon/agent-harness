@@ -33,9 +33,9 @@ test.each([
   expect(harnessOffenders("fixture.ts", text)).toHaveLength(offenders);
 });
 
-test("the capability string is spelled only in the kernel", () => {
+test("the capability string is spelled only in its protocol home", () => {
   const literal = new RegExp(`["'\`]${PluginCapability.ComputerAutomation}["'\`]`);
   const found = SOURCES.filter((file) => literal.test(readFileSync(`${ROOT}/${file}`, "utf8")));
   expect(found).toEqual([]);
-  expect(readFileSync(`${ROOT}/packages/kernel/src/Capabilities.ts`, "utf8")).toMatch(literal);
+  expect(readFileSync(`${ROOT}/packages/protocol/src/PluginCapabilities.ts`, "utf8")).toMatch(literal);
 });

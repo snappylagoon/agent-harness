@@ -21,7 +21,7 @@ import { ClientActionId } from "../features/chat/ActionIds";
 import { SKILL_NAME_RULE } from "../features/settings/Skills";
 import { matchMembers } from "../features/settings/ToolGroupEditor";
 import { parseYaml } from "../lib/Yaml";
-import { PluginCapability } from "../../../../packages/kernel/src/Capabilities";
+import { PluginCapability } from "@agent-harness/protocol/PluginCapabilities";
 import { hashOf } from "./Versions";
 import type { DemoVersions } from "./Versions";
 

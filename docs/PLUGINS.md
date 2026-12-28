@@ -370,7 +370,7 @@ The `tools-builtin` plugin (`@agent-harness/plugin-tools/Builtin`, `builtinTools
 
 **`grep` and `glob` tolerate foreign argument names.** A call that carries `recursive`, `r`, `include`, `exclude`, `type`, `n`, `i` or `files_with_matches` (`SEARCH_FOREIGN_INPUT` in `packages/agent/src/tools/FileSearch.ts`) is not refused: the names are dropped and the result starts with one line `ignored input: <names> (<reason>)`. Any other unknown name is still refused with `invalid_input`; the model-facing schema is unchanged.
 
-**The other built-in tools are selectable, not served.** The file tools and `http_get` are still built and tested; they are served only when the row's `tools` option lists them (`tools: [bash, file_read, grep]`), as is `current_time` (the names are `BuiltinTool` in `packages/agent/src/tools/BuiltinNames.ts`; `DEFAULT_BUILTIN_TOOLS` is `[bash]`, `FILE_TOOLS` the file tools). An agent that names one of them in `tools.enabled` needs a host whose row lists it.
+**The other built-in tools are selectable, not served.** The file tools and `http_get` are still built and tested; they are served only when the row's `tools` option lists them (`tools: [bash, file_read, grep]`), as is `current_time` (the names are `BuiltinTool` in `packages/protocol/src/BuiltinTools.ts`, re-exported by `packages/agent/src/tools/BuiltinNames.ts`; `DEFAULT_BUILTIN_TOOLS` is `[bash]`, `FILE_TOOLS` the file tools). An agent that names one of them in `tools.enabled` needs a host whose row lists it.
 
 | Selectable tool | Access | Asked about |
 |---|---|---|

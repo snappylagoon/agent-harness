@@ -1,4 +1,4 @@
-import { BuiltinTool, SKILLS_TOOL } from "@agent-harness/agent/tools/BuiltinNames";
+import { BuiltinTool, SKILLS_TOOL } from "@agent-harness/protocol/BuiltinTools";
 import { canonicalAgentId } from "@agent-harness/client-sdk";
 import { ContextReferenceKind } from "@agent-harness/core/ContextReferenceKind";
 import { HARNESS_IDS } from "@agent-harness/core/Harnesses";

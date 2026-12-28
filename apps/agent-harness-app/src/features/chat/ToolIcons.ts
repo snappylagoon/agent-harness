@@ -1,4 +1,4 @@
-import { BuiltinTool } from "../../../../../packages/agent/src/tools/BuiltinNames";
+import { BuiltinTool } from "@agent-harness/protocol/BuiltinTools";
 import { isMcpNamespace } from "../../../../../packages/core/src/McpNames";
 import { ToolTopic, toolTopicOf } from "../../../../../packages/core/src/ToolGroups";
 import type { ToolView } from "../../feed/Reducer";

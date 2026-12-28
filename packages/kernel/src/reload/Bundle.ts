@@ -18,15 +18,41 @@ export type BundleOptions = {
   readonly shared?: readonly string[];
 };
 
-function sharedPlugin(roots: readonly string[]): Bun.BunPlugin {
+function moduleKey(path: string): string {
+  const resolved = resolve(path);
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+}
+
+function loadedModules(entry: string): ReadonlySet<string> {
+  const cache = (createRequire(entry) as { readonly cache?: Readonly<Record<string, unknown>> }).cache ?? {};
+  return new Set(Object.keys(cache).map(moduleKey));
+}
+
+function sharedPlugin(roots: readonly string[], loaded: ReadonlySet<string>, entry: string): Bun.BunPlugin {
   const normal = roots.map((root) => `${resolve(root).replaceAll("\\", "/").replace(/\/+$/, "")}/`);
+  const entryKey = moduleKey(entry);
   return {
     name: "shared-host-code",
     setup(build) {
       build.onResolve({ filter: /^\.|^\/|^[A-Za-z]:[\\/]/ }, (args) => {
-        const target = isAbsolute(args.path) ? resolve(args.path) : resolve(dirname(args.importer), args.path);
+        let target: string;
+        try {
+          target = resolve(Bun.resolveSync(args.path, dirname(args.importer)));
+        } catch {
+          target = isAbsolute(args.path) ? resolve(args.path) : resolve(dirname(args.importer), args.path);
+        }
+        const targetKey = moduleKey(target);
+        if (targetKey === entryKey) {
+          return undefined;
+        }
         const compared = `${target.replaceAll("\\", "/")}/`;
-        return normal.some((root) => compared.startsWith(root)) ? { path: target, external: true } : undefined;
+        if (normal.some((root) => compared.startsWith(root))) {
+          return { path: target, external: true };
+        }
+        // Share the host's already-loaded module identity instead of bundling a
+        // second copy of configured host bindings. Unloaded source stays bundled,
+        // so ordinary plugin dependencies still reload fresh.
+        return loaded.has(targetKey) ? { path: target, external: true } : undefined;
       });
     },
   };
@@ -42,6 +68,7 @@ export function describe(error: unknown): string {
 
 export async function buildPlugin(options: BundleOptions): Promise<Built> {
   const entry = resolve(options.entry);
+  const loaded = loadedModules(entry);
   let result: Awaited<ReturnType<typeof Bun.build>>;
   try {
     result = await Bun.build({
@@ -49,7 +76,7 @@ export async function buildPlugin(options: BundleOptions): Promise<Built> {
       target: "bun",
       format: "cjs",
       external: [...options.external],
-      ...(options.shared === undefined || options.shared.length === 0 ? {} : { plugins: [sharedPlugin(options.shared)] }),
+      plugins: [sharedPlugin(options.shared ?? [], loaded, entry)],
       metafile: true,
       throw: false,
     } as Bun.BuildConfig);

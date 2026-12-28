@@ -1,12 +1,10 @@
 import { z } from "zod";
 
-import { definePlugin, PluginCapability } from "@agent-harness/kernel";
-import type { Context } from "@agent-harness/kernel";
+import { definePlugin, PluginCapability } from "@agent-harness/plugin-sdk";
+import type { Context, ISessionUnitOfWork, LookupUnit } from "@agent-harness/plugin-sdk";
 
-import { liveAccess } from "@agent-harness/plugin-seams/Access";
-import { registerRuntime } from "@agent-harness/plugin-tools/Runtime";
-import { timerTools } from "@agent-harness/sessions";
-import type { ISessionUnitOfWork, LookupUnit } from "@agent-harness/sessions";
+import { getToolBindings, liveAccess } from "./HostBindings";
+import { registerRuntime } from "./Runtime";
 
 export const TimerToolOptionsSchema = z.strictObject({
   timeoutSeconds: z.number().gt(0).optional(),
@@ -31,6 +29,7 @@ export default definePlugin<TimerToolOptions>({
   inject: ["tools"],
   capabilities: [PluginCapability.ContributeTools],
   async apply(ctx, options) {
+    const { timerTools } = getToolBindings();
     const given = TimerToolOptionsSchema.parse(options);
     const open = async (): Promise<LookupUnit> => {
       const uow = await storageOf(ctx).unitOfWork("timers.open");

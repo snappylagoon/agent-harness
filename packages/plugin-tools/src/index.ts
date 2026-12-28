@@ -13,3 +13,6 @@ export type { MemoryToolOptions } from "./Memory";
 export { default as timerTools } from "./Timers";
 export type { TimerToolOptions } from "./Timers";
 export { ToolCallFailed, registerRuntime, runtimeToolEntry } from "./Runtime";
+
+export { configureToolBindings } from "./HostBindings";
+export type { ToolBindings, PatternScrub } from "./HostBindings";

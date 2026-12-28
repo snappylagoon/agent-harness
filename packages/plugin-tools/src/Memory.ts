@@ -1,19 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod";
 
-import { definePlugin, PluginCapability } from "@agent-harness/kernel";
-import type { Context } from "@agent-harness/kernel";
+import { definePlugin, PluginCapability } from "@agent-harness/plugin-sdk";
+import type { Context, ISessionUnitOfWork, LookupUnit } from "@agent-harness/plugin-sdk";
 
-import { registryClient } from "@agent-harness/plugin-providers/Resolve";
-import { liveAccess } from "@agent-harness/plugin-seams/Access";
-import { liveEmbedding } from "@agent-harness/plugin-seams/Embedding";
-import { liveTenant } from "@agent-harness/plugin-seams/Tenant";
-import { inConversation, registerRuntime } from "@agent-harness/plugin-tools/Runtime";
-import { MemoryAccessSpecSchema, MemoryScopeSchema } from "@agent-harness/sessions/MemoryQuery";
-import type { LookupUnit } from "@agent-harness/sessions/MemoryLookup";
-import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
-import { searchTools } from "@agent-harness/sessions/SearchTools";
-import { turnUnitOf } from "@agent-harness/sessions";
+import { getToolBindings, liveAccess, liveEmbedding, liveTenant, registryClient } from "./HostBindings";
+import { inConversation, registerRuntime } from "./Runtime";
 
 export const MemoryToolOptionsSchema = z.strictObject({
   tenant: z.string().min(1).optional(),
@@ -50,6 +42,7 @@ export default definePlugin<MemoryToolOptions>({
   inject: ["tools", "embedding"],
   capabilities: [PluginCapability.ContributeTools],
   async apply(ctx, options) {
+    const { MemoryAccessSpecSchema, MemoryScopeSchema, searchTools, turnUnitOf } = getToolBindings();
     const given = MemoryToolOptionsSchema.parse(options);
     const scope = MemoryScopeSchema.parse(given.scope);
     const embeddingNow = liveEmbedding(ctx);

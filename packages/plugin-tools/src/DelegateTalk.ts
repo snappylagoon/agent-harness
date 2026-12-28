@@ -1,14 +1,10 @@
 import { z } from "zod";
 
-import { definePlugin, PluginCapability } from "@agent-harness/kernel";
-import type { Context } from "@agent-harness/kernel";
+import { definePlugin, PluginCapability } from "@agent-harness/plugin-sdk";
+import type { Context, ISessionUnitOfWork, LookupUnit } from "@agent-harness/plugin-sdk";
 
-import { liveAccess } from "@agent-harness/plugin-seams/Access";
-import { liveTenant } from "@agent-harness/plugin-seams/Tenant";
-import { scrubPatterns } from "@agent-harness/plugin-secrets";
-import { registerRuntime } from "@agent-harness/plugin-tools/Runtime";
-import { assignmentTalkTools } from "@agent-harness/sessions";
-import type { ISessionUnitOfWork, LookupUnit } from "@agent-harness/sessions";
+import { getToolBindings, liveAccess, liveTenant, scrubPatterns } from "./HostBindings";
+import { registerRuntime } from "./Runtime";
 
 export const DelegateTalkOptionsSchema = z.strictObject({
   timeoutSeconds: z.number().gt(0).optional(),
@@ -35,6 +31,7 @@ export default definePlugin<DelegateTalkOptions>({
   inject: ["tools"],
   capabilities: [PluginCapability.ContributeTools],
   async apply(ctx, options) {
+    const { assignmentTalkTools } = getToolBindings();
     const given = DelegateTalkOptionsSchema.parse(options);
     const open = async (label?: string): Promise<LookupUnit> => {
       const storage = storageOf(ctx);

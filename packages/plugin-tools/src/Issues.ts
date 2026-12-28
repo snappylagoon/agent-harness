@@ -1,14 +1,10 @@
 import { z } from "zod";
 
-import { definePlugin, PluginCapability } from "@agent-harness/kernel";
-import type { Context } from "@agent-harness/kernel";
+import { definePlugin, PluginCapability } from "@agent-harness/plugin-sdk";
+import type { Context, ISessionUnitOfWork, LookupUnit } from "@agent-harness/plugin-sdk";
 
-import { liveAccess } from "@agent-harness/plugin-seams/Access";
-import { liveTenant } from "@agent-harness/plugin-seams/Tenant";
-import { scrubPatterns } from "@agent-harness/plugin-secrets";
-import { registerRuntime } from "@agent-harness/plugin-tools/Runtime";
-import { issueTools, reviewRequiredFor } from "@agent-harness/sessions";
-import type { ISessionUnitOfWork, LookupUnit } from "@agent-harness/sessions";
+import { getToolBindings, liveAccess, liveTenant, scrubPatterns } from "./HostBindings";
+import { registerRuntime } from "./Runtime";
 
 export const IssueToolOptionsSchema = z.strictObject({
   tenant: z.string().min(1).optional(),
@@ -34,6 +30,7 @@ export default definePlugin<IssueToolOptions>({
   inject: ["tools"],
   capabilities: [PluginCapability.ContributeTools],
   async apply(ctx, options) {
+    const { issueTools, reviewRequiredFor } = getToolBindings();
     const given = IssueToolOptionsSchema.parse(options);
     const open = async (): Promise<LookupUnit> => {
       const storage = storageOf(ctx);

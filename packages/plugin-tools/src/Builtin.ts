@@ -1,10 +1,11 @@
+import type { BuiltinTool } from "@agent-harness/plugin-sdk";
+import { getToolBindings } from "./HostBindings";
 import { join, resolve } from "node:path";
 
-import { definePlugin, liveClock, PluginCapability } from "@agent-harness/kernel";
+import { definePlugin, liveClock, PluginCapability } from "@agent-harness/plugin-sdk";
 
-import { BuiltinTool, DEFAULT_BUILTIN_TOOLS, FOLDER_TOOLS, WORKSPACES_ENV, bashUnasked, terminalRunUnasked, terminalSendUnasked, builtinTools, chooseShell, describeShell, inFullFolder, isShellKind, ShellKind, sessionReach, sessionWorkspaces, toolCallContext } from "@agent-harness/agent";
-import type { AgentTerminalPort, ProcessListener, TaskCheckout, ToolCallContext, WorkspaceFolder } from "@agent-harness/agent";
-import { registerRuntime } from "@agent-harness/plugin-tools/Runtime";
+import type { AgentTerminalPort, ProcessListener, TaskCheckout, ToolCallContext, WorkspaceFolder } from "@agent-harness/plugin-sdk";
+import { registerRuntime } from "./Runtime";
 
 export interface IBuiltinToolsOptions {
   readonly root?: string;
@@ -31,6 +32,7 @@ export default definePlugin<IBuiltinToolsOptions>({
   inject: ["tools"],
   capabilities: [PluginCapability.ContributeTools],
   async apply(ctx, options) {
+    const { BuiltinTool, DEFAULT_BUILTIN_TOOLS, FOLDER_TOOLS, WORKSPACES_ENV, bashUnasked, terminalRunUnasked, terminalSendUnasked, builtinTools, chooseShell, describeShell, inFullFolder, isShellKind, ShellKind, sessionReach, sessionWorkspaces, toolCallContext } = getToolBindings();
     const given = typeof options.workspaces === "string" ? options.workspaces : options.workspaces?.base;
     const resolver = sessionWorkspaces({ option: given, env: process.env[WORKSPACES_ENV], fallback: join(process.cwd(), "workspaces"), ...(options.sessionFolder === undefined ? {} : { folder: options.sessionFolder }) });
     const foldersOf = (context?: ToolCallContext): readonly WorkspaceFolder[] => {

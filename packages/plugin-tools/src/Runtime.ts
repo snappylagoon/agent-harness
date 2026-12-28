@@ -1,9 +1,7 @@
 import type { AsyncLocalStorage } from "node:async_hooks";
 
-import type { Context, IToolCall, IToolEntry } from "@agent-harness/kernel";
-
-import { AiToolInvocationSchema, aiToolListEverything, aiToolListOf } from "@agent-harness/agent/tools/Contract";
-import type { AiToolError, AiToolSpec, IAiToolRuntime } from "@agent-harness/agent/tools/Contract";
+import type { AiToolError, AiToolSpec, Context, IAiToolRuntime, IToolCall, IToolEntry } from "@agent-harness/plugin-sdk";
+import { getToolBindings } from "./HostBindings";
 
 export class ToolCallFailed extends Error {
   constructor(readonly error: AiToolError) {
@@ -21,6 +19,7 @@ export function runtimeToolEntry(runtime: IAiToolRuntime, spec: AiToolSpec, extr
     ...(spec.outputSchema === null ? {} : { outputSchema: spec.outputSchema }),
     ...extra,
     async handler(input: Record<string, unknown>, call: IToolCall): Promise<unknown> {
+      const { AiToolInvocationSchema, aiToolListOf } = getToolBindings();
       const outcome = await runtime.invoke(
         AiToolInvocationSchema.parse({
           callId: crypto.randomUUID(),
@@ -45,6 +44,7 @@ export async function registerRuntime(
   prefix = "",
   extra: (tool: string) => Partial<IToolEntry> = () => ({}),
 ): Promise<string[]> {
+  const { aiToolListEverything } = getToolBindings();
   await runtime.open?.();
   ctx.effect(() => () => void runtime.aclose?.());
   const ids: string[] = [];

@@ -1,8 +1,7 @@
-import { definePlugin, PluginCapability } from "@agent-harness/kernel";
-
-import { AgentAssignmentRuntime } from "@agent-harness/agent";
-import type { AgentAssignment, AgentAssignmentHost } from "@agent-harness/agent";
-import { registerRuntime } from "@agent-harness/plugin-tools/Runtime";
+import { definePlugin, PluginCapability } from "@agent-harness/plugin-sdk";
+import type { AgentAssignment, AgentAssignmentHost } from "@agent-harness/plugin-sdk";
+import { getToolBindings } from "./HostBindings";
+import { registerRuntime } from "./Runtime";
 
 export interface IAssignmentToolsOptions {
   readonly assignments: readonly AgentAssignment[];
@@ -17,7 +16,8 @@ export default definePlugin<IAssignmentToolsOptions | IDelegateToolsOptions>({
   inject: ["tools"],
   capabilities: [PluginCapability.ContributeTools],
   async apply(ctx, options) {
-    const runtime = new AgentAssignmentRuntime(options.host ?? { approver: () => null }, "assignments" in options ? options.assignments : options.delegates);
+    const { assignmentRuntime } = getToolBindings();
+    const runtime = assignmentRuntime(options.host ?? { approver: () => null }, "assignments" in options ? options.assignments : options.delegates);
     await registerRuntime(ctx, runtime, options.prefix);
   },
 });

@@ -1,9 +1,9 @@
 import { readFile, stat } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 
-import { AiErrorCode } from "@agent-harness/core";
-import { SecretError } from "@agent-harness/sessions/secrets/SecretStore";
-import type { ISecretProvider, ISecretRef, ISecretScope } from "@agent-harness/sessions/secrets/SecretStore";
+import { AiErrorCode } from "@agent-harness/plugin-sdk";
+import { SecretError } from "@agent-harness/plugin-sdk";
+import type { ISecretProvider, ISecretRef, ISecretScope } from "@agent-harness/plugin-sdk";
 
 export const MAX_SECRET_FILE_BYTES = 64 * 1024;
 

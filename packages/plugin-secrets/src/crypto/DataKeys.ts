@@ -1,7 +1,7 @@
-import { AiErrorCode } from "@agent-harness/core";
-import { newSecretKeyRow } from "@agent-harness/sessions";
-import type { ISessionUnitOfWork, SecretKeyRow } from "@agent-harness/sessions";
-import { SecretError } from "@agent-harness/sessions/secrets/SecretStore";
+import { AiErrorCode } from "@agent-harness/plugin-sdk";
+import { newSecretKeyRow } from "@agent-harness/plugin-sdk";
+import type { ISessionUnitOfWork, SecretKeyRow } from "@agent-harness/plugin-sdk";
+import { SecretError } from "@agent-harness/plugin-sdk";
 import { importAesKey, keyAad, open, seal } from "./Aead";
 import { KEY_BYTES } from "./Encoding";
 

@@ -1,9 +1,9 @@
-import { AiErrorCode } from "@agent-harness/core";
-import type { IClock } from "@agent-harness/core";
-import { SecretScope } from "@agent-harness/sessions";
-import type { ISessionUnitOfWork } from "@agent-harness/sessions";
-import { SecretError } from "@agent-harness/sessions/secrets/SecretStore";
-import type { ISecretProvider, ISecretRef, ISecretScope } from "@agent-harness/sessions/secrets/SecretStore";
+import { AiErrorCode } from "@agent-harness/plugin-sdk";
+import type { IClock } from "@agent-harness/plugin-sdk";
+import { SecretScope } from "@agent-harness/plugin-sdk";
+import type { ISessionUnitOfWork } from "@agent-harness/plugin-sdk";
+import { SecretError } from "@agent-harness/plugin-sdk";
+import type { ISecretProvider, ISecretRef, ISecretScope } from "@agent-harness/plugin-sdk";
 import { type MasterKeyFn, loadMasterKey } from "../crypto/MasterKey";
 import { SECRET_NAME, decryptSecret } from "./Services";
 

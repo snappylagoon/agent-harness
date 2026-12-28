@@ -1,6 +1,6 @@
-import { AiErrorCode } from "@agent-harness/core";
-import { SecretError, parseSecretRef } from "@agent-harness/sessions/secrets/SecretStore";
-import type { ISecretProvider, ISecretRedactor, ISecretRef, ISecretScope, ISecretStore } from "@agent-harness/sessions/secrets/SecretStore";
+import { AiErrorCode } from "@agent-harness/plugin-sdk";
+import { SecretError, parseSecretRef } from "@agent-harness/plugin-sdk";
+import type { ISecretProvider, ISecretRedactor, ISecretRef, ISecretScope, ISecretStore } from "@agent-harness/plugin-sdk";
 
 import { EnvSecretProvider, FileSecretProvider } from "./Providers";
 import { SecretRedactor } from "./Redactor";

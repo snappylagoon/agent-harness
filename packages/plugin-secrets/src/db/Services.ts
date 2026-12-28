@@ -1,8 +1,8 @@
-import { AiErrorCode, type AiCaller } from "@agent-harness/core";
-import { SecretScope, newSecretRow } from "@agent-harness/sessions";
-import type { SecretMeta, SecretRow } from "@agent-harness/sessions";
-import { SessionForbidden, SessionNotFound, SessionRefused, canAdminTenant } from "@agent-harness/sessions/services";
-import type { SessionEnv } from "@agent-harness/sessions/services";
+import { AiErrorCode, type AiCaller } from "@agent-harness/plugin-sdk";
+import { SecretScope, newSecretRow } from "@agent-harness/plugin-sdk";
+import type { SecretMeta, SecretRow } from "@agent-harness/plugin-sdk";
+import { SessionForbidden, SessionNotFound, SessionRefused, canAdminTenant } from "@agent-harness/plugin-sdk";
+import type { SessionEnv } from "@agent-harness/plugin-sdk";
 import { open, secretAad, seal } from "../crypto/Aead";
 import { createDataKey, currentDataKey, dataKeyOf, unwrapDataKeyBytes, wrapDataKey } from "../crypto/DataKeys";
 import { type KeyMaterial, fromUtf8, utf8 } from "../crypto/Encoding";

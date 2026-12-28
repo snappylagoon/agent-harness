@@ -1,9 +1,9 @@
 import { z } from "zod";
 
-import { Service, definePlugin } from "@agent-harness/kernel";
-import type { Context, ISecretsService } from "@agent-harness/kernel";
+import { Service, definePlugin } from "@agent-harness/plugin-sdk";
+import type { Context, ISecretsService } from "@agent-harness/plugin-sdk";
 
-import type { ISecretRedactor, ISecretStore } from "@agent-harness/sessions/secrets/SecretStore";
+import type { ISecretRedactor, ISecretStore } from "@agent-harness/plugin-sdk";
 
 import { BUILTIN_PROVIDERS, createSecretStore } from "./Store";
 import type { SecretStore } from "./Store";

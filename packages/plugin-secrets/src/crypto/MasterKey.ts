@@ -1,6 +1,6 @@
-import { AiErrorCode } from "@agent-harness/core";
-import { SecretError } from "@agent-harness/sessions/secrets/SecretStore";
-import type { ISecretStore } from "@agent-harness/sessions/secrets/SecretStore";
+import { AiErrorCode } from "@agent-harness/plugin-sdk";
+import { SecretError } from "@agent-harness/plugin-sdk";
+import type { ISecretStore } from "@agent-harness/plugin-sdk";
 import { importAesKey } from "./Aead";
 import { type KeyMaterial, keyBytes } from "./Encoding";
 

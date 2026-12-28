@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-import { AiErrorCode } from "@agent-harness/core";
-import { SecretError, isSecretRef } from "@agent-harness/sessions/secrets/SecretStore";
-import type { ISecretRedactor, ISecretScope, ISecretStore } from "@agent-harness/sessions/secrets/SecretStore";
+import { AiErrorCode } from "@agent-harness/plugin-sdk";
+import { SecretError, isSecretRef } from "@agent-harness/plugin-sdk";
+import type { ISecretRedactor, ISecretScope, ISecretStore } from "@agent-harness/plugin-sdk";
 
 import { SecretStore } from "./Store";
 import { EnvSecretProvider } from "./Providers";

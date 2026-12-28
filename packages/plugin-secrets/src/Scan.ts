@@ -1,4 +1,4 @@
-import { parseSecretRef } from "@agent-harness/sessions/secrets/SecretStore";
+import { parseSecretRef } from "@agent-harness/plugin-sdk";
 
 export type ScannedRow = { readonly id: string; readonly options: unknown };
 

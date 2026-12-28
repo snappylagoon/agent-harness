@@ -1,4 +1,4 @@
-import type { ISecretRedactor } from "@agent-harness/sessions/secrets/SecretStore";
+import type { ISecretRedactor } from "@agent-harness/plugin-sdk";
 
 export const MIN_SECRET_LENGTH = 8;
 

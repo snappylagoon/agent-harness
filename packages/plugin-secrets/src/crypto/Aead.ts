@@ -1,5 +1,5 @@
-import { AiErrorCode } from "@agent-harness/core";
-import { SecretError } from "@agent-harness/sessions/secrets/SecretStore";
+import { AiErrorCode } from "@agent-harness/plugin-sdk";
+import { SecretError } from "@agent-harness/plugin-sdk";
 import { b64, fromB64, utf8 } from "./Encoding";
 
 

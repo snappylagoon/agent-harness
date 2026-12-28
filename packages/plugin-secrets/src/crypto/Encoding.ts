@@ -1,5 +1,5 @@
-import { AiErrorCode } from "@agent-harness/core";
-import { SecretError } from "@agent-harness/sessions/secrets/SecretStore";
+import { AiErrorCode } from "@agent-harness/plugin-sdk";
+import { SecretError } from "@agent-harness/plugin-sdk";
 
 
 export const b64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base64");

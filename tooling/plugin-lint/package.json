@@ -5,6 +5,6 @@
   "private": true,
   "exports": { ".": "./src/index.ts", "./*": { "repo": "./src/*.ts" } },
   "scripts": { "typecheck": "tsc --noEmit" },
-  "dependencies": { "@agent-harness/kernel": "workspace:*" },
-  "devDependencies": { "typescript-ast": "npm:typescript@5.9.3", "@types/bun": "^1.4.5", "typescript": "^7.0.2" }
+  "dependencies": { "@agent-harness/kernel": "workspace:*", "typescript-ast": "npm:typescript@5.9.3" },
+  "devDependencies": { "@types/bun": "^1.4.5", "typescript": "^7.0.2" }
 }

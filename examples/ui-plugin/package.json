@@ -1,0 +1,13 @@
+{
+  "name": "agent-harness-ui-plugin-example",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun node_modules/@agent-harness/ui-sdk/src/BuildCli.ts ."
+  },
+  "dependencies": {
+    "@agent-harness/ui-sdk": "0.1.0",
+    "react": "19.3.1"
+  }
+}

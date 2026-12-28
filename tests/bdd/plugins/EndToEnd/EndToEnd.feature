@@ -140,7 +140,7 @@ Feature: A deployment of plugins, edited live
 
   Scenario: an agent turn reaches models, providers, harnesses, tools, skills, storage and the clock through the registries only
     Then the plugins "clock, storage, models, provider, bedrock, own, claude, pi, router, builtin, greet, skills" all run from a bundle
-    And the "models" registry lists "bedrock-eu:eu.test.alpha"
+    And the "models" registry lists "bedrock-eu:eu.test.alpha, local:nemotron-3.5-asr, local:parakeet-tdt-v2, local:parakeet-tdt-v3, local:parakeet-unified-en, local:whisper-large-v3-turbo, local:whisper-tiny"
     And the "providers" registry lists "bedrock-eu, bedrock-us"
     And the "harnesses" registry lists "<own>, claude_code, pi"
     And the "tools" registry lists "current_time, greet, file_read, file_write, http_get"
@@ -164,7 +164,7 @@ Feature: A deployment of plugins, edited live
     And the plugin "bedrock" is "active"
 
   Scenario: editing the model catalogue on disk changes what the next turn can use
-    Then the "models" registry lists "bedrock-eu:eu.test.alpha"
+    Then the "models" registry lists "bedrock-eu:eu.test.alpha, local:nemotron-3.5-asr, local:parakeet-tdt-v2, local:parakeet-tdt-v3, local:parakeet-unified-en, local:whisper-large-v3-turbo, local:whisper-tiny"
     When the file "model_providers.yaml" is overwritten with:
       """
       providers:
@@ -177,7 +177,7 @@ Feature: A deployment of plugins, edited live
           protocol: bedrock_converse
           connection: { region: us-east-1 }
       """
-    Then within 5 seconds the "models" registry lists "bedrock-eu:eu.test.alpha, bedrock-eu:eu.test.beta"
+    Then within 5 seconds the "models" registry lists "bedrock-eu:eu.test.alpha, bedrock-eu:eu.test.beta, local:nemotron-3.5-asr, local:parakeet-tdt-v2, local:parakeet-tdt-v3, local:parakeet-unified-en, local:whisper-large-v3-turbo, local:whisper-tiny"
     And within 5 seconds asking the model "bedrock-eu:eu.test.beta" gives "reply v1"
     When the file "model_providers.yaml" is overwritten with:
       """
@@ -190,7 +190,7 @@ Feature: A deployment of plugins, edited live
           protocol: bedrock_converse
           connection: { region: us-east-1 }
       """
-    Then within 5 seconds the "models" registry lists "bedrock-eu:eu.test.beta"
+    Then within 5 seconds the "models" registry lists "bedrock-eu:eu.test.beta, local:nemotron-3.5-asr, local:parakeet-tdt-v2, local:parakeet-tdt-v3, local:parakeet-unified-en, local:whisper-large-v3-turbo, local:whisper-tiny"
     When I ask the model "bedrock-eu:eu.test.alpha": "hello"
     Then the answer mentions "serves no model"
 
@@ -200,7 +200,7 @@ Feature: A deployment of plugins, edited live
       providers: [ { id: broken
       """
     And I wait 600 milliseconds
-    Then the "models" registry lists "bedrock-eu:eu.test.alpha"
+    Then the "models" registry lists "bedrock-eu:eu.test.alpha, local:nemotron-3.5-asr, local:parakeet-tdt-v2, local:parakeet-tdt-v3, local:parakeet-unified-en, local:whisper-large-v3-turbo, local:whisper-tiny"
     And the plugin "models" is "active"
 
   Scenario: editing a provider plugin's source on disk changes the next answer
@@ -209,7 +209,7 @@ Feature: A deployment of plugins, edited live
     Then within 8 seconds asking the model "bedrock-eu:eu.test.alpha" gives "reply v2"
     And the plugin "provider" has swapped 1 times
     And the bundle of "provider" differs from "first"
-    And the "models" registry lists "bedrock-eu:eu.test.alpha"
+    And the "models" registry lists "bedrock-eu:eu.test.alpha, local:nemotron-3.5-asr, local:parakeet-tdt-v2, local:parakeet-tdt-v3, local:parakeet-unified-en, local:whisper-large-v3-turbo, local:whisper-tiny"
 
   Scenario: swapping claude_code's source reaches new code for new turns while an old turn finishes
     When in the file "plugins/ClaudeCode.ts" "const DELAY = 0" is replaced by "const DELAY = 1500"

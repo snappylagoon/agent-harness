@@ -1,6 +1,5 @@
 import { MODEL_CATALOGUE } from "../SpeechCatalogue";
-import { TRANSCRIBE_CPP } from "../bindings/index";
-import { AiProviderModelSchema } from "./Catalogue";
+import { AiProviderModelSchema } from "./Cards";
 import type { ModelFiles } from "./File";
 import { parseModelLabs, parseModelProviders } from "./File";
 
@@ -9,6 +8,7 @@ const SOURCE = "the host's speech catalogue";
 
 const PLACEHOLDER_WINDOW = 448;
 const LAB = "speech";
+const TRANSCRIBE_CPP = "transcribe_cpp";
 
 export function withLocalSpeech(files: ModelFiles): ModelFiles {
   if (files.providers.some((provider) => provider.id === LOCAL_SPEECH_PROVIDER_ID)) {

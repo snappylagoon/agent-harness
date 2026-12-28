@@ -36,6 +36,8 @@ export { FLAT_LISTS, mergeUserLayer, normalise, userRowsOf } from "./models/Flat
 export type { FlatCatalogue, FlatList, FlatRow } from "./models/Flat";
 export { sumUsd } from "./models/Pricing";
 export type { AiPricing } from "./models/Pricing";
+export { enabledProviderModels, MODEL_LABS_FILE, MODEL_PROVIDERS_FILE, modelFilePaths, parseModelFiles, readModelFiles } from "./models/File";
+export { withLocalSpeech } from "./models/LocalSpeech";
 export type { ModelFiles } from "./models/File";
 export { ModelCatalogueErrorCode } from "./ModelCatalogueErrors";
 export { aiMessageExtensions } from "./Messages";

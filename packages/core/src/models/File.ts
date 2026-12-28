@@ -16,9 +16,9 @@ import {
   AiProviderSchema,
   AiResolutionError,
   providerModelAddress,
-  resolve,
-} from "./Catalogue";
-import type { AiLab, AiLabModel, AiModelSettings, AiProvider, AiProviderModel } from "./Catalogue";
+} from "./Cards";
+import type { AiLab, AiLabModel, AiModelSettings, AiProvider, AiProviderModel } from "./Cards";
+import { resolve } from "./Resolve";
 import { EMPTY_HIDDEN, EMPTY_PATCHED, denormalise, mergeUserLayer, normalise, userRowsOf } from "./Flat";
 import type { HiddenIds, PatchedFields } from "./Flat";
 import { withLocalSpeech } from "./LocalSpeech";

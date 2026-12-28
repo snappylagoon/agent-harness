@@ -511,6 +511,13 @@ export interface ISessionUnitOfWork extends AsyncDisposable {
   readonly apiTokens: IApiTokens;
   readonly secrets: ISecrets;
   readonly secretKeys: ISecretKeys;
+  readonly messages: ISessionMessageRepository;
+  readonly memories: ISessionMemoryRepository;
+  readonly usage: ISessionUsageRepository;
+  readonly turns: ISessionTurnRepository;
+  readonly jobs: ISessionJobRepository;
+  readonly sessions: ISessionRepository;
+  readonly approvalAsks: ISessionApprovalAskRepository;
   afterCommit?(fn: () => void): void;
   commit(): Promise<void>;
   outside<T>(fn: () => Promise<T>): Promise<T>;
@@ -558,6 +565,9 @@ export interface Registry<T> {
 }
 
 declare module "${CORDIS}" {
+  interface Events {
+    "provenance/recorded"(record: IProvenanceRecord): void;
+  }
   interface Context {
     readonly tools: Registry<IToolEntry>;
     readonly skills: Registry<ISkillEntry>;
@@ -567,8 +577,10 @@ declare module "${CORDIS}" {
     readonly userPrompts: Registry<IUserPromptEntry>;
     readonly projectTypes: Registry<IProjectTypeEntry>;
     readonly userPromptsWorkspace: IUserPromptsWorkspaceService;
+    readonly models: Registry<IModelEntry>;
     readonly storage: IStorageService;
     readonly auth: IAuthService;
+    readonly provenance: IProvenanceService;
     readonly secrets: ISecretsService;
   }
 }
@@ -1288,6 +1300,450 @@ export interface IPluginAssignableAgentsSpec extends IAssignableAgentsEntry {
 }
 
 export declare function registerAssignmentOptions(ctx: Context, spec: IPluginAssignableAgentsSpec): () => void;
+
+// ---------------------------------------------------------------------------
+// Wave 4: model catalogue and trace authoring.
+// ---------------------------------------------------------------------------
+
+export interface IModelEntry extends IEntry {
+  readonly provider?: string;
+  readonly address?: string;
+  readonly capabilities?: Readonly<Record<string, unknown>>;
+}
+
+export interface IProvenanceRecord {
+  readonly registry: string;
+  readonly id: string;
+  readonly plugin: string | null;
+  readonly module?: string;
+  readonly bundle?: string;
+  readonly swaps?: number;
+  readonly version?: string;
+  readonly kind: string;
+  readonly turnId?: string;
+  readonly ref?: string;
+  readonly n: number;
+  readonly boot: string;
+  readonly at: string;
+}
+
+export interface IProvenanceService {
+  of(registry: string, id: string): IProvenanceRecord;
+  record(subject: { readonly kind: string; readonly registry: string; readonly id: string; readonly turnId?: string; readonly ref?: string }): IProvenanceRecord;
+}
+
+export declare const ModelCatalogueErrorCode: {
+  readonly Invalid: "model_invalid";
+  readonly NotConfigured: "models_not_configured";
+};
+export type ModelCatalogueErrorCode = (typeof ModelCatalogueErrorCode)[keyof typeof ModelCatalogueErrorCode];
+
+export interface AiModelSettings {
+  readonly [key: string]: unknown;
+}
+export interface AiLab {
+  readonly id: string;
+  readonly name: string;
+}
+export interface AiLabModel {
+  readonly id: string;
+  readonly name: string;
+  readonly settings: AiModelSettings;
+  readonly labId: string;
+  readonly description?: string;
+  readonly expiresOn?: string;
+  readonly knowledgeCutoff?: string;
+  readonly tokenizer?: string;
+  readonly instructType?: string;
+  readonly isModerated?: boolean;
+  readonly pricing?: AiPricing;
+}
+export interface AiProvider {
+  readonly id: string;
+  readonly protocol: string;
+  readonly connection: Readonly<Record<string, unknown>>;
+  readonly credentialRef?: string;
+  readonly modelSource: "catalogued" | "discovered";
+  readonly modelDefaults: AiModelSettings;
+  readonly enabled: boolean;
+}
+export interface AiProviderModel {
+  readonly id: string;
+  readonly name?: string;
+  readonly settings: AiModelSettings;
+  readonly providerId: string;
+  readonly labModelId?: string;
+  readonly enabled: boolean;
+  readonly maxPromptTokens?: number;
+  readonly quantization?: string;
+  readonly serviceTier?: string;
+  readonly supportsImplicitCaching?: boolean;
+  readonly discount?: number;
+  readonly providerName?: string;
+  readonly tag?: string;
+  readonly key?: string;
+  readonly pricing?: AiPricing;
+}
+export interface AiPricingOverride {
+  readonly minPromptTokens?: number;
+  readonly utcStart?: number;
+  readonly utcEnd?: number;
+  readonly utcDays?: readonly string[];
+  readonly prompt?: string;
+  readonly completion?: string;
+  readonly audio?: string;
+  readonly inputAudioCache?: string;
+  readonly inputCacheRead?: string;
+  readonly inputCacheWrite?: string;
+  readonly inputCacheWrite1h?: string;
+}
+export interface AiPricing {
+  readonly prompt?: string;
+  readonly completion?: string;
+  readonly request?: string;
+  readonly image?: string;
+  readonly imageToken?: string;
+  readonly imageOutput?: string;
+  readonly audio?: string;
+  readonly audioOutput?: string;
+  readonly inputAudioCache?: string;
+  readonly inputCacheRead?: string;
+  readonly inputCacheWrite?: string;
+  readonly inputCacheWrite1h?: string;
+  readonly internalReasoning?: string;
+  readonly webSearch?: string;
+  readonly overrides: readonly AiPricingOverride[];
+  readonly discount?: number;
+}
+export interface ModelFilePaths {
+  readonly labs: string | null;
+  readonly providers: string | null;
+  readonly user?: string | null;
+}
+export type FlatRow = Record<string, unknown>;
+export interface FlatCatalogue {
+  readonly labs: readonly FlatRow[];
+  readonly models: readonly FlatRow[];
+  readonly providers: readonly FlatRow[];
+  readonly links: readonly FlatRow[];
+}
+export type FlatList = keyof FlatCatalogue;
+export type PatchedFields = Readonly<Record<FlatList, ReadonlyMap<string, ReadonlySet<string>>>>;
+export type HiddenIds = Readonly<Record<FlatList, readonly string[]>>;
+export interface MergedLayer {
+  readonly catalogue: FlatCatalogue;
+  readonly patched: PatchedFields;
+  readonly hidden: HiddenIds;
+  readonly orphans: readonly string[];
+}
+export interface UserFields {
+  readonly model?: ReadonlySet<string>;
+  readonly provider?: ReadonlySet<string>;
+  readonly link?: ReadonlySet<string>;
+}
+export type CatalogueLayer = "model" | "provider_default" | "link" | "user";
+export interface AiResolvedModel {
+  readonly provider: AiProvider;
+  readonly model: AiProviderModel;
+  readonly capabilities: Readonly<Record<string, unknown>>;
+  readonly defaults: Readonly<Record<string, unknown>>;
+  readonly expiresOn?: string;
+  readonly deprecated: boolean;
+  readonly pricing?: AiPricing;
+  readonly discount?: number;
+  readonly sources?: Record<string, CatalogueLayer>;
+}
+export interface ModelFiles {
+  readonly labsPath: string | null;
+  readonly providersPath: string | null;
+  readonly userPath: string | null;
+  readonly labs: readonly AiLab[];
+  readonly labModels: readonly AiLabModel[];
+  readonly providers: readonly AiProvider[];
+  readonly providerModels: readonly AiProviderModel[];
+  readonly warnings: readonly string[];
+  readonly patched: PatchedFields;
+  readonly hidden: HiddenIds;
+  readonly orphans: readonly string[];
+}
+export declare const FLAT_LISTS: readonly FlatList[];
+export declare const MODEL_LABS_FILE: "model_labs.yaml";
+export declare const MODEL_PROVIDERS_FILE: "model_providers.yaml";
+export declare function modelFilePaths(environ?: Readonly<Record<string, string | undefined>>): { readonly labs: string | null; readonly providers: string | null; readonly user: string | null };
+export declare function readModelFiles(paths: ModelFilePaths): ModelFiles;
+export declare function withLocalSpeech(files: ModelFiles): ModelFiles;
+export declare function parseModelFiles(labs: { readonly text: string; readonly source: string }, providers: { readonly text: string; readonly source: string }, user?: { readonly text: string; readonly source: string }): ModelFiles;
+export declare function enabledProviderModels(files: Pick<ModelFiles, "providers" | "providerModels">): AiProviderModel[];
+export declare function mergeUserLayer(shipped: FlatCatalogue, user: Record<FlatList, readonly FlatRow[]>, source: string): MergedLayer;
+export declare function normalise(labs: unknown, providers: unknown): FlatCatalogue;
+export declare function userRowsOf(raw: unknown, source: string): Record<FlatList, readonly FlatRow[]>;
+export declare function resolve(provider: AiProvider, providerModel: AiProviderModel, labModel?: AiLabModel | null, now?: Date, userFields?: UserFields): AiResolvedModel;
+export declare function mergePricing(card: AiPricing | undefined, offering: AiPricing | undefined): AiPricing | undefined;
+export declare function strictCapabilities(settings: AiModelSettings): Readonly<Record<string, unknown>>;
+export declare function providerModelAddress(model: AiProviderModel): string;
+export declare const BEDROCK_CONVERSE: string;
+export declare const OLLAMA: string;
+
+export interface SessionMessageUsage {
+  readonly messageId: string;
+  readonly purpose: string;
+  readonly step: number;
+  readonly costUsd: string | null;
+  readonly provider: string | null;
+  readonly model: string | null;
+  readonly promptDigest: string | null;
+  readonly [key: string]: unknown;
+}
+export interface SessionMessageContext {
+  readonly messageId: string;
+  readonly promptDigest: string | null;
+  readonly [key: string]: unknown;
+}
+export interface Session {
+  readonly id: string;
+  readonly parentSessionId: string | null;
+  readonly parentTurnId: string | null;
+  readonly parentCallId: string | null;
+  readonly agentRef: string;
+  readonly sessionType: string;
+  readonly activeTimelineId: string | null;
+  readonly createdAt: Date | null;
+  readonly title: string | null;
+  readonly ownerId: string;
+  readonly labels: Readonly<Record<string, string>>;
+  readonly [key: string]: unknown;
+}
+export interface SessionTurn {
+  readonly id: string;
+  readonly startedAt: Date | null;
+  readonly endedAt: Date | null;
+  readonly state: string;
+  readonly stepsCount: number;
+  readonly toolCallsCount: number;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly cacheReadTokens: number;
+  readonly cacheWriteTokens: number;
+  readonly durationMs: number;
+  readonly costUsd: string | null;
+  readonly claimedBy: string | null;
+  readonly model: string | null;
+  readonly harness: string | null;
+  readonly [key: string]: unknown;
+}
+export type TurnSeparator =
+  | { readonly kind: "settings_changed"; readonly model: { readonly from: string | null; readonly to: string | null } | null; readonly reasoning: { readonly from: string | null; readonly to: string | null } | null; readonly harness: { readonly from: string | null; readonly to: string | null } | null }
+  | { readonly kind: "day_gap"; readonly fromDay: string; readonly toDay: string; readonly days: number }
+  | { readonly kind: "branched"; readonly sessionId: string; readonly timelineId: string; readonly messageId: string }
+  | { readonly kind: "folder_added"; readonly path: string; readonly branch: string | null }
+  | { readonly kind: "branch_changed"; readonly path: string; readonly from: string | null; readonly to: string | null }
+  | { readonly kind: "compacted"; readonly summaryId: string | null; readonly summaryMessageId: string | null; readonly revision: number | null; readonly turnsCovered: number; readonly tokensBefore: number | null; readonly tokensAfter: number | null; readonly trigger: "tokens" | "manual"; readonly placement: "before" | "during" | "after" };
+
+export type AiExtension = {
+  readonly kind: "extension";
+  readonly type: string;
+};
+export type TraceContent = AiExtension | { readonly kind: "text" | "reasoning" | "tool_use" | "tool_result" | "file" | "embedding" | "cache_point" };
+export interface AiMessage {
+  readonly id: string | null;
+  readonly content: readonly TraceContent[];
+}
+
+export type SessionMessage = {
+  readonly turnId: string;
+  readonly id: string;
+  readonly message: AiMessage;
+};
+export type SessionMemory = {
+  readonly id: string;
+  readonly sourceTurnId: string;
+  readonly kind: string;
+  readonly statement: string;
+};
+export type SessionJob = {
+  readonly id: string;
+  readonly turnId: string;
+  readonly callId: string;
+  readonly tool: string;
+  readonly state: string;
+  readonly output: string | null;
+  readonly error: string | null;
+  readonly childSessionId: string | null;
+  readonly startedAt: Date;
+  readonly finishedAt: Date | null;
+  readonly delivery: unknown;
+  readonly deliveredTurnId: string | null;
+};
+export type SessionApprovalAsk = {
+  readonly id: string;
+  readonly askId: string;
+  readonly rootSessionId: string;
+  readonly raisedSessionId: string;
+  readonly raisedTurnId: string;
+  readonly path: readonly string[];
+  readonly tool: string;
+  readonly toolInput: Readonly<Record<string, unknown>>;
+  readonly state: string;
+  readonly answeredBy: string | null;
+  readonly createdAt: Date;
+  readonly answeredAt: Date | null;
+};
+export interface ISessionMessageRepository {
+  ofTurns(turnIds: readonly string[]): Promise<readonly SessionMessage[]>;
+}
+export interface ISessionMemoryRepository {
+  ofSession(sessionId: string): Promise<readonly SessionMemory[]>;
+}
+export interface ISessionUsageRepository {
+  callsOfTurns(turnIds: readonly string[]): Promise<readonly SessionMessageUsage[]>;
+  contextsOfTurns(turnIds: readonly string[]): Promise<readonly SessionMessageContext[]>;
+}
+export interface ISessionTurnRepository {
+  onTimeline(timelineId: string): Promise<readonly SessionTurn[]>;
+}
+export interface ISessionJobRepository {
+  listBySession(sessionId: string): Promise<readonly SessionJob[]>;
+}
+export interface ISessionRepository {
+  childrenOf(parentSessionId: string): Promise<readonly Session[]>;
+}
+export interface ISessionApprovalAskRepository {
+  ofRoot(rootSessionId: string): Promise<readonly SessionApprovalAsk[]>;
+}
+export interface ISessionTraceUnitOfWork extends ISessionUnitOfWork {
+  readonly messages: ISessionMessageRepository;
+  readonly memories: ISessionMemoryRepository;
+  readonly usage: ISessionUsageRepository;
+  readonly turns: ISessionTurnRepository;
+  readonly jobs: ISessionJobRepository;
+  readonly sessions: ISessionRepository;
+  readonly approvalAsks: ISessionApprovalAskRepository;
+}
+export declare const SessionEventKind: {
+  readonly SessionCreated: "session.created";
+  readonly SessionStateChanged: "session.state_changed";
+  readonly RequestQueued: "request.queued";
+  readonly RequestApplied: "request.applied";
+  readonly RequestEditStarted: "request.edit_started";
+  readonly RequestEditEnded: "request.edit_ended";
+  readonly RequestPromoted: "request.promoted";
+  readonly RequestUpdated: "request.updated";
+  readonly TurnAppended: "turn.appended";
+  readonly TurnClaimed: "turn.claimed";
+  readonly TurnPrepared: "turn.prepared";
+  readonly TurnSeparator: "turn.separator";
+  readonly SkillLoaded: "skill.loaded";
+  readonly TurnPersisted: "turn.persisted";
+};
+export type SessionEventKind = (typeof SessionEventKind)[keyof typeof SessionEventKind];
+export declare function describeSeparator(separator: TurnSeparator): string;
+export type StreamTurnTraceInput = {
+  readonly caller: AiCaller;
+  readonly sessionId: string;
+  readonly turnId: string;
+  readonly attempt?: number | null;
+  readonly includeDeltas?: boolean;
+  readonly detail?: "summary" | "full";
+};
+export type TraceLine = {
+  readonly v?: number;
+  readonly c?: string;
+  readonly e: Record<string, unknown>;
+};
+export declare function streamTurnTrace(env: SessionEnv, input: StreamTurnTraceInput): AsyncGenerator<TraceLine, void, undefined>;
+export declare function loadSession(env: SessionEnv, sessionId: string, caller: AiCaller): Promise<Session>;
+export declare function cacheHitRate(usage: { readonly inputTokens: number; readonly cacheReadTokens: number; readonly cacheWriteTokens: number }): number;
+export declare function sumUsd(values: readonly string[]): string;
+export declare function aiMessageExtensions<T extends AiExtension>(message: AiMessage, definition: { readonly is: (part: TraceContent) => part is T }): readonly T[];
+
+export declare const AiAgentEventKind: {
+  readonly RequestReceived: "request.received";
+  readonly RequestRefused: "request.refused";
+  readonly TurnStarted: "turn.started";
+  readonly TurnEnded: "turn.ended";
+  readonly TurnSuspended: "turn.suspended";
+  readonly TurnResumed: "turn.resumed";
+  readonly ContextBuilding: "context.building";
+  readonly ContextBuilt: "context.built";
+  readonly SkillToolsChecked: "skill.tools_checked";
+  readonly ModelRequested: "model.requested";
+  readonly RuntimeUpdated: "runtime.updated";
+  readonly ModelDelta: "model.delta";
+  readonly ModelGenerated: "model.generated";
+  readonly ModelRetrying: "model.retrying";
+  readonly ModelFailed: "model.failed";
+  readonly ModelCacheMissSuspected: "model.cache_miss_suspected";
+  readonly MessageAppended: "message.appended";
+  readonly ToolCallsRequested: "tool.calls_requested";
+  readonly ToolApprovalRequested: "tool.approval_requested";
+  readonly ToolApprovalAccepted: "tool.approval_accepted";
+  readonly ToolApprovalDenied: "tool.approval_denied";
+  readonly AskRequested: "ask.requested";
+  readonly AskAnswered: "ask.answered";
+  readonly AskDeclined: "ask.declined";
+  readonly AskExpired: "ask.expired";
+  readonly PermissionRequested: "permission.requested";
+  readonly PermissionApproved: "permission.approved";
+  readonly PermissionDenied: "permission.denied";
+  readonly ToolStarted: "tool.started";
+  readonly ToolRepairRequested: "tool.repair_requested";
+  readonly ToolRepaired: "tool.repaired";
+  readonly ToolResult: "tool.result";
+  readonly ToolRedacted: "tool.redacted";
+  readonly ToolMockApplied: "tool.mock_applied";
+  readonly GraphEntered: "graph.entered";
+  readonly GraphExited: "graph.exited";
+  readonly GraphRouted: "graph.routed";
+  readonly GraphBudgetChecked: "graph.budget_checked";
+  readonly OperationStarted: "operation.started";
+  readonly OperationCompleted: "operation.completed";
+  readonly OperationFailed: "operation.failed";
+  readonly OperationSkipped: "operation.skipped";
+  readonly ControlAccepted: "control.accepted";
+  readonly ControlApplied: "control.applied";
+  readonly ControlRejected: "control.rejected";
+  readonly JobStarted: "job.started";
+  readonly JobSettled: "job.settled";
+  readonly HookStarted: "hook.started";
+  readonly HookCompleted: "hook.completed";
+  readonly HookFailed: "hook.failed";
+};
+export type AiAgentEventKind = (typeof AiAgentEventKind)[keyof typeof AiAgentEventKind];
+export type AiRecalledFact = {
+  readonly id: string;
+  readonly kind: string;
+  readonly statement: string;
+};
+export type AiMemoryRecalled = AiExtension & {
+  readonly type: "memory_recalled";
+  readonly node: string;
+  readonly facts: readonly AiRecalledFact[];
+  readonly dropped: readonly string[];
+  readonly judged: boolean;
+  readonly address: string | null;
+  readonly tokens: number;
+};
+export type AiContextCompacted = AiExtension & {
+  readonly type: "context_compacted";
+  readonly node: string;
+  readonly activeSummaryId: string | null;
+  readonly covers: readonly string[];
+  readonly tokensBefore: number;
+  readonly tokensAfter: number;
+  readonly shrunkToolUseIds: readonly string[];
+  readonly dedupedSkills: boolean;
+  readonly address?: string;
+};
+export declare const AiMemoryRecalledExtension: {
+  readonly type: "memory_recalled";
+  readonly schema: IZodParse<AiMemoryRecalled>;
+  readonly is: (part: TraceContent) => part is AiMemoryRecalled;
+};
+export declare const AiContextCompactedExtension: {
+  readonly type: "context_compacted";
+  readonly schema: IZodParse<AiContextCompacted>;
+  readonly is: (part: TraceContent) => part is AiContextCompacted;
+};
 
 // ---------------------------------------------------------------------------
 // Leaf helpers.

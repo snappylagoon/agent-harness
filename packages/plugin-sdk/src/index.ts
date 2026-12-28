@@ -92,6 +92,46 @@ export { SecretScope, newSecretRow, newSecretKeyRow, newApiTokenRecord, canAdmin
 export type { ApiToken, ApiTokenInfo } from "@agent-harness/sessions";
 export type { SecretKeyRow, SecretMeta, SecretRow } from "@agent-harness/sessions";
 export type { ISessionUnitOfWork } from "@agent-harness/sessions";
-export type { SessionEnv } from "@agent-harness/sessions/services";
 export { openStorage } from "@agent-harness/storage/Storage";
 export type { IStorage, StorageCapabilities, StorageOptions } from "@agent-harness/storage/Storage";
+
+// Wave 4: model catalogue and trace authoring surfaces.
+export {
+  BEDROCK_CONVERSE,
+  FLAT_LISTS,
+  MODEL_LABS_FILE,
+  MODEL_PROVIDERS_FILE,
+  ModelCatalogueErrorCode,
+  OLLAMA,
+  cacheHitRate,
+  enabledProviderModels,
+  aiMessageExtensions,
+  mergePricing,
+  mergeUserLayer,
+  modelFilePaths,
+  normalise,
+  parseModelFiles,
+  providerModelAddress,
+  readModelFiles,
+  resolve,
+  strictCapabilities,
+  sumUsd,
+  userRowsOf,
+  withLocalSpeech,
+} from "@agent-harness/core/Authoring";
+export type {
+  AiLab,
+  AiLabModel,
+  AiPricing,
+  AiProvider,
+  AiProviderModel,
+  FlatCatalogue,
+  FlatList,
+  FlatRow,
+  ModelFiles,
+  UserFields,
+} from "@agent-harness/core/Authoring";
+export type { IModelEntry, IProvenanceRecord } from "@agent-harness/kernel/Authoring";
+export { AiAgentEventKind, AiContextCompactedExtension, AiMemoryRecalledExtension } from "@agent-harness/agent/Authoring";
+export { SessionEventKind, describeSeparator, loadSession, streamTurnTrace } from "@agent-harness/sessions/Authoring";
+export type { Session, SessionEnv, SessionMessageContext, SessionMessageUsage, SessionTurn, TurnSeparator } from "@agent-harness/sessions/Authoring";

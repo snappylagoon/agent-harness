@@ -41,11 +41,15 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
     // runtime keys. A const that is also a type appears here as its value.
     expect(JSON.parse(done.stdout)).toEqual([
       "AgentScope",
+      "AiAgentEventKind",
       "AiCallerKind",
       "AiCallerSchema",
+      "AiContextCompactedExtension",
       "AiErrorCode",
+      "AiMemoryRecalledExtension",
       "AiPromptSchema",
       "AiSkillSchema",
+      "BEDROCK_CONVERSE",
       "CommandAccess",
       "CommandArgumentType",
       "CommandKind",
@@ -54,12 +58,17 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "Context",
       "DEFAULT_PROJECT_AGENT",
       "EXTERNAL_SKILL_ORIGINS",
+      "FLAT_LISTS",
       "HookDecisionKind",
       "ISSUE_WRITE",
       "IssueState",
       "LastGoodPhase",
       "LastGoodSet",
+      "MODEL_LABS_FILE",
+      "MODEL_PROVIDERS_FILE",
       "ManualClock",
+      "ModelCatalogueErrorCode",
+      "OLLAMA",
       "OPERATIONS",
       "OPERATION_PROMPT_IDS",
       "PluginCapability",
@@ -70,6 +79,7 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "SecretScope",
       "Service",
       "SessionActionErrorCode",
+      "SessionEventKind",
       "SessionForbidden",
       "SessionNotFound",
       "SessionRefused",
@@ -81,33 +91,51 @@ console.log(JSON.stringify(Object.keys(sdk).sort()));
       "USER_PROMPT_NAME",
       "UserPromptOrigin",
       "agentToYaml",
+      "aiMessageExtensions",
       "aiSkillInvoke",
       "aiSkillRender",
       "assertNever",
+      "cacheHitRate",
       "canAdminTenant",
       "checkAgent",
       "commandNameMatchesAny",
       "definePlugin",
+      "describeSeparator",
+      "enabledProviderModels",
       "fnmatchCase",
       "holdsSecrets",
       "isSecretRef",
       "liveClock",
+      "loadSession",
+      "mergePricing",
+      "mergeUserLayer",
+      "modelFilePaths",
       "modulesOf",
       "newApiTokenRecord",
       "newSecretKeyRow",
       "newSecretRow",
+      "normalise",
       "openStorage",
       "parseAgentYaml",
+      "parseModelFiles",
       "parseRemoteUrl",
       "parseSecretRef",
       "probeGitAsync",
+      "providerModelAddress",
+      "readModelFiles",
       "readRemotes",
       "registerAssignmentOptions",
       "registerHook",
+      "resolve",
       "runGitAsync",
       "skillArgumentWords",
+      "streamTurnTrace",
+      "strictCapabilities",
+      "sumUsd",
       "syncCall",
+      "userRowsOf",
       "watchFiles",
+      "withLocalSpeech",
       "yamlText",
     ]);
   }, SPAWN_TIMEOUT_MS);
@@ -195,6 +223,33 @@ console.log(same ? "same" : "different");
     expect(done.stdout.trim()).toBe("same");
   }, SPAWN_TIMEOUT_MS);
 
+  test("re-exports Wave 4 model catalogue and trace values unchanged", () => {
+    const done = run(`
+import {
+  BEDROCK_CONVERSE, FLAT_LISTS, MODEL_LABS_FILE, MODEL_PROVIDERS_FILE, ModelCatalogueErrorCode, OLLAMA,
+  cacheHitRate, enabledProviderModels, aiMessageExtensions, mergePricing, mergeUserLayer, modelFilePaths,
+  normalise, parseModelFiles, providerModelAddress, readModelFiles, resolve, strictCapabilities, sumUsd,
+  userRowsOf, withLocalSpeech, AiAgentEventKind, AiContextCompactedExtension, AiMemoryRecalledExtension,
+  SessionEventKind, describeSeparator, loadSession, streamTurnTrace,
+} from "${scoped("plugin-sdk")}";
+import {
+  BEDROCK_CONVERSE as SrcBedrock, FLAT_LISTS as SrcFlatLists, MODEL_LABS_FILE as SrcLabsFile,
+  MODEL_PROVIDERS_FILE as SrcProvidersFile, ModelCatalogueErrorCode as SrcCatalogueError, OLLAMA as SrcOllama,
+  cacheHitRate as SrcCacheHitRate, enabledProviderModels as SrcEnabledProviderModels,
+  aiMessageExtensions as SrcAiMessageExtensions, mergePricing as SrcMergePricing, mergeUserLayer as SrcMergeUserLayer,
+  modelFilePaths as SrcModelFilePaths, normalise as SrcNormalise, parseModelFiles as SrcParseModelFiles,
+  providerModelAddress as SrcProviderModelAddress, readModelFiles as SrcReadModelFiles, resolve as SrcResolve,
+  strictCapabilities as SrcStrictCapabilities, sumUsd as SrcSumUsd, userRowsOf as SrcUserRowsOf, withLocalSpeech as SrcWithLocalSpeech,
+} from "@agent-harness/core/Authoring";
+import { AiAgentEventKind as SrcAgentEventKind, AiContextCompactedExtension as SrcCompactedExtension, AiMemoryRecalledExtension as SrcRecalledExtension } from "@agent-harness/agent/Authoring";
+import { SessionEventKind as SrcSessionEventKind, describeSeparator as SrcDescribeSeparator, loadSession as SrcLoadSession, streamTurnTrace as SrcStreamTurnTrace } from "@agent-harness/sessions/Authoring";
+const same = BEDROCK_CONVERSE === SrcBedrock && FLAT_LISTS === SrcFlatLists && MODEL_LABS_FILE === SrcLabsFile && MODEL_PROVIDERS_FILE === SrcProvidersFile && ModelCatalogueErrorCode === SrcCatalogueError && OLLAMA === SrcOllama && cacheHitRate === SrcCacheHitRate && enabledProviderModels === SrcEnabledProviderModels && aiMessageExtensions === SrcAiMessageExtensions && mergePricing === SrcMergePricing && mergeUserLayer === SrcMergeUserLayer && modelFilePaths === SrcModelFilePaths && normalise === SrcNormalise && parseModelFiles === SrcParseModelFiles && providerModelAddress === SrcProviderModelAddress && readModelFiles === SrcReadModelFiles && resolve === SrcResolve && strictCapabilities === SrcStrictCapabilities && sumUsd === SrcSumUsd && userRowsOf === SrcUserRowsOf && withLocalSpeech === SrcWithLocalSpeech && AiAgentEventKind === SrcAgentEventKind && AiContextCompactedExtension === SrcCompactedExtension && AiMemoryRecalledExtension === SrcRecalledExtension && SessionEventKind === SrcSessionEventKind && describeSeparator === SrcDescribeSeparator && loadSession === SrcLoadSession && streamTurnTrace === SrcStreamTurnTrace;
+console.log(same ? "same" : "different");
+`);
+    expect(done.stderr).toBe("");
+    expect(done.stdout.trim()).toBe("same");
+  }, SPAWN_TIMEOUT_MS);
+
   test("bundles the SDK with Cordis external, not duplicated", async () => {
     const probe = join(project, "closure.ts");
     writeFileSync(
@@ -239,6 +294,46 @@ console.log(same ? "same" : "different");
       expect(text).toContain(name);
     }
     // Self-contained: nothing private survives as a module import.
+    expect(text).not.toContain('from "@agent-harness/');
+  }, SPAWN_TIMEOUT_MS);
+
+  test("inlines Wave 4 helpers without heavy host runtimes", async () => {
+    const probe = join(project, "closure-wave4.ts");
+    writeFileSync(
+      probe,
+      `import { BEDROCK_CONVERSE, FLAT_LISTS, MODEL_LABS_FILE, MODEL_PROVIDERS_FILE, ModelCatalogueErrorCode, OLLAMA, cacheHitRate, enabledProviderModels, aiMessageExtensions, mergePricing, mergeUserLayer, modelFilePaths, normalise, parseModelFiles, providerModelAddress, readModelFiles, resolve, strictCapabilities, sumUsd, userRowsOf, withLocalSpeech, AiAgentEventKind, AiContextCompactedExtension, AiMemoryRecalledExtension, SessionEventKind, describeSeparator, loadSession, streamTurnTrace } from "${scoped("plugin-sdk")}";\nconsole.log(BEDROCK_CONVERSE, FLAT_LISTS, MODEL_LABS_FILE, MODEL_PROVIDERS_FILE, ModelCatalogueErrorCode, OLLAMA, cacheHitRate, enabledProviderModels, aiMessageExtensions, mergePricing, mergeUserLayer, modelFilePaths, normalise, parseModelFiles, providerModelAddress, readModelFiles, resolve, strictCapabilities, sumUsd, userRowsOf, withLocalSpeech, AiAgentEventKind, AiContextCompactedExtension, AiMemoryRecalledExtension, SessionEventKind, describeSeparator, loadSession, streamTurnTrace);\n`,
+    );
+    const bundle = await Bun.build({
+      entrypoints: [probe],
+      target: "bun",
+      format: "esm",
+      external: ["@deepseek-ai/cordis"],
+    });
+    expect(bundle.success).toBe(true);
+    const text = await bundle.outputs[0]!.text();
+    expect(text).toContain("@deepseek-ai/cordis");
+    for (const name of [
+      "BEDROCK_CONVERSE",
+      "FLAT_LISTS",
+      "MODEL_LABS_FILE",
+      "MODEL_PROVIDERS_FILE",
+      "ModelCatalogueErrorCode",
+      "OLLAMA",
+      "enabledProviderModels",
+      "parseModelFiles",
+      "providerModelAddress",
+      "AiAgentEventKind",
+      "AiContextCompactedExtension",
+      "AiMemoryRecalledExtension",
+      "SessionEventKind",
+      "describeSeparator",
+      "streamTurnTrace",
+    ]) {
+      expect(text).toContain(name);
+    }
+    for (const heavy of ["@aws-sdk", "bedrock-runtime", "@mikro-orm", "MikroORM", "packages/storage/src/orm", "playwright-core", "playwrightDriver", "packages/kernel/src/Boot.ts", "bootHarness", "loadPluginsConfig"]) {
+      expect(text).not.toContain(heavy);
+    }
     expect(text).not.toContain('from "@agent-harness/');
   }, SPAWN_TIMEOUT_MS);
 });
@@ -380,6 +475,72 @@ describe("the plugin SDK declarations", () => {
       "modulesOf",
       "AiCallerKind",
       "AiCallerSchema",
+      // Wave 4: model catalogue and trace authoring surfaces.
+      "IModelEntry",
+      "ModelCatalogueErrorCode",
+      "AiModelSettings",
+      "AiLab",
+      "AiLabModel",
+      "AiProvider",
+      "AiProviderModel",
+      "AiPricing",
+      "AiPricingOverride",
+      "ModelFilePaths",
+      "FlatRow",
+      "FlatCatalogue",
+      "FlatList",
+      "PatchedFields",
+      "HiddenIds",
+      "MergedLayer",
+      "UserFields",
+      "CatalogueLayer",
+      "AiResolvedModel",
+      "ModelFiles",
+      "FLAT_LISTS",
+      "MODEL_LABS_FILE",
+      "MODEL_PROVIDERS_FILE",
+      "modelFilePaths",
+      "readModelFiles",
+      "withLocalSpeech",
+      "parseModelFiles",
+      "enabledProviderModels",
+      "mergeUserLayer",
+      "normalise",
+      "userRowsOf",
+      "mergePricing",
+      "strictCapabilities",
+      "providerModelAddress",
+      "BEDROCK_CONVERSE",
+      "OLLAMA",
+      "IProvenanceRecord",
+      "IProvenanceService",
+      "Session",
+      "SessionTurn",
+      "TurnSeparator",
+      "SessionMessageUsage",
+      "SessionMessageContext",
+      "SessionMessage",
+      "SessionMemory",
+      "SessionJob",
+      "SessionApprovalAsk",
+      "ISessionTraceUnitOfWork",
+      "SessionEventKind",
+      "describeSeparator",
+      "StreamTurnTraceInput",
+      "TraceLine",
+      "streamTurnTrace",
+      "loadSession",
+      "cacheHitRate",
+      "sumUsd",
+      "aiMessageExtensions",
+      "AiExtension",
+      "TraceContent",
+      "AiMessage",
+      "AiAgentEventKind",
+      "AiMemoryRecalled",
+      "AiContextCompacted",
+      "AiMemoryRecalledExtension",
+      "AiContextCompactedExtension",
     ]) {
       expect(text).toContain(name);
     }
@@ -420,6 +581,14 @@ describe("the plugin SDK declarations", () => {
     expect(text).toContain("export declare function openStorage");
     expect(text).toContain("export declare function liveClock");
     expect(text).toContain("AiCallerKind");
+    expect(text).toContain("models: Registry<IModelEntry>");
+    expect(text).toContain("provenance/recorded");
+    expect(text).toContain("export declare const MODEL_LABS_FILE");
+    expect(text).toContain("export interface ModelFiles");
+    expect(text).toContain("export declare const SessionEventKind");
+    expect(text).toContain("export declare function streamTurnTrace");
+    expect(text).toContain("export declare const AiAgentEventKind");
+    expect(text).toContain("AiMemoryRecalledExtension");
   });
 
   test("release writes declarations and a types + default exports map", async () => {
@@ -437,7 +606,7 @@ describe("the plugin SDK declarations", () => {
 
   test("typecheck the isolated Clock and Wave 2 consumer sources against the released declarations", async () => {
     const result = await verifySdkTypes();
-    expect(result.consumers.map((entry) => entry.name)).toEqual(["clock", "projects", "agents", "commands", "prompts", "skills", "auth", "secrets", "storage"]);
+    expect(result.consumers.map((entry) => entry.name)).toEqual(["clock", "projects", "agents", "commands", "prompts", "skills", "auth", "secrets", "storage", "models", "trace"]);
     for (const consumer of result.consumers) {
       expect(consumer.ok, `${consumer.name}: ${consumer.lines.join(" | ")}`).toBe(true);
     }

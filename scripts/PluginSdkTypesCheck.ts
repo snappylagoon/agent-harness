@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 import { CORDIS, runRelease, SDK_NAME } from "./PluginSdkRelease";
@@ -17,6 +17,8 @@ const CONSUMERS = [
   { name: "auth", source: "packages/plugin-auth/src" },
   { name: "secrets", source: "packages/plugin-secrets/src" },
   { name: "storage", source: "packages/plugin-storage/src" },
+  { name: "models", source: "packages/plugin-models/src" },
+  { name: "trace", source: "packages/plugin-trace/src" },
 ] as const;
 
 export type SdkConsumerVerification = {
@@ -40,6 +42,14 @@ function writeJson(file: string, value: unknown): void {
 function linkDirectory(target: string, destination: string): void {
   mkdirSync(dirname(destination), { recursive: true });
   symlinkSync(target, destination, "junction");
+}
+
+function installedModule(name: string, version?: string): string {
+  const direct = resolve("node_modules", name);
+  if (existsSync(direct) || version === undefined) {
+    return direct;
+  }
+  return resolve("node_modules", ".bun", `${name.replaceAll("/", "+")}@${version}`, "node_modules", ...name.split("/"));
 }
 
 /**
@@ -74,12 +84,16 @@ async function checkTypes(consumer: string): Promise<SdkTypeVerification> {
   const cordisPeer = resolve("node_modules", CORDIS);
   const fflate = resolve("node_modules", "fflate");
   const zod = resolve("node_modules", "zod");
+  const modelsPackage = JSON.parse(readFileSync("packages/plugin-models/package.json", "utf8")) as { dependencies?: Record<string, string> };
+  const bedrockVersion = modelsPackage.dependencies?.["@aws-sdk/client-bedrock-runtime"]?.replace(/^[^0-9]*/, "");
+  const bedrock = installedModule("@aws-sdk/client-bedrock-runtime", bedrockVersion);
   const typesBun = resolve("node_modules", "@types", "bun");
   const typesNode = resolve("node_modules", "@types", "node");
   const missing = [
     ["Cordis peer", cordisPeer],
     ["fflate dependency", fflate],
     ["zod dependency", zod],
+    ["AWS Bedrock Runtime dependency", bedrock],
     ["@types/bun", typesBun],
     ["@types/node", typesNode],
   ].find(([, path]) => !existsSync(path));
@@ -96,6 +110,7 @@ async function checkTypes(consumer: string): Promise<SdkTypeVerification> {
   linkDirectory(cordisPeer, join(nodeModules, CORDIS));
   linkDirectory(fflate, join(nodeModules, "fflate"));
   linkDirectory(zod, join(nodeModules, "zod"));
+  linkDirectory(bedrock, join(nodeModules, "@aws-sdk", "client-bedrock-runtime"));
   linkDirectory(typesBun, join(nodeModules, "@types", "bun"));
   const bunTypes = join(dirname(dirname(realpathSync(typesBun))), "bun-types");
   if (existsSync(bunTypes)) linkDirectory(bunTypes, join(nodeModules, "bun-types"));

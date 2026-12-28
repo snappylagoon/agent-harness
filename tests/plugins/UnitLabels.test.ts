@@ -15,7 +15,7 @@ const OWNERS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ["plugins/tools/src/Timers.ts", ["timers.open"]],
   ["plugins/tools/src/Worktrees.ts", ["worktrees.open"]],
   ["packages/plugin-task-board/src/TaskBoard.ts", ["task_board.open"]],
-  ["packages/plugin-data/src/DataService.ts", ["data.service"]],
+  ["plugins/data/src/DataService.ts", ["data.service"]],
 ];
 
 test.each(OWNERS)("%s opens its units with a label", (file, labels) => {

@@ -83,7 +83,7 @@ function SubAgentStatus({ view, activity }: { view: AgentRowView["view"]; activi
   const marked = shown.mark === Mark.Shield || shown.mark === Mark.Cross || shown.mark === Mark.Ban;
   const indicator = activity ?? (view.state === SubagentState.Done ? RowIndicator.DoneUnseen : RowIndicator.None);
   return (
-    <span data-slot="subagent-state" data-state={view.state} className="flex shrink-0 items-center gap-1">
+    <span data-slot="subagent-state" data-state={view.state} className="flex shrink-0 items-center gap-1 has-[>:not(.sr-only)]:pl-1.5">
       {marked ? (
         <span role="img" aria-label={shown.label} title={shown.label} className="inline-flex size-4 items-center justify-center">
           <MarkIcon mark={shown.mark} className={shown.mark === Mark.Shield ? "size-3.5 text-amber-700 dark:text-amber-400" : shown.mark === Mark.Cross ? "size-3.5 text-destructive" : "size-3.5"} />
@@ -181,9 +181,11 @@ export function NestedChildren({ rootId, currentId, title, disclosure, showStatu
                   <span className="flex min-w-0 flex-1 items-center gap-1.5 text-muted-foreground">
                     {child.model === null || child.model === "" ? null : <RowModelMark model={child.model} />}
                     <SessionRowCheckout checkout={checkoutOf?.(child.id)} />
+                  </span>
+                  <span className="flex shrink-0 items-center">
+                    <SessionRowTime updatedAt={child.updatedAt} />
                     <SubAgentStatus view={child.view} activity={activity.get(child.id)} />
                   </span>
-                  <SessionRowTime updatedAt={child.updatedAt} />
                 </span>
               </span>
             </button>

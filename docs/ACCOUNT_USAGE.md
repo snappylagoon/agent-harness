@@ -40,7 +40,9 @@ the previous snapshot and the saved order; no provider request is made by reorde
 | Codex | The selected CLI account's `account/rateLimits/read` | Plan, each reported rolling window's percent used and reset time |
 | DeepSeek | `DEEPSEEK_API_KEY`, `GET /user/balance` | Remaining balance in every currency returned |
 | OpenRouter | `OPENROUTER_API_KEY`, `GET /api/v1/credits` and `/api/v1/key` | Account balance and key spend; if account credits are restricted, key allowance remaining when reported |
-| Claude Code, Grok, Antigravity | No account-usage adapter yet | An explicit unavailable message |
+| Claude Code | The CLI's claude.ai sign-in, `GET /api/oauth/usage` | Percent used of each reported 5h and 7d window; for a plan with a spend limit, the amount spent of the monthly limit (no reset time is read) |
+| Antigravity | The Antigravity account quota | Percent used and reset time of each reported window |
+| Grok | No account-usage adapter yet | An explicit unavailable message |
 
 The Codex probe reuses the executable and profile selection used for model
 discovery. It starts no thread or model turn and does not read authentication

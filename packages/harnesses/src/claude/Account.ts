@@ -11,6 +11,23 @@ export type ClaudeAccountUsageOptions = { readonly credentialsPath?: string; rea
 const USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
 const WINDOWS = [["five_hour", "5h"], ["seven_day", "7d"], ["seven_day_opus", "Opus 7d"], ["seven_day_sonnet", "Sonnet 7d"]] as const;
 
+function money(value: unknown): { readonly amount: number; readonly text: string } | null {
+  const { amount_minor: minor, currency, exponent } = row(value);
+  if (typeof minor !== "number" || !Number.isFinite(minor) || typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency)) return null;
+  if (typeof exponent !== "number" || !Number.isInteger(exponent) || exponent < 0 || exponent > 6) return null;
+  const amount = minor / 10 ** exponent;
+  return { amount, text: new Intl.NumberFormat("en-US", { style: "currency", currency }).format(amount) };
+}
+
+/** Plans billed by spend report no time windows, only a monthly spend limit. */
+function spendWindow(value: unknown): ClaudeAccountUsage["windows"][number] | null {
+  const spend = row(value);
+  const used = money(spend.used);
+  const limit = money(spend.limit);
+  if (spend.enabled !== true || used === null || limit === null || used.amount < 0 || limit.amount <= 0) return null;
+  return { label: `Monthly spend ${used.text} of ${limit.text}`, usedPercent: Math.min(100, Math.round(used.amount / limit.amount * 100)), resetsAt: null };
+}
+
 /** Reads the 5h/7d utilization windows from the endpoint the Claude Code CLI itself uses for /usage. */
 export function parseClaudeAccountUsage(value: unknown, plan: string | null = null): ClaudeAccountUsage {
   const response = row(value);
@@ -22,6 +39,9 @@ export function parseClaudeAccountUsage(value: unknown, plan: string | null = nu
     const reset = typeof window.resets_at === "string" ? new Date(window.resets_at) : null;
     windows.push({ label, usedPercent: used, resetsAt: reset !== null && Number.isFinite(reset.getTime()) ? reset.toISOString() : null });
   }
+  const spend = spendWindow(response.spend);
+  // First, so that the indicator (the last window) stays on a time window when the plan has one.
+  if (spend !== null) windows.unshift(spend);
   return { plan, windows };
 }
 

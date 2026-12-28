@@ -80,6 +80,21 @@ describe("sessions.context.measure with a runtime measurement", () => {
     expect(turn.snapshot["separators"]).toMatchObject([{ kind: "settings_changed" }, { kind: "compacted", tokensBefore: 123, tokensAfter: 12 }]);
   });
 
+  test.each([
+    ["the same model", CALL.model, 200_000],
+    ["another model", "demo:other", null],
+  ])("a turn without a window yet after a turn of %s", async (_, model, windowTokens) => {
+    const { w, turn } = await world();
+    turn.snapshot = { ...turn.snapshot, runtimeContext: { model: "slow", sessionId: "s", status: "reported", used: 120, window: 200_000, at: AT.getTime() } };
+    await w.uow.turns.save(turn);
+    await seedTurn(w.uow, w.session, w.timeline, 2, {
+      state: SessionTurnState.Running, model, harness: CALL.harness, startedAt: AT,
+      snapshot: { runtimeContext: { model: "slow", sessionId: "s", status: "reported", used: 130, window: null, at: AT.getTime() } },
+    });
+    await w.uow.commit();
+    expect(await measured(w)).toMatchObject({ totalTokens: 130, windowTokens });
+  });
+
   test("a fresh Codex thread distinguishes the preceding reading from its own usage", async () => {
     const { w, turn } = await world();
     turn.snapshot = { ...turn.snapshot, runtimeContext: { model: "slow", sessionId: "previous", status: "reported", used: 120, window: 500, at: AT.getTime() } };

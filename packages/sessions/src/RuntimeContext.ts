@@ -27,6 +27,7 @@ export function runtimeTransition(turn: SessionTurn, update: AiRuntimeUpdate, se
   const base = { sessionId: sessionId ?? current.sessionId, model: current.model, reasoning: current.reasoning, window: current.window, at };
   switch (update.kind) {
     case "compacting":
+    case "compaction_failed":
       // Progress belongs to the live feed. Keep the last reading until completion.
       return null;
     case "usage": {

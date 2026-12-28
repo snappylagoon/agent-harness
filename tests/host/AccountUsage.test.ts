@@ -135,4 +135,12 @@ describe("account usage snapshots", () => {
     expect(parseClaudeAccountUsage({ five_hour: { utilization: 12.5, resets_at: "2026-12-21T18:00:00Z" }, seven_day: { utilization: -1 }, seven_day_opus: null }, "pro")).toEqual({ plan: "pro", windows: [{ label: "5h", usedPercent: 12.5, resetsAt: "2026-12-21T18:00:00.000Z" }] });
     expect(await readClaudeAccountUsage({ credentialsPath: "does-not-exist.json" })).toBeNull();
   });
+  const dollars = (amount_minor: number) => ({ amount_minor, currency: "USD", exponent: 2 });
+  test.each([
+    { name: "within the limit", enabled: true, used: 376031, expected: [{ label: "Monthly spend $3,760.31 of $5,000.00", usedPercent: 75, resetsAt: null }] },
+    { name: "over the limit", enabled: true, used: 600000, expected: [{ label: "Monthly spend $6,000.00 of $5,000.00", usedPercent: 100, resetsAt: null }] },
+    { name: "disabled", enabled: false, used: 376031, expected: [] },
+  ])("Claude usage reads a spend limit $name", ({ enabled, used, expected }) => {
+    expect(parseClaudeAccountUsage({ five_hour: null, limits: [], spend: { enabled, used: dollars(used), limit: dollars(500000) } }).windows).toEqual(expected);
+  });
 });

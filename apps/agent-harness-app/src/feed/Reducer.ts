@@ -536,6 +536,7 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
         return { ...state, loopActivity: TURN_STATUS_COPY.compactingContext, parts: [...state.parts, running(null)] };
       }
       if (update.kind === "compacted") return { ...state, loopActivity: null };
+      if (update.kind === "compaction_failed") return { ...endCompactions(state), loopActivity: null };
       const used = update.used;
       if (update.kind !== "usage" || typeof used !== "number" || used <= 0) return state;
       const at = compactionAt(state.parts, part => part.status === PartStatus.Done && part.separator !== undefined);

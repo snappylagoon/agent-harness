@@ -183,10 +183,18 @@ export class AcpTurnSignals implements IAiCallsKnown {
       case AcpSessionUpdateKind.CompactionUpdate: {
         const id = update.compactionId ?? "";
         if (id && this.closedCompactions.has(id)) return [];
-        if (update.status === "in_progress") this.compactionId = id;
+        if (update.status === "in_progress") {
+          if (this.compactionId === id) return [];
+          this.compactionId = id;
+          return [{ signal: "runtime", sessionId: this.harnessSessionId, update: { kind: "compacting" } }];
+        }
         else if (this.compactionId === null || this.compactionId === id) {
+          const wasRunning = this.compactionId !== null;
           if (id) this.closedCompactions.add(id);
           this.compactionId = null;
+          if (update.status === "failed" && wasRunning) {
+            return [{ signal: "runtime", sessionId: this.harnessSessionId, update: { kind: "compaction_failed" } }];
+          }
           if (update.status === "completed") {
             this.context = null;
             return [{ signal: "runtime", sessionId: this.harnessSessionId, update: { kind: "compacted", before: null } }];

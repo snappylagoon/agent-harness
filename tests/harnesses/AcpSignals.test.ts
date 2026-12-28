@@ -131,10 +131,16 @@ describe("session/update to signals", () => {
 
   test("compaction suppresses the summarizer count until completion", () => {
     const m = mapper();
-    m.update({ sessionUpdate: U.CompactionUpdate, status: "in_progress" });
+    expect(m.update({ sessionUpdate: U.CompactionUpdate, status: "in_progress" })).toMatchObject([{ update: { kind: "compacting" } }]);
     expect(m.update({ sessionUpdate: U.UsageUpdate, used: 999 })).toEqual([]);
     expect(m.update({ sessionUpdate: U.CompactionUpdate, status: "completed" })).toMatchObject([{ signal: "runtime", update: { kind: "compacted" } }]);
     expect(m.update({ sessionUpdate: U.UsageUpdate, used: 20 })).toMatchObject([{ signal: "runtime", update: { used: 20 } }]);
+  });
+
+  test("a failed compaction says so", () => {
+    const m = mapper();
+    m.update({ sessionUpdate: U.CompactionUpdate, status: "in_progress" });
+    expect(m.update({ sessionUpdate: U.CompactionUpdate, status: "failed" })).toMatchObject([{ update: { kind: "compaction_failed" } }]);
   });
 
   test("a usage update without used gives no signal and is counted", () => {

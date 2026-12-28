@@ -208,3 +208,10 @@ test("native compaction progress becomes one separator with the first post-compa
   expect(state.parts).toMatchObject([{ status: PartStatus.Done, separator: { tokensBefore: 367100, tokensAfter: 79630 } }]);
   expect(state.loopActivity).toBeNull();
 });
+
+test("a harness compaction that fails ends the running row as failed", () => {
+  const runtime = (state: LiveTurn, seq: number, kind: string) => feed(state, seq, { kind: "runtime.updated", update: { kind } });
+  const state = runtime(runtime(emptyLiveTurn("hi", "t1"), 1, "compacting"), 2, "compaction_failed");
+  expect(state.parts).toMatchObject([{ kind: "compaction", status: PartStatus.Failed }]);
+  expect(state.loopActivity).toBeNull();
+});

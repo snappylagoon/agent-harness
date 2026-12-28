@@ -32,8 +32,6 @@ const QUIET: ReadonlySet<string> = new Set([
   "tool_execution_start",
   "tool_execution_update",
   "queue_update",
-  "compaction_start",
-  "compaction_end",
   "auto_retry_start",
   "auto_retry_end",
   "agent_settled",
@@ -207,6 +205,12 @@ export class PiBinding implements IAiCliBinding {
     if (QUIET.has(kind)) {
       return [];
     }
+    if (kind === "compaction_start") {
+      return [{ type: "runtime", update: { kind: "compacting" } }];
+    }
+    if (kind === "compaction_end") {
+      return [compactionEnd(row)];
+    }
     if (kind === "message_start") {
       const message = rowOf(row.message);
       if (message.role !== "assistant") {
@@ -269,6 +273,16 @@ function update(event: Row, message: Row): AiCliEvent[] {
   }
 }
 
+/** Pi sends no result for an aborted or failed compaction. Its size after is only an estimate, so the next reading measures it. */
+function compactionEnd(row: Row): AiCliEvent {
+  if (!isRow(row.result)) return { type: "runtime", update: { kind: "compaction_failed" } };
+  const before = row.result.tokensBefore;
+  return { type: "runtime", update: {
+    kind: "compacted",
+    before: typeof before === "number" && Number.isSafeInteger(before) && before >= 0 ? before : null,
+  } };
+}
+
 function messageEnd(message: Row): AiCliEvent[] {
   if (message.role !== "assistant") {
     return [];
@@ -279,6 +293,8 @@ function messageEnd(message: Row): AiCliEvent[] {
   }
   const usage = usageOf(message.usage);
   const events: AiCliEvent[] = [];
+  const used = usage === null ? 0 : usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens + usage.outputTokens;
+  if (used > 0) events.push({ type: "runtime", update: { kind: "usage", used, window: null } });
   for (const block of Array.isArray(message.content) ? message.content : []) {
     const part = partOf(rowOf(block));
     if (part !== null) {

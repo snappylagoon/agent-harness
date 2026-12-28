@@ -22,7 +22,7 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 export const NAME = "claude_code";
 export const RECORDED_AGAINST: readonly string[] = ["2.1."];
 
-const NOISE_SYSTEM: ReadonlySet<string> = new Set(["hook_started", "hook_response", "status", "thinking_tokens"]);
+const NOISE_SYSTEM: ReadonlySet<string> = new Set(["hook_started", "hook_response", "thinking_tokens"]);
 const RESULT_KINDS: Readonly<Record<string, string>> = {
   error_max_turns: "max_turns",
   error_max_budget_usd: "budget",
@@ -470,6 +470,11 @@ export class ClaudeCodeBinding implements IAiCliBinding {
         before: typeof before === "number" && Number.isSafeInteger(before) && before >= 0 ? before : null,
         ...(typeof after === "number" && Number.isSafeInteger(after) && after >= 0 ? { after } : {}),
       } }];
+    }
+    if (subtype === "status") {
+      // Claude Code also sends other statuses here; only compaction concerns the context.
+      if (row.compact_result === "failed") return [{ type: "runtime", update: { kind: "compaction_failed" } }];
+      return row.status === "compacting" ? [{ type: "runtime", update: { kind: "compacting" } }] : [];
     }
     if (subtype === "init") {
       return [

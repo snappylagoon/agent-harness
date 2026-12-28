@@ -18,6 +18,9 @@ based on the recorded components. The billing totals remain unchanged.
 
 Codex live context uses the latest request total (`last.totalTokens`) and the effective `modelContextWindow`. A `contextCompaction` item starts a live progress row. While it runs, a new size with unchanged cumulative spend measures the compacted context. A billed summarization request cannot supply that size. The next reported usage can fill a missing result after completion. The session journal stores both counts on one divider.
 
+Claude Code (`status` messages), Pi (`compaction_start`/`compaction_end`) and ACP (`compaction_update`) start the same
+progress row and end it as failed when compaction fails. Pi reports the context size after each finished message.
+
 The optional `harnesses.models` limit metadata carries context, maximum prompt and maximum output independently.
 Each value names the installed model, source field, discovery source, retrieval time and installed-model scope
 (plus harness version when available). Invalid values or a different identity are discarded. The shipped descriptor
@@ -26,8 +29,9 @@ aliases, Codex account GPT models, Antigravity Gemini/Claude families, Grok mode
 figures stays unknown, and names never supply a limit.
 Settings > Harnesses shows these quantities on expandable model cards, and the model picker preserves them. As the
 fallback when no current runtime window applies, the context meter and session usage use a harness model's advertised
-prompt limit, else its context window, as the model-limit denominator (`contextWindowOfSession`). Claude Code and Pi
-report no runtime window (their protocol has none); they use published model limits when available. The native
+prompt limit, else its context window, as the model-limit denominator (`contextWindowOfSession`). Claude Code
+reports its window only when a turn ends; a later turn of the same model keeps it until then. Pi reports no window.
+Without a runtime window both use published model limits when available. The native
 `agent-harness` loop uses the model's catalogue window. Compaction thresholds remain independent of this display limit.
 
 The existing availability event invalidates both status and models after probing or sign-in. Model discovery is

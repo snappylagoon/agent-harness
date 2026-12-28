@@ -257,12 +257,18 @@ export async function measureSessionContext(env: SessionEnv, input: MeasureSessi
       ? runtimeOf(prior) : undefined;
     const previous = reading?.status === "reported" && reading.model === native.model
       ? { used: reading.used, window: reading.window } : undefined;
+    // Some harnesses (Claude Code) report the window only when a turn ends: until then, keep the last one
+    // that the same harness reported for the same model.
+    const window = native.window ?? recent.slice(0, recent.indexOf(active))
+      .filter(turn => turn.harness === active.harness && turn.model === active.model)
+      .map(runtimeOf)
+      .findLast(reported => reported?.model === native.model && reported.window !== null)?.window ?? null;
     // The provider owns the compacted history. The local transcript cannot describe its components.
     return {
       timelineId: timeline.id, turnId: active.id, messageId: null, source: "last_request",
       runtime: { status: native.status, reasoning: native.reasoning, ...(previous ? { previous } : {}) }, model: native.model,
       totalTokens: native.status === "reported" ? native.used : 0, reported: native.status === "reported",
-      windowTokens: native.window, harnessSessionId: native.sessionId, route: null,
+      windowTokens: window, harnessSessionId: native.sessionId, route: null,
       estimatedTokens: 0, outputTokens: null, inputCostUsd: null, outputCostUsd: null,
       components: [], notRecorded: Object.values(ContextKind), byKind: sharesOf([]), byServer: [],
     };

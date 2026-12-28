@@ -1,6 +1,6 @@
-# @agent-harness/plugin-computer-use-dictation
+# @agent-harness/plugin-dictation
 
-Spoken stop words cancel active computer actions and voice phrases route to active computer-use sessions.
+Provides the dictation service (utterance stream and spoken stop-word detection).
 
 This folder is shaped like a plugin repo. It can move to its own repo later. The plan is in `docs/specs/2026-12-18-core-community-plugins-plan.md`.
 
@@ -8,7 +8,7 @@ This folder is shaped like a plugin repo. It can move to its own repo later. The
 
 The code declares these plugins. See `src/` for the exact definitions.
 
-- `computer-use-dictation`: spoken stop words cancel active computer actions and voice phrases route to active computer-use sessions; capability `events_publish`.
+- `dictation`: provides the dictation service (utterance stream and spoken stop-word detection); capability `dictation`.
 
 ## Layout
 
@@ -30,7 +30,7 @@ A release is one folder:
 ## Build a release
 
 ```
-bun scripts/PluginRelease.ts packages/plugin-computer-use-dictation [--dry-run]
+bun scripts/PluginRelease.ts plugins/dictation [--dry-run]
 ```
 
 The release goes to `dist/plugins/<id>/`. Use `--out <dir>` to change the base folder. `--dry-run` lists the files with no build and no write. The script prints one `sha256` line per file.

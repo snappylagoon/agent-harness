@@ -1,6 +1,6 @@
-# @agent-harness/plugin-dictation
+# @agent-harness/plugin-computer-tools
 
-Provides the dictation service (utterance stream and spoken stop-word detection).
+Gives the model the `computer_*` turn tools. They use the narrow computer automation port.
 
 This folder is shaped like a plugin repo. It can move to its own repo later. The plan is in `docs/specs/2026-12-18-core-community-plugins-plan.md`.
 
@@ -8,7 +8,7 @@ This folder is shaped like a plugin repo. It can move to its own repo later. The
 
 The code declares these plugins. See `src/` for the exact definitions.
 
-- `dictation`: provides the dictation service (utterance stream and spoken stop-word detection); capability `dictation`.
+- `computer-tools`: injects `turnTools`; capabilities `turn_tools` and `computer_automation`.
 
 ## Layout
 
@@ -30,7 +30,7 @@ A release is one folder:
 ## Build a release
 
 ```
-bun scripts/PluginRelease.ts packages/plugin-dictation [--dry-run]
+bun scripts/PluginRelease.ts plugins/computer-tools [--dry-run]
 ```
 
 The release goes to `dist/plugins/<id>/`. Use `--out <dir>` to change the base folder. `--dry-run` lists the files with no build and no write. The script prints one `sha256` line per file.

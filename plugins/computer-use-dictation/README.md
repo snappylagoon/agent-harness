@@ -1,6 +1,6 @@
-# @agent-harness/plugin-computer-tools
+# @agent-harness/plugin-computer-use-dictation
 
-Gives the model the `computer_*` turn tools. They use the narrow computer automation port.
+Spoken stop words cancel active computer actions and voice phrases route to active computer-use sessions.
 
 This folder is shaped like a plugin repo. It can move to its own repo later. The plan is in `docs/specs/2026-12-18-core-community-plugins-plan.md`.
 
@@ -8,7 +8,7 @@ This folder is shaped like a plugin repo. It can move to its own repo later. The
 
 The code declares these plugins. See `src/` for the exact definitions.
 
-- `computer-tools`: injects `turnTools`; capabilities `turn_tools` and `computer_automation`.
+- `computer-use-dictation`: spoken stop words cancel active computer actions and voice phrases route to active computer-use sessions; capability `events_publish`.
 
 ## Layout
 
@@ -30,7 +30,7 @@ A release is one folder:
 ## Build a release
 
 ```
-bun scripts/PluginRelease.ts packages/plugin-computer-tools [--dry-run]
+bun scripts/PluginRelease.ts plugins/computer-use-dictation [--dry-run]
 ```
 
 The release goes to `dist/plugins/<id>/`. Use `--out <dir>` to change the base folder. `--dry-run` lists the files with no build and no write. The script prints one `sha256` line per file.

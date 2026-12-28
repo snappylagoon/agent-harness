@@ -451,64 +451,6 @@
         "@agent-harness/script-runner": "workspace:*",
       },
     },
-    "packages/plugin-browser-tools": {
-      "name": "@agent-harness/plugin-browser-tools",
-      "version": "0.1.0",
-      "dependencies": {
-        "zod": "^4.6.7",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "4.1.0",
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-      "peerDependencies": {
-        "@agent-harness/plugin-sdk": "^0.1.0",
-        "@deepseek-ai/cordis": "~4.1.0",
-      },
-    },
-    "packages/plugin-computer-tools": {
-      "name": "@agent-harness/plugin-computer-tools",
-      "version": "0.1.0",
-      "dependencies": {
-        "zod": "^4.6.7",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "4.1.0",
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-      "peerDependencies": {
-        "@agent-harness/plugin-sdk": "^0.1.0",
-        "@deepseek-ai/cordis": "~4.1.0",
-      },
-    },
-    "packages/plugin-computer-use-dictation": {
-      "name": "@agent-harness/plugin-computer-use-dictation",
-      "version": "0.1.0",
-      "devDependencies": {
-        "@deepseek-ai/cordis": "4.1.0",
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-      "peerDependencies": {
-        "@agent-harness/plugin-sdk": "^0.1.0",
-        "@deepseek-ai/cordis": "~4.1.0",
-      },
-    },
-    "packages/plugin-dictation": {
-      "name": "@agent-harness/plugin-dictation",
-      "version": "0.1.0",
-      "devDependencies": {
-        "@deepseek-ai/cordis": "4.1.0",
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-      "peerDependencies": {
-        "@agent-harness/plugin-sdk": "^0.1.0",
-        "@deepseek-ai/cordis": "~4.1.0",
-      },
-    },
     "packages/plugin-marketplace": {
       "name": "@agent-harness/plugin-marketplace",
       "version": "0.1.0",
@@ -714,6 +656,22 @@
         "@deepseek-ai/cordis": "^4.1.0",
       },
     },
+    "plugins/browser-tools": {
+      "name": "@agent-harness/plugin-browser-tools",
+      "version": "0.1.0",
+      "dependencies": {
+        "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@deepseek-ai/cordis": "4.1.0",
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "~4.1.0",
+      },
+    },
     "plugins/capability-sample": {
       "name": "@agent-harness/plugin-capability-sample",
       "version": "0.1.0",
@@ -776,6 +734,35 @@
         "@deepseek-ai/cordis": "^4.1.0",
       },
     },
+    "plugins/computer-tools": {
+      "name": "@agent-harness/plugin-computer-tools",
+      "version": "0.1.0",
+      "dependencies": {
+        "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@deepseek-ai/cordis": "4.1.0",
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "~4.1.0",
+      },
+    },
+    "plugins/computer-use-dictation": {
+      "name": "@agent-harness/plugin-computer-use-dictation",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@deepseek-ai/cordis": "4.1.0",
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "~4.1.0",
+      },
+    },
     "plugins/council": {
       "name": "@agent-harness/plugin-council",
       "version": "0.1.0",
@@ -794,6 +781,19 @@
     },
     "plugins/data": {
       "name": "@agent-harness/plugin-data",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@deepseek-ai/cordis": "4.1.0",
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "~4.1.0",
+      },
+    },
+    "plugins/dictation": {
+      "name": "@agent-harness/plugin-dictation",
       "version": "0.1.0",
       "devDependencies": {
         "@deepseek-ai/cordis": "4.1.0",
@@ -1133,7 +1133,7 @@
 
     "@agent-harness/plugin-auth": ["@agent-harness/plugin-auth@workspace:plugins/auth"],
 
-    "@agent-harness/plugin-browser-tools": ["@agent-harness/plugin-browser-tools@workspace:packages/plugin-browser-tools"],
+    "@agent-harness/plugin-browser-tools": ["@agent-harness/plugin-browser-tools@workspace:plugins/browser-tools"],
 
     "@agent-harness/plugin-capability-sample": ["@agent-harness/plugin-capability-sample@workspace:plugins/capability-sample"],
 
@@ -1145,15 +1145,15 @@
 
     "@agent-harness/plugin-commands": ["@agent-harness/plugin-commands@workspace:plugins/commands"],
 
-    "@agent-harness/plugin-computer-tools": ["@agent-harness/plugin-computer-tools@workspace:packages/plugin-computer-tools"],
+    "@agent-harness/plugin-computer-tools": ["@agent-harness/plugin-computer-tools@workspace:plugins/computer-tools"],
 
-    "@agent-harness/plugin-computer-use-dictation": ["@agent-harness/plugin-computer-use-dictation@workspace:packages/plugin-computer-use-dictation"],
+    "@agent-harness/plugin-computer-use-dictation": ["@agent-harness/plugin-computer-use-dictation@workspace:plugins/computer-use-dictation"],
 
     "@agent-harness/plugin-council": ["@agent-harness/plugin-council@workspace:plugins/council"],
 
     "@agent-harness/plugin-data": ["@agent-harness/plugin-data@workspace:plugins/data"],
 
-    "@agent-harness/plugin-dictation": ["@agent-harness/plugin-dictation@workspace:packages/plugin-dictation"],
+    "@agent-harness/plugin-dictation": ["@agent-harness/plugin-dictation@workspace:plugins/dictation"],
 
     "@agent-harness/plugin-extractors": ["@agent-harness/plugin-extractors@workspace:plugins/extractors"],
 

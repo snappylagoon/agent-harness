@@ -96,13 +96,13 @@
         "./plugins/code-graph/src/*"
       ],
       "@agent-harness/plugin-computer-use-dictation/*": [
-        "./packages/plugin-computer-use-dictation/src/*"
+        "./plugins/computer-use-dictation/src/*"
       ],
       "@agent-harness/plugin-council/*": [
         "./plugins/council/src/*"
       ],
       "@agent-harness/plugin-dictation/*": [
-        "./packages/plugin-dictation/src/*"
+        "./plugins/dictation/src/*"
       ],
       "@agent-harness/plugin-commands/*": [
         "./plugins/commands/src/*"
@@ -129,10 +129,10 @@
         "./plugins/script-tools/src/*"
       ],
       "@agent-harness/plugin-browser-tools/*": [
-        "./packages/plugin-browser-tools/src/*"
+        "./plugins/browser-tools/src/*"
       ],
       "@agent-harness/plugin-computer-tools/*": [
-        "./packages/plugin-computer-tools/src/*"
+        "./plugins/computer-tools/src/*"
       ],
       "@agent-harness/plugin-mcp/*": [
         "./plugins/mcp/src/*"

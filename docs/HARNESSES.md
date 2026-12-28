@@ -48,7 +48,7 @@ and the distinction between subscription limits, balances and session costs.
 - `grok` and `antigravity` are ACP agents, not CLI bindings: `AcpHarness` (`packages/harnesses/src/acp/`) starts `grok agent stdio` or `agy acp` and speaks ACP, with one small **dialect** per vendor.
 - Claude Code and Codex can run on any model through a local **model gateway** (`packages/harnesses/src/model-gateway/`) that
   translates their vendor API into a call of our own client.
-- Each harness is mounted as a plugin (`packages/plugin-harnesses`); `HarnessRouter` picks one by id and fails loudly, never
+- Each harness is mounted as a plugin (`plugins/harnesses`); `HarnessRouter` picks one by id and fails loudly, never
   falling back to another.
 
 ## Where things live
@@ -66,7 +66,7 @@ and the distinction between subscription limits, balances and session costs.
 | `packages/harnesses/src/acp/` | `AcpHarness`, `AcpClient`, `AcpSession` (the session machine), `AcpProcess`, `AcpSignals`, the dialects (`Dialect.ts` holds `GROK_DIALECT`; `AntigravityDialect.ts`) |
 | `packages/harnesses/src/availability/` | `Descriptors.ts` (`HARNESS_DESCRIPTORS`), `Availability.ts` (the reducer), `Probe.ts` (`HarnessProbe`), `Models.ts`, `Versions.ts` |
 | `packages/harnesses/src/model-gateway/` | `Gateway.ts`, `Codec.ts`, `codecs/{Anthropic,OpenAiChat,OpenAiResponses,OpenAiCommon}.ts` |
-| `packages/plugin-harnesses/src/` | `AgentHarness`, `ClaudeCode`, `Pi`, `Codex`, `Grok`, `Antigravity` plugins; `Router.ts`, `Errors.ts`, `Support.ts`, `Cli.ts` |
+| `plugins/harnesses/src/` | `AgentHarness`, `ClaudeCode`, `Pi`, `Codex`, `Grok`, `Antigravity` plugins; `Router.ts`, `Errors.ts`, `Support.ts`, `Cli.ts` |
 
 Dependency rule (from `packages/harnesses/src/index.ts`): `agent/` never imports `packages/harnesses`; a binding may import only
 `core/`, `tools/` and, from `agent/`, the harness port, records and identity, never the engine.
@@ -470,7 +470,7 @@ For another **coding CLI** on the binding route (extends `docs/MODEL_GATEWAY.md`
    (`IAiCliModelEndpointBinding`), starting `startModelGateway`; add a codec only for a wire we do not have.
 2. **Export it** from `bindings/index.ts`, and add `[Binding, description]` to `CLIS` in `packages/harnesses/src/index.ts` (this
    feeds `registerHarnesses` and `registerHarnessNames`). Give it `codingTools` (the factory reads `binding.codingTools`).
-3. **Plugin**: `packages/plugin-harnesses/src/<Cli>.ts`, same shape as `Codex.ts`:
+3. **Plugin**: `plugins/harnesses/src/<Cli>.ts`, same shape as `Codex.ts`:
    ```ts
    export default harnessPlugin({
      name: new MyBinding().name,

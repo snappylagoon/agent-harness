@@ -1,9 +1,9 @@
 import { expect } from "bun:test";
 import { BuiltinTool } from "@agent-harness/agent";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { bootHarness, parsePluginsYaml, PluginCapability } from "@agent-harness/kernel";
+import { PluginCapability } from "@agent-harness/kernel";
 import type { IProvenanceRecord } from "@agent-harness/kernel";
 import { registryAgent } from "@agent-harness/plugin-agent/Host";
 import type { IRegistryAgentSpec, IRegistryCompaction } from "@agent-harness/plugin-agent/Host";
@@ -222,26 +222,6 @@ export class FullLoopWorld extends EndToEndWorld {
       { id: "archive", module: `${REPO_PLUGINS}/plugin-trace/src/Archive.ts`, options: { dir: this.archiveDir } },
       ...this.extraRows,
     ];
-  }
-
-  override async boot(relative: string): Promise<void> {
-    (this as unknown as { useModelFiles(): void }).useModelFiles();
-    const file = this.path(relative);
-    const loaded = parsePluginsYaml(readFileSync(file, "utf8"), file);
-    this.kernel = await bootHarness({
-      plugins: loaded.plugins,
-      ...(this.baseUrl === undefined ? {} : { baseUrl: this.baseUrl }),
-      reload: {
-        cacheDir: this.path("cache"),
-        debounceMs: 30,
-        sweepEvery: 25,
-        ...(this.maxSwaps === undefined ? {} : { maxSwapsBeforeRecycle: this.maxSwaps }),
-        onResult: (result) => void this.results.push(result),
-      },
-      allow: loaded.allow,
-    });
-    this.live.root.on("harness/released", (event: { id: string }) => void this.events.push(`released ${event.id}`));
-    this.live.watch({ config: file, onConfigSync: (outcome) => void this.configOutcomes.push(outcome) });
   }
 
   async bootStandard(): Promise<void> {

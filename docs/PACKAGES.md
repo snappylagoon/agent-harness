@@ -11,7 +11,7 @@ The library is a Bun workspace of packages under `packages/`. There is no build 
 | `core` | ids, messages, the model client and its bindings (Bedrock, ...), the model catalogue and its two files (`models/File.ts`), pricing (`models/Pricing.ts`), tracing, `operations/` (classify, summarize, ...), `Identity.ts` (`HARNESS_NAME`, the one place the project name is spelled) | `protocol` (only the `Never` entry: `assertNever`, `ignoreUnknown`), `openrouter` (the chat wire shapes the provider converters in `converters/` target) |
 | `agent` | the agent and its turn engine (`Agent`, `Run`, `Turn`, `engine/`, `default/`, `events/`, `records/`, `harness/`), the tool layer (`tools/`: contracts, router, MCP, sandbox) and `skills/` | `core` |
 | `harnesses` | the Claude Code, Pi and Codex CLI bindings and the local model gateway (Anthropic, OpenAI Chat and OpenAI Responses codecs; `docs/MODEL_GATEWAY.md`). **Experimental:** the gateway and the Pi and Codex bindings ([EXPERIMENTAL.md](EXPERIMENTAL.md)) | `core`, `agent` |
-| `sessions` | session services, records, the ports (repositories, `ISessionUnitOfWork`) and the session graphs; storage-agnostic | `core`, `agent` |
+| `sessions` | session services, records, the ports (repositories, `ISessionUnitOfWork`) and the session graphs; storage-agnostic | `core`, `agent`, `project-git` |
 | `storage` | storage contracts (`IStorage`, `openStorage`, capabilities, `Json`) and the MikroORM entities, repositories and dialect helpers every driver reuses (`orm/mikro`); no database driver | `core`, `agent`, `sessions` |
 | `kernel` | the plugin kernel (Cordis based registry, loader, hot reload) | `protocol` (only the `Never` entry: `assertNever`) |
 | `protocol` | the transport-neutral, browser-safe contract of the API: the 106 methods as zod schemas, wire types, the error table, the WebSocket messages and feed events, the case mapping and the OpenAPI and JSON Schema generators (docs/PROTOCOL.md), and `Never` (`assertNever`, `ignoreUnknown`: the one home of the exhaustive-`switch` helper, tiny and browser-safe, so `core` re-exports it and the client SDK, hence the app, reaches it); a library, no server | none (third party only: zod) |
@@ -24,23 +24,26 @@ The library is a Bun workspace of packages under `packages/`. There is no build 
 | `plugin-providers` | model providers (`Bedrock`, `Ollama`: one entry per provider row of their protocol; `Fake`; `Stress`, the stress-test mock) and `Resolve` (`registryClient`) | `agent` (`Stress` only: the limit setters), `core`, `kernel`, `plugin-models` |
 | `plugin-harnesses` | harness plugins (own loop, `ClaudeCode`, `Pi`, `Codex`; `Pi` and `Codex` are experimental and not in the default plugins file) and the `Router` | `agent`, `harnesses`, `kernel` |
 | `plugin-tools` | tool plugins (`Builtin`, `Local`, `Memory`, `Delegates`) and `Runtime` | `agent`, `sessions`, `kernel`, `plugin-providers`, `plugin-seams` (`Memory` only) |
-| `plugin-skills` | the skill directory plugin | `agent`, `kernel` |
-| `plugin-agents` | the agents catalogue: the `agents-directory` plugin (`*.agent.yaml` of the shipped, user, project and bundle scopes into the `agents` registry) and `writeAgent`, the write helper of `agents.save` (docs/AGENTS.md) | `core`, `kernel` |
+| `plugin-skills` | skills from folders, authored skills and the bundled internal skills (`Directory`, `Authored`, `Internal`) | `plugin-sdk` |
+| `plugin-agents` | the agents catalogue: the `agents-directory` plugin (`*.agent.yaml` of the shipped, user, project and bundle scopes into the `agents` registry) and the resolve, write and export helpers (`Resolve`, `Write`, `Export`; docs/AGENTS.md) | `plugin-sdk` |
 | `plugin-mcp` | MCP servers (docs/MCP.md): declared in the plugins file, connected by a person, shipped by a bundle; their tools in the `tools` registry as `<server>___<tool>`, the `/mcp:*` commands | `agent`, `core`, `kernel`, `plugin-tools` |
 | `plugin-data` | the `data` plugin: `ctx.data`, collections, files, vectors, consent (docs/PLUGIN_DATA.md) | `core`, `kernel`, `sessions` |
 | `plugin-notes-data` | the example plugin `notes-data`: a `notes` collection (docs/PLUGIN_DATA.md, "Example: notes-data") | `kernel`, `plugin-data` |
-| `plugin-marketplace` | plugin bundles (skills and commands in one folder, `Bundles`) and the marketplace that installs them (`Marketplace`: catalogues, install state, `/plugin:*` commands; docs/MARKETPLACE.md) | `agent`, `kernel`, `plugin-commands`, `plugin-projects`, `plugin-skills` |
+| `plugin-marketplace` | plugin bundles (skills and commands in one folder, `Bundles`) and the marketplace that installs them (`Marketplace`: catalogues, install state, `/plugin:*` commands; docs/MARKETPLACE.md) | `agent`, `core`, `kernel`, `plugin-agents`, `plugin-mcp`, `plugin-prompts`, `plugin-skills`, `project-git` |
 | `plugin-ui` | the `config/ui/` directory plugin: manifest files that put entries in the desktop app's slots (`ui` registry, docs/specs/UI_SLOTS.md) | `kernel`, `protocol` |
-| `plugin-commands` | commands (`/name`, docs/COMMANDS.md): the directory plugin (`Directory`), the embedded examples (`Examples`), the built-in domains (`Sessions`, `Turns`, `Memory`, `Files`, `Models`, `Debug`, `Client`) and the pure resolver (`resolveCommand`, `parseArguments`, `expandTemplate`) | `core`, `kernel` |
-| `plugin-prompts` | the prompts directory plugin (`config/prompts` into the `prompts` registry) | `core`, `kernel` |
-| `plugin-projects` | the built-in project types `coding` and `folder` (`Detect`, plugin `projects`), re-exporting the engine git, worktree and forge primitives from `project-git` until the cutover | `core`, `kernel`, `project-git` |
+| `plugin-commands` | built-in command domains (`Client`, `Debug`, `Files`, `Memory`, `Models`, `Sessions`, `Turns`), argument parsing (`Arguments`) and the pure command resolver (`Resolve`; docs/COMMANDS.md) | `plugin-sdk` |
+| `plugin-prompts` | operation and user prompt directories, prompt tools and shipped user prompt examples (`Directory`, `Tools`, `UserDirectory`, `UserExamples`) | `plugin-sdk` |
+| `plugin-projects` | the built-in project types `coding` and `folder` (`Detect`, plugin `projects`) and the detector helpers (`codingType`, `folderType`) | `plugin-sdk` |
 | `project-git` | the engine git, worktree and forge primitives (docs/PROJECTS.md): the one git runner (`Git`), the async runner and lane scheduler (`GitAsync`, `GitScheduler`), the git probe (`Probe`), the marker reader (`Marker`), the remote parser and forge recognition (`Remotes`), the dedupe keys (`Dedupe`), the worktree helpers, checkpoints and the forge adapters | `core`, `kernel` |
-| `plugin-clock` | clock seam plugins (`System`, `Manual`) | `core`, `kernel` |
+| `plugin-sdk` | the public plugin authoring API: the kernel authoring surface (`Service`, `definePlugin`, `Context`, capabilities, hooks, assignment options and entry types), the core and agent authoring entries (agents, commands, prompts, skills and project types), the leaf helpers (`assertNever`, `yamlText`, `ISSUE_WRITE`, `IssueState`, `holdsSecrets`, `SEARCH_SKIPPED`, `HookDecisionKind`) and the clock seam (`SystemClock`, `ManualClock`) | `agent`, `core`, `kernel`, `protocol`, `project-git` |
+| `plugin-clock` | clock seam plugins (`System`, `Manual`) | `plugin-sdk` |
+| `plugin-code-graph` | read-only code navigation graph (`CodeGraph`: `bun:sqlite` WAL+FTS5 store, worktree-shared parses, RWR explore spines and impact analysis) | `plugin-sdk` |
+| `plugin-issue-gate` | the issue-first delegation gate (`IssueGate`: a `pre_tool_use` hook that blocks a delegation whose issue is missing, unknown or closed) | `plugin-sdk` |
 | `plugin-extractors` | file extractors behind `IFileExtractor` (text, docx, pptx, xlsx, PDF; `defaultExtractors()`); a library of extractors, not a kernel plugin (docs/EXTRACTION.md) | `sessions` |
 | `plugin-storage` | the storage seam plugin (uses only `openStorage`) | `kernel`, `storage`, `sessions` |
 | `plugin-trace` | provenance archive, session trace builder and renderer | `core`, `agent`, `sessions`, `kernel` |
 | `plugin-seams` | the session-side seams: `embedding`, `access`, `screen`, `traceStore`, `tenant` (plugins and the `live*` getters) | `core`, `kernel`, `sessions` |
-| `host` | **what a consumer imports**: `createHost` boots the kernel, builds the session env from the registries and seams, runs the background loops (`docs/HOST.md`) | `agent`, `core`, `kernel`, `plugin-agent`, `plugin-commands`, `plugin-harnesses`, `plugin-marketplace`, `plugin-providers`, `plugin-seams`, `plugin-storage`, `sessions`, `storage` |
+| `host` | **what a consumer imports**: `createHost` boots the kernel, builds the session env from the registries and seams, runs the background loops (`docs/HOST.md`) | `agent`, `core`, `event-bus`, `harnesses`, `kernel`, `notifications`, `openrouter`, `playwright-runner`, `plugin-agent`, `plugin-agents`, `plugin-auth`, `plugin-commands`, `plugin-council`, `plugin-data`, `plugin-harnesses`, `plugin-marketplace`, `plugin-mcp`, `plugin-models`, `plugin-prompts`, `plugin-providers`, `plugin-seams`, `plugin-secrets`, `plugin-skills`, `plugin-storage`, `plugin-tools`, `plugin-trace`, `plugin-ui`, `project-git`, `protocol`, `sessions`, `storage`, `webhooks` |
 | `plugin-agent` | `registryAgent`, an agent built from the registries alone | `core`, `agent`, `kernel`, `plugin-providers`, `plugin-skills`, `plugin-tools`, `plugin-harnesses` |
 | `storage-mikro-sqlite` | SQLite driver (`@mikro-orm/sqlite`) | `storage` |
 | `storage-mikro-postgres` | PostgreSQL driver (`@mikro-orm/postgresql`) | `storage` |
@@ -63,14 +66,15 @@ notifications         (imports agent, event-bus and the storage port types; noth
 
 plugin-models  <-  plugin-providers  <-  plugin-agent
 plugin-tools, plugin-skills, plugin-harnesses  <-  plugin-agent
-plugin-commands                                 (leaf; imports core and kernel; the host imports its resolver, not the other way round)
-plugin-prompts                                  (leaf; imports core and kernel; plugin-agent reads its registry, not the package)
-plugin-clock, plugin-trace, plugin-storage      (leaves; each also imports kernel)
+plugin-commands, plugin-prompts, plugin-agents, plugin-projects, plugin-skills -> plugin-sdk
+plugin-clock, plugin-code-graph, plugin-issue-gate -> plugin-sdk
+plugin-sdk -> agent, core, kernel, protocol, project-git
+plugin-trace, plugin-storage      (leaves; each also imports kernel)
 plugin-extractors  <-  sessions                  (leaf; imports the `sessions/files/Extractor` entry, no kernel)
 plugin-seams  <-  plugin-tools  <-  plugin-agent  <-  host   (host also imports plugin-storage, plugin-harnesses, sessions, storage)
 ```
 
-Plugin packages import `kernel` plus the library packages shown in the table. Nothing in the library imports a plugin package.
+Plugin packages import `plugin-sdk` (the eight migrated plugins) or `kernel` plus the library packages shown in the table. Nothing in the library imports a plugin package.
 
 Edges that exist in code (an arrow reads "imports"): `agent -> core`; `harnesses -> core, agent`; `sessions -> core, agent`;
 `storage -> core, agent, sessions`; `storage-mikro-* -> storage`. Each is declared as `workspace:*` in the package's own

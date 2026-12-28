@@ -6,7 +6,7 @@ export function sdkBuildInputProblems(inputs: readonly string[]): string[] {
     { pattern: new RegExp("(?:^|/)packages/agent/src/(?:Agent[.]ts|default/(?:graphs|nodes)/.*|tools/(?:Transports|Mcp|Local|Union|Own|Screen|Hosted)[.]ts)$"), reason: "host agent/tool runtime" },
     { pattern: new RegExp("(?:^|/)packages/script-runner/src/Run[.]ts$"), reason: "host script runner" },
     { pattern: new RegExp("(?:^|/)node_modules/@modelcontextprotocol/sdk(?:/|$)"), reason: "MCP client implementation" },
-    { pattern: new RegExp("(?:^|/)packages/plugin-(?!sdk/)[^/]+/src/"), reason: "plugin implementation" },
+    { pattern: new RegExp("(?:^|/)(?:packages/plugin-(?!sdk/)[^/]+|plugins/[^/]+)/src/"), reason: "plugin implementation" },
     { pattern: /(?:^|\/)packages\/storage\/src\/orm\//, reason: "storage ORM implementation" },
     { pattern: /(?:^|\/)node_modules\/@mikro-orm\//, reason: "storage ORM dependency" },
     { pattern: /(?:^|\/)node_modules\/@aws-sdk\//, reason: "provider client dependency" },

@@ -3,13 +3,17 @@ import { join, resolve } from "node:path";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import ts from "typescript-ast";
 import { sdkDeclarations } from "./PluginSdkDeclarations";
+import { resolveSdkRoot } from "./PluginSdkPaths";
+
+const ROOT = resolve(import.meta.dir, "..");
 
 /** Compile the Wave 7 consumer sources against the standalone declarations. */
 export function verifyWave7(dependencies = resolve("node_modules")): readonly ts.Diagnostic[] {
   console.log("[wave7] generate isolated SDK declarations");
   const declarations = sdkDeclarations();
   if (new RegExp(`import\\(|from ["']@${HARNESS_NAME}/`).test(declarations)) throw new Error("private SDK declaration dependency");
-  const dir = resolve("packages/plugin-sdk/.wave7-check");
+  const sdkRoot = resolveSdkRoot("plugin", ROOT);
+  const dir = join(sdkRoot, ".wave7-check");
   const sdk = resolve(dir, "index.d.ts");
   const sources = new Map<string, string>([[sdk, declarations]]);
   for (const name of ["capability-sample", "notes-data", "code-review"]) {
@@ -42,7 +46,7 @@ configurePluginDataAccess(() => ({}));
 collection.update("id", {}, { scope, expectedVersion: "1" });
 `);
   const paths: Record<string, string[]> = { "@agent-harness/plugin-sdk": [sdk], "*": [resolve(dependencies, "*")] };
-  const react = [resolve("packages/plugin-sdk/node_modules/@types/react/index.d.ts"), resolve(dependencies, "@types/react/index.d.ts"), resolve("node_modules/@types/react/index.d.ts")].find(existsSync);
+  const react = [join(sdkRoot, "node_modules/@types/react/index.d.ts"), resolve(dependencies, "@types/react/index.d.ts"), resolve("node_modules/@types/react/index.d.ts")].find(existsSync);
   if (react !== undefined) paths["react"] = [react];
   const options: ts.CompilerOptions = {
     noEmit: true, strict: true, skipLibCheck: false, target: ts.ScriptTarget.ESNext,

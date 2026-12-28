@@ -3,6 +3,9 @@ import { join, resolve } from "node:path";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import ts from "typescript-ast";
 import { sdkDeclarations } from "./PluginSdkDeclarations";
+import { resolveSdkRoot } from "./PluginSdkPaths";
+
+const ROOT = resolve(import.meta.dir, "..");
 
 export const WAVE8_PACKAGES = ["browser-tools", "computer-tools", "dictation", "computer-use-dictation"] as const;
 
@@ -11,7 +14,8 @@ export function verifyWave8(dependencies = resolve("node_modules"), engine = pro
   console.log("[wave8] generate standalone declarations");
   const declarations = sdkDeclarations();
   if (new RegExp(`import\\(|from ["']@${HARNESS_NAME}/`).test(declarations)) throw new Error("private SDK declaration dependency");
-  const dir = resolve("packages/plugin-sdk/.wave8-check");
+  const sdkRoot = resolveSdkRoot("plugin", ROOT);
+  const dir = join(sdkRoot, ".wave8-check");
   const sdk = resolve(dir, "index.d.ts");
   const sources = new Map<string, string>([[sdk, declarations]]);
   for (const name of WAVE8_PACKAGES) {
@@ -29,7 +33,7 @@ export function verifyWave8(dependencies = resolve("node_modules"), engine = pro
   }
   sources.set(resolve(dir, "contract.ts"), WAVE8_CONSUMER);
   const paths: Record<string, string[]> = { "@agent-harness/plugin-sdk": [sdk], "*": [resolve(dependencies, "*")] };
-  const react = [resolve("packages/plugin-sdk/node_modules/@types/react/index.d.ts"), resolve(dependencies, "@types/react/index.d.ts"), resolve("node_modules/@types/react/index.d.ts")].find(existsSync);
+  const react = [join(sdkRoot, "node_modules/@types/react/index.d.ts"), resolve(dependencies, "@types/react/index.d.ts"), resolve("node_modules/@types/react/index.d.ts")].find(existsSync);
   if (react !== undefined) paths["react"] = [react];
   const options: ts.CompilerOptions = {
     noEmit: true, strict: true, skipLibCheck: false, target: ts.ScriptTarget.ESNext,

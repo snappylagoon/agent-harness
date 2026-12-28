@@ -1,11 +1,35 @@
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { createRequire } from "node:module";
+import { join, resolve } from "node:path";
 import ts from "typescript-ast";
 
-import { providerDeclarations } from "../packages/plugin-sdk/ProviderDeclarations";
-import { WAVE4_DECLARATIONS } from "../packages/plugin-sdk/Wave4Declarations";
-import { wave5Declarations } from "../packages/plugin-sdk/Wave5Declarations";
+import { resolveSdkRoot } from "./PluginSdkPaths";
 import { wave6Declarations } from "./PluginSdkWave6Declarations";
+
+const ROOT = resolve(import.meta.dir, "..");
+const requireLocal = createRequire(import.meta.url);
+
+type PluginSdkDeclarationModules = {
+  readonly providerDeclarations: (program?: ts.Program) => string;
+  readonly WAVE4_DECLARATIONS: string;
+  readonly wave5Declarations: (program?: ts.Program) => string;
+};
+
+const declarationModulesByRoot = new Map<string, PluginSdkDeclarationModules>();
+
+function declarationModules(root: string): PluginSdkDeclarationModules {
+  const sdkRoot = resolveSdkRoot("plugin", root);
+  const cached = declarationModulesByRoot.get(sdkRoot);
+  if (cached !== undefined) return cached;
+  const load = <T>(file: string): T => requireLocal(join(sdkRoot, file)) as T;
+  const modules: PluginSdkDeclarationModules = {
+    providerDeclarations: load<{ readonly providerDeclarations: PluginSdkDeclarationModules["providerDeclarations"] }>("ProviderDeclarations.ts").providerDeclarations,
+    WAVE4_DECLARATIONS: load<{ readonly WAVE4_DECLARATIONS: string }>("Wave4Declarations.ts").WAVE4_DECLARATIONS,
+    wave5Declarations: load<{ readonly wave5Declarations: PluginSdkDeclarationModules["wave5Declarations"] }>("Wave5Declarations.ts").wave5Declarations,
+  };
+  declarationModulesByRoot.set(sdkRoot, modules);
+  return modules;
+}
 
 // Read enum literals without executing the engine barrels and their host adapters.
 function enumLiterals(file: string, name: string): Readonly<Record<string, string>> {
@@ -68,34 +92,36 @@ export type ${name} = (typeof ${name})[keyof typeof ${name}];
  * instead of re-exporting them. `Service` and `Context` stay re-exports of the
  * one Cordis runtime the host owns (the package declares Cordis as a peer).
  */
-let cachedDeclarations: string | undefined;
-export function sdkDeclarations(program?: ts.Program, log: (step: string) => void = () => {}): string {
+const cachedDeclarations = new Map<string, string>();
+export function sdkDeclarations(program?: ts.Program, log: (step: string) => void = () => {}, root: string = ROOT): string {
   const cacheable = program === undefined;
-  if (cacheable && cachedDeclarations !== undefined) return cachedDeclarations;
+  const sdkRoot = resolveSdkRoot("plugin", root);
+  const cached = cacheable ? cachedDeclarations.get(sdkRoot) : undefined;
+  if (cached !== undefined) return cached;
+  const modules = declarationModules(root);
   // All renderers walk the same authoring graph. Reuse its checker instead of
   // parsing and checking the engine separately for each declaration wave.
   if (program === undefined) {
     log("create declaration program");
-    const root = resolve(import.meta.dir, "..");
     program = ts.createProgram([
-      "packages/core/src/Authoring.ts", "packages/core/src/models/Cards.ts",
-      "packages/agent/src/Authoring.ts", "packages/plugin-sdk/src/Wave5.ts",
-      "packages/plugin-sdk/src/Wave6.ts", "packages/plugin-sdk/src/Wave7.ts",
-      "packages/plugin-sdk/src/Wave8.ts", "packages/plugin-sdk/src/Wave9.ts",
-      "packages/storage/src/Storage.ts",
-    ].map(file => resolve(root, file)), {
+      resolve(root, "packages/core/src/Authoring.ts"), resolve(root, "packages/core/src/models/Cards.ts"),
+      resolve(root, "packages/agent/src/Authoring.ts"),
+      join(sdkRoot, "src/Wave5.ts"), join(sdkRoot, "src/Wave6.ts"),
+      join(sdkRoot, "src/Wave7.ts"), join(sdkRoot, "src/Wave8.ts"),
+      join(sdkRoot, "src/Wave9.ts"), resolve(root, "packages/storage/src/Storage.ts"),
+    ], {
       target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.Preserve,
       moduleResolution: ts.ModuleResolutionKind.Bundler, strict: true,
       skipLibCheck: true, customConditions: ["repo"], types: ["bun"],
     });
   }
-  const wave4 = `${wave4EnumDeclarations()}${WAVE4_DECLARATIONS}`;
+  const wave4 = `${wave4EnumDeclarations()}${modules.WAVE4_DECLARATIONS}`;
   log("generate provider declarations");
-  const providers = providerDeclarations(program);
+  const providers = modules.providerDeclarations(program);
   log("generate Wave 5 declarations");
-  const wave5 = wave5Declarations(program);
+  const wave5 = modules.wave5Declarations(program);
   log("generate Waves 6–9 declarations");
-  const wave6 = wave6Declarations(program);
+  const wave6 = wave6Declarations(program, root);
   log("assemble declarations");
   const text = `${HEADER}${wave4}${providers}${wave5}${wave6}import type { Context, Service } from "${CORDIS}";
 
@@ -1997,7 +2023,7 @@ export declare class ManualClock implements IClock {
   sleep(seconds: number): Promise<void>;
 }
 `;
-  if (cacheable) cachedDeclarations = text;
+  if (cacheable) cachedDeclarations.set(sdkRoot, text);
   return text;
 }
 

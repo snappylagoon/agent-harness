@@ -1,23 +1,27 @@
 import { wave9Program, wave9Imports, wave9HostImports, installedWave9Paths, sdkRuntimeNames, verifyWave9ContractSyntax, WAVE9_PACKAGES, WAVE9_BINDINGS, WAVE9_HOST } from "./PluginSdkWave9Inventory";
 import { sdkDeclarations } from "./PluginSdkDeclarations";
+import { resolveSdkRoot } from "./PluginSdkPaths";
 import ts from "typescript-ast";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { readFileSync } from "node:fs";
+
+const ROOT = resolve(import.meta.dir, "..");
 
 export function verifyWave9(dependencies = resolve("node_modules")): readonly ts.Diagnostic[] {
   console.log("[wave9] real host values and installed SDK import inventory");
+  const sdkRoot = resolveSdkRoot("plugin", ROOT);
   const program = wave9Program(dependencies);
   const imports = wave9Imports(dependencies);
   const hostImports = wave9HostImports();
-  const source = program.getSourceFile(resolve("packages/plugin-sdk/src/Wave9.ts"))!;
+  const source = program.getSourceFile(join(sdkRoot, "src/Wave9.ts"))!;
   verifyWave9ContractSyntax(source.text);
-  const owned = [source, program.getSourceFile(WAVE9_HOST)!, ...["scripts/PluginSdkWave9Check.ts", "scripts/PluginSdkWave9Inventory.ts", "scripts/PluginSdkWave6Declarations.ts", "tests/guards/PluginSdkWave9.test.ts"].map(file => program.getSourceFile(resolve(file))!)];
+  const owned = [source, program.getSourceFile(WAVE9_HOST)!, ...["scripts/PluginSdkWave9Check.ts", "scripts/PluginSdkWave9Inventory.ts", "scripts/PluginSdkWave6Declarations.ts", "tests/guards/PluginSdkWave9.test.ts"].map(file => program.getSourceFile(resolve(ROOT, file))!)];
   const errors = owned.flatMap(source => [...program.getSyntacticDiagnostics(source), ...program.getSemanticDiagnostics(source)]);
   if (errors.length) return errors;
   const checker = program.getTypeChecker();
   const unalias = (s: ts.Symbol) => s.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(s) : s;
   const exportsOf = (source: ts.SourceFile) => new Map(checker.getExportsOfModule(checker.getSymbolAtLocation(source)!).map(s => [s.name, unalias(s)]));
-  const sdk = exportsOf(program.getSourceFile(resolve("packages/plugin-sdk/src/index.ts"))!);
+  const sdk = exportsOf(program.getSourceFile(join(sdkRoot, "src/index.ts"))!);
   const contracts = exportsOf(source);
   const hosts = exportsOf(program.getSourceFile(WAVE9_HOST)!);
   const runtimeNames = sdkRuntimeNames(program);
@@ -49,7 +53,7 @@ export function verifyWave9(dependencies = resolve("node_modules")): readonly ts
   const declarations = sdkDeclarations(program);
   if (/import\(|from ["']@agent-harness\//.test(declarations)) throw new Error("private declaration import");
   if (/export declare const (?:UiHostBindings|MarketplaceHostBindings|CouncilHostBindings|TaskBoardHostBindings|IssueService|UserPromptRefused)\b/.test(declarations)) throw new Error("type-only export became runtime declaration");
-  const dir = resolve("packages/plugin-sdk/.wave9-check");
+  const dir = join(sdkRoot, ".wave9-check");
   const sources = new Map([[resolve(dir, "index.d.ts"), declarations], [resolve(dir, "consumer.ts"), WAVE9_CONSUMER + WAVE9_INSTALLED_CONSUMER]]);
   const isolated: ts.CompilerOptions = {
     noEmit: true, strict: true, skipLibCheck: false, target: ts.ScriptTarget.ESNext,

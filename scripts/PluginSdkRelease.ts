@@ -3,10 +3,17 @@ import { join, relative, resolve } from "node:path";
 import { sdkBuildInputProblems } from "./PluginSdkIsolation";
 
 import { CORDIS, SDK_DECLARATION_FILE, sdkDeclarations } from "./PluginSdkDeclarations";
+import { resolveSdkRoot } from "./PluginSdkPaths";
 
 export { CORDIS } from "./PluginSdkDeclarations";
 
-export const SDK_ENTRY = "packages/plugin-sdk/src/index.ts";
+const ROOT = resolve(import.meta.dir, "..");
+
+export function sdkEntryFile(root: string = ROOT): string {
+  return join(resolveSdkRoot("plugin", root), "src", "index.ts");
+}
+
+export const SDK_ENTRY = relative(ROOT, sdkEntryFile()).replaceAll("\\", "/");
 export const SDK_OUT = "dist/plugin-sdk";
 export const SDK_NAME = "@agent-harness/plugin-sdk";
 
@@ -22,9 +29,11 @@ export function sdkBuildInputProblemsFromMetafile(metafile: BuildMetafile | unde
   return sdkBuildInputProblems(Object.keys(metafile.inputs).map(path => resolve(path)));
 }
 
-export async function bundleSdk(): Promise<string> {
+export async function bundleSdk(root: string = ROOT): Promise<string> {
+  const entry = sdkEntryFile(root);
+  const label = relative(root, entry).replaceAll("\\", "/");
   const result = await Bun.build({
-    entrypoints: [resolve(SDK_ENTRY)],
+    entrypoints: [entry],
     target: "bun",
     format: "esm",
     // The host owns the one Cordis runtime: keep it external so the SDK never
@@ -36,10 +45,10 @@ export async function bundleSdk(): Promise<string> {
     metafile: true,
   });
   if (!result.success || result.outputs.length === 0) {
-    throw new Error(`bundle of ${SDK_ENTRY} failed: ${result.logs.map((log) => log.message).join("; ")}`);
+    throw new Error(`bundle of ${label} failed: ${result.logs.map((log) => log.message).join("; ")}`);
   }
   if (result.outputs.length !== 1) {
-    throw new Error(`bundle of ${SDK_ENTRY} produced ${result.outputs.length} outputs, expected one JS output`);
+    throw new Error(`bundle of ${label} produced ${result.outputs.length} outputs, expected one JS output`);
   }
   const problems = sdkBuildInputProblemsFromMetafile((result as unknown as { metafile?: BuildMetafile }).metafile);
   if (problems.length > 0) {
@@ -48,10 +57,10 @@ export async function bundleSdk(): Promise<string> {
   return await result.outputs[0]!.text();
 }
 
-export function sdkPackageManifest(): string {
+export function sdkPackageManifest(root: string = ROOT): string {
   return `${JSON.stringify({
     name: SDK_NAME,
-    version: JSON.parse(readFileSync("packages/plugin-sdk/package.json", "utf8")).version,
+    version: JSON.parse(readFileSync(join(resolveSdkRoot("plugin", root), "package.json"), "utf8")).version,
     type: "module",
     // `types` resolves the self-contained declarations, `default` the bundled
     // runtime, so both a type-checking and a runtime consumer read the package
@@ -62,19 +71,20 @@ export function sdkPackageManifest(): string {
   }, null, 2)}\n`;
 }
 
-export async function runRelease(out: string, log: (line: string) => void = console.log): Promise<void> {
+export async function runRelease(out: string, log: (line: string) => void = console.log, root: string = ROOT): Promise<void> {
   const started = Date.now();
   const stamp = (step: string): void => log(`[${((Date.now() - started) / 1000).toFixed(1)}s] ${step}`);
-  stamp(`bundle ${SDK_ENTRY}`);
-  const text = await bundleSdk();
+  const entry = sdkEntryFile(root);
+  stamp(`bundle ${relative(root, entry).replaceAll("\\", "/")}`);
+  const text = await bundleSdk(root);
   const dir = resolve(out);
   mkdirSync(dir, { recursive: true });
   stamp(`write index.js`);
   writeFileSync(join(dir, "index.js"), text);
   stamp(`write ${SDK_DECLARATION_FILE}`);
-  writeFileSync(join(dir, SDK_DECLARATION_FILE), sdkDeclarations(undefined, stamp));
+  writeFileSync(join(dir, SDK_DECLARATION_FILE), sdkDeclarations(undefined, stamp, root));
   stamp(`write package.json`);
-  writeFileSync(join(dir, "package.json"), sdkPackageManifest());
+  writeFileSync(join(dir, "package.json"), sdkPackageManifest(root));
   stamp(`done -> ${relative(process.cwd(), dir) || "."}`);
 }
 

@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { resolve, join, dirname } from "node:path";
 import ts from "typescript-ast";
 
+import { resolveSdkRoot } from "./PluginSdkPaths";
+
 export const WAVE9_PACKAGES = { ui: "UiHostBindings", marketplace: "MarketplaceHostBindings", council: "CouncilHostBindings", "task-board": "TaskBoardHostBindings" } as const;
 export const WAVE9_HOST = resolve(import.meta.dir, "../packages/host/src/WaveNineBindings.ts");
 export const WAVE9_BINDINGS = { ui: "uiBindings", marketplace: "marketplaceBindings", council: "councilBindings", "task-board": "taskBoardBindings" } as const;
@@ -89,16 +91,15 @@ export function wave9Imports(dependencies = resolve("node_modules")): ImportRow[
 }
 export function wave9Program(dependencies = resolve("node_modules")) {
   const root = resolve(import.meta.dir, "..");
+  const sdkRoot = resolveSdkRoot("plugin", root);
   const roots = [
-    "packages/core/src/Authoring.ts", "packages/core/src/models/Cards.ts",
-    "packages/agent/src/Authoring.ts", "packages/storage/src/Storage.ts",
-    "packages/plugin-sdk/src/index.ts", "packages/plugin-sdk/src/Wave5.ts",
-    "packages/plugin-sdk/src/Wave6.ts", "packages/plugin-sdk/src/Wave7.ts",
-    "packages/plugin-sdk/src/Wave8.ts", "packages/plugin-sdk/src/Wave9.ts",
+    resolve(root, "packages/core/src/Authoring.ts"), resolve(root, "packages/core/src/models/Cards.ts"),
+    resolve(root, "packages/agent/src/Authoring.ts"), resolve(root, "packages/storage/src/Storage.ts"),
+    ...["index.ts", "Wave5.ts", "Wave6.ts", "Wave7.ts", "Wave8.ts", "Wave9.ts"].map(file => join(sdkRoot, "src", file)),
     WAVE9_HOST,
-    "scripts/PluginSdkWave9Check.ts", "scripts/PluginSdkWave9Inventory.ts",
-    "tests/guards/PluginSdkWave9.test.ts",
-  ].map(file => resolve(root, file));
+    resolve(root, "scripts/PluginSdkWave9Check.ts"), resolve(root, "scripts/PluginSdkWave9Inventory.ts"),
+    resolve(root, "tests/guards/PluginSdkWave9.test.ts"),
+  ];
   const options: ts.CompilerOptions = {
     target: ts.ScriptTarget.ESNext,
     module: ts.ModuleKind.Preserve,
@@ -140,7 +141,8 @@ export function sdkRuntimeNames(program: ts.Program): ReadonlySet<string> {
     }
     return names;
   };
-  return visit(program.getSourceFile(resolve("packages/plugin-sdk/src/index.ts"))!);
+  const root = resolve(import.meta.dir, "..");
+  return visit(program.getSourceFile(join(resolveSdkRoot("plugin", root), "src/index.ts"))!);
 }
 export function verifyWave9ContractSyntax(text: string): void {
   const source = ts.createSourceFile("Wave9.ts", text, ts.ScriptTarget.Latest, true);

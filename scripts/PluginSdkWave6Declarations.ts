@@ -1,21 +1,34 @@
-import { resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import ts from "typescript-ast";
+
+import { isWithinDirectory, resolveSdkRoot, resolvedSdkRoots } from "./PluginSdkPaths";
+
+const ROOT = resolve(import.meta.dir, "..");
 
 // Follows Wave5Declarations: derive library/MCP/script contracts from engine types.
 // Zod inference is
 // expanded by the checker; private modules become local declaration-only types.
 // This neither executes providers nor copies their implementation into the SDK.
-let cached: string | undefined;
-export function wave6Declarations(givenProgram?: ts.Program): string {
-  if (givenProgram === undefined && cached !== undefined) return cached;
-  const root = resolve(import.meta.dir, "..");
+let cached: { readonly root: string; readonly text: string } | undefined;
+export function wave6Declarations(givenProgram?: ts.Program, root: string = ROOT): string {
+  root = resolve(root);
+  if (givenProgram === undefined && cached?.root === root) return cached.text;
+  const sdkRoot = resolveSdkRoot("plugin", root);
+  const sdkFile = (file: string): string => relative(root, join(sdkRoot, file)).replaceAll("\\", "/");
   const files = {
-    authoring: "packages/plugin-sdk/src/Wave6.ts",
-    consumers: "packages/plugin-sdk/src/Wave7.ts",
-    bridges: "packages/plugin-sdk/src/Wave8.ts",
-    finalPlugins: "packages/plugin-sdk/src/Wave9.ts",
+    authoring: sdkFile("src/Wave6.ts"),
+    consumers: sdkFile("src/Wave7.ts"),
+    bridges: sdkFile("src/Wave8.ts"),
+    finalPlugins: sdkFile("src/Wave9.ts"),
     storage: "packages/storage/src/Storage.ts",
+  };
+  const sdkRoots = resolvedSdkRoots(root, ["plugin", "ui"]);
+  const workspaceSource = (file: string): boolean => {
+    const normalized = file.replaceAll("\\", "/");
+    if (normalized.includes("/packages/") || normalized.startsWith("packages/")) return true;
+    const absolute = resolve(root, file);
+    return sdkRoots.some((dir) => isWithinDirectory(absolute, dir));
   };
   const program = givenProgram ?? ts.createProgram(Object.values(files).map(file => resolve(root, file)), {
     target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.Preserve,
@@ -81,7 +94,7 @@ export function wave6Declarations(givenProgram?: ts.Program): string {
     return name;
   };
   const localize = (text: string): string => text.replace(/(?:typeof )?import\("([^"]+)"\)\.([A-Za-z_$][\w$]*)/g, (whole, file: string, name: string) => {
-    if (!file.replaceAll("\\", "/").includes("/packages/") && !file.replaceAll("\\", "/").includes("/zod/") && !file.startsWith("packages/")) throw new Error(`external Wave 6 SDK declaration: ${whole}`);
+    if (!workspaceSource(file) && !file.replaceAll("\\", "/").includes("/zod/")) throw new Error(`external Wave 6 SDK declaration: ${whole}`);
     const local = enqueue(lookup(file, name));
     return whole.startsWith("typeof ") ? `typeof ${local}` : local;
   });
@@ -100,7 +113,7 @@ export function wave6Declarations(givenProgram?: ts.Program): string {
         if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName)) {
           const symbol = checker.resolveName(node.typeName.text, context, ts.SymbolFlags.Type, false);
           const declaration = symbol?.declarations?.[0];
-          if (symbol && declaration && (ts.isTypeAliasDeclaration(declaration) || ts.isInterfaceDeclaration(declaration) || ts.isClassDeclaration(declaration)) && declaration.getSourceFile().fileName.replaceAll("\\", "/").includes("/packages/")) {
+          if (symbol && declaration && (ts.isTypeAliasDeclaration(declaration) || ts.isInterfaceDeclaration(declaration) || ts.isClassDeclaration(declaration)) && workspaceSource(declaration.getSourceFile().fileName)) {
             edits.push({ start: node.typeName.getStart(parsed) - 16, end: node.typeName.end - 16, name: enqueue(symbol) });
           }
         }
@@ -156,7 +169,7 @@ export function wave6Declarations(givenProgram?: ts.Program): string {
           const symbol = checker.getSymbolAtLocation(entity);
           const target = symbol && unalias(symbol);
           const file = target?.declarations?.[0]?.getSourceFile().fileName.replaceAll("\\", "/");
-          if (target && file && (file.includes("/packages/") || file.includes("/zod/") || file.includes("/@modelcontextprotocol/sdk/") || file.includes("/@types/react/"))) {
+          if (target && file && (workspaceSource(file) || file.includes("/zod/") || file.includes("/@modelcontextprotocol/sdk/") || file.includes("/@types/react/"))) {
             // Type parameters belong to their containing declaration, not the graph.
             if (!(target.flags & ts.SymbolFlags.TypeParameter)) {
               const local = ts.factory.createIdentifier(enqueue(target));
@@ -169,7 +182,7 @@ export function wave6Declarations(givenProgram?: ts.Program): string {
           const symbol = checker.getSymbolAtLocation(current.expression);
           const target = symbol && unalias(symbol);
           const file = target?.declarations?.[0]?.getSourceFile().fileName.replaceAll("\\", "/");
-          if (target && file && (file.includes("/packages/") || file.includes("/zod/") || file.includes("/@modelcontextprotocol/sdk/"))) {
+          if (target && file && (workspaceSource(file) || file.includes("/zod/") || file.includes("/@modelcontextprotocol/sdk/"))) {
             return ts.factory.updateExpressionWithTypeArguments(current, ts.factory.createIdentifier(enqueue(target)), ts.visitNodes(current.typeArguments, visit) as ts.NodeArray<ts.TypeNode> | undefined);
           }
         }
@@ -177,7 +190,7 @@ export function wave6Declarations(givenProgram?: ts.Program): string {
           const symbol = checker.getSymbolAtLocation(current.expression);
           const target = symbol && unalias(symbol);
           const file = target?.declarations?.[0]?.getSourceFile().fileName.replaceAll("\\", "/");
-          if (target && file && (file.includes("/packages/") || file.includes("/zod/") || file.includes("/@modelcontextprotocol/sdk/"))) return ts.factory.createComputedPropertyName(ts.factory.createIdentifier(enqueue(target)));
+          if (target && file && (workspaceSource(file) || file.includes("/zod/") || file.includes("/@modelcontextprotocol/sdk/"))) return ts.factory.createComputedPropertyName(ts.factory.createIdentifier(enqueue(target)));
         }
         if (ts.isImportTypeNode(current) && current.qualifier && ts.isLiteralTypeNode(current.argument) && ts.isStringLiteral(current.argument.literal)) {
           const module = current.argument.literal.text;
@@ -314,7 +327,7 @@ export function wave6Declarations(givenProgram?: ts.Program): string {
 import type * as React from "react";
 declare namespace Wave6SdkTypes {\n${declarations.join("\n")}\n}\n${exports.map(qualify).join("\n")}\n`;
   if (new RegExp(`import\\(|@${HARNESS_NAME}/|[A-Z]:[/]`).test(text)) throw new Error("private Wave 6 SDK declaration escaped localization");
-  if (givenProgram === undefined) cached = text;
+  if (givenProgram === undefined) cached = { root, text };
   return text;
 }
 

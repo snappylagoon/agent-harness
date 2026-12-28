@@ -24,6 +24,7 @@ import ts from "typescript-ast";
 
 import type { Finding, ResolutionOrigin } from "./Types";
 import { WORKSPACE_ROOTS, workspaceFolders } from "./Workspace";
+import { matchWildcard } from "./Wildcard";
 
 /** Source extensions the scanner reads; `.d.ts`, `.d.mts` and `.d.cts` end in one of these. */
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"]);
@@ -303,20 +304,6 @@ function findPackageDir(name: string, fromDir: string): string | null {
     }
     dir = parent;
   }
-}
-
-/** The wildcard capture when a `./*` export pattern matches a subpath key, else null. */
-function matchWildcard(pattern: string, key: string): string | null {
-  const star = pattern.indexOf("*");
-  if (star < 0) {
-    return null;
-  }
-  const prefix = pattern.slice(0, star);
-  const suffix = pattern.slice(star + 1);
-  if (!key.startsWith(prefix) || !key.endsWith(suffix)) {
-    return null;
-  }
-  return key.slice(prefix.length, key.length - suffix.length);
 }
 
 /** The string target of an `exports` value, following Bun's active conditions in package key order. */

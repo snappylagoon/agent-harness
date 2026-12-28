@@ -13,6 +13,7 @@
 
 import type { ArchitectureEdge, Diagnostic } from "./Architecture";
 import { isDeclared } from "./Engine";
+import { matchWildcard } from "./Wildcard";
 
 export const ARCHITECTURE_PUBLIC_ENTRY_RULE = "architecture-public-entry";
 
@@ -72,20 +73,6 @@ function evaluateConditions(value: unknown, active: ReadonlySet<string>): Match 
     }
   }
   return "none";
-}
-
-/** The wildcard capture when `pattern` matches `key`, else null. */
-function matchWildcard(pattern: string, key: string): string | null {
-  const star = pattern.indexOf("*");
-  if (star < 0) {
-    return null;
-  }
-  const prefix = pattern.slice(0, star);
-  const suffix = pattern.slice(star + 1);
-  if (!key.startsWith(prefix) || !key.endsWith(suffix)) {
-    return null;
-  }
-  return key.slice(prefix.length, key.length - suffix.length);
 }
 
 /** Node's pattern-key specificity: longer prefix first, then longer key. */

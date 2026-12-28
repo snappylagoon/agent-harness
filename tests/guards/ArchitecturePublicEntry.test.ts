@@ -72,7 +72,24 @@ const cond = pkg("packages/cond", {
     "./TypesOnly": { types: "./src/TypesOnly.d.ts" },
     "./Cjs": { require: "./src/Cjs.ts" },
     "./Nested": { bun: { import: "./src/Nested.ts" } },
+    "./NestedBlocked": { bun: { default: null }, default: "./src/NestedBlocked.ts" },
     "./Public/*": { import: "./src/*.ts" },
+  },
+});
+
+const guarded = pkg("packages/guarded", {
+  exports: {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts",
+    "./Blocked": null,
+  },
+});
+
+const patterned = pkg("packages/patterned", {
+  exports: {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts",
+    "./Internal/*": { repo: "./src/Internal/*.ts" },
   },
 });
 
@@ -87,6 +104,8 @@ const cli = pkg(
       [`${SCOPE}/core`]: "workspace:*",
       [`${SCOPE}/plain`]: "workspace:*",
       [`${SCOPE}/cond`]: "workspace:*",
+      [`${SCOPE}/guarded`]: "workspace:*",
+      [`${SCOPE}/patterned`]: "workspace:*",
     },
   },
   { name: `${SCOPE}/cli`, role: "composition" },
@@ -169,6 +188,14 @@ describe("the architecture public-entry policy allows", () => {
       edge: edge(cli, cond, `${SCOPE}/cond/Public/Tool`, { repoTarget: "packages/cond/src/Tool.ts" }),
     },
     {
+      label: "a public wildcard export that is not blocked",
+      edge: edge(cli, guarded, `${SCOPE}/guarded/Allowed`, { repoTarget: "packages/guarded/src/Allowed.ts" }),
+    },
+    {
+      label: "a broad public wildcard beside a private specific pattern",
+      edge: edge(cli, patterned, `${SCOPE}/patterned/Public`, { repoTarget: "packages/patterned/src/Public.ts" }),
+    },
+    {
       label: "a same-package local file with no workspace target",
       edge: edge(app, null, "./Local", { repoTarget: `apps/${HARNESS_NAME}-app/src/Local.ts` }),
     },
@@ -230,6 +257,23 @@ describe("the architecture public-entry policy rejects", () => {
     {
       label: "a runtime import of a types-only conditional export",
       edge: edge(cli, cond, `${SCOPE}/cond/TypesOnly`, { repoTarget: "packages/cond/src/TypesOnly.d.ts" }),
+      expected: [{ owner: `${SCOPE}/cond`, fix: /public entry/ }],
+    },
+    {
+      label: "an exact null export blocking a broader public wildcard",
+      edge: edge(cli, guarded, `${SCOPE}/guarded/Blocked`, { repoTarget: "packages/guarded/src/Blocked.ts" }),
+      expected: [{ owner: `${SCOPE}/guarded`, fix: /public entry/ }],
+    },
+    {
+      label: "a specific repo-only pattern taking precedence over a broad public wildcard",
+      edge: edge(cli, patterned, `${SCOPE}/patterned/Internal/Secret`, {
+        repoTarget: "packages/patterned/src/Internal/Secret.ts",
+      }),
+      expected: [{ owner: `${SCOPE}/patterned`, fix: /repo-only/ }],
+    },
+    {
+      label: "a nested null condition blocking an outer fallback",
+      edge: edge(cli, cond, `${SCOPE}/cond/NestedBlocked`, { repoTarget: "packages/cond/src/NestedBlocked.ts" }),
       expected: [{ owner: `${SCOPE}/cond`, fix: /public entry/ }],
     },
     {

@@ -7,4 +7,6 @@ export type { AiSkill } from "./skills/Skill";
 export { fnmatchCase } from "./tools/Fnmatch";
 export type { IScriptToolsService } from "./tools/ScriptToolsService";
 export type { ISkillWriterService, SkillWriterScope } from "./skills/SkillWriterService";
+export { AiContextCompactedExtension } from "./records/Messages";
+export { AiMemoryRecalledExtension } from "./records/Recall";
 export { AiAgentEventKind } from "./events/Kinds";

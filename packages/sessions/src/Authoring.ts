@@ -6,3 +6,8 @@ export { loadSession } from "./services/SessionAccess";
 export { SecretScope, newSecretRow, newSecretKeyRow } from "./records/Secret";
 export { canAdminTenant } from "./Access";
 export { SessionForbidden, SessionNotFound, SessionRefused } from "./Errors";
+export type { SessionMessageContext, SessionMessageUsage } from "./records/Usage";
+export type { TurnSeparator } from "./Separators";
+export type { Session } from "./records/Session";
+export type { SessionTurn } from "./records/Turn";
+export type { SessionEnv } from "./services/Support";

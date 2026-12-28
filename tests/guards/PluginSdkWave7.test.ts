@@ -50,7 +50,7 @@ test("turn tool registration retains host ownership and the context", () => {
   expect(calls).toEqual([["plugin:sample:notes", { factory }, ctx]]);
 });
 
-test.each(["packages/plugin-data/src/DataService.ts", "packages/plugin-capability-sample/src/Sample.ts", "packages/plugin-code-review/src/CodeReview.ts"])("SDK isolation rejects %s", path => {
+test.each(["packages/plugin-data/src/DataService.ts", "plugins/capability-sample/src/Sample.ts", "plugins/code-review/src/CodeReview.ts"])("SDK isolation rejects %s", path => {
   expect(sdkBuildInputProblems([path]).join("\n")).toContain("plugin implementation");
 });
 

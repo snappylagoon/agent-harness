@@ -2,11 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { packageDir } from "./Imports";
 import { ROOT } from "./SourceScan";
 
 
 const SKILLS_CONFIG = join(ROOT, "config/skills");
-const SKILLS_PACKAGE = join(ROOT, "packages/plugin-skills/src/internal");
+const SKILLS_PACKAGE = join(packageDir("plugin-skills"), "src", "internal");
 const AGENTS_CONFIG = join(ROOT, "config/agents");
 const AGENTS_PACKAGE = join(ROOT, "packages/plugin-agents/src");
 

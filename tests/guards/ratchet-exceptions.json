@@ -11,7 +11,7 @@
   },
   "dup:newId": {
     "packages/kernel/src/Provenance.ts": 1,
-    "packages/plugin-tools/src/Runtime.ts": 1
+    "plugins/tools/src/Runtime.ts": 1
   },
   "dup:truncation": {
     "packages/agent/src/tools/JobsMemory.ts": 1,
@@ -136,7 +136,7 @@
     "apps/agent-harness-api/src/Version.ts": 1,
     "packages/agent/src/tools/WindowsEnvironment.ts": 1,
     "packages/harnesses/src/availability/Probe.ts": 1,
-    "packages/plugin-skills/src/Directory.ts": 1,
+    "plugins/skills/src/Directory.ts": 1,
     "packages/project-git/src/Git.ts": 2,
     "packages/project-git/src/UserEnv.ts": 1,
     "packages/sessions/src/selfedit/NativeProcess.ts": 1,

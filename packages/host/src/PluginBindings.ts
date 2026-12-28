@@ -4,7 +4,7 @@ import { setDefaultRunningDelegates, setMaxModelStreams } from "@agent-harness/a
 import { bindingFor, defaultProviders, DESCRIBERS } from "@agent-harness/core/BindingComposition";
 import { configureSharedModules } from "@agent-harness/kernel";
 import { configureAgentBindings } from "@agent-harness/plugin-agent";
-import { configureDataBindings } from "@agent-harness/plugin-data";
+import { configureDataBindings, dataOf } from "@agent-harness/plugin-data";
 import { configureMcpBindings } from "@agent-harness/plugin-mcp";
 import { constantTimeEqual, parseApiToken, refusal } from "@agent-harness/plugin-auth";
 import { defaultExtractors } from "@agent-harness/plugin-extractors";
@@ -13,7 +13,7 @@ import { locateModelFiles, readFiles } from "@agent-harness/plugin-models/Files"
 import { configureProviderBindings } from "@agent-harness/plugin-providers";
 import { configureSeamBindings } from "@agent-harness/plugin-seams";
 import { envOnlyStore, liveRedactor, liveSecrets, secretRef } from "@agent-harness/plugin-secrets";
-import { configureHostLimits } from "@agent-harness/plugin-sdk";
+import { configureHostLimits, configurePluginDataAccess } from "@agent-harness/plugin-sdk";
 import { configureScriptToolsBindings } from "@agent-harness/plugin-script-tools";
 import { configureToolBindings } from "@agent-harness/plugin-tools";
 import { dataBindings, toolBindings } from "./WaveFiveBindings";
@@ -49,6 +49,7 @@ configureProviderBindings({
 });
 configureSeamBindings({ defaultExtractors, envOnlyStore, liveSecrets, liveRedactor, secretRef });
 configureDataBindings(dataBindings);
+configurePluginDataAccess(dataOf);
 configureToolBindings(toolBindings);
 configureAgentBindings(agentBindings);
 configureMcpBindings(mcpBindings);

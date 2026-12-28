@@ -479,13 +479,15 @@
       "name": "@agent-harness/plugin-agents",
       "version": "0.1.0",
       "dependencies": {
-        "@agent-harness/core": "workspace:*",
-        "@agent-harness/kernel": "workspace:*",
         "fflate": "0.8.2",
       },
       "devDependencies": {
         "@types/bun": "^1.4.5",
         "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "^4.1.0",
       },
     },
     "packages/plugin-auth": {
@@ -570,13 +572,13 @@
     "packages/plugin-commands": {
       "name": "@agent-harness/plugin-commands",
       "version": "0.1.0",
-      "dependencies": {
-        "@agent-harness/core": "workspace:*",
-        "@agent-harness/kernel": "workspace:*",
-      },
       "devDependencies": {
         "@types/bun": "^1.4.5",
         "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "^4.1.0",
       },
     },
     "packages/plugin-computer-tools": {
@@ -762,26 +764,25 @@
     "packages/plugin-projects": {
       "name": "@agent-harness/plugin-projects",
       "version": "0.1.0",
-      "dependencies": {
-        "@agent-harness/core": "workspace:*",
-        "@agent-harness/kernel": "workspace:*",
-        "@agent-harness/project-git": "workspace:*",
-      },
       "devDependencies": {
         "@types/bun": "^1.4.5",
         "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "^4.1.0",
       },
     },
     "packages/plugin-prompts": {
       "name": "@agent-harness/plugin-prompts",
       "version": "0.1.0",
-      "dependencies": {
-        "@agent-harness/core": "workspace:*",
-        "@agent-harness/kernel": "workspace:*",
-      },
       "devDependencies": {
         "@types/bun": "^1.4.5",
         "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "^4.1.0",
       },
     },
     "packages/plugin-providers": {
@@ -824,6 +825,7 @@
         "@agent-harness/agent": "workspace:*",
         "@agent-harness/core": "workspace:*",
         "@agent-harness/kernel": "workspace:*",
+        "@agent-harness/project-git": "workspace:*",
         "@agent-harness/protocol": "workspace:*",
       },
       "devDependencies": {
@@ -863,14 +865,13 @@
     "packages/plugin-skills": {
       "name": "@agent-harness/plugin-skills",
       "version": "0.1.0",
-      "dependencies": {
-        "@agent-harness/agent": "workspace:*",
-        "@agent-harness/core": "workspace:*",
-        "@agent-harness/kernel": "workspace:*",
-      },
       "devDependencies": {
         "@types/bun": "^1.4.5",
         "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-sdk": "^0.1.0",
+        "@deepseek-ai/cordis": "^4.1.0",
       },
     },
     "packages/plugin-storage": {

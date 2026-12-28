@@ -23,7 +23,7 @@ The packaged desktop app runs the host from a bundle, not from the sources. Ther
 - every registered worker's source exists, and every program build that runs `BuildSidecar.ts` passes `--registered-workers`;
 - every `Bun.spawn`, `spawn`, `execFile` in `packages/host/src` and `packages/agent/src` passes `windowsHide` (ratchet `spawnWindowsHide`).
 
-A recorded site that is not a bug today (a file read only from the sources, such as the Claude Code hook) stays in the list; a new one is a violation. Fix a site, then lower its count.
+A recorded site that is not a bug today (a file read only from the sources, such as the source fallback of the Claude Code hook) stays in the list; a new one is a violation. Fix a site, then lower its count.
 
 ## Prove it
 

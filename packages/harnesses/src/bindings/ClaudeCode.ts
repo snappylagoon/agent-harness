@@ -1,6 +1,5 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import type { IAiCliBinding } from "@agent-harness/agent/harness/cli/Harness";
 import type { AiCliEvent } from "@agent-harness/agent/harness/cli/Events";
@@ -13,6 +12,7 @@ import { AiReasoningSchema, AiTextSchema, AiToolUseSchema } from "@agent-harness
 import type { AiContent } from "@agent-harness/core/Messages";
 import type { AiResolvedModel } from "@agent-harness/core/models/Catalogue";
 import { claudeCliRuntime } from "../claude/Runtime";
+import { CommandsHookState, locateCommandsHook } from "../claude/CommandsHook";
 import { startModelGateway } from "../model-gateway";
 import { documentedHarnessModelLimits } from "../availability/KnownModelLimits";
 import { AGHA_MCP_SERVER, mcpToolName, ownMcpTool } from "@agent-harness/core/McpNames";
@@ -186,8 +186,6 @@ export function claudeUserMessageFrame(
   return identity.mode === ClaudeSessionMode.Ephemeral ? frame : { ...frame, session_id: identity.sessionId };
 }
 
-const COMMANDS_HOOK = fileURLToPath(new URL("../../tools/CommandsHook.ts", import.meta.url));
-
 type Row = Record<string, unknown>;
 
 function isRow(value: unknown): value is Row {
@@ -210,10 +208,10 @@ function quoted(path: string): string {
   return `"${path.replaceAll("\\", "/").replaceAll('"', "")}"`;
 }
 
-function commandRulesSettings(plan: AiHostPlan): string {
+function commandRulesSettings(plan: AiHostPlan, hookPath: string): string {
   const rules = join(plan.directory, "command-rules.json");
   writeFileSync(rules, JSON.stringify([...plan.commandRules]), "utf-8");
-  const hook = `${quoted(process.execPath)} ${quoted(COMMANDS_HOOK)} ${quoted(rules)}`;
+  const hook = `${quoted(process.execPath)} --no-env-file ${quoted(hookPath)} ${quoted(rules)}`;
   const settings = join(plan.directory, "command-rules-settings.json");
   writeFileSync(
     settings,
@@ -389,8 +387,9 @@ export class ClaudeCodeBinding implements IAiCliBinding {
       argv.push("--allowedTools", plan.allowed.join(","));
     }
     if (plan.commandRules.length > 0) {
-      // A bundled engine does not ship the hook: without it the rules cannot be checked, so the shell goes.
-      argv.push(...(existsSync(COMMANDS_HOOK) ? ["--settings", commandRulesSettings(plan)] : ["--disallowedTools", "Bash"]));
+      // The hook is shipped beside a script bundle. Where it cannot run (a compiled executable) the rules cannot be checked, so the shell goes.
+      const hook = locateCommandsHook();
+      argv.push(...(hook.state === CommandsHookState.Ready ? ["--settings", commandRulesSettings(plan, hook.path)] : ["--disallowedTools", "Bash"]));
     }
     return argv;
   }

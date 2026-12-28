@@ -96,7 +96,7 @@ describe("a consumer outside the repository (no repo condition)", () => {
     return Bun.spawnSync([process.execPath, ...flags, "probe.ts"], { cwd: project, stdout: "pipe", stderr: "pipe" });
   };
 
-  test.each(["core", "core/ModelSelection", "agent", "sessions/services", "plugin-clock/System"].map(scoped))(
+  test.each(["core", "core/ModelSelection", "agent", "agent/tools/Contract", "sessions/MemoryQuery", "sessions/SearchTools", "sessions/services", "plugin-clock/System"].map(scoped))(
     "imports the public entry %s",
     (specifier) => {
       const done = run(specifier);
@@ -136,7 +136,7 @@ describe("a consumer outside the repository (no repo condition)", () => {
     });
   }, SPAWN_TIMEOUT_MS);
 
-  test.each(["core/Ids", "agent/tools/Contract", "plugin-tools/Local2"].map(scoped))("cannot import the internal path %s", (specifier) => {
+  test.each(["core/Ids", "agent/tools/ApprovalVerdict", "plugin-tools/Local2"].map(scoped))("cannot import the internal path %s", (specifier) => {
     const done = run(specifier);
     expect(done.exitCode).not.toBe(0);
     expect(done.stderr.toString()).toContain("Cannot find module");

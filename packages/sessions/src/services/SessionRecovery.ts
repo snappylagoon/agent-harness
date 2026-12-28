@@ -13,7 +13,7 @@ import {
 export type { RecoverRequestAttemptsInput, RecoverRequestAttemptsOutput } from "./RequestAttemptRecovery";
 export { recoverRequestAttempts } from "./RequestAttemptRecovery";
 import { logTurnEnd, writeCause } from "../TurnCause";
-import { continueCutShortTurn } from "./RestartContinuation";
+import { CONTINUE_MAX_AGE_SECONDS, continueCutShortTurn } from "./RestartContinuation";
 import { sweepPersisted } from "../TurnEvents";
 import { afterTurnEnded } from "./QueueDrain";
 import { writeTurnEdges } from "../TurnEdges";
@@ -31,6 +31,10 @@ export type RecoverStaleTurnsInput = {
   readonly workerGone?: ((workerId: string) => boolean | Promise<boolean>) | null;
   /** Continue a running turn whose worker is known to be gone (a restart), with a prompt saying it was cut short. */
   readonly continueCutShort?: boolean;
+  /** Narrows the continuation to workers that are provably dead (not merely reported gone by a caller's `workerGone`). Default: any gone worker. */
+  readonly continueWorkerGone?: (workerId: string) => boolean;
+  /** A turn whose last sign of life is older than this is closed but not continued. Default `CONTINUE_MAX_AGE_SECONDS`. */
+  readonly continueMaxAgeSeconds?: number;
 };
 
 export type TimeOutTurnInput = {
@@ -124,7 +128,10 @@ export async function recoverStaleTurns(
     const attempts = await recoverRequestAttempts(env, { sessionId: turn.sessionId, ownerGone: deadOwner });
     requestAttempts.recovered.push(...attempts.recovered);
     requestAttempts.invalid.push(...attempts.invalid);
-    if (input.continueCutShort === true && workerKnownGone && to === SessionTurnState.Failed) {
+    const sign = turn.lastEventAt ?? turn.startedAt;
+    const fresh = sign !== null && now.getTime() - sign.getTime() <= (input.continueMaxAgeSeconds ?? CONTINUE_MAX_AGE_SECONDS) * 1000;
+    const provable = turn.claimedBy !== null && (input.continueWorkerGone === undefined || input.continueWorkerGone(turn.claimedBy));
+    if (input.continueCutShort === true && workerKnownGone && provable && fresh && to === SessionTurnState.Failed) {
       const next = await continueCutShortTurn(env, turn, before);
       if (next !== null) continued[turn.id] = next;
     }

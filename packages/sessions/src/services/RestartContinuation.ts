@@ -8,6 +8,8 @@ import type { SessionEnv } from "./Support";
 export const RESTART_CONTINUE_PROMPT =
   "Continue where you left off. Your last turn was cut short by a restart, so a command or other action it started may have finished or may still be running. Before you repeat one that changes state, confirm it did not take effect and is not still running; if you cannot tell, say so instead of repeating it.";
 
+/** A turn quiet for longer than this (1 hour) is not continued: opening the app days later must not restart old work. */
+export const CONTINUE_MAX_AGE_SECONDS = 3600;
 export const MAX_CONTINUATION_CHAIN = 3;
 export const CONTINUATION_WINDOW_MS = 5 * 60 * 1000;
 

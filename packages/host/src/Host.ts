@@ -2248,7 +2248,8 @@ class Host implements IHost {
       const subAgentTtl = loops.recovery?.subAgentTtlSeconds ?? DEFAULT_SUBAGENT_TTL_SECONDS;
       const local = localWorkerGone(this.worker);
       const workerGone = async (workerId: string): Promise<boolean> => workerId === previous || local(workerId) || (given !== null && (await given(workerId)));
-      await this.withEnv((env) => recoverStaleTurns(env, { idleForSeconds: idle, workerGone })).catch((error: unknown) =>
+      // At start only, a turn whose own-host process is provably dead (or the previous worker) is continued; a turn closed for being quiet is not.
+      await this.withEnv((env) => recoverStaleTurns(env, { idleForSeconds: idle, workerGone, continueCutShort: true, continueWorkerGone: (workerId) => workerId === previous || local(workerId) })).catch((error: unknown) =>
         console.warn("the recovery sweep at start failed", error),
       );
       this.runner.start({

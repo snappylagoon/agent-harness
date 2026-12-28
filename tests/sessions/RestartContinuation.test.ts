@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { TurnTrigger } from "@agent-harness/core";
 import { SessionState, SessionTurnState, TRUSTED_METADATA, newSessionTurn } from "@agent-harness/sessions/records/index";
 import type { Session, SessionTurn } from "@agent-harness/sessions/records/index";
-import { MAX_CONTINUATION_CHAIN, RESTART_CONTINUE_PROMPT, ContinuationBlock, continuationBlock, continuationChainOf } from "@agent-harness/sessions/services/RestartContinuation";
+import { CONTINUE_MAX_AGE_SECONDS, MAX_CONTINUATION_CHAIN, RESTART_CONTINUE_PROMPT, ContinuationBlock, continuationBlock, continuationChainOf } from "@agent-harness/sessions/services/RestartContinuation";
 import { recoverStaleTurns } from "@agent-harness/sessions/services/SessionRecovery";
 import { createSessionEnv } from "@agent-harness/sessions/services/Support";
 import { turnRequestStored, newTurnRequest } from "@agent-harness/sessions/services/TurnRequest";
@@ -87,6 +87,24 @@ describe("restart sweep", () => {
   ] as const)("%s is not continued", async (_name, init) => {
     const { env } = await world(init as Partial<SessionTurn>);
     expect((await sweep(env)).continued).toEqual({});
+  });
+
+  test.each([
+    ["a worker the caller cannot prove dead", { continueWorkerGone: () => false }, {}],
+    ["a turn quiet for more than the age bound", {}, { lastEventAt: new Date(NOW.getTime() - (CONTINUE_MAX_AGE_SECONDS + 60) * 1000) }],
+  ] as const)("%s is closed but not continued", async (_name, extra, init) => {
+    const { env, uow, turn } = await world(init as Partial<SessionTurn>);
+    const out = await recoverStaleTurns(env, { idleForSeconds: 0, workerGone: (id) => id === "old-worker", continueCutShort: true, ...extra });
+    expect(out.recovered).toEqual([turn.id]);
+    expect(out.continued).toEqual({});
+  });
+
+  test("a second engine sweeping the same turn does not continue it twice", async () => {
+    const { env, turn } = await world({});
+    const first = await sweep(env);
+    const second = await sweep(env);
+    expect(Object.keys(first.continued)).toEqual([turn.id]);
+    expect(second.continued).toEqual({});
   });
 
   test("a sweep that is not a restart does not continue", async () => {

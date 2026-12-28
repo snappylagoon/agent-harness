@@ -3,7 +3,7 @@ import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { addWorktree, runGit as executeGit, trustedWorktreeGit, prepareTrustedWorktreeGit } from "@agent-harness/plugin-projects";
+import { addWorktree, runGit as executeGit, trustedWorktreeGit, prepareTrustedWorktreeGit } from "@agent-harness/project-git";
 import { SelfEditExecutionMode } from "@agent-harness/core";
 import { SelfEditPreparationAdapter } from "@agent-harness/sessions/selfedit";
 import type { SelfEditPreparationPorts, SelfEditPreparationRequest } from "@agent-harness/sessions/selfedit";

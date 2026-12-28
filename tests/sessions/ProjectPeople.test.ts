@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { AiErrorCode, ProjectRepoKind, ProjectRepoSource, ProjectRole } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { runGit } from "@agent-harness/plugin-projects";
+import { runGit } from "@agent-harness/project-git";
 import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { ProjectService } from "@agent-harness/sessions/services/Projects";
 import { fresh } from "../db/support";

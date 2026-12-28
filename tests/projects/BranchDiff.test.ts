@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BaseMissingError, batchPathspecs, branchDiff, branchFileDiff, parseNumstat, runGit } from "@agent-harness/plugin-projects";
+import { BaseMissingError, batchPathspecs, branchDiff, branchFileDiff, parseNumstat, runGit } from "@agent-harness/project-git";
 
 const temp: string[] = [];
 afterEach(() => {

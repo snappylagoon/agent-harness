@@ -8,7 +8,7 @@ import type { SelfEditChildRunReceipt } from "@agent-harness/sessions/selfedit/R
 import { SelfEditUsageState, type SelfEditUsageResult } from "@agent-harness/sessions/selfedit/Usage";
 import { isDecimalUsd } from "@agent-harness/core";
 export { selfEditCommandDigest as integrationCommandDigest } from "@agent-harness/sessions/selfedit/Process";
-import { trustedWorktreeGit, normalizePath, listWorktreesSync, type GitRunner } from "@agent-harness/plugin-projects";
+import { trustedWorktreeGit, normalizePath, listWorktreesSync, type GitRunner } from "@agent-harness/project-git";
 import { requestApproval, type ApprovalChannel } from "./Approval";
 import { type SelfEditPolicy } from "./Policy";
 import { parseDiffStat, type ProofBundle, type Approval } from "./Proof";

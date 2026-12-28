@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
-import { GitError, runGit, runGitAsync } from "@agent-harness/plugin-projects";
-import type { GitRunnerLike } from "@agent-harness/plugin-projects";
+import { GitError, runGit, runGitAsync } from "@agent-harness/project-git";
+import type { GitRunnerLike } from "@agent-harness/project-git";
 
 
 const ann = AiCallerSchema.parse({ id: "ann" });

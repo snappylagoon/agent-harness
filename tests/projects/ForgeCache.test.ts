@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import { ProviderId } from "@agent-harness/core";
-import { ForgeError, ForgeErrorCode } from "@agent-harness/plugin-projects/ForgeAdapter";
-import { FORGE_BREAKER_MS, ForgeCache, ForgeTtl, KeyKind, forgeKey, ttlFor } from "@agent-harness/plugin-projects/ForgeCache";
-import { GitPriority } from "@agent-harness/plugin-projects/GitScheduler";
+import { ForgeError, ForgeErrorCode } from "@agent-harness/project-git/ForgeAdapter";
+import { FORGE_BREAKER_MS, ForgeCache, ForgeTtl, KeyKind, forgeKey, ttlFor } from "@agent-harness/project-git/ForgeCache";
+import { GitPriority } from "@agent-harness/project-git/GitScheduler";
 
 const SIGNAL = new AbortController().signal;
 

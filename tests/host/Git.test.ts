@@ -10,7 +10,7 @@ import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import { gitCommit, gitCommitMessage, gitCreateBranch, gitDiff, gitDiscard, gitStage, gitStatus, gitSync, gitUnstage } from "@agent-harness/host/methods/Git";
 import type { GitHost } from "@agent-harness/host/methods/Git";
-import { runGit } from "@agent-harness/plugin-projects";
+import { runGit } from "@agent-harness/project-git";
 
 
 setDefaultTimeout(60_000);

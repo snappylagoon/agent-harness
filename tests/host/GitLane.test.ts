@@ -3,8 +3,8 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { GitError, setGitResolver } from "@agent-harness/plugin-projects";
-import { GitLane, runGitAsync, setGitConcurrency, setGitLaneConcurrency } from "@agent-harness/plugin-projects/GitAsync";
+import { GitError, setGitResolver } from "@agent-harness/project-git";
+import { GitLane, runGitAsync, setGitConcurrency, setGitLaneConcurrency } from "@agent-harness/project-git/GitAsync";
 
 const roots: string[] = [];
 afterEach(() => {

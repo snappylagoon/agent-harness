@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { BuiltinTool } from "@agent-harness/agent/tools/BuiltinNames";
 import { AiToolCallState } from "@agent-harness/agent/tools/Call";
 import { AiErrorCode, parseAgentYaml } from "@agent-harness/core";
-import { runGit } from "@agent-harness/plugin-projects";
+import { runGit } from "@agent-harness/project-git";
 
 import { PROCESS_PREFIX } from "../../../scripts/Golden";
 import { askAndWait, live, openLiveHost, tempFolder, toolCalls } from "../files/Live";

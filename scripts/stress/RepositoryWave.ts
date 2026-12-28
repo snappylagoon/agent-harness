@@ -8,10 +8,10 @@ import { z } from "zod";
 import { defaultRunningSubagents, raiseHostLimits } from "@agent-harness/agent/Slots";
 import { tool } from "@agent-harness/agent/tools/Local";
 import { AiJobState } from "@agent-harness/agent/tools/Jobs";
-import { GitPriority } from "@agent-harness/plugin-projects/GitScheduler";
+import { GitPriority } from "@agent-harness/project-git/GitScheduler";
 import { AiToolAccess } from "@agent-harness/agent/tools/Contract";
 import { AiPermissionMode } from "@agent-harness/agent/tools/Permissions";
-import { runGitAsync } from "@agent-harness/plugin-projects/GitAsync";
+import { runGitAsync } from "@agent-harness/project-git/GitAsync";
 
 async function wave(root: string, count: number) {
   const { answer, ann, delegateAgent, ScriptedGenerator, toolCall } = await import("../../tests/sessions/SubAgentSupport");

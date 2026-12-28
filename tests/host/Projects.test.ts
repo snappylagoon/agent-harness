@@ -8,7 +8,7 @@ import { PROJECTS_ENV, ProjectKind } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
 import type { HostOptions, IHost } from "@agent-harness/host";
 import { projectsBaseOf } from "@agent-harness/host/methods/Projects";
-import { runGit } from "@agent-harness/plugin-projects";
+import { runGit } from "@agent-harness/project-git";
 
 
 const ann = AiCallerSchema.parse({ id: "ann" });

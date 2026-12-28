@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { GitError } from "@agent-harness/plugin-projects";
-import type { GitRunner } from "@agent-harness/plugin-projects";
+import { GitError } from "@agent-harness/project-git";
+import type { GitRunner } from "@agent-harness/project-git";
 import { StatusFreshness, countPorcelain, parseLeftRight, readRepoStatus, statusChanged } from "../../packages/host/src/taskfolders/TaskFolderStatus";
 import type { TaskFolderRepoStatus, TaskFolderStatus } from "../../packages/host/src/taskfolders/TaskFolderStatus";
 

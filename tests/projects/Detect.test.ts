@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { bootHarness, detectProjectType } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 import { ForgeId, RepoKind } from "@agent-harness/core/Projects";
-import { runGit } from "@agent-harness/plugin-projects/Git";
+import { runGit } from "@agent-harness/project-git/Git";
 
 
 const MODULE = "@agent-harness/plugin-projects/Detect";

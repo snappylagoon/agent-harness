@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { listWorktreesFromFiles, normalizePath, parseWorktreeList, runGit } from "@agent-harness/plugin-projects";
+import { listWorktreesFromFiles, normalizePath, parseWorktreeList, runGit } from "@agent-harness/project-git";
 
 setDefaultTimeout(60_000);
 

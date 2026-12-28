@@ -13,8 +13,8 @@ import {
   scanWorktrees,
   WorktreeOwnership,
   worktreeFingerprint,
-} from "@agent-harness/plugin-projects";
-import type { GitRunner, IWorktreeScan } from "@agent-harness/plugin-projects";
+} from "@agent-harness/project-git";
+import type { GitRunner, IWorktreeScan } from "@agent-harness/project-git";
 
 setDefaultTimeout(60_000);
 

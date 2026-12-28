@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { SelfEditPhase, type SelfEditJob } from "@agent-harness/core";
-import { normalizePath, prepareTrustedWorktreeGit } from "@agent-harness/plugin-projects";
+import { normalizePath, prepareTrustedWorktreeGit } from "@agent-harness/project-git";
 import { runSelfEditOwnedProcess, observeSelfEditOperation, selfEditProcessIdentity, type SelfEditOperationIntent } from "@agent-harness/sessions/selfedit/Process";
 import type { IntegrationPins } from "./Integrate";
 import { NativePromotionFence, canonicalSelfEditPath } from "./Lock";

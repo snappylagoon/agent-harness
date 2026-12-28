@@ -6,7 +6,7 @@ import { AiPermissionMode, BuiltinTool, builtinTools } from "@agent-harness/agen
 import type { AiPermissionSettings } from "@agent-harness/agent";
 import { SelfEditParentMetadata, SelfEditParentPolicyState, SelfEditChildState, SelfEditEventKind, SelfEditExecutionMode, SelfEditCommandPurpose, SelfEditPhase, newId } from "@agent-harness/core";
 import type { SelfEditJob } from "@agent-harness/core";
-import { trustedWorktreeGit } from "@agent-harness/plugin-projects";
+import { trustedWorktreeGit } from "@agent-harness/project-git";
 import { SecretRedactor } from "@agent-harness/plugin-secrets";
 import { SelfEditPreparationAdapter } from "@agent-harness/sessions/selfedit";
 import { SelfEditRuns, SelfEditRunRole } from "@agent-harness/sessions/selfedit/Runs";

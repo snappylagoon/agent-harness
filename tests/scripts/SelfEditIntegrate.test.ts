@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { runGit, trustedWorktreeGit } from "@agent-harness/plugin-projects";
+import { runGit, trustedWorktreeGit } from "@agent-harness/project-git";
 import { AiCallerSchema, SelfEditParentPolicyState as PS, SelfEditEventKind as E, SelfEditPhase as P, type SelfEditJob } from "@agent-harness/core";
 import { SelfEditJobsService } from "@agent-harness/sessions/services";
 import { OwnerOnly } from "@agent-harness/sessions/Access";

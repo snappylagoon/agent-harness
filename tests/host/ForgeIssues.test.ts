@@ -9,8 +9,8 @@ import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import type { GitHost } from "@agent-harness/host/methods/Git";
 import { gitIssuesComments, gitIssuesGet, gitIssuesList, resolveSource } from "@agent-harness/host/methods/ForgeIssues";
-import { ForgeError, ForgeErrorCode, GITHUB_CAPABILITIES, remoteOf } from "@agent-harness/plugin-projects";
-import type { IRemote, IssueDetail, IssueQuery, IssueSummary, IssueTracker, TrackerSource } from "@agent-harness/plugin-projects";
+import { ForgeError, ForgeErrorCode, GITHUB_CAPABILITIES, remoteOf } from "@agent-harness/project-git";
+import type { IRemote, IssueDetail, IssueQuery, IssueSummary, IssueTracker, TrackerSource } from "@agent-harness/project-git";
 
 setDefaultTimeout(60_000);
 

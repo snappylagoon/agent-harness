@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { IDLE_SCAN, reduceScan, ScanEventKind, ScanPhase, WorktreeScanner } from "@agent-harness/plugin-projects";
-import type { IKnownScan, IWorktreeScan, ScanEvent, ScanState } from "@agent-harness/plugin-projects";
+import { IDLE_SCAN, reduceScan, ScanEventKind, ScanPhase, WorktreeScanner } from "@agent-harness/project-git";
+import type { IKnownScan, IWorktreeScan, ScanEvent, ScanState } from "@agent-harness/project-git";
 
 const scan = (tag: string): IWorktreeScan => ({ commonDir: "/r/.git", repoKey: "/r/.git", bare: false, entries: [{ path: tag, branch: null, head: null, bare: false, detached: false, prunable: false, locked: false, main: true }] });
 const known = (tag: string, fingerprint = "f1"): IKnownScan => ({ scan: scan(tag), fingerprint });

@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { HARNESS_PREFIX } from "@agent-harness/protocol";
 import { DEFAULT_PROJECT_AGENT, parseAgentYaml } from "@agent-harness/core";
-import { runGit } from "@agent-harness/plugin-projects";
+import { runGit } from "@agent-harness/project-git";
 import { createClient } from "@agent-harness/client-sdk";
 
 import { call, cleanup, startServer } from "./Support";

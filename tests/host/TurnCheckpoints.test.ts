@@ -11,7 +11,7 @@ import { baseSnapshotId, createTurnSnapshots } from "@agent-harness/host/Snapsho
 import { startTurnSnapshots, turnChangesDiff, turnChangesList, turnChangesUndo } from "@agent-harness/host/methods/TurnChanges";
 import type { TurnChangesHost } from "@agent-harness/host/methods/TurnChanges";
 import { CheckpointStats, checkpointTurnEnd, RepoMode, checkpointTurnStart, removeTurnCheckpoints, taskFolderRepos, turnChangesFromRefs } from "@agent-harness/host/methods/TurnCheckpoints";
-import { listCheckpoints, runGit } from "@agent-harness/plugin-projects";
+import { listCheckpoints, runGit } from "@agent-harness/project-git";
 
 
 test("six readers share immutable checkpoint ranges and retry failed comparisons", async () => {

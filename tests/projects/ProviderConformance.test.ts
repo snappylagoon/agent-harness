@@ -1,8 +1,8 @@
 import { ProviderId } from "@agent-harness/core";
 
-import { GhCliForgeAdapter } from "@agent-harness/plugin-projects/GhCliForgeAdapter";
-import type { GhRunner } from "@agent-harness/plugin-projects/GhCliForgeAdapter";
-import { remoteOf } from "@agent-harness/plugin-projects/Remotes";
+import { GhCliForgeAdapter } from "@agent-harness/project-git/GhCliForgeAdapter";
+import type { GhRunner } from "@agent-harness/project-git/GhCliForgeAdapter";
+import { remoteOf } from "@agent-harness/project-git/Remotes";
 
 import { FAKE_PR, FakeProvider } from "./helpers/FakeProvider";
 import { fixture } from "./helpers/Fixtures";

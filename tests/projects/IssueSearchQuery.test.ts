@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import { ProviderId } from "@agent-harness/core";
-import { renderIssueSearch } from "@agent-harness/plugin-projects/IssueSearchQuery";
-import { IssueSort, IssueState } from "@agent-harness/plugin-projects/ProviderTypes";
-import type { IssueQuery } from "@agent-harness/plugin-projects/ProviderTypes";
+import { renderIssueSearch } from "@agent-harness/project-git/IssueSearchQuery";
+import { IssueSort, IssueState } from "@agent-harness/project-git/ProviderTypes";
+import type { IssueQuery } from "@agent-harness/project-git/ProviderTypes";
 
 const SOURCE = { provider: ProviderId.Github, host: "github.com", project: "acme/app" };
 const BASE = "repo:acme/app is:issue";

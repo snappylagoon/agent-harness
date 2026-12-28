@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
-import { checkpointRef, encodeRefPart } from "@agent-harness/plugin-projects";
+import { checkpointRef, encodeRefPart } from "@agent-harness/project-git";
 import { buildOrchLead } from "@agent-harness/plugin-providers/StressScript";
 import { WireTurnState } from "@agent-harness/client-sdk";
 import { ORCH_AGENT_FILES, ORCH_LEAD_AGENT } from "./Agents";

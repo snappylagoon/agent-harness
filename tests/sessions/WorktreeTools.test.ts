@@ -9,8 +9,8 @@ import { AiErrorCode } from "@agent-harness/core";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { AiToolInvocationSchema, aiToolListEverything } from "@agent-harness/agent/tools/Contract";
 import type { AiToolErrorKind } from "@agent-harness/agent/tools/Contract";
-import { GitError, GitErrorCode, runGit } from "@agent-harness/plugin-projects";
-import type { GitRunnerLike } from "@agent-harness/plugin-projects";
+import { GitError, GitErrorCode, runGit } from "@agent-harness/project-git";
+import type { GitRunnerLike } from "@agent-harness/project-git";
 import {
   WORKTREE_READ,
   WORKTREE_WRITE,

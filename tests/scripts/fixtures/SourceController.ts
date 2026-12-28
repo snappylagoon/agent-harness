@@ -5,7 +5,7 @@ import { AiCallerSchema, SelfEditParentPolicyState, SelfEditPhase, deferred } fr
 import type { ChatRequest } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
 import { StaticAgentSource } from "@agent-harness/sessions";
-import { runGit } from "@agent-harness/plugin-projects";
+import { runGit } from "@agent-harness/project-git";
 import { ProjectService } from "@agent-harness/sessions/services/Projects";
 import { ProjectWorkspaceService } from "@agent-harness/sessions/services/ProjectWorkspaces";
 import { SelfEditPreparationAdapter } from "@agent-harness/sessions/selfedit";
@@ -59,7 +59,7 @@ try {
       const deploymentRoot = join(config.root, "deployment"), reservation = join(config.root, "preparation-reservation"); mkdirSync(reservation);
       const initial = await NativePromotionFence.acquire(config.nativeBinary, job.target.repoIdentity, deploymentRoot, { jobId: job.jobId, attempt: job.attempt, deploymentId: job.target.deploymentId }); await initial.release();
       const proofRoot = join(deploymentRoot, "proofs"); mkdirSync(proofRoot);
-      const workspace = <T>(git: import("@agent-harness/plugin-projects").GitRunner | undefined, action: (service: ProjectWorkspaceService) => Promise<T>) => host.withEnv(env => {
+      const workspace = <T>(git: import("@agent-harness/project-git").GitRunner | undefined, action: (service: ProjectWorkspaceService) => Promise<T>) => host.withEnv(env => {
         const projects = new ProjectService({ uow: env.uow, tenant: host.tenant, access: env.access, clock: env.clock, base: host.projectsBase });
         return action(new ProjectWorkspaceService({ uow: env.uow, tenant: host.tenant, access: env.access, clock: env.clock, projects, runGit: git, hooks: null }));
       });

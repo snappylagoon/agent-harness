@@ -7,7 +7,7 @@ import { localCaller } from "@agent-harness/api";
 import { createLocalClient } from "@agent-harness/client-sdk/index";
 import { App } from "@agent-harness/app/App";
 import type { Connection } from "@agent-harness/app/connection/Connect";
-import { runGit } from "@agent-harness/plugin-projects";
+import { runGit } from "@agent-harness/project-git";
 
 import { ANN, cleanup as stopServer, startServer } from "../api/Support";
 import type { Running } from "../api/Support";

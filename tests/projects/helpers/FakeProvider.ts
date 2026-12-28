@@ -1,10 +1,10 @@
 import { ProviderId } from "@agent-harness/core";
-import type { ChangeRequestProvider } from "@agent-harness/plugin-projects/ChangeRequestProvider";
-import { ForgeError, ForgeErrorCode, PrMergeMethod, PrMergeState, PrMergeable, PrState } from "@agent-harness/plugin-projects/ForgeAdapter";
-import type { ICreatePr, IMergePr, IPostComment, IPr, PrCurrent } from "@agent-harness/plugin-projects/ForgeAdapter";
-import type { IssueTracker } from "@agent-harness/plugin-projects/IssueTracker";
-import { IssueState } from "@agent-harness/plugin-projects/ProviderTypes";
-import type { CommentPage, IssueComment, IssueDetail, IssueListResult, IssueQuery, IssueRef, PrDetail, ProviderCapabilities, RepoRef, TrackerSource } from "@agent-harness/plugin-projects/ProviderTypes";
+import type { ChangeRequestProvider } from "@agent-harness/project-git/ChangeRequestProvider";
+import { ForgeError, ForgeErrorCode, PrMergeMethod, PrMergeState, PrMergeable, PrState } from "@agent-harness/project-git/ForgeAdapter";
+import type { ICreatePr, IMergePr, IPostComment, IPr, PrCurrent } from "@agent-harness/project-git/ForgeAdapter";
+import type { IssueTracker } from "@agent-harness/project-git/IssueTracker";
+import { IssueState } from "@agent-harness/project-git/ProviderTypes";
+import type { CommentPage, IssueComment, IssueDetail, IssueListResult, IssueQuery, IssueRef, PrDetail, ProviderCapabilities, RepoRef, TrackerSource } from "@agent-harness/project-git/ProviderTypes";
 
 export const FAKE_CAPABILITIES: ProviderCapabilities = {
   checks: false,

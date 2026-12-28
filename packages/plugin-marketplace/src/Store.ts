@@ -3,7 +3,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 
 import { HARNESS_NAME } from "@agent-harness/core";
-import { GitError, runGitAsync } from "@agent-harness/plugin-projects";
+import { GitError, runGitAsync } from "@agent-harness/project-git";
 
 import { bundleContents, manifestOf, readManifest } from "./Bundle";
 import type { IBundleContents } from "./Bundle";

@@ -12,7 +12,7 @@ import { turnChangesUndo } from "@agent-harness/host/methods/TurnChanges";
 import type { TurnChangesHost } from "@agent-harness/host/methods/TurnChanges";
 import { checkpointTurnEnd, checkpointTurnStart } from "@agent-harness/host/methods/TurnCheckpoints";
 import { RestoreEvent, RestoreState, restoreNext } from "@agent-harness/host/methods/TurnRestore";
-import { runGit } from "@agent-harness/plugin-projects";
+import { runGit } from "@agent-harness/project-git";
 
 
 setDefaultTimeout(60_000);

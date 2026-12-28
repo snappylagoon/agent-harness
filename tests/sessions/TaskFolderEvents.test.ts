@@ -5,8 +5,8 @@ import { join } from "node:path";
 
 import { AiErrorCode, TaskFolderPhase } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { runGit } from "@agent-harness/plugin-projects";
-import type { GitRunner } from "@agent-harness/plugin-projects";
+import { runGit } from "@agent-harness/project-git";
+import type { GitRunner } from "@agent-harness/project-git";
 import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { ProjectService } from "@agent-harness/sessions/services/Projects";
 import { ProjectWorkspaceService, TaskFolderPublishKind } from "@agent-harness/sessions/services/ProjectWorkspaces";

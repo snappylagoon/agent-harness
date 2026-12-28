@@ -3,7 +3,7 @@ import { Database } from "bun:sqlite";
 import { AiTreeSlots, isTreeFull, maxLiveSubagentsPerTree } from "@agent-harness/agent/LaunchLimits";
 import { AiSlots, defaultRunningSubagents, maxModelStreams, modelStreamSlots, raiseHostLimits } from "@agent-harness/agent/Slots";
 import { modelAdmission } from "@agent-harness/agent/ModelAdmission";
-import { GitClass, GitPriority, GitScheduler } from "@agent-harness/plugin-projects/GitScheduler";
+import { GitClass, GitPriority, GitScheduler } from "@agent-harness/project-git/GitScheduler";
 import { ConnectionTransactions } from "@agent-harness/storage/orm/mikro/Unit";
 
 const now = () => performance.now();

@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { AiErrorCode, TaskFolderPhase } from "@agent-harness/core";
 import { loadBinding } from "@agent-harness/host/ProjectBinding";
-import { runGit } from "@agent-harness/plugin-projects";
+import { runGit } from "@agent-harness/project-git";
 import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { newSessionProject } from "@agent-harness/sessions/records/index";
 import { ProjectService } from "@agent-harness/sessions/services/Projects";

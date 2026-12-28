@@ -10,7 +10,7 @@ import { createHost } from "@agent-harness/host";
 import { SelfEditJobsService } from "@agent-harness/sessions/services";
 import { observeSelfEditOperation } from "@agent-harness/sessions/selfedit/Process";
 import { trustedSecretFiles } from "@agent-harness/sessions/selfedit";
-import { trustedWorktreeGit } from "@agent-harness/plugin-projects";
+import { trustedWorktreeGit } from "@agent-harness/project-git";
 import { NativeManagedOwner } from "../../scripts/selfedit/ManagedOwner";
 import { canonicalSelfEditPath } from "../../scripts/selfedit/Lock";
 import { publishSwapFile, swapDigest } from "../../scripts/selfedit/SwapFiles";

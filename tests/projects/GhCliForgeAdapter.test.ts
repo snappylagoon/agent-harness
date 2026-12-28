@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
-import { ForgeError, ForgeErrorCode } from "@agent-harness/plugin-projects/ForgeAdapter";
-import { GhCliForgeAdapter, ghCandidates, killProcessTree, locateGh, REPLY_MUTATION, RESOLVE_MUTATION, UNRESOLVE_MUTATION } from "@agent-harness/plugin-projects/GhCliForgeAdapter";
-import type { GhRunner, IGhRunOptions, IGhRunResult } from "@agent-harness/plugin-projects/GhCliForgeAdapter";
-import { GitClass, GitPriority, GitScheduler } from "@agent-harness/plugin-projects/GitScheduler";
-import { remoteOf } from "@agent-harness/plugin-projects/Remotes";
+import { ForgeError, ForgeErrorCode } from "@agent-harness/project-git/ForgeAdapter";
+import { GhCliForgeAdapter, ghCandidates, killProcessTree, locateGh, REPLY_MUTATION, RESOLVE_MUTATION, UNRESOLVE_MUTATION } from "@agent-harness/project-git/GhCliForgeAdapter";
+import type { GhRunner, IGhRunOptions, IGhRunResult } from "@agent-harness/project-git/GhCliForgeAdapter";
+import { GitClass, GitPriority, GitScheduler } from "@agent-harness/project-git/GitScheduler";
+import { remoteOf } from "@agent-harness/project-git/Remotes";
 
 import { fixture, withNextPage } from "./helpers/Fixtures";
 

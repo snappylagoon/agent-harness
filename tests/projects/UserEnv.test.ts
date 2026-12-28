@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { NO_PROMPT_ENV, parseRegistryQuery, userEnvironment } from "@agent-harness/plugin-projects";
+import { NO_PROMPT_ENV, parseRegistryQuery, userEnvironment } from "@agent-harness/project-git";
 
 describe("userEnvironment", () => {
   test.each(["AGENT_HARNESS_TOKEN", "AGENT_HARNESS_DATA", "OPENAI_API_KEY", "GITHUB_TOKEN", "MY_SECRET", "AWS_REGION", "DB_PASSWORD"])("strips %s", (name) => {

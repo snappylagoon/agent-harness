@@ -8,7 +8,7 @@ import type { AiCaller } from "@agent-harness/core";
 import type { IHost } from "@agent-harness/host";
 import { SHARED_NATIVE_WARNING, SHARED_NO_GIT_WARNING, SHARED_OPTION_WARNING, changedFilesOf, memberFolderName, memberIndexOf, memberWorktreePlan, recordCouncilWorktree, releaseCouncilWorktrees } from "@agent-harness/host/CouncilWorktrees";
 import { MemberKind, MemberIsolation } from "@agent-harness/plugin-council";
-import { runGit } from "@agent-harness/plugin-projects";
+import { runGit } from "@agent-harness/project-git";
 
 const caller = { id: "ann" } as unknown as AiCaller;
 let base: string;

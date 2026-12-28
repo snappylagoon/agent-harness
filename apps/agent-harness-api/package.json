@@ -25,6 +25,7 @@
   "dependencies": {
     "@agent-harness/agent": "workspace:*",
     "@agent-harness/core": "workspace:*",
+    "@agent-harness/event-bus": "workspace:*",
     "@agent-harness/host": "workspace:*",
     "@agent-harness/plugin-auth": "workspace:*",
     "@agent-harness/plugin-clock": "workspace:*",
@@ -58,6 +59,7 @@
     "@agent-harness/plugin-council": "workspace:*",
     "@agent-harness/plugin-data": "workspace:*",
     "@agent-harness/kernel": "workspace:*",
+    "@agent-harness/notifications": "workspace:*",
     "@agent-harness/storage": "workspace:*",
     "@agent-harness/plugin-tools": "workspace:*",
     "@agent-harness/plugin-trace": "workspace:*",

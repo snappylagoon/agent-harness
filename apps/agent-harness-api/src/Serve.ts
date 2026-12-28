@@ -5,8 +5,9 @@ import { WORKSPACES_ENV } from "@agent-harness/agent";
 import { PROJECTS_ENV, startStallWatchdog } from "@agent-harness/core";
 import { HostLogKind, HostLogLevel, configureHostLog, flushHostLog, hostLog } from "@agent-harness/core/HostLog";
 import { ENGINE_DIR_ENV, PLUGIN_OVERRIDES_ENV, createHost, createLocalSpeech } from "@agent-harness/host";
-import { PROMPTS_DIR_ENV, USER_PROMPTS_DIR_ENV } from "@agent-harness/plugin-prompts";
 import type { HostExtractorsRow, HostOptions, IHost } from "@agent-harness/host";
+
+import { pluginServiceBindings } from "./ServiceBindings";
 
 import { ALLOW_DOWNGRADE_ENV, PreflightNotToleratedError, preflight, readDeploymentWitness, refuseSchemaTooNew, storageUrlOf } from "./Preflight";
 import { startApiServer } from "./Server";
@@ -202,8 +203,8 @@ export async function serve(argv: readonly string[], env: Record<string, string 
   const workspaceFolders = resolve(one("workspace-folders", "AGENT_HARNESS_WORKSPACE_FOLDERS") ?? join(dataDir ?? "data", "workspace-folders.json"));
   const hookScripts = extras.sessionHookScripts ?? env["AGENT_HARNESS_SESSION_HOOK_SCRIPTS"];
   const commands = one("commands", "AGENT_HARNESS_COMMANDS_DIR");
-  const userPrompts = one("user-prompts", USER_PROMPTS_DIR_ENV) ?? (dataDir !== undefined && commands === undefined ? resolve(dataDir, "user-prompts") : undefined);
-  const prompts = one("prompts", PROMPTS_DIR_ENV);
+  const userPrompts = one("user-prompts", pluginServiceBindings.USER_PROMPTS_DIR_ENV) ?? (dataDir !== undefined && commands === undefined ? resolve(dataDir, "user-prompts") : undefined);
+  const prompts = one("prompts", pluginServiceBindings.PROMPTS_DIR_ENV);
   const promptFile = one("system-prompt", "AGENT_HARNESS_SYSTEM_PROMPT");
   const promptDir = one("system-prompt-dir", "AGENT_HARNESS_SYSTEM_PROMPT_DIR");
   const model = one("agent-model", "AGENT_HARNESS_AGENT_MODEL") ?? (named === undefined ? extras.defaultAgentModel : undefined);

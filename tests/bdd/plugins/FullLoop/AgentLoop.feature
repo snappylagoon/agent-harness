@@ -11,12 +11,13 @@ Feature: A full agent loop over plugins
       """
     And the file "plugins/Tools.ts" contains:
       """
-      import { definePlugin } from "$KERNEL";
+      import { definePlugin, PluginCapability } from "$KERNEL";
 
       const VERSION = "v1";
 
       export default definePlugin({
         name: "tools-greet",
+        capabilities: [PluginCapability.ContributeTools],
         inject: ["tools"],
         apply(ctx) {
           ctx.tools.register(

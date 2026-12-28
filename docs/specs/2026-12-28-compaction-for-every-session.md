@@ -150,7 +150,7 @@ One `summaries.turn` call returns `summary` and `memories`.
 | `every_tokens` | the smaller of `trigger_tokens` and `hard_limit` |
 
 - `window` is the model's input limit.
-- The trigger is never under 25% of the window.
+- In `window` mode, the trigger is never under 25% of the window. `every_tokens` mode has no minimum.
 - If input plus the requested reply is over the window, lower the reply limit of that call.
 - The settings are read from the session tree at run time, so a delegate uses the parent's settings, existing delegates too.
 

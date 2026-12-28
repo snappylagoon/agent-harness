@@ -12,7 +12,7 @@ describe("compaction limits", () => {
     [16_000, 32_000, M.Window, 0.4, null, 4_000, 11_200, 1_600, 3_200],
     [16_000, 2_000, M.EveryTokens, 0.95, 8_000, 8_000, 12_400, 1_600, 2_000],
     [16_000, 2_000, M.EveryTokens, 0.95, 50_000, 12_400, 12_400, 1_600, 2_000],
-    [200_000, 8_000, M.EveryTokens, 0.95, 32_000, 50_000, 177_500, 14_500, 8_000],
+    [200_000, 8_000, M.EveryTokens, 0.95, 32_000, 32_000, 177_500, 14_500, 8_000],
   ])("window %d reply %d %s ratio %d tokens %p", (window, reply, mode, ratio, tokens, trigger, hardLimit, reserve, capped) => {
     expect(compactionLimits({ window, reply, trigger_mode: mode, trigger_ratio: ratio, trigger_tokens: tokens })).toEqual({
       trigger,

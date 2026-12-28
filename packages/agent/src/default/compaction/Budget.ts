@@ -50,7 +50,7 @@ export function compactionLimits(input: CompactionBudgetInput): CompactionLimits
   let wanted: number;
   switch (input.trigger_mode) {
     case CompactTriggerMode.Window:
-      wanted = share - reply - reserve;
+      wanted = Math.max(share - reply - reserve, Math.trunc(window * MIN_TRIGGER_WINDOW_SHARE));
       break;
     case CompactTriggerMode.EveryTokens: {
       const tokens = input.trigger_tokens;
@@ -63,7 +63,7 @@ export function compactionLimits(input: CompactionBudgetInput): CompactionLimits
     default:
       return assertNever(input.trigger_mode, "trigger mode");
   }
-  return { trigger: Math.max(wanted, Math.trunc(window * MIN_TRIGGER_WINDOW_SHARE)), hardLimit, reserve, reply };
+  return { trigger: wanted, hardLimit, reserve, reply };
 }
 
 /** The reason these sizes are rejected, or null. */

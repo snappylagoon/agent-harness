@@ -48,7 +48,7 @@ export { OPERATIONS, OPERATION_PROMPT_IDS, AiPromptSchema, Prompts } from "@agen
 export type { OperationPromptId, AiPrompt, AiPromptParameter } from "@agent-harness/core/Authoring";
 export { SessionActionErrorCode, TEST_CHAT_MESSAGES_COMMAND, USER_PROMPT_NAME, commandNameMatchesAny } from "@agent-harness/core/Commands";
 export { AiErrorCode } from "@agent-harness/core/ErrorCodes";
-export { AiCallerKind, AiCallerSchema } from "@agent-harness/core/Caller";
+export { AiCallerKind, AiCallerSchema } from "@agent-harness/core/Authoring";
 export type { AiCaller } from "@agent-harness/core/Authoring";
 export { SkillOrigin, EXTERNAL_SKILL_ORIGINS } from "@agent-harness/core/SkillOrigin";
 export type { ExternalSkillOrigin } from "@agent-harness/core/SkillOrigin";
@@ -68,7 +68,7 @@ export { parseRemoteUrl, readRemotes } from "@agent-harness/project-git/Remotes"
 // Wave 3: auth, secrets and storage infrastructure seams. The host supplies
 // the implementations through Context; these are narrow contracts only.
 export { liveClock, modulesOf } from "@agent-harness/kernel/Authoring";
-export type { IStorageService, IAuthService, ISecretsService } from "@agent-harness/kernel/Entries";
+export type { IStorageService, IAuthService, ISecretsService } from "@agent-harness/kernel";
 export type {
   IAuth,
   IAuthCredential,
@@ -91,7 +91,7 @@ export type {
 export { SecretScope, newSecretRow, newSecretKeyRow, newApiTokenRecord, canAdminTenant, SessionForbidden, SessionNotFound, SessionRefused } from "@agent-harness/sessions/Authoring";
 export type { ApiToken, ApiTokenInfo } from "@agent-harness/sessions";
 export type { SecretKeyRow, SecretMeta, SecretRow } from "@agent-harness/sessions";
-export type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
+export type { ISessionUnitOfWork } from "@agent-harness/sessions";
 export type { SessionEnv } from "@agent-harness/sessions/services";
 export { openStorage } from "@agent-harness/storage/Storage";
 export type { IStorage, StorageCapabilities, StorageOptions } from "@agent-harness/storage/Storage";

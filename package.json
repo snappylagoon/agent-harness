@@ -30,6 +30,9 @@
     "bdd:live": "LIVE=1 bun test tests/bdd/Live.bdd.test.ts",
     "check": "bun run typecheck && bun test",
     "test:dirs": "bun tests/bdd/RunByDirectory.ts",
+    "test:plugin-lint": "bun test tests/guards/EngineLint.test.ts tests/guards/PluginLintFixtures.test.ts tests/guards/PluginLintPolicy.test.ts tests/guards/LintManifest.test.ts",
+    "lint:plugins": "bun packages/plugin-lint/src/Cli.ts engine .",
+    "build:plugin-lint": "bun scripts/PluginLintRelease.ts",
     "test:guards": "bun tests/bdd/RunGuards.ts",
     "lint:ui": "bun test tests/guards/SharedUiControls.test.ts",
     "icons:sync": "bun scripts/SyncAiIcons.ts",
@@ -170,6 +173,7 @@
     "storage-mikro-postgres": "workspace:*",
     "storage-mikro-sqlite": "workspace:*",
     "typescript": "^7.0.2",
+    "@agent-harness/plugin-lint": "workspace:*",
     "typescript-ast": "npm:typescript@5.9.3"
   }
 }

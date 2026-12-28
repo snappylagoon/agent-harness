@@ -43,6 +43,17 @@ export function packageFolders(): string[] {
   return [...new Bun.Glob("*/package.json").scanSync({ cwd: join(ROOT, "packages") })].map((path) => dirname(path)).sort();
 }
 
+/** The SDK packages that are shaped like a plugin (a `plugin-` folder) but are not plugins: a plugin imports them, never the reverse. */
+const SDK_PACKAGES: ReadonlySet<string> = new Set(["plugin-sdk", "plugin-lint"]);
+
+export function isPluginFolder(folder: string): boolean {
+  return folder.startsWith("plugin-") && !SDK_PACKAGES.has(folder);
+}
+
+export function pluginFolders(): string[] {
+  return packageFolders().filter(isPluginFolder);
+}
+
 const publicEntriesCache = new Map<string, ReadonlySet<string>>();
 
 export function publicEntries(pkg: string): ReadonlySet<string> {

@@ -2,14 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 
-import { isPublic, packageFolders, scanTracked, trackedFiles } from "./Imports";
+import { isPluginFolder, isPublic, pluginFolders, scanTracked, trackedFiles } from "./Imports";
 import { ratchetProblems } from "./Ratchet";
 import { ROOT } from "./SourceScan";
 
 
 const SCAN_TIMEOUT_MS = 60_000;
 const PLUGIN_PREFIX = "plugin-";
-const plugins = packageFolders().filter((folder) => folder.startsWith(PLUGIN_PREFIX));
+const plugins = pluginFolders();
 const folderPath = (folder: string, file: string): string => join(ROOT, "packages", folder, file);
 
 const RELATIVE = /(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])(\.{1,2}(?:\/[^"']*)?)\1/g;
@@ -27,6 +27,16 @@ export function relativeEscapes(file: string, text: string): string[] {
 describe("the plugin folders are repo-shaped", () => {
   test("there are plugin folders to check", () => {
     expect(plugins.length).toBeGreaterThan(0);
+  });
+
+  test("plugin-sdk and plugin-lint are the SDK, not plugins: the plugin folder detection excludes them", () => {
+    expect(isPluginFolder("plugin-sdk")).toBe(false);
+    expect(isPluginFolder("plugin-lint")).toBe(false);
+    expect(isPluginFolder("plugin-clock")).toBe(true);
+    expect(isPluginFolder("core")).toBe(false);
+    expect(isPluginFolder("ui-sdk")).toBe(false);
+    expect(pluginFolders()).not.toContain("plugin-sdk");
+    expect(pluginFolders()).not.toContain("plugin-lint");
   });
 
   test.each(plugins)("%s has a README.md", (folder) => {
@@ -87,7 +97,7 @@ describe("the plugin folders are self-contained", () => {
     const found: Record<string, number> = {};
     for (const ref of scanTracked(["packages"])) {
       const from = /^packages\/([^/]+)\//.exec(ref.file)?.[1];
-      if (from !== undefined && from.startsWith(PLUGIN_PREFIX) && from !== ref.target.pkg && !isPublic(ref.target)) {
+      if (from !== undefined && isPluginFolder(from) && from !== ref.target.pkg && !isPublic(ref.target)) {
         const pair = `${from}->${ref.target.pkg}`;
         found[pair] = (found[pair] ?? 0) + 1;
       }

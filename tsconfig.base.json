@@ -80,6 +80,9 @@
       "@agent-harness/openrouter/*": [
         "./packages/openrouter/src/*"
       ],
+      "@agent-harness/plugin-lint/*": [
+        "./packages/plugin-lint/src/*"
+      ],
       "@agent-harness/plugin-clock/*": [
         "./packages/plugin-clock/src/*"
       ],

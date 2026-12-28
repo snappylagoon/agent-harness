@@ -65,6 +65,7 @@
         "zod": "^4.6.7",
       },
       "devDependencies": {
+        "@agent-harness/plugin-lint": "workspace:*",
         "@cucumber/cucumber-expressions": "^20.2.0",
         "@cucumber/gherkin": "^43.0.0",
         "@cucumber/messages": "^35.0.0",
@@ -675,6 +676,18 @@
         "typescript": "^7.0.2",
       },
     },
+    "packages/plugin-lint": {
+      "name": "@agent-harness/plugin-lint",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agent-harness/kernel": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+        "typescript-ast": "npm:typescript@5.9.3",
+      },
+    },
     "packages/plugin-marketplace": {
       "name": "@agent-harness/plugin-marketplace",
       "version": "0.1.0",
@@ -1092,6 +1105,8 @@
     "@agent-harness/plugin-harnesses": ["@agent-harness/plugin-harnesses@workspace:packages/plugin-harnesses"],
 
     "@agent-harness/plugin-issue-gate": ["@agent-harness/plugin-issue-gate@workspace:packages/plugin-issue-gate"],
+
+    "@agent-harness/plugin-lint": ["@agent-harness/plugin-lint@workspace:packages/plugin-lint"],
 
     "@agent-harness/plugin-marketplace": ["@agent-harness/plugin-marketplace@workspace:packages/plugin-marketplace"],
 

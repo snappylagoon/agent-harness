@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { scan } from "./Scan";
+import { packageRootNamed, publicPackageEntry, scan } from "./Scan";
 import type { Diagnostic, Finding } from "./Types";
 
 /**
@@ -171,6 +171,19 @@ function isInsideRoot(root: string, target: string): boolean {
   return realTarget === realRoot || realTarget.startsWith(`${realRoot}/`);
 }
 
+/** Whether the finding is the public root entry of the real `@agent-harness/plugin-sdk` package it resolved into. */
+function isPublicSdkEntry(finding: Finding): boolean {
+  if (finding.resolved === undefined || finding.owner !== SDK_PACKAGE) {
+    return false;
+  }
+  const packageRoot = packageRootNamed(finding.resolved, SDK_PACKAGE);
+  if (packageRoot === undefined) {
+    return false;
+  }
+  const entry = publicPackageEntry(packageRoot);
+  return entry !== undefined && normalizedPath(entry) === normalizedPath(finding.resolved);
+}
+
 function diagnostic(rule: Rule, finding: Finding, owner: string, fix: string): Diagnostic {
   return { rule, file: finding.file, line: finding.line, specifier: finding.specifier, owner, fix, form: finding.form };
 }
@@ -200,15 +213,25 @@ function classify(
     return diagnostic(RULES.importAbsolute, finding, owner, "import from inside the package with a relative path");
   }
 
+  // The SDK boundary comes first: only the declared bare public root of the
+  // real SDK package is allowed when it resolves outside the plugin folder.
+  // Deep subpaths, wrong owners and private targets stay violations.
+  if (finding.owner === SDK_PACKAGE && (specifier === SDK_PACKAGE || specifier.startsWith(`${SDK_PACKAGE}/`))) {
+    if (specifier !== SDK_PACKAGE) {
+      return diagnostic(RULES.privateSubpath, finding, finding.owner, `import the SDK through its public entry ${SDK_PACKAGE} only`);
+    }
+    if (finding.resolved !== undefined && !isInsideRoot(root, finding.resolved) && !isPublicSdkEntry(finding)) {
+      return diagnostic(RULES.importOutsideRoot, finding, finding.owner, "keep every import inside the package folder; use a declared dependency instead of reaching sibling source");
+    }
+    if (!pkg.peerDependencies[SDK_PACKAGE] && !isDevFile(finding.file)) {
+      return diagnostic(RULES.undeclaredImport, finding, SDK_PACKAGE, "declare the SDK as a peer dependency");
+    }
+    return null;
+  }
+
   // Source containment: a relative escape, a tsconfig alias or a symlink that
   // reaches sibling source all resolve to a real path outside the package root.
   if (finding.resolved !== undefined && !isInsideRoot(root, finding.resolved)) {
-    // A package installed for integration runs can share the host's public SDK peer.
-    if (specifier === SDK_PACKAGE && owner === SDK_PACKAGE && pkg.peerDependencies[SDK_PACKAGE]) {
-      try {
-        if (normalizedPath(realpathSync(Bun.resolveSync(specifier, root))) === normalizedPath(finding.resolved)) return null;
-      } catch { /* no matching installed peer */ }
-    }
     return diagnostic(
       RULES.importOutsideRoot,
       finding,

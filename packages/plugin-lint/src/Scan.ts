@@ -393,6 +393,44 @@ function resolveExports(exports: unknown, subpath: string): string | null {
   return null;
 }
 
+/** The real path of a package's public root entry (`exports["."]` or the `main`/`types` fallback), else undefined. */
+export function publicPackageEntry(packageRoot: string): string | undefined {
+  const real = realpathSync(packageRoot);
+  const manifest = JSON.parse(readFileSync(join(real, "package.json"), "utf8")) as PackageManifest;
+  const target = resolveExports(manifest.exports, "");
+  let resolved = realOf(target === null ? null : resolveFile(join(real, target)));
+  if (resolved === undefined) {
+    resolved = realOf(resolveFile(join(real, "")));
+  }
+  if (resolved === undefined) {
+    const entry = typeof manifest.main === "string" ? manifest.main : typeof manifest.types === "string" ? manifest.types : null;
+    resolved = entry === null ? undefined : realOf(resolveFile(join(real, entry)));
+  }
+  return resolved === undefined ? undefined : toForward(resolved);
+}
+
+/** The real root of the nearest package declaring `name`, else undefined. */
+export function packageRootNamed(file: string, name: string): string | undefined {
+  let dir = dirname(file);
+  for (;;) {
+    const manifest = join(dir, "package.json");
+    if (isFile(manifest)) {
+      let parsed: PackageManifest;
+      try {
+        parsed = JSON.parse(readFileSync(manifest, "utf8")) as PackageManifest;
+      } catch {
+        return undefined;
+      }
+      return parsed.name === name ? toForward(realpathSync(dir)) : undefined;
+    }
+    const parent = dirname(dir);
+    if (parent === dir) {
+      return undefined;
+    }
+    dir = parent;
+  }
+}
+
 /** Resolve a package directory plus subpath to a real file and the owner name. */
 function resolvePackage(pkgDir: string, subpath: string): Resolution {
   const real = realpathSync(pkgDir);

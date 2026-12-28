@@ -312,6 +312,89 @@ describe("lintPlugin", () => {
     expect(diagnostics.length, "expected at least one diagnostic").toBeGreaterThan(0);
     expect(diagnostics.some((d) => d.file === "src/index.ts"), JSON.stringify(diagnostics)).toBe(true);
   });
+
+  /** A temp Bun workspace with a real packages/plugin-sdk package beside packages/plugin-fixture. */
+  function workspaceFixture(
+    src: string,
+    options: { readonly peer?: boolean; readonly link?: boolean } = {},
+  ): { readonly plugin: string; readonly sdk: string } {
+    const workspace = writeFixture({
+      "package.json": json({ name: "fixture-workspace", private: true, workspaces: ["packages/*"] }),
+      "packages/plugin-sdk/package.json": packageJson("@agent-harness/plugin-sdk", {
+        exports: { ".": "./src/index.ts", "./*": { repo: "./src/*.ts" } },
+      }),
+      "packages/plugin-sdk/src/index.ts": "export const definePlugin = (p: unknown) => p;\nexport const Service = class {};\n",
+      "packages/plugin-sdk/src/private.ts": "export const secret = 1;\n",
+      "packages/plugin-fixture/package.json": packageJson(FIXTURE_PACKAGE, {
+        exports: { ".": "./src/index.ts", "./*": "./src/*.ts" },
+        ...(options.peer === false ? {} : { peerDependencies: { "@agent-harness/plugin-sdk": SDK_VERSION } }),
+      }),
+      "packages/plugin-fixture/plugin.json": manifestJson(),
+      "packages/plugin-fixture/src/index.ts": src,
+    });
+    const sdk = join(workspace, "packages", "plugin-sdk");
+    const plugin = join(workspace, "packages", "plugin-fixture");
+    if (options.link === true) {
+      mkdirSync(join(plugin, "node_modules", "@agent-harness"), { recursive: true });
+      symlinkSync(sdk, join(plugin, "node_modules", "@agent-harness", "plugin-sdk"), process.platform === "win32" ? "junction" : "dir");
+    }
+    return { plugin, sdk };
+  }
+
+  test("accepts the public SDK peer from the workspace package", () => {
+    const { plugin } = workspaceFixture(entrySource("fixture"));
+    expect(lintPlugin(plugin)).toEqual([]);
+  });
+
+  test("accepts the public SDK peer through a workspace node_modules link", () => {
+    const { plugin } = workspaceFixture(entrySource("fixture"), { link: true });
+    expect(lintPlugin(plugin)).toEqual([]);
+  });
+
+  test("rejects a deep SDK subpath exported by the workspace package", () => {
+    const { plugin } = workspaceFixture('import { secret } from "@agent-harness/plugin-sdk/private";\nexport default secret;\n');
+    const diagnostics = lintPlugin(plugin);
+    expect(diagnostics.some((d) => d.specifier === "@agent-harness/plugin-sdk/private"), JSON.stringify(diagnostics)).toBe(true);
+  });
+
+  test("rejects an undeclared workspace SDK peer", () => {
+    const { plugin } = workspaceFixture(entrySource("fixture"), { peer: false });
+    const diagnostics = lintPlugin(plugin);
+    expect(diagnostics.some((d) => d.specifier === "@agent-harness/plugin-sdk"), JSON.stringify(diagnostics)).toBe(true);
+  });
+
+  test("rejects an alias that maps the public SDK name to a private SDK target", () => {
+    const { plugin } = workspaceFixture(entrySource("fixture"));
+    writeFileSync(
+      join(plugin, "tsconfig.json"),
+      json({ compilerOptions: { baseUrl: ".", paths: { "@agent-harness/plugin-sdk": ["../plugin-sdk/src/private.ts"] } } }),
+    );
+    const diagnostics = lintPlugin(plugin);
+    expect(diagnostics.some((d) => d.file === "src/index.ts" && d.specifier === "@agent-harness/plugin-sdk"), JSON.stringify(diagnostics)).toBe(true);
+    expect(diagnostics.some((d) => d.file === "tsconfig.json"), JSON.stringify(diagnostics)).toBe(true);
+  });
+
+  test("rejects an alias that maps the public SDK name to another engine package", () => {
+    const workspace = writeFixture({
+      "package.json": json({ name: "fixture-workspace", private: true, workspaces: ["packages/*"] }),
+      "packages/core/package.json": packageJson("@agent-harness/core", { exports: { ".": "./src/index.ts" } }),
+      "packages/core/src/index.ts": "export const core = 1;\n",
+      "packages/plugin-fixture/package.json": pluginPackageJson(FIXTURE_PACKAGE),
+      "packages/plugin-fixture/plugin.json": manifestJson(),
+      "packages/plugin-fixture/src/index.ts": entrySource("fixture"),
+      "packages/plugin-fixture/tsconfig.json": json({
+        compilerOptions: { baseUrl: ".", paths: { "@agent-harness/plugin-sdk": ["../core/src/index.ts"] } },
+      }),
+    });
+    const diagnostics = lintPlugin(join(workspace, "packages", "plugin-fixture"));
+    expect(diagnostics.some((d) => d.file === "src/index.ts" && d.specifier === "@agent-harness/plugin-sdk"), JSON.stringify(diagnostics)).toBe(true);
+  });
+
+  test("rejects a relative escape into the workspace SDK source", () => {
+    const { plugin } = workspaceFixture('import { definePlugin } from "../../plugin-sdk/src/index";\nexport default definePlugin({});\n');
+    const diagnostics = lintPlugin(plugin);
+    expect(diagnostics.some((d) => d.file === "src/index.ts"), JSON.stringify(diagnostics)).toBe(true);
+  });
 });
 
 

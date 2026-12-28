@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { busTiming } from "@agent-harness/app/features/events/useBusInvalidation";
 import { queueTiming } from "@agent-harness/app/features/chat/useQueue";
+import { LayoutScopeKind } from "@agent-harness/app/features/layout/Constants";
+import { openSessionPane } from "@agent-harness/app/features/layout/Layout";
+import { updateLayout } from "@agent-harness/app/features/layout/LayoutStore";
+import { resetFlags, setFlag } from "@agent-harness/app/features/settings/Flags";
 import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
@@ -45,9 +49,50 @@ export function queueTests(): void {
     Object.assign(queueTiming, saved);
     Object.assign(busTiming, savedBus);
     cleanup();
+    resetFlags();
   });
-
   describe("the queue context card", () => {
+    const openTab = async (ui: { sessionId: string }, sessionId: string): Promise<void> => {
+      updateLayout({ kind: LayoutScopeKind.Global, id: "", sessionId: ui.sessionId }, (doc) => openSessionPane(doc, sessionId, { mode: "open-or-activate" }));
+      await waitFor(() => expect(document.querySelector(`[data-pane-session="${sessionId}"] textarea`)).not.toBeNull());
+    };
+    const panel = () => body().queryByRole("dialog", { name: "Message queue" });
+
+    test.each([
+      ["dock", true],
+      ["tab list", false],
+    ] as const)("%s: the panel leaves with its tab and comes back with it", async (_name, dock) => {
+      setFlag("dockEnabled", dock);
+      const ui = await queued("for alpha only");
+      await openMenu(ui);
+      const other = (await ui.client.sessions.create({ title: "Beta" })).session.id;
+      await openTab(ui, other);
+      await waitUntilGone(panel);
+      await openTab(ui, ui.sessionId);
+      await waitFor(() => within(panel()!).getByText("for alpha only"));
+    });
+
+    test("a queue that loads after its tab was left does not open over the other tab", async () => {
+      const ui = await chat(true);
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const list = ui.client.turns.queue.list.bind(ui.client.turns.queue);
+      ui.client.turns.queue.list = async (...args) => {
+        const out = await list(...args);
+        if (args[0].sessionId === ui.sessionId && out.items.length > 0) await gate;
+        return out;
+      };
+      await ui.client.turns.start({ sessionId: ui.sessionId, message: "for alpha only" });
+      const other = (await ui.client.sessions.create({ title: "Beta" })).session.id;
+      await openTab(ui, other);
+      release();
+      await waitFor(() => expect(document.querySelector(`[data-pane-session="${ui.sessionId}"]`)!.textContent).toContain("Queue (1)"));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(panel() === null).toBe(true);
+      await openTab(ui, ui.sessionId);
+      await waitFor(() => within(panel()!).getByText("for alpha only"));
+    });
+
     test("there is no queue card while nothing waits", async () => {
       const ui = await chat(true);
       expect(ui.form.queryByRole("button", { name: /^Queued messages \(/ })).toBeNull();

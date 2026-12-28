@@ -98,7 +98,8 @@ export async function limitsOf(context: AiAgentContext, generator: IAiGenerator)
   const options = operationSettings(context.settings.operations, COMPACT).options;
   const found = await generator.capabilities(context.settings.modelId);
   const input = isAiCallError(found) ? undefined : found.input;
-  const window = input?.maxPromptTokens ?? input?.maxTokens ?? DEFAULT_CONTEXT_TOKENS;
+  const declared = [input?.maxTokens, input?.maxPromptTokens].filter((value): value is number => value !== undefined && value !== null);
+  const window = declared.length === 0 ? DEFAULT_CONTEXT_TOKENS : Math.min(...declared);
   const tokens = options.trigger_tokens ?? null;
   const limits = compactionLimits({
     window,

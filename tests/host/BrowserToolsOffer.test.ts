@@ -142,7 +142,7 @@ describe("the browser-tools plugin in a kernel", () => {
   });
 
   test("(g) the same module as a user plugin without turn_tools registers nothing", async () => {
-    const kernel = await kernelWith([{ id: "bt", module: join(ROOT, "packages/plugin-browser-tools/src/Tools.ts") }], { bt: [] });
+    const kernel = await kernelWith([{ id: "bt", module: join(ROOT, "plugins/browser-tools/src/Tools.ts") }], { bt: [] });
     expect(kernel.root.turnTools.list()).toEqual([]);
     expect((await pluginTurnTools(kernel, session)).runtime).toBeUndefined();
     await kernel.dispose();

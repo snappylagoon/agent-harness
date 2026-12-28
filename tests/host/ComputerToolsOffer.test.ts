@@ -124,7 +124,7 @@ describe("the computer-tools plugin in a kernel", () => {
   });
 
   test("(g) the same module as a user plugin without turn_tools registers nothing", async () => {
-    const kernel = await kernelWith([{ id: "ct", module: join(ROOT, "packages/plugin-computer-tools/src/Tools.ts") }], undefined, { ct: [] });
+    const kernel = await kernelWith([{ id: "ct", module: join(ROOT, "plugins/computer-tools/src/Tools.ts") }], undefined, { ct: [] });
     expect(kernel.root.turnTools.list()).toEqual([]);
     expect((await pluginTurnTools(kernel, session)).runtime).toBeUndefined();
     await kernel.dispose();

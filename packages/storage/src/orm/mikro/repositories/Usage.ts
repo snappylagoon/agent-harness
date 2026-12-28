@@ -2,7 +2,7 @@
 import { decimalAdd } from "@agent-harness/agent";
 import { OPERATION_IDS, OPERATIONS } from "@agent-harness/core";
 import type { SessionMessageContext, SessionPromptSnapshot, SessionMessageUsage, SessionUsageItem } from "@agent-harness/sessions";
-import { OperationUsageGroup, usageTotals } from "@agent-harness/sessions/repositories/Usage";
+import { OperationUsageGroup, usageTotals } from "@agent-harness/sessions/RepositoryRuntime";
 import type { ISessionUsageRepository, UsageTotals } from "@agent-harness/sessions/RepositoryContracts";
 import { SessionMessageContextEntity, SessionPromptSnapshotEntity, SessionMessageUsageEntity, SessionUsageItemEntity } from "../Entities";
 import type { UsageFilter, UsageRow } from "@agent-harness/sessions/RepositoryContracts";

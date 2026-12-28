@@ -13,22 +13,21 @@ import {
   type SessionVector,
   sessionMemoryBare,
 } from "@agent-harness/sessions";
-import { rankChannels, SCAN_BOUND } from "@agent-harness/sessions/search/Rank";
 import {
   type MemoryAudience,
   type MemoryHit,
   type MemoryQuery,
+  SCAN_BOUND,
   jsPattern,
   memoryHit,
   memoryScopeEmpty,
   queryTerms,
 } from "@agent-harness/sessions/MemoryQuery";
-import { statementHash } from "@agent-harness/sessions/MemoryTombstones";
+import { grepScan, rankChannels, statementHash } from "@agent-harness/sessions/RepositoryRuntime";
 import { EventType } from "@agent-harness/event-bus";
 import { emitEvent } from "./Emit";
 import { SessionMemoryChangeEntity, SessionMemoryEntity, SessionMemoryTombstoneEntity, SessionVectorEntity } from "../Entities";
 import type { MikroUnit, ReadOptions, Where } from "../Unit";
-import { grepScan } from "@agent-harness/sessions/search/Grep";
 import { dropOwners, takeClaims, unclaimed } from "./Embeddings";
 import { byIds, inList, select, without } from "./Support";
 

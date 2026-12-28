@@ -6,7 +6,7 @@ import { AcpConnection, AcpDiagnosticKind, AcpRpcError, JsonRpcErrorCode, acpDup
 import { CliHarness } from "@agent-harness/agent/Authoring";
 import type { CliHarnessOptions } from "@agent-harness/agent/Authoring";
 import { aiCliExit, stopProcess } from "@agent-harness/agent/Authoring";
-import { nativeSteer, promptImages, type AiAgentContext, AiPermissionMode, AiShellProfile, AiSteerDeliveryUncertainty, AiToolAccess, aiPermissionSettingsEffectiveMode, launchable, aiHarnessCapabilities, type AiHarnessCapabilities, type IAiHarnessServices, type IAiSteerDeliveryAttempt } from "@agent-harness/agent/Authoring";
+import { promptImages, type AiAgentContext, AiPermissionMode, AiShellProfile, AiSteerDeliveryUncertainty, AiToolAccess, aiPermissionSettingsEffectiveMode, launchable, aiHarnessCapabilities, type AiHarnessCapabilities, type IAiHarnessServices, SteerSentKind, coordinateSteers, type SteerSent } from "@agent-harness/agent/Authoring";
 import type { AsyncQueue } from "@agent-harness/agent/Authoring";
 
 import { approvalReplyOf, approvalRequestOf } from "./Approvals";
@@ -210,23 +210,27 @@ export class CodexAppServerHarness extends CliHarness {
         }),
       ]);
 
-    let admissionOpen = !signal.aborted && step.cancellation.requested === null;
-    let outstanding: Promise<boolean> | null = null;
-    const freezeAdmission = (): void => {
-      admissionOpen = false;
-    };
-    const settleOutstanding = async (): Promise<void> => {
-      const pending = outstanding;
-      if (pending === null) return;
-      await pending.then(() => undefined, () => undefined);
-    };
-    void exitedPromise.then(freezeAdmission);
-    void watch.then(freezeAdmission);
-    signal.addEventListener("abort", freezeAdmission, { once: true });
-    void step.cancellation.wait().then(freezeAdmission);
+    let connection: AcpConnection;
+    const steers = coordinateSteers(context, step, {
+      maxCharacters: CODEX_INPUT_CHARACTERS,
+      ready: () => !signal.aborted && threadId !== "" && turnId !== "" && isInFlight(state) && (timeLeft() ?? 1) > 0,
+      settleMs: () => Math.max(0, Math.min(STEER_SETTLE_MS, timeLeft() ?? STEER_SETTLE_MS)),
+      send: ({ text, images }) =>
+        connection.request<{ turnId: string }>(CodexMethod.TurnSteer, { threadId, expectedTurnId: turnId, input: codexInput(text, images) }).then(
+          (result): SteerSent => result.turnId === turnId
+            ? { kind: SteerSentKind.Accepted, receipt: result.turnId }
+            : { kind: SteerSentKind.Uncertain, cause: AiSteerDeliveryUncertainty.AmbiguousWrite },
+          (error: unknown): SteerSent => provesUnusedSteerRejection(error)
+            ? { kind: SteerSentKind.Unused }
+            : { kind: SteerSentKind.Uncertain, cause: error instanceof AcpRpcError ? AiSteerDeliveryUncertainty.AmbiguousWrite : AiSteerDeliveryUncertainty.TerminalExit },
+        ),
+    });
+    void exitedPromise.then(() => steers.stop(AiSteerDeliveryUncertainty.TerminalExit));
+    void watch.then((reason) => steers.stop(reason === "deadline" ? AiSteerDeliveryUncertainty.Deadline : reason === "exited" ? AiSteerDeliveryUncertainty.TerminalExit : AiSteerDeliveryUncertainty.AmbiguousWrite));
+    signal.addEventListener("abort", () => steers.stop(AiSteerDeliveryUncertainty.AmbiguousWrite), { once: true });
 
     const duplex = acpDuplexFromNodeStreams(child.stdout as never, child.stdin as never);
-    const connection = new AcpConnection(duplex, {
+    connection = new AcpConnection(duplex, {
       omitJsonRpcHeader: true,
       onDiagnostic: (d) => {
         if (d.kind === AcpDiagnosticKind.UnhandledNotification) {
@@ -246,7 +250,7 @@ export class CodexAppServerHarness extends CliHarness {
         if (turnId && frame.turnId && frame.turnId !== turnId) return;
         const completed = method === CodexNotification.TurnCompleted ? rowOf(rowOf(params).turn) : null;
         if (completed !== null && isInFlight(state) && completed.id !== state.turnId) return;
-        if (completed !== null) admissionOpen = false;
+        if (completed !== null) steers.freeze();
         inbox.put(JSON.stringify({ method, params }));
         if (method === CodexNotification.TurnStarted) {
           move({ kind: CodexEventKind.TurnStarted, turnId: String(rowOf(rowOf(params).turn).id ?? "") });
@@ -332,114 +336,11 @@ export class CodexAppServerHarness extends CliHarness {
       );
       turnId = String(rowOf(turn.turn).id ?? "");
       move({ kind: CodexEventKind.TurnStarted, turnId });
-      // Serialize corrections. A refused steer and anything behind it stay queued.
-      let delivery: Promise<boolean> = Promise.resolve(true);
-      const unsubscribe = step.steering?.observe((steer) => {
-        delivery = delivery.then(async (ready) => {
-          if (!ready || !admissionOpen || !steer.interrupt || !threadId || !turnId || !isInFlight(state)) return false;
-          const { text, images } = await nativeSteer(context, steer.message, step, true);
-          if (text.length > CODEX_INPUT_CHARACTERS) return false;
-          if ((!text && !images.length) || signal.aborted || step.cancellation.requested !== null || !admissionOpen || !isInFlight(state)) return false;
-          let acknowledged = false;
-          const work = (async (): Promise<boolean> => {
-            let attempt: IAiSteerDeliveryAttempt | null = null;
-            if (step.steerDelivery !== undefined && step.steerDelivery !== null) {
-              attempt = await step.steerDelivery.reserve(steer);
-              if (signal.aborted || step.cancellation.requested !== null || !admissionOpen || !isInFlight(state)) {
-                if (attempt !== null) await attempt.release();
-                return false;
-              }
-              if (attempt === null) return false;
-              const written = await attempt.beginWrite();
-              if (signal.aborted || step.cancellation.requested !== null || !admissionOpen || !isInFlight(state)) {
-                await attempt.release();
-                return false;
-              }
-              if (!written) {
-                await attempt.release();
-                return false;
-              }
-            }
-            if (signal.aborted || step.cancellation.requested !== null || !admissionOpen || !isInFlight(state)) {
-              if (attempt !== null) await attempt.release();
-              return false;
-            }
-            const left = timeLeft();
-            if (left !== null && left <= 0) {
-              if (attempt !== null) await attempt.release();
-              return false;
-            }
-            const bound = Math.max(0, Math.min(STEER_SETTLE_MS, left === null ? STEER_SETTLE_MS : left));
-            let replyTimer: ReturnType<typeof setTimeout> | undefined;
-            const request = connection.request<{ turnId: string }>(CodexMethod.TurnSteer, {
-              threadId, expectedTurnId: turnId, input: codexInput(text, images),
-            });
-            try {
-              const outcome = await Promise.race([
-                request.then(
-                  (result) => ({ kind: "reply" as const, result }),
-                  (error: unknown) => ({ kind: "error" as const, error }),
-                ),
-                exitedPromise.then(() => ({ kind: "exited" as const })),
-                watch.then((reason) => ({
-                  kind: reason === "deadline" ? ("deadline" as const) : reason === "exited" ? ("exited" as const) : ("cancelled" as const),
-                })),
-                step.cancellation.wait().then(() => ({ kind: "cancelled" as const })),
-                new Promise<{ kind: "deadline" }>((resolve) => {
-                  replyTimer = setTimeout(() => resolve({ kind: "deadline" }), bound);
-                }),
-              ]);
-              if (outcome.kind === "reply") {
-                if (outcome.result.turnId !== turnId) {
-                  if (attempt !== null) await attempt.uncertain(AiSteerDeliveryUncertainty.AmbiguousWrite);
-                  return false;
-                }
-                if (attempt !== null) {
-                  const accepted = await attempt.accept(outcome.result.turnId);
-                  if (!accepted) {
-                    await attempt.uncertain(AiSteerDeliveryUncertainty.TerminalExit);
-                    return false;
-                  }
-                }
-                if (!acknowledged) {
-                  acknowledged = true;
-                  step.steering?.acknowledge(steer);
-                }
-                return true;
-              }
-              if (outcome.kind === "error") {
-                if (attempt !== null) {
-                  if (provesUnusedSteerRejection(outcome.error)) await attempt.release();
-                  else if (outcome.error instanceof AcpRpcError) await attempt.uncertain(AiSteerDeliveryUncertainty.AmbiguousWrite);
-                  else await attempt.uncertain(AiSteerDeliveryUncertainty.TerminalExit);
-                }
-                return false;
-              }
-              if (attempt !== null) {
-                const cause = outcome.kind === "deadline"
-                  ? AiSteerDeliveryUncertainty.Deadline
-                  : outcome.kind === "exited"
-                    ? AiSteerDeliveryUncertainty.TerminalExit
-                    : AiSteerDeliveryUncertainty.AmbiguousWrite;
-                await attempt.uncertain(cause);
-              }
-              return false;
-            } finally {
-              if (replyTimer !== undefined) clearTimeout(replyTimer);
-            }
-          })();
-          outstanding = work;
-          try {
-            return await work;
-          } finally {
-            if (outstanding === work) outstanding = null;
-          }
-        }).catch(() => false);
-      });
+      steers.start();
       try {
         await until(Promise.race([turnDonePromise, exitedPromise]));
       } finally {
-        unsubscribe?.();
+        steers.freeze();
       }
     } catch (error) {
       if (error instanceof Halt) {
@@ -451,7 +352,7 @@ export class CodexAppServerHarness extends CliHarness {
         failure = error instanceof Error ? error.message : String(error);
       }
     } finally {
-      await settleOutstanding();
+      await steers.close();
       if (timer !== null) clearInterval(timer);
       connection.close("the turn ended");
       await stopProcess(child, () => exited);

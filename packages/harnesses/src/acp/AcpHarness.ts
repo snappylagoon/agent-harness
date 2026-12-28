@@ -28,7 +28,9 @@ import {
   AiSignalHarness,
   type IAiCliNaming,
   type IAiHarnessServices,
-  type IAiSteerDeliveryAttempt,
+  SteerSentKind,
+  claimSteer,
+  type SteerClaim,
   type AiSteer,
   type AiHarnessEnd,
   type AiHarnessSignal,
@@ -264,43 +266,29 @@ export class AcpHarness extends AiSignalHarness {
       const staleMessageIds = new Set<string>();
       let attemptMessageIds = new Set<string>();
       let cancelledTurn: string | null = null;
-      let activeSteer: AiSteer | null = null;
-      let activeAttempt: IAiSteerDeliveryAttempt | null = null;
-      let acknowledgedSteer: AiSteer | null = null;
+      let claim: SteerClaim | null = null;
       const requestCancel = (): void => {
         if (!canCancel(active.state)) return;
         cancelledTurn = this.turnId;
         active.cancel(this.turnId);
       };
       const holdActive = async (cause: AiSteerDeliveryUncertainty): Promise<void> => {
-        if (activeAttempt !== null) await activeAttempt.uncertain(cause);
+        await claim?.settle({ kind: SteerSentKind.Uncertain, cause });
       };
       const settleOutcome = async (outcome: AcpPromptOutcome): Promise<void> => {
-        if (activeSteer === null) return;
+        if (claim === null) return;
         if (outcome.kind === "lost") {
           await holdActive(AiSteerDeliveryUncertainty.TerminalExit);
           return;
         }
-        if (outcome.kind === "failed") {
+        if (outcome.kind === "failed" || outcome.stopReason === AcpStopReason.Refusal || outcome.stopReason === AcpStopReason.Cancelled) {
           await holdActive(AiSteerDeliveryUncertainty.AmbiguousWrite);
           return;
         }
-        if (outcome.stopReason === AcpStopReason.Refusal || outcome.stopReason === AcpStopReason.Cancelled) {
-          await holdActive(AiSteerDeliveryUncertainty.AmbiguousWrite);
-          return;
-        }
-        if (activeAttempt !== null) {
-          const accepted = await activeAttempt.accept();
-          if (!accepted) {
-            await activeAttempt.uncertain(AiSteerDeliveryUncertainty.TerminalExit);
-            return;
-          }
-        }
-        step.steering?.acknowledge(activeSteer);
-        acknowledgedSteer = activeSteer;
+        await claim.settle({ kind: SteerSentKind.Accepted });
       };
       const settleTurnLost = async (): Promise<void> => {
-        if (activeSteer !== null) await holdActive(AiSteerDeliveryUncertainty.TerminalExit);
+        await holdActive(AiSteerDeliveryUncertainty.TerminalExit);
       };
       // ACP allows only one prompt at a time. Wait for the actual stop before continuing.
       const unsubscribe = step.steering?.observe((steer) => {
@@ -311,11 +299,9 @@ export class AcpHarness extends AiSignalHarness {
       try {
         while (true) {
           if (step.cancellation.requested !== null) {
-            if (activeAttempt !== null) {
-              await activeAttempt.release();
-              activeAttempt = null;
-              activeSteer = null;
-            }
+            // Claimed and not yet sent: the steer goes back to the queue.
+            await claim?.settle({ kind: SteerSentKind.Unused });
+            claim = null;
             yield aiHarnessEnd(AiTurnOutcome.Canceled, { reason: step.cancellation.requested });
             return;
           }
@@ -331,11 +317,8 @@ export class AcpHarness extends AiSignalHarness {
           }
           if (!end) return;
           for (const id of attemptMessageIds) staleMessageIds.add(id);
-          const currentSteer = activeSteer;
-          const held = currentSteer !== null && acknowledgedSteer !== currentSteer;
-          activeSteer = null;
-          activeAttempt = null;
-          acknowledgedSteer = null;
+          const held = claim !== null && !claim.applied;
+          claim = null;
           if (step.cancellation.requested !== null) {
             yield aiHarnessEnd(AiTurnOutcome.Canceled, { reason: step.cancellation.requested });
             return;
@@ -355,33 +338,14 @@ export class AcpHarness extends AiSignalHarness {
             yield aiHarnessEnd(AiTurnOutcome.Canceled, { reason: step.cancellation.requested });
             return;
           }
-          let attempt: IAiSteerDeliveryAttempt | null = null;
-          if (step.steerDelivery !== undefined && step.steerDelivery !== null) {
-            attempt = await step.steerDelivery.reserve(head);
-            if (step.cancellation.requested !== null) {
-              if (attempt !== null) await attempt.release();
-              yield aiHarnessEnd(AiTurnOutcome.Canceled, { reason: step.cancellation.requested });
-              return;
-            }
-            if (attempt === null) {
-              yield end;
-              return;
-            }
-            const written = await attempt.beginWrite();
-            if (step.cancellation.requested !== null) {
-              await attempt.release();
-              yield aiHarnessEnd(AiTurnOutcome.Canceled, { reason: step.cancellation.requested });
-              return;
-            }
-            if (!written) {
-              await attempt.release();
-              yield end;
-              return;
-            }
+          const claimed = await claimSteer(step, head, () => step.cancellation.requested === null);
+          if (claimed === null) {
+            if (step.cancellation.requested !== null) yield aiHarnessEnd(AiTurnOutcome.Canceled, { reason: step.cancellation.requested });
+            else yield end;
+            return;
           }
           pending.shift();
-          activeSteer = head;
-          activeAttempt = attempt;
+          claim = claimed;
           next = converted;
           this.turnId = step.ids();
           mapper = new AcpTurnSignals({ turnId: this.turnId, address: context.settings.modelId, hostedCall });

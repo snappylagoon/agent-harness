@@ -1,57 +1,35 @@
 import { randomUUID } from "node:crypto";
 
-import { AiSteerDeliveryUncertainty, nativeSteer, type AiAgentContext, type AiSteer, type IAiHarnessServices } from "@agent-harness/agent/Authoring";
+import { AiSteerDeliveryUncertainty, SteerSentKind, coordinateSteers, type AiAgentContext, type AiCliPumpInput, type IAiHarnessServices, type SteerSent } from "@agent-harness/agent/Authoring";
 import { claudeUserMessageFrame, ClaudeSessionMode } from "../bindings/ClaudeCode";
-import type { AiCliPumpInput } from "@agent-harness/agent/Authoring";
 
 /**
- * Writes steers into a running `claude` turn. The CLI reports `command_lifecycle` for each frame's uuid; a steer counts
- * as delivered only when the CLI says it `started` it. A CLI that never says so leaves the steer queued for the next turn.
+ * Claude Code's steer port: a stream-json frame on the open stdin. The CLI reports `command_lifecycle` for the frame's
+ * uuid, and `started` is the proof it took it. A frame written and never started is uncertain, never resent by itself.
  */
 export function claudeLiveSteer(context: AiAgentContext, step: IAiHarnessServices, input: AiCliPumpInput) {
-  const waiting = new Map<string, (started: boolean) => void>();
-  let open = true;
-  let chain: Promise<unknown> = Promise.resolve();
-
-  const deliver = async (steer: AiSteer): Promise<void> => {
-    const handle = input.handle;
-    if (!open || handle === null || !steer.interrupt) return;
-    const { text, images } = await nativeSteer(context, steer.message, step, true);
-    if (!text && !images.length) return;
-    const attempt = (await step.steerDelivery?.reserve(steer)) ?? null;
-    if (step.steerDelivery && attempt === null) return;
-    if (!open || (attempt !== null && !(await attempt.beginWrite()))) {
-      await attempt?.release();
-      return;
-    }
-    const uuid = randomUUID();
-    const started = new Promise<boolean>((resolve) => waiting.set(uuid, resolve));
-    try {
-      await handle.write(JSON.stringify(claudeUserMessageFrame(text, { mode: ClaudeSessionMode.Ephemeral }, uuid, images)));
-    } catch {
-      // The input was already closed: nothing reached the CLI.
-      waiting.delete(uuid);
-      await attempt?.release();
-      return;
-    }
-    if (!(await started)) {
-      await attempt?.release();
-      return;
-    }
-    if (attempt !== null && !(await attempt.accept(uuid))) {
-      await attempt.uncertain(AiSteerDeliveryUncertainty.TerminalExit);
-      return;
-    }
-    step.steering?.acknowledge(steer);
-  };
-
-  const unsubscribe = step.steering?.observe((steer) => {
-    chain = chain.then(() => deliver(steer)).catch(() => undefined);
+  const waiting = new Map<string, (sent: SteerSent) => void>();
+  let ended = false;
+  const steers = coordinateSteers(context, step, {
+    ready: () => !ended && input.handle !== null,
+    send: async ({ text, images }) => {
+      const uuid = randomUUID();
+      const sent = new Promise<SteerSent>((resolve) => waiting.set(uuid, resolve));
+      try {
+        await input.handle!.write(JSON.stringify(claudeUserMessageFrame(text, { mode: ClaudeSessionMode.Ephemeral }, uuid, images)));
+      } catch {
+        // The input was already closed: nothing reached the CLI.
+        waiting.delete(uuid);
+        return { kind: SteerSentKind.Unused };
+      }
+      return await sent;
+    },
   });
 
   return {
-    /** Feed every stdout line of the CLI. */
+    /** Feed every stdout line of the CLI. The first one shows the input is open. */
     read(line: string): void {
+      steers.start();
       if (!line.includes('"command_lifecycle"')) return;
       let row: { type?: unknown; state?: unknown; command_uuid?: unknown };
       try {
@@ -60,16 +38,15 @@ export function claudeLiveSteer(context: AiAgentContext, step: IAiHarnessService
         return;
       }
       if (row.type !== "command_lifecycle" || row.state !== "started" || typeof row.command_uuid !== "string") return;
-      waiting.get(row.command_uuid)?.(true);
+      waiting.get(row.command_uuid)?.({ kind: SteerSentKind.Accepted, receipt: row.command_uuid });
       waiting.delete(row.command_uuid);
     },
-    /** The process ended: what never started was not used. */
+    /** The process ended or the run was aborted. */
     async close(): Promise<void> {
-      open = false;
-      unsubscribe?.();
-      for (const resolve of waiting.values()) resolve(false);
+      ended = true;
+      for (const resolve of waiting.values()) resolve({ kind: SteerSentKind.Uncertain, cause: AiSteerDeliveryUncertainty.TerminalExit });
       waiting.clear();
-      await chain;
+      await steers.close();
     },
   };
 }

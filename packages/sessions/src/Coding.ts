@@ -1,3 +1,4 @@
+import { HARNESS_STEER_MODES, PI_HARNESS_ID, SteerMode } from "@agent-harness/core/Harnesses";
 
 import Ajv2020 from "ajv/dist/2020";
 import { z } from "zod";
@@ -189,7 +190,7 @@ export function isCodingRequest(request: Readonly<Record<string, unknown>> | nul
 
 export const OWN_LOOP = INTERNAL_HARNESS_NAME;
 /** The Pi adapter's registered harness name (packages/harnesses/src/index.ts). */
-export const PI_HARNESS = "pi";
+export const PI_HARNESS = PI_HARNESS_ID;
 
 /**
  * How a running turn takes input that arrives before it ends (R1, R8-R12).
@@ -217,16 +218,6 @@ export type SteerCapability =
   | { readonly kind: typeof SteerDelivery.Live; readonly harness: string }
   | { readonly kind: typeof SteerDelivery.NextTurn; readonly harness: string; readonly reason: SteerDeferral };
 
-/** Every harness this build ships: the built-in loop and the five registered adapters. */
-const STEER_DELIVERY: ReadonlyMap<string, SteerDelivery> = new Map<string, SteerDelivery>([
-  [OWN_LOOP, SteerDelivery.Live],
-  [HarnessId.Codex, SteerDelivery.Live],
-  [HarnessId.Antigravity, SteerDelivery.Live],
-  [HarnessId.Grok, SteerDelivery.Live],
-  [HarnessId.ClaudeCode, SteerDelivery.Live],
-  [PI_HARNESS, SteerDelivery.NextTurn],
-]);
-
 function requestedHarness(request: Readonly<Record<string, unknown>> | null | undefined): string {
   if (!isCodingRequest(request)) {
     return OWN_LOOP;
@@ -241,13 +232,13 @@ export function steerCapability(
   resolvedHarness?: string | null,
 ): SteerCapability {
   const harness = resolvedHarness ? resolvedHarness : requestedHarness(request);
-  const delivery = STEER_DELIVERY.get(harness);
-  if (delivery === SteerDelivery.Live) {
+  const mode = Object.hasOwn(HARNESS_STEER_MODES, harness) ? HARNESS_STEER_MODES[harness as keyof typeof HARNESS_STEER_MODES] : undefined;
+  if (mode !== undefined && mode !== SteerMode.NextTurn) {
     return { kind: SteerDelivery.Live, harness };
   }
   return {
     kind: SteerDelivery.NextTurn,
     harness,
-    reason: delivery === undefined ? SteerDeferral.Unknown : SteerDeferral.Unverified,
+    reason: mode === undefined ? SteerDeferral.Unknown : SteerDeferral.Unverified,
   };
 }

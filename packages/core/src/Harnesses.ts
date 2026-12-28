@@ -1,3 +1,5 @@
+import { HARNESS_NAME } from "./Identity";
+
 export const HarnessId = {
   ClaudeCode: "claude_code",
   Codex: "codex",
@@ -5,6 +7,23 @@ export const HarnessId = {
   Antigravity: "antigravity",
 } as const;
 export type HarnessId = (typeof HarnessId)[keyof typeof HarnessId];
+
+/** The CLI harness that has no Settings row. */
+export const PI_HARNESS_ID = "pi";
+
+/** How a harness takes a message while it works: into the running turn, by cancelling and prompting again, or not before the next turn. */
+export const SteerMode = { Inject: "inject", Restart: "restart", NextTurn: "next_turn" } as const;
+export type SteerMode = (typeof SteerMode)[keyof typeof SteerMode];
+
+/** Every harness declares its mode here: a new `HarnessId` does not compile without one. */
+export const HARNESS_STEER_MODES: Readonly<Record<HarnessId | typeof HARNESS_NAME | typeof PI_HARNESS_ID, SteerMode>> = {
+  [HARNESS_NAME]: SteerMode.Inject,
+  [HarnessId.ClaudeCode]: SteerMode.Inject,
+  [HarnessId.Codex]: SteerMode.Inject,
+  [HarnessId.Grok]: SteerMode.Restart,
+  [HarnessId.Antigravity]: SteerMode.Restart,
+  [PI_HARNESS_ID]: SteerMode.NextTurn,
+};
 
 /** Codex app-server enforces this text limit independently of the model token window. */
 export const CODEX_INPUT_CHARACTERS = 1_048_576;

@@ -7,12 +7,12 @@ Feature: The antigravity harness over ACP
       """
       plugins:
         - id: own
-          module: ./packages/plugin-harnesses/src/AgentHarness.ts
+          module: ./plugins/harnesses/src/AgentHarness.ts
         - id: antigravity
-          module: ./packages/plugin-harnesses/src/Antigravity.ts
+          module: ./plugins/harnesses/src/Antigravity.ts
           options: { allowAmbientLogin: true, command: ["bun", "$STUB_AGY"] }
         - id: router
-          module: ./packages/plugin-harnesses/src/Router.ts
+          module: ./plugins/harnesses/src/Router.ts
       """
 
   Scenario: the plugin registers antigravity with honest capabilities
@@ -29,10 +29,10 @@ Feature: The antigravity harness over ACP
       """
       plugins:
         - id: antigravity
-          module: ./packages/plugin-harnesses/src/Antigravity.ts
+          module: ./plugins/harnesses/src/Antigravity.ts
           options: { allowAmbientLogin: true, command: ["bun", "$STUB_AGY", "tools", "the file was written"] }
         - id: router
-          module: ./packages/plugin-harnesses/src/Router.ts
+          module: ./plugins/harnesses/src/Router.ts
       """
     And the approver says "<approver>"
     When I ask through the router for "antigravity"
@@ -48,10 +48,10 @@ Feature: The antigravity harness over ACP
       """
       plugins:
         - id: antigravity
-          module: ./packages/plugin-harnesses/src/Antigravity.ts
+          module: ./plugins/harnesses/src/Antigravity.ts
           options: { allowAmbientLogin: true, command: ["bun", "$STUB_AGY", "slow"] }
         - id: router
-          module: ./packages/plugin-harnesses/src/Router.ts
+          module: ./plugins/harnesses/src/Router.ts
       """
     When I ask through the router for "antigravity" and cancel it once it speaks
     Then the turn ends "canceled" saying ""
@@ -61,10 +61,10 @@ Feature: The antigravity harness over ACP
       """
       plugins:
         - id: antigravity
-          module: ./packages/plugin-harnesses/src/Antigravity.ts
+          module: ./plugins/harnesses/src/Antigravity.ts
           options: { allowAmbientLogin: true, command: ["bun", "$STUB_AGY", "resume"] }
         - id: router
-          module: ./packages/plugin-harnesses/src/Router.ts
+          module: ./plugins/harnesses/src/Router.ts
       """
     When I ask through the router for "antigravity" resuming the session "earlier-session"
     Then the answer is "resumed earlier-session"
@@ -74,10 +74,10 @@ Feature: The antigravity harness over ACP
       """
       plugins:
         - id: antigravity
-          module: ./packages/plugin-harnesses/src/Antigravity.ts
+          module: ./plugins/harnesses/src/Antigravity.ts
           options: { allowAmbientLogin: true, command: ["bun", "$STUB_AGY", "old"] }
         - id: router
-          module: ./packages/plugin-harnesses/src/Router.ts
+          module: ./plugins/harnesses/src/Router.ts
       """
     When I ask through the router for "antigravity"
     Then the turn ends "failed" saying ""
@@ -87,10 +87,10 @@ Feature: The antigravity harness over ACP
       """
       plugins:
         - id: antigravity
-          module: ./packages/plugin-harnesses/src/Antigravity.ts
+          module: ./plugins/harnesses/src/Antigravity.ts
           options: { allowAmbientLogin: true, <dir>command: ["bun", "$STUB_AGY", "echo-argv"] }
         - id: router
-          module: ./packages/plugin-harnesses/src/Router.ts
+          module: ./plugins/harnesses/src/Router.ts
       """
     When I ask through the router for "antigravity"
     Then the turn ends "completed" saying "<arguments>"
@@ -105,10 +105,10 @@ Feature: The antigravity harness over ACP
       """
       plugins:
         - id: antigravity
-          module: ./packages/plugin-harnesses/src/Antigravity.ts
+          module: ./plugins/harnesses/src/Antigravity.ts
           options: { command: ["bun", "$STUB_AGY"] }
         - id: router
-          module: ./packages/plugin-harnesses/src/Router.ts
+          module: ./plugins/harnesses/src/Router.ts
       """
     When I ask through the router for "antigravity"
     Then routing fails saying "set allowAmbientLogin: true on its plugin row"

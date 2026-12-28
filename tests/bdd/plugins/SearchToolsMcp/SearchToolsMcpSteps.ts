@@ -67,7 +67,7 @@ steps.step("the claude CLI is the MCP stub, which calls:", (world: SearchMcpWorl
   writeFileSync(world.path("calls.json"), JSON.stringify(JSON.parse(world.fill(calls))));
   world.extraRows.push({
     id: "claude",
-    module: `${REPO}/packages/plugin-harnesses/src/ClaudeCode.ts`,
+    module: `${REPO}/plugins/harnesses/src/ClaudeCode.ts`,
     options: { allowAmbientLogin: true, command: ["bun", STUB_MCP, world.path("calls.json").replaceAll("\\", "/")] },
   });
 });

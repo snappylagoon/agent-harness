@@ -209,14 +209,14 @@ export class FullLoopWorld extends EndToEndWorld {
   standardRows(): Record<string, unknown>[] {
     return [
       { id: "clock", module: `${REPO_ROOT}/plugins/clock/src/Manual.ts`, options: { start: "2031-05-06T07:08:09Z" } },
-      { id: "storage", module: `${REPO_PLUGINS}/plugin-storage/src/Storage.ts`, options: { url: `libsql:${this.dir}/data/loop.db` } },
+      { id: "storage", module: `${REPO_ROOT}/plugins/storage/src/Storage.ts`, options: { url: `libsql:${this.dir}/data/loop.db` } },
       ...[...this.providers].map(([id, replies]) => ({
         id: `provider-${id}`,
-        module: `${REPO_PLUGINS}/plugin-providers/src/Fake.ts`,
+        module: `${REPO_ROOT}/plugins/providers/src/Fake.ts`,
         options: { id, model: "scripted", cycle: false, replies, ...this.cards.get(id) },
       })),
-      { id: "own", module: `${REPO_PLUGINS}/plugin-harnesses/src/AgentHarness.ts` },
-      { id: "router", module: `${REPO_PLUGINS}/plugin-harnesses/src/Router.ts` },
+      { id: "own", module: `${REPO_ROOT}/plugins/harnesses/src/AgentHarness.ts` },
+      { id: "router", module: `${REPO_ROOT}/plugins/harnesses/src/Router.ts` },
       { id: "builtin", module: `${REPO_ROOT}/plugins/tools/src/Builtin.ts`, options: { root: `${this.dir}/box`, tools: [BuiltinTool.CurrentTime, BuiltinTool.HttpGet, BuiltinTool.FileRead, BuiltinTool.FileWrite] } },
       { id: "greet", module: `${this.dir}/plugins/Tools.ts` },
       { id: "skills", module: `${REPO_ROOT}/plugins/skills/src/Directory.ts`, options: { directory: `${this.dir}/skills` } },

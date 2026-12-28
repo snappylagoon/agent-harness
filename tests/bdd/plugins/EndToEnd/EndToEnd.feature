@@ -37,8 +37,8 @@ Feature: A deployment of plugins, edited live
     And the file "plugins/Provider.ts" contains:
       """
       import { definePlugin } from "$KERNEL";
-      import { bindingEntry } from "$REPO/packages/plugin-providers/src/Entry";
-      import { ScriptedBinding } from "$REPO/packages/plugin-providers/src/Fake";
+      import { bindingEntry } from "$REPO/plugins/providers/src/Entry";
+      import { ScriptedBinding } from "$REPO/plugins/providers/src/Fake";
       import { AiProviderSchema } from "@agent-harness/core/models/Catalogue";
 
       const VERSION = "v1";
@@ -55,8 +55,8 @@ Feature: A deployment of plugins, edited live
       """
     And the file "plugins/ClaudeCode.ts" contains:
       """
-      import { cliHarness } from "$REPO/packages/plugin-harnesses/src/Cli";
-      import { harnessPlugin } from "$REPO/packages/plugin-harnesses/src/Support";
+      import { cliHarness } from "$REPO/plugins/harnesses/src/Cli";
+      import { harnessPlugin } from "$REPO/plugins/harnesses/src/Support";
       import { CLI_CAPABILITIES } from "@agent-harness/harnesses";
       import { ClaudeCodeBinding } from "@agent-harness/harnesses/bindings/index";
 
@@ -109,24 +109,24 @@ Feature: A deployment of plugins, edited live
           module: $REPO/plugins/clock/src/Manual.ts
           options: { start: "2031-05-06T07:08:09Z" }
         - id: storage
-          module: $REPO/packages/plugin-storage/src/Storage.ts
+          module: $REPO/plugins/storage/src/Storage.ts
           options: { url: "libsql:$WORK/data/e2e.db" }
         - id: models
-          module: $REPO/packages/plugin-models/src/Catalogue.ts
+          module: $REPO/plugins/models/src/Catalogue.ts
           options: { labs: "$WORK/model_labs.yaml", providers: "$WORK/model_providers.yaml" }
         - id: provider
           module: $WORK/plugins/Provider.ts
         - id: bedrock
-          module: $REPO/packages/plugin-providers/src/Bedrock.ts
+          module: $REPO/plugins/providers/src/Bedrock.ts
         - id: own
-          module: $REPO/packages/plugin-harnesses/src/AgentHarness.ts
+          module: $REPO/plugins/harnesses/src/AgentHarness.ts
         - id: claude
           module: $WORK/plugins/ClaudeCode.ts
         - id: pi
-          module: $REPO/packages/plugin-harnesses/src/Pi.ts
+          module: $REPO/plugins/harnesses/src/Pi.ts
           options: { allowAmbientLogin: true, command: ["bun", "$STUB", "pi says"] }
         - id: router
-          module: $REPO/packages/plugin-harnesses/src/Router.ts
+          module: $REPO/plugins/harnesses/src/Router.ts
         - id: builtin
           module: $REPO/plugins/tools/src/Builtin.ts
           options: { root: "$WORK", tools: ["current_time", "http_get", "file_read", "file_write"] }

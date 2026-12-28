@@ -1,3 +1,4 @@
+import "@agent-harness/host/PluginBindings";
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,8 +8,8 @@ import { DEFAULT_MAX_MODEL_STREAMS, DEFAULT_MAX_RUNNING_DELEGATES, defaultRunnin
 import { AiCallErrorKind, AiErrorCode, ChatFinishReason, type ChatRequest } from "@agent-harness/core";
 import type { ChatRoute, ChatStreamItem } from "@agent-harness/core/Execution";
 import { bootHarness } from "@agent-harness/kernel";
-import { StressBinding, StressModel, controlTail, sleep } from "../../packages/plugin-providers/src/Stress";
-import { StressFaultKind, StressFaultAt, type StressScript } from "../../packages/plugin-providers/src/StressScript";
+import { StressBinding, StressModel, controlTail, sleep } from "../../plugins/providers/src/Stress";
+import { StressFaultKind, StressFaultAt, type StressScript } from "../../plugins/providers/src/StressScript";
 
 const ROUTE = {} as ChatRoute;
 const dirs: string[] = [];

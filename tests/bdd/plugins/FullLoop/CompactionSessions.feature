@@ -148,7 +148,7 @@ Feature: A compacted session stays correct across reboots, branches, failures an
       - '{"summary": "the earlier talk was about apples", "left_out": ""}'
       - { text: "A2", usage: { input: 60, output: 20 } }
       """
-    And the extra plugin "claude" from "$REPO/packages/plugin-harnesses/src/ClaudeCode.ts" with the options '{"allowAmbientLogin": true, "command": ["bun", "$REPO/tests/bdd/plugins/Harnesses/StubCliPrompt.ts", "claude says hello", "$WORK/cli-prompt.txt"]}'
+    And the extra plugin "claude" from "$REPO/plugins/harnesses/src/ClaudeCode.ts" with the options '{"allowAmbientLogin": true, "command": ["bun", "$REPO/tests/bdd/plugins/Harnesses/StubCliPrompt.ts", "claude says hello", "$WORK/cli-prompt.txt"]}'
     And a kernel booted from the standard plugins
     And the agent compacts past 70 percent of its window, keeping 1 recent turns
     When I open a session on the storage seam

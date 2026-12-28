@@ -1,3 +1,4 @@
+import "@agent-harness/host/PluginBindings";
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,7 +8,7 @@ import { AiCallerKind, AiErrorCode } from "@agent-harness/core";
 import { bootHarness } from "@agent-harness/kernel";
 import { Auth, AuthService, newApiToken } from "@agent-harness/plugin-auth";
 import type { IAuthenticator } from "@agent-harness/sessions/auth/Authenticator";
-import { STRESS_DOOR_TOKEN_ID } from "../../packages/plugin-providers/src/StressDoor";
+import { STRESS_DOOR_TOKEN_ID } from "../../plugins/providers/src/StressDoor";
 
 const dirs: string[] = [];
 afterEach(() => {

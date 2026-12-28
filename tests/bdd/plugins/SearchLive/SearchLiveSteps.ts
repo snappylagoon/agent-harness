@@ -41,15 +41,15 @@ const steps = searchLiveSteps;
 
 steps.step("the real providers are mounted", (world: SearchLiveWorld) => {
   world.extraRows.push(
-    { id: "models", module: `${REPO}/packages/plugin-models/src/Catalogue.ts`, options: { labs: `${REPO}/tests/fixtures/model-catalogue/bedrock-model_labs.yaml`, providers: `${REPO}/tests/fixtures/model-catalogue/bedrock-model_providers.yaml` } },
-    { id: "bedrock", module: `${REPO}/packages/plugin-providers/src/Bedrock.ts`, options: {} },
-    { id: "ollama", module: `${REPO}/packages/plugin-providers/src/Ollama.ts`, options: {} },
+    { id: "models", module: `${REPO}/plugins/models/src/Catalogue.ts`, options: { labs: `${REPO}/tests/fixtures/model-catalogue/bedrock-model_labs.yaml`, providers: `${REPO}/tests/fixtures/model-catalogue/bedrock-model_providers.yaml` } },
+    { id: "bedrock", module: `${REPO}/plugins/providers/src/Bedrock.ts`, options: {} },
+    { id: "ollama", module: `${REPO}/plugins/providers/src/Ollama.ts`, options: {} },
   );
 });
 
 steps.step("the real {word} CLI is the harness {string} on the model {string}", (world: SearchLiveWorld, cli: string, id: string, model: string) => {
   const module = cli === "codex" ? "Codex.ts" : "ClaudeCode.ts";
-  world.extraRows.push({ id, module: `${REPO}/packages/plugin-harnesses/src/${module}`, options: { defaults: { model } } });
+  world.extraRows.push({ id, module: `${REPO}/plugins/harnesses/src/${module}`, options: { defaults: { model } } });
 });
 
 steps.step("the earlier sessions are indexed and embedded", async (world: SearchLiveWorld) => {

@@ -92,13 +92,13 @@ Feature: The kernel follows changes: registry hook, live seams, plugins file, re
         - id: follower
           module: $WORK/plugins/Follower.ts
         - id: first
-          module: $REPO/packages/plugin-providers/src/Fake.ts
+          module: $REPO/plugins/providers/src/Fake.ts
           options: { id: first }
       """
     And a kernel booted from "plugins.yaml", watching its sources and the file
     Then the plugin "follower" is "active"
     And the follower saw "added first"
-    When the plugins file gains the row "second" from "$REPO/packages/plugin-providers/src/Fake.ts" with the options '{"id": "second"}'
+    When the plugins file gains the row "second" from "$REPO/plugins/providers/src/Fake.ts" with the options '{"id": "second"}'
     Then within 8 seconds the "providers" registry lists "first, second"
     And the follower saw "added second"
     When the plugins file drops the rows "second"

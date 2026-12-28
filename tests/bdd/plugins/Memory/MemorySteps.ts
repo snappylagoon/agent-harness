@@ -82,10 +82,10 @@ export class MemoryWorld extends FullLoopWorld {
   override standardRows(): Record<string, unknown>[] {
     return super.standardRows().map((row) => {
       const module = String(row["module"]);
-      if (module.endsWith("plugin-storage/src/Storage.ts")) {
+      if (module.endsWith("plugins/storage/src/Storage.ts")) {
         return { ...row, options: { url: storageUrl(this.dir) } };
       }
-      if (module.endsWith("plugin-providers/src/Fake.ts")) {
+      if (module.endsWith("plugins/providers/src/Fake.ts")) {
         return { ...row, options: { ...(row["options"] as object), embedModel: "embed" } };
       }
       return row;

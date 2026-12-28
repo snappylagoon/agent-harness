@@ -8,15 +8,15 @@ Feature: Harnesses as plugins
       """
       plugins:
         - id: own
-          module: ./packages/plugin-harnesses/src/AgentHarness.ts
+          module: ./plugins/harnesses/src/AgentHarness.ts
         - id: claude
-          module: ./packages/plugin-harnesses/src/ClaudeCode.ts
+          module: ./plugins/harnesses/src/ClaudeCode.ts
           options: { allowAmbientLogin: true, command: ["bun", "$STUB", "stub says hi"] }
         - id: pi
-          module: ./packages/plugin-harnesses/src/Pi.ts
+          module: ./plugins/harnesses/src/Pi.ts
           options: { allowAmbientLogin: true }
         - id: router
-          module: ./packages/plugin-harnesses/src/Router.ts
+          module: ./plugins/harnesses/src/Router.ts
       """
 
   Scenario: the plugins mount and the registry lists the three harnesses with their capabilities
@@ -38,10 +38,10 @@ Feature: Harnesses as plugins
       """
       plugins:
         - id: claude
-          module: ./packages/plugin-harnesses/src/ClaudeCode.ts
+          module: ./plugins/harnesses/src/ClaudeCode.ts
           options: { command: ["bun", "$STUB", "env:ANTHROPIC_API_KEY,OPENAI_API_KEY,CLAUDE_CONFIG_DIR"] }
         - id: router
-          module: ./packages/plugin-harnesses/src/Router.ts
+          module: ./plugins/harnesses/src/Router.ts
       """
     And I ask through the router for "claude_code"
     Then the answer is "ANTHROPIC_API_KEY=absent,OPENAI_API_KEY=absent,CLAUDE_CONFIG_DIR=present"
@@ -82,18 +82,18 @@ Feature: Harnesses as plugins
       """
       plugins:
         - id: own
-          module: ./packages/plugin-harnesses/src/AgentHarness.ts
+          module: ./plugins/harnesses/src/AgentHarness.ts
         - id: claude
-          module: ./packages/plugin-harnesses/src/ClaudeCode.ts
+          module: ./plugins/harnesses/src/ClaudeCode.ts
           options: { allowAmbientLogin: true, command: ["bun", "$STUB", "stub says hi"] }
         - id: claude-two
-          module: ./packages/plugin-harnesses/src/ClaudeCode.ts
+          module: ./plugins/harnesses/src/ClaudeCode.ts
           options: { allowAmbientLogin: true, command: ["bun", "$STUB", "second says hi"] }
         - id: pi
-          module: ./packages/plugin-harnesses/src/Pi.ts
+          module: ./plugins/harnesses/src/Pi.ts
           options: { allowAmbientLogin: true }
         - id: router
-          module: ./packages/plugin-harnesses/src/Router.ts
+          module: ./plugins/harnesses/src/Router.ts
       """
     Then the plugin "claude" is "active"
     And the plugin "claude-two" is "failed" with an error mentioning "claude_code"
@@ -107,15 +107,15 @@ Feature: Harnesses as plugins
       """
       plugins:
         - id: own
-          module: ./packages/plugin-harnesses/src/AgentHarness.ts
+          module: ./plugins/harnesses/src/AgentHarness.ts
         - id: claude
-          module: ./packages/plugin-harnesses/src/ClaudeCode.ts
+          module: ./plugins/harnesses/src/ClaudeCode.ts
           options: { allowAmbientLogin: true, command: ["bun", "$STUB", "swapped says hi"] }
         - id: pi
-          module: ./packages/plugin-harnesses/src/Pi.ts
+          module: ./plugins/harnesses/src/Pi.ts
           options: { allowAmbientLogin: true }
         - id: router
-          module: ./packages/plugin-harnesses/src/Router.ts
+          module: ./plugins/harnesses/src/Router.ts
       """
     And I ask through the router for "claude_code"
     Then the answer is "swapped says hi"
@@ -132,14 +132,14 @@ Feature: Harnesses as plugins
       """
       plugins:
         - id: own
-          module: ./packages/plugin-harnesses/src/AgentHarness.ts
+          module: ./plugins/harnesses/src/AgentHarness.ts
         - id: broken
-          module: ./packages/plugin-harnesses/src/DoesNotExist.ts
+          module: ./plugins/harnesses/src/DoesNotExist.ts
         - id: pi
-          module: ./packages/plugin-harnesses/src/Pi.ts
+          module: ./plugins/harnesses/src/Pi.ts
           options: { allowAmbientLogin: true }
         - id: router
-          module: ./packages/plugin-harnesses/src/Router.ts
+          module: ./plugins/harnesses/src/Router.ts
       """
     Then the plugin "broken" is "failed" with an error mentioning "DoesNotExist"
     And the plugin "own" is "active"

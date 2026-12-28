@@ -81,10 +81,11 @@ export class HarnessWorld {
 
 export const harnessSteps = new StepRegistry<HarnessWorld>();
 
-const PLUGINS = `${import.meta.dir}/../../../../packages`.replaceAll("\\", "/");
+const PACKAGES = `${import.meta.dir}/../../../../packages`.replaceAll("\\", "/");
+const PLUGINS = `${import.meta.dir}/../../../../plugins`.replaceAll("\\", "/");
 
 function withStub(yaml: string): string {
-  return yaml.replaceAll("$STUB_AGY", STUB_AGY).replaceAll("$STUB_GROK", STUB_GROK).replaceAll("$STUB", STUB).replaceAll("./packages/", `${PLUGINS}/`);
+  return yaml.replaceAll("$STUB_AGY", STUB_AGY).replaceAll("$STUB_GROK", STUB_GROK).replaceAll("$STUB", STUB).replaceAll("./packages/", `${PACKAGES}/`).replaceAll("./plugins/", `${PLUGINS}/`);
 }
 
 async function boot(world: HarnessWorld, yaml: string): Promise<void> {

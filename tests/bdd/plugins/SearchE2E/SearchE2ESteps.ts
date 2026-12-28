@@ -89,7 +89,7 @@ export class SearchE2EWorld extends SearchJournalWorld {
 
   override standardRows(): Record<string, unknown>[] {
     return super.standardRows().map((row) => {
-      if (String(row["module"]).endsWith("plugin-providers/src/Fake.ts")) {
+      if (String(row["module"]).endsWith("plugins/providers/src/Fake.ts")) {
         const options = row["options"] as Record<string, unknown>;
         return {
           ...row,

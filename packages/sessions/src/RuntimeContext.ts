@@ -52,9 +52,11 @@ export function runtimeTransition(turn: SessionTurn, update: AiRuntimeUpdate, se
       const changed = model !== current.model;
       const state: RuntimeContext = changed ? { ...base, model, reasoning, status: "pending", window: null } : { ...current, reasoning };
       if (!changed && reasoning === current.reasoning) return prior === current ? null : { state };
+      const switched = changed && update.resolved !== true;
+      if (!switched && reasoning === current.reasoning) return { state };
       return { state, separator: {
         kind: SeparatorKind.SettingsChanged, harness: null,
-        model: changed ? { from: current.model, to: model } : null,
+        model: switched ? { from: current.model, to: model } : null,
         reasoning: reasoning === current.reasoning ? null : { from: current.reasoning, to: reasoning },
       } };
     }

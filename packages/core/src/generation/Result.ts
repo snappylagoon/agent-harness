@@ -46,7 +46,9 @@ export type AiUsage = z.infer<typeof AiUsageSchema>;
 
 export const AiRuntimeUpdateSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("usage"), used: z.number().int().nonnegative(), window: z.number().int().positive().nullable() }),
-  z.strictObject({ kind: z.literal("settings"), model: z.string().optional(), reasoning: z.string().nullable().optional() }),
+  z.strictObject({ kind: z.literal("settings"), model: z.string().optional(), reasoning: z.string().nullable().optional(),
+    /** `model` is what the requested name resolved to (an alias), not a change of model. */
+    resolved: z.boolean().optional() }),
   z.strictObject({ kind: z.literal("window"), model: z.string(), window: z.number().int().positive() }),
   z.strictObject({ kind: z.literal("compacting") }),
   z.strictObject({ kind: z.literal("compaction_failed") }),

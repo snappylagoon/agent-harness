@@ -28,7 +28,7 @@ export type { IAiCancelView, IAiHarnessServices, IAiSteerDelivery, IAiSteerDeliv
 export { failedEnd } from "./harness/Host";
 export type { IAiCallsKnown, IAiToolNaming } from "./harness/Host";
 export { CliHarness } from "./harness/cli/Harness";
-export type { CliHarnessOptions, IAiCliBinding } from "./harness/cli/Harness";
+export type { AiCliPumpInput, CliHarnessOptions, IAiCliBinding } from "./harness/cli/Harness";
 export { AiCliHost } from "./harness/cli/Host";
 export type { AiHostPlan, IAiCliNaming } from "./harness/cli/Host";
 export { conversationPrompt, promptImages, nativeSteer, promptContextResolved, continuedConversationPrompt, steerPrompt, continuedConversationPromptResolved, conversationPromptResolved } from "./harness/cli/Prompt";

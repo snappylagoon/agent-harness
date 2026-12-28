@@ -71,10 +71,6 @@ export function skillFolders(...args: Parameters<MarketplaceHostBindings["skillF
   return getMarketplaceBindings().skillFolders(...args);
 }
 
-export function newId(...args: Parameters<MarketplaceHostBindings["newId"]>): ReturnType<MarketplaceHostBindings["newId"]> {
-  return getMarketplaceBindings().newId(...args);
-}
-
 export function parsePluginManifest(...args: Parameters<MarketplaceHostBindings["parsePluginManifest"]>): ReturnType<MarketplaceHostBindings["parsePluginManifest"]> {
   return getMarketplaceBindings().parsePluginManifest(...args);
 }

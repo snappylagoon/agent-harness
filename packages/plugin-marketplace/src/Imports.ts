@@ -1,7 +1,6 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
-import { newId } from "./HostBindings";
 import { getMarketplaceBindings } from "./HostBindings";
 import { BUNDLE_MANIFESTS, BUNDLE_NAME, bundleContents, manifestOf } from "./Bundle";
 import type { IBundleContents } from "./Bundle";
@@ -148,7 +147,7 @@ export class SkillImports {
     this.sweepUploads();
     const plain = basename(name.replaceAll("\\", "/")).replace(/[^\w.-]+/g, "-").replace(/^[-.]+/, "");
     const file = /\.zip$/i.test(plain) && plain.length > 4 ? plain : `${plain === "" ? "skills" : plain}.zip`;
-    const dir = join(this.uploads, newId().slice(0, 8));
+    const dir = join(this.uploads, getMarketplaceBindings().newId().slice(0, 8));
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, file), data);
     return { ref: join(dir, file), name: importNameOf(file), bytes: data.length };

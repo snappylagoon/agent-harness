@@ -1,16 +1,16 @@
 import { UsersIcon } from "lucide-react";
-import { COUNCIL_SESSION_TYPE } from "../../features/council/CouncilBindings";
+import { COUNCIL_SESSION_TYPE } from "../council/CouncilBindings";
 import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel } from "@/components/ui/dropdown-menu";
-import { disabledReason } from "../../features/chat/AgentPicker";
-import { initialNewSessionDraft } from "../../features/chat/NewSessionModelPrefs";
-import { useCouncilAvailable } from "../../features/council/useCouncil";
-import type { LayoutScope } from "../../features/layout/Layout";
-import { newSessionPath } from "../../features/navigation/Routes";
-import { useAgentList } from "../../features/pickers/Hooks";
+import { disabledReason } from "../chat/AgentPicker";
+import { initialNewSessionDraft } from "../chat/NewSessionModelPrefs";
+import { useCouncilAvailable } from "../council/useCouncil";
+import type { LayoutScope } from "../layout/Layout";
+import { newSessionPath } from "../navigation/Routes";
+import { useAgentList } from "../pickers/Hooks";
 import { notifyError } from "../../lib/Toast";
 import { navigate, pathFor } from "../../router/Router";
-import { SESSION_ROUTE } from "./paths";
-import { useCreateSession } from "./useCreateSession";
+import { SESSION_ROUTE } from "../../screens/sessions/paths";
+import { useCreateSession } from "../../screens/sessions/useCreateSession";
 
 export function useOpenSession() {
   const create = useCreateSession();

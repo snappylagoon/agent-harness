@@ -26,7 +26,7 @@ const refocus = (): void => {
   window.dispatchEvent(new Event("visibilitychange"));
   window.dispatchEvent(new Event("focus"));
 };
-const navNames = (): string[] => [...document.querySelectorAll('nav[aria-label="Main"] a')].map((node) => node.getAttribute("aria-label") ?? "");
+const navNames = (): string[] => [...document.querySelectorAll('[role=menu][aria-label="Main"] [role=menuitem]')].map((node) => node.textContent ?? "");
 
 export function liveUiTests(): void {
   let running: Running;
@@ -46,12 +46,13 @@ export function liveUiTests(): void {
   };
 
   describe("a plugin's entries on the real host", () => {
+    const openNav = async () => fireEvent.click(await within(document.body).findByRole("button", { name: "Settings" }));
     test("appear in the open app, follow a reload of the plugin, and go when it is unmounted", async () => {
       const kernel = running.host.kernel;
       await kernel.mount({ id: "acme", module: FIXTURE, options: { entries: { docs: link("Acme docs", 100), board: panel("Acme board") } } } as never);
       window.location.hash = "#/models";
       const view = render(<App connection={connect()} />);
-
+      await openNav();
       await waitFor(() => expect(navNames()).toContain("Acme docs"), WAIT);
       expect(navNames()).toContain("Acme board");
 
@@ -65,7 +66,7 @@ export function liveUiTests(): void {
       await kernel.unmount("acme");
       refocus();
       await waitUntilGone(() => (navNames().some((name) => name.startsWith("Acme")) ? {} : null), WAIT);
-      expect(view.getByLabelText("Main")).toBeTruthy();
+      expect(within(document.body).getByRole("menu", { name: "Main" })).toBeTruthy();
     });
 
     test("a note under the answer of a real chat appears, follows a reload of the plugin, and goes when it is unmounted", async () => {
@@ -98,6 +99,7 @@ export function liveUiTests(): void {
       expect(kernel.snapshot().plugins.find((plugin) => plugin.id === "broken")?.status).toBe("failed");
       window.location.hash = "#/models";
       render(<App connection={connect()} />);
+      await openNav();
       await waitFor(() => expect(navNames().length).toBeGreaterThan(0), WAIT);
       expect(navNames()).not.toContain("Bad");
     });

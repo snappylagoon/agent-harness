@@ -10,13 +10,11 @@ import { dragRegionProps } from "../shell/WindowFrame";
 import { useWindowFrame } from "../shell/WindowFrameState";
 import { useResolvedSession } from "../navigation/WorkspaceNavigation";
 import { useSidebarProject } from "./CurrentProject";
-import { NavBar } from "./NavBar";
 import { ProjectSelector } from "./ProjectSelector";
 import { SessionList } from "./SessionList";
 import { NO_FILTERS, filtersTransition } from "./SessionFilters";
 import type { FilterEvent, SessionFilters } from "./SessionFilters";
 import { SessionFiltersButton } from "./SessionFiltersButton";
-import { NewSessionButton } from "../../screens/chat/HeaderActions";
 import { AccountUsageButton } from "../cost/AccountUsage";
 
 
@@ -44,9 +42,6 @@ export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
   return (
     <>
       <SidebarHeader {...dragRegionProps(frame, "deep")}>
-        <NewSessionButton fill />
-      </SidebarHeader>
-      <SidebarHeader {...dragRegionProps(frame, "deep")}>
         <div className="flex w-full min-w-0 items-center gap-1" {...dragRegionProps(frame, "deep")}>
           <label className="relative flex min-w-0 flex-1 items-center">
             <SearchIcon className="pointer-events-none absolute left-2 size-4 text-muted-foreground" aria-hidden="true" />
@@ -70,9 +65,6 @@ export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
         <ProjectSelector />
       </SidebarFooter> : null}
       <SidebarFooter className="border-t"><AccountUsageButton /></SidebarFooter>
-      <SidebarFooter className="overflow-x-auto overflow-y-hidden border-t [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <NavBar routes={routes} />
-      </SidebarFooter>
     </>
   );
 }

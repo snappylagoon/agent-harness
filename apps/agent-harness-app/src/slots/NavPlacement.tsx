@@ -1,6 +1,4 @@
-import type { ReactNode } from "react";
-
-import { SlotEntry, useSlot, useSlotRegistry } from "./Slot";
+import { useSlot, useSlotRegistry } from "./Slot";
 import { UiSlot } from "./Slots";
 import type { Place } from "./Narrow";
 import type { Contribution, NavSlotContext } from "./Slots";
@@ -21,8 +19,4 @@ export function useNavGroups(ctx: NavSlotContext): Readonly<Record<Place | "afte
     end: plugin.filter((entry) => entry.place === "end"),
     options: plugin.filter((entry) => entry.place === "options"),
   };
-}
-
-export function NavItems({ items, ctx, from, count }: { items: readonly Contribution<typeof UiSlot.AppNavItem>[]; ctx: NavSlotContext; from: number; count: number }): ReactNode {
-  return items.map((entry, index) => <SlotEntry key={entry.id} entry={entry} ctx={ctx} position={{ index: from + index, count }} />);
 }

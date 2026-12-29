@@ -9,7 +9,7 @@ import { viewOfTranscript } from "@agent-harness/app/feed/TurnView";
 import { notifyError } from "@agent-harness/app/lib/Toast";
 import { AgentError } from "@agent-harness/client-sdk";
 
-import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
+import { cleanup, fireEvent, pressTab, render, waitFor, waitUntilGone, within } from "./Dom";
 
 
 const demoConnection = (): Connection => {
@@ -42,9 +42,10 @@ export function foundationTests(): void {
   describe("shell", () => {
     test("the sidebar bar marks the open screen, and the demo plugin's panel follows the Options menu", async () => {
       const ui = open("#/models");
-      const nav = within(await ui.view.findByRole("navigation", { name: "Main" }));
-      await waitFor(() => expect(nav.getAllByRole("link").map((link) => link.getAttribute("aria-label"))).toEqual(["Demo panel", "Models and usage"]));
-      expect(nav.getByLabelText("Models and usage").getAttribute("aria-current")).toBe("page");
+      fireEvent.click(await ui.view.findByRole("button", { name: "Settings" }));
+      const nav = within(await within(document.body).findByRole("menu", { name: "Main" }));
+      await waitFor(() => expect(nav.getAllByRole("menuitem").map((item) => item.textContent)).toContain("Demo panel"));
+      expect(nav.getByRole("menuitem", { name: "Models and usage" }).getAttribute("aria-current")).toBe("page");
       expect(ui.view.getByLabelText("Settings").getAttribute("aria-current")).toBeNull();
     });
 
@@ -54,11 +55,14 @@ export function foundationTests(): void {
     test("one icon button opens a menu of Light, Dark and System with the current one checked", async () => {
       window.localStorage.setItem(THEME_KEY, "dark");
       const ui = open("#/sessions");
-      const button = await ui.view.findByRole("button", { name: "Theme" });
+      fireEvent.click(await ui.view.findByRole("button", { name: "Settings" }));
+      const button = await within(document.body).findByRole("menuitem", { name: "Theme" });
       expect(button.getAttribute("data-theme-choice")).toBe("dark");
       fireEvent.click(button);
       const items = await waitFor(() => within(document.body).getAllByRole("menuitemradio"));
       expect(items.map((item) => [item.textContent, item.getAttribute("aria-checked")])).toEqual([["Light", "false"], ["Dark", "true"], ["System", "false"]]);
+      fireEvent.keyDown(within(document.body).getByRole("menu", { name: "Main" }), { key: "Escape" });
+      await waitUntilGone(() => document.body.querySelector('[role=menu][aria-label="Main"]'));
     });
 
     test.each([
@@ -70,8 +74,9 @@ export function foundationTests(): void {
       window.localStorage.setItem(THEME_KEY, from);
       setSystemDark(systemDark);
       const ui = open("#/sessions");
-      fireEvent.click(await ui.view.findByRole("button", { name: "Theme" }));
-      fireEvent.click(await waitFor(() => within(document.body).getByRole("menuitemradio", { name: label })));
+      fireEvent.click(await ui.view.findByRole("button", { name: "Settings" }));
+      fireEvent.click(await within(document.body).findByRole("menuitem", { name: "Theme" }));
+      pressTab(await waitFor(() => within(document.body).getByRole("menuitemradio", { name: label })));
       await waitFor(() => expect(rootClasses()).toEqual([...classes]));
       expect(window.localStorage.getItem(THEME_KEY)).toBe(stored);
     });

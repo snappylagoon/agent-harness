@@ -12,6 +12,17 @@ import type { TranscriptTurn } from "@agent-harness/app/feed/TurnView";
 import { cleanup, fireEvent, render } from "./Dom";
 
 import { resetDrawers } from "@agent-harness/app/features/chat/WorkDrawerState";
+import { CLOSE } from "@agent-harness/agent/default/nodes/Close";
+import { drive } from "@agent-harness/agent/harness/Drive";
+import { aiHarnessEnd } from "@agent-harness/agent/harness/Signals";
+import type { AiHarnessSignal } from "@agent-harness/agent/harness/Signals";
+import { Normaliser } from "@agent-harness/agent/harness/cli/Normaliser";
+import { aiSteer } from "@agent-harness/agent/engine/Steering";
+import { AiAgentCommandName } from "@agent-harness/agent/events/Kinds";
+import { AiTurnOutcome } from "@agent-harness/agent/records/Outcome";
+import { CodexReader } from "@agent-harness/harnesses/codex/Reader";
+import { CodexNotification, CodexItemType } from "@agent-harness/harnesses/codex/Protocol";
+import { agentContext, recordingStep, user } from "../agent/EngineSupport";
 
 beforeEach(resetDrawers);
 afterEach(cleanup);
@@ -40,6 +51,46 @@ const MESSAGES = [
 ];
 
 describe("the order of a turn", () => {
+  test("a Codex steer accepted after initial commentary splits live and saved work", async () => {
+    const { step, events } = recordingStep();
+    const reader = new CodexReader();
+    const normaliser = new Normaliser({ address: "fixture:model" });
+    const notify = (method: string, params: Record<string, unknown>) => normaliser.feed(reader.read(method, params) ?? []);
+    async function* signals(): AsyncGenerator<AiHarnessSignal, void, undefined> {
+      yield* notify(CodexNotification.ItemStarted, { item: { id: "a1", type: CodexItemType.AgentMessage, phase: "commentary" } });
+      yield* notify(CodexNotification.AgentMessageDelta, { itemId: "a1", delta: "Starting." });
+      yield* notify(CodexNotification.ItemCompleted, { item: { id: "a1", type: CodexItemType.AgentMessage, text: "Starting." } });
+      const steer = aiSteer(AiAgentCommandName.Inject, user("steer", "How is the progress?"));
+      step.steering.submit(steer);
+      step.steering.acknowledge(steer);
+      yield* notify(CodexNotification.ItemStarted, { item: { id: "a2", type: CodexItemType.AgentMessage, phase: "commentary" } });
+      yield* notify(CodexNotification.AgentMessageDelta, { itemId: "a2", delta: "Tests are running." });
+      yield* notify(CodexNotification.ItemCompleted, { item: { id: "a2", type: CodexItemType.AgentMessage, text: "Tests are running." } });
+      yield* notify(CodexNotification.ItemStarted, { item: { id: "c1", type: CodexItemType.CommandExecution, command: "ls" } });
+      yield* notify(CodexNotification.ItemCompleted, { item: { id: "c1", type: CodexItemType.CommandExecution, command: "ls", status: "completed", aggregatedOutput: "ok", exitCode: 0 } });
+      yield aiHarnessEnd(AiTurnOutcome.Completed);
+    }
+    const result = await drive(signals(), agentContext([user("initial", "brief")]), step, { name: "codex", closer: CLOSE });
+    const saved = viewOfTranscript(turn(JSON.parse(JSON.stringify(result.context.turn.messages))));
+    // The real turn opener emits the request before the driver starts.
+    const live = viewOfLive(events.reduce((state, event, index) => reduceFeed(state, { e: { ...JSON.parse(JSON.stringify(event)), seq: index + 1 } }), { ...emptyLiveTurn("brief", "t1"), userSeen: true }), "t1");
+    expect(result.status).toBe(AiTurnOutcome.Completed);
+    for (const view of [saved, live]) {
+      expect(view.parts.map((part) => part.kind)).toEqual(["text", "user", "text", "tool"]);
+      const demo = createDemoBackend({ validate: true });
+      const ui = render(<ClientProvider value={{ client: demo.client, mode: "demo", label: "demo" }}><QueryClientProvider client={createQueryClient()}><TurnMessages view={view} sessionId="s0" /></QueryClientProvider></ClientProvider>);
+      const triggers = [...ui.container.querySelectorAll<HTMLButtonElement>("[data-slot=work-drawer-trigger]")];
+      expect(triggers).toHaveLength(2);
+      for (const trigger of triggers) fireEvent.click(trigger);
+      const content = ui.container.textContent ?? "";
+      const positions = ["Starting.", "How is the progress?", "Tests are running."].map((word) => content.indexOf(word));
+      expect(positions.every((at) => at >= 0)).toBe(true);
+      expect(positions).toEqual([...positions].sort((a, b) => a - b));
+      ui.unmount();
+      resetDrawers();
+    }
+  });
+
   test("stored parts follow the order of the messages", () => {
     const view = viewOfTranscript(turn(MESSAGES));
     expect(view.parts.map((part) => part.kind)).toEqual(["reasoning", "text", "tool", "user", "reasoning", "text", "report"]);

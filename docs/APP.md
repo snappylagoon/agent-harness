@@ -650,6 +650,8 @@ What folds into the drawer and what stays out, by part of the turn, in order:
 | the last text of the turn, with no step after it | outside: the final message (while the turn still works, the last text so far is folded with the steps) |
 | the error of a failed turn, the state badge, usage and the message actions | outside |
 
+Codex assistant items keep their message boundaries: a new text item flushes the previous text before streaming. The harness driver records an accepted steer only after the open assistant message finishes, preserving the same text → steer → work order live and after reload.
+
 The drawer of each chunk is put where its first folded step was, and the chunks are drawn in part order: everything placed outside keeps its place between them. A turn that ended on a step (for example canceled in a tool call) has no final message and folds all its steps. A steer message (or a sub-agent row, or a call waiting for approval) that came between two steps stays where it came: the folded steps before it and after it are separate drawers. Copy takes the final message only.
 
 **Time.** A finished turn is measured by its own times, so it reads the same after a reload: `endedAt - startedAt` (`started_at` and `ended_at` of the stored turn; for a turn that has just ended in the live view, the `at` of its first feed line and of `turn.ended`). A live turn counts from `startedAt` to now (a feed with no `at` counts from when the row first showed); a stored turn with no times says "Worked" with no length. The format is `7s`, `1m 16s`, `59m 59s`, `1h`, `1h 2m` (a zero part is left out; `formatElapsed`). The wall time includes the time a turn waited for a person.

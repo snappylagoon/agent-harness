@@ -4,6 +4,7 @@ import { CLOSE } from "@agent-harness/agent/default/nodes/Close";
 import { drive } from "@agent-harness/agent/harness/Drive";
 import {
   aiHarnessEnd,
+  aiModelDelta,
   aiModelFinished,
   aiModelStarted,
   aiQuestionAsked,
@@ -20,6 +21,8 @@ import { AiStopReason, AiTurnSchema, AiUsageSchema, aiMessagesOpenToolUseIds } f
 import { FIRST_SENTENCE } from "@agent-harness/core/operations/Title";
 import { titled } from "@agent-harness/agent/records/Messages";
 import { agentContext, answer, eventsOf, recordingStep, toolCall, user } from "./EngineSupport";
+import { aiSteer } from "@agent-harness/agent/engine/Steering";
+import { AiAgentCommandName } from "@agent-harness/agent/events/Kinds";
 
 const done = aiToolCompleted("ok");
 
@@ -38,6 +41,23 @@ async function run(...endings: AiHarnessSignal[]) {
   );
   return { result, events };
 }
+
+describe("an accepted steer while an assistant message is open", () => {
+  test.each([aiHarnessEnd(AiTurnOutcome.Completed), aiHarnessEnd(AiTurnOutcome.Failed), aiHarnessEnd(AiTurnOutcome.Canceled)])("is still recorded exactly once when the harness ends $status", async (ending) => {
+    const { step, events } = recordingStep();
+    async function* signals(): AsyncGenerator<AiHarnessSignal, void, undefined> {
+      yield aiModelStarted("m1", "fixture:model");
+      yield aiModelDelta("m1", { kind: "text", index: 0, text: "Starting." });
+      const steer = aiSteer(AiAgentCommandName.Inject, user("steer", "also this"));
+      step.steering.submit(steer);
+      step.steering.acknowledge(steer);
+      yield ending;
+    }
+    await drive(signals(), agentContext(), step, { name: "codex", closer: CLOSE });
+    expect(eventsOf(events, "control.applied")).toHaveLength(1);
+    expect(step.steering.hasDelivered).toBe(false);
+  });
+});
 
 describe("a harness that says a tool ended more than once", () => {
   test("once is the baseline: one result event, one tool message", async () => {

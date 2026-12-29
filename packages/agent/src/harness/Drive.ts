@@ -581,6 +581,8 @@ async function consume(
   // Only the driver writes the transcript, in order with the adapter's signals.
   const recordSteers = async (boundary: boolean): Promise<void> => {
     if (!step.steering.hasDelivered) return;
+    // Finish the assistant message already being streamed before placing a steer after it.
+    if (turn.modelId !== null && !boundary) return;
     if (aiMessagesOpenToolUseIds(turn.context.messages).length > 0) {
       if (!boundary) return;
       await turn.flush();

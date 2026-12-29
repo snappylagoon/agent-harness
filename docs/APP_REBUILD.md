@@ -1,6 +1,6 @@
 # Rebuild the app from the app
 
-The command palette has **Rebuild the app**. It builds the latest `dev` in a separate folder while the app keeps working, then swaps: the app closes and the new build opens. It exists for the desktop app that runs from a checkout (`bun run app:desktop:local`). An installed app is not built from a checkout, so the command is hidden there.
+The command palette has **Rebuild the app**. It builds the latest `dev` in a separate folder while the app keeps working, then swaps: the app closes and the new build opens. It exists for the desktop app that runs from a checkout (`bun run app:run:windows:local`). An installed app is not built from a checkout, so the command is hidden there.
 
 The app starts the runner with full plain Win32 paths (stripping any Windows `\\?\` verbatim prefix). It does not trust its own `PATH`, which is cleared when the app starts from the managed launcher. Bun comes from the file named by `AGENT_HARNESS_BUN` (a path to `bun.exe`), then `PATH`, then `BUN_INSTALL\bin`, then `%USERPROFILE%\.bun\bin` (recovering the home folder from `%LOCALAPPDATA%` or `%APPDATA%` when `USERPROFILE` was cleared), then the npm global folder `%APPDATA%\npm`. In each folder the app looks for `bun.exe` and for `node_modules\bun\bin\bun.exe`: a bun installed with `npm install -g bun` has only a `bun.cmd` shim in the npm folder, and the real program sits in that package. When bun is nowhere, the start fails with `rebuild_start_failed: bun was not found`, and the message lists the places it looked in.
 
@@ -34,15 +34,15 @@ The page sends only a profile name. It never sends a command line. The native co
 1. `prepare`: the slot at the ref (default `dev`). A profile with no folder in `local/profiles` or `config/profiles` fails here.
 2. `hook`: the per-machine command of the profile, if any (below), run in the main checkout. Then `local/profiles` and `local/scripts` are copied into the slot.
 3. `install`: `bun install --frozen-lockfile` when `bun.lock` changed, and the resource files the managed prepare needs.
-4. `build`: `bun run app:desktop:local:build` in the slot, with an environment that has no `AGENT_HARNESS_*` or `TAURI_*` variable of the running app, only `AGENT_HARNESS_MODEL_PROFILE` when a profile is chosen. It ends with the registration clean-up, which leaves a running owner alone.
+4. `build`: `bun run app:build:windows:local` in the slot, with an environment that has no `AGENT_HARNESS_*` or `TAURI_*` variable of the running app, only `AGENT_HARNESS_MODEL_PROFILE` when a profile is chosen. It ends with the registration clean-up, which leaves a running owner alone.
 5. `ready_to_swap`: waits up to 30 minutes for `<data>/rebuild/go` (written by **Swap now**). A `cancel` file ends it as `canceled`.
-6. `swapping`: `scripts/StopStaleDesktop.ts` of the running checkout, then `bun run app:desktop:local:run` in the slot. Then `done`.
+6. `swapping`: `scripts/StopStaleDesktop.ts` of the running checkout, then `bun run app:launch:windows:local` in the slot. Then `done`.
 
-A failed or canceled build leaves the running app alone. A failure in the swap leaves no app running; the log says why, and `bun run app:desktop:local` starts one by hand.
+A failed or canceled build leaves the running app alone. A failure in the swap leaves no app running; the log says why, and `bun run app:run:windows:local` starts one by hand.
 
 **Windows shortcut.** Double-click `Agent Harness.lnk` in the checkout root to start the built app with your existing sessions. This restarts the desktop if it is already open. Each local desktop build refreshes its checkout's shortcut. After a successful in-app swap, the main checkout's shortcut points to the newly started slot. A canceled or failed swap leaves that shortcut unchanged.
 
-**Running a completed build on Windows.** `bun run app:desktop:local` builds and launches the desktop. To launch the existing build, use `bun run app:desktop:local:run`. Both commands use the original session database. In-app swaps pass the running data directory explicitly.
+**Running a completed build on Windows.** `bun run app:run:windows:local` builds and launches the desktop. To launch the existing build, use `bun run app:launch:windows:local`. Both commands use the original session database. In-app swaps pass the running data directory explicitly.
 
 The launcher checks the exclusive deployment lock even if the desktop has retired its registration. For a live owner, it checks the exact deployment and source paths, helper generation, parent process, executable and Windows process creation time. It stops the verified desktop first so WebView2 can release the profile. It gives the managed owner four seconds to exit before stopping its remaining process tree. This interrupts active work in that instance. The launcher waits for both the deployment lock and the WebView2 profile lock to be released. WebView2 can remain busy after the engine exits. The launcher reports progress every ten seconds and stops after 90 seconds if WebView2 still owns its lock. A matching registration alone cannot authorize another window to use the old engine. The launcher backs up the old deployment before clearing an exited owner's registration. If ownership or shutdown cannot be confirmed, the launch stops without opening a different profile.
 
@@ -61,7 +61,7 @@ A relaunch stops the app, its engine and the CLIs under it, so a running turn is
 | Turns, no terminal (CI, a pipe, the in-app rebuild) | does not hang and does not stop anything: exit code 4 with a message that names `--force-stop-turns` |
 | The turns cannot be read (the file is locked, the schema differs) | treated as unknown, never as none: the same ask, refusal or force |
 
-It applies to `app:prepare:desktop` (so `app:desktop`, `:watch` and `:build`, through their `pre` script), the `StopStaleDesktop.ts` command and, before the swap of the managed launcher, `awaitDesktopLaunch` (`app:desktop:local:run`). `bun run` gives a `pre` script no arguments, so pass the force or wait through the environment: `AGENT_HARNESS_FORCE_STOP_TURNS=1 bun run app:desktop`. `--registration` never stops anything and skips the guard.
+It applies to `app:prepare:desktop` (so `app:desktop`, `:watch` and `:build`, through their `pre` script), the `StopStaleDesktop.ts` command and, before the swap of the managed launcher, `awaitDesktopLaunch` (`app:launch:windows:local`). `bun run` gives a `pre` script no arguments, so pass the force or wait through the environment: `AGENT_HARNESS_FORCE_STOP_TURNS=1 bun run app:desktop`. `--registration` never stops anything and skips the guard.
 
 **In-app rebuild.** The runner has no terminal, so it runs the guard itself before `stop`: the state stays `ready_to_swap` while it waits (the dialog still offers **Cancel the rebuild**). **Stop them and swap** writes `force` into the `go` file (`app_rebuild_swap` with `force: true`); a plain go waits. A cancel ends the wait as canceled. After its own decision the runner passes `--force-stop-turns` to the stop script and sets `AGENT_HARNESS_FORCE_STOP_TURNS=1` for the run step, so the later scripts do not ask again.
 

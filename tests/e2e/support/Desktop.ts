@@ -13,7 +13,7 @@ import { cleanupAll, killTree, startProcess, waitFor } from "./Process";
 const REPO = resolve(import.meta.dir, "..", "..", "..");
 const TARGET = join(REPO, "apps", `${HARNESS_NAME}-app`, "src-tauri", "target");
 export const BUILD_HINT = `the desktop app is not built: run \`bun run app:sidecar\` then \`bun run app:desktop:build\` (a release build of apps/${HARNESS_NAME}-app/src-tauri); note that the shell refuses the CDP attach in every normal build, see docs/WEBVIEW2_TESTS.md`;
-export const MANAGED_BUILD_HINT = `the managed desktop app is not built: run \`bun run app:desktop:local:build\` (a debug --no-bundle build of apps/${HARNESS_NAME}-app/src-tauri)`;
+export const MANAGED_BUILD_HINT = `the managed desktop app is not built: run \`bun run app:build:windows:local\` (a debug --no-bundle build of apps/${HARNESS_NAME}-app/src-tauri)`;
 
 export function desktopExe(target: string = TARGET): string | null {
   for (const kind of ["release", "debug"]) {

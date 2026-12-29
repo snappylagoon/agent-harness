@@ -42,7 +42,7 @@ function checkout(build: string) {
   };
   writeFileSync(
     join(main, "package.json"),
-    JSON.stringify({ name: "stub", private: true, dependencies: { left: "file:./left" }, scripts: { "app:desktop:local:build": build.replace("{built}", stub("built")), "app:desktop:local:run": stub("ran") } }),
+    JSON.stringify({ name: "stub", private: true, dependencies: { left: "file:./left" }, scripts: { "app:build:windows:local": build.replace("{built}", stub("built")), "app:launch:windows:local": stub("ran") } }),
   );
   writeFileSync(join(main, "scripts", "StopStaleDesktop.ts"), `require("fs").writeFileSync("${marks}/stopped", "x");\n`);
   sh(main, "git", "init", "-q");

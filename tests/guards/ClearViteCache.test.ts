@@ -61,7 +61,7 @@ describe("the commands that start the app prepare it first", () => {
     expect(scripts["preapp:dev"]).toBe("bun run app:prepare");
   });
 
-  test.each(["app:desktop", "app:desktop:watch", "app:desktop:build", "app:desktop:local:build"])("%s prepares the app, then stops what an earlier run left", (name) => {
+  test.each(["app:desktop", "app:desktop:watch", "app:desktop:build", "app:build:windows:local"])("%s prepares the app, then stops what an earlier run left", (name) => {
     expect(scripts[`pre${name}`]).toBe("bun run app:prepare:desktop");
     expect(scripts["app:prepare:desktop"]).toBe("bun run app:prepare && bun scripts/StopStaleDesktop.ts");
   });

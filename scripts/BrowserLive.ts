@@ -117,7 +117,7 @@ async function live(filter: string, model: string): Promise<boolean> {
     }
     log(`AWS login of ${PROFILE}: valid; model ${model}; cost limit ${MAX_COST_USD} USD per scenario`);
   }
-  if (!existsSync(APP)) throw new Error("the desktop app is not built: bun run app:desktop:local:build (AGENT_HARNESS_MODEL_LABS, AGENT_HARNESS_MODEL_PROVIDERS and AGENT_HARNESS_DEV_AWS_PROFILE=root-dev set, see docs/BROWSER.md)");
+  if (!existsSync(APP)) throw new Error("the desktop app is not built: bun run app:build:windows:local (AGENT_HARNESS_MODEL_LABS, AGENT_HARNESS_MODEL_PROVIDERS and AGENT_HARNESS_DEV_AWS_PROFILE=root-dev set, see docs/BROWSER.md)");
   const run = join(tmpdir(), "agh-browser-live", `run-${Date.now()}`);
   const data = join(run, "data");
   const evidence = join(run, "evidence");

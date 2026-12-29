@@ -7,5 +7,5 @@ const arg = (name: string, fallback: string): string => {
 
 const env = { ...process.env, AGENT_HARNESS_MODEL_PROFILE: arg("--model-profile", "pc-aws-sso"), AGENT_HARNESS_DEV_AWS_PROFILE: arg("--aws-profile", "root-dev") };
 console.log(`desktop: model profile ${env.AGENT_HARNESS_MODEL_PROFILE}, AWS profile ${env.AGENT_HARNESS_DEV_AWS_PROFILE}`);
-const run = spawnSync("bun", ["run", process.argv.includes("--build") ? "app:desktop:local:build" : "app:desktop"], { stdio: "inherit", env, shell: process.platform === "win32" });
+const run = spawnSync("bun", ["run", process.argv.includes("--build") ? "app:build:windows:local" : "app:desktop"], { stdio: "inherit", env, shell: process.platform === "win32" });
 process.exit(run.status ?? 1);

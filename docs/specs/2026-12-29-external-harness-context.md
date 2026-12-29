@@ -1,4 +1,4 @@
-Status: Approved plan, proposed 2026-12-29. Not built yet. Code read at dev `9775157`. When built, how it works moves to [COMPACTION.md](../COMPACTION.md) and [HARNESSES.md](../HARNESSES.md).
+Status: Implemented 2026-12-29. External turns default to skills-only selection and no history replay. See [COMPACTION.md](../COMPACTION.md) and [HARNESSES.md](../HARNESSES.md).
 
 # External harness context: memories and skills only
 
@@ -79,8 +79,8 @@ AFTER (external turn, replay_history off)
 
 - `CatalogCheck.ts` `unloaded()`: a skill's tools are never catalogue candidates, so skip entries where `toolset.catalog.get(name)?.viaSkill === true` (the filter `catalogText` at `Catalog.ts:55-77` already applies). This rule holds for both paths.
 - `CatalogCheck` gains a pick mode, `tools_and_skills` (default) or `skills`. In `skills` mode `chooseInput` sends `tools: []`, and `record` / `shortcut` never call `selectTools`.
-- New `packages/agent/src/harness/Catalog.ts` exporting `catalogueInto(context, step)`: runs `new CatalogCheck({ picks: "skills" })` when `catalogue.select` is enabled and the harness reports `capabilities.graph === false`, and does nothing otherwise. Same `skip_when_at_most` shortcut, same `catalog_selected` / `skills_suggested` records, same `UsageCategory.ToolSelection` ledger entry.
-- `harness/Port.ts` `AiSignalHarness.run`: `recallInto` -> `catalogueInto` -> `signals`.
+- New `packages/agent/src/harness/Catalog.ts` exporting `prepareExternalSkills(context, step)`. It restores declared tools for previously loaded skills, then runs `new CatalogCheck({ picks: "skills" })` when `catalogue.select` is enabled and the harness reports `capabilities.graph === false`, and does nothing otherwise. Same `skip_when_at_most` shortcut, same `catalog_selected` / `skills_suggested` records, same `UsageCategory.Context` / `UsagePart.ToolSelection` ledger entry.
+- `harness/Port.ts` `AiSignalHarness.run`: `recallInto` -> `prepareExternalSkills` -> `signals`.
 - Cost: one model call per external turn when there are more candidates than `skip_when_at_most`; none when the shortcut applies or the aspect is off.
 
 ### 4. Skills: one loader, no directories (D4)
@@ -116,6 +116,6 @@ AFTER (external turn, replay_history off)
 ## Known limits
 
 - **One-turn lag on external harnesses.** `startServing` captures the tool list once (`tools/Serve.ts:129`), so a skill loaded through our `skills` tool during turn N has its tools in `step.toolset.specs`, and offered over MCP, from turn N+1. The loop still loads them inside the same turn.
-- A `progressive` agent's external pick also takes unloaded MCP tools (never a skill's tools); a normal agent has every offered tool loaded, so its pick is skills-only in practice.
+- External catalogue selection suggests skills only, including for progressive agents. It never loads tools.
 - Switching harness stays consistent: the transcript is ours and whole; a `replay_history: true` turn can still replay it.
 - Turning `replay_history` on brings the replay compaction back, with its `summaries.turn` calls.

@@ -1,4 +1,11 @@
 import { assertNever } from "@agent-harness/protocol/Never";
+import { OPERATIONS } from "@agent-harness/core/Authoring";
+import { operationSettings, type OperationsSettings } from "../../records/Settings";
+
+/** Whether a new external session receives earlier conversation history. */
+export function replayHistoryOf(operations: OperationsSettings | undefined): boolean {
+  return operationSettings(operations, OPERATIONS["compaction.context"].id).options.replay_history === true;
+}
 
 export const CompactTriggerMode = {
   Window: "window",

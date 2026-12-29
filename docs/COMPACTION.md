@@ -16,7 +16,7 @@ message plus an `AiSummarized` record that names the messages it `covers`.
 
 `defaultGraph()` has one `Compact` node in front of every model call. So every run of our loop uses it: chat, other session
 types, registry agents, inline delegates, catalog delegates and `/compact`. An external harness compacts its own session;
-the history we replay into a new one goes through the same pass (see [External harnesses](#external-harnesses)).
+history replay is off by default, and enabling it sends history into a new one through the same pass (see [External harnesses](#external-harnesses)).
 The settings are read at run time. A child session uses the compaction settings of its parent, unless it sets its own.
 
 ## When it starts
@@ -99,7 +99,7 @@ each turn. A run with no session (`conversationGraph()` alone) keeps both in its
 | Where | What |
 |---|---|
 | `operations.compaction.enabled` | the switch of automatic compaction. On by default |
-| `operations.compaction.operations.context.options` | `trigger_mode`, `trigger_ratio`, `trigger_tokens`, `recent_tokens` (8000), `long_turn_tokens` (8000), `block_max_tokens` (4000) |
+| `operations.compaction.operations.context.options` | `trigger_mode`, `trigger_ratio`, `trigger_tokens`, `recent_tokens` (8000), `long_turn_tokens` (8000), `block_max_tokens` (4000), `replay_history` (false; external harnesses only) |
 | `operations.compaction.operations.context` | the executors, prompt and token budget of the block call |
 | `operations.summaries.operations.turn` | the executors, prompt and budget of the turn summary |
 | `registryAgent(ctx, { compaction: false })` | switches it off for that agent |
@@ -110,36 +110,43 @@ The schema still accepts the older options (`over_ratio`, `summarize_over_tokens
 
 ## External harnesses
 
-An external harness runs its own loop and manages compaction. When the host opens a new harness session, `conversationPrompt`
-packages the instructions, eligible prior messages, recalled memory, and the current request.
+An external harness (`claude_code`, `pi`, `codex`, `grok`, `antigravity`) runs its own loop and manages its own compaction.
+By default, the host sends instructions, inline skills, recalled memory, notes, catalogue-picked skill suggestions and the
+current message. It sends no earlier conversation history. `compactedForReplay` returns without running `compactStep`, so
+replay makes no `summaries.turn` or `compaction.context` model calls and creates no compact block.
 
-- The conversation in that prompt is **what a model would be shown** (`aiAgentContextSentMessages`): a summary our own loop wrote
-  in an earlier turn stands in for the messages it covers. Before this audit it was the raw transcript, so a session that moved
-  from our loop to a CLI sent the covered messages **and** the summary (the earlier conversation twice).
-- Only what was **said** is replayed (user and assistant text), not tool traffic. Stored text attachments in those messages are
-  inlined as labelled text (and their attachment link becomes the label); a file that cannot be read keeps its link with a
-  short note instead of failing the turn.
-- History that fits is replayed whole, with no model call. It fits when the whole prompt is at or under the trigger of the
-  harness's model (`compactionLimits`, with the model's limits; 200,000 when they are unknown). A character limit of the
-  harness (Codex) lowers that trigger.
-- History that does not fit is compacted first (`harness/cli/Replay.ts`, the same pass as the loop's): a stored compact
-  block and the stored turn summaries are used again; the newest content stays, up to three quarters of the trigger less
-  the block and the rest of the prompt; long turns that leave and have no summary get one, oldest first; short turns go in
-  as their first and last message. The turn gets the same records and "Context compacted" row as in our loop. Summaries,
-  memories and the block are stored, so a later switch of harness, or a turn in our loop, does not pay for a turn twice.
-- What still cannot go under the hard limit (a failed call, or one huge message), and everything with compaction off, is
-  dropped oldest first with a note. A compact block is kept before any other message.
-- Instructions, skills, recalled memory, notes and the current request take precedence.
-- Codex and ACP sessions that resume a native conversation use the history already held by the harness. The host replays earlier chat
-  when it starts a new native conversation.
-- A session that switches harness between turns is therefore consistent: the transcript is ours and whole; each harness is shown
-  the part it needs.
+- **Memory stays the same.** Recall is unjudged and injected per turn; `memory.extract` still runs after every external turn.
+- **Skills use our loader.** The existing `catalogue.select` operation picks skill suggestions only, never tools. External
+  harnesses load a skill through our `skills` tool over MCP, including Claude Code and Pi; the host writes no skill directories
+  and does not use the CLI's native skill loader. A skill's tools load only after the skill is loaded. The MCP host fixes its
+  tool list when it opens, so those tools are offered to an external harness from the next turn.
+- **Replay is optional.** Set `operations.compaction.operations.context.options.replay_history` to `true` to restore history
+  replay and compaction for a new native session. Its default is `false`; `replayHistoryOf` reads the setting for both the
+  prompt and the replay compaction gate. Resumed native sessions are unchanged: they already hold their history and receive
+  no replay, even with this setting on.
+
+With replay on:
+
+- The conversation is what a model would be shown (`aiAgentContextSentMessages`): a stored compact block replaces the
+  messages it covers. Only user and assistant text is replayed, not tool traffic. Stored text attachments are inlined as
+  labelled text; an unreadable file keeps its link with a short note instead of failing the turn.
+- History that fits is replayed whole, with no model call. The trigger uses the harness model's `compactionLimits` (a
+  200,000-token input limit when unknown), lowered by a harness character limit where present (Codex).
+- History over the trigger goes through the loop's compaction pass (`harness/cli/Replay.ts`). Stored blocks and turn summaries
+  are reused; departing long turns without summaries get them, oldest first, and short turns use their first and last message.
+  The newest content stays within three quarters of the trigger less the block and the rest of the prompt. The turn gets the
+  same records and "Context compacted" row as our loop; summaries and the block are stored for later turns and harness switches.
+- History that still exceeds the hard limit, or history with automatic compaction off, is dropped oldest first with a note.
+  A compact block is kept before other history. Instructions, skills, recalled memory, notes and the current request take precedence.
+
+The transcript remains whole when switching harnesses. Turning replay on can still replay it; turning it off leaves native
+session history and memory handling to their existing paths.
 
 ## In the app
 
 Settings > Sessions has nine views: General, Title, Decisions, Memory, Summaries, Compaction, Catalogue, Hooks, Archived (`features/operations/View.ts`). A header (`features/settings/SessionsHeader.tsx`) stays at the top while the page scrolls: the view switch with a YAML switch, then, on the settings views, a search box, the session type and its history. It is opaque and ends in a feather, not a border. Save is in a footer that stays at the bottom.
 
-- **Compaction** holds the compaction section (the switch, `trigger_mode`, `trigger_ratio` as a percentage or `trigger_tokens`, `recent_tokens`, `long_turn_tokens`, `block_max_tokens`) and the model, token limit and prompt of `compaction.context`. **Summaries** shows `summaries.turn` (switch, model, token limit, prompt; no timing) and, folded below it, `summaries.commit` (the commit message of the Git panel). **Memory** holds the memory section.
+- **Compaction** holds the compaction section (the automatic compaction switch, **Replay history to external harnesses** (off by default), `trigger_mode`, `trigger_ratio` as a percentage or `trigger_tokens`, `recent_tokens`, `long_turn_tokens`, `block_max_tokens`) and the model, token limit and prompt of `compaction.context`. **Summaries** shows `summaries.turn` (switch, model, token limit, prompt; no timing) and, folded below it, `summaries.commit` (the commit message of the Git panel). **Memory** holds the memory section.
 - **Search** filters the rows of every settings tab together (`SettingsSearchContext` in `Group.tsx`): a row stays when its label or description holds the text, a category whose title matches keeps all its rows, and a category with no row left is hidden. Escape clears it.
 
 ## In the chat

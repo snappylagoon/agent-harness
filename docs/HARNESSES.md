@@ -210,16 +210,22 @@ Facts behind it:
   something that can change things and nobody can approve. The executable is `command` or `Bun.which(executable)`. The version
   is checked once per harness instance: via `versionArgv` (Pi, Codex run `--version`, two tries of 20 s), or from the stream
   (Claude Code's `system/init`). A version not starting with a `recordedAgainst` prefix is refused.
-- **Starting**: state goes in `stateDir` if given (kept across turns) else a `mkdtemp` scratch dir removed afterwards. The agent's
-  skills are written as directories into the binding's `skillsHome`. `AiCliHost.open()` serves our tools over a local MCP
-  endpoint and writes its config to a file (the token is never in an argument).
-- **Replay bound.** The prompt on stdin is built by `conversationPrompt` (`cli/Prompt.ts`): instructions, the conversation
-  before this turn (user and assistant text only, not earlier tool traffic), recalled facts, the user's message. Before it is
-  rendered, stored text attachments in those messages are resolved into their labelled text part (same 100,000-character cap
-  and escaping as the model path) and their `[name](attachment:<id>)` link becomes the label; a file that cannot be read
-  keeps its link and gets a short note instead of failing the turn. The recorded messages keep the `stored_file` reference.
+- **Starting**: state goes in `stateDir` if given (kept across turns) else a `mkdtemp` scratch dir removed afterwards.
+  `AiCliHost.open()` serves our tools, including `skills`, over a local MCP endpoint and writes its config to a file (the token
+  is never in an argument). No skill directories are written. External harnesses load skills through our `skills` tool,
+  including Claude Code and Pi, instead of the CLI's native skill loader. A skill's tools load only after the skill is loaded;
+  the MCP list is fixed when the host opens, so those tools are offered from the next turn.
+- **Replay bound.** `conversationPrompt` (`cli/Prompt.ts`) sends instructions, inline skills, recalled memory, notes,
+  catalogue-picked skill suggestions and the current message. `catalogue.select` picks skills only, never tools. By default,
+  no earlier history is replayed and no replay compaction or turn-summary calls run. Set
+  `operations.compaction.operations.context.options.replay_history` to `true` to restore replay for new native sessions:
+  user and assistant text only, compacted when it does not fit (see [COMPACTION.md](COMPACTION.md#external-harnesses)).
+  Resumed native sessions receive no replay with either setting. Memory recall stays unjudged, and memory extraction still
+  runs after every external turn. Stored text attachments in the current turn (also in history when replay is on) are resolved
+  into their labelled text part (same 100,000-character cap and escaping as the model path); their `[name](attachment:<id>)`
+  link becomes the label. An unreadable file keeps its link with a short note; recorded messages keep the `stored_file` reference.
   Current-message PNG, JPEG, GIF and WebP images use Codex data URLs, Claude Code image blocks in a single JSON frame followed by EOF, Pi temporary `@file` arguments, or ACP image blocks when the peer advertises image support. Codex and ACP also resolve images on steering messages. History replay stays text-only. Pi temporary images are removed when the invocation ends.
-  Replay keeps the newest complete messages within the model and compaction budgets. All CLI bindings use the local
+  When enabled, replay keeps the newest complete messages within the model and compaction budgets. All CLI bindings use the local
   `o200k_base` tokenizer for prompt text. A provider with a different vocabulary may report a different count.
   Codex also limits the assembled input to 1,048,576 characters. The current request, instructions, skills and notes
   take precedence over history. The omission notice appears only when it fits. If the current input alone exceeds
@@ -272,7 +278,7 @@ A person's refusal ends the turn (`cancel`), as for the other CLI harnesses. The
 |---|---|---|---|---|---|---|
 | Who runs the loop | our graph (`InternalHarness`) | `claude -p --output-format stream-json` process | `pi --mode json` process | `codex app-server` process: JSON-RPC both ways on stdio | `grok agent stdio` process, over ACP (`AcpHarness`, `GROK_DIALECT`) | `agy acp` process, over ACP (`AcpHarness`, `ANTIGRAVITY_DIALECT`) |
 | Who owns the tools | our tool runtime | the CLI's built-ins (`Bash`, `Read`, `Edit`, ... for a coding turn) plus ours over MCP (`mcp__agha__<tool>`) | the CLI's built-ins (`read`, `bash`, `edit`, ...) plus ours via the `pi_agha_mcp.ts` extension (Pi has no MCP) | the CLI's `shell` and `apply_patch` plus ours over MCP (`enabled_tools`: every offered tool of ours; approval stays server-side) | the agent's own tools plus ours over MCP (`agha`); we report them as signals. v1 gives it no client file or terminal methods | the agent's own tools plus ours over MCP (`agha`), as for `grok` |
-| Sessions / history | our records; the graph holds the transcript; `suspend` and `resume` supported | prompt rebuilt from our records each turn (replay follows the Settings compaction budget). With `stateDir` the CLI keeps its session (`persist`; `sessionId`/`resume` options; needs a UUID and the same absolute cwd) | same replay; with `stateDir`, `--session-id` keeps/resumes Pi's session | same replay for a new thread; **resume supported**: `options.resume` is sent as `thread/resume` | `session/new`, or `session/load` to resume (UNCONFIRMED until the live gate) | as `grok` (UNCONFIRMED until the live gate) |
+| Sessions / history | our records; the graph holds the transcript; `suspend` and `resume` supported | no history replay by default; `replay_history: true` enables bounded, compacted replay for new native sessions. With `stateDir` the CLI keeps its session (`persist`; `sessionId`/`resume` options; needs a UUID and the same absolute cwd) | same replay setting; with `stateDir`, `--session-id` keeps/resumes Pi's session | same replay setting for a new thread; **resume supported**: `options.resume` is sent as `thread/resume`, with no history replay | same replay setting for `session/new`; `session/load` resumes without replay (UNCONFIRMED until the live gate) | as `grok` (UNCONFIRMED until the live gate) |
 | Streaming | graph emits `model.delta` | partial messages (`--include-partial-messages`) become text and reasoning deltas | `text_delta`, `thinking_delta`, tool-call start events | `item/agentMessage/delta` and the reasoning deltas | `session/update` chunks become text and reasoning deltas | as `grok` |
 | Input transport | n/a | stream-json frames on an open stdin (prompt and live steers) | one-shot string stdin; no `inputFrames` | JSON-RPC on stdio (`codex app-server`) | ACP `session/prompt` | ACP `session/prompt` |
 | Approvals | `hold` | `hold` for our tools: `--permission-prompt-tool` asks us; `--allowedTools` lists what runs unasked; a PreToolUse hook on `Bash` enforces command rules. On the ambient route the person's own `~/.claude` settings also apply | `hold`: the extension blocks any tool the person did not approve, fails closed | `hold`: `approvalPolicy: on-request`; server requests go to `AiCliHost.approve` (a yes is `accept`, a refusal cancels the turn) | `hold`: `session/request_permission` is put to the person | `hold`: as `grok` |
@@ -490,7 +496,7 @@ For either route, a **subscription harness** also needs these (the plan, "Parts"
 For another **coding CLI** on the binding route (extends `docs/MODEL_GATEWAY.md` "How to add another CLI"):
 
 1. **Binding**: `packages/harnesses/src/bindings/<Cli>.ts` implementing `IAiCliBinding` (`cli/Harness.ts`): `name`, `executable`,
-   `recordedAgainst`, `versionArgv`/`versionEnv`, `argv`, `route`, `hostArgv`, `hostEnv`, `skillsHome`, `skillsArgv`, `prompt`
+   `recordedAgainst`, `versionArgv`/`versionEnv`, `argv`, `route`, `hostArgv`, `hostEnv`, `prompt`
    (use `conversationPrompt`), optional `inputFrames` (newline-delimited writable stdin; omitted => one-shot string stdin),
    `parse(line)`, plus the `IAiCliNaming` members (`server`, `callIdKey`, `cliTool`, `plain`). If the
    CLI can only talk one vendor API, return `modelEndpoint: true` from `route` and implement `startModelEndpoint`
@@ -526,7 +532,7 @@ All from code or `docs/MODEL_GATEWAY.md`.
 - **No graph, routing or forced tool choice** on CLI harnesses; step budget is judged when the CLI's model call starts (Claude
   also gets `--max-turns`; Pi has no equivalent); `maxCostUsd` counts priced tokens only, the vendor's cost is information.
 - **Results are text**: an image or blob a CLI returns becomes a string; a failed turn keeps the error message, not stderr.
-- **Context**: the CLI compacts its own history; the next turn replays only what was said, bounded by the [compaction settings](COMPACTION.md).
+- **Context**: the external harness compacts its own history. Earlier chat is not replayed by default; `replay_history: true` restores bounded replay and host compaction for new native sessions (see [compaction settings](COMPACTION.md#external-harnesses)). Resumed sessions never receive replay. Skill tools become available over MCP from the turn after the skill is loaded, because the host fixes its tool list when it opens.
 - **Safe use**: give CLI harnesses only agents with someone to approve; a CLI that could write is not started without one.
 - **Capabilities.** `claude_code` has `CLAUDE_CODE_CAPABILITIES` and `pi` has `CLI_CAPABILITIES` (both `approvals: "hold"`); Codex has its own, `CODEX_CAPABILITIES` (approvals `hold`, over its app-server requests).
 - **Codex**: `codex-cli 0.178.` and the installed `0.177.4` are recorded; a real account turn on 0.177.4 passed through the managed engine bundle ([report](specs/reports/2026-12-18-codex-account-runtime.md)). The desktop mounts Codex with `allowAmbientLogin: true`, keeps its selected runtime/home references and discovers native models through `account/read` and `model/list`. Account turns use the native model settings hook on `IAiHarness`, bypassing the gateway catalogue; explicit gateway routes elsewhere keep their temporary `CODEX_HOME`. The turn's usage is attached to its last message; one process serves one turn, with the thread on disk. A call of our tools over MCP by real Codex was run against a scripted model (`tests/agent/CodexMcpTools.test.ts`). The `item/tool/call`, `item/tool/requestUserInput`, `mcpServer/elicitation/request`, token refresh and legacy approval requests are answered "method not found". `turn/interrupt` is sent when time runs out; cancellation kills the tree. Live account approval, cancellation and resume remain unverified.

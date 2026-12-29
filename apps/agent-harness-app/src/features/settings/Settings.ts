@@ -47,6 +47,7 @@ export const COMPACTION_TOKENS_PATH = `${COMPACTION_OPTIONS_PATH}.trigger_tokens
 export const COMPACTION_RECENT_PATH = `${COMPACTION_OPTIONS_PATH}.recent_tokens`;
 export const COMPACTION_LONG_TURN_PATH = `${COMPACTION_OPTIONS_PATH}.long_turn_tokens`;
 export const COMPACTION_BLOCK_PATH = `${COMPACTION_OPTIONS_PATH}.block_max_tokens`;
+export const COMPACTION_REPLAY_HISTORY_PATH = "operations.compaction.operations.context.options.replay_history";
 export const TURN_SUMMARY_ENABLED_PATH = "operations.summaries.operations.turn.enabled";
 
 export const COMPACTION_DEFAULTS = OPERATIONS["compaction.context"].optionDefaults;

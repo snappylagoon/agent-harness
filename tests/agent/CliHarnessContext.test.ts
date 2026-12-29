@@ -9,6 +9,7 @@ import {
   continuedConversationPromptResolved,
   conversationPrompt,
   conversationPromptResolved,
+  promptContextResolved,
   replaySizes,
 } from "@agent-harness/agent";
 import {
@@ -21,14 +22,27 @@ import {
   storedFileTextPart,
   type IAiFileResolver,
 } from "@agent-harness/core";
-import { CodexBinding } from "@agent-harness/harnesses";
+import { AiAgent } from "@agent-harness/agent/Agent";
+import { AiSignalHarness } from "@agent-harness/agent/harness/Port";
+import { AiCliHost } from "@agent-harness/agent/harness/cli/Host";
+import type { IAiHarnessServices } from "@agent-harness/agent/harness/Services";
+import type { AiAgentContext } from "@agent-harness/agent/records/Context";
+import { aiHarnessEnd, aiModelStarted, aiModelFinished, aiToolStarted, aiToolEnded } from "@agent-harness/agent/harness/Signals";
+import { AiTurnOutcome } from "@agent-harness/agent/records/Outcome";
+import { SKILLS_TOOL } from "@agent-harness/agent/tools/BuiltinNames";
+import { AiToolAccess } from "@agent-harness/agent/tools/Contract";
+import { LocalRuntime } from "@agent-harness/agent/tools/Local";
+import { z } from "zod";
+import { CodexBinding, PiBinding } from "@agent-harness/harnesses";
 import { CodexModelRouteKind } from "@agent-harness/harnesses/codex/Protocol";
-import { registryAgent } from "@agent-harness/plugin-agent/Host";
+import { configureAgentBindings, registryAgent } from "@agent-harness/plugin-agent";
+import { agentBindings } from "@agent-harness/host/WaveSixBindings";
 import type { Context } from "@agent-harness/kernel";
-import { agentContext, user } from "./EngineSupport";
+import { agentContext, user, ScriptedGenerator, answer, toolCall } from "./EngineSupport";
 
 describe("registryAgent", () => {
   function registryContext(seen: { id: string; options: Readonly<Record<string, unknown>> }[] = []): Context {
+    configureAgentBindings(agentBindings);
     return {
       harnessRouter: {
         harnessFor: async (id: string, options: Readonly<Record<string, unknown>>) => {
@@ -43,7 +57,9 @@ describe("registryAgent", () => {
       skills: { list: () => [] },
       prompts: { get: () => undefined, list: () => [] },
       effect: () => undefined,
-      get: () => undefined,
+      get(this: { harnessRouter: unknown }, name: string) {
+        return name === "harnessRouter" ? this.harnessRouter : undefined;
+      },
     } as unknown as Context;
   }
 
@@ -65,6 +81,11 @@ describe("registryAgent", () => {
   });
 });
 
+function replayContext(...args: Parameters<typeof agentContext>) {
+  const context = agentContext(...args);
+  return { ...context, settings: { ...context.settings, operations: { compaction: { operations: { context: { options: { replay_history: true } } } } } } };
+}
+
 describe("conversationPrompt context forwarding", () => {
   const settings = AiResolvedTextSettingsSchema.parse({ modelId: "fake:model", maxOutputTokens: 1024 });
 
@@ -77,7 +98,7 @@ describe("conversationPrompt context forwarding", () => {
     ["unknown window with default settings", undefined, true],
   ] as const)("replays the history that fits the %s", (_name, limits, includesOld) => {
     const old = "Earlier detail. " + "word ".repeat(52_000);
-    const context = agentContext([user("old", old), user("recent", "Recent detail."), user("now", "Current request.")], { turnLength: 1 });
+    const context = replayContext([user("old", old), user("recent", "Recent detail."), user("now", "Current request.")], { turnLength: 1 });
     const prompt = conversationPrompt(context, limits);
     expect(prompt.includes("Earlier detail.")).toBe(includesOld);
     expect(prompt).toContain("Recent detail.");
@@ -88,7 +109,7 @@ describe("conversationPrompt context forwarding", () => {
     { trigger_mode: "every_tokens" as const, trigger_tokens: 10_000 },
     { trigger_ratio: 0.3 },
   ])("unknown models apply compaction settings to replay %j", (options) => {
-    const context = agentContext([user("old", "word ".repeat(60_000)), user("now", "Current request.")], { turnLength: 1 });
+    const context = replayContext([user("old", "word ".repeat(60_000)), user("now", "Current request.")], { turnLength: 1 });
     const settings = { ...context.settings, operations: { compaction: { operations: { context: { options } } } } };
     const sizes = replaySizes({ ...context, settings }, undefined);
     expect(sizes.sizeOf(context)).toBeGreaterThan(sizes.limits.trigger);
@@ -96,7 +117,7 @@ describe("conversationPrompt context forwarding", () => {
 
   test("the current request takes priority over replay on a small model", () => {
     const request = "Current request. " + "word ".repeat(2_000);
-    const context = agentContext([user("old", "Earlier detail. " + "word ".repeat(2_000)), user("now", request)], { turnLength: 1 });
+    const context = replayContext([user("old", "Earlier detail. " + "word ".repeat(2_000)), user("now", request)], { turnLength: 1 });
     const prompt = conversationPrompt(context, { maxPromptTokens: 4_000, maxOutputTokens: 200 });
     expect(prompt).not.toContain("Earlier detail.");
     expect(prompt.endsWith(request)).toBe(true);
@@ -104,7 +125,7 @@ describe("conversationPrompt context forwarding", () => {
 
   test.each(["account", "gateway"])("Codex %s bounds replay independently of a large token window", (route) => {
     const current = "Continue the implementation.";
-    const context = agentContext([
+    const context = replayContext([
       user("old", "oldest " + "word ".repeat(120_000)),
       user("recent", "recent " + "word ".repeat(100_000)),
       user("now", current),
@@ -121,7 +142,7 @@ describe("conversationPrompt context forwarding", () => {
   });
 
   test("all CLI replay tokenizes dense input and treats special token spellings as literal text", () => {
-    const context = agentContext([user("old", " a".repeat(3000)), user("now", "<|endoftext|>")], { turnLength: 1 });
+    const context = replayContext([user("old", " a".repeat(3000)), user("now", "<|endoftext|>")], { turnLength: 1 });
     const prompt = conversationPrompt(context, { maxPromptTokens: 3000 });
     expect(prompt).toContain("1 earlier messages are left out");
     expect(prompt.endsWith("<|endoftext|>")).toBe(true);
@@ -129,15 +150,23 @@ describe("conversationPrompt context forwarding", () => {
 
   test("Codex drops even the omission notice when the current request fills the character limit", () => {
     const current = "x".repeat(1_048_576);
-    const context = agentContext([user("old"), user("now", current)], { turnLength: 1 });
+    const context = replayContext([user("old"), user("now", current)], { turnLength: 1 });
     const prompt = new CodexBinding().prompt(context, { contextTokens: 1_050_000 });
     expect(prompt.length).toBe(current.length);
     expect(prompt === current).toBe(true);
   });
 
+  test.each([false, true])("Pi only replays into a new native session (resuming: %s)", (resuming) => {
+    const binding = new PiBinding();
+    const context = replayContext([user("old", "Earlier detail."), user("now", "Current request.")], { turnLength: 1 });
+    const options = { persist: true, ...(resuming ? { resume: "native-session" } : {}) };
+    expect(binding.replayRequest(context, undefined, options) === null).toBe(resuming);
+    expect(binding.prompt(context, undefined, options).includes("Earlier detail.")).toBe(!resuming);
+  });
+
   test.each([false, true])("Codex account replay follows the native variant (resuming: %s)", (resuming) => {
     const old = user("old", "Earlier detail. " + "word ".repeat(52_000));
-    const context = agentContext([old, user("now", "Current request.")], { turnLength: 1 });
+    const context = replayContext([old, user("now", "Current request.")], { turnLength: 1 });
     const prompt = new CodexBinding().prompt(context, undefined, {
       codexRoute: { kind: CodexModelRouteKind.Account, modelId: "gpt-6-luna" },
       ...(resuming ? { resume: "native-thread" } : {}),
@@ -194,6 +223,44 @@ describe("conversationPrompt context forwarding", () => {
   });
 });
 
+test.each([
+  { name: "computer-use", progressive: false, allowedTools: null },
+  { name: "desktop-helper", progressive: true, allowedTools: ["computer_apps"] },
+])("external skill $name is suggested without its body or tools until loaded", async ({ name, progressive, allowedTools }) => {
+  const skill = AiSkillSchema.parse({ name, allowedTools, description: "Use the desktop", template: "SECRET BODY", directory: "", loading: "on_demand" });
+  const runtime = new LocalRuntime();
+  runtime.tool({ name: "computer_apps", description: "List apps", input: z.object({}), access: AiToolAccess.Read, run: () => "apps" });
+  class Probe extends AiSignalHarness {
+    readonly prompts: string[] = [];
+    readonly offers: boolean[] = [];
+    override async *signals(context: AiAgentContext, step: IAiHarnessServices) {
+      this.prompts.push(conversationPrompt(context));
+      const host = new AiCliHost(new CodexBinding(), step, [], { context });
+      this.offers.push(host.offers("computer_apps"));
+      try {
+        if (this.prompts.length === 1) {
+          const call = toolCall(SKILLS_TOOL, { id: "load-skill", input: { skill_name: skill.name } });
+          yield aiModelStarted(step.ids(), context.settings.modelId);
+          yield aiModelFinished(call);
+          yield aiToolStarted("load-skill");
+          yield aiToolEnded("load-skill", await host.call(SKILLS_TOOL, { skill_name: skill.name }, "load-skill"));
+        }
+        yield aiHarnessEnd(AiTurnOutcome.Completed);
+      } finally {
+        await host.aclose();
+      }
+    }
+  }
+  const harness = new Probe();
+  const agent = new AiAgent("probe", { model: "test:m", client: new ScriptedGenerator(answer("unused")), tools: runtime, skills: [skill], progressive, harness, settings: { operations: { catalogue: { enabled: true, options: { skip_when_at_most: 1 } } } } });
+  const first = await agent.request("list desktop apps");
+  await agent.request("list again", { previous: first });
+  expect(harness.prompts[0]).toContain(`Skills that may fit this request:
+- ${name}: Use the desktop`);
+  expect(harness.prompts[0]).not.toContain("SECRET BODY");
+  expect(harness.offers).toEqual([false, true]);
+});
+
 describe("conversationPrompt with a stored text attachment", () => {
   const attached = AiMessageSchema.parse({
     id: "u1",
@@ -222,6 +289,19 @@ describe("conversationPrompt with a stored text attachment", () => {
     expect(prompt).not.toContain("](attachment:file_1)");
     expect(context.messages[0]!.content[1]).toMatchObject({ kind: "file", source: { kind: "stored_file", fileId: "file_1" } });
     expect(conversationPrompt(context)).not.toContain(fileBlock);
+  });
+
+  test.each([false, true])("earlier attachments resolve only with replay enabled (%s)", async (replayHistory) => {
+    const base = agentContext([attached, user("now", "Current request")], { turnLength: 1 });
+    const context = { ...base, settings: { ...base.settings, operations: { compaction: { options: { replay_history: replayHistory } } } } };
+    const calls: string[] = [];
+    const resolved = await promptContextResolved(context, { resolve: async (ref, capabilities) => {
+      calls.push(ref.source.fileId);
+      return inlined.resolve(ref, capabilities);
+    } });
+    expect(calls).toEqual(replayHistory ? ["file_1"] : []);
+    expect(resolved.messages[0]!.content[1]?.kind).toBe(replayHistory ? "text" : "file");
+    expect(resolved.turn.messages[0]?.id).toBe("now");
   });
 
   test("the continued prompt inlines it too", async () => {

@@ -27,7 +27,7 @@ const SMALL = { contextTokens: 4_500, maxOutputTokens: 500 };
 const LARGE = { contextTokens: 200_000 };
 
 const operations = OperationsSettingsSchema.parse({
-  compaction: { operations: { context: { options: { long_turn_tokens: 800, block_max_tokens: 300, recent_tokens: 1_500 } } } },
+  compaction: { operations: { context: { options: { replay_history: true, long_turn_tokens: 800, block_max_tokens: 300, recent_tokens: 1_500 } } } },
 });
 
 /** A context whose last message is the request of the running turn. */
@@ -71,6 +71,17 @@ const HISTORY = [...exchange(1), ...exchange(2), ...exchange(3, "short"), ...exc
 const said = (generator: ScriptedGenerator, at: number): string => chatSaid(generator.requests[at]!).map((one) => one.text).join("\n");
 
 describe("history replayed to an external harness", () => {
+  test("default: no replay, model call or compaction signal", async () => {
+    const base = contextOf(HISTORY, "now");
+    const context = { ...base, settings: { ...base.settings, operations: {} } };
+    const generator = new ScriptedGenerator(answer("unused"));
+    const made = await replay(generator, context, session(5).host, SMALL);
+    expect(generator.calls).toBe(0);
+    expect(made.signals).toEqual([]);
+    expect(made.context).toBe(context);
+    expect(made.prompt).toBe("Go on.");
+  });
+
   test("it fits: the whole history, no model call", async () => {
     const generator = new ScriptedGenerator(answer("unused"));
     const made = await replay(generator, contextOf(HISTORY, "now"), session(5).host, LARGE);

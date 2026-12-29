@@ -59,6 +59,26 @@ export function sessionsSettingsTests(): void {
       });
     });
 
+    test("replay history to external harnesses defaults off and saves the operation option", async () => {
+      const { view, connection } = open(COMPACTION_VIEW);
+      const compaction = await waitFor(() => view.getByRole("region", { name: "Compaction" }));
+      const toggle = within(compaction).getByRole("switch", { name: "Replay history to external harnesses" });
+      expect(toggle.getAttribute("aria-checked")).toBe("false");
+      for (const enabled of [true, false]) {
+        fireEvent.click(view.getByRole("switch", { name: "Replay history to external harnesses" }));
+        const save = view.getByRole("button", { name: "Save settings" });
+        await waitFor(() => expect(save.hasAttribute("disabled")).toBe(false));
+        fireEvent.click(save);
+        await waitFor(async () => {
+          const code = (await connection.client.sessionTypes.list({})).items[0]!.code;
+          const config = (await connection.client.sessionTypes.settings.get({ code })).settings?.config as { operations?: { compaction?: { operations?: { context?: { options?: { replay_history?: boolean } } } } } } | undefined;
+          expect(config?.operations?.compaction?.operations?.context?.options?.replay_history).toBe(enabled);
+        });
+        await waitFor(() => expect(view.getByRole("button", { name: "Save settings" }).hasAttribute("disabled")).toBe(false));
+        expect(view.getByRole("switch", { name: "Replay history to external harnesses" }).getAttribute("aria-checked")).toBe(String(enabled));
+      }
+    });
+
     test("the token trigger replaces the percentage, and Save waits for the number", async () => {
       const { view } = open(COMPACTION_VIEW);
       const compaction = await waitFor(() => view.getByRole("region", { name: "Compaction" }));

@@ -166,6 +166,7 @@ const ENTRIES = [
     inherits: true,
     options: CompactionOptionsSchema,
     optionDefaults: {
+      replay_history: false,
       trigger_mode: TRIGGER_MODE.Window,
       trigger_ratio: 0.95,
       recent_tokens: 8_000,

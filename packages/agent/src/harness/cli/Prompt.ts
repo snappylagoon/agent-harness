@@ -10,11 +10,12 @@ import { AiFileMedium } from "@agent-harness/core/Authoring";
 import type { AiAgentContext } from "../../records/Context";
 import type { IAiHarnessServices } from "../Services";
 import { promptTokens } from "@agent-harness/core/Authoring";
-import { compactionLimitsOf, type CompactionLimits } from "../../default/compaction/Budget";
+import { replayHistoryOf, compactionLimitsOf, type CompactionLimits } from "../../default/compaction/Budget";
 import { operationSettings } from "../../records/Settings";
 import { DEFAULT_CONTEXT_TOKENS } from "../../default/Defaults";
 import { aiAgentContextSentMessages } from "../../records/Context";
 import { STEP, recalledIn, summariesOf } from "../../records/Messages";
+import { skillsSuggestedIn } from "../../records/Catalog";
 import { recalledText } from "../../records/Recall";
 import { aiSkillRender, aiSkillRendersWithoutInputs } from "../../skills/Skill";
 
@@ -122,11 +123,12 @@ async function resolvedStoredContext(
   files: IAiFileResolver | null | undefined,
   images: boolean,
 ): Promise<AiAgentContext> {
-  if (files === null || files === undefined || !carriesStoredFile(context.messages)) {
+  const source = replayHistoryOf(context.settings.operations) ? context.messages : context.turn.messages;
+  if (files === null || files === undefined || !carriesStoredFile(source)) {
     return context;
   }
-  const start = context.messages.length - context.turn.messages.length;
-  const current = images ? context.messages[start]?.content : undefined;
+  const start = source.length - context.turn.messages.length;
+  const current = images ? source[start]?.content : undefined;
   const inlined = new Set<string>();
   const safe: IAiFileResolver = {
     async resolve(ref, capabilities) {
@@ -146,7 +148,7 @@ async function resolvedStoredContext(
       return attachmentNotInlined(ref, reason);
     },
   };
-  const resolved = await resolveStoredFiles(context.messages, safe, STORED_FILE_TEXT_CAPABILITIES);
+  const resolved = await resolveStoredFiles(source, safe, STORED_FILE_TEXT_CAPABILITIES);
   if (isAiCallError(resolved)) {
     return context;
   }
@@ -157,7 +159,7 @@ async function resolvedStoredContext(
   });
   return {
     ...context,
-    messages,
+    messages: [...context.messages.slice(0, context.messages.length - source.length), ...messages],
     turn: { ...context.turn, messages: messages.slice(start) },
   } as AiAgentContext;
 }
@@ -214,6 +216,10 @@ function requestParts(context: AiAgentContext): { readonly parts: string[]; read
   const recalled = recalledIn(context.turn.messages);
   if (recalled !== null && recalled.facts.length > 0) {
     parts.push(recalledText(recalled.facts));
+  }
+  const suggested = skillsSuggestedIn(context.turn.messages)?.text;
+  if (suggested) {
+    parts.push(suggested);
   }
   const first = context.turn.messages[0];
   const inTurn = new Set(context.turn.messages.map((m) => m.id));
@@ -288,7 +294,7 @@ export function replaySizes(context: AiAgentContext, limits: CliReplayLimits | u
 export function conversationPrompt(
   context: AiAgentContext,
   limits?: CliReplayLimits,
-  { replayHistory = true, maxInputCharacters = Infinity }: {
+  { replayHistory = replayHistoryOf(context.settings.operations), maxInputCharacters = Infinity }: {
     readonly replayHistory?: boolean;
     readonly maxInputCharacters?: number;
   } = {},

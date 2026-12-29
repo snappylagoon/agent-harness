@@ -1,5 +1,5 @@
 import { OPERATIONS } from "@agent-harness/core/Authoring";
-import { MAX_KEPT_TRIGGER_SHARE } from "../../default/compaction/Budget";
+import { replayHistoryOf, MAX_KEPT_TRIGGER_SHARE } from "../../default/compaction/Budget";
 import { compactStep } from "../../default/nodes/Compact";
 import { aiAgentContextAppended, type AiAgentContext } from "../../records/Context";
 import { operationSettings } from "../../records/Settings";
@@ -27,6 +27,7 @@ export async function* compactedForReplay(
   step: IAiHarnessServices,
   request: CliReplayRequest | null,
 ): AsyncGenerator<AiHarnessSignal, AiAgentContext, undefined> {
+  if (!replayHistoryOf(context.settings.operations)) return context;
   const { emit, hooks } = step;
   if (request === null || emit === undefined || hooks === undefined || !operationSettings(context.settings.operations, OPERATIONS["compaction.context"].id).enabled) {
     return context;

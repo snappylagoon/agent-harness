@@ -8,7 +8,6 @@ import { AiToolAccess, AiToolSpecSchema } from "../../tools/Contract";
 import { ASK_TOOL_APPROVAL } from "../../tools/ServeContract";
 import type { AiServeTools, IAiServedTools } from "../../tools/ServeContract";
 import type { AiAgentContext } from "../../records/Context";
-import { SKILLS_TOOL } from "../../tools/BuiltinNames";
 import { AiHost, READ_ONLY_BUILTINS, failedEnd } from "../Host";
 import type { IAiToolNaming } from "../Host";
 import type { IAiHarnessServices } from "../Services";
@@ -18,7 +17,6 @@ export const CALL_LOADED_TOOL_DESCRIPTION = "Call a tool opened with load_tools.
 export interface IAiCliNaming extends IAiToolNaming {
   readonly server: string;
   readonly callIdKey: string;
-  readonly skillsBuiltin?: string | null;
 }
 
 export type AiHostPlan = {
@@ -55,13 +53,6 @@ export class AiCliHost extends AiHost {
     options: { allowed?: readonly string[]; context?: AiAgentContext | null } = {},
   ) {
     super(naming, step, builtins, options);
-    const native = naming.skillsBuiltin ?? null;
-    const context = options.context ?? null;
-    if (!step.toolset.progressive && context !== null && (context.skills?.length ?? 0) > 0 && native !== null && this.builtins.includes(native)) {
-      this.offeredTools.delete(SKILLS_TOOL);
-      this.specs.delete(SKILLS_TOOL);
-      this.asks.delete(SKILLS_TOOL);
-    }
     if (step.toolset.progressive === true) {
       const relay = AiToolSpecSchema.parse({
         tool: {

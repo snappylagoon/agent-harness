@@ -182,14 +182,6 @@ export class CodexBinding implements IAiCliBinding {
     return plan.token ? { [MCP_TOKEN_ENV]: plan.token } : {};
   }
 
-  skillsHome(scratch: string): string {
-    return join(scratch, "codex", "skills");
-  }
-
-  skillsArgv(_directories: readonly string[]): string[] {
-    return [];
-  }
-
   replayRequest(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): CliReplayRequest | null {
     if (typeof options?.resume === "string" && options.resume !== "") return null;
     const route = options?.codexRoute as CodexModelRoute | undefined;
@@ -199,7 +191,10 @@ export class CodexBinding implements IAiCliBinding {
 
   prompt(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): string {
     const replay = this.replayRequest(context, limits, options);
-    return conversationPrompt(context, replay?.limits, { replayHistory: replay !== null, maxInputCharacters: this.maxInputCharacters });
+    return conversationPrompt(context, replay?.limits, {
+      ...(replay === null ? { replayHistory: false } : {}),
+      maxInputCharacters: this.maxInputCharacters,
+    });
   }
 
   parse(line: string): AiCliEvent[] {

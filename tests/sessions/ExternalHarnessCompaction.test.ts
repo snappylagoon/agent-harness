@@ -1,28 +1,31 @@
 import { expect, test } from "bun:test";
 
-import { AiAgent } from "@agent-harness/agent";
+import { AiAgent, AiSkillSchema } from "@agent-harness/agent";
 import { AiSignalHarness, compactedForReplay, conversationPrompt, type IAiHarnessServices, type AiAgentContext } from "@agent-harness/agent/Authoring";
 import { aiHarnessEnd, aiModelFinished, aiModelStarted, type AiHarnessSignal } from "@agent-harness/agent/harness/Signals";
 import { AiTurnOutcome } from "@agent-harness/agent/records/Outcome";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { AiUsageSchema } from "@agent-harness/core/generation/index";
-import { UsageCategory, usageSourceOf } from "@agent-harness/core/UsageCategory";
+import { OPERATIONS } from "@agent-harness/core/operations/Names";
+import { UsageCategory, UsagePart, usageSourceOf } from "@agent-harness/core/UsageCategory";
 import { textInTextOut } from "@agent-harness/core/models/Capabilities";
-import { StaticAgentSource } from "@agent-harness/sessions/Agents";
-import { newSessionType, newSessionTypeSettings } from "@agent-harness/sessions/records/index";
+import { builtAgent, StaticAgentSource } from "@agent-harness/sessions/Agents";
+import { newSessionType, newSessionTypeSettings, SessionTurnState, TurnEventKind } from "@agent-harness/sessions/records/index";
 import { generate } from "@agent-harness/sessions/services/SessionGeneration";
 import { createSessionEnv } from "@agent-harness/sessions/services/Support";
 import "@agent-harness/sessions/graphs/index";
 import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { fresh, seedSession } from "../db/support";
+import { factWorld } from "./MemorySupport";
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const LIMITS = { contextTokens: 4_500, maxOutputTokens: 500 };
 const long = "word ".repeat(700);
+const skill = AiSkillSchema.parse({ name: "pdf", description: "Read PDF forms", template: "SECRET BODY", directory: "", loading: "on_demand" });
 
-/** A harness that opens a new session of its own on every turn, so it is given the history each time. */
-class Replaying extends AiSignalHarness {
-  override name = "replaying";
+/** A new native session every turn, using the production replay gate. */
+class External extends AiSignalHarness {
+  override name = "external";
   readonly prompts: string[] = [];
 
   override async *signals(context: AiAgentContext, step: IAiHarnessServices): AsyncGenerator<AiHarnessSignal, void, undefined> {
@@ -35,40 +38,49 @@ class Replaying extends AiSignalHarness {
   }
 }
 
-test("on an external harness every turn extracts memories, and no turn is summarised twice", async () => {
+test("external turns extract memories and suggest skills without replay compaction or turn summaries", async () => {
   const made = fresh();
-  const config = { operations: { memory: { enabled: true }, compaction: { operations: { context: { options: { long_turn_tokens: 800, block_max_tokens: 300 } } } } } };
+  const config = { operations: {
+    memory: { enabled: true, options: { visibility: "tenant" }, operations: { recall: { enabled: true, options: { sources: "tenant", min_relevance: 0 } } } },
+    catalogue: { enabled: true },
+    compaction: { operations: { context: { options: { long_turn_tokens: 800, block_max_tokens: 300 } } } },
+  } };
   await made.uow.sessionTypes.add(newSessionType({ code: "chat", name: "Chat" }));
   await made.uow.sessionTypes.addSettings(newSessionTypeSettings({ sessionType: "chat", version: 1, config: config as never, runtime: { graph: "chat", harness: null } }));
+  const world = await factWorld(made);
+  await made.uow.turns.move(world.turn, { kind: TurnEventKind.End, to: SessionTurnState.FinalAnswer });
+  await world.fact("Billing deploys on Fridays.");
   const seeded = await seedSession(made.uow, { ownerId: "ann", tenant: "acme" });
   await made.uow.commit();
 
-  // Every side call gets one answer that reads as facts, as a turn summary and as a compact block.
   const usage = AiUsageSchema.parse({ inputTokens: 1, outputTokens: 1, cost: 0.001 });
-  const side = new ScriptedGenerator(answer(JSON.stringify({ facts: [], memories: [], summary: "SHORTER", left_out: "", keep_messages: [] }), { usage }));
+  const side = new ScriptedGenerator(answer(JSON.stringify({ facts: [], memories: [], skills: ["pdf"], tools: [], reason: "fits" }), { usage }));
   side.capabilities = async () => textInTextOut({ contextTokens: 200_000, outputTokens: 4_000 });
-  const harness = new Replaying();
-  const agents = new StaticAgentSource((_session, _config, commit) => new AiAgent("agent", { model: "test:m", client: side, commit, clock: made.clock, harness }));
+  const harness = new External();
+  const agents = new StaticAgentSource((_session, _config, commit) => builtAgent(new AiAgent("agent", { model: "test:m", client: side, skills: [skill], commit, clock: made.clock, harness }), { definition: { memory_access: { recall: true, scope: { sessionIds: [world.session.id] } } } }));
   const env = createSessionEnv({ uow: made.uow, clock: made.clock, agents, heartbeatSeconds: 0 });
 
   const turns: string[] = [];
   for (const n of [1, 2, 3, 4, 5]) {
-    turns.push((await generate(env, { caller: ann, sessionId: seeded.session.id, message: `question ${n} ${long}` })).turn.id);
+    turns.push((await generate(env, { caller: ann, sessionId: seeded.session.id, message: `question ${n} Billing ${long}` })).turn.id);
   }
 
   const rows = await made.uow.summaries.turnSummariesFor(turns);
   expect(rows.map((row) => row.extracted?.kind)).toEqual(turns.map(() => "turn"));
-  const summarised = rows.filter((row) => row.content !== "");
-  expect(summarised.length).toBeGreaterThan(0);
-  const calls = (await made.uow.operationRuns.list({ sessionId: seeded.session.id, operation: "summaries.turn", limit: 50 })).length;
-  expect(calls).toBe(summarised.length);
-  expect(harness.prompts.at(-1)).toContain("SHORTER");
+  expect(rows.every((row) => row.content === "")).toBe(true);
+  expect(await made.uow.summaries.revisions(seeded.session.id, seeded.timeline.id)).toEqual([]);
+  for (const operation of [OPERATIONS["summaries.turn"].id, OPERATIONS["compaction.context"].id]) {
+    expect(await made.uow.operationRuns.list({ sessionId: seeded.session.id, operation, limit: 50 })).toEqual([]);
+  }
+  expect(harness.prompts.at(-1)).toContain("Billing deploys on Fridays.");
+  expect(harness.prompts.at(-1)).toContain("Skills that may fit this request:\n- pdf: Read PDF forms");
+  expect(harness.prompts.at(-1)).not.toContain("SECRET BODY");
   expect(harness.prompts.at(-1)).not.toContain("question 1 ");
+  expect(harness.prompts.at(-1)).not.toContain("The conversation so far:");
 
-  // Every call of the replay compaction is on a turn, once, at the provider's cost.
   const beside = (await made.uow.usage.callsOfTurns(turns)).filter((row) => usageSourceOf(row.purpose).category !== UsageCategory.Model);
   expect(beside.length).toBe(side.calls);
   expect(beside.map((row) => Number(row.costUsd))).toEqual(beside.map(() => 0.001));
-  expect(new Set(beside.map((row) => usageSourceOf(row.purpose).category))).toContain(UsageCategory.TurnSummary);
-  expect(new Set(beside.map((row) => usageSourceOf(row.purpose).category))).toContain(UsageCategory.Compaction);
+  expect(beside.filter((row) => row.purpose === OPERATIONS["memory.extract"].id)).toHaveLength(turns.length);
+  expect(beside.filter((row) => usageSourceOf(row.purpose).part === UsagePart.ToolSelection)).toHaveLength(turns.length);
 });

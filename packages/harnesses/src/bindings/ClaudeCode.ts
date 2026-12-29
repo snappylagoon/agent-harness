@@ -248,7 +248,6 @@ export class ClaudeCodeBinding implements IAiCliBinding {
   readonly minimumVersion = descriptorOf(HarnessId.ClaudeCode).minimumVersion;
   readonly callIdKey = "claudecode/toolUseId";
   readonly codingTools: readonly string[] = ["Bash", "Read", "Edit", "Write", "Glob", "Grep", "NotebookEdit", "TodoWrite", "Skill"];
-  readonly skillsBuiltin = "Skill";
   readonly versionArgv = null;
   readonly versionEnv: Readonly<Record<string, string>> = {};
   readonly server: string;
@@ -396,14 +395,6 @@ export class ClaudeCodeBinding implements IAiCliBinding {
     return argv;
   }
 
-  skillsHome(scratch: string): string {
-    return join(scratch, "claude", "skills");
-  }
-
-  skillsArgv(_directories: readonly string[]): string[] {
-    return [];
-  }
-
   replayRequest(_context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): CliReplayRequest | null {
     // A resumed CLI session already holds the earlier conversation.
     if (typeof options?.resume === "string" && options.resume !== "") return null;
@@ -413,7 +404,8 @@ export class ClaudeCodeBinding implements IAiCliBinding {
 
   prompt(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): string {
     const replay = this.replayRequest(context, limits, options);
-    const text = conversationPrompt(context, replay?.limits, { replayHistory: replay !== null });
+    // A resumed CLI session holds the history: no replay from this binding. A new session follows the replay_history setting.
+    const text = conversationPrompt(context, replay?.limits, replay === null ? { replayHistory: false } : {});
     const images = promptImages(context);
     if (!images.length || options?.liveInput === true || this.streamInput(options ?? {}) !== null) return text;
     // One user frame followed by EOF. This does not enable live steering.

@@ -75,7 +75,6 @@ export class PiBinding implements IAiCliBinding {
   readonly versionEnv: Readonly<Record<string, string>> = { PI_OFFLINE: "1", PI_TELEMETRY: "0" };
   readonly callIdKey = "pi/toolCallId";
   readonly codingTools: readonly string[] = ["read", "bash", "edit", "write", "grep", "find", "ls"];
-  readonly skillsBuiltin = "read";
   readonly server: string;
 
   constructor(server: string = AGHA_MCP_SERVER) {
@@ -175,20 +174,13 @@ export class PiBinding implements IAiCliBinding {
     };
   }
 
-  skillsHome(scratch: string): string {
-    return join(scratch, "pi-skills");
+  replayRequest(_context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): CliReplayRequest | null {
+    return options?.persist && options.resume ? null : { limits };
   }
 
-  skillsArgv(directories: readonly string[]): string[] {
-    return directories.flatMap((directory) => ["--skill", directory]);
-  }
-
-  replayRequest(_context: AiAgentContext, limits?: CliReplayLimits): CliReplayRequest {
-    return { limits };
-  }
-
-  prompt(context: AiAgentContext, limits?: CliReplayLimits): string {
-    return conversationPrompt(context, limits);
+  prompt(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): string {
+    const replay = this.replayRequest(context, limits, options);
+    return conversationPrompt(context, limits, replay === null ? { replayHistory: false } : {});
   }
 
 

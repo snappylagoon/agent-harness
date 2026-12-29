@@ -4,12 +4,9 @@ import { CliImageInput } from "./Attachments";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { posix } from "node:path";
 
 import { isAiCallError } from "@agent-harness/core/Authoring";
 import type { AiResolvedModel } from "@agent-harness/core/Authoring";
-import { aiSkillRender } from "../../skills/Skill";
-import type { AiSkill } from "../../skills/Skill";
 import { elapsedSeconds, hardSeconds } from "../../engine/Budget";
 import type { AiAgentContext } from "../../records/Context";
 import { failedEnd } from "../Host";
@@ -50,10 +47,6 @@ export interface IAiCliBinding extends IAiCliNaming {
   hostEnv(plan: AiHostPlan): Record<string, string>;
 
   hostArgv(plan: AiHostPlan): string[];
-
-  skillsHome(scratch: string): string;
-
-  skillsArgv(directories: readonly string[]): string[];
 
   prompt(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): string | null;
 
@@ -260,14 +253,7 @@ export class CliHarness extends AiSignalHarness {
           await writeFile(target, content, "utf-8");
         }
       }
-      let skills: string[];
-      try {
-        skills = step.toolset.progressive === true ? [] : await writeSkills(context.skills, this.binding.skillsHome(scratch));
-      } catch (error) {
-        yield failedEnd("cli_skill_invalid", error instanceof Error ? error.message : String(error));
-        return;
-      }
-      yield* this.runCli(context, step, host, command, launch, deadline, this.binding.skillsArgv(skills));
+      yield* this.runCli(context, step, host, command, launch, deadline);
     } finally {
       if (ownScratch) {
         await rm(scratch, { recursive: true, force: true }).catch(() => undefined);
@@ -341,7 +327,6 @@ export class CliHarness extends AiSignalHarness {
     command: readonly string[],
     launch: AiCliLaunch | null,
     deadline: number | null,
-    skills: readonly string[],
   ): AsyncGenerator<AiHarnessSignal, void, undefined> {
     let env: Record<string, string> = this.env;
     if (launch !== null) {
@@ -365,7 +350,7 @@ export class CliHarness extends AiSignalHarness {
       env = { ...env, ...modelEndpoint.env };
     }
     try {
-      yield* this.hosted(context, step, host, command, launch, deadline, skills, env);
+      yield* this.hosted(context, step, host, command, launch, deadline, env);
     } finally {
       if (modelEndpoint !== null) {
         await modelEndpoint.stop();
@@ -380,7 +365,6 @@ export class CliHarness extends AiSignalHarness {
     command: readonly string[],
     launch: AiCliLaunch | null,
     deadline: number | null,
-    skills: readonly string[],
     baseEnv: Readonly<Record<string, string>>,
   ): AsyncGenerator<AiHarnessSignal, void, undefined> {
     const plan = await host.open();
@@ -394,7 +378,6 @@ export class CliHarness extends AiSignalHarness {
         ...this.binding.argv(resolved, step, options),
         ...(launch !== null ? launch.argv : []),
         ...this.binding.hostArgv(plan),
-        ...skills,
       ];
       const normaliser = new Normaliser({
         address: context.settings.modelId,
@@ -529,34 +512,6 @@ export class CliHarness extends AiSignalHarness {
       inbox.put(aiCliExit(null, `${name}: ${message}`));
     }
   }
-}
-
-async function writeSkills(skills: readonly AiSkill[], home: string): Promise<string[]> {
-  const written: string[] = [];
-  for (const skill of skills) {
-    const directory = join(home, relative(skill.name));
-    const files: Record<string, string> = { "SKILL.md": skillMd(skill), ...skill.files };
-    for (const [name, content] of Object.entries(files)) {
-      const target = join(directory, relative(name));
-      await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, content, "utf-8");
-    }
-    written.push(directory);
-  }
-  return written;
-}
-
-function relative(path: string): string {
-  const parts = path.split("/");
-  if (!path || posix.isAbsolute(path) || /^[A-Za-z]:/.test(path) || parts.includes("..") || path.includes("\\")) {
-    throw new Error(`a skill's path must stay inside its directory: '${path}'`);
-  }
-  return path;
-}
-
-function skillMd(skill: AiSkill): string {
-  const description = skill.description.split(/\s+/).filter(Boolean).join(" ") || skill.name;
-  return `---\nname: ${skill.name}\ndescription: ${description}\n---\n\n${aiSkillRender(skill)}\n`;
 }
 
 function resolveExecutable(executable: string): string[] | null {

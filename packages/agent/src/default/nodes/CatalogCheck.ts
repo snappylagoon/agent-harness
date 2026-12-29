@@ -45,23 +45,31 @@ export function skillsNote(skills: readonly AiSkill[]): string {
 
 const loadedNames = (step: AiGraphStep): ReadonlySet<string> => new Set(step.toolset.specs.keys());
 
+export const CatalogPicks = {
+  ToolsAndSkills: "tools_and_skills",
+  Skills: "skills",
+} as const;
+export type CatalogPicks = (typeof CatalogPicks)[keyof typeof CatalogPicks];
+
 type CheckRecord = AiCatalogSelected | AiToolsLoaded | AiSkillsSuggested;
 
 export class CatalogCheck extends AspectNode<CatalogueInput, AiCatalogSelection, CheckRecord> {
   protected readonly operationId = OPERATIONS["catalogue.select"].id;
   readonly mode: CatalogCheckMode;
   private readonly guidance: string;
+  private readonly picks: CatalogPicks;
 
-  constructor(init: AspectInit & { mode?: CatalogCheckMode; guidance?: string } = {}) {
+  constructor(init: AspectInit & { mode?: CatalogCheckMode; guidance?: string; picks?: CatalogPicks } = {}) {
     super(OPERATIONS["catalogue.select"].id, init, AiRead.Transcript);
     this.mode = init.mode ?? CATALOG_CHECK.Always;
     this.guidance = init.guidance ?? "";
+    this.picks = init.picks ?? CatalogPicks.ToolsAndSkills;
   }
 
   private unloaded(context: AiAgentContext, step: AiGraphStep): { tools: ReturnType<typeof catalogEntries>; skills: AiSkill[] } {
     const taken = skillsLoadedIn(context.messages);
     return {
-      tools: catalogEntries(step.toolset).filter((entry) => !entry.loaded),
+      tools: this.picks === CatalogPicks.Skills ? [] : catalogEntries(step.toolset).filter((entry) => !entry.loaded && step.toolset.catalog.get(entry.name)?.viaSkill !== true),
       skills: visibleSkills(onDemand(context.skills), loadedNames(step)).filter((skill) => !taken.has(skill.name)),
     };
   }
@@ -93,7 +101,7 @@ export class CatalogCheck extends AspectNode<CatalogueInput, AiCatalogSelection,
     }
     const skills = left.skills.map((skill) => skill.name);
     const note = this.noteFor(context, step, skills);
-    const selected = selectTools(step.toolset, left.tools.map((entry) => this.entryName(entry)), OPERATIONS["catalogue.select"].id);
+    const selected = this.picks === CatalogPicks.Skills ? { added: [] } : selectTools(step.toolset, left.tools.map((entry) => this.entryName(entry)), OPERATIONS["catalogue.select"].id);
     const records: CheckRecord[] = [
       AiCatalogSelectedSchema.parse({ node: this.name, skills, tools: selected.added, reason: "", skipped: CatalogSkipped.FewEntries }),
     ];
@@ -138,7 +146,7 @@ export class CatalogCheck extends AspectNode<CatalogueInput, AiCatalogSelection,
 
   private noteFor(context: AiAgentContext, step: AiGraphStep, skills: readonly string[]): AiSkillsSuggested | null {
     const picked = [...new Set(skills)].sort();
-    const before = skillsSuggestedIn(context.messages);
+    const before = skillsSuggestedIn(this.picks === CatalogPicks.Skills ? context.turn.messages : context.messages);
     if (before === null ? picked.length === 0 : before.picks.join("\n") === picked.join("\n")) {
       return null;
     }
@@ -150,7 +158,7 @@ export class CatalogCheck extends AspectNode<CatalogueInput, AiCatalogSelection,
   protected async record(result: AiCatalogSelection, step: AiGraphStep, context: AiAgentContext, run: OperationRun): Promise<CheckRecord[]> {
     const note = this.noteFor(context, step, result.skills);
     const names = result.tools.map((tool) => `${tool.server}${SEPARATOR}${tool.name}`);
-    const selected = selectTools(step.toolset, names, OPERATIONS["catalogue.select"].id);
+    const selected = this.picks === CatalogPicks.Skills ? { added: [] } : selectTools(step.toolset, names.filter((name) => step.toolset.catalog.get(name)?.viaSkill !== true), OPERATIONS["catalogue.select"].id);
     const records: CheckRecord[] = [
       AiCatalogSelectedSchema.parse({
         node: this.name,

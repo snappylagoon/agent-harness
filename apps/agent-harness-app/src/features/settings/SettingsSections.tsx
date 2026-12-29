@@ -35,6 +35,7 @@ import {
   COMPACTION_RECENT_PATH,
   COMPACTION_LONG_TURN_PATH,
   COMPACTION_BLOCK_PATH,
+  COMPACTION_REPLAY_HISTORY_PATH,
   COMPACTION_DEFAULTS,
   ASSIGNMENT_REVIEW_PATH,
   MEMORY_ENABLED_PATH,
@@ -353,6 +354,7 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
   const labelsMode = memoryLabelsModeOf(view);
   const memoryOn = getIn(view, MEMORY_ENABLED_PATH) === true;
   const compactionOn = compactionEnabledOf(view);
+  const replayHistory = (compactionOptionOf(view, "replay_history") ?? COMPACTION_DEFAULTS.replay_history) === true;
   const compactionMode = String(compactionOptionOf(view, "trigger_mode") ?? COMPACTION_DEFAULTS.trigger_mode);
   const compactionNumber = (field: string): number | undefined => {
     const value = compactionOptionOf(view, field);
@@ -439,6 +441,9 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
           <>
             <SettingsRow label="Compact context automatically" description="On by default. Only this switch turns compaction off." source={source(COMPACTION_ENABLED_PATH)}>
               <Switch aria-label="Compact context automatically" checked={compactionOn} onCheckedChange={(checked) => edit(setIn(draft, COMPACTION_ENABLED_PATH, checked))} />
+            </SettingsRow>
+            <SettingsRow label="Replay history to external harnesses" description="Off by default. Sends earlier conversation history to an external harness and compacts it when it does not fit. Resumed native sessions already hold their history." source={source(COMPACTION_REPLAY_HISTORY_PATH)}>
+              <Switch aria-label="Replay history to external harnesses" checked={replayHistory} onCheckedChange={(checked) => edit(setIn(draft, COMPACTION_REPLAY_HISTORY_PATH, checked))} />
             </SettingsRow>
             <Choose label="Compaction trigger" help="What starts a compaction." value={compactionMode} choices={TRIGGER_MODE_CHOICES} onChange={setCompactionMode} source={source(COMPACTION_MODE_PATH)} />
             {compactionMode === TRIGGER_MODE.EveryTokens ? (

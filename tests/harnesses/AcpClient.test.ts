@@ -284,7 +284,8 @@ test.each([
   // unknown-model hard limit (200,000 less the reply and the reserve); 190k exceed it but fit the
   // accepted Gemini window (1,048,576).
   const previous = userMessage("old", "Earlier detail. " + "word ".repeat(words));
-  const replay = agentContext([previous, userMessage("now", "Current request.")], { turnLength: 1 });
+  const base = agentContext([previous, userMessage("now", "Current request.")], { turnLength: 1 });
+  const replay = { ...base, settings: { ...base.settings, operations: { compaction: { operations: { context: { options: { replay_history: true } } } } } } };
   const signals: AiHarnessSignal[] = [];
   for await (const signal of harness.signals(replay, stepOf(async () => false))) signals.push(signal);
   expect(endOf(signals).status).toBe("completed");

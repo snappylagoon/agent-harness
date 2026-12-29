@@ -5,6 +5,8 @@ import { AiSignalHarness, compactedForReplay, conversationPrompt, type IAiHarnes
 import { aiHarnessEnd, aiModelFinished, aiModelStarted, type AiHarnessSignal } from "@agent-harness/agent/harness/Signals";
 import { AiTurnOutcome } from "@agent-harness/agent/records/Outcome";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
+import { AiUsageSchema } from "@agent-harness/core/generation/index";
+import { UsageCategory, usageSourceOf } from "@agent-harness/core/UsageCategory";
 import { textInTextOut } from "@agent-harness/core/models/Capabilities";
 import { StaticAgentSource } from "@agent-harness/sessions/Agents";
 import { newSessionType, newSessionTypeSettings } from "@agent-harness/sessions/records/index";
@@ -42,7 +44,8 @@ test("on an external harness every turn extracts memories, and no turn is summar
   await made.uow.commit();
 
   // Every side call gets one answer that reads as facts, as a turn summary and as a compact block.
-  const side = new ScriptedGenerator(answer(JSON.stringify({ facts: [], memories: [], summary: "SHORTER", left_out: "", keep_messages: [] })));
+  const usage = AiUsageSchema.parse({ inputTokens: 1, outputTokens: 1, cost: 0.001 });
+  const side = new ScriptedGenerator(answer(JSON.stringify({ facts: [], memories: [], summary: "SHORTER", left_out: "", keep_messages: [] }), { usage }));
   side.capabilities = async () => textInTextOut({ contextTokens: 200_000, outputTokens: 4_000 });
   const harness = new Replaying();
   const agents = new StaticAgentSource((_session, _config, commit) => new AiAgent("agent", { model: "test:m", client: side, commit, clock: made.clock, harness }));
@@ -61,4 +64,11 @@ test("on an external harness every turn extracts memories, and no turn is summar
   expect(calls).toBe(summarised.length);
   expect(harness.prompts.at(-1)).toContain("SHORTER");
   expect(harness.prompts.at(-1)).not.toContain("question 1 ");
+
+  // Every call of the replay compaction is on a turn, once, at the provider's cost.
+  const beside = (await made.uow.usage.callsOfTurns(turns)).filter((row) => usageSourceOf(row.purpose).category !== UsageCategory.Model);
+  expect(beside.length).toBe(side.calls);
+  expect(beside.map((row) => Number(row.costUsd))).toEqual(beside.map(() => 0.001));
+  expect(new Set(beside.map((row) => usageSourceOf(row.purpose).category))).toContain(UsageCategory.TurnSummary);
+  expect(new Set(beside.map((row) => usageSourceOf(row.purpose).category))).toContain(UsageCategory.Compaction);
 });

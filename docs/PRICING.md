@@ -136,6 +136,8 @@ A reranker that reports no cost and no tokens is "not priced" unless its offerin
 An embedding is the spend of the turn that owns what was embedded. One embed call that covers several turns is apportioned by the length of what each sent
 (`recordSharedUsage`): tokens and money add up exactly to the call. File text, a copy a branch made and a search outside a turn belong to no turn.
 
+A manual `/compact` records each of its model calls on the head turn as the call completes, so a pass that fails keeps their cost.
+
 A turn's token fields hold its own calls only, so the context figures are not moved by background calls. Limits: `maxCostUsd` counts the totals above;
 `maxTotalTokens` counts the turn's own tokens.
 

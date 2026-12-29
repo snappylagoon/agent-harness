@@ -418,7 +418,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
 
   async compact(
     context: AiAgentContext,
-    options: { readonly instructions?: string | null; readonly stop?: Promise<string>; readonly host?: IAiCompactionHost | null } = {},
+    options: Parameters<AiAgent["operations"]["compact"]>[1] = {},
   ): Promise<CompactionOutcome> {
     return this.operations.compact(context, options);
   }

@@ -1,6 +1,6 @@
 
 import { CompactionKind, blockToSave, runOperation } from "@agent-harness/agent";
-import type { AiAgent, AiAgentContext, IAiCompactionHost } from "@agent-harness/agent";
+import type { AiAgent, AiAgentContext, IAiCompactionHost, OperationRunEvent } from "@agent-harness/agent";
 import type { TitleInput } from "@agent-harness/agent/Authoring";
 import { AiContextCompactedExtension, AiContextCompactedSchema, AiTurnSummarizedExtension, stepMessage } from "@agent-harness/agent/Authoring";
 import {
@@ -14,8 +14,8 @@ import {
   isOperationId,
   type OperationId,
 } from "@agent-harness/core";
-import { OPERATION_RUN_STATUSES, OperationTrigger, operationPurpose } from "@agent-harness/core/Authoring";
-import type { OperationRunStatus, OperationUsage } from "@agent-harness/core/Authoring";
+import { OPERATION_RUN_STATUSES, OperationEventKind, OperationTrigger } from "@agent-harness/core/Authoring";
+import type { OperationAttempt, OperationRunStatus, OperationUsage } from "@agent-harness/core/Authoring";
 import type { AiTitle } from "@agent-harness/core/Authoring";
 import { SessionAction } from "../Access";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
@@ -24,11 +24,11 @@ import { graphKind } from "../graphs/Kinds";
 import { hydrate } from "../Hydrate";
 import { journalPolicyOf, newJournalPolicy } from "../JournalPolicy";
 import type { JournalPolicy } from "../JournalPolicy";
-import { attemptMessageId, latestRunOf, newPersonRun } from "../OperationRuns";
+import { latestRunOf, newPersonRun, recordAttemptUsage } from "../OperationRuns";
 import { SessionState, SummaryTrigger } from "../records";
 import type { SessionOperationAttempt, SessionOperationRun } from "../records";
 import { SessionJournal } from "../SessionJournal";
-import { offeringPricesOf, recordUsage } from "../Usage";
+import { offeringPricesOf } from "../Usage";
 import { loadRunSettings } from "./TurnStart";
 import type { Session, SessionTurn } from "../records";
 import { operationContext, operationContextFor, runSettingsOf } from "./SessionOperations";
@@ -198,7 +198,8 @@ export async function runSessionOperationApart(inUnit: OperationUnit, input: Run
   );
   const prepared: PreparedSummary = { agent, context, headId: gathered.headId };
   const host = await inUnit(async (env) => await compactionHostOf(env, input, gathered.session.id, async (work) => await inUnit(work)));
-  const outcome = await prepared.agent.compact(prepared.context, { instructions: input.input?.guidance ?? null, host });
+  const calls = compactionCalls(gathered.session, gathered.headId, async (work) => await inUnit(work));
+  const outcome = await prepared.agent.compact(prepared.context, { instructions: input.input?.guidance ?? null, host, calls });
   return await inUnit(async (env) => {
     const run = await storeSummary(env, input, prepared, outcome);
     return { run: await viewOf(env, run), result: run.result };
@@ -299,12 +300,38 @@ async function compactionHostOf(
   });
 }
 
+/**
+ * Records each model call of a pass made by hand as it completes, on the head turn: also the calls of a pass that
+ * then fails. Summary calls run side by side, so the writes take turns.
+ */
+function compactionCalls(session: Session, headId: string, within: <T>(work: (env: SessionEnv) => Promise<T>) => Promise<T>) {
+  let last: Promise<void> = Promise.resolve();
+  return async (event: OperationRunEvent): Promise<void> => {
+    if (event.kind === OperationEventKind.Started) {
+      return;
+    }
+    const run = { ...event.run, tenant: session.tenant, sessionId: session.id, turnId: headId };
+    last = last.then(
+      async () =>
+        await within(async (env) => {
+          const scope = { uow: env.uow, offering: offeringPricesOf(env.client) };
+          for (const attempt of event.attempts as readonly OperationAttempt[]) {
+            await recordAttemptUsage(scope, run, attempt, env.clock.now());
+          }
+          await env.uow.commit();
+        }),
+    );
+    await last;
+  };
+}
+
 async function compactNow(env: SessionEnv, input: RunSessionOperationInput): Promise<SessionOperationRun> {
   const scope = await summaryScope(env, input);
   const { agent, context } = await operationContext(env, scope.session, scope.history, input.caller);
   const prepared: PreparedSummary = { agent, context, headId: scope.turns[scope.turns.length - 1]!.id };
   const host = await compactionHostOf(env, input, scope.session.id, async (work) => await work(env));
-  const outcome = await prepared.agent.compact(prepared.context, { instructions: input.input?.guidance ?? null, host });
+  const calls = compactionCalls(scope.session, prepared.headId, async (work) => await work(env));
+  const outcome = await prepared.agent.compact(prepared.context, { instructions: input.input?.guidance ?? null, host, calls });
   return await storeSummary(env, input, prepared, outcome);
 }
 
@@ -392,38 +419,6 @@ export async function storeSummary(
         at,
       });
       await journal.recordRun(run, [], at);
-      await recordUsage(env.uow, {
-        tenant: session.tenant,
-        sessionId: session.id,
-        turnId: head.id,
-        messageId: attemptMessageId(run.id, 1),
-        purpose: operationPurpose(OPERATIONS["compaction.context"].id),
-        step: 1,
-        node: "compaction",
-        address: outcome.address,
-        stopReason: "ok",
-        usage: outcome.usage,
-        at,
-        offering: offering === null ? null : await offering(outcome.address),
-      });
-      // The turn summaries of the pass were calls of this run too.
-      const summaries = outcome.messages.flatMap((message) => aiMessageExtensions(message, AiTurnSummarizedExtension));
-      for (const [index, summary] of summaries.entries()) {
-        await recordUsage(env.uow, {
-          tenant: session.tenant,
-          sessionId: session.id,
-          turnId: head.id,
-          messageId: attemptMessageId(run.id, index + 2),
-          purpose: operationPurpose(OPERATIONS["summaries.turn"].id),
-          step: index + 2,
-          node: "compaction",
-          address: summary.address,
-          stopReason: "ok",
-          usage: summary.usage,
-          at,
-          offering: offering === null ? null : await offering(summary.address),
-        });
-      }
       await env.uow.commit();
       return await storedRun(env, run.id);
     }

@@ -76,5 +76,7 @@ export function addedUsage(a: AiUsage | null, b: AiUsage): AiUsage {
         cacheReadTokens: a.cacheReadTokens + b.cacheReadTokens,
         cacheWriteTokens: a.cacheWriteTokens + b.cacheWriteTokens,
         units: [],
+        // A sum of only some of the costs would read as the whole price.
+        ...(a.cost === undefined || b.cost === undefined ? {} : { cost: a.cost + b.cost }),
       };
 }

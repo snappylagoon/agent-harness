@@ -45,12 +45,16 @@ A reranker bills by search unit, so the cost the provider reports is its price. 
 neither, it is "not priced", or zero for a free offering. Other operation calls and query embeddings take the provider's cost only when the catalogue
 gives none or zero.
 
+The provider's reported cost stays with a structured operation call: the add-up of repair attempts, of an input read in parts (long-turn extraction and
+turn summary) and of a compact block made in several calls keeps it. When only some of those calls report a cost, the sum is not used and the catalogue
+prices the tokens. History compaction for an external harness records its calls as operation runs, so they are `compaction`, `turn_summary` and `memory`.
+
 ## Which turn pays
 
 | Spend | Turn |
 |---|---|
 | Compaction and the turn summaries it starts | the turn that triggered the compaction |
-| Manual `/compact` | the head turn |
+| Manual `/compact`: each model call, recorded as it completes, also in a pass that then fails | the head turn |
 | Extraction after the turn | that turn |
 | Embedding of a turn's first or last message | that turn |
 | Embedding of a turn summary | the summarized turn |

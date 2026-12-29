@@ -14,6 +14,7 @@ import { OperationTrigger } from "@agent-harness/core/Authoring";
 import { isAgentContext, sentMessagesOf } from "../AgentSupport";
 import type { IAiCompactionHost } from "../default/compaction/Host";
 import { compactByHand } from "../default/compaction/Manual";
+import type { CompactionIo } from "../default/compaction/Pass";
 import type { CompactionOutcome } from "../default/compaction/Manual";
 import { AiEmitter } from "../events/Emitter";
 import type { AiEventSink } from "../events/Emitter";
@@ -64,7 +65,13 @@ export class ByHandOperations {
 
   async compact(
     context: AiAgentContext,
-    options: { readonly instructions?: string | null; readonly stop?: Promise<string>; readonly host?: IAiCompactionHost | null } = {},
+    options: {
+      readonly instructions?: string | null;
+      readonly stop?: Promise<string>;
+      readonly host?: IAiCompactionHost | null;
+      /** Told of every model call of the pass, for the ledger. */
+      readonly calls?: CompactionIo["calls"];
+    } = {},
   ): Promise<CompactionOutcome> {
     const controller = new AbortController();
     void options.stop?.then(() => controller.abort());
@@ -80,6 +87,7 @@ export class ByHandOperations {
         host: options.host ?? null,
         runningTurnId: null,
         report: null,
+        ...(options.calls === undefined ? {} : { calls: options.calls }),
         now: () => this.deps.clock.now(),
       },
       { instructions: options.instructions ?? null },

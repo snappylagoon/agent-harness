@@ -13,6 +13,7 @@ import {
   aiMessageExtensions,
 } from "@agent-harness/core";
 import { OperationSkipReason, OperationTrigger } from "@agent-harness/core/Authoring";
+import type { OperationRunEvent } from "../../operations/Emit";
 import { KEEP_CHARS } from "../../engine/Shrink";
 import { AiOperationStartedEvent } from "../../events/Kinds";
 import type { AiEmitter } from "../../events/Emitter";
@@ -64,6 +65,8 @@ export type CompactionIo = {
   /** The turn in flight, or null when none runs (`/compact`). */
   readonly runningTurnId: string | null;
   readonly report: AiEmitter | null;
+  /** Without a `report` (a pass made by hand): told of every operation run, so that its calls reach the ledger. */
+  readonly calls?: (event: OperationRunEvent) => Promise<void>;
   readonly now?: () => Date;
 };
 
@@ -371,7 +374,7 @@ export async function compactionPass(context: AiAgentContext, io: CompactionIo, 
     prompts: io.prompts,
     sideBudget: { cap: context.budget.maxOperationTokens, spent: () => aiTurnSpendOperationsTokens(context.turn.spend) + spent },
     signal: io.signal,
-    report: io.report,
+    report: io.report ?? io.calls ?? null,
     ...(io.now === undefined ? {} : { now: io.now }),
   });
 

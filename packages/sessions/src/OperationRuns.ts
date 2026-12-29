@@ -40,7 +40,7 @@ export function attemptRefOf(messageId: string): { readonly runId: string; reado
   return cut <= 0 || !Number.isInteger(n) ? null : { runId: messageId.slice(0, cut), n };
 }
 
-async function recordAttemptUsage(scope: ProjectionScope, run: OperationRun, attempt: OperationAttempt, at: Date): Promise<void> {
+export async function recordAttemptUsage(scope: Pick<ProjectionScope, "uow" | "offering">, run: OperationRun, attempt: OperationAttempt, at: Date): Promise<void> {
   const usage = aiUsageOf(attempt.usage);
   const offering = scope.offering === null ? null : await scope.offering(attempt.model);
   // A stale calibration made no call, so there is nothing a reranker could have billed.

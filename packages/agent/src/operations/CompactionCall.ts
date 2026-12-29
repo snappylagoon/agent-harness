@@ -163,6 +163,7 @@ function added(a: AiUsage, b: AiUsage): AiUsage {
     cacheReadTokens: a.cacheReadTokens + b.cacheReadTokens,
     cacheWriteTokens: a.cacheWriteTokens + b.cacheWriteTokens,
     units: [],
+    ...(a.cost === undefined || b.cost === undefined ? {} : { cost: a.cost + b.cost }),
   };
 }
 
@@ -252,7 +253,7 @@ export async function compactBlock(
     const byId = new Map([...carried, ...fresh].map((message) => [message.id as string, message]));
     kept = bounded(made.keepMessages.map((keptId) => ({ id: keptId, text: shown(aiMessageModelText(byId.get(keptId) as AiMessage), partChars) })));
     summaryText = made.leftOut ? `${made.text}\n\nLeft out: ${made.leftOut}` : made.text;
-    usage = added(usage, made.usage);
+    usage = calls === 0 ? made.usage : added(usage, made.usage);
     spent = usage.inputTokens + usage.outputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
     calls += 1;
   }

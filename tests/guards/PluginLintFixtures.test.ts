@@ -416,7 +416,9 @@ describe("lintPlugin", () => {
         devDependencies: { "@agent-harness/plugin-sdk": "file:./vendor/plugin-sdk" },
       }),
       "plugin.json": manifestJson(),
-      "vendor/plugin-sdk/package.json": packageJson("@agent-harness/plugin-sdk", { exports: { ".": "./index.js" } }),
+      "vendor/plugin-sdk/package.json": packageJson("@agent-harness/plugin-sdk", { exports: { ".": { types: "./index.d.ts", default: "./index.js" } } }),
+      "vendor/plugin-sdk/index.d.ts": "export interface Options {}",
+      "src/options.ts": 'import type { Options } from "@agent-harness/plugin-sdk"; export type Config = Options;',
       "vendor/plugin-sdk/index.js": "export const definePlugin = (p) => p;\nexport const Service = class {};\n",
       "src/index.ts": entrySource("fixture"),
     });

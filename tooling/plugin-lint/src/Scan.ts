@@ -383,10 +383,10 @@ function resolveExports(exports: unknown, subpath: string, typeOnly = false): st
 }
 
 /** The real path of a package's public root entry (`exports["."]` or the `main`/`types` fallback), else undefined. */
-export function publicPackageEntry(packageRoot: string): string | undefined {
+export function publicPackageEntry(packageRoot: string, typeOnly = false): string | undefined {
   const real = realpathSync(packageRoot);
   const manifest = JSON.parse(readFileSync(join(real, "package.json"), "utf8")) as PackageManifest;
-  const target = resolveExports(manifest.exports, "");
+  const target = resolveExports(manifest.exports, "", typeOnly);
   if (manifest.exports !== undefined && manifest.exports !== null) {
     // An exports map is authoritative: a missing "." denies the package root.
     const exported = target === null ? undefined : realOf(resolveFile(join(real, target)));

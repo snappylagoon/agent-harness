@@ -182,13 +182,13 @@ function isInsideRoot(root: string, target: string): boolean {
  */
 function sdkPublicEntry(root: string, finding: Finding, canonical: string | undefined): string | undefined {
   if (canonical !== undefined) {
-    return publicPackageEntry(canonical);
+    return publicPackageEntry(canonical, finding.typeOnly);
   }
   if (finding.resolved === undefined || !isInsideRoot(root, finding.resolved)) {
     return undefined;
   }
   const vendored = packageRootNamed(finding.resolved, SDK_PACKAGE);
-  return vendored === undefined ? undefined : publicPackageEntry(vendored);
+  return vendored === undefined ? undefined : publicPackageEntry(vendored, finding.typeOnly);
 }
 
 /** A semver range acceptable as a registry third-party declaration; protocol and path specs are not. */

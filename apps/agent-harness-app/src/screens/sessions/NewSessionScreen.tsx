@@ -163,7 +163,7 @@ export function NewSessionScreen({ draftSessionType }: { readonly draftSessionTy
 
           <div className="flex w-full flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-medium text-muted-foreground">Last used</h3>
+              <h3 className="text-sm font-medium text-muted-foreground">Recent sessions</h3>
               <Link to={SESSIONS_ALL_ROUTE} className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
                 All sessions
               </Link>

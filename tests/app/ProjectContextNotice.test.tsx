@@ -128,3 +128,17 @@ test("draft context choices are scoped, duplicate removal is harmless, and refre
   const both = contextDraftTransition(state, { ...a, projectId: "b" });
   expect(contextDraftTransition(both, { kind: ContextDraftEvent.Restore, projectId: "a" })).toEqual({ b: ["AGENTS.md"] });
 });
+
+test("the in-row X removes context without opening its viewer", () => {
+  const name = "a-long-repository-name/AGENTS.md";
+  const opened: unknown[] = [];
+  const removed: string[] = [];
+  const view = render(<ProjectContextCard summary={{ contextFiles: [name], skills: [] }} onOpen={(ref) => opened.push(ref)} onRemove={(file) => removed.push(file)} />);
+  const close = view.getByRole("button", { name: `Remove ${name} from context` });
+  const row = close.closest<HTMLElement>("[data-slot=project-context-row]")!;
+  expect(within(row).getByRole("button", { name })).toBeTruthy();
+  expect(close.textContent).toBe("");
+  fireEvent.click(close);
+  expect(removed).toEqual([name]);
+  expect(opened).toEqual([]);
+});

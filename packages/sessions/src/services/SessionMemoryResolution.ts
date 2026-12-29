@@ -26,6 +26,7 @@ import type { SessionConfig } from "../records/Settings";
 import { memoryResolve as resolvePolicyOf, RESOLVE_DEFAULTS } from "../SettingsLadder";
 import type { ResolvePolicy } from "../SettingsLadder";
 import { NO_SESSION, operationHistoryOf, recordOperationRun, tenantScope } from "../OperationRuns";
+import { turnOwnerOf } from "../TurnOwner";
 import { recordRemoval, reinstate, visibleTypes } from "./SessionMemoryForget";
 import type { SessionEnv } from "./Support";
 
@@ -310,7 +311,9 @@ async function askJudge(
         if (event.kind === OperationEventKind.Started) {
           return;
         }
-        await recordOperationRun(tenantScope(env, boundary.tenant), event.run, event.attempts, env.clock.now());
+        const owner = await turnOwnerOf(env.uow, boundary.tenant, fact.sourceTurnId);
+        const run = owner === null ? event.run : { ...event.run, ...owner, timelineId: fact.timelineId };
+        await recordOperationRun(tenantScope(env, boundary.tenant), run, event.attempts, env.clock.now());
       },
     });
   } catch (error) {

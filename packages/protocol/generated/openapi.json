@@ -30552,6 +30552,136 @@
                           "items": {
                             "$ref": "#/components/schemas/TurnCall"
                           }
+                        },
+                        "total_cost_usd": {
+                          "description": "Every priced call of the turn, background calls included",
+                          "type": "string"
+                        },
+                        "unpriced_calls": {
+                          "description": "How many calls of the turn have no price; they are not in the total",
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "breakdown": {
+                          "description": "The total by where each part came from",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "category": {
+                                "type": "string",
+                                "enum": [
+                                  "model",
+                                  "context",
+                                  "compaction",
+                                  "turn_summary",
+                                  "memory",
+                                  "embeddings",
+                                  "other"
+                                ]
+                              },
+                              "calls": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "unpriced_calls": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "input_tokens": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "output_tokens": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "cache_read_tokens": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "cache_write_tokens": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "cost_usd": {
+                                "type": "string",
+                                "description": "The sum of the priced calls"
+                              },
+                              "parts": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "part": {
+                                      "type": "string",
+                                      "enum": [
+                                        "memory_recall",
+                                        "tool_selection",
+                                        "messages",
+                                        "summaries",
+                                        "memories",
+                                        "queries",
+                                        "other"
+                                      ]
+                                    },
+                                    "calls": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "unpriced_calls": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "input_tokens": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "output_tokens": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "cache_read_tokens": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "cache_write_tokens": {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    "cost_usd": {
+                                      "type": "string",
+                                      "description": "The sum of the priced calls"
+                                    }
+                                  },
+                                  "required": [
+                                    "part",
+                                    "calls",
+                                    "unpriced_calls",
+                                    "input_tokens",
+                                    "output_tokens",
+                                    "cache_read_tokens",
+                                    "cache_write_tokens",
+                                    "cost_usd"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "description": "The cases of context preparation, or what was embedded; empty for the other categories"
+                              }
+                            },
+                            "required": [
+                              "category",
+                              "calls",
+                              "unpriced_calls",
+                              "input_tokens",
+                              "output_tokens",
+                              "cache_read_tokens",
+                              "cache_write_tokens",
+                              "cost_usd",
+                              "parts"
+                            ],
+                            "additionalProperties": false
+                          }
                         }
                       },
                       "required": [
@@ -100078,6 +100208,134 @@
                     }
                   ]
                 },
+                "total_cost_usd": {
+                  "type": "string",
+                  "description": "Every priced call of the turn, as turns.calls gives it"
+                },
+                "unpriced_calls": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "breakdown": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "category": {
+                        "type": "string",
+                        "enum": [
+                          "model",
+                          "context",
+                          "compaction",
+                          "turn_summary",
+                          "memory",
+                          "embeddings",
+                          "other"
+                        ]
+                      },
+                      "calls": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "unpriced_calls": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "input_tokens": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "output_tokens": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "cache_read_tokens": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "cache_write_tokens": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "cost_usd": {
+                        "type": "string",
+                        "description": "The sum of the priced calls"
+                      },
+                      "parts": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "part": {
+                              "type": "string",
+                              "enum": [
+                                "memory_recall",
+                                "tool_selection",
+                                "messages",
+                                "summaries",
+                                "memories",
+                                "queries",
+                                "other"
+                              ]
+                            },
+                            "calls": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "unpriced_calls": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "input_tokens": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "output_tokens": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "cache_read_tokens": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "cache_write_tokens": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "cost_usd": {
+                              "type": "string",
+                              "description": "The sum of the priced calls"
+                            }
+                          },
+                          "required": [
+                            "part",
+                            "calls",
+                            "unpriced_calls",
+                            "input_tokens",
+                            "output_tokens",
+                            "cache_read_tokens",
+                            "cache_write_tokens",
+                            "cost_usd"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "description": "The cases of context preparation, or what was embedded; empty for the other categories"
+                      }
+                    },
+                    "required": [
+                      "category",
+                      "calls",
+                      "unpriced_calls",
+                      "input_tokens",
+                      "output_tokens",
+                      "cache_read_tokens",
+                      "cache_write_tokens",
+                      "cost_usd",
+                      "parts"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
                 "steps": {
                   "type": "array",
                   "items": {
@@ -100092,6 +100350,10 @@
                       },
                       "purpose": {
                         "type": "string"
+                      },
+                      "at": {
+                        "type": "string",
+                        "format": "date-time"
                       },
                       "model": {
                         "type": "string"
@@ -100267,6 +100529,7 @@
                       "step",
                       "message_id",
                       "purpose",
+                      "at",
                       "model",
                       "provider",
                       "stop_reason",
@@ -100281,7 +100544,144 @@
                       "calls"
                     ],
                     "additionalProperties": false
-                  }
+                  },
+                  "description": "The turn's own model calls"
+                },
+                "other_calls": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "message_id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "purpose": {
+                        "type": "string"
+                      },
+                      "category": {
+                        "type": "string",
+                        "enum": [
+                          "model",
+                          "context",
+                          "compaction",
+                          "turn_summary",
+                          "memory",
+                          "embeddings",
+                          "other"
+                        ]
+                      },
+                      "part": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "memory_recall",
+                              "tool_selection",
+                              "messages",
+                              "summaries",
+                              "memories",
+                              "queries",
+                              "other"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "chat",
+                          "embedding",
+                          "rerank",
+                          "decision",
+                          "extraction"
+                        ],
+                        "description": "The kind of model call: the endpoint it went to"
+                      },
+                      "model": {
+                        "type": "string"
+                      },
+                      "provider": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "calls": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "unpriced_calls": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "input_tokens": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "cache_read_tokens": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "cache_write_tokens": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "output_tokens": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "cost_usd": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "description": "A decimal string, for example 0.0123"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "The sum of the priced calls; null when none has a price"
+                      },
+                      "at": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "latency_ms": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "message_id",
+                      "purpose",
+                      "category",
+                      "part",
+                      "kind",
+                      "model",
+                      "provider",
+                      "calls",
+                      "unpriced_calls",
+                      "input_tokens",
+                      "cache_read_tokens",
+                      "cache_write_tokens",
+                      "output_tokens",
+                      "cost_usd",
+                      "at",
+                      "latency_ms"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "The calls the turn caused beside its steps; the embeddings of one source and model are one row"
                 }
               },
               "required": [
@@ -100293,7 +100693,11 @@
                 "duration_ms",
                 "tokens",
                 "cost_usd",
-                "steps"
+                "total_cost_usd",
+                "unpriced_calls",
+                "breakdown",
+                "steps",
+                "other_calls"
               ],
               "additionalProperties": false
             }
@@ -101496,6 +101900,39 @@
           },
           "purpose": {
             "type": "string"
+          },
+          "category": {
+            "description": "Where the spend came from, derived from the purpose",
+            "type": "string",
+            "enum": [
+              "model",
+              "context",
+              "compaction",
+              "turn_summary",
+              "memory",
+              "embeddings",
+              "other"
+            ]
+          },
+          "part": {
+            "description": "The case of context preparation, or what was embedded; null for any other call",
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "memory_recall",
+                  "tool_selection",
+                  "messages",
+                  "summaries",
+                  "memories",
+                  "queries",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "step": {
             "type": "integer"

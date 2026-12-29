@@ -74,6 +74,12 @@ export interface ISessionTurnRepository {
 
   save(turn: SessionTurn): Promise<void>;
 
+  /** Locks the turn's row for the unit (where the database locks rows) and gives its stored state. null: no such turn. */
+  lockForUsage(turnId: string): Promise<SessionTurnState | null>;
+
+  /** Writes only the total of a turn and how many of its calls have no price, and announces it on the bus. */
+  settleUsage(turnId: string, cost: { readonly costUsd: string | null; readonly unpricedMessages: number }): Promise<void>;
+
   move(turn: SessionTurn, event: TurnEvent, guard?: { readonly lastEventAt?: Date | null }): Promise<boolean>;
 
   touch(turnId: string, at: Date): Promise<boolean>;

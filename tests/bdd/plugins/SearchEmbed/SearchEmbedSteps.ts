@@ -4,7 +4,10 @@ import { AiMessageSchema, AiRole, aiMessageFromText } from "@agent-harness/core/
 import type { AiMessage } from "@agent-harness/core/Messages";
 import { edgeOwnerId, newEmbeddingJob, newSessionTurnSummary, turnEdgesOf, VectorOwnerKind } from "@agent-harness/sessions/records/index";
 import type { SessionVector, TurnEdgeKind } from "@agent-harness/sessions/records/index";
-import { drainEmbeddings, EMBEDDING_PURPOSE, NO_SESSION, requeueEmbeddings } from "@agent-harness/sessions/services/SessionEmbedding";
+import { drainEmbeddings, requeueEmbeddings } from "@agent-harness/sessions/services/SessionEmbedding";
+import { EmbeddingPurpose, UsageCategory, usageSourceOf } from "@agent-harness/core";
+import { turnCostOf } from "@agent-harness/sessions/Usage";
+import { SessionTurnState, TurnEventKind } from "@agent-harness/sessions/records/index";
 import type { DrainOutcome } from "@agent-harness/sessions/services/SessionEmbedding";
 import { memoryEmbeddingStatus } from "@agent-harness/sessions/services/SessionMemoryAdmin";
 import { drainStatementResolution } from "@agent-harness/sessions/services/SessionMemoryResolution";
@@ -12,7 +15,7 @@ import { asTenantAdmin, seedTurn } from "../../../db/support";
 import { StepRegistry } from "../../Gherkin";
 import { MemoryWorld, memorySteps } from "../Memory/MemorySteps";
 
-type UsageRecord = { readonly tenant: string; readonly sessionId: string; readonly purpose: string };
+type UsageRecord = { readonly tenant: string; readonly sessionId: string; readonly turnId: string; readonly purpose: string };
 
 export class SearchEmbedWorld extends MemoryWorld {
   window = 8000;
@@ -185,12 +188,19 @@ steps.step("{int} owners were queued again", (world: SearchEmbedWorld, count: nu
   expect(world.requeued).toBe(count);
 });
 
+steps.step("the last turn of the session {string} has ended", async (world: SearchEmbedWorld, name: string) => {
+  const uow = world.sessionEnv.uow;
+  const turn = (await uow.turns.get(world.lastTurn.get(name)!.turnId))!;
+  expect(await uow.turns.move(turn, { kind: TurnEventKind.End, to: SessionTurnState.FinalAnswer })).toBe(true);
+  await uow.commit();
+});
+
 steps.step("the embedding usage is watched", (world: SearchEmbedWorld) => {
   const seen: UsageRecord[] = [];
   const usage = world.sessionEnv.uow.usage;
   const record = usage.record.bind(usage);
   usage.record = async (entry, items) => {
-    seen.push({ tenant: entry.tenant, sessionId: entry.sessionId, purpose: entry.purpose });
+    seen.push({ tenant: entry.tenant, sessionId: entry.sessionId, turnId: entry.turnId, purpose: entry.purpose });
     return await record(entry, items);
   };
   world.usage = seen;
@@ -284,10 +294,17 @@ steps.step("a scan of the edge vectors of the model {string} finds the last turn
   expect(found.some((vector) => vector.ownerId.startsWith(world.lastTurn.get(name)!.turnId))).toBe(true);
 });
 
-steps.step("the embedding usage was recorded as the tenant's with no session at least {int} times", (world: SearchEmbedWorld, count: number) => {
-  const all = (world.usage ?? []).filter((one) => one.purpose === EMBEDDING_PURPOSE);
-  expect(all.filter((one) => one.tenant === world.tenant && one.sessionId === NO_SESSION).length).toBeGreaterThanOrEqual(count);
-  expect(all.filter((one) => one.sessionId !== NO_SESSION)).toEqual([]);
+steps.step("the embedding usage of the messages and the summary is in the last turn of {string}", async (world: SearchEmbedWorld, name: string) => {
+  const session = world.sessionOf(name);
+  const turnId = world.lastTurn.get(name)!.turnId;
+  const embedded = (world.usage ?? []).filter((one) => usageSourceOf(one.purpose).category === UsageCategory.Embeddings);
+  expect(new Set(embedded.map((one) => `${one.sessionId}|${one.turnId}`))).toEqual(new Set([`${session.id}|${turnId}`]));
+  expect(new Set(embedded.map((one) => one.purpose))).toEqual(new Set([EmbeddingPurpose.Message, EmbeddingPurpose.Summary]));
+  const rows = await world.sessionEnv.uow.usage.callsOfTurns([turnId]);
+  const turn = await world.sessionEnv.uow.turns.get(turnId);
+  await world.sessionEnv.uow.commit();
+  expect(rows.length).toBeGreaterThanOrEqual(2);
+  expect({ costUsd: turn!.costUsd, unpriced: turn!.unpricedMessages }).toEqual({ costUsd: turnCostOf(rows).costUsd, unpriced: turnCostOf(rows).unpricedMessages });
 });
 
 steps.step("the embedding status of the tenant counts {int} edges and {int} summaries embedded by {string}", async (world: SearchEmbedWorld, edges: number, summaries: number, model: string) => {

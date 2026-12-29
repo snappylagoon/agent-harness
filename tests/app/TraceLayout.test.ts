@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { COMPACTION_PURPOSE, MIN_BAR_PERCENT, TraceMarker, traceRows } from "@agent-harness/app/features/inspect/TraceLayout";
+import { CallPlacement, MIN_BAR_PERCENT, TraceMarker, otherRows, traceRows } from "@agent-harness/app/features/inspect/TraceLayout";
 import type { TraceTurn } from "@agent-harness/app/features/inspect/TraceLayout";
 
 type Step = TraceTurn["steps"][number];
@@ -10,10 +10,14 @@ const T0 = Date.parse("2026-01-01T00:00:00.000Z");
 const at = (ms: number): string => new Date(T0 + ms).toISOString();
 const call = (from: number | null, to: number | null, toolName = "lookup"): Call => ({ toolName, startedAt: from === null ? null : at(from), endedAt: to === null ? null : at(to), outcome: "ok", argumentBytes: 1 });
 const step = (n: number, patch: Partial<Step> = {}): Step => ({
-  step: n, messageId: `m${n}`, purpose: "turn", model: "demo:fast", provider: "demo", stopReason: "end_turn", latencyMs: null,
+  step: n, messageId: `m${n}`, purpose: "turn", at: at(n * 100), model: "demo:fast", provider: "demo", stopReason: "end_turn", latencyMs: null,
   inputTokens: 10, cacheReadTokens: 4, cacheWriteTokens: 0, outputTokens: 2, costUsd: "0.0004", components: [], promptDigest: null, calls: [], ...patch,
 });
-const turn = (steps: Step[], patch: Partial<TraceTurn> = {}): TraceTurn => ({ id: "t1", state: "ended", model: "demo:fast", startedAt: at(0), endedAt: at(1000), durationMs: 1000, tokens: 12, costUsd: "0.0004", steps, ...patch });
+const turn = (steps: Step[], patch: Partial<TraceTurn> = {}): TraceTurn => ({ id: "t1", state: "ended", model: "demo:fast", startedAt: at(0), endedAt: at(1000), durationMs: 1000, tokens: 12, costUsd: "0.0004", steps, otherCalls: [], totalCostUsd: "0.0004", unpricedCalls: 0, breakdown: [], ...patch });
+const other = (atMs: number, category: TraceTurn["otherCalls"][number]["category"] = "memory"): TraceTurn["otherCalls"][number] => ({
+  messageId: `o${atMs}`, purpose: "memory.extract", category, part: null, kind: "chat", model: "demo:fast", provider: "demo", calls: 1, unpricedCalls: 0,
+  inputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0, costUsd: "0", at: at(atMs), latencyMs: 100,
+});
 
 describe("traceRows bars", () => {
   test.each([
@@ -66,12 +70,20 @@ describe("traceRows markers", () => {
     expect(rows.map((row) => row.markers)).toEqual(expected);
   });
 
-  test("a compaction call is marked by its purpose", () => {
-    const rows = traceRows(turn([step(1), step(2, { purpose: COMPACTION_PURPOSE })]));
+  test("a compaction call marks the step after it", () => {
+    const rows = traceRows(turn([step(1), step(2)], { otherCalls: [other(150, "compaction")] }));
     expect(rows.map((row) => row.markers)).toEqual([[], [TraceMarker.Compaction]]);
   });
 
   test("the row carries the numbers of the step", () => {
     expect(traceRows(turn([step(1)]))[0]).toMatchObject({ step: 1, model: "demo:fast", stopReason: "end_turn", inputTokens: 10, cachedTokens: 4, outputTokens: 2, costUsd: "0.0004" });
   });
+});
+
+test.each([
+  ["inside the turn", 600, CallPlacement.Within, { offsetPct: 50, widthPct: 10 }],
+  ["after the turn has no bar", 5000, CallPlacement.After, { offsetPct: null, widthPct: null }],
+  ["before the turn has no bar", -5000, CallPlacement.Before, { offsetPct: null, widthPct: null }],
+])("a call beside the steps %s", (_name, atMs, placement, bar) => {
+  expect(otherRows(turn([], { otherCalls: [other(atMs)] }))[0]).toMatchObject({ placement, bar });
 });

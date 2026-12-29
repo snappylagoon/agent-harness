@@ -62,6 +62,7 @@ class FakeUnit {
   };
 
   readonly turns = {
+    lockForUsage: async (): Promise<null> => null,
     save: async (turn: SessionTurn): Promise<void> => {
       this.saves.push({ ...turn });
     },

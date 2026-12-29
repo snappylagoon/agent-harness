@@ -64,6 +64,13 @@ describe("the Trace section", () => {
     expect(within(trace).getAllByRole("img", { name: /^Tool call/ }).length).toBe(3);
   });
 
+  test("shows the total by category and the calls beside the steps", async () => {
+    const { trace } = await open();
+    await within(trace).findAllByTestId("inspect-trace-call", {}, WAIT);
+    expect(within(trace).getAllByTestId("inspect-trace-call").map((row) => row.getAttribute("data-category"))).toEqual(["context", "memory", "embeddings"]);
+    expect([...trace.querySelectorAll("[data-cost-line]")].map((line) => line.getAttribute("data-cost-line"))).toEqual(["model", "context", "context.memory_recall", "memory", "embeddings", "embeddings.messages"]);
+  });
+
   test("marks the one prompt change", async () => {
     const { trace } = await open();
     await within(trace).findAllByTestId("inspect-trace-step", {}, WAIT);

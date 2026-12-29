@@ -1,7 +1,7 @@
 
 import type { IOperationHistory, HistoryItem } from "@agent-harness/agent";
 import type { AiUsage } from "@agent-harness/core/Authoring";
-import { OPERATIONS, type OperationId } from "@agent-harness/core";
+import { ENDPOINT_KINDS, OPERATIONS, OperationAttemptStatus, type OperationId } from "@agent-harness/core";
 import { DEFAULT_OPERATION_RETENTION_DAYS, OperationDecidedBy, OperationRunStatus, OperationTrigger, newRunId, operationPurpose } from "@agent-harness/core/Authoring";
 import type { OperationAttempt, OperationRun, OperationUsage } from "@agent-harness/core/Authoring";
 import { projectRun } from "./JournalProjection";
@@ -12,9 +12,10 @@ import type { ISessionUnitOfWork } from "./repositories/UnitOfWork";
 import { newJournalPolicy } from "./JournalPolicy";
 import { SummaryTrigger } from "./records/Summary";
 import type { SessionEnv } from "./services/Support";
-import { offeringPricesOf, recordUsage } from "./Usage";
+import { NO_SESSION } from "./NoSession";
+import { offeringPricesOf, recordUsage, sidePrice } from "./Usage";
 
-export const NO_SESSION = "00000000-0000-0000-0000-000000000000";
+export { NO_SESSION };
 
 export function aiUsageOf(usage: OperationUsage): AiUsage {
   const cacheRead = usage.prompt_tokens_details?.cached_tokens ?? 0;
@@ -25,6 +26,7 @@ export function aiUsageOf(usage: OperationUsage): AiUsage {
     cacheReadTokens: cacheRead,
     cacheWriteTokens: cacheWrite,
     units: [],
+    ...(usage.cost === undefined ? {} : { cost: usage.cost }),
   };
 }
 
@@ -39,6 +41,10 @@ export function attemptRefOf(messageId: string): { readonly runId: string; reado
 }
 
 async function recordAttemptUsage(scope: ProjectionScope, run: OperationRun, attempt: OperationAttempt, at: Date): Promise<void> {
+  const usage = aiUsageOf(attempt.usage);
+  const offering = scope.offering === null ? null : await scope.offering(attempt.model);
+  // A stale calibration made no call, so there is nothing a reranker could have billed.
+  const unitBilled = attempt.endpoint === ENDPOINT_KINDS.Rerank && attempt.status !== OperationAttemptStatus.StaleCalibration;
   await recordUsage(scope.uow, {
     tenant: run.tenant,
     sessionId: run.sessionId,
@@ -49,10 +55,11 @@ async function recordAttemptUsage(scope: ProjectionScope, run: OperationRun, att
     node: null,
     address: attempt.model,
     stopReason: attempt.status,
-    usage: aiUsageOf(attempt.usage),
+    usage,
     at,
     latencyMs: attempt.latencyMs,
-    offering: scope.offering === null ? null : await scope.offering(attempt.model),
+    offering,
+    priced: sidePrice(usage, offering, at, unitBilled),
   });
 }
 

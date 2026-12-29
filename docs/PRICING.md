@@ -113,11 +113,31 @@ const costUsd = priced.unpriced ? null : priced.usd;          // SessionMessageU
 
   The loop's budget (`SessionJournal.cost`, the agent's `IAiPricer`) asks the same function. A usage with `units` (images, seconds) is unpriced by a
   token price list. A message keeps its items (quantity, and its own share of the cost when its price key is its own; `price_id` is `catalogue`).
-- **Totals.** A turn's cost is the exact sum of its messages' costs (the record layer's `decimalAdd`, 18 places, which gives `sumUsd`'s result on
-  any mix of eight- and eighteen-place costs) and is `null` while any message is unpriced (`unpricedMessages`), as before.
+- **Totals.** See [A turn's total](#a-turns-total).
 - **No offering pricing.** A model whose offering has none, or an address that resolves to nothing (a harness's own model), is unpriced: its
   message records `costUsd: null`, and so does its turn. There is no tenant price list (it was removed), so a budget by cost (`maxCostUsd`)
   needs priced offerings. The historical Bedrock fixture offerings are priced (next section), except the two named there. The current DeepSeek/OpenRouter defaults have no configured price; unverified costs stay null.
+
+## A turn's total
+
+A turn's `costUsd` is the exact sum of every priced ledger row of the turn: its own calls, the operations it caused (context preparation, compaction, turn summaries, memory) and its
+embeddings (`turnCostOf`, `sessions/Usage.ts`). It is null only while one of the turn's **own** calls has no price. Another call with no price does not blank
+it: `unpricedMessages` counts it. An embedder priced at zero shows zero; one with no price is "not priced".
+
+A row can arrive after the turn ended (extraction, an embedding, a resolution). `recordUsage` then locks the turn row, sums again, saves the total and
+publishes `turn.usage_changed` in the same transaction. A second record of the same `(turnId, messageId)` changes nothing.
+
+Each row's `purpose` gives its category (`usageSourceOf`, `core/src/UsageCategory.ts`): `model`, `context` (context preparation: `memory_recall`,
+`tool_selection`), `compaction`, `turn_summary`, `memory` (extraction and resolution), `embeddings` (`messages`, `summaries`, `memories`, `queries`) or `other`. `turns.calls` answers `total_cost_usd`, `unpriced_calls` and `breakdown` by these.
+
+A call beside the turn's own takes the provider's reported cost when the catalogue cannot price it, and always for a reranker (it bills by search unit).
+A reranker that reports no cost and no tokens is "not priced" unless its offering is free (`sidePrice`, `sessions/Usage.ts`).
+
+An embedding is the spend of the turn that owns what was embedded. One embed call that covers several turns is apportioned by the length of what each sent
+(`recordSharedUsage`): tokens and money add up exactly to the call. File text, a copy a branch made and a search outside a turn belong to no turn.
+
+A turn's token fields hold its own calls only, so the context figures are not moved by background calls. Limits: `maxCostUsd` counts the totals above;
+`maxTotalTokens` counts the turn's own tokens.
 
 ## The `pc-aws-sso` Haiku prices
 

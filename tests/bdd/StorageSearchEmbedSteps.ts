@@ -62,7 +62,7 @@ steps.step("a summary of {string} is written and read back as an embedding owner
   });
   const found = await inUnit(store, async (uow) => await uow.embeddingJobs.summarySources([stateOf(world).summaryId!, "no-such-summary"]));
   expect(found).toHaveLength(1);
-  expect(found[0]).toEqual({ id: stateOf(world).summaryId!, tenant: store.session!.tenant, sessionId: store.session!.id, content });
+  expect(found[0]).toEqual({ id: stateOf(world).summaryId!, turnId: store.turn!.id, tenant: store.session!.tenant, sessionId: store.session!.id, content });
 });
 
 steps.step("{int} facts with no cluster are committed, one of them with a vector", async (world: World, count: number) => {

@@ -1,4 +1,4 @@
-import { ASPECTS } from "@agent-harness/core/OperationContracts";
+import { UsageCategory } from "@agent-harness/protocol/UsageCategory";
 import type { InspectResult } from "./InspectPanel";
 
 export type TraceTurn = InspectResult["turns"][number];
@@ -7,9 +7,6 @@ type TraceStepRecord = TraceTurn["steps"][number];
 /** The badges a step row can carry. */
 export const TraceMarker = { PromptChange: "prompt_change", Compaction: "compaction" } as const;
 export type TraceMarker = (typeof TraceMarker)[keyof typeof TraceMarker];
-
-/** The operation id of a compaction call: the one operation of the compaction aspect. */
-export const COMPACTION_PURPOSE: string = ASPECTS.compaction.operations[0]!;
 
 /** The narrowest bar that stays visible, in percent of the window. */
 export const MIN_BAR_PERCENT = 0.5;
@@ -63,6 +60,8 @@ export function traceRows(turn: TraceTurn): readonly TraceRow[] {
   const window = windowOf(turn);
   let cursor = stamp(turn.startedAt) ?? window?.start ?? null;
   let digest: string | null = null;
+  const compactions = turn.otherCalls.filter((call) => call.category === UsageCategory.Compaction).map((call) => Date.parse(call.at));
+  let previous = Number.NEGATIVE_INFINITY;
   return turn.steps.map((step) => {
     const callStarts = step.calls.map((call) => stamp(call.startedAt)).filter((one): one is number => one !== null);
     const modelStart = cursor;
@@ -79,7 +78,9 @@ export function traceRows(turn: TraceTurn): readonly TraceRow[] {
       if (digest !== null && digest !== step.promptDigest) markers.push(TraceMarker.PromptChange);
       digest = step.promptDigest;
     }
-    if (step.purpose === COMPACTION_PURPOSE) markers.push(TraceMarker.Compaction);
+    const recorded = Date.parse(step.at);
+    if (compactions.some((at) => at > previous && at <= recorded)) markers.push(TraceMarker.Compaction);
+    previous = recorded;
     return {
       step: step.step,
       model: step.model,
@@ -95,4 +96,24 @@ export function traceRows(turn: TraceTurn): readonly TraceRow[] {
       record: step,
     };
   });
+}
+
+/** Where a call beside the steps was recorded, against the turn's time window. */
+export const CallPlacement = { Within: "within", Before: "before", After: "after", Unknown: "unknown" } as const;
+export type CallPlacement = (typeof CallPlacement)[keyof typeof CallPlacement];
+
+export type TraceOtherRow = { readonly call: TraceTurn["otherCalls"][number]; readonly placement: CallPlacement; readonly bar: TraceBar };
+
+/** The calls beside the steps in time order. Only a call inside the turn's window has a bar. */
+export function otherRows(turn: TraceTurn): readonly TraceOtherRow[] {
+  const window = windowOf(turn);
+  return [...turn.otherCalls]
+    .sort((a, b) => a.at.localeCompare(b.at))
+    .map((call) => {
+      const end = stamp(call.at);
+      if (window === null || end === null) return { call, placement: CallPlacement.Unknown, bar: NO_POSITION };
+      if (end > window.start + window.span) return { call, placement: CallPlacement.After, bar: NO_POSITION };
+      if (end < window.start) return { call, placement: CallPlacement.Before, bar: NO_POSITION };
+      return { call, placement: CallPlacement.Within, bar: barOf(window, end - (call.latencyMs ?? 0), end) };
+    });
 }

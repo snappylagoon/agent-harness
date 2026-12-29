@@ -1,7 +1,7 @@
 import type { AiCaller } from "@agent-harness/core/Authoring";
 import { AiEmbeddingPurpose } from "@agent-harness/core/Authoring";
 import { isAiCallError } from "@agent-harness/core/Authoring";
-import type { AiCallError } from "@agent-harness/core/Authoring";
+import type { AiCallError, AiUsage } from "@agent-harness/core/Authoring";
 import { allowed, SessionAction } from "../Access";
 import { factPath, globRegExp } from "../search/Glob";
 import { compileGrep, DEFAULT_SCAN_BUDGET, grepScan } from "../search/Grep";
@@ -18,6 +18,7 @@ import { DEFAULT_MEANING_FLOOR, meaningFloorOf } from "../search/RelevanceFloors
 import type { SessionEnv } from "./Support";
 import { invalid, requireText } from "./SessionMemoryShared";
 import { outsideOf } from "./OutsideUnit";
+import { TurnSpend } from "../TurnSpend";
 
 export const MIN_FETCHED = 100;
 export const MAX_FETCHED = 400;
@@ -100,6 +101,7 @@ export async function queryVector(
     console.warn(`${label}: the query could not be embedded (${result.code}); full text only`);
     return null;
   }
+  TurnSpend.current()?.query(embedding.model, (result as { usage?: AiUsage | null }).usage, env.clock.now());
   const parts = (result as { message: { content?: readonly { kind?: string; vector?: readonly number[] }[] } }).message
     .content;
   const vectors = (parts ?? []).filter((part) => part.kind === "embedding").map((part) => part.vector ?? []);

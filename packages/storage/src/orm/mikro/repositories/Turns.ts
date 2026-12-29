@@ -191,6 +191,20 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
     this.seen(turn);
   }
 
+  async lockForUsage(turnId: string): Promise<SessionTurnState | null> {
+    const [row] = await this.unit.rows<SessionTurn>(SessionTurnEntity, { id: turnId }, { lock: "update", limit: 1 });
+    return row?.state ?? null;
+  }
+
+  async settleUsage(turnId: string, cost: { readonly costUsd: string | null; readonly unpricedMessages: number }): Promise<void> {
+    await this.unit.update(SessionTurnEntity, { id: turnId }, { costUsd: cost.costUsd, unpricedMessages: cost.unpricedMessages });
+    const turn = await this.row(turnId);
+    if (turn !== null) {
+      this.unit.refresh(KIND, turnId, turn);
+      await this.announce(turn, EventType.TurnUsageChanged);
+    }
+  }
+
   async move(turn: SessionTurn, event: TurnEvent, guard: { readonly lastEventAt?: Date | null } = {}): Promise<boolean> {
     const to = turnTarget(event);
     if (to === null) {

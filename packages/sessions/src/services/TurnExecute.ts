@@ -30,6 +30,8 @@ import { switchingModel, turnSwitchReason } from "../ModelSwitch";
 import { SessionJournal, journalPolicyOf } from "../Journal";
 import type { JournalPolicy } from "../Journal";
 import { turnServices } from "../TurnServices";
+import { TurnSpend } from "../TurnSpend";
+import { EmbeddingPurpose } from "@agent-harness/core";
 import { SkillLoadedEventSchema, TurnSeparatorEventSchema } from "../Events";
 import { recallCandidates, recallPolicy } from "../Recall";
 import type { Session, SessionTimeline, SessionTurn, SessionTurnTrace } from "../records";
@@ -163,6 +165,7 @@ export async function* executeClaimed(
   const spanId = span !== null ? span.id : null;
   const publish = env.feed !== null ? env.feed.publisher(turnId) : null;
   const hookEvents = env.hooks !== null ? new SessionHookEvents() : null;
+  const spend = new TurnSpend({ tenant: session.tenant, sessionId, turnId });
   const events = new TurnEvents(session, turn, {
     caller: request.caller,
     now: () => env.clock.now(),
@@ -308,12 +311,13 @@ export async function* executeClaimed(
     let recall: AiRecall | null = null;
     const recalling = !resumed ? recallPolicy(config, runtime) : null;
     if (recalling !== null) {
-      recall = await recallCandidates(env, session, recalling, request.message, {
+      const tags = journalPolicy.memoryTags;
+      recall = await spend.within(() => recallCandidates(env, session, recalling, request.message, {
         caller: request.caller,
         handed: new Set(handed.map(([earlier]) => earlier.id)),
         access: memoryAccess(built),
-          boostTags: journalPolicy.memoryTags,
-      });
+        boostTags: tags,
+      }), EmbeddingPurpose.Recall);
       if (recall !== null && !made.harness.capabilities.graph) {
         const kept = budgeted(recall.candidates, recalling.maxItems, recalling.maxTokens);
         recall = { ...recall, candidates: kept };
@@ -364,6 +368,8 @@ export async function* executeClaimed(
     };
     await uow.turns.save(turn);
     await uow.commit();
+    // What context preparation embedded is kept even if the process stops in the loop.
+    await spend.write(env);
     if (!Array.isArray(decided)) {
       for (const separator of separators) {
         await events.emit(TurnSeparatorEventSchema, { separator });
@@ -476,7 +482,7 @@ export async function* executeClaimed(
     }
     run.attach(agentRun);
     services.activate();
-    for await (const item of agentRun) {
+    for await (const item of spend.iterate(agentRun)) {
       if (isAgentResponse(item)) {
         response = item;
       } else {
@@ -489,6 +495,8 @@ export async function* executeClaimed(
     services.close();
     await journal.stopHeartbeat();
     await journal.flush();
+    // Before the close, so the turn's total has them.
+    await spend.write(env);
     if (env.wakeups !== null) {
       env.wakeups.release(turnId);
     }
@@ -497,6 +505,7 @@ export async function* executeClaimed(
     services?.close();
     handled = true;
     await failed(env, error, { turnId, journal, events, holder, spanId, tracer });
+    await spend.write(env);
     throw error;
   } finally {
     releaseUnit?.();

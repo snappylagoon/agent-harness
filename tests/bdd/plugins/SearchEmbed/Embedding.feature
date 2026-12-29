@@ -116,14 +116,15 @@ Feature: One embedder gives vectors to turn edges, turn summaries and facts, by 
     Then the summary of the last turn of "s1" has several vectors
     And the texts the embedder was given cover all 300 "beta" words
 
-  Scenario: the embedding is the tenant's spend, for every kind, and belongs to no session
+  Scenario: the embedding of a turn's messages and summary is that turn's spend, added after it ended
     Given a kernel booted from the standard plugins
     And "ann" opens the session "s1"
     And the embedding usage is watched
     And a turn in the session "s1" has the user message "deploys go through the blue pipeline"
     And the last turn of the session "s1" has a summary of 5 words
+    And the last turn of the session "s1" has ended
     When the embedder drains every kind
-    Then the embedding usage was recorded as the tenant's with no session at least 2 times
+    Then the embedding usage of the messages and the summary is in the last turn of "s1"
 
   Scenario: a change of model queues edges and summaries again, and a re-embedded owner keeps only the new model's vectors
     Given a kernel booted from the standard plugins

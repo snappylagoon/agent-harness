@@ -91,6 +91,8 @@ export interface IEmbeddingJobRepository {
 
 export type SummarySource = {
   readonly id: string;
+  /** The turn a turn summary summarises; null for a file unit. */
+  readonly turnId: string | null;
   readonly tenant: string;
   readonly sessionId: string;
   readonly content: string;

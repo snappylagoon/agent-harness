@@ -28,7 +28,7 @@ import { attemptMessageId, latestRunOf, newPersonRun } from "../OperationRuns";
 import { SessionState, SummaryTrigger } from "../records";
 import type { SessionOperationAttempt, SessionOperationRun } from "../records";
 import { SessionJournal } from "../SessionJournal";
-import { offeringPricesOf, recordUsage, settleTurn } from "../Usage";
+import { offeringPricesOf, recordUsage } from "../Usage";
 import { loadRunSettings } from "./TurnStart";
 import type { Session, SessionTurn } from "../records";
 import { operationContext, operationContextFor, runSettingsOf } from "./SessionOperations";
@@ -423,17 +423,6 @@ export async function storeSummary(
           at,
           offering: offering === null ? null : await offering(summary.address),
         });
-      }
-      const updatedHead = await env.uow.turns.get(head.id);
-      if (updatedHead !== null) {
-        for (const usage of [outcome.usage, ...summaries.map((summary) => summary.usage)]) {
-          updatedHead.inputTokens += usage.inputTokens;
-          updatedHead.outputTokens += usage.outputTokens;
-          updatedHead.cacheReadTokens += usage.cacheReadTokens;
-          updatedHead.cacheWriteTokens += usage.cacheWriteTokens;
-        }
-        await settleTurn(env.uow, updatedHead, { spent: null, at, offering });
-        await env.uow.turns.save(updatedHead);
       }
       await env.uow.commit();
       return await storedRun(env, run.id);

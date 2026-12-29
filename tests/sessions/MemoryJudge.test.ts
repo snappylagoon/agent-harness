@@ -52,6 +52,14 @@ describe("the memory resolution's judge", () => {
     expect(judge.callers[0]?.id).toBe(caller);
   });
 
+  test("is paid by the turn that stated the new fact", async () => {
+    const { world, first } = await nearby("tenant");
+    const env = createSessionEnv({ uow: world.uow, clock: world.clock, client: new Judge() as never });
+    await resolveMemory(env, first.fact, { vector: first.vector });
+    const rows = await world.uow.usage.callsOfTurns([first.fact.sourceTurnId]);
+    expect(rows.map((row) => [row.purpose, row.sessionId])).toEqual([[OPERATIONS["memory.resolve"].id, first.fact.sessionId]]);
+  });
+
   test("with its allowance spent leaves the fact unresolved, makes no call, and does not fail the pass", async () => {
     const { world, first, second } = await nearby("tenant");
     const judge = new Judge();

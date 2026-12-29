@@ -10,7 +10,7 @@ import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
 import type { UsageTotals } from "../repositories/Usage";
 import { aiUsageOf, attemptMessageId } from "../OperationRuns";
 import { splitAddress } from "../Usage";
-import { isOperationId, OPERATIONS, selfEditTerminal, SelfEditPhase, OperationAttemptStatus } from "@agent-harness/core";
+import { UsageCategory, usageSourceOf, isEmbeddingPurpose, isOperationId, OPERATIONS, selfEditTerminal, SelfEditPhase, OperationAttemptStatus } from "@agent-harness/core";
 
 export const SelfEditUsageState = { Priced: "priced", Unavailable: "unavailable" } as const;
 export const SelfEditUsageUnavailable = { Fence: "fence_changed", Parent: "parent_provenance", History: "history_incomplete", Descendant: "descendant_provenance", Unsettled: "descendant_unsettled", Ledger: "ledger_incomplete", Unpriced: "unpriced_usage", Bounds: "enumeration_bound", Read: "read_unavailable" } as const;
@@ -170,8 +170,10 @@ async function readUsage(unit: ISessionUnitOfWork, expectedJob: SelfEditJob, mod
     const turnIds = [...selected.keys()].sort(), totals = await unit.usage.totalsOfTurns(turnIds), ledger = (await unit.usage.callsOfTurns(turnIds)).sort(ledgerOrder);
     requireProof(ledger.length <= 65536, SelfEditUsageUnavailable.Bounds);
     requireProof(ledger.length === totals.messages, SelfEditUsageUnavailable.Ledger);
-    requireProof(totals.unpricedMessages === 0 && ledger.every(row => row.priced && row.costUsd !== null), SelfEditUsageUnavailable.Unpriced);
-    requireProof(ledger.every(row => row.costUsd !== null && sumUsd([row.costUsd]) === row.costUsd), SelfEditUsageUnavailable.Ledger);
+    // An embedder with no price (a local model) does not make the job's cost unknown.
+    const priceable = ledger.filter(row => row.priced || !isEmbeddingPurpose(row.purpose));
+    requireProof(priceable.every(row => row.priced && row.costUsd !== null), SelfEditUsageUnavailable.Unpriced);
+    requireProof(priceable.every(row => row.costUsd !== null && sumUsd([row.costUsd]) === row.costUsd), SelfEditUsageUnavailable.Ledger);
     requireProof(totals.costUsd === sumUsd([totals.costUsd]), SelfEditUsageUnavailable.Ledger);
     for (const turn of selected.values()) {
       const rows = ledger.filter(row => row.turnId === turn.id);
@@ -209,7 +211,11 @@ async function readUsage(unit: ISessionUnitOfWork, expectedJob: SelfEditJob, mod
       }
       if (!sessionTurnStateTerminal(turn.state)) continue;
       const settled = await unit.usage.totalsOfTurns([turn.id]);
-      requireProof(turn.costUsd !== null && sumUsd([turn.costUsd]) === settled.costUsd && turn.unpricedMessages === settled.unpricedMessages && turn.inputTokens === settled.inputTokens && turn.outputTokens === settled.outputTokens && turn.cacheReadTokens === settled.cacheReadTokens && turn.cacheWriteTokens === settled.cacheWriteTokens, SelfEditUsageUnavailable.Ledger);
+      // A turn's token fields hold its own calls; a turn stored before that held every row's.
+      const own = rows.filter(row => usageSourceOf(row.purpose).category === UsageCategory.Model);
+      const fields = ["inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens"] as const;
+      const tokensHeld = fields.every(field => turn[field] === own.reduce((total, row) => total + row[field], 0)) || fields.every(field => turn[field] === settled[field]);
+      requireProof(turn.costUsd !== null && sumUsd([turn.costUsd]) === settled.costUsd && turn.unpricedMessages === settled.unpricedMessages && tokensHeld, SelfEditUsageUnavailable.Ledger);
     }
     requireProof(isDeepStrictEqual(await unit.selfEditJobs.get(job.tenant, job.jobId), job), SelfEditUsageUnavailable.Fence);
     if (!held) requireProof(isDeepStrictEqual(await unit.usage.totalsOfTurns(turnIds), totals) && isDeepStrictEqual((await unit.usage.callsOfTurns(turnIds)).sort(ledgerOrder), ledger), SelfEditUsageUnavailable.Fence);

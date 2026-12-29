@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { CALL_ERROR_KINDS, CAUSE_CATEGORIES, CAUSE_CODES } from "./Errors";
 import { Count, DateOnly, Id, IsoInstant, Money, OpenMap, StringMap, Timestamp } from "./Primitives";
+import { UsageCallKind, UsageCategory, UsagePart } from "../UsageCategory";
 import { AttentionTier } from "../AttentionTier";
 import { SessionActivity } from "../SessionActivity";
 import { AssignmentState, AssignmentStateCause } from "../AssignmentState";
@@ -821,6 +822,57 @@ export const SessionContext = z.object({
   by_server: z.array(ContextServerShare).meta({ description: "The tool definitions added up per MCP server (the id before `___`), largest first; the tools of no server are one row with a null `server`" }),
 });
 
+export const UsageCategoryName = z.enum(Object.values(UsageCategory) as [UsageCategory, ...UsageCategory[]]);
+export const UsagePartName = z.enum(Object.values(UsagePart) as [UsagePart, ...UsagePart[]]);
+
+const usageLine = {
+  calls: Count,
+  unpriced_calls: Count,
+  input_tokens: Count,
+  output_tokens: Count,
+  cache_read_tokens: Count,
+  cache_write_tokens: Count,
+  cost_usd: Money.meta({ description: "The sum of the priced calls" }),
+};
+
+export const UsageCategoryLine = z.object({
+  category: UsageCategoryName,
+  ...usageLine,
+  parts: z.array(z.object({ part: UsagePartName, ...usageLine })).meta({ description: "The cases of context preparation, or what was embedded; empty for the other categories" }),
+});
+
+export const TurnCall = z.object({
+  message_id: Id,
+  purpose: str,
+  category: UsageCategoryName.optional().meta({ description: "Where the spend came from, derived from the purpose" }),
+  part: UsagePartName.nullable().optional().meta({ description: "The case of context preparation, or what was embedded; null for any other call" }),
+  step: int,
+  model: str,
+  provider: nstr,
+  node: nstr,
+  input_tokens: Count,
+  output_tokens: Count,
+  cache_read_tokens: Count,
+  cache_write_tokens: Count,
+  cost_usd: Money.nullable(),
+  priced: z.boolean(),
+  at: ts,
+  context: z
+    .object({
+      reported: z.boolean(),
+      request_tokens: Count,
+      estimated_tokens: Count,
+      input_cost_usd: Money.nullable(),
+      output_cost_usd: Money.nullable(),
+      components: z.array(ContextComponent),
+    })
+    .nullable(),
+  aspect: nstr.optional().meta({ description: "The aspect of the operation that made the call; null for the turn's own calls" }),
+  operation: nstr.optional().meta({ description: "The operation id (the call's purpose); null for the turn's own calls" }),
+  run_id: nstr.optional().meta({ description: "The run the call belongs to; null for the turn's own calls" }),
+  attempt: int.nullable().optional().meta({ description: "The attempt's place in the run's executor chain, from 1; null for the turn's own calls" }),
+});
+
 export const InspectCall = z.object({
   tool_name: str,
   started_at: nts,
@@ -833,6 +885,7 @@ export const InspectStep = z.object({
   step: int,
   message_id: Id,
   purpose: str,
+  at: ts,
   model: str,
   provider: nstr,
   stop_reason: nstr,
@@ -847,6 +900,25 @@ export const InspectStep = z.object({
   calls: z.array(InspectCall).meta({ description: "The tool calls this step's answer made, read from the stored messages" }),
 });
 
+export const InspectOtherCall = z.object({
+  message_id: Id,
+  purpose: str,
+  category: UsageCategoryName,
+  part: UsagePartName.nullable(),
+  kind: z.enum(Object.values(UsageCallKind) as [UsageCallKind, ...UsageCallKind[]]).meta({ description: "The kind of model call: the endpoint it went to" }),
+  model: str,
+  provider: nstr,
+  calls: Count,
+  unpriced_calls: Count,
+  input_tokens: Count,
+  cache_read_tokens: Count,
+  cache_write_tokens: Count,
+  output_tokens: Count,
+  cost_usd: Money.nullable().meta({ description: "The sum of the priced calls; null when none has a price" }),
+  at: ts,
+  latency_ms: int.nullable(),
+});
+
 export const InspectTurn = z.object({
   id: Id,
   state: str,
@@ -856,7 +928,11 @@ export const InspectTurn = z.object({
   duration_ms: Count,
   tokens: Count,
   cost_usd: Money.nullable(),
-  steps: z.array(InspectStep),
+  total_cost_usd: Money.meta({ description: "Every priced call of the turn, as turns.calls gives it" }),
+  unpriced_calls: Count,
+  breakdown: z.array(UsageCategoryLine),
+  steps: z.array(InspectStep).meta({ description: "The turn's own model calls" }),
+  other_calls: z.array(InspectOtherCall).meta({ description: "The calls the turn caused beside its steps; the embeddings of one source and model are one row" }),
 });
 
 export const SessionInspect = z.object({
@@ -885,36 +961,6 @@ export const PromptSnapshot = z.object({
   system_parts: z.array(z.object({ kind: str, name: str, text: str })),
   tools: z.array(z.object({ name: str, description: nstr, parameters: z.unknown() })),
   created_at: nts,
-});
-
-export const TurnCall = z.object({
-  message_id: Id,
-  purpose: str,
-  step: int,
-  model: str,
-  provider: nstr,
-  node: nstr,
-  input_tokens: Count,
-  output_tokens: Count,
-  cache_read_tokens: Count,
-  cache_write_tokens: Count,
-  cost_usd: Money.nullable(),
-  priced: z.boolean(),
-  at: ts,
-  context: z
-    .object({
-      reported: z.boolean(),
-      request_tokens: Count,
-      estimated_tokens: Count,
-      input_cost_usd: Money.nullable(),
-      output_cost_usd: Money.nullable(),
-      components: z.array(ContextComponent),
-    })
-    .nullable(),
-  aspect: nstr.optional().meta({ description: "The aspect of the operation that made the call; null for the turn's own calls" }),
-  operation: nstr.optional().meta({ description: "The operation id (the call's purpose); null for the turn's own calls" }),
-  run_id: nstr.optional().meta({ description: "The run the call belongs to; null for the turn's own calls" }),
-  attempt: int.nullable().optional().meta({ description: "The attempt's place in the run's executor chain, from 1; null for the turn's own calls" }),
 });
 
 

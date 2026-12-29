@@ -6,8 +6,10 @@ import type { SessionMemory, SessionVector } from "../records";
 import { needsResolving, resolveMemory, ResolveContext } from "./SessionMemoryResolution";
 import type { MemoryResolution } from "./SessionMemoryResolution";
 import { type SessionEnv } from "./Support";
+import { EmbeddingPurpose } from "@agent-harness/core";
+import { turnOwnerOf } from "../TurnOwner";
 import { type MutableOutcome, emptyOutcome } from "./SessionEmbeddingOutcome";
-import { type Profile, type Counts, type Slot, vectorsOf, byTenant, attempt } from "./SessionEmbeddingModel";
+import { type Profile, type Counts, type Slot, vectorsOf, byTenant, attempt, type EmbedOwner } from "./SessionEmbeddingModel";
 
 
 type Tally = {
@@ -30,6 +32,10 @@ export async function embedFacts(env: SessionEnv, embedding: MemoryEmbedding, pr
     vectorOf.set(one.ownerId, one);
   }
   const have = new Set(vectorOf.keys());
+  const ownerOf = new Map<string, EmbedOwner>();
+  for (const fact of facts.filter((one) => !have.has(one.id))) {
+    ownerOf.set(fact.id, { purpose: EmbeddingPurpose.Memory, turn: await turnOwnerOf(env.uow, fact.tenant, fact.sourceTurnId) });
+  }
   await env.uow.commit();
   if (facts.length === 0) {
     return outcome;
@@ -38,7 +44,7 @@ export async function embedFacts(env: SessionEnv, embedding: MemoryEmbedding, pr
   const ordered: SessionMemory[] = [];
   const slots: Slot[] = [];
   for (const group of byTenant(pending.map((fact) => ({ tenant: fact.tenant, fact })))) {
-    const found = await vectorsOf(env, embedding, profile, group.map((one) => one.fact.statement), group[0]?.tenant ?? "", counts);
+    const found = await vectorsOf(env, embedding, profile, group.map((one) => one.fact.statement), group[0]?.tenant ?? "", counts, group.map((one) => ownerOf.get(one.fact.id)!));
     slots.push(...found);
     ordered.push(...group.map((one) => one.fact));
   }

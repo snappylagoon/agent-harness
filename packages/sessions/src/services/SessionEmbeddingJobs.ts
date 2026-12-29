@@ -10,14 +10,17 @@ import type { ClaimLease } from "../repositories/Embeddings";
 import { EmbeddingJobState, VectorModality, VectorOwnerKind, newSessionVector } from "../records";
 import type { EmbeddingJob, SessionVector, TurnEdgeKind } from "../records";
 import { type SessionEnv } from "./Support";
+import { EmbeddingPurpose } from "@agent-harness/core";
+import { turnOwnerOf } from "../TurnOwner";
 import { MAX_INPUTS_PER_PASS, type MutableOutcome, emptyOutcome } from "./SessionEmbeddingOutcome";
-import { type Profile, type Counts, MAX_SPLIT_DEPTH, type Slot, vectorsOf, byTenant, attempt } from "./SessionEmbeddingModel";
+import { type Profile, type Counts, MAX_SPLIT_DEPTH, type Slot, vectorsOf, byTenant, attempt, UNOWNED, type EmbedOwner } from "./SessionEmbeddingModel";
 
 
 type Planned = { readonly partIndex: number; readonly chunkIndex: number; readonly modality: VectorModality; readonly input: EmbedInput };
 
 type Plan = {
   readonly job: EmbeddingJob;
+  owner: EmbedOwner;
   readonly sessionId: string;
   planned: readonly Planned[];
   skipped: readonly SkippedPart[];
@@ -108,6 +111,7 @@ async function planEdge(env: SessionEnv, job: EmbeddingJob, capabilities: AiMode
   const first = planFor(capabilities);
   return {
     job,
+    owner: { purpose: EmbeddingPurpose.Message, turn: await turnOwnerOf(env.uow, job.tenant, turnId) },
     sessionId: row.sessionId,
     skipped: first.skipped,
     stored,
@@ -156,6 +160,10 @@ export async function embedJobs(
         const chunks = cut(profile.capabilities.input.maxTokens);
         plan = {
           job,
+          owner:
+            source.turnId === null
+              ? UNOWNED
+              : { purpose: EmbeddingPurpose.Summary, turn: await turnOwnerOf(env.uow, job.tenant, source.turnId) },
           sessionId: source.sessionId,
           skipped: chunks.length === 0 ? [{ partIndex: 0, kind: "text", reason: "empty_text" }] : [],
           stored: new Map(),
@@ -219,7 +227,7 @@ export async function embedJobs(
     made.set(plan.job.ownerId, keys);
   };
   for (const group of byTenant(work)) {
-    const found = await vectorsOf(env, embedding, profile, group.map((one) => one.input), group[0]?.tenant ?? "", counts);
+    const found = await vectorsOf(env, embedding, profile, group.map((one) => one.input), group[0]?.tenant ?? "", counts, group.map((one) => one.plan.owner));
     for (const [index, one] of group.entries()) {
       const slot = found[index] as Slot;
       states.set(`${one.plan.job.ownerId}|${keyOf(one.item.partIndex, one.item.chunkIndex)}`, slot.state);
@@ -239,7 +247,7 @@ export async function embedJobs(
     }
     for (let depth = 1; depth <= MAX_SPLIT_DEPTH; depth += 1) {
       const finer = plan.replan(Math.max(1, Math.floor(profile.capabilities.input.maxTokens / 2 ** depth))).filter((item) => parts.has(item.partIndex));
-      const found = await vectorsOf(env, embedding, profile, finer.map((item) => item.input), plan.job.tenant, counts);
+      const found = await vectorsOf(env, embedding, profile, finer.map((item) => item.input), plan.job.tenant, counts, finer.map(() => plan.owner));
       if (depth < MAX_SPLIT_DEPTH && found.some((slot) => slot.state === "overflow")) {
         continue;
       }

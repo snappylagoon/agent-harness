@@ -16,7 +16,7 @@ import { Link } from "../../router/Router";
 import { Tip } from "../sidebar/Tip";
 import { badgeOf } from "../../feed/TurnStage";
 import { contextUsage } from "./Adapter";
-import { callRowCells } from "./CallRows";
+import { callRowCells, costRows, turnTotalText } from "./CallRows";
 import { useMessageMenu } from "./MessageReveal";
 import { UiSlot } from "../../slots/Slots";
 import type { Cycle } from "./Versions";
@@ -108,8 +108,10 @@ export function OptionsAction({ view, sessionId, traceTo, contextWindow, session
     ["Tokens used (input + output)", context === null ? "-" : String(context.tokens)],
     ["Cache hit", (usage === null ? null : formatCacheHit(usage)) ?? "-"],
     ...(context?.percent == null ? [] : ([["Context used", `${context.percent}% of ${context.window}`]] as const)),
-    ...(usage?.costUsd == null ? [] : ([["Cost", formatUsd(usage.costUsd)]] as const)),
   ];
+  // The calls carry the whole total, background calls included; the turn's own figure stands in until they load.
+  const total = (calls.data === undefined ? null : turnTotalText(calls.data)) ?? (usage?.costUsd == null ? null : formatUsd(usage.costUsd));
+  const costs = calls.data === undefined ? [] : costRows(calls.data);
   return (
     <Popover
       open={open}
@@ -132,6 +134,33 @@ export function OptionsAction({ view, sessionId, traceTo, contextWindow, session
             </div>
           ))}
         </dl>
+        {total === null ? null : (
+          <div className="flex flex-col gap-1 border-t pt-2 text-xs" data-turn-cost>
+            <div className="flex items-baseline justify-between gap-4">
+              <span className="text-muted-foreground">Cost</span>
+              <span className="min-w-0 truncate text-right tabular-nums" title={total}>
+                {total}
+              </span>
+            </div>
+            {costs.length === 0 ? null : (
+              <ul aria-label="Cost by category" className="flex flex-col gap-1">
+                {costs.map((row) => (
+                  <li key={row.key} data-cost={row.key} className={cn("flex flex-col", row.part ? "pl-6" : "pl-3")}>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="min-w-0 truncate" title={row.label}>
+                        {row.label}
+                      </span>
+                      <span className="shrink-0 text-right tabular-nums">{row.cost}</span>
+                    </div>
+                    <span className="truncate tabular-nums text-muted-foreground" title={row.detail}>
+                      {row.detail}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
         {calls.data === undefined || calls.data.items.length === 0 ? null : (
           <div className="flex flex-col gap-1 border-t pt-2 text-xs">
             <Button type="button" variant="ghost" size="sm" className={cn(ROW_CLASS, "justify-between font-medium")} aria-expanded={callsOpen} aria-controls={callsId} onClick={() => setCallsOpen(!callsOpen)}>

@@ -2,7 +2,7 @@
 import { AiToolErrorKind, aiToolFailedWith } from "@agent-harness/agent";
 import type { AiToolInvocation, AiToolList, AiToolOutcome, AiToolSpec, IAiToolRuntime } from "@agent-harness/agent";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
-import { PluginCapability, PluginStatus, PluginTrust } from "@agent-harness/kernel";
+import { CapabilityDeniedError, requireCapability, PluginCapability, PluginStatus, PluginTrust } from "@agent-harness/kernel";
 import type { IKernel, TurnServices, TurnToolsResult } from "@agent-harness/kernel";
 
 export const TURN_TOOLS_TIMEOUT_MS = 2000;
@@ -62,7 +62,7 @@ class PluggedRuntime implements IAiToolRuntime {
     private readonly reserved: ReadonlySet<string>,
     private readonly controller: AbortController,
     private readonly log: (source: string, reason: string) => void,
-    private readonly granted: (owner: string) => boolean,
+    private readonly denial: (owner: string) => string | undefined,
     private readonly cleanupMs: number,
     private readonly toolsEnabled: readonly string[] | null = null,
   ) {}
@@ -111,8 +111,8 @@ class PluggedRuntime implements IAiToolRuntime {
     if (route === undefined) {
       return aiToolFailedWith(AiToolErrorKind.Denied, AiErrorCode.UnknownTool, `no plugin tool '${call.tool}' this turn`, false);
     }
-    if (!this.granted(route.owner)) {
-      const reason = `plugin '${route.owner}' no longer holds turn_tools`;
+    const reason = this.denial(route.owner);
+    if (reason !== undefined) {
       this.log(`plugin:${route.owner}`, reason);
       return aiToolFailedWith(AiToolErrorKind.Denied, AiErrorCode.CapabilityDenied, reason, false);
     }
@@ -179,7 +179,7 @@ async function runFactory(
   }
 }
 
-export async function pluginTurnTools(kernel: Pick<IKernel, "root" | "snapshot">, session: { readonly id: string }, options: PluginTurnToolsOptions = {}): Promise<PluggedTools> {
+export async function pluginTurnTools(kernel: Pick<IKernel, "root" | "snapshot" | "lookupGuard">, session: { readonly id: string }, options: PluginTurnToolsOptions = {}): Promise<PluggedTools> {
   const log = options.log ?? (() => undefined);
   const ms = Math.min(Math.max(1, options.timeoutMs ?? TURN_TOOLS_TIMEOUT_MS), TURN_TOOLS_MAX_TIMEOUT_MS);
   const cleanupMs = Math.min(Math.max(1, options.cleanupTimeoutMs ?? TURN_TOOLS_CLEANUP_TIMEOUT_MS), TURN_TOOLS_CLEANUP_TIMEOUT_MS);
@@ -212,6 +212,22 @@ export async function pluginTurnTools(kernel: Pick<IKernel, "root" | "snapshot">
   if (held.length === 0) {
     return { runtime: undefined, owners };
   }
-  const granted = (owner: string): boolean => mayOffer(kernel.snapshot().plugins.find((plugin) => plugin.id === owner), options.enabled?.() !== false);
-  return { runtime: new PluggedRuntime(held, owners, reserved, controller, log, granted, cleanupMs, options.toolsEnabled ?? null), owners };
+  const denial = (owner: string): string | undefined => {
+    const row = kernel.snapshot().plugins.find((plugin) => plugin.id === owner);
+    if (!row || !mayOffer(row, options.enabled?.() !== false)) {
+      return `plugin '${owner}' no longer holds turn_tools`;
+    }
+    const guard = kernel.lookupGuard(owner);
+    try {
+      requireCapability(guard, PluginCapability.TurnTools);
+      for (const capability of [PluginCapability.ComputerAutomation, PluginCapability.BrowserAutomation]) {
+        if (row.capabilities.includes(capability)) requireCapability(guard, capability);
+      }
+    } catch (error) {
+      if (error instanceof CapabilityDeniedError) return error.message;
+      throw error;
+    }
+    return undefined;
+  };
+  return { runtime: new PluggedRuntime(held, owners, reserved, controller, log, denial, cleanupMs, options.toolsEnabled ?? null), owners };
 }

@@ -40,6 +40,7 @@ import type { SelectionRange } from "./ComposerSelectionMenuState";
 import { EditEventType, EditKind, EnterAction, PendingKind, PendingEventType, controlsOf, enterActionOf, phaseOf, reducePending, textAfterEnd } from "./ComposerState";
 import type { EditEvent } from "./ComposerState";
 import { usePane } from "../layout/PaneContext";
+import { WhilePaneVisible } from "../layout/PaneGeometry";
 import { removeAttachmentById, removeAttachmentToken } from "../editor/AttachmentTokens";
 import type { ComposerBoxHandle } from "../editor/Controller";
 import { useFlag } from "../settings/Flags";
@@ -973,9 +974,11 @@ export function Composer({ sessionId, projectId = null, timelineId = null, conte
       </InputGroup>
       <ComposerStatusRow sessionId={sessionId} running={running} onOpenFolders={() => openModal(ComposerModalKind.Folders)} />
       {runner.confirm.kind === ConfirmKind.Asking ? (
-        <Suspense fallback={null}>
-          <RunConfirm sessionId={sessionId} line={runner.confirm.line} onAnswer={runner.confirm.answer} />
-        </Suspense>
+        <WhilePaneVisible>
+          <Suspense fallback={null}>
+            <RunConfirm sessionId={sessionId} line={runner.confirm.line} onAnswer={runner.confirm.answer} />
+          </Suspense>
+        </WhilePaneVisible>
       ) : null}
       {popup.kind !== PopupKind.Modal ? null : (
         <ComposerModal kind={popup.modal} sessionId={sessionId} {...(popup.adding === undefined ? {} : { adding: popup.adding })} onClose={() => sendPopup({ type: PopupEventType.Close, kind: PopupKind.Modal })} />

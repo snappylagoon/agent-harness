@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Suspense, lazy, useCallback, useEffect, useMemo } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef } from "react";
 
 import { keys } from "../client/Query";
 import { performClientAction } from "../features/chat/ClientActions";
@@ -44,7 +44,11 @@ export function useManifestActions(given: Bindings): { readonly run: (action: Ui
   const perform = useCallback((id: string, args: Readonly<Record<string, unknown>>) => performClientAction(id, args, env), [env]);
   const runner = useRunCommand({ sessionId: sessionId ?? "", onStarted: () => void queries.invalidateQueries({ queryKey: keys.sessions.all }), perform });
   const { feedback } = runner;
+  // Told once: the effect runs again when a hidden chat is shown.
+  const told = useRef(feedback);
   useEffect(() => {
+    if (told.current === feedback) return;
+    told.current = feedback;
     if (feedback.kind === FeedbackKind.Problem) {
       notifyInfo(feedback.title, feedback.message);
     } else if (feedback.kind === FeedbackKind.Usage) {

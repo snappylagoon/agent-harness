@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useInsertionEffect, useRef, useState } from "react";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -64,9 +64,11 @@ export function useRunCommand({ sessionId, onStarted, perform }: RunCommandOptio
   );
 
   const open = useRef<((confirmed: boolean) => void) | null>(null);
-  useEffect(
+  const abandon = useRef<(() => void) | null>(null);
+  // Only a real unmount declines an open question. An insertion effect is not torn down when the chat is merely hidden.
+  useInsertionEffect(
     () => () => {
-      open.current?.(false);
+      abandon.current?.();
     },
     [],
   );
@@ -79,10 +81,12 @@ export function useRunCommand({ sessionId, onStarted, perform }: RunCommandOptio
           return;
         }
         open.current = null;
+        abandon.current = null;
         setConfirm((current) => (current.kind === ConfirmKind.Asking && current.answer === answer ? { kind: ConfirmKind.Closed } : current));
         resolve(confirmed);
       };
       open.current = answer;
+      abandon.current = () => resolve(false);
       setConfirm({ kind: ConfirmKind.Asking, line, answer });
     });
   }, []);

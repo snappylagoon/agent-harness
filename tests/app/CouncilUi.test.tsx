@@ -16,7 +16,9 @@ import { CouncilSettings } from "@agent-harness/app/features/council/CouncilSett
 import { CouncilModelPicker } from "@agent-harness/app/features/council/CouncilModelPicker";
 import { AgentsTab } from "@agent-harness/app/features/settings/AgentsTab";
 import { AgentBlockKind, parseAgentBlock } from "@agent-harness/app/features/chat/AgentBlocks";
-import { resetLayouts } from "@agent-harness/app/features/layout/LayoutStore";
+import { resetLayouts, updateLayout } from "@agent-harness/app/features/layout/LayoutStore";
+import { LayoutScopeKind } from "@agent-harness/app/features/layout/Constants";
+import { openSessionPane } from "@agent-harness/app/features/layout/Layout";
 import { resetPluginState } from "@agent-harness/app/lib/PluginState";
 import { configureLoader, resetLoader } from "@agent-harness/app/modules/Loader";
 import type { ModuleApi } from "@agent-harness/app/modules/ModuleEntry";
@@ -624,3 +626,28 @@ describe("Council group card", () => {
     } finally { cleanup(); await client.close(); }
   });
 });
+
+test.each([["dock", true], ["tab list", false]] as const)("%s: a tab switch keeps the Council panel and its unsaved member edits", async (_name, dock) => {
+  const { client } = createDemoBackend({ validate: true });
+  const list = offerCouncil(client);
+  const collection = spyOn(client.pluginData, "collection").mockImplementation(() => ({ all: async function* () {} }) as never);
+  try {
+    setFlag("dockEnabled", dock);
+    const ui = await chat(false, [], { connection: { mode: "demo", client, label: "Council fixture", dispose: () => client.close() } });
+    const other = (await client.sessions.create({ title: "Beta" })).session.id;
+    const openTab = async (sessionId: string) => {
+      updateLayout({ kind: LayoutScopeKind.Global, id: "", sessionId: ui.sessionId }, (doc) => openSessionPane(doc, sessionId, { mode: "open-or-activate" }));
+      await waitFor(() => expect(document.querySelector(`[data-pane-session="${sessionId}"] textarea`)).not.toBeNull());
+    };
+    type(ui.box, "/council Review");
+    fireEvent.click(ui.form.getByRole("button", { name: "Send" }));
+    const council = () => within(document.body).queryByRole("dialog", { name: "Council" });
+    await waitFor(() => expect(council()).not.toBeNull());
+    fireEvent.click(await within(council()!).findByRole("button", { name: "Remove Analyst" }));
+    await openTab(other);
+    await waitUntilGone(council);
+    await openTab(ui.sessionId);
+    await waitFor(() => expect(council() === null).toBe(false));
+    expect(within(council()!).queryByRole("button", { name: "Remove Analyst" }) === null).toBe(true);
+  } finally { cleanup(); resetFlags(); resetLayouts(); list.mockRestore(); collection.mockRestore(); await client.close(); }
+}, 30000);

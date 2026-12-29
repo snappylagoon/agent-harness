@@ -42,8 +42,8 @@ export type ActionEnv = {
   readonly copy: (text: string) => void;
 };
 
-let subagentsMenu: (() => void) | null = null;
-export function registerSubagentsMenu(open: () => void): () => void {
+let subagentsMenu: ((sessionId: string) => void) | null = null;
+export function registerSubagentsMenu(open: (sessionId: string) => void): () => void {
   subagentsMenu = open;
   return () => {
     if (subagentsMenu === open) {
@@ -81,9 +81,9 @@ const need = (env: ActionEnv): string | null => env.sessionId;
 
 const sessionPath = (id: string): string => pathFor(SESSION_ROUTE, { id });
 
-const openSubagents = (): void => {
-  if (subagentsMenu === null) notifyInfo("Subagents menu not available yet");
-  else subagentsMenu();
+const openSubagents = (env: ActionEnv): void => {
+  if (subagentsMenu === null || env.sessionId === null) notifyInfo("Subagents menu not available yet");
+  else subagentsMenu(env.sessionId);
 };
 
 export const HANDLERS: Readonly<Record<ClientActionId, Handler>> = {

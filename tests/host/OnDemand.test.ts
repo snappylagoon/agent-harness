@@ -178,7 +178,7 @@ describe("running the summary operation by hand", () => {
     expect(model.operationRequests("summarize")).toHaveLength(0);
   });
 
-  test("stores a manual summary revision, resets context measurement, counts compaction tokens in session usage, and sends the summary on the next turn", async () => {
+  test("stores a manual summary revision, resets context measurement, keeps compaction tokens in the ledger and out of session usage, and sends the summary on the next turn", async () => {
     const { host, model } = await open();
     const sessionId = await conversation(host);
     const beforeUsage = await host.sessionUsage({ caller: ann, sessionId });
@@ -191,7 +191,14 @@ describe("running the summary operation by hand", () => {
     expect(result.tokensAfter).toBeGreaterThan(0);
     expect(out.run).toMatchObject({ operation: SUMMARY_OP, trigger: OperationTrigger.Manual, decidedBy: OperationDecidedBy.Person, attemptCount: 0 });
     const afterUsage = await host.sessionUsage({ caller: ann, sessionId });
-    expect(afterUsage.tokens).toBe(beforeUsage.tokens + result.usage.inputTokens + result.usage.outputTokens);
+    // Its tokens are not the turns' own: they are in the ledger, on the head turn, and do not move the session's count.
+    expect(afterUsage.tokens).toBe(beforeUsage.tokens);
+    const ledger = await host.withEnv(async (env) => {
+      const session = (await env.uow.sessions.get(sessionId))!;
+      const turns = await env.uow.turns.onTimeline(session.activeTimelineId!);
+      return await env.uow.usage.callsOfTurns(turns.map((turn) => turn.id));
+    });
+    expect(ledger.filter((row) => row.purpose === SUMMARY_OP).map((row) => row.inputTokens + row.outputTokens)).toEqual([result.usage.inputTokens + result.usage.outputTokens]);
     const afterContext = await host.measureContext({ caller: ann, sessionId });
     expect(afterContext.source).toBe("transcript");
     expect(afterContext.estimatedTokens).toBeLessThan(beforeContext.estimatedTokens);

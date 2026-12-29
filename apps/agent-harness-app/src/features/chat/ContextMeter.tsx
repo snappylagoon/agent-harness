@@ -43,23 +43,6 @@ function TriggerNote({ trigger }: { readonly trigger: Meter["trigger"] }) {
   return trigger === null ? null : <p data-compaction-trigger className="text-xs text-muted-foreground">{triggerText(trigger)}</p>;
 }
 
-/** A line across the ring at the compaction trigger, clockwise from the top like the arc. */
-function TriggerTick({ fraction }: { readonly fraction: number }) {
-  const center = RING_SIZE / 2;
-  return (
-    <line
-      data-slot="context-ring-trigger"
-      x1={center}
-      y1={0}
-      x2={center}
-      y2={RING_STROKE}
-      strokeWidth={1.5}
-      className="stroke-foreground"
-      transform={`rotate(${fraction * 360} ${center} ${center})`}
-    />
-  );
-}
-
 function Cost({ value }: { value: string | number | null | undefined }) {
   if (value === null || value === undefined) {
     return <>-</>;
@@ -244,7 +227,6 @@ export function ContextMeter({ sessionId, timelineId, window, route = null, open
                 style={{ stroke: ringColor(ringWarnT(fraction)), opacity: pending ? 0.45 : 1 }}
               />
             )}
-            {meter.trigger === null ? null : <TriggerTick fraction={meter.trigger.fraction} />}
           </svg>
         </TooltipTrigger>
         <TooltipContent side="top" hideArrow className="w-80 max-w-[calc(100vw-2rem)] rounded-lg bg-popover p-4 text-popover-foreground shadow-md ring-1 ring-foreground/10">

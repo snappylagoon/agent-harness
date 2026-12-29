@@ -444,9 +444,9 @@ export function chatTests(): void {
     test.each([
       ["under 80 percent", 62_000, "Context window: 62% used, 62k of 100k tokens", false],
       ["over 80 percent", 95_000, "Context window: 95% used, 95k of 100k tokens", true],
-    ])("the trigger is a radial ring with the exact numbers in its label, %s", async (_name, tokens, label, warm) => {
+    ])("the context ring shows a clean usage arc with the exact numbers in its label, %s", async (_name, tokens, label, warm) => {
       const demo = createDemoBackend({ validate: true });
-      const measure = { source: "last_request", totalTokens: tokens, reported: true, estimatedTokens: tokens, outputTokens: null, inputCostUsd: null, outputCostUsd: null, components: [], notRecorded: [] };
+      const measure = { source: "last_request", totalTokens: tokens, reported: true, estimatedTokens: tokens, outputTokens: null, inputCostUsd: null, outputCostUsd: null, compactionTrigger: 80_000, components: [], notRecorded: [] };
       (demo.client.sessions.context as { measure: unknown }).measure = async () => measure;
       const view = render(
         <ClientProvider value={{ client: demo.client, mode: "demo", label: "t" }}>
@@ -457,6 +457,7 @@ export function chatTests(): void {
       );
       const trigger = await waitFor(() => view.getByRole("button", { name: label }));
       expect(trigger.textContent).toBe("");
+      expect(trigger.querySelector("svg[data-slot=context-ring] [data-slot=context-ring-trigger]")).toBeNull();
       const arc = trigger.querySelector("svg[data-slot=context-ring] [data-slot=context-ring-arc]") as SVGElement;
       expect(arc.getAttribute("style")).toContain(warm ? "color-mix" : "var(--primary)");
     });

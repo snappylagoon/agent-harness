@@ -76,6 +76,17 @@ function workspaceFor(pkg: string, root: string = ROOT): GuardWorkspace {
 }
 
 export function packageDir(pkg: string, root: string = ROOT): string {
+  if (/^plugin-[a-z-]+$/.test(pkg)) {
+    const name = `@${HARNESS_NAME}/${pkg}`;
+    const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+    if (manifest.dependencies?.[name] === `./vendor/${pkg.slice("plugin-".length)}.tgz`) {
+      const dir = join(root, "node_modules", name);
+      if (JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).name !== name) {
+        throw new Error(`unexpected installed package for ${name}`);
+      }
+      return dir;
+    }
+  }
   return workspaceFor(pkg, root).dir;
 }
 
@@ -130,7 +141,8 @@ export function publicEntries(pkg: string, root: string = ROOT): ReadonlySet<str
   }
   const entries = new Set<string>();
   for (const [key, target] of Object.entries(readPackageJson(pkg, root).exports ?? {})) {
-    if (typeof target === "string" && !key.includes("*")) {
+    const runtime = target && typeof target === "object" && "default" in target ? target.default : target;
+    if (typeof runtime === "string" && !key.includes("*")) {
       entries.add(key === "." ? "" : key.replace(/^\.\//, ""));
     }
   }

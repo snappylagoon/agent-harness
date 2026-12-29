@@ -78,7 +78,7 @@ The CLI ([CLI.md](CLI.md)) shares the scaffold and check helpers (`@agent-harnes
 
 ## Code modules (contract 5)
 
-**Composer panels (contract 9).** Add a `module` entry in `chat.composer.context_menu` with `requires.contract` set to `9`, and declare `contract: 9` on the manifest. The entry's `title` becomes a button above the composer. Selecting it loads the module in the same anchored panel as Council, in both an open chat and **New session**. The module can read and update the draft through `api.composer`. Its `sessionId` is `null` until a chat is created. Existing Markdown, table, key-value, and button contributions continue to appear in saved chats.
+**Composer panels (contract 9).** Add a `module` entry in `chat.composer.context_menu` with `requires.contract` set to `9`, and declare `contract: 9` on the manifest. The entry's `title` becomes a button above the composer. Selecting it loads the module in the same anchored panel as Council, in both an open chat and **New session**. The module can read and update the draft through `api.composer`. Its `sessionId` is `null` until a chat is created. Existing Markdown, table, key-value, and button contributions continue to appear in saved chats. A panel is hidden, not closed, while its chat is not on screen: the module keeps its state, and React runs its effects again when the chat returns.
 
 A plugin that needs more than manifest entries ships a code module: a built ES module that renders React inside the app. This is the third level of [specs/UI_PLUGINS_PLAN.md](specs/UI_PLUGINS_PLAN.md) (L3). The module runs in the app's own page, in the same realm as the app ([Limits](#limits-of-code-modules)).
 

@@ -1,10 +1,11 @@
-import { afterEach, beforeEach, describe, expect, mock, setDefaultTimeout, spyOn, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, mock, setDefaultTimeout, spyOn, test } from "bun:test";
 
 import { cleanup, fireEvent, releaseDom, render, waitFor, waitUntilGone, within } from "./Dom";
 
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { toast } from "../../apps/agent-harness-app/node_modules/sonner/dist/index.mjs";
 
 import { App } from "@agent-harness/app/App";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
@@ -32,6 +33,10 @@ import { body, chat, type } from "./ComposerUi";
 releaseDom();
 setDefaultTimeout(30_000);
 
+// A lazy chunk that loads late would make "nothing shows" pass for the wrong reason.
+beforeAll(async () => {
+  await Promise.all(["chat/RunDialogs", "chat/ComposerContextMenuPicker", "subagents/SubAgentMenu", "layout/DockviewView"].map((name) => import(`@agent-harness/app/features/${name}`)));
+}, 60_000);
 beforeEach(() => {
   window.location.hash = "";
   resetPluginState();
@@ -128,6 +133,22 @@ describe("the composer menu shows only while its chat is visible, and keeps its 
     world.show();
     await waitFor(() => body().getByRole("alertdialog", { name: "Run /archive?" }));
     expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  test("a plugin button's failed command is told once however often its chat is shown", async () => {
+    const registry = createSlotRegistry();
+    note(registry, () => <ConfirmingNote />);
+    const world = menuWorld({}, registry);
+    spyOn(world.client.commands, "run").mockRejectedValue(new AgentError({ code: "command_disabled", message: "off" }));
+    const told = () => toast.getHistory().filter((one) => "title" in one && one.title === "/archive did not run").length;
+    const before = told();
+    fireEvent.click(body().getByRole("button", { name: "Archive it" }));
+    await waitFor(() => expect(told()).toBe(before + 1));
+    for (let i = 0; i < 3; i++) {
+      world.hide();
+      world.show();
+    }
+    expect(told()).toBe(before + 1);
   });
 
   test("a crashed plugin entry is counted once however often its chat is shown", async () => {

@@ -171,7 +171,7 @@ describe("when the registration is checked", () => {
       expect(command.indexOf("app:sidecar")).toBeLessThan(command.indexOf("StopStaleDesktop.ts --registration"));
       expect(command.indexOf("StopStaleDesktop.ts --registration")).toBeLessThan(command.indexOf("tauri"));
     }
-    const localBuild = scripts["app:build:windows:local"]!;
+    const localBuild = scripts["agha:build:windows:local"]!;
     expect(localBuild.indexOf("BuildManagedDesktop.ts")).toBeLessThan(localBuild.indexOf("StopStaleDesktop.ts --registration"));
   });
 });

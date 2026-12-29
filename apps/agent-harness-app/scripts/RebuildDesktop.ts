@@ -305,7 +305,7 @@ async function main(argv: readonly string[]): Promise<number> {
     copyResources(slot, profile);
 
     phase(RebuildPhase.Build);
-    await run("build", [bun, "run", "app:build:windows:local"], slot, env, BUILD_MS);
+    await run("build", [bun, "run", "agha:build:windows:local"], slot, env, BUILD_MS);
     apply({ kind: RebuildEventKind.Built, commit, now: Date.now() });
     log(`built ${commit}; waiting for the go to swap`);
 
@@ -331,7 +331,7 @@ async function main(argv: readonly string[]): Promise<number> {
     // The guard above has decided; the stop script must not ask again (it would refuse here, with no one to ask).
     await run("stop", [bun, join(root, "scripts", "StopStaleDesktop.ts"), "--force-stop-turns"], root, env, 2 * 60_000);
     log("swap: starting the new build"); // the guard has decided already, so the launcher does not ask again
-    await run("run", [bun, "run", "app:launch:windows:local"], slot, { ...launchEnv(env, process.env), AGENT_HARNESS_DATA_DIR: data, AGENT_HARNESS_FORCE_STOP_TURNS: "1" }, SWAP_MS);
+    await run("run", [bun, "run", "agha:launch:windows:local"], slot, { ...launchEnv(env, process.env), AGENT_HARNESS_DATA_DIR: data, AGENT_HARNESS_FORCE_STOP_TURNS: "1" }, SWAP_MS);
     // A canceled or failed swap must leave the main checkout pointing at the last working build.
     try {
       refreshDesktopShortcut(main, slot);

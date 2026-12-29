@@ -48,7 +48,7 @@ The app imports `@agent-harness/client-sdk` (and its `/testing` entry for demo m
 |---|---|---|
 | Browser, demo | `bun run dev` in the app, open `http://localhost:1420/?demo` (also the fallback when no server is given) | none: the SDK's fake over an in-memory world |
 | Browser, real server | `http://localhost:1420/?api=http://127.0.0.1:8787&token=<token>`, or `VITE_AGENT_HARNESS_URL` and `VITE_AGENT_HARNESS_TOKEN` in the environment | an API server started with `--cors-origin http://localhost:1420` ([API_SERVER.md](API_SERVER.md)); the token is taken out of the address bar after it is read |
-| Windows local embedded desktop | From the repository root: `bun run app:build:windows:local`, then `bun run app:launch:windows:local` | fixed measured normal engine and bootstrap-only native owner; no fixture selector |
+| Windows local embedded desktop | From the repository root: `bun run agha:build:windows:local`, then `bun run agha:launch:windows:local` | fixed measured normal engine and bootstrap-only native owner; no fixture selector |
 | Build check | `bun run build` in the app (or `APP_BUILD=1 bun test tests/app/Build.test.ts`) | none |
 
 On a frameless desktop the startup, retry, engine failure and render error screens keep a draggable title bar and window controls. Keep the initial drag region styles in the app stylesheet. An inline style block in the entry HTML makes Tauri add a style nonce that blocks CodeMirror's runtime theme. The normal shell owns these controls once connected and keeps them available during an engine restart.

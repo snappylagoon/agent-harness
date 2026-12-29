@@ -35,7 +35,7 @@ This example uses the fake name `acme`.
        options: {}
    ```
 
-4. Build with the profile: `AGENT_HARNESS_MODEL_PROFILE=acme bun run app:prepare:windows:local`.
+4. Build with the profile: `AGENT_HARNESS_MODEL_PROFILE=acme bun run agha:prepare:windows:local`.
 
 ## Build-time profile rule
 

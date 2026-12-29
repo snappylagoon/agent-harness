@@ -131,8 +131,8 @@ export class CodexBinding implements IAiCliBinding {
     }
   }
 
-  argv(_context: AiAgentContext, _step: IAiHarnessServices, options: Readonly<Record<string, unknown>>): string[] {
-    this.reader = new CodexReader(this.server);
+  argv(context: AiAgentContext, _step: IAiHarnessServices, options: Readonly<Record<string, unknown>>): string[] {
+    this.reader = new CodexReader(this.server, context.turn.turnId);
     return [
       "app-server",
       "-c",

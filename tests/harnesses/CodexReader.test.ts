@@ -73,6 +73,20 @@ describe("codex reader: one notification, its events", () => {
     test(name, () => expect(read(method, params)).toMatchObject(expected as never));
   }
 
+  test("resumed native threads get distinct message IDs across host turns", () => {
+    const binding = new CodexBinding();
+    const firstMessageId = (turnId: string): string | undefined => {
+      binding.argv({ turn: { turnId } } as never, {} as never, {});
+      binding.parse(JSON.stringify({ method: CodexNotification.ThreadStarted, params: { thread: { id: "resumed-thread" } } }));
+      const events = binding.parse(JSON.stringify({ method: CodexNotification.AgentMessageDelta, params: { delta: "answer" } }));
+      const started = events.find((event) => event.type === "message_start");
+      return started?.type === "message_start" ? started.messageId : undefined;
+    };
+
+    expect(firstMessageId("turn-1")).toBe("resumed-thread-turn-1-m1");
+    expect(firstMessageId("turn-2")).toBe("resumed-thread-turn-2-m1");
+  });
+
   test("an unknown notification is not read (the caller keeps it as unrecognised)", () => {
     expect(read("brand/new", {})).toBeNull();
     expect(new CodexReader().parse('{"method":"brand/new"}')).toMatchObject([{ type: "unrecognised" }]);

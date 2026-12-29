@@ -136,7 +136,10 @@ export class CodexReader {
   private lastUsage = "";
   private context: AiContextMeasurement | null = null;
 
-  constructor(private readonly server: string = AGHA_MCP_SERVER) {}
+  constructor(
+    private readonly server: string = AGHA_MCP_SERVER,
+    private readonly turnId: string | null = null,
+  ) {}
 
   parse(line: string): AiCliEvent[] {
     let row: unknown;
@@ -359,7 +362,8 @@ export class CodexReader {
   private current(): string {
     if (this.message === null) {
       this.counter += 1;
-      this.message = `${this.thread || "codex"}-m${this.counter}`;
+      const turn = this.turnId === null ? "" : `-${this.turnId}`;
+      this.message = `${this.thread || "codex"}${turn}-m${this.counter}`;
       this.started = false;
       this.textItems.clear();
     }

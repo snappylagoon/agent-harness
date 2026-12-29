@@ -1,8 +1,9 @@
+import "@agent-harness/host/PluginBindings";
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { AiToolInvocationSchema, aiToolListEverything } from "@agent-harness/agent/tools";
 import { AiCallerSchema, AiErrorCode } from "@agent-harness/core";
@@ -15,7 +16,6 @@ import { FakeComputerEngine, fakeComputerPort } from "../fixtures/computer-fake/
 
 setDefaultTimeout(60_000);
 const ann = AiCallerSchema.parse({ id: "ann" });
-const ROOT = join(import.meta.dir, "../..");
 const dirs: string[] = [];
 const scratch = (): string => { const dir = mkdtempSync(join(tmpdir(), "host-ct-offer-")); dirs.push(dir); return dir; };
 afterAll(() => { for (const dir of dirs.splice(0)) try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {  } });
@@ -124,7 +124,7 @@ describe("the computer-tools plugin in a kernel", () => {
   });
 
   test("(g) the same module as a user plugin without turn_tools registers nothing", async () => {
-    const kernel = await kernelWith([{ id: "ct", module: join(ROOT, "plugins/computer-tools/src/Tools.ts") }], undefined, { ct: [] });
+    const kernel = await kernelWith([{ id: "ct", module: fileURLToPath(import.meta.resolve(PLUGIN.module)) }], undefined, { ct: [] });
     expect(kernel.root.turnTools.list()).toEqual([]);
     expect((await pluginTurnTools(kernel, session)).runtime).toBeUndefined();
     await kernel.dispose();

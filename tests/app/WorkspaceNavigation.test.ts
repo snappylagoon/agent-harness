@@ -448,6 +448,26 @@ describe("scope-resolved activation", () => {
     await nav.request(childAddress, "observed");
     expect(getLayout(aScope).active).toBe(`chat:${child.id}`);
   });
+  test.each([
+    ["open", true],
+    ["archived", false],
+    ["deleted", false],
+  ] as const)("switching to a project whose last session is %s reopens it: %s", async (fate, reopens) => {
+    const demo = createDemoBackend({ validate: true });
+    const p = await demo.client.projects.create({ name: "One" });
+    const q = await demo.client.projects.create({ name: "Two" });
+    const { session } = await demo.client.sessions.create({ title: "Last", project: p.id });
+    const { nav, queries } = owner(demo.client);
+    await nav.request(sessionPath(projectScope(p.id), session.id));
+    await nav.request(workspacePath(projectScope(q.id)));
+    if (fate === "archived") await demo.client.sessions.update({ sessionId: session.id, state: "closed" });
+    if (fate === "deleted") await demo.client.sessions.delete({ sessionId: session.id });
+    queries.clear();
+    await nav.request(workspacePath(projectScope(p.id)));
+    await until(() => nav.snapshot().phase === NavigationPhase.Ready, "the project");
+    expect(nav.snapshot().target === sessionPath(projectScope(p.id), session.id)).toBe(reopens);
+    expect(nav.snapshot().target).toStartWith(workspacePath(projectScope(p.id)));
+  });
   test("a draft address for a deleted project goes to the project list", async () => {
     const demo = createDemoBackend({ validate: true });
     const project = await demo.client.projects.create({ name: "Deleted" });

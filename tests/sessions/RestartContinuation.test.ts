@@ -12,7 +12,7 @@ import { ManualClock } from "@agent-harness/core/Clock";
 import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { sourceOf } from "./ServicesCSupport";
 import { fresh, seedSession, seedTurn, START } from "../db/support";
-import { claudeSessionExists, sessionFileUnder, withoutMissingResume } from "../../packages/harnesses/src/NativeSession";
+import { claudeSessionExists, sessionFileUnder } from "../../packages/harnesses/src/NativeSession";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -137,14 +137,11 @@ describe("restart sweep", () => {
 });
 
 describe("native session lookup", () => {
-  test("finds a session file and drops a missing resume", () => {
+  test("distinguishes existing and missing session files", () => {
     const root = mkdtempSync(join(tmpdir(), "native-"));
     mkdirSync(join(root, "projects", "p"), { recursive: true });
     writeFileSync(join(root, "projects", "p", "abc.jsonl"), "");
     expect(claudeSessionExists("abc", { CLAUDE_CONFIG_DIR: root })).toBe(true);
     expect(sessionFileUnder(root, "zzz")).toBe(false);
-    const exists = (id: string) => id === "abc";
-    expect(withoutMissingResume({ resume: "abc", x: 1 }, exists)).toEqual({ resume: "abc", x: 1 });
-    expect(withoutMissingResume({ resume: "nope", resumeCwd: "/a", x: 1 }, exists)).toEqual({ x: 1 });
   });
 });

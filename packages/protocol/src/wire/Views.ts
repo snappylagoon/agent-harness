@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { CALL_ERROR_KINDS, CAUSE_CATEGORIES, CAUSE_CODES } from "./Errors";
 import { Count, DateOnly, Id, IsoInstant, Money, OpenMap, StringMap, Timestamp } from "./Primitives";
-import { EmbeddingPart, UsageCategory } from "../UsageCategory";
+import { UsageCallKind, UsageCategory, UsagePart } from "../UsageCategory";
 import { AttentionTier } from "../AttentionTier";
 import { SessionActivity } from "../SessionActivity";
 import { AssignmentState, AssignmentStateCause } from "../AssignmentState";
@@ -822,7 +822,7 @@ export const SessionContext = z.object({
 });
 
 export const UsageCategoryName = z.enum(Object.values(UsageCategory) as [UsageCategory, ...UsageCategory[]]);
-export const EmbeddingPartName = z.enum(Object.values(EmbeddingPart) as [EmbeddingPart, ...EmbeddingPart[]]);
+export const UsagePartName = z.enum(Object.values(UsagePart) as [UsagePart, ...UsagePart[]]);
 
 const usageLine = {
   calls: Count,
@@ -837,14 +837,14 @@ const usageLine = {
 export const UsageCategoryLine = z.object({
   category: UsageCategoryName,
   ...usageLine,
-  parts: z.array(z.object({ part: EmbeddingPartName, ...usageLine })).meta({ description: "What was embedded; empty except for embeddings" }),
+  parts: z.array(z.object({ part: UsagePartName, ...usageLine })).meta({ description: "The cases of context preparation, or what was embedded; empty for the other categories" }),
 });
 
 export const TurnCall = z.object({
   message_id: Id,
   purpose: str,
   category: UsageCategoryName.optional().meta({ description: "Where the spend came from, derived from the purpose" }),
-  part: EmbeddingPartName.nullable().optional().meta({ description: "What was embedded; null for a call that is not an embedding" }),
+  part: UsagePartName.nullable().optional().meta({ description: "The case of context preparation, or what was embedded; null for any other call" }),
   step: int,
   model: str,
   provider: nstr,
@@ -903,7 +903,8 @@ export const InspectOtherCall = z.object({
   message_id: Id,
   purpose: str,
   category: UsageCategoryName,
-  part: EmbeddingPartName.nullable(),
+  part: UsagePartName.nullable(),
+  kind: z.enum(Object.values(UsageCallKind) as [UsageCallKind, ...UsageCallKind[]]).meta({ description: "The kind of model call: the endpoint it went to" }),
   model: str,
   provider: nstr,
   calls: Count,

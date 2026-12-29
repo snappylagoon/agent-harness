@@ -30572,6 +30572,7 @@
                                 "type": "string",
                                 "enum": [
                                   "model",
+                                  "context",
                                   "compaction",
                                   "turn_summary",
                                   "memory",
@@ -30615,6 +30616,8 @@
                                     "part": {
                                       "type": "string",
                                       "enum": [
+                                        "memory_recall",
+                                        "tool_selection",
                                         "messages",
                                         "summaries",
                                         "memories",
@@ -30663,7 +30666,7 @@
                                   ],
                                   "additionalProperties": false
                                 },
-                                "description": "What was embedded; empty except for embeddings"
+                                "description": "The cases of context preparation, or what was embedded; empty for the other categories"
                               }
                             },
                             "required": [
@@ -100208,6 +100211,7 @@
                         "type": "string",
                         "enum": [
                           "model",
+                          "context",
                           "compaction",
                           "turn_summary",
                           "memory",
@@ -100251,6 +100255,8 @@
                             "part": {
                               "type": "string",
                               "enum": [
+                                "memory_recall",
+                                "tool_selection",
                                 "messages",
                                 "summaries",
                                 "memories",
@@ -100299,7 +100305,7 @@
                           ],
                           "additionalProperties": false
                         },
-                        "description": "What was embedded; empty except for embeddings"
+                        "description": "The cases of context preparation, or what was embedded; empty for the other categories"
                       }
                     },
                     "required": [
@@ -100543,6 +100549,7 @@
                         "type": "string",
                         "enum": [
                           "model",
+                          "context",
                           "compaction",
                           "turn_summary",
                           "memory",
@@ -100555,6 +100562,8 @@
                           {
                             "type": "string",
                             "enum": [
+                              "memory_recall",
+                              "tool_selection",
                               "messages",
                               "summaries",
                               "memories",
@@ -100566,6 +100575,17 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "chat",
+                          "embedding",
+                          "rerank",
+                          "decision",
+                          "extraction"
+                        ],
+                        "description": "The kind of model call: the endpoint it went to"
                       },
                       "model": {
                         "type": "string"
@@ -100632,6 +100652,7 @@
                       "purpose",
                       "category",
                       "part",
+                      "kind",
                       "model",
                       "provider",
                       "calls",
@@ -101871,6 +101892,7 @@
             "type": "string",
             "enum": [
               "model",
+              "context",
               "compaction",
               "turn_summary",
               "memory",
@@ -101879,11 +101901,13 @@
             ]
           },
           "part": {
-            "description": "What was embedded; null for a call that is not an embedding",
+            "description": "The case of context preparation, or what was embedded; null for any other call",
             "anyOf": [
               {
                 "type": "string",
                 "enum": [
+                  "memory_recall",
+                  "tool_selection",
                   "messages",
                   "summaries",
                   "memories",

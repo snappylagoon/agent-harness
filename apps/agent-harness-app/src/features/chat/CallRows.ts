@@ -1,4 +1,4 @@
-import { EmbeddingPart, UsageCategory } from "@agent-harness/protocol/UsageCategory";
+import { UsageCallKind, UsagePart, UsageCategory } from "@agent-harness/protocol/UsageCategory";
 
 import { formatCacheHit, formatTokens, formatUsd } from "../../lib/Format";
 
@@ -6,6 +6,7 @@ import { formatCacheHit, formatTokens, formatUsd } from "../../lib/Format";
 export type CallRowInput = {
   readonly purpose: string;
   readonly category?: UsageCategory;
+  readonly part?: UsagePart | null;
   readonly step: number;
   readonly inputTokens: number;
   readonly outputTokens: number;
@@ -24,7 +25,7 @@ export type CallRowCells = {
 
 export function callRowCells(call: CallRowInput): CallRowCells {
   return {
-    title: `${call.category === undefined ? "" : `${CATEGORY_LABEL[call.category]} · `}${call.purpose} ${call.step}`,
+    title: `${call.category === undefined ? "" : `${sourceLabel(call.category, call.part ?? null)} · `}${call.purpose} ${call.step}`,
     figures: [
       ["context", call.context === null ? "-" : `${call.context.reported ? "" : "~"}${formatTokens(call.context.requestTokens)}`],
       ["in", formatTokens(call.inputTokens)],
@@ -37,6 +38,7 @@ export function callRowCells(call: CallRowInput): CallRowCells {
 
 export const CATEGORY_LABEL: Readonly<Record<UsageCategory, string>> = {
   [UsageCategory.Model]: "Turn model calls",
+  [UsageCategory.Context]: "Context preparation",
   [UsageCategory.Compaction]: "Compaction",
   [UsageCategory.TurnSummary]: "Turn summary",
   [UsageCategory.Memory]: "Memory",
@@ -44,13 +46,27 @@ export const CATEGORY_LABEL: Readonly<Record<UsageCategory, string>> = {
   [UsageCategory.Other]: "Other",
 };
 
-export const PART_LABEL: Readonly<Record<EmbeddingPart, string>> = {
-  [EmbeddingPart.Messages]: "Messages (first/last)",
-  [EmbeddingPart.Summaries]: "Summaries",
-  [EmbeddingPart.Memories]: "Memories",
-  [EmbeddingPart.Queries]: "Search queries",
-  [EmbeddingPart.Other]: "Other",
+export const PART_LABEL: Readonly<Record<UsagePart, string>> = {
+  [UsagePart.MemoryRecall]: "Memory recall",
+  [UsagePart.ToolSelection]: "Skill and tool selection",
+  [UsagePart.Messages]: "Messages (first/last)",
+  [UsagePart.Summaries]: "Summaries",
+  [UsagePart.Memories]: "Memories",
+  [UsagePart.Queries]: "Search queries",
+  [UsagePart.Other]: "Other",
 };
+
+export const KIND_LABEL: Readonly<Record<UsageCallKind, string>> = {
+  [UsageCallKind.Chat]: "Chat",
+  [UsageCallKind.Embedding]: "Embedding",
+  [UsageCallKind.Rerank]: "Rerank",
+  [UsageCallKind.Decision]: "Decision",
+  [UsageCallKind.Extraction]: "Extraction",
+};
+
+export function sourceLabel(category: UsageCategory, part: UsagePart | null): string {
+  return part === null ? CATEGORY_LABEL[category] : `${CATEGORY_LABEL[category]}: ${PART_LABEL[part]}`;
+}
 
 export type CostLineInput = {
   readonly calls: number;
@@ -65,7 +81,7 @@ export type CostLineInput = {
 export type CostBreakdownInput = {
   readonly totalCostUsd?: string | number | undefined;
   readonly unpricedCalls?: number | undefined;
-  readonly breakdown?: readonly (CostLineInput & { readonly category: UsageCategory; readonly parts: readonly (CostLineInput & { readonly part: EmbeddingPart })[] })[] | undefined;
+  readonly breakdown?: readonly (CostLineInput & { readonly category: UsageCategory; readonly parts: readonly (CostLineInput & { readonly part: UsagePart })[] })[] | undefined;
 };
 
 export type CostRow = { readonly key: string; readonly label: string; readonly part: boolean; readonly cost: string; readonly detail: string };

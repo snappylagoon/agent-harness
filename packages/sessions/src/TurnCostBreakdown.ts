@@ -1,4 +1,4 @@
-import { EmbeddingPart, UsageCategory, usageSourceOf } from "@agent-harness/core";
+import { UsagePart, UsageCategory, usageSourceOf } from "@agent-harness/core";
 import { decimalAdd } from "@agent-harness/agent";
 import type { SessionMessageUsage } from "./records/Usage";
 
@@ -13,7 +13,7 @@ export type UsageLine = {
   readonly costUsd: string;
 };
 
-export type UsagePartLine = UsageLine & { readonly part: EmbeddingPart };
+export type UsagePartLine = UsageLine & { readonly part: UsagePart };
 
 /** `parts` is empty except for embeddings. */
 export type UsageCategoryLine = UsageLine & { readonly category: UsageCategory; readonly parts: readonly UsagePartLine[] };
@@ -43,7 +43,7 @@ export function turnCostBreakdown(rows: readonly SessionMessageUsage[]): TurnCos
   for (const category of Object.values(UsageCategory)) {
     const members = rows.filter((row) => usageSourceOf(row.purpose).category === category);
     if (members.length === 0) continue;
-    const parts = Object.values(EmbeddingPart).flatMap((part) => {
+    const parts = Object.values(UsagePart).flatMap((part) => {
       const own = members.filter((row) => usageSourceOf(row.purpose).part === part);
       return own.length === 0 ? [] : [{ part, ...lineOf(own) }];
     });

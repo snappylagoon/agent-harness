@@ -10,7 +10,7 @@ import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
 import type { UsageTotals } from "../repositories/Usage";
 import { aiUsageOf, attemptMessageId } from "../OperationRuns";
 import { splitAddress } from "../Usage";
-import { UsageCategory, usageSourceOf, isOperationId, OPERATIONS, selfEditTerminal, SelfEditPhase, OperationAttemptStatus } from "@agent-harness/core";
+import { UsageCategory, usageSourceOf, isEmbeddingPurpose, isOperationId, OPERATIONS, selfEditTerminal, SelfEditPhase, OperationAttemptStatus } from "@agent-harness/core";
 
 export const SelfEditUsageState = { Priced: "priced", Unavailable: "unavailable" } as const;
 export const SelfEditUsageUnavailable = { Fence: "fence_changed", Parent: "parent_provenance", History: "history_incomplete", Descendant: "descendant_provenance", Unsettled: "descendant_unsettled", Ledger: "ledger_incomplete", Unpriced: "unpriced_usage", Bounds: "enumeration_bound", Read: "read_unavailable" } as const;
@@ -171,7 +171,7 @@ async function readUsage(unit: ISessionUnitOfWork, expectedJob: SelfEditJob, mod
     requireProof(ledger.length <= 65536, SelfEditUsageUnavailable.Bounds);
     requireProof(ledger.length === totals.messages, SelfEditUsageUnavailable.Ledger);
     // An embedder with no price (a local model) does not make the job's cost unknown.
-    const priceable = ledger.filter(row => row.priced || usageSourceOf(row.purpose).category !== UsageCategory.Embeddings);
+    const priceable = ledger.filter(row => row.priced || !isEmbeddingPurpose(row.purpose));
     requireProof(priceable.every(row => row.priced && row.costUsd !== null), SelfEditUsageUnavailable.Unpriced);
     requireProof(priceable.every(row => row.costUsd !== null && sumUsd([row.costUsd]) === row.costUsd), SelfEditUsageUnavailable.Ledger);
     requireProof(totals.costUsd === sumUsd([totals.costUsd]), SelfEditUsageUnavailable.Ledger);

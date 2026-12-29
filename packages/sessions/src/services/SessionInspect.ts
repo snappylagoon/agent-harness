@@ -1,8 +1,9 @@
 import { AiAgentEventKind } from "@agent-harness/agent";
-import { AiErrorCode, sumUsd, UsageCategory, usageSourceOf, type EmbeddingPart } from "@agent-harness/core";
+import { AiErrorCode, isOperationId, sumUsd, UsageCategory, usageCallKind, usageSourceOf, type UsageCallKind, type UsagePart } from "@agent-harness/core";
 import type { AiCaller, AiMessage } from "@agent-harness/core";
 import { SessionAction } from "../Access";
 import { SessionNotFound } from "../Errors";
+import { attemptMessageId, attemptRefOf } from "../OperationRuns";
 import type { SessionContextComponent, SessionMessage, SessionMessageContext, SessionMessageUsage, SessionPromptSnapshot, SessionTurn } from "../records";
 import { readTrace } from "../Trace";
 import { turnCostBreakdown, type TurnCostBreakdown } from "../TurnCostBreakdown";
@@ -55,7 +56,8 @@ export type InspectOtherCall = {
   readonly messageId: string;
   readonly purpose: string;
   readonly category: UsageCategory;
-  readonly part: EmbeddingPart | null;
+  readonly part: UsagePart | null;
+  readonly kind: UsageCallKind;
   readonly model: string;
   readonly provider: string | null;
   readonly calls: number;
@@ -220,7 +222,19 @@ function costOf(values: readonly (string | null)[]): string | null {
   return values.some((value) => value === null) ? null : sumUsd(values as string[]);
 }
 
-function otherCallsOf(rows: readonly SessionMessageUsage[]): InspectOtherCall[] {
+/** The endpoint each operation call went to, by its ledger message id. */
+async function endpointsOf(env: SessionEnv, rows: readonly SessionMessageUsage[]): Promise<Map<string, string>> {
+  const runs = new Set(rows.flatMap((row) => (isOperationId(row.purpose) ? (attemptRefOf(row.messageId)?.runId ?? []) : [])));
+  const endpoints = new Map<string, string>();
+  for (const runId of runs) {
+    for (const attempt of await env.uow.operationRuns.attemptsFor(runId)) {
+      endpoints.set(attemptMessageId(attempt.runId, attempt.n), attempt.endpoint);
+    }
+  }
+  return endpoints;
+}
+
+function otherCallsOf(rows: readonly SessionMessageUsage[], endpoints: ReadonlyMap<string, string>): InspectOtherCall[] {
   const groups = new Map<string, SessionMessageUsage[]>();
   for (const row of rows) {
     const { category, part } = usageSourceOf(row.purpose);
@@ -236,6 +250,7 @@ function otherCallsOf(rows: readonly SessionMessageUsage[]): InspectOtherCall[] 
       messageId: first.messageId,
       purpose: first.purpose,
       ...usageSourceOf(first.purpose),
+      kind: usageCallKind(first.purpose, endpoints.get(first.messageId) ?? null),
       model: first.model,
       provider: first.provider,
       calls: members.length,
@@ -303,6 +318,7 @@ export async function inspectSession(env: SessionEnv, input: InspectSessionInput
   const ids = turns.map((turn) => turn.id);
   const contexts = new Map<string, SessionMessageContext>((await env.uow.usage.contextsOfTurns(ids)).map((row) => [row.messageId, row]));
   const calls = await env.uow.usage.callsOfTurns(ids);
+  const endpoints = await endpointsOf(env, calls);
   const messages = await env.uow.messages.ofTurns(ids);
   const messagesOf = new Map<string, SessionMessage[]>();
   for (const row of messages) {
@@ -350,7 +366,7 @@ export async function inspectSession(env: SessionEnv, input: InspectSessionInput
       costUsd: turn.costUsd,
       ...turnCostBreakdown(ledger),
       steps,
-      otherCalls: otherCallsOf(ledger),
+      otherCalls: otherCallsOf(ledger, endpoints),
     };
   });
   const lastModel = [...inspected].reverse().find((turn) => turn.model !== null)?.model ?? null;

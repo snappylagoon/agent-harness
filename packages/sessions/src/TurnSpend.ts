@@ -2,10 +2,12 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { EmbeddingPurpose, newId } from "@agent-harness/core";
 import type { AiUsage } from "@agent-harness/core/Authoring";
 import type { ISessionUnitOfWork } from "./repositories/UnitOfWork";
-import { billed, offeringPricesOf, recordUsage } from "./Usage";
+import { billed, offeringPricesOf, recordUsage, sidePrice } from "./Usage";
 import type { SessionEnv } from "./services/Support";
 
-type Query = { readonly address: string; readonly usage: AiUsage; readonly at: Date };
+type Query = { readonly address: string; readonly purpose: EmbeddingPurpose; readonly usage: AiUsage; readonly at: Date };
+
+const NOTHING: AiUsage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, units: [] };
 
 /**
  * What the running turn spends outside its loop's own records: the search queries it embeds (recall, the memory and
@@ -19,14 +21,15 @@ export class TurnSpend {
     private readonly owner: { readonly tenant: string; readonly sessionId: string; readonly turnId: string },
   ) {}
 
-  private static readonly running = new AsyncLocalStorage<TurnSpend>();
+  private static readonly running = new AsyncLocalStorage<{ readonly spend: TurnSpend; readonly purpose: EmbeddingPurpose }>();
 
   static current(): TurnSpend | null {
-    return TurnSpend.running.getStore() ?? null;
+    return TurnSpend.running.getStore()?.spend ?? null;
   }
 
-  within<T>(work: () => T): T {
-    return TurnSpend.running.run(this, work);
+  /** Runs `work` as this turn; `purpose` says what its search queries are for. */
+  within<T>(work: () => T, purpose: EmbeddingPurpose = EmbeddingPurpose.Query): T {
+    return TurnSpend.running.run({ spend: this, purpose }, work);
   }
 
   /** The items of `source`, each step of it run as this turn. */
@@ -48,9 +51,8 @@ export class TurnSpend {
   }
 
   query(address: string, usage: AiUsage | null | undefined, at: Date): void {
-    if (usage !== null && usage !== undefined && billed(usage).length > 0) {
-      this.queries.push({ address, usage, at });
-    }
+    const purpose = TurnSpend.running.getStore()?.purpose ?? EmbeddingPurpose.Query;
+    this.queries.push({ address, purpose, usage: usage ?? NOTHING, at });
   }
 
   /** Writes and commits what was collected. It never throws: a turn does not fail over its accounting. */
@@ -62,17 +64,19 @@ export class TurnSpend {
       const uow: ISessionUnitOfWork = env.uow;
       const prices = offeringPricesOf(env.client);
       for (const query of queries) {
+        const offering = (await prices?.(query.address)) ?? null;
         await recordUsage(uow, {
           ...this.owner,
-          messageId: `${EmbeddingPurpose.Query}:${newId()}`,
-          purpose: EmbeddingPurpose.Query,
+          messageId: `${query.purpose}:${newId()}`,
+          purpose: query.purpose,
           step: 0,
           node: null,
           address: query.address,
           stopReason: null,
           usage: query.usage,
           at: query.at,
-          offering: (await prices?.(query.address)) ?? null,
+          offering,
+          priced: sidePrice(query.usage, offering, query.at, billed(query.usage).length === 0),
         });
       }
       await uow.commit();

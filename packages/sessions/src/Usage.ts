@@ -70,6 +70,29 @@ const ITEM_PART: Readonly<Record<string, readonly string[]>> = {
 
 export const CATALOGUE_PRICE = "catalogue";
 
+const ZERO = /^0(\.0+)?$/;
+
+function isFree(offering: OfferingPricing): boolean {
+  return Object.entries(offering.pricing).every(([key, value]) => key === "overrides" || key === "discount" || typeof value !== "string" || ZERO.test(value));
+}
+
+/**
+ * The price of a call beside the turn's own. `unitBilled`: its tokens do not say what it cost (a reranker bills by
+ * search unit; a provider reported no usage). Then the provider's cost is the price, and with no tokens and no cost
+ * only a free offering is known to cost zero.
+ */
+export function sidePrice(usage: AiUsage, offering: OfferingPricing | null, at: Date, unitBilled: boolean): CataloguePrice {
+  const listed: CataloguePrice = offering === null ? { cost: null, parts: {} } : catalogueCost(offering, usage, at);
+  if (usage.cost && (unitBilled || listed.cost === null || listed.cost === "0")) {
+    return { cost: numberText(usage.cost), parts: {} };
+  }
+  const tokens = TOKEN_KINDS.some((kind) => (usage[TOKEN_FIELDS[kind]] as number) > 0);
+  if (unitBilled && !tokens && offering !== null && !isFree(offering)) {
+    return { cost: null, parts: {} };
+  }
+  return listed;
+}
+
 export const REASONING_TOKENS = "reasoning_tokens";
 export const PROVIDER_COST = "provider_cost";
 const USD = "usd";

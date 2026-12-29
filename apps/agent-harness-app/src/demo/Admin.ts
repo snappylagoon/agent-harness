@@ -17,12 +17,14 @@ import { DEMO_PROMPT_ID } from "../lib/Wire";
 
 
 /** The one embedding model of the demo: `models.list` offers it with the `embeddings` output. */
-/** The calls a demo turn causes beside its own: a free local memory model and embedder. */
+/** The calls a demo turn causes beside its own: free local recall, memory and embedding models. */
 function demoOtherCalls(turnId: string, endedAt: string) {
   const after = new Date(Date.parse(endedAt) + 2000).toISOString();
+  const before = new Date(Date.parse(endedAt) - DEMO_TURN_MS).toISOString();
   return [
-    { messageId: `${turnId}-memory`, purpose: OPERATIONS["memory.extract"].id, category: "memory" as const, part: null, model: "local", inputTokens: 120, at: after, latencyMs: 400 },
-    { messageId: `${turnId}-embed`, purpose: "embedding_message", category: "embeddings" as const, part: "messages" as const, model: "embed", inputTokens: 30, at: after, latencyMs: null },
+    { messageId: `${turnId}-recall`, purpose: OPERATIONS["memory.recall"].id, category: "context" as const, part: "memory_recall" as const, kind: "rerank" as const, model: "rerank", inputTokens: 40, at: before, latencyMs: 90 },
+    { messageId: `${turnId}-memory`, purpose: OPERATIONS["memory.extract"].id, category: "memory" as const, part: null, kind: "chat" as const, model: "local", inputTokens: 120, at: after, latencyMs: 400 },
+    { messageId: `${turnId}-embed`, purpose: "embedding_message", category: "embeddings" as const, part: "messages" as const, kind: "embedding" as const, model: "embed", inputTokens: 30, at: after, latencyMs: null },
   ];
 }
 
@@ -397,7 +399,7 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
           calls: [{ toolName: "write_note", startedAt: iso(0.85), endedAt: iso(0.95), outcome: "ok" as const, argumentBytes: DEMO_THIRD_CALL_BYTES }],
         };
         const stepsOfTurn = turn.tool === null ? [first] : [first, second];
-        const otherCalls = demoOtherCalls(turn.id, at).map((call) => ({ ...freeCall(call.messageId, call.purpose, call.model, call.inputTokens, call.at, call.latencyMs), category: call.category, part: call.part }));
+        const otherCalls = demoOtherCalls(turn.id, at).map((call) => ({ ...freeCall(call.messageId, call.purpose, call.model, call.inputTokens, call.at, call.latencyMs), category: call.category, part: call.part, kind: call.kind }));
         const line = { calls: stepsOfTurn.length, unpricedCalls: 0, inputTokens: stepsOfTurn.length * DEMO_INPUT_TOKENS, outputTokens: stepsOfTurn.length * DEMO_OUTPUT_TOKENS, cacheReadTokens: stepsOfTurn.reduce((total, step) => total + step.cacheReadTokens, 0), cacheWriteTokens: stepsOfTurn.reduce((total, step) => total + step.cacheWriteTokens, 0), costUsd: money(stepsOfTurn.length * DEMO_CALL_COST) };
         return {
           totalCostUsd: line.costUsd,

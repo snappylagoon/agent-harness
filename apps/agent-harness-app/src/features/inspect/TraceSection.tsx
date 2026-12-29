@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
 import { formatTime, formatTokens, formatUsd, formatUsdShort } from "../../lib/Format";
-import { CATEGORY_LABEL, PART_LABEL, costRows, turnTotalText } from "../chat/CallRows";
+import { KIND_LABEL, costRows, sourceLabel, turnTotalText } from "../chat/CallRows";
 import { Link, pathFor } from "../../router/Router";
 import { TRACE_ROUTE } from "../../screens/traces/paths";
 import { DetailDialog } from "./DetailDialog";
@@ -94,8 +94,9 @@ function CostLines({ turn }: { readonly turn: TraceTurn }) {
 }
 
 function OtherRow({ row: { call, placement, bar } }: { readonly row: TraceOtherRow }) {
-  const label = call.part === null ? CATEGORY_LABEL[call.category] : `${CATEGORY_LABEL[call.category]}: ${PART_LABEL[call.part]}`;
+  const label = sourceLabel(call.category, call.part);
   const facts = [
+    KIND_LABEL[call.kind],
     `In ${formatTokens(call.inputTokens)}`,
     `Cached ${formatTokens(call.cacheReadTokens)}`,
     `Out ${formatTokens(call.outputTokens)}`,

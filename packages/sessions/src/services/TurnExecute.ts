@@ -30,6 +30,7 @@ import { SessionJournal, journalPolicyOf } from "../Journal";
 import type { JournalPolicy } from "../Journal";
 import { turnServices } from "../TurnServices";
 import { TurnSpend } from "../TurnSpend";
+import { EmbeddingPurpose } from "@agent-harness/core";
 import { SkillLoadedEventSchema, TurnSeparatorEventSchema } from "../Events";
 import { recallCandidates, recallPolicy } from "../Recall";
 import type { Session, SessionTimeline, SessionTurn, SessionTurnTrace } from "../records";
@@ -309,7 +310,7 @@ export async function* executeClaimed(
         handed: new Set(handed.map(([earlier]) => earlier.id)),
         access: memoryAccess(built),
         boostTags: tags,
-      }));
+      }), EmbeddingPurpose.Recall);
       if (recall !== null && !made.harness.capabilities.graph) {
         const kept = budgeted(recall.candidates, recalling.maxItems, recalling.maxTokens);
         recall = { ...recall, candidates: kept };
@@ -360,6 +361,8 @@ export async function* executeClaimed(
     };
     await uow.turns.save(turn);
     await uow.commit();
+    // What context preparation embedded is kept even if the process stops in the loop.
+    await spend.write(env);
     if (!Array.isArray(decided)) {
       for (const separator of separators) {
         await events.emit(TurnSeparatorEventSchema, { separator });

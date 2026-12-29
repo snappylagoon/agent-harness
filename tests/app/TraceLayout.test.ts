@@ -15,7 +15,7 @@ const step = (n: number, patch: Partial<Step> = {}): Step => ({
 });
 const turn = (steps: Step[], patch: Partial<TraceTurn> = {}): TraceTurn => ({ id: "t1", state: "ended", model: "demo:fast", startedAt: at(0), endedAt: at(1000), durationMs: 1000, tokens: 12, costUsd: "0.0004", steps, otherCalls: [], totalCostUsd: "0.0004", unpricedCalls: 0, breakdown: [], ...patch });
 const other = (atMs: number, category: TraceTurn["otherCalls"][number]["category"] = "memory"): TraceTurn["otherCalls"][number] => ({
-  messageId: `o${atMs}`, purpose: "memory.extract", category, part: null, model: "demo:fast", provider: "demo", calls: 1, unpricedCalls: 0,
+  messageId: `o${atMs}`, purpose: "memory.extract", category, part: null, kind: "chat", model: "demo:fast", provider: "demo", calls: 1, unpricedCalls: 0,
   inputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0, costUsd: "0", at: at(atMs), latencyMs: 100,
 });
 

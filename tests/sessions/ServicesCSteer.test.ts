@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { SessionRequestDisposition, SessionRequestState, SessionState, SessionTurnState } from "@agent-harness/sessions/records/index";
+import { SessionRequestDisposition, SessionRequestKind, SessionRequestState, SessionState, SessionTurnState } from "@agent-harness/sessions/records/index";
 import { generate } from "@agent-harness/sessions/services/SessionGeneration";
 import { sendMessage, steerMessage } from "@agent-harness/sessions/services/SessionQueue";
 import { executeTurn } from "@agent-harness/sessions/services/SessionTurns";
@@ -58,4 +58,27 @@ describe("steer", () => {
     expect(sent).toMatchObject({ queued: true });
     expect(sent.waitingOn).toMatchObject({ turnId: first.turn.id, state: "awaiting_input" });
   });
+});
+
+test("a steer its turn never took starts the next turn, ahead of an older queued message", async () => {
+  const generator = new ScriptedGenerator(answer("a0"), answer("a1"), answer("a2"));
+  const { env, session, uow } = await freshEnv(generator);
+  const first = await sendMessage(env, { caller: ann, sessionId: session.id, message: "A0" });
+  await uow.commit();
+  const stream = generator.stream.bind(generator);
+  let sent = false;
+  // Both arrive while the first model call is in flight, so the turn ends without taking the steer.
+  generator.stream = async function* (request, options) {
+    if (!sent) {
+      sent = true;
+      await sendMessage(env, { caller: ann, sessionId: session.id, message: "QUEUED" });
+      await steerMessage(env, { caller: ann, sessionId: session.id, message: "STEER" });
+      await uow.commit();
+    }
+    yield* stream(request, options);
+  };
+  await executeTurn(env, { turnId: first.turn!.id, worker: "w1" });
+  const [steer, queued] = await uow.requests.ofSession(session.id);
+  expect([steer!.kind, steer!.state]).toEqual([SessionRequestKind.Steer, SessionRequestState.Applied]);
+  expect(queued!.state).toBe(SessionRequestState.Queued);
 });

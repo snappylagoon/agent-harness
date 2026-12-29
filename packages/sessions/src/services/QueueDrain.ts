@@ -70,6 +70,16 @@ function resultBatch(live: readonly SessionRequest[], session: Session, scope: s
   return group;
 }
 
+/**
+ * The order in which waiting requests start turns. A person asked for a steer to be said right away,
+ * so one that its turn never took goes before every waiting message. Otherwise queue order stands.
+ */
+export function drainOrder(waiting: readonly SessionRequest[]): SessionRequest[] {
+  const urgent = (request: SessionRequest): boolean =>
+    request.kind === SessionRequestKind.Steer && requestOriginOf(request.options) === null;
+  return [...waiting.filter(urgent), ...waiting.filter((request) => !urgent(request))];
+}
+
 export async function drainQueue(
   env: SessionEnv,
   session: Session,
@@ -119,7 +129,8 @@ export async function drainQueue(
       live.push(request);
     }
   }
-  const first = live[0];
+  const ordered = drainOrder(live);
+  const first = ordered[0];
   if (first === undefined) {
     return null;
   }
@@ -143,10 +154,10 @@ export async function drainQueue(
     clientData: clientData ? { ...clientData } : {},
   });
   const scope = resultScope(first, session);
-  const group = scope === null || live.length === 1 ? [first] : resultBatch(live, session, scope, barrier,
+  const group = scope === null || ordered.length === 1 ? [first] : resultBatch(ordered, session, scope, barrier,
     await queuedResultBudget(env, session, settings.config, first.timelineId ?? session.activeTimelineId, asked));
   if ((settings.config.queue?.coalesce ?? DEFAULT_QUEUE_COALESCE) && !first.options["external_ref"] && requestOriginOf(first.options) === null) {
-    for (const request of live.slice(1)) {
+    for (const request of ordered.slice(1)) {
       if (requestOriginOf(request.options) !== null || request.authorId !== first.authorId || request.authorKind !== first.authorKind) {
         break;
       }

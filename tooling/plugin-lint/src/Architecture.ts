@@ -14,6 +14,8 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { architectureDirection } from "./ArchitectureDirection";
 import { architecturePublicEntry } from "./ArchitecturePublicEntry";
 import { architectureRuntime } from "./ArchitectureRuntime";
+import { architectureTranscriptSource } from "./ArchitectureTranscript";
+import type ts from "typescript-ast";
 import { discoverWorkspacePackages, type WorkspacePackage } from "./Engine";
 import { ENGINE_SCOPE } from "./Names";
 import { scan } from "./Scan";
@@ -149,7 +151,7 @@ function repoRelativeResolved(root: string, finding: Finding): string | undefine
 }
 
 /** Collect every architecture edge of a checkout once, in deterministic package/file/line order. */
-export function collectArchitectureEdges(root: string): ArchitectureEdge[] {
+export function collectArchitectureEdges(root: string, onSource?: (pkg: WorkspacePackage, source: ts.SourceFile) => void): ArchitectureEdge[] {
   const absRoot = resolve(root);
   const realRoot = realRootOf(absRoot);
   const packages = discoverWorkspacePackages(absRoot);
@@ -157,7 +159,7 @@ export function collectArchitectureEdges(root: string): ArchitectureEdge[] {
   const edges: ArchitectureEdge[] = [];
   for (const pkg of packages) {
     if (process.env.LINT_PROGRESS) console.error(Math.round(process.uptime()), pkg.dir);
-    for (const finding of scan(join(absRoot, pkg.dir))) {
+    for (const finding of scan(join(absRoot, pkg.dir), onSource === undefined ? undefined : (source) => onSource(pkg, source))) {
       const target = resolveTarget(lookup, realRoot, finding);
       const repoTarget = repoRelativeResolved(realRoot, finding);
       edges.push({
@@ -190,8 +192,8 @@ export function compareArchitectureDiagnostics(a: Diagnostic, b: Diagnostic): nu
  * exemptions are applied here.
  */
 export function lintArchitecture(root: string): Diagnostic[] {
-  const edges = collectArchitectureEdges(root);
   const diagnostics: Diagnostic[] = [];
+  const edges = collectArchitectureEdges(root, (pkg, source) => diagnostics.push(...architectureTranscriptSource(pkg, source)));
   for (const edge of edges) {
     diagnostics.push(...architectureDirection(edge));
     diagnostics.push(...architecturePublicEntry(edge));

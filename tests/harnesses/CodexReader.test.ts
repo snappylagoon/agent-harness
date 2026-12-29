@@ -87,21 +87,6 @@ describe("codex reader: one notification, its events", () => {
     expect(firstMessageId("turn-2")).toBe("resumed-thread-turn-2-m1");
   });
 
-  test("separate assistant items flush prior text and keep billing on the final message", () => {
-    const reader = new CodexReader();
-    const normaliser = new Normaliser({ address: "fixture:model" });
-    const feed = (method: string, params: Record<string, unknown>) => normaliser.feed(reader.read(method, params) ?? []);
-    feed(CodexNotification.AgentMessageDelta, { itemId: "a1", delta: "Checking." });
-    feed(CodexNotification.ItemCompleted, { item: { id: "a1", type: "agentMessage", text: "Checking." } });
-    const boundary = feed(CodexNotification.ItemStarted, { item: { id: "a2", type: "agentMessage", phase: "final_answer" } });
-    expect(boundary).toMatchObject([{ signal: "model_finished", generation: { message: { content: [{ kind: "text", text: "Checking." }] } } }]);
-    feed(CodexNotification.AgentMessageDelta, { itemId: "a2", delta: "Done." });
-    feed(CodexNotification.ItemCompleted, { item: { id: "a2", type: "agentMessage", text: "Done." } });
-    feed(CodexNotification.TokenUsageUpdated, { tokenUsage: { last: { inputTokens: 10, outputTokens: 2 } } });
-    const ending = feed(CodexNotification.TurnCompleted, { turn: { id: "t", status: "completed" } });
-    expect(ending).toMatchObject([{ signal: "model_finished", generation: { message: { content: [{ kind: "text", text: "Done." }] }, usage: { inputTokens: 10, outputTokens: 2 } } }]);
-  });
-
   test("an unknown notification is not read (the caller keeps it as unrecognised)", () => {
     expect(read("brand/new", {})).toBeNull();
     expect(new CodexReader().parse('{"method":"brand/new"}')).toMatchObject([{ type: "unrecognised" }]);

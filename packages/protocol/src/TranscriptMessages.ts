@@ -10,6 +10,7 @@ export const AiMessageSource = {
 } as const;
 export type AiMessageSource = (typeof AiMessageSource)[keyof typeof AiMessageSource];
 
+export const WORK_BOUNDARY_EXTENSION = "work_boundary";
 export const SUMMARIZED_EXTENSION = "summarized";
 export const REPAIR_REQUESTED_EXTENSION = "repair_requested";
 export const SUMMARY_FAILED_EXTENSION = "summary_failed";

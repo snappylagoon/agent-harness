@@ -6,6 +6,7 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { TurnMessages } from "@agent-harness/app/features/chat/TurnMessages";
 import { FeedKind } from "@agent-harness/app/feed/Kinds";
 import { emptyLiveTurn, reduceFeed } from "@agent-harness/app/feed/Reducer";
+import type { LiveTurn } from "@agent-harness/app/feed/Reducer";
 import { viewOfLive, viewOfTranscript } from "@agent-harness/app/feed/TurnView";
 import type { TranscriptTurn } from "@agent-harness/app/feed/TurnView";
 
@@ -14,15 +15,17 @@ import { cleanup, fireEvent, render } from "./Dom";
 import { resetDrawers } from "@agent-harness/app/features/chat/WorkDrawerState";
 import { CLOSE } from "@agent-harness/agent/default/nodes/Close";
 import { drive } from "@agent-harness/agent/harness/Drive";
-import { aiHarnessEnd } from "@agent-harness/agent/harness/Signals";
+import { aiHarnessEnd, aiModelDelta, aiModelStarted, aiModelFinished, aiToolStarted, aiToolEnded } from "@agent-harness/agent/harness/Signals";
 import type { AiHarnessSignal } from "@agent-harness/agent/harness/Signals";
 import { Normaliser } from "@agent-harness/agent/harness/cli/Normaliser";
 import { aiSteer } from "@agent-harness/agent/engine/Steering";
-import { AiAgentCommandName } from "@agent-harness/agent/events/Kinds";
+import { AiAgentCommandName, AiAgentEventKind } from "@agent-harness/agent/events/Kinds";
 import { AiTurnOutcome } from "@agent-harness/agent/records/Outcome";
 import { CodexReader } from "@agent-harness/harnesses/codex/Reader";
 import { CodexNotification, CodexItemType } from "@agent-harness/harnesses/codex/Protocol";
-import { agentContext, recordingStep, user } from "../agent/EngineSupport";
+import { agentContext, recordingStep, user, answer, toolCall } from "../agent/EngineSupport";
+import { AiTurnSchema } from "@agent-harness/core/generation/index";
+import { aiToolCompleted } from "@agent-harness/agent/tools/Contract";
 
 beforeEach(resetDrawers);
 afterEach(cleanup);
@@ -51,6 +54,72 @@ const MESSAGES = [
 ];
 
 describe("the order of a turn", () => {
+  test.each(["text", "commentary", "reasoning", "tool", "tool_stream"] as const)("an accepted steer cuts %s progress using only shared harness signals", async (kind) => {
+    const { step, events } = recordingStep();
+    const liveNow = () => viewOfLive(events.reduce<LiveTurn>((state, event, index) => reduceFeed(state, { e: { ...JSON.parse(JSON.stringify(event)), seq: index + 1 } }), { ...emptyLiveTurn("brief", "t1"), userSeen: true }), "t1");
+    const show = (view: ReturnType<typeof viewOfLive>) => {
+      const demo = createDemoBackend({ validate: true });
+      return render(<ClientProvider value={{ client: demo.client, mode: "demo", label: "demo" }}><QueryClientProvider client={createQueryClient()}><TurnMessages view={view} sessionId="s0" /></QueryClientProvider></ClientProvider>);
+    };
+    async function* signals(): AsyncGenerator<AiHarnessSignal, void, undefined> {
+      yield aiModelStarted("m1", "fixture:model");
+      if (kind === "tool") {
+        yield aiModelFinished(toolCall("bash", { id: "old-use", input: { command: "echo before" } }));
+        yield aiToolStarted("old-use");
+      } else if (kind === "tool_stream") {
+        yield aiModelDelta("m1", { kind: "tool_use_start", index: 0, toolUseId: "old-use", name: "bash" });
+      } else {
+        yield aiModelDelta("m1", kind === "reasoning"
+          ? { kind: "reasoning", index: 0, text: "Before.", signature: null, redactedData: null }
+          : { kind: "text", index: 0, text: "Before.", ...(kind === "commentary" ? { phase: "commentary" as const } : {}) });
+      }
+      const steer = aiSteer(AiAgentCommandName.Inject, user("steer", "Change direction."));
+      step.steering.submit(steer);
+      step.steering.acknowledge(steer);
+      yield { signal: "runtime", sessionId: null, update: { kind: "usage", used: 12, window: 100 } };
+      const interim = show(liveNow());
+      const drawers = [...interim.container.querySelectorAll<HTMLButtonElement>("[data-slot=work-drawer-trigger]")];
+      expect(drawers).toHaveLength(2);
+      expect(drawers[1]!.textContent).not.toContain("Final answer");
+      expect(drawers[1]!.textContent).not.toContain("echo before");
+      for (const drawer of drawers) fireEvent.click(drawer);
+      const regions = interim.getAllByRole("region", { name: "Work steps" });
+      expect(regions[0]!.querySelector("[data-slot=turn-spinner]")).toBeNull();
+      expect(regions[1]!.querySelector("[data-slot=turn-spinner]")).not.toBeNull();
+      interim.unmount();
+      resetDrawers();
+      if (kind === "tool" || kind === "tool_stream") {
+        if (kind === "tool_stream") {
+          yield aiModelFinished(toolCall("bash", { id: "old-use", input: { command: "echo before" } }));
+          yield aiToolStarted("old-use");
+        }
+        yield aiToolEnded("old-use", aiToolCompleted("finished late"));
+        yield aiModelStarted("m2", "fixture:model");
+        yield aiModelFinished(answer("After."));
+      } else {
+        yield aiModelDelta("m1", { kind: "text", index: kind === "reasoning" ? 1 : 0, text: "After." });
+        const generation = answer("Before.After.");
+        yield aiModelFinished(kind === "reasoning" ? AiTurnSchema.parse({ ...generation, message: { ...generation.message, content: [{ kind: "reasoning", text: "Before." }, { kind: "text", text: "After." }] } }) : generation);
+      }
+      yield aiModelStarted("m3", "fixture:model");
+      yield aiModelFinished(toolCall("bash", { id: "new-use", input: { command: "echo after" } }));
+      yield aiToolStarted("new-use");
+      yield aiToolEnded("new-use", aiToolCompleted("done"));
+      yield aiHarnessEnd(AiTurnOutcome.Completed);
+    }
+    const result = await drive(signals(), agentContext([user("initial", "brief")]), step, { name: "fixture", closer: CLOSE });
+    const saved = turn(JSON.parse(JSON.stringify(result.context.turn.messages)));
+    const calls = events.filter((event) => event.kind === AiAgentEventKind.ToolResult).map((event) => ({ callId: event.call.callId, toolUseId: event.call.toolUseId, state: event.call.state, call: JSON.parse(JSON.stringify(event.call)) }));
+    for (const view of [liveNow(), viewOfTranscript({ ...saved, toolCalls: calls } as TranscriptTurn)]) {
+      expect(view.parts.map((part) => part.kind)).toEqual([(kind === "tool" || kind === "tool_stream") ? "tool" : kind === "reasoning" ? "reasoning" : "text", "user", "text", "tool"]);
+      expect(view.userMessages.filter((message) => message.text === "Change direction.")).toHaveLength(1);
+      if (kind === "tool" || kind === "tool_stream") {
+        const old = Object.values(view.tools).find((tool) => tool.toolUseId === "old-use");
+        expect(old).toMatchObject({ status: "succeeded", output: "finished late" });
+      }
+    }
+  });
+
   test("a Codex steer accepted after initial commentary splits live and saved work", async () => {
     const { step, events } = recordingStep();
     const reader = new CodexReader();
@@ -73,7 +142,7 @@ describe("the order of a turn", () => {
     const result = await drive(signals(), agentContext([user("initial", "brief")]), step, { name: "codex", closer: CLOSE });
     const saved = viewOfTranscript(turn(JSON.parse(JSON.stringify(result.context.turn.messages))));
     // The real turn opener emits the request before the driver starts.
-    const live = viewOfLive(events.reduce((state, event, index) => reduceFeed(state, { e: { ...JSON.parse(JSON.stringify(event)), seq: index + 1 } }), { ...emptyLiveTurn("brief", "t1"), userSeen: true }), "t1");
+    const live = viewOfLive(events.reduce<LiveTurn>((state, event, index) => reduceFeed(state, { e: { ...JSON.parse(JSON.stringify(event)), seq: index + 1 } }), { ...emptyLiveTurn("brief", "t1"), userSeen: true }), "t1");
     expect(result.status).toBe(AiTurnOutcome.Completed);
     for (const view of [saved, live]) {
       expect(view.parts.map((part) => part.kind)).toEqual(["text", "user", "text", "tool"]);
@@ -100,7 +169,7 @@ describe("the order of a turn", () => {
   test("live parts are the same as the stored ones", () => {
     const events = MESSAGES.map((message, at) => ({ e: { kind: FeedKind.messageAppended, seq: at + 1, message } }));
     const live = viewOfLive(events.reduce(reduceFeed, emptyLiveTurn("brief", "t1")), "t1");
-    expect(live.parts.map((part) => part.kind)).toEqual(["reasoning", "text", "user", "reasoning", "text", "report"]);
+    expect(live.parts.map((part) => part.kind)).toEqual(["reasoning", "text", "tool", "user", "reasoning", "text", "report"]);
   });
 
   test("is drawn in that order", () => {

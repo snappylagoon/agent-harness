@@ -456,19 +456,12 @@ export class CodexReader {
       case CodexItemType.AgentMessage: {
         const said = text(item.text);
         if (!done) {
-          // A new assistant item starts a new message. Flush prior text before its deltas,
-          // so a delivered steer can sit between the two messages in the transcript.
-          const boundary: AiCliEvent[] = [];
-          if (this.message !== null && this.textItems.size > 0 && !this.textItems.has(id)) {
-            boundary.push({ type: "message_stop" });
-            this.close();
-          }
           // The item's phase belongs to this item alone and is forgotten when it completes.
           const phase = textDeltaPhaseOf(item.phase);
           if (id !== "" && phase !== null && !this.textPhases.has(id)) {
             this.textPhases.set(id, phase);
           }
-          return boundary;
+          return [];
         }
         if (id !== "") {
           this.textPhases.delete(id);

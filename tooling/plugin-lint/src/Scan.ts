@@ -948,7 +948,7 @@ function buildContext(root: string): ResolutionContext {
  * Scan the package at `root` and return one {@link Finding} per module
  * reference, ordered by file and then source position.
  */
-export function scan(root: string): Finding[] {
+export function scan(root: string, onSource?: (source: ts.SourceFile) => void): Finding[] {
   const absRoot = resolve(root);
   if (!isDirectory(absRoot)) {
     throw new Error(`plugin-lint: ${root} is not a directory`);
@@ -960,6 +960,7 @@ export function scan(root: string): Finding[] {
     const rel = toForward(relative(absRoot, abs));
     const text = readFileSync(abs, "utf8");
     const source = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, scriptKindFor(abs));
+    onSource?.(source);
     const raw = collectFindings(rel, source).sort((a, b) => a.pos - b.pos);
     for (const ref of raw) {
       const key = dirname(abs) + "::" + ref.specifier + (ref.typeOnly ? "::type" : "");

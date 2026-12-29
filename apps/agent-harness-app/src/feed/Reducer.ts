@@ -9,6 +9,8 @@ import { AiMessageSource, SUMMARY_FAILED_EXTENSION } from "@agent-harness/protoc
 import { asArray, asDict, asString, pick } from "../lib/Json";
 import type { Dict } from "../lib/Json";
 import { FeedKind } from "./Kinds";
+import { assistantRuns } from "./AssistantContent";
+import { workBoundariesOf, withoutCapturedProgress } from "./WorkBoundaries";
 import { TurnStage, isTerminal, stageOf } from "./TurnStage";
 import { LiveTurnPhase, TURN_STATUS_COPY } from "./TurnStatus";
 import { attachmentsOf, referencesOf } from "../features/attachments/MessageAttachments";
@@ -206,6 +208,8 @@ export type LiveTurn = {
   readonly userMessages: readonly UserMessageView[];
   readonly attachments: readonly MessageAttachment[];
   readonly userSeen: boolean;
+  readonly workBoundaryIds: readonly string[];
+  readonly capturedProgress: readonly Dict[];
   readonly trigger: string | null;
   readonly jobId: string | null;
   readonly assignmentResults: readonly AssignmentResult[];
@@ -236,6 +240,8 @@ export const emptyLiveTurn = (userText = "", turnId: string | null = null, phase
   userMessages: userText === "" ? [] : [{ messageId: null, text: userText, attachments: [] }],
   attachments: [],
   userSeen: false,
+  workBoundaryIds: [],
+  capturedProgress: [],
   trigger: null,
   jobId: null,
   assignmentResults: [],
@@ -301,14 +307,24 @@ const toolFromCall = (call: Dict, previous: ToolView | undefined, fallback: Tool
   };
 };
 
+/** No tool can still be active once the turn's feed has settled terminally. */
+export function settledTools(tools: Readonly<Record<string, ToolView>>): Readonly<Record<string, ToolView>> {
+  return Object.fromEntries(Object.entries(tools).map(([id, tool]) => [id, tool.status === "pending" || tool.status === "running" || tool.status === "awaiting_approval" ? { ...tool, status: "failed" as const, isError: true } : tool]));
+}
+
 const withTool = (state: LiveTurn, call: Dict, fallback: ToolStatus, extra: Partial<ToolView> = {}): LiveTurn => {
   const callId = asString(call["callId"]);
   if (callId === "") {
     return state;
   }
-  const merged = { ...toolFromCall(call, state.tools[callId], fallback), ...extra };
-  const known = callId in state.tools;
-  return { ...state, tools: { ...state.tools, [callId]: merged }, parts: known ? state.parts : [...state.parts, { kind: "tool", callId }] };
+  const useId = asString(call["toolUseId"]);
+  const priorId = callId in state.tools ? callId : useId === "" ? undefined : Object.keys(state.tools).find((id) => state.tools[id]?.toolUseId === useId);
+  const merged = { ...toolFromCall(call, priorId === undefined ? undefined : state.tools[priorId], fallback), ...extra };
+  const tools = { ...state.tools, [callId]: merged };
+  if (priorId !== undefined && priorId !== callId) delete tools[priorId];
+  const parts: readonly Part[] = priorId === undefined ? [...state.parts, { kind: "tool", callId }]
+    : priorId === callId ? state.parts : state.parts.map((part) => part.kind === "tool" && part.callId === priorId ? { ...part, callId } : part);
+  return { ...state, tools, parts };
 };
 
 export const reasoningOf = (message: Dict): string =>
@@ -440,16 +456,35 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
       return state;
     }
     case FeedKind.messageAppended: {
-      const message = asDict(event["message"]);
+      let message = asDict(event["message"]);
       if (pick(event, "producedBy", "produced_by") === AiMessageSource.Summary) return state;
+      const boundaries = workBoundariesOf(message);
+      if (boundaries.length > 0) {
+        let next = state;
+        for (const boundary of boundaries) {
+          const id = asString(boundary.message.id);
+          if (next.workBoundaryIds.includes(id)) continue;
+          const captured = next.capturedProgress;
+          if (boundary.progress !== null) {
+            next = reduceKind({ ...next, reasoning: "", capturedProgress: [] }, FeedKind.messageAppended, { message: boundary.progress });
+          }
+          next = reduceKind(next, FeedKind.messageAppended, { message: boundary.message, producedBy: AiMessageSource.Steer });
+          next = { ...next, workBoundaryIds: [...next.workBoundaryIds, id], capturedProgress: boundary.progress === null ? captured : [...captured, boundary.progress] };
+        }
+        return { ...next, phase: LiveTurnPhase.Working, loopActivity: null };
+      }
+      if (message.role === "user" && state.workBoundaryIds.includes(asString(message.id))) return state;
+      if (message.role === "assistant") message = withoutCapturedProgress(message, state.capturedProgress);
       if (message["role"] === "step") return withSummaryFailure(state, message);
       const text = textOf(message);
       if (message["role"] === "user") {
         const { results: incoming, rest } = parseAssignmentResults(text);
         const results = newReports(state.assignmentResults, incoming);
-        const first = !state.userSeen;
+        const steered = pick(event, "producedBy", "produced_by") === AiMessageSource.Steer;
+        const first = !state.userSeen && !steered;
+        const earlier = !state.userSeen && steered && state.userMessages.length === 0 ? [{ messageId: null, text: state.userText, attachments: [] }] : state.userMessages;
         const said = {
-          messageId: null,
+          messageId: asString(message.id) || null,
           text: rest,
           attachments: attachmentsOf(message),
           skills: skillsOf(message),
@@ -462,7 +497,7 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
           turnId,
           userSeen: true,
           userText: first ? rest : state.userText,
-          userMessages: [...(first ? [] : state.userMessages), said],
+          userMessages: [...(first ? [] : earlier), said],
           parts: first ? state.parts : [...state.parts, ...inlineParts(said, results)],
           trigger: started ? JOB_RESULT_TRIGGER : state.trigger,
           jobId: started ? (results[0]?.job_id ?? null) : state.jobId,
@@ -470,8 +505,21 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
         };
       }
       if (message["role"] === "assistant") {
-        const thought = state.reasoning !== "" ? state.reasoning : reasoningOf(message);
-        return { ...state, turnId, textBlocks: {}, reasoning: "", attachments: [...state.attachments, ...attachmentsOf(message)], parts: [...state.parts, ...(thought === "" ? [] : [{ kind: "reasoning" as const, text: thought }]), ...(text === "" ? [] : [{ kind: "text" as const, text }])] };
+        let next: LiveTurn = { ...state, turnId, capturedProgress: state.capturedProgress.filter((one) => asString(one.id) !== asString(message.id)), textBlocks: {}, reasoning: "", attachments: [...state.attachments, ...attachmentsOf(message)] };
+        if (reasoningOf(message) === "" && state.reasoning !== "") next = { ...next, parts: [...next.parts, { kind: "reasoning", text: state.reasoning }] };
+        for (const run of assistantRuns(message)) {
+          const thought = reasoningOf(run), said = textOf(run);
+          if (thought !== "") next = { ...next, parts: [...next.parts, { kind: "reasoning", text: thought }] };
+          if (said !== "") next = { ...next, parts: [...next.parts, { kind: "text", text: said }] };
+          for (const raw of asArray(run.content)) {
+            const part = asDict(raw);
+            if (part.kind !== "tool_use") continue;
+            const useId = asString(pick(part, "toolUseId", "tool_use_id"));
+            const known = Object.values(next.tools).find((tool) => tool.toolUseId === useId);
+            next = withTool(next, { callId: known?.callId ?? useId, toolUseId: useId, name: part.name, input: part.input }, "pending");
+          }
+        }
+        return next;
       }
       return state;
     }
@@ -661,8 +709,8 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
         error: error === "" ? state.error : error,
       });
     }
-    case FeedKind.feedEnd:
-      return endCompactions({
+    case FeedKind.feedEnd: {
+      const ended = endCompactions({
         ...state,
         state: endStage(state, event),
         ended: true,
@@ -670,6 +718,8 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
         textBlocks: {},
         retrying: null,
       });
+      return ended.state !== null && isTerminal(ended.state) ? { ...ended, tools: settledTools(ended.tools) } : ended;
+    }
     case FeedKind.feedGap:
       return { ...state, gap: true };
     default:

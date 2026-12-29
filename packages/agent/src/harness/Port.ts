@@ -3,7 +3,6 @@ import type { AiGraphResult } from "../engine/Graph";
 import type { AiNode } from "../engine/Node";
 import type { AiGraphStep } from "../engine/Step";
 import type { AiAgentContext } from "../records/Context";
-import { prepareExternalSkills } from "./Catalog";
 import { drive, recallInto } from "./Drive";
 import type { IAiHarnessServices } from "./Services";
 import type { AiHarnessSignal } from "./Signals";
@@ -58,7 +57,7 @@ export abstract class AiSignalHarness implements IAiHarness {
 
   async run(context: AiAgentContext, step: AiGraphStep, options: { closer: AiNode }): Promise<AiGraphResult> {
     const recalledContext = await recallInto(context, step, this.name);
-    const selectedContext = this.capabilities.graph ? recalledContext : await prepareExternalSkills(recalledContext, step);
+    const selectedContext = this.capabilities.graph ? recalledContext : await step.prepareExternalSkills(recalledContext, step);
     const signals = this.signals(selectedContext, step);
     return await drive(signals, selectedContext, step, {
       name: this.name,

@@ -40,6 +40,7 @@ export type { CliReplayLimits } from "./harness/cli/Prompt";
 export { CLI_IMAGE_TYPES, CliImageInput, announceAttachments } from "./harness/cli/Attachments";
 export { RUNTIME, AMBIENT_LOGIN, cliEnvironment } from "./harness/cli/Environment";
 export { launchable } from "./harness/cli/WindowsShim";
+export { processWindowsEnvironment } from "./tools/WindowsEnvironment";
 export { aiCliExit, stopProcess } from "./harness/cli/Process";
 export { Normaliser } from "./harness/cli/Normaliser";
 export { AiCliLaunchSchema, AiCliRefusalSchema, AiHarnessProfileSchema } from "./harness/cli/Route";

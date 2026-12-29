@@ -2,7 +2,7 @@
 import type { AiToolCall } from "../tools/Call";
 import type { AiToolCompleted, AiToolFailed } from "../tools/Contract";
 import { AiToolMockAppliedEvent, AiToolRedactedEvent } from "../events/Kinds";
-import { emitEvent } from "./Step";
+import { emitEvent } from "./StepEvents";
 import type { AiGraphStep } from "./Step";
 
 export async function announce(step: AiGraphStep, call: AiToolCall, outcome: AiToolCompleted | AiToolFailed): Promise<void> {

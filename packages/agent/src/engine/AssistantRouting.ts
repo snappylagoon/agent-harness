@@ -13,7 +13,7 @@ import { aiContextSettingsForModel } from "../records/Settings";
 import { callModel } from "./ModelCall";
 import { AiNode, AiNodeOutput } from "./Node";
 import type { AiNodeInput } from "./Node";
-import { aiGraphStepPrice } from "./Step";
+import { aiGraphStepPrice } from "./StepEvents";
 import type { AiGraphStep } from "./Step";
 
 export const CHOOSE_NEXT = "choose_next";

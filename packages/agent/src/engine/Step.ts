@@ -1,7 +1,6 @@
 
 import {
   type AiCaller,
-  assertNever,
   type AiCacheTtl,
   type IAiFileResolver,
   type Clock,
@@ -10,8 +9,11 @@ import {
   type AiAnswer,
   AiCall,
 } from "@agent-harness/core/Authoring";
-import { AiTurnOutcome } from "../records/Outcome";
-import type { AiUsage } from "@agent-harness/core/Authoring";
+import { compactStep } from "../default/nodes/Compact";
+import { prepareExternalSkills } from "../harness/Catalog";
+import type { AiEnding } from "./StepEvents";
+
+export { AiEndingKind, aiEnding, aiEndingKindOf, aiGraphStepNow, aiGraphStepPrice, emitEvent, type AiEnding } from "./StepEvents";
 import type { AiApprover } from "../tools/Approval";
 import type { AiToolAccess, IAiToolRuntime } from "../tools/Contract";
 import type { IAiJobHost } from "../tools/Jobs";
@@ -22,9 +24,7 @@ import type { SkillsTaken } from "../SkillResources";
 import type { AiToolSet } from "../tools/Toolset";
 import type { AiAgentIdentity } from "../AgentIdentity";
 import type { IAgentAssignmentRunner, LegacyAssignmentRunner } from "../AgentAssignments";
-import type { z } from "zod";
-
-import type { AiAnyEventDefinition, AiEmitter, AiEventPayload } from "../events/Emitter";
+import type { AiEmitter } from "../events/Emitter";
 import { TurnHooks } from "../hooks/TurnHooks";
 import type { IAiPricer } from "../Pricer";
 import { AI_APPROVAL_DEFAULTS, AI_TOOL_DEFAULTS, resolveRecoverySettings } from "../records/AgentConfig";
@@ -92,37 +92,6 @@ export class AiCancellation {
   }
 }
 
-export const AiEndingKind = {
-  Closed: "closed",
-  Failed: "failed",
-  Canceled: "canceled",
-} as const;
-export type AiEndingKind = (typeof AiEndingKind)[keyof typeof AiEndingKind];
-
-export function aiEndingKindOf(status: AiTurnOutcome): AiEndingKind {
-  switch (status) {
-    case AiTurnOutcome.Failed:
-      return AiEndingKind.Failed;
-    case AiTurnOutcome.Canceled:
-      return AiEndingKind.Canceled;
-    case AiTurnOutcome.Completed:
-    case AiTurnOutcome.Exhausted:
-    case AiTurnOutcome.Suspended:
-      return AiEndingKind.Closed;
-    default:
-      return assertNever(status);
-  }
-}
-
-export type AiEnding = {
-  readonly reason: string;
-  readonly kind: AiEndingKind;
-};
-
-export function aiEnding(reason: string, kind: AiEndingKind = AiEndingKind.Closed): AiEnding {
-  return { reason, kind };
-}
-
 export type AiBackgroundTask = {
   readonly name: string;
   readonly promise: Promise<AiNodeOutput>;
@@ -144,6 +113,8 @@ export type AiGraphStep = {
   cancellation: AiCancellation;
   steering: AiSteering;
   steerDelivery: IAiSteerDelivery | null;
+  prepareExternalSkills: typeof prepareExternalSkills;
+  compactStep: typeof compactStep;
   compaction: IAiCompactionHost | null;
   serveTools: AiServeTools | null;
   tools: IAiToolRuntime | null;
@@ -199,6 +170,8 @@ export function aiGraphStep(init: AiGraphStepInit): AiGraphStep {
     cancellation: new AiCancellation(),
     steering: new AiSteering(),
     steerDelivery: null,
+    prepareExternalSkills,
+    compactStep,
     compaction: null,
     serveTools: null,
     files: null,
@@ -245,20 +218,4 @@ export function aiGraphStep(init: AiGraphStepInit): AiGraphStep {
     outstanding: new Map<string, AiWaitingOn>(),
     ...init,
   };
-}
-
-export function aiGraphStepNow(step: AiGraphStep): Date {
-  return step.clock.now();
-}
-
-export async function aiGraphStepPrice(step: AiGraphStep, address: string, usage: AiUsage): Promise<string | null> {
-  return step.pricer !== null ? step.pricer.cost(address, usage, aiGraphStepNow(step)) : null;
-}
-
-export async function emitEvent<D extends AiAnyEventDefinition>(
-  step: AiGraphStep,
-  definition: D,
-  payload: AiEventPayload<D>,
-): Promise<z.infer<D["schema"]>> {
-  return step.emit.emit(definition, payload);
 }

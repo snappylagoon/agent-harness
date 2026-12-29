@@ -7,7 +7,7 @@ import { AiGraphEnteredEvent, AiGraphExitedEvent } from "../events/Kinds";
 import type { AiTurnCause } from "../records/Cause";
 import type { AiAgentContext } from "../records/Context";
 import type { AiWaitingOn } from "../records/Suspension";
-import { aiGraphStepNow, emitEvent } from "./Step";
+import { aiGraphStepNow, emitEvent } from "./StepEvents";
 import type { AiNodeTransitions, AiTransition } from "./Transition";
 import type { AiGraphStep } from "./Step";
 

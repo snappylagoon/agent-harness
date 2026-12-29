@@ -24,7 +24,7 @@ import { elapsedSeconds, exhaustedBy, hardSeconds } from "../engine/Budget";
 import { AiGraphError } from "../engine/Graph";
 import type { AiGraphResult } from "../engine/Graph";
 import type { AiNode } from "../engine/Node";
-import { AiEndingKind, aiEnding, aiEndingKindOf, aiGraphStepNow, aiGraphStepPrice, emitEvent } from "../engine/Step";
+import { AiEndingKind, aiEnding, aiEndingKindOf, aiGraphStepNow, aiGraphStepPrice, emitEvent } from "../engine/StepEvents";
 import type { AiGraphStep } from "../engine/Step";
 import { announce } from "../engine/ToolNotes";
 import { announceCancel, announceSteers, appendMessages, appendSteer, settleCancel, settleSteers } from "../engine/Transcript";

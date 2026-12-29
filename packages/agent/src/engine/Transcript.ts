@@ -29,7 +29,7 @@ import {
   summariesOf,
 } from "../records/Messages";
 import { AiTurnOutcome } from "../records/Outcome";
-import { emitEvent } from "./Step";
+import { emitEvent } from "./StepEvents";
 import type { AiSteer } from "./Steering";
 import type { AiGraphStep } from "./Step";
 

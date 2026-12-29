@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { RUNTIME, cliEnvironment, launchable, processWindowsEnvironment } from "@agent-harness/agent";
+import { RUNTIME, cliEnvironment, launchable, processWindowsEnvironment } from "@agent-harness/agent/Authoring";
 import { HarnessId } from "@agent-harness/core/Harnesses";
 import { descriptorOf } from "./Descriptors";
 import { resolveExecutable } from "./Executable";

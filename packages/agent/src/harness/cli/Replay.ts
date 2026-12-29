@@ -1,6 +1,5 @@
 import { OPERATIONS } from "@agent-harness/core/Authoring";
 import { replayHistoryOf, MAX_KEPT_TRIGGER_SHARE } from "../../default/compaction/Budget";
-import { compactStep } from "../../default/nodes/Compact";
 import { aiAgentContextAppended, type AiAgentContext } from "../../records/Context";
 import { operationSettings } from "../../records/Settings";
 import type { IAiHarnessServices } from "../Services";
@@ -46,7 +45,8 @@ export async function* compactedForReplay(
   if (sizes.sizeOf(selected) <= sizes.limits.trigger) {
     return context;
   }
-  const { messages } = await compactStep(
+  if (!step.compactStep) throw new Error("Replay compaction requires the host graph step");
+  const { messages } = await step.compactStep(
     selected,
     {
       generator: step.generator,

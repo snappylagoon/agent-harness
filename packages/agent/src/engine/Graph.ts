@@ -31,7 +31,7 @@ import { AiNode, AiNodeOutput, AiOutcome } from "./Node";
 import { AiBack, AiEnd, END, aiRoute, aiRoutePasses } from "./Route";
 import type { AiRoute } from "./Route";
 import type { AiTarget } from "./Route";
-import { aiEnding, aiEndingKindOf, aiGraphStepNow, emitEvent } from "./Step";
+import { aiEnding, aiEndingKindOf, aiGraphStepNow, emitEvent } from "./StepEvents";
 import type { AiGraphStep } from "./Step";
 import { announceCancel, announceSteers, appendMessages, appendSteer, settleCancel, settleSteers } from "./Transcript";
 import { aiTransitionNamed, to } from "./Transition";

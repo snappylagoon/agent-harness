@@ -18,7 +18,7 @@ import type { AiModelPurpose } from "../events/Kinds";
 import { modelAdmission } from "../ModelAdmission";
 import { type AiSlot, logStreamWait, maxModelStreams, modelStreamSlots } from "../Slots";
 import type { ModelInput } from "../records/ModelInput";
-import { emitEvent } from "./Step";
+import { emitEvent } from "./StepEvents";
 import type { AiGraphStep } from "./Step";
 import { DeltaBatcher } from "./DeltaBatcher";
 import { ThinkingSplitter } from "./Thinking";

@@ -12,6 +12,7 @@ import type { AiToolAccess, IAiToolRuntime } from "../tools/Contract";
 import type { AiPermissionSettings } from "../tools/Permissions";
 import type { AiToolSet } from "../tools/Toolset";
 import type { AiServeTools } from "../tools/ServeContract";
+import type { compactStep } from "../default/nodes/Compact";
 import type { IAiCompactionHost } from "../default/compaction/Host";
 import type { AiEmitter } from "../events/Emitter";
 import type { TurnHooks } from "../hooks/TurnHooks";
@@ -84,6 +85,7 @@ export interface IAiHarnessServices {
   readonly assignments?: IAgentAssignmentRunner | null;
   readonly delegates?: LegacyAssignmentRunner | null;
   /** For the compaction of replayed history (cli/Replay.ts). Absent `emit`: replay drops what does not fit. */
+  readonly compactStep?: typeof compactStep;
   readonly compaction?: IAiCompactionHost | null;
   readonly emit?: AiEmitter;
   readonly hooks?: TurnHooks;

@@ -1,4 +1,4 @@
-import { AiCallErrorKind, AiErrorCode, AiResolvedTextSettingsSchema, aiCallError, aiReasoningEffortToStandard, type AiCallError, type AiResolvedTextSettings } from "@agent-harness/core";
+import { AiCallErrorKind, AiErrorCode, AiResolvedTextSettingsSchema, aiCallError, aiReasoningEffortToStandard, type AiCallError, type AiResolvedTextSettings } from "@agent-harness/core/Authoring";
 import { adaptReasoningEffort, type ReasoningChoicesInput } from "@agent-harness/core/ModelSelection";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 

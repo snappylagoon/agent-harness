@@ -56,17 +56,11 @@
       "@agent-harness/acp-agent/*": [
         "./packages/acp-agent/src/*"
       ],
-      "@agent-harness/plugin-code-review/*": [
-        "./plugins/code-review/src/*"
-      ],
       "@agent-harness/plugin-issue-gate/*": [
         "./plugins/issue-gate/src/*"
       ],
       "@agent-harness/plugin-task-board/*": [
         "./plugins/task-board/src/*"
-      ],
-      "@agent-harness/plugin-notes-data/*": [
-        "./plugins/notes-data/src/*"
       ],
       "@agent-harness/plugin-agent/*": [
         "./plugins/agent/src/*"
@@ -88,15 +82,6 @@
       ],
       "@agent-harness/plugin-clock/*": [
         "./plugins/clock/src/*"
-      ],
-      "@agent-harness/plugin-capability-sample/*": [
-        "./plugins/capability-sample/src/*"
-      ],
-      "@agent-harness/plugin-code-graph/*": [
-        "./plugins/code-graph/src/*"
-      ],
-      "@agent-harness/plugin-computer-use-dictation/*": [
-        "./plugins/computer-use-dictation/src/*"
       ],
       "@agent-harness/plugin-council/*": [
         "./plugins/council/src/*"
@@ -130,9 +115,6 @@
       ],
       "@agent-harness/plugin-browser-tools/*": [
         "./plugins/browser-tools/src/*"
-      ],
-      "@agent-harness/plugin-computer-tools/*": [
-        "./plugins/computer-tools/src/*"
       ],
       "@agent-harness/plugin-mcp/*": [
         "./plugins/mcp/src/*"

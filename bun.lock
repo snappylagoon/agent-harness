@@ -23,13 +23,13 @@
         "@agent-harness/plugin-agents": "workspace:*",
         "@agent-harness/plugin-auth": "workspace:*",
         "@agent-harness/plugin-browser-tools": "workspace:*",
-        "@agent-harness/plugin-capability-sample": "workspace:*",
+        "@agent-harness/plugin-capability-sample": "./vendor/capability-sample.tgz",
         "@agent-harness/plugin-clock": "workspace:*",
-        "@agent-harness/plugin-code-graph": "workspace:*",
-        "@agent-harness/plugin-code-review": "workspace:*",
+        "@agent-harness/plugin-code-graph": "./vendor/code-graph.tgz",
+        "@agent-harness/plugin-code-review": "./vendor/code-review.tgz",
         "@agent-harness/plugin-commands": "workspace:*",
-        "@agent-harness/plugin-computer-tools": "workspace:*",
-        "@agent-harness/plugin-computer-use-dictation": "workspace:*",
+        "@agent-harness/plugin-computer-tools": "./vendor/computer-tools.tgz",
+        "@agent-harness/plugin-computer-use-dictation": "./vendor/computer-use-dictation.tgz",
         "@agent-harness/plugin-council": "workspace:*",
         "@agent-harness/plugin-data": "workspace:*",
         "@agent-harness/plugin-dictation": "workspace:*",
@@ -39,7 +39,7 @@
         "@agent-harness/plugin-marketplace": "workspace:*",
         "@agent-harness/plugin-mcp": "workspace:*",
         "@agent-harness/plugin-models": "workspace:*",
-        "@agent-harness/plugin-notes-data": "workspace:*",
+        "@agent-harness/plugin-notes-data": "./vendor/notes-data.tgz",
         "@agent-harness/plugin-projects": "workspace:*",
         "@agent-harness/plugin-prompts": "workspace:*",
         "@agent-harness/plugin-providers": "workspace:*",
@@ -107,13 +107,8 @@
         "@agent-harness/plugin-agents": "workspace:*",
         "@agent-harness/plugin-auth": "workspace:*",
         "@agent-harness/plugin-browser-tools": "workspace:*",
-        "@agent-harness/plugin-capability-sample": "workspace:*",
         "@agent-harness/plugin-clock": "workspace:*",
-        "@agent-harness/plugin-code-graph": "workspace:*",
-        "@agent-harness/plugin-code-review": "workspace:*",
         "@agent-harness/plugin-commands": "workspace:*",
-        "@agent-harness/plugin-computer-tools": "workspace:*",
-        "@agent-harness/plugin-computer-use-dictation": "workspace:*",
         "@agent-harness/plugin-council": "workspace:*",
         "@agent-harness/plugin-data": "workspace:*",
         "@agent-harness/plugin-dictation": "workspace:*",
@@ -123,7 +118,6 @@
         "@agent-harness/plugin-marketplace": "workspace:*",
         "@agent-harness/plugin-mcp": "workspace:*",
         "@agent-harness/plugin-models": "workspace:*",
-        "@agent-harness/plugin-notes-data": "workspace:*",
         "@agent-harness/plugin-projects": "workspace:*",
         "@agent-harness/plugin-prompts": "workspace:*",
         "@agent-harness/plugin-providers": "workspace:*",
@@ -145,6 +139,14 @@
       "devDependencies": {
         "@types/bun": "^1.4.5",
         "typescript": "^7.0.2",
+      },
+      "peerDependencies": {
+        "@agent-harness/plugin-capability-sample": "0.1.0",
+        "@agent-harness/plugin-code-graph": "0.1.0",
+        "@agent-harness/plugin-code-review": "0.1.0",
+        "@agent-harness/plugin-computer-tools": "0.1.0",
+        "@agent-harness/plugin-computer-use-dictation": "0.1.0",
+        "@agent-harness/plugin-notes-data": "0.1.0",
       },
     },
     "apps/agent-harness-app": {
@@ -633,19 +635,6 @@
         "@deepseek-ai/cordis": "~4.1.0",
       },
     },
-    "plugins/capability-sample": {
-      "name": "@agent-harness/plugin-capability-sample",
-      "version": "0.1.0",
-      "devDependencies": {
-        "@deepseek-ai/cordis": "4.1.0",
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-      "peerDependencies": {
-        "@agent-harness/plugin-sdk": "^0.1.0",
-        "@deepseek-ai/cordis": "~4.1.0",
-      },
-    },
     "plugins/clock": {
       "name": "@agent-harness/plugin-clock",
       "version": "0.1.0",
@@ -658,31 +647,6 @@
         "@deepseek-ai/cordis": "^4.1.0",
       },
     },
-    "plugins/code-graph": {
-      "name": "@agent-harness/plugin-code-graph",
-      "version": "0.1.0",
-      "devDependencies": {
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-      "peerDependencies": {
-        "@agent-harness/plugin-sdk": "^0.1.0",
-        "@deepseek-ai/cordis": "^4.1.0",
-      },
-    },
-    "plugins/code-review": {
-      "name": "@agent-harness/plugin-code-review",
-      "version": "0.1.0",
-      "devDependencies": {
-        "@deepseek-ai/cordis": "4.1.0",
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-      "peerDependencies": {
-        "@agent-harness/plugin-sdk": "^0.1.0",
-        "@deepseek-ai/cordis": "~4.1.0",
-      },
-    },
     "plugins/commands": {
       "name": "@agent-harness/plugin-commands",
       "version": "0.1.0",
@@ -693,35 +657,6 @@
       "peerDependencies": {
         "@agent-harness/plugin-sdk": "^0.1.0",
         "@deepseek-ai/cordis": "^4.1.0",
-      },
-    },
-    "plugins/computer-tools": {
-      "name": "@agent-harness/plugin-computer-tools",
-      "version": "0.1.0",
-      "dependencies": {
-        "zod": "^4.6.7",
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "4.1.0",
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-      "peerDependencies": {
-        "@agent-harness/plugin-sdk": "^0.1.0",
-        "@deepseek-ai/cordis": "~4.1.0",
-      },
-    },
-    "plugins/computer-use-dictation": {
-      "name": "@agent-harness/plugin-computer-use-dictation",
-      "version": "0.1.0",
-      "devDependencies": {
-        "@deepseek-ai/cordis": "4.1.0",
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-      "peerDependencies": {
-        "@agent-harness/plugin-sdk": "^0.1.0",
-        "@deepseek-ai/cordis": "~4.1.0",
       },
     },
     "plugins/council": {
@@ -858,19 +793,6 @@
       "peerDependencies": {
         "@agent-harness/plugin-sdk": "^0.1.0",
         "@deepseek-ai/cordis": "^4.1.0",
-      },
-    },
-    "plugins/notes-data": {
-      "name": "@agent-harness/plugin-notes-data",
-      "version": "0.1.0",
-      "devDependencies": {
-        "@deepseek-ai/cordis": "4.1.0",
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
-      },
-      "peerDependencies": {
-        "@agent-harness/plugin-sdk": "^0.1.0",
-        "@deepseek-ai/cordis": "~4.1.0",
       },
     },
     "plugins/projects": {
@@ -1146,19 +1068,19 @@
 
     "@agent-harness/plugin-browser-tools": ["@agent-harness/plugin-browser-tools@workspace:plugins/browser-tools"],
 
-    "@agent-harness/plugin-capability-sample": ["@agent-harness/plugin-capability-sample@workspace:plugins/capability-sample"],
+    "@agent-harness/plugin-capability-sample": ["@agent-harness/plugin-capability-sample@./vendor/capability-sample.tgz", { "peerDependencies": { "@agent-harness/plugin-sdk": "^0.1.0", "@deepseek-ai/cordis": "~4.1.0" } }, "sha512-s9ukbV5Iplxd8wXZlBJzNY/f/+HKU+iFzjd6cZBvIt/KnsVjTP6X6TLxVnFYtrUF3pW+zsVNLK74/9M6uzSxeQ=="],
 
     "@agent-harness/plugin-clock": ["@agent-harness/plugin-clock@workspace:plugins/clock"],
 
-    "@agent-harness/plugin-code-graph": ["@agent-harness/plugin-code-graph@workspace:plugins/code-graph"],
+    "@agent-harness/plugin-code-graph": ["@agent-harness/plugin-code-graph@./vendor/code-graph.tgz", { "peerDependencies": { "@agent-harness/plugin-sdk": "^0.1.0", "@deepseek-ai/cordis": "^4.1.0" } }, "sha512-NhR1vbWVcNh+slPRqOSq4MaUdDlwpOxw+aVbmkmTXs9Lwzvh2EGbb8GRD3X85p8TiuVHMSfH0mlta0LYxRzoIA=="],
 
-    "@agent-harness/plugin-code-review": ["@agent-harness/plugin-code-review@workspace:plugins/code-review"],
+    "@agent-harness/plugin-code-review": ["@agent-harness/plugin-code-review@./vendor/code-review.tgz", { "peerDependencies": { "@agent-harness/plugin-sdk": "^0.1.0", "@deepseek-ai/cordis": "~4.1.0" } }, "sha512-MuTbSMwK+R2zfM8qyfEB4bzKu1vepKuzNC8DuOn5gtyOEl3wpbPoFKiAmCH+H1dJUrSk2TXfAQvPQZ0zZWSv7A=="],
 
     "@agent-harness/plugin-commands": ["@agent-harness/plugin-commands@workspace:plugins/commands"],
 
-    "@agent-harness/plugin-computer-tools": ["@agent-harness/plugin-computer-tools@workspace:plugins/computer-tools"],
+    "@agent-harness/plugin-computer-tools": ["@agent-harness/plugin-computer-tools@./vendor/computer-tools.tgz", { "dependencies": { "zod": "^4.6.7" }, "peerDependencies": { "@agent-harness/plugin-sdk": "^0.1.0", "@deepseek-ai/cordis": "~4.1.0" } }, "sha512-J0SjN7zeF6wi1fYc2+/NiHI/oFpGewlvEn9AZEyJCgSO5o/g6TI6Hsq0We7fbFCynWSvjWI2FBGH8gDIrzqSnA=="],
 
-    "@agent-harness/plugin-computer-use-dictation": ["@agent-harness/plugin-computer-use-dictation@workspace:plugins/computer-use-dictation"],
+    "@agent-harness/plugin-computer-use-dictation": ["@agent-harness/plugin-computer-use-dictation@./vendor/computer-use-dictation.tgz", { "peerDependencies": { "@agent-harness/plugin-sdk": "^0.1.0", "@deepseek-ai/cordis": "~4.1.0" } }, "sha512-9D8YwAF//rtA25jg9whPqpYLf/MAu3NgSA/fxoEGhRask3G1FJ3YHnx6UbcLnuP2Ch75v8Q5v5UMeppD4ft5SQ=="],
 
     "@agent-harness/plugin-council": ["@agent-harness/plugin-council@workspace:plugins/council"],
 
@@ -1180,7 +1102,7 @@
 
     "@agent-harness/plugin-models": ["@agent-harness/plugin-models@workspace:plugins/models"],
 
-    "@agent-harness/plugin-notes-data": ["@agent-harness/plugin-notes-data@workspace:plugins/notes-data"],
+    "@agent-harness/plugin-notes-data": ["@agent-harness/plugin-notes-data@./vendor/notes-data.tgz", { "peerDependencies": { "@agent-harness/plugin-sdk": "^0.1.0", "@deepseek-ai/cordis": "~4.1.0" } }, "sha512-2RkkTfZNuPwg0itjdKM54Uw7gs2uCb1BzUUrZJ+OvNOzAKtiUKrWu7b5bf4LcBOM8i/GnmTqk6xMyEGYPYFz/w=="],
 
     "@agent-harness/plugin-projects": ["@agent-harness/plugin-projects@workspace:plugins/projects"],
 

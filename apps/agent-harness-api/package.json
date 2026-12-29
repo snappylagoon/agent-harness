@@ -29,11 +29,7 @@
     "@agent-harness/host": "workspace:*",
     "@agent-harness/plugin-auth": "workspace:*",
     "@agent-harness/plugin-clock": "workspace:*",
-    "@agent-harness/plugin-code-graph": "workspace:*",
-    "@agent-harness/plugin-capability-sample": "workspace:*",
-    "@agent-harness/plugin-code-review": "workspace:*",
     "@agent-harness/plugin-issue-gate": "workspace:*",
-    "@agent-harness/plugin-notes-data": "workspace:*",
     "@agent-harness/plugin-extractors": "workspace:*",
     "@agent-harness/plugin-harnesses": "workspace:*",
     "@agent-harness/plugin-models": "workspace:*",
@@ -50,8 +46,6 @@
     "@agent-harness/plugin-agents": "workspace:*",
     "@agent-harness/plugin-script-tools": "workspace:*",
     "@agent-harness/plugin-browser-tools": "workspace:*",
-    "@agent-harness/plugin-computer-tools": "workspace:*",
-    "@agent-harness/plugin-computer-use-dictation": "workspace:*",
     "@agent-harness/plugin-dictation": "workspace:*",
     "@agent-harness/plugin-ui": "workspace:*",
     "@agent-harness/plugin-storage": "workspace:*",
@@ -67,6 +61,14 @@
     "@agent-harness/sessions": "workspace:*",
     "storage-mikro-libsql": "workspace:*",
     "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@agent-harness/plugin-code-review": "0.1.0",
+    "@agent-harness/plugin-code-graph": "0.1.0",
+    "@agent-harness/plugin-computer-tools": "0.1.0",
+    "@agent-harness/plugin-computer-use-dictation": "0.1.0",
+    "@agent-harness/plugin-capability-sample": "0.1.0",
+    "@agent-harness/plugin-notes-data": "0.1.0"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

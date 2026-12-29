@@ -36,7 +36,7 @@ export function callRowCells(call: CallRowInput): CallRowCells {
 }
 
 export const CATEGORY_LABEL: Readonly<Record<UsageCategory, string>> = {
-  [UsageCategory.Model]: "Model",
+  [UsageCategory.Model]: "Turn model calls",
   [UsageCategory.Compaction]: "Compaction",
   [UsageCategory.TurnSummary]: "Turn summary",
   [UsageCategory.Memory]: "Memory",

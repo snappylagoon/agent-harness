@@ -15,9 +15,9 @@ export function useStartCouncil() {
   const queries = useQueryClient();
   const createSession = useCreateSession();
   const project = useSidebarProject();
-  return async (ask: CouncilAsk, options: Pick<NewSession, "model" | "reasoning" | "workspace"> = {}): Promise<string> => {
+  return async (ask: CouncilAsk, options: Pick<NewSession, "model" | "reasoning" | "workspace" | "labels"> = {}): Promise<string> => {
     const { id } = ask;
-    const { session } = await createSession({ ...options, labels: { [COUNCIL_SESSION_LABEL]: "true" }, idempotencyKey: id, sessionId: id });
+    const { session } = await createSession({ ...options, labels: { ...options.labels, [COUNCIL_SESSION_LABEL]: "true" }, idempotencyKey: id, sessionId: id });
     seedSession(queries, session, project);
     const result = await client.commands.run(councilRosterCommand(session.id, ask.roster));
     if (result.kind !== "action" || !result.ok) throw new Error(result.kind === "action" ? result.message : "Unable to start Council.");

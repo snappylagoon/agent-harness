@@ -217,6 +217,7 @@ export const keys = {
     list: ["projects", "list"] as const,
     summaries: ["projects", "summaries"] as const,
     get: (id: string) => ["projects", "get", id] as const,
+    contextOf: (id: string) => ["projects", "context", id] as const,
     context: (id: string, kind: string, name: string) => ["projects", "context", id, kind, name] as const,
     people: (id: string) => ["projects", "people", id] as const,
     repos: (id: string) => ["projects", "repos", id] as const,

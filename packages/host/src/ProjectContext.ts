@@ -6,7 +6,7 @@ import { assertNever } from "@agent-harness/core";
 import { EXTERNAL_SKILL_ORIGINS, SkillOrigin } from "@agent-harness/core/SkillOrigin";
 import type { HostSkills } from "./HostSkills";
 import { hostSkills } from "./SkillsBindings";
-import { ProjectContextKind } from "@agent-harness/protocol/ProjectContextKind";
+import { ProjectContextKind, excludedProjectContextFiles } from "@agent-harness/protocol/ProjectContextKind";
 
 import type { SessionBinding } from "./ProjectBinding";
 import { repoPathOf } from "./ProjectBinding";
@@ -307,6 +307,12 @@ export type ProjectContextSummaryView = {
   readonly contextFiles: readonly string[];
   readonly skills: readonly string[];
 };
+
+/** Apply the session selection without mutating the shared discovery cache or skill catalogue. */
+export function selectProjectContext(scan: ProjectContextScan, labels: Readonly<Record<string, string>>): ProjectContextScan {
+  const excluded = new Set(excludedProjectContextFiles(labels));
+  return excluded.size === 0 ? scan : { ...scan, contextFiles: scan.contextFiles.filter((file) => !excluded.has(file.label)) };
+}
 
 export function summarizeProjectContext(scan: ProjectContextScan): ProjectContextSummaryView {
   return {

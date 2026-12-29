@@ -145,7 +145,7 @@ import { secretsToolRedactor } from "./ToolScreen";
 import { NOTE_SOURCES, composeNotes } from "./Notes";
 import { runningChildren } from "@agent-harness/sessions";
 import { ProjectBindings, loadBinding, projectHarnessCwd, repoPathOf } from "./ProjectBinding";
-import { createTtlValue, memoByScan, renderProjectContextInstructions, scanProjectContext, scanProjectContextCached, scanRootsForSession, summarizeProjectContext } from "./ProjectContext";
+import { createTtlValue, memoByScan, renderProjectContextInstructions, selectProjectContext, scanProjectContext, scanProjectContextCached, scanRootsForSession, summarizeProjectContext } from "./ProjectContext";
 import type { ProjectContextScan, ProjectContextSummaryView } from "./ProjectContext";
 import { hostCommentIssue, hostCreateIssue, hostGetIssue, hostListIssueEvents, hostListIssues, hostUpdateIssue, hostCreateMilestone, hostListMilestones, hostUpdateMilestone } from "./methods/Issues";
 import * as pluginData from "./methods/PluginData";
@@ -1298,10 +1298,10 @@ export function registryAgentSource(
       const shell = folder === null ? null : sessionShell(root, agent.tools, enabled);
       const redact = (text: string): string => secrets.scrub(secrets.redactor(root)?.scrub(text) ?? text).text;
       const chatFolders = folder === null ? null : bindings?.chats.get(session.id) ?? [];
-      const scannedContext = scanProjectContextCached({
+      const scannedContext = selectProjectContext(scanProjectContextCached({
         roots: scanRootsForSession({ project, folders: chatFolders, workspace: folder }),
         redact,
-      }, skills);
+      }, skills), session.labels);
       await yieldBetweenBuildSteps();
       const prompt = readSystemPrompt(systemPrompt);
       const sessionText = bound === null ? null : config.instructions?.text;
@@ -2852,7 +2852,7 @@ class Host implements IHost {
     const folders = project !== null ? null : await this.bindings.chats.refresh(session);
     const path = sessionWorkspace(this.kernel.root, session.id);
     const roots = scanRootsForSession({ project, folders, workspace: path });
-    const projectContext = summarizeProjectContext(scanProjectContext({ roots }, this.skills));
+    const projectContext = summarizeProjectContext(selectProjectContext(scanProjectContext({ roots }, this.skills), session.labels));
     return { path, exists: path !== null && existsSync(path), projectContext };
   }
 

@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { AiCallerSchema, parseAgentYaml } from "@agent-harness/core";
 import { DEFAULT_PROJECT_AGENT, createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import { renderProjectContextInstructions, scanProjectContext, summarizeProjectContext } from "@agent-harness/host/ProjectContext";
 import type { ScriptedBinding } from "@agent-harness/plugin-providers/Fake";
+import { projectContextLabels } from "@agent-harness/protocol/ProjectContextKind";
 import { quietChat } from "./QuietChat";
 
 const ann = AiCallerSchema.parse({ id: "ann" });
@@ -151,4 +152,25 @@ describe("host integration for project context and folder skills", () => {
     expect(systemTexts).toContain("available_skills:\n  - name: orca-cli");
     expect(systemTexts).toContain("  - name: wait-what");
   });
+});
+
+test("a landing selection excludes one repo's instructions from the session prompt without changing discovery or disk", async () => {
+  const { host } = await openHost();
+  const repos = [tempDir("excluded-repo-"), tempDir("included-repo-")];
+  for (const [index, repo] of repos.entries()) {
+    mkdirSync(join(repo, ".git"));
+    writeFileSync(join(repo, "AGENTS.md"), index === 0 ? "EXCLUDED_REPO_MARKER" : "INCLUDED_REPO_MARKER");
+  }
+  const project = await host.createProject({ caller: ann, name: "Selection", repos });
+  const excluded = project.projectContext.contextFiles.find((name) => name.startsWith(`${basename(repos[0]!)}/`))!;
+  expect(excluded).toBeDefined();
+  const { session } = await host.createSession({ caller: ann, project: project.project.id, labels: projectContextLabels([excluded]) });
+  expect((await host.sessionWorkspace({ caller: ann, sessionId: session.id })).projectContext!.contextFiles).not.toContain(excluded);
+  await host.generate({ caller: ann, sessionId: session.id, message: "Hello" });
+  const fake = (host.kernel.root.providers.get("fake") as unknown as { factory(): ScriptedBinding }).factory();
+  const system = fake.requests.flatMap((request) => request.messages).filter((message) => message.role === "system").map((message) => JSON.stringify(message.content)).join("\n");
+  expect(system).not.toContain("EXCLUDED_REPO_MARKER");
+  expect(system).toContain("INCLUDED_REPO_MARKER");
+  expect((await host.getProject({ caller: ann, projectId: project.project.id })).projectContext.contextFiles).toContain(excluded);
+  expect(readFileSync(join(repos[0]!, "AGENTS.md"), "utf8")).toBe("EXCLUDED_REPO_MARKER");
 });

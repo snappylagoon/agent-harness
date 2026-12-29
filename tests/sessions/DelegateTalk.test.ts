@@ -239,6 +239,20 @@ const workedOn = async (w: World, who: typeof w.lead, state: SessionTurnState = 
 };
 
 describe("agent_session", () => {
+  test("without a target it includes a completed child whose reply is queued", async () => {
+    const w = await world();
+    await w.turnOn(w.lead, 1, { state: SessionTurnState.Running });
+    await w.turnOn(w.child, 1, { state: SessionTurnState.FinalAnswer });
+    await sendMessage(w.makeEnv(), {
+      caller: ann, sessionId: w.lead.session.id, message: "finished work",
+      origin: assignmentResultOrigin(w.child.session, "completed-child-turn"),
+    });
+    await w.made.uow.commit();
+    const listed = w.text(await w.call(AGENT_SESSION, { detail: AgentSessionDetail.Status }));
+    expect(listed).toContain(`${w.child.session.id}  ·  builder  ·  done`);
+    expect(listed).toContain("1 queued message");
+  });
+
   test("without a target it lists current direct children and forgets a closed one", async () => {
     const w = await world();
     const turn = await w.turnOn(w.child, 1, { state: SessionTurnState.Running });
@@ -249,7 +263,7 @@ describe("agent_session", () => {
     expect(listed).not.toContain(w.foreign.session.id);
     await w.made.uow.sessions.move(w.child.session, SessionMoveKind.Close);
     await w.made.uow.commit();
-    expect(w.text(await w.call(AGENT_SESSION, {}))).toBe("Sub-agents (0): none is running.");
+    expect(w.text(await w.call(AGENT_SESSION, {}))).toBe("Sub-agents (0): none running or with queued messages.");
   });
 
   test("delegate talk exposes four tools and session inspection has no wait argument", () => {

@@ -1,5 +1,5 @@
 import { AiRole } from "@agent-harness/core/Authoring";
-import { CONTEXT_COMPACTED_EXTENSION, REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION, SUMMARY_FAILED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
+import { CONTEXT_COMPACTED_EXTENSION, REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION, SUMMARY_FAILED_EXTENSION, WORK_BOUNDARY_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
 
 import { SeparatorKind, separatorsOfTurn } from "../Separators";
 import { hiddenMessageIds, isShownMessage } from "../TranscriptVisibility";
@@ -8,7 +8,7 @@ import type { TranscriptTurn } from "./SessionReads";
 import type { SessionEnv } from "./Support";
 
 /** What the stored text of a step record that shapes the transcript contains. A superset: the role is checked after the read. */
-const RECORD_NEEDLES = [SUMMARIZED_EXTENSION, CONTEXT_COMPACTED_EXTENSION, SUMMARY_FAILED_EXTENSION, REPAIR_REQUESTED_EXTENSION].map((type) => `"type":"${type}"`);
+const RECORD_NEEDLES = [SUMMARIZED_EXTENSION, CONTEXT_COMPACTED_EXTENSION, SUMMARY_FAILED_EXTENSION, REPAIR_REQUESTED_EXTENSION, WORK_BOUNDARY_EXTENSION].map((type) => `"type":"${type}"`);
 /** How many messages from the start of a turn are searched for the message that opens it. */
 const OPENING_PROBE = 8;
 /** How many messages are probed at a time for the first shown one after a compaction. */

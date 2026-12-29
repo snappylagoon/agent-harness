@@ -40,6 +40,8 @@ import { useCreateSession } from "./useCreateSession";
 import { useFadeScroll } from "../../lib/useFadeScroll";
 import type { CouncilAsk } from "../../features/council/Council";
 import { useStartCouncil } from "../../features/council/useStartCouncil";
+import { projectContextLabels } from "@agent-harness/protocol/ProjectContextKind";
+import { useProjectContextDraft } from "../../features/chat/ProjectContextDraft";
 import { NewSessionProjectContextNotice } from "../../features/chat/ProjectContextNotice";
 import { recordModel } from "../../features/chat/SessionModel";
 
@@ -65,6 +67,7 @@ export function NewSessionScreen({ draftSessionType }: { readonly draftSessionTy
   const workspace = useResolvedWorkspace();
   const sessionType = pane.paneId === null ? standaloneType : draftSessionType === COUNCIL_SESSION_TYPE ? COUNCIL_SESSION_TYPE : null;
   const project = useSidebarProject();
+  const contextDraft = useProjectContextDraft(project);
   const list = useRecentSessions(project);
   const recent: Recent[] = useMemo(() => recentSessions(list.data ?? []), [list.data]);
 
@@ -97,7 +100,7 @@ export function NewSessionScreen({ draftSessionType }: { readonly draftSessionTy
 
   const startCouncilSession = useStartCouncil();
   const startCouncil = async (ask: CouncilAsk): Promise<void> => {
-    const id = await startCouncilSession(ask, { ...choice, workspace: pickedFolder });
+    const id = await startCouncilSession(ask, { ...choice, workspace: pickedFolder, labels: projectContextLabels(contextDraft.excludedFiles) });
     if (active.current) {
       dispatchTaskFolderPick({ kind: TaskFolderPickEventKind.Started });
       openSession(id);
@@ -120,7 +123,7 @@ export function NewSessionScreen({ draftSessionType }: { readonly draftSessionTy
         store,
         {
           create: async (idempotencyKey) => {
-            const created = await createSession({ ...choice, harness, workspace: pickedFolder, idempotencyKey, sessionId });
+            const created = await createSession({ ...choice, harness, workspace: pickedFolder, idempotencyKey, sessionId, labels: projectContextLabels(contextDraft.excludedFiles) });
             made = created.session;
             return created.session.id;
           },
@@ -150,13 +153,13 @@ export function NewSessionScreen({ draftSessionType }: { readonly draftSessionTy
     <section aria-label="New session" className={`${CHAT_CONTAINER} ${pane.paneId === null ? "main-surface routed-surface " : ""}chat-transcript-column relative flex min-w-0 flex-1 flex-col overflow-hidden`}>
       <div data-slot="new-session-scroller" ref={history.ref} onScroll={history.onScroll} {...history.attributes} className={`flex min-h-0 flex-1 flex-col overflow-y-auto pt-6 ${CHAT_GUTTERS}`} style={history.style}>
         {view === LandingView.Preview ? <Suspense fallback={<p role="status">Loading test messages?</p>}><TestChatMessages onClose={() => setView(LandingView.Recent)} /></Suspense> : (
-        <div className="m-auto flex w-full max-w-xl flex-col items-center gap-8 py-6">
+        <div className="@container/landing m-auto flex w-full max-w-xl flex-col items-center gap-8 py-6">
           <div className="flex flex-col items-center gap-1 text-center">
             <h2 className="shimmer-text text-4xl font-semibold tracking-tight sm:text-5xl">Agent Harness</h2>
             <p className="text-sm text-muted-foreground">v{APP_VERSION}</p>
           </div>
 
-          <NewSessionProjectContextNotice projectId={project} />
+          <NewSessionProjectContextNotice key={project} projectId={project} excludedFiles={contextDraft.excludedFiles} onRemove={contextDraft.remove} onRestore={contextDraft.restore} />
 
           <div className="flex w-full flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
@@ -170,7 +173,7 @@ export function NewSessionScreen({ draftSessionType }: { readonly draftSessionTy
               error={list.error}
               emptyNow={recent.length === 0}
               loading={
-                <div className="flex flex-col gap-2" aria-label="Loading sessions" role="status">
+                <div className="grid grid-cols-1 gap-2 @sm/landing:grid-cols-2" aria-label="Loading sessions" role="status">
                   {[0, 1, 2].map((index) => (
                     <Skeleton key={index} className="h-14 w-full" />
                   ))}
@@ -185,7 +188,7 @@ export function NewSessionScreen({ draftSessionType }: { readonly draftSessionTy
                 </Empty>
               }
             />
-            <ItemGroup className="gap-2">
+            <ItemGroup className="grid grid-cols-1 gap-2 @sm/landing:grid-cols-2">
               {recent.map((row) => (
                 <Item key={row.id} role="listitem" variant="outline" size="sm" render={<Link to={pathFor(SESSION_ROUTE, { id: row.id })} />}>
                   <ItemContent>

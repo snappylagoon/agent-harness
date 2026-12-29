@@ -6,6 +6,8 @@ import { AiMessageSchema, AiRole, aiMessageModelText } from "@agent-harness/core
 import { OPERATIONS } from "@agent-harness/core/Authoring";
 import { promptTokens } from "@agent-harness/core/Authoring";
 import { assertNever } from "@agent-harness/protocol/Never";
+import { WorkStream } from "./WorkStream";
+import type { AiSteer } from "../engine/Steering";
 import { roughContextComponents } from "@agent-harness/core/Authoring";
 import { AiErrorCode } from "@agent-harness/core/Authoring";
 import { AiAnswerOutcome, AiApprovalKind, aiApprovalDuration } from "@agent-harness/core/Authoring";
@@ -57,6 +59,7 @@ import {
   AiApprovalExtension,
   AiAskExpiredExtension,
   AiGeneratedExtension,
+  AiWorkBoundaryExtension,
   AiHarnessRunExtension,
   AiPermissionDecidedExtension,
   AiTitledSchema,
@@ -107,6 +110,7 @@ function decimalOf(value: number): string {
 }
 
 class Turn {
+  readonly workStream = new WorkStream();
   context: AiAgentContext;
 
   modelId: string | null = null;
@@ -142,6 +146,7 @@ class Turn {
       return aiHarnessEnd(AiTurnOutcome.Failed, { error: request });
     }
     this.context = aiAgentContextWithTurn(this.context, { spend: aiTurnSpendWithStep(this.context.turn.spend) });
+    this.workStream.clear();
     this.modelId = signal.messageId;
     this.address = signal.address;
     await emitEvent(this.step, AiModelRequestedEvent, {
@@ -157,6 +162,7 @@ class Turn {
   }
 
   async modelDelta(signal: AiModelDelta): Promise<void> {
+    this.workStream.add(signal.delta);
     await emitEvent(this.step, AiModelDeltaEvent, { messageId: signal.messageId, delta: signal.delta });
   }
 
@@ -185,6 +191,7 @@ class Turn {
     });
     this.context = await appendMessages(this.context, [message, stepMessage([generated])], this.step);
     this.modelId = null;
+    this.workStream.clear();
   }
 
   async modelFailure(signal: AiModelFailure): Promise<void> {
@@ -578,15 +585,24 @@ async function consume(
   stop: (() => void) | null,
 ): Promise<AiHarnessEnd> {
   const step = turn.step;
-  // Only the driver writes the transcript, in order with the adapter's signals.
+  // Presentation boundaries follow acceptance; model input still waits for valid tool pairing.
+  const waiting: AiSteer[] = [];
   const recordSteers = async (boundary: boolean): Promise<void> => {
-    if (!step.steering.hasDelivered) return;
+    for (const steer of step.steering.takeDelivered()) {
+      if (steer.message.id === null) steer.message = aiMessageWithId(steer.message, step.ids());
+      waiting.push(steer);
+      const record = AiWorkBoundaryExtension.schema.parse({ message: steer.message, progress: turn.workStream.take(turn.modelId) });
+      turn.context = await appendMessages(turn.context, [stepMessage([record])], step);
+    }
+    if (waiting.length === 0) return;
+    // Finish the assistant message already being streamed before placing a steer after it.
+    if (turn.modelId !== null && !boundary) return;
     if (aiMessagesOpenToolUseIds(turn.context.messages).length > 0) {
       if (!boundary) return;
       await turn.flush();
       await turn.closeOpenCalls("the harness continued after steering", AiEndingKind.Closed);
     }
-    const delivered = step.steering.takeDelivered();
+    const delivered = waiting.splice(0);
     await announceSteers(step, delivered);
     for (const steer of delivered) {
       turn.context = await appendSteer(turn.context, step, steer);
@@ -660,7 +676,7 @@ async function consume(
         });
       }
       const signal = got.result.value;
-      if (step.steering.hasDelivered) await recordSteers(signal.signal === "model_started");
+      await recordSteers(signal.signal === "model_started");
       switch (signal.signal) {
         case "history_compacted":
           turn.context = await appendMessages(turn.context, signal.messages, step);

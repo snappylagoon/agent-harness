@@ -163,11 +163,11 @@ export function axeTests(): void {
       expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
     }, 20000);
 
-    test("the sidebar's bottom row with the Options menu open has no violation", async () => {
+    test("the shell gear menu open has no violation", async () => {
       const world = await seeded();
       window.location.hash = "#/sessions";
       const view = render(<App connection={world.connection} />);
-      fireEvent.click(await view.findByRole("button", { name: "Options" }));
+      fireEvent.click(await view.findByRole("button", { name: "Settings" }));
       await waitFor(() => within(document.body).getAllByRole("menuitem"));
       const results = await runAxe(document.body);
       expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);

@@ -1,7 +1,7 @@
 import { createLocalization } from "@agent-harness/i18n";
 import { useLocalization } from "@agent-harness/i18n/react";
 import { useQuery } from "@tanstack/react-query";
-import { CheckIcon, ChevronsUpDownIcon, PlusIcon, SettingsIcon } from "lucide-react";
+import { ChevronsUpDownIcon, PlusIcon, SettingsIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -72,10 +72,9 @@ export function ProjectSelector() {
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         {(projects.data ?? []).map((project) => (
-          <DropdownMenuItem key={project.id} aria-label={project.name} aria-description={active.has(project.id) ? workingLabel : undefined} onClick={() => navigate(workspacePath({ kind: LayoutScopeKind.Project, id: project.id }))}>
+          <DropdownMenuItem key={project.id} aria-current={project.id === current?.id ? "true" : undefined} className="aria-[current=true]:bg-primary/10" aria-label={project.name} aria-description={active.has(project.id) ? workingLabel : undefined} onClick={() => navigate(workspacePath({ kind: LayoutScopeKind.Project, id: project.id }))}>
             <span className="flex-1 truncate">{project.name}</span>
             {active.has(project.id) ? <ProjectSpinner /> : null}
-            {project.id === current?.id ? <CheckIcon aria-hidden="true" /> : null}
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />

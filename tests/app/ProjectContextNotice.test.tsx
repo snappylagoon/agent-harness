@@ -6,6 +6,8 @@ import { QueryClientProvider, createQueryClient } from "@agent-harness/app/clien
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { closeInspect, useInspected } from "@agent-harness/app/features/inspect/Inspect";
 import { NewSessionProjectContextNotice, ProjectContextCard, hasProjectContext } from "@agent-harness/app/features/chat/ProjectContextNotice";
+import { useProjectContextDraft, contextDraftTransition, ContextDraftEvent } from "@agent-harness/app/features/chat/ProjectContextDraft";
+import { projectContextLabels, excludedProjectContextFiles } from "@agent-harness/protocol/ProjectContextKind";
 import { formatProjectContext } from "../../apps/agent-harness-cli/src/commands/Sessions";
 
 afterEach(cleanup);
@@ -70,4 +72,59 @@ describe("ProjectContextNotice", () => {
       ].join("\n"),
     );
   });
+});
+
+function EditableContext({ projectId }: { projectId: string }) {
+  const draft = useProjectContextDraft(projectId);
+  return <><NewSessionProjectContextNotice projectId={projectId} excludedFiles={draft.excludedFiles} onRemove={draft.remove} onRestore={draft.restore} />
+    <output aria-label="Selected context metadata">{JSON.stringify(projectContextLabels(draft.excludedFiles))}</output></>;
+}
+
+function editableContext() {
+  let files = ["repo-a/AGENTS.md", "repo-b/AGENTS.md"];
+  let fail = false;
+  let reads = 0;
+  const client = { projects: { get: async () => {
+    reads += 1;
+    if (fail) throw new Error("refresh failed");
+    return { projectContext: { contextFiles: [...files], skills: [] } };
+  } } };
+  const queries = createQueryClient();
+  const view = render(<QueryClientProvider client={queries}><ClientProvider value={{ client } as never}><EditableContext projectId="p1" /></ClientProvider></QueryClientProvider>);
+  return { view, reads: () => reads, fail: (value: boolean) => { fail = value; }, files: (value: string[]) => { files = value; } };
+}
+
+test("removing every file changes session metadata and Refresh refetches and restores the complete list", async () => {
+  const ui = editableContext();
+  fireEvent.click(await ui.view.findByRole("button", { name: "Remove repo-a/AGENTS.md from context" }));
+  fireEvent.click(ui.view.getByRole("button", { name: "Remove repo-b/AGENTS.md from context" }));
+  expect(within(ui.view.getByRole("region", { name: "Project context" })).getByRole("status").textContent).toContain("Refresh");
+  expect(excludedProjectContextFiles(JSON.parse(ui.view.getByLabelText("Selected context metadata").textContent!))).toEqual(["repo-a/AGENTS.md", "repo-b/AGENTS.md"]);
+  ui.files(["repo-a/AGENTS.md", "repo-b/AGENTS.md", "repo-c/AGENTS.md"]);
+  fireEvent.click(ui.view.getByRole("button", { name: "Refresh project context" }));
+  await ui.view.findByRole("button", { name: "repo-c/AGENTS.md" });
+  expect(ui.view.getAllByRole("button", { name: /^Remove / })).toHaveLength(3);
+  expect(ui.view.getByLabelText("Selected context metadata").textContent).toBe("{}");
+  expect(ui.reads()).toBe(2);
+});
+
+test("failed Refresh keeps exclusions until a successful retry", async () => {
+  const ui = editableContext();
+  fireEvent.click(await ui.view.findByRole("button", { name: "Remove repo-a/AGENTS.md from context" }));
+  ui.fail(true);
+  fireEvent.click(ui.view.getByRole("button", { name: "Refresh project context" }));
+  await ui.view.findByRole("alert");
+  expect(ui.view.queryByRole("button", { name: "repo-a/AGENTS.md" })).toBeNull();
+  ui.fail(false);
+  fireEvent.click(ui.view.getByRole("button", { name: "Refresh project context" }));
+  await ui.view.findByRole("button", { name: "repo-a/AGENTS.md" });
+  expect(ui.view.queryByRole("alert")).toBeNull();
+});
+
+test("draft context choices are scoped, duplicate removal is harmless, and refresh only restores its project", () => {
+  const a = { kind: ContextDraftEvent.Remove, projectId: "a", name: "AGENTS.md" } as const;
+  const state = contextDraftTransition({}, a);
+  expect(contextDraftTransition(state, a)).toBe(state);
+  const both = contextDraftTransition(state, { ...a, projectId: "b" });
+  expect(contextDraftTransition(both, { kind: ContextDraftEvent.Restore, projectId: "a" })).toEqual({ b: ["AGENTS.md"] });
 });

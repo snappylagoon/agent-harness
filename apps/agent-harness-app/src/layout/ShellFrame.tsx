@@ -41,7 +41,8 @@ function ShellFrameContents({ before, navigation, left, main, right, children }:
           {isMobile && openMobile ? navigation : null}
           <div data-slot="sidebar-body" className="flex min-h-0 min-w-0 flex-1 flex-col">{left}</div>
         </div>
-        <SidebarRail />
+        {/* Keep the rail centered on the edge at both its idle and hover widths. */}
+        <SidebarRail className="group-data-[side=left]:right-0 group-data-[side=left]:ltr:translate-x-1/2 group-data-[side=left]:rtl:translate-x-1/2" />
       </Sidebar>
       {main}
       {right}

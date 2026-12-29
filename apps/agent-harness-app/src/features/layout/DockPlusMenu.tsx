@@ -7,7 +7,7 @@ import { reduceSplitAction, SPLIT_ACTION_IDLE, SplitActionEvent, SplitActionPhas
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useClient } from "../../client/ClientProvider";
 import { notifyError } from "../../lib/Toast";
-import { AgentSessionMenuItems, useOpenSession } from "../../screens/sessions/AgentSessionMenu";
+import { AgentSessionMenuItems, useOpenSession } from "../sessions/AgentSessionMenu";
 import { usePaneEntries } from "../../slots/Entries";
 import { useTerminalsAvailable } from "../terminal/Available";
 import { openTerminal } from "../terminal/OpenTerminal";

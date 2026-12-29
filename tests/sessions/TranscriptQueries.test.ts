@@ -6,6 +6,9 @@ import { getToolResults, getTranscript } from "@agent-harness/sessions/services/
 import { seedLongSession } from "../support/LongSession";
 import { ScriptedGenerator, answer } from "./SubAgentSupport";
 import { ann, freshEnv } from "./ServicesCSupport";
+import { AiWorkBoundaryExtension, stepMessage } from "@agent-harness/agent/records/Messages";
+import { sessionMessageOf } from "@agent-harness/sessions/records/Message";
+import { AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
 
 
 const TURNS = 25;
@@ -37,6 +40,20 @@ const counted = async <T>(run: () => Promise<T>): Promise<{ readonly value: T; r
 };
 
 describe("sessions.transcript", () => {
+  test("a window retains accepted-steer boundaries needed to order buffered output", async () => {
+    const w = await world();
+    const turnId = w.ids[0]!;
+    const message = aiMessageFromText(AiRole.USER, "Change direction.", { id: "steer" });
+    const progress = aiMessageFromText(AiRole.ASSISTANT, "Before.", { id: "model-work" });
+    const marker = stepMessage([AiWorkBoundaryExtension.schema.parse({ message, progress })], { id: "boundary" });
+    const messages = [marker, aiMessageFromText(AiRole.ASSISTANT, "Before.After.", { id: "model-work" }), message, aiMessageFromText(AiRole.ASSISTANT, "Done.", { id: "end" })];
+    for (const [at, one] of messages.entries()) await w.uow.messages.append(sessionMessageOf(turnId, at + 4, one));
+    await w.uow.commit();
+    const page = await getTranscript(w.env, { caller: ann, sessionId: w.session.id, limit: 1, tail: 2 });
+    expect(page.items[0]!.messages.map((entry) => entry.id)).toContain("boundary");
+    expect(page.items[0]!.window!.messageIds).toEqual(["m-0-0", "steer", "end"]);
+  });
+
   test.each([
     ["a page of 1 turn", 1],
     ["a page of 10 turns", 10],

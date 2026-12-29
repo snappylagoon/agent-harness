@@ -18,5 +18,6 @@ export const sidebarWidthMotion = (open: boolean): string =>
     ? "transition-[width] duration-(--sidebar-open-duration) ease-(--sidebar-open-ease) motion-reduce:transition-none"
     : "transition-[width] duration-(--sidebar-close-duration) ease-(--sidebar-close-ease) motion-reduce:transition-none";
 
+// Hover owns hitbox expansion; useResizeDrag owns capture and cancellation.
 export const sidebarResizeHandleClass =
-  "absolute inset-y-0 z-20 hidden w-4 touch-none cursor-col-resize outline-none transition-colors after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] after:-translate-x-1/2 hover:after:bg-sidebar-ring focus-visible:after:bg-sidebar-ring sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2 [[data-resizing]_&]:after:bg-sidebar-ring";
+  "absolute inset-y-0 z-20 hidden w-[2px] hover:w-4 touch-none cursor-col-resize outline-none transition-colors after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] after:-translate-x-1/2 hover:after:bg-sidebar-ring focus-visible:after:bg-sidebar-ring sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2 [[data-resizing]_&]:after:bg-sidebar-ring";

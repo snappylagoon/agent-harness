@@ -12,7 +12,7 @@ import { Tip } from "../../features/sidebar/Tip";
 import { Link } from "../../router/Router";
 import { UiSlot } from "../../slots/Slots";
 import type { SlotRegistry } from "../../slots/Slots";
-import { AgentSessionMenuItems, useOpenSession } from "../sessions/AgentSessionMenu";
+import { AgentSessionMenuItems, useOpenSession } from "../../features/sessions/AgentSessionMenu";
 import { SESSIONS_ROUTE } from "../sessions/paths";
 
 
@@ -22,7 +22,7 @@ export type HeaderApi = {
   readonly openSettings: () => void;
 };
 
-function NewSessionButton() {
+export function NewSessionButton() {
   const openSession = useOpenSession();
   const restoreTriggerFocus = useRef(true);
   const [split, dispatchSplit] = useReducer(reduceSplitAction, SPLIT_ACTION_IDLE);

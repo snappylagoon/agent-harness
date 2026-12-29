@@ -46,6 +46,11 @@ export function sidebarTests(): void {
   });
   afterEach(() => cleanup());
 
+  const openSettings = async () => {
+    fireEvent.click(await within(document.body).findByRole("button", { name: "Settings" }));
+    fireEvent.click(await within(document.body).findByRole("menuitem", { name: "Settings" }));
+  };
+
   describe("shell navigation", () => {
     const navigation = () => document.querySelector<HTMLElement>("[data-slot=shell-navigation]")!;
     const handle = () => document.querySelector<HTMLElement>("[data-slot=shell-navigation-resize]")!;
@@ -80,6 +85,7 @@ export function sidebarTests(): void {
       await waitFor(() => expect(document.body.querySelectorAll("[data-slot=tooltip-content]").length).toBe(1));
       fireEvent.keyDown(handle(), { key: "ArrowRight" });
       expect(navigation().style.width).toBe("160px");
+      expect(navigation().querySelector("[data-new-session]")!.textContent).toBe("");
       await waitUntilGone(() => document.body.querySelector("[data-slot=tooltip-content]"));
       for (const control of navigation().querySelectorAll("a,button")) {
         fireEvent.focus(control);
@@ -193,11 +199,12 @@ export function sidebarTests(): void {
         open("#/models", connection);
         const list = await waitFor(() => within(sidebar()).getByRole("list", { name: "Sessions" }));
         await waitFor(() => expect(titles(list)).toEqual(["Waiting one", "Gamma", "Alpha", "Beta"]));
-        const toggle = within(sidebar()).getByRole("button", { name: "Show status labels" });
-        expect(toggle.getAttribute("aria-pressed")).toBe("false");
+        fireEvent.click(within(sidebar()).getByRole("button", { name: "Search filters" }));
+        const toggle = await within(document.body).findByRole("checkbox", { name: "Show status labels" });
+        expect(toggle.getAttribute("aria-checked")).toBe("false");
         expect(list.querySelector("[data-attention-tier]")).toBeNull();
         fireEvent.click(toggle);
-        expect(toggle.getAttribute("aria-pressed")).toBe("true");
+        expect(toggle.getAttribute("aria-checked")).toBe("true");
         await waitFor(() => expect(list.querySelectorAll("[data-attention-tier]").length).toBeGreaterThan(0));
         await waitFor(() => expect(titles(list)).toEqual(["Waiting one", "Gamma", "Alpha", "Beta"]));
       } finally {
@@ -285,14 +292,14 @@ export function sidebarTests(): void {
         const sheet = await waitFor(() => within(document.body).getByRole("dialog"));
         await new Promise((resolve) => setTimeout(resolve, 100));
         expect(within(sheet).getByLabelText("Search session list")).toBeTruthy();
-        fireEvent.click(within(sheet).getByLabelText("Settings"));
+        await openSettings();
         await waitUntilGone(() => document.body.querySelector("[role=dialog]"));
       } finally {
         window.innerWidth = width;
       }
     });
 
-    test.each(["Home", "New session", "Chats", "Projects", "Notifications", "Settings", "Options", "Models and usage", "Theme"])("the %s button has its tooltip", async (label) => {
+    test.each(["Home", "Chats", "Projects", "Notifications", "Settings"])("the %s button has its tooltip", async (label) => {
       open("#/models");
       const button = await within(document.body).findByLabelText(label);
       fireEvent.focus(button);
@@ -311,23 +318,21 @@ export function sidebarTests(): void {
     };
     const tooltips = (): string[] => [...document.body.querySelectorAll("[data-slot=tooltip-content]")].map((node) => node.textContent ?? "");
 
-    test("one row: Options at the start, Usage and Theme at the end; there is no status button", async () => {
-      open("#/models");
-      const nav = await within(document.body).findByRole("navigation", { name: "Main" });
-      const order = ["Options", "Models and usage", "Theme"].map((label) => within(nav as HTMLElement).getByLabelText(label));
-      order.slice(1).forEach((node, index) => expect(order[index]!.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
-      expect(nav.firstElementChild!.getAttribute("aria-label")).toBe("Options");
-      expect(nav.lastElementChild!.getAttribute("aria-label")).toBe("Theme");
-      expect(within(nav).queryByLabelText("Approvals")).toBeNull();
-      expect(within(sidebar()).queryByLabelText("Demo data (in memory)")).toBeNull();
+    test("the sidebar starts with search and ends with Usage, with no navigation button row", async () => {
+      open("#/chats");
+      await within(sidebar()).findByLabelText("Search session list");
+      expect(sidebar().querySelectorAll("[data-slot=sidebar-header]")).toHaveLength(1);
+      expect(sidebar().querySelector("[data-new-session]")).toBeNull();
+      expect(sidebar().querySelector("[data-slot=sidebar-footer]:last-child")?.textContent).not.toContain("Theme");
     });
 
-    test("the Options menu exposes Search, Attachments and Memory, each going to its screen", async () => {
+    test("the gear opens all navigation choices without leaving the current screen", async () => {
       open("#/models");
-      fireEvent.click(await within(sidebar()).findByRole("button", { name: "Options" }));
-      const items = await waitFor(() => within(document.body).getAllByRole("menuitem"));
-      expect(items.map((item) => item.textContent)).toEqual(["Attachments", "Search", "Memory"]);
-      fireEvent.click(items[2]!);
+      fireEvent.click(await within(document.body).findByRole("button", { name: "Settings" }));
+      const menu = await within(document.body).findByRole("menu", { name: "Main" });
+      expect(window.location.hash).toBe("#/models");
+      expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Settings", "Attachments", "Search", "Memory", "Demo docs", "Demo panel", "Models and usage", "Theme"]);
+      fireEvent.click(within(menu).getByRole("menuitem", { name: "Memory" }));
       await waitFor(() => expect(window.location.hash).toBe("#/memory"));
     });
 
@@ -559,17 +564,25 @@ export function sidebarTests(): void {
       ["#/projects", "Choose a project to start an orchestrator session", "pick_project"],
     ])("at %s the rail button reads %s", async (hash, name, kind) => {
       open(hash);
-      const button = await waitFor(() => within(document.body).getByRole("link", { name }));
+      const button = await waitFor(() => within(document.body).getByLabelText(name, { selector: "[data-new-session]" }));
       expect(button.getAttribute("data-new-session")).toBe(kind);
+      expect(button.textContent).toBe("");
+      fireEvent.keyDown(button, { key: "ArrowDown" });
+      const menu = await within(document.body).findByRole("menu", { name });
+      expect(within(menu).getByText(kind === "chat" ? "Chats" : "Projects", { exact: true })).toBeTruthy();
+      expect(within(menu).queryByRole("menuitem", { name: "Assistant" }) !== null).toBe(kind === "chat");
     });
 
-    test("in a project the rail button starts an orchestrator session, and Projects shows the box icon", async () => {
+    test("in a project the rail button opens a scoped session and offers project agents", async () => {
       const { connection } = await seed();
       const project = await connection.client.projects.create({ name: "Rail" });
       open(`#/projects/${project.id}`, connection);
-      const button = await waitFor(() => within(document.body).getByRole("link", { name: "New orchestrator session" }));
+      const button = await waitFor(() => within(document.body).getByLabelText("New orchestrator session", { selector: "[data-new-session]" }));
       expect(button.getAttribute("href")).toContain(`/projects/${project.id}/new`);
-      expect(within(document.body).getByRole("button", { name: "Projects" }).querySelector("svg.lucide-box")).not.toBeNull();
+      fireEvent.keyDown(button, { key: "ArrowDown" });
+      const menu = await within(document.body).findByRole("menu", { name: "New orchestrator session" });
+      expect(within(menu).getByText("Projects", { exact: true })).toBeTruthy();
+      expect(await within(menu).findByRole("menuitem", { name: "Assistant" })).toBeTruthy();
     });
   });
 
@@ -680,7 +693,7 @@ export function sidebarTests(): void {
       await waitFor(() => sidebar());
       toggle();
       await waitFor(() => expect(state()).toBe("collapsed"));
-      fireEvent.click(await within(document.body).findByLabelText("Settings"));
+      await openSettings();
       await waitFor(() => expect(state()).toBe("expanded"));
       await waitFor(() => expect(categories()).toBeGreaterThan(0));
       await leave();
@@ -690,7 +703,7 @@ export function sidebarTests(): void {
     test("open before: settings and leaving keep it open", async () => {
       open("#/chats");
       await waitFor(() => expect(state()).toBe("expanded"));
-      fireEvent.click(await within(document.body).findByLabelText("Settings"));
+      await openSettings();
       await waitFor(() => expect(categories()).toBeGreaterThan(0));
       await leave();
       await waitFor(() => within(sidebar()).getByLabelText("Search session list"));
@@ -702,7 +715,7 @@ export function sidebarTests(): void {
       await waitFor(() => sidebar());
       toggle();
       await waitFor(() => expect(state()).toBe("collapsed"));
-      fireEvent.click(await within(document.body).findByLabelText("Settings"));
+      await openSettings();
       await waitFor(() => expect(state()).toBe("expanded"));
       toggle();
       await waitFor(() => expect(state()).toBe("collapsed"));

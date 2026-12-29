@@ -83,7 +83,8 @@ const open = (hash: string, connection = demoConnection()) => {
 async function createSession(ui: ReturnType<typeof open>, model = "Demo Careful"): Promise<void> {
   const { fireEvent, waitFor, view } = ui;
   await waitFor(() => view.getByText("No sessions yet"));
-  fireEvent.click(view.getByText("New session"));
+  // The sidebar has its own New session button; this is the other one.
+  fireEvent.click(view.getAllByText("New session").find((el) => el.closest("[data-slot=sidebar]") === null)!);
   fireEvent.click(await view.findByLabelText("Choose a model"));
   fireEvent.click(await waitFor(() => within(document.body).getByRole("menuitemradio", { name: model })));
   fireEvent.click(view.getByText("Create"));

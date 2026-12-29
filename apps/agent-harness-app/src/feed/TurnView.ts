@@ -5,12 +5,14 @@ import type { CompactionRecord } from "@agent-harness/protocol/TranscriptMessage
 import { asArray, asDict, asString, pick } from "../lib/Json";
 import type { Dict } from "../lib/Json";
 import { QUESTION_TOOL } from "../features/chat/ComposerContextMenuAsk";
-import { inlineParts, newReports, promptsOf, readResult, reasoningOf, skillsOf, streamingTextOf, textOf, toolStatusOf } from "./Reducer";
+import { settledTools, inlineParts, newReports, promptsOf, readResult, reasoningOf, skillsOf, streamingTextOf, textOf, toolStatusOf } from "./Reducer";
 import { parseAssignmentResults } from "@agent-harness/client-sdk";
 import { PartStatus } from "./Reducer";
 import type { CompactionError, AssignmentResult, LiveTurn, Part, ToolView, TurnSeparator, Usage } from "./Reducer";
 import { TurnStage, isLive, isTerminal, stageOf } from "./TurnStage";
 import { LiveTurnPhase } from "./TurnStatus";
+import { expandWorkBoundaries } from "./WorkBoundaries";
+import { assistantRuns } from "./AssistantContent";
 import { attachmentsOf, referencesOf } from "../features/attachments/MessageAttachments";
 import type { MessageAttachment, UserMessageView } from "../features/attachments/MessageAttachments";
 
@@ -164,7 +166,7 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
   const assignmentResults: AssignmentResult[] = [];
   let userMessageId: string | null = null;
   let answerMessageId: string | null = null;
-  const messages = [...item.messages].sort((a, b) => a.sequence - b.sequence);
+  const messages = expandWorkBoundaries([...item.messages].sort((a, b) => a.sequence - b.sequence), item.olderBeforeSequence ?? null);
   const hidden = new Set<string>();
   for (const { message } of messages) {
     if ((message.role as string) !== "step") continue;
@@ -264,37 +266,39 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
       }
     } else if (role === "assistant") {
       attachments.push(...attachmentsOf(message));
-      const thought = reasoningOf(message);
-      if (thought !== "") {
-        parts.push({ kind: "reasoning", text: thought });
-      }
-      const text = textOf(message);
-      if (text !== "") {
-        parts.push({ kind: "text", text });
-        answerMessageId = stored.id;
-      }
-      for (const raw of asArray(message["content"])) {
-        const part = asDict(raw);
-        if (part["kind"] !== "tool_use") {
-          continue;
+      for (const run of assistantRuns(message)) {
+        const thought = reasoningOf(run);
+        if (thought !== "") {
+          parts.push({ kind: "reasoning", text: thought });
         }
-        const useId = asString(pick(part, "toolUseId", "tool_use_id"));
-        const known = calls.get(useId);
-        const tool: ToolView = known ?? {
-          callId: useId,
-          toolUseId: useId,
-          name: asString(part["name"], "tool"),
-          input: asDict(part["input"]),
-          status: "pending",
-          output: null,
-          isError: false,
-          askId: undefined,
-          access: undefined,
-          decidedBy: undefined,
-          reason: undefined,
-        };
-        tools[tool.callId] = tool;
-        parts.push({ kind: "tool", callId: tool.callId });
+        const text = textOf(run);
+        if (text !== "") {
+          parts.push({ kind: "text", text });
+          answerMessageId = stored.id;
+        }
+        for (const raw of asArray(run["content"])) {
+          const part = asDict(raw);
+          if (part["kind"] !== "tool_use") {
+            continue;
+          }
+          const useId = asString(pick(part, "toolUseId", "tool_use_id"));
+          const known = calls.get(useId);
+          const tool: ToolView = known ?? {
+            callId: useId,
+            toolUseId: useId,
+            name: asString(part["name"], "tool"),
+            input: asDict(part["input"]),
+            status: "pending",
+            output: null,
+            isError: false,
+            askId: undefined,
+            access: undefined,
+            decidedBy: undefined,
+            reason: undefined,
+          };
+          tools[tool.callId] = tool;
+          parts.push({ kind: "tool", callId: tool.callId });
+        }
       }
     } else if (role === "tool") {
       for (const raw of asArray(message["content"])) {
@@ -309,7 +313,7 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
             return typeof index === "number" && typeof jobId === "string" && typeof sessionId === "string" && typeof tool === "string"
               ? [{ index, jobId, sessionId, tool }] : [];
           });
-          tools[found.callId] = { ...found, ...(launches.length ? { launches } : {}), output: typeof bytes === "number" ? output + clippedNote(bytes) : output, isError: pick(part, "isError", "is_error") === true, ...(typeof bytes === "number" ? { outputBytes: bytes } : {}) };
+          tools[found.callId] = { ...found, ...(calls.has(useId) ? {} : { status: pick(part, "isError", "is_error") === true ? "failed" : "succeeded" }), ...(launches.length ? { launches } : {}), output: typeof bytes === "number" ? output + clippedNote(bytes) : output, isError: pick(part, "isError", "is_error") === true, ...(typeof bytes === "number" ? { outputBytes: bytes } : {}) };
         }
       }
     }
@@ -346,7 +350,7 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
     assignmentResults,
     parts,
     partTimes,
-    tools,
+    tools: isTerminal(state) ? settledTools(tools) : tools,
     ...(Object.values(tools).some((tool) => tool.outputBytes !== undefined) ? { clipped: true } : {}),
     streaming: "",
     reasoning: "",

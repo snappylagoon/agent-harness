@@ -15,7 +15,7 @@ import { AiDispatchedRequestSchema } from "@agent-harness/core/Authoring";
 import { AiStopReasonSchema } from "@agent-harness/core/Authoring";
 import type { AiUsage } from "@agent-harness/core/Authoring";
 import type { AiContent } from "@agent-harness/core/Authoring";
-import { CONTEXT_COMPACTED_EXTENSION, REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION, SUMMARY_FAILED_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
+import { CONTEXT_COMPACTED_EXTENSION, REPAIR_REQUESTED_EXTENSION, SUMMARIZED_EXTENSION, SUMMARY_FAILED_EXTENSION, WORK_BOUNDARY_EXTENSION } from "@agent-harness/protocol/TranscriptMessages";
 import { AiToolErrorSchema } from "../tools/Contract";
 import { AiDecimalSchema } from "./Money";
 import { AiCatalogSelectedExtension } from "./Catalog";
@@ -24,6 +24,12 @@ import type { AiMemoryRecalled } from "./Recall";
 import { usageSum } from "./Usage";
 
 export const STEP: AiRole = AiRole.register("step");
+
+/** Presentation order at an accepted steer; the actual user message still follows safe tool pairing. */
+export const AiWorkBoundaryExtension = defineExtension(WORK_BOUNDARY_EXTENSION, {
+  message: AiMessageSchema,
+  progress: AiMessageSchema.nullable(),
+});
 
 export const AiToolsDeclaredExtension = defineExtension("tools_declared", {
   names: z

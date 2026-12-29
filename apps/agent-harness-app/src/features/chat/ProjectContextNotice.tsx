@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileTextIcon } from "lucide-react";
+import { FileTextIcon, RefreshCwIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import type { MethodResult } from "@agent-harness/client-sdk";
@@ -26,36 +26,42 @@ export function hasProjectContext(summary: ProjectContextSummary | null | undefi
 
 function ContextRow({ icon, name, onOpen }: { readonly icon: ReactNode; readonly name: string; readonly onOpen: () => void }) {
   return (
-    <Button type="button" variant="ghost" size="sm" className="h-8 w-full justify-start gap-2 px-2 font-mono text-xs font-normal text-muted-foreground hover:text-foreground" onClick={onOpen}>
+    <Button type="button" variant="ghost" size="sm" title={name} className="h-8 min-w-0 flex-1 justify-start gap-2 px-2 font-mono text-xs font-normal text-muted-foreground hover:text-foreground" onClick={onOpen}>
       <span aria-hidden className="shrink-0">{icon}</span>
       <span className="min-w-0 truncate">{name}</span>
     </Button>
   );
 }
 
-export function ProjectContextCard({ summary, onOpen }: { readonly summary: ProjectContextSummary; readonly onOpen: (ref: ProjectContextRef) => void }) {
+export function ProjectContextCard({ summary, onOpen, onRemove, onRefresh, refreshing = false }: {
+  readonly summary: ProjectContextSummary;
+  readonly onOpen: (ref: ProjectContextRef) => void;
+  readonly onRemove?: (name: string) => void;
+  readonly onRefresh?: () => void;
+  readonly refreshing?: boolean;
+}) {
   const fade = useFadeScroll<HTMLUListElement>({ gutter: "auto" });
-  if (!hasProjectContext(summary)) {
-    return null;
-  }
+  if (!hasProjectContext(summary) && onRefresh === undefined) return null;
   return (
-    <section aria-label="Project context" data-slot="project-context-notice" className="flex w-full flex-col gap-1">
-      {summary.contextFiles.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-x-2">
-          {summary.contextFiles.map((file) => (
-            <ContextRow key={file} icon={<FileTextIcon className="size-3.5" />} name={file} onOpen={() => onOpen({ kind: ProjectContextKind.ContextFile, name: file })} />
-          ))}
-        </div>
-      ) : null}
-      {summary.skills.length > 0 ? (
-        <ul ref={fade.ref} onScroll={fade.onScroll} style={fade.style} {...fade.attributes} aria-label="Skills" className="flex max-h-40 flex-col overflow-y-auto">
-          {summary.skills.map((skill) => (
-            <li key={skill}>
-              <ContextRow icon={<SkillIcon className="size-3.5" />} name={skill} onOpen={() => onOpen({ kind: ProjectContextKind.Skill, name: skill })} />
-            </li>
-          ))}
-        </ul>
-      ) : null}
+    <section aria-label="Project context" data-slot="project-context-notice" className="@container/project-context flex w-full flex-col gap-1">
+      {onRefresh === undefined ? null : <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-muted-foreground">Context and skills</span>
+        <Button type="button" variant="ghost" size="xs" disabled={refreshing} aria-label="Refresh project context" onClick={onRefresh}>
+          <RefreshCwIcon aria-hidden="true" className={refreshing ? "size-3 animate-spin" : "size-3"} />Refresh
+        </Button>
+      </div>}
+      {summary.contextFiles.length > 0 ? <ul aria-label="Context files" className="grid grid-cols-1 gap-1 @sm/project-context:grid-cols-2">
+        {summary.contextFiles.map((file) => <li key={file} className="flex min-w-0 items-center gap-1">
+          <ContextRow icon={<FileTextIcon className="size-3.5" />} name={file} onOpen={() => onOpen({ kind: ProjectContextKind.ContextFile, name: file })} />
+          {onRemove === undefined ? null : <Button type="button" variant="ghost" size="xs" className="shrink-0 text-muted-foreground" aria-label={"Remove " + file + " from context"} onClick={() => onRemove(file)}>Remove</Button>}
+        </li>)}
+      </ul> : null}
+      {summary.skills.length > 0 ? <ul ref={fade.ref} onScroll={fade.onScroll} style={fade.style} {...fade.attributes} aria-label="Skills" className="grid max-h-40 grid-cols-1 gap-1 overflow-y-auto @sm/project-context:grid-cols-2">
+        {summary.skills.map((skill) => <li key={skill} className="flex min-w-0">
+          <ContextRow icon={<SkillIcon className="size-3.5" />} name={skill} onOpen={() => onOpen({ kind: ProjectContextKind.Skill, name: skill })} />
+        </li>)}
+      </ul> : null}
+      {!hasProjectContext(summary) ? <p role="status" className="px-2 py-1 text-xs text-muted-foreground">No context selected. Refresh to fetch all context and skills again.</p> : null}
     </section>
   );
 }
@@ -98,7 +104,12 @@ function ProjectContextViewer({ projectId, item }: { readonly projectId: string;
   );
 }
 
-export function NewSessionProjectContextNotice({ projectId }: { readonly projectId: string | null }) {
+export function NewSessionProjectContextNotice({ projectId, excludedFiles = [], onRemove, onRestore }: {
+  readonly projectId: string | null;
+  readonly excludedFiles?: readonly string[];
+  readonly onRemove?: (name: string) => void;
+  readonly onRestore?: () => void;
+}) {
   const client = useClient();
   const [opened, setOpened] = useState<ProjectContextRef | null>(null);
   const queries = useQueryClient();
@@ -119,12 +130,21 @@ export function NewSessionProjectContextNotice({ projectId }: { readonly project
     enabled: projectId !== null,
     retry: false,
   });
-  if (projectId === null || !hasProjectContext(project.data?.projectContext)) {
+  if (projectId === null || project.data === undefined) {
     return null;
   }
   return (
     <>
-      <ProjectContextCard summary={project.data.projectContext} onOpen={(ref) => void open(ref)} />
+      <ProjectContextCard summary={{ contextFiles: (project.data.projectContext?.contextFiles ?? []).filter((name) => !excludedFiles.includes(name)), skills: project.data.projectContext?.skills ?? [] }}
+        onOpen={(ref) => void open(ref)} onRemove={onRemove} refreshing={project.isFetching} onRefresh={() => {
+          void project.refetch().then((result) => {
+            if (!result.isError) {
+              onRestore?.();
+              void queries.invalidateQueries({ queryKey: keys.projects.contextOf(projectId) });
+            }
+          });
+        }} />
+      {project.isRefetchError ? <p role="alert" className="text-xs text-destructive">Could not refresh project context. Try Refresh again.</p> : null}
       <Dialog open={opened !== null} onOpenChange={(open) => { if (!open) setOpened(null); }}>
         {opened === null ? null : (
           <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col sm:max-w-3xl" aria-describedby={undefined}>

@@ -34,8 +34,12 @@ const refocus = (): void => {
 };
 
 const entry = (id: string, fields: Record<string, unknown>): DemoUiView => ({ id: `demo-ui/${id}`, owner: "demo-ui", entry: fields });
-const nav = (): HTMLElement => document.querySelector<HTMLElement>('nav[aria-label="Main"]')!;
-const navNames = (): string[] => [...nav().querySelectorAll("a, button")].map((node) => node.getAttribute("aria-label") ?? "").filter((name) => name !== "");
+const nav = (): HTMLElement => document.querySelector<HTMLElement>('[role=menu][aria-label="Main"]')!;
+const navNames = (): string[] => [...(nav()?.querySelectorAll("[role=menuitem]") ?? [])].map((node) => node.textContent ?? "");
+const openNav = async () => {
+  fireEvent.click(await within(document.body).findByRole("button", { name: "Settings" }));
+  await waitFor(() => nav());
+};
 
 async function openChat(connection: Connection) {
   const { session } = await connection.client.sessions.create({});
@@ -73,11 +77,13 @@ export function manifestTests(): void {
       expect(tool.queryByText("Input")).toBeNull();
     });
 
-    test("the sidebar bar and the settings tabs show them, after the Options menu", async () => {
+    test("the gear menu and the settings tabs show plugin entries", async () => {
       const { connection } = world();
       const view = open("#/models", connection);
+      await openNav();
       await waitFor(() => expect(navNames()).toContain("Demo docs"), WAIT);
-      expect(navNames()).toEqual(["Options", "Demo docs", "Demo panel", "Models and usage", "Theme"]);
+      expect(navNames()).toEqual(["Settings", "Attachments", "Search", "Memory", "Demo docs", "Demo panel", "Models and usage", "Theme"]);
+      fireEvent.keyDown(nav(), { key: "Escape" });
       window.location.hash = "#/settings";
       fireEvent.click(await view.findByRole("tab", { name: "Demo plugin" }));
       expect(await view.findByLabelText("Search for")).toBeTruthy();
@@ -96,6 +102,7 @@ export function manifestTests(): void {
     test("a change of the set shows at once, pushed by the host, with no reload and no refocus: an entry goes, another comes", async () => {
       const { demo, connection } = world();
       open("#/models", connection);
+      await openNav();
       await waitFor(() => expect(navNames()).toContain("Demo docs"), WAIT);
       demo.setUi([DEMO_UI[1]!, entry("fresh", { slot: "app.nav.item", order: 120, kind: "link", label: "Fresh link", route: "/models" })]);
       await waitFor(() => expect(navNames()).toContain("Fresh link"), WAIT);
@@ -117,6 +124,7 @@ export function manifestTests(): void {
       const warned = spyOn(console, "warn").mockImplementation(() => {});
       try {
         open("#/models", connection);
+        await openNav();
         await waitFor(() => expect(navNames()).toContain("Demo docs"), WAIT);
         expect(navNames()).not.toContain("Bad");
         expect(navNames()).not.toContain("Script");
@@ -133,8 +141,9 @@ export function manifestTests(): void {
       const warned = spyOn(console, "warn").mockImplementation(() => {});
       try {
         const view = open("#/models", connection);
-        await waitFor(() => expect(view.container.querySelector("[data-ui-placeholder=demo-ui]")).not.toBeNull(), WAIT);
-        const placeholder = view.container.querySelector<HTMLElement>("[data-ui-placeholder=demo-ui]")!;
+        await openNav();
+        await waitFor(() => expect(document.body.querySelector("[data-ui-placeholder=demo-ui]")).not.toBeNull(), WAIT);
+        const placeholder = document.body.querySelector<HTMLElement>("[data-ui-placeholder=demo-ui]")!;
         expect(placeholder.textContent).toContain("demo-ui");
         const asked = () => demo.calls.filter((call) => call.method === "ui.contributions.list").length;
         const before = asked();
@@ -162,6 +171,7 @@ export function manifestTests(): void {
       const list = demo.client.ui.contributions.list;
       const client = { ...demo.client, ui: { ...demo.client.ui, contributions: { list: async (params: Parameters<typeof list>[0]) => ({ ...(await list(params)), manifestVersion: ++answers === 1 ? 1 : 2, items: answers === 1 ? DEMO_UI : [] }) } } } as unknown as Connection["client"];
       const view = open("#/models", { ...connection, client });
+      await openNav();
       await waitFor(() => expect(navNames()).toContain("Demo docs"), WAIT);
       demo.setUi([]);
       await view.findByRole("button", { name: "Reload the app" }, WAIT);
@@ -185,7 +195,8 @@ export function manifestTests(): void {
       const opener = spyOn(window, "open").mockImplementation(() => null);
       try {
         const view = open("#/models", connection);
-        fireEvent.click(await view.findByRole("button", { name: "Demo docs" }));
+        await openNav();
+        fireEvent.click(await within(document.body).findByRole("menuitem", { name: "Demo docs" }));
         expect(confirmed).toHaveBeenCalledTimes(1);
         expect(opener).toHaveBeenCalledTimes(opened);
         if (opened > 0) {
@@ -456,21 +467,24 @@ export function manifestTests(): void {
       const { demo, connection } = world();
       demo.setUi([entry("hide-models", { slot: "app.nav.item", order: 1, kind: "link", label: "Hidden", route: "/models", hidden: true, replaces: "app/models" })]);
       open("#/search", connection);
+      await openNav();
       await waitFor(() => expect(navNames()).not.toContain("Models and usage"), WAIT);
-      expect(navNames()).toContain("Options");
+      expect(navNames()).toContain("Settings");
       expect(navNames()).not.toContain("Hidden");
     });
 
-    test("place puts a plugin item in the end group and in the Options menu", async () => {
+    test("place keeps plugin ordering inside the gear menu", async () => {
       const { demo, connection } = world();
       demo.setUi([
         entry("last", { slot: "app.nav.item", order: 1, kind: "link", label: "Last", route: "/models", place: "end" }),
         entry("menu", { slot: "app.nav.item", order: 2, kind: "link", label: "In menu", route: "/models", place: "options" }),
       ]);
       open("#/search", connection);
+      await openNav();
       await waitFor(() => expect(navNames()).toContain("Last"), WAIT);
       expect(navNames().indexOf("Last")).toBeLessThan(navNames().indexOf("Theme"));
-      expect(navNames()).not.toContain("In menu");
+      expect(navNames()).toContain("In menu");
+      expect(navNames().indexOf("In menu")).toBeLessThan(navNames().indexOf("Last"));
     });
   });
 }

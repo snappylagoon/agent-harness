@@ -171,3 +171,36 @@ test.each([
   fireEvent.mouseMove(item);
   await waitFor(() => expect(document.querySelector('[data-slot="hover-card-content"]')?.textContent).toContain(labels[0]!));
 });
+
+test.each(["drop", "escape", "pointercancel", "lostcapture", "blur", "outside"] as const)("pointer reorder settles on %s without moving rows during hover", async finish => {
+  const { view } = setup(true);
+  const list = await waitFor(() => view.getByRole("list", { name: "Account usage" }));
+  const rows = Array.from(list.children) as HTMLElement[];
+  const original = rows.map(row => row.dataset.account);
+  const viewport = list.parentElement!;
+  const rectangle = (top: number, bottom: number) => ({ left: 0, right: 400, top, bottom, width: 400, height: bottom - top, x: 0, y: top, toJSON: () => ({}) });
+  const bounds = spyOn(viewport, "getBoundingClientRect").mockReturnValue(rectangle(0, 800));
+  const measurements = rows.map((row, index) => spyOn(row, "getBoundingClientRect").mockReturnValue(rectangle(index === 0 ? 100 : 300 + (index - 1) * 70, 300 + index * 70)));
+  try {
+    const handle = within(rows[0]!).getByRole("button");
+    fireEvent.pointerDown(handle, { button: 0, pointerId: 7, clientX: 50, clientY: 130 });
+    await waitFor(() => expect(rows[0]!.hasAttribute("data-dragging")).toBe(true), { timeout: 1000 });
+    const end = 300 + (rows.length - 1) * 70 - 5;
+    fireEvent.pointerMove(list, { pointerId: 7, clientX: 50, clientY: end });
+    await waitFor(() => expect(list.querySelector('[data-slot="account-usage-drop-marker"]')).toBeTruthy());
+    fireEvent.pointerMove(list, { pointerId: 7, clientX: 51, clientY: end });
+    expect(Array.from(list.children).map(row => (row as HTMLElement).dataset.account)).toEqual(original);
+    expect(document.querySelector('[data-slot="account-usage-drag-ghost"]')?.getAttribute("aria-hidden")).toBe("true");
+    if (finish === "escape") fireEvent.keyDown(handle, { key: "Escape" });
+    else if (finish === "pointercancel") fireEvent.pointerCancel(list, { pointerId: 7 });
+    else if (finish === "lostcapture") fireEvent.lostPointerCapture(list, { pointerId: 7 });
+    else if (finish === "blur") fireEvent(window, new Event("blur"));
+    fireEvent.pointerUp(list, { pointerId: 7, clientX: finish === "outside" ? 500 : 50, clientY: end });
+    const expected = finish === "drop" ? [...original.slice(1), original[0]] : original;
+    await waitFor(() => expect(Array.from(list.children).map(row => (row as HTMLElement).dataset.account)).toEqual(expected));
+    await waitFor(() => expect(document.querySelector('[data-slot="account-usage-drag-ghost"]')).toBeNull());
+  } finally {
+    bounds.mockRestore();
+    measurements.forEach(measure => measure.mockRestore());
+  }
+});

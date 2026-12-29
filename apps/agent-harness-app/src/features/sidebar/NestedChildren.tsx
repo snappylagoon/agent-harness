@@ -24,6 +24,7 @@ import { RowAction, RowKind, rowActions } from "./RowMenu";
 import { RowIndicator } from "./Grouping";
 import { RowModelMark, RowStatus } from "./SessionRow";
 import { Tip } from "./Tip";
+import { TREE_BRANCH } from "./TreeBranch";
 import type { AgentRowView } from "./Agents";
 import { SessionRowCheckout, SessionRowTime } from "./SessionRowTail";
 import type { Checkout } from "../workspaces/ProjectCheckouts";
@@ -163,7 +164,7 @@ export function NestedChildren({ rootId, currentId, title, disclosure, showStatu
       {query.isError ? <p role="alert" className="px-4 py-1 text-xs text-destructive">Subagents could not be refreshed.</p> : null}
       <ul id={listId} aria-label="Subagents" hidden={!expanded} className={expanded ? "ml-3 flex flex-col pt-1" : "hidden"}>
         {expanded ? children.map((child) => (
-          <li key={child.id} data-slot="nested-agent" data-session={child.id} data-state={child.view.state} className="relative pl-4 before:absolute before:top-0 before:bottom-0 before:left-0 before:border-l before:border-sidebar-border last:before:hidden after:absolute after:top-0 after:left-0 after:h-4 after:w-3 after:rounded-bl-lg after:border-b after:border-l after:border-sidebar-border">
+          <li key={child.id} data-slot="nested-agent" data-session={child.id} data-state={child.view.state} className={TREE_BRANCH}>
             <RowContextMenu
               label={`Actions for ${child.name}`}
               actions={rowActions(RowKind.SubAgent, { dock, running: child.view.state === SubagentState.Working || child.view.state === SubagentState.Blocked, unseen: child.view.state === SubagentState.Done })}

@@ -289,7 +289,9 @@ export function WorkLayout({
     else chunks.push({ at: index, nodes: [step] });
   });
   const running = working && (view.state === TurnStage.Running || view.phase === LiveTurnPhase.Finishing);
-  if ((running || label !== undefined || view.older !== undefined) && chunks.length === 0) chunks.push({ at: nodes.length, nodes: [] });
+  const lastChunk = chunks[chunks.length - 1];
+  const outsideAfterWork = view.parts.slice(lastChunk === undefined ? 0 : lastChunk.at + lastChunk.nodes.length).some((part) => part.kind === "user");
+  if ((working && outsideAfterWork) || ((running || label !== undefined || view.older !== undefined) && chunks.length === 0)) chunks.push({ at: nodes.length, nodes: [] });
   const drawerAt = new Map<number, ReactNode>(
     chunks.map((chunk, index) => {
       const isLast = index === chunks.length - 1;
@@ -299,7 +301,7 @@ export function WorkLayout({
       const drawerLabel = index === 0 ? label : undefined;
       const span = sectionSpanOf(view, chunk.at, chunk.nodes.length, index === 0, isLast);
       const drawer = working ? (
-        <WorkingDrawer key={drawerId} earlier={earlier} drawerId={drawerId} view={view} span={span} active={running && isLast} harnessName={harnessName} label={drawerLabel} recipientOf={recipientOf}>
+        <WorkingDrawer key={drawerId} earlier={earlier} drawerId={drawerId} view={{ ...view, parts: view.parts.slice(chunk.at, chunk.at + chunk.nodes.length) }} span={span} active={running && isLast} harnessName={harnessName} label={drawerLabel} recipientOf={recipientOf}>
           {children}
         </WorkingDrawer>
       ) : (

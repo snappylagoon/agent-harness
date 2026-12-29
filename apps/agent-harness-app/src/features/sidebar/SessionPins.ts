@@ -1,26 +1,7 @@
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo } from "react";
 
+import { readPreference as read, usePreference, writePreference } from "./ScopedPreference";
 import { useWhoami } from "./Whoami";
-
-const listeners = new Set<() => void>();
-const fallback = new Map<string, string>();
-
-function subscribe(notify: () => void) {
-  listeners.add(notify);
-  window.addEventListener("storage", notify);
-  return () => {
-    listeners.delete(notify);
-    window.removeEventListener("storage", notify);
-  };
-}
-
-function read(key: string): string | null {
-  try {
-    return fallback.get(key) ?? window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
 
 function decode(value: string | null): Set<string> {
   try {
@@ -46,7 +27,7 @@ export function movePinnedSession(ids: ReadonlySet<string>, source: string, targ
 export function useSessionPins(projectId: string | null) {
   const userId = useWhoami();
   const key = "agent-harness-app.session-pins." + JSON.stringify([userId, projectId]);
-  const value = useSyncExternalStore(subscribe, () => read(key));
+  const value = usePreference(key);
   const pinned = useMemo(() => decode(value), [value]);
 
   function setPinned(id: string, pin: boolean) {
@@ -66,14 +47,7 @@ export function useSessionPins(projectId: string | null) {
   }
 
   function save(ids: ReadonlySet<string>) {
-    const next = JSON.stringify([...ids]);
-    try {
-      window.localStorage.setItem(key, next);
-      fallback.delete(key);
-    } catch {
-      fallback.set(key, next);
-    }
-    listeners.forEach((notify) => notify());
+    writePreference(key, JSON.stringify([...ids]));
   }
 
   return { pinned, setPinned, movePin, isPinned: (id: string) => userId === null ? undefined : pinned.has(id) };

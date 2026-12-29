@@ -13,6 +13,8 @@ import {
 import { format } from "@agent-harness/plugin-lint/Baseline";
 
 import { pluginLintTempDir } from "./PluginLintTemp";
+import ts from "typescript-ast";
+import { architectureTranscriptSource, TRANSCRIPT_ORDER_RULE } from "@agent-harness/plugin-lint/ArchitectureTranscript";
 
 const ROOT = join(import.meta.dir, "..", "..");
 const CLI = join(ROOT, "tooling", "plugin-lint", "src", "Cli.ts");
@@ -347,5 +349,42 @@ describe("lintArchitecture policy aggregation", () => {
     const strict = run(["--strict"]);
     expect(strict.status).toBe(diagnostics.length > 0 ? 1 : 0);
     expect(strict.stdout.replace("(strict)", "(report-only)")).toBe(report.stdout);
+  });
+});
+
+describe("transcript ordering belongs to shared code", () => {
+  const cases = [
+    ["adapter imports a boundary under an alias", "harnesses", "src/future/Reader.ts", 'import { AiWorkBoundaryExtension as B } from "@agent-harness/agent/records/Messages";', true],
+    ["adapter defines drawer grouping", "harnesses", "src/new/Harness.ts", "function foldedGroups() { return []; }", true],
+    ["adapter synthesizes step records", "harnesses", "src/new/Harness.ts", 'const record = { role: "step", content: [] };', true],
+    ["adapter writes step records", "harnesses", "src/new/Harness.ts", 'stepMessage(records);', true],
+    ["adapter maps normalized events and text phases", "harnesses", "src/new/Reader.ts", 'const event = { signal: "model_delta", delta: { kind: "text", phase: "commentary" } };', false],
+    ["shared ordering branches on a harness field", "agent", "src/harness/WorkStream.ts", 'if (view.harness === selected) order.reverse();', true],
+    ["shared ordering selects commentary", "app", "src/feed/WorkBoundaries.ts", 'if (delta.phase === "commentary") order.push(delta);', true],
+    ["shared ordering switches harnesses", "app", "src/feed/TurnWork.ts", 'switch (harnessId) { default: break; }', true],
+    ["shared ordering aliases the harness selector", "app", "src/feed/TurnWork.ts", 'import { HarnessId as H } from "@agent-harness/core/Harnesses";', true],
+    ["shared ordering switches text phases", "app", "src/feed/WorkBoundaries.ts", 'switch (delta.phase) { case "commentary": break; }', true],
+    ["shared ordering uses a harness lookup table", "app", "src/feed/TurnWork.ts", 'const order = strategy[view.harness];', true],
+    ["shared ordering uses a harness short-circuit", "app", "src/feed/WorkBoundaries.ts", 'view.harness === selected && order.reverse();', true],
+    ["shared ordering imports an adapter", "app", "src/feed/WorkBoundaries.ts", 'import { Reader } from "@agent-harness/harnesses/new/Reader";', true],
+    ["shared ordering uses event kinds", "agent", "src/harness/WorkStream.ts", 'if (delta.kind === "reasoning") order.push(delta);', false],
+    ["status labels can still read text phase", "app", "src/feed/TurnStatus.ts", 'if (delta.phase === "commentary") label = "Working";', false],
+    ["comments are not ordering logic", "harnesses", "src/new/Reader.ts", "// WorkDrawer and AiWorkBoundaryExtension belong to the shared layer", false],
+  ] as const;
+  test.each(cases)("%s", (_label, name, file, text, rejected) => {
+    const pkg = { name: `${SCOPE}${name}`, dir: `packages/${name}`, folder: name, role: "library" as const, manifest: {} };
+    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+    expect(architectureTranscriptSource(pkg, source).map((one) => one.rule)).toEqual(rejected ? [TRANSCRIPT_ORDER_RULE] : []);
+  });
+
+  test("the architecture command checks source-only ordering even when there are no imports", () => {
+    const root = pluginLintTempDir("transcript-order-lint-");
+    created.push(root);
+    writeFiles(root, {
+      "package.json": json({ private: true, workspaces: ["packages/*"] }),
+      "packages/agent/package.json": packageJson(`${SCOPE}agent`, { ".": "./src/harness/WorkStream.ts" }),
+      "packages/agent/src/harness/WorkStream.ts": 'if (view.harness === selected) order.reverse();',
+    });
+    expect(lintArchitecture(root).map((one) => one.rule)).toEqual([TRANSCRIPT_ORDER_RULE]);
   });
 });

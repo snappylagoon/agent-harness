@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { App } from "@agent-harness/app/App";
 import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
+import { excludedProjectContextFiles } from "@agent-harness/protocol/ProjectContextKind";
 import { RECENT_SESSIONS } from "@agent-harness/app/screens/sessions/Recent";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
@@ -85,6 +86,20 @@ export function landingTests(): void {
       const transcript = await ui.connection.client.sessions.transcript({ sessionId: created!.id });
       expect(transcript.items).toHaveLength(1);
       await waitFor(() => ui.view.getByText("You said: hello from the landing"), { timeout: 3000 });
+    });
+
+    test("removed project context is saved on the session created by the first message", async () => {
+      const connection = demoConnection();
+      const project = await connection.client.projects.create({ name: "Context choices", repos: ["C:/demo/alpha", "C:/demo/beta"] });
+      const files = (await connection.client.projects.get({ projectId: project.id })).projectContext!.contextFiles;
+      const ui = open(`#/projects/${project.id}/new`, connection);
+      fireEvent.click(await ui.view.findByRole("button", { name: `Remove ${files[0]} from context` }));
+      fireEvent.change(await ui.view.findByLabelText("Message"), { target: { value: "Use the remaining context" } });
+      fireEvent.click(ui.view.getByLabelText("Send"));
+      await waitFor(async () => {
+        const sessions = (await connection.client.sessions.list({})).items;
+        expect(sessions.some((session) => excludedProjectContextFiles(session.labels).includes(files[0]!))).toBe(true);
+      });
     });
 
     test("a first message with no model chosen still records the model the session runs on (its sidebar row names it)", async () => {

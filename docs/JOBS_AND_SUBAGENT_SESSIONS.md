@@ -167,17 +167,17 @@ Four tools, mounted by the plugin `delegate-talk`, let a lead and its sub-agents
 To check several sessions in one call, use `{"targets":["j_example","s_example"],"detail":"status"}`. Supply 1–20 session or job IDs without `target` or `before`. Each distinct ID is checked once in input order. Missing and inaccessible sessions both appear as unavailable. Use a single target for messages or a transcript.
 
 Call `agent_session` without a target to read the current list of direct children with
-outstanding turns, including pending and suspended work. The tool answers with text, one line for each child, under a count header:
+outstanding turns, including pending and suspended work, or replies and questions queued for the parent to process. Finished children stay listed until those queued messages are consumed, withdrawn or dropped. Each child appears once, with its current state and a queued-message count when present. The tool answers with text, one line for each child, under a count header:
 
 ```
 Sub-agents (2):
   s_9k2  ·  builder  ·  working  ·  started 26m ago  ·  job j_41
-  s_4ab  ·  reviewer  ·  working  ·  started 13m ago
+  s_4ab  ·  reviewer  ·  done  ·  started 13m ago  ·  1 queued message
 ```
 
-With no child it answers `Sub-agents (0): none is running.` (`listRunningChildren` and `childListText`, `packages/sessions/src/RunningChildren.ts`). The start time is the start of the current turn.
+With no matching child it answers `Sub-agents (0): none running or with queued messages.` (`listRunningChildren` and `childListText`, `packages/sessions/src/RunningChildren.ts`). The start time is the start of the current or latest turn.
 Orchestrators receive
-the same list under `running_subagents` in the YAML `system_reminder` note.
+the outstanding-turn list (without finished children that only have queued messages) under `running_subagents` in the YAML `system_reminder` note.
 The note attaches to each new user message and includes the session ID and
 time, plus the task folder and repositories when available. An empty list clears
 an earlier roster when the last child ends, closes or disappears. The tool reads
@@ -195,7 +195,7 @@ after the delivery lease expires.
 
 | Argument | Meaning |
 |---|---|
-| `target` | A session id or a job id. A job with a child session maps to that session. Omit to list running children. |
+| `target` | A session id or a job id. A job with a child session maps to that session. Omit to list running children and children with messages queued for the parent. |
 | `detail` | `status` (the state only: no messages and no result), `messages` (the default: the text of each message and the names of the tools it called) or `full` (adds each tool's input and output). |
 | `last` | How many recent messages, a whole number from 1 to 50 (`AGENT_SESSION_MAX_LAST`), 10 by default. Not used at `status`. |
 | `before` | The `next_before` cursor of an earlier result, to read older messages. A cursor the tool did not give is `invalid_input`. |

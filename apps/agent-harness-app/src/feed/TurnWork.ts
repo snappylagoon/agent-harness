@@ -44,7 +44,10 @@ export function workOf(view: TurnView): TurnWork {
   });
   let final: number | null = null;
   for (let at = view.parts.length - 1; at >= 0; at -= 1) {
-    if (placements[at] === Placement.Outside) continue;
+    if (placements[at] === Placement.Outside) {
+      if (view.parts[at]!.kind === "user") break;
+      continue;
+    }
     if (view.parts[at]!.kind === "text") {
       final = at;
       placements[at] = Placement.Final;

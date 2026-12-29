@@ -3,7 +3,7 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import type { AgentClient } from "@agent-harness/client-sdk";
 import type { QueryClient } from "@tanstack/react-query";
 import { keys } from "../../client/Query";
-import { readPluginState, writePluginState } from "../../lib/PluginState";
+import { clearPluginState, readPluginState, writePluginState } from "../../lib/PluginState";
 import { notifyError } from "../../lib/Toast";
 import { Axis, LayoutScopeKind, PaneKind } from "../layout/Constants";
 import { ProjectSetupPhase, activateSession, closePane, focusPane, isDraftPane, newChatPaneId, openDraftPane, openPane, openSessionPane, sessionPaneOf, splitActive, updatePaneRef } from "../layout/Layout";
@@ -24,6 +24,7 @@ export const refreshTiming = { debounceMs: 1_500, retryMs: [1_000, 3_000] as rea
 /** A first-load lookup that fails asks the host if it is alive (`meta.health`). An answering host is busy: wait with backoff and retry quietly until `ceilingMs`. */
 export const navigationWait = { probeMs: 5_000, backoffMs: [1_000, 2_000, 4_000, 8_000, 10_000] as readonly number[], ceilingMs: 300_000 };
 const RESUME_KEY = "navigation.last_route";
+const lastSessionKey = (projectId: string): string => `navigation.project_session.${projectId}`;
 export type HistoryMode = "push" | "replace" | "observed";
 export const selectionPath = (doc: LayoutDoc): string => {
   const ref = doc.active === null ? undefined : doc.panes[doc.active];
@@ -77,14 +78,14 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     const seeded = isPending(sessionId) ? { detail: queries.getQueryData<{ session: { title: string | null } }>(keys.sessions.get(sessionId)), root: queries.getQueryData<{ rootId: string; projectId: string | null }>(keys.sessions.root(sessionId)) } : null;
     if (seeded?.detail !== undefined && seeded.root !== undefined) {
       const scope: WorkspaceScope = seeded.root.projectId === null ? GLOBAL_WORKSPACE : { kind: LayoutScopeKind.Project, id: seeded.root.projectId };
-      return { sessionId, title: sessionTabTitle(seeded.detail.session), rootId: seeded.root.rootId, scope };
+      return { sessionId, title: sessionTabTitle(seeded.detail.session), rootId: seeded.root.rootId, scope, closed: false };
     }
     const detail = await activeResult(queries.fetchQuery({ queryKey: keys.sessions.get(sessionId), queryFn: () => client.sessions.get({ sessionId }), staleTime: refresh ? 0 : 5_000, retry: false }), signal);
     const known = { sessions: { get: (params: { sessionId: string }) => (params.sessionId === sessionId ? Promise.resolve(detail) : client.sessions.get(params)), project: client.sessions.project } };
     const root = await activeResult(queries.fetchQuery({ ...rootScopeQuery(known, sessionId), staleTime: refresh ? 0 : 5_000, retry: false }), signal);
     const scope: WorkspaceScope = root.projectId === null ? GLOBAL_WORKSPACE : { kind: LayoutScopeKind.Project, id: root.projectId };
     if (scope.kind === LayoutScopeKind.Project) await activeResult(queries.fetchQuery({ queryKey: keys.projects.get(scope.id), queryFn: () => client.projects.get({ projectId: scope.id }), staleTime: refresh ? 0 : 5_000, retry: false }), signal);
-    return { sessionId, title: sessionTabTitle(detail.session), rootId: root.rootId, scope };
+    return { sessionId, title: sessionTabTitle(detail.session), rootId: root.rootId, scope, closed: detail.session.state === "closed" };
   };
   const accept = (requestId: number, target: string, route: ParsedWorkspaceRoute, rootId: string | null, mode: HistoryMode): void => {
     if (stopped || state.requestId !== requestId) return;
@@ -92,6 +93,7 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     commit(target, mode !== "push");
     emit({ kind: NavigationEventKind.Resolved, requestId, target, route, rootId });
     if (route.kind === WorkspaceRouteKind.Workspace || route.kind === WorkspaceRouteKind.New || route.kind === WorkspaceRouteKind.Projects) writePluginState("app", RESUME_KEY, target);
+    if (route.kind === WorkspaceRouteKind.Workspace && route.scope.kind === LayoutScopeKind.Project && route.selection.kind === "session") writePluginState("app", lastSessionKey(route.scope.id), route.selection.sessionId);
   };
   const selectSession = (doc: LayoutDoc, sessionId: string, title?: string, paneId?: string | null): LayoutDoc => {
     const anchor = sessionPaneOf(doc, sessionId);
@@ -164,7 +166,7 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
   };
   const request = async (target: string, mode: HistoryMode = "push", refresh = false, attempt = 0, busy: { since: number; tries: number } | null = null): Promise<void> => {
     const requestId = ++serial;
-    const requestedTarget = target;
+    let requestedTarget = target;
     const requestedMode = mode;
     clearTimeout(refreshTimer);
     clearTimeout(waitTimer);
@@ -177,6 +179,22 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     resolution?.abort();
     const requestResolution = new AbortController();
     resolution = requestResolution;
+    // Coming from elsewhere, a bare project address opens the session last seen there.
+    let restored: { readonly projectId: string; readonly address: string } | null = null;
+    const asked = parseWorkspaceRoute(target);
+    if (!refresh && displayedNavigation(state) !== null && asked.kind === WorkspaceRouteKind.Workspace && asked.scope.kind === LayoutScopeKind.Project && asked.selection.kind === "restore") {
+      const from = displayedNavigation(state)?.route;
+      const sameProject = (from?.kind === WorkspaceRouteKind.Workspace || from?.kind === WorkspaceRouteKind.New) && from.scope.id === asked.scope.id;
+      const lastSession = sameProject ? null : readPluginState<unknown>("app", lastSessionKey(asked.scope.id));
+      if (typeof lastSession === "string") {
+        restored = { projectId: asked.scope.id, address: target };
+        target = requestedTarget = sessionPath(asked.scope, lastSession);
+      }
+    }
+    const forgetRestored = (stale: { readonly projectId: string; readonly address: string }): void => {
+      clearPluginState("app", lastSessionKey(stale.projectId));
+      void request(stale.address, mode);
+    };
     const deadline = setTimeout(() => requestResolution.abort(new Error("Workspace lookup timed out; retry to continue.")), 15_000);
     if (target === "/") { target = resumePath(); mode = "replace"; }
     const previous = displayedNavigation(state);
@@ -196,7 +214,7 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     const near = requestParams.get("near");
     let rootId: string | null = null;
     try {
-      if (!refresh && placement === undefined && extraIds.length === 0 && fromDraft === null && activateSavedSession(requestId, route, mode, requestResolution.signal)) return;
+      if (!refresh && restored === null && placement === undefined && extraIds.length === 0 && fromDraft === null && activateSavedSession(requestId, route, mode, requestResolution.signal)) return;
       if (route.kind === WorkspaceRouteKind.LegacyBoard) {
         const projectId = new URLSearchParams(target.split("?")[1] ?? "").get("project") ?? (previous !== null && (previous.route.kind === "workspace" || previous.route.kind === "new") && previous.route.scope.kind === LayoutScopeKind.Project ? previous.route.scope.id : null);
         target = projectId === null ? PROJECTS_PATH : isTaskBoardAvailable() ? panePath({ kind: LayoutScopeKind.Project, id: projectId }, projectTasksPaneId(projectId)) : workspacePath({ kind: LayoutScopeKind.Project, id: projectId });
@@ -212,6 +230,10 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
       let membership: WorkspaceScope | null = null;
       if (sessionId !== null) {
         const resolved = await resolveSession(sessionId, refresh, requestResolution.signal);
+        if (restored !== null && (resolved.closed || resolved.scope.id !== restored.projectId)) {
+          if (!stopped && state.requestId === requestId) forgetRestored(restored);
+          return;
+        }
         sessionTitle = resolved.title;
         rootId = resolved.rootId;
         membership = resolved.scope;
@@ -302,6 +324,7 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
     } catch (error) {
       if (stopped || state.requestId !== requestId) return;
       const missing = isAgentError(error) && (error.code === AiErrorCode.ProjectNotFound || error.code === "session_not_found");
+      if (missing && restored !== null) { forgetRestored(restored); return; }
       if (missing && restoringBoot) { void request(target.startsWith(PROJECTS_PATH) ? PROJECTS_PATH : CHATS_PATH, "replace"); return; }
       if (missing && refresh && previous !== null && (previous.route.kind === "workspace" || previous.route.kind === "new")) {
         const old = previous.route;

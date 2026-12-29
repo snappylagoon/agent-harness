@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 
 import { bootHarness, definePlugin, PluginCapability, type IKernel } from "@agent-harness/kernel";
 import * as codeGraphModule from "@agent-harness/plugin-code-graph";
+import * as codeGraphEntry from "@agent-harness/plugin-code-graph/CodeGraph";
 import {
   CODE_GRAPH_PLUGIN,
   CODE_GRAPH_TOOL,
@@ -137,7 +138,7 @@ describe("plugin-code-graph end-to-end", () => {
         "workspace-stub": workspaceStub,
       },
       modules: {
-        "@agent-harness/plugin-code-graph/CodeGraph": codeGraphModule,
+        "@agent-harness/plugin-code-graph/CodeGraph": codeGraphEntry,
       },
       plugins: [
         { id: "workspace-stub", module: "cordis:workspace-stub", enabled: true },

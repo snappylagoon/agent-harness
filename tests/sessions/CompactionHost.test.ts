@@ -133,6 +133,12 @@ describe("the journal projects an AiContextCompacted record", () => {
     }
   });
 
+  test.each(["short", "failed"] as const)("a %s pass that changed nothing adds no separator", async (outcome) => {
+    const w = await world();
+    await projectCompaction(scopeOf(w, true), recordOf({ outcome, tokensAfter: 900 }));
+    expect(separatorsOfTurn((await w.uow.turns.get(w.turns[2]!.id))!)).toHaveLength(0);
+  });
+
   test("a message with no compaction record adds nothing", async () => {
     const w = await world();
     await projectCompaction(scopeOf(w, true), reply("a9", "plain"));

@@ -92,11 +92,12 @@ async function title(scope: ProjectionScope, run: OperationRun, text: string, ad
 
 /**
  * The record of a compaction pass in the transcript: it adds the Compacted separator of the turn. The block itself is
- * stored by `recordCompactBlock`, before the record names it. A pass that changed nothing and went on adds no line.
+ * stored by `recordCompactBlock`, before the record names it. A pass that changed nothing and
+ * did not succeed adds no line: a failure has its own line.
  */
 export async function projectCompaction(scope: ProjectionScope, message: AiMessage): Promise<SessionTurn["snapshot"]["separators"] | null> {
   const records = aiMessageExtensions(message, AiContextCompactedExtension).filter(
-    (record) => record.outcome !== "short" || record.summaryMessageId !== null || record.shrunkToolUseIds.length > 0,
+    (record) => (record.outcome !== "short" && record.outcome !== "failed") || record.summaryMessageId !== null || record.shrunkToolUseIds.length > 0,
   );
   if (records.length === 0 || !scope.policy.summary || scope.policy.timelineId === null) {
     return null;

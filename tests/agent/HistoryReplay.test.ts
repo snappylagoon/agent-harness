@@ -131,12 +131,12 @@ describe("history replayed to an external harness", () => {
   test("many switches: a turn is summarised once", async () => {
     // The block's answer also reads as a turn summary, so every call gets it.
     const generator = new ScriptedGenerator(block("FIRST BLOCK"));
-    const { host, saved } = session(7);
+    const { host, saved } = session(8);
     let { context } = await replay(generator, contextOf(HISTORY, "now"), host, SMALL);
     await replay(new ScriptedGenerator(answer("unused")), context, host, LARGE);
 
-    // Two more turns, then another harness with a new session.
-    const later = [assistant("a-now", "done"), ...exchange(6), ...exchange(7, "newest")];
+    // Three more turns, then another harness with a new session.
+    const later = [assistant("a-now", "done"), ...exchange(6), ...exchange(7), ...exchange(8, "newest")];
     context = later.reduce(aiAgentContextAppended, context);
     context = AiAgentContextSchema.parse({ ...context, turn: { ...context.turn, messages: [user("then", "Go on.")] }, messages: [...context.messages, user("then", "Go on.")] });
     const before = saved.length;

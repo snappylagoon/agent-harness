@@ -44,6 +44,9 @@ export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
   return (
     <>
       <SidebarHeader {...dragRegionProps(frame, "deep")}>
+        <NewSessionButton fill />
+      </SidebarHeader>
+      <SidebarHeader {...dragRegionProps(frame, "deep")}>
         <div className="flex w-full min-w-0 items-center gap-1" {...dragRegionProps(frame, "deep")}>
           <label className="relative flex min-w-0 flex-1 items-center">
             <SearchIcon className="pointer-events-none absolute left-2 size-4 text-muted-foreground" aria-hidden="true" />
@@ -59,7 +62,6 @@ export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
           </label>
           <SessionFiltersButton projectId={projectId} filters={filters} send={send} />
         </div>
-        <NewSessionButton fill />
       </SidebarHeader>
       <FadeScroll data-slot="sidebar-chats" gutter="auto" className="min-h-0 flex-1 overflow-y-auto">
         {chats}

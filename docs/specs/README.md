@@ -6,6 +6,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [External harness context: memories and skills only](2026-12-29-external-harness-context.md) | Approved plan, proposed 2026-12-29, not built: an external harness gets instructions, inline skills, recalled memory, notes and the catalogue-picked skill suggestions, with no history replay or replay compaction (behind `compaction.context.options.replay_history`, default off); a skill's tools load only when the skill is loaded |
 | [Turn cost breakdown](2026-12-28-turn-cost-breakdown.md) | Built 2026-12-28 (how it works: [PRICING.md](../PRICING.md#a-turns-total)): every turn's total includes compaction, turn summaries, memory and embeddings, by category; not run with a real provider |
 | [Compaction and turn summaries for every session](2026-12-28-compaction-for-every-session.md) | Built (steps 8 and 9 on branch `compaction-b`): one `Compact` state machine for every session, two trigger modes (95% of the window or every N tokens), long turns summarized once with their memories and fed into compaction, UI changes, tests on real Haiku with a 16k window |
 | [Agent Harness SDK and Plugin Architecture Consolidation](2026-12-28-sdk-plugin-consolidation.md) | Approved plan, implementation in progress |

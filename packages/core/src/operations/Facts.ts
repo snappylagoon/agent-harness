@@ -15,12 +15,13 @@ import { promptTokens } from "../TextTokens";
 import type { AiUsage } from "../generation/Result";
 import type { AiMessage } from "../Messages";
 import type { AiPrompt } from "../Prompt";
-import { AiOperationInputError, idOf, messagesOf, neutral, transcript } from "./Inputs";
+import { AiOperationInputError, idOf, messagesOf, neutral } from "./Inputs";
 import type { AiOperationInput, AiRedact } from "./Inputs";
 import { FACT_EXTRACTION_PROMPT, systemOf } from "./Prompts";
 import { AiFactSchema, AiFactsSchema } from "./Results";
 import type { AiFact, AiFacts } from "./Results";
 import { OPERATIONS } from "./Names";
+import { addedUsage, partsThatFit } from "./Parts";
 import { callerOf, readingOf, refused } from "./Support";
 import { AiErrorCode } from "../ErrorCodes";
 
@@ -212,7 +213,13 @@ export async function factExtraction(
   const found: FactItem[] = [];
   let usage: AiUsage | null = null;
   let answeredBy = address;
-  for (const part of await partsThatFit(address, messages, rules, options)) {
+  const parts = await partsThatFit(address, messages, {
+    client: options.client,
+    reading: readingOf(options),
+    reply: Number(OPERATIONS["memory.extract"].defaults.maxOutputTokens ?? 0),
+    fixedTokens: promptTokens(`${rules.system}\n${rules.blocks}`),
+  });
+  for (const part of parts) {
     const answered = await structured(address, `${rules.blocks}<conversation>\n${part}\n</conversation>`, ItemsShape, {
       system: rules.system,
       defaults: OPERATIONS["memory.extract"].defaults,
@@ -226,71 +233,8 @@ export async function factExtraction(
       return answered;
     }
     found.push(...answered.value.facts);
-    usage = usage === null ? answered.usage : addedUsage(usage, answered.usage);
+    usage = addedUsage(usage, answered.usage);
     answeredBy = answered.address;
   }
   return AiFactsSchema.parse({ items: rules.keep(found), usage, address: answeredBy, caller: who });
-}
-
-function addedUsage(a: AiUsage, b: AiUsage): AiUsage {
-  return {
-    inputTokens: a.inputTokens + b.inputTokens,
-    outputTokens: a.outputTokens + b.outputTokens,
-    cacheReadTokens: a.cacheReadTokens + b.cacheReadTokens,
-    cacheWriteTokens: a.cacheWriteTokens + b.cacheWriteTokens,
-    units: [],
-  };
-}
-
-/** Schema, preamble and tags around the input. */
-const CALL_OVERHEAD_TOKENS = 1_000;
-const MIN_PART_TOKENS = 500;
-const CHARS_PER_TOKEN = 3;
-
-/**
- * The transcript in parts that each fit the model's input limit, cut between messages. A very long turn gives more
- * than one part; a single message larger than a part is shortened. A model with no known limit gets one part.
- */
-async function partsThatFit(
-  address: string,
-  messages: readonly AiMessage[],
-  rules: FactRules,
-  options: FactExtractionOptions,
-): Promise<string[]> {
-  const reading = readingOf(options);
-  const whole = transcript(messages, reading);
-  const found = await options.client?.capabilities(address);
-  const input = found === undefined || isAiCallError(found) ? undefined : found.input;
-  const window = input?.maxPromptTokens ?? input?.maxTokens;
-  if (window === undefined || window === null) {
-    return [whole];
-  }
-  const reply = Number(OPERATIONS["memory.extract"].defaults.maxOutputTokens ?? 0);
-  const room = Math.max(MIN_PART_TOKENS, window - reply - promptTokens(`${rules.system}\n${rules.blocks}`) - CALL_OVERHEAD_TOKENS);
-  if (promptTokens(whole) <= room) {
-    return [whole];
-  }
-  const parts: string[] = [];
-  let lines: string[] = [];
-  let spent = 0;
-  for (const message of messages) {
-    let line = transcript([message], reading);
-    if (line === "") continue;
-    let cost = promptTokens(line);
-    if (cost > room) {
-      line = shown(line, room * CHARS_PER_TOKEN);
-      cost = Math.min(room, promptTokens(line));
-    }
-    if (spent + cost > room && lines.length > 0) {
-      parts.push(lines.join("\n"));
-      lines = [];
-      spent = 0;
-    }
-    lines.push(line);
-    spent += cost;
-  }
-  if (lines.length > 0) {
-    parts.push(lines.join("\n"));
-  }
-  return parts;
 }

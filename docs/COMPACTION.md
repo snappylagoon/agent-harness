@@ -51,7 +51,8 @@ The states are in `compaction/Machine.ts`.
    A turn that has a summary is not summarised again. A running turn that is compacted again sends its stored summary and only
    the new steps. The call reads each tool result up to the model's input limit in characters, shared by all results, from
    2,000 to 16,000 characters each. A memory that names no source message gets one correction and is then dropped; the
-   summary is kept.
+   summary is kept. A turn that is too large for the model of the call is read in parts, cut between messages. Each later
+   part updates the summary of the parts before it.
 4. **The block.** `compactBlock` reads the previous block and, for each old turn, its first message, its summary and its last
    message. The active memories of those turns are copied into the block as data. A failed call gets one second attempt.
    The user messages kept word for word take at most a third of `block_max_tokens`, newest first. Each is kept once. The

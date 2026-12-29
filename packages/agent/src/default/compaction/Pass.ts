@@ -382,7 +382,7 @@ export async function compactionPass(context: AiAgentContext, io: CompactionIo, 
       return;
     }
     const previous = call.previousThroughMessageId === null ? null : (stored.get(call.turnId)?.content ?? null);
-    const result = await summarizeTurn({ messages: call.messages, previousSummary: previous, known, extractMemories: extract }, run());
+    const result = await summarizeTurn({ messages: call.messages, previousSummary: previous, known, extractMemories: extract, tokenFactor: factor }, run());
     if (!result.ok) {
       failures.push({ turnId: call.turnId, ...reasonOf(result) });
       return;

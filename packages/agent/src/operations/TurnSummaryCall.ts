@@ -22,6 +22,8 @@ export type TurnSummaryRequest = {
   readonly known?: readonly string[];
   /** false: ask for the summary only, also when memory is on (the after-turn job still runs). */
   readonly extractMemories?: boolean;
+  /** Provider tokens for one local token, from the usage of the running turn. */
+  readonly tokenFactor?: number;
 };
 
 function memoryRules(request: TurnSummaryRequest, run: StandaloneRun): TurnSummaryInput["memories"] {
@@ -65,7 +67,7 @@ export async function summarizeTurn(request: TurnSummaryRequest, run: Standalone
     messages: request.messages.filter((message) => message.role.sent),
     previousSummary: request.previousSummary ?? null,
     memories: memoryRules(request, run),
-    extra: { toolResultChars },
+    extra: { toolResultChars, ...(request.tokenFactor === undefined ? {} : { tokenFactor: request.tokenFactor }) },
   };
   const outcome = await runOperation<TurnSummaryInput, AiTurnSummary>(
     { id, skip: (given) => (given.messages.length === 0 ? OperationSkipReason.NoInput : null) },

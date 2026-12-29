@@ -89,7 +89,8 @@ export function chatPieces(
 
 const BLOCK_REASONING = "reasoning";
 const BLOCK_TEXT = "text";
-const BLOCK_TOOL = "tool";
+type ToolCallDelta = NonNullable<ChatStreamChunk["choices"][number]["delta"]["tool_calls"]>[number];
+type ToolCallState = { toolUseId: string | null; name: string | null; pendingArguments: string[]; index: number | null };
 
 function stopReasonOf(finish: string, providerStop: string | undefined): AiStopReason {
   switch (finish) {
@@ -107,6 +108,7 @@ function stopReasonOf(finish: string, providerStop: string | undefined): AiStopR
 export class ChunkDeltas {
   private next = 0;
   private open: { readonly kind: string; readonly index: number } | null = null;
+  private readonly toolCalls = new Map<number, ToolCallState>();
 
   chunk(chunk: ChatStreamChunk, providerStop?: string): AiDelta[] | AiCallError {
     if (chunk.error !== undefined) {
@@ -130,18 +132,20 @@ export class ChunkDeltas {
         deltas.push(AiTextDeltaSchema.parse({ index: this.block(BLOCK_TEXT, deltas), text: delta.content }));
       }
       for (const call of delta.tool_calls ?? []) {
-        const kind = `${BLOCK_TOOL}:${call.index}`;
-        const opening = this.open?.kind !== kind;
-        const index = this.block(kind, deltas);
-        if (opening) {
-          deltas.push(AiToolUseStartSchema.parse({ index, toolUseId: call.id, name: call.function?.name }));
-        }
-        if (call.function?.arguments !== undefined) {
-          deltas.push(AiToolUseInputDeltaSchema.parse({ index, partialJson: call.function.arguments }));
-        }
+        this.toolCall(call, deltas);
       }
       if (choice.finish_reason !== null && choice.finish_reason !== undefined) {
+        if ([...this.toolCalls.values()].some((call) => call.index === null)) {
+          return aiCallError({
+            kind: AiCallErrorKind.Request,
+            code: AiErrorCode.StreamError,
+            message: "the model stream ended with a tool call missing its id or name",
+            retryable: false,
+          });
+        }
         this.close(deltas);
+        this.closeToolCalls(deltas);
+        this.toolCalls.clear();
         deltas.push(AiMessageStopSchema.parse({ stopReason: stopReasonOf(choice.finish_reason, providerStop) }));
       }
     }
@@ -149,6 +153,41 @@ export class ChunkDeltas {
       deltas.push(AiUsageFrameSchema.parse({ usage: usageFromChat(chunk.usage) }));
     }
     return deltas;
+  }
+
+  private toolCall(call: ToolCallDelta, deltas: AiDelta[]): void {
+    let state = this.toolCalls.get(call.index);
+    if (state === undefined) {
+      state = { toolUseId: null, name: null, pendingArguments: [], index: null };
+      this.toolCalls.set(call.index, state);
+    }
+    if (call.id !== undefined && call.id !== "") state.toolUseId = call.id;
+    const name = call.function?.name;
+    if (name !== undefined && name !== "") state.name = name;
+    const partialJson = call.function?.arguments;
+    if (state.index === null) {
+      if (partialJson !== undefined) state.pendingArguments.push(partialJson);
+      if (state.toolUseId === null || state.name === null) return;
+      this.close(deltas);
+      state.index = this.take();
+      deltas.push(AiToolUseStartSchema.parse({ index: state.index, toolUseId: state.toolUseId, name: state.name }));
+      for (const buffered of state.pendingArguments) {
+        deltas.push(AiToolUseInputDeltaSchema.parse({ index: state.index, partialJson: buffered }));
+      }
+      state.pendingArguments = [];
+      return;
+    }
+    if (partialJson !== undefined) {
+      deltas.push(AiToolUseInputDeltaSchema.parse({ index: state.index, partialJson }));
+    }
+  }
+
+  private closeToolCalls(deltas: AiDelta[]): void {
+    for (const call of this.toolCalls.values()) {
+      if (call.index !== null) {
+        deltas.push(AiContentStopSchema.parse({ index: call.index }));
+      }
+    }
   }
 
   private block(kind: string, deltas: AiDelta[]): number {

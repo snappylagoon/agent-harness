@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { callErrorOfChat, callErrorOfChunk, chatPieces } from "@agent-harness/core/converters/Boundary";
+import { ChunkDeltas, callErrorOfChat, callErrorOfChunk, chatPieces } from "@agent-harness/core/converters/Boundary";
+import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { ChatErrorType, chatError } from "@agent-harness/core/converters/Converter";
 import type { ChatStreamChunk } from "@agent-harness/core/converters/Converter";
 import { AiCallErrorKind } from "@agent-harness/core/Errors";
@@ -37,5 +38,51 @@ describe("chatPieces", () => {
     expect(items).toHaveLength(2);
     expect(items[0]).toMatchObject({ providerStop: "end_turn", cacheWrite1hTokens: 4 });
     expect(items[1]).toMatchObject({ code: "stream_error", status: 500 });
+  });
+});
+
+describe("streamed tool-call metadata", () => {
+  test("buffers arguments until a later chunk supplies the id and name", () => {
+    const stream = new ChunkDeltas();
+    expect(stream.chunk(chunkOf({ tool_calls: [{ index: 0, function: { arguments: '{"q":' } }] }))).toEqual([]);
+    expect(stream.chunk(chunkOf({ tool_calls: [{ index: 0, id: "call-1", function: { name: "search", arguments: '"term"}' } }] }))).toEqual([
+      { kind: "tool_use_start", index: 0, toolUseId: "call-1", name: "search" },
+      { kind: "tool_use_input", index: 0, partialJson: '{"q":' },
+      { kind: "tool_use_input", index: 0, partialJson: '"term"}' },
+    ]);
+    expect(stream.chunk(chunkOf({}, { choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] }))).toMatchObject([
+      { kind: "content_stop", index: 0 },
+      { kind: "message_stop" },
+    ]);
+  });
+
+  test("keeps interleaved tool-call arguments on their original blocks", () => {
+    const stream = new ChunkDeltas();
+    expect(stream.chunk(chunkOf({ tool_calls: [{ index: 0, id: "call-0", function: { name: "first", arguments: "{" } }] }))).toMatchObject([
+      { kind: "tool_use_start", index: 0, toolUseId: "call-0", name: "first" },
+      { kind: "tool_use_input", index: 0, partialJson: "{" },
+    ]);
+    expect(stream.chunk(chunkOf({ tool_calls: [{ index: 1, id: "call-1", function: { name: "second", arguments: "{}" } }] }))).toMatchObject([
+      { kind: "tool_use_start", index: 1, toolUseId: "call-1", name: "second" },
+      { kind: "tool_use_input", index: 1, partialJson: "{}" },
+    ]);
+    expect(stream.chunk(chunkOf({ tool_calls: [{ index: 0, function: { arguments: "}" } }] }))).toEqual([
+      { kind: "tool_use_input", index: 0, partialJson: "}" },
+    ]);
+    expect(stream.chunk(chunkOf({}, { choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] }))).toMatchObject([
+      { kind: "content_stop", index: 0 },
+      { kind: "content_stop", index: 1 },
+      { kind: "message_stop" },
+    ]);
+  });
+
+  test("returns a stream error when tool-call metadata never arrives", () => {
+    const stream = new ChunkDeltas();
+    expect(stream.chunk(chunkOf({ tool_calls: [{ index: 0, function: { arguments: "{}" } }] }))).toEqual([]);
+    expect(stream.chunk(chunkOf({}, { choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] }))).toMatchObject({
+      kind: AiCallErrorKind.Request,
+      code: AiErrorCode.StreamError,
+      retryable: false,
+    });
   });
 });

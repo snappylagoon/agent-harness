@@ -19,7 +19,7 @@ import { pluginTurnTools } from "../../packages/host/src/PluginTurnTools";
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const root = AiCallerSchema.parse({ id: "root" });
-const SAMPLE_MODULE = join(import.meta.dir, "../../plugins/capability-sample/src/Sample.ts").replaceAll("\\", "/");
+const SAMPLE_MODULE = Bun.resolveSync("@agent-harness/plugin-capability-sample/Sample", import.meta.dir).replaceAll("\\", "/");
 const ALLOW = [PluginCapability.HooksGate, PluginCapability.TurnTools, `${PluginCapability.Data}:${SampleIds.Collection}`];
 const OTHER_TOOL = "file_read";
 

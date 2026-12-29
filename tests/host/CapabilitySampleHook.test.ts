@@ -33,7 +33,7 @@ beforeEach(() => {
 
 const TOKEN = SampleSecret.Prefix + "A".repeat(16);
 const AWS_KEY = "AKIA" + "C".repeat(16);
-const SAMPLE_MODULE = "../../plugins/capability-sample/src/Sample.ts";
+const SAMPLE_MODULE = import.meta.resolve("@agent-harness/plugin-capability-sample/Sample");
 const SAMPLE_ROW = { id: SamplePlugin.Name, module: SAMPLE_MODULE };
 const GATE_ALLOW = [PluginCapability.HooksGate, PluginCapability.TurnTools];
 const DATA_ALLOW = `${PluginCapability.Data}:${SampleIds.Collection}`;

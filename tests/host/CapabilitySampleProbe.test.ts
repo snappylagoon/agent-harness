@@ -37,7 +37,7 @@ beforeAll(async () => {
   grants = new PluginGrants({ withStore: async () => undefined, plugins, now: () => 5, audit });
   kernel = await bootHarness({
     plugins: [
-      { id: Probe, module: pathToFileURL(join(import.meta.dir, "../../plugins/capability-sample/src/Probe.ts")).href },
+      { id: Probe, module: import.meta.resolve("@agent-harness/plugin-capability-sample/Probe") },
       { id: LEGACY, module: "held:legacy" },
     ],
     modules: { "held:legacy": legacy },

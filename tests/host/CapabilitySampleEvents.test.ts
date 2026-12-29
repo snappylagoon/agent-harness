@@ -9,13 +9,13 @@ import type { BusEvent } from "@agent-harness/event-bus";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import { PluginCapability } from "@agent-harness/kernel";
-import type { IPluginEventView } from "@agent-harness/kernel";
+import type { IEventsService, IPluginEventView } from "@agent-harness/kernel";
 
 import { SampleEvent, SampleIds, SamplePlugin } from "@agent-harness/plugin-capability-sample/Names";
 import { pluginTurnTools } from "../../packages/host/src/PluginTurnTools";
 
 
-const SAMPLE_MODULE = join(import.meta.dir, "../../plugins/capability-sample/src/Sample.ts").replaceAll("\\", "/");
+const SAMPLE_MODULE = Bun.resolveSync("@agent-harness/plugin-capability-sample/Sample", import.meta.dir).replaceAll("\\", "/");
 const ALLOW = [
   PluginCapability.HooksGate,
   PluginCapability.TurnTools,
@@ -64,7 +64,7 @@ const callTool = async (input: Record<string, unknown>) => {
     await plugged.runtime?.aclose?.();
   }
 };
-const service = () => (host.kernel.root as unknown as { pluginEvents: { subscribe(plugin: string, topics: string[], on: (e: IPluginEventView) => void): () => void } }).pluginEvents;
+const service = () => (host.kernel.root as unknown as { pluginEvents: IEventsService }).pluginEvents;
 
 describe("capability sample: the plugin events", () => {
   test("E9a mounting the sample puts exactly one changed event on the bus", async () => {
@@ -98,7 +98,8 @@ describe("capability sample: the plugin events", () => {
 
   test("E7 a subscriber to the sample pattern gets a frozen copy; changing it does not change the bus copy", async () => {
     const seen: IPluginEventView[] = [];
-    const stop = service().subscribe(SamplePlugin.Name, [SampleEvent.Pattern], (event) => seen.push(event));
+    const after = await (await host.bus()).head();
+    const stop = service().subscribe(SamplePlugin.Name, [SampleEvent.Pattern], (event) => seen.push(event), { after });
     try {
       await callTool({ text: NOTE_TEXT });
       const deadline = Date.now() + 10_000;

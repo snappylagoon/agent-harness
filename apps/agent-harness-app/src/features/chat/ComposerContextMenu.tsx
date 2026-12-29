@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import type { ReactNode } from "react";
 import { XIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { WhilePaneVisible } from "../layout/PaneGeometry";
 import { SlotEntry, useSlot } from "../../slots/Slot";
 import { UiSlot } from "../../slots/Slots";
 import type { ComposerMenuSlotContext, ComposerPanel, Contribution } from "../../slots/Slots";
@@ -40,6 +41,8 @@ export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picke
   const [selected, select] = useState<Contribution<typeof UiSlot.ChatComposerContextMenu> | null>(null);
   const active = selected !== null && modules.includes(selected) ? selected : undefined;
   const [context, setContext] = useState<HTMLDivElement | null>(null);
+  // Hiding the chat detaches refs. Keeping the node keeps the queue panel, and its state, mounted.
+  const holdContext = useCallback((node: HTMLDivElement | null) => { if (node !== null) setContext(node); }, []);
   const held = heldOfMenu(menu);
   const holds = held !== null && ask !== null && ask.askId === held.askId;
   const card = (): ReactNode => {
@@ -70,7 +73,9 @@ export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picke
       <SlotEntry key={active.id} entry={active} ctx={ctx} position={{ index: modules.indexOf(active), count: modules.length }} />
     </div>,
   }) : null;
+  // The one visibility rule of the menu: everything below, portaled or not, shows and acts only while its own chat is on screen.
   return (
+    <WhilePaneVisible>
     <div className="relative">
       {queue != null && !showsPicker(menu) && panel === undefined && modulePanel === null && context !== null ? (
         <ComposerContextMenuPanel anchor={context} label="Message queue" bounded>
@@ -80,7 +85,7 @@ export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picke
       {showsPicker(menu) ? picker : null}
       {panel === undefined ? null : renderPanel(panel)}
       {modulePanel}
-      <div ref={setContext} data-slot="chat-composer-context-menu" data-menu={menu.kind} className="absolute inset-x-0 bottom-full z-20 mb-2 flex max-h-[50dvh] flex-col gap-2 overflow-y-auto rounded-(--composer-radius) bg-popover p-2 text-popover-foreground shadow-md ring-1 ring-foreground/10 [&:not(:has(>:not([hidden])))]:invisible [&:not(:has(>:not([hidden])))]:p-0">
+      <div ref={holdContext} data-slot="chat-composer-context-menu" data-menu={menu.kind} className="absolute inset-x-0 bottom-full z-20 mb-2 flex max-h-[50dvh] flex-col gap-2 overflow-y-auto rounded-(--composer-radius) bg-popover p-2 text-popover-foreground shadow-md ring-1 ring-foreground/10 [&:not(:has(>:not([hidden])))]:invisible [&:not(:has(>:not([hidden])))]:p-0">
       {holds ? <div hidden={menu.kind === MenuKind.Picker}>{card()}</div> : null}
       {notices}
       {modules.length === 0 ? null : <div className="flex flex-wrap gap-1">
@@ -91,5 +96,6 @@ export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picke
       {notes.map((entry, index) => <SlotEntry key={entry.id} entry={entry} ctx={entryCtx} position={{ index, count: notes.length }} />)}
       </div>
     </div>
+    </WhilePaneVisible>
   );
 }

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { keys } from "../../client/Query";
 import type { ComposerBoxHandle } from "../editor/Controller";
 import { useClient } from "../../client/ClientProvider";
+import { useDockPanelVisible } from "../layout/PaneGeometry";
 import { notifyProblem, notifySuccess } from "../../lib/Toast";
 import { DICTATION_CHORD, chordOf } from "../layout/Keymap";
 import { createWebAudioSource, browserWebAudioDeps } from "./WebAudioSource";
@@ -72,9 +73,10 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<Co
   const model = useVoicePrefs().model;
   const status = useQuery({ queryKey: keys.speech.status(model), queryFn: () => client.speech.status({ model }), staleTime: 60_000, refetchOnWindowFocus: false, retry: false, refetchInterval: (query) => (query.state.data?.modelState.state === SpeechModelState.Downloading ? DOWNLOAD_POLL_MS : false) });
   const readOnly = options.readOnly === true;
+  const visible = useDockPanelVisible();
 
-  const latest = useRef({ sessionId, options, engine });
-  latest.current = { sessionId, options, engine };
+  const latest = useRef({ sessionId, options, engine, visible });
+  latest.current = { sessionId, options, engine, visible };
 
   const [resolved, setResolved] = useState<{ capability: DictationCapability; controller: DictationController | null } | null>(null);
   const targetRef = useRef<CommitTarget | null>(null);
@@ -189,7 +191,7 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<Co
   }, [controller]);
 
   const begin = useCallback((): Promise<boolean> => {
-    if (controller === null || !controller.getView().canStart || latest.current.options.readOnly === true) return Promise.resolve(false);
+    if (controller === null || !controller.getView().canStart || latest.current.options.readOnly === true || !latest.current.visible) return Promise.resolve(false);
     const box = textareaRef.current;
     targetRef.current?.begin(box?.selectionStart ?? latest.current.options.getDraft().length);
     startedIn.current = latest.current.sessionId;
@@ -257,6 +259,11 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<Co
   useEffect(() => {
     if (readOnly) void controller?.cancel();
   }, [readOnly, controller]);
+
+  // A hidden chat does not keep the microphone. Stop, not cancel: what was said still reaches its draft.
+  useEffect(() => {
+    if (!visible) void controller?.stop();
+  }, [visible, view.canStop, controller]);
 
   return useMemo(() => {
     const decided = decideDictationButton(raw, resolved?.capability ?? null);

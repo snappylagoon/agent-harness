@@ -8,6 +8,7 @@ import { DEMO_PHRASE } from "@agent-harness/app/demo/Speech";
 import { AudioSourceErrorKind, AudioSourceKind } from "@agent-harness/app/features/dictation/AudioSource";
 import type { AudioSource } from "@agent-harness/app/features/dictation/AudioSource";
 import { DictationButton } from "@agent-harness/app/features/dictation/DictationButton";
+import { PanelGeometry } from "@agent-harness/app/features/layout/PaneGeometry";
 import type { DictationTimers } from "@agent-harness/app/features/dictation/DictationController";
 import { NO_SPEECH_CLEAR_MS } from "@agent-harness/app/features/dictation/DictationState";
 import { createFakeAudioSource } from "@agent-harness/app/features/dictation/FakeAudioSource";
@@ -77,10 +78,13 @@ async function world(options: { download?: boolean; env?: Partial<typeof WINDOWS
     now: () => clock.t,
     clipboard: { writeText: async (text) => void copied.push(text) },
   };
-  const ui = (sessionId: string) => (
+  const queries = createQueryClient();
+  const ui = (sessionId: string, visible = true) => (
     <ClientProvider value={{ client: demo.client, mode: "demo", label: "Fixture" }}>
-      <QueryClientProvider client={createQueryClient()}>
-        <Harness sessionId={sessionId} deps={deps} {...(options.readOnly === undefined ? {} : { readOnly: options.readOnly })} onOpenSettings={() => settings.push("open")} />
+      <QueryClientProvider client={queries}>
+        <PanelGeometry.Provider value={{ visible, revision: 0 }}>
+          <Harness sessionId={sessionId} deps={deps} {...(options.readOnly === undefined ? {} : { readOnly: options.readOnly })} onOpenSettings={() => settings.push("open")} />
+        </PanelGeometry.Provider>
       </QueryClientProvider>
     </ClientProvider>
   );
@@ -293,4 +297,13 @@ test("a read-only composer cannot dictate", async () => {
   fireEvent.keyDown(w.box, { key: "v", ctrlKey: true, altKey: true });
   await new Promise((done) => setTimeout(done, 50));
   expect(w.source.startCalls).toHaveLength(0);
+});
+
+test("hiding the chat stops the recording, and what was said reaches its draft", async () => {
+  const w = await world();
+  await w.ready();
+  await w.record();
+  w.view.rerender(w.ui("s1", false));
+  await w.until("idle");
+  await waitFor(() => expect(w.box.value).toContain(DEMO_PHRASE));
 });

@@ -1,5 +1,5 @@
 import { TriangleAlertIcon } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Link } from "../router/Router";
@@ -18,8 +18,11 @@ type Props = {
 
 export function EntryPlaceholder({ id, reason, crashed = false }: Props) {
   const owner = ownerOf(id) ?? id;
+  // One crash is counted once: the effect runs again when a hidden chat is shown.
+  const recorded = useRef<string | null>(null);
   useEffect(() => {
-    if (crashed) {
+    if (crashed && recorded.current !== id) {
+      recorded.current = id;
       recordCrash(id);
     }
   }, [crashed, id]);

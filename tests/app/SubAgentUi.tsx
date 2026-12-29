@@ -225,20 +225,20 @@ export function subAgentTests(): void {
     test("openSubAgentMenu opens the menu of the session on screen", async () => {
       const ui = await swarm();
       await waitFor(() => chipOf(ui, /4 subagents/));
-      openSubAgentMenu();
+      openSubAgentMenu(ui.sessionId);
       await waitFor(() => body().getByRole("dialog", { name: "Subagents" }));
     });
 
     test("the open_delegates client action of the /delegates command is wired to the menu", async () => {
       const ui = await swarm();
       await waitFor(() => chipOf(ui, /4 subagents/));
-      await HANDLERS[ClientActionId.OpenDelegates]({} as ActionEnv, {});
+      await HANDLERS[ClientActionId.OpenDelegates]({ sessionId: ui.sessionId } as ActionEnv, {});
       await waitFor(() => body().getByRole("dialog", { name: "Subagents" }));
     });
 
     test("it does not leave the menu waiting to open when there are no subagents", async () => {
       const ui = await swarm("hello");
-      openSubAgentMenu();
+      openSubAgentMenu(ui.sessionId);
       await waitFor(() => ui.form.getByRole("button", { name: "Send" }));
       expect(body().queryByRole("dialog", { name: "Subagents" })).toBeNull();
     });

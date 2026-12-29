@@ -1,18 +1,16 @@
 import type { ComponentProps } from "react";
 
 import { Popover, PopoverContent } from "@/components/ui/popover";
-import { useDockPanelVisible } from "../layout/PaneGeometry";
 
 type PanelProps = Pick<ComponentProps<typeof PopoverContent>, "anchor" | "children" | "id" | "initialFocus" | "onMouseDown"> & {
   readonly label: string;
   readonly bounded?: boolean;
 };
 
-/** Portaled out of its pane, so hiding the tab does not hide it: it closes itself. */
+/** Portaled out of its pane. Render it inside `ComposerContextMenu`, which hides it with the chat. */
 export function ComposerContextMenuPanel({ label, initialFocus = false, bounded, ...props }: PanelProps) {
-  const visible = useDockPanelVisible();
   return (
-    <Popover open={visible}>
+    <Popover open>
       <PopoverContent
         {...props}
         side="top"

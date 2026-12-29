@@ -1,6 +1,6 @@
 # Code graph
 
-The plugin `code-graph` (`plugins/code-graph/plugin.json`, module `@agent-harness/plugin-code-graph/CodeGraph`) builds and queries a persistent, incremental symbol and call-reference graph over a repository or git worktree family. It is mounted in `config/plugins.yaml`, `apps/agent-harness-api/resources/plugins.desktop.yaml` and `apps/agent-harness-api/src/Modules.ts`, and registers one read-only tool: `code_graph`.
+The plugin `code-graph` (module `@agent-harness/plugin-code-graph/CodeGraph`) builds and queries a persistent, incremental symbol and call-reference graph over a repository or git worktree family. It is mounted in `config/plugins.yaml`, `apps/agent-harness-api/resources/plugins.desktop.yaml` and `apps/agent-harness-api/src/Modules.ts`, and registers one read-only tool: `code_graph`.
 
 ## Store and worktree sharing
 

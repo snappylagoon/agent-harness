@@ -17,7 +17,7 @@ Four collections of the plugin `code-review`, table tier, scopes `session` and `
 
 A review made in a chat is in the scope `session` with the chat's id. A review made with `project_id` is in the scope `project`. Every write leaves a change event (`plugin.code-review.findings.create`), so a reaction on `findings` can post a comment or wake an agent (docs/PLUGIN_DATA.md, "Reactions").
 
-Names: `ReviewState`, `ItemState`, `FindingState`, `FailureClass`, `FindingCategory`, `FindingSeverity` in `plugins/code-review/src/Names.ts`. Import them; do not write the strings.
+Names: `ReviewState`, `ItemState`, `FindingState`, `FailureClass`, `FindingCategory`, `FindingSeverity` in `@agent-harness/plugin-code-review/Names`. Import them; do not write the strings.
 
 ## State machines
 

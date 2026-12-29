@@ -1,8 +1,11 @@
-import { ListFilterIcon } from "lucide-react";
-import { useId } from "react";
+import { ChevronDownIcon, ListFilterIcon } from "lucide-react";
+import { useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ChoiceSelect } from "@/components/ui/choice-select";
+import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { isArchived } from "../sessions/Edit";
 import { useSessionCheckouts } from "../workspaces/ProjectCheckouts";
@@ -35,6 +38,40 @@ function Check({ label, checked, onChange }: { label: string; checked: boolean; 
   );
 }
 
+/** A dialog combobox keeps multi-selection on shared checkboxes, including their keyboard behavior. */
+function FilterChoices({ title, options, chosen, onToggle }: {
+  title: string;
+  options: readonly (readonly [string, string])[];
+  chosen: readonly string[];
+  onToggle: (value: string) => void;
+}) {
+  const id = useId();
+  const search = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const selected = options.filter(([value]) => chosen.includes(value)).map(([, label]) => label);
+  const summary = selected.length === 0 ? "Any" : selected.length === 1 ? selected[0] : `${selected.length} selected`;
+  const terms = query.toLocaleLowerCase().trim().split(/\s+/);
+  const shown = options.filter(([, label]) => terms.every((term) => label.toLocaleLowerCase().includes(term)));
+  return (
+    <Group title={title}>
+      <Popover onOpenChange={(open) => { if (open) setQuery(""); }}>
+        <PopoverTrigger render={<Button type="button" variant="outline" role="combobox" aria-haspopup="dialog" aria-controls={id} aria-label={title} aria-description={selected.join(", ") || "Any"} className="w-full justify-between" />}>
+          <span className="min-w-0 truncate" title={selected.join(", ") || "Any"}>{summary}</span>
+          <ChevronDownIcon aria-hidden="true" className="size-4" />
+        </PopoverTrigger>
+        <PopoverContent id={id} aria-label={`${title} filter`} align="start" initialFocus={search}
+          className="max-h-[min(24rem,var(--available-height))] w-[min(20rem,calc(100vw-2rem))] overflow-hidden">
+          <Input ref={search} className="shrink-0" aria-label={`Search ${title.toLowerCase()} options`} placeholder="Search options" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <div role="group" aria-label={`${title} options`} className="flex min-h-0 flex-col gap-2 overflow-y-auto p-0.5">
+            {shown.map(([value, label]) => <Check key={value} label={label} checked={chosen.includes(value)} onChange={() => onToggle(value)} />)}
+            {shown.length === 0 ? <p role="status" className="py-2 text-muted-foreground">No matching options</p> : null}
+          </div>
+        </PopoverContent>
+      </Popover>
+    </Group>
+  );
+}
+
 /** The options of the open popover, read from the sessions of the scope. Chats and projects offer different groups. */
 function FilterPanel({ projectId, filters, send }: { projectId: string | null; filters: SessionFilters; send: (event: FilterEvent) => void }) {
   const sessions = useScopedSessions(projectId);
@@ -46,9 +83,7 @@ function FilterPanel({ projectId, filters, send }: { projectId: string | null; f
     [...new Set([...chosen, ...values.filter((value): value is string => value !== null && value !== "")])].sort();
   const group = (title: string, key: ListFilterKey, options: readonly (readonly [string, string])[]) =>
     options.length === 0 ? null : (
-      <Group title={title}>
-        {options.map(([value, label]) => <Check key={value} label={label} checked={filters[key].includes(value)} onChange={() => send({ kind: FilterEventKind.Toggled, key, value })} />)}
-      </Group>
+      <FilterChoices title={title} options={options} chosen={filters[key]} onToggle={(value) => send({ kind: FilterEventKind.Toggled, key, value })} />
     );
   const same = (values: readonly string[]) => values.map((value) => [value, value] as const);
   const inProject = projectId !== null;
@@ -56,12 +91,9 @@ function FilterPanel({ projectId, filters, send }: { projectId: string | null; f
     <>
       {group("Status", "statuses", STATUS_OPTIONS)}
       <Group title="Last request">
-        <div className="flex flex-wrap gap-1">
-          {UPDATED_OPTIONS.map(([value, label]) => (
-            <button key={value} type="button" aria-pressed={filters.updated === value} onClick={() => send({ kind: FilterEventKind.UpdatedChosen, updated: value })}
-              className="rounded-md border px-2 py-1 text-xs outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-accent aria-pressed:font-medium">{label}</button>
-          ))}
-        </div>
+        <ChoiceSelect aria-label="Last request" className="w-full" value={filters.updated}
+          options={UPDATED_OPTIONS.map(([value, label]) => ({ value, label }))}
+          onChange={(updated) => send({ kind: FilterEventKind.UpdatedChosen, updated })} />
       </Group>
       {inProject ? group("Branch", "branches", same(distinct(filters.branches, rows.flatMap((row) => [...(checkoutOf(row.id)?.branches ?? [])])))) : null}
       {group("Model", "models", same(distinct(filters.models, rows.map(modelOf))))}

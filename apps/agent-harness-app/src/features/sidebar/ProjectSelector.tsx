@@ -72,7 +72,7 @@ export function ProjectSelector() {
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         {(projects.data ?? []).map((project) => (
-          <DropdownMenuItem key={project.id} aria-current={project.id === current?.id ? "true" : undefined} className="aria-[current=true]:bg-primary/10 aria-[current=true]:font-medium aria-[current=true]:shadow-[inset_2px_0_0_var(--primary)]" aria-label={project.name} aria-description={active.has(project.id) ? workingLabel : undefined} onClick={() => navigate(workspacePath({ kind: LayoutScopeKind.Project, id: project.id }))}>
+          <DropdownMenuItem key={project.id} aria-current={project.id === current?.id ? "true" : undefined} className="aria-[current=true]:bg-primary/10" aria-label={project.name} aria-description={active.has(project.id) ? workingLabel : undefined} onClick={() => navigate(workspacePath({ kind: LayoutScopeKind.Project, id: project.id }))}>
             <span className="flex-1 truncate">{project.name}</span>
             {active.has(project.id) ? <ProjectSpinner /> : null}
           </DropdownMenuItem>

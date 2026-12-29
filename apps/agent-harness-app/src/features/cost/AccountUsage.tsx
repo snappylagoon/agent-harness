@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useAccountUsageDrag } from "./AccountUsageDrag";
 import { Spinner } from "@/components/ui/spinner";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { AccountUsageKind, UsageAccountId, type AccountUsageRow } from "@agent-harness/protocol";
@@ -128,30 +130,21 @@ function AccountRows({ accounts, now }: { accounts: readonly AccountUsageRow[]; 
   const { state, dispatch } = useAccountOrder(accounts);
   const list = useRef<HTMLUListElement>(null);
   const helpId = useId();
-  useEffect(() => () => dispatch({ kind: OrderEvent.Cancel, pointerId: null }), [dispatch]);
+  const drag = useAccountUsageDrag(list, state, dispatch);
   const ordered = orderedAccounts(accounts, state.order);
   const dragging = state.kind === OrderPhase.Dragging;
   return <>
   <p id={helpId} className="sr-only">Drag a handle to reorder accounts. Use Up, Down, Home or End on a handle. Escape cancels a drag.</p>
   <ul ref={list} aria-label="Account usage" className="divide-y"
-    onPointerMove={event => {
-      if (state.kind !== OrderPhase.Dragging || event.pointerId !== state.pointerId) return;
-      const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-account]');
-      if (target !== null && target !== undefined && list.current?.contains(target)) dispatch({ kind: OrderEvent.Over, id: target.dataset.account!, pointerId: event.pointerId });
-      const viewport = list.current?.parentElement;
-      if (viewport !== null && viewport !== undefined) {
-        const bounds = viewport.getBoundingClientRect();
-        if (event.clientY < bounds.top + 32) viewport.scrollTop -= 24;
-        else if (event.clientY > bounds.bottom - 32) viewport.scrollTop += 24;
-      }
-    }}
-    onPointerUp={event => dispatch({ kind: OrderEvent.Drop, pointerId: event.pointerId })}
+    onPointerMove={drag.move}
+    onPointerUp={drag.drop}
     onPointerCancel={event => dispatch({ kind: OrderEvent.Cancel, pointerId: event.pointerId })}
     onLostPointerCapture={event => dispatch({ kind: OrderEvent.Cancel, pointerId: event.pointerId })}
     onKeyDown={event => { if (event.key === "Escape" && dragging) { event.preventDefault(); event.stopPropagation(); dispatch({ kind: OrderEvent.Cancel, pointerId: null }); } }}>
-    {ordered.map((account, index) => <li key={account.id} className="flex gap-2 py-3" data-account={account.id} data-dragging={dragging && state.id === account.id ? "" : undefined} style={{ opacity: dragging && state.id === account.id ? 0.6 : 1 }}>
-      <Tip label={`Reorder ${account.name}`}><Button variant="ghost" size="icon-sm" data-slot="account-usage-handle" aria-label={`Reorder ${account.name}`} aria-describedby={helpId}
-        onPointerDown={event => { if (event.button !== 0 || state.kind !== OrderPhase.Idle) return; event.preventDefault(); event.currentTarget.focus(); list.current?.setPointerCapture(event.pointerId); dispatch({ kind: OrderEvent.Start, id: account.id, pointerId: event.pointerId }); }}
+    {ordered.map((account, index) => <li key={account.id} className="relative flex gap-2 py-3" data-account={account.id} data-dragging={dragging && state.id === account.id ? "" : undefined} style={{ opacity: dragging && state.id === account.id ? 0.6 : 1 }}>
+      {dragging && state.target !== null && (state.target.before === account.id || (state.target.before === null && index === ordered.length - 1)) ? <span aria-hidden="true" data-slot="account-usage-drop-marker" className={`pointer-events-none absolute inset-x-0 z-10 h-0.5 bg-primary ${state.target.before === null ? "bottom-0" : "top-0"}`} /> : null}
+      <Tip label={`Reorder ${account.name}`}><Button variant="ghost" size="icon-sm" className="size-(--chrome-control-height) cursor-grab touch-none active:cursor-grabbing" aria-label={`Reorder ${account.name}`} aria-describedby={helpId}
+        onPointerDown={event => drag.start(event, account.id)}
         onKeyDown={event => {
           const to = event.key === "ArrowUp" ? index - 1 : event.key === "ArrowDown" ? index + 1 : event.key === "Home" ? 0 : event.key === "End" ? ordered.length - 1 : null;
           if (to !== null) { event.preventDefault(); dispatch({ kind: OrderEvent.Move, id: account.id, to }); }
@@ -159,6 +152,7 @@ function AccountRows({ accounts, now }: { accounts: readonly AccountUsageRow[]; 
       <AccountDetails account={account} now={now} />
     </li>)}
   </ul>
+  {dragging ? createPortal(<div ref={drag.ghost} style={{ transform: drag.ghostTransform }} aria-hidden="true" inert data-slot="account-usage-drag-ghost" className="pointer-events-none fixed left-0 top-0 z-[100] rounded border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-lg">{accounts.find(account => account.id === state.id)?.name}</div>, document.body) : null}
   <span role="status" className="sr-only">{dragging ? `Moving ${accounts.find(account => account.id === state.id)?.name ?? "account"}` : ""}</span>
   </>;
 }
@@ -168,7 +162,7 @@ export function AccountUsagePanel() {
   const now = useResetCountdown(query.data?.accounts, refresh.mutate, query.isFetching || refresh.isPending);
   return <section aria-label="Account usage and balances" data-slot="account-usage-panel">
     <header data-slot="account-usage-header" className="flex shrink-0 items-center justify-between gap-3 border-b px-3"><h3 className="truncate text-sm font-medium">Usage <span className="font-normal text-muted-foreground">· all accounts</span></h3><Tip label="Refresh account usage"><Button variant="ghost" size="icon-sm" aria-label="Refresh account usage" disabled={query.isFetching || refresh.isPending} onClick={() => refresh.mutate()}><Spinner decorative icon={RefreshCwIcon} spinning={query.isFetching || refresh.isPending} /></Button></Tip></header>
-    <div data-slot="account-usage-content" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3">
+    <div data-slot="account-usage-content" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 [overflow-anchor:none]">
       {query.isPending ? <p role="status" className="py-3 text-sm text-muted-foreground">Reading account usage…</p> : query.data === undefined ? <p role="alert" className="py-3 text-sm text-muted-foreground">Could not read account usage. Try Refresh.</p> : <AccountRows accounts={query.data.accounts} now={now} />}
       {refresh.isError ? <p role="alert" className="pb-2 text-xs text-destructive">Refresh failed. Showing the previous snapshot.</p> : null}
     </div>

@@ -526,6 +526,8 @@ export const AiOperationStartedEvent = defineEvent(K.OperationStarted, {
   runId: z.string().min(1),
   operation: z.string().min(1),
   trigger: z.string().min(1),
+  /** How many calls of this operation start together, for progress. */
+  count: z.number().int().min(1).optional(),
 });
 
 export const AiOperationCompletedEvent = defineEvent(K.OperationCompleted, operationRun);

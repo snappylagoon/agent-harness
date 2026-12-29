@@ -33,7 +33,7 @@ import type { AiToolCall } from "../tools/Call";
 import { availableSkills, onDemand, skillsByName, visibleSkills } from "../skills/Listing";
 import { callsOf } from "./Calls";
 import { withCatalog, withSkillsNote } from "./Catalog";
-import { cutToolResults, dedupeSkillParts } from "../engine/Shrink";
+import { KEEP_CHARS, cutToolResults, dedupeSkillParts } from "../engine/Shrink";
 import { AiCheckpointSchema, type AiCheckpoint, KEPT_LEAD, SUMMARY_LEAD } from "./Checkpoint";
 import { STEP, AiContextCompactedExtension, type AiContextCompacted, AiGeneratedExtension, AiSummarizedExtension, compactionsOf, hiddenIds, recalledIn, summariesOf } from "./Messages";
 import { AiDecimalSchema, decimalAdd } from "./Money";
@@ -278,7 +278,7 @@ export function aiAgentContextSentMessages(
   }
   const compactions = compactionsOf(context.messages);
   const checkpoints = appliedCheckpoints(context, compactions);
-  const shrunk = new Set(compactions.flatMap((one) => one.shrunkToolUseIds));
+  const shrunk = shrunkResults(compactions);
   for (const [checkpointId, made] of checkpoints) {
     const first = context.messages.find((message) => message.id !== null && made.covers.has(message.id))?.id ?? null;
     if (first !== null) {
@@ -300,6 +300,17 @@ export function aiAgentContextSentMessages(
     }
   }
   return compactions.some((one) => one.dedupedSkills) ? dedupeSkillParts(shown) : shown;
+}
+
+/** The characters kept of each cut tool result; a later record wins. */
+function shrunkResults(compactions: readonly AiContextCompacted[]): ReadonlyMap<string, number> {
+  const found = new Map<string, number>();
+  for (const one of compactions) {
+    for (const id of one.shrunkToolUseIds) {
+      found.set(id, one.shrunkKeepChars[id] ?? KEEP_CHARS);
+    }
+  }
+  return found;
 }
 
 type AppliedCheckpoint = { readonly covers: ReadonlySet<string>; readonly message: AiMessage; readonly checkpoint: AiCheckpoint };
@@ -332,16 +343,75 @@ function appliedCheckpoints(
     }
     const said = checkpoint.kept.map((one) => saidBlock(one.id, one.text));
     const kept = said.length > 0 ? `\n\n${KEPT_LEAD}\n\n${said.join("\n\n")}` : "";
-    const message = aiMessageFromText(AiRole.USER, `${SUMMARY_LEAD}\n\n${checkpoint.content}${kept}`, { id: checkpoint.id });
+    // A compact block is stored as the model reads it; an older checkpoint holds only its body.
+    const content = checkpoint.content.startsWith(SUMMARY_LEAD) ? checkpoint.content : `${SUMMARY_LEAD}\n\n${checkpoint.content}`;
+    const message = aiMessageFromText(AiRole.USER, `${content}${kept}`, { id: checkpoint.id });
     found.set(checkpoint.id, { covers: new Set(record.covers), message, checkpoint });
   }
   return found;
 }
 
+/** A factor outside this range is noise (a fixed overhead over a small input), not the tokenizer. */
+const MAX_TOKEN_FACTOR = 3;
+/** The local tokens a sample needs: under this the overhead of the request hides the tokenizer. */
+const DELTA_SAMPLE_TOKENS = 500;
+const TOTAL_SAMPLE_TOKENS = 2_000;
+
+type UsageSample = { readonly input: number; /** The index of the reply: the call read the messages before it. */ readonly reply: number };
+
+/**
+ * How many tokens the provider counts for one locally counted token, at least 1. Taken from the newest two calls
+ * with nothing compacted between them, so the fixed overhead of a request cancels; else from the newest call alone.
+ */
+export function aiAgentContextTokenFactor(context: AiAgentContext, counter: AiTokenCounter = roughTokenCounter): number {
+  const segments: UsageSample[][] = [[]];
+  let reply = -1;
+  for (const [index, message] of context.messages.entries()) {
+    if (message.role === AiRole.ASSISTANT) {
+      reply = index;
+    }
+    if (message.role !== STEP) {
+      continue;
+    }
+    if (aiMessageExtensions(message, AiSummarizedExtension).length > 0 || aiMessageExtensions(message, AiContextCompactedExtension).length > 0) {
+      segments.push([]);
+    }
+    for (const { usage } of aiMessageExtensions(message, AiGeneratedExtension)) {
+      const input = usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
+      if (input > 0 && reply >= 0) {
+        segments.at(-1)!.push({ input, reply });
+      }
+    }
+  }
+  const localOf = (sample: UsageSample): number => aiAgentContextCountedTokens({ ...context, messages: context.messages.slice(0, sample.reply) }, counter);
+  const bounded = (factor: number): number => Math.min(MAX_TOKEN_FACTOR, Math.max(1, factor));
+  for (const samples of segments.toReversed()) {
+    const [first, last] = [samples[0], samples.at(-1)];
+    if (first === undefined || last === undefined || first === last) {
+      continue;
+    }
+    const local = localOf(last) - localOf(first);
+    if (local >= DELTA_SAMPLE_TOKENS) {
+      return bounded((last.input - first.input) / local);
+    }
+  }
+  const newest = segments.flat().at(-1);
+  if (newest === undefined) {
+    return 1;
+  }
+  const local = localOf(newest);
+  return local >= TOTAL_SAMPLE_TOKENS ? bounded(newest.input / local) : 1;
+}
+
+/**
+ * The input of the next call, in provider tokens: the last reported usage plus the local count of what came after it,
+ * or the local count of the whole input after a compaction. Local counts are scaled by the factor the provider showed.
+ */
 export function aiAgentContextEstimatedTokens(
   context: AiAgentContext,
   counter: AiTokenCounter = roughTokenCounter,
 ): number {
+  const scaled = (local: number): number => Math.ceil(local * aiAgentContextTokenFactor(context, counter));
   let base: number | null = null;
   let after = 0;
   for (const [index, message] of context.messages.entries()) {
@@ -359,17 +429,20 @@ export function aiAgentContextEstimatedTokens(
     }
   }
   if (base === null) {
-    const sent = withRecall(context, aiAgentContextSentMessages(context));
-    // Include the same rendered skills, system message and tool definitions
-    // as a cold request. Once the provider reports usage it already includes them.
-    const system = renderedSystem(context, aiAgentContextSystemParts(context));
-    return counter(system === null ? sent : [system, ...sent]) + toolDefinitionTokens(context.tools);
+    return scaled(aiAgentContextCountedTokens(context, counter));
   }
   const hidden = hiddenIds(context.messages);
-  return (
-    base +
-    counter(context.messages.slice(after).filter((m) => m.role.sent && !(m.id !== null && hidden.has(m.id))))
-  );
+  const added = context.messages.slice(after).filter((m) => m.role.sent && !(m.id !== null && hidden.has(m.id)));
+  return base + (added.length === 0 ? 0 : scaled(counter(added)));
+}
+
+/** The input counted here alone, with nothing of what the provider reported: two such counts compare. */
+export function aiAgentContextCountedTokens(context: AiAgentContext, counter: AiTokenCounter = roughTokenCounter): number {
+  const sent = withRecall(context, aiAgentContextSentMessages(context));
+  // Include the same rendered skills, system message and tool definitions
+  // as a cold request. Once the provider reports usage it already includes them.
+  const system = renderedSystem(context, aiAgentContextSystemParts(context));
+  return counter(system === null ? sent : [system, ...sent]) + toolDefinitionTokens(context.tools);
 }
 
 /**

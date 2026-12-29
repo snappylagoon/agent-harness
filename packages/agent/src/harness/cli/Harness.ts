@@ -27,6 +27,7 @@ import type { AiCliExit, RunProcessOptions } from "./Process";
 import { isAiCliModelEndpointBinding, isAiCliRefusal, isAiRouteResolver } from "./Route";
 import type { AiCliLaunch, AiCliRefusal, AiHarnessProfile, IAiCliModelEndpoint } from "./Route";
 import { promptContextResolved } from "./Prompt";
+import { compactedForReplay, type CliReplayRequest } from "./Replay";
 import type { CliReplayLimits } from "./Prompt";
 import type { AsyncQueue } from "../Queue";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
@@ -55,6 +56,12 @@ export interface IAiCliBinding extends IAiCliNaming {
   skillsArgv(directories: readonly string[]): string[];
 
   prompt(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): string | null;
+
+  /**
+   * The history `prompt` puts into a new session, so that it is compacted first when it does not fit.
+   * null, or no method: the prompt replays none.
+   */
+  replayRequest?(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): CliReplayRequest | null;
 
   /**
    * Opt-in writable stdin: encode the resolved initial prompt once as
@@ -407,7 +414,8 @@ export class CliHarness extends AiSignalHarness {
           argv.push("@" + path);
         }
       }
-      const prompt = this.binding.prompt(resolved, limits, options);
+      const replayed = yield* compactedForReplay(resolved, step, this.binding.replayRequest?.(resolved, limits, options) ?? null);
+      const prompt = this.binding.prompt(replayed, limits, options);
       const maximum = this.binding.maxInputCharacters;
       if (maximum !== undefined && prompt !== null && prompt.length > maximum) {
         yield failedEnd(AiErrorCode.InvalidInput,
@@ -416,7 +424,7 @@ export class CliHarness extends AiSignalHarness {
       }
       const frames =
         prompt !== null && this.binding.inputFrames !== undefined
-          ? this.binding.inputFrames(resolved, step, prompt, options)
+          ? this.binding.inputFrames(replayed, step, prompt, options)
           : null;
       const streaming: AiCliPumpInput | null = frames !== null ? { frames, handle: null } : null;
       const stop = new AbortController();

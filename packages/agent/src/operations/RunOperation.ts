@@ -88,7 +88,9 @@ export type OperationOutcome<V> = {
 
 const EMPTY_USAGE: OperationUsage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
 
-export function operationUsageOf(usage: AiUsage | undefined, cost?: number): OperationUsage {
+export function operationUsageOf(usage: AiUsage | undefined, reported?: number): OperationUsage {
+  // A chat executor leaves the provider's cost on the usage itself.
+  const cost = reported ?? usage?.cost;
   if (usage === undefined) {
     return cost === undefined ? EMPTY_USAGE : { ...EMPTY_USAGE, cost };
   }

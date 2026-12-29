@@ -1,4 +1,4 @@
-Status: Approved for build (2026-12-28; nothing built yet). Code read at dev `03fa797`.
+Status: Approved for build (2026-12-28). Steps 1 to 7 are on dev; steps 8 and 9 (memories after every turn, history replayed to an external harness) are built on branch `compaction-b`. How it works: [COMPACTION.md](../COMPACTION.md). The text below is the plan; its code read is at dev `03fa797`.
 
 # Compaction and turn summaries for every session
 
@@ -100,6 +100,7 @@ Rules:
 - For each old turn: the first and last message.
 - For each old long turn: also its summary.
 - The active memories of the compacted turns. The code copies them as data, newest first, up to a size limit. A model does not rewrite them.
+- The user messages kept word for word: each once, newest first, at most a third of `block_max_tokens`. Never the running request, which stays in view.
 
 After compaction the model sees: system prompt, compact block, recent content (kept by size), current request.
 

@@ -10,7 +10,7 @@ const DOMAINS = ["Sessions", "Turns", "Memory", "Files", "Models", "Debug", "Cli
 const ann = AiCallerSchema.parse({ id: "ann" });
 const SESSION = "s-1";
 const TITLE = OPERATIONS["title.generate"].id;
-const SUMMARY = OPERATIONS["summaries.session"].id;
+const SUMMARY = OPERATIONS["compaction.context"].id;
 
 let kernel: IKernel;
 

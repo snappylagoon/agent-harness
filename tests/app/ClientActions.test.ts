@@ -34,7 +34,7 @@ test.each([ClientActionId.OpenSubagents, ClientActionId.OpenDelegates])("%s open
   let opened = 0;
   const release = registerSubagentsMenu(() => { opened++; });
   try {
-    await performClientAction(id, {}, {} as ActionEnv);
+    await performClientAction(id, {}, { sessionId: "s1" } as ActionEnv);
     expect(opened).toBe(1);
   } finally {
     release();
@@ -47,7 +47,7 @@ test("releasing an old menu registration keeps its replacement", async () => {
   const releaseCurrent = registerSubagentsMenu(() => { opened++; });
   try {
     releaseOld();
-    await performClientAction(ClientActionId.OpenSubagents, {}, {} as ActionEnv);
+    await performClientAction(ClientActionId.OpenSubagents, {}, { sessionId: "s1" } as ActionEnv);
     expect(opened).toBe(1);
   } finally {
     releaseCurrent();

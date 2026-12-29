@@ -1,12 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
 import { MEMORY_TIMING, MemoryExtractOptionsSchema, TurnSummaryOptionsSchema, memoryTimingOf } from "@agent-harness/core";
-import { Afterwards, Alongside, FactExtraction, FirstTitle, Title, TurnSummary } from "@agent-harness/agent/default/nodes/Operations";
+import { Afterwards, Alongside, FactExtraction, FirstTitle, Title } from "@agent-harness/agent/default/nodes/Operations";
 import { chatGraph } from "@agent-harness/sessions/graphs/Chat";
-import { operationGraph } from "@agent-harness/sessions/graphs/Compaction";
 import { SessionConfigSchema } from "@agent-harness/sessions/records/Settings";
 
-function hasAfterwardsNode(operations: unknown, kind: typeof FactExtraction | typeof TurnSummary): boolean {
+function hasAfterwardsNode(operations: unknown, kind: typeof FactExtraction): boolean {
   const graph = chatGraph(SessionConfigSchema.parse({ operations }));
   const afterwards = [...graph.nodes.values()].filter((node): node is Afterwards => node instanceof Afterwards);
   return afterwards.some((node) => (node as unknown as { nodes: unknown[] }).nodes.some((inner) => inner instanceof kind));
@@ -32,26 +31,6 @@ describe("the chat graph and memory.extract timing", () => {
     ["in_turn but disabled", { memory: { enabled: false, options: { timing: "in_turn" } } }, false],
   ] as const)("%s: FactExtraction in the graph is %p", (_name, operations, expected) => {
     expect(hasAfterwardsNode(operations, FactExtraction)).toBe(expected);
-  });
-});
-
-describe("the chat graph and summaries.turn timing", () => {
-  test.each([
-    ["in_turn", { summaries: { operations: { turn: { enabled: true, options: { timing: "in_turn" } } } } }, true],
-    ["after_turn", { summaries: { operations: { turn: { enabled: true, options: { timing: "after_turn" } } } } }, false],
-    ["unset (after_turn)", { summaries: { operations: { turn: { enabled: true } } } }, false],
-    ["in_turn but disabled", { summaries: { operations: { turn: { enabled: false, options: { timing: "in_turn" } } } } }, false],
-  ] as const)("%s: TurnSummary in the graph is %p", (_name, operations, expected) => {
-    expect(hasAfterwardsNode(operations, TurnSummary)).toBe(expected);
-  });
-
-  test("operationGraph drops TurnSummary when after_turn and keeps it when in_turn", () => {
-    expect(operationGraph(SessionConfigSchema.parse({ operations: { summaries: { operations: { turn: { enabled: true } } } } }))).toBeNull();
-    expect(
-      operationGraph(
-        SessionConfigSchema.parse({ operations: { summaries: { operations: { turn: { enabled: true, options: { timing: "in_turn" } } } } } }),
-      ),
-    ).not.toBeNull();
   });
 });
 

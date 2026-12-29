@@ -24,12 +24,43 @@ import { type TurnRequest, turnRequestStored } from "./TurnRequest";
 import type { RunSettings } from "./TurnTypes";
 import { type SessionEnv, requireState } from "./Support";
 
-export async function loadRunSettings(env: SessionEnv, session: Session): Promise<RunSettings> {
+/** How far up the tree a child session looks for the settings it compacts with. */
+const SETTINGS_DEPTH = 8;
+
+/**
+ * A child session compacts with the settings of the session tree, read now: its parent's, unless it sets its own.
+ */
+async function withTreeCompaction(env: SessionEnv, session: Session, config: SessionConfig, depth: number): Promise<SessionConfig> {
+  if (session.parentSessionId === null || depth >= SETTINGS_DEPTH) {
+    return config;
+  }
+  const parent = await env.uow.sessions.get(session.parentSessionId);
+  if (parent === null) {
+    return config;
+  }
+  const up = (await loadRunSettings(env, parent, depth + 1)).config.operations;
+  if (up?.compaction === undefined && up?.summaries?.operations?.turn === undefined) {
+    return config;
+  }
+  const own = config.operations;
+  const turn = own?.summaries?.operations?.turn ?? up.summaries?.operations?.turn;
+  const compaction = own?.compaction ?? up.compaction;
+  return {
+    ...config,
+    operations: {
+      ...own,
+      ...(compaction === undefined ? {} : { compaction }),
+      ...(turn === undefined ? {} : { summaries: { ...own?.summaries, operations: { ...own?.summaries?.operations, turn } } }),
+    },
+  };
+}
+
+export async function loadRunSettings(env: SessionEnv, session: Session, depth = 0): Promise<RunSettings> {
   const typeLayer = await env.uow.sessionTypes.latestSettings(session.sessionType);
   const sessionLayer = await env.uow.sessionSettings.latest(session.id);
   const binding = await activeBindingOf(env.uow, session.id);
   return {
-    config: effectiveSessionConfig(typeLayer, sessionLayer, agentLayerOf(binding)),
+    config: await withTreeCompaction(env, session, effectiveSessionConfig(typeLayer, sessionLayer, agentLayerOf(binding)), depth),
     binding,
     runtime: effectiveRuntime(typeLayer, sessionLayer),
     typeSettingsVersion: typeLayer !== null ? typeLayer.version : null,

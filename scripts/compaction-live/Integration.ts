@@ -16,7 +16,7 @@ export type TriggerMode = (typeof TRIGGER_MODES)[number];
 
 export const SIZES = { trigger_ratio: 0.95, trigger_tokens: 8000, recent_tokens: 3000, block_max_tokens: 1500, long_turn_tokens: 2000 } as const;
 
-export const COMPACT_OPERATION = OPERATIONS["summaries.session"].id;
+export const COMPACT_OPERATION = OPERATIONS["compaction.context"].id;
 
 export const Operation = { Generate: "generate", Compaction: "compaction", TurnSummary: "turn_summary", Facts: "facts", Other: "other" } as const;
 export type Operation = (typeof Operation)[keyof typeof Operation];
@@ -42,20 +42,28 @@ export function operationOf(system: string, agentMarker: string): Operation {
 
 export type Settings = { readonly config: SessionConfig; readonly built: boolean };
 
-/** The new setting names. While the schema does not take them, today's compaction runs and record checks are PENDING. */
 export function compactionSettings(mode: TriggerMode): Settings {
   const { trigger_tokens, ...sizes } = SIZES;
-  const wanted = { trigger_mode: mode, ...sizes, ...(mode === "every_tokens" ? { trigger_tokens } : {}) };
-  const operations = (options: Record<string, unknown>): unknown => ({
+  const options = { trigger_mode: mode, ...sizes, ...(mode === "every_tokens" ? { trigger_tokens } : {}) };
+  const config = SessionConfigSchema.parse({
     operations: {
       title: { enabled: false },
       memory: { enabled: true, operations: { recall: { enabled: false } } },
-      summaries: { enabled: true },
-      compaction: { enabled: true, options },
+      compaction: { enabled: true, operations: { context: { options } } },
     },
   });
-  const built = SessionConfigSchema.safeParse(operations(wanted));
-  return built.success ? { config: built.data, built: true } : { config: SessionConfigSchema.parse(operations({ strategy: "summarize" })), built: false };
+  return { config, built: true };
+}
+
+/** The compact blocks stored for the delegate sessions of a session: each one is a compaction call of a delegate. */
+export async function delegateCompactions(env: SessionEnv, sessionId: string): Promise<number> {
+  const children = await env.uow.sessions.childrenOf(sessionId);
+  let found = 0;
+  for (const child of children) {
+    found += child.activeTimelineId === null ? 0 : (await env.uow.summaries.revisions(child.id, child.activeTimelineId)).length;
+  }
+  await env.uow.commit();
+  return found;
 }
 
 export type Records = {
@@ -63,6 +71,8 @@ export type Records = {
   readonly compactions: number;
   /** Stored compact blocks (session_summaries). */
   readonly blocks: number;
+  /** Separators that show a block: a branch or a fork reuses one and stores none of its own. */
+  readonly shown: number;
   readonly turnSummaries: readonly { readonly turnId: string; readonly content: string }[];
   readonly failures: readonly string[];
   readonly longTurnIds: readonly string[];
@@ -84,6 +94,7 @@ export async function recordsOf(env: SessionEnv, sessionId: string, timelineId: 
   return {
     compactions: separators.filter((one) => one.kind === SeparatorKind.Compacted).length,
     blocks: blocks.length,
+    shown: separators.filter((one) => one.kind === SeparatorKind.Compacted && one.summaryId !== null).length,
     turnSummaries: summaries.map((row) => ({ turnId: row.turnId, content: row.content })),
     failures: messages.flatMap((row) => aiMessageExtensions(row.message, AiSummaryFailedExtension).map((failed) => JSON.stringify(failed).slice(0, 160))),
     longTurnIds: turns.filter((turn) => (size.get(turn.id) ?? 0) > SIZES.long_turn_tokens).map((turn) => turn.id),
@@ -97,7 +108,8 @@ export type Expect = {
   /** The history passed the trigger, so a compaction has to have happened. */
   readonly compacts: boolean;
   readonly injected?: Operation;
-  readonly turnSummaryCalls: number;
+  /** The message ids of each distinct turn summary request. */
+  readonly summarized: readonly (readonly string[])[];
   readonly compactionCalls: number;
 };
 
@@ -105,14 +117,16 @@ export function recordChecks(records: Records, expect: Expect): readonly Check[]
   const checks: Check[] = [];
   const check = (name: string, ok: boolean, detail: string): void => void checks.push({ name, ok, detail });
   if (expect.compacts) {
-    check("a compaction happened", records.compactions > 0 && records.blocks > 0, `${records.compactions} separators, ${records.blocks} stored blocks`);
+    check("a compaction happened", records.compactions > 0 && (records.blocks > 0 || records.shown > 0), `${records.compactions} separators (${records.shown} show a block), ${records.blocks} stored blocks`);
     check("the compaction made a model call", expect.compactionCalls > 0, `${expect.compactionCalls} calls`);
   }
   const perTurn = records.turnSummaries.map((row) => row.turnId);
   check("one summary row per turn", new Set(perTurn).size === perTurn.length, `${perTurn.length} rows, ${new Set(perTurn).size} turns`);
   if (expect.injected === undefined) {
-    const stored = records.turnSummaries.filter((row) => row.content !== "").length;
-    check("no turn is summarized twice (one call per stored summary)", expect.turnSummaryCalls <= Math.min(stored, records.turns), `${expect.turnSummaryCalls} calls, ${stored} summaries, ${records.turns} turns`);
+    // A running turn that is compacted again takes one more call: it reads only the steps after the stored summary.
+    const read = expect.summarized.flat();
+    const twice = read.length - new Set(read).size;
+    check("no message is summarized twice", twice === 0, `${expect.summarized.length} turn summaries, ${read.length} messages read, ${twice} of them again`);
     check("no recorded summary failure", records.failures.length === 0, records.failures.join(" | ") || "none");
   }
   return checks;

@@ -1,7 +1,6 @@
 
-import { z } from "zod";
-
 import { AiContextCompactedExtension, type AiContextCompacted } from "@agent-harness/agent/Authoring";
+import type { CompactBlockToSave } from "@agent-harness/agent";
 import { givenStatements } from "@agent-harness/agent/Authoring";
 import { REPO_PREFIX, aiMessageExtensions, type AiMessage, mergedTags, modelTags, normalTag, aiMessageText, OPERATIONS, normalStatement } from "@agent-harness/core";
 import { AiFactsSchema, AiTitleSchema } from "@agent-harness/core/Authoring";
@@ -48,15 +47,6 @@ export type ProjectedRefs = Readonly<Record<string, unknown>>;
 
 type Spent = { readonly inputTokens: number; readonly outputTokens: number };
 
-const SummaryResultSchema = z.looseObject({
-  text: z.string(),
-  covers: z.array(z.string()),
-  address: z.string(),
-  usage: z.looseObject({ inputTokens: z.number(), outputTokens: z.number() }),
-  tokensBefore: z.number().int().min(0).nullable().optional(),
-  tokensAfter: z.number().int().min(0).nullable().optional(),
-});
-
 export async function projectRun(scope: ProjectionScope, run: OperationRun): Promise<ProjectedRefs> {
   if (run.status !== OperationRunStatus.Ok || run.result === null) {
     return {};
@@ -66,10 +56,6 @@ export async function projectRun(scope: ProjectionScope, run: OperationRun): Pro
     case OPERATIONS["title.generate"].id: {
       const made = AiTitleSchema.safeParse(run.result);
       return made.success && (policy.title || run.trigger === OperationTrigger.Manual) ? await title(scope, run, made.data.text, made.data.address) : {};
-    }
-    case OPERATIONS["summaries.session"].id: {
-      const made = SummaryResultSchema.safeParse(run.result);
-      return made.success && policy.summary && policy.timelineId !== null ? await summary(scope, run, made.data, policy.timelineId) : {};
     }
     case OPERATIONS["memory.extract"].id: {
       const made = AiFactsSchema.safeParse(run.result);
@@ -104,86 +90,21 @@ async function title(scope: ProjectionScope, run: OperationRun, text: string, ad
   return { titleSet: true };
 }
 
-async function summary(
-  scope: ProjectionScope,
-  run: OperationRun,
-  made: {
-    readonly text: string;
-    readonly covers: readonly string[];
-    readonly address: string;
-    readonly usage: Spent;
-    readonly tokensBefore?: number | null | undefined;
-    readonly tokensAfter?: number | null | undefined;
-  },
-  timelineId: string,
-): Promise<ProjectedRefs> {
-  const messageId = typeof run.refs["summaryMessageId"] === "string" ? run.refs["summaryMessageId"] : null;
-  const stored = messageId === null ? null : await scope.uow.messages.get(scope.turnId, messageId);
-  const covered: SessionTurn[] = [];
-  for (const turnId of await scope.uow.messages.turnsOf([...made.covers])) {
-    const turn = await scope.uow.turns.get(turnId);
-    if (turn !== null) {
-      covered.push(turn);
-    }
-  }
-  const through = covered.length > 0 ? covered.reduce((a, b) => (b.depth > a.depth ? b : a)).id : scope.turnId;
-  const latest = await scope.uow.summaries.latest(scope.sessionId, timelineId);
-  const added = newSessionSummary({
-    sessionId: scope.sessionId,
-    timelineId,
-    throughTurnId: through,
-    revision: (latest !== null ? latest.revision : 0) + 1,
-    trigger: run.trigger === OperationTrigger.Manual ? SummaryTrigger.Manual : scope.summaryTrigger,
-    content: stored !== null ? aiMessageText(stored.message) : made.text,
-    producedBy: made.address,
-    tokenCount: made.usage.outputTokens,
-    replacedTokenCount: made.usage.inputTokens,
-    turnsCovered: covered.length,
-  });
-  await scope.uow.summaries.add(added);
-  const target = await scope.uow.turns.get(scope.turnId);
-  if (target !== null) {
-    const existingMessages = await scope.uow.messages.ofTurns([scope.turnId]);
-    const hasAssistantWork = existingMessages.some((entry) => entry.message.role.value === "assistant");
-    const placement =
-      added.trigger === SummaryTrigger.Manual
-        ? "after"
-        : hasAssistantWork
-          ? "during"
-          : "before";
-    const separator: TurnSeparator = {
-      kind: SeparatorKind.Compacted,
-      summaryId: added.id,
-      summaryMessageId: stored !== null ? messageId : null,
-      revision: added.revision,
-      turnsCovered: added.turnsCovered,
-      tokensBefore: made.tokensBefore ?? null,
-      tokensAfter: made.tokensAfter ?? null,
-      trigger: added.trigger === SummaryTrigger.Manual ? SummaryTrigger.Manual : SummaryTrigger.Tokens,
-      placement,
-    };
-    appendTurnSeparator(target, separator);
-    await scope.uow.turns.save(target);
-    if (scope.onSeparator !== undefined && scope.onSeparator !== null) {
-      await scope.onSeparator(separator);
-    }
-  }
-  return { summaryId: added.id, summaryRevision: added.revision };
-}
-
 /**
- * An AiContextCompacted record in the transcript: the context now shows a stored checkpoint in place of the messages it
- * covers (stage 1), or a deterministic shrink (stage 2). It adds a Compacted separator and no summary row: the checkpoint
- * is already stored. A stage 3 summary still arrives as a summaries.session run (see summary()).
+ * The record of a compaction pass in the transcript: it adds the Compacted separator of the turn. The block itself is
+ * stored by `recordCompactBlock`, before the record names it. A pass that changed nothing and
+ * did not succeed adds no line: a failure has its own line.
  */
-export async function projectCompaction(scope: ProjectionScope, message: AiMessage): Promise<void> {
-  const records = aiMessageExtensions(message, AiContextCompactedExtension);
+export async function projectCompaction(scope: ProjectionScope, message: AiMessage): Promise<SessionTurn["snapshot"]["separators"] | null> {
+  const records = aiMessageExtensions(message, AiContextCompactedExtension).filter(
+    (record) => (record.outcome !== "short" && record.outcome !== "failed") || record.summaryMessageId !== null || record.shrunkToolUseIds.length > 0,
+  );
   if (records.length === 0 || !scope.policy.summary || scope.policy.timelineId === null) {
-    return;
+    return null;
   }
   const target = await scope.uow.turns.get(scope.turnId);
   if (target === null) {
-    return;
+    return null;
   }
   for (const record of records) {
     const separator = await compactedSeparator(scope, record, scope.policy.timelineId, target);
@@ -193,6 +114,7 @@ export async function projectCompaction(scope: ProjectionScope, message: AiMessa
     }
   }
   await scope.uow.turns.save(target);
+  return target.snapshot["separators"];
 }
 
 async function compactedSeparator(scope: ProjectionScope, record: AiContextCompacted, timelineId: string, target: SessionTurn): Promise<TurnSeparator> {
@@ -203,17 +125,76 @@ async function compactedSeparator(scope: ProjectionScope, record: AiContextCompa
   const covered = record.covers.length > 0 ? (await scope.uow.messages.turnsOf([...record.covers])).length : 0;
   const existing = await scope.uow.messages.ofTurns([target.id]);
   const hasAssistantWork = existing.some((entry) => entry.message.role.value === "assistant");
+  const manual = scope.summaryTrigger === SummaryTrigger.Manual;
   return {
     kind: SeparatorKind.Compacted,
-    summaryId: checkpoint !== null ? checkpoint.id : null,
-    summaryMessageId: null,
+    summaryId: checkpoint !== null ? checkpoint.id : record.activeSummaryId,
+    summaryMessageId: record.summaryMessageId,
     revision: checkpoint !== null ? checkpoint.revision : null,
     turnsCovered: checkpoint !== null && checkpoint.coveredTurnIds.length > 0 ? checkpoint.coveredTurnIds.length : covered,
     tokensBefore: record.tokensBefore,
     tokensAfter: record.tokensAfter,
-    trigger: SummaryTrigger.Tokens,
-    placement: hasAssistantWork ? "during" : "before",
+    trigger: manual ? SummaryTrigger.Manual : SummaryTrigger.Tokens,
+    placement: manual ? "after" : hasAssistantWork ? "during" : "before",
+    ...(record.failureReason === null ? {} : { failureReason: record.failureReason }),
   };
+}
+
+/** Stores a compact block of the timeline. The caller owns the unit. */
+export async function recordCompactBlock(scope: ProjectionScope, block: CompactBlockToSave): Promise<string | null> {
+  const timelineId = scope.policy.timelineId;
+  const through = block.coveredTurnIds.at(-1);
+  if (timelineId === null || through === undefined) {
+    return null;
+  }
+  const content = redactedText(block.content, scope.screen);
+  if (content === null) {
+    console.warn(`the compact block of session ${scope.sessionId} is not kept: the host's screen failed on it`);
+    return null;
+  }
+  const latest = await scope.uow.summaries.latest(scope.sessionId, timelineId);
+  const added = newSessionSummary({
+    sessionId: scope.sessionId,
+    timelineId,
+    throughTurnId: through,
+    revision: (latest !== null ? latest.revision : 0) + 1,
+    trigger: scope.summaryTrigger,
+    content,
+    producedBy: block.producedBy,
+    tokenCount: block.tokenCount,
+    replacedTokenCount: block.replacedTokenCount,
+    turnsCovered: block.coveredTurnIds.length,
+    coveredTurnIds: block.coveredTurnIds,
+    throughMessageId: block.throughMessageId,
+    skills: block.skills,
+  });
+  await scope.uow.summaries.add(added);
+  return added.id;
+}
+
+/**
+ * The active memories that came from these turns, and the ones their turn rows name (a fork copies the rows, and
+ * they point to the memories of its source). Tombstoned statements are not restored.
+ */
+export async function memoriesOfTurns(scope: ProjectionScope, turnIds: readonly string[]): Promise<readonly SessionMemory[]> {
+  if (!scope.policy.memory || turnIds.length === 0) {
+    return [];
+  }
+  const wanted = new Set(turnIds);
+  const own = await scope.uow.memories.active(scope.sessionId);
+  const found = own.filter((memory) => memory.sourceTurnId !== null && wanted.has(memory.sourceTurnId));
+  const have = new Set(found.map((memory) => String(memory.id)));
+  for (const row of await scope.uow.summaries.turnSummariesFor(turnIds)) {
+    for (const id of row.memoryIds) {
+      const memory = have.has(id) ? null : await scope.uow.memories.get(id);
+      if (memory !== null && memory.supersededBy === null) {
+        found.push(memory);
+        have.add(id);
+      }
+    }
+  }
+  const gone = await tombstonedAmong(scope, found.map((memory) => memory.statement));
+  return found.filter((memory) => !gone.has(normalStatement(memory.statement)));
 }
 
 /** What one `summaries.turn` call made for one turn. The two parts apply independently. */

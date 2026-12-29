@@ -30,7 +30,8 @@ import { BATCH_FLUSH_MS, BATCH_MAX_EVENTS, BatchActionKind, type BatchAction, ty
 import { type JournalRetryPolicy, journalRetryPolicy, nextBusyDelay } from "./JournalRetry";
 import { JournalHeartbeat, type HeartbeatHooks, type StartHeartbeatOptions } from "./JournalHeartbeat";
 import { type JournalPolicy, newJournalPolicy } from "./JournalPolicy";
-import { type ProjectionScope, projectCompaction, recordTurnSummary } from "./JournalProjection";
+import { type ProjectionScope, memoriesOfTurns, projectCompaction, recordCompactBlock, recordTurnSummary } from "./JournalProjection";
+import type { CompactBlockToSave } from "@agent-harness/agent";
 import type { TurnSummaryRecord, TurnSummaryRecorded } from "./JournalProjection";
 import { recordOperationRun } from "./OperationRuns";
 import { type JournalState, isAbort } from "./JournalState";
@@ -753,6 +754,35 @@ export class SessionJournal implements IAiPricer {
     });
   }
 
+  /** Stores a compact block of the timeline and commits it. */
+  async recordCompactBlock(block: CompactBlockToSave): Promise<string | null> {
+    return await this.lock.run(async () => {
+      this.refuse();
+      await this.drain();
+      try {
+        const id = await recordCompactBlock(this.scope, block);
+        await this.uow.commit();
+        return id;
+      } catch (error) {
+        await this.uow.rollback();
+        throw error;
+      }
+    });
+  }
+
+  /** Keeps a message of a compaction made by hand and adds its separator. */
+  async recordCompaction(message: AiMessage): Promise<void> {
+    await this.record(message);
+    await this.lock.run(async () => {
+      await this.compacted(message);
+      await this.uow.commit();
+    });
+  }
+
+  async compactionMemories(turnIds: readonly string[]) {
+    return await this.reading(async () => await memoriesOfTurns(this.scope, turnIds));
+  }
+
   /** Keeps what a turn summary call made for a turn of this session, and commits it. Parallel calls take turns. */
   async recordTurnSummary(record: TurnSummaryRecord): Promise<TurnSummaryRecorded> {
     return await this.lock.run(async () => {
@@ -775,7 +805,15 @@ export class SessionJournal implements IAiPricer {
 
   private async message(event: AiMessageAppendedEvent): Promise<void> {
     await this.store(event.message);
-    await projectCompaction(this.scope, event.message);
+    await this.compacted(event.message);
+  }
+
+  /** The journal saves its own copy of the turn later, so the copy takes the separators too. */
+  private async compacted(message: AiMessage): Promise<void> {
+    const separators = await projectCompaction(this.scope, message);
+    if (separators !== null) {
+      this.turn.snapshot = { ...this.turn.snapshot, separators };
+    }
   }
 
   private async store(message: AiMessage): Promise<void> {

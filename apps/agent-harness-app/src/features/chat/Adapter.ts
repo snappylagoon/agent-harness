@@ -104,6 +104,8 @@ export type ContextMeasure = {
   readonly outputCostUsd: string | null;
   readonly components: readonly ContextComponent[];
   readonly windowTokens?: number | null;
+  /** From the server: the input size over which the next call is compacted. */
+  readonly compactionTrigger?: number | null;
   readonly route?: string | null;
   readonly harnessSessionId?: string | null;
   readonly notRecorded: readonly string[];
@@ -141,6 +143,8 @@ export type ContextMeter = {
   readonly tokens: number;
   readonly window: number | null;
   readonly percent: number | null;
+  /** Null when there is no trigger, or none that fits the shown window. */
+  readonly trigger: { readonly tokens: number; readonly fraction: number } | null;
   readonly tone: ContextTone;
   readonly rows: readonly ContextRow[];
 };
@@ -169,10 +173,12 @@ export function contextMeter(measure: ContextMeasure, window: number | null, opt
       },
     ];
   });
+  const at = measure.compactionTrigger ?? null;
   return {
     tokens: measure.totalTokens,
     window,
     percent,
+    trigger: at === null || window === null || at > window ? null : { tokens: at, fraction: at / window },
     tone: percent === null || percent < 70 ? "ok" : percent < 90 ? "warn" : "danger",
     rows: options.bySize === true ? [...rows].sort((a, b) => b.tokens - a.tokens) : rows,
   };

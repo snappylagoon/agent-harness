@@ -233,6 +233,10 @@ export const AiTurnSummarizedExtension = defineExtension("turn_summarized", {
   text: z.string().min(1),
   address: z.string().min(1),
   usage: AiUsageSchema,
+  /** The turn the summary is of; absent in records made before turns were named. */
+  turnId: z.string().min(1).optional(),
+  /** null or absent: the whole turn. */
+  throughMessageId: z.string().min(1).nullable().optional(),
 });
 export const AiTurnSummarizedSchema = AiTurnSummarizedExtension.schema;
 export type AiTurnSummarized = z.infer<typeof AiTurnSummarizedSchema>;
@@ -268,7 +272,14 @@ export const AiContextCompactedExtension = defineExtension(CONTEXT_COMPACTED_EXT
   tokensBefore: z.number().int().min(0),
   tokensAfter: z.number().int().min(0),
   shrunkToolUseIds: z.array(z.string()).readonly().default(() => []),
+  /** Characters kept of a cut result, by tool use id, where it is not the usual amount. */
+  shrunkKeepChars: z.record(z.string(), z.number().int().min(0)).readonly().default(() => ({})),
   dedupedSkills: z.boolean().default(false),
+  /** The compact block message this pass added. */
+  summaryMessageId: z.string().min(1).nullable().default(null),
+  /** How the pass ended; null for a record that only applies a stored block. */
+  outcome: z.enum(["compacted", "short", "failed"]).nullable().default(null),
+  failureReason: z.string().nullable().default(null),
   address: z.string().min(1).optional(),
 });
 export const AiContextCompactedSchema = AiContextCompactedExtension.schema;
@@ -369,6 +380,20 @@ export function hiddenIds(messages: Iterable<AiMessage>): ReadonlySet<string> {
     }
   }
   return found;
+}
+
+/**
+ * The messages of `of` that the turn itself wrote: not a compact block (it holds earlier turns) and not one that a
+ * repair replaced. A message that a compaction covers is still the turn's own.
+ */
+export function ownMessages(transcript: readonly AiMessage[], of: readonly AiMessage[]): AiMessage[] {
+  const other = new Set<string>(summariesOf(transcript).keys());
+  for (const message of transcript) {
+    if (message.role === STEP) {
+      aiMessageExtensions(message, AiToolRepairedExtension).forEach((repair) => repair.hides.forEach((id) => other.add(id)));
+    }
+  }
+  return of.filter((message) => !(message.id !== null && other.has(message.id)));
 }
 
 export function summariesOf(messages: Iterable<AiMessage>): Map<string, AiSummarized> {

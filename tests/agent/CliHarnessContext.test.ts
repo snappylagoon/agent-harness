@@ -9,6 +9,7 @@ import {
   continuedConversationPromptResolved,
   conversationPrompt,
   conversationPromptResolved,
+  replaySizes,
 } from "@agent-harness/agent";
 import {
   AiErrorCode,
@@ -22,7 +23,6 @@ import {
 } from "@agent-harness/core";
 import { CodexBinding } from "@agent-harness/harnesses";
 import { CodexModelRouteKind } from "@agent-harness/harnesses/codex/Protocol";
-import type { Compact } from "@agent-harness/agent/default/nodes/Operations";
 import { registryAgent } from "@agent-harness/plugin-agent/Host";
 import type { Context } from "@agent-harness/kernel";
 import { agentContext, user } from "./EngineSupport";
@@ -46,17 +46,6 @@ describe("registryAgent", () => {
       get: () => undefined,
     } as unknown as Context;
   }
-
-  test("a failed model lookup uses the registry agent's fixed compaction setting", async () => {
-    const agent = await registryAgent(registryContext(), {
-      name: "agent",
-      model: "fake:model",
-      provenance: false,
-      settings: { operations: { compaction: { options: { summarize_over_tokens: 180_000 } } } },
-    });
-    const node = agent.graph.nodes.get("compaction") as Compact;
-    expect(await node.summarizer.threshold(agentContext(), agent.generator)).toBe(180_000);
-  });
 
   test.each([
     ["harnessCwd wins over workspace", { workspace: "/proj/root", harnessCwd: "/code/repo" }, "/code/repo"],
@@ -84,7 +73,7 @@ describe("conversationPrompt context forwarding", () => {
     ["large window", { contextTokens: 200_000 }, true],
     ["large provider prompt limit", { maxPromptTokens: 200_000 }, true],
     ["large window with a smaller prompt limit", { contextTokens: 200_000, maxPromptTokens: 10_000 }, false],
-    ["large context with most of it reserved for the reply", { contextTokens: 200_000, maxOutputTokens: 190_000 }, false],
+    ["large context, of which the reply takes at most half", { contextTokens: 200_000, maxOutputTokens: 190_000 }, true],
     ["unknown window with default settings", undefined, true],
   ] as const)("replays the history that fits the %s", (_name, limits, includesOld) => {
     const old = "Earlier detail. " + "word ".repeat(52_000);
@@ -96,17 +85,18 @@ describe("conversationPrompt context forwarding", () => {
   });
 
   test.each([
-    { summarize_over_tokens: 10_000 },
-    { over_ratio: 0.3 },
+    { trigger_mode: "every_tokens" as const, trigger_tokens: 10_000 },
+    { trigger_ratio: 0.3 },
   ])("unknown models apply compaction settings to replay %j", (options) => {
     const context = agentContext([user("old", "word ".repeat(60_000)), user("now", "Current request.")], { turnLength: 1 });
-    const settings = { ...context.settings, operations: { compaction: { options } } };
-    expect(conversationPrompt({ ...context, settings })).toContain("1 earlier messages are left out");
+    const settings = { ...context.settings, operations: { compaction: { operations: { context: { options } } } } };
+    const sizes = replaySizes({ ...context, settings }, undefined);
+    expect(sizes.sizeOf(context)).toBeGreaterThan(sizes.limits.trigger);
   });
 
   test("the current request takes priority over replay on a small model", () => {
     const request = "Current request. " + "word ".repeat(2_000);
-    const context = agentContext([user("old", "Earlier detail. " + "word ".repeat(1_000)), user("now", request)], { turnLength: 1 });
+    const context = agentContext([user("old", "Earlier detail. " + "word ".repeat(2_000)), user("now", request)], { turnLength: 1 });
     const prompt = conversationPrompt(context, { maxPromptTokens: 4_000, maxOutputTokens: 200 });
     expect(prompt).not.toContain("Earlier detail.");
     expect(prompt.endsWith(request)).toBe(true);

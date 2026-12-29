@@ -11,14 +11,17 @@ import { structured } from "./Call";
 import type { AiOperationOptions } from "./Call";
 import { normalStatement } from "../MemoryText";
 import { shown } from "../Truncate";
+import { promptTokens } from "../TextTokens";
+import type { AiUsage } from "../generation/Result";
 import type { AiMessage } from "../Messages";
 import type { AiPrompt } from "../Prompt";
-import { AiOperationInputError, idOf, messagesOf, neutral, transcript } from "./Inputs";
+import { AiOperationInputError, idOf, messagesOf, neutral } from "./Inputs";
 import type { AiOperationInput, AiRedact } from "./Inputs";
 import { FACT_EXTRACTION_PROMPT, systemOf } from "./Prompts";
 import { AiFactSchema, AiFactsSchema } from "./Results";
 import type { AiFact, AiFacts } from "./Results";
 import { OPERATIONS } from "./Names";
+import { addedUsage, partsThatFit } from "./Parts";
 import { callerOf, readingOf, refused } from "./Support";
 import { AiErrorCode } from "../ErrorCodes";
 
@@ -207,20 +210,31 @@ export async function factExtraction(
     return rules;
   }
   const who = callerOf([input], options.caller);
-  const user = `${rules.blocks}<conversation>
-${transcript(messages, readingOf(options))}
-</conversation>`;
-  const answered = await structured(address, user, ItemsShape, {
-    system: rules.system,
-    defaults: OPERATIONS["memory.extract"].defaults,
+  const found: FactItem[] = [];
+  let usage: AiUsage | null = null;
+  let answeredBy = address;
+  const parts = await partsThatFit(address, messages, {
     client: options.client,
-    check: (found) => rules.problem(found.facts),
-    caller: who,
-    stop: options.stop,
-    settings: options.settings,
+    reading: readingOf(options),
+    reply: Number(OPERATIONS["memory.extract"].defaults.maxOutputTokens ?? 0),
+    fixedTokens: promptTokens(`${rules.system}\n${rules.blocks}`),
   });
-  if (isAiCallError(answered)) {
-    return answered;
+  for (const part of parts) {
+    const answered = await structured(address, `${rules.blocks}<conversation>\n${part}\n</conversation>`, ItemsShape, {
+      system: rules.system,
+      defaults: OPERATIONS["memory.extract"].defaults,
+      client: options.client,
+      check: (answer) => rules.problem(answer.facts),
+      caller: who,
+      stop: options.stop,
+      settings: options.settings,
+    });
+    if (isAiCallError(answered)) {
+      return answered;
+    }
+    found.push(...answered.value.facts);
+    usage = addedUsage(usage, answered.usage);
+    answeredBy = answered.address;
   }
-  return AiFactsSchema.parse({ items: rules.keep(answered.value.facts), usage: answered.usage, address: answered.address, caller: who });
+  return AiFactsSchema.parse({ items: rules.keep(found), usage, address: answeredBy, caller: who });
 }

@@ -32,8 +32,10 @@ export function compactionLabel(part: CompactionPart, modelName: (address: strin
   switch (part.status) {
     case PartStatus.Running:
       return "Compacting context";
-    case PartStatus.Failed:
-      return "Context compaction did not finish";
+    case PartStatus.Failed: {
+      const reason = part.error?.message || part.error?.code;
+      return reason ? `Context compaction did not finish: ${reason}` : "Context compaction did not finish";
+    }
     case PartStatus.Done:
       return part.separator === undefined ? "Context compacted" : separatorLabel(part.separator, modelName);
   }

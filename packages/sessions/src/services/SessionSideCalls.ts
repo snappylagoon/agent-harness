@@ -1,5 +1,5 @@
 
-import { hiddenIds, knownFacts } from "@agent-harness/agent/Authoring";
+import { knownFacts, ownMessages } from "@agent-harness/agent/Authoring";
 import { givenStatements } from "@agent-harness/agent/Authoring";
 import {
   aiAgentConfigOverriddenBy,
@@ -16,7 +16,7 @@ import {
 } from "@agent-harness/agent";
 import type { ExtractInput, TitleInput } from "@agent-harness/agent/Authoring";
 import { aiAgentContextSentMessages } from "@agent-harness/agent/Authoring";
-import { type AiCaller, type IAiGenerator, aiMessageText, type AiMessage, OPERATIONS, roughTokenCounter, shown } from "@agent-harness/core";
+import { type AiCaller, type IAiGenerator, aiMessageText, type AiMessage, OPERATIONS, shown } from "@agent-harness/core";
 import { OperationDecidedBy, OperationEventKind, OperationRunStatus, OperationTrigger, newRunId } from "@agent-harness/core/Authoring";
 import type { OperationAttempt, OperationRun } from "@agent-harness/core/Authoring";
 import { FIRST_SENTENCE, firstSentence } from "@agent-harness/core/Authoring";
@@ -139,23 +139,18 @@ async function attempt(name: string, work: () => Promise<OperationOutcome<unknow
 }
 
 /**
- * What `memory.extract` reads after the answer: the turn's own messages that nothing has extracted yet.
- * null: it does not run. A long turn gets its memories from its turn summary, at compaction.
+ * What `memory.extract` reads after the answer: the turn's own messages that nothing has extracted yet, short turn or long.
+ * null: it does not run.
  */
 export async function unextractedMessages(uow: ISessionUnitOfWork, context: AiAgentContext, turnId: string): Promise<readonly AiMessage[] | null> {
-  const sent = context.turn.messages.filter((message) => message.role.sent);
-  const limit = operationSettings(context.settings.operations, OPERATIONS["compaction.context"].id).options.long_turn_tokens;
-  if (limit !== undefined && roughTokenCounter(sent) > limit) {
-    return null;
-  }
   const [row] = await uow.summaries.turnSummariesFor([turnId]);
   const cursor = row?.extracted ?? null;
   if (cursor?.kind === TurnCursorKind.Turn) {
     return null;
   }
+  const sent = context.turn.messages.filter((message) => message.role.sent);
   const from = cursor === null ? 0 : sent.findIndex((message) => message.id === cursor.messageId) + 1;
-  const hidden = hiddenIds(context.messages);
-  const own = sent.slice(from).filter((message) => !(message.id !== null && hidden.has(message.id)));
+  const own = ownMessages(context.messages, sent.slice(from));
   return own.length === 0 ? null : own;
 }
 

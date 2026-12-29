@@ -17,6 +17,7 @@ import {
   aiAgentContextAppended,
   aiAgentContextCloseOpenToolCalls,
   aiAgentContextEstimatedTokens,
+  aiAgentContextTokenFactor,
   aiAgentContextSentMessages,
   aiAgentContextToContext,
   aiAgentContextWithTurn,
@@ -312,6 +313,26 @@ describe("the step records", () => {
     );
     const context = contextOf([user("u1"), assistant("a1"), generated, user("u2", "x".repeat(40))], 4);
     expect(aiAgentContextEstimatedTokens(context)).toBe(120 + 5 + 4);
+  });
+
+  // One sent message counts 1,000 tokens here. Each pair of numbers is a call: the messages before its reply, and
+  // the input the provider reported for it.
+  test.each([
+    ["no call yet", [], 1],
+    ["one small call: the request overhead hides the tokenizer", [[1, 9_000]], 1],
+    ["one large call", [[3, 7_500]], 2.5],
+    ["two calls: the fixed overhead cancels", [[1, 3_000], [3, 7_000]], 2],
+    ["never under one", [[3, 900]], 1],
+    ["never over three", [[1, 1_000], [3, 90_000]], 3],
+  ] as const)("the token factor comes from the provider's counts: %s", (_name, calls, factor) => {
+    const messages = calls.flatMap(([before, input], at) => {
+      const from = at === 0 ? 0 : calls[at - 1]![0] + 1;
+      const added = Array.from({ length: before - from }, (_, n) => user(`u${at}-${n}`));
+      const generated = AiGeneratedExtension.schema.parse({ stopReason: "end_turn", usage: usage(input, 1), model: "p:m" });
+      return [...added, assistant(`a${at}`), stepMessage([generated], { id: `g${at}` })];
+    });
+    const context = contextOf(messages.length === 0 ? [user("u1")] : messages, messages.length === 0 ? 1 : messages.length);
+    expect(aiAgentContextTokenFactor(context, (counted) => counted.length * 1_000)).toBe(factor);
   });
 
   test("output usage without a prompt count leaves the visible history in the estimate", () => {

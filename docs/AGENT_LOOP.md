@@ -57,8 +57,7 @@ generation that is not final: `max_tokens` with no tool calls, no text, or `cont
 `conversationGraph()` ([default/graphs/Conversation.ts](../packages/agent/src/default/graphs/Conversation.ts)) is the default
 loop plus edits applied in order:
 
-- `Summarize` is placed before `generate` on arrivals from other nodes (not on the `generate -> generate` edge).
-- `Afterwards` replaces the "final answer" exit when in-turn facts or turn summaries are on: it runs `FactExtraction` / `TurnSummary` after the answer is on the record, then `END.completed`. In the `chat` and `operation` session graphs, `memory.extract` and `summaries.turn` are in the graph only with `options.timing: in_turn`; with `after_turn` (the default) the host runs them together in parallel after the turn is saved as `final_answer`, apart from the turn (docs/MEMORY.md, "When the extraction runs").
+- `Afterwards` replaces the "final answer" exit when in-turn facts are on: it runs `FactExtraction` after the answer is on the record, then `END.completed`. In the `chat` and `operation` session graphs, `memory.extract` is in the graph only with `options.timing: in_turn`; with `after_turn` (the default) the host runs them together in parallel after the turn is saved as `final_answer`, apart from the turn (docs/MEMORY.md, "When the extraction runs").
 - Optional `triage` classifier first; in standalone `conversationGraph()` `FirstTitle` and `Alongside([Title])` are prepended last so they run first (`Alongside` joins before the turn ends or suspends). In the managed `chat` session graph, only `FirstTitle` stays in the graph (for the instant 0 ms first-sentence stand-in) while the model `title.generate` call runs apart in parallel with turn generation (`SessionTitleJob`), holding no database unit and never delaying turn completion.
 - `CatalogCheck` (the `chat` session graph prepends it unless `operations.catalogue.enabled` is false) runs once per turn before the first `generate`: one side call (`op_catalogue_select`, the `catalogue.select` operation settings) over the tools and on-demand skills that are not loaded. Tools it picks join the loaded set through `selectTools` (the checks of `load_tools`; a stored `tools_loaded` record keeps them); skills it picks are only shown, as a stored note "Skills that may fit this request" (`name: description` lines, never a body, not stored again when the picks equal the last turn's, injected after the turn's first message by `withSkillsNote`). It makes no call when nothing is unloaded, the mode is `off`, or the turn already has its `catalog_selected` record (a turn resumed after an approval does not check twice), and its usage is counted in the turn's spend and in `usageByCaller` like any operation's. A skills note whose anchor message a summary hid is stored again. A failed call is `operation.failed` that does not end the turn. Names outside the catalog are dropped. With the option `skip_when_at_most` N above 0 and between 1 and N entries unloaded, it makes no call: every entry is loaded or shown, and `catalog_selected` carries `skipped: "few_entries"` (the default 0 always picks); a pick that ran records its duration in `durationMs`. A skill whose `hidden_when_tools_loaded` tools are all loaded is left out of the entries and of the skills note (`config/skills/README.md`). When memory recall is on too, the `chat` session graph runs `CatalogCheck` and `MemoryRecall` in one `Alongside` node (`before_the_model`, `join: true`): both run at the same time, the node waits for both, and their records land in the order they had when run one after the other (catalogue check first). Code: `default/nodes/CatalogCheck.ts`, `default/nodes/Alongside.ts`, `sessions/graphs/Compaction.ts` (`beforeTheModel`), `core/src/operations/Catalog.ts`, `records/Catalog.ts`.
 - **File and search tools up front (step 0).** In a progressive turn the set loaded before the first `generate` is `bash`, the file tools (`FILE_TOOLS` in `packages/protocol/src/BuiltinTools.ts`, re-exported by `tools/BuiltinNames.ts` and used by `Turn.ts`), the skills tool, `list_mcps` and `load_tools`, so the model spends no step on `load_tools` before it reads or searches a file.
@@ -74,14 +73,14 @@ condition. The kit's own cancel route is put first among the any-node routes and
 
 ## 3. One turn as a state machine
 
-`Gate`, `ModelCall` and `Recovery` all belong to the `generate` node plus the engine's pre-node gate; `Summarize`, `Approval`, `Ask`, `RunTools` and `Close` are nodes of those names. `Start` and `Redirected` are engine steps, not nodes.
+`Gate`, `ModelCall` and `Recovery` all belong to the `generate` node plus the engine's pre-node gate; `Compact` (named `compaction`, in front of every arrival at `generate` in the default graph), `Approval`, `Ask`, `RunTools` and `Close` are nodes. `Start` and `Redirected` are engine steps, not nodes.
 
 ```mermaid
 stateDiagram-v2
   [*] --> Start : request.received, turn.started
-  Start --> Summarize : conversation graph only
-  Start --> Gate : default graph
-  Summarize --> Gate : no-op below threshold
+  Start --> Compact
+  Compact --> Gate : under the trigger, or compacted
+  Compact --> Close : the input cannot fit, failed
   Gate --> ModelCall : budget ok, step counted
   Gate --> Close : budget spent, exhausted
   Gate --> Close : cancel requested, canceled
@@ -96,13 +95,12 @@ stateDiagram-v2
   Approval --> Close : denied with end_turn, canceled
   Approval --> Close : approver error, failed
   Ask --> RunTools
-  RunTools --> Summarize : next pass, conversation graph
-  RunTools --> Gate : next pass, default graph
+  RunTools --> Compact : next pass
   RunTools --> Close : cancel during results, canceled
   Gate --> Redirected : redirect at boundary
   ModelCall --> Redirected : redirect at boundary
   RunTools --> Redirected : redirect at boundary
-  Redirected --> Gate : open calls closed with why, back to entry
+  Redirected --> Compact : open calls closed with why, back to entry
   Approval --> Suspended : nobody to answer, wait.suspend on
   Ask --> Suspended : nobody to answer, wait.suspend on
   Suspended --> Approval : AiAgent.resume
@@ -267,7 +265,7 @@ at a time, for the exact input, with `tool.approval_requested`, then `accepted` 
 - Each retry is announced `model.retrying` and is a model call counted in the step's usage; a failed call reports no usage, so none is counted. A partial message of a failed call is never appended.
 - A text answer cut off by `max_tokens` is not final, so another pass, bounded by the step budget.
 
-**Compaction** (`Compact`, [default/nodes/Compact.ts](../packages/agent/src/default/nodes/Compact.ts), which wraps `Summarize`, [default/nodes/Summarize.ts](../packages/agent/src/default/nodes/Summarize.ts); full rules in [COMPACTION.md](COMPACTION.md)). Before a model call it does nothing until the conversation passes `over` tokens or `overRatio` (0.7) of the model's window; then it appends a summary `user` message and an `AiSummarized` record, and `toContext()` shows the summary in place of the covered messages. The transcript stays whole. The cut is on a safe boundary, so a call is never separated from its result. A failed summary never ends the turn and is not retried in the same turn. Its thresholds come from `compaction.context` (`over_ratio`, `keep_recent_turns`, `keep_recent_batches`, `summarize_over_tokens`; see [CONFIGURATION.md](CONFIGURATION.md)). It is a run of `summaries.session` (`runOperation`): one `operation.*` event carries the run, whose result is the summary (its text, what it covers, what it kept). The history a turn starts from replays each earlier turn's stored recall record as the same injected `user` message before that turn's first message, so the request of turn N+1 starts with the bytes of turn N's.
+**Compaction** (`Compact`, [default/nodes/Compact.ts](../packages/agent/src/default/nodes/Compact.ts); full rules in [COMPACTION.md](COMPACTION.md)). Before every model call it counts the input. Over the trigger, it summarises long turns (`summaries.turn`), writes a compact block (`compaction.context`) and cuts tool results when that is not enough. The transcript stays whole, and a call is never separated from its result. A failed pass under the hard limit does not end the turn; over the hard limit the turn fails and nothing is sent. The history a turn starts from replays each earlier turn's stored recall record as the same injected `user` message before that turn's first message, so the request of turn N+1 starts with the bytes of turn N's.
 
 **Steering** ([engine/Steering.ts](../packages/agent/src/engine/Steering.ts), `AiAgentRun.inject/redirect`). Both are requests applied at boundaries, never mid-call.
 

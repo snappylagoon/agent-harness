@@ -17,8 +17,9 @@ steps.step("the provider {string} has a context window of {int} tokens and repli
   world.cards.set(id, { contextTokens, outputTokens });
 });
 
-steps.step("the agent compacts past {int} percent of its window, keeping {int} recent turns", (world: FullLoopWorld, percent: number, turns: number) => {
-  world.plan.compaction = { overRatio: percent / 100, keepRecentTurns: turns };
+steps.step("the agent compacts past {int} percent of its window", (world: FullLoopWorld, percent: number) => {
+  const options = { trigger_ratio: percent / 100, recent_tokens: 1, block_max_tokens: 200 };
+  world.plan.settings = { operations: { compaction: { operations: { context: { options } } } } };
 });
 
 steps.step("the agent does not compact", (world: FullLoopWorld) => {

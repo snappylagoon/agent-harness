@@ -7,10 +7,11 @@ Plans, decision records, investigations and reports: what was decided, found or 
 | Spec | Status |
 |---|---|
 | [Turn cost breakdown](2026-12-28-turn-cost-breakdown.md) | Built 2026-12-28 (how it works: [PRICING.md](../PRICING.md#a-turns-total)): every turn's total includes compaction, turn summaries, memory and embeddings, by category; not run with a real provider |
-| [Compaction and turn summaries for every session](2026-12-28-compaction-for-every-session.md) | Approved for build (2026-12-28, nothing built yet): one `Compact` state machine for every session, two trigger modes (95% of the window or every N tokens), long turns summarized once with their memories and fed into compaction, UI changes, tests on real Haiku with a 16k window |
+| [Compaction and turn summaries for every session](2026-12-28-compaction-for-every-session.md) | Built (steps 8 and 9 on branch `compaction-b`): one `Compact` state machine for every session, two trigger modes (95% of the window or every N tokens), long turns summarized once with their memories and fed into compaction, UI changes, tests on real Haiku with a 16k window |
 | [Agent Harness SDK and Plugin Architecture Consolidation](2026-12-28-sdk-plugin-consolidation.md) | Approved plan, implementation in progress |
 | [Adaptive agent admission](2026-12-27-adaptive-admission.md) | First implementation and benchmark results |
 | [Nine-subagent slowdown and approval expiry](2026-12-26-nine-subagent-approvals.md) | Implemented 2026-12-27. Two parents with nine children each verified in Edge. Latency follow-up remains. |
+| [Compaction quality: lost facts, token counts, repeated summaries](reports/2026-12-28-compaction-quality.md) | Measured live on Haiku 5.5: `window` 101/13 to 113/1, `every_tokens` 111/3 to 114/0. |
 | [Assignment terminology: config, scripts and current docs](reports/2026-12-26-assignment-config-rename.md) | Partial implementation, 2026-12-26: focused checks and integration mappings; live wording benchmark unavailable, guarded texts and hashes unchanged. |
 | [Steering across all harnesses](2026-12-26-harness-steering.md) | Implemented with live steering checks for Codex and Antigravity. Claude Code and Pi retain next-turn delivery. |
 | [Per-child harness selection](reports/2026-12-26-child-harness.md) | Scripted launch validation baseline. |

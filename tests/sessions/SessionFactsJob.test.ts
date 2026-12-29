@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { AiAgent } from "@agent-harness/agent";
 import { MEMORY_TIMING } from "@agent-harness/core";
+import { UsageCategory, usageSourceOf } from "@agent-harness/core/UsageCategory";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { OperationTrigger } from "@agent-harness/core/operations/Run";
 import { graphKind } from "@agent-harness/sessions/graphs/Kinds";
@@ -147,6 +148,15 @@ describe("facts after the turn", () => {
     expect(w.seen).toEqual(["idle>pending", "pending>running", "running>stored"]);
   });
 
+  test("the job's model call is recorded on its turn, as memory", async () => {
+    const w = await world();
+    const out = await w.say();
+    w.jobs.dispatch(w.session.id, out.turn.id, TurnSaved);
+    await w.job();
+    const rows = (await w.uow.usage.callsOfTurns([out.turn.id])).filter((row) => row.purpose === "memory.extract");
+    expect(rows.map((row) => usageSourceOf(row.purpose).category)).toEqual([UsageCategory.Memory]);
+  });
+
   test("a failing extraction leaves the turn final_answer and the job failed", async () => {
     const w = await world();
     const out = await w.say();
@@ -262,7 +272,7 @@ describe("timing in_turn", () => {
 describe("what the job extracts", () => {
   test.each([
     ["a short turn", 8000, ["Ann deploys on Fridays"], { kind: "turn" }],
-    ["a long turn", 1, [], undefined],
+    ["a long turn", 1, ["Ann deploys on Fridays"], { kind: "turn" }],
   ] as const)("%s", async (_name, limit, facts, extracted) => {
     const w = await world(MEMORY_TIMING.AfterTurn, { compaction: { options: { long_turn_tokens: limit } } });
     const out = await w.say();

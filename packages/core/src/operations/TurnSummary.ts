@@ -11,11 +11,14 @@ import type { FactItem, FactRuleOptions, FactRules } from "./Facts";
 import { AiOperationInputError, messagesOf, neutral, transcript } from "./Inputs";
 import type { AiOperationInput } from "./Inputs";
 import { OPERATIONS } from "./Names";
+import { addedUsage, partsThatFit } from "./Parts";
 import { TURN_SUMMARY_MEMORIES_RULE, TURN_SUMMARY_PROMPT, TURN_SUMMARY_UPDATE_RULE, systemOf } from "./Prompts";
 import { AiTurnSummarySchema } from "./Results";
 import type { AiTurnSummary } from "./Results";
 import { callerOf, readingOf, refused } from "./Support";
+import type { AiUsage } from "../generation/Result";
 import { AiErrorCode } from "../ErrorCodes";
+import { promptTokens } from "../Tokens";
 
 
 type TurnAnswer = { summary: string; memories?: FactItem[] };
@@ -33,6 +36,8 @@ export type TurnSummaryOptions = AiOperationOptions &
     readonly previousSummary?: string | null;
     /** The rules of `memory.extract`. Absent or null: the call asks for the summary only. */
     readonly memories?: FactRuleOptions | null;
+    /** Provider tokens for one local token. A call that would not fit reads the turn in parts. */
+    readonly tokenFactor?: number;
   };
 
 export async function turnSummary(
@@ -49,16 +54,18 @@ export async function turnSummary(
     }
     throw error;
   }
-  const read = transcript(messages, readingOf(options));
+  const reading = readingOf(options);
+  const read = transcript(messages, reading);
   const previous = (options.previousSummary ?? "").trim();
-  const previousBlock = previous
-    ? `<previous_summary>\n${neutral(options.redact ? options.redact(previous) : previous)}\n</previous_summary>\n\n`
-    : "";
-  const budget = targetFor(`${previousBlock}${read}`, options, TURN_SUMMARY_BUDGET);
+  const budget = targetFor(read, options, TURN_SUMMARY_BUDGET);
   if (typeof budget === "string") {
     return refused(AiErrorCode.InvalidRequest, budget);
   }
-  const target = budget.target;
+  // An update carries the whole record so far: its size is on top of the share of the new steps.
+  const target =
+    previous && options.targetTokens === undefined
+      ? Math.min(options.budget?.max ?? TURN_SUMMARY_BUDGET.max, budget.target + promptTokens(previous))
+      : budget.target;
   const summarySystem = systemOf(options.prompt, TURN_SUMMARY_PROMPT, {
     target_tokens: String(target),
     guidance: options.guidance ? ` ${options.guidance}` : "",
@@ -74,41 +81,65 @@ export async function turnSummary(
     }
     rules = made;
   }
-  const system = [
-    summarySystem,
-    ...(previous ? [TURN_SUMMARY_UPDATE_RULE] : []),
-    ...(rules === null ? [] : [TURN_SUMMARY_MEMORIES_RULE, rules.system]),
-  ].join("\n\n");
+  const systemAfter = (soFar: string): string =>
+    [
+      summarySystem,
+      ...(soFar ? [TURN_SUMMARY_UPDATE_RULE] : []),
+      ...(rules === null ? [] : [TURN_SUMMARY_MEMORIES_RULE, rules.system]),
+    ].join("\n\n");
   const who = callerOf([input], options.caller);
-  const user = `${rules?.blocks ?? ""}${previousBlock}<conversation>\n${read}\n</conversation>`;
   const memoryTokens = rules === null ? 0 : Number(OPERATIONS["memory.extract"].defaults.maxOutputTokens ?? 0);
-  const answered = await structured(address, user, rules === null ? SummaryOnlyShape : SummaryAndMemoriesShape, {
-    system,
-    defaults: { maxOutputTokens: outputTokensFor(target) + memoryTokens },
+  const maxOutputTokens = outputTokensFor(target) + memoryTokens;
+  // A turn too large for the model is read in parts: each part updates the summary of the parts before it.
+  const parts = await partsThatFit(address, messages, {
     client: options.client,
-    unescape: ["summary"],
-    check: (found, final) => {
-      const text = found.summary.trim();
-      if (!text) {
-        return "the summary is empty";
-      }
-      return rules?.problem(found.memories ?? []) ?? oversizeProblem(text, target, final);
-    },
-    caller: who,
-    stop: options.stop,
-    settings: options.settings,
+    reading,
+    reply: maxOutputTokens,
+    fixedTokens: promptTokens(`${systemAfter(previous || "update")}\n${rules?.blocks ?? ""}`) + Math.max(target, promptTokens(previous)),
+    tokenFactor: options.tokenFactor,
   });
-  if (isAiCallError(answered)) {
-    return answered;
+  let soFar = previous;
+  let usage: AiUsage | null = null;
+  let answeredBy = address;
+  const found: FactItem[] = [];
+  for (const part of parts) {
+    const previousBlock = soFar
+      ? `<previous_summary>\n${neutral(options.redact ? options.redact(soFar) : soFar)}\n</previous_summary>\n\n`
+      : "";
+    const user = `${rules?.blocks ?? ""}${previousBlock}<conversation>\n${part}\n</conversation>`;
+    const answered = await structured(address, user, rules === null ? SummaryOnlyShape : SummaryAndMemoriesShape, {
+      system: systemAfter(soFar),
+      defaults: { maxOutputTokens },
+      client: options.client,
+      unescape: ["summary"],
+      check: (reply, final) => {
+        const text = reply.summary.trim();
+        if (!text) {
+          return "the summary is empty";
+        }
+        // A bad memory earns one correction. It never costs the summary: the last reply loses that memory only.
+        const memory = final ? null : rules?.problem(reply.memories ?? []);
+        return memory ?? oversizeProblem(text, target, final);
+      },
+      caller: who,
+      stop: options.stop,
+      settings: options.settings,
+    });
+    if (isAiCallError(answered)) {
+      return answered;
+    }
+    soFar = answered.value.summary.trim();
+    found.push(...(answered.value.memories ?? []));
+    usage = addedUsage(usage, answered.usage);
+    answeredBy = answered.address;
   }
-  const text = answered.value.summary.trim();
   return AiTurnSummarySchema.parse({
-    text,
+    text: soFar,
     targetTokens: target,
-    ...measured(text, target),
-    ...(rules === null ? {} : { memories: rules.keep(answered.value.memories ?? []) }),
-    usage: answered.usage,
-    address: answered.address,
+    ...measured(soFar, target),
+    ...(rules === null ? {} : { memories: rules.keep(found.filter((item) => rules.problem([item]) === null)) }),
+    usage,
+    address: answeredBy,
     caller: who,
   });
 }

@@ -27,6 +27,8 @@ export const TURN_STATUS_COPY = {
   selectingTools: "Selecting tools",
   recallingMemory: "Recalling memory",
   compactingContext: "Compacting context",
+  summarizingTurn: "Summarizing 1 turn",
+  summarizingTurns: "Summarizing {count} turns",
   thinking: "Thinking",
   working: "Working",
   stopping: "Stopping",

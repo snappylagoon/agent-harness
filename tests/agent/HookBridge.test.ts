@@ -1,15 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import { ManualClock } from "@agent-harness/core/Clock";
-import { OPERATIONS } from "@agent-harness/core/operations/Names";
-import { OperationRunStatus, OperationTrigger } from "@agent-harness/core/operations/Run";
 import { AiEmitter } from "@agent-harness/agent/events/Emitter";
 import {
   AiAskDeclinedEvent,
   AiAskExpiredEvent,
   AiJobSettledEvent,
   AiJobStartedEvent,
-  AiOperationCompletedEvent,
   AiPermissionDeniedEvent,
   AiPermissionRequestedEvent,
   AiToolResultEvent,
@@ -76,56 +73,6 @@ describe("the bridge fires the events that have an emitter, with the real fields
       "task_completed",
       (emit: AiEmitter) => emit.emit(AiJobSettledEvent, { jobId: "j1", tool: "run_tests", callId: "tu-9", state: "succeeded" }),
       { job_id: "j1", tool_name: "run_tests", call_id: "tu-9", state: "succeeded" },
-    ],
-    [
-      "post_compact",
-      (emit: AiEmitter) =>
-        emit.emit(AiOperationCompletedEvent, {
-          node: "summarize",
-          run: {
-            id: "run_1",
-            tenant: "acme",
-            sessionId: "s1",
-            timelineId: "tl1",
-            turnId: "t1",
-            aspect: "summaries",
-            operation: OPERATIONS["summaries.session"].id,
-            trigger: OperationTrigger.Turn,
-            status: OperationRunStatus.Ok,
-            result: {
-              scope: "turns",
-              summary_message_id: "sum-1",
-              covers: 4,
-              kept_messages: ["u2"],
-              skipped_messages: [],
-              tokens: 100,
-              target_tokens: 120,
-              over_budget: false,
-              estimated_tokens_before: 900,
-              estimated_tokens_after: 300,
-              address: "test:m",
-              limit: 500,
-            },
-            settingsDigest: "d",
-            inputDigest: "i",
-            startedAt: AT,
-            finishedAt: AT,
-          },
-          attempts: [],
-        }),
-      {
-        node: "summarize",
-        scope: "turns",
-        summary_message_id: "sum-1",
-        covers: 4,
-        kept_messages: ["u2"],
-        skipped_messages: [],
-        estimated_tokens_before: 900,
-        estimated_tokens_after: 300,
-        address: "test:m",
-        limit: 500,
-        over_budget: false,
-      },
     ],
     [
       "permission_request",

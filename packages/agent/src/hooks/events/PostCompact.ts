@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-import { OPERATIONS } from "@agent-harness/core/Authoring";
-import { AiAgentEventKind } from "../../events/Kinds";
 import { HookCapability, HookGroup, HookStatus } from "../Descriptor";
 import type { HookEventDescriptor } from "../Descriptor";
 import { HookEvent } from "../Names";
@@ -21,7 +19,6 @@ const COMPACTION_SHAPE = {
   address: z.string(),
   limit: z.number().int().min(0).nullable(),
 };
-const CompactionResultSchema = z.object(COMPACTION_SHAPE);
 export const PostCompactPayloadSchema = hookPayload(HookEvent.PostCompact, { node: z.string(), ...COMPACTION_SHAPE });
 export type PostCompactPayload = z.infer<typeof PostCompactPayloadSchema>;
 
@@ -30,15 +27,8 @@ export const PostCompact = {
   group: HookGroup.ContextAndMemory,
   capability: HookCapability.Observe,
   status: HookStatus.Emitted,
-  source: { kinds: [AiAgentEventKind.OperationCompleted], place: null },
+  source: { kinds: [], place: "default/nodes/Compact.ts: after the pass made a compact block" },
   matcherField: "scope",
   modifies: { input: null, output: null },
   schema: PostCompactPayloadSchema,
-  fromLoop: (event) => {
-    if (event.kind !== AiAgentEventKind.OperationCompleted || event.run.operation !== OPERATIONS["summaries.session"].id) {
-      return null;
-    }
-    const parsed = CompactionResultSchema.safeParse(event.run.result);
-    return parsed.success ? { ...parsed.data, node: event.node } : null;
-  },
 } as const satisfies HookEventDescriptor;

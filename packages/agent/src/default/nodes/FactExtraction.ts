@@ -1,14 +1,21 @@
-import { type AiMessage, OPERATIONS, roughTokenCounter } from "@agent-harness/core";
+import { type AiMessage, OPERATIONS, aiMessageExtensions } from "@agent-harness/core";
 import type { AiFacts } from "@agent-harness/core/Authoring";
 import type { ExtractInput } from "../../operations/Chat";
+import type { AiGraphStep } from "../../engine/Step";
 import type { AiAgentContext } from "../../records/Context";
-import { AiFactsExtractedSchema, knownFacts } from "../../records/Messages";
+import { AiFactsExtractedSchema, AiTurnSummarizedExtension, knownFacts, ownMessages } from "../../records/Messages";
 import type { AiFactsExtracted } from "../../records/Messages";
 import { givenStatements } from "../../records/Recall";
-import { operationSettings } from "../../records/Settings";
 import { AspectNode } from "./AspectNode";
 import type { AspectInit } from "./AspectNode";
 import { AiRead } from "./Read";
+
+/** The last message that a turn summary of this turn read, or null. */
+function extractedThrough(context: AiAgentContext): string | null {
+  const records = context.turn.messages.flatMap((message) => aiMessageExtensions(message, AiTurnSummarizedExtension));
+  const own = new Set(context.turn.messages.map((message) => message.id));
+  return records.findLast((record) => record.throughMessageId != null && own.has(record.throughMessageId))?.throughMessageId ?? null;
+}
 
 export class FactExtraction extends AspectNode<ExtractInput, AiFacts, AiFactsExtracted> {
   protected readonly operationId = OPERATIONS["memory.extract"].id;
@@ -25,14 +32,17 @@ export class FactExtraction extends AspectNode<ExtractInput, AiFacts, AiFactsExt
     }
   }
 
-  protected chooseInput(messages: readonly AiMessage[], context: AiAgentContext): ExtractInput | null {
-    // A long turn gets its memories from its turn summary, at compaction.
-    const limit = operationSettings(context.settings.operations, OPERATIONS["compaction.context"].id).options.long_turn_tokens;
-    if (messages.length === 0 || (limit !== undefined && roughTokenCounter(context.turn.messages.filter((m) => m.role.sent)) > limit)) {
+  protected chooseInput(messages: readonly AiMessage[], context: AiAgentContext, step: AiGraphStep): ExtractInput | null {
+    // Of the turn: also what a compaction has covered since, and never its block.
+    const own = this.of === AiRead.Turn ? ownMessages(context.messages, context.turn.messages.filter((message) => message.role.sent)) : messages;
+    // A compaction of a session's turn already extracted what its turn summary read.
+    const through = step.compaction === null ? null : extractedThrough(context);
+    const unread = own.slice(through === null ? 0 : own.findIndex((message) => message.id === through) + 1);
+    if (unread.length === 0) {
       return null;
     }
     return {
-      messages,
+      messages: unread,
       known: [...knownFacts(context.messages), ...givenStatements(context.turn.messages)],
       extra: this.extra,
     };

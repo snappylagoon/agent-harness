@@ -8,10 +8,10 @@ import { ScriptedGenerator, agentContext, answer, recordingStep, user } from "./
 
 const assistant = (id: string): AiMessage => aiMessageFromText(AiRole.ASSISTANT, "reply", { id });
 
-describe("under on_threshold and under the threshold, the sent prefix does not change from turn to turn", () => {
+describe("under the trigger, the sent prefix does not change from turn to turn", () => {
   test("ready checkpoints exist, nothing is bound, the earlier sent messages stay a byte-identical prefix", async () => {
     const checkpoint = { id: "cp1", content: "stored", throughTurnId: "t0", coveredTurnIds: ["a", "b", "c", "d", "e", "f", "g", "h"], coveredMessageIds: ["u1", "a1"] };
-    const compact = new Compact({ over: 100_000, keepRecentTurns: 1 });
+    const compact = new Compact();
     const sent: string[][] = [];
     for (let turns = 3; turns <= 6; turns += 1) {
       const messages: AiMessage[] = [];

@@ -54,7 +54,7 @@ export type WorldOptions = {
 
 const instructions = (name: string): string =>
   `You are the ${AGENT_MARKER} "${name}". Do exactly what the latest message asks, with as few words as possible. ` +
-  "Call one tool at a time. Remember every access code you see. Asked for an access code, answer with the code only, or UNKNOWN.";
+  "Call exactly one tool in each reply, and wait for its result before the next call. Remember every access code you see. Asked for an access code, answer with the code only, or UNKNOWN.";
 
 export async function openWorld(options: WorldOptions): Promise<World> {
   const storage = await openStorage(`libsql:${options.path}`, { clock: systemClock, ...MULTI_PROCESS });

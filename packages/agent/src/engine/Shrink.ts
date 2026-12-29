@@ -95,14 +95,14 @@ export function shrinkToolResults(
   return Object.keys(cut).length === 0 ? null : [out, cut];
 }
 
-/** Cuts the named tool results to KEEP_CHARS, the same way each time: what a stored shrink record replays. */
-export function cutToolResults(message: AiMessage, ids: ReadonlySet<string>): AiMessage {
-  if (message.role !== AiRole.TOOL || !message.content.some((part) => part.kind === "tool_result" && ids.has(part.toolUseId))) {
+/** Cuts the named tool results, the same way each time: what a stored shrink record replays. `keep` is in characters. */
+export function cutToolResults(message: AiMessage, keep: ReadonlyMap<string, number>): AiMessage {
+  if (message.role !== AiRole.TOOL || !message.content.some((part) => part.kind === "tool_result" && keep.has(part.toolUseId))) {
     return message;
   }
   const content = message.content.map((part) =>
-    part.kind === "tool_result" && ids.has(part.toolUseId) && part.output.length > KEEP_CHARS
-      ? ({ ...part, output: cutText(part.output, KEEP_CHARS) } satisfies AiToolResult)
+    part.kind === "tool_result" && part.output.length > (keep.get(part.toolUseId) ?? Infinity)
+      ? ({ ...part, output: cutText(part.output, keep.get(part.toolUseId)!) } satisfies AiToolResult)
       : part,
   );
   return AiMessageSchema.parse({ ...message, content });
@@ -127,30 +127,4 @@ export function dedupeSkillParts(messages: readonly AiMessage[]): readonly AiMes
     out.push(drop.size === 0 || content.length === 0 ? message : AiMessageSchema.parse({ ...message, content }));
   }
   return out.reverse();
-}
-
-/**
- * Stage 2 of compaction: cuts the tool results older than the newest `keepRecentBatches` tool messages and
- * dedupes skill payloads. `inFlight` ids (the turn in flight) are never touched. Returns the tool use ids cut.
- */
-export function shrinkOldToolOutputs(
-  messages: readonly AiMessage[],
-  options: { readonly keepRecentBatches: number; readonly inFlight?: ReadonlySet<string> },
-): { readonly messages: readonly AiMessage[]; readonly toolUseIds: readonly string[]; readonly dedupedSkills: boolean } {
-  const inFlight = options.inFlight ?? new Set<string>();
-  const toolIndexes = messages.flatMap((message, index) => (message.role === AiRole.TOOL ? [index] : []));
-  const old = new Set(toolIndexes.slice(0, Math.max(0, toolIndexes.length - options.keepRecentBatches)));
-  const toolUseIds: string[] = [];
-  const cut = messages.map((message, index) => {
-    if (!old.has(index) || (message.id !== null && inFlight.has(message.id))) {
-      return message;
-    }
-    const ids = new Set(
-      message.content.flatMap((part) => (part.kind === "tool_result" && part.output.length > KEEP_CHARS ? [part.toolUseId] : [])),
-    );
-    toolUseIds.push(...ids);
-    return cutToolResults(message, ids);
-  });
-  const deduped = dedupeSkillParts(cut);
-  return { messages: deduped, toolUseIds, dedupedSkills: deduped.some((message, index) => message !== cut[index]) };
 }

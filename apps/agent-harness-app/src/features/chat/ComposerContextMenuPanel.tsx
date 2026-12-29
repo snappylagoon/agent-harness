@@ -7,6 +7,7 @@ type PanelProps = Pick<ComponentProps<typeof PopoverContent>, "anchor" | "childr
   readonly bounded?: boolean;
 };
 
+/** Portaled out of its pane. Render it inside `ComposerContextMenu`, which hides it with the chat. */
 export function ComposerContextMenuPanel({ label, initialFocus = false, bounded, ...props }: PanelProps) {
   return (
     <Popover open>

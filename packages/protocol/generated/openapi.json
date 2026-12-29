@@ -99835,6 +99835,19 @@
               }
             ]
           },
+          "compaction_trigger": {
+            "default": null,
+            "description": "The input size in tokens over which the next model call is compacted; null when compaction is off, another harness owns the context, or the model's limits are not known",
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "route": {
             "default": null,
             "description": "The model address the last request ran on; a runtime window applies only while it matches the session's selected model",
@@ -100072,6 +100085,7 @@
           "input_cost_usd",
           "output_cost_usd",
           "window_tokens",
+          "compaction_trigger",
           "route",
           "harness_session_id",
           "components",

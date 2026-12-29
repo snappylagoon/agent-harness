@@ -323,7 +323,10 @@ export function jsonOf(text: string): string | null {
 }
 
 function sum(a: AiUsage, b: AiUsage): AiUsage {
+  // `a` starts empty. A sum of only some of the costs would read as the whole price, so it is dropped.
+  const before = a.cost ?? (a.inputTokens + a.outputTokens + a.cacheReadTokens + a.cacheWriteTokens === 0 ? 0 : undefined);
   return {
+    ...(before === undefined || b.cost === undefined ? {} : { cost: before + b.cost }),
     inputTokens: a.inputTokens + b.inputTokens,
     outputTokens: a.outputTokens + b.outputTokens,
     cacheReadTokens: a.cacheReadTokens + b.cacheReadTokens,

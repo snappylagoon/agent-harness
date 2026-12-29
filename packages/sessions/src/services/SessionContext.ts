@@ -7,6 +7,7 @@ import type { SessionContextComponent, SessionMessageContext, SessionTurn } from
 import type { Session } from "../records/Session";
 import { runtimeOf } from "../RuntimeContext";
 import { splitAddress } from "../Usage";
+import { compactionTriggerOf } from "./CompactionTrigger";
 import { loadSession, timelineOf } from "./Support";
 import type { SessionEnv } from "./Support";
 
@@ -34,6 +35,8 @@ export type MeasureSessionContextOutput = {
   readonly components: readonly SessionContextComponent[];
   /** The window the running harness reported with the last request; null when unknown or stale. */
   readonly windowTokens: number | null;
+  /** The input size over which the next call is compacted; null when compaction is off or it cannot be known. */
+  readonly compactionTrigger: number | null;
   /** The model address the harness ran the last request on, for matching the window to the session's selection. */
   readonly route: string | null;
   /** The harness's own session or thread id that served the last request. */
@@ -268,11 +271,12 @@ export async function measureSessionContext(env: SessionEnv, input: MeasureSessi
       timelineId: timeline.id, turnId: active.id, messageId: null, source: "last_request",
       runtime: { status: native.status, reasoning: native.reasoning, ...(previous ? { previous } : {}) }, model: native.model,
       totalTokens: native.status === "reported" ? native.used : 0, reported: native.status === "reported",
-      windowTokens: window, harnessSessionId: native.sessionId, route: null,
+      windowTokens: window, harnessSessionId: native.sessionId, route: null, compactionTrigger: null,
       estimatedTokens: 0, outputTokens: null, inputCostUsd: null, outputCostUsd: null,
       components: [], notRecorded: Object.values(ContextKind), byKind: sharesOf([]), byServer: [],
     };
   }
+  const compactionTrigger = await compactionTriggerOf(env, session, input.caller, active);
   let turns = recent;
   let last = await lastCall(recent);
   if (last === undefined && recent.length === RECENT_TURNS) {
@@ -300,6 +304,7 @@ export async function measureSessionContext(env: SessionEnv, input: MeasureSessi
       outputTokens: last.outputTokens,
       inputCostUsd: last.inputCostUsd,
       outputCostUsd: last.outputCostUsd,
+      compactionTrigger,
       components,
       windowTokens: runtimeValid ? last.windowTokens : null,
       route: runtimeValid ? last.route : null,
@@ -335,6 +340,7 @@ export async function measureSessionContext(env: SessionEnv, input: MeasureSessi
     outputTokens: null,
     inputCostUsd: null,
     outputCostUsd: null,
+    compactionTrigger,
     components,
     windowTokens: null,
     route: null,

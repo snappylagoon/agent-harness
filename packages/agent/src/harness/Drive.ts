@@ -661,6 +661,9 @@ async function consume(
       const signal = got.result.value;
       if (step.steering.hasDelivered) await recordSteers(signal.signal === "model_started");
       switch (signal.signal) {
+        case "history_compacted":
+          turn.context = await appendMessages(turn.context, signal.messages, step);
+          break;
         case "model_started": {
           const endedBy = await turn.modelStarted(signal);
           if (endedBy !== null) {

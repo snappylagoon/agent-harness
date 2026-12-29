@@ -85,7 +85,7 @@ class Provider extends ScriptedGenerator {
   }
 }
 
-test("a turn's recall and selection are its context preparation, each call with its kind", async () => {
+test.each(["chat", "rerank"] as const)("a turn's recall and selection by %s are its context preparation, each call with its kind", async (selectedBy) => {
   const store = fresh();
   const { session, timeline } = await seedSession(store.uow, { ownerId: "ann", tenant: "acme" });
   // A fact learned by a turn that is not in this history, so recall offers it.
@@ -109,7 +109,7 @@ test("a turn's recall and selection are its context preparation, each call with 
     operations: {
       title: { enabled: false },
       memory: { operations: { recall: { enabled: true, executors: [rerank, chat], options: { judge: true } } } },
-      catalogue: { operations: { select: { enabled: true, executors: [chat] } } },
+      catalogue: { operations: { select: { enabled: true, executors: [selectedBy === "chat" ? chat : rerank] } } },
     },
   });
   const skill = AiSkillSchema.parse({ name: "deploy", description: "Deploy billing", whenToUse: "on a deploy", template: "BODY", directory: "/s/deploy", loading: "on_demand" });
@@ -139,7 +139,7 @@ test("a turn's recall and selection are its context preparation, each call with 
     [UsagePart.MemoryRecall, "chat", RECALL],
     [UsagePart.MemoryRecall, "embedding", EmbeddingPurpose.Recall],
     [UsagePart.MemoryRecall, "rerank", RECALL],
-    [UsagePart.ToolSelection, "chat", SELECT],
+    [UsagePart.ToolSelection, selectedBy, SELECT],
   ]);
   const rows = await store.uow.usage.callsOfTurns([turn!.id]);
   const prepared = rows.filter((row) => usageSourceOf(row.purpose).category === UsageCategory.Context);

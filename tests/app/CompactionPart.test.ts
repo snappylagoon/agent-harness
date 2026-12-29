@@ -10,8 +10,8 @@ import { viewOfLive } from "@agent-harness/app/feed/TurnView";
 import { compactionLabel } from "@agent-harness/app/features/chat/SeparatorText";
 
 const feed = (state: LiveTurn, seq: number, event: Record<string, unknown>): LiveTurn => reduceFeed(state, { e: { seq, ...event } } as never);
-const started = { kind: "operation.started", node: "compaction", operation: OPERATIONS["summaries.session"].id, runId: "r1", trigger: "turn" };
-const runOf = { operation: OPERATIONS["summaries.session"].id };
+const started = { kind: "operation.started", node: "compaction", operation: OPERATIONS["compaction.context"].id, runId: "r1", trigger: "turn" };
+const runOf = { operation: OPERATIONS["compaction.context"].id };
 const compacted = { kind: "compacted", summaryId: "s1", summaryMessageId: "m-sum", revision: 1, turnsCovered: 2, tokensBefore: 367_100, tokensAfter: 17_900, trigger: "tokens", placement: "before" };
 const message = (text: string) => ({ role: "assistant", content: [{ kind: "text", text }] });
 
@@ -87,6 +87,26 @@ describe("the words of a compaction row", () => {
     [{ kind: "compaction", node: null, status: PartStatus.Done }, "Context compacted"],
   ])("%o reads %s", (part, text) => {
     expect(compactionLabel(part, (address) => address)).toBe(text);
+  });
+});
+
+describe("a failed summary says why", () => {
+  const record = { kind: "message.appended", message: { role: "step", content: [{ kind: "extension", type: "summary_failed", node: "compaction", code: "rate_limited", message: "try later" }] } };
+
+  test.each<[string, Record<string, unknown>[]]>([
+    ["after the failed operation", [started, { kind: "operation.failed", node: "compaction", run: runOf }, record]],
+    ["while the row still runs", [started, record]],
+    ["with no row yet", [record]],
+  ])("%s: one failed row with the reason", (_name, events) => {
+    const state = events.reduce<LiveTurn>((at, event, index) => feed(at, index + 1, event), emptyLiveTurn("hi", "t1"));
+    expect(state.parts).toMatchObject([{ kind: "compaction", status: PartStatus.Failed, error: { code: "rate_limited", message: "try later" } }]);
+  });
+
+  test.each([
+    [{ code: "rate_limited", message: "try later" }, "Context compaction did not finish: try later"],
+    [{ code: "rate_limited", message: "" }, "Context compaction did not finish: rate_limited"],
+  ])("%o reads %s", (error, text) => {
+    expect(compactionLabel({ kind: "compaction", node: null, status: PartStatus.Failed, error }, (address) => address)).toBe(text);
   });
 });
 

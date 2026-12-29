@@ -35,7 +35,7 @@ export default domain("commands-turns", {
   compact: action(CommandAccess.Write, { description: "Summarise the conversation so far, now", arguments: [text("instructions", "What the summary should keep or focus on")], argumentHint: "[instructions]", requires: CommandRequires.Run }, (values, context) =>
     friendly(async () => {
       const instructions = given(values, "instructions");
-      const out = await hostOf(context).runSessionOperation({ caller: callerOf(context), sessionId: context.sessionId, operation: OPERATIONS["summaries.session"].id, ...(instructions === undefined ? {} : { input: { guidance: instructions } }) });
+      const out = await hostOf(context).runSessionOperation({ caller: callerOf(context), sessionId: context.sessionId, operation: OPERATIONS["compaction.context"].id, ...(instructions === undefined ? {} : { input: { guidance: instructions } }) });
       const { tokensBefore, tokensAfter } = out.result as { tokensBefore: number; tokensAfter: number };
       return done(`Compacted: ${compactCount(tokensBefore)} -> ${compactCount(tokensAfter)} tokens`, "session.summary");
     }),

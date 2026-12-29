@@ -11,7 +11,7 @@ import { operationPurpose } from "@agent-harness/core/operations/Run";
 import { AiAgent } from "@agent-harness/agent/Agent";
 import { conversationGraph } from "@agent-harness/agent/default/graphs/index";
 import { OperationAttemptStatus, OperationEventKind, OperationRunStatus, OperationSkipReason } from "@agent-harness/core/operations/Run";
-import { Afterwards, Alongside, Classify, Decide, FactExtraction, FirstTitle, MemoryRecall, Title, TurnSummary } from "@agent-harness/agent/default/nodes/Operations";
+import { Afterwards, Alongside, Classify, Decide, FactExtraction, FirstTitle, MemoryRecall, Title } from "@agent-harness/agent/default/nodes/Operations";
 import { AiNode, AiNodeOutput, AiOutcome } from "@agent-harness/agent/engine/Node";
 import type { ExecutorAnswer, ExecutorCall, IOperationExecutor } from "@agent-harness/agent/operations/Executor";
 import {
@@ -19,7 +19,7 @@ import {
   AiDecidedExtension,
   AiFactsExtractedExtension,
   AiTitledExtension,
-  AiTurnSummarizedExtension,
+  
 } from "@agent-harness/agent/records/Messages";
 import { AiMemoryRecalledExtension } from "@agent-harness/agent/records/Recall";
 import { ScriptedGenerator, SlowModel, agentContext, answer, eventsOf, recordingStep, user } from "./EngineSupport";
@@ -57,14 +57,6 @@ const ASPECTS: Row[] = [
     reply: '{"title": "Billing deploy"}',
     record: AiTitledExtension,
     result: { text: "Billing deploy" },
-  },
-  {
-    name: "turn summary",
-    operation: OPERATIONS["summaries.turn"].id,
-    make: (required) => new TurnSummary({ required }),
-    reply: '{"summary": "The person asked for a billing deploy."}',
-    record: AiTurnSummarizedExtension,
-    result: { text: "The person asked for a billing deploy." },
   },
   {
     name: "fact extraction",

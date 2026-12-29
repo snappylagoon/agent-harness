@@ -38,6 +38,7 @@ export type TraceKind = (typeof TraceKind)[keyof typeof TraceKind];
 
 const TRACE_KIND_OF_OPERATION: Readonly<Record<string, TraceKind>> = {
   [OPERATIONS["summaries.session"].id]: TraceKind.Summary,
+  [OPERATIONS["compaction.context"].id]: TraceKind.Summary,
   [OPERATIONS["memory.recall"].id]: TraceKind.MemoryRecalled,
   [OPERATIONS["memory.extract"].id]: TraceKind.MemoryExtracted,
 };
@@ -313,7 +314,11 @@ async function addTurn(source: ITraceSource, out: Collector, session: Session, t
           };
         }
       }
-      const compactions = stored.filter((one) => one.id === message["id"]).flatMap((one) => aiMessageExtensions(one, AiContextCompactedExtension));
+      // A pass that made a block is the step of its own operation run.
+      const compactions = stored
+        .filter((one) => one.id === message["id"])
+        .flatMap((one) => aiMessageExtensions(one, AiContextCompactedExtension))
+        .filter((made) => made.summaryMessageId === null && (made.activeSummaryId !== null || made.shrunkToolUseIds.length > 0));
       compactions.forEach((made, index) => {
         const applied = made.activeSummaryId === null ? "shrunk tool results" : "applied a stored summary";
         steps.push({

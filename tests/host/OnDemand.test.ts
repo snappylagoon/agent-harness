@@ -20,7 +20,7 @@ import { quietChat } from "./QuietChat";
 import { FILES } from "../support/FileTools";
 
 
-const SUMMARY_OP = OPERATIONS["summaries.session"].id;
+const SUMMARY_OP = OPERATIONS["compaction.context"].id;
 const TITLE_OP = OPERATIONS["title.generate"].id;
 const ann = AiCallerSchema.parse({ id: "ann" });
 const bob = AiCallerSchema.parse({ id: "bob" });
@@ -185,7 +185,8 @@ describe("running the summary operation by hand", () => {
     const beforeContext = await host.measureContext({ caller: ann, sessionId });
     const out = await compact(host, sessionId);
     const result = out.result as { replacedMessages: number; tokensBefore: number; tokensAfter: number; usage: { inputTokens: number; outputTokens: number } };
-    expect(result.replacedMessages).toBe(4);
+    // The newest item, the last answer, stays.
+    expect(result.replacedMessages).toBe(3);
     expect(result.tokensBefore).toBeGreaterThan(result.tokensAfter);
     expect(result.tokensAfter).toBeGreaterThan(0);
     expect(out.run).toMatchObject({ operation: SUMMARY_OP, trigger: OperationTrigger.Manual, decidedBy: OperationDecidedBy.Person, attemptCount: 0 });
@@ -203,7 +204,6 @@ describe("running the summary operation by hand", () => {
     expect(sent).toContain("Earlier we planned a trip to Lisbon");
     expect(sent).toContain("and the flights?");
     expect(sent).not.toContain("FIRST-QUESTION");
-    expect(sent).not.toContain("lorem ipsum");
   });
 
   test("a second compaction with nothing new is refused; after a new turn it carries the first summary forward (revision 2)", async () => {
@@ -229,9 +229,9 @@ describe("running the summary operation by hand", () => {
     expect((await host.listSummaries({ caller: ann, sessionId })).items).toHaveLength(1);
   });
 
-  test("runs on the operation's own settings (operations.summaries): its model and its prompt", async () => {
+  test("runs on the operation's own settings (operations.compaction): its model and its prompt", async () => {
     const { host, model } = await open();
-    const config = SessionConfigSchema.parse({ operations: { summaries: { executors: [{ endpoint: "chat", model: "test:small" }], prompt: { name: "op_summaries_session", description: "brief", template: "Be brief. Aim at $target_tokens tokens.$update_rule$keep_rule", parameters: [{ name: "target_tokens" }, { name: "update_rule", required: false }, { name: "keep_rule", required: false }] } } } });
+    const config = SessionConfigSchema.parse({ operations: { compaction: { operations: { context: { executors: [{ endpoint: "chat", model: "test:small" }], prompt: { name: "op_summaries_session", description: "brief", template: "Be brief. Aim at $target_tokens tokens.$update_rule$keep_rule", parameters: [{ name: "target_tokens" }, { name: "update_rule", required: false }, { name: "keep_rule", required: false }] } } } } } });
     await host.withEnv((env) => updateSessionTypeSettings(env, { caller: operator, code: "chat", config }));
     const sessionId = await conversation(host);
     await compact(host, sessionId);

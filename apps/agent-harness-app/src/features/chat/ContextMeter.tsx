@@ -11,6 +11,7 @@ import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { formatTokens, formatUsd, formatUsdShort } from "../../lib/Format";
 import { contextMeter } from "./Adapter";
+import type { ContextMeter as Meter } from "./Adapter";
 import { shownContextWindow } from "./ContextWindow";
 import { METER_COMPACT } from "./ComposerCompact";
 import { RING_CIRCUMFERENCE, RING_RADIUS, RING_SIZE, RING_STROKE, ringColor, ringDashOffset, ringFraction, ringWarnT } from "./ContextRing";
@@ -35,6 +36,29 @@ const PREVIEW_TONE: Readonly<Record<ContextTone, string>> = {
   warn: "[&_[data-slot=progress-track]]:bg-amber-500/20 [&_[data-slot=progress-indicator]]:bg-amber-500",
   danger: "[&_[data-slot=progress-track]]:bg-red-500/20 [&_[data-slot=progress-indicator]]:bg-red-500",
 };
+
+const triggerText = (trigger: NonNullable<Meter["trigger"]>): string => `Compacts at ${formatTokens(trigger.tokens)} tokens (${Math.round(trigger.fraction * 100)}%)`;
+
+function TriggerNote({ trigger }: { readonly trigger: Meter["trigger"] }) {
+  return trigger === null ? null : <p data-compaction-trigger className="text-xs text-muted-foreground">{triggerText(trigger)}</p>;
+}
+
+/** A line across the ring at the compaction trigger, clockwise from the top like the arc. */
+function TriggerTick({ fraction }: { readonly fraction: number }) {
+  const center = RING_SIZE / 2;
+  return (
+    <line
+      data-slot="context-ring-trigger"
+      x1={center}
+      y1={0}
+      x2={center}
+      y2={RING_STROKE}
+      strokeWidth={1.5}
+      className="stroke-foreground"
+      transform={`rotate(${fraction * 360} ${center} ${center})`}
+    />
+  );
+}
 
 function Cost({ value }: { value: string | number | null | undefined }) {
   if (value === null || value === undefined) {
@@ -93,6 +117,7 @@ export function ContextBreakdown({ data, window }: { data: ContextMeasure; windo
             <ProgressValue>{() => summary}</ProgressValue>
           </Progress>
         )}
+        <TriggerNote trigger={meter.trigger} />
         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
           <span>Context now: what the next request carries</span>
           <Button type="button" variant="ghost" size="xs" aria-pressed={bySize} onClick={() => setBySize(!bySize)}>
@@ -219,6 +244,7 @@ export function ContextMeter({ sessionId, timelineId, window, route = null, open
                 style={{ stroke: ringColor(ringWarnT(fraction)), opacity: pending ? 0.45 : 1 }}
               />
             )}
+            {meter.trigger === null ? null : <TriggerTick fraction={meter.trigger.fraction} />}
           </svg>
         </TooltipTrigger>
         <TooltipContent side="top" hideArrow className="w-80 max-w-[calc(100vw-2rem)] rounded-lg bg-popover p-4 text-popover-foreground shadow-md ring-1 ring-foreground/10">
@@ -234,6 +260,7 @@ export function ContextMeter({ sessionId, timelineId, window, route = null, open
                 <ProgressValue>{() => previewSummary}</ProgressValue>
               </Progress>
             )}
+            <TriggerNote trigger={meter.trigger} />
           </div>
         </TooltipContent>
       </Tooltip>

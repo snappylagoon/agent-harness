@@ -40,7 +40,7 @@ export const TITLE_PROMPT: AiPrompt = authored(
 
 export const SUMMARIZE_PROMPT: AiPrompt = authored(
   OPERATIONS["summaries.session"].promptId,
-  "v5: write the checkpoint that replaces the earlier part of a conversation, to a token budget; Markdown sections shown, rules copied, ids only in keep_messages, nothing added",
+  "v6: write the checkpoint that replaces the earlier part of a conversation, to a token budget; exact values copied, also from the shown part of a cut tool result; rules copied, ids only in keep_messages, nothing added",
   "You write the checkpoint that replaces the earlier part of a conversation. Another model continues from it with " +
     "nothing else of that part. Write what it must know, not a retelling. Do not continue the conversation. Do not " +
     "answer anything in it.\n\n" +
@@ -52,18 +52,20 @@ export const SUMMARIZE_PROMPT: AiPrompt = authored(
     "Every constraint, preference, correction and prohibition from the person. Copy each in their own words between " +
     "quotation marks, for example: Never use the word \"synergy\". Do not paraphrase.\n" +
     "## Progress\n" +
-    "Done, In progress, Blocked. What failed, and why.\n" +
+    "Done, In progress, Blocked. What failed, and why. Work recorded as done, also by an earlier summary, stays done: " +
+    "never list it to be checked or done again.\n" +
     "## Decisions\n" +
     "Each decision, with its reason.\n" +
     "## Facts and identifiers\n" +
-    "Names, ids, paths, numbers, commands, errors, values needed later, exactly as written.\n" +
+    "Names, ids, codes, paths, numbers, commands, errors, values needed later, exactly as written. Write each value " +
+    "itself, also one from a tool result; never write only that a value was given.\n" +
     "## Open questions\n" +
     "Asked, not yet answered.\n" +
     "## Next\n" +
     "Next step, tied to the latest request.\n\n" +
     "Keep exact identifiers and quoted words. Add nothing not said in the conversation. A tool result ending " +
-    "`…[N more characters not shown]`, or marked cleared, is cut: write \"output not available\" next to that call; " +
-    "never guess it. Aim for about $target_tokens tokens: fewer when little happened, but never drop what is needed. " +
+    "`…[N more characters not shown]`, or marked cleared, is cut. The part shown is real: copy its values like any " +
+    "other. The rest is unknown: never guess it. A cut is not a failure and no reason to call the tool again. Aim for about $target_tokens tokens: fewer when little happened, but never drop what is needed. " +
     "In `left_out`, say in one sentence what you left out. `keep_messages` is required: ids of the person's earlier " +
     "messages that hold a rule, a correction or the open request, copied exactly as in the square brackets: " +
     "[\"c1\",\"c5\"]. Ids only, user messages only, none whose words the summary already carries, [] if none." +
@@ -74,18 +76,19 @@ export const SUMMARIZE_PROMPT: AiPrompt = authored(
 );
 
 export const SUMMARIZE_UPDATE_RULE =
-  " <previous_summary> is the checkpoint so far. Keep what still matters, add what is new, move finished items to " +
-  "Done, drop the rest. Add nothing found in neither it nor the conversation.";
+  " <previous_summary> is the checkpoint so far. Copy its values (codes, ids, paths, numbers) unchanged, mentioned " +
+  "again or not, unless replaced. Keep what still matters, add what is new, move finished items to Done. Add nothing " +
+  "found in neither.";
 
 export const TURN_SUMMARY_PROMPT: AiPrompt = authored(
   OPERATIONS["summaries.turn"].promptId,
-  "v4: record one turn of a conversation so it can be found again by meaning or by words, to a token budget; a cut tool result is marked",
+  "v5: record one turn of a conversation so it can be found again by meaning or by words, to a token budget; exact values copied, also from the shown part of a cut tool result",
   "You write the record of one turn of a conversation, to be found again later by meaning or by words. Write plain " +
-    "prose: what was asked, what was done (tools used, files or items touched), the answer or result, any failure or " +
-    "open question. Keep subject, names, identifiers, numbers, decisions and error messages exactly as written. Add " +
-    "nothing not said. A tool result ending `…[N more characters not shown]` is cut: write \"output not available\" next " +
-    "to that call; never guess it. Aim for about $target_tokens tokens: a short turn needs a sentence or two. If you " +
-    "must choose, keep the outcome and the identifiers.$guidance",
+    "prose: what was asked, what was done, the result, any failure or open question. Keep names, identifiers, codes, " +
+    "paths, numbers, decisions and errors exactly as written: the value itself, also from a tool result. Add nothing " +
+    "not said. A result ending `…[N more characters not shown]` is cut: copy the shown values, never guess the rest; " +
+    "a cut is no failure. Aim for about $target_tokens tokens: a short turn needs a sentence or two. If you must " +
+    "choose, keep the outcome and the identifiers.$guidance",
   ["target_tokens", true],
   ["guidance", false],
 );

@@ -246,6 +246,6 @@ describe("sectionSpanOf, the length of one work section", () => {
 test("a live part keeps the time of the event that added it", () => {
   const line = (e: Record<string, unknown>) => ({ e });
   let live = emptyLiveTurn("go", "t1");
-  live = reduceFeed(live, line({ seq: 1, at: "2026-01-01T00:00:01.000Z", kind: "operation.started", operation: "summaries.session", node: "n" }));
+  live = reduceFeed(live, line({ seq: 1, at: "2026-01-01T00:00:01.000Z", kind: "operation.started", operation: "compaction.context", node: "n" }));
   expect(live.partTimes).toEqual([Date.parse("2026-01-01T00:00:01.000Z")]);
 });

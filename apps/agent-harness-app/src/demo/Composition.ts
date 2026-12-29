@@ -4,6 +4,7 @@ import { money } from "./Context";
 
 
 export const DEMO_INPUT_TOKENS = 120;
+export const DEMO_COMPACTION_TRIGGER = 150_000;
 export const DEMO_OUTPUT_TOKENS = 40;
 export const DEMO_CACHED_TOKENS = 80;
 export const DEMO_PROMPT_DIGEST = "demo-prompt-digest";

@@ -31,7 +31,7 @@ afterEach(async () => {
 });
 
 test.each([
-  ["summaries.session", '{"summary":"We said hello.","left_out":"","keep_messages":[]}'],
+  ["compaction.context", '{"summary":"We said hello.","left_out":"","keep_messages":[]}'],
   ["title.generate", '{"title":"Hello"}'],
 ] as const)("%s run by hand finishes while its unit holds the connection", async (operation, reply) => {
   const dir = mkdtempSync(join(tmpdir(), "host-manual-lease-"));
@@ -83,7 +83,7 @@ test("a slow summary by hand leaves the connection free while the model answers"
   const { session } = await host.createSession({ caller });
   await host.generate({ caller, sessionId: session.id, message: "say hello" });
 
-  const running = host.runSessionOperation({ caller, sessionId: session.id, operation: OPERATIONS["summaries.session"].id });
+  const running = host.runSessionOperation({ caller, sessionId: session.id, operation: OPERATIONS["compaction.context"].id });
   await new Promise((resolve) => setTimeout(resolve, 1000));
   const started = Date.now();
   await host.withEnv(async (env) => await env.uow.sessions.get(session.id));
@@ -117,7 +117,7 @@ test("a summary by hand builds its agent with no unit held, so the agent source 
   };
   const out = await runSessionOperationApart(
     (work) => host.withEnv(async (env) => await work(await reading(env))),
-    { caller, sessionId: session.id, operation: OPERATIONS["summaries.session"].id },
+    { caller, sessionId: session.id, operation: OPERATIONS["compaction.context"].id },
   );
   expect(out.run.status).toBe(OperationRunStatus.Ok);
 }, 30_000);
@@ -142,6 +142,6 @@ test("a summary by hand still runs when the session names a provider this profil
   await host.generate({ caller, sessionId: session.id, message: "say hello" });
   const config = SessionConfigSchema.parse({ agent: { generation: { text: { model: "bedrock-eu:eu.anthropic.claude-sonnet-5-5" } } } });
   await host.withEnv((env) => updateSessionSettings(env, { caller, sessionId: session.id, config }));
-  const out = await host.runSessionOperation({ caller, sessionId: session.id, operation: OPERATIONS["summaries.session"].id });
+  const out = await host.runSessionOperation({ caller, sessionId: session.id, operation: OPERATIONS["compaction.context"].id });
   expect(out.run.status).toBe(OperationRunStatus.Ok);
 }, 30_000);

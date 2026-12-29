@@ -726,7 +726,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
       }
       case "compact":
         return refusing(() => {
-          const made = hooks.call("sessions.operations.run", { sessionId, operation: OPERATIONS["summaries.session"].id, ...(values["instructions"] === undefined ? {} : { input: { guidance: values["instructions"] } }) }) as { result: { tokensBefore: number; tokensAfter: number } };
+          const made = hooks.call("sessions.operations.run", { sessionId, operation: OPERATIONS["compaction.context"].id, ...(values["instructions"] === undefined ? {} : { input: { guidance: values["instructions"] } }) }) as { result: { tokensBefore: number; tokensAfter: number } };
           const out = made.result;
           return done(`Compacted: ${count(out.tokensBefore)} -> ${count(out.tokensAfter)} tokens`, "session.summary");
         });

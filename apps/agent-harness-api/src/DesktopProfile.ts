@@ -45,6 +45,7 @@ export function desktopRows(dataDirectory: string, resourceDirectory: string): r
       case "skills-authored": options.directory = join(data, "skills"); break;
       case "mcp": options.stateDir = join(data, "mcp"); break;
       case "marketplace": case "bundles": options.stateDir = join(data, "plugins"); break;
+      case "claude": case "codex": case "pi": case "grok": case "antigravity": options.stateDir = join(data, "harness-sessions"); break;
     }
     return { ...row, options };
   });

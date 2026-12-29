@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { liveClock, AiSkillSchema, AiPromptSchema, AiAgentEventKind, OPERATIONS, INTERNAL_HARNESS_NAME } from "@agent-harness/plugin-sdk";
 import type { Context, HarnessRouter, AiAgent, AiGraph, AgentAssignment, AiAgentEvent, AiSkill, IPromptSource, AiTurnNotes, IAiRedactor, AiAgentConfigInput, AiEventSink, AiTokenCounter, ApplyCheckpoints, McpLoading, AiApprover, IAiToolRuntime } from "@agent-harness/plugin-sdk";
 import { getAgentBindings } from "./HostBindings";
@@ -108,8 +109,16 @@ export interface IRegistryAgentSpec {
   readonly bootstrapSkill?: string;
   readonly workspace?: string | null;
   readonly harnessCwd?: string | null;
-  /** The harness's own session to continue (a restart continuation). A harness that cannot resume starts fresh. */
+  /** The harness's own session/thread to resume, selected from the session/timeline/harness mapping. */
   readonly harnessResume?: string | null;
+  /** The cwd that created the native session; a mismatch forces a fresh session. */
+  readonly harnessResumeCwd?: string | null;
+  readonly harnessSessionId?: string;
+  readonly harnessTimelineId?: string;
+  /** Previous transcript marker for a target native session's context delta. */
+  readonly harnessReplayFromMessageId?: string | null;
+  /** True for an explicit replay setting or a required cross-harness handoff. */
+  readonly harnessReplayHistory?: boolean;
   readonly approver?: AiApprover | null;
   readonly assignments?: readonly AgentAssignment[];
   /** @deprecated Use assignments. */
@@ -128,7 +137,16 @@ export async function registryAgent(ctx: Context, spec: IRegistryAgentSpec): Pro
   const harnessId = spec.harness ?? INTERNAL_HARNESS_NAME;
   const cwd = spec.harnessCwd ?? spec.workspace ?? process.cwd();
   const harnessRouter = ctx.get("harnessRouter") as HarnessRouter;
-  const harness = await harnessRouter.harnessFor(harnessId, { cwd, model: spec.model, ...(spec.harnessResume ? { resume: spec.harnessResume } : {}) });
+  const harness = await harnessRouter.harnessFor(harnessId, {
+    cwd,
+    model: spec.model,
+    ...(spec.harnessResume ? { resume: spec.harnessResume } : {}),
+    ...(spec.harnessResumeCwd ? { resumeCwd: spec.harnessResumeCwd } : {}),
+    ...(spec.harnessSessionId === undefined ? {} : { agentHarnessSessionId: spec.harnessSessionId }),
+    ...(spec.harnessTimelineId === undefined ? {} : { agentHarnessTimelineId: spec.harnessTimelineId }),
+    ...(spec.harnessReplayFromMessageId === undefined ? {} : { replayFromMessageId: spec.harnessReplayFromMessageId }),
+    ...(spec.harnessReplayHistory === undefined ? {} : { replayHistory: spec.harnessReplayHistory }),
+  });
   const assignments = spec.assignments ?? spec.delegates ?? [];
   const given = (spec.settings ?? {}) as { readonly operations?: { readonly compaction?: object } };
   const settings =

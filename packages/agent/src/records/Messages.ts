@@ -163,6 +163,7 @@ export type AiToolRepaired = z.infer<typeof AiToolRepairedSchema>;
 export const AiHarnessRunExtension = defineExtension("harness_run", {
   harness: z.string().min(1),
   sessionId: z.string().nullable().default(null),
+  resumeNote: z.string().nullable().optional(),
   version: z.string().nullable().default(null),
   models: z
     .array(z.string())

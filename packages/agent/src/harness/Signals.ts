@@ -129,6 +129,7 @@ export type AiSessionTitled = z.infer<typeof AiSessionTitledSchema>;
 export const AiHarnessReportedSchema = z
   .strictObject({
     signal: z.literal("harness_reported"),
+    resumeNote: z.string().nullable().default(null),
     sessionId: z.string().nullable().default(null),
     version: z.string().nullable().default(null),
     models: z.array(z.string()).readonly().default([]),
@@ -290,6 +291,7 @@ export function aiQuestionExpired(toolUseId: string, ask: AiQuestionAsk, seconds
 export function aiHarnessReported(
   fields: {
     sessionId?: string | null;
+    resumeNote?: string | null;
     version?: string | null;
     models?: readonly string[];
     route?: string | null;
@@ -299,6 +301,7 @@ export function aiHarnessReported(
 ): AiHarnessReported {
   return {
     signal: "harness_reported",
+    resumeNote: fields.resumeNote ?? null,
     sessionId: fields.sessionId ?? null,
     version: fields.version ?? null,
     models: fields.models ?? [],

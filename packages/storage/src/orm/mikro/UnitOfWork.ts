@@ -64,6 +64,7 @@ import { MikroIssueRepository } from "./repositories/Issues";
 import { MikroSessionFolderRepository } from "./repositories/SessionFolders";
 import { MikroProjectPersonRepository, MikroProjectRepository, MikroSessionProjectRepository } from "./repositories/Projects";
 import { MikroSessionAgentRepository } from "./repositories/SessionAgents";
+import { MikroHarnessSessionRepository } from "./repositories/HarnessSessions";
 import { MikroSessionViewRepository } from "./repositories/SessionViews";
 import { MikroSessionMemoryLabelRepository } from "./repositories/MemoryLabels";
 import { MikroBrowserProfileRepository } from "./repositories/BrowserProfiles";
@@ -199,6 +200,10 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
 
   get sessionAgents(): ISessionAgentRepository {
     return this.repository("sessionAgents", new MikroSessionAgentRepository(this.unit));
+  }
+
+  get harnessSessions(): ISessionUnitOfWork["harnessSessions"] {
+    return this.repository("harnessSessions", new MikroHarnessSessionRepository(this.unit));
   }
 
   get sessionViews(): ISessionViewRepository {

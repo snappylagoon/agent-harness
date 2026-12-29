@@ -1,7 +1,7 @@
 import { HarnessId } from "@agent-harness/core/Harnesses";
 import { descriptorOf } from "../availability/Descriptors";
 import { writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import type { IAiCliBinding } from "@agent-harness/agent/Authoring";
 import type { AiCliEvent } from "@agent-harness/agent/Authoring";
@@ -19,6 +19,7 @@ import { startModelGateway } from "../model-gateway";
 import { documentedHarnessModelLimits } from "../availability/KnownModelLimits";
 import { AGHA_MCP_SERVER, mcpToolName, ownMcpTool } from "@agent-harness/core/Authoring";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
+import { claudeSessionExists } from "../NativeSession";
 
 
 export const NAME = "claude_code";
@@ -283,6 +284,16 @@ export class ClaudeCodeBinding implements IAiCliBinding {
     return { identity, replay: evidence.promptUuidEcho === ClaudePromptUuidEcho.Replay };
   }
 
+  prepareSession(options: Record<string, unknown>, env: Record<string, string>, _stateDir: string | null, cwd: string): void {
+    if (env.CLAUDE_CONFIG_DIR) env.CLAUDE_CONFIG_DIR = resolve(cwd, env.CLAUDE_CONFIG_DIR);
+    if (typeof options.resume === "string" && !claudeSessionExists(options.resume, env)) {
+      delete options.resume;
+      options.replayHistory = true;
+      options.replayFromMessageId = null;
+      options.resumeNote = "The native Claude Code session is missing; a new session was started with local history";
+    }
+  }
+
   argv(context: AiAgentContext, step: IAiHarnessServices, options: Readonly<Record<string, unknown>>): string[] {
     const tools = Array.isArray(options.tools) ? options.tools.map(String) : [];
     const mode = step.permissions ? aiPermissionSettingsEffectiveMode(step.permissions) : AiPermissionMode.Manual;
@@ -397,15 +408,22 @@ export class ClaudeCodeBinding implements IAiCliBinding {
 
   replayRequest(_context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): CliReplayRequest | null {
     // A resumed CLI session already holds the earlier conversation.
-    if (typeof options?.resume === "string" && options.resume !== "") return null;
+    if (typeof options?.resume === "string" && options.resume !== "" && options.replayHistory !== true) return null;
     const model = typeof options?.model === "string" ? options.model : null;
-    return { limits: limits ?? (model === null ? undefined : documentedHarnessModelLimits(model)) };
+    return {
+      limits: limits ?? (model === null ? undefined : documentedHarnessModelLimits(model)),
+      replayFromMessageId: typeof options?.replayFromMessageId === "string" ? options.replayFromMessageId : null,
+      ...(options?.replayHistory === true ? { force: true } : {}),
+    };
   }
 
   prompt(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): string {
     const replay = this.replayRequest(context, limits, options);
-    // A resumed CLI session holds the history: no replay from this binding. A new session follows the replay_history setting.
-    const text = conversationPrompt(context, replay?.limits, replay === null ? { replayHistory: false } : {});
+    const replayHistory = typeof options?.replayHistory === "boolean" ? options.replayHistory : replay !== null;
+    const text = conversationPrompt(context, replay?.limits, {
+      replayHistory,
+      replayFromMessageId: typeof options?.replayFromMessageId === "string" ? options.replayFromMessageId : replay?.replayFromMessageId ?? null,
+    });
     const images = promptImages(context);
     if (!images.length || options?.liveInput === true || this.streamInput(options ?? {}) !== null) return text;
     // One user frame followed by EOF. This does not enable live steering.

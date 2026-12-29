@@ -2,6 +2,7 @@ import { CliHarness } from "@agent-harness/plugin-sdk";
 import type { CliHarnessOptions, IAiCliBinding } from "@agent-harness/plugin-sdk";
 import { HarnessRouteError } from "./Errors";
 import { AiErrorCode } from "@agent-harness/plugin-sdk";
+import { nativeHarnessStateDir } from "./Support";
 import type { IHarnessPluginOptions } from "./Support";
 
 export interface ICliHarnessExtras {
@@ -47,7 +48,9 @@ export function cliHarnessConfig(
       own.resumeCwd = resumeCwd;
     }
   }
-  const state = pick(options, "stateDir", "state_dir");
+  const state = nativeHarnessStateDir(options, plugin, binding.name);
+  if (typeof options.replayHistory === "boolean") own.replayHistory = options.replayHistory;
+  if (options.replayFromMessageId === null || typeof options.replayFromMessageId === "string") own.replayFromMessageId = options.replayFromMessageId;
   const model = (options.model as string | null | undefined) ?? null;
   if (model === null && plugin.allowAmbientLogin !== true && extras.ambientWhenNamed !== true) {
     throw new HarnessRouteError(

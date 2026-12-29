@@ -8,6 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import { isAiCallError } from "@agent-harness/core/Authoring";
 import type { AiResolvedModel } from "@agent-harness/core/Authoring";
 import { elapsedSeconds, hardSeconds } from "../../engine/Budget";
+import { replayHistoryOf } from "../../default/compaction/Budget";
 import type { AiAgentContext } from "../../records/Context";
 import { failedEnd } from "../Host";
 import { aiHarnessCapabilities, AiSignalHarness } from "../Port";
@@ -68,6 +69,9 @@ export interface IAiCliBinding extends IAiCliNaming {
     prompt: string,
     options: Readonly<Record<string, unknown>>,
   ): readonly string[] | null;
+
+  /** Select native storage and drop stale resume before choosing argv and replay. */
+  prepareSession?(options: Record<string, unknown>, env: Record<string, string>, stateDir: string | null, cwd: string): void;
 
   parse(line: string): AiCliEvent[];
 
@@ -162,13 +166,17 @@ export class CliHarness extends AiSignalHarness {
     this.baseEnv = config.env !== undefined && config.env !== null ? { ...config.env } : null;
     this.env = this.baseEnv ?? binding.environment?.() ?? cliEnvironment(null, { names: AMBIENT_LOGIN, source: binding.runtime?.().env });
     this.options = { ...config.options };
-    const startedIn = this.options.resumeCwd;
+    const startedIn = this.options.resumeCwd ?? this.options.resume_cwd;
     delete this.options.resumeCwd;
+    delete this.options.resume_cwd;
     if (this.options.resume && typeof startedIn === "string" && resolve(startedIn) !== resolve(this.cwd)) {
       delete this.options.resume;
+      this.options.replayHistory = true;
+      this.options.replayFromMessageId = null;
+      this.options.resumeNote = "The native session cwd changed; a new session was started";
     }
     this.deadline = config.deadline ?? null;
-    this.stateDir = config.stateDir ?? null;
+    this.stateDir = config.stateDir ? resolve(config.stateDir) : null;
     this.preflight = config.preflight ?? null;
   }
 
@@ -340,7 +348,7 @@ export class CliHarness extends AiSignalHarness {
         return;
       }
       try {
-        modelEndpoint = await this.binding.startModelEndpoint(step.generator, String(this.address));
+        modelEndpoint = await this.binding.startModelEndpoint(step.generator, String(this.address), this.stateDir);
       } catch (error) {
         const name = error instanceof Error ? error.name : "Error";
         const message = error instanceof Error ? error.message : String(error);
@@ -371,8 +379,15 @@ export class CliHarness extends AiSignalHarness {
     let imageDir: string | undefined;
     try {
       const env = { ...baseEnv, ...this.binding.hostEnv(plan) };
-      const options = this.stateDir !== null ? { ...this.options, persist: true } : this.options;
-      const resolved = await promptContextResolved(context, step.files, this.binding.imageInput !== CliImageInput.None);
+      const options = this.options;
+      if (this.stateDir !== null) options.persist = true;
+      this.binding.prepareSession?.(options, env, this.stateDir, this.cwd);
+      const requestedReplay = typeof options.replayHistory === "boolean" ? options.replayHistory : options.resume ? false : replayHistoryOf(context.settings.operations);
+      const replayFromMessageId = typeof options.replayFromMessageId === "string" ? options.replayFromMessageId : null;
+      const resolved = await promptContextResolved(context, step.files, this.binding.imageInput !== CliImageInput.None, {
+        replayHistory: requestedReplay,
+        replayFromMessageId,
+      });
       const argv = [
         ...command,
         ...this.binding.argv(resolved, step, options),
@@ -383,6 +398,7 @@ export class CliHarness extends AiSignalHarness {
         address: context.settings.modelId,
         starts: (name) => host.starts(name),
         route: launch !== null ? launch.description : null,
+        resumeNote: typeof options.resumeNote === "string" ? options.resumeNote : null,
       });
       this.unrecognised = [];
       const limits = launch === null ? undefined : { contextTokens: launch.contextTokens, maxPromptTokens: launch.maxPromptTokens };
@@ -397,7 +413,15 @@ export class CliHarness extends AiSignalHarness {
           argv.push("@" + path);
         }
       }
-      const replayed = yield* compactedForReplay(resolved, step, this.binding.replayRequest?.(resolved, limits, options) ?? null);
+      const bindingReplay = this.binding.replayRequest?.(resolved, limits, options) ?? null;
+      const replayRequest: CliReplayRequest | null = !requestedReplay ? null : {
+        ...(bindingReplay ?? {}),
+        limits: bindingReplay?.limits ?? limits,
+        maxInputCharacters: bindingReplay?.maxInputCharacters ?? this.binding.maxInputCharacters,
+        replayFromMessageId,
+        ...(options.replayHistory === true ? { force: true } : {}),
+      };
+      const replayed = yield* compactedForReplay(resolved, step, replayRequest);
       const prompt = this.binding.prompt(replayed, limits, options);
       const maximum = this.binding.maxInputCharacters;
       if (maximum !== undefined && prompt !== null && prompt.length > maximum) {

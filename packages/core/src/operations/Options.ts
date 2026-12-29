@@ -83,7 +83,7 @@ export const GuidanceOptionsSchema = sparseObject({
 }).readonly();
 
 export const CompactionOptionsSchema = sparseObject({
-  replay_history: z.boolean().describe("Send earlier history to an external harness, compacting it when it does not fit. Off: instructions, skills, recalled memory and the current message only. External harnesses only.").optional(),
+  replay_history: z.boolean().describe("Also replay history when a new external native session starts without a harness switch. Harness switches and missing-session recovery always hand off the context the target has not seen. Resumed native history is not duplicated.").optional(),
   trigger_mode: TriggerModeSchema.describe("What starts a compaction: window (a share of the model's input limit) or every_tokens (a fixed input size).").optional(),
   trigger_ratio: z.number().min(0.3).max(0.95).describe("Share of the model's input limit for the window mode (0.3 to 0.95).").optional(),
   trigger_tokens: z.number().int().min(1).describe("Input tokens for the every_tokens mode. Required with that mode.").optional(),

@@ -43,6 +43,7 @@ export * from "./SessionProject";
 export * from "./SessionFolder";
 export * from "./Version";
 export * from "./SessionView";
+export * from "./HarnessSession";
 export { selfEditJobRecord, type SelfEditJobRecord } from "./SelfEditJob";
 export * from "./AutomationScript";
 

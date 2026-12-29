@@ -3,7 +3,8 @@ import { hostListLabels, hostCreateLabel, hostUpdateLabel, hostDeleteLabel, host
 import type { LabelContext, LabelCreateInput, LabelUpdateInput, LabelAssignmentsInput, LabelAssignmentsSetInput, LabelCategoryIdentity, LabelCategoryCreateInput, LabelCategoryRenameInput } from "@agent-harness/sessions/services";
 import type { Milestone } from "@agent-harness/sessions";
 import { existsSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { runGitAsync, samePath } from "@agent-harness/project-git";
 import type { GitRunnerLike } from "@agent-harness/project-git";
 import type { CommentPage, IPr, IPrCheck, IPrThread, IssueDetail, PrCurrent, PrDetail } from "@agent-harness/project-git";
@@ -17,7 +18,7 @@ import { BrowserAutomationService, noteBrowserTurn } from "./browser/Port";
 import { HostComputerAutomationRelay } from "./computer/Relay";
 import { ComputerAutomationService, computerStatusReason, noteComputerTurn, type ComputerWindowDirectory } from "./computer/Port";
 import { decideAction, type ComputerDeciderConfig } from "./computer/Decider";
-import { AiAgentConfigSchema, AiSkillSchema, aiAgentConfigOverriddenBy, AiToolUnion, aiToolListEverything } from "@agent-harness/agent";
+import { AiAgentConfigSchema, AiSkillSchema, aiAgentConfigOverriddenBy, AiToolUnion, aiToolListEverything, operationSettings } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
 import { type AutomationScriptDocument, type AutomationScriptSummary } from "@agent-harness/sessions";
 import { ensureProjectOrchestrator, runCheckpointJob, runFactsJob, runTitleJob } from "@agent-harness/sessions/services";
@@ -30,6 +31,7 @@ import { acquireStart, defaultRunningSubagents, logStartWait, maxConcurrentStart
 import type { HookInput } from "@agent-harness/agent";
 import { SessionHookActions } from "./SessionHookActions";
 import { AsyncLock } from "@agent-harness/core/Async";
+import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
 import { linkedSignal } from "@agent-harness/core/LinkedSignal";
 import type { LinkedSignal } from "@agent-harness/core/LinkedSignal";
 import { HookEvent, TurnHooks } from "@agent-harness/agent";
@@ -149,13 +151,13 @@ import { hostCommentIssue, hostCreateIssue, hostGetIssue, hostListIssueEvents, h
 import * as pluginData from "./methods/PluginData";
 import type { PluginDataBatchOpInput, PluginDataSchemaView } from "./methods/PluginData";
 import type { PluginCollectionSummary } from "@agent-harness/plugin-data";
-import type { PluginRecord } from "@agent-harness/sessions";
+import type { PluginRecord, HarnessSession } from "@agent-harness/sessions";
 import { hostCreateSelfEditJob, hostGetSelfEditJob, hostCancelSelfEditJob, hostRetrySelfEditJob } from "./methods/SelfEdit";
 import type { SelfEditCallerInput } from "./methods/SelfEdit";
 import type { FolderScope } from "@agent-harness/core";
 import { WorkspaceAccess, sessionReach, workspaceFolderStore } from "@agent-harness/agent";
 import type { WorkspaceFolder } from "@agent-harness/agent";
-import { HARNESS_NAME, HarnessId } from "@agent-harness/core";
+import { HARNESS_NAME, HarnessId, OPERATIONS } from "@agent-harness/core";
 import type { CreateSelfEditInput } from "@agent-harness/core";
 import type { SelfEditJob } from "@agent-harness/core";
 import type { SelfEditCommandInput } from "@agent-harness/sessions/services";
@@ -598,6 +600,8 @@ export type HostOptions = {
   readonly workspaces?: string;
   readonly workspaceFolders?: string;
   readonly toolOutputDir?: string;
+  /** App-private root for vendor-owned persistent native harness sessions. */
+  readonly harnessSessionsDir?: string;
   readonly snapshotsDir?: string;
   readonly projects?: string;
   readonly projectsGit?: ProjectGitRunner;
@@ -1224,6 +1228,15 @@ function sameHarness(a: string, b: string): boolean {
   return a.replaceAll("-", "_") === b.replaceAll("-", "_");
 }
 
+async function removeHarnessState(root: string | undefined, sessionId: string): Promise<void> {
+  if (root === undefined) return;
+  const base = resolve(root);
+  const target = resolve(base, sessionId);
+  const within = relative(base, target);
+  if (within === "" || within === ".." || within.startsWith(`..${sep}`) || isAbsolute(within)) return;
+  await rm(target, { recursive: true, force: true });
+}
+
 export function registryAgentSource(
   root: IKernel["root"],
   agent: HostAgent,
@@ -1333,6 +1346,33 @@ export function registryAgentSource(
       const sources = [agent.turnTools, catalogue, plugged].filter((runtime): runtime is NonNullable<typeof runtime> => runtime !== undefined);
       const turnTools = sources.length === 0 ? undefined : sources.length === 1 ? sources[0] : new AiToolUnion(sources);
       const harnessCwd = project !== null ? projectHarnessCwd(project) : folder;
+      const effectiveHarness = harness ?? HARNESS_NAME;
+      const routedHarness = root.harnessRouter.route(effectiveHarness);
+      const harnessId = routedHarness.id;
+      const effectiveHarnessCwd = resolve(harnessCwd ?? folder ?? process.cwd());
+      const externalHarness = routedHarness.capabilities?.graph === false;
+      const timelineId = options.timelineId ?? session.activeTimelineId ?? "";
+      const harnessSessionKey = { tenant: session.tenant, sessionId: session.id, timelineId, harnessId };
+      const associatedHarnessSession = externalHarness && reading !== undefined && timelineId !== ""
+        ? await reading(async (uow) => await uow.harnessSessions.find(harnessSessionKey)) as HarnessSession | null
+        : null;
+      const associationMatchesCwd = associatedHarnessSession !== null && resolve(associatedHarnessSession.cwd) === effectiveHarnessCwd;
+      const previousCwdMatches = options.previousHarnessCwd == null || resolve(options.previousHarnessCwd) === effectiveHarnessCwd;
+      const restartResume = options.resume !== undefined && sameHarness(harnessId, options.resume.harness) && previousCwdMatches ? options.resume.sessionId : null;
+      const legacyResume = associatedHarnessSession === null && options.previousNativeSessionId !== null && options.previousNativeSessionId !== undefined
+        && options.previousHarness !== null && options.previousHarness !== undefined && options.previousHarnessCwd !== null && options.previousHarnessCwd !== undefined
+        && sameHarness(harnessId, options.previousHarness) && previousCwdMatches
+        ? options.previousNativeSessionId
+        : null;
+      const associatedResume = associationMatchesCwd ? associatedHarnessSession.nativeSessionId : null;
+      const nativeResume = associationMatchesCwd ? (restartResume ?? associatedResume) : (associatedHarnessSession === null ? restartResume ?? legacyResume : null);
+      const harnessChanged = options.hasPreviousTurn === true && (options.previousHarness == null || !sameHarness(harnessId, options.previousHarness));
+      const cwdChanged = (associatedHarnessSession !== null && !associationMatchesCwd) || (options.resume !== undefined && !previousCwdMatches);
+      const replayEnabled = operationSettings(config.operations, OPERATIONS["compaction.context"].id).options.replay_history === true;
+      const replayHistory = externalHarness && (harnessChanged || cwdChanged || (options.hasPreviousTurn === true && associatedHarnessSession === null && nativeResume === null) || (replayEnabled && nativeResume === null));
+      const replayFromMessageId = replayHistory && nativeResume !== null && associationMatchesCwd
+        ? associatedHarnessSession.coveredThroughMessageId
+        : null;
       if (!runsOwnGraph && project === null && harnessCwd !== null && !existsSync(harnessCwd)) {
         mkdirSync(harnessCwd, { recursive: true });
       }
@@ -1358,7 +1398,14 @@ export function registryAgentSource(
         ...(baseSkills.length > 0 && folder === null ? { skills: baseSkills } : {}),
         ...(folder === null ? {} : { skills: [...baseSkills, workspaceSkill(folder, project !== null, shell)], workspace: folder }),
         ...(harnessCwd === null ? {} : { harnessCwd }),
-        ...(options.resume !== undefined && harness !== undefined && sameHarness(harness, options.resume.harness) ? { harnessResume: options.resume.sessionId } : {}),
+        ...(externalHarness ? {
+          harnessSessionId: session.id,
+          harnessTimelineId: timelineId,
+          harnessResume: nativeResume,
+          harnessResumeCwd: associationMatchesCwd ? associatedHarnessSession.cwd : nativeResume !== null && options.previousHarnessCwd ? options.previousHarnessCwd : effectiveHarnessCwd,
+          harnessReplayHistory: replayHistory,
+          ...(replayHistory ? { harnessReplayFromMessageId: replayFromMessageId } : {}),
+        } : {}),
         ...(notes.length === 0 ? {} : { note: notes }),
         settings: withLayerPermissions(withTypeLimits(options.wake === undefined ? agent.settings : aiAgentConfigOverriddenBy(AiAgentConfigSchema.parse(agent.settings ?? {}), AiAgentConfigSchema.parse({ approvals: { autoApprove: options.wake.access } })), effectiveConfig), effectiveConfig),
         ...(graph === null ? {} : { graph }),
@@ -1366,6 +1413,7 @@ export function registryAgentSource(
       })).catch(async error => { await catalogue?.aclose(); await plugged?.aclose?.(); throw error; });
       return builtAgent(made, {
         workspaceCwd: harnessCwd,
+        harnessCwd: effectiveHarnessCwd,
         ...(bound === null ? {} : { revision: bound.revision, definition: bound.definition, extraTools: bound.extraTools }),
       });
     },
@@ -2152,6 +2200,11 @@ class Host implements IHost {
     await this.kernel.root.get("mcp")?.detachSession(input.sessionId).catch(() => undefined);
     const tracked = await this.trackedRepos(input.sessionId);
     const output = await this.withEnv((env) => deleteSession(env, input));
+    await Promise.all(output.deletedSessionIds.map(async (sessionId) => {
+      await removeHarnessState(this.options.harnessSessionsDir, sessionId).catch((error: unknown) => {
+        hostLog(HostLogLevel.Warn, HostLogKind.Notice, { sessionId, action: "remove_native_harness_state", error: error instanceof Error ? error.message : String(error) });
+      });
+    }));
     this.bindings.chats.drop(input.sessionId);
     if (this.options.toolOutputDir !== undefined) {
       removeSessionToolOutput(this.options.toolOutputDir, input.sessionId);

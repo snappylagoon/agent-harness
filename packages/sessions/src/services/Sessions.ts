@@ -416,6 +416,8 @@ export type DeleteSessionOutput = {
   readonly forksDetached: number;
   readonly tracePrefixes: readonly string[];
   readonly fileBlobs: readonly SessionFileBlob[];
+  /** Internal cleanup scope for app-private native harness state; filtered from the public wire response. */
+  readonly deletedSessionIds: readonly string[];
 };
 
 export async function deleteWithFacts(env: SessionEnv, sessionId: string, blobs: SessionFileBlob[] = []): Promise<number> {
@@ -464,5 +466,5 @@ export async function deleteSession(env: SessionEnv, input: DeleteSessionInput):
     cancelTitleJobsOf(gone.id);
   }
   const prefixes = env.trace !== null ? [session, ...started].map((gone) => sessionPrefix(gone.id)) : [];
-  return { deleted: true, forksDetached: forks, tracePrefixes: prefixes, fileBlobs };
+  return { deleted: true, forksDetached: forks, tracePrefixes: prefixes, fileBlobs, deletedSessionIds: [session.id, ...started.map((child) => child.id)] };
 }

@@ -1,7 +1,7 @@
 import { AcpHarness, ANTIGRAVITY_DIALECT, antigravityDialect, antigravityRuntime } from "@agent-harness/plugin-sdk";
 import type { AcpHarnessOptions } from "@agent-harness/plugin-sdk";
 import { HarnessRouteError } from "./Errors";
-import { harnessPlugin } from "./Support";
+import { harnessPlugin, nativeHarnessStateDir } from "./Support";
 import type { IHarnessPluginOptions } from "./Support";
 
 export function antigravityHarness(
@@ -25,7 +25,13 @@ export function antigravityHarness(
     env: runtime.env,
     model,
     nativeModel: true,
-    ...(options.resume ? { options: { resume: options.resume } } : {}),
+    stateDir: nativeHarnessStateDir(options, plugin, ANTIGRAVITY_DIALECT.harness),
+    options: {
+      resume: options.resume,
+      resumeCwd: options.resumeCwd ?? options.resume_cwd,
+      replayHistory: options.replayHistory,
+      replayFromMessageId: options.replayFromMessageId,
+    },
   };
   return new AcpHarness(config);
 }

@@ -4,6 +4,7 @@ import {
   type AiAgentEvent,
   AiAgentCommandName,
   AiAgentEventKind,
+  AiModelPurpose,
   HookEvent,
   TurnHooks,
   type HookDispatcher,
@@ -22,7 +23,9 @@ import type { AiToolCall } from "@agent-harness/agent/Authoring";
 import { isFinishingNode, SessionActivity } from "@agent-harness/protocol";
 import { AsyncLock } from "@agent-harness/core/Async";
 import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
-import { assertNever, isOperationId, type AiMessage, type AiContextComponent } from "@agent-harness/core";
+import { AiRole, assertNever, isOperationId, type AiMessage, type AiContextComponent } from "@agent-harness/core";
+import { aiMessageExtensions } from "@agent-harness/core/Authoring";
+import { AiHarnessRunExtension } from "@agent-harness/agent/Authoring";
 import type { OperationAttempt, OperationRun } from "@agent-harness/core/Authoring";
 import type { AiUsage } from "@agent-harness/core/Authoring";
 import { SessionConflict } from "./Errors";
@@ -573,6 +576,7 @@ export class SessionJournal implements IAiPricer {
         return;
       case AiAgentEventKind.ModelRequested:
         this.requested.set(requestKey(event.step, String(event.purpose), event.node), { at: event.at, composition: (event.composition as readonly AiContextComponent[] | null | undefined) ?? null, prompt: promptOf(event) });
+        if (event.purpose === AiModelPurpose.Turn) await this.coverCurrentHarnessRequest();
         return;
       case AiAgentEventKind.ModelGenerated:
         await this.generated(event as AiModelGeneratedEvent);
@@ -806,6 +810,50 @@ export class SessionJournal implements IAiPricer {
   private async message(event: AiMessageAppendedEvent): Promise<void> {
     await this.store(event.message);
     await this.compacted(event.message);
+    await this.captureHarnessSession(event.message);
+    if (event.message.role === AiRole.ASSISTANT && event.message.id !== null) {
+      await this.advanceHarnessCoverage(event.message.id);
+    }
+  }
+
+  private harnessSessionKey() {
+    const harnessId = this.turn.harness;
+    const timelineId = this.scope.policy.timelineId;
+    return harnessId === null || timelineId === null ? null : { tenant: this.tenant, sessionId: this.sessionId, timelineId, harnessId };
+  }
+
+  /** The native session identity is journaled with the harness_run fact, in the same transaction as its message. */
+  private async captureHarnessSession(message: AiMessage): Promise<void> {
+    const key = this.harnessSessionKey();
+    const report = aiMessageExtensions(message, AiHarnessRunExtension).findLast((run) => run.harness === key?.harnessId && run.sessionId !== null);
+    const cwd = this.turn.snapshot["harness_cwd"];
+    if (key === null || report?.sessionId === null || report === undefined || typeof cwd !== "string") return;
+    await this.uow.harnessSessions.upsert(key, { nativeSessionId: report.sessionId, cwd });
+    if (this.turn.runtimeSessionId !== report.sessionId) {
+      this.turn.runtimeSessionId = report.sessionId;
+      await this.uow.turns.save(this.turn);
+    }
+  }
+
+  private async coverCurrentHarnessRequest(): Promise<void> {
+    const request = (await this.uow.messages.ofTurns([this.turnId])).findLast((row) => row.message.role === AiRole.USER && row.message.id !== null);
+    if (request?.message.id !== null && request?.message.id !== undefined) {
+      await this.advanceHarnessCoverage(request.message.id);
+    }
+  }
+
+  /** Coverage advances only for messages the native harness demonstrably received. */
+  private async advanceHarnessCoverage(messageId: string): Promise<void> {
+    const key = this.harnessSessionKey();
+    const cwd = this.turn.snapshot["harness_cwd"];
+    if (key === null || typeof cwd !== "string") return;
+    const current = await this.uow.harnessSessions.find(key);
+    if (current === null || current.cwd !== cwd) return;
+    await this.uow.harnessSessions.updateCoverage(key, {
+      nativeSessionId: current.nativeSessionId,
+      cwd: current.cwd,
+      coveredThroughMessageId: current.coveredThroughMessageId,
+    }, messageId);
   }
 
   /** The journal saves its own copy of the turn later, so the copy takes the separators too. */

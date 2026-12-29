@@ -4,7 +4,7 @@ import { envSecretResolver } from "@agent-harness/plugin-sdk";
 import { AiErrorCode } from "@agent-harness/plugin-sdk";
 import { failedEnd, type IAiHarnessServices, type AiHarnessSignal, type AiAgentContext } from "@agent-harness/plugin-sdk";
 import { HarnessRouteError } from "./Errors";
-import { harnessPlugin } from "./Support";
+import { harnessPlugin, nativeHarnessStateDir } from "./Support";
 import type { IHarnessPluginOptions } from "./Support";
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -59,7 +59,13 @@ export function grokHarness(options: Readonly<Record<string, unknown>>, plugin: 
     cwd: String(options.cwd ?? "."),
     ...(command === null ? {} : { command }),
     processEnv: { ...process.env, ...runtime.env },
-    ...(options.resume ? { options: { resume: options.resume } } : {}),
+    stateDir: nativeHarnessStateDir(options, plugin, GROK_DIALECT.harness),
+    options: {
+      resume: options.resume,
+      resumeCwd: options.resumeCwd ?? options.resume_cwd,
+      replayHistory: options.replayHistory,
+      replayFromMessageId: options.replayFromMessageId,
+    },
   };
   const reference = plugin.apiKeySecret;
   const services = (options.services ?? {}) as Readonly<Record<string, unknown>>;

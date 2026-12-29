@@ -396,6 +396,7 @@ class Turn {
     const run = AiHarnessRunExtension.schema.parse({
       harness: this.name,
       sessionId: signal.sessionId,
+      ...(signal.resumeNote === null ? {} : { resumeNote: signal.resumeNote }),
       version: signal.version,
       models: signal.models,
       route: signal.route,

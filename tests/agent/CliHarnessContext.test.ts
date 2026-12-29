@@ -63,6 +63,36 @@ describe("registryAgent", () => {
     } as unknown as Context;
   }
 
+  test("forwards native session, cwd, timeline and replay range to the selected harness", async () => {
+    const seen: { id: string; options: Readonly<Record<string, unknown>> }[] = [];
+    await registryAgent(registryContext(seen), {
+      name: "agent",
+      model: "fake:model",
+      harness: "codex",
+      harnessCwd: "/code/repo",
+      harnessSessionId: "agent-session",
+      harnessTimelineId: "timeline-2",
+      harnessResume: "native-thread",
+      harnessResumeCwd: "/code/repo",
+      harnessReplayHistory: true,
+      harnessReplayFromMessageId: "message-7",
+      provenance: false,
+    });
+    expect(seen).toEqual([{
+      id: "codex",
+      options: {
+        cwd: "/code/repo",
+        model: "fake:model",
+        resume: "native-thread",
+        resumeCwd: "/code/repo",
+        agentHarnessSessionId: "agent-session",
+        agentHarnessTimelineId: "timeline-2",
+        replayHistory: true,
+        replayFromMessageId: "message-7",
+      },
+    }]);
+  });
+
   test.each([
     ["harnessCwd wins over workspace", { workspace: "/proj/root", harnessCwd: "/code/repo" }, "/code/repo"],
     ["workspace is used when harnessCwd is absent", { workspace: "/proj/root" }, "/proj/root"],

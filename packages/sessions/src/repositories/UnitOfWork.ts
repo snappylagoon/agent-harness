@@ -56,6 +56,7 @@ export interface ISessionUnitOfWork extends AsyncDisposable {
   readonly turnActions: ITurnActionRepository;
   readonly sessionAgents: ISessionAgentRepository;
   readonly sessionViews: ISessionViewRepository;
+  readonly harnessSessions: import("./HarnessSessions").IHarnessSessionRepository;
   readonly projects: IProjectRepository;
   readonly sessionProjects: ISessionProjectRepository;
   readonly sessionFolders: ISessionFolderRepository;

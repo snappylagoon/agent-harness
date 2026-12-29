@@ -111,36 +111,34 @@ The schema still accepts the older options (`over_ratio`, `summarize_over_tokens
 ## External harnesses
 
 An external harness (`claude_code`, `pi`, `codex`, `grok`, `antigravity`) runs its own loop and manages its own compaction.
-By default, the host sends instructions, inline skills, recalled memory, notes, catalogue-picked skill suggestions and the
-current message. It sends no earlier conversation history. `compactedForReplay` returns without running `compactStep`, so
-replay makes no `summaries.turn` or `compaction.context` model calls and creates no compact block.
+It keeps one native session/thread for each Agent Harness session, timeline and harness when the native protocol can resume
+sessions. The association (`native_session_id`, cwd and the last covered message) is in `harness_sessions`; the vendor's own
+session files remain under the app-private `harness-sessions/<session>/<timeline>/<harness>` directory where its CLI needs them. Timeline-specific associations can share that vendor home; native IDs still remain isolated in the database.
+These files are not stored in the database or a workspace and are removed when the Agent Harness session is deleted.
 
-- **Memory stays the same.** Recall is unjudged and injected per turn; `memory.extract` still runs after every external turn.
-- **Skills use our loader.** The existing `catalogue.select` operation picks skill suggestions only, never tools. External
-  harnesses load a skill through our `skills` tool over MCP, including Claude Code and Pi; the host writes no skill directories
-  and does not use the CLI's native skill loader. A skill's tools load only after the skill is loaded. The MCP host fixes its
-  tool list when it opens, so those tools are offered to an external harness from the next turn.
-- **Replay is optional.** Set `operations.compaction.operations.context.options.replay_history` to `true` to restore history
-  replay and compaction for a new native session. Its default is `false`; `replayHistoryOf` reads the setting for both the
-  prompt and the replay compaction gate. Resumed native sessions are unchanged: they already hold their history and receive
-  no replay, even with this setting on.
+- **Same harness, same native session:** resume the mapped thread. The native harness already holds its conversation, so no
+  old history is replayed or compacted. Memory recall stays unjudged and injected each turn; `memory.extract` still runs after
+  every external turn.
+- **Harness switch or missing native session:** a new or previously used target harness gets the compacted conversation it
+  has not seen yet. A first visit gets the local transcript; switching back resumes that harness and replays only messages
+  after its `covered_through_message_id`. This handoff is required even though the general `replay_history` default is off.
+  A message watermark is compared in transcript order, never by sorting message IDs.
+- **Optional replay setting:** `operations.compaction.operations.context.options.replay_history` remains `false` by default.
+  Setting it to `true` also replays history when a new native session is opened for another reason. It does not duplicate
+  history already held by a resumed target session. `replayHistoryOf` and the routed handoff options decide whether the prompt
+  and `compactedForReplay` run the same pass.
+- **Compaction of a handoff:** the conversation is what a model would be shown (`aiAgentContextSentMessages`): a stored compact
+  block replaces messages it covers; only user and assistant text is replayed, not tool traffic. Stored text attachments are
+  inlined as labelled text. History that fits is replayed whole with no model call. Over the trigger, `compactStep` reuses
+  stored blocks and turn summaries, summarizes only the uncovered long turns, and stores its block and summary records in our
+  transcript. Context that still exceeds the hard limit is dropped oldest first with a note; instructions, skills, recalled
+  memory, notes and the current message take precedence.
+- **Memory and skills:** recall remains unjudged, extraction remains after the turn, and the catalogue suggests skills only.
+  A skill's tools load only after the skill is loaded through our MCP `skills` tool.
 
-With replay on:
-
-- The conversation is what a model would be shown (`aiAgentContextSentMessages`): a stored compact block replaces the
-  messages it covers. Only user and assistant text is replayed, not tool traffic. Stored text attachments are inlined as
-  labelled text; an unreadable file keeps its link with a short note instead of failing the turn.
-- History that fits is replayed whole, with no model call. The trigger uses the harness model's `compactionLimits` (a
-  200,000-token input limit when unknown), lowered by a harness character limit where present (Codex).
-- History over the trigger goes through the loop's compaction pass (`harness/cli/Replay.ts`). Stored blocks and turn summaries
-  are reused; departing long turns without summaries get them, oldest first, and short turns use their first and last message.
-  The newest content stays within three quarters of the trigger less the block and the rest of the prompt. The turn gets the
-  same records and "Context compacted" row as our loop; summaries and the block are stored for later turns and harness switches.
-- History that still exceeds the hard limit, or history with automatic compaction off, is dropped oldest first with a note.
-  A compact block is kept before other history. Instructions, skills, recalled memory, notes and the current request take precedence.
-
-The transcript remains whole when switching harnesses. Turning replay on can still replay it; turning it off leaves native
-session history and memory handling to their existing paths.
+A native harness that cannot resume sessions (or whose peer does not advertise ACP `session/load`) starts a new native session;
+the host replays local context to warm it. A resume rejected because the native session is missing falls back to a new session
+and a full warm handoff.
 
 ## In the app
 

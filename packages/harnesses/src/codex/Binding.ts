@@ -1,8 +1,8 @@
 import { HarnessId } from "@agent-harness/core/Harnesses";
 import { descriptorOf } from "../availability/Descriptors";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { AiPermissionMode, RUNTIME, cliEnvironment, conversationPrompt, type CliReplayRequest, type IAiHarnessServices, type AiAgentContext, type CliReplayLimits } from "@agent-harness/agent/Authoring";
 import type { AiCliEvent } from "@agent-harness/agent/Authoring";
@@ -16,6 +16,7 @@ import { documentedHarnessModelLimits } from "../availability/KnownModelLimits";
 import { startModelGateway } from "../model-gateway";
 import { CodexApprovalPolicy, CodexSandbox, CodexTool, CodexModelRouteKind, nativeCodexModelId, type CodexModelRoute } from "./Protocol";
 import { CodexReader } from "./Reader";
+import { codexSessionExists } from "../NativeSession";
 
 
 export const NAME = "codex";
@@ -46,14 +47,14 @@ class ModelEndpoint implements IAiCliModelEndpoint {
   constructor(
     readonly env: Readonly<Record<string, string>>,
     private readonly served: { stop(): Promise<void> },
-    private readonly home: string,
+    private readonly home: string | null,
   ) {}
 
   async stop(): Promise<void> {
     try {
       await this.served.stop();
     } finally {
-      await rm(this.home, { recursive: true, force: true }).catch(() => undefined);
+      if (this.home !== null) await rm(this.home, { recursive: true, force: true }).catch(() => undefined);
     }
   }
 }
@@ -120,6 +121,16 @@ export class CodexBinding implements IAiCliBinding {
     return cliEnvironment(null, { names: [...RUNTIME, "CODEX_HOME"] });
   }
 
+  prepareSession(options: Record<string, unknown>, env: Record<string, string>, _stateDir: string | null, cwd: string): void {
+    if (env.CODEX_HOME) env.CODEX_HOME = resolve(cwd, env.CODEX_HOME);
+    if (typeof options.resume === "string" && !codexSessionExists(options.resume, env)) {
+      delete options.resume;
+      options.replayHistory = true;
+      options.replayFromMessageId = null;
+      options.resumeNote = "The native Codex thread is missing; a new thread was started with local history";
+    }
+  }
+
   argv(_context: AiAgentContext, _step: IAiHarnessServices, options: Readonly<Record<string, unknown>>): string[] {
     this.reader = new CodexReader(this.server);
     return [
@@ -147,17 +158,19 @@ export class CodexBinding implements IAiCliBinding {
     };
   }
 
-  async startModelEndpoint(generator: IAiGenerator, address: string): Promise<IAiCliModelEndpoint> {
+  async startModelEndpoint(generator: IAiGenerator, address: string, stateDir: string | null = null): Promise<IAiCliModelEndpoint> {
     const served = await startModelGateway(generator, address);
-    const home = await mkdtemp(join(tmpdir(), "agha-codex-home-"));
+    let home: string | null = null;
     try {
+      home = stateDir === null ? await mkdtemp(join(tmpdir(), "agha-codex-home-")) : resolve(stateDir, "codex");
+      await mkdir(home, { recursive: true });
       await writeFile(join(home, "config.toml"), codexConfig(served.url), "utf-8");
     } catch (error) {
       await served.stop();
-      await rm(home, { recursive: true, force: true }).catch(() => undefined);
+      if (stateDir === null && home !== null) await rm(home, { recursive: true, force: true }).catch(() => undefined);
       throw error;
     }
-    return new ModelEndpoint({ CODEX_HOME: home, [TOKEN_ENV]: served.token }, served, home);
+    return new ModelEndpoint({ CODEX_HOME: home, [TOKEN_ENV]: served.token }, served, stateDir === null ? home : null);
   }
 
   hostArgv(plan: AiHostPlan): string[] {
@@ -183,16 +196,23 @@ export class CodexBinding implements IAiCliBinding {
   }
 
   replayRequest(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): CliReplayRequest | null {
-    if (typeof options?.resume === "string" && options.resume !== "") return null;
+    if (typeof options?.resume === "string" && options.resume !== "" && options.replayHistory !== true) return null;
     const route = options?.codexRoute as CodexModelRoute | undefined;
     const model = route?.kind === CodexModelRouteKind.Account ? nativeCodexModelId(context.settings.modelId) ?? route.modelId : null;
-    return { limits: limits ?? (model === null ? undefined : documentedHarnessModelLimits(model)), maxInputCharacters: this.maxInputCharacters };
+    return {
+      limits: limits ?? (model === null ? undefined : documentedHarnessModelLimits(model)),
+      maxInputCharacters: this.maxInputCharacters,
+      replayFromMessageId: typeof options?.replayFromMessageId === "string" ? options.replayFromMessageId : null,
+      ...(options?.replayHistory === true ? { force: true } : {}),
+    };
   }
 
   prompt(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): string {
     const replay = this.replayRequest(context, limits, options);
+    const replayHistory = typeof options?.replayHistory === "boolean" ? options.replayHistory : replay !== null;
     return conversationPrompt(context, replay?.limits, {
-      ...(replay === null ? { replayHistory: false } : {}),
+      replayHistory,
+      replayFromMessageId: typeof options?.replayFromMessageId === "string" ? options.replayFromMessageId : replay?.replayFromMessageId ?? null,
       maxInputCharacters: this.maxInputCharacters,
     });
   }

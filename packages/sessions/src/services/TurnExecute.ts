@@ -12,11 +12,13 @@ import { budgeted } from "@agent-harness/agent/Authoring";
 import type { AiApprover } from "@agent-harness/agent/Authoring";
 import { aiPermissionSettingsNarrowed, type AiPermissionSettings } from "@agent-harness/agent";
 import { type AiCaller, AiRole, aiMessageFromText, MEMORY_TIMING, OPERATIONS, TurnTrigger, clockTimeZone, isAiCallError, type AiMessage } from "@agent-harness/core";
-import { aiMessageWithCaller, aiMessageWithId } from "@agent-harness/core/Authoring";
+import { aiMessageWithCaller, aiMessageWithId, aiMessageExtensions } from "@agent-harness/core/Authoring";
+import { AiHarnessRunExtension } from "@agent-harness/agent/Authoring";
 import { HostLogKind, HostLogLevel, hostLog } from "@agent-harness/core/HostLog";
 import { jsonCopy } from "@agent-harness/core/Authoring";
 import { SessionApprover } from "../Answers";
 import { isBuiltAgent } from "../Agents";
+import type { BuiltAgent } from "../Agents";
 import { holdTurnUnit } from "../TurnUnits";
 import { needsAutomaticTitle, recordTitleFromInput, runAfterTurn } from "./SessionSideCalls";
 import { afterTurnPolicyOf, hasAfterTurnWork, startFactsAfterTurn } from "./SessionFactsJob";
@@ -74,6 +76,49 @@ function resumeOption(metadata: Readonly<Record<string, string>>): { readonly re
   const sessionId = metadata[TRUSTED_METADATA.ResumeSessionId];
   const harness = metadata[TRUSTED_METADATA.ResumeHarness];
   return sessionId && harness ? { resume: { harness, sessionId } } : {};
+}
+
+/** Persist the exact native session reported by this turn and advance only this timeline's coverage marker. */
+async function saveHarnessSession(
+  env: SessionEnv,
+  session: Session,
+  timeline: SessionTimeline,
+  closed: SessionTurn,
+  response: AiAgentResponse,
+  built: BuiltAgent | null,
+): Promise<void> {
+  const harnessId = closed.harness;
+  const context = response.context;
+  if (harnessId === null) return;
+  const reported = context === null
+    ? null
+    : context.messages.flatMap((message) => aiMessageExtensions(message, AiHarnessRunExtension)).findLast((run) => run.harness === harnessId && run.sessionId !== null) ?? null;
+  const nativeSessionId = reported?.sessionId ?? closed.runtimeSessionId;
+  if (nativeSessionId === null || nativeSessionId === "") return;
+  const cwd = built?.harnessCwd ?? (typeof closed.snapshot["harness_cwd"] === "string" ? closed.snapshot["harness_cwd"] as string : process.cwd());
+  const key = { tenant: session.tenant, sessionId: session.id, timelineId: timeline.id, harnessId };
+  const latest = context?.messages.findLast((message) => message.id !== null && (message.role === AiRole.USER || message.role === AiRole.ASSISTANT));
+  const request = context?.turn.messages.findLast((message) => message.id !== null && message.role === AiRole.USER);
+  const coveredThroughMessageId = closed.state === SessionTurnState.FinalAnswer || closed.state === SessionTurnState.Exhausted
+    ? latest?.id ?? null
+    : request?.id ?? null;
+  try {
+    const saved = await env.uow.harnessSessions.upsert(key, { nativeSessionId, cwd });
+    if (coveredThroughMessageId !== null) {
+      await env.uow.harnessSessions.updateCoverage(key, {
+        nativeSessionId: saved.nativeSessionId,
+        cwd: saved.cwd,
+        coveredThroughMessageId: saved.coveredThroughMessageId,
+      }, coveredThroughMessageId);
+    }
+    await env.uow.commit();
+  } catch (error) {
+    await env.uow.rollback().catch(() => undefined);
+    hostLog(HostLogLevel.Warn, HostLogKind.Notice, {
+      sessionId: session.id, turnId: closed.id, harness: harnessId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 function wakeOption(metadata: Readonly<Record<string, string>>): { readonly wake?: TrustedWake } {
@@ -176,6 +221,7 @@ export async function* executeClaimed(
   let handled = false;
   let loopEnded = false;
   let agent: AiAgent | null = null;
+  let builtAgentValue: BuiltAgent | null = null;
   let workflow: TurnWorkflow | null = null;
   try {
     // The claim is committed. Let the workspace probe settle its reads before any
@@ -247,8 +293,17 @@ export async function* executeClaimed(
       throw new SessionRefused("no_agent_source", "this environment has no agent source: nothing can run a turn");
     }
     const binding = workflow?.binding === undefined ? ran.binding ?? null : workflow.binding;
+    const previousTurn = turns.at(-1) ?? null;
+    const previousTurnIsNativeTimeline = previousTurn !== null && previousTurn.originTimelineId === timeline.id;
     const built = await env.agents.agentFor(session, config, {
       runtime,
+      timelineId: timeline.id,
+      previousHarness: previousTurn?.harness ?? null,
+      previousHarnessCwd: previousTurnIsNativeTimeline
+        ? typeof previousTurn.snapshot["harness_cwd"] === "string" ? previousTurn.snapshot["harness_cwd"] as string : typeof previousTurn.snapshot["workspace_cwd"] === "string" ? previousTurn.snapshot["workspace_cwd"] as string : null
+        : null,
+      previousNativeSessionId: previousTurnIsNativeTimeline ? previousTurn.runtimeSessionId : null,
+      hasPreviousTurn: turns.length > 0,
       binding,
       ...wakeOption(request.metadata),
       ...resumeOption(request.metadata),
@@ -257,7 +312,7 @@ export async function* executeClaimed(
         if (!wasRecordedEarly(event)) await sourceJournal.commit(event);
       }, async (read) => await sourceJournal.reading(read)),
     });
-    const builtAgentValue = isBuiltAgent(built) ? built : null;
+    builtAgentValue = isBuiltAgent(built) ? built : null;
     const made: AiAgent = isBuiltAgent(built) ? built.agent : built;
     agent = made;
     if (env.files !== null) {
@@ -356,6 +411,7 @@ export async function* executeClaimed(
     turn.snapshot = {
       separators,
       ...(workspaceCwd === undefined ? {} : { workspace_cwd: workspaceCwd }),
+      ...(builtAgentValue?.harnessCwd === undefined ? {} : { harness_cwd: builtAgentValue.harnessCwd }),
       ...(folders === null ? {} : { workspace: folders.map((folder) => ({ path: folder.path, branch: folder.branch })) }),
       ...(skillLoaded !== undefined ? { skill_loaded: skillLoaded } : {}),
       session_type: session.sessionType,
@@ -534,6 +590,7 @@ export async function* executeClaimed(
     }
     throw error;
   });
+  await saveHarnessSession(env, session, timeline, closed, done, builtAgentValue);
   endFeed(env, turnId, closed.state);
   await afterTurnClosedCheckpoint(env, sessionId, closed.request);
   await workflow?.finish(done);

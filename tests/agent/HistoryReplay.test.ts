@@ -55,16 +55,29 @@ function session(turns: number) {
 }
 
 /** What a harness does before it opens a new session: the signals it yields and the context it replays. */
-async function replay(generator: ScriptedGenerator, context: AiAgentContext, host: IAiCompactionHost, limits: object) {
+async function replay(
+  generator: ScriptedGenerator,
+  context: AiAgentContext,
+  host: IAiCompactionHost,
+  limits: object,
+  options: { readonly replayFromMessageId?: string | null; readonly force?: boolean } = {},
+) {
   const { step } = recordingStep(generator, { extra: { compaction: host, ids } });
-  const run = compactedForReplay(context, step, { limits });
+  const run = compactedForReplay(context, step, { limits, ...options });
   const signals: AiHarnessSignal[] = [];
   let next = await run.next();
   while (!next.done) {
     signals.push(next.value);
     next = await run.next();
   }
-  return { signals, prompt: conversationPrompt(next.value, limits), context: next.value };
+  return {
+    signals,
+    prompt: conversationPrompt(next.value, limits, {
+      replayHistory: options.force === true || context.settings.operations?.compaction?.operations?.context?.options?.replay_history === true,
+      replayFromMessageId: options.replayFromMessageId ?? null,
+    }),
+    context: next.value,
+  };
 }
 
 const HISTORY = [...exchange(1), ...exchange(2), ...exchange(3, "short"), ...exchange(4), ...exchange(5, "newest")];
@@ -80,6 +93,22 @@ describe("history replayed to an external harness", () => {
     expect(made.signals).toEqual([]);
     expect(made.context).toBe(context);
     expect(made.prompt).toBe("Go on.");
+  });
+
+  test("forced handoff compacts only the turns after the target harness coverage marker", async () => {
+    const base = contextOf([...exchange(1), ...exchange(2), ...exchange(3), ...exchange(4), ...exchange(5)], "now");
+    const settings = { ...base.settings, operations: {} };
+    const context = AiAgentContextSchema.parse({ ...base, settings, turn: { ...base.turn, settings } });
+    const blockAnswer = block("DELTA BLOCK");
+    const generator = new ScriptedGenerator(...Array.from({ length: 8 }, () => blockAnswer));
+    const made = await replay(generator, context, session(5).host, SMALL, { replayFromMessageId: "a2", force: true });
+
+    expect(generator.calls).toBeGreaterThan(0);
+    expect(made.signals.map((signal) => signal.signal)).toContain("history_compacted");
+    expect(made.prompt).not.toContain("question 1");
+    expect(made.prompt).not.toContain("question 2");
+    expect(made.prompt).toContain("DELTA BLOCK");
+    expect(made.prompt.endsWith("Go on.")).toBe(true);
   });
 
   test("it fits: the whole history, no model call", async () => {

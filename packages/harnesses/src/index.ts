@@ -70,13 +70,20 @@ function cli(entry: CliEntry): (options: Readonly<Record<string, unknown>>) => I
       own.tools = binding.codingTools;
       own.allowed = binding.codingTools;
     }
+    for (const key of ["agentHarnessSessionId", "agentHarnessTimelineId"] as const) {
+      if (typeof options[key] === "string") own[key] = options[key];
+    }
     const sessionId = pick(options, "sessionId", "session_id");
     if (sessionId) {
       own.sessionId = sessionId;
     }
     if (options.resume) {
       own.resume = options.resume;
+      const resumeCwd = pick(options, "resumeCwd", "resume_cwd");
+      if (resumeCwd) own.resumeCwd = resumeCwd;
     }
+    if (typeof options.replayHistory === "boolean") own.replayHistory = options.replayHistory;
+    if (options.replayFromMessageId === null || typeof options.replayFromMessageId === "string") own.replayFromMessageId = options.replayFromMessageId;
     const state = pick(options, "stateDir", "state_dir");
     const given = (options.options ?? {}) as Readonly<Record<string, unknown>>;
     return entry.make(binding, {

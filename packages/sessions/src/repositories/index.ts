@@ -34,6 +34,7 @@ export type { ITimerRepository } from "./Timers";
 export type { IDocumentVersionRepository, VersionPrunePolicy, VersionPruneResult } from "./DocumentVersions";
 export type { ISessionAgentRepository } from "./SessionAgents";
 export type { ISessionViewRepository } from "./SessionViews";
+export type { IHarnessSessionRepository, HarnessSessionIdentity, HarnessSessionCoverage } from "./HarnessSessions";
 export type { ISessionSettingsRepository } from "./SessionSettings";
 export type { ISessionTypeRepository } from "./SessionTypes";
 export type { ISessionRepository, SessionListQuery } from "./Sessions";

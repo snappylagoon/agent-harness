@@ -225,6 +225,7 @@ export async function serve(argv: readonly string[], env: Record<string, string 
     ...(workspaces === undefined ? {} : { workspaces: resolve(workspaces) }),
     workspaceFolders,
     ...(dataDir === undefined ? {} : { toolOutputDir: resolve(dataDir, "tool-output") }),
+    harnessSessionsDir: resolve(dataDir ?? "data", "harness-sessions"),
     ...(dataDir === undefined ? {} : { snapshotsDir: resolve(dataDir, "snapshots") }),
     ...(projects === undefined ? {} : { projects: resolve(projects) }),
     ...(commands === undefined ? {} : { commands: resolve(commands) }),

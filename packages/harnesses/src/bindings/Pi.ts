@@ -1,11 +1,13 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
+import { homedir } from "node:os";
+import { piSessionFile } from "../NativeSession";
 import { fileURLToPath } from "node:url";
 
 import type { AiCliEvent } from "@agent-harness/agent/Authoring";
 import type { IAiCliBinding } from "@agent-harness/agent/Authoring";
 import type { AiHostPlan } from "@agent-harness/agent/Authoring";
-import { conversationPrompt, type IAiHarnessServices, type AiAgentContext, type CliReplayLimits, type CliReplayRequest } from "@agent-harness/agent/Authoring";
+import { RUNTIME, cliEnvironment, conversationPrompt, type IAiHarnessServices, type AiAgentContext, type CliReplayLimits, type CliReplayRequest } from "@agent-harness/agent/Authoring";
 import type { AiCliLaunch, AiCliRefusal } from "@agent-harness/agent/Authoring";
 import { AGHA_MCP_SERVER, BEDROCK_CONVERSE, OLLAMA, AiStopReason, AiUsageSchema } from "@agent-harness/core/Authoring";
 import type { AiUsage } from "@agent-harness/core/Authoring";
@@ -87,6 +89,30 @@ export class PiBinding implements IAiCliBinding {
 
   plain(tool: string): string {
     return tool;
+  }
+
+  environment(): Record<string, string> {
+    return cliEnvironment(null, { names: [...RUNTIME, "PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR"], source: piRuntime().env });
+  }
+
+  prepareSession(options: Record<string, unknown>, env: Record<string, string>, stateDir: string | null, cwd: string): void {
+    if (!options.persist) return;
+    const sessions = resolve(cwd, stateDir !== null ? join(stateDir, "pi", "sessions")
+      : env.PI_CODING_AGENT_SESSION_DIR ?? join(env.PI_CODING_AGENT_DIR ?? join(env.USERPROFILE ?? env.HOME ?? homedir(), ".pi", "agent"), "sessions"));
+    if (stateDir !== null) {
+      mkdirSync(sessions, { recursive: true });
+      options.sessionDir = sessions;
+    }
+    delete options.resumeFile;
+    if (typeof options.resume === "string") {
+      const file = piSessionFile(sessions, options.resume, cwd);
+      if (file === null) {
+        delete options.resume;
+        options.replayHistory = true;
+        options.replayFromMessageId = null;
+        options.resumeNote = "The native Pi session is missing or belongs to another cwd; a new session was started with local history";
+      } else options.resumeFile = file;
+    }
   }
 
   argv(_context: AiAgentContext, _step: IAiHarnessServices, options: Readonly<Record<string, unknown>>): string[] {
@@ -175,12 +201,21 @@ export class PiBinding implements IAiCliBinding {
   }
 
   replayRequest(_context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): CliReplayRequest | null {
-    return options?.persist && options.resume ? null : { limits };
+    if (options?.persist && options.resume && options.replayHistory !== true) return null;
+    return {
+      limits,
+      replayFromMessageId: typeof options?.replayFromMessageId === "string" ? options.replayFromMessageId : null,
+      ...(options?.replayHistory === true ? { force: true } : {}),
+    };
   }
 
   prompt(context: AiAgentContext, limits?: CliReplayLimits, options?: Readonly<Record<string, unknown>>): string {
     const replay = this.replayRequest(context, limits, options);
-    return conversationPrompt(context, limits, replay === null ? { replayHistory: false } : {});
+    const replayHistory = typeof options?.replayHistory === "boolean" ? options.replayHistory : replay !== null;
+    return conversationPrompt(context, limits, {
+      replayHistory,
+      replayFromMessageId: typeof options?.replayFromMessageId === "string" ? options.replayFromMessageId : replay?.replayFromMessageId ?? null,
+    });
   }
 
 
@@ -239,6 +274,10 @@ export class PiBinding implements IAiCliBinding {
 
 
 function session(options: Readonly<Record<string, unknown>>): string[] {
+  const directory = typeof options.sessionDir === "string" ? ["--session-dir", options.sessionDir] : [];
+  if (typeof options.resumeFile === "string") return [...directory, "--session", options.resumeFile];
+  // Scoped fresh sessions let Pi allocate and report the native id in its session header.
+  if (directory.length) return directory;
   const id = options.resume || options.sessionId || options.session_id;
   return id ? ["--session-id", String(id)] : [];
 }

@@ -7,6 +7,7 @@ import {
   aiCallError,
   aiReasoningEffortToStandard,
 } from "@agent-harness/core/Authoring";
+import { resolve } from "node:path";
 import { adaptReasoningEffort } from "@agent-harness/core/ModelSelection";
 import { applyTurnSettings, isAppliedTurnSettings } from "../TurnSettings";
 import {
@@ -24,6 +25,7 @@ import {
   failedEnd,
   aiHarnessCapabilities,
   aiHarnessEnd,
+  aiHarnessReported,
   AiSteerDeliveryUncertainty,
   AiSignalHarness,
   type IAiCliNaming,
@@ -36,6 +38,7 @@ import {
   type AiHarnessSignal,
   type AiAgentContext,
   compactedForReplay,
+  replayHistoryOf,
   conversationPrompt,
   continuedConversationPrompt,
 } from "@agent-harness/agent/Authoring";
@@ -69,6 +72,8 @@ import { documentedHarnessModelLimits } from "../availability/KnownModelLimits";
 export type AcpHarnessOptions = {
   readonly dialect: AcpDialect;
   readonly cwd: string;
+  /** Accepted for host scoping. ACP has no standard native state-root parameter. */
+  readonly stateDir?: string | null;
   readonly command?: readonly string[] | null;
   readonly env?: Readonly<Record<string, string>> | null;
   readonly apiKey?: string | null;
@@ -170,6 +175,8 @@ export class AcpHarness extends AiSignalHarness {
     context: AiAgentContext,
     step: IAiHarnessServices,
   ): AsyncGenerator<AiHarnessSignal, void, undefined> {
+    this.sessionId = null;
+    this.resumeNote = null;
     const { dialect } = this.config;
     const host = new AiCliHost(ACP_NAMING, step, ACP_TOOL_NAMES, { context });
     this.host = host;
@@ -234,7 +241,10 @@ export class AcpHarness extends AiSignalHarness {
           env: acpChildEnv(this.config.env ?? dialect.env(parentEnv, this.config.apiKey ?? null), parentEnv),
         });
       this.client = client;
-      const resumeId = typeof this.config.options?.resume === "string" ? this.config.options.resume : null;
+      const options = this.config.options;
+      const resumeCwd = options?.resumeCwd ?? options?.resume_cwd;
+      const cwdChanged = typeof resumeCwd === "string" && resolve(resumeCwd) !== resolve(this.config.cwd);
+      const resumeId = !cwdChanged && typeof options?.resume === "string" && options.resume !== "" ? options.resume : null;
       let opened;
       try {
         opened = await client.open(resumeId);
@@ -247,7 +257,11 @@ export class AcpHarness extends AiSignalHarness {
       }
       this.sessionId = opened.sessionId;
       mapper.harnessSessionId = opened.sessionId;
-      this.resumeNote = opened.resumeNote;
+      this.resumeNote = opened.resumeNote ?? (cwdChanged ? "The native session cwd changed; a new ACP session was started" : null);
+      if (this.config.stateDir) {
+        this.resumeNote = [this.resumeNote, "ACP has no standard scoped state-root binding; native persistence uses the agent's own store"].filter(Boolean).join("; ");
+      }
+      yield aiHarnessReported({ sessionId: opened.sessionId, resumeNote: this.resumeNote });
       if (antigravityPermissions !== null) {
         await client.setMode(antigravityPermissions.modeId);
       }
@@ -259,9 +273,21 @@ export class AcpHarness extends AiSignalHarness {
         await client.setConfigOption("thought_level", this.selectedThoughtLevel);
       }
       const supportsImages = opened.agent.agentCapabilities?.promptCapabilities?.image === true;
-      const resolved = await promptContextResolved(context, step.files, supportsImages);
-      const replayed = yield* compactedForReplay(resolved, step, opened.resumed ? null : { limits });
-      const text = opened.resumed ? continuedConversationPrompt(replayed) : conversationPrompt(replayed, limits);
+      const requestedReplay = typeof options?.replayHistory === "boolean" ? options.replayHistory : replayHistoryOf(context.settings.operations);
+      const lostResume = resumeId !== null && !opened.resumed;
+      const replayHistory = opened.resumed
+        ? options?.replayHistory === true
+        : requestedReplay || lostResume;
+      const replayFromMessageId = opened.resumed && typeof options?.replayFromMessageId === "string" ? options.replayFromMessageId : null;
+      const resolved = await promptContextResolved(context, step.files, supportsImages, { replayHistory, replayFromMessageId });
+      const replayed = yield* compactedForReplay(resolved, step, replayHistory ? {
+        limits,
+        replayFromMessageId,
+        ...(options?.replayHistory === true || lostResume ? { force: true } : {}),
+      } : null);
+      const text = replayHistory
+        ? conversationPrompt(replayed, limits, { replayHistory: true, replayFromMessageId })
+        : opened.resumed ? continuedConversationPrompt(replayed) : conversationPrompt(replayed, limits, { replayHistory: false });
       const pending: AiSteer[] = [];
       const active = client;
       let next = { text, images: supportsImages ? promptImages(resolved) : [] };
@@ -409,7 +435,9 @@ export class AcpHarness extends AiSignalHarness {
       yield* released;
       if (ended) return;
       if (end !== null) {
-        yield* mapper.finish(end, usage);
+        for (const signal of mapper.finish(end, usage)) {
+          yield signal.signal === "harness_reported" ? { ...signal, resumeNote: this.resumeNote } : signal;
+        }
         return;
       }
     }

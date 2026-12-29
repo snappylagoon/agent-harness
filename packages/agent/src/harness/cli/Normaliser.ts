@@ -38,6 +38,8 @@ export class Normaliser {
 
   readonly route: string | null;
 
+  readonly resumeNote: string | null;
+
   readonly models: string[] = [];
 
   readonly flushedUses = new Set<string>();
@@ -74,11 +76,12 @@ export class Normaliser {
   private readonly requestedAddress: string;
 
 
-  constructor(options: { address: string; starts?: (name: string) => boolean; route?: string | null }) {
+  constructor(options: { address: string; starts?: (name: string) => boolean; route?: string | null; resumeNote?: string | null }) {
     this.address = options.address;
     this.requestedAddress = options.address;
     this.starts = options.starts ?? ((): boolean => true);
     this.route = options.route ?? null;
+    this.resumeNote = options.resumeNote ?? null;
   }
 
   feed(events: readonly AiCliEvent[]): AiHarnessSignal[] {
@@ -96,7 +99,7 @@ export class Normaliser {
         this.version = event.version || this.version;
         this.address = event.model || this.address;
         this.ranOn(event.model);
-        return [];
+        return this.sessionId === null ? [] : [this.report()];
       }
       case "message_start": {
         this.ranOn(event.model);
@@ -262,6 +265,7 @@ export class Normaliser {
   report(): AiHarnessReported {
     const result = this.result;
     return aiHarnessReported({
+      resumeNote: this.resumeNote,
       sessionId: this.sessionId,
       version: this.version,
       models: [...this.models],

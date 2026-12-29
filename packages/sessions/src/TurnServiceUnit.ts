@@ -17,6 +17,7 @@ const REPOSITORIES = {
   approvalClaims: { get: true, claim: true, release: true, ofApprovals: true, deleteOf: true },
   sessionAgents: { active: true, history: true, add: true, end: true },
   sessionViews: { upsert: true, ofSessions: true },
+  harnessSessions: { find: true, upsert: true, updateCoverage: true },
   projects: { create: true, get: true, getBySlug: true, list: true, update: true, remove: true, addRepo: true, listRepos: true, getRepo: true, updateRepo: true, removeRepo: true },
   sessionProjects: { bind: true, get: true, listByProject: true, remove: true },
   sessionFolders: { list: true, prefs: true, add: true, remove: true, setAccess: true, setProjectFolders: true, seedOnce: true },

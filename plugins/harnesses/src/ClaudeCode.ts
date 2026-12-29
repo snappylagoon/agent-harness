@@ -1,6 +1,5 @@
 import { CLAUDE_CODE_CAPABILITIES, ClaudeCodeBinding, ClaudeCodeHarness, HarnessAvailability, HarnessId, HarnessProbe } from "@agent-harness/plugin-sdk";
 import { cliHarnessConfig } from "./Cli";
-import { claudeSessionExists, withoutMissingResume } from "./NativeSession";
 import { harnessPlugin } from "./Support";
 
 /** The CLI keeps its session, so a turn a restart cut short can be resumed. */
@@ -26,7 +25,7 @@ export default harnessPlugin({
   capabilities: CLAUDE_CODE_CAPABILITIES,
   build: (options, plugin) => {
     const binding = new ClaudeCodeBinding();
-    return new ClaudeCodeHarness(cliHarnessConfig(binding, persisted(withoutMissingResume(options, (id) => claudeSessionExists(id))), plugin, {
+    return new ClaudeCodeHarness(cliHarnessConfig(binding, persisted(options), plugin, {
       ambientWhenNamed: true,
       ...(plugin.command === undefined ? { signedOut } : {}),
     }), binding);

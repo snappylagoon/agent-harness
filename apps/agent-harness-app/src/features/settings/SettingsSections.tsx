@@ -442,7 +442,7 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
             <SettingsRow label="Compact context automatically" description="On by default. Only this switch turns compaction off." source={source(COMPACTION_ENABLED_PATH)}>
               <Switch aria-label="Compact context automatically" checked={compactionOn} onCheckedChange={(checked) => edit(setIn(draft, COMPACTION_ENABLED_PATH, checked))} />
             </SettingsRow>
-            <SettingsRow label="Replay history to external harnesses" description="Off by default. Sends earlier conversation history to an external harness and compacts it when it does not fit. Resumed native sessions already hold their history." source={source(COMPACTION_REPLAY_HISTORY_PATH)}>
+            <SettingsRow label="Replay history to external harnesses" description="Off by default. Also replays history when a new external session starts without a harness switch. Switching harnesses and recovering a missing native session always hand off the context that target has not seen." source={source(COMPACTION_REPLAY_HISTORY_PATH)}>
               <Switch aria-label="Replay history to external harnesses" checked={replayHistory} onCheckedChange={(checked) => edit(setIn(draft, COMPACTION_REPLAY_HISTORY_PATH, checked))} />
             </SettingsRow>
             <Choose label="Compaction trigger" help="What starts a compaction." value={compactionMode} choices={TRIGGER_MODE_CHOICES} onChange={setCompactionMode} source={source(COMPACTION_MODE_PATH)} />

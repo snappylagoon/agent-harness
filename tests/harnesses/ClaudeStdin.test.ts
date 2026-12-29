@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -123,10 +123,16 @@ async function runStub(input: {
 }): Promise<{ readonly signals: AiHarnessSignal[]; readonly record: StubRecord; readonly harness: CliHarness }> {
   const recordPath = nextPath(`${input.label}.json`);
   const stateDir = input.stateDir === true ? nextPath(`${input.label}-state`) : null;
+  const configDir = nextPath(input.label + "-claude");
+  if (typeof input.options?.resume === "string") {
+    const projects = join(configDir, "projects", "fixture");
+    mkdirSync(projects, { recursive: true });
+    writeFileSync(join(projects, input.options.resume + ".jsonl"), "");
+  }
   const harness = new CliHarness(input.binding ?? bindingWith(), {
     cwd: TEMP,
     command: [process.execPath, STUB, input.mode],
-    env: { CLAUDE_STREAM_STUB_RECORD: recordPath },
+    env: { CLAUDE_STREAM_STUB_RECORD: recordPath, CLAUDE_CONFIG_DIR: configDir },
     deadline: 10,
     stateDir,
     options: { ...(input.options ?? {}) },

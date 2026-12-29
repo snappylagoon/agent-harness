@@ -229,9 +229,17 @@ export class AcpClient {
       const mcpServers = [...(this.options.mcpServers ?? [])];
       if (resumeId !== null && init.agentCapabilities?.loadSession === true) {
         const load: AcpLoadSessionParams = { sessionId: resumeId, cwd, mcpServers };
-        configOptions = (await this.connection.request<AcpNewSessionResult | null>(AcpAgentMethod.SessionLoad, load))?.configOptions;
-        sessionId = resumeId;
-        resumed = true;
+        try {
+          configOptions = (await this.connection.request<AcpNewSessionResult | null>(AcpAgentMethod.SessionLoad, load))?.configOptions;
+          sessionId = resumeId;
+          resumed = true;
+        } catch (error) {
+          if (!(error instanceof AcpRpcError) || (error.code !== JsonRpcErrorCode.InvalidParams && error.code !== JsonRpcErrorCode.MethodNotFound)) throw error;
+          resumeNote = `${dialect.displayName} could not load the native session; a new session was started`;
+          const result = await this.connection.request<AcpNewSessionResult>(AcpAgentMethod.SessionNew, { cwd, mcpServers });
+          sessionId = result.sessionId;
+          configOptions = result.configOptions;
+        }
       } else {
         if (resumeId !== null) {
           resumeNote = `${dialect.displayName} does not advertise session/load: resume is unsupported, a new session was started`;

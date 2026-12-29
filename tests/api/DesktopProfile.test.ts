@@ -9,6 +9,7 @@ test("desktop profile preserves data independently of native cwd and selects rea
   expect(options("storage").url).toBe(`libsql:${join(data,"agent.db").replaceAll("\\","/")}`);
   expect(options("models")).toMatchObject({labs:join(resources,"model_labs.yaml"),providers:join(resources,"model_providers.yaml"),user:join(data,"models.user.yaml")});
   expect(options("mcp").stateDir).toBe(join(data,"mcp"));
+  for (const id of ["claude", "codex", "grok", "antigravity"]) expect(options(id).stateDir).toBe(join(data, "harness-sessions"));
   expect(rows.some(row=>row.module==="@agent-harness/plugin-providers/Fake")).toBe(false);
 });
 test.each([[],["--data","relative"],["--data",resolve("data"),"--plugins","foreign"],["--browser-acceptance-mode","model"]].map(argv=>({argv})))("normal engine refuses foreign arguments %j",({argv})=>{

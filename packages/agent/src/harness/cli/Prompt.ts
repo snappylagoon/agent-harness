@@ -14,7 +14,7 @@ import { replayHistoryOf, compactionLimitsOf, type CompactionLimits } from "../.
 import { operationSettings } from "../../records/Settings";
 import { DEFAULT_CONTEXT_TOKENS } from "../../default/Defaults";
 import { aiAgentContextSentMessages } from "../../records/Context";
-import { STEP, recalledIn, summariesOf } from "../../records/Messages";
+import { STEP, compactionsOf, recalledIn, summariesOf } from "../../records/Messages";
 import { skillsSuggestedIn } from "../../records/Catalog";
 import { recalledText } from "../../records/Recall";
 import { aiSkillRender, aiSkillRendersWithoutInputs } from "../../skills/Skill";
@@ -114,16 +114,23 @@ export async function promptContextResolved(
   context: AiAgentContext,
   files: IAiFileResolver | null | undefined,
   images = false,
+  replay: { readonly replayHistory?: boolean; readonly replayFromMessageId?: string | null } = {},
 ): Promise<AiAgentContext> {
-  return announceAttachments(await resolvedStoredContext(context, files, images), images);
+  return announceAttachments(await resolvedStoredContext(context, files, images, replay), images);
 }
 
 async function resolvedStoredContext(
   context: AiAgentContext,
   files: IAiFileResolver | null | undefined,
   images: boolean,
+  replay: { readonly replayHistory?: boolean; readonly replayFromMessageId?: string | null },
 ): Promise<AiAgentContext> {
-  const source = replayHistoryOf(context.settings.operations) ? context.messages : context.turn.messages;
+  const replayHistory = replay.replayHistory ?? replayHistoryOf(context.settings.operations);
+  const anchor = replayHistory && replay.replayFromMessageId !== undefined && replay.replayFromMessageId !== null
+    ? context.messages.findIndex((message) => message.id === replay.replayFromMessageId)
+    : -1;
+  const sourceStart = replayHistory ? (anchor < 0 ? 0 : anchor + 1) : context.messages.length - context.turn.messages.length;
+  const source = replayHistory ? context.messages.slice(sourceStart) : context.turn.messages;
   if (files === null || files === undefined || !carriesStoredFile(source)) {
     return context;
   }
@@ -159,7 +166,7 @@ async function resolvedStoredContext(
   });
   return {
     ...context,
-    messages: [...context.messages.slice(0, context.messages.length - source.length), ...messages],
+    messages: [...context.messages.slice(0, sourceStart), ...messages],
     turn: { ...context.turn, messages: messages.slice(start) },
   } as AiAgentContext;
 }
@@ -180,9 +187,9 @@ export async function conversationPromptResolved(
   context: AiAgentContext,
   services: Pick<IAiHarnessServices, "files">,
   limits?: CliReplayLimits,
-  options: { readonly replayHistory?: boolean } = {},
+  options: { readonly replayHistory?: boolean; readonly replayFromMessageId?: string | null } = {},
 ): Promise<string> {
-  return conversationPrompt(await promptContextResolved(context, services.files), limits, options);
+  return conversationPrompt(await promptContextResolved(context, services.files, false, options), limits, options);
 }
 
 function inlineSkillTexts(context: AiAgentContext): string[] {
@@ -244,11 +251,27 @@ function replayLine(message: AiMessage, summaries: ReadonlySet<string>): string 
 }
 
 /** The earlier conversation as it is replayed, oldest first. */
-function replayedLines(context: AiAgentContext): { readonly text: string; readonly block: boolean }[] {
+function replayedLines(context: AiAgentContext, replayFromMessageId: string | null = null): { readonly text: string; readonly block: boolean }[] {
   const inTurn = new Set(context.turn.messages.map((m) => m.id));
-  const summaries = new Set(summariesOf(context.messages).keys());
+  const summarized = summariesOf(context.messages);
+  const summaries = new Set(summarized.keys());
+  const indexById = new Map(context.messages.flatMap((message, index) => message.id === null ? [] : [[message.id, index] as const]));
+  const coveredStartBySummary = new Map<string, number>();
+  for (const [id, summary] of summarized) {
+    const covered = summary.covers.map((messageId) => indexById.get(messageId)).filter((index): index is number => index !== undefined);
+    if (covered.length > 0) coveredStartBySummary.set(id, Math.min(...covered));
+  }
+  for (const compacted of compactionsOf(context.messages)) {
+    if (compacted.activeSummaryId === null) continue;
+    const covered = compacted.covers.map((messageId) => indexById.get(messageId)).filter((index): index is number => index !== undefined);
+    if (covered.length > 0) coveredStartBySummary.set(compacted.activeSummaryId, Math.min(...covered));
+  }
+  const anchor = replayFromMessageId === null ? -1 : indexById.get(replayFromMessageId) ?? -1;
+  const positionOf = (message: AiMessage): number => message.id === null
+    ? -1
+    : indexById.get(message.id) ?? coveredStartBySummary.get(message.id) ?? -1;
   return aiAgentContextSentMessages(context)
-    .filter((m) => m.id === null || !inTurn.has(m.id) || summaries.has(m.id))
+    .filter((m) => (anchor < 0 || positionOf(m) > anchor) && (m.id === null || !inTurn.has(m.id) || summaries.has(m.id)))
     .flatMap((m) => {
       const text = replayLine(m, summaries);
       return text === null ? [] : [{ text, block: m.id !== null && summaries.has(m.id) }];
@@ -267,13 +290,13 @@ function replayLimits(context: AiAgentContext, limits: CliReplayLimits | undefin
  * The sizes a compaction of the replayed history works with. A character limit of the harness lowers the trigger, at
  * the characters per token of this history.
  */
-export function replaySizes(context: AiAgentContext, limits: CliReplayLimits | undefined, maxInputCharacters = Infinity) {
+export function replaySizes(context: AiAgentContext, limits: CliReplayLimits | undefined, maxInputCharacters = Infinity, replayFromMessageId: string | null = null) {
   const summaries = () => new Set(summariesOf(context.messages).keys());
   const request = requestParts(context).parts.join("\n\n");
   const fixed = promptTokens(request) + promptTokens(HISTORY_HEADER);
   const tokensOf = (lines: readonly string[]): number => lines.reduce((sum, line) => sum + promptTokens(line + "\n"), 0);
   let budget = replayLimits(context, limits);
-  const lines = replayedLines(context).map((line) => line.text);
+  const lines = replayedLines(context, replayFromMessageId).map((line) => line.text);
   const characters = lines.reduce((sum, line) => sum + line.length + 1, 0);
   if (characters > 0 && request.length + HISTORY_HEADER.length + characters > maxInputCharacters) {
     const room = Math.max(0, maxInputCharacters - request.length - HISTORY_HEADER.length);
@@ -283,7 +306,7 @@ export function replaySizes(context: AiAgentContext, limits: CliReplayLimits | u
   return {
     limits: budget,
     fixedTokens: fixed,
-    sizeOf: (of: AiAgentContext): number => fixed + tokensOf(replayedLines(of).map((line) => line.text)),
+    sizeOf: (of: AiAgentContext): number => fixed + tokensOf(replayedLines(of, replayFromMessageId).map((line) => line.text)),
     recentCounter: (messages: readonly AiMessage[]): number => {
       const shown = summaries();
       return tokensOf(messages.flatMap((message) => replayLine(message, shown) ?? []));
@@ -294,16 +317,17 @@ export function replaySizes(context: AiAgentContext, limits: CliReplayLimits | u
 export function conversationPrompt(
   context: AiAgentContext,
   limits?: CliReplayLimits,
-  { replayHistory = replayHistoryOf(context.settings.operations), maxInputCharacters = Infinity }: {
+  { replayHistory = replayHistoryOf(context.settings.operations), maxInputCharacters = Infinity, replayFromMessageId = null }: {
     readonly replayHistory?: boolean;
     readonly maxInputCharacters?: number;
+    readonly replayFromMessageId?: string | null;
   } = {},
 ): string {
   const { parts, historyAt } = requestParts(context);
   const prompt = parts.join("\n\n");
   if (!replayHistory || prompt.length >= maxInputCharacters) return prompt;
 
-  const said = replayedLines(context);
+  const said = replayedLines(context, replayFromMessageId);
   if (said.length > 0) {
     const header = HISTORY_HEADER;
     const framing = promptTokens(header + omission(said.length) + "\n\n");

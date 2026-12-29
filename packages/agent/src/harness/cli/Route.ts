@@ -46,7 +46,7 @@ export interface IAiCliModelEndpoint {
 }
 
 export interface IAiCliModelEndpointBinding {
-  startModelEndpoint(generator: IAiGenerator, address: string): Promise<IAiCliModelEndpoint>;
+  startModelEndpoint(generator: IAiGenerator, address: string, stateDir?: string | null): Promise<IAiCliModelEndpoint>;
 }
 
 export function isAiCliModelEndpointBinding(value: unknown): value is IAiCliModelEndpointBinding {

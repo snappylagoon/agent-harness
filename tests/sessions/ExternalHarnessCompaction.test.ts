@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { AiAgent, AiSkillSchema } from "@agent-harness/agent";
 import { AiSignalHarness, compactedForReplay, conversationPrompt, type IAiHarnessServices, type AiAgentContext } from "@agent-harness/agent/Authoring";
-import { aiHarnessEnd, aiModelFinished, aiModelStarted, type AiHarnessSignal } from "@agent-harness/agent/harness/Signals";
+import { aiHarnessEnd, aiHarnessReported, aiModelFinished, aiModelStarted, type AiHarnessSignal } from "@agent-harness/agent/harness/Signals";
 import { AiTurnOutcome } from "@agent-harness/agent/records/Outcome";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { AiUsageSchema } from "@agent-harness/core/generation/index";
@@ -34,6 +34,7 @@ class External extends AiSignalHarness {
     const id = step.ids();
     yield aiModelStarted(id, "test:m");
     yield aiModelFinished(answer(`reply ${long}`, { id }));
+    yield aiHarnessReported({ sessionId: "external-thread-1" });
     yield aiHarnessEnd(AiTurnOutcome.Completed);
   }
 }
@@ -67,6 +68,8 @@ test("external turns extract memories and suggest skills without replay compacti
 
   const rows = await made.uow.summaries.turnSummariesFor(turns);
   expect(rows.map((row) => row.extracted?.kind)).toEqual(turns.map(() => "turn"));
+  const association = await made.uow.harnessSessions.find({ tenant: "acme", sessionId: seeded.session.id, timelineId: seeded.timeline.id, harnessId: "external" });
+  expect(association).toMatchObject({ nativeSessionId: "external-thread-1", coveredThroughMessageId: expect.any(String) });
   expect(rows.every((row) => row.content === "")).toBe(true);
   expect(await made.uow.summaries.revisions(seeded.session.id, seeded.timeline.id)).toEqual([]);
   for (const operation of [OPERATIONS["summaries.turn"].id, OPERATIONS["compaction.context"].id]) {

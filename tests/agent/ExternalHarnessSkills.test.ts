@@ -30,7 +30,12 @@ test.each([new ClaudeCodeBinding(), new PiBinding()])("$name offers our skills t
   harness.versionChecked = true;
   try {
     for await (const _signal of harness.signals(context, step)) { /* Drain the bounded fixture process. */ }
-    expect(await readdir(stateDir)).toEqual([]);
+    const entries = await readdir(stateDir);
+    expect(entries).not.toContain("skills");
+    if (binding.name === "pi") {
+      expect(entries).toContain("pi");
+      expect(await readdir(join(stateDir, "pi"))).toContain("sessions");
+    }
   } finally {
     await host.aclose();
     await rm(stateDir, { recursive: true, force: true });

@@ -11,9 +11,19 @@ import { replaySizes, type CliReplayLimits } from "./Prompt";
 export type CliReplayRequest = {
   readonly limits?: CliReplayLimits | undefined;
   readonly maxInputCharacters?: number | undefined;
+  /** A resumed native session only needs messages after the last recorded delivery marker. */
+  readonly replayFromMessageId?: string | null;
+  /** A harness switch or recovery can require a warm handoff even while the general setting is off. */
+  readonly force?: boolean;
 };
 
 const REPLAY_NODE = "compaction";
+
+function messagesAfter(context: AiAgentContext, marker: string | null | undefined): AiAgentContext {
+  if (marker === undefined || marker === null) return context;
+  const anchor = context.messages.findIndex((message) => message.id === marker);
+  return anchor < 0 ? context : { ...context, messages: context.messages.slice(anchor + 1) } as AiAgentContext;
+}
 
 /**
  * History that does not fit a new harness session is compacted with the same pass as the loop's, instead of dropping
@@ -27,17 +37,17 @@ export async function* compactedForReplay(
   step: IAiHarnessServices,
   request: CliReplayRequest | null,
 ): AsyncGenerator<AiHarnessSignal, AiAgentContext, undefined> {
-  if (!replayHistoryOf(context.settings.operations)) return context;
   const { emit, hooks } = step;
-  if (request === null || emit === undefined || hooks === undefined || !operationSettings(context.settings.operations, OPERATIONS["compaction.context"].id).enabled) {
+  if (request === null || (!request.force && !replayHistoryOf(context.settings.operations)) || emit === undefined || hooks === undefined || !operationSettings(context.settings.operations, OPERATIONS["compaction.context"].id).enabled) {
     return context;
   }
-  const sizes = replaySizes(context, request.limits, request.maxInputCharacters);
-  if (sizes.sizeOf(context) <= sizes.limits.trigger) {
+  const sizes = replaySizes(context, request.limits, request.maxInputCharacters, request.replayFromMessageId);
+  const selected = messagesAfter(context, request.replayFromMessageId);
+  if (sizes.sizeOf(selected) <= sizes.limits.trigger) {
     return context;
   }
   const { messages } = await compactStep(
-    context,
+    selected,
     {
       generator: step.generator,
       prompts: step.prompts ?? null,

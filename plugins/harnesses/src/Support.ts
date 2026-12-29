@@ -1,4 +1,5 @@
 import { definePlugin } from "@agent-harness/plugin-sdk";
+import { join } from "node:path";
 import type { Context, IHarnessEntry } from "@agent-harness/plugin-sdk";
 
 import type { AiHarnessCapabilities, IAiHarness } from "@agent-harness/plugin-sdk";
@@ -23,6 +24,27 @@ export interface IHarnessPluginOptions {
   readonly allowAmbientLogin?: boolean;
   readonly apiKeySecret?: string;
   readonly geminiDir?: string;
+  /** App-private root for native harness state; the route scopes it to session/timeline/harness. */
+  readonly stateDir?: string;
+}
+
+function safePathId(value: unknown): value is string {
+  return typeof value === "string" && value !== "" && /^[A-Za-z0-9_-]+$/.test(value);
+}
+
+export function nativeHarnessStateDir(
+  options: Readonly<Record<string, unknown>>,
+  plugin: IHarnessPluginOptions,
+  harness: string,
+): string | null {
+  const explicit = options.stateDir ?? options.state_dir;
+  if (typeof explicit === "string" && explicit !== "") return explicit;
+  if (typeof plugin.stateDir !== "string" || plugin.stateDir === "") return null;
+  const session = options.agentHarnessSessionId;
+  const timeline = options.agentHarnessTimelineId;
+  return safePathId(session) && safePathId(timeline)
+    ? join(plugin.stateDir, session, timeline, harness.replaceAll("-", "_"))
+    : null;
 }
 
 export function capabilitiesData(capabilities: AiHarnessCapabilities): Readonly<Record<string, unknown>> {

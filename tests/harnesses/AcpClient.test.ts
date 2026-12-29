@@ -436,7 +436,7 @@ describe("AcpHarness over a scripted Grok", () => {
   test("text turn: signals in order and a completed end", async () => {
     const { peer, harness } = harnessOver([...handshake(), PROMPT, chunk("Hel"), chunk("lo"), END]);
     const out = await collect(harness, stepOf(async () => true));
-    expect(kinds(out)).toEqual(["model_started", "model_delta", "model_delta", "model_finished", "harness_reported", "harness_end"]);
+    expect(kinds(out)).toEqual(["harness_reported", "model_started", "model_delta", "model_delta", "model_finished", "harness_reported", "harness_end"]);
     expect(endOf(out).status).toBe("completed");
     expect(harness.sessionId).toBe("sess1");
     await peer.done();
@@ -445,7 +445,7 @@ describe("AcpHarness over a scripted Grok", () => {
   test("tool call allowed: asked, decided yes, started, ended, and allow_once chosen", async () => {
     const { peer, harness } = harnessOver([...handshake(), PROMPT, toolCall("edit"), permission("ao"), toolDone, END]);
     const out = await collect(harness, stepOf(async () => true));
-    expect(kinds(out)).toEqual(["model_started", "model_finished", "approval_asked", "approval_decided", "tool_started", "tool_ended", "harness_reported", "harness_end"]);
+    expect(kinds(out)).toEqual(["harness_reported", "model_started", "model_finished", "approval_asked", "approval_decided", "tool_started", "tool_ended", "harness_reported", "harness_end"]);
     expect(endOf(out).status).toBe("completed");
     await peer.done();
   });
@@ -535,6 +535,56 @@ describe("AcpHarness over a scripted Grok", () => {
     expect(endOf(out).error?.code).toBe(AiErrorCode.CliApprovalUnavailable);
     expect(peer.received).toHaveLength(0);
   });
+});
+
+test.each([
+  { loadSession: false, changedCwd: false },
+  { loadSession: true, changedCwd: false },
+  { loadSession: true, changedCwd: true },
+])("ACP reports exact active identity before prompting (load=$loadSession, cwd changed=$changedCwd)", async ({ loadSession, changedCwd }) => {
+  const resumed = loadSession && !changedCwd;
+  const sessionId = resumed ? "native-old" : "native-new";
+  const { peer, duplex } = createScriptedAcpPeer({ role: "agent", script: [
+    step.expect("initialize", {}, { reply: { ...INIT, agentCapabilities: { loadSession } } }),
+    step.expect("authenticate", {}, { reply: {} }),
+    resumed
+      ? step.expect("session/load", { sessionId, cwd: "/work", mcpServers: [] }, { reply: {} })
+      : step.expect("session/new", { cwd: "/work", mcpServers: [] }, { reply: { sessionId } }),
+    step.expect("session/prompt", { sessionId }, { reply: { stopReason: "end_turn" } }),
+  ] });
+  const harness = new AcpHarness({
+    dialect: GROK_DIALECT, cwd: "/work", stateDir: "/private/scope",
+    options: { resume: "native-old", resumeCwd: changedCwd ? "/other" : "/work" },
+    clientFactory: options => AcpClient.over(duplex, options),
+  });
+  const signals = harness.signals(context, stepOf(async () => true));
+  try {
+    const first = await signals.next();
+    expect(first.value).toMatchObject({ signal: "harness_reported", sessionId });
+    expect(harness.resumeNote).toContain("no standard scoped state-root");
+    if (!loadSession) expect(harness.resumeNote).toContain("resume is unsupported");
+    if (changedCwd) expect(harness.resumeNote).toContain("cwd changed");
+    const rest: AiHarnessSignal[] = [];
+    for await (const signal of signals) rest.push(signal);
+    expect(rest.find(signal => signal.signal === "harness_reported")).toMatchObject({ resumeNote: harness.resumeNote });
+    await peer.done();
+  } finally { await signals.return(); harness.stop(); }
+});
+
+test("ACP missing native session falls back to a fresh session with a resume note", async () => {
+  const { peer, duplex } = createScriptedAcpPeer({ role: "agent", script: [
+    step.expect("initialize", {}, { reply: { ...INIT, agentCapabilities: { loadSession: true } } }),
+    step.expect("authenticate", {}, { reply: {} }),
+    step.expect("session/load", { sessionId: "stale", cwd: "/work", mcpServers: [] }, { error: { code: -32602, message: "Session not found" } }),
+    step.expect("session/new", { cwd: "/work", mcpServers: [] }, { reply: { sessionId: "fresh" } }),
+    step.expect("session/prompt", { sessionId: "fresh" }, { reply: { stopReason: "end_turn" } }),
+  ] });
+  const harness = new AcpHarness({ dialect: GROK_DIALECT, cwd: "/work", options: { resume: "stale", replayHistory: false }, clientFactory: options => AcpClient.over(duplex, options) });
+  const out = await collect(harness, stepOf(async () => true));
+  expect(endOf(out).status).toBe("completed");
+  expect(out.find((signal) => signal.signal === "harness_reported")).toMatchObject({ sessionId: "fresh", resumeNote: expect.stringContaining("could not load") });
+  expect(harness.sessionId).toBe("fresh");
+  await peer.done();
 });
 
 describe("AcpClient", () => {

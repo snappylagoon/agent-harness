@@ -14,6 +14,20 @@ const config = json("tauri.conf.json");
 const capability = json("capabilities/default.json");
 
 describe("the sidecar is spelled the same everywhere", () => {
+  test("the shared config cannot merge legacy resources into the managed Windows bundle", () => {
+    expect(config["bundle"].resources).toBeUndefined();
+  });
+
+  test.each(["tauri.linux.conf.json", "tauri.macos.conf.json"])("%s retains the complete sidecar resource set", (file) => {
+    expect(json(file).bundle.resources).toEqual({
+      "resources/plugins.yaml": "resources/plugins.yaml",
+      "resources/model_labs.yaml": "resources/model_labs.yaml",
+      "resources/model_providers.yaml": "resources/model_providers.yaml",
+      "resources/system_prompt.md": "resources/system_prompt.md",
+      "resources/speech-engine/": "resources/speech-engine/",
+    });
+  });
+
   test("packed artifact metadata grants no renderer permission to bypass native engine custody", () => {
     expect(config["bundle"].externalBin).toEqual([SIDECAR_PROGRAM]);
     const windows = json("tauri.windows.conf.json");

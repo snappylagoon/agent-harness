@@ -9,6 +9,7 @@ import { OPERATIONS } from "@agent-harness/core/operations/Names";
 import { AiAgent } from "@agent-harness/agent/Agent";
 import type { IAiCompactionHost, StoredTurnSummary, TurnSummaryToSave } from "@agent-harness/agent/default/compaction/Host";
 import { keptSkillParts } from "@agent-harness/agent/default/compaction/Skills";
+import { limitsOf } from "@agent-harness/agent/default/compaction/Pass";
 import { Compact } from "@agent-harness/agent/default/nodes/Compact";
 import { AiOutcome } from "@agent-harness/agent/engine/Node";
 import { KEEP_CHARS, cutToolResults, dedupeSkillParts } from "@agent-harness/agent/engine/Shrink";
@@ -97,6 +98,22 @@ describe("the size check before a model call", () => {
     const generator = new ScriptedGenerator(block("x"));
     const out = await run(generator, context(conversation(), options, enabled));
     expect([out.outcome, out.messages.length, generator.calls]).toEqual([AiOutcome.Success, 0, 0]);
+  });
+});
+
+describe("the window of the model", () => {
+  test.each([
+    ["the input limit is smaller", 100_000, 120_000, 100_000],
+    ["the prompt limit is smaller", 120_000, 100_000, 100_000],
+    ["no prompt limit", 100_000, undefined, 100_000],
+  ])("%s", async (_name, maxTokens, maxPromptTokens, window) => {
+    class Limited extends ScriptedGenerator {
+      override async capabilities() {
+        const all = textInTextOut({ contextTokens: maxTokens, outputTokens: 100 });
+        return { ...all, input: { ...all.input, maxTokens, maxPromptTokens } };
+      }
+    }
+    expect((await limitsOf(context(), new Limited())).window).toBe(window);
   });
 });
 

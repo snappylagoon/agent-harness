@@ -46,8 +46,8 @@ export function RowStatus({ indicator }: { indicator: RowIndicator }) {
   );
 }
 
-export function SessionRowDetails({ row, approval = false, indicator = RowIndicator.None, tier, checkout, onHistory }: {
-  row: SessionRow; approval?: boolean; indicator?: RowIndicator; tier?: AttentionItem; checkout?: Checkout; onHistory?: () => void;
+export function SessionRowDetails({ row, approval = false, indicator = RowIndicator.None, tier, checkout, onHistory, branchLocked }: {
+  row: SessionRow; approval?: boolean; indicator?: RowIndicator; tier?: AttentionItem; checkout?: Checkout; onHistory?: () => void; branchLocked?: boolean;
 }) {
   const model = useRowModel(row);
   const owner = ownerLabel(row, useWhoami());
@@ -56,7 +56,7 @@ export function SessionRowDetails({ row, approval = false, indicator = RowIndica
       {owner === null ? null : <span data-owner-label className="max-w-[25%] truncate text-xs opacity-70">{owner}</span>}
       <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs">
         {model === null ? null : <RowModelMark model={model} />}
-        <SessionRowCheckout checkout={checkout} onHistory={onHistory} />
+        <SessionRowCheckout checkout={checkout} onHistory={onHistory} branchLocked={branchLocked} />
         {approval ? <RowDot blocked /> : null}
         <RowStatus indicator={indicator} />
         {approval ? <>

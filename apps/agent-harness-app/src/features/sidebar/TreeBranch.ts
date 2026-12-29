@@ -1,0 +1,2 @@
+/** The connector a nested list item draws to its parent: the sub-agent drawer and session folders. */
+export const TREE_BRANCH = "relative pl-4 before:absolute before:top-0 before:bottom-0 before:left-0 before:border-l before:border-sidebar-border last:before:hidden after:absolute after:top-0 after:left-0 after:h-4 after:w-3 after:rounded-bl-lg after:border-b after:border-l after:border-sidebar-border";

@@ -204,11 +204,12 @@ export function splitTests(): void {
       ["dock", "Choose agent for new chat"],
       ["header", "Choose agent for new session"],
     ] as const;
+    const outsideSidebar = (el: HTMLElement) => el.closest("[data-slot=sidebar]") === null;
     const openAgents = async (view: ReturnType<typeof render>, surface: string, label: string) => {
       if (surface === "dock") {
         fireEvent.click(within(await openMenu(view)).getByRole("menuitem", { name: label }));
       } else {
-        fireEvent.click(await view.findByRole("button", { name: label }));
+        fireEvent.click((await view.findAllByRole("button", { name: label })).find(outsideSidebar)!);
       }
       return within(await within(document.body).findByRole("menu", { name: label }));
     };
@@ -232,7 +233,7 @@ export function splitTests(): void {
       expect(unavailable.hasAttribute("data-disabled")).toBe(true);
       expect(unavailable.getAttribute("title")).toContain("Missing on this machine");
       fireEvent.focus(await menu.findByRole("menuitem", { name: "reviewer" }));
-      const trigger = surface === "dock" ? within(document.body).getByRole("menuitem", { name: label }) : view.getByRole("button", { name: label });
+      const trigger = surface === "dock" ? within(document.body).getByRole("menuitem", { name: label }) : view.getAllByRole("button", { name: label }).find(outsideSidebar)!;
       expect(trigger.closest("[data-split-state]")?.getAttribute("data-split-state")).toBe("open");
       fireEvent.keyDown(within(document.body).getByRole("menu", { name: label }), { key: "Escape" });
       await waitUntilGone(() => within(document.body).queryByRole("menu", { name: label }), { timeout: 3000 });

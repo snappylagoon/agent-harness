@@ -1,4 +1,4 @@
-import { PinIcon } from "lucide-react";
+import { FolderInputIcon, PinIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DragEvent as ReactDragEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -11,7 +11,8 @@ export const PIN_ROW_ATTR = "data-session-pin-id";
 
 export type PinEdge = "before" | "after";
 
-export type PinDrop = { readonly sourceId: string; readonly targetId: string; readonly edge: PinEdge };
+/** `before`/`after` reorder pins; `into` groups with the target; `out` takes the source out of its folder. */
+export type PinDrop = { readonly sourceId: string; readonly targetId: string; readonly edge: PinEdge | "into" | "out" };
 
 export type PinMove = (sourceId: string, targetId: string, edge: PinEdge) => void;
 
@@ -143,6 +144,33 @@ function pinRows(container: HTMLElement): readonly HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(`[${PIN_ROW_ATTR}]`));
 }
 
+export const DROP_TARGET_ATTR = "data-session-drop";
+
+const inside = (box: Omit<PinBox, "id">, point: Point): boolean => point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom;
+
+/** The grouping drop under the pointer: a target other than the source's own place, else out of its folder. */
+export function groupDropAt(targets: readonly PinBox[], list: Omit<PinBox, "id">, pointer: Point, sourceId: string, home: string | null): PinDrop | null {
+  if (!inside(list, pointer)) return null;
+  const target = targets.find((box) => inside(box, pointer));
+  if (target !== undefined) {
+    return target.id === home || target.id === `session:${sourceId}` ? null : { sourceId, targetId: target.id, edge: "into" };
+  }
+  return home === null ? null : { sourceId, targetId: "", edge: "out" };
+}
+
+const dropTargets = (container: HTMLElement): readonly PinBox[] =>
+  Array.from(container.querySelectorAll<HTMLElement>(`[${DROP_TARGET_ATTR}]`)).map((element) => {
+    const box = element.getBoundingClientRect();
+    return { id: element.getAttribute(DROP_TARGET_ATTR) ?? "", left: box.left, right: box.right, top: box.top, bottom: box.bottom };
+  });
+
+export type SessionGrouping = {
+  readonly canDrag: (id: string) => boolean;
+  /** The drop-target id of the folder that holds the session, or null. */
+  readonly homeOf: (id: string) => string | null;
+  readonly onDrop: (drop: PinDrop) => void;
+};
+
 export function pinBoxes(container: HTMLElement): readonly PinBox[] {
   return pinRows(container).flatMap((element) => {
     const id = element.getAttribute(PIN_ROW_ATTR);
@@ -178,11 +206,14 @@ export type PinDragRowProps = {
 };
 
 /** Pointer drag for the pinned sessions of one list. `ids` is the displayed pinned order; rows mark themselves with `data-session-pin-id` inside a `data-session-pin-list` container. */
-export function useSessionPinDrag({ ids, titleOf, onMove }: {
+export function useSessionPinDrag({ ids, titleOf, onMove, grouping }: {
   readonly ids: readonly string[];
   readonly titleOf: (id: string) => string;
   readonly onMove: PinMove | undefined;
+  readonly grouping?: SessionGrouping;
 }) {
+  const groupingRef = useRef(grouping);
+  groupingRef.current = grouping;
   const [drag, setDrag] = useState<PinDragState>(PIN_DRAG_IDLE);
   const dragRef = useRef<PinDragState>(PIN_DRAG_IDLE);
   const idsRef = useRef(ids);
@@ -228,7 +259,10 @@ export function useSessionPinDrag({ ids, titleOf, onMove }: {
     }
     const container = root.current;
     const candidate = container === null ? null : pinDropAt(pinBoxes(container), point, held.sourceId);
-    const drop = candidate !== null && pinDropIsLive(idsRef.current, candidate) ? candidate : null;
+    const group = groupingRef.current;
+    const drop = candidate !== null && pinDropIsLive(idsRef.current, candidate) ? candidate
+      : container === null || group === undefined ? null
+      : groupDropAt(dropTargets(container), container.getBoundingClientRect(), point, held.sourceId, group.homeOf(held.sourceId));
     sendRef.current({ kind: PinDragEventKind.Hover, drop });
   }, []);
 
@@ -252,8 +286,10 @@ export function useSessionPinDrag({ ids, titleOf, onMove }: {
     }
     if (step.effect.kind === PinDragEffectKind.Move && before.phase === PinDragPhase.Dragging) {
       const drop = step.effect.drop;
-      if (pinDropIsLive(idsRef.current, drop)) {
-        moveRef.current?.(drop.sourceId, drop.targetId, drop.edge);
+      if (drop.edge === "into" || drop.edge === "out") {
+        groupingRef.current?.onDrop(drop);
+      } else if (pinDropIsLive(idsRef.current, drop)) {
+        moveRef.current?.(drop.sourceId, drop.targetId, drop.edge as PinEdge);
       }
     }
   }, [armClickGuard, disarmClickGuard]);
@@ -357,7 +393,7 @@ export function useSessionPinDrag({ ids, titleOf, onMove }: {
     if (held.phase === PinDragPhase.Idle) {
       return;
     }
-    if (!ids.includes(held.sourceId)) {
+    if (!ids.includes(held.sourceId) && groupingRef.current?.canDrag(held.sourceId) !== true) {
       send({ kind: PinDragEventKind.Stale });
       return;
     }
@@ -373,7 +409,7 @@ export function useSessionPinDrag({ ids, titleOf, onMove }: {
       if (event.button !== 0 || event.defaultPrevented || dragRef.current.phase !== PinDragPhase.Idle) {
         return;
       }
-      if (idsRef.current.length < 2 || !idsRef.current.includes(id)) {
+      if (groupingRef.current?.canDrag(id) !== true && (idsRef.current.length < 2 || !idsRef.current.includes(id))) {
         return;
       }
       const target = event.target;
@@ -398,7 +434,7 @@ export function useSessionPinDrag({ ids, titleOf, onMove }: {
   let overlay: ReactNode = null;
   if (drag.phase === PinDragPhase.Dragging) {
     const container = root.current;
-    const line = container !== null && drag.drop !== null ? pinDropLine(container, drag.drop) : null;
+    const line = container !== null && (drag.drop?.edge === "before" || drag.drop?.edge === "after") ? pinDropLine(container, drag.drop) : null;
     const { title, width, offsetX, offsetY } = source.current;
     overlay = createPortal(
       <>
@@ -418,7 +454,7 @@ export function useSessionPinDrag({ ids, titleOf, onMove }: {
           className="pointer-events-none fixed left-0 top-0 z-[61] opacity-90 flex h-(--chrome-control-height) min-w-0 items-center gap-1.5 rounded-md border bg-popover px-2 text-sm text-popover-foreground shadow-md"
           style={{ width, transform: `translate3d(${drag.pointer.x - offsetX}px, ${drag.pointer.y - offsetY}px, 0)` }}
         >
-          <PinIcon aria-hidden="true" className="size-3.5 shrink-0" />
+          {idsRef.current.includes(drag.sourceId) ? <PinIcon aria-hidden="true" className="size-3.5 shrink-0" /> : <FolderInputIcon aria-hidden="true" className="size-3.5 shrink-0" />}
           <span className="min-w-0 truncate">{title}</span>
         </div>}
       </>,
@@ -429,6 +465,7 @@ export function useSessionPinDrag({ ids, titleOf, onMove }: {
   return {
     draggingId: drag.phase === PinDragPhase.Dragging ? drag.sourceId : null,
     rowProps,
+    overId: drag.phase === PinDragPhase.Dragging && drag.drop?.edge === "into" ? drag.drop.targetId : null,
     overlay,
   };
 }

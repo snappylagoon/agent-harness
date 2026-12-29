@@ -18,6 +18,7 @@ export type RowTarget = {
   readonly rootId: string | null;
   readonly dialogs?: SessionMenuHandlers;
   readonly setPinned?: (id: string, pinned: boolean) => void;
+  readonly removeFromFolder?: (id: string) => void;
 };
 
 export function useRowActionRunner(): (action: RowAction, target: RowTarget) => void {
@@ -29,7 +30,7 @@ export function useRowActionRunner(): (action: RowAction, target: RowTarget) => 
       queries.invalidateQueries({ queryKey: keys.subagents.all }),
       queries.invalidateQueries({ queryKey: keys.sessions.attentionAll }),
     ]).then(() => undefined);
-  return (action, { id, rootId, dialogs, setPinned }) => {
+  return (action, { id, rootId, dialogs, setPinned, removeFromFolder }) => {
     const scope = rootId === null ? null : { ...domain, sessionId: rootId };
     switch (action) {
       case RowAction.Open:
@@ -46,6 +47,10 @@ export function useRowActionRunner(): (action: RowAction, target: RowTarget) => 
         return setPinned?.(id, true);
       case RowAction.Unpin:
         return setPinned?.(id, false);
+      case RowAction.RemoveFromFolder:
+        return removeFromFolder?.(id);
+      case RowAction.DeleteFolder:
+        return undefined;
       case RowAction.CopyId:
         return void navigator.clipboard?.writeText(id).then(() => notifySuccess("Session id copied"), notifyError);
       case RowAction.MarkSeen:

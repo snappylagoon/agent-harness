@@ -1,5 +1,5 @@
 import { useRender } from "@base-ui/react/use-render";
-import { ArchiveIcon, CheckCheckIcon, CodeIcon, CopyIcon, ExternalLinkIcon, KanbanIcon, PencilIcon, PinIcon, PinOffIcon, SettingsIcon, SquareIcon, SquareSplitHorizontalIcon, Trash2Icon, RobotArmIcon, Undo2Icon } from "lucide-react";
+import { ArchiveIcon, CheckCheckIcon, CodeIcon, CopyIcon, ExternalLinkIcon, KanbanIcon, PencilIcon, PinIcon, PinOffIcon, SettingsIcon, SquareIcon, SquareSplitHorizontalIcon, Trash2Icon, RobotArmIcon, Undo2Icon, FolderMinusIcon, FolderXIcon } from "lucide-react";
 import type { HTMLAttributes, MouseEvent, ReactElement, ReactNode } from "react";
 import { Fragment, useState } from "react";
 
@@ -16,6 +16,8 @@ export const ROW_ACTION_VIEW: Record<RowAction, View> = {
   [RowAction.OpenTasks]: { label: "Open tasks", Icon: KanbanIcon },
   [RowAction.Pin]: { label: "Pin session", Icon: PinIcon },
   [RowAction.Unpin]: { label: "Unpin session", Icon: PinOffIcon },
+  [RowAction.RemoveFromFolder]: { label: "Remove from folder", Icon: FolderMinusIcon },
+  [RowAction.DeleteFolder]: { label: "Delete folder", Icon: FolderXIcon },
   [RowAction.Rename]: { label: "Rename", Icon: PencilIcon },
   [RowAction.Settings]: { label: "Settings", Icon: SettingsIcon },
   [RowAction.Automation]: { label: "Automation scripts", Icon: CodeIcon },

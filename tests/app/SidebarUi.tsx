@@ -193,11 +193,12 @@ export function sidebarTests(): void {
         open("#/models", connection);
         const list = await waitFor(() => within(sidebar()).getByRole("list", { name: "Sessions" }));
         await waitFor(() => expect(titles(list)).toEqual(["Waiting one", "Gamma", "Alpha", "Beta"]));
-        const toggle = within(sidebar()).getByRole("button", { name: "Show status labels" });
-        expect(toggle.getAttribute("aria-pressed")).toBe("false");
+        fireEvent.click(within(sidebar()).getByRole("button", { name: "Search filters" }));
+        const toggle = await within(document.body).findByRole("checkbox", { name: "Show status labels" });
+        expect(toggle.getAttribute("aria-checked")).toBe("false");
         expect(list.querySelector("[data-attention-tier]")).toBeNull();
         fireEvent.click(toggle);
-        expect(toggle.getAttribute("aria-pressed")).toBe("true");
+        expect(toggle.getAttribute("aria-checked")).toBe("true");
         await waitFor(() => expect(list.querySelectorAll("[data-attention-tier]").length).toBeGreaterThan(0));
         await waitFor(() => expect(titles(list)).toEqual(["Waiting one", "Gamma", "Alpha", "Beta"]));
       } finally {

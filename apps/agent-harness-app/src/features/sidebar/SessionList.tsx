@@ -1,5 +1,4 @@
 import type { SessionActivity } from "@agent-harness/protocol";
-import { ActivityIcon } from "lucide-react";
 import type { DragEvent, ReactNode } from "react";
 import { createContext, useContext, useMemo } from "react";
 
@@ -22,9 +21,9 @@ import { useSessionMenu } from "../sessions/SessionMenu";
 import { useFlag } from "../settings/Flags";
 import type { SessionRow } from "./Grouping";
 import type { AttentionItem } from "./Grouping";
-import { groupSessions, rowIndicatorOf, sessionTitle } from "./Grouping";
+import { byLastUserRequest, groupSessions, rowIndicatorOf, sessionTitle } from "./Grouping";
 import { useAttentionTiers } from "./AttentionTiers";
-import { setStatusLabels, useStatusLabels } from "./StatusLabels";
+import { useStatusLabels } from "./StatusLabels";
 import { NestedChildren, useNestedDisclosure } from "./NestedChildren";
 import { useRowActionRunner } from "./RowActions";
 import { RowContextMenu } from "./RowContextMenu";
@@ -32,7 +31,13 @@ import { REVEAL_CELL, REVEAL_ROW, useRowReveal } from "./RowReveal";
 import type { RowAction } from "./RowMenu";
 import { rowActions, rowKind } from "./RowMenu";
 import { useSessionPins } from "./SessionPins";
-import type { PinDragRowProps } from "./SessionPinDrag";
+import { isCouncilConversation } from "../council/CouncilBindings";
+import { FolderSection } from "./FolderSection";
+import { FolderEventKind, folderOf, useSessionFolders } from "./SessionFolders";
+import { NO_FILTERS, StatusFilter, activeFilterCount, matchesFilters } from "./SessionFilters";
+import type { SessionFilters } from "./SessionFilters";
+import { AttentionTier } from "@agent-harness/client-sdk";
+import type { PinDragRowProps, PinDrop } from "./SessionPinDrag";
 import { useSessionPinDrag } from "./SessionPinDrag";
 import { useScopedSessions } from "./ScopedSessions";
 import { Tip, TooltipGroup } from "./Tip";
@@ -42,17 +47,6 @@ import { SessionRowDetails, SessionRowTitle } from "./SessionRow";
 import { usePrefetchTranscript } from "../chat/usePrefetchTranscript";
 import { showGitHistory } from "../surfaces/RightSidebarState";
 
-
-export function StatusLabelsButton() {
-  const visible = useStatusLabels();
-  return (
-    <Tip label="Show status labels" side="right">
-      <button type="button" aria-label="Show status labels" aria-pressed={visible} onClick={() => setStatusLabels(!visible)} className="inline-flex size-(--chrome-control-height) shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-pressed:bg-sidebar-accent aria-pressed:text-foreground">
-        <ActivityIcon className="size-4" aria-hidden="true" />
-      </button>
-    </Tip>
-  );
-}
 
 function useRowDrag(sessionId: string): { draggable?: true; onDragStart?: (event: DragEvent<HTMLElement>) => void } {
   const dock = useFlag("dockEnabled");
@@ -80,7 +74,7 @@ function SessionItem({ row, pinDrag, pinned, current, to, activity, tier, approv
           <SessionRowTitle row={row} pinned={pinned} approval={approval} indicator={indicator} />
         </Link>
       </Tip>
-      <SessionRowDetails row={row} approval={approval} indicator={indicator} tier={showTier ? tier : undefined} checkout={checkout}
+      <SessionRowDetails row={row} approval={approval} indicator={indicator} tier={showTier ? tier : undefined} checkout={checkout} branchLocked={!current}
         onHistory={projectId === null ? undefined : () => showGitHistory({ projectId, sessionId: row.id, title: sessionTitle(row) })} />
     </div>
   );
@@ -109,7 +103,7 @@ function SessionSection({ row, label, actions, run, menu, currentId, focusedId, 
   );
 }
 
-export function SessionList({ query, currentId, projectId }: { query: string; currentId: string | null; projectId: string | null }) {
+export function SessionList({ query, filters = NO_FILTERS, currentId, projectId }: { query: string; filters?: SessionFilters; currentId: string | null; projectId: string | null }) {
   const sessions = useScopedSessions(projectId);
   const checkoutOf = useSessionCheckouts(projectId);
   const dock = useFlag("dockEnabled");
@@ -119,15 +113,59 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
   const tiers = useAttentionTiers(projectId).data;
   const activity = useSessionActivity();
   const { pinned, setPinned, movePin, isPinned } = useSessionPins(projectId);
-  const groups = useMemo(() => groupSessions(sessions.data ?? [], needsApproval, query, { pinned }), [sessions.data, needsApproval, query, pinned]);
-  const pinnedIds = useMemo(() => groups.pinned.map((row) => row.id), [groups.pinned]);
+  const { folders, send } = useSessionFolders(projectId);
+  const narrowing = activeFilterCount(filters) > 0;
+  const keep = (row: SessionRow): boolean => {
+    if (!narrowing) return true;
+    const tier = tiers?.get(row.id)?.tier;
+    const checkout = checkoutOf(row.id);
+    const statuses: StatusFilter[] = [];
+    if (needsApproval.has(row.id) || tier === AttentionTier.NeedsInput) statuses.push(StatusFilter.NeedsInput);
+    if (activity.get(row.id) !== undefined || tier === AttentionTier.Working) statuses.push(StatusFilter.Working);
+    if (tier === AttentionTier.RecentlyDone) statuses.push(StatusFilter.RecentlyDone);
+    return matchesFilters(row, filters, {
+      statuses, branches: checkout?.branches ?? [], inWorktree: (checkout?.worktrees.length ?? 0) > 0,
+      council: isCouncilConversation({ sessionType: row.sessionType ?? "", labels: row.labels }), now: Date.now(),
+    });
+  };
+  // Not memoized: the filters read live status and checkouts.
+  const groups = groupSessions(sessions.data ?? [], needsApproval, query, { pinned, keep });
+  const pinnedIds = useMemo(() => groups.pinned.map((row) => row.id), [groups.pinned.map((row) => row.id).join("\n")]);
+  // A pinned session or one that needs approval shows in its own section, not in its folder.
+  const loose = groups.rest.filter((row) => folderOf(folders, row.id) === undefined);
+  const shownFolders = folders.flatMap((folder) => {
+    const members = groups.rest.filter((row) => folder.sessionIds.includes(row.id)).sort(byLastUserRequest);
+    return members.length === 0 ? [] : [{ folder, members }];
+  });
+  const canGroup = (id: string): boolean => groups.rest.some((row) => row.id === id) || groups.pinned.some((row) => row.id === id);
+  const groupDrop = ({ sourceId, targetId, edge }: PinDrop): void => {
+    if (!canGroup(sourceId)) return;
+    if (edge === "out") {
+      send({ kind: FolderEventKind.Removed, sessionId: sourceId });
+      return;
+    }
+    const folder = folders.find((one) => `folder:${one.id}` === targetId);
+    const session = loose.find((row) => `session:${row.id}` === targetId);
+    if (folder === undefined && session === undefined) return;
+    if (isPinned(sourceId) === true) setPinned(sourceId, false);
+    if (folder !== undefined) send({ kind: FolderEventKind.Added, folderId: folder.id, sessionId: sourceId });
+    else if (session !== undefined) send({ kind: FolderEventKind.Grouped, folderId: crypto.randomUUID(), targetId: session.id, sourceId });
+  };
   const pinDrag = useSessionPinDrag({
     ids: pinnedIds,
     titleOf: (id) => { const row = (sessions.data ?? []).find((one) => one.id === id); return row === undefined ? "Untitled session" : sessionTitle(row); },
     onMove: movePin,
+    grouping: {
+      canDrag: canGroup,
+      homeOf: (id) => { const folder = isPinned(id) === true ? undefined : folderOf(folders, id); return folder === undefined ? null : `folder:${folder.id}`; },
+      onDrop: groupDrop,
+    },
   });
   const tierOf = (id: string): AttentionItem | undefined => tiers?.get(id);
-  const { menu, handlers, dialogs } = useSessionMenu({ onDeleted: (id) => (id === currentId ? navigate(SESSIONS_ROUTE) : undefined) });
+  const { menu, handlers, dialogs } = useSessionMenu({ onDeleted: (id) => {
+    send({ kind: FolderEventKind.Removed, sessionId: id });
+    if (id === currentId) navigate(SESSIONS_ROUTE);
+  } });
   const { rootId } = useRootScope(currentId);
   const workspace = useResolvedWorkspace();
   const domain = workspace?.scope ?? GLOBAL_WORKSPACE;
@@ -139,19 +177,23 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
     ? panePath({ ...domain, sessionId: id }, `chat:${id}`)
     : pathFor(SESSION_ROUTE, { id });
   const run = useRowActionRunner();
-  const renderRow = (row: SessionRow & SessionMenuRow, canDragPin = false) => {
+  const renderRow = (row: SessionRow & SessionMenuRow, canDragPin = false) => (
+    <li key={row.id} data-session-pin-id={canDragPin && pinnedIds.length > 1 ? row.id : undefined}>{sessionNode(row)}</li>
+  );
+  const sessionNode = (row: SessionRow & SessionMenuRow) => {
     const pin = isPinned(row.id);
-    const dragPin = canDragPin && pin === true && pinnedIds.length > 1;
+    const draggable = canGroup(row.id);
+    const isTarget = loose.some((one) => one.id === row.id);
     const rowLabel = `Actions for ${sessionTitle(row)}`;
-    const rowActionsList = rowActions(rowKind({ subAgent: false, inProject: projectId !== null }), { dock, running: false, unseen: false, pinned: pin });
-    const rowRun = (action: RowAction): void => run(action, { id: row.id, setPinned, rootId: row.id === currentId ? row.id : null, dialogs: handlers(row) });
+    const rowActionsList = rowActions(rowKind({ subAgent: false, inProject: projectId !== null }), { dock, running: false, unseen: false, pinned: pin, inFolder: folderOf(folders, row.id) !== undefined });
+    const rowRun = (action: RowAction): void => run(action, { id: row.id, setPinned, removeFromFolder: (id) => send({ kind: FolderEventKind.Removed, sessionId: id }), rootId: row.id === currentId ? row.id : null, dialogs: handlers(row) });
     const rowMenu = (onOpenChange: (open: boolean) => void): ReactNode => menu(row, { onOpenChange, pin: pin === undefined ? undefined : { pinned: pin, toggle: () => setPinned(row.id, !pin) } });
     return (
-      <li key={row.id} data-session-pin-id={dragPin ? row.id : undefined} className={pinDrag.draggingId === row.id ? "opacity-50" : undefined}>
+      <div data-session-drop={isTarget ? `session:${row.id}` : undefined} className={cn("rounded-lg", pinDrag.draggingId === row.id && "opacity-50", pinDrag.overId === `session:${row.id}` && "ring-2 ring-primary ring-inset")}>
         <SessionSection row={row} label={rowLabel} actions={rowActionsList} run={rowRun} menu={rowMenu} currentId={currentId} focusedId={focusedId} isRoot={row.id === rootId} checkoutOf={checkoutOf} activity={activity}>
-          <SessionItem pinDrag={dragPin ? pinDrag.rowProps(row.id) : undefined} pinned={pin} approval={needsApproval.has(row.id)} row={row} to={(preferChat) => targetOf(row.id, preferChat)} projectId={projectId} current={isCurrent(row.id)} activity={activity.get(row.id)} tier={tierOf(row.id)} showTier={showLabels} checkout={checkoutOf(row.id)} />
+          <SessionItem pinDrag={draggable ? pinDrag.rowProps(row.id) : undefined} pinned={pin} approval={needsApproval.has(row.id)} row={row} to={(preferChat) => targetOf(row.id, preferChat)} projectId={projectId} current={isCurrent(row.id)} activity={activity.get(row.id)} tier={tierOf(row.id)} showTier={showLabels} checkout={checkoutOf(row.id)} />
         </SessionSection>
-      </li>
+      </div>
     );
   };
 
@@ -175,7 +217,7 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
       return assertNever(state, "load state");
   }
   const empty = groups.attention.length === 0 && groups.pinned.length === 0 && groups.rest.length === 0;
-  const none = query.trim() === "" ? "No sessions yet." : "No session matches.";
+  const none = query.trim() === "" && !narrowing ? "No sessions yet." : "No session matches.";
   return (
     <TooltipGroup>
     <div className="flex flex-col gap-2 px-1 pb-2">
@@ -194,7 +236,16 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
           {groups.pinned.length > 0 && <li role="presentation" className="px-2 text-xs font-medium text-muted-foreground">Pinned</li>}
           {groups.pinned.map((row) => renderRow(row, true))}
           {groups.pinned.length > 0 && groups.rest.length > 0 && <li role="presentation" className="px-2 text-xs font-medium text-muted-foreground">Sessions</li>}
-          {groups.rest.map((row) => renderRow(row))}
+          {shownFolders.map(({ folder, members }) => (
+            <li key={folder.id} data-session-drop={`folder:${folder.id}`} className={cn("rounded-lg px-1", pinDrag.overId === `folder:${folder.id}` && "ring-2 ring-primary ring-inset")}>
+              <FolderSection folder={folder} expanded={!folder.collapsed || narrowing || query.trim() !== ""} holdsCurrent={members.some((row) => isCurrent(row.id))}
+                onToggle={() => send({ kind: FolderEventKind.Toggled, folderId: folder.id })}
+                onRename={(name) => send({ kind: FolderEventKind.Renamed, folderId: folder.id, name })}
+                onDelete={() => send({ kind: FolderEventKind.Deleted, folderId: folder.id })}
+                rows={members.map((row) => ({ id: row.id, node: sessionNode(row) }))} />
+            </li>
+          ))}
+          {loose.map((row) => renderRow(row))}
         </ul>
       )}
       {pinDrag.overlay}

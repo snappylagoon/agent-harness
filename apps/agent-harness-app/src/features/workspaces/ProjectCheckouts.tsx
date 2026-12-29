@@ -137,11 +137,13 @@ function useCheckoutDisplay(key: string, measureOverride?: CheckoutMeasure): {
   return { probeRef, measureRef, display };
 }
 
-export function CheckoutSummary({ checkout, onHistory, branchLast = false, branchTone, measure }: {
+export function CheckoutSummary({ checkout, onHistory, branchLast = false, branchTone, branchLocked = false, measure }: {
   readonly checkout: Checkout;
   readonly onHistory?: (() => void) | undefined;
   readonly branchLast?: boolean;
   readonly branchTone?: string;
+  /** Shows the branch as text, so a press on it falls through to the row. */
+  readonly branchLocked?: boolean;
   readonly measure?: CheckoutMeasure;
 }) {
   const { workspace, branches, worktrees } = checkout;
@@ -155,7 +157,7 @@ export function CheckoutSummary({ checkout, onHistory, branchLast = false, branc
   const { probeRef, measureRef, display } = useCheckoutDisplay(heading, measure);
   if (workspace === null && branches.length === 0 && worktrees.length === 0) return null;
   const compact = display === CheckoutDisplay.IconsOnly;
-  const branch = branches.length === 0 ? null : onHistory === undefined
+  const branch = branches.length === 0 ? null : onHistory === undefined || branchLocked
     ? <span className={`flex min-w-0 items-center gap-1 ${compact ? "shrink-0" : "flex-1"} ${branchTone ?? "text-primary"}`}><GitBranchIcon aria-hidden className="size-3 shrink-0" /><span className={compact ? "sr-only" : "truncate"}><span className="sr-only">Branch </span>{branchText}</span></span>
     : (() => {
         const button = (

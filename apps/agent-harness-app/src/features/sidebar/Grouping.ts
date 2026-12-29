@@ -27,7 +27,7 @@ export function matchesQuery(row: SessionRow, query: string): boolean {
 
 export type AttentionItem = { readonly sessionId: string; readonly tier: AttentionTier; readonly stampedAt: string; readonly lastActivityAt: string; readonly restored: boolean };
 
-export type GroupOptions = { readonly pinned?: ReadonlySet<string> };
+export type GroupOptions = { readonly pinned?: ReadonlySet<string>; readonly keep?: (row: SessionRow) => boolean };
 
 const TIER_LABEL: Readonly<Record<AttentionTier, string>> = {
   [AttentionTier.NeedsInput]: "Needs input",
@@ -56,7 +56,7 @@ export const byLastUserRequest = (a: SessionRow, b: SessionRow) =>
   requestTime(b) - requestTime(a) || a.id.localeCompare(b.id);
 
 export function groupSessions<T extends SessionRow>(rows: readonly T[], needsApproval: ReadonlySet<string>, query: string, options: GroupOptions = {}): SessionGroups<T> {
-  const sorted = rows.filter((row) => !isArchived(row) && matchesQuery(row, query))
+  const sorted = rows.filter((row) => !isArchived(row) && matchesQuery(row, query) && (options.keep?.(row) ?? true))
     .sort(byLastUserRequest);
   const attention: T[] = [];
   const rest: T[] = [];

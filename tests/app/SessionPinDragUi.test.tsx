@@ -193,6 +193,42 @@ describe("sidebar pinned session drag", () => {
   });
 });
 
+describe("sidebar session folders", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.location.hash = "";
+  });
+  afterEach(() => resetFlags());
+
+  test("dropping a session on another groups them in a folder that can be renamed and collapsed", async () => {
+    const { show } = await world(["Alpha", "Beta"]);
+    const view = show(<SessionList query="" currentId={null} projectId={null} />);
+    const alpha = await view.findByText("Alpha");
+    stubBoxes(Array.from(document.querySelectorAll<HTMLElement>("[data-session-drop]")));
+    const list = document.querySelector<HTMLElement>("[data-session-pin-list]")!;
+    list.getBoundingClientRect = () => ({ left: 0, right: 300, top: 0, bottom: 300 }) as DOMRect;
+
+    // Newest first: Beta is the first row, Alpha the second.
+    fireEvent.pointerDown(alpha, { button: 0, clientX: 100, clientY: 60, pointerId: 1 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 10, pointerId: 1 });
+    await waitFor(() => expect(preview()).not.toBeNull());
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 10, pointerId: 1 });
+
+    const members = await view.findByRole("list", { name: "Sessions in New folder" });
+    expect(within(members).getByText("Alpha")).toBeTruthy();
+    expect(within(members).getByText("Beta")).toBeTruthy();
+
+    fireEvent.contextMenu(view.getByRole("button", { name: /New folder/ }));
+    fireEvent.click(await body().findByRole("menuitem", { name: "Rename" }));
+    const input = await view.findByRole("textbox", { name: "Folder name" });
+    fireEvent.change(input, { target: { value: "Evals" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    fireEvent.click(await view.findByRole("button", { name: /Evals/ }));
+    await waitUntilGone(() => view.queryByText("Alpha"));
+  });
+});
+
 describe("session picker pinned drag", () => {
   beforeEach(() => {
     window.localStorage.clear();

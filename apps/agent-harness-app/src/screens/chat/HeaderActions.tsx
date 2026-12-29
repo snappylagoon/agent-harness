@@ -22,7 +22,8 @@ export type HeaderApi = {
   readonly openSettings: () => void;
 };
 
-function NewSessionButton() {
+/** `fill` spans the row and always shows the label, for the sidebar. */
+export function NewSessionButton({ fill = false }: { readonly fill?: boolean }) {
   const openSession = useOpenSession();
   const restoreTriggerFocus = useRef(true);
   const [split, dispatchSplit] = useReducer(reduceSplitAction, SPLIT_ACTION_IDLE);
@@ -31,11 +32,11 @@ function NewSessionButton() {
   const plan = newSessionPlan(workspace?.scope ?? GLOBAL_WORKSPACE, navigation?.state.target ?? null);
   const path = plan.kind === NewSessionKind.Orchestrator ? plan.path : SESSIONS_ROUTE;
   return (
-    <div role="group" aria-label="New session" data-split-state={split.phase} className="inline-flex shrink-0 items-center rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 has-focus-visible:bg-primary/90 data-[split-state=open]:bg-primary/90">
+    <div role="group" aria-label="New session" data-split-state={split.phase} className={`inline-flex shrink-0 items-center rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 has-focus-visible:bg-primary/90 data-[split-state=open]:bg-primary/90 ${fill ? "w-full" : ""}`}>
       <Tip label="New session" side="bottom">
-        <Button size="sm" className="h-(--chrome-control-height) rounded-r-none bg-transparent focus-visible:bg-primary/80" aria-label="New session" data-new-session={plan.kind} nativeButton={false} render={<Link to={path} />}>
+        <Button size="sm" className={`h-(--chrome-control-height) rounded-r-none bg-transparent focus-visible:bg-primary/80 ${fill ? "min-w-0 flex-1" : ""}`} aria-label="New session" data-new-session={plan.kind} nativeButton={false} render={<Link to={path} />}>
           <PlusIcon data-icon="inline-start" />
-          <span className="hidden @xl/chat:inline">New session</span>
+          <span className={fill ? "truncate" : "hidden @xl/chat:inline"}>New session</span>
         </Button>
       </Tip>
       <DropdownMenu open={split.phase === SplitActionPhase.MenuOpen} onOpenChange={(open) => {

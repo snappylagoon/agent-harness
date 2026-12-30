@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
+import { goldenBunCommand } from "./golden/BunCommand";
 import { workspacePackages, type WorkspacePackage } from "./EnsureWorkspace";
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -32,7 +33,8 @@ export type TypecheckOptions = {
 const label = (root: string, target: WorkspacePackage): string => relative(root, target.dir).replaceAll("\\", "/") || ".";
 
 function spawnTypecheck(target: WorkspacePackage, dir: string): number | null {
-  const result = spawnSync(process.execPath, ["run", "typecheck"], { cwd: target.dir, stdio: "inherit", timeout: STEP_TIMEOUT_MS });
+  const [, ...args] = goldenBunCommand([process.execPath, "run", "typecheck"], process.env["LIVE"] === "1");
+  const result = spawnSync(process.execPath, args, { cwd: target.dir, stdio: "inherit", timeout: STEP_TIMEOUT_MS });
   if (result.error !== undefined) {
     if ((result.error as NodeJS.ErrnoException).code === "ETIMEDOUT") console.error(`STALE: typecheck ${target.name} (${dir})`);
     throw result.error;

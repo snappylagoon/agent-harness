@@ -3,6 +3,7 @@ import { dirname, join, resolve } from "node:path";
 
 import { ExitCode, LIVE_ENV, LOCK_FILE, acquireLock, releaseLock } from "../Golden";
 import type { GoldenArgs, ProcessRegistry, Step, StepContext, StepResult, TestCounts } from "../Golden";
+import { goldenBunCommand } from "./BunCommand";
 import { DESKTOP_ID, runDesktopCheck } from "./DesktopCheck";
 
 export const STATIC_TIMEOUT_MS = 15 * 60 * 1000;
@@ -114,8 +115,8 @@ async function pump(stream: ReadableStream<Uint8Array>, onLine: (line: string) =
   }
 }
 
-async function runCommand(ctx: StepContext, registry: ProcessRegistry, argv: readonly string[], env: Record<string, string>, cwd: string): Promise<Ran> {
-  const [first, ...rest] = argv as [string, ...string[]];
+async function runCommand(ctx: StepContext, registry: ProcessRegistry, argv: readonly string[], env: Record<string, string>, cwd: string, live: boolean): Promise<Ran> {
+  const [first, ...rest] = goldenBunCommand(argv, live) as [string, ...string[]];
   const command = first === "bun" ? process.execPath : first;
   const child = Bun.spawn([command, ...rest], { cwd, env: { ...process.env, ...AGENT_ENV, ...env }, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
   registry.add(child.pid, ctx.id);
@@ -136,12 +137,12 @@ async function runCommand(ctx: StepContext, registry: ProcessRegistry, argv: rea
 export type CommandSpec = { argv: readonly string[]; env: Record<string, string>; cwd: string; live: boolean; registry: ProcessRegistry };
 
 export async function runCommandStep(ctx: StepContext, spec: CommandSpec): Promise<StepResult> {
-  let ran = await runCommand(ctx, spec.registry, spec.argv, spec.env, spec.cwd);
+  let ran = await runCommand(ctx, spec.registry, spec.argv, spec.env, spec.cwd, spec.live);
   let retried = false;
   if (ran.exitCode !== 0 && spec.live && !ctx.signal.aborted && classifyLog(ran.text) === "throttle") {
     ctx.log("RETRY: provider throttle, running the step once more");
     retried = true;
-    ran = await runCommand(ctx, spec.registry, spec.argv, spec.env, spec.cwd);
+    ran = await runCommand(ctx, spec.registry, spec.argv, spec.env, spec.cwd, spec.live);
   }
   const tests = parseBunCounts(ran.text);
   const usdPerModel = parseCosts(ran.text);
@@ -204,10 +205,11 @@ export function buildSteps(options: StepsOptions): Step[] {
       return runCommandStep(ctx, { argv, env, cwd: root, live, registry });
     };
   };
-  const bunTest = (files: readonly string[]): string[] => ["bun", "test", "--timeout=60000", ...files];
+  const bunTest = (files: readonly string[], live = false): string[] => goldenBunCommand(["bun", "test", "--timeout=60000", ...files], live);
   const steps: Step[] = [];
 
-  for (const { id, argv, isolated } of STATIC_COMMANDS) {
+  for (const { id, argv: rawArgv, isolated } of STATIC_COMMANDS) {
+    const argv = goldenBunCommand(rawArgv, false);
     const timeoutMs = id === `${OFFLINE_ID}-unit` ? UNIT_TIMEOUT_MS : id === `${OFFLINE_ID}-bdd` ? BDD_TIMEOUT_MS : id === `${OFFLINE_ID}-app` ? APP_SUITE_TIMEOUT_MS : STATIC_TIMEOUT_MS;
     steps.push({ id, tier: "fast", lane: "static", command: argv.join(" "), timeoutMs, run: command(id, argv, baseEnv, false, isolated === true) });
   }
@@ -221,12 +223,12 @@ export function buildSteps(options: StepsOptions): Step[] {
     steps.push({ id, covers: info.ids, tier: "fast", lane: "static", command: argv.join(" "), timeoutMs: STATIC_TIMEOUT_MS, run: command(id, argv, baseEnv, false) });
   }
 
-  const fullArgv = ["bun", "run", "test"];
+  const fullArgv = goldenBunCommand(["bun", "run", "test"], false);
   steps.push({ id: `${OFFLINE_ID}-full`, tier: "fast", lane: "full", command: fullArgv.join(" "), timeoutMs: FULL_TIMEOUT_MS, run: command(`${OFFLINE_ID}-full`, fullArgv, baseEnv, false) });
 
   for (const info of infos.filter((i) => i.kind === "live")) {
     const id = info.name;
-    const argv = bunTest([info.path]);
+    const argv = bunTest([info.path], true);
     const env = { ...baseEnv, ...LIVE_ENV };
     steps.push({
       id,

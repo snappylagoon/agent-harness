@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { goldenBunCommand } from "./BunCommand";
 import { consumerRows } from "@agent-harness/api/ConsumerPlugins";
 
 import { ProcessRegistry, printStale } from "../Golden";
@@ -191,7 +192,8 @@ export async function spawnSidecar(options: SpawnSidecarOptions): Promise<Spawne
     ...((options.trace ?? options.bedrock) === true ? ["--trace", join(dataDir, "traces")] : []),
     ...(options.extraArgs ?? []),
   ];
-  const proc = Bun.spawn(argv, {
+  const live = options.bedrock ?? ((options.env?.["LIVE"] ?? process.env["LIVE"]) === "1");
+  const proc = Bun.spawn(goldenBunCommand(argv, live), {
     cwd: ROOT,
     env: { ...process.env, ...options.env, [LAUNCH_TOKEN_ENV]: token },
     stdin: "pipe",

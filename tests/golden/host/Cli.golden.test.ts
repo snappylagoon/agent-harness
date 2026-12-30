@@ -12,6 +12,7 @@ import type { AiCaller } from "@agent-harness/core/Caller";
 import { SessionEventKind } from "@agent-harness/sessions/Events";
 
 import { LIVE_ENV, LiveHost, PROCESS_PREFIX } from "../../../scripts/Golden";
+import { goldenBunCommand } from "../../../scripts/golden/BunCommand";
 import { spawnSidecar } from "../../../scripts/golden/SpawnSidecar";
 import type { SpawnedSidecar } from "../../../scripts/golden/SpawnSidecar";
 import { describeFindings, verifyJournal } from "../support/JournalVerifier";
@@ -40,7 +41,7 @@ const CALLER = {} as AiCaller;
 const live = new LiveHost(process.env).enabled();
 
 type Ran = { readonly code: number; readonly out: string; readonly err: string };
-type Target = { readonly url: string; readonly tokenPath: string };
+type Target = { readonly url: string; readonly tokenPath: string; readonly live?: boolean };
 
 const dirs: string[] = [];
 const sidecars: SpawnedSidecar[] = [];
@@ -62,7 +63,7 @@ async function agha(args: readonly string[], target: Target): Promise<Ran> {
   const clean = { ...process.env } as Record<string, string | undefined>;
   delete clean["AGENT_HARNESS_TOKEN"];
   delete clean["AGENT_HARNESS_URL"];
-  const proc = Bun.spawn([process.execPath, BIN, ...args, "--url", target.url, "--token-file", target.tokenPath], {
+  const proc = Bun.spawn(goldenBunCommand([process.execPath, BIN, ...args, "--url", target.url, "--token-file", target.tokenPath], target.live === true), {
     cwd: ROOT,
     env: { ...clean, HOME: home, USERPROFILE: home, APPDATA: home, XDG_CONFIG_HOME: home } as Record<string, string>,
     stdin: "ignore",
@@ -88,7 +89,7 @@ async function spawnCliSidecar(agentModel: string, env: Record<string, string> =
 async function host(agentModel: string, env: Record<string, string> = {}): Promise<{ sidecar: SpawnedSidecar; target: Target }> {
   const sidecar = await spawnCliSidecar(agentModel, env);
   sidecars.push(sidecar);
-  return { sidecar, target: { url: sidecar.url, tokenPath: tokenFile(sidecar.token) } };
+  return { sidecar, target: { url: sidecar.url, tokenPath: tokenFile(sidecar.token), live: env["LIVE"] === "1" } };
 }
 
 afterEach(async () => {
@@ -195,8 +196,9 @@ describe(`${goldenLabel("G40")}: offline: error classes`, () => {
   }, TEST_TIMEOUT_MS);
 
   test("no server is the network class", async () => {
-    const probe = Bun.serve({ port: 0, fetch: () => new Response("") });
-    const url = `http://127.0.0.1:${probe.port}`;
+    const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("") });
+    const url = probe.url.origin;
+    expect(new URL(url).hostname).toBe("127.0.0.1");
     await probe.stop(true);
     const ran = await agha(["health"], { url, tokenPath: tokenFile("agha_launch_0123456789abcdefghijklmnopqrstuvwxyzABCDEFG") });
     expect(ran.code).toBe(EXIT.network);

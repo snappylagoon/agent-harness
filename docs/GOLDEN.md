@@ -20,6 +20,17 @@ G68 runs the stress runner twice against the real host with the mock model (2 se
 
 `G00-host-smoke` runs the scripted loopback CLI and API smoke cases of `tests/golden/host/Cli.golden.test.ts` and `Api.golden.test.ts` in the fast tier with `LIVE=0` and isolated temp directories under `work/`; the live G40/G41 steps keep their Bedrock selection and AWS preflight.
 
+Offline Golden Bun children use `--no-env-file --no-install` before the command
+or script. This includes nested package scripts, unit/guard/typecheck runners,
+and scripted CLI/sidecar smoke children. The named offline package scripts keep
+the same flags when called directly; the selected tests and arguments are unchanged.
+The typecheck preflight checks installed workspace dependencies without installing
+missing packages; prepare dependencies separately before running the offline gate.
+Live Golden children retain their existing environment-file behavior, and compiled
+sidecar executables do not receive Bun runtime flags. Ephemeral servers in the
+managed-connection fixture and CLI network-error probe bind explicitly to
+`127.0.0.1`; client URLs come from each server's reported origin.
+
 A failed fast tier stops the live and app tiers. The app tier needs no SSO and runs even when a live step failed. Live test files load and report as skipped when `LIVE` is unset. G25 (versions) is not scheduled: it is added with the versions feature.
 
 ## How to run

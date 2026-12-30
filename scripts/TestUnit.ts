@@ -1,3 +1,5 @@
+import { goldenBunCommand } from "./golden/BunCommand";
+
 const SLOW = ["tests/sessions/SelfEditBindings.test.ts", "tests/sessions/SelfEditRuns.test.ts"];
 const SHARDS = 3;
 const TEST_TIMEOUT_MS = 30000;
@@ -14,7 +16,7 @@ export function sumCounts(outputs: readonly string[]): { pass: number; fail: num
 }
 
 async function lane(args: string[]): Promise<{ code: number; text: string }> {
-  const proc = Bun.spawn(["bun", "test", "--timeout", String(TEST_TIMEOUT_MS), ...args], { stdout: "pipe", stderr: "pipe", env: { ...process.env } });
+  const proc = Bun.spawn(goldenBunCommand([process.execPath, "test", "--timeout", String(TEST_TIMEOUT_MS), ...args], process.env["LIVE"] === "1"), { stdout: "pipe", stderr: "pipe", env: { ...process.env } });
   let text = "";
   const pump = async (stream: ReadableStream<Uint8Array>, sink: { write(chunk: string): unknown }) => {
     const decoder = new TextDecoder();

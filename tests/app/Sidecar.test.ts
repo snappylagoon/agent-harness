@@ -43,9 +43,10 @@ test.each(["resolve","admission","health"] as const)("continuity diagnostic reta
   await expect(manager.start()).rejects.toThrow("managed_desktop_continuity_unconfirmed");expect(manager.failureStep).toBe(stage);expect(acknowledgements).toBe(0);await manager.close();
 });
 function fakeHost(){
-  const server=Bun.serve({port:0,fetch:()=>Response.json({ok:true,data:{buildId:"fixture"}})});
+  const server=Bun.serve({hostname:"127.0.0.1",port:0,fetch:()=>Response.json({ok:true,data:{buildId:"fixture"}})});
+  expect(server.url.hostname).toBe("127.0.0.1");
   let current=offer();let receive!:(event:ManagedDesktopEvent)=>void;const progress:ConnectProgressLog[]=[];
-  const port:ManagedDesktopConnectionPort={async bootstrap(){return current;},async resolve(){return{baseUrl:`http://127.0.0.1:${server.port}`,token:"t"};},async observe(){return{phase:"open",acceptedUserWrites:true,releaseConfirmed:true};},async acknowledge(input){return input;},async shutdown(){},async connect(fn){receive=fn;return async()=>undefined;}};
+  const port:ManagedDesktopConnectionPort={async bootstrap(){return current;},async resolve(){return{baseUrl:server.url.origin,token:"t"};},async observe(){return{phase:"open",acceptedUserWrites:true,releaseConfirmed:true};},async acknowledge(input){return input;},async shutdown(){},async connect(fn){receive=fn;return async()=>undefined;}};
   const until=async(check:()=>boolean)=>{for(let i=0;i<200&&!check();i++)await new Promise((done)=>setTimeout(done,5));expect(check()).toBe(true);};
   return{port,progress,emit:(event:ManagedDesktopEvent)=>receive(event),replaceHost:(generation:number)=>{current={...offer(),generation,process:{pid:20+generation,createdAt:"200"}};return current;},until,stop:()=>server.stop(true),report:(status:ConnectProgressLog)=>{progress.push(status);}};
 }

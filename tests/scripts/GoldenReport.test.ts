@@ -6,6 +6,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { ExitCode, LIVE_ENV, buildReport, selectSteps } from "../../scripts/Golden";
 import type { GoldenReport, ReportMeta, RunOutcome, StepRecord } from "../../scripts/Golden";
 import { calibrate, mergeReports, parseReportJson, readReport, renderCalibration, renderJson, renderMarkdown, writeReport } from "../../scripts/golden/Report";
+import { goldenBunCommand } from "../../scripts/golden/BunCommand";
 import { STATIC_COMMANDS, buildSteps, classifyGoldenFile, classifyLog, isolationEnv, parseBunCounts, parseCosts } from "../../scripts/golden/Steps";
 import type { GoldenFile } from "../../scripts/golden/Steps";
 import { ProcessRegistry } from "../../scripts/Golden";
@@ -215,6 +216,30 @@ describe("golden file discovery", () => {
   });
 });
 
+describe("offline Bun command policy", () => {
+  const rows: [string, string[], boolean, string[]][] = [
+    ["test child", ["bun", "test", "x.test.ts"], false, ["bun", "--no-env-file", "--no-install", "test", "x.test.ts"]],
+    ["nested runtime", [process.execPath, "script.ts"], false, [process.execPath, "--no-env-file", "--no-install", "script.ts"]],
+    ["already isolated", ["bun", "--no-env-file", "--no-install", "test"], false, ["bun", "--no-env-file", "--no-install", "test"]],
+    ["script-owned arguments", ["bun", "script.ts", "--no-env-file"], false, ["bun", "--no-env-file", "--no-install", "script.ts", "--no-env-file"]],
+    ["live child", ["bun", "test", "live.test.ts"], true, ["bun", "test", "live.test.ts"]],
+    ["compiled sidecar", ["engine.exe", "--port", "0"], false, ["engine.exe", "--port", "0"]],
+  ];
+  test.each(rows)("%s", (_name, argv, live, expected) => {
+    expect(goldenBunCommand(argv, live)).toEqual(expected);
+  });
+
+  const scripts = ["pretypecheck", "typecheck", "test", "test:unit", "bdd", "test:guards", "docs:check", "app:test", "test:plugin-lint", "lint:architecture:strict"];
+  const nested = [...scripts.map((script) => ["package.json", script] as const), ["packages/i18n/package.json", "typecheck"] as const];
+  test.each(nested)("nested offline script %s/%s keeps flags on every Bun invocation", (manifest, name) => {
+    const pkg = JSON.parse(readFileSync(join(import.meta.dir, "../..", manifest), "utf8"));
+    const commands = (pkg.scripts[name] as string).split(" && ").filter((command) => command.startsWith("bun "));
+    expect(commands.length).toBeGreaterThan(0);
+    for (const command of commands) expect(command).toStartWith("bun --no-env-file --no-install ");
+    if (name === "pretypecheck") expect(pkg.scripts[name]).toContain("--check");
+  });
+});
+
 describe("buildSteps", () => {
   const files = {
     golden: [
@@ -262,8 +287,16 @@ describe("buildSteps", () => {
     expect([info.kind, info.ids, info.advisory]).toEqual(["app", ["G68"], true]);
   });
 
+  test("every fast command declares its offline Bun flags", () => {
+    for (const step of build(false).filter((step) => step.tier === "fast")) {
+      expect(step.command, step.id).toStartWith("bun --no-env-file --no-install ");
+    }
+  });
+
   test("a live step shows LIVE=1 in its command and the live env is the shared constant", () => {
     expect(byId("G01")?.command).toContain("(LIVE=1)");
+    expect(byId("G01")?.command).not.toContain("--no-env-file");
+    expect(byId("G01")?.command).not.toContain("--no-install");
     expect(LIVE_ENV.LIVE).toBe("1");
   });
 
@@ -272,7 +305,7 @@ describe("buildSteps", () => {
     expect(smoke).toMatchObject({
       tier: "fast",
       lane: "static",
-      command: "bun test --timeout=60000 tests/golden/host/Cli.golden.test.ts tests/golden/host/Api.golden.test.ts",
+      command: "bun --no-env-file --no-install test --timeout=60000 tests/golden/host/Cli.golden.test.ts tests/golden/host/Api.golden.test.ts",
     });
     expect(smoke?.covers).toBeUndefined();
     expect(STATIC_COMMANDS.find((c) => c.id === "G00-host-smoke")?.isolated).toBe(true);

@@ -1,3 +1,4 @@
+import { newId } from "@agent-harness/core";
 import { DOCS_PATH, METHOD_LIST, SWAGGER_PATH, WireErrorCode } from "@agent-harness/protocol/transport";
 import { toOpenApi } from "@agent-harness/protocol/generate";
 
@@ -10,7 +11,7 @@ const escape = (value: string): string => value.replace(/[&<>"']/g, (char) => ({
 export function handleDocumentation(request: Request, options: RestOptions): Response | null {
   const path = new URL(request.url).pathname;
   if (path !== SWAGGER_PATH && path !== DOCS_PATH) return null;
-  const headers = baseHeaders(crypto.randomUUID());
+  const headers = baseHeaders(newId());
   for (const [key, value] of Object.entries(corsHeaders(request, options))) headers.set(key, value);
   if (request.method === "OPTIONS" && headers.has("Access-Control-Allow-Origin")) return new Response(null, { status: 204, headers });
   if (request.method !== "GET" && request.method !== "HEAD") {

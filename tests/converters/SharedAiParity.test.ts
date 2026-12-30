@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { createSharedOpenAiBinding } from "@agent-harness/core/BindingComposition";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
+import { AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
 import type { ChatRequest } from "@agent-harness/core/converters/Converter";
 import { ConverterProtocol } from "@agent-harness/core/converters/Registry";
 import { OpenAiCode, openAiErrorMap } from "@agent-harness/core/converters/openai/Errors";
@@ -11,7 +12,7 @@ import { collect, providerOf, routeOf, sse } from "../bindings/Support";
 const route = routeOf(providerOf(ConverterProtocol.OpenAi), "m");
 const request: ChatRequest = { model: "m", messages: [{ role: "user", content: "hello" }] };
 const create = (fetch: OpenAiCompatibleOptions["fetch"], readTimeout = 1) => createSharedOpenAiBinding({
-  id: ConverterProtocol.OpenAi, baseUrl: "https://fixture.invalid/v1", fetch, readTimeout,
+  id: ConverterProtocol.OpenAi, baseUrl: "https://fixture.invalid/v1", fetch, readTimeout, attempts: 1,
   nextId: () => "parity", nowSeconds: () => 0,
 });
 const first = sse({ choices: [{ index: 0, delta: { content: "answer" }, finish_reason: null }] });
@@ -136,7 +137,9 @@ test("composition retains provider details on a terminal in-band error", async (
   const adapter = create(async () => { calls++; return response(first + sse(body)); });
   const items = await collect(adapter.stream(request, route));
   expect(items).toHaveLength(2);
-  expect(items.at(-1)).toStrictEqual(callErrorOfChat(openAiErrorMap({ status: 429, body })));
+  expect(items.at(-1)).toStrictEqual({ ...callErrorOfChat(openAiErrorMap({ status: 429, body })),
+    partial: aiMessageFromText(AiRole.ASSISTANT, "answer"),
+  });
   expect(calls).toBe(1);
 });
 

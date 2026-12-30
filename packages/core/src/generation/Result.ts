@@ -134,6 +134,8 @@ export function aiCallError(fields: {
   readonly partial?: AiMessage | null;
   readonly status?: number;
   readonly errorType?: string;
+  readonly retryAfterMs?: number;
+  readonly providerStopReason?: string;
 }): AiCallError {
   return AiCallErrorSchema.parse({ ...fields, partial: fields.partial ?? null });
 }

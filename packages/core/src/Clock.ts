@@ -1,7 +1,7 @@
 
 export interface IClock {
   now(): Date;
-  sleep(seconds: number): Promise<void>;
+  sleep(seconds: number, signal?: AbortSignal): Promise<void>;
   readonly timeZone?: string;
 }
 
@@ -16,8 +16,25 @@ export class SystemClock implements IClock {
     return new Date();
   }
 
-  async sleep(seconds: number): Promise<void> {
-    await new Promise<void>((resolve) => setTimeout(resolve, seconds * 1000));
+  async sleep(seconds: number, signal?: AbortSignal): Promise<void> {
+    let remaining = seconds * 1000;
+    do {
+      signal?.throwIfAborted();
+      const delay = Number.isFinite(remaining) ? Math.min(remaining, 2_147_483_647) : remaining;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let abort = (): void => {};
+      try {
+        await new Promise<void>((resolve, reject) => {
+          abort = () => reject(signal?.reason);
+          signal?.addEventListener("abort", abort, { once: true });
+          timer = setTimeout(resolve, delay);
+        });
+      } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", abort);
+      }
+      remaining -= delay;
+    } while (remaining > 0);
   }
 }
 
@@ -41,7 +58,8 @@ export class ManualClock implements IClock {
     this.current += seconds * 1000;
   }
 
-  async sleep(seconds: number): Promise<void> {
+  async sleep(seconds: number, signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted();
     this.sleeps.push(seconds);
     this.advance(seconds);
   }

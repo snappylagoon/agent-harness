@@ -12,7 +12,7 @@ Every model provider is a pure converter to and from the OpenRouter chat shape (
 
 ## Usage (`Usage.ts`)
 
-`normaliseUsage` makes `prompt_tokens` the whole input (cache reads and writes included) and `completion_tokens` the whole output (reasoning included), and recomputes the total. Core's `AiUsage.inputTokens` stays the uncached input (`usageFromChat`, `usageToChat`). `AiUsage` also carries `reasoningTokens` and `cost`; `AiTurn` carries `providerStopReason` and `logprobs`; `AiCallError` carries `status` and `errorType` (all optional).
+`normaliseUsage` makes `prompt_tokens` the whole input (cache reads and writes included) and `completion_tokens` the whole output (reasoning included), and recomputes the total. Core's `AiUsage.inputTokens` stays the uncached input (`usageFromChat`, `usageToChat`). `AiUsage` also carries `reasoningTokens` and `cost`; `AiTurn` carries `providerStopReason` and `logprobs`; `AiCallError` carries `status`, `errorType`, `retryAfterMs` and `providerStopReason` (all optional).
 
 The normalization arithmetic delegates to the portable public
 `@snappylagoon/ai/usage` export. Harness retains its required token totals,
@@ -61,14 +61,31 @@ signal and releases blocked work; cleanup aborts before requesting iterator retu
 Timers, abort listeners and owned response readers are released on every exit.
 A fetch that resolves after cancellation still has its response body canceled.
 
-The adapter uses one shared-runtime attempt, retaining Harness retry ownership.
+`attempts` defaults to the existing HTTP policy's three openings, using
+`streamWithRetry`. Each opening makes one shared-runtime attempt. The injected
+`clock` owns backoff (0.5 seconds, doubling to the existing 8-second cap).
+A valid numeric or HTTP-date Retry-After is a minimum wait, recorded as
+`retryAfterMs`; the backoff cap never shortens it. Caller cancellation interrupts
+retry notification and delay, and prevents another request. SystemClock clears
+its timer on abort; custom clocks may accept the optional signal to release their
+own resources, while the retry owner releases callers even for older clocks.
+No retry occurs after any emitted chunk or usage-observer callback.
+
 Each OpenAI call retains its own HTTP body and in-band error projection through
 the existing OpenAI error mapper and error boundary. Provider codes, status,
 context overflow, quota, throttling and overload classifications are preserved.
 Transport timeout, unreachable and abort classification share the existing HTTP
 policy. No error state is shared between concurrent calls and no automatic
-fallback sends a second request. Cancellation retains SharedAi's nonretryable
-canceled error; legacy HTTP streaming cancellation remains unchanged.
+fallback sends a second request. Caller cancellation uses the nonretryable
+canceled kind/code, matching AiCall cancellation; legacy HTTP streaming
+cancellation remains unchanged.
+
+Terminal errors carry assembled partial text, reasoning and complete valid tool
+calls in `partial`. Incomplete tool JSON is omitted without inventing tool input.
+Observed `native_finish_reason` or `finish_reason` remains in the error's
+`providerStopReason` and in streaming piece metadata. An unknown finish remains
+an error with its raw reason. Partial output is never a successful completion or
+a tool-execution request.
 
 Cumulative usage is merged as snapshots. Unknown totals stay absent. Reported
 OpenAI USD cost, including zero, is carried through public shared usage events.
@@ -83,21 +100,25 @@ non-strict/schema-description output variants remain on existing bindings.
 The adapter does not expose embeddings, rerank, media jobs or model discovery.
 A JSON format request alone does not claim local validation of returned text.
 
-Default transport adoption still needs the richer input paths above, raw stop
-and partial-failure details, Retry-After representation (AiCallError has no slot),
-and agreement on strict SSE content-type/terminator requirements. SharedAi emits
-a canceled error on caller abort while legacy HTTP streaming suppresses it.
-Generic shared-stream identity validation, SDK isolation and packaged browser
-imports remain acceptance gates. Existing default bindings retain their behavior.
+Default transport adoption still needs the richer input paths above and
+agreement on strict SSE content-type/terminator requirements. AI 0.2.0 requires
+`text/event-stream`, a recognized finish reason and `[DONE]`; missing terminators
+and unknown finish reasons fail explicitly. SharedAi emits a canceled error on
+caller abort while legacy HTTP streaming suppresses it. Generic shared-stream
+identity validation, SDK isolation and packaged browser imports remain acceptance
+gates. The optional error metadata also needs packaged SDK declaration acceptance.
+Existing default bindings retain their behavior.
 
 `tests/converters/SharedAiBinding.test.ts` covers the base adapter.
 `tests/converters/SharedAiParity.test.ts` exercises the public BindingComposition
 factory with image/refusal, HTTP and in-band error, concurrent-call, timeout,
-keepalive, cancellation, late response, socket and cost cases. During feature
+keepalive, cancellation, late response, socket and cost cases.
+`tests/converters/SharedAiRetry.test.ts` covers attempts, backoff, Retry-After,
+wait cancellation, observable-output fencing, partial messages and raw stop details. During feature
 development the focused verifier can run from the Harness Git root:
 
 ```sh
-bun --no-env-file --no-install --conditions=repo test tests/converters/SharedAiBinding.test.ts tests/converters/SharedAiParity.test.ts tests/converters/Usage.test.ts tests/converters/openai/OpenAi.test.ts tests/bindings/Protocols.test.ts --reporter=verbose --timeout=10000
+bun --no-env-file --no-install --conditions=repo test tests/converters/SharedAiBinding.test.ts tests/converters/SharedAiParity.test.ts tests/converters/SharedAiRetry.test.ts tests/core/StreamRetry.test.ts tests/converters/Usage.test.ts tests/converters/openai/OpenAi.test.ts tests/bindings/Protocols.test.ts --reporter=verbose --timeout=10000
 bun run golden --only=G00-typecheck
 bun run golden --only=G00-guards
 bun run golden --only=G00-docs

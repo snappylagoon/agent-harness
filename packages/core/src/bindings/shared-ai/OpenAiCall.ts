@@ -10,7 +10,8 @@ import { openAiErrorMap } from "../../converters/openai";
 import { openAiRecord } from "../../converters/openai/OpenAiWire";
 import type { OpenAiWire } from "../../converters/openai/OpenAiWire";
 import { createOpenAiSseDecoder } from "../openai/Binding";
-import { httpCallError } from "../http/HttpCall";
+import { httpCallError, retryAfterMilliseconds } from "../http/HttpCall";
+import type { Clock } from "../../Clock";
 import type { HttpReadGuard } from "../http/HttpCall";
 import { trimBase } from "../http/HttpBinding";
 import { sharedAiError } from "./Errors";
@@ -18,8 +19,10 @@ import { sharedAiError } from "./Errors";
 type BodyPhase = "open" | "closed";
 
 /** Retain product error details before the public shared provider sanitizes them. */
-export function openAiCall(options: OpenAiCompatibleOptions, guard: HttpReadGuard) {
+export function openAiCall(options: OpenAiCompatibleOptions, guard: HttpReadGuard, clock: Clock) {
   let failure: AiCallError | undefined;
+  let retryAfterMs: number | undefined;
+  let providerStopReason: string | undefined;
   const costs: (number | undefined)[] = [];
   const mapTransportError = (error: unknown): AiCallError => httpCallError(error, "OpenAI", trimBase(options.baseUrl));
   const decoder = createOpenAiSseDecoder();
@@ -33,6 +36,9 @@ export function openAiCall(options: OpenAiCompatibleOptions, guard: HttpReadGuar
       for (const choice of Array.isArray(event["choices"]) ? event["choices"] : []) {
         const row = openAiRecord(choice);
         const delta = openAiRecord(row["delta"]);
+        const nativeStop = row["native_finish_reason"];
+        const rawStop = typeof nativeStop === "string" && nativeStop ? nativeStop : row["finish_reason"];
+        if (typeof rawStop === "string" && rawStop) providerStopReason = rawStop;
         const field = row["logprobs"] != null ? "logprobs"
           : ["images", "audio", "annotations"].find(key => delta[key] != null);
         if (field) {
@@ -107,7 +113,9 @@ export function openAiCall(options: OpenAiCompatibleOptions, guard: HttpReadGuar
     fetch: async (url, init) => {
       try {
         guard.arm();
-        const response = observe(await options.fetch(url, init));
+        const received = await options.fetch(url, init);
+        retryAfterMs = retryAfterMilliseconds(received.headers.get("retry-after"), clock.now());
+        const response = observe(received);
         if (response.status === 200 && response.body === null) {
           failure = transportError(AiErrorCode.MalformedResponse, "OpenAI's answer had no body");
         }
@@ -134,5 +142,6 @@ export function openAiCall(options: OpenAiCompatibleOptions, guard: HttpReadGuar
       yield cost === undefined ? event : { ...event, usage: { ...event.usage, estimatedCost: { amount: cost, currency: "USD" } } };
     }
   } };
-  return { provider, mapError: (error: AiFailure): AiCallError => failure ?? sharedAiError(error) };
+  return { provider, mapError: (error: AiFailure): AiCallError => failure ?? sharedAiError(error),
+    retryAfterMs: () => retryAfterMs, providerStopReason: () => providerStopReason };
 }

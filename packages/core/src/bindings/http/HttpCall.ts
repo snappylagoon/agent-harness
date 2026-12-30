@@ -49,3 +49,16 @@ export function createReadGuard(readTimeoutMilliseconds: number, outer?: AbortSi
     },
   };
 }
+
+/** Retry-After accepts a nonnegative delta in seconds or an HTTP date. */
+export function retryAfterMilliseconds(value: string | null, now: Date): number | undefined {
+  const text = value?.trim();
+  if (!text) return undefined;
+  const numeric = Number(text);
+  if (!Number.isNaN(numeric)) {
+    const milliseconds = numeric * 1000;
+    return Number.isFinite(milliseconds) && milliseconds >= 0 ? milliseconds : undefined;
+  }
+  const at = Date.parse(text);
+  return Number.isFinite(at) ? Math.max(0, at - now.getTime()) : undefined;
+}

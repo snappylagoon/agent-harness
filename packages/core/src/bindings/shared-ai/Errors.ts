@@ -4,6 +4,7 @@ import type { AiCallError } from "../../Errors";
 import { callErrorOfChat } from "../../converters/Boundary";
 import { ChatErrorType, chatError } from "../../converters/Converter";
 import { requestError } from "../Errors";
+import { aiCallError } from "../../generation/Result";
 
 const failures = {
   invalid_request: [400, ChatErrorType.InvalidRequest], unsupported: [400, ChatErrorType.InvalidRequest],
@@ -16,8 +17,9 @@ export function sharedAiError(failure: AiFailure): AiCallError {
   // Match the existing HTTP binding's cancellation code and nonretryable request error.
   if (failure.code === "cancelled") return requestError(AiErrorCode.Canceled, failure.message);
   const [status, errorType] = failures[failure.code];
-  return callErrorOfChat(chatError({ status: failure.status ?? status, error_type: errorType,
+  const mapped = callErrorOfChat(chatError({ status: failure.status ?? status, error_type: errorType,
     message: failure.message, retryable: failure.retryable,
     ...(failure.code === "protocol" ? { provider_code: AiErrorCode.StreamError } : {}),
   }));
+  return failure.retryAfterMs === undefined ? mapped : aiCallError({ ...mapped, retryAfterMs: failure.retryAfterMs });
 }

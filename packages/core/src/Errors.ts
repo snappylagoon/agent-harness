@@ -28,6 +28,8 @@ export const AiCallErrorSchema = z
     partial: AiMessageSchema.nullable().default(null),
     status: z.number().int().optional(),
     errorType: z.string().min(1).optional(),
+    retryAfterMs: z.number().finite().nonnegative().optional(),
+    providerStopReason: z.string().min(1).optional(),
   })
   .readonly();
 export type AiCallError = z.infer<typeof AiCallErrorSchema>;

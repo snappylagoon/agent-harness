@@ -1,5 +1,8 @@
 import { setRootModules } from "./Live";
-import { Context, Service } from "@deepseek-ai/cordis";
+import { Service } from "@snappylagoon/core/cordis";
+import type { Runtime } from "@snappylagoon/core";
+import type { Context } from "@deepseek-ai/cordis";
+import { KernelRuntime } from "./Runtime";
 import type { Fiber } from "@deepseek-ai/cordis";
 import Loader from "@deepseek-ai/cordis-plugin-loader";
 import type { Entry } from "@deepseek-ai/cordis-plugin-loader";
@@ -95,6 +98,8 @@ export interface IReloadConfig {
 }
 
 export interface IBootConfig {
+  /** Borrow a Core runtime, or select the retained native rollback path with "legacy". */
+  readonly runtime?: Runtime | "legacy";
   readonly plugins: readonly IPluginRowInput[];
   readonly baseUrl?: string;
   /** Exact packaged release folders supplied by the host as official: their entries are trusted and share loaded module identity. */
@@ -235,7 +240,9 @@ class Kernel implements IKernel {
 
   private configQueue: Promise<unknown> = Promise.resolve();
 
-  private readonly kernelFibers: Fiber[] = [];
+  private readonly releaseGate: () => void;
+
+  private releaseModules: (() => void) | undefined;
 
   private readonly runCounts = new Map<string, number>();
 
@@ -338,6 +345,7 @@ class Kernel implements IKernel {
   constructor(
     readonly root: Context,
     private readonly loader: Loader,
+    private readonly runtime: KernelRuntime,
     baseUrl: string,
     private readonly reloadConfig: IReloadConfig,
     private readonly modules: Readonly<Record<string, object>> = {},
@@ -348,26 +356,6 @@ class Kernel implements IKernel {
   ) {
     this.safe = safeMode;
     this.setAllow(allow);
-    setRegisterGate(root, (registry, owner, entry) => {
-      if (this.killed && this.trustOf(owner) !== PluginTrust.Bundled) {
-        const refused = REGISTRY_CAPABILITY[registry as keyof typeof REGISTRY_CAPABILITY] ?? KILLED_CAPABILITY;
-        this.caps.onCapabilityDenied?.(owner, refused);
-        throw capabilityDenied(owner, refused);
-      }
-      const options = {
-        pluginId: owner,
-        effective: () => this.effectiveOf(owner),
-        ...(this.caps.onCapabilityDenied === undefined ? {} : { onDenied: this.caps.onCapabilityDenied }),
-      };
-      if (registry === "hooks") {
-        requireHookCapability(options, (entry as { kind?: unknown } | undefined)?.kind === "gate" ? "gate" : "observe");
-        return;
-      }
-      const capability = REGISTRY_CAPABILITY[registry as keyof typeof REGISTRY_CAPABILITY];
-      if (capability !== undefined) {
-        requireCapability(options, capability);
-      }
-    });
     this.baseDir = fileURLToPath(baseUrl);
     this.ownCache =
       reloadConfig.cacheDir === undefined ? join(tmpdir(), `plugin-bundles-${process.pid}-${Math.random().toString(36).slice(2, 8)}`) : undefined;
@@ -388,6 +376,26 @@ class Kernel implements IKernel {
       onResult: (result) => this.reloaded(result),
       onSwap: (id, swap) => this.swapped(id, swap),
       lane: (id, work) => this.lanes.run(id, work),
+    });
+    this.releaseGate = setRegisterGate(root, (registry, owner, entry) => {
+      if (this.killed && this.trustOf(owner) !== PluginTrust.Bundled) {
+        const refused = REGISTRY_CAPABILITY[registry as keyof typeof REGISTRY_CAPABILITY] ?? KILLED_CAPABILITY;
+        this.caps.onCapabilityDenied?.(owner, refused);
+        throw capabilityDenied(owner, refused);
+      }
+      const options = {
+        pluginId: owner,
+        effective: () => this.effectiveOf(owner),
+        ...(this.caps.onCapabilityDenied === undefined ? {} : { onDenied: this.caps.onCapabilityDenied }),
+      };
+      if (registry === "hooks") {
+        requireHookCapability(options, (entry as { kind?: unknown } | undefined)?.kind === "gate" ? "gate" : "observe");
+        return;
+      }
+      const capability = REGISTRY_CAPABILITY[registry as keyof typeof REGISTRY_CAPABILITY];
+      if (capability !== undefined) {
+        requireCapability(options, capability);
+      }
     });
   }
 
@@ -566,15 +574,17 @@ class Kernel implements IKernel {
     this.configWatcher = undefined;
   }
 
+  bindModules(modules: Readonly<Record<string, object>>): void {
+    this.releaseModules = setRootModules(this.root, modules);
+  }
+
   async mountRegistries(): Promise<void> {
     for (const key of REGISTRY_KEYS) {
       // The assignable-agents registry provides both names from one owner.
       if (key === "delegates") continue;
-      const fiber = this.root.plugin(REGISTRY_SERVICES[key]);
-      await fiber;
-      this.kernelFibers.push(fiber);
+      await this.runtime.mount(`registry/${key}`, REGISTRY_SERVICES[key]);
     }
-    const provenance = this.root.plugin({
+    await this.runtime.mount("provenance", {
       name: "provenance",
       apply: (ctx: Context): void => {
         new ProvenanceService(ctx, (row) => {
@@ -585,10 +595,8 @@ class Kernel implements IKernel {
         });
       },
     });
-    await provenance;
-    this.kernelFibers.push(provenance);
     const kernel = this;
-    const lifecycle = this.root.plugin({
+    await this.runtime.mount("pluginLifecycle", {
       name: "pluginLifecycle",
       apply: (ctx: Context): void => {
         const svc = new (class extends Service implements IPluginLifecycleService {
@@ -602,9 +610,7 @@ class Kernel implements IKernel {
         void svc;
       },
     });
-    await lifecycle;
-    this.kernelFibers.push(lifecycle);
-    const agentExtensions = this.root.plugin({
+    await this.runtime.mount("agentExtensions", {
       name: "agentExtensions",
       apply: (ctx: Context): void => {
         const entries = new Map<string, IAgentExtension>();
@@ -635,8 +641,6 @@ class Kernel implements IKernel {
         void svc;
       },
     });
-    await agentExtensions;
-    this.kernelFibers.push(agentExtensions);
   }
 
   async mount(input: IPluginRowInput): Promise<void> {
@@ -947,13 +951,22 @@ class Kernel implements IKernel {
     await this.lanes.idle();
     await this.configQueue.catch(() => undefined);
     await Promise.all([...this.sweeping]);
-    await this.reloader.dispose();
-    await this.root.fiber.dispose();
+    const errors: unknown[] = [];
+    const clean = async (work: () => unknown): Promise<void> => {
+      try { await work(); } catch (error) { errors.push(error); }
+    };
+    // Loader rows must drain before their registries and loader are unmounted.
+    await Promise.all([...this.records.keys()].map((id) => clean(() => this.stop(id))));
+    await clean(() => this.reloader.dispose());
+    await clean(() => this.runtime.dispose());
+    await clean(this.releaseGate);
+    await clean(() => this.releaseModules?.());
     this.records.clear();
     if (this.ownCache !== undefined) {
-      rmSync(this.ownCache, { recursive: true, force: true });
+      await clean(() => rmSync(this.ownCache!, { recursive: true, force: true }));
     }
     this.phase = kernelStep(this.phase, KernelEventKind.Disposed);
+    if (errors.length) throw new AggregateError(errors, "Kernel cleanup failed");
   }
 
   private async start(row: IPluginRow): Promise<void> {
@@ -1062,23 +1075,38 @@ class Kernel implements IKernel {
 export { modulesOf } from "./Live";
 
 export async function bootHarness(config: IBootConfig): Promise<IKernel> {
-  const root = new Context();
-  const baseUrl = config.baseUrl ?? pathToFileURL(`${process.cwd()}/`).href;
-  await root.plugin(Loader, { baseUrl });
-  const loader = root.loader;
-  for (const [name, plugin] of Object.entries(config.builtins ?? {})) {
-    loader.builtins[name] = plugin;
-  }
-  const kernel = new Kernel(root, loader, baseUrl, config.reload ?? {}, config.modules, {
-    ...(config.grants === undefined ? {} : { grants: config.grants }),
-    ...(config.onCapabilityDenied === undefined ? {} : { onCapabilityDenied: config.onCapabilityDenied }),
-  }, config.allow, config.safeMode ?? safeModeFromEnv(), normalizeHostReleases(config.hostReleases));
-  setRootModules(root, config.modules ?? {});
-  await kernel.mountRegistries();
+  // Validate before allocating effects, including when a host lends its runtime.
   const rows = parsePluginsConfig({ plugins: config.plugins }).plugins;
-  for (const row of rows) {
-    await kernel.mount(row);
+  const hostReleases = normalizeHostReleases(config.hostReleases);
+  const runtime = new KernelRuntime(config.runtime);
+  const root = runtime.context;
+  let kernel: Kernel | undefined;
+  try {
+    // Never replace a service owned by the lending host.
+    for (const key of ["loader", ...REGISTRY_KEYS, "provenance", "pluginLifecycle", "agentExtensions"]) {
+      if (root.get(key) !== undefined) throw new Error(`Cordis service already owned: ${key}`);
+    }
+    const baseUrl = config.baseUrl ?? pathToFileURL(`${process.cwd()}/`).href;
+    await runtime.mount("loader", Loader, { baseUrl });
+    const loader = root.loader;
+    for (const [name, plugin] of Object.entries(config.builtins ?? {})) {
+      loader.builtins[name] = plugin;
+    }
+    kernel = new Kernel(root, loader, runtime, baseUrl, config.reload ?? {}, config.modules, {
+      ...(config.grants === undefined ? {} : { grants: config.grants }),
+      ...(config.onCapabilityDenied === undefined ? {} : { onCapabilityDenied: config.onCapabilityDenied }),
+    }, config.allow, config.safeMode ?? safeModeFromEnv(), hostReleases);
+    kernel.bindModules(config.modules ?? {});
+    await kernel.mountRegistries();
+    for (const row of rows) await kernel.mount(row);
+    return kernel;
+  } catch (error) {
+    // A borrowed root remains usable by its owner after partial startup drains.
+    try {
+      await (kernel === undefined ? runtime.dispose() : kernel.dispose());
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], "Kernel boot and cleanup failed", { cause: error });
+    }
+    throw error;
   }
-  return kernel;
 }
-

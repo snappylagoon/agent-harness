@@ -1,7 +1,7 @@
 # Plugins: the kernel, registries, boot and config
 
 The design and its evidence are in `docs/specs/PLUGIN_ARCHITECTURE.md`. This page is how to use what is built: the package
-`packages/kernel` (`@agent-harness/kernel`), on the published `@deepseek-ai/cordis` and its loader plugin, running on Bun.
+`packages/kernel` (`@agent-harness/kernel`), using the versioned `@snappylagoon/core` runtime, the host Cordis peer and its loader plugin on Bun.
 
 ## The kernel
 
@@ -204,7 +204,7 @@ appears, and a value taken once keeps the old provider after a swap. Two helpers
   care that its own registrations also emit). A declarative `watches: [...]` on `definePlugin` was not added: re-applying on
   every change of a registry the plugin also writes to loops, and the listener is the same capability without that trap.
 
-Siblings are disposed concurrently, so do not assume an order between plugins; a dependent never outlives its provider.
+Do not assume a disposal order between sibling plugins; Cordis manages provider and dependent lifetimes.
 
 A plugin that throws from `apply` rejects only itself. Cordis does not retry a failed plugin: `kernel.replace(id)` (or a
 config edit that changes it) mounts it again.
@@ -222,7 +222,7 @@ kernel.snapshot();
 await kernel.dispose();
 ```
 
-`bootHarness` builds the root `Context`, mounts the loader, mounts the five registries, then mounts the rows in order. A row
+`bootHarness` creates a shared Core runtime, mounts the loader and kernel registries through it, then mounts the rows in order. A row
 whose module cannot be imported is recorded as `failed` with the error; a plugin whose `apply` throws is `failed` too; neither
 stops the others. `IBootConfig.builtins` maps names to in-memory plugins, addressed `module: "cordis:<name>"` (tests, embedding).
 
@@ -231,6 +231,73 @@ disabled | unloading | swapping | lost`, `error?`, `provides`), `services` (key 
 `registries` (the ids in each, with the owning row). It is a plain value, safe to serialise.
 
 The status is read from a stored record per row (`PluginRecord`: the row, `via`, and a `PluginPhase`: `mounting | mounted | swapping | failed | disabled | lost | unmounting`), moved by one function `pluginStep(record, event)`; nothing is derived from several stores. A `mounted` row reads Cordis' own fiber (`pending` while it waits for a service, `loading`, `active`, `failed` when an effect threw); `swapping` is a reload in progress, and `lost` is a swap that failed whose old code did not come back (the row stays, with the error, until `reload(id)`, `replace(id)` or a `sync` that changes it mounts it again). An enabled row whose plugin has gone is `lost`, never `disabled`. `plugins.list` shows `lost` as `failed` and `swapping` as `loading` (the wire has four words). `mount`, `unmount`, `replace`, `reload` and each step of `sync` run one at a time per plugin id, in the order asked (an `unmount` asked during a `mount` waits for it), and a reload the watcher starts takes the same turn; after `dispose()` (phase `running`, `disposing`, `disposed`) every one of them rejects with `KernelDisposedError`, and `dispose()` waits for the ones in flight.
+
+## Shared Core ownership and offline dependency
+
+The default public `bootHarness` path uses `createRuntime` from
+`@snappylagoon/core`. Core owns its Cordis root and the loader, registry and
+kernel-service fibers. Harness retains plugin IDs, grants, safe mode, file
+loading, watchers, per-plugin operation lanes and last-good reload recovery.
+Core never decides plugin trust. `Context` and `Service` exported by the kernel
+use Core's public `./cordis` entry and resolve to the host's single Cordis peer.
+The narrow authoring entry continues to re-export that same peer directly.
+Reload bundles keep Core and all its public subpaths external.
+
+A host can lend a Core runtime to `bootHarness({ runtime, plugins })`. The
+kernel uses exactly `runtime.context`; it creates no second root. The host
+retains ownership of the runtime and unrelated services/effects. It must keep
+that runtime alive until kernel disposal finishes. One root can host one
+Harness kernel at a time. Existing loader or kernel registry services cause
+boot to reject rather than overwrite their owner. The
+`@agent-harness/kernel/` runtime-ID prefix is reserved for kernel internals.
+Do not mutate those IDs from the lending host.
+
+| Event | Ownership and cleanup |
+| --- | --- |
+| Normal boot | Validate rows and host release paths before allocating effects; all kernel services must become active. |
+| Partial boot failure | Drain only startup effects acquired by this attempt, release the root reservation and surface the primary error. Include any cleanup error as well. A borrowed runtime can be retried. |
+| Dispose | Stop admission and watchers; join in-flight work; drain plugin rows, then internal services. Repeated disposal joins one promise. |
+| Owned runtime | Dispose Core and its root after kernel effects drain. |
+| Borrowed runtime | Unmount only this kernel's runtime IDs; restore module-map and registration-gate bindings. Leave host effects and runtime admission alive. |
+
+`createHost` already calls `bootHarness` when it owns the kernel, so its normal
+boot path adopts Core without a separate adapter. Hosts supplying a kernel
+retain the existing `createHost({ kernel })` ownership contract. Each object
+keeps one cleanup owner; the host's existing shutdown hooks are not also passed
+to Core's `runLifecycle`.
+
+The native Cordis boot path remains available as
+`bootHarness({ runtime: "legacy", plugins })` for rollback and parity checks.
+It allocates and disposes its own root. Shared Core is the default; remove the
+fallback only after independent parity and packaged-consumer acceptance.
+
+The kernel declares `file:../../vendor/snappylagoon-core-0.1.0.tgz`. The archive
+is the existing private TypeScript preview, produced offline with
+`bun pm pack --ignore-scripts`, not a new public version. Its adjacent
+`vendor/snappylagoon-core-0.1.0.json` records the real source commit, version,
+peer range and SHA-256. It contains public exports and source, no Cordis copy or
+sibling checkout reference. Cordis is supplied by Harness and must satisfy the
+preview's `~4.1.0` peer. Updating this artifact requires a new recorded source
+commit and measured digest, without changing workspace release pins.
+
+Wave 13 handoff: the integration owner must resolve this dependency into the
+Harness lockfile using the offline archive before frozen installation and
+verification. Sol did not install dependencies, edit the root manifest/lock,
+or run tests/builds. Astra should run from the Harness Git root:
+
+```sh
+bun test tests/kernel/SharedCore.test.ts tests/kernel/Lifecycle.test.ts tests/kernel/SafeMode.test.ts tests/kernel/CapabilityRefusal.test.ts tests/kernel/ReloadSharedModules.test.ts --reporter=verbose --timeout=60000
+bun run --cwd packages/kernel typecheck
+bun run golden --only=G00-guards
+bun run golden --only=G00-docs
+```
+
+The focused tests cover public service replacement, Cordis identity, borrowed
+ownership, boot unwind and retry, safe mode, contribution admission, reload
+rollback and the native fallback. Packaged-consumer, SDK isolation, independent
+plugin and offline desktop acceptance remain separate Wave 13 gates. The
+workspace Wave 11 check is a useful earlier proof, but currently exercises the
+authoring API and does not replace these boot-path checks.
 
 ## Reload, watch and sweep on the kernel
 

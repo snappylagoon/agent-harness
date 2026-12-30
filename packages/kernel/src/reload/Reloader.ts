@@ -56,7 +56,7 @@ type Mounted = { readonly spec: PluginSpec; built: Built; handle: PluginHandle; 
 
 export type PluginInfo = { readonly hash: string; readonly file: string; readonly swaps: number };
 
-const DEFAULT_EXTERNAL = ["@deepseek-ai/cordis", "@agent-harness/*", "@harness/kernel", "zod"];
+const DEFAULT_EXTERNAL = ["@snappylagoon/core", "@snappylagoon/core/*", "@deepseek-ai/cordis", "@agent-harness/*", "@harness/kernel", "zod"];
 
 function pluginOf(exports: Record<string, unknown>): PluginHandle {
   const candidate = typeof exports["apply"] === "function" ? exports : exports["default"];

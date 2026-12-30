@@ -1,4 +1,4 @@
-export { Context, Service } from "@deepseek-ai/cordis";
+export { Context, Service } from "@snappylagoon/core/cordis";
 export { CAPABILITY_SCOPES, PluginCapability, canonicalCapability, legacyCapability, formatCapability, parseCapability } from "./Capabilities";
 export type { CapabilityParse, ParsedCapability, PluginCapabilityName } from "./Capabilities";
 export { CAPABILITY_POLICY, GrantExpiry, PluginKind, PluginTrust, RowSource, TierRule, defaultExpiry, isRefusedNow, pluginKind, tierRule, trustFromSource } from "./Trust";

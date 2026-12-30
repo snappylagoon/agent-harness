@@ -29,8 +29,14 @@ export function liveClock(ctx: Context): IClockService {
 }
 
 const moduleKey = Symbol.for("@agent-harness/kernel/rootModules");
-export function setRootModules(root: Context, modules: Readonly<Record<string, object>>): void {
-  Object.defineProperty(root, moduleKey, { value: modules });
+export function setRootModules(root: Context, modules: Readonly<Record<string, object>>): () => void {
+  const previous = Object.getOwnPropertyDescriptor(root, moduleKey);
+  Object.defineProperty(root, moduleKey, { value: modules, configurable: true });
+  return () => {
+    if (Reflect.get(root, moduleKey) !== modules) return;
+    if (previous === undefined) Reflect.deleteProperty(root, moduleKey);
+    else Object.defineProperty(root, moduleKey, previous);
+  };
 }
 
 export function modulesOf(ctx: Context): Readonly<Record<string, object>> {

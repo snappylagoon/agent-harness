@@ -17,8 +17,14 @@ export type RegisterGate = (registry: string, owner: string, entry?: unknown) =>
 
 const gates = new WeakMap<Context, RegisterGate>();
 
-export function setRegisterGate(root: Context, gate: RegisterGate): void {
+export function setRegisterGate(root: Context, gate: RegisterGate): () => void {
+  const previous = gates.get(root);
   gates.set(root, gate);
+  return () => {
+    if (gates.get(root) !== gate) return;
+    if (previous === undefined) gates.delete(root);
+    else gates.set(root, previous);
+  };
 }
 
 export class DuplicateEntryError extends Error {

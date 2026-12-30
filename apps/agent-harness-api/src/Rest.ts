@@ -1,5 +1,5 @@
 import { newId } from "@agent-harness/core";
-import { HEADER_IDEMPOTENCY_KEY, HEADER_PROTOCOL_VERSION, HEADER_REQUEST_ID, METHOD_LIST, PROTOCOL_VERSION, Scope, WireErrorCode, versionsMeet } from "@agent-harness/protocol";
+import { HEADER_IDEMPOTENCY_KEY, HEADER_PROTOCOL_VERSION, HEADER_REQUEST_ID, METHOD_LIST, PROTOCOL_VERSION, Scope, WireErrorCode, restHasJsonBody, versionsMeet } from "@agent-harness/protocol";
 import type { MethodDef } from "@agent-harness/protocol";
 import type { IHost } from "@agent-harness/host";
 
@@ -301,7 +301,7 @@ export async function handleRest(request: Request, deps: RestDeps): Promise<Resp
 
     const raw = method.rest?.body === "raw";
     const query = coerceQuery(method.params, url.searchParams);
-    const body = method.rest !== undefined && !raw && request.method !== "GET" ? await jsonBody(request, deps.options.jsonBytes) : {};
+    const body = method.rest !== undefined && !raw && restHasJsonBody(request.method) ? await jsonBody(request, deps.options.jsonBytes) : {};
     const params: Record<string, unknown> = { ...query, ...body, ...found.path };
     const key = request.headers.get(HEADER_IDEMPOTENCY_KEY);
     if (key !== null && paramNames(method.params).includes("idempotency_key")) {

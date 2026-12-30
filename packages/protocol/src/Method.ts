@@ -5,6 +5,9 @@ export type Transport = "rest" | "ws" | "rest+ws";
 
 export type HttpVerb = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
+/** JSON bodies use the same verbs in the SDK, REST adapter and OpenAPI. */
+export const restHasJsonBody = (verb: string): boolean => verb === "POST" || verb === "PUT" || verb === "PATCH";
+
 export type HostStatus = "EXISTS" | "EXTEND" | "NEW" | "SERVER";
 
 export type RestRoute = {

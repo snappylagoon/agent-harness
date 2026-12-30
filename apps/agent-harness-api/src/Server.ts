@@ -12,6 +12,7 @@ import { ApiError } from "./Errors";
 import { handleHook, isHookPath } from "./Hooks";
 import { originAllowed } from "./Origin";
 import { errorResponse, handleRest, jsonResponse, isCataloguePath } from "./Rest";
+import { handleDocumentation } from "./Documentation";
 import { handleV1, isV1Path } from "./v1/Router";
 import { isWebBundlePath, serveWebBundle } from "./WebBundle";
 import type { V1Options } from "./v1/Router";
@@ -118,6 +119,8 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
     if (admission && !admission.permits("") && !cleanup && !readPreflight && path !== WS_PATH && !(request.method === "GET" && isCataloguePath(path)) && path !== META_PATH && path !== SHUTDOWN_PATH) {
       return errorResponse(new ApiError(WireErrorCode.ShuttingDown, "deployment admission is closed"), newId());
     }
+    const documentation = handleDocumentation(request, rest);
+    if (documentation !== null) return documentation;
     const privateBrowser = await options.browserController?.handle(request);
     if (privateBrowser) return privateBrowser;
     const privateDiscovery = await options.selfEditDiscovery?.handle(request);

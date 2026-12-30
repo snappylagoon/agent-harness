@@ -1,4 +1,4 @@
-import { routeParams, type MethodDef, type RestRoute } from "../Method";
+import { restHasJsonBody, routeParams, type MethodDef, type RestRoute } from "../Method";
 import { METHOD_LIST } from "../methods/index";
 import { ERROR_TABLE } from "../wire/Errors";
 import { ErrorBody } from "../wire/Envelope";
@@ -80,7 +80,7 @@ function operation(method: MethodDef, route: RestRoute, position: number, defs: 
   const rest = method.rest!;
   const { properties, required, defs: paramDefs } = paramMembers(method);
   const path = new Set(routeParams(route.route));
-  const hasBody = route.verb === "POST" || route.verb === "PUT" || route.verb === "PATCH";
+  const hasBody = restHasJsonBody(route.verb);
   const queryKeys = new Set(rest.query ?? []);
   const parameters: JsonSchema[] = [];
   const body: Record<string, JsonSchema> = {};
@@ -159,7 +159,7 @@ function shutdownOperation(): Operation {
     responses: {
       "202": {
         description: "The server is stopping",
-        content: { "application/json": { schema: { type: "object", properties: { stopping: { const: true } }, required: ["stopping"] } } },
+        content: { "application/json": { schema: { type: "object", properties: { ok: { const: true }, data: { type: "object", properties: { stopping: { const: true } }, required: ["stopping"] } }, required: ["ok", "data"] } } },
       },
       "401": described("unauthenticated"),
       "403": described("forbidden_scope"),

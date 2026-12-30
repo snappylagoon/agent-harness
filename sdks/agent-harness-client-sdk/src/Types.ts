@@ -1,4 +1,4 @@
-import type { MethodName, Methods } from "@agent-harness/protocol";
+import type { MethodName, Methods } from "@agent-harness/protocol/transport";
 import type { z } from "zod";
 
 import type { PluginCollection } from "./PluginData";

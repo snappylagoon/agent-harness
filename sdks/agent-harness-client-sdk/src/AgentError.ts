@@ -1,4 +1,4 @@
-import type { ErrorBody } from "@agent-harness/protocol";
+import type { ErrorBody } from "@agent-harness/protocol/transport";
 
 export const CLIENT_ERROR_CODES = {
   network: "network_error",

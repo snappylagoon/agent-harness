@@ -1,4 +1,4 @@
-import { AI_PREFIX, HEADER_REQUEST_ID } from "@agent-harness/protocol";
+import { AI_PREFIX, HEADER_REQUEST_ID } from "@agent-harness/protocol/transport";
 import type {
   ChatRequest,
   ChatResult,

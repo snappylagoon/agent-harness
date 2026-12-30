@@ -8,6 +8,8 @@
     "./Labels": "./src/Labels.ts",
     "./NotificationKinds": "./src/NotificationKinds.ts",
     ".": "./src/index.ts",
+    "./transport": "./src/transport.ts",
+    "./generate": "./src/generate/index.ts",
     "./methods": "./src/methods/index.ts",
     "./wire": "./src/wire/index.ts",
     "./Never": "./src/Never.ts",

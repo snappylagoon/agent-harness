@@ -1,5 +1,5 @@
-import { ClosedReasonCode, PROTOCOL_MAX_VERSION, PROTOCOL_MIN_VERSION, WS_SUBPROTOCOL, WireErrorCode, WsCloseCode, frameKind } from "@agent-harness/protocol";
-import type { ErrorBody, MethodDef } from "@agent-harness/protocol";
+import { ClosedReasonCode, PROTOCOL_MAX_VERSION, PROTOCOL_MIN_VERSION, WS_SUBPROTOCOL, WireErrorCode, WsCloseCode, frameKind } from "@agent-harness/protocol/transport";
+import type { ErrorBody, MethodDef } from "@agent-harness/protocol/transport";
 
 import { AgentError, CLIENT_ERROR_CODES, toAgentError } from "./AgentError";
 import { asGap, endsFeed, numericCursor } from "./Client";

@@ -1,5 +1,5 @@
-import { HEADER_IDEMPOTENCY_KEY, HEADER_PROTOCOL_VERSION, HEADER_REQUEST_ID, PROTOCOL_VERSION, WS_PATH, ErrorEnvelope, routeParams } from "@agent-harness/protocol";
-import type { MethodDef, RestRoute } from "@agent-harness/protocol";
+import { HEADER_IDEMPOTENCY_KEY, HEADER_PROTOCOL_VERSION, HEADER_REQUEST_ID, PROTOCOL_VERSION, WS_PATH, ErrorEnvelope, restHasJsonBody, routeParams } from "@agent-harness/protocol/transport";
+import type { MethodDef, RestRoute } from "@agent-harness/protocol/transport";
 
 import { AgentError, CLIENT_ERROR_CODES } from "./AgentError";
 import { buildClient, makeDownload } from "./Client";
@@ -99,7 +99,7 @@ class RestTransport implements Transport {
     delete remaining.idempotency_key;
 
     const raw = rest.body === "raw";
-    const jsonBody = !raw && route.verb !== "GET" && route.verb !== "DELETE";
+    const jsonBody = !raw && restHasJsonBody(route.verb);
     const search = new URLSearchParams();
     const bodyParams: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(remaining)) {
@@ -110,9 +110,12 @@ class RestTransport implements Transport {
       }
     }
 
+    if (options.signal?.aborted) throw new AgentError({ code: CLIENT_ERROR_CODES.aborted, message: "The call was aborted" });
+    const token = await this.tokenValue();
+    if (options.signal?.aborted) throw new AgentError({ code: CLIENT_ERROR_CODES.aborted, message: "The call was aborted" });
     const headers: Record<string, string> = {
       ...options.headers,
-      Authorization: `Bearer ${await this.tokenValue()}`,
+      Authorization: `Bearer ${token}`,
       [HEADER_PROTOCOL_VERSION]: String(PROTOCOL_VERSION),
       Accept: rest.response === "binary" ? "*/*" : rest.response === "ndjson" ? "application/x-ndjson" : "application/json",
     };
@@ -193,7 +196,7 @@ class RestTransport implements Transport {
       throw new AgentError({ code: CLIENT_ERROR_CODES.badResponse, message: "The answer is not JSON", status: response.status, requestId, cause: error });
     }
     const envelope = parsed as { ok?: unknown; data?: unknown };
-    if (envelope?.ok !== true || !("data" in envelope)) {
+    if (typeof envelope !== "object" || envelope === null || envelope.ok !== true || !("data" in envelope)) {
       throw new AgentError({ code: CLIENT_ERROR_CODES.badResponse, message: "The answer is not the envelope", status: response.status, requestId });
     }
     return envelope.data;

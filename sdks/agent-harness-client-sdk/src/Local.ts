@@ -1,5 +1,5 @@
-import type { MethodDef } from "@agent-harness/protocol";
-import { ErrorEnvelope } from "@agent-harness/protocol";
+import type { MethodDef } from "@agent-harness/protocol/transport";
+import { ErrorEnvelope } from "@agent-harness/protocol/transport";
 
 import { AgentError, CLIENT_ERROR_CODES, toAgentError } from "./AgentError";
 import { buildClient, makeDownload, rawStreamOf } from "./Client";
@@ -74,7 +74,7 @@ class LocalTransport implements Transport {
   }
 
   async request(def: MethodDef, wire: Record<string, unknown>, options: UploadOptions, body?: UploadBody): Promise<unknown> {
-    options.signal?.throwIfAborted();
+    if (options.signal?.aborted) throw new AgentError({ code: CLIENT_ERROR_CODES.aborted, message: "The call was aborted" });
     const data = await this.send(def, wire, options, body);
     if (def.rest?.response !== "binary") {
       return data;

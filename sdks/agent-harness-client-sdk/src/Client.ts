@@ -1,5 +1,5 @@
-import { METHOD_LIST, fromWire, toCamel, toWire } from "@agent-harness/protocol";
-import type { MethodDef } from "@agent-harness/protocol";
+import { METHOD_LIST, fromWire, toCamel, toWire } from "@agent-harness/protocol/transport";
+import type { MethodDef } from "@agent-harness/protocol/transport";
 
 import { AgentError, CLIENT_ERROR_CODES, toAgentError } from "./AgentError";
 import type { AgentClient, CallOptions, EventStream, FileDownload, RawNotification, UploadBody, UploadOptions } from "./Types";

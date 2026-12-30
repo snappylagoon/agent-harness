@@ -241,7 +241,13 @@ loading, watchers, per-plugin operation lanes and last-good reload recovery.
 Core never decides plugin trust. `Context` and `Service` exported by the kernel
 use Core's public `./cordis` entry and resolve to the host's single Cordis peer.
 The narrow authoring entry continues to re-export that same peer directly.
-Reload bundles keep Core and all its public subpaths external.
+Reload bundles keep Core, its public subpaths and Cordis external. Evaluation
+binds the public Core namespaces and Cordis to imports captured by the host,
+so a plugin outside the host tree cannot select a missing or conflicting local
+peer. Other host-owned packages (`@agent-harness/*`, the legacy kernel alias
+and Zod) resolve from the kernel. Plugin-specific external dependencies keep
+resolving from the plugin entry. Host-owned `require.resolve` calls use host
+lookup paths, ignoring caller-supplied paths that could redirect those peers.
 
 A host can lend a Core runtime to `bootHarness({ runtime, plugins })`. The
 kernel uses exactly `runtime.context`; it creates no second root. The host
@@ -300,7 +306,7 @@ use the same installed Cordis peer. Astra owns tests and builds; from the
 Harness Git root run:
 
 ```sh
-bun test tests/kernel/SharedCore.test.ts tests/kernel/Lifecycle.test.ts tests/kernel/SafeMode.test.ts tests/kernel/CapabilityRefusal.test.ts tests/kernel/ReloadSharedModules.test.ts --reporter=verbose --timeout=60000
+bun test tests/kernel/SharedCore.test.ts tests/kernel/Lifecycle.test.ts tests/kernel/SafeMode.test.ts tests/kernel/CapabilityRefusal.test.ts tests/kernel/ReloadSharedModules.test.ts tests/kernel/ReloadHostPeers.test.ts --reporter=verbose --timeout=60000
 bun run --cwd packages/kernel typecheck
 bun run golden --only=G00-guards
 bun run golden --only=G00-docs
@@ -308,7 +314,8 @@ bun run golden --only=G00-docs
 
 The focused tests cover public service replacement, Cordis identity, borrowed
 ownership, boot unwind and retry, safe mode, contribution admission, reload
-rollback and the native fallback. Packaged-consumer, SDK isolation, independent
+rollback, terminal disposal and isolated packaged-plugin peer binding.
+Packaged-consumer, SDK isolation, independent
 plugin and offline desktop acceptance remain separate Wave 13 gates. The
 workspace Wave 11 check is a useful earlier proof, but currently exercises the
 authoring API and does not replace these boot-path checks.

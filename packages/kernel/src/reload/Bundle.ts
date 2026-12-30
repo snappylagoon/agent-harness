@@ -1,3 +1,7 @@
+import * as hostCore from "@snappylagoon/core";
+import * as hostCoreCordis from "@snappylagoon/core/cordis";
+import * as hostLifecycle from "@snappylagoon/core/lifecycle";
+import * as hostCordis from "@deepseek-ai/cordis";
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -102,6 +106,36 @@ export async function buildPlugin(options: BundleOptions): Promise<Built> {
   return { hash, file, deps, exports: evaluate(text, file, entry) };
 }
 
+// Capture the host's public peers, including in a compiled host where no
+// physical node_modules tree is available. Never select a plugin's peer copy.
+const hostPeers: Readonly<Record<string, unknown>> = {
+  "@snappylagoon/core": hostCore,
+  "@snappylagoon/core/cordis": hostCoreCordis,
+  "@snappylagoon/core/lifecycle": hostLifecycle,
+  "@deepseek-ai/cordis": hostCordis,
+};
+
+function hostDependency(id: string): boolean {
+  return id === "@snappylagoon/core" || id.startsWith("@snappylagoon/core/") ||
+    id === "@deepseek-ai/cordis" || id.startsWith("@deepseek-ai/cordis/") ||
+    id.startsWith("@agent-harness/") || id === "@harness/kernel" || id === "zod" || id.startsWith("zod/");
+}
+
+function requireForPlugin(entry: string): NodeJS.Require {
+  const pluginRequire = createRequire(entry);
+  const hostRequire = createRequire(import.meta.url);
+  const bound = Object.assign((id: string): unknown => {
+    if (Object.hasOwn(hostPeers, id)) return hostPeers[id];
+    return (hostDependency(id) ? hostRequire : pluginRequire)(id);
+  }, pluginRequire);
+  bound.resolve = Object.assign((id: string, options?: { paths?: string[] }): string => {
+    // Do not allow caller-supplied lookup paths to redirect host-owned peers.
+    return hostDependency(id) ? hostRequire.resolve(id) : pluginRequire.resolve(id, options);
+  }, pluginRequire.resolve);
+  bound.resolve.paths = (id: string) => (hostDependency(id) ? hostRequire : pluginRequire).resolve.paths(id);
+  return bound;
+}
+
 function evaluate(text: string, file: string, entry: string): Record<string, unknown> {
   const module = { exports: {} as Record<string, unknown> };
   try {
@@ -109,7 +143,7 @@ function evaluate(text: string, file: string, entry: string): Record<string, unk
     if (typeof wrapper !== "function") {
       throw new Error("the bundle is not a CommonJS wrapper");
     }
-    wrapper(module.exports, createRequire(entry), module, file, dirname(file));
+    wrapper(module.exports, requireForPlugin(entry), module, file, dirname(file));
   } catch (error) {
     throw new Error(`load failed: ${describe(error)}`);
   }

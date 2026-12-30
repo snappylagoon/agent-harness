@@ -103,10 +103,10 @@ export type BusInvalidationOptions = {
   readonly browser?: BrowserActionFeed;
   readonly computer?: ComputerActionFeed;
   readonly halves?: NativeHalves;
-  readonly queries?: Pick<QueryClient, "setQueriesData">;
+  readonly queries?: Pick<QueryClient, "setQueriesData"> & Partial<Pick<QueryClient, "getQueryCache">>;
 };
 
-export function startBusInvalidation(client: AgentClient, invalidate: (keys: readonly QueryKey[]) => void, options: BusInvalidationOptions = {}): () => void {
+export function startBusInvalidation(client: AgentClient, invalidate: (keys: readonly QueryKey[], exact?: boolean) => void, options: BusInvalidationOptions = {}): () => void {
   const { swap, browser, computer, halves, queries } = options;
   const hub = eventHubOf(client);
   const abort = new AbortController();
@@ -162,11 +162,19 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
         last = (await client.events.read({ types, limit: 1 })).head;
       }
       if (abort.signal.aborted) return;
+      // Capture before opening, not when a delayed invalidation flushes: queries
+      // mounted after subscribe are covered by replay from `last` and live facts.
+      const cache = first ? queries?.getQueryCache?.() : undefined;
+      const initial = cache === undefined ? undefined : [...new Map(EVERYTHING.flatMap(queryKey =>
+        cache.findAll({ queryKey }).map(query => [query.queryHash, query.queryKey] as const),
+      )).values()];
       stream = client.events.subscribe({ types, after: String(last) }, { signal: abort.signal, onReconnected: () => {if(!abort.signal.aborted){mark(EVERYTHING);hub.reset();browser?.disconnect();browser?.reconcile();computer?.disconnect();halves?.lost();computer?.reconcile();halves?.start();}} });
       hub.reset();browser?.reconcile();computer?.reconcile();halves?.start();
       if (first) {
         first = false;
-        mark(EVERYTHING);
+        // Exact keys exclude later descendants of an existing cache key too.
+        if (initial === undefined) mark(EVERYTHING);
+        else if (initial.length > 0 && !abort.signal.aborted) invalidate(initial, true);
       }
       for await (const item of stream) {
         attempt = 0;

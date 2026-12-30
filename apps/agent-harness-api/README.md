@@ -39,3 +39,6 @@ Disconnect aborts both sets of owned work. Feature bindings receive an abort
 signal; cancellation never promises to undo an already committed mutation.
 Strict control-frame validation rejects malformed cancellation. Existing token
 revalidation, tenant admission and resource policies remain in force.
+A subscription's request ID stays reserved until that subscription closes. This
+lets request cancellation reach setup even when its admission response is already
+in transit. Clients should use unique request IDs and unsubscribe admitted streams.

@@ -219,11 +219,10 @@ export class SocketHub {
     return new Promise<Live>((resolve, reject) => {
       const ws = new Ctor(url, WS_SUBPROTOCOL);
       const live: Live = { ws, lastSeen: Date.now(), heartbeat: null };
-      let authenticated = false;
-      let failed = false;
+      let phase: "waiting" | "authenticated" | "failed" = "waiting";
       const fail = (error: AgentError): void => {
-        if (!authenticated && !failed) {
-          failed = true;
+        if (phase === "waiting") {
+          phase = "failed";
           clearTimeout(helloTimer);
           signal.removeEventListener("abort", cancelled);
           reject(error);
@@ -238,34 +237,34 @@ export class SocketHub {
       signal.addEventListener("abort", cancelled, { once: true });
       if (signal.aborted) { cancelled(); return; }
       ws.addEventListener("open", () => {
-        if (failed || signal.aborted) return;
+        if (phase === "failed" || signal.aborted) return;
         try {
-        ws.send(
-          JSON.stringify({
-            ctl: "auth.hello",
-            token,
-            protocol: { min: PROTOCOL_MIN_VERSION, max: PROTOCOL_MAX_VERSION },
-            client: this.options.clientInfo ?? DEFAULT_CLIENT,
-          }),
-        );
+          ws.send(
+            JSON.stringify({
+              ctl: "auth.hello",
+              token,
+              protocol: { min: PROTOCOL_MIN_VERSION, max: PROTOCOL_MAX_VERSION },
+              client: this.options.clientInfo ?? DEFAULT_CLIENT,
+            }),
+          );
         } catch (error) { fail(toAgentError(error)); }
       });
       ws.addEventListener("message", ((event: { data: unknown }) => {
-        if (failed || signal.aborted || (authenticated && this.live !== live)) return;
+        if (phase === "failed" || signal.aborted || (phase === "authenticated" && this.live !== live)) return;
         live.lastSeen = Date.now();
         let frame: Record<string, unknown>;
         try {
           const value = JSON.parse(String(event.data));
-          const parsed = authenticated ? ServerFrame.safeParse(value) : (value?.ctl === "auth.ok" ? HelloOk.safeParse(value) : AuthError.safeParse(value));
+          const parsed = phase === "authenticated" ? ServerFrame.safeParse(value) : (value?.ctl === "auth.ok" ? HelloOk.safeParse(value) : AuthError.safeParse(value));
           if (!parsed.success) throw new Error("Invalid server frame");
           frame = parsed.data as Record<string, unknown>;
         } catch {
           const error = new AgentError({ code: CLIENT_ERROR_CODES.badResponse, message: "Invalid server frame" });
-          if (authenticated) this.dropped(live, error);
+          if (phase === "authenticated") this.dropped(live, error);
           else fail(error);
           return;
         }
-        if (!authenticated) {
+        if (phase !== "authenticated") {
           if (frame.ctl === "auth.ok") {
             if (frame.protocol !== PROTOCOL_MIN_VERSION) {
               fail(new AgentError({ code: WireErrorCode.ProtocolVersionUnsupported, message: "Unsupported server protocol" }));
@@ -278,7 +277,7 @@ export class SocketHub {
               return;
             }
             this.authority = authority;
-            authenticated = true;
+            phase = "authenticated";
             clearTimeout(helloTimer);
             signal.removeEventListener("abort", cancelled);
             live.serverHeartbeat = (frame.limits as { heartbeat_seconds?: number } | undefined)?.heartbeat_seconds;
@@ -292,14 +291,14 @@ export class SocketHub {
       }) as (event: never) => void);
       ws.addEventListener("close", ((event: { code?: number; reason?: string }) => {
         const error = closeError(event.code ?? 1006, event.reason ?? "");
-        if (authenticated) {
+        if (phase === "authenticated") {
           this.dropped(live, error);
         } else {
           fail(error);
         }
       }) as (event: never) => void);
       ws.addEventListener("error", () => {
-        if (!authenticated) fail(new AgentError({ code: CLIENT_ERROR_CODES.network, message: "The socket failed to open" }));
+        if (phase !== "authenticated") fail(new AgentError({ code: CLIENT_ERROR_CODES.network, message: "The socket failed to open" }));
       });
     });
   }

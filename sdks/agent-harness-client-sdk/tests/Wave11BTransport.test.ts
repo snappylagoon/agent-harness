@@ -68,3 +68,12 @@ test("aborting a local stream suppresses a late source value", async () => {
   expect(await pending).toEqual({ done: true, value: undefined });
   expect(returns).toBe(1);
 });
+
+test("a pre-aborted local subscription never opens its source", async () => {
+  let opened = 0;
+  const client = createLocalClient(async () => ({}), { subscribe: () => { opened++; return { async *[Symbol.asyncIterator]() {} }; } });
+  const stream = client.sessions.watch({}, { signal: AbortSignal.abort() });
+  expect(await stream.next()).toEqual({ done: true, value: undefined });
+  expect(opened).toBe(0);
+  await client.close();
+});

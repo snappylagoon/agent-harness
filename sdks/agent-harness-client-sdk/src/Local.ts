@@ -94,6 +94,7 @@ class LocalTransport implements Transport {
   }
 
   subscribe(def: MethodDef, wire: Record<string, unknown>, options: CallOptions): RawStream {
+    if (options.signal?.aborted) return rawStreamOf({ async *[Symbol.asyncIterator]() {} }, options.signal);
     const open = this.options.subscribe;
     if (open === undefined) {
       throw new AgentError({ code: CLIENT_ERROR_CODES.unsupported, message: `${def.method}: this local client has no subscribe function` });

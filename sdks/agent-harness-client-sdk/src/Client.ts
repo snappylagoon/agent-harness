@@ -219,7 +219,7 @@ export function rawStreamOf(iterable: AsyncIterable<RawNotification>, signal?: A
         if (endsFeed(item.value.event)) {
           done = true;
           detach();
-          void iterator.return?.();
+          void Promise.resolve(iterator.return?.()).catch(() => undefined);
         }
         return { done: false, value: item.value };
       } catch (error) {

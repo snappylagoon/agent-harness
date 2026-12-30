@@ -1,5 +1,5 @@
 // Structural data seam only: the coordinator supplies the enforcing host accessor.
-import type { Context } from "@deepseek-ai/cordis";
+import type { Context } from "@agent-harness/kernel";
 import type { PluginCollectionManifest } from "@agent-harness/core";
 import type { PluginRecord } from "@agent-harness/sessions";
 

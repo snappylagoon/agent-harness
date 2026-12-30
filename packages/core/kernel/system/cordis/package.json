@@ -1,0 +1,35 @@
+{
+  "name": "@deepseek-ai/cordis",
+  "description": "Meta-Framework for Modern JavaScript Applications",
+  "version": "4.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "author": "Shigma <shigma10826@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
+    "directory": "vendor/cordis"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@standard-schema/spec": "^1.1.0",
+    "@deepseek-ai/cosmokit": "~1.9.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis-plugin-include": "~1.1.0",
+    "@deepseek-ai/cordis-plugin-loader": "~1.1.0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis-plugin-include": {
+      "optional": true
+    },
+    "@deepseek-ai/cordis-plugin-loader": {
+      "optional": true
+    }
+  }
+}

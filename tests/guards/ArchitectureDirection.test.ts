@@ -55,7 +55,7 @@ const host = pkg("packages/host", { name: `${SCOPE}/host`, role: "composition", 
 const hostExtra = pkg("packages/host-extra", { name: `${SCOPE}/host-extra` });
 const core = pkg("packages/core", { name: `${SCOPE}/core`, manifest: { exports: { ".": "./src/index.ts", "./Authoring": "./src/Authoring.ts", "./*": { repo: "./src/*.ts" } } } });
 const agent = pkg("packages/agent", { name: `${SCOPE}/agent`, manifest: { exports: { ".": "./src/index.ts", "./Authoring": "./src/Authoring.ts", "./tools/BuiltinNames": "./src/tools/BuiltinNames.ts", "./*": { repo: "./src/*.ts" } } } });
-const kernel = pkg("packages/kernel", { name: `${SCOPE}/kernel`, manifest: { exports: { ".": "./src/index.ts", "./Authoring": "./src/Authoring.ts", "./*": { repo: "./src/*.ts" } } } });
+const kernel = pkg("packages/core/kernel", { name: `${SCOPE}/kernel`, manifest: { exports: { ".": "./src/index.ts", "./Authoring": "./src/Authoring.ts", "./*": { repo: "./src/*.ts" } } } });
 const sessions = pkg("packages/sessions", { name: `${SCOPE}/sessions`, manifest: { exports: { ".": "./src/index.ts", "./Authoring": "./src/Authoring.ts", "./services": "./src/services/index.ts", "./*": { repo: "./src/*.ts" } } } });
 const storage = pkg("packages/storage", { name: `${SCOPE}/storage`, manifest: { exports: { ".": "./src/index.ts", "./Storage": "./src/Storage.ts", "./*": { repo: "./src/*.ts" } } } });
 const harnesses = pkg("packages/harnesses", { name: `${SCOPE}/harnesses`, manifest: { exports: { ".": "./src/index.ts", "./HarnessAcp": "./src/HarnessAcp.ts", "./*": { repo: "./src/*.ts" } } } });
@@ -170,9 +170,9 @@ describe("the architecture dependency-direction policy rejects", () => {
     { label: "the plugin SDK importing the host package", edge: edge(pluginSdk, host, `${SCOPE}/host`) },
     { label: "the plugin SDK importing a host binding subpath", edge: edge(pluginSdk, host, `${SCOPE}/host/PluginBindings`) },
     { label: "the plugin SDK type-only importing the host package", edge: edge(pluginSdk, host, `${SCOPE}/host`, { finding: { typeOnly: true } }) },
-    { label: "the plugin SDK importing kernel Boot", edge: edge(pluginSdk, kernel, `${SCOPE}/kernel/Boot`, { repoTarget: "packages/kernel/src/Boot.ts" }) },
-    { label: "the plugin SDK relative-importing kernel Boot", edge: edge(pluginSdk, kernel, "../../packages/kernel/src/Boot", { repoTarget: "packages/kernel/src/Boot.ts" }) },
-    { label: "the plugin SDK aliasing a kernel Boot path", edge: edge(pluginSdk, kernel, "@alias/kernel-boot", { repoTarget: "packages/kernel/src/Boot.ts" }) },
+    { label: "the plugin SDK importing kernel Boot", edge: edge(pluginSdk, kernel, `${SCOPE}/kernel/Boot`, { repoTarget: "packages/core/kernel/src/Boot.ts" }) },
+    { label: "the plugin SDK relative-importing kernel Boot", edge: edge(pluginSdk, kernel, "../../packages/core/kernel/src/Boot", { repoTarget: "packages/core/kernel/src/Boot.ts" }) },
+    { label: "the plugin SDK aliasing a kernel Boot path", edge: edge(pluginSdk, kernel, "@alias/kernel-boot", { repoTarget: "packages/core/kernel/src/Boot.ts" }) },
     { label: "the plugin SDK importing a storage ORM internal", edge: edge(pluginSdk, storage, `${SCOPE}/storage/src/orm/Mikro`, { repoTarget: "packages/storage/src/orm/Mikro.ts" }) },
     { label: "the plugin SDK relative-importing a storage ORM file", edge: edge(pluginSdk, storage, "../../packages/storage/src/orm/Models", { repoTarget: "packages/storage/src/orm/Models.ts" }) },
     { label: "the plugin SDK importing a script-runner internal", edge: edge(pluginSdk, scriptRunner, `${SCOPE}/script-runner/Run`, { repoTarget: "packages/script-runner/src/Run.ts" }) },

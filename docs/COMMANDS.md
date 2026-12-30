@@ -34,7 +34,7 @@ conversation messages or making a model request. See
 The kernel has a `commands` registry (`ctx.commands`, `Registry<ICommandEntry>`) mounted like `skills` and `tools`; a plugin that `inject`s it
 registers with `ctx.commands.register(id, entry, ctx)`, the entry is removed when the plugin goes, and `kernel.provenance.of("commands", id)` names
 the plugins row, module and version that provides it. The id is the name a person types; a plugin may namespace it (`git:status`).
-`ICommandEntry` (`packages/kernel/src/Entries.ts`, no application imports):
+`ICommandEntry` (`packages/core/kernel/src/Entries.ts`, no application imports):
 
 | Field | Meaning |
 |---|---|

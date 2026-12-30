@@ -9,6 +9,9 @@ import { join } from "node:path";
  */
 export const WORKSPACE_ROOTS = ["apps", "packages", "sdks", "plugins", "tooling"] as const;
 
+/** `packages/<group>` folders whose direct children are packages too: `packages/core/kernel`. */
+export const GROUP_FOLDERS: ReadonlySet<string> = new Set(["core", "ai"]);
+
 export interface WorkspaceFolder {
   /** Checkout-relative directory with forward slashes: `packages/core`, `plugins/clock`. */
   readonly dir: string;
@@ -34,6 +37,13 @@ export function workspaceFolders(root: string): WorkspaceFolder[] {
     }
     for (const folder of entries) {
       const path = join(base, folder);
+      if (kind === "packages" && GROUP_FOLDERS.has(folder) && existsSync(path)) {
+        for (const child of readdirSync(path)) {
+          if (existsSync(join(path, child, "package.json"))) {
+            out.push({ dir: `${kind}/${folder}/${child}`, folder: child, path: join(path, child) });
+          }
+        }
+      }
       if (!existsSync(join(path, "package.json"))) {
         continue;
       }

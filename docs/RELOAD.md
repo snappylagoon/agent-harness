@@ -1,6 +1,6 @@
 # Plugin reload and sweep on Bun
 
-Code: `packages/kernel/src/reload/` (`Reloader`, `Bundle`, `Sweep`), wired into the kernel in `packages/kernel/src/Boot.ts`
+Code: `packages/core/kernel/src/reload/` (`Reloader`, `Bundle`, `Sweep`), wired into the kernel in `packages/core/kernel/src/Boot.ts`
 (`kernel.reload`, `kernel.watch`, `kernel.sweep`, see `docs/PLUGINS.md`). Scenarios: `tests/bdd/plugins/ReloadFeatures/Reload.feature`
 (13 scenarios, about 6 s, the reloader alone) and `tests/bdd/plugins/EndToEnd/` (15 scenarios, about 9 s: a whole deployment
 booted from a plugins file and edited live; 108 swaps across three plugins end with one bundle per plugin and RSS growth of a few

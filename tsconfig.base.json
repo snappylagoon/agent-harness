@@ -48,7 +48,7 @@
         "./packages/host/src/*"
       ],
       "@agent-harness/kernel/*": [
-        "./packages/kernel/src/*"
+        "./packages/core/kernel/src/*"
       ],
       "@agent-harness/acp/*": [
         "./packages/acp/src/*"

@@ -164,7 +164,7 @@ Never message text, tool output or a secret: a subscriber that needs content rea
 
 ### Plugin events service
 
-A plugin has no handle on the bus. It publishes and subscribes through `ctx.pluginEvents` (kernel gate in `packages/kernel/src/PluginEvents.ts`, host service in `packages/host/src/PluginEvents.ts`). The host calls `Bus.publish` only, so a plugin event takes the same path as any other: it needs no repository and no row in `tests/guards/event-coverage.json`. `tests/guards/PluginEventsOnlyService.test.ts` keeps plugin sources off the bus and keeps the plugin source and prefix spelling in their homes.
+A plugin has no handle on the bus. It publishes and subscribes through `ctx.pluginEvents` (kernel gate in `packages/core/kernel/src/PluginEvents.ts`, host service in `packages/host/src/PluginEvents.ts`). The host calls `Bus.publish` only, so a plugin event takes the same path as any other: it needs no repository and no row in `tests/guards/event-coverage.json`. `tests/guards/PluginEventsOnlyService.test.ts` keeps plugin sources off the bus and keeps the plugin source and prefix spelling in their homes.
 
 **Publish rules** (capability `events_publish`, unscoped; refusal is `capability_denied`):
 

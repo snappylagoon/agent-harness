@@ -1,14 +1,14 @@
 # Plugins: the kernel, registries, boot and config
 
 The design and its evidence are in `docs/specs/PLUGIN_ARCHITECTURE.md`. This page is how to use what is built: the package
-`packages/kernel` (`@agent-harness/kernel`), on the published `@deepseek-ai/cordis` and its loader plugin, running on Bun.
+`packages/core/kernel` (`@agent-harness/kernel`), on the published `@deepseek-ai/cordis` and its loader plugin, running on Bun.
 
 ## The kernel
 
 Every plugin imports the kernel by its **bare package name**, so `Context`, `Service` and `Registry` have one class identity
 across plugins (a plugin bundled for reload keeps the kernel external). The kernel re-exports Cordis `Context` and `Service`,
 adds `definePlugin`, the `Registry` base, the service keys, `bootHarness` and the plugins-file schema. It imports nothing
-from `src/`: the entry interfaces are small structural shapes (`packages/kernel/src/Entries.ts`) that the plugins fill from
+from `src/`: the entry interfaces are small structural shapes (`packages/core/kernel/src/Entries.ts`) that the plugins fill from
 the existing code.
 
 ## Assignment and subagent compatibility

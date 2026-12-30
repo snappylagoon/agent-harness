@@ -6,6 +6,8 @@
   "type": "module",
   "workspaces": [
     "packages/*",
+    "packages/core/*",
+    "packages/core/kernel/system/*",
     "apps/*",
     "sdks/*",
     "plugins/*",

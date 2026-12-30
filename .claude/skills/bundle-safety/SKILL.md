@@ -20,7 +20,7 @@ The packaged app runs the host from a bundle. A bug here passes every source tes
 ## Diagnose a failure that appears only in the app
 
 1. Read the logs the app writes in its data folder: `<data>/speech/host.log` for dictation, the sidecar's stderr for the rest. A message such as `ModuleNotFound resolving "...\X.ts" (entry point)` or `B:\~BUN\root\X.ts` means a file was looked up beside a bundle that does not ship it. A plugin or seam that "is not mounted" means a missing `BUNDLED_MODULES` entry or an option the loader copied.
-2. Compare the two paths. Sources: `packages/kernel/src/Boot.ts` (`fileOf` and the loader import a row's module by file or name). Bundle: the `modules` map handed to `createHost`. A difference between them is usually the bug.
+2. Compare the two paths. Sources: `packages/core/kernel/src/Boot.ts` (`fileOf` and the loader import a row's module by file or name). Bundle: the `modules` map handed to `createHost`. A difference between them is usually the bug.
 3. Reproduce without touching the running app: build the bundle into a temporary folder and drive it on a temporary data folder and a free port. Never start, stop or restart the user's app, and never touch its data folder. Stop only processes you started, by pid.
 
 ## Commands

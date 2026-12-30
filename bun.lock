@@ -316,6 +316,56 @@
         "typescript": "^7.0.2",
       },
     },
+    "packages/core/kernel": {
+      "name": "@agent-harness/kernel",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agent-harness/core": "workspace:*",
+        "@agent-harness/protocol": "workspace:*",
+        "@deepseek-ai/cordis": "^4.1.0",
+        "@deepseek-ai/cordis-plugin-loader": "^1.1.0",
+        "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "typescript": "^7.0.2",
+      },
+    },
+    "packages/core/kernel/system/cordis": {
+      "name": "@deepseek-ai/cordis",
+      "version": "4.1.0",
+      "dependencies": {
+        "@deepseek-ai/cosmokit": "~1.9.0",
+        "@standard-schema/spec": "^1.1.0",
+      },
+      "peerDependencies": {
+        "@deepseek-ai/cordis-plugin-include": "~1.1.0",
+        "@deepseek-ai/cordis-plugin-loader": "~1.1.0",
+      },
+      "optionalPeers": [
+        "@deepseek-ai/cordis-plugin-include",
+        "@deepseek-ai/cordis-plugin-loader",
+      ],
+    },
+    "packages/core/kernel/system/cordis-loader": {
+      "name": "@deepseek-ai/cordis-plugin-loader",
+      "version": "1.1.0",
+      "dependencies": {
+        "@deepseek-ai/cosmokit": "~1.9.0",
+        "@deepseek-ai/schemastery": "~3.19.0",
+      },
+      "peerDependencies": {
+        "@deepseek-ai/cordis": "~4.1.0",
+        "node-addon-require-builtin": "^0.1.9",
+      },
+      "optionalPeers": [
+        "node-addon-require-builtin",
+      ],
+    },
+    "packages/core/kernel/system/cosmokit": {
+      "name": "@deepseek-ai/cosmokit",
+      "version": "1.9.0",
+    },
     "packages/event-bus": {
       "name": "@agent-harness/event-bus",
       "version": "0.1.0",
@@ -410,21 +460,6 @@
       },
       "peerDependencies": {
         "react": "^19.3.1",
-      },
-    },
-    "packages/kernel": {
-      "name": "@agent-harness/kernel",
-      "version": "0.1.0",
-      "dependencies": {
-        "@agent-harness/core": "workspace:*",
-        "@agent-harness/protocol": "workspace:*",
-        "@deepseek-ai/cordis": "^4.1.0",
-        "@deepseek-ai/cordis-plugin-loader": "^1.1.0",
-        "zod": "^4.6.7",
-      },
-      "devDependencies": {
-        "@types/bun": "^1.4.5",
-        "typescript": "^7.0.2",
       },
     },
     "packages/notifications": {
@@ -1026,6 +1061,26 @@
         "typescript-ast": "npm:typescript@5.9.3",
       },
     },
+    "vendor/cordis": {
+      "name": "@deepseek-ai/cordis",
+      "version": "4.1.0",
+      "dependencies": {
+        "@deepseek-ai/cosmokit": "~1.9.0",
+        "@standard-schema/spec": "^1.1.0",
+      },
+      "peerDependencies": {
+        "@deepseek-ai/cordis-plugin-include": "~1.1.0",
+        "@deepseek-ai/cordis-plugin-loader": "~1.1.0",
+      },
+      "optionalPeers": [
+        "@deepseek-ai/cordis-plugin-include",
+        "@deepseek-ai/cordis-plugin-loader",
+      ],
+    },
+    "vendor/cosmokit": {
+      "name": "@deepseek-ai/cosmokit",
+      "version": "1.9.0",
+    },
   },
   "packages": {
     "@agent-harness/acp": ["@agent-harness/acp@workspace:packages/acp"],
@@ -1052,7 +1107,7 @@
 
     "@agent-harness/i18n": ["@agent-harness/i18n@workspace:packages/i18n"],
 
-    "@agent-harness/kernel": ["@agent-harness/kernel@workspace:packages/kernel"],
+    "@agent-harness/kernel": ["@agent-harness/kernel@workspace:packages/core/kernel"],
 
     "@agent-harness/notifications": ["@agent-harness/notifications@workspace:packages/notifications"],
 
@@ -1322,11 +1377,11 @@
 
     "@cucumber/messages": ["@cucumber/messages@35.0.0", "", {}, "sha512-lubB5srgXxXwz9uVIJXdk4dm+CdKj7qfrGNHqFvlBtt4wrUb9413KBOJUpdUWTasJmQe9pYAa2rYNIl3yfW4Ag=="],
 
-    "@deepseek-ai/cordis": ["@deepseek-ai/cordis@4.1.0", "", { "dependencies": { "@deepseek-ai/cosmokit": "~1.9.0", "@standard-schema/spec": "^1.1.0" }, "peerDependencies": { "@deepseek-ai/cordis-plugin-include": "~1.1.0", "@deepseek-ai/cordis-plugin-loader": "~1.1.0" }, "optionalPeers": ["@deepseek-ai/cordis-plugin-include", "@deepseek-ai/cordis-plugin-loader"], "bin": { "cordis": "bin.js" } }, "sha512-CJrjNyBkKn1SfvBQUcgFYKFnLjS+uKrhdMsbHU60xabvi12d+xQ+IQSNlME5Z+B+4Zi6n4BDknKY94tEPeo47w=="],
+    "@deepseek-ai/cordis": ["@deepseek-ai/cordis@workspace:packages/core/kernel/system/cordis"],
 
-    "@deepseek-ai/cordis-plugin-loader": ["@deepseek-ai/cordis-plugin-loader@1.1.0", "", { "dependencies": { "@deepseek-ai/cosmokit": "~1.9.0", "@deepseek-ai/schemastery": "~3.19.0" }, "peerDependencies": { "@deepseek-ai/cordis": "~4.1.0", "node-addon-require-builtin": "^0.1.9" }, "optionalPeers": ["node-addon-require-builtin"] }, "sha512-154u0LnADauDvOdQ41QtoOrRFQtvP2Ih68aYYaXzI/l7gRPwX/5MDtDDsJWeDffQA3ELn2xt3MUYsyizi+O9KA=="],
+    "@deepseek-ai/cordis-plugin-loader": ["@deepseek-ai/cordis-plugin-loader@workspace:packages/core/kernel/system/cordis-loader"],
 
-    "@deepseek-ai/cosmokit": ["@deepseek-ai/cosmokit@1.9.0", "", {}, "sha512-5O1S53mZiJyZYcvxxD0Qv1EY7qFPSxbGyD8CbVK6gw7W9FvcXZj2YIX1ZkOqyQQ3Xt2rFkZDHJv0+V3Zmmp8CA=="],
+    "@deepseek-ai/cosmokit": ["@deepseek-ai/cosmokit@workspace:packages/core/kernel/system/cosmokit"],
 
     "@deepseek-ai/schemastery": ["@deepseek-ai/schemastery@3.19.0", "", { "dependencies": { "@deepseek-ai/cosmokit": "~1.9.0", "@standard-schema/spec": "^1.1.0" } }, "sha512-bDXoYQa7ghAhmdYD5VPlzKxEzJV/aKkz5l4V5h1u06z8GAPN1ROewSjvR9WiXhpa52E9fng8lpH5QdCRIQgnyQ=="],
 
@@ -3127,6 +3182,8 @@
     "@aws-sdk/credential-provider-sso/@aws-sdk/token-providers": ["@aws-sdk/token-providers@3.1177.0", "", { "dependencies": { "@aws-sdk/core": "^3.981.2", "@aws-sdk/nested-clients": "^3.998.5", "@aws-sdk/types": "^3.975.1", "@smithy/core": "^3.41.1", "@smithy/types": "^4.20.0", "tslib": "^2.6.2" } }, "sha512-KFQ/2YqE7OIGNu05hys6y9ZUyoNxxLJVHM7NCvjfyjV0Mki0u0Euwjduj5M/HMurdbZJfBV0NjMNQQkGlJEQqg=="],
 
     "@base-ui/utils/reselect": ["reselect@5.3.0", "", {}, "sha512-XGoLeRAVzUTcJ1qkxPQhDJyIZ5d6zzZD9nT7AEZOaaU9UbWclhycElmhO+VD5bFeLuzhPBaOV2oXC8uG35ZSpg=="],
+
+    "@deepseek-ai/schemastery/@deepseek-ai/cosmokit": ["@deepseek-ai/cosmokit@1.9.0", "", {}, "sha512-5O1S53mZiJyZYcvxxD0Qv1EY7qFPSxbGyD8CbVK6gw7W9FvcXZj2YIX1ZkOqyQQ3Xt2rFkZDHJv0+V3Zmmp8CA=="],
 
     "@dotenvx/dotenvx/commander": ["commander@11.1.0", "", {}, "sha512-yPVavfyCcRhmorC7rWlkHn15b4wDVgVmBA7kV4QVBsF7kv/9TKJAbAXVTxvTnwP8HHKjRCJDClKbciiYS7p0DQ=="],
 

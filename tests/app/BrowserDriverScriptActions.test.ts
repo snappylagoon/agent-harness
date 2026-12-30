@@ -15,7 +15,7 @@ class FakeTransfer {
   readonly files: File[] = [];
   readonly items = { add: (file: File): void => { this.files.push(file); } };
 }
-Object.defineProperty(globalThis, "DataTransfer", { value: FakeTransfer, writable: true, configurable: true });
+let originalDataTransfer: PropertyDescriptor | undefined;
 let clock = 0;
 const env = { now: () => clock, nextFrame: async () => { clock += 16; } };
 const refs = createRefTable(0);
@@ -38,6 +38,9 @@ const record = (element: Element, types: string[]): string[] => {
 };
 
 beforeEach(() => {
+  // The app tests share a DOM; upload's file-only stub must not replace native drag data in later files.
+  originalDataTransfer = Object.getOwnPropertyDescriptor(globalThis, "DataTransfer");
+  Object.defineProperty(globalThis, "DataTransfer", { value: FakeTransfer, writable: true, configurable: true });
   clock = 0;
   layout.covers = [];
   document.body.innerHTML = "";
@@ -46,6 +49,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  if (originalDataTransfer === undefined) Reflect.deleteProperty(globalThis, "DataTransfer");
+  else Object.defineProperty(globalThis, "DataTransfer", originalDataTransfer);
   window.getSelection()?.removeAllRanges();
 });
 

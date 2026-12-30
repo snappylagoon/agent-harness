@@ -274,7 +274,7 @@ describe("a turn that ended", () => {
     const shown = render(page(view({ assignmentResults: [report] }), null, agentClient));
     const detail = await waitFor(() => shown.getByText(/review-model · 1\.2k tokens/));
     expect(detail.textContent).toMatch(/· 1m 5s$/);
-    expect(lookups).toEqual([callId === null ? { sessionId: "s2", turnId: reportId } : { sessionId: "s2", timelineId: "root", limit: 1 }]);
+    expect(lookups).toEqual([callId === null ? { sessionId: "s2", turnId: reportId } : { sessionId: "s2", timelineId: "root", limit: 1, lean: true, tail: 1 }]);
   });
 
   test("is one closed row; the final message is out, the steps are not in the document", () => {

@@ -236,7 +236,7 @@ export function workspacesTabTests(): void {
       await waitFor(() => expect(table.querySelector('[data-slot="project-checkout"]')?.getAttribute("title")).toMatch(/Workspace: repair-box\nBranch: fix\/account\nWorktree:/), WAIT);
     }, TEST_TIMEOUT);
 
-    test("opens the clicked session's Git history and exact worktree without opening its chat", async () => {
+    test("opens the selected session's Git history and exact worktree without changing its chat", async () => {
       const opened: string[] = [];
       const restore = setNative({
         notify: async () => undefined,
@@ -258,11 +258,21 @@ export function workspacesTabTests(): void {
         const sidebar = await view.findByRole("list", { name: "Sessions" }, WAIT);
         fireEvent.click(await within(sidebar).findByText("Other chat", {}, WAIT));
         await waitFor(() => expect(window.location.hash).toContain(otherId), WAIT);
+        const otherRoute = window.location.hash;
+        const repair = await within(sidebar).findByText("Repair accounts", {}, WAIT);
+        const repairSection = repair.closest<HTMLElement>('[data-slot="session-section"]')!;
+        await waitFor(() => {
+          expect(repairSection.querySelector('[data-slot="project-checkout"]')?.textContent).toContain("fix/account");
+          expect(within(repairSection).queryByRole("button", { name: "Open Git history: fix/account" })).toBeNull();
+        }, WAIT);
+        fireEvent.click(await within(repairSection).findByRole("button", { name: `Open worktree folder: ${worktree}` }, WAIT));
+        expect(opened).toEqual([worktree]);
+        expect(window.location.hash).toBe(otherRoute);
+        fireEvent.click(repair);
+        await waitFor(() => expect(window.location.hash).toContain(sessionId), WAIT);
         const branch = await within(sidebar).findByRole("button", { name: "Open Git history: fix/account" }, WAIT);
         const route = window.location.hash;
         expect(branch.closest("a")).toBeNull();
-        fireEvent.click(await within(sidebar).findByRole("button", { name: `Open worktree folder: ${worktree}` }, WAIT));
-        expect(opened).toEqual([worktree]);
         fireEvent.click(view.getByRole("button", { name: "Hide the right sidebar" }));
         await waitUntilGone(() => document.querySelector('[data-surface="sidebar-right"]'), WAIT);
         fireEvent.click(branch);
@@ -275,12 +285,13 @@ export function workspacesTabTests(): void {
         expect(timeline.textContent).toContain("Initialize workspace");
         expect(timeline.textContent).toContain("fix/account");
         expect(window.location.hash).toBe(route);
-        expect(window.location.hash).not.toContain(sessionId);
-        fireEvent.click(await within(sidebar).findByText("Repair accounts", {}, WAIT));
-        await waitFor(() => expect(window.location.hash).toContain(sessionId), WAIT);
+        expect(window.location.hash).toContain(sessionId);
         fireEvent.click(await within(sidebar).findByText("Other chat", {}, WAIT));
         await waitFor(() => expect(window.location.hash).toContain(otherId), WAIT);
-        await waitFor(() => expect(document.querySelector('section[aria-label="History"] h2')?.textContent).toBe("Git history"), WAIT);
+        await waitFor(() => {
+          expect(document.querySelector('section[aria-label="History"] h2')?.textContent).toBe("Git history");
+          expect(within(sidebar).queryByRole("button", { name: "Open Git history: fix/account" })).toBeNull();
+        }, WAIT);
       } finally {
         restore();
       }

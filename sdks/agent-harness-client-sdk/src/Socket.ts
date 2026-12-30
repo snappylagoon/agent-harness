@@ -1,4 +1,4 @@
-import { ClosedReasonCode, PROTOCOL_MAX_VERSION, PROTOCOL_MIN_VERSION, WS_SUBPROTOCOL, WireErrorCode, WsCloseCode, AuthOk, AuthError, ServerFrame, SubscriptionResult, frameKind } from "@agent-harness/protocol/transport";
+import { ClosedReasonCode, PROTOCOL_MAX_VERSION, PROTOCOL_MIN_VERSION, WS_SUBPROTOCOL, ERROR_TABLE, WireErrorCode, WsCloseCode, AuthOk, AuthError, ServerFrame, SubscriptionResult, frameKind } from "@agent-harness/protocol/transport";
 import type { ErrorBody, MethodDef } from "@agent-harness/protocol/transport";
 
 import { AgentError, CLIENT_ERROR_CODES, toAgentError } from "./AgentError";
@@ -76,6 +76,11 @@ interface Listener {
 }
 
 const RETRYABLE: ReadonlySet<string> = new Set([CLIENT_ERROR_CODES.network, CLIENT_ERROR_CODES.heartbeat]);
+
+function isAuthorizationError(error: AgentError): boolean {
+  const status = ERROR_TABLE[error.code]?.status ?? error.status;
+  return status === 401 || status === 403 || error.code === ClosedReasonCode.AccessLost;
+}
 
 function closeError(code: number, reason: string): AgentError {
   if (code === WsCloseCode.Unauthenticated) {
@@ -332,6 +337,7 @@ export class SocketHub {
           if (entry.onResult !== undefined) {
             const parsed = SubscriptionResult.safeParse(frame.result);
             if (!parsed.success) {
+              this.sendControl({ ctl: "cancel", id: frame.id });
               entry.reject(new AgentError({ code: CLIENT_ERROR_CODES.badResponse, message: "Invalid subscription response" }));
               return;
             }
@@ -454,14 +460,14 @@ class Run implements RawStream, Listener {
   }
 
   next(): Promise<IteratorResult<RawNotification>> {
-    const item = this.queue.shift();
-    if (item !== undefined) {
-      return Promise.resolve({ done: false, value: item });
-    }
-    if (this.failure !== null) {
+    if (this.failure !== null && (this.queue.length === 0 || isAuthorizationError(this.failure))) {
       const error = this.failure;
       this.failure = null;
       return Promise.reject(error);
+    }
+    const item = this.queue.shift();
+    if (item !== undefined) {
+      return Promise.resolve({ done: false, value: item });
     }
     if (this.finished) {
       return Promise.resolve({ done: true, value: undefined });
@@ -531,7 +537,7 @@ class Run implements RawStream, Listener {
   }
 
   onDrop(error: AgentError): void {
-    if (error.code === WireErrorCode.Unauthenticated || error.code === WireErrorCode.ForbiddenScope || error.details?.reason === "endpoint_changed") this.queue.length = 0;
+    if (isAuthorizationError(error) || error.details?.reason === "endpoint_changed") this.queue.length = 0;
     this.sub = null;
     this.wake?.({ kind: "drop", error });
   }
@@ -556,6 +562,7 @@ class Run implements RawStream, Listener {
     if (this.finished) {
       return;
     }
+    if (error !== null && isAuthorizationError(error)) this.queue.length = 0;
     this.finished = true;
     this.detachAbort();
     this.stop.abort();

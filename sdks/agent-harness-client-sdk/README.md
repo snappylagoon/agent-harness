@@ -84,3 +84,10 @@ It clears buffered events while reconnecting and rejects a different identity;
 create a new client for an intentional account or tenant switch. Tokens may rotate
 for the same identity. The SDK never maps Genspire login tokens to Harness machine
 credentials.
+
+Malformed subscription admission replies send cancellation by request ID before
+reporting `bad_response`, including when sibling streams keep the socket open.
+Terminal authorization failures discard buffered events and surface the error
+first, whether they arrive on a live stream, during reconnect authentication, or
+when the replacement subscription is authorized. Ordinary transient network
+reconnects retain buffered delivery and cursor behavior.

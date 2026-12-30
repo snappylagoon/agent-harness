@@ -15,7 +15,7 @@
   "dependencies": {
     "@agent-harness/core": "workspace:*",
     "@agent-harness/protocol": "workspace:*",
-    "@snappylagoon/core": "file:../../vendor/snappylagoon-core-0.1.0.tgz",
+    "@snappylagoon/core": "file:../../vendor/snappylagoon-core-0.1.1.tgz",
     "@deepseek-ai/cordis": "^4.1.0",
     "@deepseek-ai/cordis-plugin-loader": "^1.1.0",
     "zod": "^4.6.7"

@@ -1,0 +1,10 @@
+{
+  "name": "@snappylagoon/core",
+  "version": "0.1.1",
+  "sourceCommit": "b6452379a7113944a817b830ef0bfa622652a5b4",
+  "archive": "snappylagoon-core-0.1.1.tgz",
+  "sha256": "bcf04a2a95e69d1f025324336b415243a49aa2c47379fb63613b5e153a51031a",
+  "packCommand": "bun pm pack --ignore-scripts --filename <archive>",
+  "cordisPeer": "~4.1.0",
+  "status": "private TypeScript preview; not a public release"
+}

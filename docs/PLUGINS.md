@@ -250,7 +250,12 @@ that runtime alive until kernel disposal finishes. One root can host one
 Harness kernel at a time. Existing loader or kernel registry services cause
 boot to reject rather than overwrite their owner. The
 `@agent-harness/kernel/` runtime-ID prefix is reserved for kernel internals.
-Do not mutate those IDs from the lending host.
+Core acquires them atomically using `acquire` and returns a lease bound to the
+acquired generation. Failed acquisition unwinds only that generation before
+queued work advances. Disposal calls each lease's conditional `release`, so
+an earlier queued lender mount or a later lender replacement remains owned
+by the lender. Replacing an internal service may make the kernel unavailable;
+it does not transfer cleanup ownership of the replacement to the kernel.
 
 | Event | Ownership and cleanup |
 | --- | --- |
@@ -258,7 +263,7 @@ Do not mutate those IDs from the lending host.
 | Partial boot failure | Drain only startup effects acquired by this attempt, release the root reservation and surface the primary error. Include any cleanup error as well. A borrowed runtime can be retried. |
 | Dispose | Stop admission and watchers; join in-flight work; drain plugin rows, then internal services. Repeated disposal joins one promise. |
 | Owned runtime | Dispose Core and its root after kernel effects drain. |
-| Borrowed runtime | Unmount only this kernel's runtime IDs; restore module-map and registration-gate bindings. Leave host effects and runtime admission alive. |
+| Borrowed runtime | Release only this kernel's acquired generations; restore module-map and registration-gate bindings. Leave host effects and runtime admission alive. |
 
 `createHost` already calls `bootHarness` when it owns the kernel, so its normal
 boot path adopts Core without a separate adapter. Hosts supplying a kernel
@@ -271,10 +276,12 @@ The native Cordis boot path remains available as
 It allocates and disposes its own root. Shared Core is the default; remove the
 fallback only after independent parity and packaged-consumer acceptance.
 
-The kernel declares `file:../../vendor/snappylagoon-core-0.1.0.tgz`. The archive
-is the existing private TypeScript preview, produced offline with
-`bun pm pack --ignore-scripts`, not a new public version. Its adjacent
-`vendor/snappylagoon-core-0.1.0.json` records the real source commit, version,
+The kernel declares `file:../../vendor/snappylagoon-core-0.1.1.tgz`; the root
+test project declares the same archive as an explicit dev dependency. This
+private 0.1.1 TypeScript preview adds generation-bound runtime leases. It is
+produced offline with `bun pm pack --ignore-scripts`; it is not a public release.
+Its adjacent
+`vendor/snappylagoon-core-0.1.1.json` records the real source commit, version,
 peer range and SHA-256. It contains public exports and source, no Cordis copy or
 sibling checkout reference. Cordis is supplied by Harness and must satisfy the
 preview's `~4.1.0` peer. Updating this artifact requires a new recorded source
@@ -282,10 +289,12 @@ commit and measured digest, without changing workspace release pins.
 
 The archive is resolved in the Harness lockfile. Reproduce the local install
 from the Harness Git root with
-`bun --no-env-file install --offline --ignore-scripts --frozen-lockfile --filter @agent-harness/kernel`.
-This installs the kernel dependency from the local archive without lifecycle
-scripts or a dependency refresh. Core and kernel use the same installed Cordis
-peer. Astra owns tests and builds; from the Harness Git root run:
+`bun --no-env-file install --offline --ignore-scripts --frozen-lockfile --filter agent-harness --filter @agent-harness/kernel`.
+This installs the root test and kernel dependencies from the local archive
+without lifecycle scripts or registry version changes. Bun may also re-install
+already locked local plugin archives when linking the root. Core and kernel
+use the same installed Cordis peer. Astra owns tests and builds; from the
+Harness Git root run:
 
 ```sh
 bun test tests/kernel/SharedCore.test.ts tests/kernel/Lifecycle.test.ts tests/kernel/SafeMode.test.ts tests/kernel/CapabilityRefusal.test.ts tests/kernel/ReloadSharedModules.test.ts --reporter=verbose --timeout=60000

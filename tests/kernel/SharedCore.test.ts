@@ -1,21 +1,12 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { Context, Service } from "@deepseek-ai/cordis";
+import { Context, Service, createRuntime } from "@snappylagoon/core";
 import * as cordis from "@deepseek-ai/cordis";
 import * as authoring from "@agent-harness/kernel/Authoring";
 import { PluginCapability, PluginTrust, bootHarness, liveClock, modulesOf } from "@agent-harness/kernel";
-
-// Resolve the public Core package as its owning consumer does under Bun's
-// isolated linker; the test root does not declare a separate Core dependency.
-const coreEntry = createRequire(import.meta.resolve("@agent-harness/kernel")).resolve("@snappylagoon/core");
-type SharedRuntime = Exclude<import("@agent-harness/kernel").IBootConfig["runtime"], "legacy" | undefined>;
-const { createRuntime, Context: CoreContext, Service: CoreService } = await import(coreEntry) as {
-  createRuntime(): SharedRuntime; Context: typeof Context; Service: typeof Service;
-};
 
 const baseUrl = pathToFileURL(`${import.meta.dir}/`).href;
 const internal = "@agent-harness/kernel/";
@@ -34,8 +25,6 @@ const clock = {
 
 describe("bootHarness adopts the packaged Core runtime", () => {
   test("keeps one Cordis identity and live service reads across replacement", async () => {
-    expect(CoreContext).toBe(Context);
-    expect(CoreService).toBe(Service);
     expect(authoring.Context).toBe(Context);
     expect(cordis.Context).toBe(Context);
     expect(authoring.Service).toBe(Service);
@@ -92,7 +81,7 @@ describe("bootHarness adopts the packaged Core runtime", () => {
     // Occupy an ID encountered after the loader and registries have mounted.
     await runtime.mount(internal + "provenance", { apply() {} });
     try {
-      await expect(bootHarness({ runtime, plugins: [], baseUrl })).rejects.toThrow("ID already owned");
+      await expect(bootHarness({ runtime, plugins: [], baseUrl })).rejects.toThrow("already mounted");
       expect(runtime.status(internal + "provenance")?.phase).toBe("active");
       expect(runtime.status(internal + "loader")).toBeUndefined();
       expect(runtime.context.get("tools")).toBeUndefined();
@@ -194,4 +183,43 @@ describe("owned root compatibility", () => {
       expect(kernel.snapshot().plugins).toEqual([]);
     });
   }
+});
+
+describe("borrowed Core generation ownership", () => {
+  test("boot cannot tear down the lender's already queued mount", async () => {
+    const runtime = createRuntime();
+    let cleanup = 0;
+    try {
+      // Both calls enqueue before Core starts either mutation. A status check
+      // at boot entry cannot see the lender's pending ownership claim.
+      const lender = runtime.mount(internal + "loader", {
+        apply(ctx: Context) { ctx.effect(() => () => { cleanup++; }); },
+      });
+      const boot = bootHarness({ runtime, plugins: [], baseUrl });
+      await expect(boot).rejects.toThrow("already mounted");
+      await lender;
+      expect(runtime.status(internal + "loader")).toEqual({ generation: 1, phase: "active" });
+      expect(cleanup).toBe(0);
+    } finally { await runtime.dispose(); }
+    expect(cleanup).toBe(1);
+  });
+
+  test("kernel disposal cannot tear down the lender's replacement generation", async () => {
+    const runtime = createRuntime();
+    const kernel = await bootHarness({ runtime, plugins: [], baseUrl });
+    let cleanup = 0;
+    try {
+      const lender = runtime.replace(internal + "registry/tools", {
+        apply(ctx: Context) { ctx.effect(() => () => { cleanup++; }); },
+      });
+      // Dispose while replacement is queued, before its generation is visible.
+      await Promise.all([lender, kernel.dispose()]);
+      expect(runtime.status(internal + "registry/tools")).toEqual({ generation: 2, phase: "active" });
+      expect(cleanup).toBe(0);
+    } finally {
+      await kernel.dispose();
+      await runtime.dispose();
+    }
+    expect(cleanup).toBe(1);
+  });
 });

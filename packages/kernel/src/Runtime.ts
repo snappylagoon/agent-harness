@@ -1,4 +1,4 @@
-import { createRuntime, type Runtime } from "@snappylagoon/core";
+import { createRuntime, type Runtime, type RuntimeLease } from "@snappylagoon/core";
 import { Context, type Plugin } from "@deepseek-ai/cordis";
 
 // One kernel owns these service names on a root. Other host effects are borrowed.
@@ -6,7 +6,7 @@ const roots = new WeakSet<Context>();
 const prefix = "@agent-harness/kernel/";
 
 type RuntimeOwner =
-  | { kind: "shared"; runtime: Runtime; ownership: "owned" | "borrowed"; ids: string[] }
+  | { kind: "shared"; runtime: Runtime; ownership: "owned" | "borrowed"; leases: RuntimeLease[] }
   | { kind: "legacy"; context: Context };
 
 export class KernelRuntime {
@@ -16,7 +16,7 @@ export class KernelRuntime {
   constructor(runtime?: Runtime | "legacy") {
     this.owner = runtime === "legacy"
       ? { kind: "legacy", context: new Context() }
-      : { kind: "shared", runtime: runtime ?? createRuntime(), ownership: runtime === undefined ? "owned" : "borrowed", ids: [] };
+      : { kind: "shared", runtime: runtime ?? createRuntime(), ownership: runtime === undefined ? "owned" : "borrowed", leases: [] };
     if (roots.has(this.context)) throw new Error("Cordis root already has a Harness kernel");
     roots.add(this.context);
   }
@@ -33,11 +33,11 @@ export class KernelRuntime {
       return;
     }
     const key = prefix + id;
-    if (owner.runtime.status(key) !== undefined) throw new Error(`Core runtime ID already owned: ${key}`);
-    // Core retains failed mounts so callers can retry. Include them in unwind.
-    owner.ids.push(key);
-    await owner.runtime.mount(key, plugin, config);
-    if (owner.runtime.status(key)?.phase !== "active") throw new Error(`Kernel service not active: ${id}`);
+    // Acquisition and failure cleanup are atomic in Core's ID lane. The lease
+    // is bound to this generation, even if the lender replaces the ID later.
+    const lease = await owner.runtime.acquire(key, plugin, config);
+    owner.leases.push(lease);
+    if (lease.status()?.phase !== "active") throw new Error(`Kernel service not active: ${id}`);
   }
 
   dispose(): Promise<void> {
@@ -48,8 +48,8 @@ export class KernelRuntime {
         if (owner.kind === "legacy") {
           await owner.context.fiber.dispose();
         } else {
-          for (const id of [...owner.ids].reverse()) {
-            try { await owner.runtime.unmount(id); } catch (error) { errors.push(error); }
+          for (const lease of [...owner.leases].reverse()) {
+            try { await lease.release(); } catch (error) { errors.push(error); }
           }
           if (owner.ownership === "owned") {
             try { await owner.runtime.dispose(); } catch (error) { errors.push(error); }

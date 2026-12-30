@@ -58,6 +58,8 @@ export const AuthError = z.strictObject({ ctl: z.literal("auth.error"), error: E
 
 export const Ping = z.strictObject({ ctl: z.literal("ping"), t: z.number().int() });
 export const Pong = z.strictObject({ ctl: z.literal("pong"), t: z.number().int() });
+/** Abort an in-flight request (including subscription setup) by request ID. */
+export const Cancel = z.strictObject({ ctl: z.literal("cancel"), id: RequestId });
 export const Unsubscribe = z.strictObject({ ctl: z.literal("unsubscribe"), sub: z.string().min(1) });
 export const Unsubscribed = z.strictObject({ ctl: z.literal("unsubscribed"), sub: z.string().min(1) });
 
@@ -79,11 +81,11 @@ export type GoodbyeReason = (typeof GoodbyeReason)[keyof typeof GoodbyeReason];
 
 export const Goodbye = z.strictObject({ ctl: z.literal("goodbye"), reason: z.enum([GoodbyeReason.ShuttingDown]) });
 
-export const ClientControl = z.discriminatedUnion("ctl", [AuthHello, Ping, Pong, Unsubscribe]);
+export const ClientControl = z.discriminatedUnion("ctl", [AuthHello, Ping, Pong, Unsubscribe, Cancel]);
 
 export const ServerControl = z.discriminatedUnion("ctl", [AuthOk, AuthError, Ping, Pong, Unsubscribed, Closed, Goodbye]);
 
-export const Control = z.discriminatedUnion("ctl", [AuthHello, AuthOk, AuthError, Ping, Pong, Unsubscribe, Unsubscribed, Closed, Goodbye]);
+export const Control = z.discriminatedUnion("ctl", [AuthHello, AuthOk, AuthError, Ping, Pong, Unsubscribe, Cancel, Unsubscribed, Closed, Goodbye]);
 
 
 export const ClientFrame = z.union([WsRequest, ClientControl]);

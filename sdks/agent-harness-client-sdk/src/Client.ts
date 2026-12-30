@@ -77,8 +77,15 @@ export function makeDownload(parts: DownloadParts): FileDownload {
   };
 }
 
-export function prepare(def: MethodDef, params: unknown): Record<string, unknown> {
+export function prepare(def: MethodDef, params: unknown, options: CallOptions = {}): Record<string, unknown> {
   const wire = toWire(def.params, params ?? {}) as Record<string, unknown>;
+  const shape = (def.params as unknown as { shape?: Record<string, unknown> }).shape;
+  if (shape !== undefined && "idempotency_key" in shape && options.idempotencyKey !== undefined) {
+    if (wire.idempotency_key !== undefined && wire.idempotency_key !== options.idempotencyKey) {
+      throw new AgentError({ code: CLIENT_ERROR_CODES.invalidParams, message: "Idempotency-Key and idempotency_key differ" });
+    }
+    wire.idempotency_key = options.idempotencyKey;
+  }
   const checked = def.params.safeParse(wire);
   if (!checked.success) {
     const issues = checked.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message }));
@@ -121,17 +128,17 @@ function operation(transport: Transport, def: MethodDef): (...args: unknown[]) =
     const body = rawBody ? (args[1] as UploadBody) : undefined;
     const options = ((rawBody ? args[2] : args[1]) ?? {}) as UploadOptions;
     if (def.stream !== undefined) {
-      return mapStream(def, transport.subscribe(def, prepare(def, params), options));
+      return mapStream(def, transport.subscribe(def, prepare(def, params, options), options));
     }
     if (def.rest?.response === "ndjson") {
       return (async function* lines() {
-        for await (const line of transport.lines(def, prepare(def, params), options)) {
+        for await (const line of transport.lines(def, prepare(def, params, options), options)) {
           yield fromWire(def.result, line);
         }
       })();
     }
     return (async () => {
-      const data = await transport.request(def, prepare(def, params), options, body);
+      const data = await transport.request(def, prepare(def, params, options), options, body);
       return def.rest?.response === "binary" ? data : fromWire(def.result, data);
     })();
   };
@@ -173,17 +180,21 @@ export function buildClient(transport: Transport): AgentClient {
   return client as AgentClient;
 }
 
-export function rawStreamOf(iterable: AsyncIterable<RawNotification>, signal?: AbortSignal): RawStream {
+export function rawStreamOf(iterable: AsyncIterable<RawNotification>, signal?: AbortSignal, onFinish?: () => void): RawStream {
   const iterator = iterable[Symbol.asyncIterator]();
   let cursor: string | null = null;
   let done = false;
+  const aborted = (): void => { void finish().catch(() => undefined); };
+  const detach = (): void => { signal?.removeEventListener("abort", aborted); onFinish?.(); };
   const finish = async (): Promise<void> => {
     if (!done) {
       done = true;
+      detach();
       await iterator.return?.();
     }
   };
-  signal?.addEventListener("abort", () => void finish(), { once: true });
+  if (signal?.aborted) void finish().catch(() => undefined);
+  else signal?.addEventListener("abort", aborted, { once: true });
   const stream: RawStream = {
     get cursor() {
       return cursor;
@@ -194,8 +205,10 @@ export function rawStreamOf(iterable: AsyncIterable<RawNotification>, signal?: A
       }
       try {
         const item = await iterator.next();
+        if (done) return { done: true, value: undefined };
         if (item.done === true) {
           done = true;
+          detach();
           return { done: true, value: undefined };
         }
         const gap = asGap(item.value.event);
@@ -205,11 +218,13 @@ export function rawStreamOf(iterable: AsyncIterable<RawNotification>, signal?: A
         }
         if (endsFeed(item.value.event)) {
           done = true;
+          detach();
           void iterator.return?.();
         }
         return { done: false, value: item.value };
       } catch (error) {
         done = true;
+        detach();
         throw toAgentError(error);
       }
     },

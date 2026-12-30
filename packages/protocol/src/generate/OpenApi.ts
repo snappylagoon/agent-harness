@@ -1,6 +1,6 @@
 import { restHasJsonBody, routeParams, type MethodDef, type RestRoute } from "../Method";
 import { METHOD_LIST } from "../methods/index";
-import { ERROR_TABLE } from "../wire/Errors";
+import { ERROR_TABLE, WireErrorCode } from "../wire/Errors";
 import { ErrorBody } from "../wire/Envelope";
 import { HEADER_IDEMPOTENCY_KEY, HEADER_PROTOCOL_VERSION, HEADER_REQUEST_ID, PROTOCOL_VERSION, protocolRange } from "../wire/Version";
 import { SHUTDOWN_PATH } from "../wire/Prefixes";
@@ -53,7 +53,10 @@ function errorResponses(method: MethodDef, authenticated: boolean): Record<strin
       byStatus.set(status, (byStatus.get(status) ?? new Set()).add(code));
     }
   };
-  put("invalid_params");
+  put(WireErrorCode.InvalidParams);
+  put(WireErrorCode.ProtocolVersionUnsupported);
+  if (method.rest !== undefined && (restHasJsonBody(method.rest.verb) || method.rest.body === "raw")) put(WireErrorCode.PayloadTooLarge);
+  if (method.rest !== undefined && restHasJsonBody(method.rest.verb) && method.rest.body !== "raw") put(WireErrorCode.UnsupportedMediaType);
   if (authenticated) {
     put("unauthenticated");
     put("forbidden_scope");

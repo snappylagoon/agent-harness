@@ -169,7 +169,7 @@ class RestTransport implements Transport {
 
   async request(def: MethodDef, wire: Record<string, unknown>, options: UploadOptions, body?: UploadBody): Promise<unknown> {
     if (def.rest === undefined && def.transport === "ws") {
-      return this.hub.request(def.method, wire);
+      return this.hub.request(def.method, wire, undefined, options.signal);
     }
     const response = await this.fetchMethod(def, wire, options, body);
     if (!response.ok) {

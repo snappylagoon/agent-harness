@@ -1,4 +1,4 @@
-import { ClosedReasonCode, PROTOCOL_MAX_VERSION, PROTOCOL_MIN_VERSION, WS_SUBPROTOCOL, WireErrorCode, WsCloseCode, frameKind } from "@agent-harness/protocol/transport";
+import { ClosedReasonCode, PROTOCOL_MAX_VERSION, PROTOCOL_MIN_VERSION, WS_SUBPROTOCOL, WireErrorCode, WsCloseCode, AuthOk, AuthError, ServerFrame, SubscriptionResult, frameKind } from "@agent-harness/protocol/transport";
 import type { ErrorBody, MethodDef } from "@agent-harness/protocol/transport";
 
 import { AgentError, CLIENT_ERROR_CODES, toAgentError } from "./AgentError";
@@ -36,6 +36,8 @@ export type SocketOptions = {
   readonly helloTimeoutMs?: number;
 };
 
+// Feature advertisement can grow independently; it is not consumed by this transport.
+const HelloOk = AuthOk.omit({ features: true }).loose();
 const OPEN = 1;
 const DEFAULT_MAX_QUEUE = 1000;
 const DEFAULT_CLIENT = { name: "@agent-harness/client-sdk", version: "0.1.0" } as const;
@@ -43,10 +45,18 @@ const DEFAULT_CLIENT = { name: "@agent-harness/client-sdk", version: "0.1.0" } a
 type Live = {
   readonly ws: WebSocketLike;
   lastSeen: number;
+  serverHeartbeat?: number;
   heartbeat: ReturnType<typeof setInterval> | null;
 };
 
+type Connection =
+  | { readonly kind: "idle" }
+  | { readonly kind: "closed" }
+  | { readonly kind: "opening"; readonly promise: Promise<Live>; readonly abort: AbortController }
+  | { readonly kind: "ready"; readonly promise: Promise<Live>; readonly live: Live };
+
 type Pending = {
+  readonly cleanup: () => void;
   readonly resolve: (value: unknown) => void;
   readonly reject: (error: AgentError) => void;
   readonly onResult: ((result: { sub: string; cursor: string }) => void) | undefined;
@@ -77,10 +87,24 @@ function closeError(code: number, reason: string): AgentError {
   return new AgentError({ code: CLIENT_ERROR_CODES.network, message: `The socket closed (${code})${reason === "" ? "" : `: ${reason}`}` });
 }
 
+function abortable<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (signal === undefined) return work;
+  return new Promise((resolve, reject) => {
+    const aborted = (): void => reject(toAgentError(signal.reason ?? new DOMException("Aborted", "AbortError")));
+    if (signal.aborted) aborted();
+    else signal.addEventListener("abort", aborted, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", aborted));
+  });
+}
+
 export class SocketHub {
-  private connecting: Promise<Live> | null = null;
-  private live: Live | null = null;
+  private connection: Connection = { kind: "idle" };
+
+  private get live(): Live | null {
+    return this.connection.kind === "ready" ? this.connection.live : null;
+  }
   private nextId = 1;
+  private authority: string | null = null;
   private readonly pending = new Map<number, Pending>();
   private readonly listeners = new Map<string, Listener>();
   private readonly runs = new Set<Run>();
@@ -104,28 +128,59 @@ export class SocketHub {
   async close(): Promise<void> {
     await Promise.all([...this.runs].map((run) => run.close()));
     this.shutdown(new AgentError({ code: CLIENT_ERROR_CODES.aborted, message: "The client was closed" }));
+    this.connection = { kind: "closed" };
   }
 
   connect(): Promise<Live> {
-    this.connecting ??= this.open().catch((error: unknown) => {
-      this.connecting = null;
+    if (this.connection.kind === "closed") return Promise.reject(new AgentError({ code: CLIENT_ERROR_CODES.aborted, message: "The client was closed" }));
+    if (this.connection.kind !== "idle") return this.connection.promise;
+    const abort = new AbortController();
+    const promise = this.open(abort.signal).then((live) => {
+      if (this.connection.kind !== "opening" || this.connection.abort !== abort) {
+        live.ws.close();
+        throw new AgentError({ code: CLIENT_ERROR_CODES.aborted, message: "The connection was cancelled" });
+      }
+      if (live.ws.readyState !== OPEN) throw new AgentError({ code: CLIENT_ERROR_CODES.network, message: "The socket closed during authentication" });
+      this.connection = { kind: "ready", promise, live };
+      this.startHeartbeat(live, live.serverHeartbeat);
+      return live;
+    }).catch((error: unknown) => {
+      if (this.connection.kind === "opening" && this.connection.abort === abort) this.connection = { kind: "idle" };
       throw error;
     });
-    return this.connecting;
+    this.connection = { kind: "opening", promise, abort };
+    return promise;
   }
 
-  async request(method: string, params: Record<string, unknown>, onResult?: (result: { sub: string; cursor: string }) => void): Promise<unknown> {
-    const live = await this.connect();
+  async request(method: string, params: Record<string, unknown>, onResult?: (result: { sub: string; cursor: string }) => void, signal?: AbortSignal): Promise<unknown> {
+    if (signal?.aborted) throw new AgentError({ code: CLIENT_ERROR_CODES.aborted, message: "The call was aborted" });
+    const live = await abortable(this.connect(), signal);
     if (this.live !== live) {
       throw new AgentError({ code: CLIENT_ERROR_CODES.network, message: "The socket dropped" });
     }
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject, onResult });
+      const aborted = (): void => {
+        this.pending.delete(id);
+        cleanup();
+        this.sendControl({ ctl: "cancel", id });
+        reject(new AgentError({ code: CLIENT_ERROR_CODES.aborted, message: "The call was aborted" }));
+      };
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        cleanup();
+        this.sendControl({ ctl: "cancel", id });
+        reject(new AgentError({ code: CLIENT_ERROR_CODES.network, message: "The server did not answer the request" }));
+      }, this.options.helloTimeoutMs ?? 10_000);
+      const cleanup = (): void => { clearTimeout(timer); signal?.removeEventListener("abort", aborted); };
+      if (signal?.aborted) { aborted(); return; }
+      signal?.addEventListener("abort", aborted, { once: true });
+      this.pending.set(id, { resolve, reject, onResult, cleanup });
       try {
         live.ws.send(JSON.stringify({ id, method, params }));
       } catch (error) {
         this.pending.delete(id);
+        cleanup();
         reject(toAgentError(error));
       }
     });
@@ -153,12 +208,13 @@ export class SocketHub {
     }
   }
 
-  private async open(): Promise<Live> {
+  private async open(signal: AbortSignal): Promise<Live> {
     const Ctor = this.options.WebSocket ?? (globalThis as { WebSocket?: WebSocketConstructor }).WebSocket;
     if (Ctor === undefined) {
       throw new AgentError({ code: CLIENT_ERROR_CODES.unsupported, message: "No WebSocket available: pass `WebSocket` to createClient" });
     }
-    const token = await this.options.token();
+    const token = await abortable(this.options.token(), signal);
+    signal.throwIfAborted();
     const url = typeof this.options.url === "function" ? this.options.url() : this.options.url;
     return new Promise<Live>((resolve, reject) => {
       const ws = new Ctor(url, WS_SUBPROTOCOL);
@@ -169,6 +225,7 @@ export class SocketHub {
         if (!authenticated && !failed) {
           failed = true;
           clearTimeout(helloTimer);
+          signal.removeEventListener("abort", cancelled);
           reject(error);
           try {
             ws.close();
@@ -177,7 +234,12 @@ export class SocketHub {
         }
       };
       const helloTimer = setTimeout(() => fail(new AgentError({ code: CLIENT_ERROR_CODES.network, message: "The server did not answer auth.hello" })), this.options.helloTimeoutMs ?? 10_000);
+      const cancelled = (): void => fail(toAgentError(signal.reason));
+      signal.addEventListener("abort", cancelled, { once: true });
+      if (signal.aborted) { cancelled(); return; }
       ws.addEventListener("open", () => {
+        if (failed || signal.aborted) return;
+        try {
         ws.send(
           JSON.stringify({
             ctl: "auth.hello",
@@ -186,21 +248,40 @@ export class SocketHub {
             client: this.options.clientInfo ?? DEFAULT_CLIENT,
           }),
         );
+        } catch (error) { fail(toAgentError(error)); }
       });
       ws.addEventListener("message", ((event: { data: unknown }) => {
+        if (failed || signal.aborted || (authenticated && this.live !== live)) return;
         live.lastSeen = Date.now();
         let frame: Record<string, unknown>;
         try {
-          frame = JSON.parse(String(event.data)) as Record<string, unknown>;
+          const value = JSON.parse(String(event.data));
+          const parsed = authenticated ? ServerFrame.safeParse(value) : (value?.ctl === "auth.ok" ? HelloOk.safeParse(value) : AuthError.safeParse(value));
+          if (!parsed.success) throw new Error("Invalid server frame");
+          frame = parsed.data as Record<string, unknown>;
         } catch {
+          const error = new AgentError({ code: CLIENT_ERROR_CODES.badResponse, message: "Invalid server frame" });
+          if (authenticated) this.dropped(live, error);
+          else fail(error);
           return;
         }
         if (!authenticated) {
           if (frame.ctl === "auth.ok") {
+            if (frame.protocol !== PROTOCOL_MIN_VERSION) {
+              fail(new AgentError({ code: WireErrorCode.ProtocolVersionUnsupported, message: "Unsupported server protocol" }));
+              return;
+            }
+            const caller = frame.caller as { id: string; kind: string };
+            const authority = JSON.stringify([frame.tenant, caller.kind, caller.id]);
+            if (this.authority !== null && this.authority !== authority) {
+              fail(new AgentError({ code: WireErrorCode.ForbiddenScope, message: "The authenticated identity changed; create a new client" }));
+              return;
+            }
+            this.authority = authority;
             authenticated = true;
             clearTimeout(helloTimer);
-            this.live = live;
-            this.startHeartbeat(live, (frame.limits as { heartbeat_seconds?: number } | undefined)?.heartbeat_seconds);
+            signal.removeEventListener("abort", cancelled);
+            live.serverHeartbeat = (frame.limits as { heartbeat_seconds?: number } | undefined)?.heartbeat_seconds;
             resolve(live);
           } else if (frame.ctl === "auth.error") {
             fail(AgentError.fromBody(frame.error as ErrorBody));
@@ -218,6 +299,7 @@ export class SocketHub {
         }
       }) as (event: never) => void);
       ws.addEventListener("error", () => {
+        if (!authenticated) fail(new AgentError({ code: CLIENT_ERROR_CODES.network, message: "The socket failed to open" }));
       });
     });
   }
@@ -244,10 +326,18 @@ export class SocketHub {
           return;
         }
         this.pending.delete(frame.id as number);
+        entry.cleanup();
         if ("error" in frame) {
           entry.reject(AgentError.fromBody(frame.error as ErrorBody));
         } else {
-          entry.onResult?.(frame.result as { sub: string; cursor: string });
+          if (entry.onResult !== undefined) {
+            const parsed = SubscriptionResult.safeParse(frame.result);
+            if (!parsed.success) {
+              entry.reject(new AgentError({ code: CLIENT_ERROR_CODES.badResponse, message: "Invalid subscription response" }));
+              return;
+            }
+            entry.onResult(parsed.data);
+          }
           entry.resolve(frame.result);
         }
         return;
@@ -272,17 +362,14 @@ export class SocketHub {
   }
 
   dropLive(): void {
-    if (this.live !== null) {
-      this.dropped(this.live, new AgentError({ code: CLIENT_ERROR_CODES.network, message: "The endpoint changed" }));
-    }
+    this.shutdown(new AgentError({ code: CLIENT_ERROR_CODES.network, message: "The endpoint changed", details: { reason: "endpoint_changed" } }));
   }
 
   private dropped(live: Live, error: AgentError): void {
     if (this.live !== live) {
       return;
     }
-    this.live = null;
-    this.connecting = null;
+    this.connection = { kind: "idle" };
     if (live.heartbeat !== null) {
       clearInterval(live.heartbeat);
     }
@@ -295,6 +382,7 @@ export class SocketHub {
     const listeners = [...this.listeners.values()];
     this.listeners.clear();
     for (const entry of pending) {
+      entry.cleanup();
       entry.reject(error);
     }
     for (const listener of listeners) {
@@ -307,7 +395,11 @@ export class SocketHub {
       const live = this.live;
       this.dropped(live, error);
     }
-    this.connecting = null;
+    if (this.connection.kind === "opening") {
+      const opening = this.connection;
+      this.connection = { kind: "idle" };
+      opening.abort.abort(error);
+    }
   }
 }
 
@@ -328,6 +420,8 @@ class Run implements RawStream, Listener {
   private wake: ((outcome: Outcome) => void) | null = null;
   private cancelSleep: (() => void) | null = null;
   private readonly resumable: boolean;
+  private readonly stop = new AbortController();
+  private detachAbort: () => void = () => {};
 
   constructor(
     private readonly hub: SocketHub,
@@ -339,11 +433,13 @@ class Run implements RawStream, Listener {
     this.onReconnected = options.onReconnected;
     this.maxQueue = options.maxQueue !== undefined && options.maxQueue >= 1 ? Math.floor(options.maxQueue) : DEFAULT_MAX_QUEUE;
     this.resumable = "after" in ((def.params as unknown as { shape?: Record<string, unknown> }).shape ?? {});
+    const aborted = (): void => { void this.close(); };
+    this.detachAbort = () => signal?.removeEventListener("abort", aborted);
     if (signal?.aborted === true) {
       this.advance({ kind: "stop" });
       this.finish(null);
     }
-    signal?.addEventListener("abort", () => void this.close(), { once: true });
+    if (!this.finished) signal?.addEventListener("abort", aborted, { once: true });
   }
 
   get cursor(): string | null {
@@ -424,6 +520,7 @@ class Run implements RawStream, Listener {
         return;
       case ClosedReasonCode.AccessLost:
       case ClosedReasonCode.Error:
+        this.queue.length = 0;
         this.wake?.({
           kind: "fail",
           error: frame.error === undefined ? new AgentError({ code: frame.reason, message: `The subscription ended: ${frame.reason}` }) : AgentError.fromBody(frame.error),
@@ -435,6 +532,7 @@ class Run implements RawStream, Listener {
   }
 
   onDrop(error: AgentError): void {
+    if (error.code === WireErrorCode.Unauthenticated || error.code === WireErrorCode.ForbiddenScope || error.details?.reason === "endpoint_changed") this.queue.length = 0;
     this.sub = null;
     this.wake?.({ kind: "drop", error });
   }
@@ -460,6 +558,8 @@ class Run implements RawStream, Listener {
       return;
     }
     this.finished = true;
+    this.detachAbort();
+    this.stop.abort();
     this.failure = error;
     if (this.waiter !== null && this.queue.length === 0) {
       const waiter = this.waiter;
@@ -523,7 +623,7 @@ class Run implements RawStream, Listener {
             }
             this.sub = result.sub;
             this.hub.listen(result.sub, this);
-          });
+          }, this.stop.signal);
           if (answer.head !== null && (this.head === null || answer.head > this.head)) {
             this.head = answer.head;
           }

@@ -47,6 +47,7 @@ function unwrap(outcome: unknown): unknown {
 
 class LocalTransport implements Transport {
   readonly kind = "local" as const;
+  private readonly streams = new Set<RawStream>();
 
   constructor(
     private readonly dispatch: Dispatch,
@@ -98,10 +99,19 @@ class LocalTransport implements Transport {
       throw new AgentError({ code: CLIENT_ERROR_CODES.unsupported, message: `${def.method}: this local client has no subscribe function` });
     }
     const caller = options.caller ?? this.options.caller;
-    return rawStreamOf(open({ method: def.method, params: wire, ...(caller === undefined ? {} : { caller }), ...(options.signal === undefined ? {} : { signal: options.signal }) }), options.signal);
+    let stream: RawStream | undefined;
+    stream = rawStreamOf(open({ method: def.method, params: wire, ...(caller === undefined ? {} : { caller }), ...(options.signal === undefined ? {} : { signal: options.signal }) }), options.signal, () => {
+      if (stream !== undefined) this.streams.delete(stream);
+    });
+    if (!options.signal?.aborted) this.streams.add(stream);
+    return stream;
   }
 
-  async close(): Promise<void> {}
+  async close(): Promise<void> {
+    const streams = [...this.streams];
+    this.streams.clear();
+    await Promise.all(streams.map((stream) => stream.close()));
+  }
 }
 
 export function createLocalClient(dispatch: Dispatch, options: LocalClientOptions = {}): AgentClient {

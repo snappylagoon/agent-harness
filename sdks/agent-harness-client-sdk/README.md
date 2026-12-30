@@ -56,3 +56,31 @@ resolution and local, remote and fake runtime calls.
 - Keep the client browser-safe: no React, Bun, Node builtins, ORM or engine source.
 - Treat the protocol and OpenRouter shapes as inlined into the release; do not add them as runtime
   dependencies of the installed package.
+
+## Wave 11B lifecycle
+
+The network transport imports the explicit browser-safe protocol transport entry.
+A connection moves idle → opening → ready; close ends it permanently. Endpoint
+replacement cancels an opening attempt and fences late frames from the old socket.
+A shared socket keeps sibling streams alive when one setup is cancelled. Pending
+setup requests have a bounded response wait and send `{ctl:"cancel",id}` on abort
+or timeout. Closing an admitted stream sends unsubscribe and releases its owner.
+After access loss the stream drops queued events and reports the server error.
+Reconnect keeps existing bounded backoff and resumes after the received cursor;
+queue overflow retains the existing gap marker, which requires consumer refetch.
+These are transport cursors, not Wave 11A durable permission-bound storage cursors.
+
+Focused offline checks for Astra, from the Harness root:
+
+```sh
+bun test apps/agent-harness-api/tests/Wave11BWebSocket.test.ts sdks/agent-harness-client-sdk/tests/Wave11BWebSocket.test.ts
+```
+
+Abort signals are cooperative. They do not roll back completed business writes.
+Host machine credentials, tenant admission and session policy remain server-owned.
+
+Endpoint rebinding preserves a cursor for the same authenticated tenant and caller.
+It clears buffered events while reconnecting and rejects a different identity;
+create a new client for an intentional account or tenant switch. Tokens may rotate
+for the same identity. The SDK never maps Genspire login tokens to Harness machine
+credentials.

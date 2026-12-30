@@ -1,4 +1,4 @@
-import { AuthHello, ClosedReasonCode, GoodbyeReason, METHODS, PROTOCOL_VERSION, WS_SUBPROTOCOL, WireErrorCode, WsCloseCode, frameKind, negotiate } from "@agent-harness/protocol";
+import { AuthHello, ClientControl, ClosedReasonCode, GoodbyeReason, METHODS, PROTOCOL_VERSION, WS_SUBPROTOCOL, WireErrorCode, WsCloseCode, frameKind, negotiate } from "@agent-harness/protocol";
 import type { MethodDef } from "@agent-harness/protocol";
 import type { ServerWebSocket } from "bun";
 
@@ -42,6 +42,8 @@ export type WsData = {
   lastSeen: number;
   readonly subs: Map<string, AbortController>;
   readonly presence: Set<string>;
+  readonly inflight: Map<string | number, AbortController>;
+  readonly subscriptionRequests: Map<string | number, string>;
   readonly timers: ReturnType<typeof setTimeout>[];
 };
 
@@ -87,10 +89,20 @@ export function createWebSocketHandlers(deps: WsDeps) {
       abort.abort();
     }
     ws.data.subs.clear();
+    for (const abort of ws.data.inflight.values()) abort.abort();
+    ws.data.inflight.clear();
+    ws.data.subscriptionRequests.clear();
     for (const clientId of ws.data.presence) {
       deps.host.removePresence(clientId);
     }
     ws.data.presence.clear();
+  }
+
+  function removeSub(ws: Socket, sub: string): void {
+    ws.data.subs.delete(sub);
+    for (const [id, owned] of ws.data.subscriptionRequests) {
+      if (owned === sub) ws.data.subscriptionRequests.delete(id);
+    }
   }
 
   async function hello(ws: Socket, text: string): Promise<void> {
@@ -189,60 +201,70 @@ export function createWebSocketHandlers(deps: WsDeps) {
         send(ws, { ctl: "closed", sub, reason: ClosedReasonCode.Error, error: errorFrame(error) });
       }
     } finally {
-      ws.data.subs.delete(sub);
+      removeSub(ws, sub);
       void events.return(undefined).catch(() => undefined);
     }
   }
 
-  async function subscribe(ws: Socket, id: string | number, method: MethodDef, params: unknown, caller: ApiCaller): Promise<void> {
+  async function subscribe(ws: Socket, id: string | number, method: MethodDef, params: unknown, caller: ApiCaller, abort: AbortController): Promise<void> {
     if (ws.data.subs.size >= options.maxSubscriptions) {
       send(ws, { id, error: errorFrame(new ApiError(WireErrorCode.TooManySubscriptions, `a connection may hold ${options.maxSubscriptions} subscriptions`)) });
       return;
     }
-    const abort = new AbortController();
     const sub = `s_${++nextSub}`;
     ws.data.subs.set(sub, abort);
+    ws.data.subscriptionRequests.set(id, sub);
     try {
       const started = await deps.dispatch.subscribe({ method: method.method, params, caller, signal: abort.signal });
       if (abort.signal.aborted || ws.data.conn.kind !== "authenticated") {
         abort.abort();
         void started.events.return(undefined).catch(() => undefined);
-        ws.data.subs.delete(sub);
+        removeSub(ws, sub);
         return;
       }
       send(ws, { id, result: { sub, cursor: started.cursor } });
       void pump(ws, sub, started.events, abort, started.cursor);
     } catch (error) {
-      ws.data.subs.delete(sub);
-      if (ws.data.conn.kind === "authenticated") {
+      removeSub(ws, sub);
+      if (!abort.signal.aborted && ws.data.conn.kind === "authenticated") {
         send(ws, { id, error: errorFrame(error) });
       }
     }
   }
 
   async function request(ws: Socket, caller: ApiCaller, frame: { id: string | number; method: string; params: unknown }): Promise<void> {
-    const method = Object.hasOwn(METHODS, frame.method) ? (METHODS as unknown as Record<string, MethodDef>)[frame.method] : undefined;
-    if (method?.stream !== undefined) {
-      return await subscribe(ws, frame.id, method, frame.params, caller);
-    }
-    if (method !== undefined && method.transport === "rest") {
-      send(ws, { id: frame.id, error: errorFrame(new ApiError(WireErrorCode.MethodNotAllowed, `${method.method} is a REST method`, { method: method.method })) });
+    if (ws.data.inflight.has(frame.id) || ws.data.subscriptionRequests.has(frame.id)) {
+      send(ws, { id: frame.id, error: errorFrame(new ApiError(WireErrorCode.InvalidParams, "a request with this ID is already in flight")) });
       return;
     }
-    const end = deps.requests?.begin(`ws ${frame.method}`, true);
-    const output = await deps.dispatch({ method: frame.method, params: frame.params, caller }).finally(() => end?.());
-    const clientId = output.ok && frame.method === "presence.set" ? (frame.params as { client_id?: unknown }).client_id : undefined;
-    if (typeof clientId === "string") {
-      if (ws.data.conn.kind === "authenticated") {
-        ws.data.presence.add(clientId);
-      } else {
-        deps.host.removePresence(clientId);
+    const abort = new AbortController();
+    ws.data.inflight.set(frame.id, abort);
+    try {
+      const method = Object.hasOwn(METHODS, frame.method) ? (METHODS as unknown as Record<string, MethodDef>)[frame.method] : undefined;
+      if (method?.stream !== undefined) {
+        return await subscribe(ws, frame.id, method, frame.params, caller, abort);
       }
+      if (method !== undefined && method.transport === "rest") {
+        send(ws, { id: frame.id, error: errorFrame(new ApiError(WireErrorCode.MethodNotAllowed, `${method.method} is a REST method`, { method: method.method })) });
+        return;
+      }
+      const end = deps.requests?.begin(`ws ${frame.method}`, true);
+      const output = await deps.dispatch({ method: frame.method, params: frame.params, caller, signal: abort.signal }).finally(() => end?.());
+      const clientId = output.ok && frame.method === "presence.set" ? (frame.params as { client_id?: unknown }).client_id : undefined;
+      if (typeof clientId === "string") {
+        if (ws.data.conn.kind === "authenticated") {
+          ws.data.presence.add(clientId);
+        } else {
+          deps.host.removePresence(clientId);
+        }
+      }
+      if (abort.signal.aborted || ws.data.conn.kind !== "authenticated") {
+        return;
+      }
+      send(ws, output.ok ? { id: frame.id, result: output.data } : { id: frame.id, error: output.error });
+    } finally {
+      if (ws.data.inflight.get(frame.id) === abort) ws.data.inflight.delete(frame.id);
     }
-    if (ws.data.conn.kind !== "authenticated") {
-      return;
-    }
-    send(ws, output.ok ? { id: frame.id, result: output.data } : { id: frame.id, error: output.error });
   }
 
   async function revalidate(ws: Socket): Promise<void> {
@@ -301,7 +323,19 @@ export function createWebSocketHandlers(deps: WsDeps) {
       return await request(ws, caller, { id: frame["id"] as string | number, method: frame["method"], params });
     }
     if (kind === "control") {
+      const checked = ClientControl.safeParse(frame);
+      if (!checked.success || checked.data.ctl === "auth.hello") return close(ws, WsCloseCode.MalformedFrame, "invalid control frame");
       switch (frame["ctl"]) {
+        case "cancel": {
+          const id = frame["id"] as string | number;
+          const admitted = ws.data.subscriptionRequests.get(id);
+          const abort = ws.data.inflight.get(id) ?? (admitted === undefined ? undefined : ws.data.subs.get(admitted));
+          abort?.abort();
+          for (const [sub, owner] of ws.data.subs) {
+            if (owner === abort) removeSub(ws, sub);
+          }
+          return;
+        }
         case "ping":
           send(ws, { ctl: "pong", t: frame["t"] });
           return;
@@ -315,7 +349,7 @@ export function createWebSocketHandlers(deps: WsDeps) {
             return;
           }
           abort.abort();
-          ws.data.subs.delete(sub);
+          removeSub(ws, sub);
           send(ws, { ctl: "unsubscribed", sub });
           return;
         }
@@ -377,7 +411,7 @@ export function createWebSocketHandlers(deps: WsDeps) {
         sockets.delete(ws);
       },
     },
-    newData: (): WsData => ({ id: ++nextConnection, conn: WS_START, lastSeen: Date.now(), subs: new Map(), presence: new Set(), timers: [] }),
+    newData: (): WsData => ({ id: ++nextConnection, conn: WS_START, lastSeen: Date.now(), subs: new Map(), presence: new Set(), inflight: new Map(), subscriptionRequests: new Map(), timers: [] }),
     goodbye(): void {
       for (const ws of sockets) {
         send(ws, { ctl: "goodbye", reason: GoodbyeReason.ShuttingDown });

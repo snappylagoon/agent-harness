@@ -48,3 +48,15 @@ test("REST validation and error envelope use the dispatcher contract", async () 
   expect(await response.json()).toMatchObject({ ok: false, error: { code: WireErrorCode.InvalidParams } });
   expect(calls).toBe(0);
 });
+
+test("write scope does not bypass the host resource policy or change authenticated identity", async () => {
+  const calls: unknown[] = [];
+  const host = { tenant: "one", updateSession: async (input: unknown) => {
+    calls.push(input);
+    throw { code: "session_forbidden", message: "member is read only" };
+  } } as unknown as IHost;
+  const caller = { caller: { id: "reader", kind: "user" }, tenant: "one", scopes: ["sessions:write"] } as const;
+  const result = await createDispatcher(host)({ method: "sessions.update", params: { session_id: "s1", title: "denied" }, caller: caller as never });
+  expect(result).toMatchObject({ ok: false, status: 403, error: { code: "session_forbidden" } });
+  expect(calls).toEqual([{ caller: caller.caller, sessionId: "s1", title: "denied" }]);
+});

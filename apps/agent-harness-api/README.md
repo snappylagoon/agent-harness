@@ -32,3 +32,10 @@ Storage acceptance remains separate: transactional receipts, authorized replay,
 permission generations, retention, resync and file lifecycle need the Wave 11A
 storage adapters and disposable database tests. Transport fixtures do not prove
 those guarantees or Genspire production authorization.
+
+WebSocket cancellation uses `{ctl:"cancel",id}` while a request or subscription
+setup is in flight, then `{ctl:"unsubscribe",sub}` after subscription admission.
+Disconnect aborts both sets of owned work. Feature bindings receive an abort
+signal; cancellation never promises to undo an already committed mutation.
+Strict control-frame validation rejects malformed cancellation. Existing token
+revalidation, tenant admission and resource policies remain in force.

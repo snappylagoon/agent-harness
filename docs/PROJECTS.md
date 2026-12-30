@@ -9,7 +9,7 @@ Contents: [What a project is](#what-a-project-is), [Configuration](#configuratio
 - **One or many repos.** A project holds any number of repos from the start. A repo is a folder on the machine the engine runs on: `linked` (an existing folder, used where it is, never moved, copied or deleted) or `cloned` (made by `git clone` under the project's own folder). Its kind is `git` (a working tree) or `folder` (anything else).
 - **A folder of its own.** Each project has `<projects base>/<slug>/` (see Configuration) with `workspaces/`, `repos/` and `scratch/`.
 - **A kind.** `coding` when any repo is git, else `folder`; recomputed on every change to the repos, or pinned.
-- **Four tables of their own**, in `packages/storage/src/orm/mikro/EntitiesProjects.ts` (no foreign keys, no new columns on an old table, so `createSchema` adds them to an existing store): `projects` (`tenant`, `owner_id`, `name`, `slug`, `kind`, `root_path`), `project_repos` (`project_id`, `name`, `path`, `source`, `kind`, `position`, `detected`), `session_projects` (`session_id`, `project_id`, `workspace`) and `project_people` (`project_id`, `person`, `role`). The table is `project_people`, not `project_members`, and there is no team column. The columns are in `docs/STORAGE.md`.
+- **Project state tables**, in `packages/storage/src/orm/mikro/EntitiesProjects.ts` (no foreign keys, no new columns on an old table, so `createSchema` adds them to an existing store): `projects` (`tenant`, `owner_id`, `name`, `slug`, `kind`, `root_path`), `project_repos` (`project_id`, `name`, `path`, `source`, `kind`, `position`, `detected`), `session_projects` (`session_id`, `project_id`, `workspace`) and `project_people` (`project_id`, `person`, `role`). The table is `project_people`, not `project_members`, and there is no team column. The columns are in `docs/STORAGE.md`.
 - **Owner and access.** `owner_id` and `tenant` are on the project. Who may view or change it goes through the `IAccessPolicy` port (`canProject`), extended with the project's people (see "The projects service").
 - **One home for the wire strings.** `packages/core/src/Projects.ts` holds `ProjectKind` (`folder`, `coding`), `ProjectRepoSource` (`linked`, `cloned`), `ProjectRepoKind` (`git`, `folder`), `ProjectRole` (`owner`, `editor`, `viewer`), `ForgeId` (`github`, `gitlab`, `bitbucket`) and `PROJECTS_ENV`. Code imports them; the guards reject a stray literal.
 
@@ -74,6 +74,7 @@ A folder git does not know (not a repo, a bare repo) is left to `folder`; with g
 | `create(caller, { name, repos? })` | the row, the folder and the repos, in order. A refused repo path leaves nothing behind |
 | `add(caller, { path })` | one call: a project named for the folder, with that folder as its one repo |
 | `get`, `list`, `update`, `remove` | read, list (only what the caller may view), rename and pin a kind, remove |
+| `rename(caller, id, { name, operationId, expectedUpdatedAt })` | database-only rename with CAS and a durable, authorized retry receipt; see below |
 | `addRepo(caller, id, { path? , url?, name? })`, `removeRepo(caller, id, repo, { force? })`, `listRepos`, `redetect` | the repos of one project: `addRepo` links a `path` or clones a `url` (exactly one) |
 | `listPeople`, `addPerson(caller, id, { person, role? })`, `removePerson` | the people of one project and their roles |
 
@@ -352,3 +353,62 @@ Off by default: a session is its owner's (`OwnerOnly`). With the deployment sett
 | not in the project | no | no | no |
 
 The session's own owner keeps every right. An unbound session stays owner-only whatever the roles. A sub-agent's session is read by whoever reads its root (View only, up to 16 levels). Deleting a bound session publishes `session.deleted` with its `project_id`, so the members of that project (under this policy) get the tombstone as well as the owner; an unbound session's tombstone is the owner's only ([EVENT_BUS.md](EVENT_BUS.md)). A person who may not view a session gets `session_not_found`, never `session_forbidden`; one who may view but not run gets `session_forbidden`. The roles are read from the project's people and its owner and kept for 2 seconds in the host (`ProjectRoleIndex`; the host drops them at once when it changes people or projects itself). Adding, re-roling or removing a person (`project.people_changed`) and binding or unbinding a session (`session.project_changed`) refresh the app's sessions and tree. The app shows a short owner label on a sidebar session row whose owner is not the current person (`meta.whoami`). See `docs/AUTH.md` ("Session access by project role") for the policy and resolver.
+
+## Transactional rename receipts (Wave 11A)
+
+`ProjectService.rename` is a Harness-owned service operation exported through
+`@agent-harness/sessions/services`. Its `RenameProjectInput` and
+`ProjectRenameReceipt` types are exported by `@agent-harness/sessions`.
+The host supplies the authenticated `AiCaller` and trusted tenant in service
+options. Commands supply only a name, operation ID and expected `updatedAt`.
+No remote user/principal mapping is inferred from those fields.
+
+This path does no folder, pin-file, git, upload or network work. The caller owns
+one unit per request, invokes commands sequentially in that unit, and commits or
+rolls back before returning success. Missing receipt or after-commit support
+fails closed. Name length is bounded at 200 characters; operation IDs accept
+1–128 ASCII letters/digits plus `.`, `_`, `:` and `-` after the first character.
+
+The service resolves the project inside its configured tenant, locks it, and
+then applies the existing view/admin policy with current project people. A
+viewer cannot rename. Editor/owner rights follow the existing project policy.
+Membership service authorization and membership repository writes take the same
+project-row lock, so revocation and protected renames serialize. PostgreSQL uses
+a row lock; local SQLite/libSQL keep their existing serialized connection lease
+and write transaction. No nested unit is acquired. Existing session-role rules
+remain separate from project metadata rights.
+
+| State/event | Result |
+| --- | --- |
+| Authorized new key, matching revision | CAS name and monotonically advance `updatedAt`; persist receipt and `ProjectUpdated` event in one savepoint |
+| Authorized matching retry | Return the original name, revision and event ID, even after later edits; append and wake nothing |
+| No view/admin permission, including after revocation | Refuse before receipt lookup |
+| Stale revision | `project_conflict` with the authorized `latestUpdatedAt` for refetch |
+| Changed payload or expired key | `project_conflict`; no mutation |
+| Receipt/event write failure | Roll back the command savepoint, including if its caller catches the error |
+| Outer unit commit | Existing transactional event log becomes durable; after-commit wake runs |
+| Outer unit rollback | No rename, receipt, event or wake survives |
+
+`project_rename_receipts` keys bind tenant, project, caller ID, caller kind and
+operation ID. SHA-256 fingerprints include the original name (before trimming)
+and expected revision as well as that scope and operation kind. The retry window
+is seven days, using the unit clock. Old receipts remain recorded and old keys
+are rejected; no automatic deletion resets operation identity. Receipts contain
+no project filesystem path. A receipt is provisional until the outer unit commits.
+The event ID correlates the precise mutation; it is not a scoped replay cursor.
+
+The implementation is in the existing sessions project service and MikroORM
+project repository. The additive table is registered with `PROJECTS_ENTITIES`;
+existing provider schema setup creates missing tables, with historical migrations
+unchanged. No migration or database operation was executed during implementation.
+Tests authored in `packages/storage/tests/ProjectRenames.test.ts` target disposable
+local libSQL and SQLite stores; tests and typechecks remain unexecuted in this
+implementation session. Astra owns verification, including PostgreSQL row-lock
+races, prior-schema upgrades, provider lock failures and crash/reopen recovery.
+
+This service slice does not add a protocol, HTTP, SDK or UI route, or alter the
+legacy `update` method. Host transport admission and receipt envelopes are the
+next integration step. Shared reusable data/file package placement, scoped
+ordered replay/snapshot cursors, other record commands, file recovery and a
+retention/cleanup policy remain Wave 11A work. No shared-data package dependency
+is needed for this Harness-owned rename path.

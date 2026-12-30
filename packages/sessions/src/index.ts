@@ -88,7 +88,7 @@ export type { ISessionAgentRepository } from "./repositories/SessionAgents";
 export type { ISessionViewRepository } from "./repositories/SessionViews";
 export type { IHarnessSessionRepository, HarnessSessionIdentity, HarnessSessionCoverage } from "./repositories/HarnessSessions";
 export type { IIssueRepository, IssueFilter } from "./repositories/Issues";
-export type { IProjectPersonRepository, IProjectRepository, ISessionProjectRepository } from "./repositories/Projects";
+export type { IProjectPersonRepository, IProjectRepository, ISessionProjectRepository, RenameProjectInput, ProjectRenameReceipt } from "./repositories/Projects";
 export type { ISessionFolderRepository } from "./repositories/SessionFolders";
 export type { ISessionSettingsRepository } from "./repositories/SessionSettings";
 export { ConfigLayer, emitConfigChange } from "./Hooks";

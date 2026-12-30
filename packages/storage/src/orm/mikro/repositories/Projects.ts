@@ -6,6 +6,7 @@ import { ProjectEntity, ProjectPersonEntity, ProjectRepoEntity, SessionProjectEn
 import type { MikroUnit } from "../Unit";
 import { MikroIssueRepository } from "./Issues";
 import { emitEvent } from "./Emit";
+import { renameProjectOnce } from "./ProjectRenames";
 
 async function removeBinding(unit: MikroUnit, binding: SessionProject): Promise<void> {
   if ((await unit.delete(SessionProjectEntity, { sessionId: binding.sessionId, projectId: binding.projectId, workspace: binding.workspace })) > 0) {
@@ -50,6 +51,10 @@ export class MikroProjectRepository implements IProjectRepository {
     const changed = (await this.unit.race(ProjectEntity, { id, tenant, updatedAt: expectedUpdatedAt }, data)) > 0;
     if (changed) await emitEvent(this.unit, EventType.ProjectUpdated, id, { project_id: id, tenant, owner_id: project.ownerId });
     return changed;
+  }
+
+  renameOnce(...[project, caller, input]: Parameters<NonNullable<IProjectRepository["renameOnce"]>>) {
+    return renameProjectOnce(this.unit, project, caller, input);
   }
 
   async remove(tenant: string, id: string): Promise<void> {
@@ -125,6 +130,7 @@ export class MikroProjectPersonRepository implements IProjectPersonRepository {
   constructor(private readonly unit: MikroUnit) {}
 
   async add(person: ProjectPerson): Promise<void> {
+    await this.unit.one(ProjectEntity, { id: person.projectId }, "update");
     const changed = await this.unit.update(ProjectPersonEntity, { projectId: person.projectId, person: person.person }, { role: person.role });
     if (changed === 0) {
       await this.unit.insert(ProjectPersonEntity, person);
@@ -144,6 +150,7 @@ export class MikroProjectPersonRepository implements IProjectPersonRepository {
   }
 
   async remove(projectId: string, person: string): Promise<void> {
+    await this.unit.one(ProjectEntity, { id: projectId }, "update");
     if ((await this.unit.delete(ProjectPersonEntity, { projectId, person })) > 0) await this.emit(projectId, person, null, "removed");
   }
 }

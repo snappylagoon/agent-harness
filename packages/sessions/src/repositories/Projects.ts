@@ -1,4 +1,18 @@
+import type { AiCaller } from "@agent-harness/core";
 import type { Project, ProjectPerson, ProjectRepo, SessionProject } from "../records";
+
+export type RenameProjectInput = {
+  readonly operationId: string;
+  readonly expectedUpdatedAt: Date;
+  readonly name: string;
+};
+export type ProjectRenameReceipt = {
+  readonly projectId: string;
+  readonly operationId: string;
+  readonly name: string;
+  readonly updatedAt: Date;
+  readonly eventId: string;
+};
 
 export interface IProjectRepository {
   create(project: Project): Promise<void>;
@@ -6,6 +20,8 @@ export interface IProjectRepository {
   getBySlug(tenant: string, slug: string): Promise<Project | null>;
   list(tenant: string, ownerId?: string): Promise<readonly Project[]>;
   update(project: Project, expectedUpdatedAt: Date): Promise<boolean>;
+  /** Optional driver capability. Caller must hold the project lock and authorize in this unit. */
+  renameOnce?(project: Project, caller: AiCaller, input: RenameProjectInput): Promise<ProjectRenameReceipt>;
   remove(tenant: string, id: string): Promise<void>;
 
   addRepo(repo: ProjectRepo): Promise<void>;

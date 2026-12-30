@@ -314,7 +314,7 @@ What it does not do: it never reads or writes a blob, never checks that the call
 
 `MikroApiTokens` (`repositories/ApiTokens.ts`; port `IApiTokens`, `apiTokens` on the unit of work; docs/AUTH.md): one row per token of the `auth` seam, in the session tables although a token is not a session concept (a separate access store can come later). Columns `id` (primary key: the public id inside the token, not a `newId`), `tenant`, `caller_id`, `caller_kind`, `caller_name`, `name`, `secret_hash` (the HMAC-SHA-256 of the secret under the server pepper, hex), `pepper_version`, `scopes` (a JSON list in a text column), `created_by`, `created_at`, `last_used_at`, `expires_at`, `revoked_at`. Index `ix_api_tokens_caller (tenant, caller_id)`. No foreign key: nothing points at it. The methods are `create`, `getForAuth(id)` (the one that returns the hash: for the authenticator only), `list(tenant, { callerId? })` (metadata, never the hash; oldest first), `touch(id, at)` and `revoke(id, at)` (true when a live token was revoked now; the first revocation stands). Conformance: `storage_api_tokens.feature` on libSQL, SQLite and PostgreSQL. A deployed database owns its migrations (the table is not added to a store made before this).
 
-## Projects: `projects`, `project_repos`, `session_projects`, `project_people`
+## Projects: state tables and `project_rename_receipts`
 
 The projects base is described in `docs/PROJECTS.md`.
 
@@ -324,6 +324,8 @@ The projects base is described in `docs/PROJECTS.md`.
 - `project_repos`: `id`, `project_id`, `name`, `path`, `source` (`linked` or `cloned`), `kind` (`git` or `folder`), `position`, `detected` (JSON in a text column, nullable), `created_at`. Unique `ux_project_repos_project_name (project_id, name)`.
 - `session_projects`: `session_id` (primary key, so a session works in one project; `bind` replaces), `project_id`, `workspace` (nullable). Index `ix_session_projects_project`.
 - `project_people`: `project_id`, `person`, `role`, primary key `(project_id, person)`. The table is `project_people`, not `project_members`, and there is no team column: access goes through the `IAccessPolicy` port. `role` is `owner`, `editor` or `viewer` (`ProjectRole`; a viewer may view, an editor and an owner may also change). The project's `owner_id` is the owner implicitly: it is not required to have a row and is never removed or demoted by the service.
+
+- `project_rename_receipts`: composite primary key `(tenant, project_id, actor_id, actor_kind, operation_id)`, plus `fingerprint`, `name`, `updated_at`, `created_at`, `event_id`. The additive table is registered with `PROJECTS_ENTITIES` and created by the existing missing-table schema path. No foreign key deletes receipts with a project or a trimmed event. Expired keys stay recorded; there is no receipt purge in this slice. See [PROJECTS.md](PROJECTS.md#transactional-rename-receipts-wave-11a) for the service, seven-day retry window and pending transport/provider verification.
 
 A duplicate slug or repo name raises the database's unique error, which the service maps. Conformance: `storage_projects.feature` on libSQL, SQLite and PostgreSQL (read back, slug unique per tenant, repo name unique per project, stale compare-and-set, binding and person round trip).
 

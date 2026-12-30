@@ -55,7 +55,21 @@ export const ProjectPersonEntity: EntitySchema<any> = table("ProjectPerson", "pr
   role: text("role"),
 });
 
-export const PROJECTS_ENTITIES: readonly EntitySchema<any>[] = [ProjectEntity, ProjectRepoEntity, SessionProjectEntity, ProjectPersonEntity];
+/** Additive table: existing provider schema setup creates it without changing historical migrations. */
+export const ProjectRenameReceiptEntity: EntitySchema<any> = table("ProjectRenameReceipt", "project_rename_receipts", {
+  tenant: text("tenant", { primary: true }),
+  projectId: text("project_id", { primary: true }),
+  actorId: text("actor_id", { primary: true }),
+  actorKind: text("actor_kind", { primary: true }),
+  operationId: text("operation_id", { primary: true }),
+  fingerprint: text("fingerprint"),
+  name: text("name"),
+  updatedAt: epoch("updated_at", { nullable: false }),
+  createdAt: epoch("created_at", { nullable: false }),
+  eventId: text("event_id"),
+});
+
+export const PROJECTS_ENTITIES: readonly EntitySchema<any>[] = [ProjectEntity, ProjectRepoEntity, SessionProjectEntity, ProjectPersonEntity, ProjectRenameReceiptEntity];
 
 export const PROJECTS_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   Project: { entity: ProjectEntity, fields: Object.keys(newProject({ tenant: "t", name: "n", slug: "s", rootPath: "/p" })) },

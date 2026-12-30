@@ -14,6 +14,7 @@ import { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused } fr
 import { SessionState, newProject, newProjectPerson, newProjectRepo } from "../records";
 import type { Project, ProjectPerson, ProjectRepo, ProjectRepoDetected } from "../records";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
+import type { RenameProjectInput, ProjectRenameReceipt } from "../repositories/Projects";
 import { outsideSafe } from "./OutsideUnit";
 
 export type ProjectServiceOptions = {
@@ -210,6 +211,23 @@ export class ProjectService {
     return summaries;
   }
 
+  /** Database-only rename. The host supplies caller/tenant; commit remains with its unit owner. */
+  async rename(caller: AiCaller, id: string, input: RenameProjectInput): Promise<ProjectRenameReceipt> {
+    if (typeof input.name !== "string" || input.name.trim() === "" || input.name.length > 200 ||
+        typeof input.operationId !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/.test(input.operationId) ||
+        !(input.expectedUpdatedAt instanceof Date) || !Number.isFinite(input.expectedUpdatedAt.getTime())) {
+      throw new SessionRefused(AiErrorCode.InvalidInput, "rename requires a bounded name, operation ID and expected revision");
+    }
+    const rename = this.projects.renameOnce;
+    if (typeof rename !== "function" || typeof this.options.uow.afterCommit !== "function") {
+      throw new SessionRefused(AiErrorCode.ProjectConflict, "storage does not support transactional project rename receipts");
+    }
+    // Snapshot the original command before awaiting authorization or taking a lease.
+    const command = { name: input.name, operationId: input.operationId, expectedUpdatedAt: new Date(input.expectedUpdatedAt.getTime()) };
+    const project = await this.load(caller, id, ProjectAction.Admin, { lock: true });
+    return await rename.call(this.projects, project, caller, command);
+  }
+
   async update(caller: AiCaller, id: string, input: UpdateProjectInput): Promise<ProjectView> {
     const project = await this.load(caller, id, ProjectAction.Admin);
     const expected = input.expectedUpdatedAt ?? project.updatedAt;
@@ -321,7 +339,7 @@ export class ProjectService {
   }
 
   async addPerson(caller: AiCaller, projectId: string, input: AddPersonInput): Promise<ProjectPerson> {
-    const project = await this.load(caller, projectId, ProjectAction.Admin);
+    const project = await this.load(caller, projectId, ProjectAction.Admin, { lock: true });
     const person = input.person.trim();
     if (person === "") {
       throw new SessionRefused(AiErrorCode.ProjectPathInvalid, "a person needs an id");
@@ -335,7 +353,7 @@ export class ProjectService {
   }
 
   async removePerson(caller: AiCaller, projectId: string, person: string): Promise<void> {
-    const project = await this.load(caller, projectId, ProjectAction.Admin);
+    const project = await this.load(caller, projectId, ProjectAction.Admin, { lock: true });
     if (person === project.ownerId) {
       throw new SessionRefused(AiErrorCode.ProjectOwnerRequired, `the owner of project '${project.slug}' cannot be removed`);
     }
@@ -410,8 +428,10 @@ export class ProjectService {
   }
 
 
-  async load(caller: AiCaller, id: string, action: ProjectAction): Promise<Project> {
-    const project = (await this.projects.get(this.options.tenant, id)) ?? (await this.projects.getBySlug(this.options.tenant, id));
+  async load(caller: AiCaller, id: string, action: ProjectAction, options: { readonly lock?: boolean } = {}): Promise<Project> {
+    const found = (await this.projects.get(this.options.tenant, id)) ?? (await this.projects.getBySlug(this.options.tenant, id));
+    const project = found !== null && options.lock === true
+      ? await this.projects.get(this.options.tenant, found.id, { lock: true }) : found;
     if (project === null || !(await this.allowed(caller, project, ProjectAction.View))) {
       throw new SessionNotFound(AiErrorCode.ProjectNotFound, `no project '${id}'`);
     }

@@ -1,12 +1,21 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { Context, Service, createRuntime } from "@snappylagoon/core";
+import { Context, Service } from "@deepseek-ai/cordis";
 import * as cordis from "@deepseek-ai/cordis";
 import * as authoring from "@agent-harness/kernel/Authoring";
 import { PluginCapability, PluginTrust, bootHarness, liveClock, modulesOf } from "@agent-harness/kernel";
+
+// Resolve the public Core package as its owning consumer does under Bun's
+// isolated linker; the test root does not declare a separate Core dependency.
+const coreEntry = createRequire(import.meta.resolve("@agent-harness/kernel")).resolve("@snappylagoon/core");
+type SharedRuntime = Exclude<import("@agent-harness/kernel").IBootConfig["runtime"], "legacy" | undefined>;
+const { createRuntime, Context: CoreContext, Service: CoreService } = await import(coreEntry) as {
+  createRuntime(): SharedRuntime; Context: typeof Context; Service: typeof Service;
+};
 
 const baseUrl = pathToFileURL(`${import.meta.dir}/`).href;
 const internal = "@agent-harness/kernel/";
@@ -25,6 +34,8 @@ const clock = {
 
 describe("bootHarness adopts the packaged Core runtime", () => {
   test("keeps one Cordis identity and live service reads across replacement", async () => {
+    expect(CoreContext).toBe(Context);
+    expect(CoreService).toBe(Service);
     expect(authoring.Context).toBe(Context);
     expect(cordis.Context).toBe(Context);
     expect(authoring.Service).toBe(Service);

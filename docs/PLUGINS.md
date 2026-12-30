@@ -280,10 +280,12 @@ sibling checkout reference. Cordis is supplied by Harness and must satisfy the
 preview's `~4.1.0` peer. Updating this artifact requires a new recorded source
 commit and measured digest, without changing workspace release pins.
 
-Wave 13 handoff: the integration owner must resolve this dependency into the
-Harness lockfile using the offline archive before frozen installation and
-verification. Sol did not install dependencies, edit the root manifest/lock,
-or run tests/builds. Astra should run from the Harness Git root:
+The archive is resolved in the Harness lockfile. Reproduce the local install
+from the Harness Git root with
+`bun --no-env-file install --offline --ignore-scripts --frozen-lockfile --filter @agent-harness/kernel`.
+This installs the kernel dependency from the local archive without lifecycle
+scripts or a dependency refresh. Core and kernel use the same installed Cordis
+peer. Astra owns tests and builds; from the Harness Git root run:
 
 ```sh
 bun test tests/kernel/SharedCore.test.ts tests/kernel/Lifecycle.test.ts tests/kernel/SafeMode.test.ts tests/kernel/CapabilityRefusal.test.ts tests/kernel/ReloadSharedModules.test.ts --reporter=verbose --timeout=60000

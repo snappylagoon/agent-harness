@@ -420,6 +420,7 @@
         "@agent-harness/protocol": "workspace:*",
         "@deepseek-ai/cordis": "^4.1.0",
         "@deepseek-ai/cordis-plugin-loader": "^1.1.0",
+        "@snappylagoon/core": "file:../../vendor/snappylagoon-core-0.1.0.tgz",
         "zod": "^4.6.7",
       },
       "devDependencies": {
@@ -1673,6 +1674,8 @@
     "@smithy/signature-v4": ["@smithy/signature-v4@5.7.5", "", { "dependencies": { "@smithy/core": "^3.38.0", "@smithy/types": "^4.19.0", "tslib": "^2.6.2" } }, "sha512-WPjdr5oWOk1LArpI4pavu+fSo+/evi0Re1olxGvqwuZopd4gYR1UGCi+Soyn/IjmafqbWs+ZC+3AKxJS3ZpwUg=="],
 
     "@smithy/types": ["@smithy/types@4.20.0", "", { "dependencies": { "tslib": "^2.6.2" } }, "sha512-lCA6QG22dPk9ecHbv91jDQZsmtPUjdS1aE2Il6NNPqe7DrYc0dZQi6DhcESk2KYXH2sp5xbAcGdYMZDFnuzA2A=="],
+
+    "@snappylagoon/core": ["@snappylagoon/core@../../vendor/snappylagoon-core-0.1.0.tgz", { "peerDependencies": { "@deepseek-ai/cordis": "~4.1.0" } }, "sha512-keTjxJ5NyVS0IazrMSmwYZXNwz0k8DG72mqelj8qFa1fh58i4H5NfA7K3aZejwOm4IWkxYePDBJYezuKq2Efuw=="],
 
     "@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
 

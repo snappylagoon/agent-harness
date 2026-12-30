@@ -23,6 +23,7 @@ export function openAiCall(options: OpenAiCompatibleOptions, guard: HttpReadGuar
   let failure: AiCallError | undefined;
   let retryAfterMs: number | undefined;
   let providerStopReason: string | undefined;
+  let pendingStopReason: string | undefined;
   const costs: (number | undefined)[] = [];
   const mapTransportError = (error: unknown): AiCallError => httpCallError(error, "OpenAI", trimBase(options.baseUrl));
   const decoder = createOpenAiSseDecoder();
@@ -38,7 +39,7 @@ export function openAiCall(options: OpenAiCompatibleOptions, guard: HttpReadGuar
         const delta = openAiRecord(row["delta"]);
         const nativeStop = row["native_finish_reason"];
         const rawStop = typeof nativeStop === "string" && nativeStop ? nativeStop : row["finish_reason"];
-        if (typeof rawStop === "string" && rawStop) providerStopReason = rawStop;
+        if (typeof rawStop === "string" && rawStop) pendingStopReason = rawStop;
         const field = row["logprobs"] != null ? "logprobs"
           : ["images", "audio", "annotations"].find(key => delta[key] != null);
         if (field) {
@@ -137,6 +138,9 @@ export function openAiCall(options: OpenAiCompatibleOptions, guard: HttpReadGuar
   // Enrich only public usage events; parsing, ordering and tool deltas remain AI-owned.
   const provider: typeof backend = { ...backend, async *stream(request, call) {
     for await (const event of backend.stream(request, call)) {
+      // A raw read can contain later SSE events. Publish their stop metadata only
+      // with the public terminal event, never with an earlier text/tool delta.
+      if (event.type === "finish" || event.type === "error") providerStopReason = pendingStopReason;
       if (event.type !== "usage") { yield event; continue; }
       const cost = costs.shift();
       yield cost === undefined ? event : { ...event, usage: { ...event.usage, estimatedCost: { amount: cost, currency: "USD" } } };

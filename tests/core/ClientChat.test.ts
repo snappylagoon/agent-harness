@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
+import { SharedAiBinding } from "@agent-harness/core/BindingComposition";
+import { createReplayProvider } from "@snappylagoon/ai/testing";
+import type { GenerationEvent } from "@snappylagoon/ai/contracts";
 import { defaultClient } from "@agent-harness/core/bindings/Defaults";
 import { AiClient } from "@agent-harness/core/Client";
 import { ManualClock } from "@agent-harness/core/Clock";
@@ -102,6 +105,30 @@ describe("the client calls a chat binding through the chat shape", () => {
     expect(isAiCallError(result)).toBe(!retryable);
     if (!retryable) expect(result).not.toHaveProperty("dispatchedRequest");
     else expect(result).toMatchObject({ dispatchedRequest: { model: "cloud-b:sonnet" } });
+  });
+
+  test.each([
+    [false, "partial"], [true, "partial"],
+    [false, "observer usage"], [true, "observer usage"],
+    [false, "before output"], [true, "before output"],
+  ] as const)("fallback respects observable work (stream=%s, %s)", async (stream, mode) => {
+    const events: GenerationEvent[] = mode === "partial" ? [{ type: "text_delta", index: 0, text: "partial" }]
+      : mode === "observer usage" ? [{ type: "usage", usage: { inputTokens: 0 } }] : [];
+    events.push({ type: "error", error: { code: "unavailable", message: "fixture", retryable: true } });
+    const observed: unknown[] = [];
+    const first = new SharedAiBinding({ provider: createReplayProvider("p", events), attempts: 1,
+      nextId: () => "fallback-fixture", nowSeconds: () => 0, onUsage: value => observed.push(value),
+    });
+    const second = new Chat(() => stream ? [{ chunk: chunk({ content: "second" }, ChatFinishReason.Stop) }] : answer("second"));
+    const client = new AiClient(catalogue(), provider => provider.id === "cloud-a" ? first : second, { clock: new ManualClock() });
+    const result = await client.text("sonnet", "hi", { ...ASK, stream });
+    expect(second.requests).toHaveLength(mode === "before output" ? 1 : 0);
+    expect(isAiCallError(result)).toBe(mode !== "before output");
+    if (mode === "observer usage") {
+      expect(observed).toStrictEqual([{ inputTokens: 0 }]);
+      expect(result).toHaveProperty("usageSnapshot", { inputTokens: 0 });
+    }
+    if (mode === "partial") expect(result).toHaveProperty("partial.content", expect.arrayContaining([expect.objectContaining({ text: "partial" })]));
   });
 
   test("provider.only narrows the offerings", async () => {

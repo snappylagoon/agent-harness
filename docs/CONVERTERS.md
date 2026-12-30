@@ -70,6 +70,9 @@ retry notification and delay, and prevents another request. SystemClock clears
 its timer on abort; custom clocks may accept the optional signal to release their
 own resources, while the retry owner releases callers even for older clocks.
 No retry occurs after any emitted chunk or usage-observer callback.
+Client routing also stops fallback after emitted deltas, an assembled partial
+answer or a usage snapshot, including observer-only zero/count/cost snapshots.
+A retryable failure before observable work can still select the next offering.
 
 Each OpenAI call retains its own HTTP body and in-band error projection through
 the existing OpenAI error mapper and error boundary. Provider codes, status,
@@ -83,7 +86,9 @@ cancellation remains unchanged.
 Terminal errors carry assembled partial text, reasoning and complete valid tool
 calls in `partial`. Incomplete tool JSON is omitted without inventing tool input.
 Observed `native_finish_reason` or `finish_reason` remains in the error's
-`providerStopReason` and in streaming piece metadata. An unknown finish remains
+`providerStopReason` and in terminal streaming piece metadata. Raw SSE reads may
+contain several events; later stop details are published with the public terminal
+event and never attached to preceding text/tool deltas. An unknown finish remains
 an error with its raw reason. Partial output is never a successful completion or
 a tool-execution request.
 
@@ -138,7 +143,7 @@ Independent replay remains required; no tests or builds ran during this adoption
 development the focused verifier can run from the Harness Git root:
 
 ```sh
-bun --no-env-file --no-install --conditions=repo test tests/converters/SharedAiBinding.test.ts tests/converters/SharedAiParity.test.ts tests/converters/SharedAiRetry.test.ts tests/converters/SharedAiUsage.test.ts tests/core/StreamRetry.test.ts tests/converters/Usage.test.ts tests/converters/openai/OpenAi.test.ts tests/bindings/Protocols.test.ts --reporter=verbose --timeout=10000
+bun --no-env-file --no-install --conditions=repo test tests/converters/SharedAiBinding.test.ts tests/converters/SharedAiParity.test.ts tests/converters/SharedAiRetry.test.ts tests/converters/SharedAiUsage.test.ts tests/core/ClientChat.test.ts tests/core/StreamRetry.test.ts tests/converters/Usage.test.ts tests/converters/openai/OpenAi.test.ts tests/bindings/Protocols.test.ts --reporter=verbose --timeout=10000
 bun run golden --only=G00-typecheck
 bun run golden --only=G00-guards
 bun run golden --only=G00-docs

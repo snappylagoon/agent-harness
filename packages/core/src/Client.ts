@@ -352,7 +352,7 @@ export class AiClient implements IAiGenerator, IAiDecider, IAiMedia {
         }
         if (!stream) {
           const answer = await chatTurn(binding, work.request, route, { signal, dropped });
-          if (more && isAiCallError(answer) && answer.retryable) {
+          if (more && isAiCallError(answer) && canFallBack(answer)) {
             continue;
           }
           yield named(answer, messageId, caller, family, { request: work.request, model: resolvedAddress(resolved) });
@@ -361,7 +361,7 @@ export class AiClient implements IAiGenerator, IAiDecider, IAiMedia {
         let delivered = false;
         let failure: AiCallError | null = null;
         for await (const event of chatEvents(binding, work.request, route, { signal, dropped })) {
-          if (more && !delivered && isAiCallError(event) && event.retryable) {
+          if (more && !delivered && isAiCallError(event) && canFallBack(event)) {
             failure = event;
             break;
           }
@@ -748,4 +748,9 @@ function quote(text: string): string {
 
 function refused(message: string, code: string = AiErrorCode.UnsupportedSetting): AiCallError {
   return aiCallError({ kind: AiCallErrorKind.Request, code, message, retryable: false });
+}
+
+/** A retryable failure permits another offering only before observable work. */
+function canFallBack(error: AiCallError): boolean {
+  return error.retryable && error.partial === null && error.usageSnapshot === undefined;
 }

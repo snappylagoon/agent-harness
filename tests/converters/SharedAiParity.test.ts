@@ -236,3 +236,18 @@ test("socket failure after content keeps the existing unreachable classification
   expect(items).toHaveLength(2);
   expect(items.at(-1)).toMatchObject({ code: AiErrorCode.Unreachable, retryable: true });
 });
+
+test("coalesced SSE read publishes raw stop only with its terminal chunk", async () => {
+  const adapter = create(async () => response(sse(
+    { choices: [{ index: 0, delta: { content: "first" }, finish_reason: null }] },
+    { choices: [{ index: 0, delta: { content: "second" }, finish_reason: null }] },
+    { choices: [{ index: 0, delta: {}, finish_reason: "stop", native_finish_reason: "end_turn" }] }, "[DONE]",
+  )));
+  const pieces = await collect(adapter.stream(request, route));
+  expect(pieces).toHaveLength(3);
+  expect(pieces[0]).toMatchObject({ chunk: { choices: [{ delta: { content: "first" } }] } });
+  expect(pieces[1]).toMatchObject({ chunk: { choices: [{ delta: { content: "second" } }] } });
+  expect(pieces[0]).not.toHaveProperty("providerStop");
+  expect(pieces[1]).not.toHaveProperty("providerStop");
+  expect(pieces[2]).toMatchObject({ providerStop: "end_turn", chunk: { choices: [{ finish_reason: "stop" }] } });
+});

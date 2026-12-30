@@ -9,3 +9,4 @@ export { grepScan } from "./search/Grep";
 export { UsageGroup, sessionUsage } from "./repositories/Turns";
 export { causeColumns, fillMissingCause } from "./TurnCause";
 export { OperationUsageGroup, usageTotals } from "./repositories/Usage";
+export { borrowTurnUnit } from "./TurnServiceUnit";

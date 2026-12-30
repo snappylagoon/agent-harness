@@ -10,7 +10,7 @@ import { EventType } from "@agent-harness/event-bus";
 import { openStorage, type IStorage } from "../src/Storage";
 import { onEventsCommitted } from "../src/EventWake";
 import { lazyUnit } from "../src/LazyUnit";
-import { borrowTurnUnit } from "@agent-harness/sessions/TurnServiceUnit";
+import { borrowTurnUnit } from "@agent-harness/sessions/RepositoryRuntime";
 import { ProjectRenameReceiptEntity } from "../src/orm/mikro/EntitiesProjects";
 import { MikroEventLog } from "../src/orm/mikro/repositories/EventLog";
 import { PROJECT_RENAME_RETRY_MS } from "../src/orm/mikro/repositories/ProjectRenames";

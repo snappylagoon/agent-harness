@@ -93,6 +93,16 @@ export async function mayReceive(host: OpsHost, caller: AiCaller, event: BusEven
   });
 }
 
+/** Keep old rename attribution in the private log, never in the public project fact. */
+function projectFactView(event: BusEvent): BusEvent {
+  if (event.type !== EventType.ProjectUpdated || event.source !== "host") return event;
+  const data = { ...event.data };
+  delete data["actor_id"];
+  delete data["actor_kind"];
+  delete data["operation_id"];
+  return { ...event, data };
+}
+
 export async function readEventsOf(host: OpsHost, bus: Bus, input: ReadEventsInput): Promise<ReadEventsOutput> {
   const limit = Math.min(Math.max(input.limit ?? 100, 1), MAX_PAGE);
   const events: BusEvent[] = [];
@@ -106,7 +116,7 @@ export async function readEventsOf(host: OpsHost, bus: Bus, input: ReadEventsInp
     for (const event of page.events) {
       cursor = event.seq;
       if (await mayReceive(host, input.caller, event)) {
-        events.push(event);
+        events.push(projectFactView(event));
         if (events.length >= limit) {
           return { events, floor, head };
         }
@@ -123,7 +133,7 @@ export async function* eventsView(host: OpsHost, bus: Bus, options: EventsOption
     if ("kind" in item && item.kind === "gap") {
       yield item;
     } else if (await mayReceive(host, options.caller, item as BusEvent)) {
-      yield item as BusEvent;
+      yield projectFactView(item as BusEvent);
     }
   }
 }

@@ -50,7 +50,7 @@ export async function renameProjectOnce(unit: MikroUnit, project: Project, calle
     await new MikroEventLog(unit).append({
       id: receipt.eventId, type: EventType.ProjectUpdated, source: EVENT_SOURCE, subject: current.id, time: now.toISOString(),
       data: { project_id: current.id, tenant: current.tenant, owner_id: current.ownerId,
-        actor_id: caller.id, actor_kind: caller.kind, updated_at: updatedAt.toISOString() },
+        updated_at: updatedAt.toISOString() },
     });
     appended = true;
     return receiptOf(receipt);

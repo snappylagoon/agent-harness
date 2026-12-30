@@ -396,16 +396,23 @@ remain separate from project metadata rights.
 `project_rename_receipts` keys bind tenant, project, caller ID, caller kind and
 operation ID. SHA-256 fingerprints include the original name (before trimming)
 and expected revision as well as that scope and operation kind. The existing
-rename slice rejects keys outside its seven-day retry window, using the unit
-clock; this cleanup does not alter that retry behavior. A separate receipt
+rename slice accepts a matching authorized retry at exactly seven days and rejects
+it one millisecond later, using the unit clock. This privacy change does not alter
+that existing retry behavior. A separate receipt
 retention policy has not been agreed. Receipts stay intact while the project
 exists: no timed purge, lazy compaction or payload redaction is introduced.
 Any future retention change must preserve the agreed retry/replay guarantees
 rather than silently resetting operation identity or changing saved results.
 Project deletion removes all its receipt rows in the same unit; rollback restores
 them. It does not erase durable bus events, which retain their
-existing bus replay/retention policy. The client operation ID stays in its private
-receipt key and is never included in the project-viewer event payload. Receipts
+existing bus replay/retention policy. Actor identity and client operation ID stay
+in the private receipt and are omitted from new project rename event payloads.
+For previously stored rename events, public read/live/replay paths remove only
+`actor_id`, `actor_kind` and `operation_id` from host-sourced `ProjectUpdated`
+facts after current authorization. Stored events, unrelated fields/events and
+permission checks remain unchanged. `tests/host/ProjectEventPrivacy.test.ts`
+covers viewer/owner projection and revocation without a server or database.
+Receipts
 contain no project filesystem path and are provisional until outer commit. The
 event ID correlates the mutation; it is not a scoped replay cursor.
 

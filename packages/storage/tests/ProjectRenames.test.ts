@@ -77,6 +77,12 @@ for (const driver of ["libsql", "sqlite"]) describe(`${driver} transactional pro
       expect(await unitOf(retry).count(ProjectRenameReceiptEntity, { projectId: project.id })).toBe(1);
       const events = await new MikroEventLog(unitOf(retry)).read(0, 100, [EventType.ProjectUpdated]);
       expect(events.map(event => event.id)).toEqual([receipt.eventId]);
+      expect(events[0]?.data).toEqual({ project_id: project.id, tenant: project.tenant,
+        owner_id: project.ownerId, updated_at: receipt.updatedAt.toISOString() });
+      const privateReceipt = await unitOf(retry).one(ProjectRenameReceiptEntity,
+        { tenant: project.tenant, projectId: project.id, operationId: input.operationId });
+      expect(privateReceipt).toMatchObject({ actorId: editor.id, actorKind: AiCallerKind.User, operationId: input.operationId });
+      await expect(service(retry).rename(viewer, project.id, input)).rejects.toMatchObject({ code: AiErrorCode.ProjectForbidden });
       expect(events[0]?.data).not.toHaveProperty("operation_id");
       expect(JSON.stringify(events[0]?.data)).not.toContain(input.operationId);
       await retry.commit();
@@ -109,12 +115,17 @@ for (const driver of ["libsql", "sqlite"]) describe(`${driver} transactional pro
     await expect(service(uow).rename(editor, project.id, input)).rejects.toMatchObject({ code: AiErrorCode.ProjectNotFound });
   }));
 
-  test("expired operation IDs stay unusable", async () => scenario(async ({ uow, clock, project, input }) => {
-    await service(uow).rename(owner, project.id, input);
+  for (const extraMs of [0, 1]) test(`retry at exactly seven days plus ${extraMs}ms preserves the documented boundary`, async () => scenario(async ({ uow, clock, project, input }) => {
+    const issuedAt = clock.now().getTime();
+    const receipt = await service(uow).rename(owner, project.id, input);
     await uow.commit();
-    clock.advance(PROJECT_RENAME_RETRY_MS / 1_000 + 1);
-    await expect(service(uow).rename(owner, project.id, input)).rejects.toMatchObject({ code: AiErrorCode.ProjectConflict });
+    clock.advance(PROJECT_RENAME_RETRY_MS / 1_000);
+    clock.advance(extraMs / 1_000);
+    expect(clock.now().getTime() - issuedAt).toBe(PROJECT_RENAME_RETRY_MS + extraMs);
+    if (extraMs === 0) expect(await service(uow).rename(owner, project.id, input)).toEqual(receipt);
+    else await expect(service(uow).rename(owner, project.id, input)).rejects.toMatchObject({ code: AiErrorCode.ProjectConflict });
     expect(await unitOf(uow).count(ProjectRenameReceiptEntity, {})).toBe(1);
+    expect((await new MikroEventLog(unitOf(uow)).read(0, 100, [EventType.ProjectUpdated])).map(event => event.id)).toEqual([receipt.eventId]);
   }));
 
   for (const stage of ["receipt", "event"] as const) test(`caught ${stage} failure rolls back the command savepoint`, async () => scenario(async ({ uow, project, input }) => {

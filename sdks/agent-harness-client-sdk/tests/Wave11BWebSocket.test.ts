@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { METHODS } from "@agent-harness/protocol/transport";
 import { SocketHub } from "../src/Socket";
-import { authOk, fakeWebSocket, tick } from "../../../tests/client-sdk/Stubs";
+import { authOk, fakeWebSocket, tick } from "./WebSocketFixture";
 
 const watch = METHODS["sessions.watch"];
 const until = async (ready: () => boolean): Promise<void> => {

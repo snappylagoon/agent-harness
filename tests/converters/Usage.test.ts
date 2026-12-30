@@ -35,4 +35,12 @@ describe("normaliseUsage", () => {
     const usage = { inputTokens: 100, outputTokens: 40, cacheReadTokens: 30, cacheWriteTokens: 20, units: [], reasoningTokens: 5, cost: 0.25 };
     expect(usageFromChat(usageToChat(usage))).toEqual(usage);
   });
+
+  test.each([
+    [0, true, 9],
+    [4, false, 13],
+  ] as const)("reasoning %i is preserved when included in completion: %s", (reasoningTokens, reasoningInCompletion, completion) => {
+    const chat = normaliseUsage({ inputTokens: 1, outputTokens: 9, reasoningTokens, inputExcludesCache: true, reasoningInCompletion });
+    expect(chat).toStrictEqual({ prompt_tokens: 1, completion_tokens: completion, total_tokens: 1 + completion, completion_tokens_details: { reasoning_tokens: reasoningTokens } });
+  });
 });

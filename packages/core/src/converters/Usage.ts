@@ -28,7 +28,7 @@ export function normaliseUsage(usage: ProviderUsage): ChatUsage {
     result.prompt_tokens_details = { cached_tokens: read, cache_write_tokens: write };
   }
   if (usage.reasoningTokens !== undefined) {
-    result.completion_tokens_details = { reasoning_tokens: reasoning };
+    result.completion_tokens_details = { reasoning_tokens: usage.reasoningTokens };
   }
   if (usage.cost !== undefined) {
     result.cost = usage.cost;

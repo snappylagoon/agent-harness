@@ -14,6 +14,68 @@ Every model provider is a pure converter to and from the OpenRouter chat shape (
 
 `normaliseUsage` makes `prompt_tokens` the whole input (cache reads and writes included) and `completion_tokens` the whole output (reasoning included), and recomputes the total. Core's `AiUsage.inputTokens` stays the uncached input (`usageFromChat`, `usageToChat`). `AiUsage` also carries `reasoningTokens` and `cost`; `AiTurn` carries `providerStopReason` and `logprobs`; `AiCallError` carries `status` and `errorType` (all optional).
 
+The normalization arithmetic delegates to the portable public
+`@snappylagoon/ai/usage` export. Harness retains its required token totals,
+OpenRouter wire schemas, provider-reported `cost`, usage units and optional-field
+rules. A provider prompt smaller than its cache breakdown stays unchanged on the
+wire; only the uncached input in `AiUsage` is clamped to zero. The shared module
+loads no provider, filesystem or Cordis code. Transport cancellation, streaming,
+error mapping and Harness pricing continue through their existing owners.
+
+## Shared AI runtime (opt-in)
+
+Harness consumes the versioned `@snappylagoon/ai` 0.2.0 archive from
+`vendor/snappylagoon-ai-0.2.0.tgz`. The adjacent JSON provenance records its
+source commit and measured SHA-256. Core declares the local archive as a runtime
+dependency; the root declares it for tooling. Neither resolves a sibling checkout.
+Usage normalization above is the default across the existing converters.
+
+`SharedAiBinding` and `createSharedOpenAiBinding` are available through
+`@agent-harness/core/SharedAi` and the existing `BindingComposition` entrypoint.
+They use the public shared provider, generation runtime and Harness stream bridge.
+Composition explicitly injects fetch, credential headers, IDs and clock; importing
+the module starts no request. The adapter implements `IAiBinding`, including
+nonstream generation by assembling the same validated OpenRouter chunks.
+The default protocol table still selects the existing bindings. No default
+provider transport has switched to the shared runtime.
+
+| Supported input | Shared contract |
+| --- | --- |
+| Resolved provider/model; system, developer, user and assistant text | ModelRef and Message |
+| Function tool definitions with JSON parameters, calls and string results | ToolSchema and tool content parts |
+| Auto, none, required or named tool choice | toolChoice |
+| Temperature, max_completion_tokens and scalar/array stops | Sampling, output limit and stop array |
+| Text, JSON object or explicitly strict JSON schema format | Output format request |
+
+Unknown fields are refused before provider invocation, including nested fields.
+The shared provider ID must match `route.model.provider`, the converter protocol;
+it is distinct from the Harness provider configuration ID. Composition supplies
+the correct instance for each endpoint and credential configuration.
+
+An open stream ends in one finish or error. Abort forwards the caller's signal
+and releases a blocked read; breaking consumption requests provider iterator
+cleanup. The adapter uses one shared-runtime attempt, retaining Harness retry
+ownership. HTTP status and retryability use the existing error boundary;
+cancellation retains the existing HTTP binding's canceled request error.
+Cumulative usage is merged as snapshots. Unknown totals stay absent. Non-USD
+costs require an explicit usage observer and never enter the USD wire field.
+Harness retains pricing, attribution and tool execution.
+
+Media, signed/history reasoning, cache directives, model fallback and provider
+routing, penalties, top_p/top_k, seed, logprobs, service tiers, max_tokens dialects,
+metadata, parallel-tool policy, strict/deferred/server tools, grammar/Python and
+non-strict/schema-description output variants remain on existing bindings.
+The adapter does not expose embeddings, rerank, media jobs or model discovery.
+A JSON format request alone does not claim local validation of returned text.
+
+Default transport adoption still needs parity for read/idle timeouts, raw provider
+codes, context-overflow and unreachable/timeout classification, Retry-After,
+partial failures and raw stop details. Shared generic-stream identity validation,
+SDK isolation and packaged browser imports remain acceptance gates. Existing
+bindings retain those responsibilities during this opt-in stage.
+`tests/converters/SharedAiBinding.test.ts` contains deterministic mapping,
+refusal, replay, cancellation, cleanup, error, usage and injected-SSE cases.
+
 ## Core to chat (`Chat.ts`)
 
 `toChatRequest(input)` (a `ChatInput`: system, stored `AiMessage`s, tools, cache points, resolved settings) and `toChatMessages(messages)` build a request (a `cache_point` part is `cache_control` on the text before it; the input's system and tools cache points close the system block and the tool list; `max_completion_tokens`, `reasoning.effort` (`off` is `none`) or `reasoning.max_tokens`, `tool_choice`). `fromChatResult(result, { providerStopReason, origin })` gives an `AiTurn` or an `AiCallError`; reasoning keeps its signature and redacted data through `reasoning_details`. A `stored_file` is refused: a resolver makes it bytes first. A tool result's `isError` is `is_error` on the `tool` message (an extension); a message's `id` and `caller`, `extension` and `embedding` parts have no slot in the chat shape.

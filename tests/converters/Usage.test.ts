@@ -13,6 +13,7 @@ describe("normaliseUsage", () => {
   const rows: Row[] = [
     ["Anthropic and Bedrock: input leaves out the cache, so it is added", { ...COUNTS, inputExcludesCache: true, reasoningInCompletion: true }, 150, 40],
     ["OpenAI, Gemini and Ollama: input already holds the cache", { ...COUNTS, inputExcludesCache: false, reasoningInCompletion: true }, 100, 40],
+    ["Uncached input with separate reasoning: both are added", { ...COUNTS, reasoningTokens: 15, inputExcludesCache: true, reasoningInCompletion: false }, 150, 55],
     ["Gemini: thought tokens are added to the completion", { ...COUNTS, reasoningTokens: 15, inputExcludesCache: false, reasoningInCompletion: false }, 100, 55],
   ];
 
@@ -29,6 +30,20 @@ describe("normaliseUsage", () => {
     expect(full.cost).toBe(0.5);
     const bare = normaliseUsage({ inputTokens: 1, outputTokens: 2, inputExcludesCache: true, reasoningInCompletion: true });
     expect(bare).toEqual({ prompt_tokens: 1, completion_tokens: 2, total_tokens: 3 });
+  });
+
+  test.each([
+    ["absent details", {}, { inputTokens: 5, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, units: [] }],
+    ["explicit zero details and cost", { prompt_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 }, completion_tokens_details: { reasoning_tokens: 0 }, cost: 0 }, { inputTokens: 5, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, cost: 0, units: [] }],
+    ["nullable details and cost", { prompt_tokens_details: null, completion_tokens_details: { reasoning_tokens: null }, cost: null }, { inputTokens: 5, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, units: [] }],
+  ] as const)("chat usage preserves %s", (_name, details, expected) => {
+    expect(usageFromChat({ prompt_tokens: 5, completion_tokens: 0, total_tokens: 5, ...details })).toStrictEqual(expected);
+  });
+
+  test("inconsistent cache counts preserve the wire prompt and clamp only uncached input", () => {
+    const chat = normaliseUsage({ inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4, inputExcludesCache: false, reasoningInCompletion: true });
+    expect(chat).toStrictEqual({ prompt_tokens: 1, completion_tokens: 2, total_tokens: 3, prompt_tokens_details: { cached_tokens: 3, cache_write_tokens: 4 } });
+    expect(usageFromChat(chat)).toStrictEqual({ inputTokens: 0, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4, units: [] });
   });
 
   test("core's usage is uncached input and goes back and forth without change", () => {

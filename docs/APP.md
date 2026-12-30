@@ -1348,6 +1348,18 @@ The state folder `%LOCALAPPDATA%\agent-harness-parallel\<slug>` holds `run.json`
 - The sub-agent tree loads a level at a time (a node is read when it is first opened); a host with very wide trees would want paging on `sessions.children`.
 - Experimental plugins cannot be switched from the app (no protocol method); only their warnings are shown.
 
+## First-run native data directories
+
+`ManagedDesktopOuter.rs` provisions missing normal or explicitly selected data directories through `DesktopDataDirectory.rs`. It first rejects relative and parent-traversing paths and validates the fixed-drive root, then checks and pins the nearest existing directory and its ancestors. Each missing component is created with the existing restricted ACL helper, checked and pinned before proceeding. The full completed path is validated again before startup continues. Existing records are preserved; reparse points, dangling junctions, file ancestors and metadata errors fail closed. No check is weakened to accommodate first run.
+
+The isolated workspace launcher also pre-creates its own empty data root. A previously built outer launcher can therefore still be used by that wrapper, but verifying the native first-run fix itself requires a rebuilt launcher or the focused native probe. From this Git root, in an existing x64 MSVC developer environment, the independent verifier runs:
+
+```bash
+bun --no-install --no-env-file test tests/scripts/DesktopDataDirectoryWindows.test.ts
+```
+
+The probe compiles only the data-directory helper against the real Windows security primitives and uses disposable directories under `.cache/`. It starts no desktop, API, model or service. Implementation did not run this check. For end-to-end startup verification, rebuild through the workspace isolated command and use a fresh disposable profile; never test against the active profile.
+
 ## Isolated workspace builds
 
 The workspace runner can set `AGENT_HARNESS_ISOLATED_BUILD_DIR` to a fresh absolute build directory. Managed preparation then writes resources, active staging and caches there; Vite writes `dist` and its cache there and resolves generated catalogs from its `i18n/src/generated`. Catalog compilation uses `AGENT_HARNESS_I18N_OUTPUT_DIR` for its output package directory. The native build script embeds the manifest from that same isolated directory. The runner must supply a Tauri merge configuration that removes the shared `resources/managed/active/` mapping and maps the isolated active directory to `managed/`, with `frontendDist` pointing at the isolated frontend. Without these variables the existing output paths remain unchanged.

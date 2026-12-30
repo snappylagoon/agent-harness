@@ -4,6 +4,9 @@
 mod native;
 #[path = "IsolatedLaunch.rs"]
 mod isolated_launch;
+#[cfg(windows)]
+#[path = "DesktopDataDirectory.rs"]
+mod desktop_data_directory;
 mod installation { include!(env!("NORMAL_PROVIDER_BUILD_SOURCE")); }
 #[repr(u8)]enum StartupStage{Installation,Data,Publisher,Desktop,Arm,Consume,ConsumeFrame,ConsumeImage,ConsumeObserve,Observed}
 static STAGE:std::sync::atomic::AtomicU8=std::sync::atomic::AtomicU8::new(0);
@@ -62,10 +65,6 @@ fn run()->std::io::Result<()> {
         if unsafe{CreatePipe(&mut read,&mut write,&descriptor.attributes(),4096)}==0{return Err(refused())}Ok(unsafe{(File::from_raw_handle(read),File::from_raw_handle(write))})
     }
     fn fixed_file(value:(&str,&str,u64))->NormalFile{NormalFile{path:value.0.into(),digest:value.1.into(),bytes:value.2}}
-    fn create_data(path:&Path)->io::Result<Vec<File>>{
-        let mut missing=Vec::new();let mut ancestor=path;while !ancestor.exists(){missing.push(ancestor.to_path_buf());ancestor=ancestor.parent().ok_or_else(refused)?;}
-        let mut pins=pin_path(ancestor)?;for value in missing.into_iter().rev(){create_restricted_root(&value)?;pins.extend(pin_path(&value)?);}pins.extend(pin_path(path)?);Ok(pins)
-    }
     fn app_command(path:&Path,data:&Path,system:&std::ffi::OsStr)->Command{
         let mut command=Command::new(path);command.env_clear().env("SystemRoot",system).env("AGENT_HARNESS_DATA_DIR",data).creation_flags(0x08000000).current_dir(path.parent().unwrap());
         for name in ["APPDATA","LOCALAPPDATA","TEMP","TMP"]{if let Some(value)=std::env::var_os(name){command.env(name,value);}}command
@@ -92,7 +91,7 @@ fn run()->std::io::Result<()> {
         #[link(name="ole32")]unsafe extern "system"{fn CoTaskMemFree(value:*mut c_void);}
         let id=Guid(0x3eb685db,0x65f9,0x4cf6,[0xa0,0x3a,0xe3,0xef,0x65,0x72,0x9f,0x3d]);let mut pointer=std::ptr::null_mut();if unsafe{SHGetKnownFolderPath(&id,0,std::ptr::null_mut(),&mut pointer)}<0||pointer.is_null(){return Err(refused())}let mut length=0;while length<32768&&unsafe{*pointer.add(length)}!=0{length+=1}let value=if length<32768{String::from_utf16(unsafe{std::slice::from_raw_parts(pointer,length)}).map_err(|_|refused())}else{Err(refused())};unsafe{CoTaskMemFree(pointer.cast())};PathBuf::from(value?).join(installation::APP_IDENTIFIER)
     }};
-    native::reviewed_artifact::safe_absolute(&data)?;let _data_pins=create_data(&data)?;
+    let _data_pins=desktop_data_directory::create_data(&data)?;
     let data=data.canonicalize()?;let data_pins=pin_path(&data)?;let data_id=held_file_identity(data_pins.first().ok_or_else(refused)?)?.1;
     let custody=data.join("managed-desktop");if !custody.exists(){create_restricted_root(&custody)?}verify_restricted_root(&custody)?;let _custody=pin_path(&custody)?;
     let _intent=OpenOptions::new().read(true).write(true).create(true).truncate(false).share_mode(0).custom_flags(0x00200000).open(custody.join("normal-startup.lock"))?;

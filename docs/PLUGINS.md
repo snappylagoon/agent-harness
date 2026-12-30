@@ -273,7 +273,10 @@ to Core's `runLifecycle`.
 
 The native Cordis boot path remains available as
 `bootHarness({ runtime: "legacy", plugins })` for rollback and parity checks.
-It allocates and disposes its own root. Shared Core is the default; remove the
+It allocates and terminally disposes its own root: retaining that context or
+resuming delayed code cannot register new services after disposal completes.
+Cordis 4.1 normally restarts a disposed native root, so both owned paths mark
+the root terminal while draining it. Shared Core is the default; remove the
 fallback only after independent parity and packaged-consumer acceptance.
 
 The kernel declares `file:../../vendor/snappylagoon-core-0.1.1.tgz`; the root

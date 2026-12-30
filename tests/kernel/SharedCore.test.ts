@@ -223,3 +223,28 @@ describe("borrowed Core generation ownership", () => {
     expect(cleanup).toBe(1);
   });
 });
+
+describe("terminal owned root disposal", () => {
+  for (const runtime of [undefined, "legacy"] as const) {
+    test(`${runtime ?? "shared"} rejects retained-root and delayed registration after cleanup`, async () => {
+      const kernel = await bootHarness({ runtime, plugins: [], baseUrl });
+      const root = kernel.root;
+      let resume!: () => void;
+      const resumed = new Promise<void>((resolve) => { resume = resolve; });
+      const late = resumed.then(() => root.plugin({
+        apply(ctx: Context) { ctx.provide("lateKernelService", {}); },
+      }));
+      try {
+        await kernel.dispose();
+        expect(() => root.plugin({ apply() {} })).toThrow();
+        resume();
+        await expect(late).rejects.toThrow();
+        expect(root.get("lateKernelService")).toBeUndefined();
+      } finally {
+        resume();
+        await late.catch(() => undefined);
+        await kernel.dispose();
+      }
+    });
+  }
+});

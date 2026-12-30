@@ -46,7 +46,11 @@ export class KernelRuntime {
       try {
         const owner = this.owner;
         if (owner.kind === "legacy") {
-          await owner.context.fiber.dispose();
+          // Cordis 4.1 root disposal initiates a restart. Make this owned
+          // root terminal before asynchronous cleanup can admit new effects.
+          const drain = owner.context.fiber.dispose();
+          owner.context.fiber.uid = null;
+          await drain;
         } else {
           for (const lease of [...owner.leases].reverse()) {
             try { await lease.release(); } catch (error) { errors.push(error); }

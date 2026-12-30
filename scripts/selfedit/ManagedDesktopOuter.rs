@@ -2,6 +2,8 @@
 
 #[path = "../../apps/agent-harness-app/src-tauri/src/supervisor.rs"]
 mod native;
+#[path = "IsolatedLaunch.rs"]
+mod isolated_launch;
 mod installation { include!(env!("NORMAL_PROVIDER_BUILD_SOURCE")); }
 #[repr(u8)]enum StartupStage{Installation,Data,Publisher,Desktop,Arm,Consume,ConsumeFrame,ConsumeImage,ConsumeObserve,Observed}
 static STAGE:std::sync::atomic::AtomicU8=std::sync::atomic::AtomicU8::new(0);
@@ -21,6 +23,9 @@ fn run()->std::io::Result<()> {
             Ok(value) => return Ok(Secret(value.into_bytes())),
             Err(std::env::VarError::NotPresent) => {}
             Err(_) => return Err(refused()),
+        }
+        if !isolated_launch::registry_fallback_allowed(std::env::var_os("AGENT_HARNESS_ISOLATED_DESKTOP").as_deref()) {
+            return Ok(Secret(Vec::new()));
         }
         #[link(name = "advapi32")]
         unsafe extern "system" {

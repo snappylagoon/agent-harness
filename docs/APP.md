@@ -42,6 +42,11 @@ All dependencies are pinned to exact versions in `apps/agent-harness-app/package
 
 The app imports `@agent-harness/client-sdk` (and its `/testing` entry for demo mode) and nothing else of the repository: `tests/guards` fails an app that reaches into another package's internals.
 
+The desktop plugin list also registers the OpenCode ACP binding (`opencode`). Its
+model picker uses live ACP model discovery and exact native variants; the requested
+DeepSeek Flash Free model defaults to Low. See [the OpenCode contract and verification
+instructions](HARNESSES.md#opencode-desktop-binding).
+
 ## Running it
 
 | How | Command | Backend |
@@ -1342,6 +1347,12 @@ The state folder `%LOCALAPPDATA%\agent-harness-parallel\<slug>` holds `run.json`
 - Upload progress is by file, not by byte (the SDK has no upload progress); and a file drop in the desktop window is untried (see Attachments).
 - The sub-agent tree loads a level at a time (a node is read when it is first opened); a host with very wide trees would want paging on `sessions.children`.
 - Experimental plugins cannot be switched from the app (no protocol method); only their warnings are shown.
+
+## Isolated workspace builds
+
+The workspace runner can set `AGENT_HARNESS_ISOLATED_BUILD_DIR` to a fresh absolute build directory. Managed preparation then writes resources, active staging and caches there; Vite writes `dist` and its cache there and resolves generated catalogs from its `i18n/src/generated`. Catalog compilation uses `AGENT_HARNESS_I18N_OUTPUT_DIR` for its output package directory. The native build script embeds the manifest from that same isolated directory. The runner must supply a Tauri merge configuration that removes the shared `resources/managed/active/` mapping and maps the isolated active directory to `managed/`, with `frontendDist` pointing at the isolated frontend. Without these variables the existing output paths remain unchanged.
+
+An isolated launch sets `AGENT_HARNESS_ISOLATED_DESKTOP=1`. The managed outer launcher then uses only explicit process provider variables and skips the Windows user-environment registry fallback. Ordinary launches keep the fallback. The workspace launcher supplies fresh app-data, webview and temporary folders and excludes inherited provider variables. These paths bypass stale-process cleanup, registration repair, pruning and shortcut refresh. Verification remains with the independent verifier.
 
 ## Setting up Rust on Windows
 

@@ -71,7 +71,7 @@ if (import.meta.main) {
   const source = await collectDescriptors();
   for (const [file, contents] of Object.entries(generatedFiles(source))) {
     if (mode === "extract" && !file.startsWith("catalogs/")) continue;
-    const path = resolve(root, "packages/i18n", file);
+    const path = resolve(process.env.AGENT_HARNESS_I18N_OUTPUT_DIR ?? resolve(root, "packages/i18n"), file);
     if (mode === "check") {
       if (await readFile(path, "utf8").catch(() => "") !== contents) throw new Error(`Stale catalog output: ${file}; run bun run i18n:compile`);
     } else {

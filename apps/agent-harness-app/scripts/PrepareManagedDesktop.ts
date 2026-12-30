@@ -8,6 +8,7 @@ import { ManagedPreparationCache, buildKey, fileDigest, treeDigest } from "./Man
 import { managedWorkspaceInventory, managedWorkspaceKey } from "./ManagedWorkspaceInventory";
 import { gitBuildId } from "@agent-harness/api";
 import { localDigest } from "./LocalModules";
+import { isolatedBuildDirectory, ISOLATED_BUILD_ENV } from "./IsolatedBuild";
 
 const root = resolve(import.meta.dir, "../../.."), native = join(root, "apps/agent-harness-app/src-tauri");
 type SpeechPlan = { readonly target: string; readonly packages: readonly { readonly name: string; readonly dir: string }[] };
@@ -22,13 +23,15 @@ const packageSpeechEngine = async (out: string, target: string, report: string):
   if (code !== 0) throw new Error(stderr.trim() || `speech engine packaging failed (exit ${code})`);
 };
 if (process.platform !== "win32" || process.arch !== "x64" || process.argv.length !== 2) throw new Error("managed_desktop_preparation_refused");
-const resources = join(native, "resources/managed"), stage = join(resources, `stage-${randomUUID()}`);
+const isolated = isolatedBuildDirectory();
+const resources = join(isolated ?? native, "resources/managed"), stage = join(resources, `stage-${randomUUID()}`);
 mkdirSync(stage, { recursive: true });
 const start = Date.now();
 const progress = (step: string) => console.log(`managed preparation ${step} elapsed=${Math.round((Date.now() - start) / 1000)}s`);
 const sysRoot = process.env.SystemRoot ?? "C:/Windows";
 const sysDrive = process.env.SystemDrive ?? (/^[A-Za-z]:/.exec(sysRoot)?.[0] ?? "C:");
 const buildEnv = {
+  ...(isolated ? { [ISOLATED_BUILD_ENV]: isolated } : {}),
   SystemRoot: sysRoot,
   SystemDrive: sysDrive,
   ProgramData: process.env.ProgramData ?? `${sysDrive}/ProgramData`,

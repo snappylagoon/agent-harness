@@ -74,7 +74,7 @@
         "@happy-dom/global-registrator": "21.0.4",
         "@modelcontextprotocol/sdk": "^1.32.2",
         "@snappylagoon/ai": "file:./vendor/snappylagoon-ai-0.2.0.tgz",
-        "@snappylagoon/core": "file:./vendor/snappylagoon-core-0.1.1.tgz",
+        "@snappylagoon/core": "file:./vendor/snappylagoon-core-0.1.2.tgz",
         "@testing-library/dom": "10.4.2",
         "@testing-library/react": "16.3.3",
         "@types/bun": "^1.4.5",
@@ -423,7 +423,7 @@
         "@agent-harness/protocol": "workspace:*",
         "@deepseek-ai/cordis": "^4.1.0",
         "@deepseek-ai/cordis-plugin-loader": "^1.1.0",
-        "@snappylagoon/core": "file:../../vendor/snappylagoon-core-0.1.1.tgz",
+        "@snappylagoon/core": "file:../../vendor/snappylagoon-core-0.1.2.tgz",
         "zod": "^4.6.7",
       },
       "devDependencies": {
@@ -1680,7 +1680,7 @@
 
     "@snappylagoon/ai": ["@snappylagoon/ai@./vendor/snappylagoon-ai-0.2.0.tgz", {}, "sha512-OMxY9SFzZkI6QupoUaoYBn38ZhljV5kq/7uqyU5qQ0hFKhw7h5Sn73CLVaP8RsCbXIIaf1qSnWl6Umk7FO1lFA=="],
 
-    "@snappylagoon/core": ["@snappylagoon/core@./vendor/snappylagoon-core-0.1.1.tgz", { "peerDependencies": { "@deepseek-ai/cordis": "~4.1.0" } }, "sha512-wB+BnsIGYd+/PrGO4XtMbtj9ZN+mIwXDkRMLZDB2sUC/PKDq5Pxx2Gug7XTzCP89kSe2yPlHhu3qKu3vU3PY0g=="],
+    "@snappylagoon/core": ["@snappylagoon/core@./vendor/snappylagoon-core-0.1.2.tgz", { "peerDependencies": { "@deepseek-ai/cordis": "~4.1.0" } }, "sha512-5RIcrnkAFz19zikhezACUB8UNj7UVmJqfguRTWeHuLRPbFexIIrgljTqpA4PnPgJ0ST9Ve6kqyty3R5a+XhvxQ=="],
 
     "@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
 
@@ -3134,7 +3134,7 @@
 
     "@agent-harness/core/@snappylagoon/ai": ["@snappylagoon/ai@../../vendor/snappylagoon-ai-0.2.0.tgz", {}, "sha512-OMxY9SFzZkI6QupoUaoYBn38ZhljV5kq/7uqyU5qQ0hFKhw7h5Sn73CLVaP8RsCbXIIaf1qSnWl6Umk7FO1lFA=="],
 
-    "@agent-harness/kernel/@snappylagoon/core": ["@snappylagoon/core@../../vendor/snappylagoon-core-0.1.1.tgz", { "peerDependencies": { "@deepseek-ai/cordis": "~4.1.0" } }, "sha512-wB+BnsIGYd+/PrGO4XtMbtj9ZN+mIwXDkRMLZDB2sUC/PKDq5Pxx2Gug7XTzCP89kSe2yPlHhu3qKu3vU3PY0g=="],
+    "@agent-harness/kernel/@snappylagoon/core": ["@snappylagoon/core@../../vendor/snappylagoon-core-0.1.2.tgz", { "peerDependencies": { "@deepseek-ai/cordis": "~4.1.0" } }, "sha512-5RIcrnkAFz19zikhezACUB8UNj7UVmJqfguRTWeHuLRPbFexIIrgljTqpA4PnPgJ0ST9Ve6kqyty3R5a+XhvxQ=="],
 
     "@aws-sdk/credential-provider-sso/@aws-sdk/token-providers": ["@aws-sdk/token-providers@3.1177.0", "", { "dependencies": { "@aws-sdk/core": "^3.981.2", "@aws-sdk/nested-clients": "^3.998.5", "@aws-sdk/types": "^3.975.1", "@smithy/core": "^3.41.1", "@smithy/types": "^4.20.0", "tslib": "^2.6.2" } }, "sha512-KFQ/2YqE7OIGNu05hys6y9ZUyoNxxLJVHM7NCvjfyjV0Mki0u0Euwjduj5M/HMurdbZJfBV0NjMNQQkGlJEQqg=="],
 

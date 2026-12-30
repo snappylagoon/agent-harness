@@ -167,7 +167,7 @@
     "@agent-harness/i18n": "workspace:*"
   },
   "devDependencies": {
-    "@snappylagoon/core": "file:./vendor/snappylagoon-core-0.1.1.tgz",
+    "@snappylagoon/core": "file:./vendor/snappylagoon-core-0.1.2.tgz",
     "@snappylagoon/ai": "file:./vendor/snappylagoon-ai-0.2.0.tgz",
     "@cucumber/cucumber-expressions": "^20.2.0",
     "@cucumber/gherkin": "^43.0.0",

@@ -47,6 +47,8 @@ function replacementFor(node: ts.JsxOpeningElement | ts.JsxSelfClosingElement, t
 
 function sharedControlProblems(path: string, code: string): string[] {
   if (path.startsWith(`${APP}/components/ui/`)) return [];
+  // Plain TypeScript has no JSX. Keep parsing escapes that could spell the module name.
+  if (path.endsWith(".ts") && !code.includes("native-select") && !code.includes("\\")) return [];
   const source = ts.createSourceFile(path, code, ts.ScriptTarget.Latest, true);
   const problems: string[] = [];
   const report = (node: ts.Node, control: string, replacement: string): void => {
@@ -90,6 +92,13 @@ describe("shared UI controls", () => {
     expect(sharedControlProblems("Screen.tsx", `// documentation\n${code}`)).toEqual([
       expect.stringMatching(new RegExp(`^Screen\\.tsx:2:\\d+ use ${replacement}`)),
     ]);
+  });
+
+  test.each([
+    'import Picker from "@/components/ui/native-select";',
+    String.raw`export * from "@/components/ui/native\u002dselect";`,
+  ])("detects native-select in plain TypeScript: %s", (code) => {
+    expect(sharedControlProblems("index.ts", code)).toEqual([expect.stringContaining("use ChoiceSelect or Select instead of native-select")]);
   });
 
   test("accepts shared controls, styled local triggers, and native browser affordances", () => {

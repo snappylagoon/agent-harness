@@ -2588,6 +2588,30 @@
               "properties": {
                 "ctl": {
                   "type": "string",
+                  "const": "cancel"
+                },
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "ctl",
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "ctl": {
+                  "type": "string",
                   "const": "unsubscribed"
                 },
                 "sub": {
@@ -2825,10 +2849,58 @@
                 "sub"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "ctl": {
+                  "type": "string",
+                  "const": "cancel"
+                },
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "ctl",
+                "id"
+              ],
+              "additionalProperties": false
             }
           ]
         }
       ]
+    },
+    "Cancel": {
+      "type": "object",
+      "properties": {
+        "ctl": {
+          "type": "string",
+          "const": "cancel"
+        },
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        }
+      },
+      "required": [
+        "ctl",
+        "id"
+      ],
+      "additionalProperties": false
     },
     "ServerFrame": {
       "anyOf": [
@@ -3509,6 +3581,30 @@
           "required": [
             "ctl",
             "sub"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ctl": {
+              "type": "string",
+              "const": "cancel"
+            },
+            "id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            }
+          },
+          "required": [
+            "ctl",
+            "id"
           ],
           "additionalProperties": false
         },
@@ -8076,7 +8172,8 @@
             "claude_code",
             "codex",
             "grok",
-            "antigravity"
+            "antigravity",
+            "opencode"
           ]
         }
       },
@@ -8096,7 +8193,8 @@
                   "claude_code",
                   "codex",
                   "grok",
-                  "antigravity"
+                  "antigravity",
+                  "opencode"
                 ]
               },
               "name": {
@@ -8204,7 +8302,8 @@
             "claude_code",
             "codex",
             "grok",
-            "antigravity"
+            "antigravity",
+            "opencode"
           ]
         }
       },
@@ -8222,7 +8321,8 @@
             "claude_code",
             "codex",
             "grok",
-            "antigravity"
+            "antigravity",
+            "opencode"
           ]
         },
         "terminal_id": {
@@ -8251,7 +8351,8 @@
             "claude_code",
             "codex",
             "grok",
-            "antigravity"
+            "antigravity",
+            "opencode"
           ]
         }
       },
@@ -8269,7 +8370,8 @@
             "claude_code",
             "codex",
             "grok",
-            "antigravity"
+            "antigravity",
+            "opencode"
           ]
         },
         "terminal_id": {
@@ -8303,7 +8405,8 @@
             "claude_code",
             "codex",
             "grok",
-            "antigravity"
+            "antigravity",
+            "opencode"
           ]
         }
       },
@@ -8323,7 +8426,8 @@
                   "claude_code",
                   "codex",
                   "grok",
-                  "antigravity"
+                  "antigravity",
+                  "opencode"
                 ]
               },
               "state": {

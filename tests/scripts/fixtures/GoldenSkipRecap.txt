@@ -1,0 +1,15 @@
+14 tests skipped:
+(skip) G20 Agents and sub-agents > the lead delegates a lookup: the sub-agent returns the planted value, and its session hangs from the lead's turn
+(skip) G20 Agents and sub-agents > two sub-agents in one turn: two child sessions with the same parent turn
+(skip) G20 Agents and sub-agents > a sub-agent's write is approved at the lead: the ask is recorded and the file is on disk
+(skip) G20b sub-agents on a real repository (mri) > explorer finds the negated-flag code read-only, builder adds a comment, reviewer reviews it
+(skip) G20b sub-agents on a real repository (mri) > reviewer of a planted bug (toArr inverted) answers with a VERDICT line
+(skip) G21 Background jobs > the handle is returned and the turn ends while the job still runs
+(skip) G21 Background jobs > when the job ends its result continues the conversation as a new turn, and job.started comes before any job.settled
+(skip) G21 Background jobs > a cancel by id ends the job as canceled
+(skip) G23 Hooks > a pre_tool_use hook that blocks a call stops the tool from running, and the call ends denied
+(skip) G23 Hooks > a user_prompt_submit hook that adds context puts it in the stored message the model reads
+(skip) G23 Hooks > a stop hook that keeps the turn going makes an extra model step after the first final answer
+(skip) G22 Queue and steering > a second message sent while the turn runs is queued, then applied, and its own turn ends
+(skip) G22 Queue and steering > a steer sent while the turn runs is accepted, then applied before the next model call
+(skip) G22 Queue and steering > a cancel ends the turn with a state that is not completed, and the held tool is aborted

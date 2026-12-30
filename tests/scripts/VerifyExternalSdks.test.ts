@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
 import {
+  createExternalSdkStage,
+  settleExternalSdkStage,
+  resolutionSpecifiers,
+  type ExternalSdkReport,
   EXTERNAL_SDK_KINDS,
   EXTERNAL_SDK_NAMES,
   inspectReleaseOutput,
@@ -252,11 +256,12 @@ describe("arguments", () => {
     [["--out", "work/out"], { out: "work/out", keepStage: false }],
     [["--out", "work/out", "--keep-stage"], { out: "work/out", keepStage: true }],
     [["--keep-stage"], { keepStage: true }],
-  ] as [string[], { out?: string; keepStage: boolean }][])("parseVerifyArgs %j", (argv, expected) => {
+    [["--evidence", "work/sdk-evidence"], { keepStage: false, evidence: "work/sdk-evidence" }],
+  ] as [string[], { out?: string; keepStage: boolean; evidence?: string }][])("parseVerifyArgs %j", (argv, expected) => {
     expect(parseVerifyArgs(argv)).toEqual(expected);
   });
 
-  test.each([[["--out"]], [["--out", ""]], [["--out", "--keep-stage"]], [["--nope"]], [["extra"]]] as [string[]][])("parseVerifyArgs %j is refused", (argv) => {
+  test.each([[["--out"]], [["--out", ""]], [["--out", "--keep-stage"]], [["--nope"]], [["extra"]], [["--evidence"]], [["--evidence", "--keep-stage"]], [["--evidence", "a", "--evidence", "b"]]] as [string[]][])("parseVerifyArgs %j is refused", (argv) => {
     expect(() => parseVerifyArgs(argv)).toThrow();
   });
 });
@@ -439,4 +444,46 @@ describe("SDK resolution classification", () => {
     symlinkSync(outside, link, process.platform === "win32" ? "junction" : "dir");
     expect(publicResolutionProblems([spec], { [spec]: join(link, "index.js") }, sdk, fixture)).toHaveLength(1);
   });
+});
+
+describe("owned external SDK stage disposition", () => {
+  function stageReport(path: string, ok: boolean): ExternalSdkReport {
+    return { out: "synthetic", ok, checks: [{ id: "synthetic", ok, detail: "fixture" }], failures: ok ? [] : ["synthetic: fixture"], sha: [], manifestVersion: "0.0.0",
+      stageRoot: path, stageRetained: true, staged: {}, examples: { client: "synthetic", plugin: "synthetic", uiPlugin: "synthetic" }, summary: { checks: 1, passed: ok ? 1 : 0, failed: ok ? 0 : 1 } };
+  }
+  test.each([
+    { name: "ordinary success", ok: true, evidence: false, sealFails: false, keep: false, retained: false },
+    { name: "ordinary failure", ok: false, evidence: false, sealFails: false, keep: false, retained: false },
+    { name: "successful replay", ok: true, evidence: true, sealFails: false, keep: false, retained: true },
+    { name: "failed replay", ok: false, evidence: true, sealFails: false, keep: false, retained: false },
+    { name: "sealing failure", ok: true, evidence: true, sealFails: true, keep: false, retained: false },
+    { name: "explicit failed retention", ok: false, evidence: true, sealFails: false, keep: true, retained: true },
+    { name: "explicit sealing-failure retention", ok: true, evidence: true, sealFails: true, keep: true, retained: true },
+  ])("$name uses its final outcome", async row => {
+    const stage = createExternalSdkStage(tempDir("sdk-stage-owner-"));
+    let seals = 0, diagnostic: ExternalSdkReport | undefined;
+    const evidence = row.evidence ? {
+      finish: async () => { seals++; expect(existsSync(stage.path)).toBe(true); if (row.sealFails) throw Error("synthetic sealing failure"); },
+      failed: (report: ExternalSdkReport) => { diagnostic = report; },
+    } : undefined;
+    const result = await settleExternalSdkStage(stageReport(stage.path, row.ok), stage, row.keep, evidence);
+    expect(existsSync(stage.path)).toBe(row.retained);
+    expect(result.stageRetained).toBe(row.retained);
+    expect(seals).toBe(row.evidence && row.ok ? 1 : 0);
+    if (row.evidence && (!row.ok || row.sealFails)) expect(diagnostic).toBe(result);
+  });
+  test("replacement stage identity is never removed", async () => {
+    const stage = createExternalSdkStage(tempDir("sdk-stage-owner-"));
+    renameSync(stage.path, stage.path + "-original"); mkdirSync(stage.path); writeFileSync(join(stage.path, "replacement.txt"), "not this run");
+    const result = await settleExternalSdkStage(stageReport(stage.path, false), stage, false);
+    expect(result.checks.some(check => check.id === "stage:cleanup" && !check.ok)).toBe(true);
+    expect(readFileSync(join(stage.path, "replacement.txt"), "utf8")).toBe("not this run");
+  });
+});
+
+test("shared resolution specs retain sibling SDK and blocked ancestor checks", () => {
+  const specs = resolutionSpecifiers("plugin-sdk", { exports: { ".": {}, "./testing": {} } }, ["blocked-package"]);
+  expect(specs.publicSpecs).toEqual([EXTERNAL_SDK_NAMES["plugin-sdk"], EXTERNAL_SDK_NAMES["plugin-sdk"] + "/testing"]);
+  expect(specs.forbiddenSpecs).toContain(EXTERNAL_SDK_NAMES["client-sdk"]);
+  expect(specs.forbiddenSpecs).toContain("blocked-package");
 });

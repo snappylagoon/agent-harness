@@ -50,6 +50,10 @@ export type SdkReleaseOptions = {
   readonly out?: string;
   readonly root?: string;
   readonly log?: SdkLog;
+  /** Opt-in parent capture around the unchanged public release command. */
+  readonly evidence?: string;
+  /** Base for portable evidence references; defaults to this checkout. */
+  readonly evidenceRoot?: string;
   /** Test seam: replace one or more producers instead of loading the sibling modules. */
   readonly producers?: SdkReleaseProducers;
 };
@@ -467,6 +471,11 @@ function releaseFailure(kind: SdkReleaseKind, error: unknown): Error {
 }
 
 export async function runSdkRelease(options: SdkReleaseOptions = {}): Promise<CompatibilityManifest> {
+  if (options.evidence !== undefined) {
+    const { captureSdkRelease } = await import("./SdkReleaseEvidence");
+    return captureSdkRelease(options);
+  }
+  if (options.evidenceRoot !== undefined) throw new Error("--evidence-root requires --evidence");
   const started = Date.now();
   const log = options.log ?? console.log;
   const stamp = (step: string): void => log(`[${((Date.now() - started) / 1000).toFixed(1)}s] ${step}`);
@@ -519,23 +528,26 @@ export async function runSdkRelease(options: SdkReleaseOptions = {}): Promise<Co
   return manifest;
 }
 
-export type SdkReleaseArgs = { readonly out?: string };
+export type SdkReleaseArgs = Pick<SdkReleaseOptions, "out" | "evidence" | "evidenceRoot">;
 
 export function parseArgs(argv: readonly string[]): SdkReleaseArgs {
-  let out: string | undefined;
+  let out: string | undefined, evidence: string | undefined, evidenceRoot: string | undefined;
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index]!;
-    if (arg === "--out") {
+    if (arg === "--out" || arg === "--evidence" || arg === "--evidence-root") {
       const value = argv[++index];
-      if (value === undefined || value === "" || value.startsWith("--")) throw new Error("--out needs a directory");
-      out = value;
+      if (value === undefined || value === "" || value.startsWith("--")) throw new Error(`${arg} needs a directory`);
+      if (arg === "--out") out = value;
+      else if (arg === "--evidence") evidence = value;
+      else evidenceRoot = value;
     } else if (arg.startsWith("--")) {
       throw new Error(`unknown flag ${arg}`);
     } else {
       throw new Error(`unexpected argument ${arg}`);
     }
   }
-  return out === undefined ? {} : { out };
+  if (evidenceRoot !== undefined && evidence === undefined) throw new Error("--evidence-root requires --evidence");
+  return { ...(out === undefined ? {} : { out }), ...(evidence === undefined ? {} : { evidence }), ...(evidenceRoot === undefined ? {} : { evidenceRoot }) };
 }
 
 async function main(): Promise<void> {

@@ -65,6 +65,138 @@ consumer's `tsc` and tests. Component-level independent versioning is allowed la
 clean external consumer installation of the released SDKs, browser use and packaged plugin lifecycle remain open gates
 (Waves 4–7), not claimed by a successful local release.
 
+
+### Optional SDK release-build evidence
+
+From the Harness Git root, after committing the intended source revision:
+
+```sh
+bun --no-env-file --no-install scripts/SdkRelease.ts --out work/sdk-release-<run> --evidence work/sdk-release-proof-<run> --evidence-root ..
+```
+
+Ordinary release invocation is unchanged. `--evidence` opts into a parent
+capture that launches the same public coordinator with the absolute `--out`
+path and the existing offline Bun flags. The child always performs the build;
+existing output alone cannot satisfy capture. Injected producers and a different
+owning checkout are refused in evidence mode. Existing physical ancestors are
+checked before creation. Existing `manifests/compatibility.json`, the `sdks`
+parent and every SDK replacement subtree are preflighted before launching the
+child; linked or hardlinked replacement files are refused. This is a preflight,
+not an atomic filesystem lock: callers must keep exclusive ownership of output
+paths throughout the build. Evidence must use a fresh directory, separate from
+release output, under ignored `work/` or outside the checkout.
+
+`--evidence-root` sets the base for portable `{path, sha256, bytes}` references;
+it defaults to the Harness root. The workspace Wave 13 relay requires the
+workspace root, so the example uses `..` in the nested checkout. No machine
+paths or environment values are serialized into tracked configuration.
+
+The native `sdk-release@1` envelope is `evidence.json`, with `schemaVersion: 1`,
+`exitCode: 0`, clean unchanged full-revision `source` stamps, `compatibility`,
+all three SDKs' complete `outputs` keyed by `<kind>/<file>`, `producers[]` source
+bindings, and an original `command` reference. Generated files are checked
+against the original compatibility digest/size table and the existing release
+inspector, then rehashed with producer sources before sealing. No bytes,
+exports, source stamps, timestamps or success logs are reconstructed.
+
+`command.json` records actual executable/PID/parent PID, cwd, exact argv,
+start/end times, exit status, timeout state, complete-stream marker and original
+stdout/stderr. Child output streams live; the wrapper also prints progress
+every ten seconds. Two minutes without child output, a fifteen-minute internal
+timeout, cancellation, invalid or
+oversized output, build failure, source drift or changed files prevents a
+success envelope. Cleanup targets only the owned child (and its Windows process
+tree). Logs are bounded; partial captures never claim `complete: true`.
+Exclusive `failure.json` retains diagnostics without replacing prior files.
+
+A successful capture prints `SDK_RELEASE_EVIDENCE` followed by the measured
+proof-file reference. Supply that reference as the workspace relay request's
+`releaseBuild`, alongside a later successful `external-sdks@1` capture of the
+same release bytes and Harness revision. Dirty source before capture creates no
+build or evidence directory. Existing uncommitted changes must be resolved by
+their owners; this producer does not commit or install anything.
+
+### Optional external-consumer evidence
+
+After committing the intended Harness revision and producing SDK releases, the
+existing offline verifier can retain machine-readable evidence alongside its
+normal checks (ordinary invocation and report fields are unchanged):
+
+```sh
+bun --no-env-file scripts/VerifyExternalSdks.ts --out <dist-dir> --evidence work/sdk-evidence-<unique-run>
+```
+
+The evidence directory must be fresh, under ignored `work/` or outside the
+checkout. Existing physical ancestors are inspected before directory creation;
+linked or junction parents (including dangling links) are refused. Evidence mode
+requires clean Git snapshots before and after the same full Harness revision,
+retains the isolated consumer stages, and adds `--listFiles` to each successful
+semantic typecheck itself. It never uses a separate `--listFilesOnly` pass.
+Bun bundle metadata and every file listed by either tool are retained and bound.
+For client/plugin evidence, the existing offline dependency materializer copies
+the installed TypeScript compiler closure into a fresh `.evidence-toolchain`
+inside that fixture. The command consumes those regular files rather than the
+repository's linked Bun package aliases. Ordinary invocation keeps its existing
+compiler path; UI evidence uses its already-materialized declared compiler.
+Evidence adds no installs, registry access or source aliases. A dirty checkout (including new
+untracked source), revision drift, changed release/consumed/verifier bytes,
+missing compiler/bundle inputs or failed checks prevents a success envelope.
+Current uncommitted development changes must be resolved by their owners first.
+
+The native schema is `schemaVersion: 1`, `producer: "external-sdks@1"`,
+`status: "passed"`. `source` has `before`, `after`, `cleanBefore`, `cleanAfter`.
+File bindings contain an actual `path`, SHA-256 `sha256` and byte count `bytes`:
+`compatibility`, `verificationReport`, `verifier[]` and `checksLog` bind the release
+manifest, ordinary report, producer sources and complete check transcript.
+`consumers` is keyed by `client-sdk`, `plugin-sdk`, `ui-sdk`; each records its
+retained `fixture`, `sdk`, `release`, actual `exports`, original `blockedResolution`
+inventory and SDK `files` (including
+`package.json`), `releaseFiles` and the original compatibility `manifestFiles`
+SHA-256/size table. Both staged and released files must match that table.
+`publicResolutions`, compiler `typecheckInputs`, `bundleInputs` and `bundles`
+retain their SDK projections. `typechecks[]` binds each semantic command log and
+its full compiler input inventory. `bundleRuns[]` binds the original command,
+Bun metadata, full input inventory and output; the metadata path and output
+must agree with that original invocation. Plugin consumption uses its existing declaration/runtime probes;
+only client/UI have existing browser bundle probes, so plugin bundle arrays do
+not claim an additional independent plugin build.
+
+`commands[]` records the SDK kind, required unique command ID, original file
+`inputs`, actual exit code/timeout state and digest of an original JSON log: executable, cwd, exact argv, start/end timestamps and unabridged
+stdout/stderr. Environment values are not serialized. `bunVersion` identifies the
+running tool. Evidence files use the existing provenance reader's nonempty-file
+and 16 MiB limit. `verification.json` keeps the ordinary SDK report shape for
+existing independent-plugin tooling. Every required resolution, semantic,
+bundle, runtime and example command must be present exactly once, and the
+original log directory must match that inventory. Inputs and metadata are
+rehashed before sealing. A failed run writes exclusive `failure.json`
+diagnostics and never overwrites an existing `verification.json`; only a
+matching `evidence.json` from a successful verifier run is source-bound success
+evidence. Successful evidence retains its stage for replay. A verification or
+sealing failure removes only the stage created by that run unless explicit
+`--keep-stage` requests retention. Ordinary verification still removes its
+stage unless that flag is set; ordinary browser probes retain their existing
+1 MiB process buffer. Cleanup verifies the physical parent and original stage
+directory identity. A linked or replaced stage is left alone and reported as a
+cleanup failure. Forced process termination can prevent finalization. Retained
+successful stages and logs remain caller-owned run artifacts.
+
+The Wave 13 adapter also reads the original resolution command JSON and its
+bound `resolve-probe.mjs` source. It regenerates the source from captured probe
+specifiers using the verifier's shared rules, correlates every public target
+with `publicResolutions`, and applies the same forbidden/Bun-builtin checks.
+It does not execute a fresh resolver or the captured probe source.
+
+The Wave 13 collector must read these actual files, verify their bindings, and
+adapt this native schema to its `wave13/sdk@1` receipt (including selected plugin
+SDK JS, declarations and manifest roles). This verifier does not manufacture
+collector receipts, independent-plugin receipts or pins. Its source stamp proves
+which clean checkout performed verification, not that a pre-existing SDK release
+was built from that revision; release-build provenance remains a separate input.
+Synthetic contract fixtures in `tests/scripts/ExternalSdkEvidence.test.ts` are
+never acceptance evidence. Independent replay is still required.
+
+
 ## What breaks a consumer
 
 Any change to one of these needs the `x` bump and an entry under Changed or Removed in CHANGELOG.md:

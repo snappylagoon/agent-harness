@@ -4,6 +4,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { builtinModules, isBuiltin } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import ts from "typescript-ast";
+import { ExternalSdkEvidenceCapture, ancestorNodeModulePackages, sdkEvidencePath } from "./ExternalSdkEvidence";
 
 const ROOT = resolve(import.meta.dir, "..");
 
@@ -111,6 +112,8 @@ export type ExternalVerifyOptions = {
   readonly stageParent?: string;
   readonly examplesRoot?: string;
   readonly timeoutMs?: number;
+  /** Fresh evidence output; requires clean, unchanged Harness source. */
+  readonly evidence?: string;
 };
 
 export type ExternalSdkReport = {
@@ -128,6 +131,7 @@ export type ExternalSdkReport = {
 };
 
 type CheckSink = {
+  readonly evidence?: ExternalSdkEvidenceCapture;
   readonly checks: ExternalCheck[];
   readonly failures: string[];
   readonly push: (id: string, ok: boolean, detail: string) => void;
@@ -904,24 +908,28 @@ function offlineEnv(fixture: string): Record<string, string | undefined> {
 
 type RunResult = { readonly ok: boolean; readonly status: number | null; readonly stdout: string; readonly stderr: string; readonly timedOut: boolean };
 
-function runBun(fixture: string, args: readonly string[], timeoutMs: number): RunResult {
+function runBun(fixture: string, args: readonly string[], timeoutMs: number, evidence?: ExternalSdkEvidenceCapture, id = "", maxBuffer = 32 * 1024 * 1024): RunResult {
+  const inputs = evidence?.inputs(fixture, args) ?? [];
+  const startedAt = Date.now();
   const done = spawnSync(process.execPath, args, {
     cwd: fixture,
     env: offlineEnv(fixture),
     encoding: "utf8",
     timeout: timeoutMs,
     windowsHide: true,
-    maxBuffer: 32 * 1024 * 1024,
+    maxBuffer,
   });
   const errorCode = (done.error as NodeJS.ErrnoException | undefined)?.code;
   const timedOut = errorCode === "ETIMEDOUT" || (done.error instanceof Error && /timed?\s*out/i.test(done.error.message));
-  return {
+  const result = {
     ok: done.status === 0 && !timedOut,
     status: done.status,
     stdout: done.stdout ?? "",
     stderr: done.stderr ?? "",
     timedOut,
   };
+  evidence?.command(fixture, id, args, inputs, result, startedAt, Date.now());
+  return result;
 }
 
 function outputSummary(result: RunResult): string {
@@ -1177,7 +1185,7 @@ const badge = find(tree, uiMap.Badge);
 console.log(JSON.stringify({ hookCalls, setterCalls, present, badgeChild: badge?.props?.children, toasts }));
 `;
 
-function resolutionProbeSource(publicSpecs: readonly string[], forbiddenSpecs: readonly string[]): string {
+export function resolutionProbeSource(publicSpecs: readonly string[], forbiddenSpecs: readonly string[]): string {
   return `const publicSpecs = ${JSON.stringify(publicSpecs)};\nconst forbiddenSpecs = ${JSON.stringify(forbiddenSpecs)};\nconst targets = {};\nfor (const specifier of publicSpecs) {\n  try { targets[specifier] = Bun.resolveSync(specifier, import.meta.dir); } catch (error) { targets[specifier] = "ERROR: " + (error instanceof Error ? error.message : String(error)); }\n}\nconst forbidden = {};\nfor (const specifier of forbiddenSpecs) {\n  try { forbidden[specifier] = Bun.resolveSync(specifier, import.meta.dir); } catch { forbidden[specifier] = null; }\n}\nconsole.log(JSON.stringify({ targets, forbidden }));\n`;
 }
 
@@ -1205,6 +1213,19 @@ function tscBinIn(root: string): string {
   const bin = join(root, "node_modules", "typescript", "bin", "tsc");
   if (!existsSync(bin)) throw new Error(`repository typescript compiler is missing at ${bin}`);
   return bin;
+}
+
+/** Evidence-only regular-file toolchain; reuse the offline dependency materializer. */
+export function materializeEvidenceCompiler(root: string, fixture: string, kind: ExternalSdkKind): string {
+  const installed = findInstalledPackage(root, "typescript");
+  if (!installed) throw new Error("Installed TypeScript compiler is missing");
+  const tools = sdkEvidencePath(join(fixture, ".evidence-toolchain"), true);
+  if (existsSync(tools)) throw new Error("Evidence toolchain directory must be fresh");
+  const closure = thirdPartyClosure(root, { typescript: installed.version }, kind);
+  if (!closure.ok) throw new Error("Evidence compiler dependency closure: " + closure.problems.join("; "));
+  const copied = copyThirdPartyTree(closure, tools);
+  if (copied.problems.length) throw new Error("Evidence compiler materialization: " + copied.problems.join("; "));
+  return sdkEvidencePath(join(tools, "node_modules", "typescript", "bin", "tsc"));
 }
 
 function packageNamesInNodeModules(nodeModules: string): string[] {
@@ -1238,43 +1259,6 @@ function symlinksIn(dir: string): string[] {
   };
   walk(dir);
   return found.sort();
-}
-
-/** Package names visible from ancestor node_modules directories; shadowing them stops implicit fallback. */
-function ancestorNodeModulePackages(stageRoot: string): string[] {
-  const names = new Set<string>();
-  let dir = resolve(stageRoot);
-  for (;;) {
-    const nodeModules = join(dir, "node_modules");
-    if (existsSync(nodeModules)) {
-      try {
-        for (const entry of readdirSync(nodeModules, { withFileTypes: true })) {
-          if (entry.name.startsWith(".")) continue;
-          const full = join(nodeModules, entry.name);
-          try {
-            if (!statSync(full).isDirectory()) continue;
-          } catch {
-            continue;
-          }
-          if (entry.name.startsWith("@")) {
-            for (const child of readdirSync(full, { withFileTypes: true })) {
-              if (child.name.startsWith(".")) continue;
-              const childFull = join(full, child.name);
-              if (existsSync(join(childFull, "package.json"))) names.add(`${entry.name}/${child.name}`);
-            }
-          } else if (existsSync(join(full, "package.json"))) {
-            names.add(entry.name);
-          }
-        }
-      } catch {
-        // An unreadable ancestor node_modules cannot provide fallback packages.
-      }
-    }
-    const parent = dirname(dir);
-    if (parent === dir) break;
-    dir = parent;
-  }
-  return [...names].sort();
 }
 
 /**
@@ -1467,20 +1451,24 @@ export function publicResolutionProblems(specifiers: readonly string[], resoluti
   return problems;
 }
 
-function verifyResolution(project: FixtureProject, packageManifest: PackageManifest, timeoutMs: number, rb: CheckSink): void {
-  const name = EXTERNAL_SDK_NAMES[project.kind];
-  const specs = publicSpecifiers(project.kind, packageManifest);
+export function resolutionSpecifiers(ownKind: ExternalSdkKind, packageManifest: Pick<PackageManifest, "exports">, blockedResolution: readonly string[]) {
+  const specs = publicSpecifiers(ownKind, packageManifest);
   const forbidden = [...new Set([
-    ...project.blockedResolution,
-    ...EXTERNAL_SDK_KINDS.filter((kind) => kind !== project.kind).map((kind) => EXTERNAL_SDK_NAMES[kind]),
+    ...blockedResolution,
+    ...EXTERNAL_SDK_KINDS.filter((kind) => kind !== ownKind).map((kind) => EXTERNAL_SDK_NAMES[kind]),
     "@agent-harness/core",
     "@agent-harness/protocol",
     "@agent-harness/host",
     "@agent-harness/kernel",
   ])].sort();
+  return { publicSpecs: specs, forbiddenSpecs: forbidden };
+}
+
+function verifyResolution(project: FixtureProject, packageManifest: PackageManifest, timeoutMs: number, rb: CheckSink): void {
+  const { publicSpecs: specs, forbiddenSpecs: forbidden } = resolutionSpecifiers(project.kind, packageManifest, project.blockedResolution);
   const probeFile = join(project.dir, "resolve-probe.mjs");
   writeText(probeFile, resolutionProbeSource(specs, forbidden));
-  const result = runBun(project.dir, ["resolve-probe.mjs"], timeoutMs);
+  const result = runBun(project.dir, ["resolve-probe.mjs"], timeoutMs, rb.evidence, "resolve");
   if (!result.ok || result.stderr.trim() !== "") {
     rb.push(`resolve:${project.kind}:probe`, false, `resolution probe failed: ${outputSummary(result)}`);
     return;
@@ -1498,9 +1486,9 @@ function verifyResolution(project: FixtureProject, packageManifest: PackageManif
   }
   const resolvedProblems = publicResolutionProblems(specs, report.targets, project.sdkDir, project.dir);
   rb.push(`resolve:${project.kind}:public`, resolvedProblems.length === 0, resolvedProblems.length === 0 ? `${specs.join(", ")} resolve only inside fixture node_modules/@agent-harness/${project.kind}` : resolvedProblems.join("; "));
+  if (resolvedProblems.length === 0 && isRecord(report.targets)) rb.evidence?.resolution(project.kind, report.targets);
   const leaked = forbiddenResolutionProblems(forbidden, report.forbidden);
   rb.push(`resolve:${project.kind}:no-workspace`, leaked.length === 0, leaked.length === 0 ? `undeclared workspace/root packages unresolved or runtime builtin identifiers through the fallback barrier (${forbidden.length} checked)` : `unexpected resolution: ${leaked.join("; ")}`);
-  void name;
 }
 
 function verifyTypecheck(
@@ -1512,10 +1500,14 @@ function verifyTypecheck(
   id: string,
   label: string,
 ): boolean {
-  const result = runBun(project.dir, [tscBin, "--noEmit", "--pretty", "false", "-p", configName], timeoutMs);
+  const result = runBun(project.dir, [tscBin, "--noEmit", ...(rb.evidence ? ["--listFiles"] : []), "--pretty", "false", "-p", configName], timeoutMs, rb.evidence, id);
   const output = `${result.stdout}${result.stderr}`.trim();
-  const ok = result.ok && output === "";
+  const ok = result.ok && (rb.evidence ? result.stderr.trim() === "" : output === "");
   rb.push(id, ok, ok ? `${label}: tsc --noEmit -p ${configName} clean` : outputSummary(result));
+  if (ok && rb.evidence) {
+    rb.evidence.types(project.kind, id, result.stdout);
+    rb.push(id + ":inputs", true, "captured compiler files from the successful semantic typecheck");
+  }
   return ok;
 }
 
@@ -1527,7 +1519,7 @@ function verifyClientSdk(
   timeoutMs: number,
   rb: CheckSink,
 ): string {
-  const tscBin = tscBinIn(root);
+  const tscBin = rb.evidence ? materializeEvidenceCompiler(root, project.dir, project.kind) : tscBinIn(root);
   verifyResolution(project, packageManifest, timeoutMs, rb);
 
   // Copy the read-only example into the clean fixture (never modified in place).
@@ -1556,7 +1548,7 @@ function verifyClientSdk(
     } else {
       rb.push("example:client:types", false, "examples/client/tsconfig.json is missing");
     }
-    const ran = runBun(project.dir, ["main.ts"], timeoutMs);
+    const ran = runBun(project.dir, ["main.ts"], timeoutMs, rb.evidence, "example:client:run");
     let runtimeOk = ran.ok && ran.stderr.trim() === "";
     const detailParts: string[] = [];
     try {
@@ -1576,7 +1568,7 @@ function verifyClientSdk(
   writeText(join(project.dir, "browser-entry.ts"), CLIENT_BROWSER_ENTRY);
   let bundlePath = "";
   try {
-    const built = awaitBunBuild(project.dir, ["browser-entry.ts"], join(project.dir, "browser-out"), "browser");
+    const built = awaitBunBuild(project.dir, ["browser-entry.ts"], join(project.dir, "browser-out"), "browser", rb.evidence);
     bundlePath = built.path;
     rb.push("browser:client-sdk:bundle", built.ok, built.ok ? "Bun.build target browser bundled . and ./testing with zod from the fixture only" : built.problem);
   } catch (error) {
@@ -1593,7 +1585,7 @@ function verifyClientSdk(
     }
     rb.push("browser:client-sdk:safe", browserProblems.length === 0, browserProblems.length === 0 ? `browser bundle ${Buffer.byteLength(code)} bytes has no Node/Bun/React/server imports` : [...new Set(browserProblems)].join("; "));
     writeText(join(project.dir, "browser-probe.ts"), CLIENT_BROWSER_PROBE);
-    const ran = runBun(project.dir, ["browser-probe.ts", bundlePath], timeoutMs);
+    const ran = runBun(project.dir, ["browser-probe.ts", bundlePath], timeoutMs, rb.evidence, "browser:client-sdk:run");
     let ok = ran.ok && ran.stderr.trim() === "";
     try {
       const report = JSON.parse(ran.stdout.trim()) as Record<string, unknown>;
@@ -1606,19 +1598,16 @@ function verifyClientSdk(
   return exampleState;
 }
 
-function awaitBunBuild(fixture: string, entrypoints: readonly string[], outdir: string, target: "browser" | "bun"): { readonly ok: boolean; readonly path: string; readonly problem: string } {
-  const source = `const out = await Bun.build({ entrypoints: ${JSON.stringify(entrypoints.map((entry) => join(fixture, entry)))}, outdir: ${JSON.stringify(outdir)}, target: ${JSON.stringify(target)}, format: "esm", sourcemap: "none", splitting: false, minify: false }); if (!out.success) { console.error(out.logs.map((log) => log.message).join("; ")); process.exit(1); } if (out.outputs.length !== 1) { console.error("expected one output"); process.exit(1); } console.log(out.outputs[0].path);`;
-  const done = spawnSync(process.execPath, ["-e", source], {
-    cwd: fixture,
-    env: offlineEnv(fixture),
-    encoding: "utf8",
-    timeout: 60_000,
-    windowsHide: true,
-  });
+function awaitBunBuild(fixture: string, entrypoints: readonly string[], outdir: string, target: "browser" | "bun", evidence?: ExternalSdkEvidenceCapture): { readonly ok: boolean; readonly path: string; readonly problem: string } {
+  const metadataPath = join(outdir, "sdk-inputs.json");
+  const source = `const out = await Bun.build({ ${evidence ? "metafile: true," : ""} entrypoints: ${JSON.stringify(entrypoints.map((entry) => join(fixture, entry)))}, outdir: ${JSON.stringify(outdir)}, target: ${JSON.stringify(target)}, format: "esm", sourcemap: "none", splitting: false, minify: false }); if (!out.success) { console.error(out.logs.map((log) => log.message).join("; ")); process.exit(1); } if (out.outputs.length !== 1) { console.error("expected one output"); process.exit(1); } ${evidence ? `await Bun.write(${JSON.stringify(metadataPath)}, JSON.stringify(out.metafile));` : ""} console.log(out.outputs[0].path);`;
+  const done = runBun(fixture, ["-e", source], 60_000, evidence, "bundle", evidence ? 32 * 1024 * 1024 : 1024 * 1024);
   const stdout = done.stdout ?? "";
   const stderr = done.stderr ?? "";
   if (done.status !== 0) return { ok: false, path: "", problem: `Bun.build failed: ${(stderr || stdout).trim()}` };
-  return { ok: true, path: stdout.trim().split(/\r?\n/).filter((line) => line !== "").pop() ?? "", problem: "" };
+  const path = stdout.trim().split(String.fromCharCode(10)).map(line => line.trim()).filter(Boolean).pop() ?? "";
+  evidence?.bundle(fixture, metadataPath, path);
+  return { ok: true, path, problem: "" };
 }
 
 function verifyPluginSdk(
@@ -1629,7 +1618,7 @@ function verifyPluginSdk(
   timeoutMs: number,
   rb: CheckSink,
 ): string {
-  const tscBin = tscBinIn(root);
+  const tscBin = rb.evidence ? materializeEvidenceCompiler(root, project.dir, project.kind) : tscBinIn(root);
   verifyResolution(project, packageManifest, timeoutMs, rb);
 
   writeText(join(project.dir, "consumer.ts"), PLUGIN_CONSUMER_TYPES);
@@ -1637,7 +1626,7 @@ function verifyPluginSdk(
   verifyTypecheck(project, tscBin, "tsconfig.consumer.json", timeoutMs, rb, "types:plugin-sdk", "public authoring declarations");
 
   writeText(join(project.dir, "runtime-probe.ts"), PLUGIN_RUNTIME_PROBE);
-  const ran = runBun(project.dir, ["runtime-probe.ts"], timeoutMs);
+  const ran = runBun(project.dir, ["runtime-probe.ts"], timeoutMs, rb.evidence, "runtime:plugin-sdk");
   let runtimeOk = ran.ok && ran.stderr.trim() === "";
   if (runtimeOk) {
     try {
@@ -1721,7 +1710,7 @@ function verifyPluginSdk(
     }
   }
   if (declared.includes("disposable.test.ts")) {
-    const ranExample = runBun(project.dir, ["test", "disposable.test.ts"], timeoutMs);
+    const ranExample = runBun(project.dir, ["test", "disposable.test.ts"], timeoutMs, rb.evidence, "example:plugin:test");
     rb.push("example:plugin:test", ranExample.ok, ranExample.ok ? "examples/plugin disposable.test.ts ran offline against the released plugin SDK and Cordis peer" : outputSummary(ranExample));
   }
   return "verified";
@@ -1785,7 +1774,7 @@ function verifyUiSdk(
 
   // Browser-safe public entries bundle for the browser and bind host React components.
   writeText(join(project.dir, "ui-browser-entry.ts"), UI_BROWSER_ENTRY);
-  const built = awaitBunBuild(project.dir, ["ui-browser-entry.ts"], join(project.dir, "ui-browser-out"), "browser");
+  const built = awaitBunBuild(project.dir, ["ui-browser-entry.ts"], join(project.dir, "ui-browser-out"), "browser", rb.evidence);
   rb.push("browser:ui-sdk:bundle", built.ok, built.ok ? "Bun.build target browser bundled root, Factory and Components from local fixture copies" : built.problem);
   if (built.ok) {
     const code = readFileSync(built.path, "utf8");
@@ -1798,7 +1787,7 @@ function verifyUiSdk(
     if (/\bReact\b|react-dom|jsx-runtime/.test(code)) problems.push("bundle contains a bundled React runtime");
     rb.push("browser:ui-sdk:safe", problems.length === 0, problems.length === 0 ? `browser bundle ${Buffer.byteLength(code)} bytes reads __AGENT_HARNESS_UI__ with no bundled React or Node/Bun runtime` : [...new Set(problems)].join("; "));
     writeText(join(project.dir, "ui-browser-probe.ts"), UI_BROWSER_PROBE);
-    const ran = runBun(project.dir, ["ui-browser-probe.ts", built.path], timeoutMs);
+    const ran = runBun(project.dir, ["ui-browser-probe.ts", built.path], timeoutMs, rb.evidence, "browser:ui-sdk:run");
     let ok = ran.ok && ran.stderr.trim() === "";
     try {
       const report = JSON.parse(ran.stdout.trim()) as Record<string, unknown>;
@@ -1812,7 +1801,7 @@ function verifyUiSdk(
   if (!hasExample) return "missing";
 
   // Build and typecheck the example using its documented offline build command.
-  const builtExample = runBun(project.dir, ["node_modules/@agent-harness/ui-sdk/src/BuildCli.ts", "."], timeoutMs);
+  const builtExample = runBun(project.dir, ["node_modules/@agent-harness/ui-sdk/src/BuildCli.ts", "."], timeoutMs, rb.evidence, "example:ui-plugin:build");
   const modulePath = join(project.dir, "module.js");
   const buildOk = builtExample.ok && builtExample.stderr.trim() === "" && !builtExample.stdout.includes("problem:") && existsSync(modulePath);
   rb.push("example:ui-plugin:build", buildOk, buildOk ? "released BuildCli bundled and typechecked examples/ui-plugin offline with its declared typescript" : outputSummary(builtExample));
@@ -1830,7 +1819,7 @@ function verifyUiSdk(
     if (text.includes(root) || text.includes(posix(root))) problems.push("module embeds repository path");
     rb.push("example:ui-plugin:module", problems.length === 0, problems.length === 0 ? `module.js ${Buffer.byteLength(text)} bytes uses the host React identity and has no server runtime` : [...new Set(problems)].join("; "));
     writeText(join(project.dir, "ui-example-host-probe.ts"), UI_EXAMPLE_HOST_PROBE);
-    const ran = runBun(project.dir, ["ui-example-host-probe.ts", modulePath], timeoutMs);
+    const ran = runBun(project.dir, ["ui-example-host-probe.ts", modulePath], timeoutMs, rb.evidence, "example:ui-plugin:run");
     let ok = ran.ok && ran.stderr.trim() === "";
     try {
       const report = JSON.parse(ran.stdout.trim()) as { hookCalls: number; setterCalls: number; present: Record<string, boolean>; badgeChild: unknown; toasts: string[] };
@@ -1848,15 +1837,20 @@ function projectStagedVersion(project: FixtureProject, name: string): string | n
   return read.ok && typeof read.value["version"] === "string" ? read.value["version"] : null;
 }
 
-export function parseVerifyArgs(argv: readonly string[]): { readonly out?: string; readonly keepStage: boolean } {
+export function parseVerifyArgs(argv: readonly string[]): { readonly out?: string; readonly keepStage: boolean; readonly evidence?: string } {
   let out: string | undefined;
   let keepStage = false;
+  let evidence: string | undefined;
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index]!;
     if (arg === "--out") {
       const value = argv[++index];
       if (value === undefined || value === "" || value.startsWith("--")) throw new Error("--out needs a directory");
       out = value;
+    } else if (arg === "--evidence") {
+      const value = argv[++index];
+      if (!value || value.startsWith("--") || evidence !== undefined) throw new Error("--evidence needs one fresh directory");
+      evidence = value;
     } else if (arg === "--keep-stage") {
       keepStage = true;
     } else if (arg.startsWith("--")) {
@@ -1865,7 +1859,47 @@ export function parseVerifyArgs(argv: readonly string[]): { readonly out?: strin
       throw new Error(`unexpected argument ${arg}`);
     }
   }
-  return out === undefined ? { keepStage } : { out, keepStage };
+  return { ...(out === undefined ? {} : { out }), keepStage, ...(evidence === undefined ? {} : { evidence }) };
+}
+
+export type OwnedExternalSdkStage = { readonly path: string; readonly parent: string; readonly dev: bigint; readonly ino: bigint };
+export function createExternalSdkStage(parent: string): OwnedExternalSdkStage {
+  parent = sdkEvidencePath(resolve(parent), true);
+  mkdirSync(parent, { recursive: true }); sdkEvidencePath(parent);
+  const path = mkdtempSync(join(parent, "ah-external-sdks-")), stat = lstatSync(path, { bigint: true });
+  return { path, parent, dev: stat.dev, ino: stat.ino };
+}
+
+/** Sealing precedes disposition: successful replay is retained; failed owned work is removed. */
+export async function settleExternalSdkStage(report: ExternalSdkReport, stage: OwnedExternalSdkStage | undefined, keepStage: boolean,
+  evidence?: Pick<ExternalSdkEvidenceCapture, "finish" | "failed">, log: (line: string) => void = () => {}) {
+  let result = report, retained = stage !== undefined;
+  const messages: string[] = [];
+  const fail = (id: string, error: unknown) => {
+    const detail = errorMessage(error);
+    result.checks.push({ id, ok: false, detail }); result.failures.push(`${id}: ${detail}`);
+    result = { ...result, ok: false }; messages.push(`FAIL ${id}: ${detail}`);
+  };
+  if (evidence && result.ok) {
+    try { await evidence.finish(result); } catch (error) { fail("evidence:complete", error); }
+  }
+  if (stage && !keepStage && !(evidence && result.ok)) {
+    try {
+      sdkEvidencePath(stage.path, true);
+      if (dirname(stage.path) !== stage.parent || !stage.path.slice(stage.parent.length + 1).startsWith("ah-external-sdks-")) throw new Error("Stage ownership path differs");
+      if (existsSync(stage.path)) {
+        const stat = lstatSync(stage.path, { bigint: true });
+        if (!stat.isDirectory() || stat.dev !== stage.dev || stat.ino !== stage.ino) throw new Error("Owned stage identity changed; cleanup refused");
+        rmSync(stage.path, { recursive: true, force: true });
+      }
+      retained = false;
+    } catch (error) { fail("stage:cleanup", error); }
+  }
+  result = { ...result, stageRoot: retained ? stage!.path : "", stageRetained: retained,
+    summary: { checks: result.checks.length, passed: result.checks.filter(check => check.ok).length, failed: result.failures.length } };
+  if (evidence && !result.ok) evidence.failed(result);
+  for (const message of messages) log(message);
+  return result;
 }
 
 /** Verify all three released SDKs from a supplied output folder using clean offline fixtures. */
@@ -1873,12 +1907,15 @@ export async function verifyExternalSdks(options: ExternalVerifyOptions = {}): P
   const started = Date.now();
   const root = resolve(options.root ?? ROOT);
   const out = resolve(options.out === undefined ? join(root, EXTERNAL_SDK_OUT_DEFAULT) : isAbsolute(options.out) ? options.out : join(root, options.out));
-  const log = options.log ?? ((line: string) => console.log(`[${((Date.now() - started) / 1000).toFixed(1)}s] ${line}`));
+  const evidence = options.evidence === undefined ? undefined : await ExternalSdkEvidenceCapture.start(root, out, resolve(root, options.evidence));
+  const userLog = options.log ?? ((line: string) => console.log(`[${((Date.now() - started) / 1000).toFixed(1)}s] ${line}`));
+  const log = (line: string): void => { evidence?.line(line); userLog(line); };
   const timeoutMs = options.timeoutMs ?? 90_000;
   const examplesRoot = resolve(options.examplesRoot ?? join(root, "examples"));
   const checks: ExternalCheck[] = [];
   const failures: string[] = [];
   const sink: CheckSink = {
+    evidence,
     checks,
     failures,
     push: (id, ok, detail) => {
@@ -1899,8 +1936,8 @@ export async function verifyExternalSdks(options: ExternalVerifyOptions = {}): P
   const examples = { client: "missing", uiPlugin: "missing", plugin: "missing" };
   const workRoot = join(root, "work");
   const stageParent = options.stageParent === undefined ? workRoot : resolve(options.stageParent);
-  let stageRoot = "";
-  let stageRetained = false;
+  let ownedStage: OwnedExternalSdkStage | undefined;
+  let report!: ExternalSdkReport;
   const staged: Partial<Record<ExternalSdkKind, StagedSdk>> = {};
 
   const canStage = manifest !== null && EXTERNAL_SDK_KINDS.every((kind) => inspection.packages[kind] !== undefined && existsSync(join(out, "sdks", kind)));
@@ -1908,19 +1945,21 @@ export async function verifyExternalSdks(options: ExternalVerifyOptions = {}): P
     sink.push("stage:precondition", false, "release manifest or one of the three SDK folders is unreadable; clean external staging skipped");
     const summary = { checks: checks.length, passed: checks.filter((check) => check.ok).length, failed: failures.length };
     log(`EXTERNAL_SDKS ${JSON.stringify({ ok: false, out, failures: failures.length, checks: checks.length, sha: inspection.sha }) }`);
-    return { out, ok: false, checks, failures, sha: inspection.sha, manifestVersion, stageRoot, stageRetained, staged, examples, summary };
+    const report: ExternalSdkReport = { out, ok: false, checks, failures, sha: inspection.sha, manifestVersion, stageRoot: "", stageRetained: false, staged, examples, summary };
+    if (evidence) evidence.failed(report);
+    return report;
   }
 
   try {
-    mkdirSync(stageParent, { recursive: true });
-    stageRoot = mkdtempSync(join(stageParent, "ah-external-sdks-"));
+    ownedStage = createExternalSdkStage(stageParent);
+    const stageRoot = ownedStage.path;
     const insideIgnoredWork = isWithin(stageRoot, workRoot) && resolve(stageRoot) !== resolve(workRoot);
     const outsideRepository = !isWithin(stageRoot, root);
     const allowedLocation = insideIgnoredWork || outsideRepository;
     sink.push("stage:location", allowedLocation, allowedLocation ? `${displayPath(root, stageRoot)} is in the ignored work/ stage area or outside the repository` : `refusing stage ${stageRoot}: inside the repository but outside ignored work/`);
     if (!allowedLocation) throw new Error("stage folder is inside the repository outside ignored work/");
 
-    const barrierNames = ancestorNodeModulePackages(stageRoot);
+    const barrierNames = evidence ? evidence.fallbackBarrier(stageRoot) : ancestorNodeModulePackages(stageRoot);
     writeFallbackBarrier(stageRoot, barrierNames);
     const shadowedWorkspace = barrierNames.filter((name) => name.startsWith("@agent-harness/")).length;
     sink.push("stage:fallback-barrier", barrierNames.length > 0 && shadowedWorkspace > 0, `shadowed ${barrierNames.length} ancestor node_modules package names (${shadowedWorkspace} workspace names) at stage node_modules so missing fixture packages cannot fall back to the repository`);
@@ -1929,7 +1968,10 @@ export async function verifyExternalSdks(options: ExternalVerifyOptions = {}): P
     for (const kind of EXTERNAL_SDK_KINDS) {
       const packageManifest = inspection.packages[kind]!;
       const one = stageOneSdk(root, out, kind, packageManifest, stageRoot, barrierNames, timeoutMs, sink);
-      if (one.project !== null) projects[kind] = one.project;
+      if (one.project !== null) {
+        projects[kind] = one.project;
+        evidence?.register(kind, one.project.dir, one.project.sdkDir, join(out, "sdks", kind), packageManifest.exports, manifest.sdks?.[kind]?.files ?? {}, one.project.blockedResolution);
+      }
       if (one.staged !== null) staged[kind] = one.staged;
     }
 
@@ -1951,17 +1993,13 @@ export async function verifyExternalSdks(options: ExternalVerifyOptions = {}): P
   } catch (error) {
     sink.push("stage:exception", false, errorMessage(error));
   } finally {
-    if (stageRoot !== "" && options.keepStage !== true) {
-      rmSync(stageRoot, { recursive: true, force: true });
-    } else if (stageRoot !== "") {
-      stageRetained = true;
-    }
+    const summary = { checks: checks.length, passed: checks.filter(check => check.ok).length, failed: failures.length };
+    report = await settleExternalSdkStage({ out, ok: failures.length === 0, checks, failures, sha: inspection.sha, manifestVersion,
+      stageRoot: ownedStage?.path ?? "", stageRetained: ownedStage !== undefined, staged, examples, summary }, ownedStage, options.keepStage === true, evidence, log);
   }
-
-  const summary = { checks: checks.length, passed: checks.filter((check) => check.ok).length, failed: failures.length };
-  const ok = failures.length === 0;
-  log(`EXTERNAL_SDKS ${JSON.stringify({ ok, out, summary, sha: inspection.sha.map((record) => ({ kind: record.kind, files: record.files, verified: record.verified, mismatched: record.mismatched.length, missing: record.missingOnDisk.length, extra: record.extraOnDisk.length, integrityOk: record.integrityOk })), examples, retained: stageRetained ? stageRoot : false })}`);
-  return { out, ok, checks, failures, sha: inspection.sha, manifestVersion, stageRoot: stageRetained ? stageRoot : "", stageRetained, staged, examples, summary };
+  const { ok } = report;
+  log(`EXTERNAL_SDKS ${JSON.stringify({ ok, out, summary: report.summary, sha: inspection.sha.map((record) => ({ kind: record.kind, files: record.files, verified: record.verified, mismatched: record.mismatched.length, missing: record.missingOnDisk.length, extra: record.extraOnDisk.length, integrityOk: record.integrityOk })), examples, retained: report.stageRetained ? report.stageRoot : false })}`);
+  return report;
 }
 
 async function main(): Promise<void> {
@@ -1971,7 +2009,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }, 300_000);
   try {
-    const report = await verifyExternalSdks({ out: args.out, keepStage: args.keepStage });
+    const report = await verifyExternalSdks({ out: args.out, keepStage: args.keepStage, evidence: args.evidence });
     if (!report.ok) process.exit(1);
   } finally {
     clearTimeout(timer);

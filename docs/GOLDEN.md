@@ -14,7 +14,7 @@ child failure remains `FAIL` even when its output names a credential test.
 
 | Tier | Steps | What it needs |
 |---|---|---|
-| fast (offline) | G00: `test:guards`, `docs:check`, `typecheck`, `test:unit`, `bdd`, `app:test`, `G00-host-smoke`, then one full `bun run test` (Ui.test.tsx in its own process) | nothing, free |
+| fast (offline) | G00: `test:guards`, `docs:check`, `typecheck`, `test:unit`, `bdd`, `G00-app` (fresh-process app shards), `G00-host-smoke`, then one full `bun run test` (Ui.test.tsx in its own process) | nothing, free |
 | live | the golden tests under `tests/golden` (operations G02 to G08, embeddings G09a to G09c, files G10 to G13, harness G20, G20b, G21 to G23 and G26, MCP and skills G30 and the flagship G01, host G40, G41, G64 and G65, projects G60a to G60c, notes G61, orchestrator issues G62, read-only agents G63) on Bedrock | SSO login, `LIVE=1`, `AWS_PROFILE=root-dev`, `AWS_REGION=eu-west-1` (the runner sets them) |
 | app | G50 (compiled sidecar smoke) and G51 (clean `app:desktop` start, [scripts/golden/DesktopCheck.ts](../scripts/golden/DesktopCheck.ts)) | `cargo`, tauri, a free dev port. G68 (stress smoke, [tests/golden/host/Stress.golden.test.ts](../tests/golden/host/Stress.golden.test.ts)) also runs here: it needs no SSO and no cargo, takes about 3 minutes, never runs in the fast tier, and is advisory (reported, does not block) until a calibration run exists |
 
@@ -64,12 +64,100 @@ A step belongs to a lane. Steps in one lane may run together; lanes run one afte
 
 | Lane | Runs | Limit |
 |---|---|---|
-| static | guards, docs:check, typecheck, unit, bdd, app:test | `--jobs` |
+| static | guards, docs:check, typecheck, unit, bdd; then G00-app shards alone | `--jobs`; G00-app always 1 |
 | full | the one full `bun run test` (embedded PostgreSQL clashes with a second run) | alone |
 | live | the golden live tests | `--live-jobs` |
 | app | G50 and G51 | alone, last |
 
 Each live test is isolated: its own temp directory, libSQL file and session, no fixed port, processes named `agent-harness-golden-<id>`. A test that cannot be isolated declares `lane: "alone"` in its manifest ([tests/golden/support/Manifest.ts](../tests/golden/support/Manifest.ts)) and runs by itself after the parallel group. All workers update one shared `--max-usd` counter, so the ceiling holds across parallel tests.
+
+## G00-app process and resource bounds
+
+`G00-app` discovers every Bun test/spec filename below `tests/app`, sorts the
+paths and assigns each file exactly once to adjacent batches of at most eight.
+`Ui.test.tsx`, `AutomationUi.test.tsx` and `AutomationHostUi.test.tsx` retain their
+three separate processes, in that order after the ordinary batches. Missing solo
+files or duplicate discovery fails the step. The runner waits for the parallel
+static group to finish before starting G00-app; `--jobs` never overlaps its shards.
+The direct `app:test` package script is unchanged and remains the aggregate check
+for cross-file process pollution. Shards retain deterministic within-batch order;
+state or mock pollution between different batches cannot be detected by sharding.
+
+Each shard starts a fresh Bun process with `--no-env-file --no-install`, the
+60-second per-test timeout and its own temp/data/files/trace/workspace/cache
+folders. The existing Golden lock, 30-second progress heartbeat, two-minute
+no-output stale limit and 30-minute G00-app ceiling still apply. RSS telemetry does
+not refresh the stale timer. Each shard also has a five-minute deadline. On
+cancellation the driver stops the owned process tree and waits up to five seconds
+for exit and pipe draining. On Windows, a PowerShell supervisor creates the Bun
+child suspended with an atomic JOB_LIST assignment to a private Job Object with
+kill-on-close and no breakaway, then resumes it. The supervisor stays alive until the job empties,
+even if the Bun root exits while a descendant retains a pipe. Cancellation uses
+an owned control file; the fallback terminates the retained supervisor process
+handle, closing its job. App shards never recover ownership by numeric PID or
+use taskkill. Job setup or termination failures are explicit failures. This
+requires Windows PowerShell with Add-Type available; unavailable or restricted
+native interop fails closed. POSIX children use their own process group.
+
+Bun's explicit skipped-test recap is checked against the original skip names and
+recap length without adding those outcomes twice; aggregate counters must still
+match the original per-file outcomes.
+
+Supervisor termination is recorded from Bun's `onExit` callback, including signal
+and wait/spawn error information. A null numeric exit code with a termination
+signal is valid exit evidence; a wait/spawn error is not. Job startup and root
+exit phases are recorded in each shard's `job-status.txt`. Fixture failures retain
+their owned evidence directory and report code, signal, stdout, stderr and phase.
+The Windows descendant fixture waits for its detached/unreferenced child to be
+ready before the Bun root exits, then requires the supervisor to report that
+root exited while job members remain; it still verifies real cancellation and
+that the unrelated sentinel survives.
+
+Ownership remains registered through both process exit and pipe drain. Force
+termination requests get two bounded five-second confirmation attempts. Final
+registry cleanup awaits confirmation (at most fifteen seconds per entry) and
+retains failed entries for retry. Output over a cap is discarded while reading
+to real EOF; cancelling a reader cannot stand in for pipe-drain evidence. A child
+without confirmed cleanup remains registered for final cleanup, marks the run
+failed, and prevents any later shard or lane (including live preflight) from
+starting. No existing data or run output is deleted.
+
+For each invocation, raw stdout and stderr share a 2 MiB limit per shard and 32 MiB for the suite;
+individual lines are capped at 64 KiB before logging. Hitting a cap stops the
+child and fails the incomplete plan, rather than silently truncating a passing
+result. Full output is streamed into the existing step log within those limits;
+the runner does not accumulate a second copy in memory. Bun counters, per-file
+headings, observed outcomes for each assigned file, aggregate counters and one
+final summary must agree. A file heading alone cannot count as completion. Missing,
+repeated or inconsistent results, nonzero exits, failed tests and unhandled-error
+diagnostics fail the shard. Ordinary assertion failures allow later shards to
+run; aggregate counts sum every completed shard, including skip/todo counts.
+A child stopped before its summary contributes observed test-result headings as
+partial progress, while its missing completion evidence remains a failure.
+
+Before every child and once per second while it runs, the driver checks at least
+1 GiB of host free memory and 4 GiB of free space on the checkout and report
+volumes. A child preload samples its own RSS once per second with a 2 GiB ceiling;
+missing telemetry also fails. Resource, output and shutdown failures halt the
+remaining plan and later steps. These sampled guards do not impose an OS memory
+quota and do not measure descendants' RSS; brief bursts between samples can
+exceed the ceiling. Descendants still share the host memory/disk guards and the
+owned process-tree cancellation path.
+
+Each shard also writes one constant-size `resources.json` summary and an
+`APP RESOURCES` log line: first/minimum/last host free memory, child and runner
+RSS first/last/max, sample counts, minimum disk availability and host free memory
+after confirmed exit. Missing child samples stay absent rather than becoming
+zero. These measurements distinguish the sampled quantities; they do not prove
+which unrelated process, descendant or OS allocation consumed host memory.
+RSS samples still do not refresh the no-output stale timer.
+
+The step log prints each shard's start/end, assigned files and result counts.
+`<report>/work/G00-app-<unique>/plan.json` records discovery and ordering;
+`results.json` records each completed shard and its failure reason. Test failure
+and resource-stop reports remain red even if some files or later shards have no
+results. Fresh process creation and the limits need verification on the installed
+Bun/Windows runtime before this change can be called a passing gate.
 
 ## Flake policy and calibration
 
@@ -100,6 +188,58 @@ The report is written to the `--report` directory: report.md, report.json and on
 - the cost per model, and warnings such as retries.
 
 Exit codes (the `ExitCode` constant): 0 green, 1 a test or check failed, 2 a precondition is missing (SSO expired, aws CLI, tauri, cargo), 3 STALE, 4 the `--max-usd` budget was exceeded or the arguments were wrong. STALE means a step log did not grow for 2 minutes or the step timed out: the runner stops that step and prints `STALE: <step>`. PRECONDITION means a credential or tool problem, never a test failure and never retried.
+
+## Fresh execution provenance and report history
+
+Normal recap and same-commit `--only` history still use `<report>/report.json`
+and `report.md`. A merged report explicitly carries `mode: "merged"`,
+`acceptanceEligible: false` and native `runProvenance.fresh: false`; a green
+history recap is not evidence of one complete fresh invocation. Legacy reports
+remain readable and are labelled unbound.
+
+Every future invocation also retains a unique `<report>/runs/run-<suffix>/`
+directory. Calibration retains these directories within its numbered run
+folders. The runner never appends new invocation output to an earlier run's logs.
+Each fresh directory contains:
+
+- `inventory.json`: schema version 1, producer `wave13/golden-inventory@1`,
+  `complete: true`, `method: "source-discovery"`, the Harness revision, SHA-256
+  `generatorInputs` for `scripts/Golden.ts` and `scripts/golden/Steps.ts`, and
+  the exact full `{ id, tier, advisory }` step inventory. This comes from
+  `buildSteps` before tier/diff/id selection, independently of result rows.
+- Original `<step-id>.log` files and a native schema-1 `report.json` plus
+  `report.md`. Fresh native output has `runProvenance` with an independent UUID,
+  `fresh: true`, `merged: false`, `sourceReportCount: 1`, numeric start/end
+  times and `inventorySha256`. Top-level ISO times describe this invocation.
+- `run-binding.json`: producer `agent-harness/golden-run@1`, the native report
+  file's path/hash/bytes, the same native `run`, the inventory path/hash/bytes
+  and `inventorySha256`, run-level `source`, and `stepSources`. Each step has
+  `source: { before, after, cleanBefore, cleanAfter }`, `runId`, numeric
+  `startedAt`/`endedAt`, `logSha256`, and an original log path/hash/byte binding.
+  The detached file avoids putting a report's digest inside that same report.
+
+Fresh files are created exclusively rather than overwritten. Source probes use
+bounded read-only Git commands; unreadable, dirty or changed source makes the
+invocation ineligible. Logs are flushed before hashing and checked again at
+run end. Evidence must be nonempty regular files, bounded to 16 MiB per file.
+A complete clean full green invocation with the exact independent inventory,
+all three required tiers, no skipped tests, matching source/run/time/log stamps
+and valid counts can have `acceptanceEligible: true`. Partial selections,
+calibrations and missing bindings retain their results and explicit reasons for
+ineligibility. Advisory failures retain their usual nonblocking status.
+
+For Wave 13, relay the fresh native report, independent inventory and original
+logs, not the root merged history. The `agent-harness/golden-run@1` binding
+supplies execution provenance. SDK isolation, independent plugin builds and
+offline desktop behavior have their own dedicated evidence; these checks and
+the full Golden gate must pass on the same clean Harness revision. Golden does
+not need to consume every selected release artifact to satisfy Wave 13.
+Release-pin install, packaging and Golden checks belong to Wave 17.
+
+The Wave 13 Golden receipt binds the original outer `full-golden` log, and its
+`run` must exactly match native `runProvenance`. Its `stepSources` and
+`inventorySha256` must match this invocation. Evidence consumers must rehash
+the original files rather than trust the producer's eligibility flag.
 
 ## Reading the progress lines
 

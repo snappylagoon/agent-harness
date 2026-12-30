@@ -5,6 +5,8 @@ import { exitCodeOf, renderReport, tierStatusOf } from "../Golden";
 import type { GoldenReport, Lane, StepRecord, Tier } from "../Golden";
 import { descriptionText, stepTitles, titleText } from "../../tests/golden/support/Titles";
 
+import { bindFile, mergedProvenance, nativeRunProvenance } from "./Provenance";
+
 export const REPORT_JSON = "report.json";
 export const REPORT_MD = "report.md";
 export const CALIBRATION_JSON = "calibration.json";
@@ -89,8 +91,11 @@ export function renderMarkdown(report: GoldenReport, calibration?: Calibration):
     "",
     "# Golden report",
     "",
-    m.gate ? "Result: this run is a merge gate." : "**NOT A MERGE GATE**: the live tier was left out or only one tier ran.",
+    m.gate ? (report.provenance?.mode === "merged" ? "Result: merged gate history; not a fresh acceptance run." : "Result: this run is a merge gate.") : "**NOT A MERGE GATE**: the live tier was left out or only one tier ran.",
     "",
+    report.provenance?.mode === "fresh"
+      ? `- provenance: fresh ${report.provenance.runId}; ${report.provenance.acceptanceEligible ? "fresh execution eligible" : "not fresh acceptance evidence: " + report.provenance.problems.join("; ")}`
+      : report.provenance?.mode === "merged" ? "- provenance: merged history; not fresh acceptance evidence" : "- provenance: legacy/unbound; not fresh acceptance evidence",
     `- commit ${m.commit}${m.dirty ? " (dirty)" : ""}, aws ${m.awsProfile} ${m.awsAccount ?? "(none)"}`,
     `- started ${span ? iso(span.start) : "n/a"}, ended ${span ? iso(span.end) : "n/a"}`,
     `- wall ${report.wallSeconds.toFixed(1)}s, serial ${report.serialSeconds.toFixed(1)}s, saved by parallel lanes ${report.savedSeconds.toFixed(1)}s`,
@@ -127,7 +132,8 @@ export function renderMarkdown(report: GoldenReport, calibration?: Calibration):
 
 export function renderJson(report: GoldenReport, calibration?: Calibration): string {
   const span = spanOf(report);
-  return `${JSON.stringify({ schema: 1, startedAt: span ? iso(span.start) : null, endedAt: span ? iso(span.end) : null, report, calibration }, null, 2)}\n`;
+  const fresh = report.provenance?.mode === "fresh" ? report.provenance : undefined;
+  return `${JSON.stringify({ schema: 1, startedAt: fresh ? iso(fresh.startedAt) : span ? iso(span.start) : null, endedAt: fresh ? iso(fresh.endedAt) : span ? iso(span.end) : null, runProvenance: nativeRunProvenance(report.provenance), report, calibration }, null, 2)}\n`;
 }
 
 export function parseReportJson(text: string): GoldenReport | undefined {
@@ -145,6 +151,18 @@ export function writeReport(dir: string, report: GoldenReport, calibration?: Cal
   writeFileSync(join(dir, REPORT_MD), text);
   writeFileSync(join(dir, REPORT_JSON), renderJson(report, calibration));
   return text;
+}
+
+/** A fresh invocation is retained separately from the mutable recap/history report. */
+export function writeFreshReport(dir: string, report: GoldenReport): void {
+  if (report.provenance?.mode !== "fresh") throw new Error("fresh report requires fresh provenance");
+  mkdirSync(dir, { recursive: true });
+  const nativePath = join(dir, REPORT_JSON);
+  writeFileSync(nativePath, renderJson(report), { flag: "wx" });
+  writeFileSync(join(dir, REPORT_MD), renderMarkdown(report), { flag: "wx" });
+  const { runId, source, inventory, inventorySha256, stepSources, acceptanceEligible, problems } = report.provenance;
+  const binding = { schemaVersion: 1, producer: "agent-harness/golden-run@1", runId, run: nativeRunProvenance(report.provenance), native: bindFile(nativePath), source, inventory, inventorySha256, stepSources, acceptanceEligible, problems };
+  writeFileSync(join(dir, "run-binding.json"), `${JSON.stringify(binding, null, 2)}\n`, { flag: "wx" });
 }
 
 export function readReport(dir: string): GoldenReport | undefined {
@@ -165,6 +183,7 @@ export function mergeReports(previous: GoldenReport | undefined, current: Golden
   const wallSeconds = previous.wallSeconds + current.wallSeconds;
   const serialSeconds = steps.reduce((sum, s) => sum + s.seconds, 0);
   return {
+    provenance: mergedProvenance(previous, current),
     meta: {
       ...current.meta,
       awsAccount: current.meta.awsAccount ?? previous.meta.awsAccount,

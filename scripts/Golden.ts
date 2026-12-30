@@ -1,5 +1,7 @@
-import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { RunProvenance } from "./golden/Provenance";
 
 import { descriptionText, stepTitles, titleText } from "../tests/golden/support/Titles";
 import { advance, expectedTotals, formatFinal, formatHeartbeat, formatOverall, overallOf, startProgress } from "./golden/Progress";
@@ -168,6 +170,7 @@ export type StepResult = {
   usdPerModel?: Record<string, number>;
   reason?: string;
   retried?: boolean;
+  halt?: boolean;
 };
 
 export type StepContext = {
@@ -183,6 +186,7 @@ export type Step = {
   lane: Lane;
   command: string;
   alone?: boolean;
+  settlesOnAbort?: boolean;
   advisory?: boolean;
   covers?: readonly string[];
   timeoutMs: number;
@@ -218,6 +222,8 @@ export type SchedulerDeps = {
 };
 
 export type SchedulerHooks = {
+  beforeStep?: (step: Step) => Promise<void>;
+  afterStep?: (step: Step, record: StepRecord) => Promise<void>;
   preflight?: () => Promise<Preflight>;
   cleanup?: () => Promise<void> | void;
 };
@@ -258,6 +264,7 @@ export async function runSchedule(steps: readonly Step[], options: SchedulerOpti
   const perModel: Record<string, number> = {};
   const outcome = { usd: 0, budgetExceeded: false, precondition: undefined as string | undefined, account: undefined as string | undefined };
   const t0 = deps.now();
+  let halted: string | undefined;
   const expected = options.expected ?? {};
   const overall = (): string =>
     formatOverall(
@@ -279,6 +286,8 @@ export async function runSchedule(steps: readonly Step[], options: SchedulerOpti
 
   const execute = async (step: Step): Promise<void> => {
     if (outcome.budgetExceeded) return skip(step, "budget");
+    if (halted !== undefined) return skip(step, halted);
+    await hooks.beforeStep?.(step);
     const logPath = join(options.reportDir, `${step.id}.log`);
     const titles = stepTitles(step.id, step.covers);
     const suffix = titles.length > 0 ? ` ${titleText(titles)}` : "";
@@ -323,6 +332,11 @@ export async function runSchedule(steps: readonly Step[], options: SchedulerOpti
       } else {
         abort.abort();
         result = { status: "FAIL" };
+        if (step.settlesOnAbort) {
+          result.halt = true;
+          const drained = await work;
+          if ("done" in drained) result = { ...drained.done, halt: true };
+        }
         status = first.status;
         reason = first.reason;
         printStale(step.id, deps.error);
@@ -331,14 +345,17 @@ export async function runSchedule(steps: readonly Step[], options: SchedulerOpti
       cancelTimeout();
       running.delete(step.id);
     }
+    if (result.halt) halted = `runner halted after ${step.id}: ${result.reason ?? reason ?? "resource failure"}`;
     const endedAt = deps.now();
     const seconds = (endedAt - startedAt) / 1000;
-    records.push({ id: step.id, title: titleText(titles), description: descriptionText(titles), tier: step.tier, lane: step.lane, command: step.command, status, reason, startedAt, endedAt, seconds, tests: result.tests ?? NO_TESTS, logPath, advisory: step.advisory, retried: result.retried });
+    const record: StepRecord = { id: step.id, title: titleText(titles), description: descriptionText(titles), tier: step.tier, lane: step.lane, command: step.command, status, reason, startedAt, endedAt, seconds, tests: result.tests ?? NO_TESTS, logPath, advisory: step.advisory, retried: result.retried };
+    records.push(record);
     deps.log(`END ${step.id} ${status} ${seconds.toFixed(1)}s${suffix} ${formatFinal(result.tests ?? NO_TESTS)} ${overall()}`);
     if (step.costUsd && status !== "STALE") outcome.usd += step.costUsd(result);
     else if (result.usd) outcome.usd += result.usd;
     for (const [model, usd] of Object.entries(result.usdPerModel ?? {})) perModel[model] = (perModel[model] ?? 0) + usd;
     if (options.maxUsd !== undefined && outcome.usd > options.maxUsd) outcome.budgetExceeded = true;
+    await hooks.afterStep?.(step, record);
   };
 
   const lane = async (name: Lane, work: () => Promise<void>): Promise<void> => {
@@ -360,11 +377,18 @@ export async function runSchedule(steps: readonly Step[], options: SchedulerOpti
   }, options.heartbeatMs ?? HEARTBEAT_MS);
 
   try {
-    await lane("static", () => runPool(of("static"), options.jobs, execute));
+    await lane("static", async () => {
+      await runPool(of("static").filter((s) => !s.alone), options.jobs, execute);
+      await sequential(of("static").filter((s) => s.alone));
+    });
     await lane("full", () => sequential(of("full")));
     const liveSteps = of("live");
     if (liveSteps.length > 0) {
       await lane("live", async () => {
+        if (halted !== undefined) {
+          for (const step of liveSteps) skip(step, halted);
+          return;
+        }
         const check = hooks.preflight ? await hooks.preflight() : ({ ok: true, account: "" } as const);
         if (!check.ok) {
           outcome.precondition = check.reason;
@@ -378,7 +402,7 @@ export async function runSchedule(steps: readonly Step[], options: SchedulerOpti
     }
     const appSteps = of("app");
     if (appSteps.length > 0) {
-      if (liveSteps.length > 0 && hooks.preflight && !outcome.precondition) {
+      if (halted === undefined && liveSteps.length > 0 && hooks.preflight && !outcome.precondition) {
         const again = await hooks.preflight();
         if (!again.ok) outcome.precondition = again.reason;
       }
@@ -417,6 +441,7 @@ export type ReportMeta = {
 export type TierStatus = "PASS" | "FAIL" | "STALE" | "SKIP" | "PRECONDITION" | "NOT RUN";
 
 export type GoldenReport = {
+  provenance?: RunProvenance;
   meta: ReportMeta;
   steps: StepRecord[];
   skipped: number;
@@ -482,23 +507,39 @@ export function selectSteps(steps: readonly Step[], args: Pick<GoldenArgs, "tier
 
 export class ProcessRegistry {
   private readonly pids = new Map<number, string>();
+  private readonly ownedCleanup = new Map<number, () => void | Promise<void>>();
 
   static nameOf(id: string): string {
     return `${PROCESS_PREFIX}${id}`;
   }
 
-  add(pid: number, id: string): void {
+  add(pid: number, id: string, cleanup?: () => void | Promise<void>): void {
     this.pids.set(pid, ProcessRegistry.nameOf(id));
+    if (cleanup) this.ownedCleanup.set(pid, cleanup);
   }
 
   remove(pid: number): void {
     this.pids.delete(pid);
+    this.ownedCleanup.delete(pid);
   }
 
-  stopAll(stop: (pid: number) => void): number {
+  async stopAll(stop: (pid: number) => void): Promise<number> {
     const count = this.pids.size;
-    for (const pid of this.pids.keys()) stop(pid);
-    this.pids.clear();
+    const errors: unknown[] = [];
+    for (const pid of [...this.pids.keys()]) {
+      try {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            Promise.resolve().then(this.ownedCleanup.get(pid) ?? (() => stop(pid))),
+            new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("Golden cleanup confirmation timeout")), 15_000); }),
+          ]);
+        } finally { if (timer !== undefined) clearTimeout(timer); }
+        this.remove(pid);
+      }
+      catch (error) { errors.push(error); }
+    }
+    if (errors.length > 0) throw new AggregateError(errors, "Golden process cleanup failed");
     return count;
   }
 }
@@ -595,7 +636,7 @@ export function createLogAppender(
   return { append, flush };
 }
 
-function goldenDeps(): SchedulerDeps {
+function goldenDeps(): SchedulerDeps & { flushLogs: () => void } {
   const logs = createLogAppender((path, text) => {
     mkdirSync(dirname(path), { recursive: true });
     appendFileSync(path, text);
@@ -614,6 +655,7 @@ function goldenDeps(): SchedulerDeps {
     log: (line) => console.log(line),
     error: (line) => console.error(line),
     appendLog: logs.append,
+    flushLogs: logs.flush,
   };
 }
 
@@ -633,6 +675,7 @@ export async function main(argv: readonly string[]): Promise<ExitCodeValue> {
   const registry = new ProcessRegistry();
   const stepsModule = await import("./golden/Steps");
   const reportModule = await import("./golden/Report");
+  const provenanceModule = await import("./golden/Provenance");
   const tier: TierFlag = args.calibrate !== undefined ? "live" : args.tier;
   const allSteps = stepsModule.buildSteps({ args, registry, root: process.cwd() });
   if (args.fromDiff !== undefined) {
@@ -660,17 +703,49 @@ export async function main(argv: readonly string[]): Promise<ExitCodeValue> {
   const expected = expectedTotals(reportModule.readReport(args.report));
   const runOnce = async (reportDir: string, calibration: boolean): Promise<GoldenReport> => {
     const remaining = args.maxUsd === undefined ? undefined : Math.max(0.000001, args.maxUsd - spent);
+    const runsDir = join(reportDir, "runs");
+    mkdirSync(runsDir, { recursive: true });
+    const runDir = mkdtempSync(join(runsDir, "run-"));
+    const runId = randomUUID();
+    const startedAt = Date.now();
+    const before = await provenanceModule.readSourceSnapshot(process.cwd());
+    const inventory = provenanceModule.goldenInventory(allSteps, before.revision, { "Golden.ts": provenanceModule.bindFile(join(process.cwd(), "scripts/Golden.ts")).sha256, "Steps.ts": provenanceModule.bindFile(join(process.cwd(), "scripts/golden/Steps.ts")).sha256 });
+    const inventoryPath = join(runDir, "inventory.json");
+    writeFileSync(inventoryPath, JSON.stringify(inventory, null, 2), { flag: "wx" });
+    const inventoryBinding = provenanceModule.bindFile(inventoryPath);
+    const starts = new Map<string, Awaited<ReturnType<typeof provenanceModule.readSourceSnapshot>>>();
+    const stepSources: Record<string, import("./golden/Provenance").StepBinding> = {};
+    const bindingProblems: string[] = [];
+    const deps = goldenDeps();
     const outcome = await runSchedule(
       steps,
-      { jobs: args.jobs, liveJobs: args.liveJobs, maxUsd: remaining, reportDir, expected },
-      goldenDeps(),
-      { preflight: () => ssoPreflight(execCommand), cleanup: () => void registry.stopAll((pid) => stepsModule.killTree(pid)) },
+      { jobs: args.jobs, liveJobs: args.liveJobs, maxUsd: remaining, reportDir: runDir, expected },
+      deps,
+      {
+        preflight: () => ssoPreflight(execCommand),
+        cleanup: async () => { await registry.stopAll((pid) => stepsModule.killTree(pid)); },
+        beforeStep: async (step) => { starts.set(step.id, await provenanceModule.readSourceSnapshot(process.cwd())); },
+        afterStep: async (step, record) => {
+          const after = await provenanceModule.readSourceSnapshot(process.cwd());
+          deps.flushLogs();
+          try {
+            const log = provenanceModule.bindFile(record.logPath);
+            stepSources[step.id] = { runId, startedAt: record.startedAt, endedAt: record.endedAt, source: provenanceModule.sourceBinding(starts.get(step.id) ?? { revision: null, clean: false }, after), logSha256: log.sha256, log };
+          } catch (error) { bindingProblems.push(`${step.id}: ${String(error)}`); }
+        },
+      },
     );
+    deps.flushLogs();
+    const after = await provenanceModule.readSourceSnapshot(process.cwd());
+    for (const [id, stamp] of Object.entries(stepSources)) {
+      try { if (provenanceModule.bindFile(stamp.log.path).sha256 !== stamp.logSha256) bindingProblems.push(`${id}: original log changed after step`); }
+      catch (error) { bindingProblems.push(`${id}: ${String(error)}`); }
+    }
     spent += outcome.usd;
     const usdPerModel = outcome.usdPerModel ?? {};
     const meta: ReportMeta = {
-      commit,
-      dirty,
+      commit: before.revision ?? commit,
+      dirty: !before.clean || dirty,
       awsProfile: LIVE_ENV.AWS_PROFILE,
       awsAccount: outcome.account,
       models: Object.keys(usdPerModel),
@@ -679,7 +754,18 @@ export async function main(argv: readonly string[]): Promise<ExitCodeValue> {
       tiers,
       gate: tier === "all" && !liveOff && !calibration,
     };
-    return buildReport(meta, outcome);
+    const report = buildReport(meta, outcome);
+    const provenanceBase = {
+      schemaVersion: 1 as const, producer: "agent-harness/golden-run@1" as const, mode: "fresh" as const, runId,
+      startedAt, endedAt: Date.now(), source: provenanceModule.sourceBinding(before, after),
+      inventory: inventoryBinding, inventorySha256: inventoryBinding.sha256, selectedIds: steps.map((step) => step.id),
+      selection: { full: tier === "all" && !liveOff && !args.only && !args.fromDiff && !args.skipOllama, calibration }, stepSources,
+    };
+    const problems = [...bindingProblems, ...provenanceModule.freshAcceptanceProblems(report, inventory, provenanceBase)];
+    report.provenance = { ...provenanceBase, acceptanceEligible: problems.length === 0, problems };
+    reportModule.writeFreshReport(runDir, report);
+    console.log(`FRESH GOLDEN ${runId}: ${join(runDir, "report.json")} (${problems.length === 0 ? "fresh execution eligible" : "not fresh acceptance evidence"})`);
+    return report;
   };
   try {
     if (args.calibrate !== undefined) {

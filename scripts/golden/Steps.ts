@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { ExitCode, LIVE_ENV, LOCK_FILE, acquireLock, releaseLock } from "../Golden";
 import type { GoldenArgs, ProcessRegistry, Step, StepContext, StepResult, TestCounts } from "../Golden";
 import { goldenBunCommand } from "./BunCommand";
+import { runAppSuite } from "./AppShardRun";
 import { DESKTOP_ID, runDesktopCheck } from "./DesktopCheck";
 
 export const STATIC_TIMEOUT_MS = 15 * 60 * 1000;
@@ -91,14 +92,16 @@ export function isolationEnv(dir: string): Record<string, string> {
 
 
 export function killTree(pid: number): void {
-  try {
-    if (process.platform === "win32") Bun.spawnSync(["taskkill", "/PID", String(pid), "/T", "/F"], { stdout: "ignore", stderr: "ignore" });
-    else process.kill(pid, "SIGKILL");
-  } catch {
+  if (process.platform === "win32") {
+    const result = Bun.spawnSync(["taskkill", "/PID", String(pid), "/T", "/F"], { stdout: "ignore", stderr: "pipe", timeout: 5000 });
+    if (result.exitCode !== 0) throw new Error(`taskkill failed for owned process ${pid}: exit ${result.exitCode}; ${new TextDecoder().decode(result.stderr).slice(0, 1000)}`);
+  } else {
+    try { process.kill(pid, "SIGKILL"); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error; }
   }
 }
 
-type Ran = { exitCode: number; text: string };
+type Ran = { exitCode: number; text: string; cleanupFailure?: string };
 
 async function pump(stream: ReadableStream<Uint8Array>, onLine: (line: string) => void, keep: string[]): Promise<void> {
   const decoder = new TextDecoder();
@@ -125,14 +128,18 @@ async function runCommand(ctx: StepContext, registry: ProcessRegistry, argv: rea
   const command = first === "bun" ? process.execPath : first;
   const child = Bun.spawn([command, ...rest], { cwd, env: { ...process.env, ...AGENT_ENV, ...env }, stdout: "pipe", stderr: "pipe", stdin: "ignore" });
   registry.add(child.pid, ctx.id);
-  const stop = (): void => killTree(child.pid);
+  let cleanupFailure: string | undefined;
+  const stop = (): void => {
+    try { killTree(child.pid); }
+    catch (error) { cleanupFailure = String(error); ctx.log(`CLEANUP FAILED: ${cleanupFailure}`); }
+  };
   if (ctx.signal.aborted) stop();
   else ctx.signal.addEventListener("abort", stop, { once: true });
   const lines: string[] = [];
   try {
     await Promise.all([pump(child.stdout, ctx.log, lines), pump(child.stderr, ctx.log, lines)]);
     const exitCode = await child.exited;
-    return { exitCode, text: lines.join("\n") };
+    return { exitCode: cleanupFailure ? 1 : exitCode, cleanupFailure, text: [...lines, ...(cleanupFailure ? [cleanupFailure] : [])].join("\n") };
   } finally {
     ctx.signal.removeEventListener("abort", stop);
     registry.remove(child.pid);
@@ -153,6 +160,7 @@ export async function runCommandStep(ctx: StepContext, spec: CommandSpec): Promi
   const usdPerModel = parseCosts(ran.text);
   const usd = Object.values(usdPerModel).reduce((a, b) => a + b, 0);
   const base = { tests, usd, usdPerModel, retried: retried || undefined };
+  if (ran.cleanupFailure !== undefined) return { status: "FAIL", reason: ran.cleanupFailure, ...base };
   if (ran.exitCode === 0) return { status: "PASS", ...base };
   if (spec.live && classifyLog(ran.text) === "credentials") return { status: "PRECONDITION", reason: "credentials: run `aws sso login --profile root-dev`", ...base };
   return { status: "FAIL", reason: `exit ${ran.exitCode}`, ...base };
@@ -171,6 +179,8 @@ export function discoverGolden(root: string): { golden: GoldenFile[]; helpers: s
 
 export const RUNNER_TESTS: readonly string[] = [
   "tests/scripts/Golden.test.ts",
+  "tests/scripts/GoldenAppShards.test.ts",
+  "tests/scripts/GoldenAppProcess.test.ts",
   "tests/scripts/GoldenReport.test.ts",
   "tests/scripts/GoldenProgress.test.ts",
   "tests/scripts/DesktopCheck.test.ts",
@@ -185,7 +195,7 @@ export const STATIC_COMMANDS: readonly { id: string; argv: readonly string[]; is
   { id: `${OFFLINE_ID}-typecheck`, argv: ["bun", "run", "typecheck"] },
   { id: `${OFFLINE_ID}-unit`, argv: ["bun", "run", "test:unit"] },
   { id: `${OFFLINE_ID}-bdd`, argv: ["bun", "run", "bdd"] },
-  { id: `${OFFLINE_ID}-app`, argv: ["bun", "run", "app:test"] },
+  { id: `${OFFLINE_ID}-app`, argv: ["bun", "test", "--timeout=60000", "tests/app"] },
   {
     id: `${OFFLINE_ID}-host-smoke`,
     argv: ["bun", "test", "--timeout=60000", "tests/golden/host/Cli.golden.test.ts", "tests/golden/host/Api.golden.test.ts"],
@@ -216,7 +226,10 @@ export function buildSteps(options: StepsOptions): Step[] {
   for (const { id, argv: rawArgv, isolated } of STATIC_COMMANDS) {
     const argv = goldenBunCommand(rawArgv, false);
     const timeoutMs = id === `${OFFLINE_ID}-unit` ? UNIT_TIMEOUT_MS : id === `${OFFLINE_ID}-bdd` ? BDD_TIMEOUT_MS : id === `${OFFLINE_ID}-app` ? APP_SUITE_TIMEOUT_MS : STATIC_TIMEOUT_MS;
-    steps.push({ id, tier: "fast", lane: "static", command: argv.join(" "), timeoutMs, run: command(id, argv, baseEnv, false, isolated === true) });
+    steps.push({ id, tier: "fast", lane: "static", command: argv.join(" ") + (id === `${OFFLINE_ID}-app` ? " (sequential shards of at most 8 files; Ui/AutomationUi/AutomationHostUi solo)" : ""), timeoutMs, alone: id === `${OFFLINE_ID}-app`, settlesOnAbort: id === `${OFFLINE_ID}-app`,
+      run: id === `${OFFLINE_ID}-app`
+        ? (ctx) => runAppSuite(ctx, root, registry, baseEnv)
+        : command(id, argv, baseEnv, false, isolated === true) });
   }
   const helperArgv = bunTest([...found.helpers, ...RUNNER_TESTS]);
   steps.push({ id: `${OFFLINE_ID}-golden`, tier: "fast", lane: "static", command: helperArgv.join(" "), timeoutMs: STATIC_TIMEOUT_MS, run: command(`${OFFLINE_ID}-golden`, helperArgv, baseEnv, false) });

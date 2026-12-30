@@ -240,11 +240,11 @@ describe("selectSteps and ProcessRegistry", () => {
     expect(selectSteps(all, { tier: "all", only: ["a", "c"], skipLive: false }).map((s) => s.id)).toEqual(["a", "c"]);
   });
 
-  test("stopAll stops only registered pids", () => {
+  test("stopAll stops only registered pids", async () => {
     const registry = new ProcessRegistry();
     registry.add(11, "g01");
     const stopped: number[] = [];
-    expect(registry.stopAll((pid) => stopped.push(pid))).toBe(1);
+    expect(await registry.stopAll((pid) => { stopped.push(pid); })).toBe(1);
     expect(stopped).toEqual([11]);
     expect(ProcessRegistry.nameOf("g01")).toBe(`${HARNESS_NAME}-golden-g01`);
   });
@@ -410,8 +410,13 @@ describe("lane scheduler", () => {
     test("a log that does not grow for 2 minutes is STALE, exit 3, siblings go on", async () => {
       const f = fake();
       const a = blocked("a");
-      const out = go([a.step, { id: "b", tier: "fast", lane: "static", command: "b", timeoutMs: 60_000, run: async () => (await tick(), f.advance(0), { status: "PASS" }) }], f);
-      await tick();
+      let finishSibling: () => void = () => undefined;
+      const siblingFinished = new Promise<void>((done) => { finishSibling = done; });
+      const out = go([a.step, { id: "b", tier: "fast", lane: "static", command: "b", timeoutMs: 60_000, run: async () => ({ status: "PASS" }) }], f, {}, {
+        afterStep: async (s) => { if (s.id === "b") finishSibling(); },
+      });
+      // Advance fake time only after the scheduler has removed the healthy sibling.
+      await siblingFinished;
       f.advance(120_000);
       f.fireHeartbeat();
       const done = await out;
@@ -495,4 +500,75 @@ describe("createLogAppender", () => {
     log.append("a.log", "later");
     expect(scheduled).toHaveLength(2);
   });
+});
+
+describe("isolated static app shards", () => {
+  test("an alone static step starts after every parallel static worker has ended", async () => {
+    const f = fake();
+    const p = probe();
+    const solo = { ...step("app", "static", p), alone: true };
+    await go([solo, step("a", "static", p), step("b", "static", p)], f);
+    expect(p.events.indexOf("start:app")).toBeGreaterThan(p.events.indexOf("end:a"));
+    expect(p.events.indexOf("start:app")).toBeGreaterThan(p.events.indexOf("end:b"));
+    expect(p.active).toBe(0);
+  });
+
+  test("a timeout waits for app shutdown, retains counts and halts later work", async () => {
+    const f = fake();
+    let release: () => void = () => undefined;
+    const drained = new Promise<void>((done) => { release = done; });
+    let cancelled = false;
+    let finished = false;
+    const app: Step = {
+      id: "app", tier: "fast", lane: "static", alone: true, settlesOnAbort: true, command: "shards", timeoutMs: 100,
+      run: async (ctx) => {
+        ctx.signal.addEventListener("abort", () => { cancelled = true; });
+        await drained;
+        return { status: "FAIL", halt: true, tests: { passed: 4, failed: 1, skipped: 2 } };
+      },
+    };
+    const p = probe();
+    let preflights = 0;
+    const running = go([app, step("later", "full", p), step("live", "live", p), step("desktop", "app", p)], f, {}, {
+      preflight: async () => { preflights++; return { ok: true, account: "unused" }; },
+    }).then((out) => { finished = true; return out; });
+    await tick();
+    f.fireTimeouts();
+    await tick();
+    expect(cancelled).toBe(true);
+    expect(finished).toBe(false);
+    release();
+    const out = await running;
+    expect(out.records[0]).toMatchObject({ status: "STALE", tests: { passed: 4, failed: 1, skipped: 2 } });
+    expect(statusOf(out, "later")).toBe("SKIP");
+    expect(statusOf(out, "live")).toBe("SKIP");
+    expect(statusOf(out, "desktop")).toBe("SKIP");
+    expect(preflights).toBe(0);
+    expect(p.events).toEqual([]);
+  });
+});
+
+test("owned cleanup capability survives until pipe drain and replaces numeric PID fallback", async () => {
+  const registry = new ProcessRegistry();
+  let requests = 0;
+  registry.add(4242, "app", () => { requests++; if (requests === 1) throw new Error("unconfirmed job cleanup"); });
+  await expect(registry.stopAll(() => { throw new Error("must not kill a reused PID"); })).rejects.toThrow("Golden process cleanup failed");
+  expect(await registry.stopAll(() => { throw new Error("must not kill a reused PID"); })).toBe(1);
+  expect(requests).toBe(2);
+});
+
+test("async owned cleanup keeps registration until exit and pipe drain are confirmed", async () => {
+  const registry = new ProcessRegistry();
+  let confirm: () => void = () => undefined;
+  const closed = new Promise<void>((done) => { confirm = done; });
+  let requested = false;
+  let settled = false;
+  registry.add(4242, "app", async () => { requested = true; await closed; });
+  const cleanup = registry.stopAll(() => { throw new Error("numeric fallback forbidden"); }).then((count) => { settled = true; return count; });
+  await Promise.resolve();
+  expect(requested).toBe(true);
+  expect(settled).toBe(false);
+  confirm();
+  expect(await cleanup).toBe(1);
+  expect(await registry.stopAll(() => { throw new Error("already removed"); })).toBe(0);
 });

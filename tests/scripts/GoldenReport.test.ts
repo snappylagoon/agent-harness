@@ -1,11 +1,14 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
 import { ExitCode, LIVE_ENV, buildReport, selectSteps } from "../../scripts/Golden";
-import type { GoldenReport, ReportMeta, RunOutcome, StepContext, StepRecord } from "../../scripts/Golden";
-import { calibrate, mergeReports, parseReportJson, readReport, renderCalibration, renderJson, renderMarkdown, writeReport } from "../../scripts/golden/Report";
+import type { GoldenReport, ReportMeta, RunOutcome, StepContext, StepRecord, StepStatus, Step } from "../../scripts/Golden";
+import { calibrate, mergeReports, parseReportJson, readReport, renderCalibration, renderJson, renderMarkdown, writeReport, writeFreshReport } from "../../scripts/golden/Report";
+import { bindFile, freshAcceptanceProblems, goldenInventory } from "../../scripts/golden/Provenance";
+import type { FreshProvenance } from "../../scripts/golden/Provenance";
 import { goldenBunCommand } from "../../scripts/golden/BunCommand";
 import { STATIC_COMMANDS, buildSteps, classifyGoldenFile, classifyLog, isolationEnv, parseBunCounts, parseCosts, runCommandStep } from "../../scripts/golden/Steps";
 import type { GoldenFile } from "../../scripts/golden/Steps";
@@ -197,7 +200,7 @@ describe("classifyLog", () => {
 });
 
 describe("command failure classification", () => {
-  const rows: [string, boolean, string, string][] = [
+  const rows: [string, boolean, string, StepStatus][] = [
     ["offline credential diagnostics fail", false, "CredentialsProviderError: missing", "FAIL"],
     ["live test titles cannot hide assertion failures", true, "(pass) classifyLog > sso token", "FAIL"],
     ["live credential diagnostics require setup", true, "CredentialsProviderError: missing", "PRECONDITION"],
@@ -287,7 +290,7 @@ describe("buildSteps", () => {
       "G00-typecheck:fast/static",
       "G00-unit:fast/static",
       "G00-bdd:fast/static",
-      "G00-app:fast/static",
+      "G00-app:fast/static/alone",
       "G00-host-smoke:fast/static",
       "G00-golden:fast/static",
       "G30-Seams:fast/static",
@@ -311,6 +314,12 @@ describe("buildSteps", () => {
     const text = readFileSync(join(import.meta.dir, "..", "golden", "host", "Stress.golden.test.ts"), "utf8");
     const info = classifyGoldenFile({ path: "tests/golden/host/Stress.golden.test.ts", text });
     expect([info.kind, info.ids, info.advisory]).toEqual(["app", ["G68"], true]);
+  });
+
+  test("G00-app owns sequential fresh processes and waits for cancellation", () => {
+    expect(byId("G00-app")).toMatchObject({ alone: true, settlesOnAbort: true, timeoutMs: 30 * 60_000 });
+    expect(byId("G00-app")?.command).toContain("sequential shards of at most 8 files");
+    expect(byId("G00-app")?.command).not.toContain("run app:test");
   });
 
   test("every fast command declares its offline Bun flags", () => {
@@ -365,5 +374,117 @@ describe("buildSteps", () => {
     const a = isolationEnv(join("r", "work", "G01"));
     const b = isolationEnv(join("r", "work", "G09"));
     expect(Object.keys(a).filter((k) => a[k] === b[k])).toEqual([]);
+  });
+});
+
+test.skipIf(process.platform !== "win32")("taskkill failure is explicit and cannot become a passing command step", async () => {
+  const child = { pid: 4242, exited: Promise.resolve(0), stdout: new Blob([]).stream(), stderr: new Blob([]).stream() };
+  const spawn = spyOn(Bun, "spawn").mockReturnValue(child as never);
+  const kill = spyOn(Bun, "spawnSync").mockReturnValue({ exitCode: 128, stderr: new TextEncoder().encode("fixture taskkill refused") } as never);
+  const abort = new AbortController(); abort.abort();
+  const lines: string[] = [];
+  try {
+    const result = await runCommandStep({ id: "fixture", logPath: "unused", signal: abort.signal, log: (line) => lines.push(line) }, {
+      argv: ["bun", "test", "fixture.test.ts"], cwd: ".", env: {}, live: false, registry: { add() {}, remove() {} } as unknown as ProcessRegistry,
+    });
+    expect(result.status).toBe("FAIL");
+    expect(lines.join(" ")).toContain("taskkill failed for owned process 4242: exit 128");
+    expect(kill.mock.calls[0]?.[0]).toEqual(["taskkill", "/PID", "4242", "/T", "/F"]);
+  } finally { spawn.mockRestore(); kill.mockRestore(); }
+});
+
+
+describe("fresh Golden execution provenance", () => {
+  const revision = "a".repeat(40), digest = "b".repeat(64), runId = "golden-run-123456789";
+  const source = { before: revision, after: revision, cleanBefore: true, cleanAfter: true };
+  const generators = { "Golden.ts": digest, "Steps.ts": digest };
+  function fresh() {
+    const rows = [record("a", "fast", "PASS"), record("b", "live", "PASS"), record("c", "app", "PASS")];
+    const steps: Step[] = rows.map((r) => ({ id: r.id, tier: r.tier, lane: r.lane, command: r.command, timeoutMs: 1000, run: async () => ({ status: "PASS" }) }));
+    const inventory = goldenInventory(steps, revision, generators);
+    const r = report(rows, { commit: revision });
+    const p: FreshProvenance = {
+      schemaVersion: 1, producer: `${HARNESS_NAME}/golden-run@1`, mode: "fresh", runId,
+      startedAt: T0 - 1, endedAt: T0 + 10_001, source: { ...source },
+      inventory: { path: "inventory.json", sha256: digest, bytes: 1 }, inventorySha256: digest,
+      selectedIds: steps.map((step) => step.id), selection: { full: true, calibration: false },
+      stepSources: Object.fromEntries(rows.map((row) => [row.id, { runId, startedAt: row.startedAt, endedAt: row.endedAt, source: { ...source }, logSha256: digest, log: { path: row.logPath, sha256: digest, bytes: 1 } }])),
+      acceptanceEligible: true, problems: [],
+    };
+    r.provenance = p;
+    return { r, p, inventory, steps };
+  }
+  test("inventory comes from the full runner before result selection", () => {
+    const { r, p, inventory, steps } = fresh();
+    expect(freshAcceptanceProblems(r, inventory, p)).toEqual([]);
+    r.steps.pop();
+    expect(inventory.steps.map((row) => row.id)).toEqual(["a", "b", "c"]);
+    expect(freshAcceptanceProblems(r, inventory, p)).toContain("incomplete or duplicate inventory coverage");
+    expect(() => goldenInventory([...steps, steps[0]!], revision, generators)).toThrow("duplicate");
+  });
+  const cases: [string, (f: ReturnType<typeof fresh>) => void][] = [
+    ["partial selection", ({ p }) => { p.selection.full = false; }],
+    ["calibration", ({ p }) => { p.selection.calibration = true; }],
+    ["dirty before", ({ p }) => { p.source.cleanBefore = false; }],
+    ["revision changed", ({ p }) => { p.source.after = "c".repeat(40); }],
+    ["missing source", ({ p }) => { delete p.stepSources.a; }],
+    ["other invocation", ({ p }) => { p.stepSources.a!.runId = "old-run"; }],
+    ["step outside window", ({ p }) => { p.startedAt = T0 + 1; }],
+    ["changed log", ({ p }) => { p.stepSources.a!.log.sha256 = "c".repeat(64); }],
+    ["inventory digest mismatch", ({ p }) => { p.inventorySha256 = "c".repeat(64); }],
+    ["duplicate result", ({ r }) => { r.steps[1] = r.steps[0]!; }],
+    ["skipped tests", ({ r }) => { r.steps[0]!.tests.skipped = 1; }],
+    ["invalid counts", ({ r }) => { r.steps[0]!.tests.passed = -1; }],
+    ["dirty step after", ({ p }) => { p.stepSources.a!.source.cleanAfter = false; }],
+  ];
+  test.each(cases)("%s is not fresh acceptance", (_name, change) => {
+    const f = fresh(); change(f);
+    expect(freshAcceptanceProblems(f.r, f.inventory, f.p).length).toBeGreaterThan(0);
+  });
+  test("advisory failure retains nonblocking semantics when every required tier passed", () => {
+    const { r, p, inventory } = fresh();
+    const row = record("advisory", "app", "FAIL", { advisory: true, tests: { passed: 0, failed: 1, skipped: 0 } });
+    r.steps.push(row);
+    inventory.steps.push({ id: row.id, tier: row.tier, advisory: true });
+    p.selectedIds.push(row.id);
+    p.stepSources[row.id] = { runId, startedAt: row.startedAt, endedAt: row.endedAt, source, logSha256: digest, log: { path: row.logPath, sha256: digest, bytes: 1 } };
+    expect(freshAcceptanceProblems(r, inventory, p)).toEqual([]);
+    inventory.steps.at(-1)!.advisory = false;
+    expect(freshAcceptanceProblems(r, inventory, p)).toContain("step incomplete or inconsistent: advisory");
+  });
+  test("green merged history stays usable but cannot become a fresh run", () => {
+    const { r, p } = fresh();
+    const merged = mergeReports(r, r);
+    expect(merged.exitCode).toBe(0);
+    expect(merged.provenance).toEqual({ schemaVersion: 1, mode: "merged", runIds: [runId], acceptanceEligible: false });
+    expect(JSON.parse(renderJson(merged)).runProvenance).toMatchObject({ fresh: false, merged: true });
+    expect(renderMarkdown(merged)).toContain("merged gate history; not a fresh acceptance run");
+    expect(p.mode).toBe("fresh");
+    const native = JSON.parse(renderJson(r));
+    expect(native.runProvenance).toEqual({ id: runId, fresh: true, merged: false, sourceReportCount: 1, startedAt: p.startedAt, endedAt: p.endedAt, inventorySha256: digest });
+    expect(native.startedAt).toBe(new Date(p.startedAt).toISOString());
+  });
+  const dir = mkdtempSync(join(tmpdir(), "golden-provenance-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  test("retains fresh native/log digests separately from mutable recap", () => {
+    const { r, p } = fresh();
+    const empty = join(dir, "empty.log");
+    writeFileSync(empty, "");
+    expect(() => bindFile(empty)).toThrow("unusable evidence");
+    const logPath = join(dir, "original.log");
+    writeFileSync(logPath, "original result\n");
+    const log = bindFile(logPath);
+    r.steps[0]!.logPath = logPath;
+    p.stepSources.a!.log = log; p.stepSources.a!.logSha256 = log.sha256;
+    writeFreshReport(dir, r);
+    const binding = JSON.parse(readFileSync(join(dir, "run-binding.json"), "utf8"));
+    expect(binding.native).toEqual(bindFile(join(dir, "report.json")));
+    expect(binding.run).toEqual(JSON.parse(readFileSync(join(dir, "report.json"), "utf8")).runProvenance);
+    writeReport(join(dir, "recap"), mergeReports(r, r));
+    expect(readReport(dir)?.provenance?.mode).toBe("fresh");
+    expect(readFileSync(logPath, "utf8")).toBe("original result\n");
+    expect(() => writeFreshReport(dir, r)).toThrow();
+    writeFileSync(logPath, "changed result\n");
+    expect(bindFile(logPath).sha256).not.toBe(binding.stepSources.a.logSha256);
   });
 });

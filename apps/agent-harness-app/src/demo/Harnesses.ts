@@ -5,8 +5,8 @@ import { WireErrorCode } from "@agent-harness/client-sdk";
 import type { MethodResult } from "@agent-harness/client-sdk";
 import type { Script } from "@agent-harness/client-sdk/testing";
 
-// The harnesses of the demo world (what `harnesses.status` does on a host, docs/HARNESSES.md): nothing is probed. The four harnesses show four of the five states
-// (Claude Code ready, Codex signed out, Grok missing, Antigravity outdated); `refresh` only raises `probeId`, so a test sees that the host was asked again.
+// The harnesses of the demo world (what `harnesses.status` does on a host, docs/HARNESSES.md): nothing is probed. Five harnesses show four distinct states
+// (Claude Code ready, Codex signed out, Grok and OpenCode missing, Antigravity outdated); `refresh` only raises `probeId`, so a test sees that the host was asked again.
 
 type Row = MethodResult<"harnesses.status">["harnesses"][number];
 type Seed = Pick<Row, "name" | "state" | "version" | "minimumVersion" | "installHint" | "installCommand" | "loginCommand" | "docsUrl">;
@@ -16,6 +16,7 @@ const SEEDS: Readonly<Record<HarnessId, Seed>> = {
   [HarnessId.Codex]: { name: "Codex", state: HarnessAvailability.SignedOut, version: "0.100.0", minimumVersion: "0.100.0", installHint: "npm install -g @openai/codex", installCommand: "npm install -g @openai/codex", loginCommand: "codex login", docsUrl: "https://developers.openai.com/codex" },
   [HarnessId.Grok]: { name: "Grok", state: HarnessAvailability.Missing, version: null, minimumVersion: "0.1.0", installHint: "npm install -g @vibe-kit/grok-cli", installCommand: "npm install -g @vibe-kit/grok-cli", loginCommand: "grok login", docsUrl: "https://x.ai" },
   [HarnessId.Antigravity]: { name: "Antigravity", state: HarnessAvailability.Outdated, version: "0.9.0", minimumVersion: "1.0.0", installHint: "Download Antigravity from its website", installCommand: "", loginCommand: "", docsUrl: "https://antigravity.google" },
+  [HarnessId.OpenCode]: { name: "OpenCode", state: HarnessAvailability.Missing, version: null, minimumVersion: "1.19.6", installHint: "Install OpenCode from opencode.ai/docs", installCommand: "", loginCommand: "opencode auth login", docsUrl: "https://opencode.ai/docs/" },
 };
 
 type ModelsRow = MethodResult<"harnesses.models">["harnesses"][number];

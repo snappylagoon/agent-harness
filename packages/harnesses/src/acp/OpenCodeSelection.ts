@@ -72,7 +72,7 @@ export async function selectOpenCodeOptions(client: AcpClient, model: string, va
 }
 
 /** Recheck immediately before every prompt, including a steer after a cancellation. */
-export function assertOpenCodeOptions(client: AcpClient, model: string, variant: string): void {
+export function assertOpenCodeOptions(client: Pick<AcpClient, "configOptions">, model: string, variant: string): void {
   if (openCodeOption(client.configOptions, "model").currentValue !== model ||
       !parseOpenCodeModels(client.configOptions).some(item => item.id === model) ||
       openCodeOption(client.configOptions, "variant").currentValue !== variant ||

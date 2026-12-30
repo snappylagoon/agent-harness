@@ -36,8 +36,8 @@ const services = (approver: ((ask: unknown) => Promise<boolean>) | null = async 
   serveTools: startServing, tools: null,
 }) as unknown as IAiHarnessServices;
 
-async function run(script: PeerStep[], reasoning?: string, cancel = false) {
-  const { peer, duplex } = createScriptedAcpPeer({ role: "agent", script });
+async function run(script: readonly PeerStep[], reasoning?: string, cancel = false) {
+  const { peer, duplex } = createScriptedAcpPeer({ role: "agent", script: [...script] });
   let client!: AcpClient;
   const harness = new AcpHarness({ dialect: OPENCODE_DIALECT, cwd: "/work", nativeModel: true,
     clientFactory: config => client = AcpClient.over(duplex, { ...config, handlers: { ...config.handlers,
@@ -139,7 +139,7 @@ describe("OpenCode ACP contract", () => {
   });
 
   test("a changed selection between preparation and dispatch is refused", () => {
-    const client = { configOptions: options("other/model", "low") } as AcpClient;
+    const client: Pick<AcpClient, "configOptions"> = { configOptions: options("other/model", "low") };
     expect(() => assertOpenCodeOptions(client, MODEL, "low")).toThrow(/changed/);
   });
 

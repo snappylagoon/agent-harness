@@ -3,7 +3,8 @@ import { describe, expect, test } from "bun:test";
 import { SEED } from "@agent-harness/core/models/CatalogueContract";
 import { AiModelDefaultsSchema, AiModelSettingsSchema, AiProviderModelSchema, AiProviderSchema } from "@agent-harness/core/models/Cards";
 import { parseModelFiles } from "@agent-harness/core/models/File";
-import { resolve, resolveModelMetadata } from "@agent-harness/core/models/Resolve";
+import { mergePricing, resolve, resolveModelMetadata } from "@agent-harness/core/models/Resolve";
+import { AiPricingSchema } from "@agent-harness/core/models/Pricing";
 
 const card = SEED.labModels![0]!;
 const provider = AiProviderSchema.parse({
@@ -97,5 +98,46 @@ describe("resolve: where each field came from", () => {
     expect(restMarked).toEqual(rest);
     expect(marked.capabilities).toEqual(plain.capabilities);
     expect(plain.capabilities.input.maxTokens).toBe(200_000);
+  });
+});
+
+describe("shared catalogue pricing through the Harness wrapper", () => {
+  const base = AiPricingSchema.parse({ prompt: "0.000000000000000000000001", completion: "0.000015",
+    request: "0", discount: 0.1, overrides: [{ minPromptTokens: 100, utcStart: 2200, utcEnd: 200,
+      utcDays: ["monday"], prompt: "0.000002" }] });
+  const own = AiPricingSchema.parse({ prompt: "0", discount: 0 });
+  const replacement = AiPricingSchema.parse({ overrides: [{ minPromptTokens: 0, completion: "0.000003" }] });
+  test.each([
+    ["unpriced", undefined, undefined, undefined],
+    ["card only", base, undefined, base],
+    ["offering only", undefined, own, own],
+    ["empty offering overrides inherit", base, own, { ...base, prompt: "0", discount: 0 }],
+    ["nonempty overrides replace", base, replacement, { ...base, overrides: replacement.overrides }],
+  ] as const)("%s", (_label, cardPrice, linkPrice, expected) => {
+    const before = structuredClone([cardPrice, linkPrice]);
+    expect(mergePricing(cardPrice, linkPrice)).toEqual(expected);
+    expect([cardPrice, linkPrice]).toEqual(before);
+  });
+
+  test.each(["card", "offering"] as const)("%s-only malformed decimals are rejected by the Harness validator", (layer) => {
+    const malformed = { ...base, prompt: "1e-6" };
+    expect(() => mergePricing(layer === "card" ? malformed : undefined,
+      layer === "offering" ? malformed : undefined)).toThrow();
+  });
+
+  test("execution and metadata retain per-field price provenance and richer defaults", () => {
+    const pricedCard = { ...card, pricing: base };
+    const pricedLink = { ...link, pricing: own };
+    const userFields = { link: new Set(["pricing.prompt"]) };
+    const metadata = resolveModelMetadata(provider, pricedLink, pricedCard, userFields);
+    const executed = resolve(provider, pricedLink, pricedCard, undefined, userFields);
+    expect(executed.pricing).toEqual(metadata.pricing);
+    expect(metadata.sources).toMatchObject({ pricing: "user", "pricing.prompt": "user",
+      "pricing.completion": "model", "pricing.request": "model", "pricing.overrides": "model", "pricing.discount": "link" });
+    expect(executed.defaults.maxOutputTokens).toBe(2000);
+    expect(executed.capabilities.input.maxTokens).toBe(200_000);
+    expect(executed.pricing?.overrides).toEqual(base.overrides);
+    expect(pricedCard.pricing.prompt).toBe("0.000000000000000000000001");
+    expect(pricedLink.pricing.overrides).toEqual([]);
   });
 });

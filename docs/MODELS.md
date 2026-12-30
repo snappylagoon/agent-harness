@@ -208,6 +208,21 @@ Modalities, formats, `supported_parameters`, efforts and maxima: the later layer
 see images or take a parameter). **Pricing**: the offering's keys replace the card's list price key by key (a key it leaves out keeps the
 card's); its `overrides` list, when it has one, replaces the card's whole list; `discount` rides beside and takes over the pricing's own.
 
+The production `Resolve.ts` pricing wrapper delegates field/list inheritance to
+`mergeCataloguePricing` from the public `@snappylagoon/ai/catalogue` entry, then
+validates the result with Harness's `AiPricingSchema`. Decimal strings, conditional
+price overrides and field/source attribution stay intact. Rich capability/default
+validation, reasoning adaptation and price evaluation remain Harness-owned.
+The root/core pins and lock select the independently cleared AI 0.3.0 archive
+from source `5c3fe2b4c5e89807eba8d625f4e5481ac81fe272`, with SHA-256
+`5613776c52e3acd11b53ef13ceaa9f9d861cf12ea06ea2b249dc8f03fcea650d`.
+The original adjacent provenance is preserved, including its candidate status.
+Offline frozen-lock installation with lifecycle scripts disabled succeeded;
+root/core package resolution selects 0.3.0.
+Astra independently verified the scoped Harness pricing regressions: 32/32 passed
+with 49 assertions, and scoped TypeScript 7.0.2 analysis passed. Full-suite and
+production/live checks remain pending; this result does not establish live adoption.
+
 ## Limits a provider puts on a tool's schema
 
 Bedrock refuses a whole request when one tool's input schema has an upper bound over 1,000,000 (`'maxLength' must not exceed 1000000`, seen with GLM 5.3 and the `obsidian-mcp` server). A request lists every tool, so one such tool of an MCP server would fail every turn. The Bedrock binding therefore leaves out a `maxLength`, `maxItems` or `maxProperties` over that limit when it builds `toolConfig` (`boundedSchema`, `core/bindings/bedrock/Converse.ts`). The server still checks its own input, so nothing is loosened.

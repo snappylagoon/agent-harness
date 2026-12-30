@@ -1,5 +1,7 @@
 /** Resolution: the one merge rule that turns a provider model and its lab model into the resolved model, with its pricing. */
 
+import { mergeCataloguePricing } from "@snappylagoon/ai/catalogue";
+
 import { systemClock } from "../Clock";
 import { AiReasoningEffort } from "../generation/Settings";
 import { adaptReasoningEffort } from "../reasoning/Choices";
@@ -215,11 +217,8 @@ export function resolveModelMetadata(
  * replace the card's whole list, else the card's stay. With neither, the model is unpriced (`undefined`).
  */
 export function mergePricing(card: AiPricing | undefined, offering: AiPricing | undefined): AiPricing | undefined {
-  if (card === undefined || offering === undefined) {
-    return offering ?? card;
-  }
-  const { overrides, ...own } = offering;
-  return AiPricingSchema.parse({ ...card, ...definedEntries(own), overrides: overrides.length > 0 ? overrides : card.overrides });
+  const pricing = mergeCataloguePricing<AiPricing>(card, offering);
+  return pricing === undefined ? undefined : AiPricingSchema.parse(pricing);
 }
 
 /**

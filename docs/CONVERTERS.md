@@ -24,8 +24,8 @@ error mapping and Harness pricing continue through their existing owners.
 
 ## Shared AI runtime (opt-in)
 
-Harness selects the versioned `@snappylagoon/ai` 0.2.2 archive from
-`vendor/snappylagoon-ai-0.2.2.tgz`. The adjacent JSON provenance records its
+Harness selects the versioned `@snappylagoon/ai` 0.3.0 archive from
+`vendor/snappylagoon-ai-0.3.0.tgz`. The adjacent JSON provenance records its
 source commit and measured SHA-256. Core declares the local archive as a runtime
 dependency; the root declares it for tooling. Neither resolves a sibling checkout.
 Usage normalization above is the default across the existing converters.
@@ -150,7 +150,7 @@ keepalive, cancellation, late response, socket and cost cases.
 wait cancellation, observable-output fencing, partial messages and raw stop details.
 `tests/converters/SharedAiUsage.test.ts` covers partial/zero/cost-only snapshots on
 success, error and cancellation, observer delivery and single-count wire projection.
-AI 0.2.2 comes from source `239c42a7c1ad303dc795d51d6e0e0dc2564d52b5`;
+The historical AI 0.2.2 archive comes from source `239c42a7c1ad303dc795d51d6e0e0dc2564d52b5`;
 its archive SHA-256 is `85f11f07f724b09f4a2b36caf3d4bbd8e73beaa6be5adc23f2c1a4d88144aa26`.
 The original adjacent provenance remains byte-for-byte unchanged, including
 `local candidate; independent verification pending`; package selection does not
@@ -159,13 +159,25 @@ The independent Workspace Wave 12 run at `.cache/astra-w12-SwWfSn/run.log`
 reported packaged AI and both Harness/Genspire compatibility replays passing for
 these exact bytes. That result precedes this adoption and does not prove a fresh
 Harness dependency install, default production-route parity or full Golden.
-The two manifest references and four Bun lock entries now select 0.2.2, with
+The earlier 0.2.2 adoption updated two manifest references and four Bun lock entries, with
 SHA-512 integrity measured from the archive bytes. No install or lock regeneration
-ran during this preparation; frozen-lock validation and installed dependency
-refresh remain pending. Existing provider defaults are unchanged.
+ran during that earlier preparation; installed dependency refresh was pending.
+Existing provider defaults are unchanged.
+The current 0.3.0 selection adds the shared catalogue pricing merge described in
+[Models](MODELS.md#merge-rule). Its source is
+`5c3fe2b4c5e89807eba8d625f4e5481ac81fe272` and archive SHA-256 is
+`5613776c52e3acd11b53ef13ceaa9f9d861cf12ea06ea2b249dc8f03fcea650d`.
+The cleared replacement archive/provenance is copied without rewriting it;
+root/core manifests and four lock entries advance together. Earlier artifacts
+and their historical evidence remain intact. Offline frozen-lock installation
+with lifecycle scripts disabled succeeded for 0.3.0; root/core resolution selects
+the installed candidate. Astra independently verified the scoped Harness pricing
+regressions: 32/32 passed with 49 assertions, and scoped TypeScript 7.0.2 analysis
+passed. Full-suite and production/live evidence remain pending.
 The retry milestone is `409eea807dcb98bb3945c2572872e18b40d61a0a`.
-Independent replay remains required; no tests or builds ran during this adoption. During feature
-development the focused verifier can run from the Harness Git root:
+Broader converter replay remains required; the scoped pricing result does not
+certify it. No build ran during this adoption. During feature development the
+focused verifier can run from the Harness Git root:
 
 ```sh
 bun --no-env-file --no-install --conditions=repo test tests/converters/SharedAiBinding.test.ts tests/converters/SharedAiParity.test.ts tests/converters/SharedAiRetry.test.ts tests/converters/SharedAiUsage.test.ts tests/core/ClientChat.test.ts tests/core/StreamRetry.test.ts tests/converters/Usage.test.ts tests/converters/openai/OpenAi.test.ts tests/bindings/Protocols.test.ts --reporter=verbose --timeout=10000

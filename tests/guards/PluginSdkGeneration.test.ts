@@ -118,6 +118,28 @@ const badServices: IAiHarnessServices = { ...services, generator: {} };
 `);
   }, 60_000);
 
+  test("emitted OpenCode declarations support the native plugin route", () => {
+    console.log("compile isolated OpenCode consumer with native CLI lookup and ACP options");
+    strictConsumer("opencode", `
+import { AcpHarness, CliName, HarnessId, OPENCODE_DIALECT, cliRuntime } from "./index";
+import type { AcpDialect, AcpHarnessOptions, CliRuntime } from "./index";
+const id: typeof HarnessId.OpenCode = "opencode";
+const dialect: AcpDialect = OPENCODE_DIALECT;
+const runtime: CliRuntime = cliRuntime(CliName.OpenCode, { source: {}, platform: "win32" });
+const config: AcpHarnessOptions = {
+  dialect, cwd: ".", command: runtime.command, env: runtime.env, stateDir: null,
+  nativeModel: true, model: "opencode/deepseek-v4.1-flash-free",
+};
+const harness = new AcpHarness(config);
+// @ts-expect-error a native CLI name is a closed union
+cliRuntime("opencode-fallback");
+// @ts-expect-error OpenCode has one exact harness identity
+const wrongId: typeof HarnessId.OpenCode = "other";
+// @ts-expect-error executable lookup options retain their value types
+cliRuntime(CliName.OpenCode, { platform: 1 });
+`);
+  }, 60_000);
+
   test("emitted Wave 9 UI registry and session project contracts compile strictly", () => {
     console.log("compile isolated Wave 9 consumer with strict library checking and negative cases");
     strictConsumer("wave9", [

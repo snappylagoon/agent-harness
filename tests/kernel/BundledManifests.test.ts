@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import { BUNDLED_MODULES } from "../../apps/agent-harness-api/src/Modules.ts";
-import { DESCRIPTION_MAX, idFromPackageName, loadPluginManifest, parsePluginManifest } from "@agent-harness/kernel";
+import { DESCRIPTION_MAX, idFromPackageName, loadPluginManifest, parsePluginManifest, selectPluginEntry } from "@agent-harness/kernel";
 import { packageDir, pluginFolders } from "../guards/Imports";
 import { ROOT } from "../guards/SourceScan";
 
@@ -61,6 +61,11 @@ describe("bundled plugin manifests", () => {
 
   test.each(SINGLE_PLUGIN_IDS)("%s has the id %s", (folder, id) => {
     expect(manifestOf(folder).manifest.id).toBe(id);
+  });
+
+  test("the OpenCode named manifest entry selects the native harness identity", () => {
+    expect(selectPluginEntry(manifestOf("plugin-harnesses").manifest, "OpenCode", "0.1.0"))
+      .toMatchObject({ ok: true, name: "opencode" });
   });
 
   test("computer-tools is experimental", () => {

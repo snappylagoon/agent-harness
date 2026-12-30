@@ -1,7 +1,7 @@
 {
   "id": "harnesses",
   "title": "Harnesses",
-  "description": "Adds the agent harnesses: our own loop, Claude Code, Pi, Codex, Grok and Antigravity. A router picks one.",
+  "description": "Adds our own loop, Claude Code, Pi, Codex, Grok, Antigravity and OpenCode harnesses. A router picks one.",
   "version": "0.1.0",
   "author": "Agent Harness",
   "category": "other",
@@ -25,6 +25,9 @@
     },
     "Antigravity": {
       "name": "antigravity"
+    },
+    "OpenCode": {
+      "name": "opencode"
     },
     "Router": {
       "name": "harness-router"

@@ -1767,8 +1767,17 @@ export declare const HarnessId: {
   readonly Codex: "codex";
   readonly Grok: "grok";
   readonly Antigravity: "antigravity";
+  readonly OpenCode: "opencode";
 };
 export type HarnessId = (typeof HarnessId)[keyof typeof HarnessId];
+
+export declare const CliName: typeof HarnessId & { readonly Pi: "pi" };
+export type CliName = (typeof CliName)[keyof typeof CliName];
+export type CliRuntime = { readonly command: readonly string[] | null; readonly env: Readonly<Record<string, string>> };
+export declare function cliRuntime(name: CliName, options?: {
+  readonly source?: Readonly<Record<string, string | undefined>>;
+  readonly platform?: "aix" | "android" | "darwin" | "freebsd" | "haiku" | "linux" | "openbsd" | "sunos" | "win32" | "cygwin" | "netbsd";
+}): CliRuntime;
 
 export declare const HarnessAvailability: {
   readonly Missing: "missing";
@@ -1924,6 +1933,7 @@ export interface AcpDialect {
 }
 export declare const ANTIGRAVITY_DIALECT: AcpDialect;
 export declare const GROK_DIALECT: AcpDialect;
+export declare const OPENCODE_DIALECT: AcpDialect;
 export declare function antigravityDialect(geminiDir?: string | null): AcpDialect;
 export type AntigravityRuntime = { readonly command: readonly string[] | null; readonly env: Readonly<Record<string, string>> };
 export declare function antigravityRuntime(): AntigravityRuntime;
@@ -1932,6 +1942,7 @@ export declare function codexRuntime(): CodexRuntime;
 export type AcpHarnessOptions = {
   readonly dialect: AcpDialect;
   readonly cwd: string;
+  readonly stateDir?: string | null;
   readonly command?: readonly string[] | null;
   readonly env?: Readonly<Record<string, string>> | null;
   readonly apiKey?: string | null;

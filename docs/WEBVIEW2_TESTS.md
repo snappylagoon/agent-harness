@@ -7,6 +7,151 @@ There are two ways to drive the real desktop app. Only one of them works on a no
 - **CDP attach (blocked).** The harness in `tests/e2e/support/Desktop.ts` starts the exe with `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>` and attaches Playwright. The shell refuses this in every normal start: release, debug and `tauri dev` alike (`src-tauri/src/lib.rs` exits with code 2 and "Managed desktop browser environment refused"; `browser/automation_profile.rs` lists the `WEBVIEW2_*` names and the Edge WebView2 policy keys it refuses). This is by design and no bypass may be added. So the CDP specs (Composer, Pomodoro, Explorer, PanesReplace, Changes, SubAgentRow, Loop, Dock*, Browser, Terminal*) **cannot attach to any normal build of this tree: they are written but blocked**. `startDesktop` now fails fast: when the app exits before the CDP endpoint answers, it throws an error that says so. The only CDP-capable shell is the reviewed native fixture of the managed-desktop acceptance harness (`native_fixture.rs`, debug builds on Windows only, started with a private install record). It is not a test rig and nothing here uses it. The G51 check (`scripts/golden/DesktopCheck.ts`) also sets the variable, and the shell refuses it for the same reason.
 - **UI Automation (supported).** Build the managed app with `bun run app:desktop:aws:build` (it sets `AGENT_HARNESS_MODEL_PROFILE=pc-aws-sso` and `AGENT_HARNESS_DEV_AWS_PROFILE=root-dev`, the same as `agha:build:windows:local` with those two variables; without them the Claude models are missing and the runner stops with a message) (a debug `--no-bundle` build; the exe is `apps/agent-harness-app/src-tauri/target/debug/agent-harness-app.exe`, found by `managedDesktopExe()`). Then run `bun scripts/RunWebview2.ts PluginData` or `bun run test:webview2 PluginData`. The person logs in to AWS (`root-dev`) beforehand: the run never logs in. The spec types and clicks through UI Automation (`scripts/browser-live/Drive.ps1`, as `scripts/BrowserLive.ts` does) and reads its results from the app's SQLite file, opened read only. The managed app keeps its engine address and token private, so the spec has no REST, SDK or CDP access. `scripts/RunWebview2.ts` lists these specs in `UIA_SPECS` and gates each one on the managed build only; every other spec keeps the `desktopExe()` gate.
 
+### Native composer on a distinct compiled test app (unrun)
+
+`ComposerNative.webview2.ts` extends the existing UIA route. AWS checks apply only
+to PluginData. Keep the normal provider-enabled launch, harnesses and catalogue;
+the test changes only ordinary UI composer choices. It does not launch/stop apps,
+strip provider credentials, alter permissions or configuration, or use CDP/APIs.
+
+The launch owner must retain these nonsecret inputs from the **new compiled test
+app**, not discover the currently focused desktop:
+
+- `AGH_UIA_EXE` and `AGH_UIA_EXE_SHA256`: actual app executable path and SHA-256
+  from the successful build inventory.
+- `AGH_UIA_PID` and `AGH_UIA_STARTED_AT`: actual app PID and UTC FILETIME birth
+  retained by the existing normal launch owner, not a short-lived outer PID.
+- `AGH_UIA_DATA`: the distinct data root explicitly supplied to that normal
+  launch as `AGENT_HARNESS_DATA_DIR`, and `AGH_UIA_ACTIVE_DATA`: the existing
+  active desktop's data root for exclusion. The roots may not overlap.
+- `AGH_UIA_LAUNCH_LOG`: bounded retained native startup log containing exactly
+  one normal `MANAGED_MAIN_PROFILE` attestation. This normal compiled-app record
+  binds the expected app PID/birth, HWND, browser PID/birth and `data/webview`.
+  Windows extended-length path prefixes (`\?\`) are normalized for comparison.
+
+No Isolated desktop profile / NORMAL_DESKTOP_STARTED / offline-only marker or
+cache/build-directory layout is required. The executable digest is checked
+against the independently supplied build inventory; live PID/path/birth, browser
+birth and HWND are checked for every UI operation. Active/default data roots,
+redirected/shared database files and unrelated main-view profiles are refused.
+The existing launch owner must capture stderr containing the attestation; if
+that record is missing, report that missing evidence rather than fabricate it.
+Only normal configured credential references remain with the app; no secret
+values belong in these inputs or the test's output.
+
+With those retained inputs set, this PowerShell invocation requests the exact
+ordinary OpenRouter offering and Low effort (the implementation is generic):
+
+```powershell
+$env:AGH_E2E_MODEL = 'openrouter:deepseek/deepseek-v4.1-flash'
+$env:AGH_UIA_EFFORT = 'Low'
+$env:AGH_UIA_COMPOSER_LIVE = '1'
+bun scripts/RunWebview2.ts ComposerNative --require-build
+```
+
+Start on a test-window surface with no Message editor; any existing composer,
+even an empty chat or draft, is refused. **New session** must be a unique,
+enabled Button or Hyperlink. InvokePattern performs RailNewSession's ordinary
+primary Link action. When only ExpandCollapsePattern is exposed, the helper
+accepts either its directly opened, verified fresh New session composer (as in the
+retained native observation) or a scoped menu with a unique enabled **Assistant**
+MenuItem. It never waits for a menu when the new composer is already present.
+Nested Groups named New session are resolved through the unique visible editor's
+nearest matching named ancestor; sibling/duplicate editors remain a refusal.
+This name comes from `agentDisplayName(DEFAULT_PROJECT_AGENT)` (`assistant`),
+matching `Host.createSession`'s normal default and AgentSessionMenuItems' label.
+The source distinguishes the unpersisted `NewSessionScreen` draft (which creates
+its session ID on first Send) from `useOpenSession` (which creates a persisted
+chat before typing). Strict mode accepts only the former: the unique editor's
+nearest New session group plus its enabled Chat mode button pressed On positively
+identify the unpersisted single-agent draft. Its surface and editor runtime IDs
+are retained in one `COMPOSER_DRAFT` receipt and supplied to the Send process.
+Both must still match before typing and before Send. A persisted Chat panel is
+refused even if empty or created during this run: UIA exposes no session ID to
+bind it to SQLite. An absent, disabled or duplicate Assistant menu item also fails
+closed; Council and other agents are never substituted. A menu-created persisted
+chat therefore stops before typing. The later turn must belong to a new session
+and use the internal agha harness, chat type and no parent.
+Choose model uses Expand/Collapse where exposed, with its search surface verified
+after each transition. Harness/provider chips use TogglePattern when exposed and
+confirm the pressed state. Send remains a single InvokePattern operation. The test refuses an existing nonempty editor,
+active turn, Council mode or Files to attach group before navigating. It verifies
+one exclusive fresh composer surface with no transcript, selects **agha** then **All** (including their
+pressed states), searches the exact qualified address, and reopens the picker
+to prove that its exact qualified option is selected. The option must expose the
+complete address through its Name or HelpText inside the Models group, plus
+InvokePattern and SelectionItemPattern.IsSelected. A ScrollItem ListItem wrapper
+or an unrelated Token limits/favorites child button is not the model action.
+No speculative mapping from ItemStatus or LabeledBy to aria-current/describedby
+is used. Substring
+search results, a friendly model name, and the empty trigger HelpText are never
+selection proof. Reasoning uses the slider's supported ValuePattern label together
+with RangeValue's integer index and bounds; Low is confirmed as text, not assumed
+from index 1. Picker/harness readiness and pressed states have bounded 20-second
+waits; selection must match on two consecutive readings. Missing or ambiguous
+identity/selection properties cause refusal before Send.
+Normal configured models/providers stay available; a missing offering requires
+ordinary Settings setup by its owner, not a provider-specific test path.
+
+Before Send's first editor write, the spec checks that selection started no turn
+and left the persisted session ID set unchanged. An unrelated newly created
+session is never a substitute for the retained UI draft identity. The driver
+then revalidates the same draft before setting the exact prompt. Send readiness
+is bounded; every wait is followed by fresh checks. Immediately before its single
+InvokePattern operation, the driver re-reads target/window identity, the same
+surface/editor IDs, unpersisted Chat mode, hazards, exact intended text, qualified
+selected model and displayed effort. Send must be the one visible enabled button
+inside that surface and keep the same runtime ID across the final checks. There
+is no window-wide Send lookup or wait after the final verification. The picker
+stays expanded through the final supported-property reads; if that prevents safe
+access to the bound Send, the driver refuses. A fresh persisted session/turn must complete as
+FinalAnswer with the exact model, reasoning labels and effective snapshot effort,
+no tool calls, the correlated user prompt and exact assistant response. The
+expected response is a concatenation not present in the prompt. The exact prompt
+is independently verified in SQLite; it may be offscreen or split across UIA text
+nodes without causing failure. Only the exact nonce answer must appear uniquely
+inside the verified Chat panel after that persisted assistant proof. A bounded
+20-second wait requires two consecutive readings in the same panel. SQLite is read-only, following
+BrowserLive's proof pattern. "No messages yet. Say something below." is never
+accepted as pre-send freshness proof. Missing draft identity, a recreated editor,
+a replaced surface or a persisted Chat panel fails before typing or Send.
+
+The installed managed UIA client exposes no AriaRole, AriaProperties, DescribedBy
+or FullDescription property; AutomationProperty.LookupById for 30101, 30102, 30105
+and 30159 also returns null. This does not establish that the OS native UIA API
+lacks these properties; no native COM adapter has been implemented or verified. The driver therefore uses supported ControlType/Name and scoped
+transcript correlation, without guessing an article property or using private UIA
+APIs. Native evidence confirms Message Value, picker ExpandCollapse and slider
+RangeValue/Value (`1`, `Low`); it also confirms empty trigger HelpText. The exact
+qualified option's identity, Invoke action and selected-state exposure still need
+native validation. If absent, the strict driver refuses before Send; no weaker
+search-only or friendly-name substitution is used. The UI has no separately
+labelled assistant region: the new-session/panel scope, independently verified
+prompt, answer absent from that prompt, and persisted assistant-role proof jointly
+identify new assistant output. Strict mode has no foreground, mouse or SendKeys
+fallback. Launches older than ten minutes are refused. Timeouts fail without a
+retry or app termination; review/cancel outstanding work in that test window.
+No runtime acceptance is claimed by this spec.
+
+Operator prerequisites: the normal compiled profile must expose an enabled default
+**Assistant** catalogue entry (with its required `agha` skill/tools available),
+the exact requested provider-qualified offering, and the requested effort. Use
+ordinary Settings to configure any missing provider/reference or offering before
+running; this test never provisions them or changes permissions. Retain the fresh
+launch identity and native JSON attestation as described above; older/exited
+process evidence cannot authorize a UI operation.
+
+A project is not inherently required: `useCreateSession` may omit project and
+`Host.createSession` refreshes its global chat bindings in that case. If the chosen
+profile/workflow needs a project, prepare one manually through **Projects > New
+project > Name > Create project**. **First repo (optional)** may link a separately
+authorized folder, or **Add existing folder > Project folder > Add as a project**
+may link one directly. Leave it empty for this simple response proof when possible;
+no repo is required by NewProjectForm. If New project is disabled with "This engine
+keeps no projects", the launch owner must provide its normal project store first.
+Return to the global **Chats** rail before this test (project-scoped "New
+orchestrator session" is deliberately not selected). No project setup is automated.
+
 ### `bun run app:desktop:build` fails with a missing resource file
 
 Resource lists live in the platform configs because Tauri merges resource maps rather than replacing them. `tauri.linux.conf.json` and `tauri.macos.conf.json` list `resources/{plugins.yaml,model_labs.yaml,model_providers.yaml,system_prompt.md}` and the speech-engine directory in `bundle.resources`. The four files are gitignored copies of `config/`, written by `apps/agent-harness-app/scripts/PrepareSidecar.ts` (`bun run app:sidecar`). On Windows that script delegates to `PrepareManagedDesktop.ts` and exits before the copy step. `tauri.windows.conf.json` lists only `resources/managed/active/`, copied to `managed/` in the output; the shared config has no resource map to merge into it. Run `bun run agha:prepare:windows:local` (or `agha:build:windows:local`, which builds the managed app) first; a plain `tauri build` on Windows without it has nothing to bundle.

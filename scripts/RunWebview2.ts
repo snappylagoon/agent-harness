@@ -8,12 +8,13 @@ import { AWS_PROFILE } from "../tests/e2e/support/Uia";
 const ROOT = resolve(import.meta.dir, "..");
 const E2E = join(ROOT, "tests", "e2e");
 const PER_FILE_MS = 10 * 60_000;
-export const UIA_SPECS: readonly string[] = ["PluginData.webview2.ts"];
+export const UIA_SPECS: readonly string[] = ["PluginData.webview2.ts", "ComposerNative.webview2.ts"];
 
-export function gateOf(file: string, platform: string, exes: { readonly cdp: string | null; readonly managed: string | null }): string | null {
+export function gateOf(file: string, platform: string, exes: { readonly cdp: string | null; readonly managed: string | null; readonly composer?: string | null }): string | null {
   if (platform !== "win32") {
     return "WebView2 runs on Windows only";
   }
+  if (file === "ComposerNative.webview2.ts") return exes.composer ? null : "Set AGH_UIA_EXE to the explicitly identified compiled test app";
   if (UIA_SPECS.includes(file)) {
     return exes.managed === null ? MANAGED_BUILD_HINT : null;
   }
@@ -55,7 +56,7 @@ async function main(): Promise<number> {
     console.log("PENDING: no tests/e2e/*.webview2.ts spec found");
     return requireBuild ? 1 : 0;
   }
-  const exes = { cdp: desktopExe(), managed: managedDesktopExe() };
+  const exes = { cdp: desktopExe(), managed: managedDesktopExe(), composer: process.env.AGH_UIA_EXE ?? null };
   let failed = 0;
   let skipped = 0;
   for (const file of files) {
@@ -65,7 +66,7 @@ async function main(): Promise<number> {
       skipped++;
       continue;
     }
-    if (UIA_SPECS.includes(file) && exes.managed !== null && !bakedAwsProfile(exes.managed, AWS_PROFILE)) {
+    if (file === "PluginData.webview2.ts" && exes.managed !== null && !bakedAwsProfile(exes.managed, AWS_PROFILE)) {
       console.log(`FAIL: the managed build has no AWS profile baked in, so its engine cannot reach the models. Build it with: bun run app:desktop:aws:build (profile ${AWS_PROFILE}; docs/MODELS.md, "Profiles") (${file})`);
       failed++;
       continue;

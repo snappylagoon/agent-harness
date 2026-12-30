@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 import { AiSteerDeliveryUncertainty, SteerSentKind, coordinateSteers, type AiAgentContext, type AiCliPumpInput, type IAiHarnessServices, type SteerSent } from "@agent-harness/agent/Authoring";
 import { claudeUserMessageFrame, ClaudeSessionMode } from "../bindings/ClaudeCode";
 
@@ -13,13 +11,13 @@ export function claudeLiveSteer(context: AiAgentContext, step: IAiHarnessService
   const steers = coordinateSteers(context, step, {
     ready: () => !ended && input.handle !== null,
     send: async ({ text, images }) => {
-      const uuid = randomUUID();
-      const sent = new Promise<SteerSent>((resolve) => waiting.set(uuid, resolve));
+      const frame = claudeUserMessageFrame(text, { mode: ClaudeSessionMode.Ephemeral }, undefined, images);
+      const sent = new Promise<SteerSent>((resolve) => waiting.set(frame.uuid, resolve));
       try {
-        await input.handle!.write(JSON.stringify(claudeUserMessageFrame(text, { mode: ClaudeSessionMode.Ephemeral }, uuid, images)));
+        await input.handle!.write(JSON.stringify(frame));
       } catch {
         // The input was already closed: nothing reached the CLI.
-        waiting.delete(uuid);
+        waiting.delete(frame.uuid);
         return { kind: SteerSentKind.Unused };
       }
       return await sent;

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { METHOD_LIST, SHUTDOWN_PATH, Scope, routeParams } from "../src/transport";
+import { HARNESS_PREFIX, METHODS, METHOD_LIST, SHUTDOWN_PATH, Scope, routeParams } from "../src/transport";
 import { toOpenApi } from "../src/generate/OpenApi";
 
 test("all explicit REST adapters retain operation IDs, auth, parameters and response envelopes", () => {
@@ -22,4 +22,15 @@ test("all explicit REST adapters retain operation IDs, auth, parameters and resp
     }
   }
   expect(document.paths[SHUTDOWN_PATH]!.post.responses["202"].content["application/json"].schema.required).toEqual(["ok", "data"]);
+});
+
+test("session creation documents both existing 409 conflicts in current and saved OpenAPI", async () => {
+  const codes = ["idempotency_key_taken", "session_being_made"];
+  expect(METHODS["sessions.create"].errors).toEqual(expect.arrayContaining(codes));
+  const snapshot = await Bun.file(new URL("../generated/openapi.json", import.meta.url)).json();
+  for (const document of [toOpenApi(), snapshot] as any[]) {
+    const conflict = document.paths[HARNESS_PREFIX + "/sessions"].post.responses["409"];
+    expect(conflict["x-error-codes"]).toEqual(codes);
+    expect(conflict.content["application/json"].schema.$ref).toBe("#/components/schemas/ErrorEnvelope");
+  }
 });

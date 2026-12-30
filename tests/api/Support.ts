@@ -6,7 +6,7 @@ import { startApiServer } from "@agent-harness/api";
 import type { ApiServer, ApiServerOptions } from "@agent-harness/api";
 import { AiCallerSchema } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
-import { WS_PATH, WS_SUBPROTOCOL } from "@agent-harness/protocol";
+import { Scope, WS_PATH, WS_SUBPROTOCOL } from "@agent-harness/protocol";
 import type { HostOptions, IHost } from "@agent-harness/host";
 import type { IAuth, IAuthCredential, IAuthRefusal, IAuthResult } from "@agent-harness/sessions/auth/Authenticator";
 
@@ -21,6 +21,8 @@ export const TOKENS: Readonly<Record<string, Row>> = {
   "agha_reader_secret": { caller: ANN, tenant: "default", scopes: ["sessions:read", "files:read"] },
   "agha_notifier_secret": { caller: ANN, tenant: "default", scopes: ["notifications:write"] },
   "agha_bob_secret": { caller: BOB, tenant: "default", scopes: ["*"] },
+  "agha_ann_writer_fixture": { caller: ANN, tenant: "default", scopes: [Scope.SessionsWrite] },
+  "agha_bob_writer_fixture": { caller: BOB, tenant: "default", scopes: [Scope.SessionsWrite] },
   "agha_other_tenant_secret": { caller: ANN, tenant: "other", scopes: ["*"] },
   "agha_ops_secret": { caller: ANN, tenant: "default", scopes: ["admin:operator"] },
 };

@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { AgentError, createClient } from "@agent-harness/client-sdk";
 import { AI_PREFIX, HARNESS_PREFIX } from "@agent-harness/protocol";
 
 import { SHUTDOWN_PATH, SERVER_VERSION, buildId } from "@agent-harness/api";
 
-import { bearer, call, cleanup, startServer } from "./Support";
+import { ANN, BOB, bearer, call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
 
 
@@ -48,6 +49,54 @@ describe("auth and the envelope", () => {
     expect(closed.headers.get("Access-Control-Allow-Origin")).toBeNull();
     const open = await fetch(`${running.url}/healthz`, { headers: { Origin: "http://app.test" } });
     expect(open.headers.get("Access-Control-Allow-Origin")).toBe("http://app.test");
+  });
+});
+
+describe("private session ID collisions", () => {
+  test.each(["rest", "sdk"] as const)("%s preserves the private owner and reports the same 409 collision", async (transport) => {
+    const sessionId = "wave11b-private-collision-" + transport;
+    const title = "private-owner-title-" + transport;
+    const labels = { private_marker: "owner-only-" + transport };
+    const first = await call(running, "POST", HARNESS_PREFIX + "/sessions", {
+      token: "agha_ann_writer_fixture", body: { session_id: sessionId, title, labels },
+    });
+    expect(first.status).toBe(201);
+    expect(first.json.data).toMatchObject({ created: true, session: { id: sessionId, owner_id: ANN.id, tenant: "default", title, labels } });
+    const snapshot = async () => ({
+      session: await running.host.getSession({ caller: ANN, sessionId }),
+      timelines: await running.host.listTimelines({ caller: ANN, sessionId }),
+      bobIds: (await running.host.listSessions({ caller: BOB })).items.map((session) => session.id),
+    });
+    const before = structuredClone(await snapshot());
+    expect(before.bobIds).not.toContain(sessionId);
+    const refusal = {
+      code: "idempotency_key_taken",
+      message: "this idempotency key was used by another caller: use a key of your own",
+      details: null,
+    };
+    const requestId = "private-collision-" + transport;
+    if (transport === "rest") {
+      const denied = await call(running, "POST", HARNESS_PREFIX + "/sessions", {
+        token: "agha_bob_writer_fixture", body: { session_id: sessionId, title: "intruder", labels: { overwritten: "yes" } }, headers: { "X-Request-Id": requestId },
+      });
+      expect(denied.status).toBe(409);
+      expect(denied.json).toEqual({ ok: false, error: refusal });
+      expect(denied.response.headers.get("X-Request-Id")).toBe(requestId);
+    } else {
+      const sdk = createClient({ baseUrl: running.url, token: "agha_bob_writer_fixture" });
+      try {
+        const denied = await sdk.sessions.create({ sessionId, title: "intruder", labels: { overwritten: "yes" } }, { headers: { "X-Request-Id": requestId } }).catch((error: unknown) => error);
+        expect(denied).toBeInstanceOf(AgentError);
+        expect(denied).toMatchObject({ ...refusal, status: 409, requestId });
+      } finally { await sdk.close(); }
+    }
+    expect(await snapshot()).toEqual(before);
+    const retry = await call(running, "POST", HARNESS_PREFIX + "/sessions", {
+      token: "agha_ann_writer_fixture", body: { session_id: sessionId, title: "retry-must-not-replace", labels: { overwritten: "yes" } },
+    });
+    expect(retry.status).toBe(200);
+    expect(retry.json.data).toMatchObject({ created: false, session: { id: sessionId, owner_id: ANN.id, title, labels }, timeline: { id: first.json.data.timeline.id } });
+    expect(await snapshot()).toEqual(before);
   });
 });
 

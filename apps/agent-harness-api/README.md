@@ -42,3 +42,33 @@ revalidation, tenant admission and resource policies remain in force.
 A subscription's request ID stays reserved until that subscription closes. This
 lets request cancellation reach setup even when its admission response is already
 in transit. Clients should use unique request IDs and unsubscribe admitted streams.
+
+## Session creation collision contract correction
+
+`sessions.create` already returns HTTP 409 with `idempotency_key_taken` when an
+authenticated caller supplies a private session ID (or idempotency key) they may
+not view. The generic error has null details and does not return the existing
+session, title, labels or timeline. A caller authorized to view that session gets
+the existing result with `created: false` and HTTP 200; it does not overwrite the
+session with retry fields. Method scope admission does not grant resource access.
+
+The intentional documentation correction adds the existing `idempotency_key_taken`
+code beside `session_being_made` in the method errors and generated OpenAPI 409
+response. Runtime authentication and session policies are unchanged. The frozen
+workspace Wave 11B baseline is deliberately preserved: its prior POST
+`/api/v1/harness/sessions` fingerprint must report this delta for independent
+review. This fix does not refresh the baseline, waive that comparison or advance
+release pins.
+
+Astra can verify the focused collision cases from the Harness Git root:
+
+```sh
+bun --no-install --no-env-file test tests/api/Rest.test.ts packages/protocol/tests/Wave11B.test.ts
+bun --no-install --no-env-file scripts/GenerateProtocol.ts --check
+```
+
+The existing REST suite supplies two authenticated same-tenant credentials scoped
+to `sessions:write`, checks HTTP and SDK `AgentError` parity, and compares private
+session/timeline state and the other caller's visible IDs before and after the
+collision and authorized retry. These tests run only under Astra's isolated
+fixture setup; Sol did not start a server or execute tests for this correction.

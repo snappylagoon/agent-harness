@@ -7,7 +7,7 @@ import { createScriptedAcpPeer, step, type PeerStep } from "../../packages/acp/s
 import { assertOpenCodeOptions, parseOpenCodeModels, selectOpenCodeOptions } from "../../packages/harnesses/src/acp/OpenCodeSelection";
 import { openCodeHarness } from "../../plugins/harnesses/src/OpenCode";
 
-// Contract fixtures, not a capture of OpenCode. Astra separately verifies the installed 1.19.6 options.
+// Synthetic fixtures using Astra's verified 1.19.6 ACP v1 model/effort IDs; not a full CLI capture.
 const MODEL = "opencode/deepseek-v4.1-flash-free";
 const INIT = { protocolVersion: 1, agentInfo: { name: "opencode", version: "1.19.6" }, agentCapabilities: { loadSession: true } };
 const options = (model: string = MODEL, variant = "high") => [
@@ -15,15 +15,15 @@ const options = (model: string = MODEL, variant = "high") => [
     { group: "OpenCode", options: [{ value: MODEL, name: "DeepSeek Flash Free" }, { value: "other/model", name: "Other" }] },
     { value: "disabled/model", name: "Disabled", disabled: true },
   ] },
-  { id: "variant", category: "thought_level", type: "select", currentValue: variant,
+  { id: "effort", category: "thought_level", type: "select", currentValue: variant,
     options: [{ value: "low", name: "Low" }, { value: "high", name: "High" }, { value: "max", name: "Max", disabled: true }] },
 ];
 const open = (configOptions: unknown[] = options()): PeerStep[] => [
-  step.expect("initialize", {}, { reply: INIT }),
+  step.expect("initialize", { protocolVersion: 1 }, { reply: INIT }),
   step.expect("session/new", { cwd: "/work", mcpServers: [] }, { reply: { sessionId: "s", configOptions } }),
 ];
 const modelSet = (reply: unknown = { configOptions: options() }) => step.expect("session/set_config_option", { sessionId: "s", configId: "model", value: MODEL }, { reply });
-const variantSet = (reply: unknown = { configOptions: options(MODEL, "low") }) => step.expect("session/set_config_option", { sessionId: "s", configId: "variant", value: "low" }, { reply });
+const variantSet = (reply: unknown = { configOptions: options(MODEL, "low") }) => step.expect("session/set_config_option", { sessionId: "s", configId: "effort", value: "low" }, { reply });
 const chunk = step.notify("session/update", { sessionId: "s", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "hello" } } });
 const handlers = { onUpdate: () => undefined, onTurnLost: () => undefined, onPermission: async () => ({ outcome: { outcome: "cancelled" as const } }) };
 const user = AiMessageSchema.parse({ id: "u", role: "user", content: [{ kind: "text", text: "hello" }] });
@@ -55,6 +55,11 @@ async function run(script: PeerStep[], reasoning?: string, cancel = false) {
 }
 
 describe("OpenCode ACP contract", () => {
+  test("the verified pure ACP v1 launch uses OpenCode's existing protocol contract", () => {
+    expect(OPENCODE_DIALECT.argv).toEqual(["acp", "--pure"]);
+    expect(OPENCODE_DIALECT.initializeParams().protocolVersion).toBe(1);
+  });
+
   test("grouped models preserve native identities and exclude disabled values", () => {
     expect(parseOpenCodeModels(options()).map(model => model.id)).toEqual([MODEL, "other/model"]);
   });
@@ -81,8 +86,16 @@ describe("OpenCode ACP contract", () => {
     { name: "unsupported explicit variant", script: [...open(), modelSet()], reasoning: "medium" },
     { name: "disabled variant", script: [...open(), modelSet()], reasoning: "max" },
     { name: "missing confirmation", script: [...open(), modelSet({})] },
+    { name: "model fallback acknowledgement", script: [...open(), modelSet({ configOptions: options("other/model") })] },
+    ...["thought_level", "variant"].map(id => ({
+      name: id + " is not the effort configId",
+      reasoning: undefined,
+      script: [...open(), modelSet({ configOptions: [
+        options()[0], { id, category: "thought_level", type: "select", currentValue: "high", options: [{ value: "low" }] },
+      ] })],
+    })),
     { name: "model-specific variants replace stale choices", script: [...open(), modelSet({ configOptions: [
-      options()[0], { id: "variant", type: "select", currentValue: "high", options: [{ value: "high" }] },
+      options()[0], { id: "effort", category: "thought_level", type: "select", currentValue: "high", options: [{ value: "high" }] },
     ] })] },
     { name: "changed model in variant reply", script: [...open(), modelSet(), variantSet({ configOptions: options("other/model", "low") })] },
     { name: "wrong variant in reply", script: [...open(), modelSet(), variantSet({ configOptions: options(MODEL, "high") })] },
@@ -121,7 +134,7 @@ describe("OpenCode ACP contract", () => {
 
   test("a loaded session is reselected before prompting", async () => {
     const { peer, duplex } = createScriptedAcpPeer({ role: "agent", script: [
-      step.expect("initialize", {}, { reply: INIT }),
+      step.expect("initialize", { protocolVersion: 1 }, { reply: INIT }),
       step.expect("session/load", { sessionId: "s" }, { reply: { configOptions: options("other/model") } }),
       modelSet(), variantSet(), step.expect("session/prompt", {}, { reply: { stopReason: "end_turn" } }),
     ] });

@@ -7,10 +7,11 @@ A harness is whatever runs the loop of one turn. This page covers the seven we h
 ## OpenCode desktop binding
 
 The desktop registers `@agent-harness/plugin-harnesses/OpenCode` as `opencode`, running
-`opencode acp`. It reuses `AcpHarness`, its streaming mapper, permission forwarding,
-cancel/stop handshake, resume/replay and plugin leases. The minimum and user-supplied
-baseline version are 1.19.6. This binding has not been tested against the installed CLI
-here; Astra owns the separate probe of actual ACP options.
+`opencode acp --pure`. It reuses `AcpHarness`, its streaming mapper, permission forwarding,
+cancel/stop handshake, resume/replay and plugin leases. The minimum version is 1.19.6.
+Astra separately verified that version's ACP v1 launch and model/effort selection
+contract. This implementation session did not run the CLI or tests; streaming,
+cancellation, resume and desktop integration still need independent verification.
 
 Select the native model `opencode/deepseek-v4.1-flash-free` under OpenCode in the model
 picker. The omitted reasoning choice resolves to `low`, the lowest enabled variant
@@ -45,23 +46,27 @@ The binding's state transitions are the existing ACP machine:
 | Prompting → cancel → native stop | Reuse ACP cancel and timeout/kill behavior; do not start a second prompt before the stop |
 | Selection failure / turn end / plugin teardown | Report failure where applicable and close the owned client/MCP host through the existing lifecycle |
 
-The strict contract currently requires `session/new` or `session/load` to return
-`configOptions` containing a unique `type: "select"` model option (`id: "model"` or
-`category: "model"`) and a unique variant option (`id: "variant"`, `id: "thought_level"`
-or `category: "thought_level"`). Flat and grouped `options` are supported; disabled
-entries/groups are excluded. Values are native strings. Each `session/set_config_option`
-must return the full config options with the requested `currentValue`; the variant
-response must still confirm the selected model. Missing, ambiguous, rejected or
-unconfirmed choices fail explicitly. Model discovery selects each advertised model in
-an owned, bounded ACP session to read its own variant choices; it sends no prompt.
+The verified 1.19.6 contract uses ACP v1 initialize, then `session/new`.
+The binding requires `session/new` or a resumed `session/load` to return `configOptions`
+containing a unique `type: "select"` model option with `id: "model"` and a unique effort
+option with `id: "effort"`, `category: "thought_level"`. `thought_level` is a category,
+never a setter ID. Flat and grouped `options` are supported; disabled entries/groups
+are excluded. Values are native strings. Before prompt, send `session/set_config_option`
+with `configId: "model"`, `value: "opencode/deepseek-v4.1-flash-free"`, then with
+`configId: "effort"`, `value: "low"`. Each reply must return the full config options
+with the requested `currentValue`; the effort response must still confirm the selected
+model. Missing, ambiguous, rejected, fallback or unconfirmed choices fail explicitly.
+There is no retry using `thought_level` or `variant` as a setter ID. Model discovery
+selects each advertised model in an owned, bounded ACP session to read its own effort
+choices; it sends no prompt.
 
-Astra's contract probe should record only sanitized initialize/new/load/set-option
+Astra's follow-up verification should record only sanitized initialize/new/load/set-option
 responses, executable version, native option IDs/values and confirmation behavior.
-Confirm the exact model and `low` after both setters, test a refused variant, then
-exercise streaming, cancellation, resume and process cleanup separately. If 1.19.6
-uses another option shape or an experimental model setter, adapt the binding with a
-captured contract fixture; do not silently fall back to another method/model/variant.
-Do not read credential files or modify an existing profile for this probe.
+Confirm the exact model and `low` after both setters, test a refused effort and fallback
+acknowledgements, then exercise streaming, cancellation, resume and process cleanup
+separately. Future contract changes need captured evidence and an explicit binding
+update; do not silently fall back to another method/model/variant.
+Do not read credential files or modify an existing profile for this verification.
 
 Offline verification instructions for Astra, from the Harness Git root (not run in
 the implementation session):

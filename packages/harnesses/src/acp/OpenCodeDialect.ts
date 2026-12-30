@@ -9,7 +9,7 @@ export const OPENCODE_DIALECT: AcpDialect = {
   harness: HarnessId.OpenCode,
   displayName: row.displayName,
   executable: row.executable,
-  argv: ["acp"],
+  argv: ["acp", "--pure"],
   authenticateMethodId: null,
   apiKeyEnv: null,
   initializeParams: agentInitializeParams,

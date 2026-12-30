@@ -16,9 +16,10 @@ function values(value: unknown): Row[] {
 }
 
 export function openCodeOption(options: readonly unknown[], kind: "model" | "variant"): Row {
+  // OpenCode 1.19.6: thought_level is the effort option's category, never its configId.
   const matches = options.map(row).filter(option => kind === "model"
-    ? option.id === "model" || option.category === "model"
-    : option.id === "variant" || option.id === "thought_level" || option.category === "thought_level");
+    ? option.id === "model"
+    : option.id === "effort" && option.category === "thought_level");
   const option = matches[0];
   if (matches.length !== 1 || option?.type !== "select" || typeof option.id !== "string") {
     throw new Error(`OpenCode must advertise one ACP ${kind} select option`);

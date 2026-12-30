@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { AiSignalHarness, AiTurnOutcome, WorkspaceAccess, aiHarnessEnd, aiModelFinished, type AiAgentContext } from "@agent-harness/agent";
-import { AiCallerSchema, AiResolvedTextSettingsSchema, AiRole, AiStopReason, AiTurnSchema, ContextReferenceKind, DEFAULT_PROJECT_AGENT, HARNESS_NAME, HarnessId, ISSUE_READ, ISSUE_REVIEW, ISSUE_WRITE, OPERATIONS, aiMessageFromText, aiMessageText, parseAgentYaml } from "@agent-harness/core";
+import { AiCallerSchema, AiResolvedTextSettingsSchema, AiRole, AiStopReason, AiTurnSchema, ContextReferenceKind, DEFAULT_PROJECT_AGENT, HARNESS_NAME, HarnessAvailability, HarnessId, ISSUE_READ, ISSUE_REVIEW, ISSUE_WRITE, OPERATIONS, aiMessageFromText, aiMessageText, parseAgentYaml } from "@agent-harness/core";
 import { createHost } from "@agent-harness/host";
+import { harnessModels } from "@agent-harness/harnesses";
 import { SKILLS_TOOL } from "@agent-harness/agent/SkillsTool";
 import { TASK_BOARD_SKILL_ID } from "@agent-harness/plugin-task-board";
 import { COUNCIL_CONFIGURE_COMMAND, COUNCIL_ID, COUNCIL_SESSION_LABEL, COUNCIL_SESSION_TYPE, builtInPreset, CouncilCollection, CouncilQuestionStatus, MemberKind, MemberStatus, RunPhase, type CouncilRun } from "@agent-harness/plugin-council";
@@ -315,6 +316,13 @@ test.each([true, false])("a Council saves its input before a failed run with aut
 
 test("a Council runs the configured model and effort on each selected harness", async () => {
   const host = await openCouncilHost();
+  const discovery = spyOn(host, "harnessesModels").mockImplementation(async ({ harnessId }) => ({
+    harnesses: harnessId !== HarnessId.Codex ? [] : [harnessModels(HarnessId.Codex, { kind: HarnessAvailability.Ready, probeId: 1, version: "fixture" }, [
+      { id: "review-native", name: "Reviewer", reasoning: { supportedEfforts: ["high"] } },
+      { id: "custom-native", name: "Custom", reasoning: { supportedEfforts: ["medium"] } },
+      { id: "fake:scripted", name: "Chair", reasoning: { supportedEfforts: ["low"] } },
+    ])],
+  }));
   try {
     const root = host.kernel.root;
     registerCouncilAgents(host, ["reviewer", "chair"]);
@@ -346,9 +354,15 @@ test("a Council runs the configured model and effort on each selected harness", 
     });
     const started = await host.runCommand({ ...scope, command: COUNCIL_CONFIGURE_COMMAND, confirmed: true, arguments: { roster } });
     expect(started).toMatchObject({ ok: true });
-    await host.startTurn({ ...scope, message: topic });
-    const item = await until(async () => (await host.getTranscript(scope)).items.find((turn) =>
-      turn.messages.some(({ message }) => aiMessageText(message).includes("Answer from the selected harness."))));
+    const { turn: parent } = await host.startTurn({ ...scope, message: topic });
+    expect(parent).not.toBeNull();
+    const item = await until(async () => {
+      const item = (await host.getTranscript(scope)).items.find((item) => item.turn.id === parent!.id);
+      if (item === undefined || !sessionTurnStateTerminal(item.turn.state)) return undefined;
+      expect(item.turn.state).toBe(SessionTurnState.FinalAnswer);
+      expect(item.messages.some(({ message }) => aiMessageText(message).includes("Answer from the selected harness."))).toBe(true);
+      return item;
+    });
     expect(heard.slice(0, 2).sort((a, b) => a.model.localeCompare(b.model))).toEqual([
       { model: "custom-native", reasoning: "medium", prompt: expect.stringContaining("Review this decision.") },
       { model: "review-native", reasoning: "high", prompt: expect.stringContaining("Review this decision.") },
@@ -369,6 +383,7 @@ test("a Council runs the configured model and effort on each selected harness", 
     expect(titleRuns).toMatchObject([{ status: OperationRunStatus.Failed }]);
     expect((await host.getSession(scope)).session.title).toBe("Review this decision");
   } finally {
+    discovery.mockRestore();
     await host.dispose();
   }
 }, 20_000);

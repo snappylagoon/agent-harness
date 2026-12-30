@@ -5,6 +5,7 @@ import type { CouncilInvocation, Reply } from "@agent-harness/plugin-council";
 import { SessionAction, SessionAssignmentRunner, executeTurn, loadSession, sessionConfigOf, startTurn, type SessionEnv } from "@agent-harness/sessions/services";
 
 import type { IHost } from "./Host";
+import { delegateSelection } from "./BoundAgent";
 import { changedFilesOf, memberWorktreePlan, recordCouncilWorktree } from "./CouncilWorktrees";
 import { loadBinding } from "./ProjectBinding";
 
@@ -119,6 +120,7 @@ export async function invokeCouncilAssignment(host: IHost, input: CouncilInvocat
         assignment: {
           name,
           description: "",
+          selection: delegateSelection(harness, async (id) => (await host.harnessesModels({ caller: origin.caller, harnessId: id, refresh: true })).harnesses.find((list) => list.harnessId === id)),
           ...(catalogId === null ? {} : { agentId: catalogId }),
           agent: new AiAgent(name, { model: modelOverride ?? parent.labels.model ?? INHERIT_MODEL, client: host.client, tools: [] }),
           maxRunning: limits?.maxRunningSubagents ?? limits?.maxRunningDelegates ?? defaultRunningSubagents(),

@@ -6,8 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { ASK_USER_QUESTION, BuiltinTool, FileReadOp, FileWriteOp, builtinTools } from "@agent-harness/agent";
-import { AiCallerSchema, parseAgentYaml } from "@agent-harness/core";
+import { AiCallerSchema, HarnessAvailability, HarnessId, parseAgentYaml } from "@agent-harness/core";
 import type { IHost } from "@agent-harness/host";
+import { harnessModels } from "@agent-harness/harnesses";
+import { hostAgentRuntime } from "../../packages/host/src/AgentRuntimeBindings";
 import { hostCouncil } from "../../packages/host/src/CouncilBindings";
 import { hostSecrets } from "../../packages/host/src/SecretBindings";
 import { invokeCouncilDelegate } from "@agent-harness/host/CouncilDelegate";
@@ -54,6 +56,7 @@ async function world(generator = new ScriptedGenerator(answer("reviewed")), exte
     tenant: made.session.tenant,
     kernel: { root: { tools: { ids: () => [] } } },
     council: hostCouncil,
+    agentRuntime: hostAgentRuntime,
     secrets: hostSecrets,
     sessionWorkspace: async () => ({ path: root, exists: true }),
     withEnv: async <T>(work: (env: typeof made.env) => Promise<T>) => await work(env),
@@ -241,4 +244,28 @@ test("Council rejects an origin that is not a Council session", async () => {
   delete session.labels[COUNCIL_SESSION_LABEL];
   await uow.sessions.save(session);
   await expect(invokeCouncilDelegate(host, input)).rejects.toThrow("active Council turn");
+});
+
+test.each([
+  { model: "native", reasoning: "low", refusal: "does not advertise 'low'" },
+  { model: "without-efforts", reasoning: "high", refusal: "does not advertise 'high'" },
+  { model: "unknown-native", reasoning: "high", refusal: "is not listed by 'codex'" },
+] as const)("Council refuses native $model / $reasoning before creating a child", async ({ model, reasoning, refusal }) => {
+  const generator = new ScriptedGenerator(answer("must not run"));
+  const { host, input, uow, session, turn } = await world(generator);
+  Object.assign(host.kernel.root, { harnessRouter: { route: (id: string) => ({ id }) } });
+  const requested: unknown[] = [];
+  host.harnessesModels = async (request) => {
+    requested.push(request);
+    return { harnesses: [harnessModels(HarnessId.Codex, { kind: HarnessAvailability.Ready, probeId: 1, version: "fixture" }, [
+      { id: "native", name: "Native", reasoning: { supportedEfforts: ["high"] } },
+      { id: "without-efforts", name: "No advertised efforts" },
+    ])] };
+  };
+  await expect(invokeCouncilDelegate(host, {
+    ...input, member: { kind: MemberKind.Agent, agentId: "reviewer", harness: HarnessId.Codex, model, reasoning },
+  })).rejects.toThrow(refusal);
+  expect(requested).toEqual([{ caller: input.origin.caller, harnessId: HarnessId.Codex, refresh: true }]);
+  expect(generator.calls).toBe(0);
+  expect(await uow.sessions.childrenOf(session.id, { parentTurnId: turn.id })).toEqual([]);
 });

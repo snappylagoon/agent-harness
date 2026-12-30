@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
+import { DEFAULT_MAX_CONCURRENT_STARTS, DEFAULT_MAX_LIVE_SUBAGENTS_PER_TREE, DEFAULT_MAX_MODEL_STREAMS, DEFAULT_MAX_RUNNING_SUBAGENTS } from "@agent-harness/agent";
+
 import { desktopRampConfiguration, desktopRampRecord } from "../../scripts/stress/DesktopRamp";
 import { loadBudgets } from "../../scripts/stress/Budgets";
 import { digestHostLog } from "../../scripts/stress/HostLogTail";
@@ -30,7 +32,16 @@ test.each(["--soak", "--scenario=R1", "--profile=stress-mock-wide", "--hours=1",
 });
 
 test("configuration captures defaults and refuses an inherited limit override", () => {
-  expect(desktopRampConfiguration({})).toMatchObject({ profile: "stress-mock", limits: { modelStreams: 4, runningSubagents: 3, maxConcurrentStarts: 8, maxLiveSubagentsPerTree: 16 } });
+  const configuration = desktopRampConfiguration({});
+  expect(configuration.profile).toBe("stress-mock");
+  expect(configuration.limits).toEqual({
+    modelStreams: DEFAULT_MAX_MODEL_STREAMS,
+    runningSubagents: DEFAULT_MAX_RUNNING_SUBAGENTS,
+    maxConcurrentStarts: DEFAULT_MAX_CONCURRENT_STARTS,
+    maxLiveSubagentsPerTree: DEFAULT_MAX_LIVE_SUBAGENTS_PER_TREE,
+  });
+  expect(configuration.limitsSource).toBe("agent source defaults; stress profile and environment overrides absent");
+  expect(configuration.profileOptions.plugins.some((plugin) => plugin.options?.limits !== undefined)).toBe(false);
   expect(() => desktopRampConfiguration({ AGENT_HARNESS_STRESS_LIMITS: "{}" })).toThrow("to be unset");
 });
 

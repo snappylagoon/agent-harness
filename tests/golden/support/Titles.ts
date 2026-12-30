@@ -1,7 +1,7 @@
 export type GoldenTitle = { title: string; description: string };
 
 export const GOLDEN_TITLES: Record<string, GoldenTitle> = {
-  "G00-guards": { title: "Repository guards", description: "Ratchet guards find no stray literal or duplicated helper." },
+  "G00-guards": { title: "Repository guards", description: "Architecture has zero findings; plugin lint and repository ratchet guards pass." },
   "G00-docs": { title: "Docs check", description: "Docs match the code and every page is indexed." },
   "G00-typecheck": { title: "Type check", description: "The whole tree compiles with no type errors." },
   "G00-unit": { title: "Unit tests", description: "Every offline unit test passes with no network." },

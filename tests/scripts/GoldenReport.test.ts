@@ -1,13 +1,13 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
 
 import { ExitCode, LIVE_ENV, buildReport, selectSteps } from "../../scripts/Golden";
-import type { GoldenReport, ReportMeta, RunOutcome, StepRecord } from "../../scripts/Golden";
+import type { GoldenReport, ReportMeta, RunOutcome, StepContext, StepRecord } from "../../scripts/Golden";
 import { calibrate, mergeReports, parseReportJson, readReport, renderCalibration, renderJson, renderMarkdown, writeReport } from "../../scripts/golden/Report";
 import { goldenBunCommand } from "../../scripts/golden/BunCommand";
-import { STATIC_COMMANDS, buildSteps, classifyGoldenFile, classifyLog, isolationEnv, parseBunCounts, parseCosts } from "../../scripts/golden/Steps";
+import { STATIC_COMMANDS, buildSteps, classifyGoldenFile, classifyLog, isolationEnv, parseBunCounts, parseCosts, runCommandStep } from "../../scripts/golden/Steps";
 import type { GoldenFile } from "../../scripts/golden/Steps";
 import { ProcessRegistry } from "../../scripts/Golden";
 
@@ -185,9 +185,35 @@ describe("classifyLog", () => {
     ["sso token", "The SSO token has expired", "credentials"],
     ["credentials win over a throttle", "ThrottlingException then ExpiredToken", "credentials"],
     ["a plain failure", "expect(received).toBe(expected)", "none"],
+    ["passing credential test name", "(pass) classifyLog > sso token", "none"],
+    ["colored passing credential test", "\u001b[32m(pass)\u001b[0m classifyLog > CredentialsProviderError", "none"],
+    ["failed test title is not a provider diagnostic", "(fail) rejects an expired SSO token", "none"],
+    ["passing throttle test name", "(pass) classifyLog > ThrottlingException", "none"],
+    ["passing title plus a real credential error", "(pass) classifyLog > sso token\nCredentialsProviderError: could not load", "credentials"],
   ];
   test.each(rows)("%s", (_name, text, expected) => {
     expect(classifyLog(text)).toBe(expected);
+  });
+});
+
+describe("command failure classification", () => {
+  const rows: [string, boolean, string, string][] = [
+    ["offline credential diagnostics fail", false, "CredentialsProviderError: missing", "FAIL"],
+    ["live test titles cannot hide assertion failures", true, "(pass) classifyLog > sso token", "FAIL"],
+    ["live credential diagnostics require setup", true, "CredentialsProviderError: missing", "PRECONDITION"],
+  ];
+  test.each(rows)("%s", async (_name, live, text, status) => {
+    const child = {
+      pid: 4242, exited: Promise.resolve(1),
+      stdout: new Blob([text]).stream(), stderr: new Blob([]).stream(),
+    };
+    const spawn = spyOn(Bun, "spawn").mockReturnValue(child as never);
+    const registry = { add() {}, remove() {} } as unknown as ProcessRegistry;
+    const ctx: StepContext = { id: "fixture", logPath: "unused", log() {}, signal: new AbortController().signal };
+    try {
+      expect((await runCommandStep(ctx, { argv: ["bun", "test", "fixture.test.ts"], env: {}, cwd: ".", live, registry })).status).toBe(status);
+      expect(spawn).toHaveBeenCalledTimes(1);
+    } finally { spawn.mockRestore(); }
   });
 });
 

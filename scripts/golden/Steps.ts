@@ -36,8 +36,13 @@ const CREDENTIAL_LOG = /ExpiredToken(Exception)?|CredentialsProviderError|SSO to
 const THROTTLE_LOG = /ThrottlingException|Throttling|\b429\b/;
 
 export function classifyLog(text: string): LogClass {
-  if (CREDENTIAL_LOG.test(text)) return "credentials";
-  return THROTTLE_LOG.test(text) ? "throttle" : "none";
+  // Bun result headings name tests, including tests of credential failures.
+  // Only diagnostic lines may trigger credential preconditions or retries.
+  const diagnostics = text.split(/\r?\n/).filter((line) =>
+    !/^\s*\((?:pass|fail|skip|todo)\)\s/.test(line.replace(/\x1b\[[0-9;]*m/g, "")),
+  ).join("\n");
+  if (CREDENTIAL_LOG.test(diagnostics)) return "credentials";
+  return THROTTLE_LOG.test(diagnostics) ? "throttle" : "none";
 }
 
 export function parseCosts(text: string): Record<string, number> {
@@ -149,7 +154,7 @@ export async function runCommandStep(ctx: StepContext, spec: CommandSpec): Promi
   const usd = Object.values(usdPerModel).reduce((a, b) => a + b, 0);
   const base = { tests, usd, usdPerModel, retried: retried || undefined };
   if (ran.exitCode === 0) return { status: "PASS", ...base };
-  if (classifyLog(ran.text) === "credentials") return { status: "PRECONDITION", reason: "credentials: run `aws sso login --profile root-dev`", ...base };
+  if (spec.live && classifyLog(ran.text) === "credentials") return { status: "PRECONDITION", reason: "credentials: run `aws sso login --profile root-dev`", ...base };
   return { status: "FAIL", reason: `exit ${ran.exitCode}`, ...base };
 }
 

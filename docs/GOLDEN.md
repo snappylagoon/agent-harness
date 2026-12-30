@@ -6,6 +6,10 @@ A merge to `main` needs one green run of `bun run golden` ([scripts/Golden.ts](.
 
 The gate is green when every step has one green result on the same commit. A re-run of failed steps with `--only=<id>` counts: the report merges runs of the same sha, so a red at minute 50 needs no whole-gate re-run. A run with `--skip-live` or `--tier=fast` is for development: the report says it is not a gate.
 
+Credential `PRECONDITION` applies only to a failed live child with credential
+diagnostics. Bun test-result headings are names, not diagnostics; an offline
+child failure remains `FAIL` even when its output names a credential test.
+
 ## The three tiers
 
 | Tier | Steps | What it needs |
@@ -118,9 +122,12 @@ Live tests assert on structure (events, run records, files, tool calls), never o
 
 Title and one-line description of every golden id, from [tests/golden/support/Titles.ts](../tests/golden/support/Titles.ts). The runner prints the title in its START, END and FAIL-SO-FAR lines and report.md has a Title and a Description column. [Titles.test.ts](../tests/golden/support/Titles.test.ts) fails when this table differs from the file.
 
+`G00-guards` runs `bun run lint:architecture:strict` first and requires zero
+architecture findings, then runs plugin lint tests and repository ratchet guards.
+
 | Id | Title | What it proves |
 |---|---|---|
-| G00-guards | Repository guards | Run `bun run lint:architecture:strict` first. Require zero architecture findings, then run plugin lint tests and repository guards. |
+| G00-guards | Repository guards | Architecture has zero findings; plugin lint and repository ratchet guards pass. |
 | G00-docs | Docs check | Docs match the code and every page is indexed. |
 | G00-typecheck | Type check | The whole tree compiles with no type errors. |
 | G00-unit | Unit tests | Every offline unit test passes with no network. |

@@ -107,6 +107,7 @@ impl NormalProviderInstall{
         let mut fields=vec!["NORMAL_PROVIDER_BIND".into(),self.parent.nonce.clone(),launch_key.into(),self.parent.publisher_name.clone(),self.parent.publisher.pid.to_string(),self.parent.publisher.created_at.to_string(),self.parent.outer.pid.to_string(),self.parent.outer.created_at.to_string(),hex(&script_directory(&self.resources.manifest.path)?),self.resources.manifest.digest.clone(),install.build_id.clone(),self.resources.references.wire().into(),hex(&script_directory(&self.data_directory)?)];
         for file in [&closure.outer,&closure.runtime,&closure.entry]{fields.extend([hex(&file.path),file.digest.clone(),file.bytes.to_string()]);}fields.push(closure.assets.len().to_string());for file in &closure.assets{fields.extend([hex(&file.path),file.digest.clone(),file.bytes.to_string()]);}
         if command(resource,&fields,deadline)?!="NORMAL_KEY_PENDING"{return Err(failure())}
+        startup_diagnostic(StartupDiagnostic::NormalKeyPending);
         println!("NORMAL_ARM1 {} {} {} {} {} {launch_key} {} {} {} {} {}",resource.pipe_name,resource.owner.pid,resource.owner.created_at,resource.source_generation,resource.generation,resource.source_directory_file_id,resource.deployment_directory_file_id,proof.data_directory_file_id,self.parent.nonce,self.resources.manifest.digest);io::stdout().flush()?;
         startup_diagnostic(StartupDiagnostic::ArmSent);
         let timeout=deadline.saturating_duration_since(Instant::now()).as_millis().min(25000);if timeout==0{return Err(failure())}
@@ -710,6 +711,7 @@ pub(crate) fn bootstrap(
         let _ = child.wait();
         return Err(failure());
     }
+    startup_diagnostic(StartupDiagnostic::OwnerLease);
     let pipe_name = format!("managed-desktop-{}-{}", identity.pid, identity.created_at);
     let mut input = child.stdin.take().ok_or_else(failure)?;
     writeln!(input, "MANAGED {pipe_name}")?;
@@ -772,6 +774,7 @@ pub(crate) fn bootstrap(
     let controller_id = format!("driver-{}", random_reference()?);
     let controller_key = key(&controller_id, deadline)?;
     let prepared = serde_json::to_string(&record).map_err(|_| failure())?;
+    startup_diagnostic(StartupDiagnostic::ControllerStart);
     let ready = command(
         &record.resource,
         &[

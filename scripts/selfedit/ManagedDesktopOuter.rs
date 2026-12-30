@@ -137,6 +137,7 @@ fn run()->std::io::Result<()> {
         Err(mpsc::RecvTimeoutError::Disconnected)=>{startup_diagnostics::record(startup_diagnostics::Stage::OuterArmChannelClosed);return Err(refused())},
     };
     let p:Vec<_>=frame.trim_end_matches('\n').split(' ').collect();
+    startup_diagnostics::record(startup_diagnostics::Stage::OuterFirstFrame);
     stage(StartupStage::Arm);
     if p.len()!=12||p[0]!="NORMAL_ARM1"||p[10]!=nonce||p[11]!=closure.manifest.digest||p[9]!=data_id||!desktop_client.is_running(){return Err(refused())}
     let owner=ProcessIdentity{pid:u32::try_from(positive(p[2])?).map_err(|_|refused())?,created_at:positive(p[3])?};let owner_client=DesktopClient::open(&owner)?;

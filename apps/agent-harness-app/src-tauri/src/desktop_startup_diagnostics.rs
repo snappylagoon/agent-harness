@@ -9,6 +9,9 @@ pub enum Stage {
     OwnerSpawned, OwnerReady, ControllerReady, ArmSent,
     OuterDesktopSpawned, OuterParentSent, OuterWaitArm, OuterArmTimeout, OuterArmChannelClosed,
     DesktopStreamEof, DesktopStreamIo, DesktopStreamBounds, DesktopStreamUtf8,
+    ConnectRequested, ConnectTrustRefused, RegistrationRequested, ConnectRegistrationRefused,
+    OwnerLease, ControllerStart, NormalKeyPending, OuterFirstFrame,
+    AttestationWindowUnavailable, AttestationOriginRefused, AttestationEnvironmentRefused, AttestationViewRefused, AttestationDispatchRefused,
 }
 impl Stage {
     fn code(self) -> &'static str {
@@ -22,6 +25,13 @@ impl Stage {
             Self::OuterArmTimeout => "outer_arm_timeout", Self::OuterArmChannelClosed => "outer_arm_channel_closed",
             Self::DesktopStreamEof => "desktop_stream_eof", Self::DesktopStreamIo => "desktop_stream_io",
             Self::DesktopStreamBounds => "desktop_stream_bounds", Self::DesktopStreamUtf8 => "desktop_stream_utf8",
+            Self::ConnectRequested => "connect_requested", Self::ConnectTrustRefused => "connect_trust_refused",
+            Self::RegistrationRequested => "registration_requested", Self::ConnectRegistrationRefused => "connect_registration_refused",
+            Self::OwnerLease => "owner_lease", Self::ControllerStart => "controller_start",
+            Self::NormalKeyPending => "normal_key_pending", Self::OuterFirstFrame => "outer_first_frame",
+            Self::AttestationWindowUnavailable => "attestation_window_unavailable", Self::AttestationOriginRefused => "attestation_origin_refused",
+            Self::AttestationEnvironmentRefused => "attestation_environment_refused", Self::AttestationViewRefused => "attestation_view_refused",
+            Self::AttestationDispatchRefused => "attestation_dispatch_refused",
         }
     }
 }
@@ -49,5 +59,9 @@ mod tests {
         assert_eq!(workers.into_iter().map(|worker| worker.join().unwrap() as usize).sum::<usize>(), 1);
         assert!(claim(&seen, Stage::ProfileVerified));
         assert!(!claim(&seen, Stage::ProfileVerified));
+        for stage in [Stage::ConnectRequested, Stage::NormalKeyPending, Stage::OuterFirstFrame, Stage::AttestationDispatchRefused] {
+            assert!(claim(&seen, stage));
+            assert!(!claim(&seen, stage));
+        }
     }
 }

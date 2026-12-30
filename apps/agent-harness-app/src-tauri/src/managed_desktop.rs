@@ -188,6 +188,7 @@ impl NativeDesktopState {
         })
     }
     fn registration(&self) -> Result<Registration, String> {
+        #[cfg(windows)]startup_diagnostic(StartupDiagnostic::RegistrationRequested);
         #[cfg(windows)]self.wait_main_profile()?;
         let mut state = self
             .state
@@ -566,12 +567,13 @@ pub async fn managed_desktop_connect(
     state: State<'_, NativeDesktopState>,
     facts: Channel<DesktopEvent>,
 ) -> Result<(), String> {
-    trusted(&window)?;
+    #[cfg(windows)]startup_diagnostic(StartupDiagnostic::ConnectRequested);
+    trusted(&window).map_err(|error|{#[cfg(windows)]startup_diagnostic(StartupDiagnostic::ConnectTrustRefused);error})?;
     let app = window.app_handle().clone();
     let epoch = state.epoch.clone();
     let generation = epoch.fetch_add(1, Ordering::SeqCst) + 1;
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
-        let registration = app.state::<NativeDesktopState>().registration()?;
+        let registration = app.state::<NativeDesktopState>().registration().map_err(|error|{#[cfg(windows)]startup_diagnostic(StartupDiagnostic::ConnectRegistrationRefused);error})?;
         #[cfg(windows)]
         ensure_browser_watcher(app.clone(), registration.clone());
         #[cfg(windows)]

@@ -65,15 +65,16 @@ fn load_manifest(resources:&Path,data:&Path,profile:&Path,bytes:&[u8])->io::Resu
 }
 pub(crate) fn attest_main(view:&tauri::Webview,origin:String){
     use tauri::Manager;
+    use crate::desktop_startup_diagnostics::{record as startup_diagnostic, Stage as StartupDiagnostic};
     let app=view.app_handle().clone();let Some(expected)=app.state::<NativeDesktopState>().expected_main_profile()else{return};
     crate::desktop_startup_diagnostics::record(crate::desktop_startup_diagnostics::Stage::AttestationRequested);
-    let window=match view.window().hwnd(){Ok(value)=>value.0 as usize,Err(_)=>return};
+    let window=match view.window().hwnd(){Ok(value)=>value.0 as usize,Err(_)=>{startup_diagnostic(StartupDiagnostic::AttestationWindowUnavailable);return}};
     let failure_app=app.clone();
     if view.with_webview(move|platform|{
-        let result=(||{if !crate::main_origin_allowed(origin.as_str()){return Err("managed_desktop_main_origin_refused".into())}crate::browser::preflight_browser_environment()?;crate::browser::attest_browser_view(&platform.environment(),&platform.controller(),&expected)})();
+        let result=(||{if !crate::main_origin_allowed(origin.as_str()){startup_diagnostic(StartupDiagnostic::AttestationOriginRefused);return Err("managed_desktop_main_origin_refused".into())}crate::browser::preflight_browser_environment().map_err(|error|{startup_diagnostic(StartupDiagnostic::AttestationEnvironmentRefused);error})?;crate::browser::attest_browser_view(&platform.environment(),&platform.controller(),&expected).map_err(|error|{startup_diagnostic(StartupDiagnostic::AttestationViewRefused);error})})();
         let evidence=result.as_ref().ok().and_then(|proof|crate::supervisor::windows_owner::self_identity().ok().map(|identity|serde_json::json!({"kind":"managed_main_profile_verified","origin":origin,"windowHandle":window.to_string(),"app":{"pid":identity.pid,"createdAt":identity.created_at.to_string()},"browser":{"pid":proof.process.pid,"createdAt":proof.process.created_at.to_string()},"userDataFolder":proof.user_data_folder})));
         if app.state::<NativeDesktopState>().main_profile_result(result){if let Some(evidence)=evidence{eprintln!("MANAGED_MAIN_PROFILE {evidence}");}}
-    }).is_err(){let _=failure_app.state::<NativeDesktopState>().main_profile_result(Err("managed_desktop_main_unavailable".into()));}
+    }).is_err(){startup_diagnostic(StartupDiagnostic::AttestationDispatchRefused);let _=failure_app.state::<NativeDesktopState>().main_profile_result(Err("managed_desktop_main_unavailable".into()));}
 }
 
 #[cfg(test)]mod tests{
